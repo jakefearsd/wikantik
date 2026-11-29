@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Agents can put images on pages (SA-31). The admin MCP gains `upload_attachment`, `list_attachments`, `rename_attachment` and `delete_attachment` (28 tools). An upload is base64, at most 10 MiB, goes to an existing page and follows the operator's attachment policy, and the result carries the Markdown to embed. `/api/attachments/*` now accepts `mcp_admin` or `all` bearer keys (`AttachmentApiKeyFilter`). Before, the bearer header was ignored and the upload got a 403 as if the caller were a guest. Now an unknown key gets a 401 and a narrower scope a 403 that names the problem. A key may write only to an existing page spelled exactly, never to a system page, and the attachment is credited to the key's owner. Both surfaces apply one set of rules, `AttachmentWriteService` in `wikantik-main`. A rename onto an existing file name is now refused with a 409 for every caller; it used to copy over that file.
+
 ## [2.8.12] - 2026-11-27
 
 - Collaborative editing could lose a word: when a save from outside the editor deleted text next to a repeated run, and a collaborator had already deleted part of it, the merge could cut the following token out of the draft. An ambiguous deletion now lands on the text the draft already deleted (found by the release gate's fresh-seed fuzz run).

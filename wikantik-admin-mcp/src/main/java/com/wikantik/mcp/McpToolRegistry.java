@@ -19,6 +19,7 @@
 package com.wikantik.mcp;
 
 import com.wikantik.api.core.Engine;
+import com.wikantik.attachment.AttachmentWriteService;
 import com.wikantik.auth.subsystem.AuthSubsystemBridge;
 import com.wikantik.comments.CommentStore;
 import com.wikantik.comments.mentions.MentionService;
@@ -166,6 +167,13 @@ public class McpToolRegistry {
         readOnlyList.add( new ListCommentThreadsTool( commentStore, structuralIndex,
                 AuthSubsystemBridge.fromLegacyEngine( engine ).publicIdentity() ) );
         authorConfigurableList.add( new RespondToCommentThreadTool( commentStore, mentionService, structuralIndex ) );
+
+        // Page attachments (images). Registered UNCONDITIONALLY; an agent cannot show an image on a page any other way.
+        final var attachmentService = AttachmentWriteService.forEngine( engine );
+        readOnlyList.add( new ListAttachmentsTool( attachmentService ) );
+        authorConfigurableList.add( new UploadAttachmentTool( attachmentService ) );
+        authorConfigurableList.add( new DeleteAttachmentTool( attachmentService ) );
+        authorConfigurableList.add( new RenameAttachmentTool( attachmentService ) );
 
         readOnly = List.copyOf( readOnlyList );
         authorConfigurable = List.copyOf( authorConfigurableList );

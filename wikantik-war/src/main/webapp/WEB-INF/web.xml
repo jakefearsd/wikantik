@@ -167,6 +167,22 @@
      <url-pattern>/api/work/*</url-pattern>
    </filter-mapping>
 
+   <!-- Attachment bearer keys: turns "Authorization: Bearer <mcp_admin, legacy mcp or all key>" on /api/attachments/*
+        into a request carrying the verified key record and no user principal; AttachmentResource then authorizes
+        from the key's scope (admin-MCP authority, minus system pages). No bearer header passes through untouched
+        (session or Basic authentication applies). An unknown or revoked key is a 401, a key of any narrower scope
+        (mcp_read, tools, work) or a work agent token a 403. Placed straight after WorkApiKeyFilter, after
+        BasicAuthFilter and before the cookie-based filters, which a key request must not depend on. -->
+   <filter>
+     <filter-name>AttachmentApiKeyFilter</filter-name>
+     <filter-class>com.wikantik.rest.AttachmentApiKeyFilter</filter-class>
+     <async-supported>true</async-supported>
+   </filter>
+   <filter-mapping>
+     <filter-name>AttachmentApiKeyFilter</filter-name>
+     <url-pattern>/api/attachments/*</url-pattern>
+   </filter-mapping>
+
    <!-- Remember-me re-auth: when cookie authentication is enabled and the request
         carries a remember-me cookie but the server session is gone (restart/timeout),
         re-establish the authenticated session from the cookie. Runs after BasicAuth

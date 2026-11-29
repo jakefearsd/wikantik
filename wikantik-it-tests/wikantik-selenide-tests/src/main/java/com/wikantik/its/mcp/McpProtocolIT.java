@@ -55,6 +55,8 @@ public class McpProtocolIT extends WithMcpTestSetup {
             "rename_cluster",
             // Agent-grade content phase 1 — verification stamping
             "mark_page_verified",
+            // Page attachments (images)
+            "upload_attachment", "list_attachments", "delete_attachment", "rename_attachment",
             // Query-log read surface — retrieval query history across all four agent surfaces
             "list_retrieval_queries",
             // Content intelligence — the ranked opportunity backlog and its decline path

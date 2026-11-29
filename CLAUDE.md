@@ -184,7 +184,7 @@ Full descriptions: [ProjectReference](docs/developer/ProjectReference.md#detail-
 - **wikantik-jdbc**: **the one way to touch the database.** `com.wikantik.jdbc.Jdbc` is the only data-access primitive (`JdbcSupport` is the `extends` convenience); `inTransaction` rolls back on any `Throwable`. Enforced by `JdbcAccessArchTest` (J-1; sole carve-out `JDBCPlugin`). **Adding a repository:** hold a `Jdbc`, write the migration first, test against `PostgresTestDb`; a multi-statement write gets a rollback test. ADR-0010.
 - **wikantik-cache-memcached**: opt-in, **not wired into the WAR** (override the `CachingManager` mapping in `classmappings.xml`, set `wikantik.cache.memcached.servers`).
 - **wikantik-mcp-core**: shared MCP substrate (`McpTool`/`McpToolUtils`/`McpAudit`, access filter); hosts no tools.
-- **wikantik-admin-mcp**: `/wikantik-admin-mcp` (24 tools). See `com.wikantik.mcp.McpServerInitializer`.
+- **wikantik-admin-mcp**: `/wikantik-admin-mcp` (28 tools). See `com.wikantik.mcp.McpServerInitializer`.
 - **wikantik-knowledge**: knowledge MCP `/knowledge-mcp` (17 tools: 16 read-only plus `file_agent_report`, the one write, SA-22; `get_briefing` ADR-0011). Ontology expansion behind `wikantik.search.ontologyExpansion.enabled` (default off). See `com.wikantik.knowledge.mcp.KnowledgeMcpInitializer`.
 - **wikantik-scim**: SCIM 2.0 at `/scim/v2/*`; SCIM Groups never grant Admin. Rules in `wikantik-scim/CLAUDE.md`.
 - **wikantik-extract-cli**: offline CLIs (`ChunkerStatsCli`, `CorpusDivergenceCli`, `GenerateMainPageCli`, `GenerateConfigReferenceCli`, `IngestDocumentsCli`).
@@ -211,7 +211,7 @@ Table of every agent-facing surface (endpoint, module, protocol, auth): [Project
 - SSRF egress policy on connector fetches — `EgressGuard` (`wikantik-connectors`) rejects non-http(s) schemes and hosts resolving to loopback/private/link-local/multicast/IPv6-ULA addresses, re-validated on every redirect hop; `wikantik.connectors.egress.allowPrivate=true` opts a deliberate internal crawl back in.
 - Render caches skip viewer-dependent output — a render that consults the caller's session/ACLs (e.g. ACL-aware `InsertPage`, `$username`) must flag itself via `Context.VAR_VIEWER_SENSITIVE`, which excludes it from the principal-less document/HTML caches.
 - `ObjectInputFilter` whitelists on all `ObjectInputStream` usage.
-- MCP API-key scopes (`ApiKeyService.Scope`): `mcp_read` (`/knowledge-mcp` only) ⊂ `mcp_admin` (the full admin MCP). Legacy `mcp` is an alias for `mcp_admin`, WARNed by `LegacyScopeUseLog`. Admin keys stay fully privileged (#62, won't-fix). The `work` scope (`/api/work/*` and `/work-mcp`) matches only itself and `all`: a `work` key is useless on the other MCP endpoints and `/tools/*`, and no other scope reaches work. A `work` key acts as its owner, never an agent: work agents carry their own token (`wka_…`, verified by the work module through `AgentTokenAuth`). A credential request (key or agent token) on `/api/work/*` or `/work-mcp` carries no principal and never becomes a session (`WorkApiKeyFilter`, `AgentTokenAuth.isCredentialRequest`).
+- MCP API-key scopes (`ApiKeyService.Scope`): `mcp_read` (`/knowledge-mcp` only) ⊂ `mcp_admin` (the full admin MCP). Legacy `mcp` is an alias for `mcp_admin`, WARNed by `LegacyScopeUseLog`. Admin keys stay fully privileged (#62). `mcp_admin` keys also work on `/api/attachments/*`. The `work` scope (`/api/work/*` and `/work-mcp`) matches only itself and `all`: a `work` key is useless on the other MCP endpoints and `/tools/*`, and no other scope reaches work. A `work` key acts as its owner, never an agent: work agents carry their own token (`wka_…`, verified by the work module through `AgentTokenAuth`). A credential request (key or agent token) on `/api/work/*` or `/work-mcp` carries no principal and never becomes a session (`WorkApiKeyFilter`, `AgentTokenAuth.isCredentialRequest`).
 - Public identity is the **display name** (`users.full_name`, unique, `ProfileNameRules`). Login names show only to their owner and admin surfaces — resolve them through `PublicIdentity`; authorship is stored as the login (`AuthorKeys`). Strip `[{ALLOW …}]` for reader surfaces only via `com.wikantik.auth.acl.AclDirectiveText` — never call `AclDirectives` directly.
 - SSO binds on `wikantik.sso.identityClaim` (default `sub`) and never adopts a non-SSO local account of the same name (fails closed without the `sso.subject` marker). The SAML `/sso/callback` is CSRF-exempt by design; login rotates the session; failures redirect to `/login?error=` (dual-registered SPA route).
 
@@ -248,7 +248,7 @@ Read the linked design doc before touching its subsystem. Status: [ProjectRefere
 
 ## Token Efficiency Rules
 
-- **Search once, record the answer** (e.g. the caller file list); don't grep again.
+- **Search once, record the answer**; don't grep again.
 - **Reserve Agent/Explore for open-ended investigation** (4+ queries), not "find where X is imported."
 - `mvn compile -pl <module> -q` to compile-check one changed module; `mvn test -pl <module> -Dtest=ClassName` for the one relevant test class.
 - **One full build at the end** (`mvn clean install -T 1C -DskipITs`), not after every edit.

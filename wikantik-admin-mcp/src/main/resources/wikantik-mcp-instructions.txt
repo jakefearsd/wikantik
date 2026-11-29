@@ -125,10 +125,32 @@ navigation drift without an admin in the loop. Every write tool on this server r
   delete_pages        → per-page error "system page — refusing to delete"
   rename_page         → top-level error on either oldName or newName
   mark_page_verified  → per-page error "system page — refusing to stamp via MCP"
+  upload_attachment, delete_attachment, rename_attachment
+                      → top-level error "system page — refusing to attach via MCP"
 
 If you genuinely need to change a system page, route the work through the admin
 UI / direct database access — not the MCP surface. Read access (read_page,
 get_backlinks, verify_pages, preview_structured_data, etc.) is unaffected.
+
+== Attachments / images ==
+
+Attachments are the ONLY way to show an image (or offer a file) on a page. Do not
+inline SVG, use data: URIs, or hotlink third-party images: the HTML sanitizer strips
+inline SVG and data: URIs, and the site's COEP require-corp header makes browsers
+block cross-origin images. Upload the file to the page that shows it:
+
+  1. Create the page first (write_pages) -- attachments need an existing page.
+  2. upload_attachment {slug, fileName, contentBase64}; the result carries a ready
+     'markdown' field such as ![diagram-1](diagram-1.png). Paste it into the page body
+     with update_page. A bare file name resolves to an attachment of the SAME page;
+     to embed it from another page write ![alt](OwnerPage/diagram-1.png).
+  3. list_attachments {slug} shows what a page holds; rename_attachment and
+     delete_attachment maintain it (embedding pages must be edited by you).
+
+File names allow only a-zA-Z0-9._- (max 40 chars, exactly one period). Content is capped
+at 10 MiB and by the operator's upload policy (size and allowed/forbidden extensions;
+agents get no admin exemption). Uploading an existing name needs overwrite=true and
+stores a new version.
 
 == Link format ==
 
@@ -245,6 +267,25 @@ rename_cluster    Rename a cluster across every page whose frontmatter names it,
                   page names, canonical_ids and URLs are untouched. Returns
                   {applied, from, to, pageCount, changes|renamed, conflicts,
                   failures, complete}.
+
+upload_attachment Attach a base64-encoded file (image) to an existing page.
+                  Required: slug, fileName, contentBase64 (a data:...;base64,
+                  prefix is accepted). Optional: contentType (informational),
+                  changeNote, overwrite (default false; true stores a new
+                  version). Refuses system pages, bad names, over 10 MiB or
+                  against the upload policy. Returns {uploaded, pageName,
+                  fileName, size, version, url, markdown}.
+
+list_attachments  List a page's attachments. Required: slug. Returns {page,
+                  attachments: [{name, fileName, size, version, lastModified,
+                  url, author}], count}.
+
+delete_attachment Delete an attachment (all versions). Required: slug,
+                  fileName, confirm=true. Returns {deleted, pageName, fileName}.
+
+rename_attachment Rename an attachment, same extension only. Required: slug,
+                  oldName, newName. Returns {renamed, pageName, oldName,
+                  newName, size, version, url}.
 
 mark_page_verified  Stamp pages as verified. Required: slugs. Writes
                   verified_at = NOW() and verified_by = <verifier> into

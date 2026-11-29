@@ -204,7 +204,7 @@ public class McpServerInitializer implements ServletContextListener {
      */
     static final java.util.Set< String > TOOL_NAME_PREFIXES = java.util.Set.of(
             "get_", "list_", "search_", "find_", "write_", "delete_", "rename_", "diff_",
-            "verify_", "ping_", "preview_", "mark_", "update_", "read_", "retrieve_" );
+            "verify_", "ping_", "preview_", "mark_", "update_", "read_", "retrieve_", "upload_" );
 
     /**
      * Snapshot of how the static instructions text and the live tool registry agree.

@@ -200,7 +200,7 @@ a bearer token.
 "Access" says what the tool can change: **read** tools never modify wiki content;
 **write** tools do.
 
-### /wikantik-admin-mcp (24 tools by default)
+### /wikantik-admin-mcp (28 tools by default)
 
 `list_agent_reports` lists agent field reports (window, kind of work, product, client, skill, outcome); the same data is at `GET /admin/agent-reports`.
 
@@ -235,6 +235,10 @@ returns as its instructions on `initialize`. Every write tool refuses system pag
 | `snooze_opportunity` | Decline an opportunity for 1-365 days with a required reason | write |
 | `list_comment_threads` | Reader comment threads the commenter made available to agents, by page or cluster; each comment is marked `trusted` or not | read |
 | `respond_to_comment_thread` | Reply to, resolve or dismiss a comment thread as an agent; `resolve` needs a trusted comment, `dismiss` needs a reason | write (comments only) |
+| `list_attachments` | A page's attachments (name, size, version, author, `/attach/...` URL) | read |
+| `upload_attachment` | Store a file (base64, at most 10 MiB, operator upload policy applies) on an existing page; returns the Markdown to embed it. The way to put an image on a page: inline SVG and `data:` URIs are sanitized away and COEP blocks third-party images | write |
+| `rename_attachment` | Rename an attachment on a page (extension must not change) | write |
+| `delete_attachment` | Delete an attachment (`confirm=true` required) | write |
 
 ### /knowledge-mcp (17 tools by default)
 

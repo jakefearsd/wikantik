@@ -25,7 +25,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 
 /**
- * A request that authenticated with a work API key. It carries the verified key record as the one request attribute
+ * A request that authenticated with a work API key or an attachment (admin-scope) API key; used by
+ * {@link WorkApiKeyFilter} and {@link AttachmentApiKeyFilter}. It carries the verified key record as the one request attribute
  * {@link ApiKeyPrincipalRequest#ATTR_API_KEY_RECORD} and exposes <b>no</b> user principal and no remote user: the
  * owner of a key must never be visible to a later filter or login module, or the key could be turned into a login
  * session of its owner. {@link #getAuthType()} says {@code API_KEY} so session lookup treats the request as stateless.

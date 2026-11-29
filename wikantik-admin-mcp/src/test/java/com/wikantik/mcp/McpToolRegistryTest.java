@@ -122,8 +122,7 @@ class McpToolRegistryTest {
         assertFalse( allNames.contains( "batch_update_metadata" ), "batch_update_metadata should be removed" );
         assertFalse( allNames.contains( "lock_page" ), "lock_page should be removed" );
         assertFalse( allNames.contains( "unlock_page" ), "unlock_page should be removed" );
-        assertFalse( allNames.contains( "upload_attachment" ), "upload_attachment should be removed" );
-        assertFalse( allNames.contains( "delete_attachment" ), "delete_attachment should be removed" );
+        // upload/delete/list/rename_attachment were re-added deliberately (agents need images); read_attachment stays gone.
         assertFalse( allNames.contains( "read_attachment" ), "read_attachment should be removed" );
         assertFalse( allNames.contains( "publish_cluster" ), "publish_cluster should be removed" );
         assertFalse( allNames.contains( "extend_cluster" ), "extend_cluster should be removed" );
@@ -178,6 +177,10 @@ class McpToolRegistryTest {
         // Bulk-discovery, search, recent-changes, metadata, and import/export
         // tools live on /knowledge-mcp.
         assertTrue( total >= 16, "Expected at least 16 tools, found " + total );
+        for ( final String t : List.of( "upload_attachment", "list_attachments", "delete_attachment", "rename_attachment" ) ) {
+            assertTrue( registry.readOnlyTools().stream().anyMatch( x -> x.name().equals( t ) )
+                    || registry.authorConfigurableTools().stream().anyMatch( x -> x.name().equals( t ) ), t + " must be registered" );
+        }
     }
 
     @Test

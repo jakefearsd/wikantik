@@ -20,14 +20,12 @@ package com.wikantik.rest;
 
 import com.google.gson.JsonObject;
 
-import com.wikantik.api.attachment.AttachmentNameValidator;
-import com.wikantik.attachment.AttachmentUploadPolicy;
 import com.wikantik.api.core.Attachment;
-import com.wikantik.api.core.Engine;
-import com.wikantik.api.core.Page;
 import com.wikantik.api.managers.AttachmentManager;
-import com.wikantik.api.managers.PageManager;
+import com.wikantik.api.managers.SystemPageRegistry;
 import com.wikantik.api.spi.Wiki;
+import com.wikantik.attachment.AttachmentRefusedException;
+import com.wikantik.attachment.AttachmentWriteService;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,11 +37,6 @@ import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.URLConnection;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * REST servlet for attachment operations.
@@ -75,43 +68,79 @@ public class AttachmentResource extends RestServletBase {
      * @return {@code String[2]}: {@code [pageName, fileName]} where fileName may be {@code null}
      */
     static String[] parseAttachmentPath( final String path ) {
-        final int lastSlash = path.lastIndexOf( '/' );
-        if ( lastSlash < 0 ) {
-            // Single segment — filename if it has a dot, otherwise page name
-            return path.contains( "." )
-                    ? new String[] { null, path }
-                    : new String[] { path, null };
+        return AttachmentUploadRules.parsePath( path );
+    }
+
+    /**
+     * Authorizes {@code action} on a page. A request authenticated by an {@code mcp_admin} (or {@code all}) API key
+     * carries admin-MCP authority (the admin MCP with the same key writes any page), so it skips the page ACL check;
+     * the request's session is a stateless guest by design and cannot carry that authority. What such a key may
+     * touch is decided by {@link AttachmentWriteService} (reads are always allowed, writes get the agent guard
+     * rails). Every other caller gets the ordinary {@link #checkPagePermission} decision.
+     */
+    private boolean authorize( final HttpServletRequest request, final HttpServletResponse response,
+                               final String pageName, final String action ) throws IOException {
+        return AttachmentKeyAuthority.of( request ).isKey()
+                || checkPagePermission( request, response, pageName, action );
+    }
+
+    /** The shared write rules, over this servlet's current subsystems. */
+    private AttachmentWriteService service() {
+        return new AttachmentWriteService( getEngine(), getSubsystems().page().pages(),
+                getSubsystems().page().attachments(), this::isSystemPage );
+    }
+
+    private void sendRefusal( final HttpServletResponse response, final AttachmentRefusedException e )
+            throws IOException {
+        sendError( response, AttachmentOperations.statusOf( e.reason() ), e.getMessage() );
+    }
+
+    /** {@link #parseOrReject(HttpServletRequest, HttpServletResponse, boolean, String, String)} with one message. */
+    private String[] parseOrReject( final HttpServletRequest request, final HttpServletResponse response,
+                                    final boolean fileRequired, final String message ) throws IOException {
+        return parseOrReject( request, response, fileRequired, message, message );
+    }
+
+    /**
+     * Parses the request path into {@code [pageName, fileName]}; on a missing path (400 with {@code emptyMessage}) or
+     * a missing page name, or missing file name when {@code fileRequired} (400 with {@code partMessage}), sends the
+     * error and returns null.
+     */
+    private String[] parseOrReject( final HttpServletRequest request, final HttpServletResponse response,
+                                    final boolean fileRequired, final String emptyMessage,
+                                    final String partMessage ) throws IOException {
+        final String pathParam = extractPathParam( request );
+        if ( pathParam == null || pathParam.isEmpty() ) {
+            sendError( response, HttpServletResponse.SC_BAD_REQUEST, emptyMessage );
+            return null;
         }
-        final String lastSegment = path.substring( lastSlash + 1 );
-        if ( lastSegment.contains( "." ) ) {
-            return new String[] { path.substring( 0, lastSlash ), lastSegment };
+        final String[] parsed = parseAttachmentPath( pathParam );
+        if ( parsed[0] == null || parsed[0].isEmpty() || ( fileRequired && parsed[1] == null ) ) {
+            sendError( response, HttpServletResponse.SC_BAD_REQUEST, partMessage );
+            return null;
         }
-        return new String[] { path, null };
+        return parsed;
+    }
+
+    /** Whether {@code pageName} is write-protected as a system page (overridable for tests). */
+    protected boolean isSystemPage( final String pageName ) {
+        final SystemPageRegistry registry = getSubsystems().core().systemPageRegistry();
+        return registry != null && registry.isSystemPage( pageName );
     }
 
     @Override
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 
-        final String pathParam = extractPathParam( request );
-        if ( pathParam == null || pathParam.isEmpty() ) {
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "Page name is required" );
-            return;
-        }
-
-        final String[] parsed = parseAttachmentPath( pathParam );
+        final String[] parsed = parseOrReject( request, response, false, "Page name is required" );
+        if ( parsed == null ) return;
         final String pageName = parsed[0];
         final String fileName = parsed[1];
 
-        if ( pageName == null || pageName.isEmpty() ) {
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "Page name is required" );
-            return;
-        }
-
-        if ( !checkPagePermission( request, response, pageName, "view" ) ) return;
+        if ( !authorize( request, response, pageName, "view" ) ) return;
 
         if ( fileName == null ) {
-            doListAttachments( pageName, response );
+            doListAttachments( AttachmentKeyAuthority.of( request ), pageName, response );
         } else {
             doDownloadAttachment( pageName, fileName, response );
         }
@@ -120,40 +149,16 @@ public class AttachmentResource extends RestServletBase {
     /**
      * Lists all attachments for the given page.
      */
-    private void doListAttachments( final String pageName, final HttpServletResponse response ) throws IOException {
+    private void doListAttachments( final AttachmentKeyAuthority authority, final String pageName,
+                                    final HttpServletResponse response ) throws IOException {
         LOG.debug( "GET attachments list: {}", pageName );
 
-        final PageManager pm = getSubsystems().page().pages();
-        final Page page = pm.getPage( pageName );
-
-        if ( page == null ) {
-            sendNotFound( response, "Page not found: " + pageName );
-            return;
-        }
-
         try {
-            final AttachmentManager am = getSubsystems().page().attachments();
-            final List< Attachment > attachments = am.listAttachments( page );
+            final AttachmentWriteService.Caller caller = authority.caller( AttachmentWriteService.Caller.session( false ) );
+            sendJson( response, AttachmentOperations.listResult( pageName, service().list( caller, pageName ) ) );
 
-            final List< Map< String, Object > > attList = attachments.stream()
-                    .map( att -> {
-                        final Map< String, Object > entry = new LinkedHashMap<>();
-                        entry.put( "name", att.getName() );
-                        entry.put( "fileName", att.getFileName() );
-                        entry.put( "size", att.getSize() );
-                        entry.put( "version", Math.max( att.getVersion(), 1 ) );
-                        entry.put( "lastModified", att.getLastModified() );
-                        return entry;
-                    } )
-                    .toList();
-
-            final Map< String, Object > result = new LinkedHashMap<>();
-            result.put( "page", pageName );
-            result.put( "attachments", attList );
-            result.put( "count", attList.size() );
-
-            sendJson( response, result );
-
+        } catch ( final AttachmentRefusedException e ) {
+            sendRefusal( response, e );
         } catch ( final Exception e ) {
             LOG.error( "Error listing attachments for {}: {}", pageName, e.getMessage() );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
@@ -177,21 +182,7 @@ public class AttachmentResource extends RestServletBase {
                 return;
             }
 
-            // Determine content type
-            String contentType = URLConnection.getFileNameMap().getContentTypeFor( fileName );
-            if ( contentType == null ) {
-                contentType = "application/octet-stream";
-            }
-
-            response.setContentType( contentType );
-            response.setHeader( "Content-Disposition", "attachment; filename=\"" + fileName + "\"" );
-
-            try ( InputStream in = am.getAttachmentStream( att );
-                  OutputStream out = response.getOutputStream() ) {
-                if ( in != null ) {
-                    in.transferTo( out );
-                }
-            }
+            AttachmentOperations.stream( am, att, fileName, response );
 
         } catch ( final Exception e ) {
             LOG.error( "Error downloading attachment {}/{}: {}", pageName, fileName, e.getMessage() );
@@ -200,58 +191,22 @@ public class AttachmentResource extends RestServletBase {
         }
     }
 
-    /**
-     * Applies the operator's upload policy ({@link AttachmentUploadPolicy}) - the same one the legacy
-     * {@code AttachmentServlet} enforces, including its admin exemption. Returns true when a 413/415
-     * has been sent.
-     */
-    private boolean rejectedByUploadPolicy( final HttpServletRequest request, final HttpServletResponse response,
-                                            final Engine engine, final Attachment att, final String fileName,
-                                            final long size ) throws IOException {
-        if ( Wiki.context().create( engine, request, att ).hasAdminPermissions() ) {
-            return false;
-        }
-        final AttachmentUploadPolicy policy = AttachmentUploadPolicy.fromProperties( engine.getWikiProperties() );
-        if ( !policy.isSizeAllowed( size ) ) {
-            sendError( response, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
-                    "File exceeds maximum size (" + policy.maxSize() + " bytes)" );
-            return true;
-        }
-        if ( !policy.isTypeAllowed( fileName ) ) {
-            final String ext = AttachmentNameValidator.getExtension( fileName );
-            sendError( response, HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE,
-                    ( ext.isEmpty() ? "Files without an extension" : "Files of type ." + ext )
-                            + " may not be uploaded to this wiki" );
-            return true;
-        }
-        return false;
-    }
-
     @Override
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 
-        final String pathParam = extractPathParam( request );
-        if ( pathParam == null || pathParam.isEmpty() ) {
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "Page name is required" );
-            return;
-        }
-
         // For upload, the entire path is the page name (no filename in URL)
-        final String pageName = parseAttachmentPath( pathParam )[0];
-        if ( pageName == null || pageName.isEmpty() ) {
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "Page name is required" );
-            return;
-        }
-        if ( !checkPagePermission( request, response, pageName, "upload" ) ) return;
+        final String[] parsed = parseOrReject( request, response, false, "Page name is required" );
+        if ( parsed == null ) return;
+        final String pageName = parsed[0];
+        if ( !authorize( request, response, pageName, "upload" ) ) return;
 
         // Guard the content type up front: request.getPart() throws on a
         // non-multipart body, which would otherwise surface as a 500 (e.g. a
         // client POSTing JSON). Return a clean 415 instead.
-        final String contentType = request.getContentType();
-        if ( contentType == null || !contentType.regionMatches( true, 0, "multipart/", 0, 10 ) ) {
-            sendError( response, HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE,
-                    "Attachment upload requires a multipart/form-data request" );
+        final AttachmentRefusal notMultipart = AttachmentUploadRules.multipartRefusal( request );
+        if ( notMultipart != null ) {
+            sendError( response, notMultipart.status(), notMultipart.message() );
             return;
         }
 
@@ -259,56 +214,36 @@ public class AttachmentResource extends RestServletBase {
 
         try {
             final Part filePart = request.getPart( "file" );
-            if ( filePart == null ) {
-                sendError( response, HttpServletResponse.SC_BAD_REQUEST, "File part 'file' is required" );
+            final AttachmentRefusal partRefusal = AttachmentUploadRules.partRefusal( filePart );
+            if ( partRefusal != null ) {
+                sendError( response, partRefusal.status(), partRefusal.message() );
                 return;
             }
-
             final String originalFileName = filePart.getSubmittedFileName();
-            if ( originalFileName == null || originalFileName.isBlank() ) {
-                sendError( response, HttpServletResponse.SC_BAD_REQUEST, "File name is required" );
-                return;
-            }
 
             // Use the 'name' form field if provided, otherwise fall back to original filename
             final String namePart = request.getParameter( "name" );
-            final String fileName;
-            if ( namePart != null && !namePart.isBlank() ) {
-                if ( !AttachmentNameValidator.isValid( namePart ) ) {
-                    sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                            "Invalid attachment name. Use only a-zA-Z0-9._- (max 40 chars, exactly one period)." );
-                    return;
-                }
-                if ( !AttachmentNameValidator.extensionsMatch( originalFileName, namePart ) ) {
-                    sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                            "Extension mismatch: uploaded file is ." + AttachmentNameValidator.getExtension( originalFileName )
-                            + " but name has ." + AttachmentNameValidator.getExtension( namePart ) );
-                    return;
-                }
-                fileName = namePart;
-            } else {
-                fileName = originalFileName;
-            }
-
-            final Engine engine = getEngine();
-            final AttachmentManager am = getSubsystems().page().attachments();
-
-            final Attachment att = Wiki.contents().attachment( engine, pageName, fileName );
-            if ( rejectedByUploadPolicy( request, response, engine, att, fileName, filePart.getSize() ) ) {
+            final AttachmentRefusal nameRefusal = AttachmentUploadRules.nameRefusal( originalFileName, namePart );
+            if ( nameRefusal != null ) {
+                sendError( response, nameRefusal.status(), nameRefusal.message() );
                 return;
             }
+            final String fileName = AttachmentUploadRules.fileName( originalFileName, namePart );
+
+            final AttachmentKeyAuthority authority = AttachmentKeyAuthority.of( request );
+            // A session admin is exempt from the operator's upload policy (as in AttachmentServlet).
+            final AttachmentWriteService.Caller caller = authority.caller( AttachmentWriteService.Caller.session(
+                    Wiki.context().create( getEngine(), request,
+                            Wiki.contents().attachment( getEngine(), pageName, fileName ) ).hasAdminPermissions() ) );
             try ( InputStream in = filePart.getInputStream() ) {
-                am.storeAttachment( att, in );
+                service().upload( caller, pageName, fileName, filePart.getSize(), null, true, in );
             }
+            authority.logWrite( "upload", pageName, fileName );
 
-            final Map< String, Object > result = new LinkedHashMap<>();
-            result.put( "success", true );
-            result.put( "page", pageName );
-            result.put( "fileName", fileName );
-            result.put( "size", filePart.getSize() );
+            sendJson( response, AttachmentOperations.uploadResult( pageName, fileName, filePart.getSize() ) );
 
-            sendJson( response, result );
-
+        } catch ( final AttachmentRefusedException e ) {
+            sendRefusal( response, e );
         } catch ( final Exception e ) {
             LOG.error( "Error uploading attachment to {}: {}", pageName, e.getMessage() );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
@@ -320,26 +255,17 @@ public class AttachmentResource extends RestServletBase {
     protected void doPut( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 
-        final String pathParam = extractPathParam( request );
-        if ( pathParam == null || pathParam.isEmpty() ) {
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "Page name and current file name are required" );
-            return;
-        }
-
-        final String[] parsed = parseAttachmentPath( pathParam );
+        final String[] parsed = parseOrReject( request, response, true,
+                "Page name and current file name are required",
+                "Path must include page name and current filename: PageName/oldname.ext" );
+        if ( parsed == null ) return;
         final String pageName = parsed[0];
         final String oldName = parsed[1];
-
-        if ( pageName == null || oldName == null ) {
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                    "Path must include page name and current filename: PageName/oldname.ext" );
-            return;
-        }
 
         // Rename is a content mutation (the old name disappears), so it requires
         // "edit" rather than "upload" — a user who can add new files but not alter
         // existing content must not be able to replace attachments.
-        if ( !checkPagePermission( request, response, pageName, "edit" ) ) return;
+        if ( !authorize( request, response, pageName, "edit" ) ) return;
 
         LOG.debug( "PUT attachment rename: {}/{}", pageName, oldName );
 
@@ -347,51 +273,15 @@ public class AttachmentResource extends RestServletBase {
             final JsonObject body = readJsonBody( request );
             final String newName = getJsonString( body, "newName" );
 
-            if ( newName == null || newName.isBlank() ) {
-                sendError( response, HttpServletResponse.SC_BAD_REQUEST, "newName is required" );
-                return;
-            }
+            final AttachmentKeyAuthority authority = AttachmentKeyAuthority.of( request );
+            final AttachmentWriteService.Stored stored = service().rename(
+                    authority.caller( AttachmentWriteService.Caller.session( false ) ), pageName, oldName, newName );
+            authority.logWrite( "rename", pageName, oldName + " -> " + newName );
 
-            if ( !AttachmentNameValidator.isValid( newName ) ) {
-                sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                        "Invalid new name. Use only a-zA-Z0-9._- (max 40 chars, exactly one period)." );
-                return;
-            }
+            sendJson( response, AttachmentOperations.renameResult( stored ) );
 
-            if ( !AttachmentNameValidator.extensionsMatch( oldName, newName ) ) {
-                sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                        "Extension mismatch: cannot change ." + AttachmentNameValidator.getExtension( oldName )
-                        + " to ." + AttachmentNameValidator.getExtension( newName ) );
-                return;
-            }
-
-            final Engine engine = getEngine();
-            final AttachmentManager am = getSubsystems().page().attachments();
-
-            final Attachment oldAtt = am.getAttachmentInfo( pageName + "/" + oldName );
-            if ( oldAtt == null ) {
-                sendNotFound( response, "Attachment not found: " + pageName + "/" + oldName );
-                return;
-            }
-
-            // Copy data to new name, then delete old
-            final Attachment newAtt = Wiki.contents().attachment( engine, pageName, newName );
-            try ( InputStream in = am.getAttachmentStream( oldAtt ) ) {
-                am.storeAttachment( newAtt, in );
-            }
-            am.deleteAttachment( oldAtt );
-
-            // Fetch the stored attachment for accurate metadata
-            final Attachment stored = am.getAttachmentInfo( pageName + "/" + newName );
-            final Map< String, Object > result = new LinkedHashMap<>();
-            result.put( "success", true );
-            result.put( "page", pageName );
-            result.put( "fileName", newName );
-            result.put( "size", stored != null ? stored.getSize() : 0 );
-            result.put( "version", stored != null ? Math.max( stored.getVersion(), 1 ) : 1 );
-
-            sendJson( response, result );
-
+        } catch ( final AttachmentRefusedException e ) {
+            sendRefusal( response, e );
         } catch ( final Exception e ) {
             LOG.error( "Error renaming attachment {}/{}: {}", pageName, oldName, e.getMessage() );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
@@ -403,43 +293,25 @@ public class AttachmentResource extends RestServletBase {
     protected void doDelete( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 
-        final String pathParam = extractPathParam( request );
-        if ( pathParam == null || pathParam.isEmpty() ) {
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "Page name and file name are required" );
-            return;
-        }
-
-        final String[] parsed = parseAttachmentPath( pathParam );
+        final String[] parsed = parseOrReject( request, response, true, "Page name and file name are required",
+                "File name is required in path: PageName/filename.ext" );
+        if ( parsed == null ) return;
         final String pageName = parsed[0];
         final String fileName = parsed[1];
 
-        if ( pageName == null || fileName == null ) {
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "File name is required in path: PageName/filename.ext" );
-            return;
-        }
-
-        if ( !checkPagePermission( request, response, pageName, "delete" ) ) return;
+        if ( !authorize( request, response, pageName, "delete" ) ) return;
 
         LOG.debug( "DELETE attachment: {}/{}", pageName, fileName );
 
         try {
-            final AttachmentManager am = getSubsystems().page().attachments();
+            final AttachmentKeyAuthority authority = AttachmentKeyAuthority.of( request );
+            service().delete( authority.caller( AttachmentWriteService.Caller.session( false ) ), pageName, fileName );
+            authority.logWrite( "delete", pageName, fileName );
 
-            final Attachment att = am.getAttachmentInfo( pageName + "/" + fileName );
-            if ( att == null ) {
-                sendNotFound( response, "Attachment not found: " + pageName + "/" + fileName );
-                return;
-            }
+            sendJson( response, AttachmentOperations.deleteResult( pageName, fileName ) );
 
-            am.deleteAttachment( att );
-
-            final Map< String, Object > result = new LinkedHashMap<>();
-            result.put( "success", true );
-            result.put( "page", pageName );
-            result.put( "fileName", fileName );
-
-            sendJson( response, result );
-
+        } catch ( final AttachmentRefusedException e ) {
+            sendRefusal( response, e );
         } catch ( final Exception e ) {
             LOG.error( "Error deleting attachment {}/{}: {}", pageName, fileName, e.getMessage() );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,

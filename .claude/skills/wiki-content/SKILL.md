@@ -12,7 +12,7 @@ interactions route through MCP server tools directly.
 > bash — so this skill runs identically under Claude Code and Antigravity. The live bundle check is the
 > `assemble_bundle` MCP tool, never `GET /api/bundle`. Do not add client-specific mechanisms.
 
-> **Tool surface reconciled 2026-11-26 against the live servers** (admin-mcp = 24 tools, knowledge-mcp
+> **Tool surface reconciled 2026-11-26 against the live servers** (admin-mcp = 28 tools, knowledge-mcp
 > = 17 tools; the Knowledge Graph is retired and its tools — `propose_knowledge`, `curate_edges`,
 > `curate_nodes`, `list_proposals`, `inspect_proposals`, `review_proposals`, `query_nodes`,
 > `search_knowledge`, `list_orphaned_kg_nodes`, `discover_schema`, `get_node`, `traverse`,
@@ -240,6 +240,8 @@ Frontmatter drives search-engine, social, feed, and news outputs:
 | `mark_page_verified` | Stamp `verified_at`/`verified_by` |
 | `delete_pages` | Delete pages (`confirm=true`) |
 | `respond_to_comment_thread` | Answer a reader comment thread: `reply` / `resolve` / `dismiss`; `body` always required |
+| `upload_attachment` | Attach a file (base64, ≤10 MiB) to an existing page; returns `markdown` to embed it. **The only way to show an image** — inline SVG / `data:` URIs are sanitized away and COEP blocks hotlinked third-party images. A bare `![alt](file.png)` resolves on the owning page only; from another page write `![alt](OwnerPage/file.png)` |
+| `list_attachments` / `rename_attachment` / `delete_attachment` | Attachment lifecycle (`delete` needs `confirm=true`) |
 
 ### Inspect / verify — admin-mcp
 | Tool | Purpose |

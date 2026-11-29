@@ -25,6 +25,8 @@ import com.google.gson.JsonObject;
 import com.wikantik.HttpMockFactory;
 import com.wikantik.TestEngine;
 import com.wikantik.auth.SessionMonitor;
+import com.wikantik.auth.apikeys.ApiKeyPrincipalRequest;
+import com.wikantik.auth.apikeys.ApiKeyService;
 import com.wikantik.api.core.Attachment;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.api.managers.AttachmentManager;
@@ -65,10 +67,13 @@ class AttachmentResourceTest {
     @BeforeAll
     static void startEngine() throws Exception {
         final Properties props = TestEngine.getTestProperties();
+        // A REAL system page (the engine's own SystemPageRegistry, no isSystemPage override)
+        props.setProperty( "wikantik.systemPages.extraPatterns", "RestRealSysPage" );
         engine = new TestEngine( props );
 
         // Create a test page
         engine.saveText( "RestAttachPage", "Page with attachments." );
+        engine.saveText( "RestRealSysPage", "A real system page." );
         realAttachmentManager = engine.getManager( AttachmentManager.class );
 
         servlet = new AttachmentResource();
@@ -411,6 +416,32 @@ class AttachmentResourceTest {
                 "Anonymous rename should pass the edit-based permission check but got: " + body );
         assertTrue( obj.get( "success" ).getAsBoolean(), "Rename should succeed" );
         assertEquals( "renamed.txt", obj.get( "fileName" ).getAsString() );
+    }
+
+    @Test
+    void testRenameOntoExistingFileIsConflictAndKeepsBoth() throws Exception {
+        final AttachmentManager am = engine.getManager( AttachmentManager.class );
+        am.storeAttachment( Wiki.contents().attachment( engine, "RestAttachPage", "src.txt" ),
+                new ByteArrayInputStream( "source".getBytes( StandardCharsets.UTF_8 ) ) );
+        am.storeAttachment( Wiki.contents().attachment( engine, "RestAttachPage", "taken.txt" ),
+                new ByteArrayInputStream( "taken".getBytes( StandardCharsets.UTF_8 ) ) );
+
+        final HttpServletRequest request = HttpMockFactory.createHttpRequest( "/api/attachments/RestAttachPage/src.txt" );
+        Mockito.doReturn( "/RestAttachPage/src.txt" ).when( request ).getPathInfo();
+        Mockito.doReturn( "application/json" ).when( request ).getContentType();
+        Mockito.doReturn( new java.io.BufferedReader( new java.io.StringReader( "{\"newName\":\"taken.txt\"}" ) ) )
+                .when( request ).getReader();
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        final StringWriter sw = new StringWriter();
+        Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
+
+        servlet.doPut( request, response );
+
+        Mockito.verify( response ).setStatus( HttpServletResponse.SC_CONFLICT );
+        assertNotNull( am.getAttachmentInfo( "RestAttachPage/src.txt" ), "source must survive" );
+        try ( java.io.InputStream in = am.getAttachmentStream( am.getAttachmentInfo( "RestAttachPage/taken.txt" ) ) ) {
+            assertEquals( "taken", new String( in.readAllBytes(), StandardCharsets.UTF_8 ) );
+        }
     }
 
     @Test
@@ -773,6 +804,259 @@ class AttachmentResourceTest {
         assertTrue( obj.get( "error" ).getAsBoolean() );
         assertEquals( 500, obj.get( "status" ).getAsInt() );
         assertEquals( "Error deleting attachment: delete boom", obj.get( "message" ).getAsString() );
+    }
+
+    // ----- API-key (bearer) requests: authority comes from the key's scope, never from the (guest) session -----
+
+    private static ApiKeyService.Record keyRecord( final ApiKeyService.Scope scope ) {
+        return new ApiKeyService.Record( 42, "hash", "keyowner", "label", scope, java.time.Instant.now(), "admin",
+                null, null, null, false );
+    }
+
+    private HttpServletRequest keyRequest( final String method, final String path, final ApiKeyService.Record record,
+                                           final Part filePart ) throws Exception {
+        final HttpServletRequest request = HttpMockFactory.createHttpRequest( "/api/attachments/" + path );
+        Mockito.doReturn( "/" + path ).when( request ).getPathInfo();
+        Mockito.doReturn( ApiKeyPrincipalRequest.AUTH_TYPE ).when( request ).getAuthType();
+        Mockito.doReturn( record ).when( request ).getAttribute( ApiKeyPrincipalRequest.ATTR_API_KEY_RECORD );
+        if ( filePart != null ) {
+            Mockito.doReturn( "multipart/form-data; boundary=x" ).when( request ).getContentType();
+            Mockito.doReturn( filePart ).when( request ).getPart( "file" );
+        }
+        return request;
+    }
+
+    private JsonObject keyUpload( final String page, final ApiKeyService.Record record, final String fileName,
+                                  final byte[] content ) throws Exception {
+        final HttpServletRequest request = keyRequest( "POST", page, record, mockFilePart( fileName, content ) );
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        final StringWriter sw = new StringWriter();
+        Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
+        servlet.doPost( request, response );
+        return gson.fromJson( sw.toString(), JsonObject.class );
+    }
+
+    @Test
+    void adminKeyUploadsToAPageWhoseAclDeniesGuestsAndIsAttributedToTheKeyOwner() throws Exception {
+        engine.saveText( "RestKeyAclPage", "[{ALLOW view Admin}]\n[{ALLOW edit Admin}]\n[{ALLOW upload Admin}]\nsecret" );
+        anonymizeMockSession(); // saveText logs the shared mock session in as admin
+        // precondition: the guest session really is denied
+        final JsonObject denied = gson.fromJson( doUploadAnonymous( "RestKeyAclPage" ), JsonObject.class );
+        assertEquals( 403, denied.get( "status" ).getAsInt() );
+
+        final JsonObject obj = keyUpload( "RestKeyAclPage", keyRecord( ApiKeyService.Scope.MCP_ADMIN ),
+                "key.txt", "by key".getBytes( StandardCharsets.UTF_8 ) );
+
+        assertFalse( obj.has( "error" ), obj.toString() );
+        assertTrue( obj.get( "success" ).getAsBoolean() );
+        final Attachment stored = engine.getManager( AttachmentManager.class )
+                .getAttachmentInfo( "RestKeyAclPage/key.txt" );
+        assertNotNull( stored );
+        assertEquals( "keyowner", stored.getAuthor() );
+    }
+
+    private String doUploadAnonymous( final String page ) throws Exception {
+        final HttpServletRequest request = HttpMockFactory.createHttpRequest( "/api/attachments/" + page );
+        Mockito.doReturn( "/" + page ).when( request ).getPathInfo();
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        final StringWriter sw = new StringWriter();
+        Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
+        servlet.doPost( request, response );
+        return sw.toString();
+    }
+
+    @Test
+    void keyUploadToASystemPageIs403WithReason() throws Exception {
+        engine.saveText( "RestSysPage", "system-ish" );
+        anonymizeMockSession();
+        final AttachmentResource spy = Mockito.spy( servlet );
+        Mockito.doReturn( true ).when( spy ).isSystemPage( "RestSysPage" );
+        final HttpServletRequest request = keyRequest( "POST", "RestSysPage",
+                keyRecord( ApiKeyService.Scope.MCP_ADMIN ), mockFilePart( "x.txt", "x".getBytes( StandardCharsets.UTF_8 ) ) );
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        final StringWriter sw = new StringWriter();
+        Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
+        spy.doPost( request, response );
+        final JsonObject obj = gson.fromJson( sw.toString(), JsonObject.class );
+        assertEquals( 403, obj.get( "status" ).getAsInt(), obj.toString() );
+        assertTrue( obj.get( "message" ).getAsString().toLowerCase().contains( "system page" ), obj.toString() );
+        assertNull( engine.getManager( AttachmentManager.class ).getAttachmentInfo( "RestSysPage/x.txt" ) );
+    }
+
+    @Test
+    void keyUploadToAMissingPageIs404() throws Exception {
+        final JsonObject obj = keyUpload( "NoSuchPageForKeyUpload", keyRecord( ApiKeyService.Scope.MCP_ADMIN ),
+                "x.txt", "x".getBytes( StandardCharsets.UTF_8 ) );
+        assertEquals( 404, obj.get( "status" ).getAsInt(), obj.toString() );
+        assertTrue( obj.get( "message" ).getAsString().contains( "Page not found: NoSuchPageForKeyUpload" ) );
+    }
+
+    @Test
+    void keyUploadStillObeysTheUploadPolicyBecauseTheKeySessionIsAGuest() throws Exception {
+        engine.getWikiProperties().setProperty( "wikantik.attachment.forbidden", ".exe" );
+        try {
+            final JsonObject obj = keyUpload( "RestAttachPage", keyRecord( ApiKeyService.Scope.MCP_ADMIN ),
+                    "tool.exe", "MZ".getBytes( StandardCharsets.UTF_8 ) );
+            assertEquals( 415, obj.get( "status" ).getAsInt(), obj.toString() );
+            assertNull( engine.getManager( AttachmentManager.class ).getAttachmentInfo( "RestAttachPage/tool.exe" ) );
+        } finally {
+            engine.getWikiProperties().remove( "wikantik.attachment.forbidden" );
+        }
+    }
+
+    @Test
+    void aKeyWithoutAdminScopeGetsNoSpecialAuthority() throws Exception {
+        final JsonObject obj = keyUpload( "RestAttachPage", keyRecord( ApiKeyService.Scope.MCP_READ ), "k.txt",
+                "x".getBytes( StandardCharsets.UTF_8 ) );
+        assertEquals( 403, obj.get( "status" ).getAsInt(), obj.toString() );
+    }
+
+    @Test
+    void keyRenameAndDeleteWork() throws Exception {
+        final AttachmentManager am = engine.getManager( AttachmentManager.class );
+        am.storeAttachment( Wiki.contents().attachment( engine, "RestAttachPage", "old.txt" ),
+                new ByteArrayInputStream( "data".getBytes( StandardCharsets.UTF_8 ) ) );
+        final ApiKeyService.Record rec = keyRecord( ApiKeyService.Scope.ALL );
+
+        final HttpServletRequest put = keyRequest( "PUT", "RestAttachPage/old.txt", rec, null );
+        Mockito.doReturn( new java.io.BufferedReader( new java.io.StringReader( "{\"newName\":\"new.txt\"}" ) ) )
+                .when( put ).getReader();
+        Mockito.doReturn( "application/json" ).when( put ).getContentType();
+        final HttpServletResponse r1 = HttpMockFactory.createHttpResponse();
+        final StringWriter sw1 = new StringWriter();
+        Mockito.doReturn( new PrintWriter( sw1 ) ).when( r1 ).getWriter();
+        servlet.doPut( put, r1 );
+        assertTrue( gson.fromJson( sw1.toString(), JsonObject.class ).get( "success" ).getAsBoolean(), sw1.toString() );
+        assertNull( am.getAttachmentInfo( "RestAttachPage/old.txt" ) );
+        assertEquals( "keyowner", am.getAttachmentInfo( "RestAttachPage/new.txt" ).getAuthor() );
+
+        final HttpServletRequest del = keyRequest( "DELETE", "RestAttachPage/new.txt", rec, null );
+        final HttpServletResponse r2 = HttpMockFactory.createHttpResponse();
+        final StringWriter sw2 = new StringWriter();
+        Mockito.doReturn( new PrintWriter( sw2 ) ).when( r2 ).getWriter();
+        servlet.doDelete( del, r2 );
+        assertTrue( gson.fromJson( sw2.toString(), JsonObject.class ).get( "success" ).getAsBoolean(), sw2.toString() );
+        assertNull( am.getAttachmentInfo( "RestAttachPage/new.txt" ) );
+    }
+
+    // ----- Key writes: exact canonical page spelling, real system-page registry -----
+
+    private JsonObject keyCall( final String method, final String path, final ApiKeyService.Record rec,
+                                final String jsonBody, final Part part ) throws Exception {
+        final HttpServletRequest request = keyRequest( method, path, rec, part );
+        if ( jsonBody != null ) {
+            Mockito.doReturn( new java.io.BufferedReader( new java.io.StringReader( jsonBody ) ) )
+                    .when( request ).getReader();
+            Mockito.doReturn( "application/json" ).when( request ).getContentType();
+        }
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        final StringWriter sw = new StringWriter();
+        Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
+        switch ( method ) {
+            case "DELETE" -> servlet.doDelete( request, response );
+            case "PUT" -> servlet.doPut( request, response );
+            default -> servlet.doPost( request, response );
+        }
+        return gson.fromJson( sw.toString(), JsonObject.class );
+    }
+
+    private void store( final String page, final String file ) throws Exception {
+        engine.getManager( AttachmentManager.class ).storeAttachment(
+                Wiki.contents().attachment( engine, page, file ),
+                new ByteArrayInputStream( "data".getBytes( StandardCharsets.UTF_8 ) ) );
+    }
+
+    private boolean present( final String page, final String file ) throws Exception {
+        return engine.getManager( AttachmentManager.class ).getAttachmentInfo( page + "/" + file ) != null;
+    }
+
+    private static boolean refused( final JsonObject obj ) {
+        return obj != null && obj.has( "status" ) && ( obj.get( "status" ).getAsInt() == 404
+                || obj.get( "status" ).getAsInt() == 403 );
+    }
+
+    @Test
+    void realSystemPageIsRefusedForKeyWritesUnderItsExactName() throws Exception {
+        store( "RestRealSysPage", "sys.txt" );
+        final JsonObject obj = keyCall( "DELETE", "RestRealSysPage/sys.txt",
+                keyRecord( ApiKeyService.Scope.MCP_ADMIN ), null, null );
+        assertEquals( 403, obj.get( "status" ).getAsInt(), obj.toString() );
+        assertTrue( present( "RestRealSysPage", "sys.txt" ) );
+        engine.getManager( AttachmentManager.class ).deleteAttachment(
+                engine.getManager( AttachmentManager.class ).getAttachmentInfo( "RestRealSysPage/sys.txt" ) );
+    }
+
+    @Test
+    void keyDeleteUnderLowercaseSpellingOfARealSystemPageIsRefused() throws Exception {
+        store( "RestRealSysPage", "sys.txt" );
+        try {
+            final JsonObject obj = keyCall( "DELETE", "restRealSysPage/sys.txt",
+                    keyRecord( ApiKeyService.Scope.MCP_ADMIN ), null, null );
+            assertTrue( refused( obj ), obj.toString() );
+            assertTrue( present( "RestRealSysPage", "sys.txt" ), "system page attachment must survive" );
+        } finally {
+            engine.getManager( AttachmentManager.class ).deleteAttachment(
+                    engine.getManager( AttachmentManager.class ).getAttachmentInfo( "RestRealSysPage/sys.txt" ) );
+        }
+    }
+
+    @Test
+    void keyDeleteUnderSplitSpellingOfARealSystemPageIsRefused() throws Exception {
+        store( "RestRealSysPage", "sys.txt" );
+        try {
+            final JsonObject obj = keyCall( "DELETE", "Rest/Real/SysPage/sys.txt",
+                    keyRecord( ApiKeyService.Scope.MCP_ADMIN ), null, null );
+            // The shared service rejects a separator in the page name outright (400), before any lookup.
+            assertEquals( 400, obj.get( "status" ).getAsInt(), obj.toString() );
+            assertTrue( present( "RestRealSysPage", "sys.txt" ), "system page attachment must survive" );
+        } finally {
+            engine.getManager( AttachmentManager.class ).deleteAttachment(
+                    engine.getManager( AttachmentManager.class ).getAttachmentInfo( "RestRealSysPage/sys.txt" ) );
+        }
+    }
+
+    @Test
+    void keyDeleteUnderLowercaseSpellingOfANormalPageIsRefusedAndAttachmentSurvives() throws Exception {
+        store( "RestAttachPage", "keep.txt" );
+        final JsonObject obj = keyCall( "DELETE", "restAttachPage/keep.txt",
+                keyRecord( ApiKeyService.Scope.MCP_ADMIN ), null, null );
+        assertEquals( 404, obj.get( "status" ).getAsInt(), obj.toString() );
+        assertTrue( present( "RestAttachPage", "keep.txt" ) );
+    }
+
+    @Test
+    void keyRenameUnderLowercaseSpellingIsRefusedAndStoresNothing() throws Exception {
+        store( "RestAttachPage", "keep.txt" );
+        final JsonObject obj = keyCall( "PUT", "restAttachPage/keep.txt",
+                keyRecord( ApiKeyService.Scope.MCP_ADMIN ), "{\"newName\":\"moved.txt\"}", null );
+        assertEquals( 404, obj.get( "status" ).getAsInt(), obj.toString() );
+        assertTrue( present( "RestAttachPage", "keep.txt" ) );
+        assertFalse( present( "RestAttachPage", "moved.txt" ) );
+        assertFalse( present( "restAttachPage", "moved.txt" ) );
+    }
+
+    @Test
+    void keyRenameUnderSplitSpellingOfARealSystemPageIsRefused() throws Exception {
+        store( "RestRealSysPage", "sys.txt" );
+        try {
+            final JsonObject obj = keyCall( "PUT", "Rest/Real/SysPage/sys.txt",
+                    keyRecord( ApiKeyService.Scope.MCP_ADMIN ), "{\"newName\":\"moved.txt\"}", null );
+            // The shared service rejects a separator in the page name outright (400), before any lookup.
+            assertEquals( 400, obj.get( "status" ).getAsInt(), obj.toString() );
+            assertTrue( present( "RestRealSysPage", "sys.txt" ) );
+            assertFalse( present( "RestRealSysPage", "moved.txt" ) );
+        } finally {
+            engine.getManager( AttachmentManager.class ).deleteAttachment(
+                    engine.getManager( AttachmentManager.class ).getAttachmentInfo( "RestRealSysPage/sys.txt" ) );
+        }
+    }
+
+    @Test
+    void keyUploadUnderLowercaseSpellingOfAnExistingPageIs404() throws Exception {
+        final JsonObject obj = keyCall( "POST", "restAttachPage", keyRecord( ApiKeyService.Scope.MCP_ADMIN ), null,
+                mockFilePart( "low.txt", "x".getBytes( StandardCharsets.UTF_8 ) ) );
+        assertEquals( 404, obj.get( "status" ).getAsInt(), obj.toString() );
+        assertFalse( present( "RestAttachPage", "low.txt" ) );
     }
 
     // ----- Helper methods -----

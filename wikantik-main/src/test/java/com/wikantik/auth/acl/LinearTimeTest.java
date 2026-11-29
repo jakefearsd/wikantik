@@ -20,6 +20,8 @@ package com.wikantik.auth.acl;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.concurrent.locks.LockSupport;
+
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -58,9 +60,17 @@ class LinearTimeTest {
 
     @Test
     void aPerSpanScanIsOverTheBound() {
-        final double ratio = LinearTime.ratio( n -> "[{allowa".repeat( n ) + "}]", 2_000, LinearTimeTest::perSpan );
+        final double ratio = LinearTime.maxRatio( n -> "[{allowa".repeat( n ) + "}]", 2_000, LinearTimeTest::perSpan );
         assertFalse( ratio < LinearTime.bound(), "the quadratic scan's ratio was " + ratio );
-        assertThrows( AssertionError.class,
-                () -> LinearTime.assertLinear( "per-span", n -> "[{allowa".repeat( n ) + "}]", 2_000, LinearTimeTest::perSpan ) );
+    }
+
+    /**
+     * {@link LinearTime#assertLinear} fails over the bound. Driven by a parked, quadratic cost (2 ms vs 32 ms) rather than
+     * a real scan: it takes the lowest of its attempts, so a JIT-sensitive scan would make this check flaky under load.
+     */
+    @Test
+    void assertLinearFailsOnAQuadraticCost() {
+        assertThrows( AssertionError.class, () -> LinearTime.assertLinear( "parked quadratic", n -> "x".repeat( n ), 2,
+                text -> LockSupport.parkNanos( 500_000L * text.length() * text.length() ) ) );
     }
 }

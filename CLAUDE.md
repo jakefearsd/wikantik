@@ -164,8 +164,8 @@ Line coverage above 90% is a goal for this team: imperfect, but the one we pursu
 
 > Container/remote deployment and load testing runbooks: [docs/admin/WikantikOperations.md](docs/admin/WikantikOperations.md);
 > design-doc status: [ProjectReference](docs/developer/ProjectReference.md).
-> **Agent shells are blocked** from `bin/deploy-release.sh`, writes on docker1, and installing
-> timers/cron. Hand the user the exact command to run with `!`, then verify yourself (health, `/api/capabilities`, `bin/smoke-wiki.sh http://docker1:8080`).
+> **Releases:** on request, cut (`bin/cut-release.sh`), push the tag, deploy (`bin/deploy-release.sh`) and verify
+> (health, `/api/capabilities`, `bin/smoke-wiki.sh http://docker1:8080`). Other docker1 writes, timers/cron: hand the user a `!` command.
 
 ## Architecture Overview
 

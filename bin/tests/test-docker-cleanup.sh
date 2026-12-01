@@ -169,18 +169,18 @@ test_apply_removes_only_allowlisted_names
 # ===========================================================================
 test_other_project_resources_never_selected() {
     reset_fixtures
-    printf '%s\n%s\n' "crafter-delivery" "roller-postgres-1" > "${CONTAINERS_FILE}"
+    printf '%s\n%s\n' "pressroom-app-1" "roller-postgres-1" > "${CONTAINERS_FILE}"
     # Named volume from another project's stack — no PG_VERSION fixture, so
     # even if it slipped past docker's real anonymous/dangling filters this
     # is the script's second line of defense.
-    echo "crafter_authoring_data" >> "${VOLUMES_FILE}"
+    echo "pressroom_pgdata" >> "${VOLUMES_FILE}"
 
     run_cleanup --apply >/dev/null || { fail "--apply exited non-zero"; return; }
 
-    grep -q "crafter-delivery" "${CALLS}" && { fail "touched crafter-delivery"; return; }
+    grep -q "pressroom-app-1" "${CALLS}" && { fail "touched pressroom-app-1"; return; }
     grep -q "roller-postgres-1" "${CALLS}" && { fail "touched roller-postgres-1"; return; }
-    grep -q "volume rm crafter_authoring_data" "${CALLS}" \
-        && { fail "removed the named volume crafter_authoring_data"; return; }
+    grep -q "volume rm pressroom_pgdata" "${CALLS}" \
+        && { fail "removed the named volume pressroom_pgdata"; return; }
 
     # Load-bearing: the actual safety mechanism is the real docker-side
     # filter flags the script passes to `volume ls` — assert they're there.

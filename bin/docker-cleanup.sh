@@ -16,7 +16,7 @@
 # name/label/content-check derived from this repo (poms, compose files, the
 # pinned pgvector image tag) — never a wildcard, never a blanket prune. It is
 # designed to be impossible to point at another project's containers or
-# volumes on a shared dev box (this machine also runs CrafterCMS, Roller,
+# volumes on a shared dev box (this machine also runs Pressroom, Roller,
 # and a Grafana/Alloy agent).
 #
 # See docs/wikantik-pages/DebuggingFailingIntegrationTests.md (stale pgvector
@@ -43,7 +43,7 @@
 #   3. Orphaned anonymous IT-database volumes: only volumes that are ALL of
 #      dangling (`docker volume ls -f dangling=true`, i.e. attached to no
 #      container), carrying the com.docker.volume.anonymous label (a named
-#      volume, e.g. crafter_authoring_data, can never carry this label), AND
+#      volume, e.g. pressroom_pgdata, can never carry this label), AND
 #      whose contents are a PostgreSQL data directory (a PG_VERSION file)
 #      whose major version matches <pgvector.image> in the root pom.xml.
 #      Checked by mounting the volume read-only into a throwaway busybox

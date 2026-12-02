@@ -17,13 +17,22 @@
 #       The version named in FILE's contract-since header, or nothing.
 #   contract-check.sh verify DIR
 #       The build rule over V100 and later in DIR (a git checkout with
-#       release tags, pom.xml at the top). Exit 1 listing each violation.
-#   contract-check.sh against VERSION DIR VERSIONS_FILE
-#       VERSIONS_FILE lists pending migration names, one per line (as
-#       `migrate.sh --pending` prints them). Exit 1, printing
-#       "deploy X.Y.Z first", if a listed migration carrying a header names a
-#       release newer than VERSION (the version running). VERSION "unknown"
-#       exits 1 if any listed migration carries a header.
+#       release tags, pom.xml at the top). Exit 1 listing each violation. A
+#       migration already in the latest release tag was judged before that
+#       release and may not be edited, so it is not judged again.
+#   contract-check.sh against VERSION DIR VERSIONS_FILE [deploy|rollback]
+#       VERSIONS_FILE lists migration names, one per line (as
+#       `migrate.sh --pending` prints them). Exit 1 if a listed migration
+#       carrying a header names a release newer than VERSION. VERSION
+#       "unknown" exits 1 if any listed migration carries a header. The last
+#       word only chooses the message: deploy (default; the list is pending,
+#       VERSION is running, "deploy X.Y.Z first") or rollback (the list is
+#       applied, VERSION is about to run). A listed migration that is not in
+#       DIR is ignored: ask `carries` first when the list is the applied one.
+#   contract-check.sh carries DIR VERSIONS_FILE
+#       Exit 4, naming each, if VERSIONS_FILE lists a migration at V100 or
+#       later that is not in DIR: DIR cannot judge that database. A missing
+#       migration below V100 never matters.
 #   contract-check.sh --help
 #
 # Kinds: DROP_TABLE DROP_OBJECT DROP_COLUMN RENAME TYPE_CHANGE SET_NOT_NULL
@@ -202,7 +211,9 @@ END {
                 if (t[s0+1] == "CONSTRAINT" || w == "CHECK" || w == "UNIQUE" || w == "FOREIGN" || w == "PRIMARY" || w == "EXCLUDE") {
                     if (!exempt(tbl)) emit("CONSTRAINT")
                 } else {
-                    hasDef = (A ~ / DEFAULT /); hasGen = (A ~ / GENERATED /)
+                    # DEFAULT NULL is no default; a serial column brings its own (nextval).
+                    hasDef = (A ~ / DEFAULT / && A !~ / DEFAULT NULL(::[^ ]+)? /)
+                    hasGen = (A ~ / GENERATED / || t[p+1] ~ /^(SMALL|BIG)?SERIAL[248]?$/)
                     if (A ~ / NOT NULL / && !hasDef && !hasGen) emit("NOT_NULL_NO_DEFAULT")
                     if (!exempt(tbl) && ((A ~ / CHECK /) || (hasDef && ((A ~ / UNIQUE /) || (A ~ / PRIMARY KEY /) || (A ~ / REFERENCES /))))) emit("CONSTRAINT")
                 }
@@ -237,8 +248,9 @@ cmd_since() {
 }
 
 cmd_against() {
-    [[ $# -eq 3 ]] || die "against: usage: against VERSION DIR VERSIONS_FILE"
-    local running="$1" dir="$2" list="$3" name file since bad=0
+    [[ $# -eq 3 || $# -eq 4 ]] || die "against: usage: against VERSION DIR VERSIONS_FILE [deploy|rollback]"
+    local running="$1" dir="$2" list="$3" mode="${4:-deploy}" name file since bad=0
+    [[ "$mode" == deploy || "$mode" == rollback ]] || die "against: unknown mode: $mode"
     [[ -f "$list" ]] || die "against: no such file: $list"
     while IFS= read -r name || [[ -n "$name" ]]; do
         name="${name%$'\r'}"; name="${name%.sql}"
@@ -248,17 +260,42 @@ cmd_against() {
         since="$(cmd_since "$file")"
         [[ -n "$since" ]] || continue
         if [[ "$running" == "unknown" || ! "$running" =~ $VERSION_RE ]]; then
-            echo "$name needs contract-since $since but the running version is unknown ('$running')" >&2
+            if [[ "$mode" == rollback ]]; then
+                echo "$name is applied and needs $since or newer, but the version to run is unknown ('$running')" >&2
+            else
+                echo "$name needs contract-since $since but the running version is unknown ('$running')" >&2
+            fi
             bad=1
         elif [[ ! "$since" =~ $VERSION_RE ]]; then
             echo "$name has a malformed contract-since header: $since" >&2
             bad=1
         elif version_gt "$since" "$running"; then
-            echo "$name needs $since but $running is running: deploy $since first" >&2
+            if [[ "$mode" == rollback ]]; then
+                echo "$name is applied and needs $since or newer: $running cannot run on this schema" >&2
+            else
+                echo "$name needs $since but $running is running: deploy $since first" >&2
+            fi
             bad=1
         fi
     done < "$list"
     return "$bad"
+}
+
+cmd_carries() {
+    [[ $# -eq 2 ]] || die "carries: usage: carries DIR VERSIONS_FILE"
+    local dir="$1" list="$2" name missing=0
+    [[ -d "$dir" ]] || die "carries: no such directory: $dir"
+    [[ -f "$list" ]] || die "carries: no such file: $list"
+    while IFS= read -r name || [[ -n "$name" ]]; do
+        name="${name%$'\r'}"; name="${name%.sql}"
+        [[ "$name" =~ ^V([0-9]+)__ ]] || continue
+        (( 10#${BASH_REMATCH[1]} >= 100 )) || continue
+        if [[ ! -f "$dir/$name.sql" ]]; then
+            echo "$name is applied but is not among the migrations here" >&2
+            missing=1
+        fi
+    done < "$list"
+    (( missing == 0 )) || return 4
 }
 
 cmd_verify() {
@@ -304,6 +341,7 @@ cmd_verify() {
         [[ "$base" =~ ^V([0-9]+)__ ]] || continue
         num=$((10#${BASH_REMATCH[1]}))
         (( num >= 100 )) || continue
+        if grep -qxF "$base" <<<"$tracked"; then continue; fi   # released; see verify in --help
         local kinds since classified
         if ! classified="$(cmd_classify "$f" --new-tables "$nt" 2>&1)"; then
             echo "$base: cannot be classified: $classified" >&2
@@ -335,5 +373,6 @@ case "${1:-}" in
     since) shift; cmd_since "$@" ;;
     verify) shift; cmd_verify "$@" ;;
     against) shift; cmd_against "$@" ;;
+    carries) shift; cmd_carries "$@" ;;
     *) die "unknown command: $1 (try --help)" ;;
 esac

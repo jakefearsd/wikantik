@@ -201,6 +201,49 @@ set +e; "${CHECK}" classify "${SCRATCH}/u.sql" >/dev/null 2>&1; RC=$?; set -e
 [[ ${RC} -eq 2 ]] || fail "classify on an unterminated string must exit 2, got ${RC}"
 ok "classify exits 2 on unterminated input"
 
+# ---- final review ------------------------------------------------------------
+expect_fail "ADD COLUMN NOT NULL DEFAULT NULL" "ALTER TABLE old_table ADD COLUMN z int NOT NULL DEFAULT NULL;" "NOT_NULL_NO_DEFAULT"
+expect_fail "ADD COLUMN DEFAULT NULL::type NOT NULL" "ALTER TABLE old_table ADD COLUMN z text DEFAULT NULL::text NOT NULL;" "NOT_NULL_NO_DEFAULT"
+for t in serial bigserial smallserial serial4; do
+    expect_pass "ADD COLUMN ${t} NOT NULL" "ALTER TABLE old_table ADD COLUMN z ${t} NOT NULL;"
+done
+
+# carries: exit 4 when an applied V100+ migration is not in the directory
+printf 'V001__gone\nV099__gone\nV100__drop\n' > "${AG}/applied-here"
+"${CHECK}" carries "${AG}" "${AG}/applied-here" || fail "carries: a missing file below V100 must not matter"
+printf 'V100__drop\nV150__newer\nV1000__newest\n' > "${AG}/applied-ahead"
+set +e; OUT="$("${CHECK}" carries "${AG}" "${AG}/applied-ahead" 2>&1)"; RC=$?; set -e
+[[ ${RC} -eq 4 && "${OUT}" == *V150__newer* && "${OUT}" == *V1000__newest* && "${OUT}" != *V100__drop* ]] || fail "carries ahead: rc=${RC} ${OUT}"
+: > "${AG}/applied-none"
+"${CHECK}" carries "${AG}" "${AG}/applied-none" || fail "carries: nothing applied is carried"
+set +e; "${CHECK}" carries "${AG}" "${AG}/no-such-list" >/dev/null 2>&1; RC=$?; set -e
+[[ ${RC} -eq 2 ]] || fail "carries without a list must exit 2, got ${RC}"
+ok "carries exits 4 for an applied V100+ migration the directory lacks, and only then"
+
+# a rollback refusal is worded for a rollback
+set +e; OUT="$("${CHECK}" against 2.8.13 "${AG}" "${AG}/only-drop" rollback 2>&1)"; RC=$?; set -e
+[[ ${RC} -eq 1 && "${OUT}" == *"V100__drop is applied and needs 2.9.0 or newer: 2.8.13 cannot run on this schema"* ]] || fail "rollback wording: rc=${RC} ${OUT}"
+[[ "${OUT}" != *"deploy 2.9.0 first"* && "${OUT}" != *"is running"* ]] || fail "rollback wording is the deploy's: ${OUT}"
+set +e; OUT="$("${CHECK}" against unknown "${AG}" "${AG}/only-drop" rollback 2>&1)"; RC=$?; set -e
+[[ ${RC} -eq 1 && "${OUT}" == *"the version to run is unknown"* ]] || fail "rollback wording, unknown: rc=${RC} ${OUT}"
+set +e; "${CHECK}" against 2.8.13 "${AG}" "${AG}/only-drop" sideways >/dev/null 2>&1; RC=$?; set -e
+[[ ${RC} -eq 2 ]] || fail "against with a bad mode must exit 2, got ${RC}"
+ok "against ... rollback words its refusal for a rollback"
+
+# a migration already in the latest tag is released: it is not judged again
+REL="${SCRATCH}/rel"; RM="${REL}/bin/db/migrations"
+cp -r "${R}" "${REL}"
+printf 'CREATE TABLE IF NOT EXISTS t100 (id int);\n' > "${RM}/V100__create.sql"
+printf 'CREATE UNIQUE INDEX IF NOT EXISTS u100 ON t100 (id);\n' > "${RM}/V101__index.sql"
+"${CHECK}" verify "${RM}" || fail "V101 tightening the untagged V100 table must pass"
+git -C "${REL}" add -A; git -C "${REL}" commit -q -m three; git -C "${REL}" tag v2.9.1
+sed -i 's/2.9.1-SNAPSHOT/2.9.2-SNAPSHOT/' "${REL}/pom.xml"
+"${CHECK}" verify "${RM}" || fail "the same files must still pass once they are released"
+printf 'CREATE UNIQUE INDEX IF NOT EXISTS u102 ON t100 (id);\n' > "${RM}/V102__tighten.sql"
+set +e; OUT="$("${CHECK}" verify "${RM}" 2>&1)"; RC=$?; set -e
+[[ ${RC} -eq 1 && "${OUT}" == *V102__tighten.sql* && "${OUT}" == *UNIQUE_INDEX* && "${OUT}" != *V101__* ]] || fail "V102 on a released table: rc=${RC} ${OUT}"
+ok "verify skips released migrations and still judges a new one that tightens a released table"
+
 # ---- the real migrations ----------------------------------------------------
 "${CHECK}" verify "${REPO_ROOT}/bin/db/migrations" || fail "verify on the real repository"
 ok "verify passes on bin/db/migrations"

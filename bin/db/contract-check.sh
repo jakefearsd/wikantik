@@ -56,7 +56,7 @@
 # older writer leaves the new column NULL and cannot violate it.
 #
 # Portable on purpose: this script is copied into the image with bin/db, so
-# classify, since and against use only bash and POSIX awk/sed (mawk works).
+# classify, since, against and carries use only bash and POSIX awk/sed (mawk works).
 # Only verify uses git.
 
 set -euo pipefail

@@ -385,7 +385,7 @@ has_check() {
         *) die "could not look inside \$1 (docker exit \${hrc}); the schema check cannot run." ;;
     esac
 }
-# in_image IMAGE [run options --] ARGS: a one-off container of the wikantik service on IMAGE; sets rc.
+# in_image IMAGE ARGS: a one-off container of the wikantik service on IMAGE; sets rc.
 in_image() {
     printf 'services:\n  wikantik:\n    image: %s\n' "\$1" > "\${ov}" || exit 1
     shift

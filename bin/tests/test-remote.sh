@@ -707,8 +707,11 @@ STUB
     printf '#!/usr/bin/env bash\nexit "${CURL_RC:-1}"\n' > "${dir}/stub/curl"
     chmod +x "${dir}"/stub/* "${dir}/repo/bin/container.sh"
     sed -i "s#^SSH_CONTROL_DIR=.*#SSH_CONTROL_DIR=${dir}/cm#; s#^REMOTE_REPO_DIR=.*#REMOTE_REPO_DIR=${dir}/repo#" "${dir}/remote.env"
+    # Whole seconds: with a timeout of 1 the clock can tick over before the first poll, so a run whose health check
+    # answers gets room (it returns at once); one whose check fails keeps the short timeout.
+    local timeout=1; [[ "${CURL_RC:-1}" != 0 ]] || timeout=30
     DEPLOY_RC=0
-    DEPLOY_OUT="$(PATH="${dir}/stub:${PATH}" "${dir}/bin/remote.sh" deploy --skip-build --health-timeout=1 2>&1 </dev/null)" || DEPLOY_RC=$?
+    DEPLOY_OUT="$(PATH="${dir}/stub:${PATH}" "${dir}/bin/remote.sh" deploy --skip-build --health-timeout="${timeout}" 2>&1 </dev/null)" || DEPLOY_RC=$?
 }
 _body_failed_deploy_drops_image() {
     _run_failed_deploy old1 new1

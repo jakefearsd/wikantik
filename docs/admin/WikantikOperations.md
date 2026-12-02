@@ -213,7 +213,7 @@ still counted in the request metrics.
 
 | Setting | Value | Why |
 |---|---|---|
-| `maxTotal` | 90 | Pressed just under Postgres `max_connections` (100, default). Was the throughput ceiling until per-request DB hits were cached; **PgBouncer** is the lever to grow past this. |
+| `maxTotal` | 90 | Each app container may open 90, and the compose files start Postgres with `max_connections=200` so two app containers (blue/green) plus 20 spare slots for backup, exporter and migrations fit; a bare-metal or managed Postgres must allow the same (the default of 100 suits one app only). Was the throughput ceiling until per-request DB hits were cached; **PgBouncer** is the lever to grow past this. |
 | `maxWaitMillis` | 5000 (5 s) | How long a request waits for a connection before failing. Cut from 10 s once the pool stopped being the bottleneck — a long wait now signals real trouble, so fail fast and free the thread. |
 | `maxIdle` | 30 | Idle connections kept warm. Same value in both the container (`docker/entrypoint.sh`) and the bare-metal template (`Wikantik-context.xml.template`) — there is no dev/prod split. |
 

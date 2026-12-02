@@ -28,7 +28,7 @@ COPY docker/config/log4j2-docker.xml ${CATALINA_HOME}/lib/log4j2.xml
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
-ENV CATALINA_OPTS="-Djava.security.egd=file:/dev/./urandom -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005"
+ENV CATALINA_OPTS="-Djava.security.egd=file:/dev/./urandom -XX:+ExitOnOutOfMemoryError -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005"
 ENV LANG=en_US.UTF-8
 
 EXPOSE 8080 5005

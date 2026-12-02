@@ -38,6 +38,11 @@ services:
       - "work_mem=32MB"
       - "-c"
       - "maintenance_work_mem=128MB"
+      # Two app containers (blue/green) each pool up to 90 connections
+      # (maxTotal in docker/entrypoint.sh): 2 x 90 + 20 for backup, exporter,
+      # migrations and reserved slots. Postgres's default is 100.
+      - "-c"
+      - "max_connections=200"
     deploy:
       resources:
         limits:

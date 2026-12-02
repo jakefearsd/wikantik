@@ -80,6 +80,11 @@ ok "PostgreSQL JDBC driver pinned consistently at ${POM_JDBC}"
 # the image default untouched when unset or empty.
 IMAGE_OPTS="$(sed -n 's/^ENV CATALINA_OPTS="\(.*\)"$/\1/p' "${REPO_ROOT}/Dockerfile")"
 [[ "${IMAGE_OPTS}" == *-XX:MaxRAMPercentage=* ]] || fail "Dockerfile CATALINA_OPTS lost its MaxRAMPercentage default"
+# Out of memory must end the process so the restart policy replaces it (A6).
+[[ "${IMAGE_OPTS}" == *-XX:+ExitOnOutOfMemoryError* ]] || fail "Dockerfile CATALINA_OPTS lacks -XX:+ExitOnOutOfMemoryError"
+DEV_OPTS="$(sed -n 's/^ENV CATALINA_OPTS="\(.*\)"$/\1/p' "${REPO_ROOT}/Dockerfile.dev")"
+[[ "${DEV_OPTS}" == *-XX:+ExitOnOutOfMemoryError* ]] || fail "Dockerfile.dev CATALINA_OPTS lacks -XX:+ExitOnOutOfMemoryError"
+ok "image CATALINA_OPTS carries -XX:+ExitOnOutOfMemoryError"
 heap_pct() { # heap_pct <outdir> [VAR=val ...] — the MaxRAMPercentage the JVM would apply
     local out="$1"; shift
     mkdir -p "${out}/lib" "${out}/conf" "${out}/webapps"

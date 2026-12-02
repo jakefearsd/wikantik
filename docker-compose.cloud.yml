@@ -168,6 +168,12 @@ services:
     # containers on the compose network only.
     restart: always
     profiles: ["bundled-db"]
+    # Two app containers each pool up to 90 connections (maxTotal in
+    # docker/entrypoint.sh): 2 x 90 + 20 spare. Postgres's default is 100.
+    command:
+      - "postgres"
+      - "-c"
+      - "max_connections=200"
 
   wikantik:
     logging: *default-logging

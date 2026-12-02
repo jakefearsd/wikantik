@@ -920,7 +920,8 @@ bin/deploy-release.sh X.Y.Z    # pull the published image, then bin/remote.sh de
 ```
 
 `cut-release.sh` does not build, so run a green `bin/run-tests.sh --all` first. That is the
-complete gate (unit plus all default IT modules plus the opt-in Authentik SCIM full-loop),
+complete gate (unit plus all default IT modules plus the opt-in Authentik SCIM full-loop
+plus the previous-version check below),
 and a release is that full-loop's checkpoint. When `release.yml` is green,
 `deploy-release.sh` swaps the image and prunes old ones to the current release plus two
 backups ([DockerDeployment.md](DockerDeployment.md#old-images)). The database volume and the page bind mount persist
@@ -929,6 +930,30 @@ swap. The first deploy is the exception: see [DockerDeployment.md](DockerDeploym
 Production page content lives at `${WIKANTIK_PAGES_DIR}` on the remote as a bind mount, so
 `deploy` never carries content; see [section 1.9](#19-the-checkout-and-production-are-different-corpora).
 For cloud VM targets see [CloudDeployment.md](CloudDeployment.md).
+
+**Previous-version check.** A rollback, and the minutes of a deploy, put the old release on the database and
+pages the new one has written, so `bin/run-tests.sh --all` ends with `bin/compat-check.sh` (reported as
+"Compat: previous version"). It builds the image `wikantik:compat-new` from the checkout, starts it on a fresh
+pgvector container and three seeded pages, writes through REST as the seeded admin (changes the forced password,
+creates and edits a page, uploads an attachment, posts a comment, signs in) and smokes it with `bin/smoke-wiki.sh`.
+It then stops it and starts `ghcr.io/jakefearsd/wikantik:X.Y.Z` on the same database and pages with a fresh work
+folder, smokes that, reads back the page text, the attachment bytes and the comment body, makes one more edit, and
+reads the previous version's log. Exit 0: compatible. Exit 1: incompatible (a failed step or read-back, a previous
+version that does not start, or an ERROR line not accepted by `bin/compat-check.allow`). Exit 2: could not run
+(no tag, the previous image cannot be pulled, no Docker, the build failed, the new build did not start); the release
+gate counts 2 as a failure, because a release must not pass by skipping it.
+
+```bash
+bin/compat-check.sh                    # previous = the highest vX.Y.Z tag
+bin/compat-check.sh --from 2.8.13      # production still runs something older than the last tag
+bin/compat-check.sh --keep             # keep containers, volumes and logs; prints their names and the removal commands
+```
+
+It takes about ten minutes (image build, two app starts). Embeddings are off (`WIKANTIK_GENAI_MODE=none`); the
+passwords are made fresh in each run and never printed. Every container, volume and the network it creates carries a
+run-unique suffix, and an exit trap removes exactly those, also after Ctrl-C. `bin/compat-check.allow` lists
+accepted previous-version ERROR lines, one extended regular expression per line, each under a comment saying why;
+it starts empty. A line is added only with a reason you can defend, never to make a red run green.
 
 **Gotchas from the first docker1 deploy:**
 

@@ -31,7 +31,8 @@
 #   bin/run-tests.sh                 # DEFAULT GATE: unit phase + deterministic IT modules
 #                                    #   (rest, sso, custom-jdbc, dense) — the pre-commit run
 #   bin/run-tests.sh --all           # EVERYTHING: default gate + the opt-in, heavy
-#                                    #   Authentik SCIM full-loop (scim-fullloop)
+#                                    #   Authentik SCIM full-loop (scim-fullloop) + the
+#                                    #   previous-version check (bin/compat-check.sh)
 #   bin/run-tests.sh --unit          # unit phase only (Phase 1)
 #   bin/run-tests.sh --it            # default-gate IT phase only (assumes a prior --unit)
 #   bin/run-tests.sh --module rest   # IT phase for one module: work|rest|sso|custom-jdbc|dense|scim-fullloop
@@ -78,6 +79,10 @@ There are two "everything" levels:
 
 MODES (default, no args: the default gate = unit, then default-gate IT modules)
   --all                  EVERYTHING: unit + default-gate IT modules + scim-fullloop
+                         + bin/compat-check.sh (the previous release must still run on the
+                         database and pages this build leaves; needs Docker and ghcr.io,
+                         builds the image, reported as "Compat: previous version"; its
+                         exit 1 and exit 2 (could not run) both fail the run)
                          (and npm audit findings FAIL the run instead of warning;
                          seeded generator tests run every case on fresh seeds)
   --deep                 Seeded generator tests run every case on fresh seeds
@@ -327,6 +332,7 @@ RUN_UNIT=1
 RUN_IT=1
 RUN_FULLLOOP=0
 COLLAB=0         # --collab: IT modules run with collaborative editing on
+RUN_COMPAT=0     # --all: bin/compat-check.sh (previous-version check) after the IT phases
 STRICT_AUDIT=0   # --all: npm audit findings fail the run instead of warning
 FUZZ_MVN=()      # --all/--deep: -Dtests.fuzz=deep (see com.wikantik.testing.Fuzz)
 ONE_MODULE=""
@@ -371,7 +377,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --help|-h) usage; exit 0 ;;
     --list)    list_modules; exit 0 ;;
-    --all)     RUN_UNIT=1; RUN_IT=1; RUN_FULLLOOP=1; STRICT_AUDIT=1; FUZZ_MVN=(-Dtests.fuzz=deep) ;;
+    --all)     RUN_UNIT=1; RUN_IT=1; RUN_FULLLOOP=1; RUN_COMPAT=1; STRICT_AUDIT=1; FUZZ_MVN=(-Dtests.fuzz=deep) ;;
     --deep)    FUZZ_MVN=(-Dtests.fuzz=deep) ;;
     --collab)  COLLAB=1 ;;
     --fullloop) RUN_UNIT=0; RUN_IT=0; ONE_MODULE="scim-fullloop" ;;
@@ -680,6 +686,31 @@ if [ "$RUN_FULLLOOP" = 1 ] && [ "$COLLAB" = 0 ]; then
   cj_mod="wikantik-it-tests/wikantik-it-test-custom-jdbc"
   run_step "IT: ${cj_mod} (collab)" "${LOG_DIR}/it-custom-jdbc-collab.log" \
     clean install -Pintegration-tests -fae "${EMBED_MVN_OPT}" "-Dit.collab.jvmargs=${COLLAB_FLAGS}" "-Dit.collab=true" -pl "$cj_mod"
+fi
+
+# --all: the previous release must still run on what this build leaves in the database and
+# the page folder (A4). Docker-heavy, so it is part of the release gate only. Exit 2 (could not
+# run: no image, no Docker, build failed) is a failure: a release must not pass by skipping it.
+if [ "$RUN_COMPAT" = 1 ]; then
+  echo ">>> Compat: previous version (bin/compat-check.sh)"
+  compat_log="${LOG_DIR}/compat-check.log"
+  compat_t0="$(date +%s)"
+  compat_rc=0
+  case "$OUTPUT_MODE" in
+    console) bin/compat-check.sh 2>&1 || compat_rc=$? ;;
+    both)    bin/compat-check.sh 2>&1 | tee "$compat_log"; compat_rc=${PIPESTATUS[0]} ;;
+    *)       bin/compat-check.sh > "$compat_log" 2>&1 || compat_rc=$? ;;
+  esac
+  compat_dur="$(fmt_dur $(( $(date +%s) - compat_t0 )) )"
+  if [ "$compat_rc" -eq 0 ]; then
+    echo "PASS  Compat: previous version  [${compat_dur}]" | tee -a "$REPORT"
+  else
+    overall_rc=1
+    if [ "$compat_rc" -eq 2 ]; then compat_why="could not run"; else compat_why="incompatible"; fi
+    echo "FAIL  Compat: previous version (${compat_why}, exit ${compat_rc})  [${compat_dur}]" | tee -a "$REPORT"
+    [ -f "$compat_log" ] && tail -5 "$compat_log" | sed 's/^/        /' | tee -a "$REPORT"
+    echo "        (log: ${compat_log})" | tee -a "$REPORT"
+  fi
 fi
 
 total_dur="$(fmt_dur $(( $(date +%s) - run_start_epoch )) )"

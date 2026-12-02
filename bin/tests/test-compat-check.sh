@@ -1,0 +1,330 @@
+#!/usr/bin/env bash
+# Tests for bin/compat-check.sh. `docker` and `curl` are stubs on PATH: no container
+# starts, no network is reached, no database is touched. The stubs keep a tiny fake
+# wiki (pages, one attachment, comments) so the script's writes can be read back.
+#
+# Stub switches (environment of the run): STUB_PULL_FAIL, STUB_BUILD_FAIL, STUB_NO_DOCKER,
+# STUB_NEW_DIES, STUB_CORRUPT=page|attachment|comment, STUB_SMOKE_FAIL_OLD, STUB_OLD_LOG,
+# STUB_NEW_LOG, STUB_HANG.
+# Needs jq (the stub decodes the JSON the script sends). Run with </dev/null.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "${TMP}"' EXIT
+
+fail() { echo "FAIL: $*" >&2; exit 1; }
+ok()   { echo "ok: $*"; }
+
+[[ -f "${REPO_ROOT}/bin/compat-check.sh" ]] || fail "missing: bin/compat-check.sh"
+command -v jq >/dev/null || fail "this test needs jq"
+
+# ---- scratch repository: the script finds its repository from its own location ----
+mk_repo() {   # mk_repo DIR [tag...]
+    local r="$1"; shift
+    mkdir -p "${r}/bin" "${r}/docker/db"
+    cp "${REPO_ROOT}/bin/compat-check.sh" "${r}/bin/"
+    cp "${REPO_ROOT}/bin/smoke-wiki.sh" "${r}/bin/"
+    cp "${REPO_ROOT}/bin/compat-check.allow" "${r}/bin/" 2>/dev/null || : > "${r}/bin/compat-check.allow"
+    cp "${REPO_ROOT}/docker-compose.yml" "${r}/"
+    cp "${REPO_ROOT}/docker/db/001-init.sql" "${r}/docker/db/"
+    echo "FROM scratch" > "${r}/Dockerfile"
+    git -C "${r}" init -q
+    git -C "${r}" config user.name t; git -C "${r}" config user.email t@example.invalid
+    git -C "${r}" config commit.gpgsign false; git -C "${r}" config tag.gpgsign false
+    git -C "${r}" add -A; git -C "${r}" commit -q -m init
+    local t; for t in "$@"; do git -C "${r}" tag "${t}"; done
+}
+mk_repo "${TMP}/repo" v2.8.13 v2.9.0 v2.10.0 v3.0.0-rc1 vfoo
+mk_repo "${TMP}/notag"
+SCRIPT="${TMP}/repo/bin/compat-check.sh"
+chmod +x "${SCRIPT}" "${TMP}/notag/bin/compat-check.sh" 2>/dev/null || true
+
+# ---- stubs --------------------------------------------------------------------------
+mkdir -p "${TMP}/stubs"
+export STATE="${TMP}/state"
+
+cat > "${TMP}/stubs/docker" <<'STUB'
+#!/usr/bin/env bash
+echo "docker $*" >> "${STATE}/calls"
+cmd="${1:-}"; shift || true
+name_of() { local p=""; for a in "$@"; do [[ "$p" == "--name" ]] && { echo "$a"; return; }; p="$a"; done; }
+case "${cmd}" in
+    info) [[ -n "${STUB_NO_DOCKER:-}" ]] && exit 1; exit 0 ;;
+    pull) [[ -n "${STUB_PULL_FAIL:-}" && "$*" == *ghcr.io* ]] && { echo "pull access denied" >&2; exit 1; }; exit 0 ;;
+    image) exit 0 ;;
+    build) [[ -n "${STUB_BUILD_FAIL:-}" ]] && { echo "build exploded" >&2; exit 1; }; echo "built"; exit 0 ;;
+    network|volume)
+        sub="${1:-}"; shift || true
+        case "${sub}" in
+            create) echo "${cmd} $1" >> "${STATE}/created"; echo "$1" ;;
+            rm)     for n in "$@"; do [[ "$n" == -* ]] || echo "${cmd} ${n}" >> "${STATE}/removed"; done ;;
+            *) echo "unexpected ${cmd} ${sub}" >&2; exit 99 ;;
+        esac ;;
+    create) echo "container $(name_of "$@")" >> "${STATE}/created"; echo "seed-id" ;;
+    cp) exit 0 ;;
+    run)
+        n="$(name_of "$@")"; echo "container ${n}" >> "${STATE}/created"
+        case "$*" in
+            *pgvector*)         echo "up:db" >> "${STATE}/order" ;;
+            *wikantik:compat-new*) echo "up:new" >> "${STATE}/order" ;;
+            *ghcr.io*)          echo "up:old" >> "${STATE}/order"; echo old > "${STATE}/phase" ;;
+        esac
+        echo "container-id" ;;
+    port)  echo "127.0.0.1:40123" ;;
+    exec)  exit 0 ;;
+    inspect)
+        if [[ "$*" == *"-new-"* && -n "${STUB_NEW_DIES:-}" ]]; then echo false; else echo true; fi ;;
+    logs)
+        case "$*" in
+            *"-old-"*) [[ -n "${STUB_OLD_LOG:-}" ]] && cat "${STUB_OLD_LOG}" || true ;;
+            *"-new-"*) [[ -n "${STUB_NEW_LOG:-}" ]] && cat "${STUB_NEW_LOG}" || true ;;
+            *) echo "database system is ready to accept connections" ;;
+        esac ;;
+    stop)  for n in "$@"; do [[ "$n" == -* || "$n" =~ ^[0-9]+$ ]] && continue
+                [[ "$n" == *"-new-"* ]] && echo "stop:new" >> "${STATE}/order"; done ;;
+    rm)    for n in "$@"; do [[ "$n" == -* ]] || echo "container ${n}" >> "${STATE}/removed"; done ;;
+    *) echo "unexpected docker call: ${cmd} $*" >&2; exit 99 ;;
+esac
+STUB
+
+cat > "${TMP}/stubs/curl" <<'STUB'
+#!/usr/bin/env bash
+method=GET; url=""; out=""; wcode=""; data=""; jar=""; form=""; usejar=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -X) method="$2"; shift 2 ;;
+        -o) out="$2"; shift 2 ;;
+        -w) wcode=1; shift 2 ;;
+        -d|--data|--data-binary) data="$2"; shift 2 ;;
+        -F) [[ "$2" == file=@* ]] && form="$2"; method=POST; shift 2 ;;
+        -c) jar="$2"; shift 2 ;;
+        -b) usejar="$2"; shift 2 ;;
+        -H|--max-time|-m) shift 2 ;;
+        http*) url="$1"; shift ;;
+        *) shift ;;
+    esac
+done
+[[ "${data}" == "@-" ]] && data="$(cat)"
+[[ -z "${data}" && "${method}" != GET ]] && data="$(cat 2>/dev/null </dev/null || true)"
+path="${url#http://127.0.0.1:40123}"; path="${path#http://localhost:40123}"
+p="${path%%\?*}"
+echo "curl:${method}:${p}" >> "${STATE}/order"
+echo "curl ${method} ${path}" >> "${STATE}/calls"
+phase=new; [[ -f "${STATE}/phase" ]] && phase=old
+code=200; body=""; skip=""
+S="${STATE}/store"; mkdir -p "${S}"
+corrupt() { [[ "${phase}" == old && "${STUB_CORRUPT:-}" == "$1" ]]; }
+case "${method} ${p}" in
+    "GET /api/health")
+        if [[ -n "${STUB_HANG:-}" ]]; then : > "${STATE}/hanging"; sleep 5; fi
+        body='{"status":"UP"}' ;;
+    "GET /wiki/Main")        body='# Main' ;;
+    "GET /api/changes")      body='[{"slug":"Main"}]' ;;
+    "GET /api/search")
+        if [[ "${phase}" == old && -n "${STUB_SMOKE_FAIL_OLD:-}" ]]; then code=500; else body='{"results":[{"name":"WikiOverview"}]}'; fi ;;
+    "POST /api/auth/login")
+        pw="$(jq -r .password <<<"${data}")"
+        if [[ -f "${STATE}/pwchanged" ]]; then
+            [[ "${pw}" == "$(cat "${STATE}/pwchanged")" ]] || code=401
+            body='{"success":true,"mustChangePassword":false}'
+        else
+            body='{"success":true,"mustChangePassword":true}'
+        fi
+        [[ -n "${jar}" ]] && echo "session" > "${jar}" ;;
+    "PUT /api/auth/profile")
+        jq -r .newPassword <<<"${data}" > "${STATE}/pwchanged"; body='{"success":true}' ;;
+    "PUT /api/pages/"*)
+        jq -r .content <<<"${data}" > "${S}/page.${p##*/}"; body='{"success":true}' ;;
+    "GET /wiki/CompatNote")
+        if corrupt page; then body="something else entirely"; else body="$(cat "${S}/page.CompatNote" 2>/dev/null || true)"; fi ;;
+    "POST /api/attachments/"*)
+        f="${form#file=@}"; f="${f%%;*}"; cp "${f}" "${S}/attachment"; body='{"success":true}' ;;
+    "GET /api/attachments/"*)
+        skip=1
+        if corrupt attachment; then head -c 16 /dev/zero > "${out:-/dev/stdout}"
+        else cp "${S}/attachment" "${out:-/dev/stdout}"; fi ;;
+    "POST /api/comment-threads")
+        jq -r .text <<<"${data}" > "${S}/comment"; body='{"id":"t1"}' ;;
+    "GET /api/comment-threads")
+        if corrupt comment; then body='[{"comments":[{"body":"not it"}]}]'
+        else body="[{\"comments\":[{\"body\":\"$(cat "${S}/comment" 2>/dev/null || true)\"}]}]"; fi ;;
+    *) body="" ;;
+esac
+if [[ -n "${wcode}" ]]; then
+    if [[ -n "${out}" ]]; then [[ -n "${skip}" ]] || printf '%s' "${body}" > "${out}"; printf '%s' "${code}"
+    else printf '%s\n%s' "${body}" "${code}"; fi
+else
+    [[ "${code}" -ge 400 ]] && exit 22
+    if [[ -n "${out}" ]]; then printf '%s' "${body}" > "${out}"; elif [[ -n "${body}" ]]; then printf '%s\n' "${body}"; fi
+fi
+exit 0
+STUB
+chmod +x "${TMP}/stubs/docker" "${TMP}/stubs/curl"
+export PATH="${TMP}/stubs:${PATH}"
+
+# ---- helpers ------------------------------------------------------------------------
+RC=0
+run() {   # run [env VAR=val ...] -- args...   (env assignments before --)
+    rm -rf "${STATE}"; mkdir -p "${STATE}"
+    : > "${STATE}/calls"; : > "${STATE}/order"; : > "${STATE}/created"; : > "${STATE}/removed"
+    local envs=() a
+    while [[ $# -gt 0 && "$1" != -- ]]; do envs+=("$1"); shift; done
+    shift
+    RC=0
+    env COMPAT_HEALTH_TIMEOUT=4 COMPAT_POLL_INTERVAL=1 "${envs[@]}" "${SCRIPT}" "$@" \
+        > "${STATE}/out" 2>&1 </dev/null || RC=$?
+}
+expect_rc() { [[ "${RC}" == "$1" ]] || { cat "${STATE}/out" >&2; fail "$2: exit ${RC}, expected $1"; }; }
+in_order() {   # in_order PATTERN... : each pattern (ERE) appears, in this order, in the order log
+    printf '%s\n' "$@" > "${STATE}/patterns"
+    awk 'NR==FNR { pat[++cnt]=$0; next } { if (k<cnt && $0 ~ pat[k+1]) k++ } END { exit !(k==cnt) }' \
+        "${STATE}/patterns" "${STATE}/order"
+}
+no_call() { ! grep -qE "$1" "${STATE}/calls"; }
+
+# ---- 1. usage -------------------------------------------------------------------------
+"${SCRIPT}" --help </dev/null > "${TMP}/help" 2>&1 || fail "--help must exit 0"
+grep -q "Usage:" "${TMP}/help" || fail "--help prints no usage"
+ok "--help exits 0 with usage"
+rc=0; "${SCRIPT}" --bogus </dev/null >/dev/null 2>&1 || rc=$?
+[[ "${rc}" == 2 ]] || fail "unknown argument exits ${rc}, expected 2"
+rc=0; "${SCRIPT}" --from 2.8 </dev/null >/dev/null 2>&1 || rc=$?
+[[ "${rc}" == 2 ]] || fail "malformed --from exits ${rc}, expected 2"
+ok "bad arguments exit 2"
+
+# ---- 2. no tag, no --from ----------------------------------------------------------------
+SCRIPT="${TMP}/notag/bin/compat-check.sh" run --
+SCRIPT="${TMP}/notag/bin/compat-check.sh"; run --
+expect_rc 2 "no v* tag and no --from"
+no_call "^docker (pull|build|run)" || fail "no tag: docker must not be used"
+SCRIPT="${TMP}/repo/bin/compat-check.sh"
+ok "no v* tag and no --from exits 2 before touching docker"
+
+# ---- 3. the previous image is pulled, always; a failed pull is exit 2 -------------------------
+run --
+expect_rc 0 "happy path (default tag)"
+grep -q "^docker pull ghcr.io/jakefearsd/wikantik:2.10.0$" "${STATE}/calls" || fail "default --from must be the highest vX.Y.Z tag (2.10.0)"
+ok "default previous version is the highest vX.Y.Z tag"
+run -- --from 2.8.13
+expect_rc 0 "happy path (--from)"
+grep -q "^docker pull ghcr.io/jakefearsd/wikantik:2.8.13$" "${STATE}/calls" || fail "--from not honoured"
+ok "--from names the previous image"
+
+run STUB_PULL_FAIL=1 -- --from 2.8.13
+expect_rc 2 "pull failure"
+no_call "^docker (run|build|create)" || fail "pull failure: nothing may start or build"
+ok "an image that cannot be pulled exits 2, even when docker has it locally"
+
+# ---- 4. phases in order -----------------------------------------------------------------------
+run -- --from 2.8.13
+expect_rc 0 "phase order run"
+in_order '^up:db$' '^up:new$' \
+         '^curl:PUT:/api/pages/CompatNote$' '^curl:POST:/api/attachments/CompatNote$' '^curl:POST:/api/comment-threads$' \
+         '^curl:GET:/api/search$' '^stop:new$' '^up:old$' '^curl:GET:/api/search$' \
+         '^curl:GET:/wiki/CompatNote$' '^curl:GET:/api/attachments/CompatNote/compat.bin$' '^curl:GET:/api/comment-threads$' \
+         '^curl:PUT:/api/pages/CompatNote$' \
+    || { cat "${STATE}/order" >&2; fail "phases out of order"; }
+ok "phases run in order: new up, writes, smoke, stop, previous up, smoke, read-back, edit"
+grep -q "^curl:POST:/api/auth/login$" "${STATE}/order" || fail "the check never signs in"
+grep -q "^curl:PUT:/api/auth/profile$" "${STATE}/order" || fail "the forced password change is skipped"
+ok "signs in and changes the forced password"
+
+# ---- 5. read-back ------------------------------------------------------------------------------
+for what in page attachment comment; do
+    run STUB_CORRUPT="${what}" -- --from 2.8.13
+    expect_rc 1 "read-back ${what}"
+    grep -qi "${what}" "${STATE}/out" || fail "read-back ${what}: the report must name it"
+done
+ok "a failed read-back of page, attachment or comment exits 1 and says which"
+run STUB_SMOKE_FAIL_OLD=1 -- --from 2.8.13
+expect_rc 1 "smoke on previous"
+ok "a failing smoke of the previous version exits 1"
+
+# ---- 6. ERROR lines of the previous version ----------------------------------------------------
+cat > "${TMP}/old-error.log" <<'LOG'
+{"@timestamp":"2026-12-02T10:00:00.000Z","log.level":"INFO","message":"all well"}
+{"@timestamp":"2026-12-02T10:00:01.000Z","log.level":"ERROR","message":"column users.shiny does not exist","log.logger":"com.wikantik.x"}
+LOG
+run STUB_OLD_LOG="${TMP}/old-error.log" -- --from 2.8.13
+expect_rc 1 "disallowed ERROR"
+grep -q "column users.shiny does not exist" "${STATE}/out" || fail "the disallowed ERROR line must be printed"
+ok "an ERROR line not in the allow file prints and exits 1"
+
+printf '%s\n' '# a reason' 'users\.shiny does not exist' > "${TMP}/repo/bin/compat-check.allow"
+run STUB_OLD_LOG="${TMP}/old-error.log" -- --from 2.8.13
+expect_rc 0 "allowed ERROR"
+ok "an ERROR line matching the allow file does not fail"
+printf '%s\n' '# a reason' '' '   ' 'unrelated pattern' > "${TMP}/repo/bin/compat-check.allow"
+run STUB_OLD_LOG="${TMP}/old-error.log" -- --from 2.8.13
+expect_rc 1 "comment and blank lines in the allow file match nothing"
+: > "${TMP}/repo/bin/compat-check.allow"
+
+run STUB_NEW_LOG="${TMP}/old-error.log" -- --from 2.8.13
+expect_rc 0 "ERROR in the new version's log"
+ok "ERROR lines of the new version are not judged"
+
+# ---- 7. could not run --------------------------------------------------------------------------
+run STUB_BUILD_FAIL=1 -- --from 2.8.13
+expect_rc 2 "image build fails"
+no_call "^docker run" || fail "build failure: nothing may start"
+ok "a failed image build exits 2"
+run STUB_NO_DOCKER=1 -- --from 2.8.13
+expect_rc 2 "docker missing"
+ok "docker unavailable exits 2"
+run STUB_NEW_DIES=1 -- --from 2.8.13
+expect_rc 2 "new build does not start"
+grep -q "^curl:\(PUT\|POST\):/api/\(pages\|attachments\|comment-threads\)" "${STATE}/order" && fail "a write happened although the new build never came up"
+grep -q "^up:old$" "${STATE}/order" && fail "the previous image must not start after a failed new start"
+ok "a new build that never starts exits 2 before any write"
+
+# ---- 8. cleanup ----------------------------------------------------------------------------------
+check_cleanup() {
+    sort -u "${STATE}/created" > "${STATE}/created.u"; sort -u "${STATE}/removed" > "${STATE}/removed.u"
+    [[ -s "${STATE}/created.u" ]] || fail "$1: nothing created?"
+    diff -u "${STATE}/created.u" "${STATE}/removed.u" >&2 || fail "$1: removed set differs from created set"
+    no_call "^docker (system|container prune|volume prune|network prune|image prune|compose)" || fail "$1: blanket cleanup used"
+    grep -qE "^docker (volume|network) rm .*-f" "${STATE}/calls" && fail "$1: forced rm on volume/network" || true
+    grep -E "^(container|volume|network) " "${STATE}/created.u" | grep -vq "wikantik-compat-" && fail "$1: created a name without the compat prefix" || true
+}
+run -- --from 2.8.13; expect_rc 0 "cleanup, success"; check_cleanup success
+run STUB_CORRUPT=page -- --from 2.8.13; expect_rc 1 "cleanup, failure"; check_cleanup failure
+run STUB_NEW_DIES=1 -- --from 2.8.13; expect_rc 2 "cleanup, could not run"; check_cleanup "could not run"
+ok "the trap removes exactly what the run created, on every exit"
+# every name carries a suffix that differs between runs
+run -- --from 2.8.13; cp "${STATE}/created" "${TMP}/c1"
+run -- --from 2.8.13
+! diff -q <(grep -v '^$' "${TMP}/c1" | sort) <(sort "${STATE}/created") >/dev/null || fail "two runs used identical names"
+ok "names are unique per run"
+
+( rm -rf "${STATE}"; mkdir -p "${STATE}"; : > "${STATE}/calls"; : > "${STATE}/order"; : > "${STATE}/created"; : > "${STATE}/removed"
+  COMPAT_HEALTH_TIMEOUT=30 COMPAT_POLL_INTERVAL=1 STUB_HANG=1 setsid "${SCRIPT}" --from 2.8.13 > "${STATE}/out" 2>&1 </dev/null &
+  pid=$!
+  for _ in $(seq 1 100); do [[ -f "${STATE}/hanging" ]] && break; sleep 0.1; done
+  [[ -f "${STATE}/hanging" ]] || { echo "script never reached the health wait" >&2; exit 1; }
+  kill -TERM -- "-${pid}" 2>/dev/null || true
+  wait "${pid}" 2>/dev/null || true ) || fail "signal test could not run"
+check_cleanup "SIGTERM"
+ok "an interrupted run still removes what it created"
+
+# ---- 9. --keep ---------------------------------------------------------------------------------------
+run -- --from 2.8.13 --keep
+expect_rc 0 "--keep"
+# the page-seeding helper container is removed as soon as it has copied the pages; nothing else may go
+grep -v "^container wikantik-compat-seed-" "${STATE}/removed" && fail "--keep removed something besides the seeding helper"
+while read -r kind n; do
+    [[ "${n}" == wikantik-compat-seed-* ]] && continue
+    grep -qF "${n}" "${STATE}/out" || fail "--keep did not print ${kind} ${n}"
+done < <(sort -u "${STATE}/created")
+ok "--keep removes nothing and prints every name"
+
+# ---- 10. no password in the output ----------------------------------------------------------------------
+run -- --from 2.8.13
+expect_rc 0 "password run"
+pw="$(cat "${STATE}/pwchanged")"
+[[ ${#pw} -ge 12 ]] || fail "the throwaway password is too short (${#pw})"
+grep -qF "${pw}" "${STATE}/out" && fail "the password was printed"
+grep -qF "${pw}" "${STATE}/calls" && fail "the password is on a command line"
+ok "no password in the output or on a command line"
+
+echo "ALL PASSED"

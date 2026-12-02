@@ -1,0 +1,4 @@
+# ERROR lines of the PREVIOUS version that bin/compat-check.sh accepts.
+# One extended regular expression per line (matched against the whole log line), each
+# preceded by a comment saying why it is accepted. '#' lines and blank lines are ignored.
+# Add an entry only with a reason you can defend; never to turn a red run green.

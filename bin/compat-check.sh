@@ -53,7 +53,7 @@
 # Environment (tests and slow machines): COMPAT_HEALTH_TIMEOUT seconds to wait for an
 # app to report UP (default 420); COMPAT_POLL_INTERVAL seconds between polls (default 3);
 # COMPAT_PULL_TIMEOUT (default 900) and COMPAT_BUILD_TIMEOUT (default 3600) seconds for
-# docker pull and docker build, which are cut off with exit 2 (needs `timeout`, else unbounded).
+# docker pull and docker build, which are cut off with exit 2.
 #
 # Exit codes: 0 compatible · 1 incompatible (a failed step or read-back, a previous
 # version that does not start, a disallowed ERROR) · 2 could not run (no tag, image
@@ -67,8 +67,22 @@ HEALTH_TIMEOUT="${COMPAT_HEALTH_TIMEOUT:-420}"
 POLL="${COMPAT_POLL_INTERVAL:-3}"
 PULL_TIMEOUT="${COMPAT_PULL_TIMEOUT:-900}"
 BUILD_TIMEOUT="${COMPAT_BUILD_TIMEOUT:-3600}"
-# bounded SECONDS COMMAND...: run with a time limit when `timeout` exists.
-bounded() { local t="$1"; shift; if command -v timeout >/dev/null 2>&1; then timeout "${t}" "$@"; else "$@"; fi; }
+# bounded SECONDS COMMAND...: run COMMAND in the background and wait for it, so a signal sent to this
+# script (Ctrl-C, kill) is handled at once and the trap can stop the command; a watchdog ends it
+# after SECONDS (exit status 143, a failure). The command's redirections are those of the call.
+CHILD_PID=""
+bounded() {
+    local t="$1" rc wd; shift
+    "$@" &
+    CHILD_PID=$!
+    ( local i; for (( i = 0; i < t; i++ )); do sleep 1; kill -0 "${CHILD_PID}" 2>/dev/null || exit 0; done
+      kill -TERM "${CHILD_PID}" 2>/dev/null ) &
+    wd=$!
+    wait "${CHILD_PID}"; rc=$?
+    kill "${wd}" 2>/dev/null; wait "${wd}" 2>/dev/null
+    CHILD_PID=""
+    return "${rc}"
+}
 
 FROM=""
 KEEP=0
@@ -143,20 +157,30 @@ untrack_container() {
 # containers ("Running in") and, in reverse order, the untagged layers THIS run's logs show as
 # newly created (not "Using cache", not the FROM base). Refusals (a child or a tag exists) are fine.
 cleanup_build_leftovers() {
-    local log id kind
-    local -a ids=() cids=()
+    local log id kind img ok x
+    local -a ids=() cids=() seen=()
     for log in "${WORK}/build-stage.log" "${WORK}/build.log"; do
         [[ -f "${log}" ]] || continue
+        # Only whole ids count: 12 or 64 hex digits, alone at the end of the line. "I" = a layer this
+        # step created; "S" = any id printed (cached, FROM or new), the images a build container may run on.
         while read -r kind id; do
-            if [[ "${kind}" == C ]]; then cids+=("${id}"); else ids+=("${id}"); fi
+            case "${kind}" in C) cids+=("${id}") ;; I) ids+=("${id}"); seen+=("${id}") ;; S) seen+=("${id}") ;; esac
         done < <(awk '
+            function whole(x) { return x ~ /^[0-9a-f]+$/ && (length(x) == 12 || length(x) == 64) }
             /^Step [0-9]+\/[0-9]+ : / { isfrom = ($0 ~ /^Step [0-9]+\/[0-9]+ : FROM /); cached = 0; next }
             /^ ---> Using cache$/ { cached = 1; next }
-            /^ ---> Running in [0-9a-f]+$/ { print "C", $4; next }
-            /^ ---> [0-9a-f]+$/ { if (!cached && !isfrom) print "I", $2; cached = 0; isfrom = 0 }
+            /^ ---> Running in / { if (whole($4) && NF == 4) print "C", $4; next }
+            /^ ---> / { if (NF == 2 && whole($2)) { print (!cached && !isfrom) ? "I" : "S", $2; cached = 0; isfrom = 0 } }
         ' "${log}")
     done
-    for id in "${cids[@]:-}"; do [[ -n "${id}" ]] && { docker rm -f -v "${id}" >/dev/null 2>&1 || true; }; done
+    # A build container is removed only if it runs on an image this run's log printed.
+    for id in "${cids[@]:-}"; do
+        [[ -n "${id}" ]] || continue
+        img="$(docker inspect -f '{{.Image}}' "${id}" 2>/dev/null)"; img="${img#sha256:}"
+        ok=0
+        for x in "${seen[@]:-}"; do [[ -n "${x}" && "${img}" == "${x}"* ]] && { ok=1; break; }; done
+        [[ "${ok}" == 1 ]] && { docker rm -f -v "${id}" >/dev/null 2>&1 || true; }
+    done
     local i
     for (( i = ${#ids[@]} - 1; i >= 0; i-- )); do
         id="${ids[i]}"
@@ -169,6 +193,9 @@ cleanup_build_leftovers() {
 on_exit() {
     local rc=$?
     trap - EXIT INT TERM HUP
+    if [[ -n "${CHILD_PID}" ]]; then   # a pull, build or exec still running: stop it first
+        kill -TERM "${CHILD_PID}" 2>/dev/null; wait "${CHILD_PID}" 2>/dev/null
+    fi
     if [[ "${KEEP}" == 1 ]]; then
         say "kept (--keep). Logs and files: ${WORK}"
         local c v n

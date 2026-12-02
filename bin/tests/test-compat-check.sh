@@ -105,9 +105,15 @@ case "${cmd}" in
         # the legacy builder's output: a FROM step, a cached step, one new layer that is running, the rest
         a="$(imgdb new b0b0b0b0b001)"
         c="c0$(printf '%010x' $((RANDOM * 32768 + RANDOM)))"; echo "${c}" >> "${STATE}/leftover_containers"
+        echo "${c} sha256:b0b0b0b0b001$(printf '0%.0s' $(seq 1 52))" >> "${STATE}/container_image"
         printf 'Step 1/5 : FROM base\n ---> b0b0b0b0b001\nStep 2/5 : RUN cached\n ---> Using cache\n ---> cac4ecac4e01\n'
         printf 'Step 3/5 : RUN one\n ---> Running in %s\n ---> %s\n' "${c}" "${a}"
         printf 'Step 4/5 : RUN tagged-by-someone-else\n ---> 7a99ed7a9901\n'
+        if [[ -n "${STUB_BUILD_FOREIGN:-}" ]]; then   # a step's own output that looks like a build container line
+            echo "c0ffffffffff sha256:ffffffffffff$(printf '0%.0s' $(seq 1 52))" >> "${STATE}/container_image"
+            echo "c0ffffffffff" > "${STATE}/foreign_containers"
+            printf ' ---> Running in c0ffffffffff\n'
+        fi
         if [[ -n "${STUB_BUILD_MIDFAIL:-}" ]]; then echo "step 5 failed" >&2; [[ -n "${forcerm}" ]] && sed -i "/^${c}$/d" "${STATE}/leftover_containers"; exit 1; fi
         if [[ -n "${STUB_BUILD_HANG:-}" ]]; then : > "${STATE}/hanging-build"; sleep 30; exit 1; fi
         sed -i "/^${c}$/d" "${STATE}/leftover_containers"
@@ -138,7 +144,9 @@ case "${cmd}" in
     port)  echo "127.0.0.1:40123" ;;
     exec)  exit 0 ;;
     inspect)
-        if [[ "$*" == *"-new-"* && -n "${STUB_NEW_DIES:-}" ]]; then echo false
+        if [[ "$*" == *"{{.Image}}"* ]]; then
+            awk -v c="${*: -1}" '$1 == c { print $2; f=1 } END { exit !f }' "${STATE}/container_image" 2>/dev/null; exit $?
+        elif [[ "$*" == *"-new-"* && -n "${STUB_NEW_DIES:-}" ]]; then echo false
         elif [[ "$*" == *"-new-"* && -f "${STATE}/stopped" && -z "${STUB_NOSTOP:-}" ]]; then echo false
         elif [[ "$*" == *"-old-"* && -n "${STUB_OLD_DIES:-}" ]]; then echo false
         else echo true; fi ;;
@@ -151,7 +159,7 @@ case "${cmd}" in
     stop)  for n in "$@"; do [[ "$n" == -* || "$n" =~ ^[0-9]+$ ]] && continue
                 [[ "$n" == *"-new-"* ]] && { echo "stop:new" >> "${STATE}/order"; : > "${STATE}/stopped"; }; done ;;
     rm)    for n in "$@"; do [[ "$n" == -* ]] && continue
-                if [[ "${n}" =~ ^c0[0-9a-f]{10}$ ]]; then sed -i "/^${n}$/d" "${STATE}/leftover_containers"; else echo "container ${n}" >> "${STATE}/removed"; fi; done ;;
+                if [[ "${n}" =~ ^c0[0-9a-f]{10}$ ]]; then sed -i "/^${n}$/d" "${STATE}/leftover_containers" "${STATE}/foreign_containers" 2>/dev/null || true; else echo "container ${n}" >> "${STATE}/removed"; fi; done ;;
     *) echo "unexpected docker call: ${cmd} $*" >&2; exit 99 ;;
 esac
 STUB
@@ -193,8 +201,10 @@ case "${method} ${p}" in
     "GET /api/search")
         if [[ "${phase}" == old && -n "${STUB_SMOKE_FAIL_OLD:-}" ]]; then code=500; else body='{"results":[{"name":"WikiOverview"}]}'; fi ;;
     "POST /api/auth/login")
+        [[ "${phase}" == new && -n "${STUB_SIGN_FAIL_NEW:-}" ]] && { code=401; break_login=1; }
         pw="$(jq -r .password <<<"${data}")"
-        if [[ -f "${STATE}/pwchanged" ]]; then
+        if [[ -n "${break_login:-}" ]]; then body='{"error":true}'
+        elif [[ -f "${STATE}/pwchanged" ]]; then
             [[ "${pw}" == "$(cat "${STATE}/pwchanged")" ]] || code=401
             body='{"success":true,"mustChangePassword":false}'
         else
@@ -406,17 +416,54 @@ grep -q "^up:old$" "${STATE}/order" && fail "the previous image started while th
 ok "a new build that does not stop exits 2 and the previous image never starts"
 run STUB_OLD_DIES=1 -- --from 2.8.13
 expect_rc 1 "previous version stops at start"
-grep -qi "previous version" "${STATE}/out" || fail "the report must name the previous version"
+grep -qE "^INCOMPATIBLE: .*previous version 2\.8\.13" "${STATE}/out" || fail "the INCOMPATIBLE line must name the previous version"
 ok "a previous version that stops at start exits 1"
 run STUB_OLD_UNHEALTHY=1 -- --from 2.8.13
 expect_rc 1 "previous version never healthy"
-grep -qi "previous version" "${STATE}/out" || fail "the report must name the previous version"
+grep -qE "^INCOMPATIBLE: .*previous version 2\.8\.13" "${STATE}/out" || fail "the INCOMPATIBLE line must name the previous version"
 ok "a previous version that never reports UP exits 1"
 run STUB_CORRUPT=page -- --from 2.8.13
-grep -q "on previous version 2.8.13\|previous version 2.8.13" "${STATE}/out" || fail "a failure must say which version failed"
+expect_rc 1 "read-back names the version"
+grep -qE "^INCOMPATIBLE: .*previous version 2\.8\.13" "${STATE}/out" || fail "the INCOMPATIBLE line must name the previous version"
+run STUB_SIGN_FAIL_NEW=1 -- --from 2.8.13
+expect_rc 1 "new-phase failure names the new build"
+grep -qE "^INCOMPATIBLE: .* on the new build" "${STATE}/out" || fail "a new-phase failure must say the new build failed"
 run STUB_PULL_HANG=1 COMPAT_PULL_TIMEOUT=1 -- --from 2.8.13
 expect_rc 2 "pull hangs"
 ok "a pull that hangs is cut off and exits 2"
+
+# a line in a build's output that names a container the build did not make is left alone
+run STUB_BUILD_FOREIGN=1 -- --from 2.8.13
+expect_rc 0 "foreign container line"
+grep -qx "c0ffffffffff" "${STATE}/foreign_containers" || fail "a container whose image is not in the build log was removed"
+grep -q "rm -f -v c0ffffffffff" "${STATE}/calls" && fail "removal of a foreign container was attempted"
+check_cleanup "foreign container"
+ok "a build-log line naming a container whose image is not in the log is not removed"
+
+# Ctrl-C / kill aimed at the script alone (not its process group) must end a running build promptly.
+cat > "${TMP}/sigtest.py" <<'PY'
+import os, signal, subprocess, sys, time
+sig, script, state = getattr(signal, sys.argv[1]), sys.argv[2], sys.argv[3]
+env = dict(os.environ, STUB_BUILD_HANG="1", COMPAT_HEALTH_TIMEOUT="30", COMPAT_POLL_INTERVAL="1")
+def reset(): signal.signal(signal.SIGINT, signal.SIG_DFL)      # a background job starts with SIGINT ignored
+p = subprocess.Popen([script, "--from", "2.8.13"], env=env, preexec_fn=reset, stdin=subprocess.DEVNULL,
+                     stdout=open(os.path.join(state, "out"), "w"), stderr=subprocess.STDOUT)
+for _ in range(100):
+    if os.path.exists(os.path.join(state, "hanging-build")): break
+    time.sleep(0.1)
+else:
+    p.kill(); sys.exit("script never reached the build")
+t0 = time.time(); os.kill(p.pid, sig)                           # the script's own pid only
+try: p.wait(timeout=10)
+except subprocess.TimeoutExpired: p.kill(); sys.exit("did not exit within 10 s of the signal")
+print("exited %d in %.1fs" % (p.returncode, time.time() - t0))
+PY
+for sg in SIGINT SIGTERM; do
+    rm -rf "${STATE}"; mkdir -p "${STATE}"; : > "${STATE}/calls"; : > "${STATE}/order"; : > "${STATE}/created"; : > "${STATE}/removed"; : > "${STATE}/leftover_containers"; imgdb seed
+    python3 "${TMP}/sigtest.py" "${sg}" "${SCRIPT}" "${STATE}" || { cat "${STATE}/out" >&2; fail "${sg} to the script's pid alone did not end the build promptly"; }
+    check_cleanup "${sg} to the script only" nothing-else
+done
+ok "SIGINT and SIGTERM sent to the script's pid only end a running build within 10 s and leave nothing"
 
 # ---- 8c. the allow file is validated before anything runs ----------------------------------------------
 allow_case() {   # allow_case DESCRIPTION EXPECTED_RC LINE...

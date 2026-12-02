@@ -104,7 +104,7 @@ bin/run-tests.sh --module dense        # dense IT module alone
 mvn clean install -T 1C -DskipITs      # unit tests only; parallel is fine here
 ```
 
-The gate REQUIRES DOCKER (watch the shared embedder with `docker logs -f $(docker ps -qf name=wikantik-embed-test)`). Its static checks: PMD ratchet, npm audit (fails only under `--all`), eslint, vitest `--coverage`.
+The gate REQUIRES DOCKER (watch the shared embedder with `docker logs -f $(docker ps -qf name=wikantik-embed-test)`). Its static checks: PMD ratchet, npm audit (fails only under `--all`), eslint, vitest `--coverage`, the migration contract suite. `--all` also runs `bin/compat-check.sh`.
 
 Parallel IT execution is supported ONLY through `bin/run-tests.sh --parallel N`: its single
 reactor gives every IT module a build-helper-reserved free port set and a uniquely-named pgvector

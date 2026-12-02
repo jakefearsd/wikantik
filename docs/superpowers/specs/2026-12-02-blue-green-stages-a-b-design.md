@@ -144,8 +144,8 @@ part fails, and reloads over whatever the user was typing. What is missing is a 
 
 - The ladder stops acting once the app has rendered. Starting up is unchanged.
 - If a **route** fails to load, the user was already leaving the page (the editor's own unsaved-changes guard has run),
-  so reload once to the address they asked for. A `sessionStorage` marker, cleared after that route has rendered, prevents
-  a loop.
+  so reload once to the address they asked for. A counter in the address and a `sessionStorage` marker, both naming
+  the failed file and cleared only when that file loads, prevent a loop.
 - If something **inside** a page fails to load (diagrams, math, highlighting), never reload: comment and work-item forms
   have no unsaved-changes guard, so their text could be lost. Show the existing "new version" toast.
 - A route that still fails to load shows a "reload" message rather than an empty page.

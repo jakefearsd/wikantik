@@ -288,6 +288,82 @@ class MigrateScriptPostgresTest {
         assertEquals( 0, run( null, "--check" ).getExitCode() );
     }
 
+    /** Runs the script as a role that may connect and create, but (until granted) not read schema_migrations. */
+    private ExecResult runAs( final String role, final String... args ) throws Exception {
+        final List<String> cmd = new ArrayList<>( List.of( "timeout", "90", "env",
+            "DB_NAME=" + DB, "DB_APP_USER=" + PostgresTestDb.getUsername(), "PGUSER=" + role,
+            "PGPASSWORD=" + role, "PGHOST=localhost", "MIGRATE_LOCK_TIMEOUT=30", "bash", dir + "/migrate.sh" ) );
+        cmd.addAll( List.of( args ) );
+        return PostgresTestDb.execInContainer( cmd.toArray( new String[ 0 ] ) );
+    }
+
+    @Test
+    void anUnreadableTrackerIsAFailureNotNothingApplied() throws Exception {
+        publish();
+        assertEquals( 0, run( "60" ).getExitCode() );
+        final String role = "mig_noread_" + UUID.randomUUID().toString().substring( 0, 8 );
+        try ( Connection c = connect(); Statement st = c.createStatement() ) {
+            st.execute( "CREATE ROLE " + role + " LOGIN PASSWORD '" + role + "'" );
+            st.execute( "GRANT CREATE ON SCHEMA public TO " + role );
+        }
+        try {
+            for ( final String mode : new String[] { "--pending", "--check" } ) {
+                final ExecResult r = runAs( role, mode );
+                assertEquals( 1, r.getExitCode(), mode + ": " + r.getStdout() + r.getStderr() );
+                assertEquals( "", r.getStdout().strip(), mode );
+                assertTrue( r.getStderr().contains( "schema_migrations" ), r.getStderr() );
+            }
+            final ExecResult apply = runAs( role );
+            assertEquals( 1, apply.getExitCode(), apply.getStdout() + apply.getStderr() );
+            assertFalse( apply.getStdout().contains( "V00" ), "started again: " + apply.getStdout() );
+            assertEquals( "1", scalar( "SELECT count(*) FROM slow_once" ) );
+        } finally {
+            try ( Connection c = connect(); Statement st = c.createStatement() ) {
+                st.execute( "DROP OWNED BY " + role );
+                st.execute( "DROP ROLE " + role );
+            }
+        }
+    }
+
+    /** A psql in front of the real one that fails, or answers nonsense, for the "is there a tracker" question. */
+    private ExecResult runWithTrackerRead( final String stub, final String... args ) throws Exception {
+        final String script = "mkdir -p " + dir + "/fake && real=$(command -v psql) && printf '#!/bin/bash\\n"
+            + "case \"$*\" in *to_regclass*) " + stub + " ;; esac\\nexec %s \"$@\"\\n' \"$real\" > " + dir + "/fake/psql"
+            + " && chmod 755 " + dir + "/fake/psql && PATH=" + dir + "/fake:$PATH exec bash " + dir + "/migrate.sh \"$@\"";
+        final List<String> cmd = new ArrayList<>( List.of( "timeout", "90", "env",
+            "DB_NAME=" + DB, "DB_APP_USER=" + PostgresTestDb.getUsername(), "PGUSER=" + PostgresTestDb.getUsername(),
+            "PGPASSWORD=" + PostgresTestDb.getPassword(), "PGHOST=localhost", "MIGRATE_LOCK_TIMEOUT=30",
+            "bash", "-c", script, "migrate" ) );
+        cmd.addAll( List.of( args ) );
+        return PostgresTestDb.execInContainer( cmd.toArray( new String[ 0 ] ) );
+    }
+
+    @Test
+    void aFailedTrackerReadAppliesNothing() throws Exception {
+        publish();
+        assertEquals( 0, run( "60" ).getExitCode() );
+        for ( final String stub : new String[] { "exit 2", "exit 0" } ) {
+            final ExecResult apply = runWithTrackerRead( stub );
+            assertEquals( 1, apply.getExitCode(), stub + ": " + apply.getStdout() + apply.getStderr() );
+            assertFalse( apply.getStdout().contains( "V00" ), "started again: " + apply.getStdout() );
+            assertEquals( "1", scalar( "SELECT count(*) FROM slow_once" ) );
+            for ( final String mode : new String[] { "--pending", "--check" } ) {
+                final ExecResult r = runWithTrackerRead( stub, mode );
+                assertEquals( 1, r.getExitCode(), stub + " " + mode + ": " + r.getStdout() + r.getStderr() );
+                assertEquals( "", r.getStdout().strip() );
+            }
+        }
+    }
+
+    @Test
+    void releasingTheLockKeepsStderr() throws Exception {
+        publish();
+        final ExecResult r = PostgresTestDb.execInContainer( "bash", "-c",
+            "eval \"$(sed -n '/^release_lock()/,/^}/p' " + dir + "/migrate.sh)\"; sleep 30 & lock_pid=$!; "
+                + "exec {lock_in}>/dev/null; release_lock; echo still-here >&2" );
+        assertTrue( r.getStderr().contains( "still-here" ), "stderr was silenced: " + r.getStderr() );
+    }
+
     @Test
     void aBadTimeoutIsRefused() throws Exception {
         publish();

@@ -40,8 +40,9 @@
 # (psql --single-transaction), so a failure leaves neither the migration's
 # changes nor a row behind.
 #
-# Exit codes: 0 done (or nothing pending for --check), 1 failed or lock not
-# obtained, 2 bad argument or MIGRATE_LOCK_TIMEOUT, 3 --check found pending.
+# Exit codes: 0 done (or nothing pending for --check), 1 failed, the applied
+# versions could not be read, or lock not obtained, 2 bad argument or
+# MIGRATE_LOCK_TIMEOUT, 3 --check found pending.
 set -euo pipefail
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
@@ -120,22 +121,31 @@ if ! psql "${psql_args[@]}" -c 'SELECT 1;' >/dev/null 2>&1; then
     exit 1
 fi
 
-tracker_exists() {
-    local t
-    t=$(psql "${psql_args[@]}" -c "SELECT to_regclass('public.schema_migrations') IS NOT NULL;")
-    [[ "${t// /}" == "t" ]]
+# A failed read must never look like "nothing applied": it ends the script.
+read_failed() {
+    print_err "could not read schema_migrations in ${DB_NAME} as ${PGUSER}; stopping"
+    exit 1
+}
+
+# Sets tracker to t or f: does schema_migrations exist?
+read_tracker() {
+    tracker=$(psql "${psql_args[@]}" -c "SELECT to_regclass('public.schema_migrations') IS NOT NULL;") || read_failed
+    tracker="${tracker//[[:space:]]/}"
+    [[ "${tracker}" == "t" || "${tracker}" == "f" ]] || read_failed
 }
 
 # Fills pending[] with the migration files not yet recorded as applied, and
 # applied_count with how many versions the database has recorded.
 load_pending() {
     declare -A applied_set=()
-    local v path version
+    local v path version rows
     applied_count=0
-    if tracker_exists; then
+    read_tracker
+    if [[ "${tracker}" == "t" ]]; then
+        rows=$(psql "${psql_args[@]}" -c "SELECT version FROM schema_migrations ORDER BY version;") || read_failed
         while IFS= read -r v; do
-            [[ -n "${v}" ]] && applied_set["${v}"]=1
-        done < <(psql "${psql_args[@]}" -c "SELECT version FROM schema_migrations ORDER BY version;")
+            if [[ -n "${v}" ]]; then applied_set["${v}"]=1; fi
+        done <<< "${rows}"
         applied_count=${#applied_set[@]}
     fi
     pending=()
@@ -174,7 +184,7 @@ lock_in="${LOCKER[1]}"
 lock_out="${LOCKER[0]}"
 
 release_lock() {
-    exec {lock_in}>&- 2>/dev/null || true
+    { exec {lock_in}>&-; } 2>/dev/null || true
     kill "${lock_pid}" 2>/dev/null || true
     wait "${lock_pid}" 2>/dev/null || true
 }
@@ -213,7 +223,8 @@ run_psql() {
 # Bootstrap the tracker. V001 creates schema_migrations itself, but we
 # cannot query the table before it exists, so we apply V001 unconditionally
 # the first time (its CREATE TABLE IF NOT EXISTS makes this safe).
-if ! tracker_exists; then
+read_tracker
+if [[ "${tracker}" == "f" ]]; then
     print_warn "schema_migrations table not found — bootstrapping from V001"
     run_psql --single-transaction -f "${MIGRATIONS_DIR}/V001__schema_migrations.sql" \
         -c "INSERT INTO schema_migrations (version) VALUES ('V001__schema_migrations') ON CONFLICT DO NOTHING;"

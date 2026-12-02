@@ -7,8 +7,8 @@
 #
 #   1. Start a fresh pgvector container and a page volume seeded with three pages
 #      (Main, one that says "wiki", one with a wikilink).
-#   2. Build the NEW code into the image wikantik:compat-new (docker build of this
-#      checkout, several minutes) and start it on them. Through REST, as the seeded
+#   2. Build the NEW code into the image wikantik:compat-new-<run suffix> (docker build of
+#      this checkout, several minutes) and start it on them. Through REST, as the seeded
 #      admin: change the forced password, create and edit a page, upload an attachment,
 #      post a comment, sign in. Then run bin/smoke-wiki.sh.
 #   3. Stop it. Start the PREVIOUS image, ghcr.io/jakefearsd/wikantik:X.Y.Z, on the same
@@ -28,8 +28,8 @@
 # not local). It is slow, so it runs only in `bin/run-tests.sh --all`.
 #
 # Usage: bin/compat-check.sh [--from X.Y.Z] [--keep]
-#   --from X.Y.Z   previous version (default: the highest vX.Y.Z git tag). Use it when
-#                  production runs something older than the last tag.
+#   --from X.Y.Z   previous version (default: the highest vX.Y.Z git tag that does not
+#                  point at HEAD). Use it when production runs something older than that.
 #   --keep         keep containers, volumes, network and logs for inspection; the names
 #                  and the removal commands are printed. Without it, an EXIT/INT/TERM trap
 #                  removes exactly the names this run created (every name ends in a
@@ -57,7 +57,8 @@
 #
 # Exit codes: 0 compatible · 1 incompatible (a failed step or read-back, a previous
 # version that does not start, a disallowed ERROR) · 2 could not run (no tag, image
-# not pulled, Docker missing, image build failed, the new build did not start).
+# not pulled, Docker missing, image build failed, the new build did not start, the
+# previous version's log could not be read).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -102,9 +103,11 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "${FROM}" ]]; then
+    # A tag on HEAD is this build itself, not a previous version.
+    HEAD_TAGS="$(git -C "${ROOT}" tag --points-at HEAD 2>/dev/null)"
     FROM="$(git -C "${ROOT}" tag -l 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null \
-            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' | sort -V | tail -1)"
-    [[ -n "${FROM}" ]] || cannot_run "no vX.Y.Z tag in this repository and no --from; nothing to compare with"
+            | grep -vxF -e "${HEAD_TAGS:-none}" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' | sort -V | tail -1)"
+    [[ -n "${FROM}" ]] || cannot_run "no vX.Y.Z tag besides HEAD's own in this repository and no --from; nothing to compare with"
 fi
 [[ "${FROM}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "--from must look like X.Y.Z, got '${FROM}'" >&2; exit 2; }
 OLD_IMAGE="${GHCR}:${FROM}"
@@ -477,7 +480,8 @@ page="$(curl -fsS --max-time 30 -b "${CJAR}" "${BASE}/wiki/CompatNote?format=md"
 say "  edit reads back: OK"
 
 # ---- 5. ERROR lines of the previous version ------------------------------------------------------------
-docker logs "${OLD}" >"${WORK}/old.log" 2>&1 || true
+docker logs "${OLD}" >"${WORK}/old.log" 2>&1 \
+    || { tail -5 "${WORK}/old.log" >&2; cannot_run "cannot read the log of the previous version (docker logs ${OLD})"; }
 ERR_RE='"log\.level"[[:space:]]*:[[:space:]]*"(ERROR|FATAL)"|^(ERROR|FATAL)[: ]|^[0-9]{2}-[A-Za-z]{3}-[0-9]{4} [0-9:.]+ SEVERE|\] (ERROR|FATAL) '
 grep -E "${ERR_RE}" "${WORK}/old.log" > "${WORK}/old.errors" || true
 grep -Ev '^[[:space:]]*(#|$)' "${ALLOW}" > "${WORK}/allow.patterns" 2>/dev/null || : > "${WORK}/allow.patterns"

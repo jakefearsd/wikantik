@@ -5,7 +5,7 @@
 #
 # Stub switches (environment of the run): STUB_PULL_FAIL, STUB_BUILD_FAIL, STUB_NO_DOCKER,
 # STUB_NEW_DIES, STUB_CORRUPT=page|attachment|comment, STUB_SMOKE_FAIL_OLD, STUB_OLD_LOG,
-# STUB_NEW_LOG, STUB_HANG.
+# STUB_NEW_LOG, STUB_LOGS_FAIL, STUB_HANG.
 # Needs jq (the stub decodes the JSON the script sends). Run with </dev/null.
 set -euo pipefail
 
@@ -36,9 +36,12 @@ mk_repo() {   # mk_repo DIR [tag...]
     local t; for t in "$@"; do git -C "${r}" tag "${t}"; done
 }
 mk_repo "${TMP}/repo" v2.8.13 v2.9.0 v2.10.0 v3.0.0-rc1 vfoo
+# HEAD moved on from those and is itself already tagged (a gate re-run after the tag was cut).
+git -C "${TMP}/repo" commit -q --allow-empty -m next; git -C "${TMP}/repo" tag v2.11.0
+mk_repo "${TMP}/onlyhead" v2.8.13
 mk_repo "${TMP}/notag"
 SCRIPT="${TMP}/repo/bin/compat-check.sh"
-chmod +x "${SCRIPT}" "${TMP}/notag/bin/compat-check.sh" 2>/dev/null || true
+chmod +x "${SCRIPT}" "${TMP}/notag/bin/compat-check.sh" "${TMP}/onlyhead/bin/compat-check.sh" 2>/dev/null || true
 
 # ---- stubs --------------------------------------------------------------------------
 mkdir -p "${TMP}/stubs"
@@ -152,7 +155,8 @@ case "${cmd}" in
         else echo true; fi ;;
     logs)
         case "$*" in
-            *"-old-"*) [[ -n "${STUB_OLD_LOG:-}" ]] && cat "${STUB_OLD_LOG}" || true ;;
+            *"-old-"*) [[ -n "${STUB_LOGS_FAIL:-}" ]] && { echo "logs driver error" >&2; exit 1; }
+                [[ -n "${STUB_OLD_LOG:-}" ]] && cat "${STUB_OLD_LOG}" || true ;;
             *"-new-"*) [[ -n "${STUB_NEW_LOG:-}" ]] && cat "${STUB_NEW_LOG}" || true ;;
             *) echo "database system is ready to accept connections" ;;
         esac ;;
@@ -277,14 +281,17 @@ ok "bad arguments exit 2"
 SCRIPT="${TMP}/notag/bin/compat-check.sh"; run --
 expect_rc 2 "no v* tag and no --from"
 no_call "^docker (pull|build|run)" || fail "no tag: docker must not be used"
+SCRIPT="${TMP}/onlyhead/bin/compat-check.sh"; run --
+expect_rc 2 "the only v* tag points at HEAD"
+no_call "^docker (pull|build|run)" || fail "only tag at HEAD: docker must not be used"
 SCRIPT="${TMP}/repo/bin/compat-check.sh"
-ok "no v* tag and no --from exits 2 before touching docker"
+ok "no v* tag (or none but HEAD's own) and no --from exits 2 before touching docker"
 
 # ---- 3. the previous image is pulled, always; a failed pull is exit 2 -------------------------
 run --
 expect_rc 0 "happy path (default tag)"
-grep -q "^docker pull ghcr.io/jakefearsd/wikantik:2.10.0$" "${STATE}/calls" || fail "default --from must be the highest vX.Y.Z tag (2.10.0)"
-ok "default previous version is the highest vX.Y.Z tag"
+grep -q "^docker pull ghcr.io/jakefearsd/wikantik:2.10.0$" "${STATE}/calls" || fail "default --from must be the highest vX.Y.Z tag not at HEAD (2.10.0)"
+ok "default previous version is the highest vX.Y.Z tag that does not point at HEAD"
 run -- --from 2.8.13
 expect_rc 0 "happy path (--from)"
 grep -q "^docker pull ghcr.io/jakefearsd/wikantik:2.8.13$" "${STATE}/calls" || fail "--from not honoured"
@@ -338,6 +345,11 @@ printf '%s\n' '# a reason' 'unrelated pattern' '' '   ' '# another' > "${TMP}/re
 run STUB_OLD_LOG="${TMP}/old-error.log" -- --from 2.8.13
 expect_rc 1 "comment and blank lines in the allow file match nothing"
 : > "${TMP}/repo/bin/compat-check.allow"
+
+run STUB_LOGS_FAIL=1 -- --from 2.8.13
+expect_rc 2 "docker logs of the previous version fails"
+grep -q "^COULD NOT RUN: .*log" "${STATE}/out" || fail "a failed docker logs must be named"
+ok "a log of the previous version that cannot be read exits 2, not zero ERRORs"
 
 run STUB_NEW_LOG="${TMP}/old-error.log" -- --from 2.8.13
 expect_rc 0 "ERROR in the new version's log"

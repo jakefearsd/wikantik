@@ -933,18 +933,19 @@ For cloud VM targets see [CloudDeployment.md](CloudDeployment.md).
 
 **Previous-version check.** A rollback, and the minutes of a deploy, put the old release on the database and
 pages the new one has written, so `bin/run-tests.sh --all` ends with `bin/compat-check.sh` (reported as
-"Compat: previous version"). It builds the image `wikantik:compat-new` from the checkout, starts it on a fresh
+"Compat: previous version"). It builds the image `wikantik:compat-new-<suffix>` from the checkout, starts it on a fresh
 pgvector container and three seeded pages, writes through REST as the seeded admin (changes the forced password,
 creates and edits a page, uploads an attachment, posts a comment, signs in) and smokes it with `bin/smoke-wiki.sh`.
 It then stops it and starts `ghcr.io/jakefearsd/wikantik:X.Y.Z` on the same database and pages with a fresh work
 folder, smokes that, reads back the page text, the attachment bytes and the comment body, makes one more edit, and
 reads the previous version's log. Exit 0: compatible. Exit 1: incompatible (a failed step or read-back, a previous
 version that does not start, or an ERROR line not accepted by `bin/compat-check.allow`). Exit 2: could not run
-(no tag, the previous image cannot be pulled, no Docker, the build failed, the new build did not start); the release
+(no tag, the previous image cannot be pulled, no Docker, the build failed, the new build did not start, the previous
+version's log cannot be read); the release
 gate counts 2 as a failure, because a release must not pass by skipping it.
 
 ```bash
-bin/compat-check.sh                    # previous = the highest vX.Y.Z tag
+bin/compat-check.sh                    # previous = the highest vX.Y.Z tag that does not point at HEAD
 bin/compat-check.sh --from 2.8.13      # production still runs something older than the last tag
 bin/compat-check.sh --keep             # keep containers, volumes and logs; prints their names and the removal commands
 ```

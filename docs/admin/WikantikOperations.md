@@ -949,9 +949,9 @@ bin/compat-check.sh --from 2.8.13      # production still runs something older t
 bin/compat-check.sh --keep             # keep containers, volumes and logs; prints their names and the removal commands
 ```
 
-It takes about ten minutes (image build, two app starts). Embeddings are off (`WIKANTIK_GENAI_MODE=none`); the
+It takes about ten minutes (image build from scratch, two app starts). Embeddings are off (`WIKANTIK_GENAI_MODE=none`); the
 passwords are made fresh in each run and never printed. Every container, volume and the network it creates carries a
-run-unique suffix, and an exit trap removes exactly those, also after Ctrl-C. `bin/compat-check.allow` lists
+run-unique suffix, and an exit trap removes exactly those, also after Ctrl-C. That includes the two images it builds (`wikantik:compat-build-<suffix>`, the build stage, and `wikantik:compat-new-<suffix>`) with their layers, and the layers and containers of a failed or interrupted build, found from the build's own log (never a cached or tagged image, never forced, never a prune). No layer cache is kept, so every run builds from scratch. What stays: the pulled previous image, and the base images (maven, tomcat, pgvector) if they were missing. `bin/compat-check.allow` lists
 accepted previous-version ERROR lines, one extended regular expression per line, each under a comment saying why;
 it starts empty. A line is added only with a reason you can defend, never to make a red run green.
 

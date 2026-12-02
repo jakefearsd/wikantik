@@ -41,9 +41,14 @@
 # and blank lines are ignored. An ERROR line (ECS JSON "log.level":"ERROR", an entrypoint
 # "ERROR:" line, or a Tomcat SEVERE line) that matches none of them fails the check.
 #
-# What a run leaves behind: nothing, except Docker's build cache, the pulled previous image
-# and, once, the pgvector image if it was not local. The image it builds is tagged
-# wikantik:compat-new-<run suffix> and removed by the trap (with --keep it is kept and printed).
+# What a run leaves behind: nothing, except the pulled previous image, the base images the build
+# pulls if they were missing (maven, tomcat) and, once, the pgvector image if it was not local.
+# The build is done in two steps, the build stage as wikantik:compat-build-<run suffix> and the
+# final image as wikantik:compat-new-<run suffix>; the trap removes both tags, which drops their
+# layers, and every build container. A failed or interrupted build is cleaned from its own
+# log: the ids of the layers it created (never a cached layer, never a tagged image, never with -f)
+# are removed in reverse order. No layer cache is kept, so every run builds from scratch (about
+# 5 minutes). With --keep both tags are kept and printed. With BuildKit there are no such layers.
 #
 # Environment (tests and slow machines): COMPAT_HEALTH_TIMEOUT seconds to wait for an
 # app to report UP (default 420); COMPAT_POLL_INTERVAL seconds between polls (default 3);
@@ -120,6 +125,7 @@ NEW="wikantik-compat-new-${SFX}"
 OLD="wikantik-compat-old-${SFX}"
 SEEDER="wikantik-compat-seed-${SFX}"
 NEW_IMAGE="wikantik:compat-new-${SFX}"
+BUILD_IMAGE="wikantik:compat-build-${SFX}"
 V_PG="wikantik-compat-pgdata-${SFX}"
 V_PAGES="wikantik-compat-pages-${SFX}"
 V_WORK_NEW="wikantik-compat-work-new-${SFX}"
@@ -131,6 +137,33 @@ untrack_container() {
     local keep=() c
     for c in "${CONTAINERS[@]:-}"; do [[ -n "${c}" && "${c}" != "$1" ]] && keep+=("${c}"); done
     CONTAINERS=("${keep[@]:-}")
+}
+
+# cleanup_build_leftovers: the legacy builder logs " ---> <id>" for every step. Remove the build
+# containers ("Running in") and, in reverse order, the untagged layers THIS run's logs show as
+# newly created (not "Using cache", not the FROM base). Refusals (a child or a tag exists) are fine.
+cleanup_build_leftovers() {
+    local log id kind
+    local -a ids=() cids=()
+    for log in "${WORK}/build-stage.log" "${WORK}/build.log"; do
+        [[ -f "${log}" ]] || continue
+        while read -r kind id; do
+            if [[ "${kind}" == C ]]; then cids+=("${id}"); else ids+=("${id}"); fi
+        done < <(awk '
+            /^Step [0-9]+\/[0-9]+ : / { isfrom = ($0 ~ /^Step [0-9]+\/[0-9]+ : FROM /); cached = 0; next }
+            /^ ---> Using cache$/ { cached = 1; next }
+            /^ ---> Running in [0-9a-f]+$/ { print "C", $4; next }
+            /^ ---> [0-9a-f]+$/ { if (!cached && !isfrom) print "I", $2; cached = 0; isfrom = 0 }
+        ' "${log}")
+    done
+    for id in "${cids[@]:-}"; do [[ -n "${id}" ]] && { docker rm -f -v "${id}" >/dev/null 2>&1 || true; }; done
+    local i
+    for (( i = ${#ids[@]} - 1; i >= 0; i-- )); do
+        id="${ids[i]}"
+        [[ -n "${id}" ]] || continue
+        [[ "$(docker image inspect -f '{{len .RepoTags}}' "${id}" 2>/dev/null)" == "0" ]] || continue
+        docker rmi "${id}" >/dev/null 2>&1 || true
+    done
 }
 
 on_exit() {
@@ -149,10 +182,12 @@ on_exit() {
         [[ ${#NETWORKS[@]} -gt 0 && -n "${NETWORKS[0]:-}" ]] && say "  docker network rm ${NETWORKS[*]}"
         [[ ${#IMAGES[@]} -gt 0 && -n "${IMAGES[0]:-}" ]] && say "  docker rmi ${IMAGES[*]}"
         rm -f "${WORK}/app.env" "${WORK}/db.env"
+        cleanup_build_leftovers
     else
         local c v n
         for c in "${CONTAINERS[@]:-}"; do [[ -n "${c}" ]] && { docker rm -f -v "${c}" >/dev/null 2>&1 || true; }; done
         for n in "${IMAGES[@]:-}";     do [[ -n "${n}" ]] && { docker rmi "${n}" >/dev/null 2>&1 || true; }; done
+        cleanup_build_leftovers
         for v in "${VOLUMES[@]:-}";    do [[ -n "${v}" ]] && { docker volume rm "${v}" >/dev/null 2>&1 || true; }; done
         for n in "${NETWORKS[@]:-}";   do [[ -n "${n}" ]] && { docker network rm "${n}" >/dev/null 2>&1 || true; }; done
         rm -rf "${WORK}"
@@ -246,7 +281,10 @@ if ! docker image inspect "${PG_IMAGE}" >/dev/null 2>&1; then
 fi
 
 say "building ${NEW_IMAGE} from ${ROOT} (this takes several minutes)"
-bounded "${BUILD_TIMEOUT}" docker build -t "${NEW_IMAGE}" "${ROOT}" >"${WORK}/build.log" 2>&1 \
+bounded "${BUILD_TIMEOUT}" docker build --rm --force-rm --target build -t "${BUILD_IMAGE}" "${ROOT}" >"${WORK}/build-stage.log" 2>&1 \
+    || { tail -30 "${WORK}/build-stage.log" >&2; cannot_run "the build stage failed or timed out (log: ${WORK}/build-stage.log)"; }
+IMAGES+=("${BUILD_IMAGE}")
+bounded "${BUILD_TIMEOUT}" docker build --rm --force-rm -t "${NEW_IMAGE}" "${ROOT}" >"${WORK}/build.log" 2>&1 \
     || { tail -30 "${WORK}/build.log" >&2; cannot_run "the image build failed or timed out (log: ${WORK}/build.log)"; }
 IMAGES+=("${NEW_IMAGE}")
 

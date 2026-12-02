@@ -44,6 +44,51 @@ chmod +x "${SCRIPT}" "${TMP}/notag/bin/compat-check.sh" 2>/dev/null || true
 mkdir -p "${TMP}/stubs"
 export STATE="${TMP}/state"
 
+# A tiny legacy-builder image table: id -> parent, tags. `docker build` adds layers, `docker rmi`
+# removes a tag, and an untagged image without children goes away together with its untagged parents.
+cat > "${TMP}/stubs/imgdb" <<'PY'
+#!/usr/bin/env python3
+import json, os, sys
+f = os.path.join(os.environ["STATE"], "images.json")
+db = json.load(open(f)) if os.path.exists(f) else {}
+def save(): json.dump(db, open(f, "w"))
+def find(ref):
+    if ref in db: return ref
+    for i, v in db.items():
+        if ref in v["tags"]: return i
+    return None
+def children(i): return [c for c, v in db.items() if v["parent"] == i]
+def drop(i):
+    while i and i in db and not db[i]["tags"] and not children(i):
+        p = db[i]["parent"]; del db[i]; i = p
+cmd = sys.argv[1]
+if cmd == "seed":
+    db.update({"b0b0b0b0b001": {"parent": "", "tags": ["base:1"]},
+               "cac4ecac4e01": {"parent": "b0b0b0b0b001", "tags": []},
+               "7a99ed7a9901": {"parent": "b0b0b0b0b001", "tags": ["other:tag"]}}); save()
+elif cmd == "new":                      # new PARENT [TAG] -> prints the new id
+    n = int(open(f + ".n").read()) if os.path.exists(f + ".n") else 1
+    open(f + ".n", "w").write(str(n + 1)); i = "%012x" % (0xabc000000000 + n)
+    db[i] = {"parent": sys.argv[2], "tags": sys.argv[3:4]}; save(); print(i)
+elif cmd == "inspect":
+    i = find(sys.argv[2]); 
+    if i is None: sys.exit(1)
+    print(len(db[i]["tags"]))
+elif cmd == "rmi":
+    ref = sys.argv[2]; i = find(ref)
+    if i is None: sys.exit(1)
+    if ref in db[i]["tags"]: db[i]["tags"].remove(ref)
+    elif len(db[i]["tags"]) > 1 or children(i): sys.exit(1)   # several tags, or children: refused
+    else: db[i]["tags"] = []                                  # one tag: `docker rmi ID` deletes it too
+    drop(i); save()
+elif cmd == "left":                     # ids and tags that were not there at the start
+    for i in ("b0b0b0b0b001", "cac4ecac4e01", "7a99ed7a9901"):
+        if i not in db: print("MISSING", i)
+    for i, v in sorted(db.items()):
+        if i not in ("b0b0b0b0b001", "cac4ecac4e01", "7a99ed7a9901") or v["tags"] not in (["base:1"], [], ["other:tag"]): print(i, v["tags"])
+PY
+chmod +x "${TMP}/stubs/imgdb"
+
 cat > "${TMP}/stubs/docker" <<'STUB'
 #!/usr/bin/env bash
 echo "docker $*" >> "${STATE}/calls"
@@ -53,11 +98,24 @@ case "${cmd}" in
     info) [[ -n "${STUB_NO_DOCKER:-}" ]] && exit 1; exit 0 ;;
     pull) [[ -n "${STUB_PULL_HANG:-}" && "$*" == *ghcr.io* ]] && sleep 5
           [[ -n "${STUB_PULL_FAIL:-}" && "$*" == *ghcr.io* ]] && { echo "pull access denied" >&2; exit 1; }; exit 0 ;;
-    image) exit 0 ;;
-    build) [[ -n "${STUB_BUILD_FAIL:-}" ]] && { echo "build exploded" >&2; exit 1; }
-           tag=""; p=""; for a in "$@"; do [[ "$p" == "-t" ]] && tag="$a"; p="$a"; done
-           echo "image ${tag}" >> "${STATE}/created"; echo "built"; exit 0 ;;
-    rmi)   for n in "$@"; do [[ "$n" == -* ]] || echo "image ${n}" >> "${STATE}/removed"; done ;;
+    image) [[ "${1:-}" == inspect && "${2:-}" == -f ]] && { imgdb inspect "${4}"; exit $?; }; exit 0 ;;
+    build)
+        tag=""; p=""; forcerm=""; for a in "$@"; do [[ "$p" == "-t" ]] && tag="$a"; [[ "$a" == --force-rm ]] && forcerm=1; p="$a"; done
+        [[ -n "${STUB_BUILD_FAIL:-}" ]] && { echo "build exploded" >&2; exit 1; }
+        # the legacy builder's output: a FROM step, a cached step, one new layer that is running, the rest
+        a="$(imgdb new b0b0b0b0b001)"
+        c="c0$(printf '%010x' $((RANDOM * 32768 + RANDOM)))"; echo "${c}" >> "${STATE}/leftover_containers"
+        printf 'Step 1/5 : FROM base\n ---> b0b0b0b0b001\nStep 2/5 : RUN cached\n ---> Using cache\n ---> cac4ecac4e01\n'
+        printf 'Step 3/5 : RUN one\n ---> Running in %s\n ---> %s\n' "${c}" "${a}"
+        printf 'Step 4/5 : RUN tagged-by-someone-else\n ---> 7a99ed7a9901\n'
+        if [[ -n "${STUB_BUILD_MIDFAIL:-}" ]]; then echo "step 5 failed" >&2; [[ -n "${forcerm}" ]] && sed -i "/^${c}$/d" "${STATE}/leftover_containers"; exit 1; fi
+        if [[ -n "${STUB_BUILD_HANG:-}" ]]; then : > "${STATE}/hanging-build"; sleep 30; exit 1; fi
+        sed -i "/^${c}$/d" "${STATE}/leftover_containers"
+        b="$(imgdb new "${a}" "${tag}")"
+        printf 'Step 5/5 : LABEL x\n ---> Running in c00000000000\n ---> %s\nSuccessfully built %s\nSuccessfully tagged %s\n' "${b}" "${b}" "${tag}"
+        exit 0 ;;
+    rmi)   [[ "$*" == *" -f"* || "$*" == "-f "* || "$*" == *--force* ]] && { echo "forced rmi" >&2; exit 99; }
+           for n in "$@"; do [[ "$n" == -* ]] || imgdb rmi "${n}" || exit 1; done ;;
     network|volume)
         sub="${1:-}"; shift || true
         case "${sub}" in
@@ -92,7 +150,8 @@ case "${cmd}" in
         esac ;;
     stop)  for n in "$@"; do [[ "$n" == -* || "$n" =~ ^[0-9]+$ ]] && continue
                 [[ "$n" == *"-new-"* ]] && { echo "stop:new" >> "${STATE}/order"; : > "${STATE}/stopped"; }; done ;;
-    rm)    for n in "$@"; do [[ "$n" == -* ]] || echo "container ${n}" >> "${STATE}/removed"; done ;;
+    rm)    for n in "$@"; do [[ "$n" == -* ]] && continue
+                if [[ "${n}" =~ ^c0[0-9a-f]{10}$ ]]; then sed -i "/^${n}$/d" "${STATE}/leftover_containers"; else echo "container ${n}" >> "${STATE}/removed"; fi; done ;;
     *) echo "unexpected docker call: ${cmd} $*" >&2; exit 99 ;;
 esac
 STUB
@@ -177,7 +236,8 @@ export PATH="${TMP}/stubs:${PATH}"
 RC=0
 run() {   # run [env VAR=val ...] -- args...   (env assignments before --)
     rm -rf "${STATE}"; mkdir -p "${STATE}"
-    : > "${STATE}/calls"; : > "${STATE}/order"; : > "${STATE}/created"; : > "${STATE}/removed"
+    : > "${STATE}/calls"; : > "${STATE}/order"; : > "${STATE}/created"; : > "${STATE}/removed"; : > "${STATE}/leftover_containers"
+    imgdb seed
     local envs=() a
     while [[ $# -gt 0 && "$1" != -- ]]; do envs+=("$1"); shift; done
     shift
@@ -290,11 +350,14 @@ ok "a new build that never starts exits 2 before any write"
 # ---- 8. cleanup ----------------------------------------------------------------------------------
 check_cleanup() {
     sort -u "${STATE}/created" > "${STATE}/created.u"; sort -u "${STATE}/removed" > "${STATE}/removed.u"
-    [[ -s "${STATE}/created.u" ]] || fail "$1: nothing created?"
+    [[ -s "${STATE}/created.u" || "${2:-}" == nothing-else ]] || fail "$1: nothing created?"
     diff -u "${STATE}/created.u" "${STATE}/removed.u" >&2 || fail "$1: removed set differs from created set"
     no_call "^docker (system|container prune|volume prune|network prune|image prune|compose)" || fail "$1: blanket cleanup used"
     grep -qE "^docker (volume|network) rm .*-f" "${STATE}/calls" && fail "$1: forced rm on volume/network" || true
-    grep -E "^(container|volume|network|image) " "${STATE}/created.u" | grep -vqE "wikantik-compat-|wikantik:compat-new-" && fail "$1: created a name without the compat prefix" || true
+    [[ -z "$(imgdb left)" ]] || { imgdb left >&2; fail "$1: images created by the run are left"; }
+    [[ ! -s "${STATE}/leftover_containers" ]] || { cat "${STATE}/leftover_containers" >&2; fail "$1: build containers are left"; }
+    grep -qE "^docker rmi (-f|--force)|^docker image prune" "${STATE}/calls" && fail "$1: forced image removal" || true
+    grep -E "^(container|volume|network) " "${STATE}/created.u" | grep -vqE "wikantik-compat-|wikantik:compat-new-" && fail "$1: created a name without the compat prefix" || true
 }
 run -- --from 2.8.13; expect_rc 0 "cleanup, success"; check_cleanup success
 run STUB_CORRUPT=page -- --from 2.8.13; expect_rc 1 "cleanup, failure"; check_cleanup failure
@@ -304,9 +367,21 @@ for who in db new old; do
 done
 ok "a container that was created but failed to start is still removed"
 run -- --from 2.8.13
-grep -qE "^image wikantik:compat-new-[0-9a-f]+$" "${STATE}/created" || fail "the image tag carries no run-unique suffix"
-grep -qE "^image wikantik:compat-new-" "${STATE}/removed" || fail "the built image is not removed"
-ok "the built image has a run-unique tag and is removed"
+grep -qE "^docker build .*-t wikantik:compat-new-[0-9a-f]+ " "${STATE}/calls" || fail "the image tag carries no run-unique suffix"
+grep -qE "^docker build .*--target build .*-t wikantik:compat-build-[0-9a-f]+ " "${STATE}/calls" || fail "the build stage is not built under its own run-unique tag"
+grep -E "^docker build" "${STATE}/calls" | grep -qv -- "--force-rm" && fail "docker build without --force-rm"
+check_cleanup "images after success"
+run STUB_BUILD_MIDFAIL=1 -- --from 2.8.13; expect_rc 2 "build fails midway"; check_cleanup "images after a failed build" nothing-else
+rc=0
+( rm -rf "${STATE}"; mkdir -p "${STATE}"; : > "${STATE}/calls"; : > "${STATE}/order"; : > "${STATE}/created"; : > "${STATE}/removed"; : > "${STATE}/leftover_containers"; imgdb seed
+  COMPAT_HEALTH_TIMEOUT=30 COMPAT_POLL_INTERVAL=1 STUB_BUILD_HANG=1 setsid "${SCRIPT}" --from 2.8.13 > "${STATE}/out" 2>&1 </dev/null &
+  pid=$!
+  for _ in $(seq 1 100); do [[ -f "${STATE}/hanging-build" ]] && break; sleep 0.1; done
+  [[ -f "${STATE}/hanging-build" ]] || { echo "script never reached the build" >&2; exit 1; }
+  kill -TERM -- "-${pid}" 2>/dev/null || true
+  wait "${pid}" 2>/dev/null || true ) || fail "build interrupt test could not run"
+check_cleanup "images after an interrupted build" nothing-else
+ok "stage and final image carry run-unique tags; success, a failed build and an interrupted build leave no image or build container"
 ok "the trap removes exactly what the run created, on every exit"
 # every name carries a suffix that differs between runs
 run -- --from 2.8.13; cp "${STATE}/created" "${TMP}/c1"
@@ -314,7 +389,7 @@ run -- --from 2.8.13
 ! diff -q <(grep -v '^$' "${TMP}/c1" | sort) <(sort "${STATE}/created") >/dev/null || fail "two runs used identical names"
 ok "names are unique per run"
 
-( rm -rf "${STATE}"; mkdir -p "${STATE}"; : > "${STATE}/calls"; : > "${STATE}/order"; : > "${STATE}/created"; : > "${STATE}/removed"
+( rm -rf "${STATE}"; mkdir -p "${STATE}"; : > "${STATE}/calls"; : > "${STATE}/order"; : > "${STATE}/created"; : > "${STATE}/removed"; : > "${STATE}/leftover_containers"; imgdb seed
   COMPAT_HEALTH_TIMEOUT=30 COMPAT_POLL_INTERVAL=1 STUB_HANG=1 setsid "${SCRIPT}" --from 2.8.13 > "${STATE}/out" 2>&1 </dev/null &
   pid=$!
   for _ in $(seq 1 100); do [[ -f "${STATE}/hanging" ]] && break; sleep 0.1; done
@@ -372,6 +447,7 @@ while read -r kind n; do
     [[ "${n}" == wikantik-compat-seed-* ]] && continue
     grep -qF "${n}" "${STATE}/out" || fail "--keep did not print ${kind} ${n}"
 done < <(sort -u "${STATE}/created")
+grep -q "docker rmi wikantik:compat-new-[0-9a-f]* wikantik:compat-build-[0-9a-f]*\|docker rmi wikantik:compat-build-[0-9a-f]* wikantik:compat-new-[0-9a-f]*" "${STATE}/out" || fail "--keep must print the removal command for both image tags"
 ok "--keep removes nothing and prints every name"
 
 # ---- 10. no password in the output ----------------------------------------------------------------------

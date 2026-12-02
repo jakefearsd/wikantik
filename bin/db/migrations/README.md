@@ -8,7 +8,7 @@ safely and repeatably.
 ## Files
 
 The earliest, foundational migrations (illustrative, not the full list — see
-this directory for the current set, currently up to V064):
+this directory for the current set):
 
 - `V001__schema_migrations.sql` — tracking table used by `migrate.sh`
 - `V002__core_users_groups.sql` — users, roles, groups, group_members + default admin seed
@@ -24,7 +24,12 @@ run by hand against the target database, never through `migrate.sh`.
 
 The companion scripts live one directory up (`bin/db/`):
 
-- `../migrate.sh` — apply any pending migrations to an existing database
+- `../migrate.sh` — apply any pending migrations to an existing database.
+  Runs are serialised by a PostgreSQL advisory lock (`hashtext('wikantik.migrate')`),
+  so two containers starting together apply each migration once; a runner that
+  cannot get the lock within `MIGRATE_LOCK_TIMEOUT` seconds (default 300) fails.
+  A migration and its `schema_migrations` row commit in one transaction.
+  `--check` (exit 3 when something is pending) and `--pending` change nothing
 - `../install-fresh.sh` — create a new DB + app user and run `migrate.sh`
 - `../create-migrate-user.sh` — provision the dedicated `migrate` PostgreSQL role
 

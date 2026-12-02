@@ -24,7 +24,9 @@ import org.opentest4j.TestAbortedException;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.utility.MountableFile;
 
 import javax.sql.DataSource;
 import java.io.BufferedReader;
@@ -32,6 +34,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -81,6 +84,18 @@ public final class PostgresTestDb {
     public static String getPassword() {
         ensureStarted();
         return container.getPassword();
+    }
+
+    /** Runs a command inside the shared container (for example its own {@code bash} and {@code psql}). */
+    public static ExecResult execInContainer( final String... command ) throws IOException, InterruptedException {
+        ensureStarted();
+        return container.execInContainer( command );
+    }
+
+    /** Copies a host file or directory (recursively) into the shared container. */
+    public static void copyToContainer( final Path host, final String containerPath ) {
+        ensureStarted();
+        container.copyFileToContainer( MountableFile.forHostPath( host ), containerPath );
     }
 
     /** {@code TRUNCATE <tables> RESTART IDENTITY CASCADE} — the standard per-test isolation call. */

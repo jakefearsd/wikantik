@@ -41,8 +41,14 @@
 # and blank lines are ignored. An ERROR line (ECS JSON "log.level":"ERROR", an entrypoint
 # "ERROR:" line, or a Tomcat SEVERE line) that matches none of them fails the check.
 #
+# What a run leaves behind: nothing, except Docker's build cache, the pulled previous image
+# and, once, the pgvector image if it was not local. The image it builds is tagged
+# wikantik:compat-new-<run suffix> and removed by the trap (with --keep it is kept and printed).
+#
 # Environment (tests and slow machines): COMPAT_HEALTH_TIMEOUT seconds to wait for an
-# app to report UP (default 420); COMPAT_POLL_INTERVAL seconds between polls (default 3).
+# app to report UP (default 420); COMPAT_POLL_INTERVAL seconds between polls (default 3);
+# COMPAT_PULL_TIMEOUT (default 900) and COMPAT_BUILD_TIMEOUT (default 3600) seconds for
+# docker pull and docker build, which are cut off with exit 2 (needs `timeout`, else unbounded).
 #
 # Exit codes: 0 compatible · 1 incompatible (a failed step or read-back, a previous
 # version that does not start, a disallowed ERROR) · 2 could not run (no tag, image
@@ -51,10 +57,13 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ALLOW="${ROOT}/bin/compat-check.allow"
-NEW_IMAGE="wikantik:compat-new"
 GHCR="ghcr.io/jakefearsd/wikantik"
 HEALTH_TIMEOUT="${COMPAT_HEALTH_TIMEOUT:-420}"
 POLL="${COMPAT_POLL_INTERVAL:-3}"
+PULL_TIMEOUT="${COMPAT_PULL_TIMEOUT:-900}"
+BUILD_TIMEOUT="${COMPAT_BUILD_TIMEOUT:-3600}"
+# bounded SECONDS COMMAND...: run with a time limit when `timeout` exists.
+bounded() { local t="$1"; shift; if command -v timeout >/dev/null 2>&1; then timeout "${t}" "$@"; else "$@"; fi; }
 
 FROM=""
 KEEP=0
@@ -81,6 +90,28 @@ fi
 [[ "${FROM}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "--from must look like X.Y.Z, got '${FROM}'" >&2; exit 2; }
 OLD_IMAGE="${GHCR}:${FROM}"
 
+# ---- the allow file is checked before anything runs: a broken entry must not pass the gate ----
+validate_allow() {
+    local line n=0 prev="" rc
+    [[ -f "${ALLOW}" ]] || return 0
+    while IFS= read -r line || [[ -n "${line}" ]]; do
+        n=$(( n + 1 ))
+        if [[ "${line}" =~ ^[[:space:]]*(#|$) ]]; then prev="${line}"; continue; fi
+        if ! [[ "${prev}" =~ ^[[:space:]]*# ]]; then
+            echo "bin/compat-check.allow line ${n}: '${line}' is not preceded by a comment saying why" >&2; exit 2
+        fi
+        printf 'x\n' | grep -Eq -e "${line}" >/dev/null 2>&1; rc=$?
+        if [[ "${rc}" == 2 ]]; then
+            echo "bin/compat-check.allow line ${n}: '${line}' is not a valid extended regular expression" >&2; exit 2
+        fi
+        if printf '\n' | grep -Eq -e "${line}" >/dev/null 2>&1; then
+            echo "bin/compat-check.allow line ${n}: '${line}' matches the empty string, so it would accept every line" >&2; exit 2
+        fi
+        prev="${line}"
+    done < "${ALLOW}"
+}
+validate_allow
+
 # ---- what this run creates (all names carry one run-unique suffix) ----------------------
 SFX="$(printf '%05x%04x' "$$" "${RANDOM}")"
 NET="wikantik-compat-net-${SFX}"
@@ -88,11 +119,12 @@ DB="wikantik-compat-db-${SFX}"
 NEW="wikantik-compat-new-${SFX}"
 OLD="wikantik-compat-old-${SFX}"
 SEEDER="wikantik-compat-seed-${SFX}"
+NEW_IMAGE="wikantik:compat-new-${SFX}"
 V_PG="wikantik-compat-pgdata-${SFX}"
 V_PAGES="wikantik-compat-pages-${SFX}"
 V_WORK_NEW="wikantik-compat-work-new-${SFX}"
 V_WORK_OLD="wikantik-compat-work-old-${SFX}"
-CONTAINERS=(); VOLUMES=(); NETWORKS=()
+CONTAINERS=(); VOLUMES=(); NETWORKS=(); IMAGES=()
 WORK="$(mktemp -d)"
 
 untrack_container() {
@@ -110,14 +142,17 @@ on_exit() {
         for c in "${CONTAINERS[@]:-}"; do [[ -n "${c}" ]] && say "container ${c}"; done
         for v in "${VOLUMES[@]:-}";    do [[ -n "${v}" ]] && say "volume ${v}"; done
         for n in "${NETWORKS[@]:-}";   do [[ -n "${n}" ]] && say "network ${n}"; done
+        for n in "${IMAGES[@]:-}";     do [[ -n "${n}" ]] && say "image ${n}"; done
         say "remove with:"
         [[ ${#CONTAINERS[@]} -gt 0 && -n "${CONTAINERS[0]:-}" ]] && say "  docker rm -f -v ${CONTAINERS[*]}"
         [[ ${#VOLUMES[@]} -gt 0 && -n "${VOLUMES[0]:-}" ]] && say "  docker volume rm ${VOLUMES[*]}"
         [[ ${#NETWORKS[@]} -gt 0 && -n "${NETWORKS[0]:-}" ]] && say "  docker network rm ${NETWORKS[*]}"
+        [[ ${#IMAGES[@]} -gt 0 && -n "${IMAGES[0]:-}" ]] && say "  docker rmi ${IMAGES[*]}"
         rm -f "${WORK}/app.env" "${WORK}/db.env"
     else
         local c v n
         for c in "${CONTAINERS[@]:-}"; do [[ -n "${c}" ]] && { docker rm -f -v "${c}" >/dev/null 2>&1 || true; }; done
+        for n in "${IMAGES[@]:-}";     do [[ -n "${n}" ]] && { docker rmi "${n}" >/dev/null 2>&1 || true; }; done
         for v in "${VOLUMES[@]:-}";    do [[ -n "${v}" ]] && { docker volume rm "${v}" >/dev/null 2>&1 || true; }; done
         for n in "${NETWORKS[@]:-}";   do [[ -n "${n}" ]] && { docker network rm "${n}" >/dev/null 2>&1 || true; }; done
         rm -rf "${WORK}"
@@ -149,11 +184,12 @@ api() {
     [[ "${HTTP}" =~ ^2[0-9][0-9]$ ]]
 }
 # expect_ok WHAT: report a failed api() call and stop (INCOMPATIBLE: a step failed).
+CUR="the new build"
 expect_ok() {
     local what="$1"
     if ! [[ "${HTTP}" =~ ^2[0-9][0-9]$ ]]; then
         echo "response (HTTP ${HTTP:-none}): $(head -c 400 "${RESP}" 2>/dev/null) $(head -c 200 "${WORK}/curl.err" 2>/dev/null)" >&2
-        die_incompatible "${what} failed"
+        die_incompatible "${what} failed on ${CUR}"
     fi
     say "  ${what}: OK"
 }
@@ -201,17 +237,18 @@ PG_IMAGE="$(sed -nE 's/^[[:space:]]*image:[[:space:]]*(pgvector\/[^[:space:]]+).
 
 say "previous version ${FROM} (${OLD_IMAGE}); new build ${NEW_IMAGE}; run ${SFX}"
 say "pulling ${OLD_IMAGE}"
-docker pull "${OLD_IMAGE}" >"${WORK}/pull.log" 2>&1 \
+bounded "${PULL_TIMEOUT}" docker pull "${OLD_IMAGE}" >"${WORK}/pull.log" 2>&1 \
     || { tail -5 "${WORK}/pull.log" >&2; cannot_run "cannot pull ${OLD_IMAGE}; a release must not pass by skipping this check"; }
 if ! docker image inspect "${PG_IMAGE}" >/dev/null 2>&1; then
     say "pulling ${PG_IMAGE}"
-    docker pull "${PG_IMAGE}" >"${WORK}/pull-pg.log" 2>&1 \
+    bounded "${PULL_TIMEOUT}" docker pull "${PG_IMAGE}" >"${WORK}/pull-pg.log" 2>&1 \
         || { tail -5 "${WORK}/pull-pg.log" >&2; cannot_run "cannot pull ${PG_IMAGE}"; }
 fi
 
 say "building ${NEW_IMAGE} from ${ROOT} (this takes several minutes)"
-docker build -t "${NEW_IMAGE}" "${ROOT}" >"${WORK}/build.log" 2>&1 \
-    || { tail -30 "${WORK}/build.log" >&2; cannot_run "the image build failed (log: ${WORK}/build.log)"; }
+bounded "${BUILD_TIMEOUT}" docker build -t "${NEW_IMAGE}" "${ROOT}" >"${WORK}/build.log" 2>&1 \
+    || { tail -30 "${WORK}/build.log" >&2; cannot_run "the image build failed or timed out (log: ${WORK}/build.log)"; }
+IMAGES+=("${NEW_IMAGE}")
 
 # ---- 1. database, pages -----------------------------------------------------------------------
 DBPW="$(secret)"
@@ -242,14 +279,14 @@ for v in "${V_PG}" "${V_PAGES}" "${V_WORK_NEW}" "${V_WORK_OLD}"; do
 done
 
 say "starting the database"
+CONTAINERS+=("${DB}")   # tracked first: a run that creates the container and then fails must still be cleaned up
 docker run -d --name "${DB}" --network "${NET}" --env-file "${WORK}/db.env" \
     -v "${V_PG}:/var/lib/postgresql" -v "${ROOT}/docker/db:/docker-entrypoint-initdb.d:ro" \
     "${PG_IMAGE}" >/dev/null || cannot_run "cannot start the database container"
-CONTAINERS+=("${DB}")
 deadline=$(( SECONDS + 120 )); ready=0
 while (( SECONDS < deadline )); do
     # TCP, not the socket: during first-start init the server listens on the socket only.
-    if docker exec "${DB}" pg_isready -h 127.0.0.1 -U wikantik -d wikantik >/dev/null 2>&1; then ready=1; break; fi
+    if bounded 10 docker exec "${DB}" pg_isready -h 127.0.0.1 -U wikantik -d wikantik >/dev/null 2>&1; then ready=1; break; fi
     sleep 1
 done
 [[ "${ready}" == 1 ]] || { show_log "${DB}"; cannot_run "the database did not become ready"; }
@@ -264,9 +301,9 @@ seed_page WikiOverview 2 "# Wiki overview"$'\n\n'"A wiki is a set of pages that 
 seed_page LinkedPage 3 "# Linked page"$'\n\n'"This page links back to [[Main]] and to [[WikiOverview]]."
 # The helper is made from the pgvector image, not the app image: a new named volume is filled from
 # the image it is first mounted in, and the app image ships about 1,200 pages that would join ours.
+CONTAINERS+=("${SEEDER}")
 docker create --name "${SEEDER}" -v "${V_PAGES}:/var/wikantik/pages" "${PG_IMAGE}" >/dev/null \
     || cannot_run "cannot create the page-seeding container"
-CONTAINERS+=("${SEEDER}")
 docker cp "${WORK}/pages/." "${SEEDER}:/var/wikantik/pages/" >/dev/null \
     || cannot_run "cannot copy the seed pages into the page volume"
 docker rm -f -v "${SEEDER}" >/dev/null 2>&1 || true
@@ -274,10 +311,10 @@ untrack_container "${SEEDER}"
 
 # ---- 2. the new build ------------------------------------------------------------------------
 say "starting the new build"
+CONTAINERS+=("${NEW}")
 docker run -d --name "${NEW}" --network "${NET}" --env-file "${WORK}/app.env" -p 127.0.0.1::8080 \
     -v "${V_PAGES}:/var/wikantik/pages" -v "${V_WORK_NEW}:/var/wikantik/work" \
     "${NEW_IMAGE}" >/dev/null || cannot_run "cannot start the new build"
-CONTAINERS+=("${NEW}")
 BASE=""
 wait_up "${NEW}"; up_rc=$?
 if [[ "${up_rc}" != 0 ]]; then
@@ -322,14 +359,17 @@ say "  smoke: OK"
 
 say "stopping the new build"
 docker stop -t 90 "${NEW}" >/dev/null 2>&1 || true
+[[ "$(docker inspect -f '{{.State.Running}}' "${NEW}" 2>/dev/null)" == "false" ]] \
+    || cannot_run "the new build is still running after docker stop; not starting the previous version on a database in use"
 docker logs "${NEW}" >"${WORK}/new.log" 2>&1 || true
 
 # ---- 3. the previous version on the same database and pages -----------------------------------------
+CUR="previous version ${FROM}"
 say "starting the previous version ${FROM} on the same database and pages (fresh work folder)"
+CONTAINERS+=("${OLD}")
 docker run -d --name "${OLD}" --network "${NET}" --env-file "${WORK}/app.env" -p 127.0.0.1::8080 \
     -v "${V_PAGES}:/var/wikantik/pages" -v "${V_WORK_OLD}:/var/wikantik/work" \
     "${OLD_IMAGE}" >/dev/null || cannot_run "cannot start the previous image"
-CONTAINERS+=("${OLD}")
 wait_up "${OLD}"; up_rc=$?
 if [[ "${up_rc}" != 0 ]]; then
     show_log "${OLD}"
@@ -350,18 +390,18 @@ api POST "${BASE}/api/auth/login" "{\"username\":\"admin\",\"password\":\"${ADMI
 expect_ok "sign-in (password set by the new build)"
 
 page="$(curl -fsS --max-time 30 -b "${CJAR}" "${BASE}/wiki/CompatNote?format=md" 2>/dev/null || true)"
-[[ "${page}" == *"${PAGE_V2}"* ]] || die_incompatible "read-back of the page text failed: CompatNote does not hold what the new build saved"
+[[ "${page}" == *"${PAGE_V2}"* ]] || die_incompatible "read-back of the page text failed: CompatNote does not hold what the new build saved (previous version ${FROM} cannot read it)"
 say "  page text: OK"
 
 rm -f "${WORK}/compat.back"
 HTTP="$(curl -sS --max-time 30 -o "${WORK}/compat.back" -w '%{http_code}' -b "${CJAR}" "${BASE}/api/attachments/CompatNote/compat.bin" 2>/dev/null || true)"
 { [[ "${HTTP}" =~ ^2 ]] && cmp -s "${WORK}/compat.bin" "${WORK}/compat.back"; } \
-    || die_incompatible "read-back of the attachment failed (HTTP ${HTTP}): compat.bin differs from the bytes uploaded"
+    || die_incompatible "read-back of the attachment failed (HTTP ${HTTP}): compat.bin differs from the bytes uploaded (previous version ${FROM})"
 say "  attachment bytes: OK"
 
 api GET "${BASE}/api/comment-threads?page=CompatNote"
 { [[ "${HTTP}" =~ ^2 ]] && grep -qF "${COMMENT}" "${RESP}"; } \
-    || die_incompatible "read-back of the comment failed (HTTP ${HTTP}): its body is not returned"
+    || die_incompatible "read-back of the comment failed (HTTP ${HTTP}): its body is not returned (previous version ${FROM})"
 say "  comment body: OK"
 
 say "one more edit with the previous version"
@@ -376,7 +416,10 @@ docker logs "${OLD}" >"${WORK}/old.log" 2>&1 || true
 ERR_RE='"log\.level"[[:space:]]*:[[:space:]]*"(ERROR|FATAL)"|^(ERROR|FATAL)[: ]|^[0-9]{2}-[A-Za-z]{3}-[0-9]{4} [0-9:.]+ SEVERE|\] (ERROR|FATAL) '
 grep -E "${ERR_RE}" "${WORK}/old.log" > "${WORK}/old.errors" || true
 grep -Ev '^[[:space:]]*(#|$)' "${ALLOW}" > "${WORK}/allow.patterns" 2>/dev/null || : > "${WORK}/allow.patterns"
-grep -Ev -f "${WORK}/allow.patterns" "${WORK}/old.errors" > "${WORK}/old.errors.bad" || true
+# grep -v: exit 0 = some line is not accepted, 1 = every line is accepted; anything else is a failure
+# of the check itself (e.g. a pattern grep cannot use) and must not read as "nothing disallowed".
+grep -Ev -f "${WORK}/allow.patterns" "${WORK}/old.errors" > "${WORK}/old.errors.bad"; grc=$?
+[[ "${grc}" == 0 || "${grc}" == 1 ]] || cannot_run "grep failed (exit ${grc}) while checking the allow file patterns"
 if [[ -s "${WORK}/old.errors.bad" ]]; then
     echo "ERROR lines in the previous version's log that bin/compat-check.allow does not accept:" >&2
     head -20 "${WORK}/old.errors.bad" >&2

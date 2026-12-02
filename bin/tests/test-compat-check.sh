@@ -51,9 +51,13 @@ cmd="${1:-}"; shift || true
 name_of() { local p=""; for a in "$@"; do [[ "$p" == "--name" ]] && { echo "$a"; return; }; p="$a"; done; }
 case "${cmd}" in
     info) [[ -n "${STUB_NO_DOCKER:-}" ]] && exit 1; exit 0 ;;
-    pull) [[ -n "${STUB_PULL_FAIL:-}" && "$*" == *ghcr.io* ]] && { echo "pull access denied" >&2; exit 1; }; exit 0 ;;
+    pull) [[ -n "${STUB_PULL_HANG:-}" && "$*" == *ghcr.io* ]] && sleep 5
+          [[ -n "${STUB_PULL_FAIL:-}" && "$*" == *ghcr.io* ]] && { echo "pull access denied" >&2; exit 1; }; exit 0 ;;
     image) exit 0 ;;
-    build) [[ -n "${STUB_BUILD_FAIL:-}" ]] && { echo "build exploded" >&2; exit 1; }; echo "built"; exit 0 ;;
+    build) [[ -n "${STUB_BUILD_FAIL:-}" ]] && { echo "build exploded" >&2; exit 1; }
+           tag=""; p=""; for a in "$@"; do [[ "$p" == "-t" ]] && tag="$a"; p="$a"; done
+           echo "image ${tag}" >> "${STATE}/created"; echo "built"; exit 0 ;;
+    rmi)   for n in "$@"; do [[ "$n" == -* ]] || echo "image ${n}" >> "${STATE}/removed"; done ;;
     network|volume)
         sub="${1:-}"; shift || true
         case "${sub}" in
@@ -65,6 +69,8 @@ case "${cmd}" in
     cp) exit 0 ;;
     run)
         n="$(name_of "$@")"; echo "container ${n}" >> "${STATE}/created"
+        # created, then failed to start: the container exists and must still be cleaned up
+        case "${n}:${STUB_RUN_FAIL:-}" in *-db-*:db|*-new-*:new|*-old-*:old) echo "cannot start" >&2; exit 1 ;; esac
         case "$*" in
             *pgvector*)         echo "up:db" >> "${STATE}/order" ;;
             *wikantik:compat-new*) echo "up:new" >> "${STATE}/order" ;;
@@ -74,7 +80,10 @@ case "${cmd}" in
     port)  echo "127.0.0.1:40123" ;;
     exec)  exit 0 ;;
     inspect)
-        if [[ "$*" == *"-new-"* && -n "${STUB_NEW_DIES:-}" ]]; then echo false; else echo true; fi ;;
+        if [[ "$*" == *"-new-"* && -n "${STUB_NEW_DIES:-}" ]]; then echo false
+        elif [[ "$*" == *"-new-"* && -f "${STATE}/stopped" && -z "${STUB_NOSTOP:-}" ]]; then echo false
+        elif [[ "$*" == *"-old-"* && -n "${STUB_OLD_DIES:-}" ]]; then echo false
+        else echo true; fi ;;
     logs)
         case "$*" in
             *"-old-"*) [[ -n "${STUB_OLD_LOG:-}" ]] && cat "${STUB_OLD_LOG}" || true ;;
@@ -82,7 +91,7 @@ case "${cmd}" in
             *) echo "database system is ready to accept connections" ;;
         esac ;;
     stop)  for n in "$@"; do [[ "$n" == -* || "$n" =~ ^[0-9]+$ ]] && continue
-                [[ "$n" == *"-new-"* ]] && echo "stop:new" >> "${STATE}/order"; done ;;
+                [[ "$n" == *"-new-"* ]] && { echo "stop:new" >> "${STATE}/order"; : > "${STATE}/stopped"; }; done ;;
     rm)    for n in "$@"; do [[ "$n" == -* ]] || echo "container ${n}" >> "${STATE}/removed"; done ;;
     *) echo "unexpected docker call: ${cmd} $*" >&2; exit 99 ;;
 esac
@@ -117,8 +126,9 @@ S="${STATE}/store"; mkdir -p "${S}"
 corrupt() { [[ "${phase}" == old && "${STUB_CORRUPT:-}" == "$1" ]]; }
 case "${method} ${p}" in
     "GET /api/health")
+        [[ "${phase}" == old && -n "${STUB_OLD_UNHEALTHY:-}" ]] && { code=503; }
         if [[ -n "${STUB_HANG:-}" ]]; then : > "${STATE}/hanging"; sleep 5; fi
-        body='{"status":"UP"}' ;;
+        [[ "${code}" == 200 ]] && body='{"status":"UP"}' ;;
     "GET /wiki/Main")        body='# Main' ;;
     "GET /api/changes")      body='[{"slug":"Main"}]' ;;
     "GET /api/search")
@@ -194,7 +204,6 @@ rc=0; "${SCRIPT}" --from 2.8 </dev/null >/dev/null 2>&1 || rc=$?
 ok "bad arguments exit 2"
 
 # ---- 2. no tag, no --from ----------------------------------------------------------------
-SCRIPT="${TMP}/notag/bin/compat-check.sh" run --
 SCRIPT="${TMP}/notag/bin/compat-check.sh"; run --
 expect_rc 2 "no v* tag and no --from"
 no_call "^docker (pull|build|run)" || fail "no tag: docker must not be used"
@@ -255,7 +264,7 @@ printf '%s\n' '# a reason' 'users\.shiny does not exist' > "${TMP}/repo/bin/comp
 run STUB_OLD_LOG="${TMP}/old-error.log" -- --from 2.8.13
 expect_rc 0 "allowed ERROR"
 ok "an ERROR line matching the allow file does not fail"
-printf '%s\n' '# a reason' '' '   ' 'unrelated pattern' > "${TMP}/repo/bin/compat-check.allow"
+printf '%s\n' '# a reason' 'unrelated pattern' '' '   ' '# another' > "${TMP}/repo/bin/compat-check.allow"
 run STUB_OLD_LOG="${TMP}/old-error.log" -- --from 2.8.13
 expect_rc 1 "comment and blank lines in the allow file match nothing"
 : > "${TMP}/repo/bin/compat-check.allow"
@@ -285,11 +294,19 @@ check_cleanup() {
     diff -u "${STATE}/created.u" "${STATE}/removed.u" >&2 || fail "$1: removed set differs from created set"
     no_call "^docker (system|container prune|volume prune|network prune|image prune|compose)" || fail "$1: blanket cleanup used"
     grep -qE "^docker (volume|network) rm .*-f" "${STATE}/calls" && fail "$1: forced rm on volume/network" || true
-    grep -E "^(container|volume|network) " "${STATE}/created.u" | grep -vq "wikantik-compat-" && fail "$1: created a name without the compat prefix" || true
+    grep -E "^(container|volume|network|image) " "${STATE}/created.u" | grep -vqE "wikantik-compat-|wikantik:compat-new-" && fail "$1: created a name without the compat prefix" || true
 }
 run -- --from 2.8.13; expect_rc 0 "cleanup, success"; check_cleanup success
 run STUB_CORRUPT=page -- --from 2.8.13; expect_rc 1 "cleanup, failure"; check_cleanup failure
 run STUB_NEW_DIES=1 -- --from 2.8.13; expect_rc 2 "cleanup, could not run"; check_cleanup "could not run"
+for who in db new old; do
+    run STUB_RUN_FAIL=${who} -- --from 2.8.13; expect_rc 2 "docker run of ${who} fails"; check_cleanup "run ${who} fails"
+done
+ok "a container that was created but failed to start is still removed"
+run -- --from 2.8.13
+grep -qE "^image wikantik:compat-new-[0-9a-f]+$" "${STATE}/created" || fail "the image tag carries no run-unique suffix"
+grep -qE "^image wikantik:compat-new-" "${STATE}/removed" || fail "the built image is not removed"
+ok "the built image has a run-unique tag and is removed"
 ok "the trap removes exactly what the run created, on every exit"
 # every name carries a suffix that differs between runs
 run -- --from 2.8.13; cp "${STATE}/created" "${TMP}/c1"
@@ -306,6 +323,45 @@ ok "names are unique per run"
   wait "${pid}" 2>/dev/null || true ) || fail "signal test could not run"
 check_cleanup "SIGTERM"
 ok "an interrupted run still removes what it created"
+
+# ---- 8b. the new build must be really stopped; the previous version failing -------------------------
+run STUB_NOSTOP=1 -- --from 2.8.13
+expect_rc 2 "new build still running"
+grep -q "^up:old$" "${STATE}/order" && fail "the previous image started while the new build still ran"
+ok "a new build that does not stop exits 2 and the previous image never starts"
+run STUB_OLD_DIES=1 -- --from 2.8.13
+expect_rc 1 "previous version stops at start"
+grep -qi "previous version" "${STATE}/out" || fail "the report must name the previous version"
+ok "a previous version that stops at start exits 1"
+run STUB_OLD_UNHEALTHY=1 -- --from 2.8.13
+expect_rc 1 "previous version never healthy"
+grep -qi "previous version" "${STATE}/out" || fail "the report must name the previous version"
+ok "a previous version that never reports UP exits 1"
+run STUB_CORRUPT=page -- --from 2.8.13
+grep -q "on previous version 2.8.13\|previous version 2.8.13" "${STATE}/out" || fail "a failure must say which version failed"
+run STUB_PULL_HANG=1 COMPAT_PULL_TIMEOUT=1 -- --from 2.8.13
+expect_rc 2 "pull hangs"
+ok "a pull that hangs is cut off and exits 2"
+
+# ---- 8c. the allow file is validated before anything runs ----------------------------------------------
+allow_case() {   # allow_case DESCRIPTION EXPECTED_RC LINE...
+    local what="$1" want="$2"; shift 2
+    printf '%s\n' "$@" > "${TMP}/repo/bin/compat-check.allow"
+    run STUB_OLD_LOG="${TMP}/old-error.log" -- --from 2.8.13
+    expect_rc "${want}" "${what}"
+    if [[ "${want}" == 2 ]]; then
+        no_call "^docker (pull|build|run)" || fail "${what}: nothing may be pulled, built or started"
+    fi
+}
+allow_case "invalid regex" 2 '# why' 'a('
+grep -qF 'a(' "${STATE}/out" || fail "the invalid entry must be named"
+allow_case "empty-matching regex" 2 '# why' 'a|'
+grep -qF 'a|' "${STATE}/out" || fail "the empty-matching entry must be named"
+allow_case "entry without a comment" 2 'users\.shiny does not exist'
+allow_case "entry after a blank line" 2 '# why' '' 'users\.shiny does not exist'
+allow_case "valid entry" 0 '# why' 'users\.shiny does not exist'
+: > "${TMP}/repo/bin/compat-check.allow"
+ok "an invalid, empty-matching or uncommented allow entry exits 2 before anything runs"
 
 # ---- 9. --keep ---------------------------------------------------------------------------------------
 run -- --from 2.8.13 --keep

@@ -10,9 +10,21 @@ import { Outlet, useNavigate } from 'react-router-dom';
 // nothing, so the Suspense commits long before the leaf's code is asked for: that must not count as "the page rendered".
 const CHUNK = 'Failed to fetch dynamically imported module: /assets/x.js';
 const MESSAGE = 'This page could not be loaded. A new version of the wiki may be available.';
+const WAIT = { timeout: 2000 };
 const MARKER = '__wikantik_route_reload';
-const data = vi.hoisted(() => ({ gate: null, release: null, reload: null, usersMissing: true }));
+const data = vi.hoisted(() => ({ gate: null, release: null, waiting: false, reload: null, roots: [] }));
 
+// Every app a test boots is unmounted again: a root left behind reports its late reload to the next test, and its timers
+// outlive the test environment.
+vi.mock('react-dom/client', async (importOriginal) => {
+  const actual = await importOriginal();
+  const createRoot = (...args) => {
+    const root = actual.createRoot(...args);
+    data.roots.push(root);
+    return root;
+  };
+  return { ...actual, createRoot, default: { ...actual.default, createRoot } };
+});
 // vitest wraps an error thrown by a mock factory; give the rejection the message a browser gives a missing chunk.
 vi.mock('./navigation/lazyRoute', async (importOriginal) => {
   const actual = await importOriginal();
@@ -28,7 +40,10 @@ vi.mock('./navigation/routeReload', async (importOriginal) => ({
 // Data arrives when the test opens the gate, as it would from the server.
 function useGated(value) {
   const [loading, setLoading] = useState(true);
-  useEffect(() => { data.gate.then(() => setLoading(false)); }, []);
+  useEffect(() => {
+    data.waiting = true;
+    data.gate.then(() => setLoading(false));
+  }, []);
   return loading ? { loading } : { loading, ...value };
 }
 vi.mock('./hooks/useAuth', () => ({
@@ -53,11 +68,16 @@ vi.mock('./components/PageView', () => ({
   },
 }));
 vi.mock('./components/pagegraph/PageGraphView.jsx', async () => {
+  data.waiting = true;
   await data.gate;
   throw new Error(CHUNK);
 });
 vi.mock('./components/admin/AdminUsersPage', () => { throw new Error(CHUNK); });
-vi.mock('./components/work/WorkDates', () => { throw new Error(CHUNK); });
+// Late on purpose: a fixed wait in the test would miss this reload.
+vi.mock('./components/work/WorkDates', async () => {
+  await new Promise((r) => setTimeout(r, 150));
+  throw new Error(CHUNK);
+});
 vi.mock('./components/LoginPage', () => ({ default: () => <p>login form</p> }));
 
 const address = () => window.location.pathname + window.location.search;
@@ -66,8 +86,14 @@ function setAddress(url) {
 }
 const settle = () => act(() => new Promise((r) => setTimeout(r, 50)));
 
+function unmountAll() {
+  act(() => data.roots.splice(0).forEach((root) => root.unmount()));
+}
+
 async function boot() {
+  unmountAll();
   document.body.innerHTML = '<div id="root"></div>';
+  data.waiting = false;
   data.gate = new Promise((r) => { data.release = r; });
   vi.resetModules();
   await act(() => import('./main.jsx'));
@@ -78,7 +104,10 @@ beforeEach(() => {
   sessionStorage.clear();
   data.reload = vi.fn();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  unmountAll();
+  vi.restoreAllMocks();
+});
 
 function blockStorage() {
   const blocked = () => { throw new Error('blocked'); };
@@ -93,8 +122,10 @@ async function followReloads(start) {
     data.reload = vi.fn();
     setAddress(url);
     await boot();
+    await waitFor(() => expect(data.waiting).toBe(true), WAIT);
     await settle();
     await act(async () => { data.release(); });
+    await waitFor(() => expect(data.reload.mock.calls.length > 0 || screen.getByText(MESSAGE)).toBeTruthy(), WAIT);
     await settle();
     if (data.reload.mock.calls.length === 0) return n;
     expect(data.reload).toHaveBeenCalledTimes(1);

@@ -569,7 +569,7 @@ if [ "${WIKANTIK_SEED_DEV_USERS:-false}" = "true" ] && [ -f "${WIKANTIK_DB_DIR}/
   PGHOST="${POSTGRES_HOST}" PGPORT="${POSTGRES_PORT}" \
   PGUSER="${POSTGRES_USER}" PGPASSWORD="${POSTGRES_PASSWORD}" \
     psql -d "${POSTGRES_DB}" -f "${WIKANTIK_DB_DIR}/seed-users.sql" -q || \
-    echo "WARN: seed-users.sql failed; check /opt/wikantik/db/seed-users.sql"
+    echo "WARN: seed-users.sql failed; check ${WIKANTIK_DB_DIR}/seed-users.sql"
 fi
 
 # --- First-login guidance ---

@@ -174,10 +174,14 @@ echo "PGPASSWORD=\${PGPASSWORD:-} DB_NAME=\${DB_NAME:-}" >> "${MIG_DIR}/env"
 exit ${stub_rc}
 STUB
     chmod +x "${MIG_DIR}/db/migrate.sh"
+    : > "${MIG_DIR}/db/seed-users.sql"
+    mkdir -p "${MIG_DIR}/bin"
+    printf '#!/bin/bash\necho "$*" >> "%s/psql.log"\n' "${MIG_DIR}" > "${MIG_DIR}/bin/psql"
+    chmod +x "${MIG_DIR}/bin/psql"
     local target=("$@")
     [[ ${#target[@]} -gt 0 ]] || target=(touch "${MIG_DIR}/started")
     MIG_RC=0
-    env -i PATH="${PATH}" CATALINA_HOME="${MIG_DIR}" WIKANTIK_DB_DIR="${MIG_DIR}/db" \
+    env -i PATH="${MIG_DIR}/bin:${PATH}" CATALINA_HOME="${MIG_DIR}" WIKANTIK_DB_DIR="${MIG_DIR}/db" \
         POSTGRES_HOST=db POSTGRES_DB=w POSTGRES_USER=u POSTGRES_PASSWORD=p-secret "${vars[@]}" \
         bash "${ENTRYPOINT}" "${target[@]}" >"${MIG_DIR}/stdout" 2>"${MIG_DIR}/stderr" || MIG_RC=$?
 }
@@ -212,7 +216,11 @@ mig mig-check-error 1 WIKANTIK_MIGRATIONS=check
 ok "check with a failing migrate.sh refuses to start"
 
 mig mig-check-seed 3 WIKANTIK_MIGRATIONS=check WIKANTIK_SEED_DEV_USERS=true
-[[ "${MIG_RC}" != 0 ]] || fail "check+seed with pending started"
+[[ "${MIG_RC}" != 0 && ! -f "${MIG_DIR}/started" ]] || fail "check+seed with pending started (rc=${MIG_RC})"
+[[ ! -s "${MIG_DIR}/psql.log" ]] || fail "psql ran against a database that is not up to date: $(cat "${MIG_DIR}/psql.log")"
+mig mig-check-seed-ok 0 WIKANTIK_MIGRATIONS=check WIKANTIK_SEED_DEV_USERS=true
+[[ "${MIG_RC}" == 0 && -f "${MIG_DIR}/started" ]] || fail "check-ok+seed did not start (rc=${MIG_RC})"
+grep -q -- "-f ${MIG_DIR}/db/seed-users.sql" "${MIG_DIR}/psql.log" || fail "check-ok+seed did not seed: $(cat "${MIG_DIR}/psql.log" 2>&1)"
 ok "a database that is not up to date is never seeded or started"
 
 mig mig-cmd 0 -- migrate

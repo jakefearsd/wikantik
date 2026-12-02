@@ -128,9 +128,13 @@ Enforcement (`V100` and later; earlier files are already in production):
   in the new image, after the load and before anything is retagged, and a
   refused deploy restores the previous image. `bin/remote.sh rollback` runs the
   same check over the *applied* migrations against the target image's version
-  (`contract-check rollback`) before retagging anything. A check that cannot
-  run refuses too; there is no override. It is skipped on a first deploy and
-  for an image from before the check.
+  (`contract-check rollback`) before retagging anything. The applied migrations
+  are judged in an image that carries every one of them at V100 or later
+  (elsewhere `contract-check` exits 4): for a rollback the current image, else
+  the target; for a deploy of an older release the image it replaces. If none
+  does, it is refused. A check that cannot run refuses too; there is no
+  override. It is skipped on a first deploy, and when the images are from
+  before the check and nothing at V100 or later is applied.
 
 ## Running migrations
 

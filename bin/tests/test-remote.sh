@@ -656,11 +656,14 @@ _run_failed_deploy() {
     local old_id="$1" new_id="$2" dir="${FAKE_ENV}"
     mkdir -p "${dir}/stub" "${dir}/repo/bin"
     printf 'wikantik:latest %s\nwikantik:rollback good1\nwikantik:1.0.0 %s\n' "${old_id}" "${old_id}" > "${dir}/tags"
+    if [[ -n "${NOIMAGE:-}" ]]; then printf 'wikantik:rollback good1\n' > "${dir}/tags"; fi
+    echo "${old_id}" > "${dir}/running"
     : > "${dir}/rmi.log"; : > "${dir}/prune.log"; : > "${dir}/compose.log"; : > "${dir}/run.log"; : > "${dir}/container.log"
     cat > "${dir}/stub/docker" <<STUB
 #!/usr/bin/env bash
 T="${dir}/tags"
 id() { awk -v r="\$1" '\$1 == r || \$2 == r { print \$2; f=1; exit } END { exit !f }' "\$T"; }
+knob() { local kv; for kv in \$1; do [[ "\${kv%%=*}" == "\$2" ]] && { echo "\${kv#*=}"; return; }; done; echo "\$3"; } # REF=VALUE list
 settag() { awk -v r="\$1" '\$1 != r' "\$T" > "\$T.n"; echo "\$1 \$2" >> "\$T.n"; mv "\$T.n" "\$T"; }
 case "\$1" in
     save) echo image ;;
@@ -669,12 +672,16 @@ case "\$1" in
     image) i="\$(id "\${*: -1}")" || exit 1
            case "\$*" in
                *RepoTags*) awk -v i="\$i" '\$2 == i { print \$1 }' "\$T" ;;
-               *version*)  echo "\${LABEL-1.1.0}" ;;
+               *version*)  knob "\${LABELS:-}" "\${*: -1}" "\${LABEL-1.1.0}" ;;
                *)          echo "\$i" ;;
            esac ;;
-    inspect) id wikantik:latest ;;
-    run)  echo "\$*" >> "${dir}/run.log"; exit "\${DOCKER_TEST_RC:-0}" ;;
-    compose) echo "\$*" >> "${dir}/compose.log"; exit "\${CHECK_RC:-0}" ;;
+    inspect) cat "${dir}/running" ;;
+    run)  echo "\$*" >> "${dir}/run.log"; img="\${*: -3:1}"
+          exit "\$(knob "\${TEST_RCS:-}" "\$img" "\${DOCKER_TEST_RC:-0}")" ;;
+    compose) img=wikantik:latest; p=""; for a in "\$@"; do [[ "\$p" == -f && -f "\$a" && "\$a" != docker-compose* ]] && img="\$(sed -n 's/^ *image: *//p' "\$a")"; p="\$a"; done
+          echo "[\$img] \$*" >> "${dir}/compose.log"
+          if [[ "\$*" == *--entrypoint* ]]; then printf '%s\n' "Applied migrations in w:" \${STATUS:-V001__a V099__b}; exit "\${STATUS_RC:-0}"; fi
+          exit "\$(knob "\${CHECK_RCS:-}" "\$img" "\${CHECK_RC:-0}")" ;;
     rmi)  echo "\$2" >> "${dir}/rmi.log"; awk -v r="\$2" '\$1 != r' "\$T" > "\$T.n"; mv "\$T.n" "\$T" ;;
 esac
 STUB
@@ -693,7 +700,7 @@ STUB
 #!/usr/bin/env bash
 echo "\$*" >> "${dir}/container.log"
 case "\$*" in
-    *"up -d"*) rm -f "${dir}/nocontainer" ;;
+    *"up -d"*) rm -f "${dir}/nocontainer"; awk '\$1 == "wikantik:latest" { print \$2 }' "${dir}/tags" > "${dir}/running" ;;
     *"ps -q"*) [[ -e "${dir}/nocontainer" ]] || echo c1 ;;
 esac
 STUB
@@ -775,7 +782,9 @@ test_rollback_to_version
 # Same stubs as above (ssh runs the remote text locally against a docker table). Knobs, as
 # environment: CHECK_RC = exit of `docker compose run ... contract-check`, DOCKER_TEST_RC =
 # exit of `docker run ... test -f contract-check.sh` (1 = file absent), LABEL = the version
-# label every image reports, NOCONTAINER=1 = nothing running before `up -d`.
+# label every image reports, NOCONTAINER=1 = nothing running before `up -d`, NOIMAGE=1 = no
+# wikantik:latest before the deploy. Per image, as a list of REF=VALUE: CHECK_RCS, TEST_RCS,
+# LABELS. STATUS / STATUS_RC = the versions `migrate.sh --status` lists and its exit.
 _deploy_with() { # _deploy_with OLD NEW [VAR=val ...]
     local old="$1" new="$2"; shift 2
     local kv
@@ -784,7 +793,7 @@ _deploy_with() { # _deploy_with OLD NEW [VAR=val ...]
     export CURL_RC="${CURL_RC:-0}"
     _run_failed_deploy "${old}" "${new}"
     for kv in "$@"; do unset "${kv%%=*}"; done
-    unset CURL_RC NOCONTAINER
+    unset CURL_RC NOCONTAINER NOIMAGE
 }
 _body_deploy_refused_by_schema_check() {
     _deploy_with old1 new1 CHECK_RC=1
@@ -821,10 +830,52 @@ _body_deploy_passes_schema_check() {
     grep -q 'up -d' "${FAKE_ENV}/container.log" || fail "deploy did not go on to up -d"
 }
 _body_first_deploy_skips_schema_check() {
-    _deploy_with old1 new1 NOCONTAINER=1 CHECK_RC=1
+    _deploy_with old1 new1 NOCONTAINER=1 NOIMAGE=1 CHECK_RC=1
     [[ "${DEPLOY_RC}" -eq 0 ]] || fail "first deploy was stopped (rc ${DEPLOY_RC}): ${DEPLOY_OUT}"
     [[ ! -s "${FAKE_ENV}/compose.log" ]] || fail "first deploy ran the check: $(cat "${FAKE_ENV}/compose.log")"
     grep -q 'skipping the schema check' <<<"${DEPLOY_OUT}" || fail "the skip was not printed: ${DEPLOY_OUT}"
+}
+_body_stopped_container_is_not_a_first_deploy() {
+    _deploy_with old1 new1 NOCONTAINER=1 CHECK_RC=1 LABELS="wikantik:__deploy_prev=2.8.13"
+    [[ "${DEPLOY_RC}" -ne 0 ]] || fail "an exited container was taken for a first deploy: ${DEPLOY_OUT}"
+    grep -q 'contract-check deploy 2.8.13$' "${FAKE_ENV}/compose.log" || fail "not checked against the previous image's version: $(cat "${FAKE_ENV}/compose.log")"
+    grep -qx 'wikantik:latest old1' "${FAKE_ENV}/tags" || fail "latest was not restored: $(cat "${FAKE_ENV}/tags")"
+}
+# The image being deployed lacks an applied V100+ migration: it is an older release, judged by the previous image.
+PREVIMG="wikantik:__deploy_prev"
+_body_deploy_of_older_release() {
+    _deploy_with old1 new1 CHECK_RCS="wikantik:latest=4" LABELS="wikantik:latest=2.9.0 old1=2.10.0"
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "an older release the previous image accepts was refused: ${DEPLOY_OUT}"
+    grep -q "^\[wikantik:latest\] .*contract-check deploy 2.10.0$" "${FAKE_ENV}/compose.log" || fail "pending not judged in the new image: $(cat "${FAKE_ENV}/compose.log")"
+    grep -q "^\[${PREVIMG}\] .*contract-check rollback 2.9.0$" "${FAKE_ENV}/compose.log" || fail "not judged in the previous image against the new version: $(cat "${FAKE_ENV}/compose.log")"
+    _deploy_with old1 new1 CHECK_RCS="wikantik:latest=4 ${PREVIMG}=1"
+    [[ "${DEPLOY_RC}" -ne 0 ]] || fail "an older release the previous image refuses was deployed"
+    if grep -q 'up -d' "${FAKE_ENV}/container.log"; then fail "a refused older release was started"; fi
+    _deploy_with old1 new1 CHECK_RCS="wikantik:latest=4 ${PREVIMG}=4"
+    [[ "${DEPLOY_RC}" -ne 0 ]] || fail "deployed although neither image carries the applied migrations"
+    grep -q 'neither' <<<"${DEPLOY_OUT}" || fail "the refusal does not say why: ${DEPLOY_OUT}"
+    _deploy_with old1 new1 CHECK_RCS="wikantik:latest=4" TEST_RCS="${PREVIMG}=1"
+    [[ "${DEPLOY_RC}" -ne 0 ]] || fail "deployed although the only other image has no contract-check.sh"
+    if grep -q "^\[${PREVIMG}\]" "${FAKE_ENV}/compose.log"; then fail "contract-check ran in an image that lacks it"; fi
+}
+# ... or it predates contract-check.sh altogether.
+_body_deploy_of_release_without_check() {
+    _deploy_with old1 new1 TEST_RCS="wikantik:latest=1" LABELS="wikantik:latest=2.8.13"
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "a release from before the check, accepted by the previous image, was refused: ${DEPLOY_OUT}"
+    grep -q "^\[${PREVIMG}\] .*contract-check rollback 2.8.13$" "${FAKE_ENV}/compose.log" || fail "not judged in the previous image: $(cat "${FAKE_ENV}/compose.log")"
+    _deploy_with old1 new1 TEST_RCS="wikantik:latest=1" CHECK_RCS="${PREVIMG}=1"
+    [[ "${DEPLOY_RC}" -ne 0 ]] || fail "a release from before the check was deployed although the previous image refuses it"
+    _deploy_with old1 new1 DOCKER_TEST_RC=1 STATUS="V001__a V099__b V100__c"
+    [[ "${DEPLOY_RC}" -ne 0 ]] || fail "deployed with V100+ applied and no image that can judge it: ${DEPLOY_OUT}"
+    _deploy_with old1 new1 DOCKER_TEST_RC=1 STATUS_RC=1
+    [[ "${DEPLOY_RC}" -ne 0 ]] || fail "deployed although the applied migrations could not be read"
+    _deploy_with old1 new1 NOCONTAINER=1 TEST_RCS="wikantik:latest=1 ${PREVIMG}=125"
+    [[ "${DEPLOY_RC}" -ne 0 ]] || fail "deployed although the previous image could not be looked into"
+}
+_body_refused_deploy_says_files_are_there() {
+    _deploy_with old1 new1 CHECK_RC=1
+    grep -q 'compose files and .env are already on' <<<"${DEPLOY_OUT}" && grep -q 'remote.sh up' <<<"${DEPLOY_OUT}" \
+        || fail "a refused deploy does not say what is already on the host: ${DEPLOY_OUT}"
 }
 _body_unlabelled_running_version_is_unknown() {
     _deploy_with old1 new1 LABEL='<no value>'
@@ -837,7 +888,7 @@ _body_unlabelled_running_version_is_unknown() {
 _body_image_without_check_is_skipped() {
     _deploy_with old1 new1 DOCKER_TEST_RC=1 CHECK_RC=1
     [[ "${DEPLOY_RC}" -eq 0 ]] || fail "an image without contract-check.sh stopped the deploy: ${DEPLOY_OUT}"
-    [[ ! -s "${FAKE_ENV}/compose.log" ]] || fail "contract-check ran in an image that lacks it"
+    if grep -q 'contract-check' "${FAKE_ENV}/compose.log"; then fail "contract-check ran in an image that lacks it"; fi
     grep -q 'skipping the check' <<<"${DEPLOY_OUT}" || fail "the skip was not printed: ${DEPLOY_OUT}"
 }
 _run_rollback() { # _run_rollback [VAR=val ...] -- ARGS...; target tag wikantik:2.3.10 = old2, latest = new1
@@ -872,6 +923,26 @@ _body_rollback_unlabelled_target_is_unknown() {
     _run_rollback LABEL= --
     grep -q 'contract-check rollback unknown$' "${FAKE_ENV}/compose.log" || fail "check args: $(cat "${FAKE_ENV}/compose.log")"
 }
+_body_rollback_two_steps() {
+    local same=$'wikantik:latest new1\nwikantik:rollback old1\nwikantik:2.3.10 old2'
+    _run_rollback CHECK_RCS="wikantik:latest=4" LABEL=2.3.10 -- --to 2.3.10
+    [[ "${ROLLBACK_RC}" -eq 0 ]] || fail "refused although the target carries every applied migration: ${ROLLBACK_OUT}"
+    grep -q '^\[wikantik:2.3.10\] .*contract-check rollback 2.3.10$' "${FAKE_ENV}/compose.log" || fail "not judged in the target: $(cat "${FAKE_ENV}/compose.log")"
+    _run_rollback CHECK_RCS="wikantik:latest=4 wikantik:2.3.10=1" -- --to 2.3.10
+    [[ "${ROLLBACK_RC}" -ne 0 && "$(cat "${FAKE_ENV}/tags")" == "${same}" ]] || fail "a target that refuses itself was promoted"
+    _run_rollback CHECK_RCS="wikantik:latest=4 wikantik:2.3.10=4" -- --to 2.3.10
+    [[ "${ROLLBACK_RC}" -ne 0 && "$(cat "${FAKE_ENV}/tags")" == "${same}" ]] || fail "rolled back although neither image carries the applied migrations"
+    grep -q 'neither' <<<"${ROLLBACK_OUT}" || fail "the refusal does not say why: ${ROLLBACK_OUT}"
+    _run_rollback CHECK_RCS="wikantik:latest=4" TEST_RCS="wikantik:2.3.10=1" -- --to 2.3.10
+    [[ "${ROLLBACK_RC}" -ne 0 && "$(cat "${FAKE_ENV}/tags")" == "${same}" ]] || fail "rolled back onto an image without the check on a schema ahead of both"
+    # the current image has no check: the target judges; neither has one: only a schema below V100 may pass
+    _run_rollback TEST_RCS="wikantik:latest=1" CHECK_RCS="wikantik:2.3.10=1" -- --to 2.3.10
+    [[ "${ROLLBACK_RC}" -ne 0 ]] || fail "the target's own refusal was not asked for"
+    _run_rollback DOCKER_TEST_RC=1 STATUS="V099__b V101__c" -- --to 2.3.10
+    [[ "${ROLLBACK_RC}" -ne 0 && "$(cat "${FAKE_ENV}/tags")" == "${same}" ]] || fail "rolled back with V100+ applied and no image that can judge it"
+    _run_rollback DOCKER_TEST_RC=1 -- --to 2.3.10
+    [[ "${ROLLBACK_RC}" -eq 0 ]] && grep -q 'skipping the check' <<<"${ROLLBACK_OUT}" || fail "images from before the check, nothing at V100: ${ROLLBACK_OUT}"
+}
 _body_schema_check_dry_run() {
     local out
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build 2>&1)" || fail "deploy dry-run: ${out}"
@@ -881,6 +952,10 @@ _body_schema_check_dry_run() {
     echo "${out}" | grep -q 'contract-check rollback' || fail "rollback dry-run does not show the check: ${out}"
     "${FAKE_ENV}/bin/remote.sh" deploy --help | grep -q 'schema check' || fail "deploy --help does not mention the schema check"
     "${FAKE_ENV}/bin/remote.sh" rollback --help | grep -q 'schema check' || fail "rollback --help does not mention the schema check"
+    local cmd
+    for cmd in deploy rollback; do
+        "${FAKE_ENV}/bin/remote.sh" "${cmd}" --help | grep -q 'database must be up' || fail "${cmd} --help does not say the check needs the database"
+    done
 }
 test_schema_check() {
     with_fake_env _body_deploy_refused_by_schema_check
@@ -893,6 +968,14 @@ test_schema_check() {
     ok "a deploy whose check passes goes on"
     with_fake_env _body_first_deploy_skips_schema_check
     ok "a first deploy (nothing running) skips the check with a notice"
+    with_fake_env _body_stopped_container_is_not_a_first_deploy
+    ok "a stopped or removed container is checked against the previous image's version"
+    with_fake_env _body_deploy_of_older_release
+    ok "deploying an older release than the schema is judged by the previous image, or refused"
+    with_fake_env _body_deploy_of_release_without_check
+    ok "deploying a release from before the check is judged by the previous image, or refused at V100+"
+    with_fake_env _body_refused_deploy_says_files_are_there
+    ok "a refused deploy says the new compose files and .env are already on the host"
     with_fake_env _body_unlabelled_running_version_is_unknown
     ok "a running image without a usable version label is checked as unknown"
     with_fake_env _body_image_without_check_is_skipped
@@ -903,6 +986,8 @@ test_schema_check() {
     ok "a rollback whose check passes promotes the target"
     with_fake_env _body_rollback_unlabelled_target_is_unknown
     ok "a rollback target without a label is checked as unknown"
+    with_fake_env _body_rollback_two_steps
+    ok "a rollback on a schema ahead of the current image is judged by the target, or refused"
     with_fake_env _body_schema_check_dry_run
     ok "dry-run prints the check commands; --help documents them"
 }

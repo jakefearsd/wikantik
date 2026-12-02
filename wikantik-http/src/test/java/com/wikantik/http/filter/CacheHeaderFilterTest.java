@@ -22,6 +22,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 import static org.mockito.Mockito.*;
 
@@ -50,7 +51,7 @@ class CacheHeaderFilterTest {
         filter.doFilter( request, response, chain );
 
         verify( response ).setHeader( "Cache-Control", "public, max-age=31536000, immutable" );
-        verify( chain ).doFilter( request, response );
+        verify( chain ).doFilter( eq( request ), any() );
     }
 
     @Test
@@ -60,7 +61,7 @@ class CacheHeaderFilterTest {
         filter.doFilter( request, response, chain );
 
         verify( response ).setHeader( "Cache-Control", "public, max-age=31536000, immutable" );
-        verify( chain ).doFilter( request, response );
+        verify( chain ).doFilter( eq( request ), any() );
     }
 
     @Test
@@ -159,6 +160,73 @@ class CacheHeaderFilterTest {
 
         verify( response, never() ).setHeader( eq( "Cache-Control" ), anyString() );
         verify( chain ).doFilter( request, response );
+    }
+
+    @Test
+    void testMissingHashedAssetIsNotCached() throws Exception {
+        // A cached 404 keeps a chunk missing after it exists again, so Reload could never recover.
+        final HttpServletRequest request = mockRequest( "/assets/WorkBoard-CXjxTuGR.js" );
+        doAnswer( inv -> {
+            ( ( HttpServletResponse ) inv.getArgument( 1 ) ).sendError( 404 );
+            return null;
+        } ).when( chain ).doFilter( any(), any() );
+
+        filter.doFilter( request, response, chain );
+
+        final InOrder order = inOrder( response );
+        order.verify( response ).setHeader( "Cache-Control", "public, max-age=31536000, immutable" );
+        order.verify( response ).setHeader( "Cache-Control", "no-store" );
+        order.verify( response ).sendError( 404 );
+    }
+
+    @Test
+    void testFailedHashedAssetWithMessageIsNotCached() throws Exception {
+        final HttpServletRequest request = mockRequest( "/assets/WorkBoard-CXjxTuGR.js" );
+        doAnswer( inv -> {
+            ( ( HttpServletResponse ) inv.getArgument( 1 ) ).sendError( 503, "busy" );
+            return null;
+        } ).when( chain ).doFilter( any(), any() );
+
+        filter.doFilter( request, response, chain );
+
+        final InOrder order = inOrder( response );
+        order.verify( response ).setHeader( "Cache-Control", "no-store" );
+        order.verify( response ).sendError( 503, "busy" );
+    }
+
+    @Test
+    void testErrorStatusOnHashedAssetIsNotCachedButNotModifiedIs() throws Exception {
+        final HttpServletRequest request = mockRequest( "/assets/WorkBoard-CXjxTuGR.js" );
+        doAnswer( inv -> {
+            ( ( HttpServletResponse ) inv.getArgument( 1 ) ).setStatus( 404 );
+            return null;
+        } ).when( chain ).doFilter( any(), any() );
+        filter.doFilter( request, response, chain );
+        verify( response ).setHeader( "Cache-Control", "no-store" );
+        verify( response ).setStatus( 404 );
+
+        final HttpServletResponse notModified = mock( HttpServletResponse.class );
+        doAnswer( inv -> {
+            ( ( HttpServletResponse ) inv.getArgument( 1 ) ).setStatus( 304 );
+            return null;
+        } ).when( chain ).doFilter( any(), any() );
+        filter.doFilter( request, notModified, chain );
+        verify( notModified, never() ).setHeader( "Cache-Control", "no-store" );
+        verify( notModified ).setStatus( 304 );
+    }
+
+    @Test
+    void testHashedAssetThatThrowsIsNotCached() throws Exception {
+        // The container turns the exception into a 500 on its own response, behind the wrapper's back.
+        final HttpServletRequest request = mockRequest( "/assets/WorkBoard-CXjxTuGR.js" );
+        doThrow( new IllegalStateException( "boom" ) ).when( chain ).doFilter( any(), any() );
+
+        org.junit.jupiter.api.Assertions.assertThrows( IllegalStateException.class,
+                () -> filter.doFilter( request, response, chain ) );
+
+        final InOrder order = inOrder( response );
+        order.verify( response ).setHeader( "Cache-Control", "public, max-age=31536000, immutable" );
+        order.verify( response ).setHeader( "Cache-Control", "no-store" );
     }
 
     private HttpServletRequest mockRequest( final String uri ) {

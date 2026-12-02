@@ -23,6 +23,7 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponseWrapper;
 
 import java.io.IOException;
 import java.util.regex.Pattern;
@@ -33,7 +34,9 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>{@code /assets/*} with a Vite content hash (6+ alphanumeric chars before the
  *       extension) receives {@code public, max-age=31536000, immutable} — safe because
- *       the hash changes whenever the file content changes.</li>
+ *       the hash changes whenever the file content changes. An error response for such a
+ *       path gets {@code no-store} instead: a cached 404 would keep a chunk missing after
+ *       it exists again, and a reload could never recover.</li>
  *   <li>{@code /index.html} receives {@code no-store} — prevents the browser from caching
  *       the entry point so it always fetches the latest asset references.</li>
  *   <li>All other paths pass through without a {@code Cache-Control} header.</li>
@@ -59,6 +62,17 @@ public class CacheHeaderFilter implements Filter {
         // to avoid conflicting directives from other components.
         if ( path.startsWith( "/assets/" ) && HASHED_ASSET.matcher( path ).find() ) {
             resp.setHeader( "Cache-Control", "public, max-age=31536000, immutable" );
+            boolean completed = false;
+            try {
+                chain.doFilter( request, new UncachedErrorResponse( resp ) );
+                completed = true;
+            } finally {
+                if ( !completed ) {
+                    // The container answers an exception with a 500 on its own response, not through the wrapper.
+                    resp.setHeader( "Cache-Control", "no-store" );
+                }
+            }
+            return;
         } else if ( "/index.html".equals( path ) || "/".equals( path ) || path.isEmpty() ) {
             // The context root serves the SPA shell via the welcome-file, but the
             // request URI is "/" (or "" for a bare context), not "/index.html". Without
@@ -76,5 +90,37 @@ public class CacheHeaderFilter implements Filter {
 
     @Override
     public void destroy() {
+    }
+
+    /** Replaces the long-lived {@code Cache-Control} as soon as the response turns into an error. */
+    private static final class UncachedErrorResponse extends HttpServletResponseWrapper {
+
+        private UncachedErrorResponse( final HttpServletResponse response ) {
+            super( response );
+        }
+
+        @Override
+        public void sendError( final int status ) throws IOException {
+            dropCachingOnError( status );
+            super.sendError( status );
+        }
+
+        @Override
+        public void sendError( final int status, final String message ) throws IOException {
+            dropCachingOnError( status );
+            super.sendError( status, message );
+        }
+
+        @Override
+        public void setStatus( final int status ) {
+            dropCachingOnError( status );
+            super.setStatus( status );
+        }
+
+        private void dropCachingOnError( final int status ) {
+            if ( status >= SC_BAD_REQUEST ) {
+                setHeader( "Cache-Control", "no-store" );
+            }
+        }
     }
 }

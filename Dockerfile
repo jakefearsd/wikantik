@@ -7,6 +7,9 @@
 # source change invalidates the dependency cache. Still under a minute on
 # warm builds.
 FROM maven:3.9-eclipse-temurin-25 AS build
+# Same label as the runtime stage below: Docker's legacy builder leaves this stage
+# behind as an untagged image after every build, and the label lets it be pruned.
+LABEL org.opencontainers.image.source="https://github.com/jakefearsd/wikantik"
 
 # wikantik-war's reactor build invokes npm + vite to bundle the React
 # frontend into the WAR. The Maven base image has no Node — pull in
@@ -35,6 +38,10 @@ FROM tomcat:11.0.29-jdk25-temurin
 
 RUN apt-get update && apt-get install -y --no-install-recommends curl unzip postgresql-client \
     && rm -rf /var/lib/apt/lists/*
+
+# Marks every Wikantik image, local builds included, so that bin/prune-releases.sh
+# can find untagged ones without touching another project's images.
+LABEL org.opencontainers.image.source="https://github.com/jakefearsd/wikantik"
 
 # Remove default webapps
 RUN rm -rf ${CATALINA_HOME}/webapps/* ${CATALINA_HOME}/bin/*.bat

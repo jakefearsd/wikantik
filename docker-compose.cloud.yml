@@ -226,7 +226,8 @@ services:
   # dependency — see the volume comment below).
   backup:
     logging: *default-logging
-    image: postgres:18-alpine
+    # Pinned; keep at the db service's minor version or newer.
+    image: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
     restart: unless-stopped
     depends_on:
       db:
@@ -256,6 +257,9 @@ services:
       - ./docker/backup/backup.sh:/usr/local/bin/backup.sh:ro
       - ./docker/backup/restore.sh:/usr/local/bin/restore.sh:ro
       - ./docker/backup/crontab:/opt/wikantik/crontab:ro
+      # postgres:18 declares a VOLUME here that the sidecar never uses. Left alone it
+      # is a new anonymous volume after every `down`; a named one is reused.
+      - backup-unused-pgdata:/var/lib/postgresql
     entrypoint: ["sh", "-c", "cp /opt/wikantik/crontab /etc/crontabs/root && chown root:root /etc/crontabs/root && chmod 600 /etc/crontabs/root && exec crond -f -d 8"]
 
   caddy:
@@ -326,3 +330,4 @@ volumes:
   caddy_config:
   ollama-models:
   backup-textfile:
+  backup-unused-pgdata:

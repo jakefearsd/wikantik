@@ -96,13 +96,16 @@ load_env() {
     # Registry image prefix for `deploy --pull TAG` (remote-side docker pull).
     # Default matches bin/deploy-release.sh's WIKANTIK_IMAGE convention.
     : "${WIKANTIK_IMAGE:=ghcr.io/jakefearsd/wikantik}"
-    # How many wikantik:X.Y.Z version tags to keep on the remote. Version tags
-    # are what keep old releases addressable (and safe from `docker image
-    # prune`) so there is always something concrete to roll back to.
-    : "${ROLLBACK_KEEP:=5}"
+    # How many backup images deploy keeps besides the current one, :rollback
+    # included. bin/prune-releases.sh removes every other Wikantik image.
+    : "${ROLLBACK_KEEP:=2}"
+    if [[ ! "${ROLLBACK_KEEP}" =~ ^[0-9]+$ ]]; then   # interpolated into an ssh command
+        echo "remote.sh: ROLLBACK_KEEP '${ROLLBACK_KEEP}' is not a number." >&2
+        exit 2
+    fi
 }
 
-# Temp tag holding the pre-deploy image between steps 5 and 6a. Never promoted
+# Temp tag holding the pre-deploy image until the deploy ends. Never promoted
 # to :rollback until the new image's ID is known to differ — see cmd_deploy.
 PREV_TAG="wikantik:__deploy_prev"
 
@@ -323,6 +326,25 @@ _validate_pull_tag() {
     fi
 }
 
+# _prune_remote / _prune_local — drop old Wikantik images from the target and from
+# this machine. The script is piped over ssh because the target's own bin/ is only
+# refreshed by bootstrap. A prune that fails warns and never fails the deploy: the
+# new release is already serving, and the next deploy prunes again.
+_prune_remote() {
+    _ssh "docker rmi ${PREV_TAG} >/dev/null 2>&1 || true" \
+        || echo "remote.sh: WARN could not reach ${REMOTE_HOST} to drop ${PREV_TAG}." >&2
+    _ssh "bash -s -- --keep ${ROLLBACK_KEEP} --image wikantik --image $(printf '%q' "${WIKANTIK_IMAGE}")" \
+        < "${REPO_ROOT}/bin/prune-releases.sh" \
+        || echo "remote.sh: WARN pruning old images on ${REMOTE_HOST} failed; see above." >&2
+}
+
+_prune_local() {
+    # A --pull deploy needs no image here, and maybe no Docker.
+    docker image inspect wikantik:latest >/dev/null 2>&1 || return 0
+    _run bash "${REPO_ROOT}/bin/prune-releases.sh" --keep "${ROLLBACK_KEEP}" --image wikantik --image "${WIKANTIK_IMAGE}" \
+        || echo "remote.sh: WARN pruning old images on this machine failed; see above." >&2
+}
+
 cmd_deploy() {
     local skip_build=0
     local health_timeout="${HEALTH_TIMEOUT}"
@@ -353,11 +375,15 @@ Flow (default / --skip-build):
   5. snapshot remote wikantik:latest under a temp tag  (silent on first deploy)
   6. docker save | ssh 'docker load'
  6a. promote the snapshot to :rollback ONLY if the new image differs, then tag
-     wikantik:<version> from the image label and prune to ROLLBACK_KEEP (${ROLLBACK_KEEP})
+     wikantik:<version> from the image label
   7. container.sh -e prod up -d
  7a. verify the running container's image == wikantik:latest (fails a no-op deploy)
   8. poll HEALTH_URL every 3s up to --health-timeout
-  9. on failure: re-promote :rollback, print last 50 wikantik log lines, exit 1
+  9. on failure: re-promote :rollback, remove the rejected image, print last 50
+     wikantik log lines, exit 1
+ 10. either way: prune old Wikantik images on the target, and after a healthy
+     deploy here too, to the current one plus ROLLBACK_KEEP (${ROLLBACK_KEEP}) backups
+     (bin/prune-releases.sh)
 
 Flow (--pull TAG) — steps 1+2+6 above are replaced by a single remote pull+tag:
   3. flock --nonblock on the remote
@@ -365,11 +391,15 @@ Flow (--pull TAG) — steps 1+2+6 above are replaced by a single remote pull+tag
   5. snapshot remote wikantik:latest under a temp tag  (silent on first deploy)
   6. remote: docker pull ${WIKANTIK_IMAGE}:TAG && docker tag ${WIKANTIK_IMAGE}:TAG wikantik:latest
  6a. promote the snapshot to :rollback ONLY if the new image differs, then tag
-     wikantik:<version> from the image label and prune to ROLLBACK_KEEP (${ROLLBACK_KEEP})
+     wikantik:<version> from the image label
   7. container.sh -e prod up -d
  7a. verify the running container's image == wikantik:latest (fails a no-op deploy)
   8. poll HEALTH_URL every 3s up to --health-timeout
-  9. on failure: re-promote :rollback, print last 50 wikantik log lines, exit 1
+  9. on failure: re-promote :rollback, remove the rejected image, print last 50
+     wikantik log lines, exit 1
+ 10. either way: prune old Wikantik images on the target, and after a healthy
+     deploy here too, to the current one plus ROLLBACK_KEEP (${ROLLBACK_KEEP}) backups
+     (bin/prune-releases.sh)
 
 Why 5/6a are split: tagging :rollback before the load made a repeat deploy of
 the same image overwrite the only rollback target with the image you would need
@@ -470,7 +500,7 @@ EOF
         docker save wikantik:latest | ${ssh_inline} "${REMOTE_USER}@${REMOTE_HOST}" 'docker load'
     fi
 
-    # ---------- 6a: decide the rollback target, tag + prune version tags ----------
+    # ---------- 6a: decide the rollback target, tag the version ----------
     # Compares image IDs on the remote, after the load. Comparing local-vs-remote
     # IDs would be wrong: `docker save | docker load` recomputes the ID when the
     # two daemons use different storage backends, so an identical image can
@@ -489,15 +519,10 @@ else
     docker tag ${PREV_TAG} wikantik:rollback
     echo \"remote.sh: rollback target set to the prior image (\${prev}).\"
 fi
-docker rmi ${PREV_TAG} >/dev/null 2>&1 || true
 ver=\$(docker image inspect -f '{{index .Config.Labels \"org.opencontainers.image.version\"}}' wikantik:latest 2>/dev/null || true)
 if [ -n \"\${ver}\" ]; then
     docker tag wikantik:latest \"wikantik:\${ver}\"
     echo \"remote.sh: tagged wikantik:\${ver}.\"
-    # Retention: keep the newest ROLLBACK_KEEP semver tags, drop the rest.
-    docker images --format '{{.Tag}}' wikantik 2>/dev/null \
-        | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\$' | sort -Vr | tail -n +\$((${ROLLBACK_KEEP} + 1)) \
-        | while read -r old; do docker rmi \"wikantik:\${old}\" >/dev/null 2>&1 || true; done
 fi"
 
     # ---------- 7: up -d via remote container.sh ----------
@@ -523,12 +548,16 @@ echo 'remote.sh: verified the running container is the deployed image.'"
     # ---------- 8: health poll ----------
     if [[ "${DRY_RUN}" -eq 1 ]]; then
         echo "[dry-run] poll ${HEALTH_URL} every 3s up to ${health_timeout}s"
+        _prune_remote
+        _prune_local
         return 0
     fi
     local deadline=$(( $(date +%s) + health_timeout ))
     while (( $(date +%s) < deadline )); do
         if curl -sfo /dev/null --max-time 5 "${HEALTH_URL}"; then
             echo "Deploy healthy: ${HEALTH_URL} returned 200."
+            _prune_remote
+            _prune_local
             return 0
         fi
         sleep 3
@@ -536,11 +565,25 @@ echo 'remote.sh: verified the running container is the deployed image.'"
 
     # ---------- 9: failure → auto-rollback ----------
     echo "remote.sh: ${HEALTH_URL} did not return 200 within ${health_timeout}s; rolling back." >&2
-    _ssh "docker image inspect wikantik:rollback >/dev/null 2>&1 \
-          && docker tag wikantik:rollback wikantik:latest \
-          && cd $(printf '%q' "${REMOTE_REPO_DIR}") \
-          && bin/container.sh -e prod up -d --force-recreate wikantik \
-          || echo 'no :rollback image present — manual recovery required.' >&2"
+    # The rejected image goes too, or failed builds would fill the backup slots
+    # and push out good releases. Not when this deploy re-shipped the image that
+    # was already current: that one served before, so it stays a backup.
+    _ssh "prev=\$(docker image inspect -f '{{.Id}}' ${PREV_TAG} 2>/dev/null || true)
+failed=\$(docker image inspect -f '{{.Id}}' wikantik:latest 2>/dev/null || true)
+if docker image inspect wikantik:rollback >/dev/null 2>&1 \
+        && docker tag wikantik:rollback wikantik:latest \
+        && cd $(printf '%q' "${REMOTE_REPO_DIR}") \
+        && bin/container.sh -e prod up -d --force-recreate wikantik; then
+    if [ -n \"\${prev}\" ] && [ -n \"\${failed}\" ] && [ \"\${prev}\" != \"\${failed}\" ]; then
+        echo \"remote.sh: removing the rejected image (\${failed}).\"
+        for ref in \$(docker image inspect -f '{{range .RepoTags}}{{println .}}{{end}}' \"\${failed}\"); do
+            docker rmi \"\${ref}\" >/dev/null || echo \"remote.sh: WARN could not remove \${ref}\" >&2
+        done
+    fi
+else
+    echo 'no :rollback image present — manual recovery required.' >&2
+fi" || echo "remote.sh: WARN the rollback command failed on ${REMOTE_HOST}." >&2
+    _prune_remote
     _ssh "cd $(printf '%q' "${REMOTE_REPO_DIR}") && bin/container.sh -e prod logs --tail=50 wikantik" >&2 || true
     exit 1
 }
@@ -553,9 +596,9 @@ Usage: bin/remote.sh [--dry-run] rollback [--to X.Y.Z]
 
 Without --to, re-promotes wikantik:rollback (the image displaced by the last
 deploy that actually changed the running image). With --to, re-promotes the
-named wikantik:X.Y.Z version tag — deploy retains the newest ROLLBACK_KEEP
-(default 5) of those, so you can step back further than one release and can
-see what you are choosing.
+named wikantik:X.Y.Z version tag — deploy keeps ROLLBACK_KEEP (default 2) backup
+images, :rollback included, so you can step back further than one release and
+can see what you are choosing.
 
 Fails if the requested image does not exist on the remote, listing the version
 tags that ARE available. If none are, recovery is manual: re-deploy a known-good

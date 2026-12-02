@@ -922,7 +922,8 @@ bin/deploy-release.sh X.Y.Z    # pull the published image, then bin/remote.sh de
 `cut-release.sh` does not build, so run a green `bin/run-tests.sh --all` first. That is the
 complete gate (unit plus all default IT modules plus the opt-in Authentik SCIM full-loop),
 and a release is that full-loop's checkpoint. When `release.yml` is green,
-`deploy-release.sh` swaps the image. The database volume and the page bind mount persist
+`deploy-release.sh` swaps the image and prunes old ones to the current release plus two
+backups ([DockerDeployment.md](DockerDeployment.md#old-images)). The database volume and the page bind mount persist
 across the swap and the entrypoint applies pending migrations, so an upgrade is an image
 swap. The first deploy is the exception: see [DockerDeployment.md](DockerDeployment.md).
 Production page content lives at `${WIKANTIK_PAGES_DIR}` on the remote as a bind mount, so
@@ -1029,7 +1030,8 @@ The `bin/` directory contains a number of operational tools beyond the main depl
 | `bin/tests/test-dedupe-display-names.sh` | Offline guard for `bin/db/one-shots/dedupe_display_names.sh`: a stub `psql` proves the dry run rolls back, `--apply` commits, the apply setting is switched on before the SQL, and the report selects no login or email column. | Read-only test harness. |
 | `bin/tests/test-audit-retention.sh` | Pure-filesystem unit tests for `audit-retention.sh` using stubbed `psql`/`pg_dump`/`pg_restore`. No real PostgreSQL required. | Read-only test harness. |
 | `bin/tests/test-backup.sh` | Tests for `backup.sh` and `nas-pull.sh` manifest + metrics emission. Stubbed `pg_dump`/`psql`/`rsync`/`curl` — no real PG or ssh. | Read-only test harness. |
-| `bin/tests/test-remote.sh` | Smoke tests for `bin/remote.sh` in `--dry-run` mode with a fake `remote.env`. No real ssh or docker. | Read-only test harness. |
+| `bin/tests/test-remote.sh` | Tests for `bin/remote.sh`: `--dry-run` smoke checks with a fake `remote.env`, plus failed-deploy and prune-failure runs against stubbed ssh and docker. No real ssh or docker. | Read-only test harness. |
+| `bin/tests/test-prune-releases.sh` | Tests for `bin/prune-releases.sh` (which images are kept and removed) against a stub `docker`. | Read-only test harness. |
 | `bin/tests/test-container.sh` | Tests for `bin/container.sh`'s test-env / smoke-test compose invocation (base + overlay, `-p wikantik-test`, port 18080) using stubbed `docker`/`curl`; two real `docker compose config` checks, nothing started. | Read-only test harness. |
 
 **`WIKANTIK_SEED_DEV_USERS` and `-e base`**

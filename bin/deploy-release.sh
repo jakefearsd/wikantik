@@ -24,12 +24,14 @@
 #          only if the newly-loaded image differs — a repeat deploy of the same
 #          version therefore keeps its existing rollback target)
 #        → docker save | ssh 'docker load'
-#        → tags wikantik:<version> from the image label, keeping the newest
-#          ROLLBACK_KEEP (default 5) so old releases survive `docker image prune`
+#        → tags wikantik:<version> from the image label
 #        → rsyncs docker-compose*.yml + the prod env file
 #        → container.sh -e prod up -d   (entrypoint runs pending migrations)
 #        → verifies the running container IS the deployed image, then polls
 #          /api/health; auto-rolls-back on failure
+#        → removes old Wikantik images from the remote and from this machine,
+#          keeping the current one and ROLLBACK_KEEP (default 2) backups
+#          (bin/prune-releases.sh)
 #
 # Roll back with:  bin/remote.sh rollback            (one step back)
 #                  bin/remote.sh rollback --to X.Y.Z (a specific retained version)

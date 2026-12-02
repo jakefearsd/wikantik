@@ -29,7 +29,10 @@ jobs:
       - uses: actions/checkout@v6
 
       - name: Build Docker image
-        run: docker build -t $IMAGE_NAME:$IMAGE_TAG .
+        # The outgoing image becomes :rollback, or it would be untagged and pruned.
+        run: |
+          docker tag $IMAGE_NAME:$IMAGE_TAG $IMAGE_NAME:rollback || echo 'no previous image to keep'
+          docker build -t $IMAGE_NAME:$IMAGE_TAG .
 
       - name: Sync DB init scripts to staging
         run: |
@@ -39,8 +42,8 @@ jobs:
       - name: Deploy to staging
         run: |
           cd $STAGING_DIR
-          docker compose down
-          docker compose up -d
+          # No `down` first: it would orphan the stack's anonymous volumes on every deploy.
+          docker compose up -d --remove-orphans
 
       - name: Wait for healthy
         run: |
@@ -58,4 +61,4 @@ jobs:
 
       - name: Clean up old images
         if: always()
-        run: docker image prune -f --filter "until=168h"
+        run: bash bin/prune-releases.sh

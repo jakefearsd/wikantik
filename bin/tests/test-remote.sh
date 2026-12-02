@@ -72,7 +72,7 @@ with_fake_env() {
     # trap catches fail()/set -e bailouts.
     trap "rm -rf '${tmp}'" RETURN
     mkdir -p "${tmp}/bin"
-    cp bin/remote.sh "${tmp}/bin/remote.sh"
+    cp bin/remote.sh bin/prune-releases.sh "${tmp}/bin/"
     make_fake_remote_env "${tmp}"
     FAKE_ENV="${tmp}" "${body_fn}" "$@"
 }
@@ -580,25 +580,128 @@ test_deploy_verifies_running_image() {
 }
 test_deploy_verifies_running_image
 
-# --- deploy retains version-identified tags so rollback targets survive prune ---
+# --- deploy tags each version and prunes to ROLLBACK_KEEP backups ---
 #
-# Prior versions used to go untagged (<none>) the moment :latest/:rollback moved
-# on, so a `docker image prune` would delete every rollback target. Version tags
-# keep the last N releases addressable by name.
-_body_deploy_version_tag_retention() {
-    local out
+# Version tags keep recent releases addressable for `rollback --to`. The pruning
+# rules themselves are covered by test-prune-releases.sh; here: that deploy runs
+# the script on the target, for both repositories, after the new image is up.
+_body_deploy_prunes_old_releases() {
+    local out up_line prune_line
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build 2>&1)" \
         || fail "deploy dry-run non-zero: ${out}"
     echo "${out}" | grep -q "org.opencontainers.image.version" \
         || fail "deploy does not read the version label to tag the image: ${out}"
-    echo "${out}" | grep -q "ROLLBACK_KEEP" \
-        || fail "deploy does not apply a retention count to version tags: ${out}"
+    echo "${out}" | grep -q "bash -s -- --keep 2 --image wikantik --image ghcr.io/jakefearsd/wikantik" \
+        || fail "deploy does not prune the target to 2 backups: ${out}"
+    up_line="$(echo "${out}" | grep -n "container.sh -e prod up -d" | head -1 | cut -d: -f1)"
+    prune_line="$(echo "${out}" | grep -n "bash -s -- --keep" | head -1 | cut -d: -f1)"
+    [[ "${prune_line}" -gt "${up_line}" ]] || fail "deploy prunes before the new image is up: ${out}"
+    out="$(ROLLBACK_KEEP=1 "${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build 2>&1)" \
+        || fail "deploy dry-run with ROLLBACK_KEEP non-zero: ${out}"
+    echo "${out}" | grep -q "bash -s -- --keep 1 " || fail "ROLLBACK_KEEP is not honored: ${out}"
+    local exit_code=0
+    out="$(ROLLBACK_KEEP='1; reboot' "${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build 2>&1)" || exit_code=$?
+    [[ "${exit_code}" -eq 2 ]] || fail "a malformed ROLLBACK_KEEP should exit 2, got ${exit_code}: ${out}"
 }
-test_deploy_version_tag_retention() {
-    with_fake_env _body_deploy_version_tag_retention
-    ok "deploy applies version tags with bounded retention"
+test_deploy_prunes_old_releases() {
+    with_fake_env _body_deploy_prunes_old_releases
+    ok "deploy tags versions and prunes the target to ROLLBACK_KEEP backups"
 }
-test_deploy_version_tag_retention
+test_deploy_prunes_old_releases
+
+# --- a deploy that fails its health check removes the image it rejected ---
+#
+# Otherwise each failed build takes a backup slot and pushes out a good release.
+# The ssh stub RUNS the remote commands, against a docker stub that resolves tags
+# from a table ("REF ID"), so this covers the logic and not only the text sent.
+# $1 = image ID of the running release, $2 = ID the deploy ships.
+_run_failed_deploy() {
+    local old_id="$1" new_id="$2" dir="${FAKE_ENV}"
+    mkdir -p "${dir}/stub" "${dir}/repo/bin"
+    printf 'wikantik:latest %s\nwikantik:rollback good1\nwikantik:1.0.0 %s\n' "${old_id}" "${old_id}" > "${dir}/tags"
+    : > "${dir}/rmi.log"; : > "${dir}/prune.log"
+    cat > "${dir}/stub/docker" <<STUB
+#!/usr/bin/env bash
+T="${dir}/tags"
+id() { awk -v r="\$1" '\$1 == r || \$2 == r { print \$2; f=1; exit } END { exit !f }' "\$T"; }
+settag() { awk -v r="\$1" '\$1 != r' "\$T" > "\$T.n"; echo "\$1 \$2" >> "\$T.n"; mv "\$T.n" "\$T"; }
+case "\$1" in
+    save) echo image ;;
+    load) cat >/dev/null; settag wikantik:latest "${new_id}" ;;
+    tag)  i="\$(id "\$2")" || exit 1; settag "\$3" "\$i" ;;
+    image) i="\$(id "\${*: -1}")" || exit 1
+           case "\$*" in
+               *RepoTags*) awk -v i="\$i" '\$2 == i { print \$1 }' "\$T" ;;
+               *version*)  echo 1.1.0 ;;
+               *)          echo "\$i" ;;
+           esac ;;
+    inspect) id wikantik:latest ;;
+    rmi)  echo "\$2" >> "${dir}/rmi.log"; awk -v r="\$2" '\$1 != r' "\$T" > "\$T.n"; mv "\$T.n" "\$T" ;;
+esac
+STUB
+    cat > "${dir}/stub/ssh" <<STUB
+#!/usr/bin/env bash
+cmd="\${*: -1}"
+case "\$cmd" in
+    "bash -s -- "*) echo "\$cmd" >> "${dir}/prune.log"; cat >/dev/null; exit "\${PRUNE_RC:-0}" ;;
+    *flock*) exit 0 ;;
+    "docker rmi wikantik:__deploy_prev"*) [[ -z "\${DROP_SSH:-}" ]] || exit 255 ;;
+esac
+exec bash -c "\$cmd"
+STUB
+    printf '#!/usr/bin/env bash\nexit 0\n' > "${dir}/stub/rsync"
+    printf '#!/usr/bin/env bash\ncase "$*" in *"ps -q"*) echo c1 ;; esac\n' > "${dir}/repo/bin/container.sh"
+    printf '#!/usr/bin/env bash\nexit "${CURL_RC:-1}"\n' > "${dir}/stub/curl"
+    chmod +x "${dir}"/stub/* "${dir}/repo/bin/container.sh"
+    sed -i "s#^SSH_CONTROL_DIR=.*#SSH_CONTROL_DIR=${dir}/cm#; s#^REMOTE_REPO_DIR=.*#REMOTE_REPO_DIR=${dir}/repo#" "${dir}/remote.env"
+    DEPLOY_RC=0
+    DEPLOY_OUT="$(PATH="${dir}/stub:${PATH}" "${dir}/bin/remote.sh" deploy --skip-build --health-timeout=1 2>&1 </dev/null)" || DEPLOY_RC=$?
+}
+_body_failed_deploy_drops_image() {
+    _run_failed_deploy old1 new1
+    [[ "${DEPLOY_RC}" -eq 1 ]] || fail "failed deploy should exit 1, got ${DEPLOY_RC}: ${DEPLOY_OUT}"
+    grep -qx 'wikantik:latest old1' "${FAKE_ENV}/tags" || fail "did not roll back to the old image: $(cat "${FAKE_ENV}/tags")"
+    grep -q ' new1$' "${FAKE_ENV}/tags" && fail "the rejected image kept a tag: $(cat "${FAKE_ENV}/tags")"
+    grep -qx 'wikantik:1.0.0 old1' "${FAKE_ENV}/tags" || fail "the good release lost its tag: $(cat "${FAKE_ENV}/tags")"
+    grep -q -- '--keep 2' "${FAKE_ENV}/prune.log" || fail "a failed deploy does not prune"
+}
+_body_failed_redeploy_keeps_image() {
+    _run_failed_deploy old1 old1
+    [[ "${DEPLOY_RC}" -eq 1 ]] || fail "failed re-deploy should exit 1, got ${DEPLOY_RC}: ${DEPLOY_OUT}"
+    grep -qx 'wikantik:1.0.0 old1' "${FAKE_ENV}/tags" \
+        || fail "re-shipping the current image and failing health deleted it: $(cat "${FAKE_ENV}/tags")"
+}
+_body_prune_failure_is_not_a_deploy_failure() {
+    export CURL_RC=0 PRUNE_RC=1 DROP_SSH=1
+    _run_failed_deploy old1 new1
+    unset CURL_RC PRUNE_RC DROP_SSH
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "a failed prune failed a healthy deploy (rc ${DEPLOY_RC}): ${DEPLOY_OUT}"
+    grep -q 'WARN pruning old images' <<<"${DEPLOY_OUT}" || fail "a failed prune was not reported: ${DEPLOY_OUT}"
+}
+test_failed_deploy() {
+    with_fake_env _body_failed_deploy_drops_image
+    ok "a failed deploy rolls back, removes the rejected image and prunes"
+    with_fake_env _body_failed_redeploy_keeps_image
+    ok "a failed re-deploy of the current image does not delete it"
+    with_fake_env _body_prune_failure_is_not_a_deploy_failure
+    ok "a failed prune warns and does not fail a healthy deploy"
+}
+test_failed_deploy
+
+# --- the backup sidecar must not leak an anonymous volume on each down/up ---
+#
+# postgres:18 declares VOLUME /var/lib/postgresql. The sidecar stores nothing
+# there, but `down` (which must never use -v here) orphans the anonymous volume.
+test_backup_sidecar_has_no_anonymous_volume() {
+    local f
+    for f in docker-compose.prod.yml docker-compose.cloud.yml; do
+        awk '/^  backup:/{b=1;next} b&&/^  [a-z]/{b=0} b' "${f}" | grep -q -- '- backup-unused-pgdata:/var/lib/postgresql$' \
+            || fail "${f}: the backup service leaves /var/lib/postgresql to an anonymous volume"
+        grep -qE '^  backup-unused-pgdata:' "${f}" || fail "${f}: backup-unused-pgdata is not declared"
+    done
+    ok "the backup sidecar mounts a named volume over the image's VOLUME"
+}
+test_backup_sidecar_has_no_anonymous_volume
 
 # --- rollback --to X.Y.Z targets a named version ---
 _body_rollback_to_version() {

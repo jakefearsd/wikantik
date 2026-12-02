@@ -53,9 +53,9 @@ project name `repo` when deployed with `bin/remote.sh`):
 
 | Service | Image | Role |
 |---------|-------|------|
-| `db` | `pgvector/pgvector:pg18` | PostgreSQL + pgvector: users, groups, policy grants, embeddings, page metadata, `schema_migrations` |
+| `db` | `pgvector/pgvector`, PostgreSQL 18, pinned by digest in `docker-compose.yml` | PostgreSQL + pgvector: users, groups, policy grants, embeddings, page metadata, `schema_migrations` |
 | `wikantik` | `wikantik:latest` (the released image) | Tomcat 11 / JDK 25, the wiki application |
-| `backup` | `postgres:18-alpine` | Scheduled `pg_dump` and page-tree tarball |
+| `backup` | `postgres:18.x-alpine`, pinned by digest | Scheduled `pg_dump` and page-tree tarball |
 
 The production stack bundles no embedder. On docker1, embeddings come from
 `radeongpuembedder`, a separate compose project on the same host (Ollama on the iGPU,
@@ -94,7 +94,18 @@ manual database step. The first deploy is the exception; see
 - **Automatic:** if the post-deploy `/api/health` poll fails, `bin/remote.sh deploy`
   re-promotes the `:rollback` image and recreates the container. Every deploy re-tags
   the outgoing image `wikantik:rollback` before swapping.
-- **Manual:** `bin/remote.sh rollback` re-promotes `:rollback` at any time.
+- **Manual:** `bin/remote.sh rollback` re-promotes `:rollback` at any time;
+  `bin/remote.sh rollback --to X.Y.Z` picks a kept version.
+
+### Old images
+
+Every deploy ends by running `bin/prune-releases.sh` on the target, and after a healthy
+deploy on the machine that shipped it (so a developer machine loses old `wikantik` tags
+too; the registry still has every release). It keeps the current image, `ROLLBACK_KEEP` backups
+(default 2, `:rollback` included; set it in `remote.env`) and any image a container uses,
+and removes every other Wikantik image. It never touches another product's images. A
+deploy that fails its health check removes the image it rejected, so failed builds cannot
+push out good backups. A failed prune prints a warning and does not fail the deploy.
 
 ### Recover from a lost host
 

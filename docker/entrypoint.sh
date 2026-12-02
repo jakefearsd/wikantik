@@ -14,14 +14,19 @@
 #   entrypoint.sh             # bootstrap + start Tomcat in foreground
 #   entrypoint.sh --help      # show this help
 #   entrypoint.sh migrate     # apply pending DB migrations, then exit (starts nothing;
-#                             # exit status is migrate.sh's). Needs only POSTGRES_*.
+#                             # exit status is migrate.sh's). Needs only POSTGRES_*. This
+#                             # script is the image's ENTRYPOINT, so from outside it is:
+#                             #   docker compose run --rm wikantik migrate
+#                             #   docker run ... wikantik:latest migrate
 #   entrypoint.sh contract-check deploy|rollback VERSION
 #                             # check the schema against an app version, then exit (starts
-#                             # nothing; exit 1 = refused or could not check, 2 = bad
-#                             # arguments). deploy: the PENDING migrations against VERSION,
-#                             # the version running; rollback: the APPLIED migrations against
+#                             # nothing). deploy: the PENDING migrations against VERSION, the
+#                             # version running; rollback: the APPLIED migrations against
 #                             # VERSION, the version about to run. VERSION is X.Y.Z or
-#                             # unknown. Needs only POSTGRES_*.
+#                             # unknown. Needs only POSTGRES_*. Exit 0 = safe, 1 = refused or
+#                             # could not check, 2 = bad arguments, 4 = an applied migration
+#                             # at V100 or later is not in this image, so another image must
+#                             # judge (in deploy: this image is older than the schema).
 #   entrypoint.sh /bin/sh     # bypass Tomcat (passes through to exec)
 #
 # Environment variables:
@@ -37,9 +42,9 @@
 #   WIKANTIK_MIGRATIONS          what start does about DB migrations (default apply; empty = apply):
 #                                  apply  run pending migrations, then start (today's behaviour)
 #                                  check  change nothing; start only if none are pending, else
-#                                         exit non-zero telling you to run `entrypoint.sh migrate`
+#                                         exit non-zero telling you to run the migrate subcommand
 #                                  Any other value exits 1. Use check on a second container
-#                                  that must not migrate; run `entrypoint.sh migrate` first.
+#                                  that must not migrate; run the migrate subcommand first.
 #   WIKANTIK_DB_DIR              directory holding migrate.sh and seed-users.sql
 #                                (default /opt/wikantik/db; tests point it elsewhere)
 #   WIKANTIK_SEED_DEV_USERS      "true" to ensure the default admin exists
@@ -202,24 +207,47 @@ if [ "${1:-}" = "contract-check" ]; then
     fi
   done
   cc_raw="$(mktemp)"
-  cc_list="$(mktemp)"
-  trap 'rm -f "${cc_raw}" "${cc_list}"' EXIT
+  cc_pending="$(mktemp)"
+  cc_applied="$(mktemp)"
+  trap 'rm -f "${cc_raw}" "${cc_pending}" "${cc_applied}"' EXIT
+  # cc_list FLAG FILE: the versions migrate.sh prints, one per line. --pending prints them that
+  # way; --status prefixes a heading and appends a timestamp.
+  cc_list() {
+    cc_rc=0
+    run_migrate "$1" > "${cc_raw}" || cc_rc=$?
+    if [ "${cc_rc}" -ne 0 ]; then
+      echo "ERROR: migrate.sh $1 failed (exit ${cc_rc}); cannot check the schema." >&2
+      exit 1
+    fi
+    awk '$1 ~ /^V[0-9]+__/ { print $1 }' "${cc_raw}" > "$2"
+  }
+  cc_against() {
+    "${WIKANTIK_DB_DIR}/contract-check.sh" against "${cc_version}" "${WIKANTIK_DB_DIR}/migrations" "$1" "${cc_mode}" || exit 1
+  }
+  # Exit 4 when the applied set holds a V100+ migration this image lacks: it cannot judge that schema.
+  cc_carries() {
+    cc_rc=0
+    "${WIKANTIK_DB_DIR}/contract-check.sh" carries "${WIKANTIK_DB_DIR}/migrations" "${cc_applied}" || cc_rc=$?
+    case "${cc_rc}" in
+      0) ;;
+      4) exit 4 ;;
+      *) echo "ERROR: contract-check.sh carries failed (exit ${cc_rc}); cannot check the schema." >&2; exit 1 ;;
+    esac
+  }
   if [ "${cc_mode}" = "deploy" ]; then
-    cc_flag="--pending"
+    cc_list --pending "${cc_pending}"
+    cc_against "${cc_pending}"
+    # V001 makes the tracker: while it is pending nothing has been applied, and --status has nothing to read.
+    if ! grep -qx 'V001__schema_migrations' "${cc_pending}"; then
+      cc_list --status "${cc_applied}"
+      cc_carries
+    fi
   else
-    cc_flag="--status"
+    cc_list --status "${cc_applied}"
+    cc_carries
+    cc_against "${cc_applied}"
   fi
-  cc_rc=0
-  run_migrate "${cc_flag}" > "${cc_raw}" || cc_rc=$?
-  if [ "${cc_rc}" -ne 0 ]; then
-    echo "ERROR: migrate.sh ${cc_flag} failed (exit ${cc_rc}); cannot check the schema." >&2
-    exit 1
-  fi
-  # --pending prints one version per line; --status prefixes a heading and appends a timestamp.
-  awk '$1 ~ /^V[0-9]+__/ { print $1 }' "${cc_raw}" > "${cc_list}"
-  cc_rc=0
-  "${WIKANTIK_DB_DIR}/contract-check.sh" against "${cc_version}" "${WIKANTIK_DB_DIR}/migrations" "${cc_list}" || cc_rc=$?
-  exit "${cc_rc}"
+  exit 0
 fi
 
 case "${WIKANTIK_MIGRATIONS:-apply}" in
@@ -599,7 +627,7 @@ if [ "${WIKANTIK_MIGRATIONS:-apply}" = "check" ]; then
   rc=0
   run_migrate --check || rc=$?
   if [ "${rc}" -eq 3 ]; then
-    echo "ERROR: database migrations are pending and WIKANTIK_MIGRATIONS=check. Run 'entrypoint.sh migrate' first, or start with WIKANTIK_MIGRATIONS=apply." >&2
+    echo "ERROR: database migrations are pending and WIKANTIK_MIGRATIONS=check. Run 'docker compose run --rm wikantik migrate' first, or start with WIKANTIK_MIGRATIONS=apply." >&2
     exit 3
   elif [ "${rc}" -ne 0 ]; then
     echo "ERROR: migration check failed (migrate.sh exit ${rc})." >&2

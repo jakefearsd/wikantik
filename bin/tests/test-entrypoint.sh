@@ -212,7 +212,7 @@ ok "check with nothing pending runs migrate.sh --check, then starts"
 mig mig-check-pending 3 WIKANTIK_MIGRATIONS=check
 [[ "${MIG_RC}" != 0 && ! -f "${MIG_DIR}/started" && "$(stub_args)" == "--check" ]] \
     || fail "check with pending: rc=${MIG_RC} args='$(stub_args)' started=$([[ -f ${MIG_DIR}/started ]] && echo y || echo n)"
-grep -q 'entrypoint.sh migrate' "${MIG_DIR}/stderr" && grep -q 'WIKANTIK_MIGRATIONS=apply' "${MIG_DIR}/stderr" \
+grep -q 'docker compose run --rm wikantik migrate' "${MIG_DIR}/stderr" && ! grep -q 'entrypoint.sh migrate' "${MIG_DIR}/stderr" && grep -q 'WIKANTIK_MIGRATIONS=apply' "${MIG_DIR}/stderr" \
     || fail "check with pending did not say what to do: $(cat "${MIG_DIR}/stderr")"
 ok "check with pending migrations refuses to start and says how to proceed"
 
@@ -270,7 +270,8 @@ ok "a missing migrate.sh is skipped for apply and an error for check and migrate
 # `entrypoint.sh contract-check deploy|rollback VERSION`: does the schema fit the version
 # running (deploy: pending migrations) or about to run (rollback: applied migrations)?
 # Stubs for migrate.sh and contract-check.sh in a scratch WIKANTIK_DB_DIR record what
-# they were asked and answer as told.
+# they were asked and answer as told. <contract-rc> is the exit of `against`; CARRIES_RC that
+# of `carries`; STATUS_RC that of `migrate.sh --status`; PENDING what --pending prints.
 cc() { # cc <name> <migrate-rc> <contract-rc> [-- entrypoint args]; sets MIG_RC, MIG_DIR
     local name="$1" mrc="$2" crc="$3"; shift 3
     [[ "${1:-}" == "--" ]] && shift
@@ -281,13 +282,17 @@ cc() { # cc <name> <migrate-rc> <contract-rc> [-- entrypoint args]; sets MIG_RC,
 echo "\$*" >> "${MIG_DIR}/args"
 echo "PGPASSWORD=\${PGPASSWORD:-} DB_NAME=\${DB_NAME:-}" >> "${MIG_DIR}/env"
 case "\$1" in
-  --pending) printf 'V101__a\nV102__b\n' ;;
-  --status)  printf 'Applied migrations in w:\nV001__x  2026-01-01\nV002__y  2026-01-02\n' ;;
+  --pending) printf '${PENDING:-V101__a\nV102__b}\n' ;;
+  --status)  printf 'Applied migrations in w:\nV001__x  2026-01-01\nV002__y  2026-01-02\n'; [[ ${mrc} != 0 ]] || exit ${STATUS_RC:-0} ;;
 esac
 exit ${mrc}
 STUB
     cat > "${MIG_DIR}/db/contract-check.sh" <<STUB
 #!/bin/bash
+if [[ "\$1" == carries ]]; then
+    echo "\$*" >> "${MIG_DIR}/carries-args"; cat "\$3" > "${MIG_DIR}/carries-list"
+    exit ${CARRIES_RC:-0}
+fi
 echo "\$*" >> "${MIG_DIR}/cc-args"
 cat "\$4" > "${MIG_DIR}/cc-list"
 exit ${crc}
@@ -302,10 +307,12 @@ cc_not_started() { [[ ! -e "${MIG_DIR}/started" && ! -e "${MIG_DIR}/lib/wikantik
 
 cc cc-deploy 0 0 -- contract-check deploy 2.8.0
 [[ "${MIG_RC}" == 0 ]] || fail "contract-check deploy ok: rc=${MIG_RC}: $(cat "${MIG_DIR}/stderr")"
-[[ "$(cat "${MIG_DIR}/args")" == "--pending" ]] || fail "deploy asked migrate.sh '$(cat "${MIG_DIR}/args")', not --pending"
-read -r cc_a cc_v cc_d cc_l < "${MIG_DIR}/cc-args"
-[[ "${cc_a} ${cc_v} ${cc_d}" == "against 2.8.0 ${MIG_DIR}/db/migrations" ]] || fail "contract-check.sh got: $(cat "${MIG_DIR}/cc-args")"
+[[ "$(cat "${MIG_DIR}/args")" == $'--pending\n--status' ]] || fail "deploy asked migrate.sh '$(cat "${MIG_DIR}/args")', not --pending then --status"
+read -r cc_a cc_v cc_d cc_l cc_m < "${MIG_DIR}/cc-args"
+[[ "${cc_a} ${cc_v} ${cc_d} ${cc_m}" == "against 2.8.0 ${MIG_DIR}/db/migrations deploy" ]] || fail "contract-check.sh got: $(cat "${MIG_DIR}/cc-args")"
 [[ "$(cat "${MIG_DIR}/cc-list")" == $'V101__a\nV102__b' ]] || fail "deploy list was: $(cat "${MIG_DIR}/cc-list")"
+grep -q "^carries ${MIG_DIR}/db/migrations " "${MIG_DIR}/carries-args" || fail "deploy did not ask about the applied set: $(cat "${MIG_DIR}/carries-args")"
+[[ "$(cat "${MIG_DIR}/carries-list")" == $'V001__x\nV002__y' ]] || fail "deploy's applied list was: $(cat "${MIG_DIR}/carries-list")"
 cc_not_started || fail "contract-check rendered config or started"
 ok "contract-check deploy lists the pending migrations, checks them against the running version, starts nothing"
 
@@ -315,9 +322,24 @@ cc cc-deploy-unknown 0 1 -- contract-check deploy unknown
 [[ "${MIG_RC}" == 1 ]] && grep -q '^against unknown ' "${MIG_DIR}/cc-args" || fail "unknown version: rc=${MIG_RC} args=$(cat "${MIG_DIR}/cc-args")"
 ok "contract-check returns contract-check.sh's refusal, for a version or unknown"
 
+# An applied migration at V100 or later that this image lacks has its own exit code: another image must judge.
+CARRIES_RC=4 cc cc-deploy-ahead 0 0 -- contract-check deploy 2.8.0
+[[ "${MIG_RC}" == 4 ]] || fail "deploy on a database ahead of the image: rc=${MIG_RC}, want 4"
+CARRIES_RC=4 cc cc-deploy-ahead-refused 0 1 -- contract-check deploy 2.8.0
+[[ "${MIG_RC}" == 1 ]] || fail "a refused pending migration comes first: rc=${MIG_RC}, want 1"
+CARRIES_RC=4 cc cc-rollback-ahead 0 0 -- contract-check rollback 2.7.0
+[[ "${MIG_RC}" == 4 && ! -e "${MIG_DIR}/cc-args" ]] || fail "rollback on a database ahead of the image: rc=${MIG_RC}, want 4 and no verdict"
+CARRIES_RC=2 cc cc-carries-broken 0 0 -- contract-check deploy 2.8.0
+[[ "${MIG_RC}" == 1 ]] || fail "a carries that fails is not exit 4 and not a pass: rc=${MIG_RC}"
+STATUS_RC=1 cc cc-deploy-status-fails 0 0 -- contract-check deploy 2.8.0
+[[ "${MIG_RC}" == 1 ]] || fail "an applied set that cannot be read must fail the deploy check: rc=${MIG_RC}"
+STATUS_RC=1 PENDING='V001__schema_migrations\nV002__y' cc cc-deploy-empty-db 0 0 -- contract-check deploy 2.8.0
+[[ "${MIG_RC}" == 0 && "$(cat "${MIG_DIR}/args")" == "--pending" ]] || fail "a database without a tracker has nothing applied: rc=${MIG_RC}"
+ok "contract-check exits 4 when an applied V100+ migration is not in the image"
+
 cc cc-rollback 0 0 -- contract-check rollback 2.7.0
 [[ "${MIG_RC}" == 0 && "$(cat "${MIG_DIR}/args")" == "--status" ]] || fail "rollback: rc=${MIG_RC} migrate args=$(cat "${MIG_DIR}/args")"
-grep -q '^against 2.7.0 ' "${MIG_DIR}/cc-args" || fail "rollback contract-check args: $(cat "${MIG_DIR}/cc-args")"
+grep -q '^against 2.7.0 .* rollback$' "${MIG_DIR}/cc-args" || fail "rollback contract-check args: $(cat "${MIG_DIR}/cc-args")"
 [[ "$(cat "${MIG_DIR}/cc-list")" == $'V001__x\nV002__y' ]] || fail "rollback list was: $(cat "${MIG_DIR}/cc-list")"
 cc cc-rollback-refused 0 1 -- contract-check rollback 2.7.0
 [[ "${MIG_RC}" == 1 ]] || fail "rollback refusal not passed on: rc=${MIG_RC}"

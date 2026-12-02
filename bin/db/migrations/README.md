@@ -89,8 +89,8 @@ schema). So a schema change ships in two steps, in two releases:
    *released* version no longer depends on it.
 
 A migration is **contracting** if it contains any of: `DROP TABLE`,
-`DROP COLUMN`, `RENAME`, a column type change, `SET NOT NULL`, a new `NOT NULL`
-column without a default, or a new or replaced constraint or unique index (a
+`DROP COLUMN`, `RENAME`, `DROP VIEW`, `DROP MATERIALIZED VIEW`, `DROP SCHEMA`, `DROP SEQUENCE`, `DROP FUNCTION`, `DROP TYPE`, a column type change, `SET NOT NULL`, a new `NOT NULL`
+column without a default, or a new or replaced constraint (including `EXCLUDE`) or unique index (a
 widened constraint counts too). A contracting migration must carry a header
 line:
 
@@ -107,6 +107,7 @@ a migration not in the latest tag, are exempt. An `ADD COLUMN` with inline
 `UNIQUE`, `PRIMARY KEY` or `REFERENCES` counts only with a `DEFAULT`; an inline
 `CHECK` always counts. Dynamic SQL inside a quoted string
 (`EXECUTE 'DROP ...'`) is invisible to the checker: add the header yourself.
+An unterminated string, identifier, comment or `$$` quote is an error.
 
 **Values count too.** A release must be able to read a new stored value (a
 status, scope or kind) before the release that first writes it: ship the reader
@@ -118,8 +119,8 @@ Enforcement (`V100` and later; earlier files are already in production):
 - `bin/tests/test-migration-contract.sh` runs `bin/db/contract-check.sh verify`
   in CI (`shell-tests`, which fetches tags) and the gate.
 - `bin/db/contract-check.sh classify FILE` shows what the checker sees.
-- `bin/deploy-release.sh` refuses to deploy when a pending contracting
-  migration's `contract-since` is newer than the version running on the target
+- The deploy refuses when a pending contracting migration's `contract-since`
+  is newer than the version running on the target
   (`contract-check.sh against`); it names the release to deploy first.
 
 ## Running migrations

@@ -26,15 +26,19 @@
 #       exits 1 if any listed migration carries a header.
 #   contract-check.sh --help
 #
-# Kinds: DROP_TABLE DROP_COLUMN RENAME TYPE_CHANGE SET_NOT_NULL
+# Kinds: DROP_TABLE DROP_OBJECT DROP_COLUMN RENAME TYPE_CHANGE SET_NOT_NULL
 #        NOT_NULL_NO_DEFAULT CONSTRAINT UNIQUE_INDEX
 #
 # What the classifier sees: comments and quoted strings are removed, then
 # statements are matched ignoring case and line breaks. The bodies of
 # DO $$ ... $$ blocks and function bodies are classified like any other text.
 # Dynamic SQL inside a quoted string (EXECUTE 'DROP TABLE ...') is OUTSIDE
-# what it sees: put the header on such a migration yourself. E'..' escape
-# strings are not specially handled.
+# what it sees: put the header on such a migration yourself.
+# An unterminated string, quoted identifier, comment or dollar quote is an
+# error (classify exits 2, verify reports a violation), never a clean result.
+# DROP_OBJECT covers DROP VIEW, MATERIALIZED VIEW, SCHEMA, SEQUENCE, FUNCTION
+# and TYPE; DROP INDEX, DROP TRIGGER, REVOKE and DROP CONSTRAINT are not
+# contracting. ADD EXCLUDE counts as CONSTRAINT.
 # CONSTRAINT and UNIQUE_INDEX do not apply to a table created in the same
 # file or in a migration absent from the latest release tag (nothing old can
 # write it). An ADD COLUMN with an inline UNIQUE, PRIMARY KEY or REFERENCES
@@ -80,10 +84,20 @@ END {
         if (state == 0) {
             if (c2 == "--") { state = 1; i += 2; out = out " "; continue }
             if (c2 == "/*") { state = 2; depth = 1; i += 2; out = out " "; continue }
-            if (c == "\047") { state = 3; i++; out = out " \047\047 "; continue }
+            if (c == "\047") {
+                pc = substr(buf, i - 1, 1); pc2 = substr(buf, i - 2, 1)
+                esc = (pc ~ /[Ee]/ && pc2 !~ /[A-Za-z0-9_$]/)
+                state = 3; i++; out = out " \047\047 "; continue
+            }
+            if (c == "\"") { state = 4; i++; out = out c; continue }
             if (c == "$") {
                 rest = substr(buf, i, 64)
-                if (match(rest, /^\$([A-Za-z_][A-Za-z_0-9]*)?\$/)) { i += RLENGTH; out = out " "; continue }
+                if (match(rest, /^\$([A-Za-z_][A-Za-z_0-9]*)?\$/)) {
+                    tag = substr(rest, 1, RLENGTH)
+                    if (dsp > 0 && dstack[dsp] == tag) dsp--
+                    else dstack[++dsp] = tag
+                    i += RLENGTH; out = out " "; continue
+                }
             }
             if (c == ";") out = out "\n"
             else if (c == "\n" || c == "\t" || c == "\r") out = out " "
@@ -97,10 +111,24 @@ END {
             if (c2 == "/*") { depth++; i += 2 }
             else if (c2 == "*/") { depth--; i += 2; if (depth == 0) state = 0 }
             else i++
+        } else if (state == 4) {
+            if (c2 == "\"\"") { out = out "\"\""; i += 2 }
+            else {
+                if (c == "\"") state = 0
+                if (c == " " || c == ";" || c == "(" || c == ")" || c == "," || c == "\t" || c == "\n" || c == "\r") out = out "_"
+                else out = out c
+                i++
+            }
         } else {
-            if (c2 == "\047\047") i += 2
+            if (esc && c == "\\") i += 2
+            else if (c2 == "\047\047") i += 2
             else { if (c == "\047") state = 0; i++ }
         }
+    }
+    if (state == 2 || state == 3 || state == 4 || dsp > 0) {
+        what = (state == 2) ? "comment" : (state == 3) ? "string" : (state == 4) ? "quoted identifier" : "dollar quote"
+        print "contract-check: unterminated " what " at end of file" > "/dev/stderr"
+        exit 2
     }
     ns = split(out, raw, "\n"); cnt = 0
     for (k = 1; k <= ns; k++) {
@@ -125,9 +153,11 @@ END {
     for (si = 1; si <= cnt; si++) {
         m = split(up[si], t, " ")
         hasAlter = 0; hasRename = 0; pAT = 0
+        for (k = 1; k <= m; k++) if (t[k] == "ALTER" && t[k+1] == "TABLE") { pAT = k; break }
         for (k = 1; k <= m; k++) {
             if (t[k] == "DROP" && t[k+1] == "TABLE") emit("DROP_TABLE")
-            if (t[k] == "ALTER") { hasAlter = 1; if (!pAT && t[k+1] == "TABLE") pAT = k }
+            if (t[k] == "DROP" && !(pAT && k > pAT) && (t[k+1] == "VIEW" || t[k+1] == "SCHEMA" || t[k+1] == "SEQUENCE" || t[k+1] == "FUNCTION" || t[k+1] == "TYPE" || (t[k+1] == "MATERIALIZED" && t[k+2] == "VIEW"))) emit("DROP_OBJECT")
+            if (t[k] == "ALTER") hasAlter = 1
             if (t[k] == "RENAME") hasRename = 1
             if (t[k] == "CREATE" && t[k+1] == "UNIQUE" && t[k+2] == "INDEX") {
                 j = k + 3
@@ -169,7 +199,7 @@ END {
                 if (t[p] == "COLUMN") p++
                 if (t[p] == "IF" && t[p+1] == "NOT" && t[p+2] == "EXISTS") p += 3
                 w = t[p]
-                if (t[s0+1] == "CONSTRAINT" || w == "CHECK" || w == "UNIQUE" || w == "FOREIGN" || w == "PRIMARY") {
+                if (t[s0+1] == "CONSTRAINT" || w == "CHECK" || w == "UNIQUE" || w == "FOREIGN" || w == "PRIMARY" || w == "EXCLUDE") {
                     if (!exempt(tbl)) emit("CONSTRAINT")
                 } else {
                     hasDef = (A ~ / DEFAULT /); hasGen = (A ~ / GENERATED /)
@@ -217,8 +247,8 @@ cmd_against() {
         [[ -f "$file" ]] || continue
         since="$(cmd_since "$file")"
         [[ -n "$since" ]] || continue
-        if [[ "$running" == "unknown" ]]; then
-            echo "$name needs contract-since $since but the running version is unknown" >&2
+        if [[ "$running" == "unknown" || ! "$running" =~ $VERSION_RE ]]; then
+            echo "$name needs contract-since $since but the running version is unknown ('$running')" >&2
             bad=1
         elif [[ ! "$since" =~ $VERSION_RE ]]; then
             echo "$name has a malformed contract-since header: $since" >&2
@@ -265,7 +295,7 @@ cmd_verify() {
     for f in "$dir"/V*.sql; do
         [[ -f "$f" ]] || continue
         base="$(basename "$f")"
-        if ! grep -qxF "$base" <<<"$tracked"; then cmd_tables "$f" >> "$nt"; fi
+        if ! grep -qxF "$base" <<<"$tracked"; then cmd_tables "$f" >> "$nt" 2>/dev/null || true; fi  # an unparseable file is reported by the classify pass below
     done
 
     for f in "$dir"/V*.sql; do
@@ -274,8 +304,13 @@ cmd_verify() {
         [[ "$base" =~ ^V([0-9]+)__ ]] || continue
         num=$((10#${BASH_REMATCH[1]}))
         (( num >= 100 )) || continue
-        local kinds since
-        kinds="$(cmd_classify "$f" --new-tables "$nt" | cut -f1 | sort -u | paste -sd' ' -)"
+        local kinds since classified
+        if ! classified="$(cmd_classify "$f" --new-tables "$nt" 2>&1)"; then
+            echo "$base: cannot be classified: $classified" >&2
+            bad=1
+            continue
+        fi
+        kinds="$(printf '%s\n' "$classified" | cut -f1 | sort -u | paste -sd' ' -)"
         since="$(cmd_since "$f")"
         if [[ -n "$kinds" && -z "$since" ]]; then
             echo "$base: contracting ($kinds) without a '-- contract-since: X.Y.Z' header" >&2

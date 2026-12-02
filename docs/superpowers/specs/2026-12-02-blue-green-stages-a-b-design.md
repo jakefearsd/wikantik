@@ -84,8 +84,8 @@ leave a schema **and data** its predecessor can use.
 
 ### A3. Expand, then contract
 
-A migration is **contracting** if it contains any of: `DROP TABLE`, `DROP COLUMN`, `RENAME`, a column type
-change, `SET NOT NULL`, a new `NOT NULL` column without a default, or a new or replaced constraint or unique index.
+A migration is **contracting** if it contains any of: `DROP TABLE`, `DROP COLUMN`, a dropped view, schema,
+sequence, function or type, `RENAME`, a column type change, `SET NOT NULL`, a new `NOT NULL` column without a default, or a new or replaced constraint or unique index.
 
 - A contracting migration must carry a header line `-- contract-since: X.Y.Z`: the release that first stopped
   depending on the old shape. A widened constraint also carries it, naming the first release that can read every

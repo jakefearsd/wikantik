@@ -170,6 +170,37 @@ set +e; OUT="$("${CHECK}" verify "${N}/bin/db/migrations" 2>&1)"; RC=$?; set -e
 [[ ${RC} -eq 1 && "${OUT}" == *"no release tags; fetch tags first"* ]] || fail "no tags: rc=${RC} ${OUT}"
 ok "verify fails without release tags"
 
+# ---- fix round 1 ------------------------------------------------------------
+# a running version that is not X.Y.Z is treated like "unknown"
+for v in 2.9.0rc1 2.9.0-SNAPSHOT v2.8.13; do
+    set +e; OUT="$("${CHECK}" against "$v" "${AG}" "${AG}/only-drop" 2>&1)"; RC=$?; set -e
+    [[ ${RC} -eq 1 ]] || fail "against $v with a header must exit 1, got ${RC}: ${OUT}"
+    "${CHECK}" against "$v" "${AG}" "${AG}/only-plain" || fail "against $v with no header must pass"
+done
+ok "against treats a malformed running version like unknown"
+
+for obj in "DROP VIEW v;" "DROP MATERIALIZED VIEW IF EXISTS v;" "DROP SCHEMA s CASCADE;" "DROP SEQUENCE s;" \
+           "DROP FUNCTION f(int);" "DROP TYPE t;"; do
+    expect_fail "${obj}" "${obj}" "DROP_OBJECT"
+    expect_pass "${obj} with header" "-- contract-since: 2.9.0
+${obj}"
+done
+expect_fail "ADD EXCLUDE" "ALTER TABLE old_table ADD EXCLUDE USING gist (a WITH =);" "CONSTRAINT"
+expect_fail "ADD CONSTRAINT EXCLUDE" "ALTER TABLE old_table ADD CONSTRAINT x EXCLUDE USING gist (a WITH =);" "CONSTRAINT"
+expect_pass "DROP INDEX and DROP TRIGGER stay free" "DROP INDEX IF EXISTS i;
+DROP TRIGGER IF EXISTS tr ON old_table;"
+
+expect_fail "apostrophe in a quoted identifier" "ALTER TABLE old_table ADD COLUMN \"it's\" int; DROP TABLE x;" "DROP_TABLE"
+expect_fail "backslash-escaped quote in an E string" "INSERT INTO old_table VALUES (E'it\\'s'); DROP TABLE x;" "DROP_TABLE"
+expect_pass "plain string ending in a backslash" "INSERT INTO old_table VALUES ('a\\');"
+for bad in "SELECT 'open;" "SELECT \"open;" "/* open" "DO \$\$ BEGIN"; do
+    expect_fail "unterminated: ${bad}" "${bad}" "unterminated"
+done
+printf "SELECT 'open;\n" > "${SCRATCH}/u.sql"
+set +e; "${CHECK}" classify "${SCRATCH}/u.sql" >/dev/null 2>&1; RC=$?; set -e
+[[ ${RC} -eq 2 ]] || fail "classify on an unterminated string must exit 2, got ${RC}"
+ok "classify exits 2 on unterminated input"
+
 # ---- the real migrations ----------------------------------------------------
 "${CHECK}" verify "${REPO_ROOT}/bin/db/migrations" || fail "verify on the real repository"
 ok "verify passes on bin/db/migrations"

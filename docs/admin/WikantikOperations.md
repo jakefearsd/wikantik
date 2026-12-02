@@ -1031,6 +1031,31 @@ The full table of subcommands (run `bin/remote.sh --help` or `bin/remote.sh <cmd
 
 Global flags: `--dry-run` (print commands instead of running), `-h` / `--help`.
 
+**When the schema check refuses.** `deploy` and `rollback` ask the database which migrations are applied or
+pending, so the database must be up; a check that cannot run refuses, and there is no override flag.
+
+- "deploy X.Y.Z first" (deploy): deploy that release, then this one.
+- "is applied and needs X.Y.Z or newer" (rollback): pick a target at X.Y.Z or newer.
+- "neither ... carries every applied migration": both images at hand are older than the schema. Deploy a release
+  that carries the applied migrations.
+- A refused deploy has already put the new compose files and `.env` on the host. `bin/remote.sh up` would start the
+  old image with them; deploy a release that passes, or ship the old files again first.
+- The check cannot run (database down, Docker error): fix that first. If the app must come up before that, decide
+  by hand that the version fits the schema, and on the host, in `REMOTE_REPO_DIR`:
+
+  ```bash
+  docker images wikantik                                        # what is there
+  docker pull ghcr.io/jakefearsd/wikantik:X.Y.Z                 # only if X.Y.Z is not (a refused deploy removes its image)
+  docker tag ghcr.io/jakefearsd/wikantik:X.Y.Z wikantik:X.Y.Z   # only after a pull
+  docker tag wikantik:X.Y.Z wikantik:latest
+  bin/container.sh -e prod up -d --force-recreate wikantik
+  ```
+
+The version the check compares with is the image's `org.opencontainers.image.version` label, which only the release
+workflow sets. An image built any other way (`container.sh build`, `remote.sh deploy` without `--pull`) carries no
+version label of ours: it inherits the Ubuntu base image's (for example `26.04`), which is not X.Y.Z and counts as
+unknown. An unknown version is refused as soon as a migration with a `contract-since` header is involved.
+
 > **Load testing and load characterization:** see **[docs/developer/LoadTesting.md](../developer/LoadTesting.md)** and `bin/loadtest.sh`.
 > **Backup & recovery:** see **[docs/admin/BackupAndRecovery.md](BackupAndRecovery.md)** for the full 3-2-1 topology, restore procedure, and quarterly drill.
 

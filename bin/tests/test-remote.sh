@@ -122,9 +122,10 @@ POOL_MAX_TOTAL="$(sed -n 's/^ *maxTotal="\([0-9]*\)".*/\1/p' docker/entrypoint.s
 db_command() { # db_command <render> -> the db service's command, one arg per line
     echo "$1" | awk '/^  db:/{d=1;next} d&&/^  [a-z]/{d=0} d&&/^    command:/{c=1;next} c&&/^      - /{sub(/^      - /,"");print;next} c{c=0}'
 }
-check_budget() { # check_budget <label> <render>
+check_budget() { # check_budget <label> <render> [file set]
     local label="$1" cmd mc
     cmd="$(db_command "$2")"
+    [[ -n "${cmd}" ]] || fail "${label}: db command not found in the rendered compose (${3:-$label files}); parser expects a block-list 'command:' under the db service"
     mc="$(echo "${cmd}" | sed -n 's/^"\?max_connections=\([0-9]*\)"\?$/\1/p')"
     [[ "${mc}" == "200" ]] || fail "${label}: db max_connections is '${mc}', want 200"
     (( 2 * POOL_MAX_TOTAL + 20 <= mc )) || fail "${label}: 2 x maxTotal(${POOL_MAX_TOTAL}) + 20 exceeds max_connections ${mc}"
@@ -136,7 +137,7 @@ test_connection_budget() {
             docker compose --project-directory "${COMPOSE_TMP}" \
             -f docker-compose.yml -f docker-compose.prod.yml config 2>/dev/null)" \
         || fail "docker compose config rejected prod overlay"
-    local pc; pc="$(check_budget prod "${prod}")"
+    local pc; pc="$(check_budget prod "${prod}" "docker-compose.yml + docker-compose.prod.yml")"
     for want in shared_buffers=256MB work_mem=32MB maintenance_work_mem=128MB; do
         echo "${pc}" | grep -qx "${want}" || fail "prod db command lost ${want}"
     done
@@ -144,7 +145,7 @@ test_connection_budget() {
              docker compose --project-directory "${COMPOSE_TMP}" --profile bundled-db \
              -f docker-compose.yml -f docker-compose.cloud.yml config 2>/dev/null)" \
         || fail "docker compose config rejected cloud overlay"
-    local cc; cc="$(check_budget cloud "${cloud}")"
+    local cc; cc="$(check_budget cloud "${cloud}" "docker-compose.yml + docker-compose.cloud.yml, bundled-db")"
     [[ "$(echo "${cc}" | grep -c '^-c$')" == 1 ]] || fail "cloud db command should carry only max_connections, got: ${cc}"
     ok "prod and cloud bundled db allow max_connections=200 (2 x ${POOL_MAX_TOTAL} + 20 fits)"
 }

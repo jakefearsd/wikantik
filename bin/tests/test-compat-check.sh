@@ -375,7 +375,7 @@ check_cleanup() {
     [[ -s "${STATE}/created.u" || "${2:-}" == nothing-else ]] || fail "$1: nothing created?"
     diff -u "${STATE}/created.u" "${STATE}/removed.u" >&2 || fail "$1: removed set differs from created set"
     no_call "^docker (system|container prune|volume prune|network prune|image prune|compose)" || fail "$1: blanket cleanup used"
-    grep -qE "^docker (volume|network) rm .*-f" "${STATE}/calls" && fail "$1: forced rm on volume/network" || true
+    grep -qE "^docker (volume|network) rm (.* )?(-f|--force)( |$)" "${STATE}/calls" && fail "$1: forced rm on volume/network" || true
     [[ -z "$(imgdb left)" ]] || { imgdb left >&2; fail "$1: images created by the run are left"; }
     [[ ! -s "${STATE}/leftover_containers" ]] || { cat "${STATE}/leftover_containers" >&2; fail "$1: build containers are left"; }
     grep -qE "^docker rmi (-f|--force)|^docker image prune" "${STATE}/calls" && fail "$1: forced image removal" || true

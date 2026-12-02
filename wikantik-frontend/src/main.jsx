@@ -66,6 +66,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <BrowserRouter basename={(typeof window !== 'undefined' && window.__WIKANTIK_BASE__) || '/'}>
         <RouteErrorBoundary>
         <BootMarker />
+        {/* The only Suspense: a route must not have its own, or RouteRendered would run before that route's code arrived. */}
         <Suspense fallback={<div className="route-loading" aria-busy="true" />}>
         <RouteRendered />
         <Routes>
@@ -76,11 +77,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
             <Route path="/edit/:name" element={<PageEditor />} />
             <Route path="/diff/:name" element={<DiffViewer />} />
             <Route path="/search" element={<SearchResultsPage />} />
-            <Route path="/page-graph" element={
-              <Suspense fallback={<div className="graph-loading"><p>Loading page graph...</p></div>}>
-                <PageGraphView />
-              </Suspense>
-            } />
+            <Route path="/page-graph" element={<PageGraphView />} />
             <Route path="/preferences" element={<UserPreferencesPage />} />
             <Route path="/me/mentions" element={<MentionsPage />} />
             <Route path="/work" element={<WorkGate />}>

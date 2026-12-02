@@ -192,4 +192,19 @@ describe('App — a failed part of a page', () => {
       Object.defineProperty(window, 'location', { configurable: true, value: original });
     }
   });
+
+  it('still shows and dismisses the toast when sessionStorage throws', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    render(
+      <MemoryRouter initialEntries={['/wiki/Main']}>
+        <Routes><Route path="/*" element={<App />} /></Routes>
+      </MemoryRouter>,
+    );
+    act(() => { window.dispatchEvent(new Event('vite:preloadError')); });
+    expect(screen.getByText('A new version is available.')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Dismiss'));
+    expect(screen.queryByText('A new version is available.')).not.toBeInTheDocument();
+  });
 });

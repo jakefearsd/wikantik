@@ -74,6 +74,16 @@ describe('RouteErrorBoundary', () => {
     expect(stripped(reload.mock.calls[0][0])).toBe('/wiki/Main?a=1#top');
   });
 
+  it('offers a plain link to the main page, honouring the base path', () => {
+    window.__WIKANTIK_BASE__ = '/wiki-app/';
+    try {
+      mount(<Boom message="x is not a function" />, vi.fn());
+      expect(screen.getByRole('link', { name: 'Go to the main page' })).toHaveAttribute('href', '/wiki-app/');
+    } finally {
+      delete window.__WIKANTIK_BASE__;
+    }
+  });
+
   it('shows the message when the address already carries _r=1 (the ladder reloaded first)', () => {
     setAddress('/wiki/Main?_r=1&_cb=5');
     const reload = vi.fn();

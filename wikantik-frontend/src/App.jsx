@@ -68,7 +68,12 @@ export default function App() {
   // Listen for server version mismatch
   useEffect(() => {
     function onVersionMismatch(e) {
-      const dismissed = sessionStorage.getItem('__wikantik_dismissed_version');
+      let dismissed = null;
+      try {
+        dismissed = sessionStorage.getItem('__wikantik_dismissed_version');
+      } catch (err) {
+        console.warn('[update] sessionStorage unavailable; showing the update notice', err);
+      }
       if (dismissed !== e.detail.serverVersion) {
         setUpdateAvailable(e.detail.serverVersion);
       }
@@ -88,7 +93,11 @@ export default function App() {
   }, []);
 
   const dismissUpdate = useCallback(() => {
-    sessionStorage.setItem('__wikantik_dismissed_version', updateAvailable);
+    try {
+      sessionStorage.setItem('__wikantik_dismissed_version', updateAvailable);
+    } catch (err) {
+      console.warn('[update] sessionStorage unavailable; the notice is dismissed for this page only', err);
+    }
     setUpdateAvailable(false);
   }, [updateAvailable]);
 

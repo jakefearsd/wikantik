@@ -46,6 +46,11 @@ function reloadAddress() {
   return window.location.pathname + '?' + params.toString() + window.location.hash;
 }
 
+function homeAddress() {
+  const base = (typeof window !== 'undefined' && window.__WIKANTIK_BASE__) || '';
+  return base.replace(/\/$/, '') + '/';
+}
+
 export function isChunkFailure(error) {
   return CHUNK_FAILURE.test(String(error?.message ?? error ?? ''));
 }
@@ -83,9 +88,14 @@ class Boundary extends Component {
     if (!this.state.error) return this.props.children;
     if (this.state.reloading) return <div className="route-loading" aria-busy="true" />;
     return (
-      <div className="route-error" role="alert">
-        <p>This page could not be loaded. A new version of the wiki may be available.</p>
-        <button type="button" onClick={() => this.props.reload(reloadAddress())}>Reload</button>
+      <div className="page-enter route-error" role="alert" style={{ textAlign: 'center', padding: 'var(--space-2xl) var(--space-lg)' }}>
+        <p style={{ color: 'var(--text-muted)', marginBottom: 'var(--space-lg)' }}>
+          This page could not be loaded. A new version of the wiki may be available.
+        </p>
+        <button type="button" className="btn btn-primary" onClick={() => this.props.reload(reloadAddress())}>Reload</button>
+        <p style={{ marginTop: 'var(--space-lg)' }}>
+          <a href={homeAddress()}>Go to the main page</a>
+        </p>
       </div>
     );
   }

@@ -250,6 +250,7 @@ Defaults below are copied from `docs/ConfigurationReference.md`; that page is au
 | `MCP_RATE_LIMIT_PER_CLIENT` | `50` | `mcp.ratelimit.perClient` | Per-client requests-per-**second** cap (same 1-second sliding window). Raised 5x from 10 on 2026-08-08 to unthrottle agent authoring sessions. |
 | `DB_HOST_BIND` | `172.17.0.1` | `docker-compose.prod.yml` port binding | Host interface PostgreSQL is published on (prod overlay only) — the docker0 bridge gateway by default, keeping the DB off the LAN. Set to `0.0.0.0` only to expose LAN-wide. |
 | `DB_EXPORTER_PASSWORD` | *(none)* | passed to V031 via `migrate.sh` as `:exporter_password` | Password for the `wikantik_exporter` monitoring role created by migration V031. Required in prod to let the jakemon postgres-exporter authenticate. |
+| `WIKANTIK_MIGRATIONS` | `apply` | entrypoint only | `apply` (also when empty) runs pending migrations before Tomcat starts. `check` changes nothing and refuses to start, exit non-zero, if any are pending. Run `docker run ... entrypoint.sh migrate` to apply them as a separate step; it starts nothing and exits with `migrate.sh`'s status. |
 | `WIKANTIK_SEED_DEV_USERS` | `false` | entrypoint only | Set `true` to ensure the default admin (admin/admin123, must-change-on-first-login) exists on start (via `bin/db/seed-users.sql`). Fresh databases get the same flagged admin from migrations V002+V039 regardless. **Never set in production.** |
 
 #### Base URL — four properties, one env var

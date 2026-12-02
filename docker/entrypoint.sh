@@ -13,6 +13,8 @@
 # Usage:
 #   entrypoint.sh             # bootstrap + start Tomcat in foreground
 #   entrypoint.sh --help      # show this help
+#   entrypoint.sh migrate     # apply pending DB migrations, then exit (starts nothing;
+#                             # exit status is migrate.sh's). Needs only POSTGRES_*.
 #   entrypoint.sh /bin/sh     # bypass Tomcat (passes through to exec)
 #
 # Environment variables:
@@ -25,6 +27,14 @@
 #   WIKANTIK_PAGE_DIR            page tree mount (default /var/wikantik/pages)
 #   WIKANTIK_WORK_DIR            scratch dir (default /var/wikantik/work)
 #   WIKANTIK_ATTACHMENT_DIR      attachments dir (default /var/wikantik/pages)
+#   WIKANTIK_MIGRATIONS          what start does about DB migrations (default apply; empty = apply):
+#                                  apply  run pending migrations, then start (today's behaviour)
+#                                  check  change nothing; start only if none are pending, else
+#                                         exit non-zero telling you to run `entrypoint.sh migrate`
+#                                  Any other value exits 1. Use check on a second container
+#                                  that must not migrate; run `entrypoint.sh migrate` first.
+#   WIKANTIK_DB_DIR              directory holding migrate.sh and seed-users.sql
+#                                (default /opt/wikantik/db; tests point it elsewhere)
 #   WIKANTIK_SEED_DEV_USERS      "true" to ensure the default admin exists
 #                                (admin/admin123, must-change-on-first-login)
 #                                via bin/db/seed-users.sql (dev only)
@@ -132,6 +142,41 @@ case "${1:-}" in
         awk '/^#!/{next} !/^#/{exit} {sub(/^# ?/,""); print}' "$0"
         exit 0
         ;;
+esac
+
+WIKANTIK_DB_DIR="${WIKANTIK_DB_DIR:-/opt/wikantik/db}"
+
+# run_migrate [ARG...] — run migrate.sh with the POSTGRES_* settings mapped to the
+# PG* / DB_* names it reads. Used by apply (no argument), check (--check) and the
+# migrate subcommand. Never prints the password.
+run_migrate() {
+  DB_NAME="${POSTGRES_DB}" \
+  DB_APP_USER="${POSTGRES_USER}" \
+  PGHOST="${POSTGRES_HOST}" \
+  PGPORT="${POSTGRES_PORT:-5432}" \
+  PGUSER="${POSTGRES_USER}" \
+  PGPASSWORD="${POSTGRES_PASSWORD}" \
+    "${WIKANTIK_DB_DIR}/migrate.sh" "$@"
+}
+
+# The migrate subcommand needs no Tomcat files and no rendered config.
+if [ "${1:-}" = "migrate" ]; then
+  if [ ! -x "${WIKANTIK_DB_DIR}/migrate.sh" ]; then
+    echo "ERROR: ${WIKANTIK_DB_DIR}/migrate.sh not found or not executable; cannot migrate." >&2
+    exit 1
+  fi
+  echo "Running database migrations..."
+  rc=0
+  run_migrate || rc=$?
+  exit "${rc}"
+fi
+
+case "${WIKANTIK_MIGRATIONS:-apply}" in
+  apply|check) ;;
+  *)
+    echo "ERROR: WIKANTIK_MIGRATIONS='${WIKANTIK_MIGRATIONS}' is not valid; allowed values are apply and check (empty means apply)." >&2
+    exit 1
+    ;;
 esac
 
 CATALINA_HOME="${CATALINA_HOME:-/usr/local/tomcat}"
@@ -493,15 +538,25 @@ fi
 # only execute new ones. Failure exits non-zero — Tomcat never starts
 # against an out-of-date schema. Same script + migrations/ that the
 # bare-metal install and CI both use.
-if [ -x /opt/wikantik/db/migrate.sh ]; then
+if [ "${WIKANTIK_MIGRATIONS:-apply}" = "check" ]; then
+  # Check only: change nothing; refuse to start against a schema that is behind.
+  if [ ! -x "${WIKANTIK_DB_DIR}/migrate.sh" ]; then
+    echo "ERROR: WIKANTIK_MIGRATIONS=check but ${WIKANTIK_DB_DIR}/migrate.sh is not available." >&2
+    exit 1
+  fi
+  echo "Checking for pending database migrations..."
+  rc=0
+  run_migrate --check || rc=$?
+  if [ "${rc}" -eq 3 ]; then
+    echo "ERROR: database migrations are pending and WIKANTIK_MIGRATIONS=check. Run 'entrypoint.sh migrate' first, or start with WIKANTIK_MIGRATIONS=apply." >&2
+    exit 3
+  elif [ "${rc}" -ne 0 ]; then
+    echo "ERROR: migration check failed (migrate.sh exit ${rc})." >&2
+    exit "${rc}"
+  fi
+elif [ -x "${WIKANTIK_DB_DIR}/migrate.sh" ]; then
   echo "Running database migrations..."
-  DB_NAME="${POSTGRES_DB}" \
-  DB_APP_USER="${POSTGRES_USER}" \
-  PGHOST="${POSTGRES_HOST}" \
-  PGPORT="${POSTGRES_PORT}" \
-  PGUSER="${POSTGRES_USER}" \
-  PGPASSWORD="${POSTGRES_PASSWORD}" \
-    /opt/wikantik/db/migrate.sh
+  run_migrate
 fi
 
 # --- Optional dev-user seeding ---
@@ -509,11 +564,11 @@ fi
 # flagged must-change-on-first-login; insert-if-absent only). Off by default
 # (production deploys must NOT inherit known credentials); the bare-metal
 # deploy script + the test stack opt in via WIKANTIK_SEED_DEV_USERS=true.
-if [ "${WIKANTIK_SEED_DEV_USERS:-false}" = "true" ] && [ -f /opt/wikantik/db/seed-users.sql ]; then
+if [ "${WIKANTIK_SEED_DEV_USERS:-false}" = "true" ] && [ -f "${WIKANTIK_DB_DIR}/seed-users.sql" ]; then
   echo "Ensuring default admin account (admin/admin123, first login forces a change)..."
   PGHOST="${POSTGRES_HOST}" PGPORT="${POSTGRES_PORT}" \
   PGUSER="${POSTGRES_USER}" PGPASSWORD="${POSTGRES_PASSWORD}" \
-    psql -d "${POSTGRES_DB}" -f /opt/wikantik/db/seed-users.sql -q || \
+    psql -d "${POSTGRES_DB}" -f "${WIKANTIK_DB_DIR}/seed-users.sql" -q || \
     echo "WARN: seed-users.sql failed; check /opt/wikantik/db/seed-users.sql"
 fi
 

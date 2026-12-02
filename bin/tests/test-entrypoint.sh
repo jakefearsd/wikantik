@@ -156,3 +156,105 @@ ok "read-back user defaults to wikantik_ro"
 analytics an-nosite WIKANTIK_ANALYTICS_READBACK_URL=jdbc:x WIKANTIK_ANALYTICS_READBACK_PASSWORD=s3cr3t-pw
 if grep -qF 'wikantik.analytics.' "${ANALYTICS_PROPS}"; then fail "analytics keys written without a website id"; fi
 ok "no analytics keys without WIKANTIK_ANALYTICS_WEBSITE_ID"
+
+# Migrating as its own step: WIKANTIK_MIGRATIONS=apply|check and `entrypoint.sh migrate`.
+# A stub migrate.sh in a scratch WIKANTIK_DB_DIR records its arguments and exits as told;
+# the exec target writes a marker file, so "did Tomcat start" is observable.
+mig() { # mig <name> <stub-exit> [VAR=val ...] [-- entrypoint args]; sets MIG_RC, MIG_DIR
+    local name="$1" stub_rc="$2"; shift 2
+    local vars=()
+    while [[ $# -gt 0 && "$1" != "--" ]]; do vars+=("$1"); shift; done
+    [[ "${1:-}" == "--" ]] && shift
+    MIG_DIR="${TMP}/${name}"
+    mkdir -p "${MIG_DIR}/lib" "${MIG_DIR}/conf" "${MIG_DIR}/webapps" "${MIG_DIR}/db"
+    cat > "${MIG_DIR}/db/migrate.sh" <<STUB
+#!/bin/bash
+echo "\$*" >> "${MIG_DIR}/args"
+echo "PGPASSWORD=\${PGPASSWORD:-} DB_NAME=\${DB_NAME:-}" >> "${MIG_DIR}/env"
+exit ${stub_rc}
+STUB
+    chmod +x "${MIG_DIR}/db/migrate.sh"
+    local target=("$@")
+    [[ ${#target[@]} -gt 0 ]] || target=(touch "${MIG_DIR}/started")
+    MIG_RC=0
+    env -i PATH="${PATH}" CATALINA_HOME="${MIG_DIR}" WIKANTIK_DB_DIR="${MIG_DIR}/db" \
+        POSTGRES_HOST=db POSTGRES_DB=w POSTGRES_USER=u POSTGRES_PASSWORD=p-secret "${vars[@]}" \
+        bash "${ENTRYPOINT}" "${target[@]}" >"${MIG_DIR}/stdout" 2>"${MIG_DIR}/stderr" || MIG_RC=$?
+}
+stub_args() { [[ -f "${MIG_DIR}/args" ]] && cat "${MIG_DIR}/args" || echo "<not called>"; }
+
+mig mig-unset 0
+[[ "${MIG_RC}" == 0 && "$(stub_args)" == "" && -f "${MIG_DIR}/started" ]] \
+    || fail "unset WIKANTIK_MIGRATIONS: rc=${MIG_RC} args='$(stub_args)' started=$([[ -f ${MIG_DIR}/started ]] && echo y || echo n)"
+mig mig-empty 0 WIKANTIK_MIGRATIONS=
+[[ "${MIG_RC}" == 0 && "$(stub_args)" == "" && -f "${MIG_DIR}/started" ]] \
+    || fail "empty WIKANTIK_MIGRATIONS: rc=${MIG_RC} args='$(stub_args)'"
+mig mig-apply 0 WIKANTIK_MIGRATIONS=apply
+[[ "${MIG_RC}" == 0 && "$(stub_args)" == "" && -f "${MIG_DIR}/started" ]] \
+    || fail "WIKANTIK_MIGRATIONS=apply: rc=${MIG_RC} args='$(stub_args)'"
+grep -q 'DB_NAME=w' "${MIG_DIR}/env" || fail "apply did not pass DB_NAME to migrate.sh"
+ok "unset, empty and apply run migrate.sh with no arguments, then start"
+
+mig mig-check-ok 0 WIKANTIK_MIGRATIONS=check
+[[ "${MIG_RC}" == 0 && "$(stub_args)" == "--check" && -f "${MIG_DIR}/started" ]] \
+    || fail "check with nothing pending: rc=${MIG_RC} args='$(stub_args)'"
+ok "check with nothing pending runs migrate.sh --check, then starts"
+
+mig mig-check-pending 3 WIKANTIK_MIGRATIONS=check
+[[ "${MIG_RC}" != 0 && ! -f "${MIG_DIR}/started" && "$(stub_args)" == "--check" ]] \
+    || fail "check with pending: rc=${MIG_RC} args='$(stub_args)' started=$([[ -f ${MIG_DIR}/started ]] && echo y || echo n)"
+grep -q 'entrypoint.sh migrate' "${MIG_DIR}/stderr" && grep -q 'WIKANTIK_MIGRATIONS=apply' "${MIG_DIR}/stderr" \
+    || fail "check with pending did not say what to do: $(cat "${MIG_DIR}/stderr")"
+ok "check with pending migrations refuses to start and says how to proceed"
+
+mig mig-check-error 1 WIKANTIK_MIGRATIONS=check
+[[ "${MIG_RC}" != 0 && ! -f "${MIG_DIR}/started" ]] || fail "check with a failing migrate.sh started anyway (rc=${MIG_RC})"
+ok "check with a failing migrate.sh refuses to start"
+
+mig mig-check-seed 3 WIKANTIK_MIGRATIONS=check WIKANTIK_SEED_DEV_USERS=true
+[[ "${MIG_RC}" != 0 ]] || fail "check+seed with pending started"
+ok "a database that is not up to date is never seeded or started"
+
+mig mig-cmd 0 -- migrate
+[[ "${MIG_RC}" == 0 && "$(stub_args)" == "" && ! -f "${MIG_DIR}/started" && ! -e "${MIG_DIR}/lib/wikantik-custom.properties" ]] \
+    || fail "migrate: rc=${MIG_RC} args='$(stub_args)' started/rendered unexpectedly"
+mig mig-cmd-fail 7 -- migrate
+[[ "${MIG_RC}" == 7 ]] || fail "migrate did not return the stub's status (got ${MIG_RC})"
+ok "entrypoint.sh migrate applies, returns migrate.sh's status, renders and starts nothing"
+
+mig mig-bad 0 WIKANTIK_MIGRATIONS=later
+[[ "${MIG_RC}" == 1 && ! -f "${MIG_DIR}/args" && ! -f "${MIG_DIR}/started" ]] \
+    || fail "WIKANTIK_MIGRATIONS=later: rc=${MIG_RC}"
+grep -q 'apply' "${MIG_DIR}/stderr" && grep -q 'check' "${MIG_DIR}/stderr" \
+    || fail "rejection did not name the allowed values: $(cat "${MIG_DIR}/stderr")"
+ok "an unknown WIKANTIK_MIGRATIONS value exits 1 naming apply and check"
+
+# Without a migrate script: apply skips silently (existing behaviour); check and migrate were
+# asked for explicitly and must fail.
+run_nostub() { # run_nostub <name> [VAR=val ...] [-- args]; like mig but with no stub
+    local name="$1"; shift
+    local vars=()
+    while [[ $# -gt 0 && "$1" != "--" ]]; do vars+=("$1"); shift; done
+    [[ "${1:-}" == "--" ]] && shift
+    MIG_DIR="${TMP}/${name}"
+    mkdir -p "${MIG_DIR}/lib" "${MIG_DIR}/conf" "${MIG_DIR}/webapps" "${MIG_DIR}/db"
+    local target=("$@")
+    [[ ${#target[@]} -gt 0 ]] || target=(touch "${MIG_DIR}/started")
+    MIG_RC=0
+    env -i PATH="${PATH}" CATALINA_HOME="${MIG_DIR}" WIKANTIK_DB_DIR="${MIG_DIR}/db" \
+        POSTGRES_HOST=db POSTGRES_DB=w POSTGRES_USER=u POSTGRES_PASSWORD=p-secret "${vars[@]}" \
+        bash "${ENTRYPOINT}" "${target[@]}" >"${MIG_DIR}/stdout" 2>"${MIG_DIR}/stderr" || MIG_RC=$?
+}
+run_nostub ns-apply
+[[ "${MIG_RC}" == 0 && -f "${MIG_DIR}/started" ]] || fail "apply without a migrate script should skip silently (rc=${MIG_RC})"
+run_nostub ns-check WIKANTIK_MIGRATIONS=check
+[[ "${MIG_RC}" != 0 && ! -f "${MIG_DIR}/started" ]] || fail "check without a migrate script should fail (rc=${MIG_RC})"
+grep -q 'migrate.sh' "${MIG_DIR}/stderr" || fail "check error did not name migrate.sh: $(cat "${MIG_DIR}/stderr")"
+run_nostub ns-migrate -- migrate
+[[ "${MIG_RC}" != 0 ]] || fail "migrate without a migrate script should fail"
+ok "a missing migrate.sh is skipped for apply and an error for check and migrate"
+
+for d in mig-unset mig-apply mig-check-pending mig-cmd; do
+    if grep -rqF 'p-secret' "${TMP}/${d}/stdout" "${TMP}/${d}/stderr"; then fail "password printed in ${d}"; fi
+done
+ok "no password in migration output"

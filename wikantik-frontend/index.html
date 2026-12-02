@@ -93,6 +93,10 @@
         var tag = e.target && e.target.tagName;
         if (tag !== 'SCRIPT' && tag !== 'LINK') return;
 
+        // Once the app has rendered, a failing chunk is a route or page-part failure handled inside the app
+        // (RouteErrorBoundary, the update toast); this ladder is only for the shell that never started.
+        if (window.__wikantikBooted) return;
+
         // Only OUR OWN assets can be stale-cached, so only they should trigger the
         // reload ladder below. A third-party stylesheet that fails (the Google font
         // CDN is blocked outright on many privacy-filtered networks) is not evidence

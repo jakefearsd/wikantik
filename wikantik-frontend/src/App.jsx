@@ -77,6 +77,16 @@ export default function App() {
     return () => window.removeEventListener('wikantik:version-mismatch', onVersionMismatch);
   }, []);
 
+  // A part of a page (math, diagrams, highlighting) that cannot be fetched means the server has a newer build.
+  // Routes are handled by RouteErrorBoundary; the importing code still sees its own rejection.
+  useEffect(() => {
+    function onPreloadError() {
+      window.dispatchEvent(new CustomEvent('wikantik:version-mismatch', { detail: { serverVersion: 'unknown' } }));
+    }
+    window.addEventListener('vite:preloadError', onPreloadError);
+    return () => window.removeEventListener('vite:preloadError', onPreloadError);
+  }, []);
+
   const dismissUpdate = useCallback(() => {
     sessionStorage.setItem('__wikantik_dismissed_version', updateAvailable);
     setUpdateAvailable(false);

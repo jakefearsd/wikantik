@@ -5,6 +5,7 @@ import { AuthProvider } from './hooks/useAuth';
 import { CapabilitiesProvider } from './hooks/useCapabilities';
 import App from './App';
 import PageView from './components/PageView';
+import RouteErrorBoundary, { BootMarker, RouteRendered } from './components/RouteErrorBoundary';
 import './styles/globals.css';
 
 // Eager: hot-path reader views are kept in the main chunk so the first
@@ -63,7 +64,10 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <CapabilitiesProvider>
     <AuthProvider>
       <BrowserRouter basename={(typeof window !== 'undefined' && window.__WIKANTIK_BASE__) || '/'}>
+        <RouteErrorBoundary>
+        <BootMarker />
         <Suspense fallback={<div className="route-loading" aria-busy="true" />}>
+        <RouteRendered />
         <Routes>
           <Route element={<App />}>
             <Route path="/" element={<PageView />} />
@@ -124,19 +128,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           </Route>
         </Routes>
         </Suspense>
+        </RouteErrorBoundary>
       </BrowserRouter>
     </AuthProvider>
     </CapabilitiesProvider>
   </React.StrictMode>
 );
-
-// App rendered successfully — clear the stale-asset reload flag so that
-// the next deploy can trigger a fresh reload if needed.
-sessionStorage.removeItem('__wikantik_reload');
-
-// Remove cache-bust param from URL bar so users see clean URLs
-if (window.location.search.includes('_cb=')) {
-  const url = new URL(window.location);
-  url.searchParams.delete('_cb');
-  window.history.replaceState(null, '', url.pathname + url.search + url.hash);
-}

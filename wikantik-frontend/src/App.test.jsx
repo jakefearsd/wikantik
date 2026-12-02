@@ -166,3 +166,30 @@ describe('App #23-finish — Cmd+K search on all routes', () => {
     await waitFor(() => expect(screen.queryByTestId('search-overlay')).not.toBeInTheDocument());
   });
 });
+
+describe('App — a failed part of a page', () => {
+  it('shows the update toast on vite:preloadError, does not reload, and keeps typed text', () => {
+    sessionStorage.removeItem('__wikantik_dismissed_version');
+    const reload = vi.fn();
+    const original = window.location;
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...original, reload, replace: reload } });
+    try {
+      render(
+        <MemoryRouter initialEntries={['/wiki/Main']}>
+          <Routes>
+            <Route path="/*" element={<App />}>
+              <Route path="*" element={<textarea aria-label="comment" />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>,
+      );
+      fireEvent.change(screen.getByLabelText('comment'), { target: { value: 'my draft' } });
+      act(() => { window.dispatchEvent(new Event('vite:preloadError')); });
+      expect(screen.getByText('A new version is available.')).toBeInTheDocument();
+      expect(reload).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('comment')).toHaveValue('my draft');
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: original });
+    }
+  });
+});

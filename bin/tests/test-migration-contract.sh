@@ -244,6 +244,10 @@ set +e; OUT="$("${CHECK}" verify "${RM}" 2>&1)"; RC=$?; set -e
 [[ ${RC} -eq 1 && "${OUT}" == *V102__tighten.sql* && "${OUT}" == *UNIQUE_INDEX* && "${OUT}" != *V101__* ]] || fail "V102 on a released table: rc=${RC} ${OUT}"
 ok "verify skips released migrations and still judges a new one that tightens a released table"
 
+# the local gate runs this suite too, before a tag exists for CI to judge
+grep -qE '^ *if bash bin/tests/test-migration-contract\.sh ' "${REPO_ROOT}/bin/run-tests.sh" || fail "bin/run-tests.sh does not run this suite"
+ok "bin/run-tests.sh runs this suite"
+
 # ---- the real migrations ----------------------------------------------------
 "${CHECK}" verify "${REPO_ROOT}/bin/db/migrations" || fail "verify on the real repository"
 ok "verify passes on bin/db/migrations"

@@ -117,7 +117,9 @@ failing the page or request.
 Enforcement (`V100` and later; earlier files are already in production):
 
 - `bin/tests/test-migration-contract.sh` runs `bin/db/contract-check.sh verify`
-  in CI (`shell-tests`, which fetches tags) and the gate.
+  in CI (`shell-tests`, which fetches tags) and in the static checks of
+  `bin/run-tests.sh` (every run that includes the unit phase), so before a tag.
+  A migration already in the latest tag is not judged again.
 - `bin/db/contract-check.sh classify FILE` shows what the checker sees.
 - `bin/remote.sh deploy` (which `bin/deploy-release.sh` ends in) refuses when a
   pending contracting migration's `contract-since` is newer than the version

@@ -10,6 +10,8 @@
 #     advisory can appear with no code change, so npm audit only WARNS on a normal
 #     run and FAILS under --all (the release run). PMD runs after Phase 1, not
 #     before, because it resolves sibling modules from the freshly installed jars.
+#     The migration contract suite (bin/tests/test-migration-contract.sh, seconds)
+#     fails the run: a released migration can no longer be judged or edited.
 #     Then the frontend's eslint and vitest suite with its coverage ratchet (~30s,
 #     both fail the run): Maven runs neither, so this is the only LOCAL gate that
 #     does (CI's Quality Gates run them too).
@@ -98,6 +100,7 @@ MODES (default, no args: the default gate = unit, then default-gate IT modules)
 
 STATIC CHECKS (after the unit phase, whenever it runs)
   PMD complexity ratchet  fails the run on any violation not in the baseline
+  migration contract      bin/tests/test-migration-contract.sh; fails the run
   npm audit               warns on a normal run; fails under --all
   eslint                  frontend lint (as CI's Quality Gates); fails the run
   vitest --coverage       frontend unit suite + coverage thresholds; fails the run
@@ -537,6 +540,18 @@ if [ "$RUN_UNIT" = 1 ] && [ "$unit_phase_rc" -eq 0 ]; then
     -B -fae pmd:check -Pcomplexity-gate
   if [ "$last_step_rc" -ne 0 ]; then
     grep 'PMD Failure' "${LOG_DIR}/static-pmd.log" | sed 's/^\[WARNING\] /        /' | tee -a "$REPORT"
+  fi
+
+  # "Expand, then contract": a tag is cut from this tree, and the rule can no longer be applied to it afterwards.
+  echo ">>> Static: migration contract"
+  contract_log="${LOG_DIR}/static-migration-contract.log"
+  if bash bin/tests/test-migration-contract.sh > "$contract_log" 2>&1 </dev/null; then
+    echo "PASS  Static: migration contract" | tee -a "$REPORT"
+  else
+    overall_rc=1
+    echo "FAIL  Static: migration contract" | tee -a "$REPORT"
+    tail -5 "$contract_log" | sed 's/^/        /' | tee -a "$REPORT"
+    echo "        (log: ${contract_log})" | tee -a "$REPORT"
   fi
 
   echo ">>> Static: npm audit (wikantik-frontend)"

@@ -990,8 +990,8 @@ The full table of subcommands (run `bin/remote.sh --help` or `bin/remote.sh <cmd
 | Subcommand | Purpose |
 |------------|---------|
 | `bootstrap` | First-time remote setup: verify Docker, create remote dirs, rsync compose + scripts + `.env`. |
-| `deploy [--skip-build] [--health-timeout=N] [--pull TAG]` | Build locally, push image over ssh, `up -d` on remote, health-poll `/api/health`, auto-rollback on failure. `--pull TAG` skips the local build **and** the `docker save \| ssh docker load` transfer — the remote runs `docker pull` + retag directly instead, for a target with its own registry access (e.g. a cloud VM). Implies `--skip-build`. |
-| `rollback` | Re-promote `wikantik:rollback` → `wikantik:latest`, force-recreate the service. |
+| `deploy [--skip-build] [--health-timeout=N] [--pull TAG]` | Build locally, push image over ssh, `up -d` on remote, health-poll `/api/health`, auto-rollback on failure. First it runs the schema check in the new image (`entrypoint.sh contract-check deploy`): a pending contracting migration newer than the running version refuses the deploy, restores the previous image and exits 1; there is no override. `--pull TAG` skips the local build **and** the `docker save \| ssh docker load` transfer — the remote runs `docker pull` + retag directly instead, for a target with its own registry access (e.g. a cloud VM). Implies `--skip-build`. |
+| `rollback` | Re-promote `wikantik:rollback` → `wikantik:latest`, force-recreate the service. Refuses, retagging nothing, when an applied migration needs a newer version than the target image's (`contract-check rollback`, run in the current image). |
 | `up` / `down` / `restart` | Pass-through to `container.sh -e prod` on the remote. |
 | `status` | One-screen summary: `ps`, `/api/health` status, disk free, pages + backup size, last 10 log lines. |
 | `logs [-f] [SERVICE]` | Tail logs (defaults to `wikantik`). |

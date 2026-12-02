@@ -619,7 +619,7 @@ _run_failed_deploy() {
     local old_id="$1" new_id="$2" dir="${FAKE_ENV}"
     mkdir -p "${dir}/stub" "${dir}/repo/bin"
     printf 'wikantik:latest %s\nwikantik:rollback good1\nwikantik:1.0.0 %s\n' "${old_id}" "${old_id}" > "${dir}/tags"
-    : > "${dir}/rmi.log"; : > "${dir}/prune.log"
+    : > "${dir}/rmi.log"; : > "${dir}/prune.log"; : > "${dir}/compose.log"; : > "${dir}/run.log"; : > "${dir}/container.log"
     cat > "${dir}/stub/docker" <<STUB
 #!/usr/bin/env bash
 T="${dir}/tags"
@@ -632,10 +632,12 @@ case "\$1" in
     image) i="\$(id "\${*: -1}")" || exit 1
            case "\$*" in
                *RepoTags*) awk -v i="\$i" '\$2 == i { print \$1 }' "\$T" ;;
-               *version*)  echo 1.1.0 ;;
+               *version*)  echo "\${LABEL-1.1.0}" ;;
                *)          echo "\$i" ;;
            esac ;;
     inspect) id wikantik:latest ;;
+    run)  echo "\$*" >> "${dir}/run.log"; exit "\${DOCKER_TEST_RC:-0}" ;;
+    compose) echo "\$*" >> "${dir}/compose.log"; exit "\${CHECK_RC:-0}" ;;
     rmi)  echo "\$2" >> "${dir}/rmi.log"; awk -v r="\$2" '\$1 != r' "\$T" > "\$T.n"; mv "\$T.n" "\$T" ;;
 esac
 STUB
@@ -650,7 +652,14 @@ esac
 exec bash -c "\$cmd"
 STUB
     printf '#!/usr/bin/env bash\nexit 0\n' > "${dir}/stub/rsync"
-    printf '#!/usr/bin/env bash\ncase "$*" in *"ps -q"*) echo c1 ;; esac\n' > "${dir}/repo/bin/container.sh"
+    cat > "${dir}/repo/bin/container.sh" <<STUB
+#!/usr/bin/env bash
+echo "\$*" >> "${dir}/container.log"
+case "\$*" in
+    *"up -d"*) rm -f "${dir}/nocontainer" ;;
+    *"ps -q"*) [[ -e "${dir}/nocontainer" ]] || echo c1 ;;
+esac
+STUB
     printf '#!/usr/bin/env bash\nexit "${CURL_RC:-1}"\n' > "${dir}/stub/curl"
     chmod +x "${dir}"/stub/* "${dir}/repo/bin/container.sh"
     sed -i "s#^SSH_CONTROL_DIR=.*#SSH_CONTROL_DIR=${dir}/cm#; s#^REMOTE_REPO_DIR=.*#REMOTE_REPO_DIR=${dir}/repo#" "${dir}/remote.env"
@@ -723,3 +732,141 @@ test_rollback_to_version() {
     ok "rollback --to X.Y.Z targets a named version and validates input"
 }
 test_rollback_to_version
+
+# --- deploy and rollback refuse an unsafe schema ---
+#
+# Same stubs as above (ssh runs the remote text locally against a docker table). Knobs, as
+# environment: CHECK_RC = exit of `docker compose run ... contract-check`, DOCKER_TEST_RC =
+# exit of `docker run ... test -f contract-check.sh` (1 = file absent), LABEL = the version
+# label every image reports, NOCONTAINER=1 = nothing running before `up -d`.
+_deploy_with() { # _deploy_with OLD NEW [VAR=val ...]
+    local old="$1" new="$2"; shift 2
+    local kv
+    for kv in "$@"; do export "${kv?}"; done
+    if [[ -n "${NOCONTAINER:-}" ]]; then : > "${FAKE_ENV}/nocontainer"; fi
+    export CURL_RC="${CURL_RC:-0}"
+    _run_failed_deploy "${old}" "${new}"
+    for kv in "$@"; do unset "${kv%%=*}"; done
+    unset CURL_RC NOCONTAINER
+}
+_body_deploy_refused_by_schema_check() {
+    _deploy_with old1 new1 CHECK_RC=1
+    [[ "${DEPLOY_RC}" -ne 0 ]] || fail "a refused deploy exited 0: ${DEPLOY_OUT}"
+    grep -q 'contract-check deploy 1.1.0' "${FAKE_ENV}/compose.log" \
+        || fail "the check was not run against the running version: $(cat "${FAKE_ENV}/compose.log")"
+    grep -q -- 'run --rm --no-deps -T wikantik' "${FAKE_ENV}/compose.log" || fail "check is not a no-deps one-off run: $(cat "${FAKE_ENV}/compose.log")"
+    if grep -q 'up -d' "${FAKE_ENV}/container.log"; then fail "a refused deploy still ran up -d"; fi
+    grep -qx 'wikantik:latest old1' "${FAKE_ENV}/tags" || fail "latest was not restored: $(cat "${FAKE_ENV}/tags")"
+    grep -q ' new1$' "${FAKE_ENV}/tags" && fail "the rejected image kept a tag: $(cat "${FAKE_ENV}/tags")"
+    grep -qx 'wikantik:rollback good1' "${FAKE_ENV}/tags" || fail ":rollback was touched: $(cat "${FAKE_ENV}/tags")"
+    grep -q 'wikantik:1.1.0' "${FAKE_ENV}/tags" && fail "a version tag was made for a refused image: $(cat "${FAKE_ENV}/tags")"
+    grep -q -- '--keep 2' "${FAKE_ENV}/prune.log" || fail "a refused deploy does not prune"
+}
+_body_deploy_check_cannot_run() {
+    _deploy_with old1 new1 DOCKER_TEST_RC=125
+    [[ "${DEPLOY_RC}" -ne 0 ]] || fail "a check that could not run let the deploy through: ${DEPLOY_OUT}"
+    [[ ! -s "${FAKE_ENV}/compose.log" ]] || fail "compose ran after the image could not be inspected"
+    grep -qx 'wikantik:latest old1' "${FAKE_ENV}/tags" || fail "latest was not restored: $(cat "${FAKE_ENV}/tags")"
+    if grep -q ' new1$' "${FAKE_ENV}/tags"; then fail "the rejected image kept a tag"; fi
+}
+_body_deploy_refused_same_image_keeps_it() {
+    _deploy_with old1 old1 CHECK_RC=1
+    [[ "${DEPLOY_RC}" -ne 0 ]] || fail "refused re-deploy exited 0"
+    grep -qx 'wikantik:1.0.0 old1' "${FAKE_ENV}/tags" || fail "a refused re-deploy of the current image deleted it: $(cat "${FAKE_ENV}/tags")"
+    grep -qx 'wikantik:latest old1' "${FAKE_ENV}/tags" || fail "latest lost: $(cat "${FAKE_ENV}/tags")"
+}
+_body_deploy_passes_schema_check() {
+    _deploy_with old1 new1
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "a passing check stopped the deploy (rc ${DEPLOY_RC}): ${DEPLOY_OUT}"
+    grep -q 'contract-check deploy 1.1.0' "${FAKE_ENV}/compose.log" || fail "no check ran: $(cat "${FAKE_ENV}/compose.log")"
+    grep -q -- '--entrypoint test wikantik:latest -f /opt/wikantik/db/contract-check.sh' "${FAKE_ENV}/run.log" \
+        || fail "the image was not tested for contract-check.sh: $(cat "${FAKE_ENV}/run.log")"
+    grep -q 'up -d' "${FAKE_ENV}/container.log" || fail "deploy did not go on to up -d"
+}
+_body_first_deploy_skips_schema_check() {
+    _deploy_with old1 new1 NOCONTAINER=1 CHECK_RC=1
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "first deploy was stopped (rc ${DEPLOY_RC}): ${DEPLOY_OUT}"
+    [[ ! -s "${FAKE_ENV}/compose.log" ]] || fail "first deploy ran the check: $(cat "${FAKE_ENV}/compose.log")"
+    grep -q 'skipping the schema check' <<<"${DEPLOY_OUT}" || fail "the skip was not printed: ${DEPLOY_OUT}"
+}
+_body_unlabelled_running_version_is_unknown() {
+    _deploy_with old1 new1 LABEL='<no value>'
+    grep -q 'contract-check deploy unknown$' "${FAKE_ENV}/compose.log" || fail "no label did not become unknown: $(cat "${FAKE_ENV}/compose.log")"
+    _deploy_with old1 new1 LABEL=
+    grep -q 'contract-check deploy unknown$' "${FAKE_ENV}/compose.log" || fail "an empty label did not become unknown: $(cat "${FAKE_ENV}/compose.log")"
+    _deploy_with old1 new1 'LABEL=1.2.3; reboot'
+    grep -q 'contract-check deploy unknown$' "${FAKE_ENV}/compose.log" || fail "a malformed label was passed on: $(cat "${FAKE_ENV}/compose.log")"
+}
+_body_image_without_check_is_skipped() {
+    _deploy_with old1 new1 DOCKER_TEST_RC=1 CHECK_RC=1
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "an image without contract-check.sh stopped the deploy: ${DEPLOY_OUT}"
+    [[ ! -s "${FAKE_ENV}/compose.log" ]] || fail "contract-check ran in an image that lacks it"
+    grep -q 'skipping the check' <<<"${DEPLOY_OUT}" || fail "the skip was not printed: ${DEPLOY_OUT}"
+}
+_run_rollback() { # _run_rollback [VAR=val ...] -- ARGS...; target tag wikantik:2.3.10 = old2, latest = new1
+    local kv vars=()
+    while [[ $# -gt 0 && "$1" != "--" ]]; do vars+=("$1"); shift; done
+    shift
+    for kv in "${vars[@]}"; do export "${kv?}"; done
+    _run_failed_deploy new1 new1 >/dev/null 2>&1 || true   # lays down the stubs; its own deploy is not under test
+    printf 'wikantik:latest new1\nwikantik:rollback old1\nwikantik:2.3.10 old2\n' > "${FAKE_ENV}/tags"
+    : > "${FAKE_ENV}/compose.log"; : > "${FAKE_ENV}/run.log"; : > "${FAKE_ENV}/container.log"
+    ROLLBACK_RC=0
+    ROLLBACK_OUT="$(PATH="${FAKE_ENV}/stub:${PATH}" "${FAKE_ENV}/bin/remote.sh" rollback "$@" 2>&1 </dev/null)" || ROLLBACK_RC=$?
+    for kv in "${vars[@]}"; do unset "${kv%%=*}"; done
+}
+_body_rollback_refused_retags_nothing() {
+    _run_rollback CHECK_RC=1 LABEL=2.3.10 -- --to 2.3.10
+    [[ "${ROLLBACK_RC}" -ne 0 ]] || fail "a refused rollback exited 0: ${ROLLBACK_OUT}"
+    grep -q 'contract-check rollback 2.3.10' "${FAKE_ENV}/compose.log" || fail "check args: $(cat "${FAKE_ENV}/compose.log")"
+    grep -q -- 'wikantik:latest -f' "${FAKE_ENV}/run.log" || fail "the check did not run in the current image: $(cat "${FAKE_ENV}/run.log")"
+    [[ "$(cat "${FAKE_ENV}/tags")" == $'wikantik:latest new1\nwikantik:rollback old1\nwikantik:2.3.10 old2' ]] \
+        || fail "a refused rollback retagged: $(cat "${FAKE_ENV}/tags")"
+    if grep -q 'up -d' "${FAKE_ENV}/container.log"; then fail "a refused rollback recreated the service"; fi
+}
+_body_rollback_passes_schema_check() {
+    _run_rollback LABEL=2.3.10 -- --to 2.3.10
+    [[ "${ROLLBACK_RC}" -eq 0 ]] || fail "rollback with a passing check failed: ${ROLLBACK_OUT}"
+    grep -q 'contract-check rollback 2.3.10' "${FAKE_ENV}/compose.log" || fail "check did not run: $(cat "${FAKE_ENV}/compose.log")"
+    grep -qx 'wikantik:latest old2' "${FAKE_ENV}/tags" || fail "latest not promoted: $(cat "${FAKE_ENV}/tags")"
+    grep -q 'up -d --force-recreate' "${FAKE_ENV}/container.log" || fail "service not recreated"
+}
+_body_rollback_unlabelled_target_is_unknown() {
+    _run_rollback LABEL= --
+    grep -q 'contract-check rollback unknown$' "${FAKE_ENV}/compose.log" || fail "check args: $(cat "${FAKE_ENV}/compose.log")"
+}
+_body_schema_check_dry_run() {
+    local out
+    out="$("${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build 2>&1)" || fail "deploy dry-run: ${out}"
+    echo "${out}" | grep -q 'contract-check deploy' || fail "deploy dry-run does not show the check: ${out}"
+    echo "${out}" | grep -q -- 'run --rm --no-deps -T wikantik' || fail "deploy dry-run check is not a one-off run: ${out}"
+    out="$("${FAKE_ENV}/bin/remote.sh" --dry-run rollback 2>&1)" || fail "rollback dry-run: ${out}"
+    echo "${out}" | grep -q 'contract-check rollback' || fail "rollback dry-run does not show the check: ${out}"
+    "${FAKE_ENV}/bin/remote.sh" deploy --help | grep -q 'schema check' || fail "deploy --help does not mention the schema check"
+    "${FAKE_ENV}/bin/remote.sh" rollback --help | grep -q 'schema check' || fail "rollback --help does not mention the schema check"
+}
+test_schema_check() {
+    with_fake_env _body_deploy_refused_by_schema_check
+    ok "a deploy the schema check refuses stops before up -d, restores latest, removes the image, keeps :rollback and tags"
+    with_fake_env _body_deploy_check_cannot_run
+    ok "a check that cannot run (docker error) refuses the deploy"
+    with_fake_env _body_deploy_refused_same_image_keeps_it
+    ok "a refused re-deploy of the current image does not delete it"
+    with_fake_env _body_deploy_passes_schema_check
+    ok "a deploy whose check passes goes on"
+    with_fake_env _body_first_deploy_skips_schema_check
+    ok "a first deploy (nothing running) skips the check with a notice"
+    with_fake_env _body_unlabelled_running_version_is_unknown
+    ok "a running image without a usable version label is checked as unknown"
+    with_fake_env _body_image_without_check_is_skipped
+    ok "an image without contract-check.sh skips the check with a notice"
+    with_fake_env _body_rollback_refused_retags_nothing
+    ok "a refused rollback retags nothing and runs the check in the current image"
+    with_fake_env _body_rollback_passes_schema_check
+    ok "a rollback whose check passes promotes the target"
+    with_fake_env _body_rollback_unlabelled_target_is_unknown
+    ok "a rollback target without a label is checked as unknown"
+    with_fake_env _body_schema_check_dry_run
+    ok "dry-run prints the check commands; --help documents them"
+}
+test_schema_check

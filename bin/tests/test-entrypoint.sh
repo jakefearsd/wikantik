@@ -262,6 +262,85 @@ run_nostub ns-migrate -- migrate
 [[ "${MIG_RC}" != 0 ]] || fail "migrate without a migrate script should fail"
 ok "a missing migrate.sh is skipped for apply and an error for check and migrate"
 
+# `entrypoint.sh contract-check deploy|rollback VERSION`: does the schema fit the version
+# running (deploy: pending migrations) or about to run (rollback: applied migrations)?
+# Stubs for migrate.sh and contract-check.sh in a scratch WIKANTIK_DB_DIR record what
+# they were asked and answer as told.
+cc() { # cc <name> <migrate-rc> <contract-rc> [-- entrypoint args]; sets MIG_RC, MIG_DIR
+    local name="$1" mrc="$2" crc="$3"; shift 3
+    [[ "${1:-}" == "--" ]] && shift
+    MIG_DIR="${TMP}/${name}"
+    mkdir -p "${MIG_DIR}/lib" "${MIG_DIR}/conf" "${MIG_DIR}/webapps" "${MIG_DIR}/db/migrations"
+    cat > "${MIG_DIR}/db/migrate.sh" <<STUB
+#!/bin/bash
+echo "\$*" >> "${MIG_DIR}/args"
+echo "PGPASSWORD=\${PGPASSWORD:-} DB_NAME=\${DB_NAME:-}" >> "${MIG_DIR}/env"
+case "\$1" in
+  --pending) printf 'V101__a\nV102__b\n' ;;
+  --status)  printf 'Applied migrations in w:\nV001__x  2026-01-01\nV002__y  2026-01-02\n' ;;
+esac
+exit ${mrc}
+STUB
+    cat > "${MIG_DIR}/db/contract-check.sh" <<STUB
+#!/bin/bash
+echo "\$*" >> "${MIG_DIR}/cc-args"
+cat "\$4" > "${MIG_DIR}/cc-list"
+exit ${crc}
+STUB
+    chmod +x "${MIG_DIR}/db/migrate.sh" "${MIG_DIR}/db/contract-check.sh"
+    MIG_RC=0
+    env -i PATH="${PATH}" CATALINA_HOME="${MIG_DIR}" WIKANTIK_DB_DIR="${MIG_DIR}/db" \
+        POSTGRES_HOST=db POSTGRES_DB=w POSTGRES_USER=u POSTGRES_PASSWORD=p-secret \
+        bash "${ENTRYPOINT}" "$@" >"${MIG_DIR}/stdout" 2>"${MIG_DIR}/stderr" || MIG_RC=$?
+}
+cc_not_started() { [[ ! -e "${MIG_DIR}/started" && ! -e "${MIG_DIR}/lib/wikantik-custom.properties" ]]; }
+
+cc cc-deploy 0 0 -- contract-check deploy 2.8.0
+[[ "${MIG_RC}" == 0 ]] || fail "contract-check deploy ok: rc=${MIG_RC}: $(cat "${MIG_DIR}/stderr")"
+[[ "$(cat "${MIG_DIR}/args")" == "--pending" ]] || fail "deploy asked migrate.sh '$(cat "${MIG_DIR}/args")', not --pending"
+read -r cc_a cc_v cc_d cc_l < "${MIG_DIR}/cc-args"
+[[ "${cc_a} ${cc_v} ${cc_d}" == "against 2.8.0 ${MIG_DIR}/db/migrations" ]] || fail "contract-check.sh got: $(cat "${MIG_DIR}/cc-args")"
+[[ "$(cat "${MIG_DIR}/cc-list")" == $'V101__a\nV102__b' ]] || fail "deploy list was: $(cat "${MIG_DIR}/cc-list")"
+cc_not_started || fail "contract-check rendered config or started"
+ok "contract-check deploy lists the pending migrations, checks them against the running version, starts nothing"
+
+cc cc-deploy-refused 0 1 -- contract-check deploy 2.8.0
+[[ "${MIG_RC}" == 1 ]] || fail "refusal not passed on: rc=${MIG_RC}"
+cc cc-deploy-unknown 0 1 -- contract-check deploy unknown
+[[ "${MIG_RC}" == 1 ]] && grep -q '^against unknown ' "${MIG_DIR}/cc-args" || fail "unknown version: rc=${MIG_RC} args=$(cat "${MIG_DIR}/cc-args")"
+ok "contract-check returns contract-check.sh's refusal, for a version or unknown"
+
+cc cc-rollback 0 0 -- contract-check rollback 2.7.0
+[[ "${MIG_RC}" == 0 && "$(cat "${MIG_DIR}/args")" == "--status" ]] || fail "rollback: rc=${MIG_RC} migrate args=$(cat "${MIG_DIR}/args")"
+grep -q '^against 2.7.0 ' "${MIG_DIR}/cc-args" || fail "rollback contract-check args: $(cat "${MIG_DIR}/cc-args")"
+[[ "$(cat "${MIG_DIR}/cc-list")" == $'V001__x\nV002__y' ]] || fail "rollback list was: $(cat "${MIG_DIR}/cc-list")"
+cc cc-rollback-refused 0 1 -- contract-check rollback 2.7.0
+[[ "${MIG_RC}" == 1 ]] || fail "rollback refusal not passed on: rc=${MIG_RC}"
+ok "contract-check rollback lists the applied versions (not the --status header) and checks them against the target"
+
+cc cc-migrate-fails 1 0 -- contract-check deploy 2.8.0
+[[ "${MIG_RC}" != 0 && ! -e "${MIG_DIR}/cc-args" ]] || fail "a failing migrate.sh was read as nothing to check (rc=${MIG_RC})"
+cc cc-migrate-fails-rb 1 0 -- contract-check rollback 2.8.0
+[[ "${MIG_RC}" != 0 && ! -e "${MIG_DIR}/cc-args" ]] || fail "a failing migrate.sh --status was read as nothing to check (rc=${MIG_RC})"
+ok "contract-check fails when migrate.sh fails, and never asks contract-check.sh"
+
+cc cc-noargs 0 0 -- contract-check
+[[ "${MIG_RC}" == 2 && -s "${MIG_DIR}/stderr" ]] || fail "no mode: rc=${MIG_RC}"
+cc cc-badmode 0 0 -- contract-check sideways 2.8.0
+[[ "${MIG_RC}" == 2 && -s "${MIG_DIR}/stderr" ]] || fail "unknown mode: rc=${MIG_RC}"
+cc cc-nover 0 0 -- contract-check deploy
+[[ "${MIG_RC}" == 2 && -s "${MIG_DIR}/stderr" && ! -e "${MIG_DIR}/args" ]] || fail "no version: rc=${MIG_RC}"
+ok "contract-check with a missing or unknown argument exits 2 with a message"
+
+run_nostub cc-nostub -- contract-check deploy 2.8.0
+[[ "${MIG_RC}" != 0 ]] || fail "contract-check without scripts should fail"
+ok "contract-check without the scripts is an error"
+
+for d in cc-deploy cc-deploy-refused cc-rollback cc-migrate-fails; do
+    if grep -rqF 'p-secret' "${TMP}/${d}/stdout" "${TMP}/${d}/stderr"; then fail "password printed in ${d}"; fi
+done
+ok "no password in contract-check output"
+
 for d in mig-unset mig-apply mig-check-pending mig-cmd; do
     if grep -rqF 'p-secret' "${TMP}/${d}/stdout" "${TMP}/${d}/stderr"; then fail "password printed in ${d}"; fi
 done

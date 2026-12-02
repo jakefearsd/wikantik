@@ -345,6 +345,65 @@ _prune_local() {
         || echo "remote.sh: WARN pruning old images on this machine failed; see above." >&2
 }
 
+# ---------- schema check (expand, then contract) ----------
+# Two app versions share one database, so a migration that drops or tightens something
+# must not run under a version that still needs the old shape. The check runs INSIDE the
+# wikantik:latest image (it carries the migrations and contract-check.sh) as a one-off
+# compose container: `run` publishes no port (only --service-ports does), `--no-deps`
+# leaves the database container alone, the prod files name no container_name, and an image
+# that is already local is neither pulled nor built. It needs the database to be up.
+SCHEMA_CHECK_SCRIPT="/opt/wikantik/db/contract-check.sh"
+VERSION_LABEL="org.opencontainers.image.version"
+
+# _schema_check_script MODE VERSION_SNIPPET — the remote shell text (POSIX sh). The snippet
+# sets $ver (or exits); the rest tests the image, normalises $ver and runs the check.
+# Exit 0: safe, or the check does not exist in this image. Anything else: refused or could
+# not be checked. MODE is the fixed word deploy or rollback.
+_schema_check_script() {
+    local mode="$1" ver_snippet="$2" repo_q
+    repo_q="$(printf '%q' "${REMOTE_REPO_DIR}")"
+    printf '%s\n' "${ver_snippet}"
+    cat <<EOF
+case "\${ver}" in ''|'<no value>') ver=unknown ;; esac
+printf '%s' "\${ver}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\$' || ver=unknown
+rc=0
+docker run --rm --pull=never --entrypoint test wikantik:latest -f ${SCHEMA_CHECK_SCRIPT} || rc=\$?
+if [ "\${rc}" -eq 1 ]; then
+    echo 'remote.sh: wikantik:latest has no ${SCHEMA_CHECK_SCRIPT} (an image from before the schema check); skipping the check.'
+    exit 0
+elif [ "\${rc}" -ne 0 ]; then
+    echo "remote.sh: could not look inside wikantik:latest (docker exit \${rc}); the schema check cannot run." >&2
+    exit 1
+fi
+cd ${repo_q} || exit 1
+echo "remote.sh: schema check (${mode}, version \${ver})."
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm --no-deps -T wikantik contract-check ${mode} "\${ver}"
+EOF
+}
+
+# _schema_check_deploy_script — checks the PENDING migrations against the version running now
+# (the label of the running container's image). No running container (first deploy): skipped.
+_schema_check_deploy_script() {
+    local repo_q
+    repo_q="$(printf '%q' "${REMOTE_REPO_DIR}")"
+    _schema_check_script deploy "cd ${repo_q} || exit 1
+cid=\$(bin/container.sh -e prod ps -q wikantik) || { echo 'remote.sh: cannot list the running container; the schema check cannot run.' >&2; exit 1; }
+if [ -z \"\${cid}\" ]; then
+    echo 'remote.sh: no running wikantik container (first deploy); skipping the schema check.'
+    exit 0
+fi
+img=\$(docker inspect -f '{{.Image}}' \"\${cid}\") || { echo 'remote.sh: cannot inspect the running container; the schema check cannot run.' >&2; exit 1; }
+ver=\$(docker image inspect -f '{{index .Config.Labels \"${VERSION_LABEL}\"}}' \"\${img}\" 2>/dev/null) || ver="
+}
+
+# _schema_check_rollback_script TARGET — checks the APPLIED migrations against the version
+# of the image TARGET about to run, from the current wikantik:latest, which carries them.
+_schema_check_rollback_script() {
+    local target_q
+    target_q="$(printf '%q' "$1")"
+    _schema_check_script rollback "ver=\$(docker image inspect -f '{{index .Config.Labels \"${VERSION_LABEL}\"}}' ${target_q} 2>/dev/null) || ver="
+}
+
 cmd_deploy() {
     local skip_build=0
     local health_timeout="${HEALTH_TIMEOUT}"
@@ -374,6 +433,10 @@ Flow (default / --skip-build):
   4. rsync compose + .env to REMOTE_REPO_DIR
   5. snapshot remote wikantik:latest under a temp tag  (silent on first deploy)
   6. docker save | ssh 'docker load'
+ 6s. schema check, in the new image: refuse if a pending migration needs a
+     version newer than the one running (restores the previous wikantik:latest,
+     removes the new image, prunes, exits 1; nothing below happens). Skipped on
+     a first deploy and for an image that predates the check. No override flag.
  6a. promote the snapshot to :rollback ONLY if the new image differs, then tag
      wikantik:<version> from the image label
   7. container.sh -e prod up -d
@@ -390,6 +453,10 @@ Flow (--pull TAG) — steps 1+2+6 above are replaced by a single remote pull+tag
   4. rsync compose + .env to REMOTE_REPO_DIR
   5. snapshot remote wikantik:latest under a temp tag  (silent on first deploy)
   6. remote: docker pull ${WIKANTIK_IMAGE}:TAG && docker tag ${WIKANTIK_IMAGE}:TAG wikantik:latest
+ 6s. schema check, in the new image: refuse if a pending migration needs a
+     version newer than the one running (restores the previous wikantik:latest,
+     removes the new image, prunes, exits 1; nothing below happens). Skipped on
+     a first deploy and for an image that predates the check. No override flag.
  6a. promote the snapshot to :rollback ONLY if the new image differs, then tag
      wikantik:<version> from the image label
   7. container.sh -e prod up -d
@@ -500,6 +567,28 @@ EOF
         docker save wikantik:latest | ${ssh_inline} "${REMOTE_USER}@${REMOTE_HOST}" 'docker load'
     fi
 
+    # ---------- 6s: refuse a schema the running version cannot survive ----------
+    # After the load, so the check runs in the image about to be deployed, and before 6a, so
+    # a refusal leaves :rollback and the version tags untouched. A check that cannot run is a
+    # refusal too. There is no override. (The automatic rollback in step 9 is not checked: it
+    # returns to the version that was running, which this check already covered.)
+    if ! _ssh "$(_schema_check_deploy_script)"; then
+        echo "remote.sh: the schema check refused this deploy (or could not run); restoring the previous image." >&2
+        _ssh "prev=\$(docker image inspect -f '{{.Id}}' ${PREV_TAG} 2>/dev/null || true)
+failed=\$(docker image inspect -f '{{.Id}}' wikantik:latest 2>/dev/null || true)
+if [ -n \"\${prev}\" ]; then
+    docker tag ${PREV_TAG} wikantik:latest
+fi
+if [ -n \"\${failed}\" ] && [ \"\${prev}\" != \"\${failed}\" ]; then
+    echo \"remote.sh: removing the rejected image (\${failed}).\"
+    for ref in \$(docker image inspect -f '{{range .RepoTags}}{{println .}}{{end}}' \"\${failed}\"); do
+        docker rmi \"\${ref}\" >/dev/null || echo \"remote.sh: WARN could not remove \${ref}\" >&2
+    done
+fi" || echo "remote.sh: WARN restoring the previous image failed on ${REMOTE_HOST}." >&2
+        _prune_remote
+        exit 1
+    fi
+
     # ---------- 6a: decide the rollback target, tag the version ----------
     # Compares image IDs on the remote, after the load. Comparing local-vs-remote
     # IDs would be wrong: `docker save | docker load` recomputes the ID when the
@@ -590,7 +679,8 @@ fi" || echo "remote.sh: WARN the rollback command failed on ${REMOTE_HOST}." >&2
 
 cmd_rollback() {
     _subcommand_help "${1:-}" <<'EOF' || return 0
-rollback — re-promote a prior image to wikantik:latest, force-recreate the service.
+rollback — re-promote a prior image to wikantik:latest, force-recreate the service,
+after a schema check.
 
 Usage: bin/remote.sh [--dry-run] rollback [--to X.Y.Z]
 
@@ -599,6 +689,10 @@ deploy that actually changed the running image). With --to, re-promotes the
 named wikantik:X.Y.Z version tag — deploy keeps ROLLBACK_KEEP (default 2) backup
 images, :rollback included, so you can step back further than one release and
 can see what you are choosing.
+
+Refuses (exit 1, nothing retagged) when a migration already applied needs a newer
+version than the target image's: the check runs in the current image, which carries
+the migrations (contract-check rollback). There is no override.
 
 Fails if the requested image does not exist on the remote, listing the version
 tags that ARE available. If none are, recovery is manual: re-deploy a known-good
@@ -636,6 +730,13 @@ EOF
     docker images --format '  {{.Repository}}:{{.Tag}}' wikantik >&2 || true
     exit 1
 fi"
+    # Refuse a rollback onto a version that cannot work on the schema already applied. The check
+    # runs in the CURRENT image (wikantik:latest, which carries the newer migrations), never in
+    # the target, which may predate the check. Before any retag, :rollback included.
+    if ! _ssh "$(_schema_check_rollback_script "${target}")"; then
+        echo "remote.sh: the schema check refused this rollback (or could not run); nothing was retagged." >&2
+        exit 1
+    fi
     # Preserve a way back out of the rollback itself: the image being replaced
     # becomes the new :rollback, unless we are re-promoting :rollback already.
     if [[ -n "${to_version}" ]]; then

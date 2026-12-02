@@ -119,9 +119,16 @@ Enforcement (`V100` and later; earlier files are already in production):
 - `bin/tests/test-migration-contract.sh` runs `bin/db/contract-check.sh verify`
   in CI (`shell-tests`, which fetches tags) and the gate.
 - `bin/db/contract-check.sh classify FILE` shows what the checker sees.
-- The deploy refuses when a pending contracting migration's `contract-since`
-  is newer than the version running on the target
-  (`contract-check.sh against`); it names the release to deploy first.
+- `bin/remote.sh deploy` (which `bin/deploy-release.sh` ends in) refuses when a
+  pending contracting migration's `contract-since` is newer than the version
+  running on the target (`entrypoint.sh contract-check deploy`, which calls
+  `contract-check.sh against`); it names the release to deploy first. It runs
+  in the new image, after the load and before anything is retagged, and a
+  refused deploy restores the previous image. `bin/remote.sh rollback` runs the
+  same check over the *applied* migrations against the target image's version
+  (`contract-check rollback`) before retagging anything. A check that cannot
+  run refuses too; there is no override. It is skipped on a first deploy and
+  for an image from before the check.
 
 ## Running migrations
 

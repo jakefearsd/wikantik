@@ -15,6 +15,13 @@
 #   entrypoint.sh --help      # show this help
 #   entrypoint.sh migrate     # apply pending DB migrations, then exit (starts nothing;
 #                             # exit status is migrate.sh's). Needs only POSTGRES_*.
+#   entrypoint.sh contract-check deploy|rollback VERSION
+#                             # check the schema against an app version, then exit (starts
+#                             # nothing; exit 1 = refused or could not check, 2 = bad
+#                             # arguments). deploy: the PENDING migrations against VERSION,
+#                             # the version running; rollback: the APPLIED migrations against
+#                             # VERSION, the version about to run. VERSION is X.Y.Z or
+#                             # unknown. Needs only POSTGRES_*.
 #   entrypoint.sh /bin/sh     # bypass Tomcat (passes through to exec)
 #
 # Environment variables:
@@ -169,6 +176,50 @@ if [ "${1:-}" = "migrate" ]; then
   rc=0
   run_migrate || rc=$?
   exit "${rc}"
+fi
+
+# The contract-check subcommand: two app versions share one database, so a migration that
+# drops or tightens something must not run under a version that still needs the old shape.
+# Any failure to list migrations is a failure of the check, never "nothing to check".
+if [ "${1:-}" = "contract-check" ]; then
+  cc_mode="${2:-}"
+  cc_version="${3:-}"
+  case "${cc_mode}" in
+    deploy|rollback) ;;
+    *)
+      echo "usage: entrypoint.sh contract-check deploy|rollback VERSION" >&2
+      exit 2
+      ;;
+  esac
+  if [ -z "${cc_version}" ] || [ "$#" -gt 3 ]; then
+    echo "usage: entrypoint.sh contract-check ${cc_mode} VERSION   (VERSION is X.Y.Z or unknown)" >&2
+    exit 2
+  fi
+  for cc_script in migrate.sh contract-check.sh; do
+    if [ ! -x "${WIKANTIK_DB_DIR}/${cc_script}" ]; then
+      echo "ERROR: ${WIKANTIK_DB_DIR}/${cc_script} not found or not executable; cannot check the schema." >&2
+      exit 1
+    fi
+  done
+  cc_raw="$(mktemp)"
+  cc_list="$(mktemp)"
+  trap 'rm -f "${cc_raw}" "${cc_list}"' EXIT
+  if [ "${cc_mode}" = "deploy" ]; then
+    cc_flag="--pending"
+  else
+    cc_flag="--status"
+  fi
+  cc_rc=0
+  run_migrate "${cc_flag}" > "${cc_raw}" || cc_rc=$?
+  if [ "${cc_rc}" -ne 0 ]; then
+    echo "ERROR: migrate.sh ${cc_flag} failed (exit ${cc_rc}); cannot check the schema." >&2
+    exit 1
+  fi
+  # --pending prints one version per line; --status prefixes a heading and appends a timestamp.
+  awk '$1 ~ /^V[0-9]+__/ { print $1 }' "${cc_raw}" > "${cc_list}"
+  cc_rc=0
+  "${WIKANTIK_DB_DIR}/contract-check.sh" against "${cc_version}" "${WIKANTIK_DB_DIR}/migrations" "${cc_list}" || cc_rc=$?
+  exit "${cc_rc}"
 fi
 
 case "${WIKANTIK_MIGRATIONS:-apply}" in

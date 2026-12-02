@@ -77,6 +77,51 @@ V<NNN>__<snake_case_description>.sql
 6. Commit the migration in the same commit as the code that depends on
    the schema change.
 
+## Expand, then contract
+
+Two app versions share one database during a release (the old one is still
+running while the new one migrates, and a rollback runs the old one on the new
+schema). So a schema change ships in two steps, in two releases:
+
+1. **Expand** (release N): add the new table, column, index or value; the code
+   reads the new shape but still works on the old.
+2. **Contract** (a later release): drop, rename or tighten the old shape, once a
+   *released* version no longer depends on it.
+
+A migration is **contracting** if it contains any of: `DROP TABLE`,
+`DROP COLUMN`, `RENAME`, a column type change, `SET NOT NULL`, a new `NOT NULL`
+column without a default, or a new or replaced constraint or unique index (a
+widened constraint counts too). A contracting migration must carry a header
+line:
+
+```sql
+-- contract-since: 2.9.0
+```
+
+naming the release that first stopped depending on the old shape (for a widened
+constraint: the first release that can read every newly allowed value). That
+release must already be tagged (`v2.9.0`) and older than the version being
+built, so a drop always ships at least one release after the code stopped using
+it. Constraints and unique indexes on a table created in the same file, or by
+a migration not in the latest tag, are exempt. An `ADD COLUMN` with inline
+`UNIQUE`, `PRIMARY KEY` or `REFERENCES` counts only with a `DEFAULT`; an inline
+`CHECK` always counts. Dynamic SQL inside a quoted string
+(`EXECUTE 'DROP ...'`) is invisible to the checker: add the header yourself.
+
+**Values count too.** A release must be able to read a new stored value (a
+status, scope or kind) before the release that first writes it: ship the reader
+first, the writer in the next release. Code must accept an unknown value without
+failing the page or request.
+
+Enforcement (`V100` and later; earlier files are already in production):
+
+- `bin/tests/test-migration-contract.sh` runs `bin/db/contract-check.sh verify`
+  in CI (`shell-tests`, which fetches tags) and the gate.
+- `bin/db/contract-check.sh classify FILE` shows what the checker sees.
+- `bin/deploy-release.sh` refuses to deploy when a pending contracting
+  migration's `contract-since` is newer than the version running on the target
+  (`contract-check.sh against`); it names the release to deploy first.
+
 ## Running migrations
 
 ```bash

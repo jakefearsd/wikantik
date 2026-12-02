@@ -108,6 +108,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
+        with:
+          # Tags, not just the tip: test-migration-contract.sh checks that a
+          # migration's contract-since names a tagged release.
+          fetch-depth: 0
 
       # The compose files declare `env_file: .env`, which is gitignored — without
       # it `docker compose config` fails outright ("env file .env not found"),

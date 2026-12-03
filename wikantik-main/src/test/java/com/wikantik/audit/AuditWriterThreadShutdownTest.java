@@ -120,4 +120,23 @@ class AuditWriterThreadShutdownTest {
             writer.join( 5_000 );
         }
     }
+
+    @Test
+    void shutdownReportsLossWhenTheRepositoryAlwaysFails() {
+        final AuditRepository failing = new AuditRepository() {
+            @Override public ChainHead chainHead() { return new ChainHead( 0L, AuditChainHasher.GENESIS_PREV_HASH ); }
+            @Override public void append( final List< AuditEntry > entries ) { throw new IllegalStateException( "down" ); }
+            @Override public List< PersistedAuditEntry > query( final AuditQuery q ) { return List.of(); }
+            @Override public Optional< Long > verifyChain( final long a, final long b ) { return Optional.empty(); }
+        };
+        final DefaultAuditService service = new DefaultAuditService( failing, 100 );
+        for ( int i = 0; i < 5; i++ ) service.record( entry( "f" + i ) );
+        final AuditWriterThread writer = new AuditWriterThread( service, failing, 1L );
+        writer.start();
+
+        final long t0 = System.nanoTime();
+        assertFalse( writer.shutdownAndDrain( Duration.ofSeconds( 2 ) ) );
+        assertTrue( Duration.ofNanos( System.nanoTime() - t0 ).toMillis() < 2_500 );
+        // no log-capture helper for this logger is used here, so the summary ERROR itself is not asserted
+    }
 }

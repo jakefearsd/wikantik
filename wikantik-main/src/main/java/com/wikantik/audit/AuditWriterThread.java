@@ -41,7 +41,7 @@ public final class AuditWriterThread extends Thread {
     private final long backoffMillis;
     private volatile boolean running = true;
     private volatile int inFlight;
-    private volatile int lostInDrain;
+    private final java.util.concurrent.atomic.AtomicInteger lostSinceShutdown = new java.util.concurrent.atomic.AtomicInteger();
 
     public AuditWriterThread( final DefaultAuditService service, final AuditRepository repository ) {
         this( service, repository, DEFAULT_BACKOFF_MILLIS );
@@ -94,6 +94,7 @@ public final class AuditWriterThread extends Thread {
         // LOG.error justified: audit entries are permanently lost after exhausting retries
         LOG.error( "Audit batch of {} entries DROPPED after retries; first={}@{} last={}@{}",
                 batch.size(), first.eventType(), first.eventTime(), end.eventType(), end.eventTime(), last );
+        if ( !running ) lostSinceShutdown.addAndGet( batch.size() );
         return false;
     }
 
@@ -122,7 +123,7 @@ public final class AuditWriterThread extends Thread {
             while ( true ) {
                 final List<AuditEntry> tail = new ArrayList<>();
                 if ( service.drainTo( tail, MAX_BATCH ) == 0 ) break;
-                if ( !persist( tail ) ) lostInDrain += tail.size();
+                persist( tail );
                 Thread.interrupted();
             }
         } catch ( final RuntimeException e ) {
@@ -130,7 +131,7 @@ public final class AuditWriterThread extends Thread {
         }
     }
 
-    /** Stops polling and interrupts nothing; the thread then writes every queued entry. Prefer
+    /** Legacy: asks the writer to stop and interrupts it, without waiting. Prefer
      *  {@link #shutdownAndDrain(Duration)}. */
     public void shutdownWriter() { running = false; interrupt(); }
 
@@ -150,11 +151,13 @@ public final class AuditWriterThread extends Thread {
             LOG.warn( "Interrupted while waiting for the audit writer to drain" );
         }
         final int left = service.queued() + ( isAlive() ? inFlight : 0 );
-        if ( isAlive() || left > 0 ) {
-            // LOG.error justified: audit entries will be lost on this shutdown
-            LOG.error( "Audit writer did not drain within {} ms; {} entries not written", bound.toMillis(), left );
+        final int lost = lostSinceShutdown.get();
+        if ( isAlive() || left > 0 || lost > 0 ) {
+            // LOG.error justified: audit entries are lost on this shutdown
+            LOG.error( "Audit shutdown lost entries: {} not written within {} ms, {} dropped after retries",
+                    left, bound.toMillis(), lost );
             return false;
         }
-        return lostInDrain == 0;
+        return true;
     }
 }

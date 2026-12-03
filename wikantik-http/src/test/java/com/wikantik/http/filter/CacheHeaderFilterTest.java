@@ -22,6 +22,8 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 
 import static org.mockito.Mockito.*;
@@ -52,6 +54,35 @@ class CacheHeaderFilterTest {
 
         verify( response ).setHeader( "Cache-Control", "public, max-age=31536000, immutable" );
         verify( chain ).doFilter( eq( request ), any() );
+    }
+
+    /** Vite hashes are base64url, so they can hold '-' and '_'; these names are from a production build. */
+    @ParameterizedTest
+    @ValueSource( strings = {
+        "/assets/index-BgKu-zJ-.js",
+        "/assets/AdminPage-_meFKPGl.js",
+        "/assets/AdminApiKeysPage-BT-hS9-N.js",
+        "/assets/InsightsPanel-D0t_wQnV.js",
+        "/assets/KaTeX_Caligraphic-Regular-Di6jR-x-.woff2",
+        "/assets/KaTeX_Fraktur-Regular-CB_wures.ttf"
+    } )
+    void testHashWithDashOrUnderscoreGetsImmutableCache( final String path ) throws Exception {
+        final HttpServletRequest request = mockRequest( path );
+
+        filter.doFilter( request, response, chain );
+
+        verify( response ).setHeader( "Cache-Control", "public, max-age=31536000, immutable" );
+    }
+
+    @ParameterizedTest
+    @ValueSource( strings = { "/assets/logo.svg", "/assets/site-theme.css", "/assets/index-ABCDEFG.js" } )
+    void testUnhashedAssetNameIsNotCachedAsImmutable( final String path ) throws Exception {
+        final HttpServletRequest request = mockRequest( path );
+
+        filter.doFilter( request, response, chain );
+
+        verify( response, never() ).setHeader( eq( "Cache-Control" ), anyString() );
+        verify( chain ).doFilter( request, response );
     }
 
     @Test

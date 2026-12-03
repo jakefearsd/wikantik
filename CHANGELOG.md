@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Every hashed asset is cached for a year. `CacheHeaderFilter` recognised a Vite hash only when it held letters and digits, but the hashes are base64url and can contain `-` and `_`, so about one asset in six (63 of 364 in 2.8.14, among them the main `index-*.js`) was sent as `private` and fetched again by returning visitors.
+
 ## [2.8.14] - 2026-12-03
 
 - New `bin/compat-check.sh [--from X.Y.Z] [--keep]`, run last by `bin/run-tests.sh --all`: it builds this checkout, writes through REST on a fresh database and pages, then starts the previous release (default: the highest `vX.Y.Z` tag that does not point at HEAD) on them and fails if it will not start, will not read back the page, attachment or comment, or logs an ERROR line not in `bin/compat-check.allow`. A previous image that cannot be pulled fails the check (exit 2), so a release cannot skip it.

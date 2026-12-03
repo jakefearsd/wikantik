@@ -32,8 +32,8 @@ import java.util.regex.Pattern;
  * Sets {@code Cache-Control} headers for static assets and the SPA entry point.
  *
  * <ul>
- *   <li>{@code /assets/*} with a Vite content hash (6+ alphanumeric chars before the
- *       extension) receives {@code public, max-age=31536000, immutable} — safe because
+ *   <li>{@code /assets/*} with a Vite content hash (a dash and eight base64url
+ *       characters before the extension) receives {@code public, max-age=31536000, immutable} — safe because
  *       the hash changes whenever the file content changes. An error response for such a
  *       path gets {@code no-store} instead: a cached 404 would keep a chunk missing after
  *       it exists again, and a reload could never recover.</li>
@@ -44,8 +44,11 @@ import java.util.regex.Pattern;
  */
 public class CacheHeaderFilter implements Filter {
 
-    /** Matches Vite-style content-hashed filenames, e.g. {@code index-BCNdZRMf.js}. */
-    private static final Pattern HASHED_ASSET = Pattern.compile( "-[A-Za-z0-9]{6,}\\." );
+    /**
+     * Matches Vite's content-hashed filenames: a dash, eight base64url characters (which include
+     * {@code -} and {@code _}), then the extension, e.g. {@code index-BCNdZRMf.js} or {@code index-BgKu-zJ-.js}.
+     */
+    private static final Pattern HASHED_ASSET = Pattern.compile( "-[A-Za-z0-9_-]{8}\\.[A-Za-z0-9]+$" );
 
     @Override
     public void init( final FilterConfig filterConfig ) throws ServletException {

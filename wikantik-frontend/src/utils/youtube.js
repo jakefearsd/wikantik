@@ -144,11 +144,15 @@ export function videoIdFrom(input) {
 
 /**
  * Text to insert so a block-level call lands on its own paragraph: a blank line before unless the caret sits on an
- * empty line, and always a blank line after so following text starts a new paragraph.
+ * empty line (one newline when the line above holds text, so the call does not join that paragraph), and always a
+ * blank line after so following text starts a new paragraph.
  * @param {string} lineText the text of the line holding the caret
  * @param {number} column the caret's offset in that line (unused when the line is empty)
+ * @param {string} [prevLineText] the line above the caret's line, if any
  */
-export function asOwnBlock(lineText, column, text) {
-  const lead = lineText.length === 0 && column === 0 ? '' : '\n\n';
+export function asOwnBlock(lineText, column, text, prevLineText = '') {
+  const onEmptyLine = lineText.length === 0 && column === 0;
+  let lead = '\n\n';
+  if (onEmptyLine) lead = prevLineText.trim() === '' ? '' : '\n';
   return `${lead}${text}\n\n`;
 }

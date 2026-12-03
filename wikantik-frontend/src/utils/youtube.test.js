@@ -218,6 +218,12 @@ describe('asOwnBlock', () => {
   it('adds no leading break on an empty line', () => {
     expect(asOwnBlock('', 0, T)).toBe(`${T}\n\n`);
   });
+  it('adds no leading break on an empty line that follows a blank line', () => {
+    expect(asOwnBlock('', 0, T, '')).toBe(`${T}\n\n`);
+  });
+  it('separates the call from text on the line above an empty line', () => {
+    expect(asOwnBlock('', 0, T, 'Some text')).toBe(`\n${T}\n\n`);
+  });
   it('adds a blank line before when the caret is after text', () => {
     expect(asOwnBlock('Intro', 5, T)).toBe(`\n\n${T}\n\n`);
   });

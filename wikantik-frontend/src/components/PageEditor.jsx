@@ -1082,7 +1082,8 @@ export default function PageEditor({ collabTransport } = {}) {
     if (state) {
       const from = state.selection.main.from;
       const line = state.doc.lineAt(from);
-      block = asOwnBlock(line.text, from - line.from, text);
+      const prev = line.number > 1 ? state.doc.line(line.number - 1).text : '';
+      block = asOwnBlock(line.text, from - line.from, text, prev);
     }
     editorRef.current?.pasteText?.(block);
     requestAnimationFrame(() => editorRef.current?.focus());

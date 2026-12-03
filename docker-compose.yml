@@ -37,6 +37,8 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    # Room for the audit writer's shutdown drain (up to 10 s) and the other close hooks.
+    stop_grace_period: 30s
     depends_on:
       db:
         condition: service_healthy

@@ -20,6 +20,7 @@ package com.wikantik.audit;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -39,6 +40,8 @@ public final class AuditWriterThread extends Thread {
 
     private final long backoffMillis;
     private volatile boolean running = true;
+    private volatile int inFlight;
+    private volatile int lostInDrain;
 
     public AuditWriterThread( final DefaultAuditService service, final AuditRepository repository ) {
         this( service, repository, DEFAULT_BACKOFF_MILLIS );
@@ -56,9 +59,13 @@ public final class AuditWriterThread extends Thread {
      *  because the whole batch is re-appended (the append is one transaction) before anything newer. */
     boolean persist( final List<AuditEntry> batch ) {
         RuntimeException last = null;
+        boolean interrupted = false;
+        inFlight = batch.size();
         for ( int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++ ) {
             try {
                 repository.append( batch );
+                inFlight = 0;
+                restoreInterrupt( interrupted );
                 return true;
             } catch ( final RuntimeException e ) {
                 last = e;
@@ -66,20 +73,32 @@ public final class AuditWriterThread extends Thread {
                         batch.size(), attempt, MAX_ATTEMPTS, e );
             }
             if ( attempt < MAX_ATTEMPTS ) {
-                try {
-                    Thread.sleep( backoffMillis * attempt );
-                } catch ( final InterruptedException ie ) {
-                    Thread.currentThread().interrupt();
-                    break;
+                // An interrupt (shutdown, or anything else) must not cost the batch its retries: note it,
+                // finish the backoff with the flag cleared, and hand the flag back once the batch is settled.
+                final long deadline = System.nanoTime() + backoffMillis * attempt * 1_000_000L;
+                long left = backoffMillis * attempt;
+                while ( left > 0 ) {
+                    try {
+                        Thread.sleep( left );
+                    } catch ( final InterruptedException ie ) {
+                        interrupted = true;
+                    }
+                    left = ( deadline - System.nanoTime() ) / 1_000_000L;
                 }
             }
         }
+        inFlight = 0;
+        restoreInterrupt( interrupted );
         final AuditEntry first = batch.get( 0 );
         final AuditEntry end = batch.get( batch.size() - 1 );
         // LOG.error justified: audit entries are permanently lost after exhausting retries
         LOG.error( "Audit batch of {} entries DROPPED after retries; first={}@{} last={}@{}",
                 batch.size(), first.eventType(), first.eventTime(), end.eventType(), end.eventTime(), last );
         return false;
+    }
+
+    private static void restoreInterrupt( final boolean interrupted ) {
+        if ( interrupted ) Thread.currentThread().interrupt();
     }
 
     @Override
@@ -97,14 +116,45 @@ public final class AuditWriterThread extends Thread {
                 break;
             }
         }
-        // Best-effort final drain on shutdown.
+        // Final drain: the whole queue, in batches. The interrupt flag is cleared so retries can back off.
+        Thread.interrupted();
         try {
-            final List<AuditEntry> tail = new ArrayList<>();
-            if ( service.drainTo( tail, MAX_BATCH ) > 0 ) persist( tail );
+            while ( true ) {
+                final List<AuditEntry> tail = new ArrayList<>();
+                if ( service.drainTo( tail, MAX_BATCH ) == 0 ) break;
+                if ( !persist( tail ) ) lostInDrain += tail.size();
+                Thread.interrupted();
+            }
         } catch ( final RuntimeException e ) {
             LOG.warn( "Audit writer failed final drain on shutdown", e );
         }
     }
 
+    /** Stops polling and interrupts nothing; the thread then writes every queued entry. Prefer
+     *  {@link #shutdownAndDrain(Duration)}. */
     public void shutdownWriter() { running = false; interrupt(); }
+
+    /**
+     * Stops the writer without interrupting a write in progress, lets it write everything still queued
+     * (in batches, retries intact) and waits up to {@code bound} for it to finish.
+     *
+     * @return true if every queued entry was written; false (after one ERROR naming how many are left)
+     *         on timeout or when a batch had to be dropped
+     */
+    public boolean shutdownAndDrain( final Duration bound ) {
+        running = false;
+        try {
+            if ( isAlive() ) join( Math.max( 1L, bound.toMillis() ) );
+        } catch ( final InterruptedException e ) {
+            Thread.currentThread().interrupt();
+            LOG.warn( "Interrupted while waiting for the audit writer to drain" );
+        }
+        final int left = service.queued() + ( isAlive() ? inFlight : 0 );
+        if ( isAlive() || left > 0 ) {
+            // LOG.error justified: audit entries will be lost on this shutdown
+            LOG.error( "Audit writer did not drain within {} ms; {} entries not written", bound.toMillis(), left );
+            return false;
+        }
+        return lostInDrain == 0;
+    }
 }

@@ -61,6 +61,9 @@ public final class DefaultAuditService implements AuditService {
         return queue.poll( millis, java.util.concurrent.TimeUnit.MILLISECONDS );
     }
 
+    /** Entries waiting for the writer. */
+    int queued() { return queue.size(); }
+
     AuditRepository repository() { return repository; }
 
     @Override public List<PersistedAuditEntry> query( final AuditQuery q ) { return repository.query( q ); }

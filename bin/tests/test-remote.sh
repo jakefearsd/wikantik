@@ -151,6 +151,26 @@ test_connection_budget() {
 }
 test_connection_budget
 
+test_stop_grace_period() {
+    local prod cloud
+    prod="$(WIKANTIK_PAGES_DIR=/srv/wikantik/pages BACKUP_DIR=/srv/wikantik/backups \
+            docker compose --project-directory "${COMPOSE_TMP}" \
+            -f docker-compose.yml -f docker-compose.prod.yml config 2>/dev/null)" \
+        || fail "docker compose config rejected prod overlay"
+    cloud="$(WIKANTIK_IMAGE=example.invalid/wikantik:0 \
+             docker compose --project-directory "${COMPOSE_TMP}" --profile bundled-db \
+             -f docker-compose.yml -f docker-compose.cloud.yml config 2>/dev/null)" \
+        || fail "docker compose config rejected cloud overlay"
+    local label render
+    for label in prod cloud; do
+        render="${!label}"
+        echo "${render}" | awk '/^  wikantik:/{w=1;next} w&&/^  [a-z]/{w=0} w' | grep -qx '    stop_grace_period: 30s' \
+            || fail "${label}: the wikantik service must set stop_grace_period: 30s (the audit drain needs up to 10 s)"
+    done
+    ok "prod and cloud give the wikantik service a 30 s stop grace period"
+}
+test_stop_grace_period
+
 # --- remote.env.example documents all required vars ---
 test_remote_env_example_complete() {
     [[ -f remote.env.example ]] || fail "remote.env.example missing"

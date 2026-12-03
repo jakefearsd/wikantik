@@ -1853,7 +1853,7 @@ public class WikiEngine implements Engine {
         closeQuietly( com.wikantik.insights.runtime.InsightsBackground.class );
         final var aw = auditWired;
         if ( aw != null && aw.writer() != null ) {
-            aw.writer().shutdownWriter();
+            aw.writer().shutdownAndDrain( java.time.Duration.ofSeconds( 10 ) );
         }
         WikiEventManager.unregisterListenersFor( this );
     }

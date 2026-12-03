@@ -150,6 +150,15 @@ public class SSOLoginIT extends WithIntegrationTestSetup {
         Assertions.assertTrue( minutesLeft >= 11 * 60 + 30 && minutesLeft <= 12 * 60 + 30,
             "Expected about 12 hours of life, got " + minutesLeft + " minutes." );
 
+        // The cookie alone signs the user in: with the session gone (a restart, or the other container),
+        // RememberMeAuthFilter re-authenticates the SPA's /api calls from WikantikUID.
+        WebDriverRunner.getWebDriver().manage().deleteCookieNamed( "JSESSIONID" );
+        Assertions.assertNull( WebDriverRunner.getWebDriver().manage().getCookieNamed( "JSESSIONID" ),
+            "precondition: the browser holds no session cookie" );
+        Selenide.refresh();
+        $( "[data-testid=user-badge][data-authenticated=true]" )
+            .shouldBe( Condition.visible, Duration.ofSeconds( 15 ) );
+
         // Leave no signed-in browser behind for whichever test runs next.
         $( "[data-testid=user-badge-logout]" ).shouldBe( Condition.visible, Duration.ofSeconds( 10 ) ).click();
         $( "[data-testid=user-badge][data-authenticated=false]" )

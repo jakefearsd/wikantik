@@ -7,8 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 - On shutdown the audit log writes every queued entry (up to 10 s, retries intact) instead of one batch, and the compose `wikantik` service allows 30 s to stop.
-- Single sign-on users now get a fixed 12-hour remember-me cookie (`wikantik.cookieAuthentication.ssoExpiryHours`, default 12, `0` turns it off), so they stay signed in across a restart or an idle session; the sign-on callback holds its redirect until the cookie is set.
-- Remember-me records now live in the database (`login_token`, only a hash of each token) instead of files in `<workDir>/logincookies`, so a restart or a second container keeps readers signed in. Leftover cookie files are imported once at startup. Use no longer extends a record: it expires `wikantik.cookieAuthentication.expiry` days after issue.
+- Single sign-on users now get a fixed 12-hour remember-me cookie when `wikantik.cookieAuthentication = true` (`wikantik.cookieAuthentication.ssoExpiryHours`, default 12, `0` turns it off), so they stay signed in across a restart or an idle session; the sign-on callback holds its redirect until the cookie is set.
+- Remember-me records now live in the database (`login_token`, only a hash of each token) instead of files in `<workDir>/logincookies`, so a restart or a second container keeps readers signed in. Leftover cookie files are imported once at startup. Use no longer extends a record: it expires `wikantik.cookieAuthentication.expiry` days after issue. A remembered cookie never signs in a deleted account (`deleted_logins`), whichever release wrote the record or deleted the account. Rolling back to 2.8.15 means password users sign in again once (2.8.15 reads only the files). A logout made on 2.8.15 does not revoke a record this version wrote; that record expires within its normal life.
 
 ## [2.8.15] - 2026-12-03
 

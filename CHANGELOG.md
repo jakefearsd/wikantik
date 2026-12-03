@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.8.14] - 2026-12-03
+
 - New `bin/compat-check.sh [--from X.Y.Z] [--keep]`, run last by `bin/run-tests.sh --all`: it builds this checkout, writes through REST on a fresh database and pages, then starts the previous release (default: the highest `vX.Y.Z` tag that does not point at HEAD) on them and fails if it will not start, will not read back the page, attachment or comment, or logs an ERROR line not in `bin/compat-check.allow`. A previous image that cannot be pulled fails the check (exit 2), so a release cannot skip it.
 - A tab left open across a release no longer shows an empty page when it asks for a page's code the new build has dropped: the app reloads once to the same address, then says "This page could not be loaded" with a Reload button. A part of a page that cannot load (math, diagrams) shows the "A new version is available." toast and leaves typed text alone. The `index.html` reload ladder now acts only before the app has started, and its `_r`/`_cb` are cleared once the app has started. The route reload keeps its own record (`_rr=<chunk>` in the address and a session marker), settled only when that chunk loads, so a page whose layout waits for data cannot reload in a loop. The editor does not ask a second time before this reload, and a reload that was stopped ends in the message.
 - A missing file under `/assets/` is no longer cached for a year. `CacheHeaderFilter` marked error responses `immutable` like real files, so a browser or proxy that had seen a 404 never asked again and Reload could not recover; errors now get `no-store`.

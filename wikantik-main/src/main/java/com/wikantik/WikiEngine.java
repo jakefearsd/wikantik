@@ -1100,6 +1100,11 @@ public class WikiEngine implements Engine {
                 com.wikantik.collab.adapter.CollabWiring.wire( this, env.props(), env.dataSource(), env.pageManager() ),
                 e -> LOG.warn( "collaboration wiring failed (continuing without collaboration): {}", e.getMessage(), e ) ),
 
+            // Remember-me records live in login_token: register the store and import the old cookie files once.
+            BootStep.continueOnFailure( "login-tokens", env ->
+                com.wikantik.auth.login.LoginTokens.wire( this, env.props(), env.dataSource() ),
+                e -> LOG.warn( "login token wiring failed (continuing without remember-me): {}", e.getMessage(), e ) ),
+
             // The ontology step's startup rebuildIfEmpty() has already run, so a first-boot rebuild does NOT trigger
             // a drift sweep — the first sweep comes from the nightly scheduler or the admin dashboard. Intentional:
             // keeps first deploy fast.

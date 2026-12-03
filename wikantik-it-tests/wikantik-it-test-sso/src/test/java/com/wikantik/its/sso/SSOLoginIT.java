@@ -118,6 +118,33 @@ public class SSOLoginIT extends WithIntegrationTestSetup {
     }
 
     /**
+     * A single sign-on login gets a fixed 12-hour remember-me cookie ({@code wikantik.cookieAuthentication=true} in
+     * this module's custom properties, {@code ssoExpiryHours} left at its default). The callback holds pac4j's
+     * redirect until the cookie is on the response, so the browser must have it once the callback has finished.
+     */
+    @Test
+    void ssoSignInSetsRememberMeCookie() {
+        ViewWikiPage.open( "Main" );
+        WebDriverRunner.getWebDriver().manage().deleteCookieNamed( "WikantikUID" );
+
+        Selenide.open( baseUrl() + "/sso/login" );
+        new WebDriverWait( WebDriverRunner.getWebDriver(), Duration.ofSeconds( 10 ) )
+            .until( driver -> driver.getCurrentUrl().startsWith( IDP_ISSUER ) );
+        new KeycloakLoginPage().submit( SSO_SUBJECT, "testpass" );
+        new WebDriverWait( WebDriverRunner.getWebDriver(), Duration.ofSeconds( 15 ) )
+            .until( driver -> driver.getCurrentUrl().startsWith( baseUrl() )
+                          && !driver.getCurrentUrl().contains( "/sso/" ) );
+
+        final org.openqa.selenium.Cookie cookie =
+            WebDriverRunner.getWebDriver().manage().getCookieNamed( "WikantikUID" );
+        Assertions.assertNotNull( cookie, "SSO sign-in should set the WikantikUID remember-me cookie." );
+        Assertions.assertNotNull( cookie.getExpiry(), "The remember-me cookie must carry an expiry, not be a session cookie." );
+        final long hoursLeft = Duration.between( java.time.Instant.now(), cookie.getExpiry().toInstant() ).toMinutes();
+        Assertions.assertTrue( hoursLeft >= 11 * 60 + 30 && hoursLeft <= 12 * 60 + 30,
+            "Expected about 12 hours of life, got " + hoursLeft + " minutes." );
+    }
+
+    /**
      * Signing in from a page lands the user back on that page, not on the front page: the SSO button
      * carries {@code ?return=}, {@code /sso/login} remembers it and {@code /sso/callback} redirects there.
      * The page need not exist; the SPA route is what the user was looking at.

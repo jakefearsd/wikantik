@@ -25,11 +25,22 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.pac4j.core.config.Config;
 import org.pac4j.core.engine.CallbackLogic;
 
+import com.wikantik.auth.login.LoginTokenStore;
+import com.wikantik.core.registry.EngineServiceRegistry;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.pac4j.jee.context.JEEFrameworkParameters;
+
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Properties;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -180,6 +191,134 @@ class SSOCallbackServletTest {
         };
         injectEngine( servlet, engine );
         return logic;
+    }
+
+    // ---- Remember-me cookie for a signed-in SSO user ----
+
+    private LoginTokenStore store;
+    private boolean loginThrows;
+    private String signedInAs;
+
+    /** Wires SSO, a store, and a callback logic that writes its redirect to the response it is handed. */
+    private void enableRememberMeFlow( final String cookieAuth, final String hours ) {
+        final Properties props = new Properties();
+        if( cookieAuth != null ) {
+            props.setProperty( "wikantik.cookieAuthentication", cookieAuth );
+        }
+        if( hours != null ) {
+            props.setProperty( "wikantik.cookieAuthentication.ssoExpiryHours", hours );
+        }
+        final com.wikantik.WikiEngine we = MockEngineBuilder.engine().properties( props ).build();
+        engine = we;
+        SSOConfigHolder.removeConfig( engine );
+        store = mock( LoginTokenStore.class );
+        final EngineServiceRegistry registry = new EngineServiceRegistry();
+        registry.put( LoginTokenStore.class, store );
+        when( we.serviceRegistry() ).thenReturn( registry );
+
+        final SSOConfig ssoConfig = mock( SSOConfig.class );
+        when( ssoConfig.isEnabled() ).thenReturn( true );
+        when( ssoConfig.getPac4jConfig() ).thenReturn( mock( Config.class ) );
+        SSOConfigHolder.setConfig( engine, ssoConfig );
+
+        final CallbackLogic logic = mock( CallbackLogic.class );
+        doAnswer( inv -> {
+            ( ( JEEFrameworkParameters ) inv.getArgument( 4 ) ).getResponse().sendRedirect( "/JSPWiki/wiki/Main" );
+            return null;
+        } ).when( logic ).perform( any( Config.class ), anyString(), anyBoolean(), any(), any() );
+        loginThrows = false;
+        signedInAs = "alice";
+        servlet = new SSOCallbackServlet() {
+            private static final long serialVersionUID = 1L;
+            @Override
+            CallbackLogic newCallbackLogic() {
+                return logic;
+            }
+            @Override
+            void completeLogin( final HttpServletRequest req ) {
+                if( loginThrows ) {
+                    throw new IllegalStateException( "login failed" );
+                }
+            }
+            @Override
+            String signedInLoginName( final HttpServletRequest req ) {
+                return signedInAs;
+            }
+        };
+        injectEngine( servlet, engine );
+    }
+
+    @Test
+    void successfulCallbackIssuesCookieBeforeTheRedirect() throws Exception {
+        enableRememberMeFlow( "true", null );
+        final Instant before = Instant.now();
+
+        servlet.service( request, response );
+
+        final InOrder order = inOrder( response );
+        final ArgumentCaptor< Cookie > cookie = ArgumentCaptor.forClass( Cookie.class );
+        order.verify( response ).addCookie( cookie.capture() );
+        order.verify( response ).sendRedirect( "/JSPWiki/wiki/Main" );
+        assertEquals( "WikantikUID", cookie.getValue().getName() );
+        assertEquals( 12 * 3600, cookie.getValue().getMaxAge() );
+        final ArgumentCaptor< Instant > expires = ArgumentCaptor.forClass( Instant.class );
+        verify( store ).issue( eq( cookie.getValue().getValue() ), eq( "alice" ), eq( LoginTokenStore.Origin.SSO ), expires.capture() );
+        assertFalse( expires.getValue().isBefore( before.plus( Duration.ofHours( 12 ) ) ) );
+        assertTrue( expires.getValue().isBefore( Instant.now().plus( Duration.ofHours( 12 ) ).plusSeconds( 1 ) ) );
+    }
+
+    @Test
+    void configuredHoursSetTheLife() throws Exception {
+        enableRememberMeFlow( "true", "2" );
+
+        servlet.service( request, response );
+
+        final ArgumentCaptor< Cookie > cookie = ArgumentCaptor.forClass( Cookie.class );
+        verify( response ).addCookie( cookie.capture() );
+        assertEquals( 2 * 3600, cookie.getValue().getMaxAge() );
+    }
+
+    @Test
+    void zeroHoursIssuesNoCookie() throws Exception {
+        enableRememberMeFlow( "true", "0" );
+
+        servlet.service( request, response );
+
+        verify( response, never() ).addCookie( any() );
+        verify( response ).sendRedirect( "/JSPWiki/wiki/Main" );
+    }
+
+    @Test
+    void cookieAuthenticationOffIssuesNoCookie() throws Exception {
+        enableRememberMeFlow( "false", null );
+
+        servlet.service( request, response );
+
+        verify( response, never() ).addCookie( any() );
+        verify( response ).sendRedirect( "/JSPWiki/wiki/Main" );
+    }
+
+    @Test
+    void failedCallbackIssuesNoCookie() throws Exception {
+        enableRememberMeFlow( "true", null );
+        loginThrows = true;
+
+        servlet.service( request, response );
+
+        verify( response, never() ).addCookie( any() );
+        verify( response, times( 1 ) ).sendRedirect( anyString() );
+        verify( response ).sendRedirect( "/JSPWiki/login?error=sso_callback_failed" );
+    }
+
+    @Test
+    void anonymousAfterCallbackIssuesNoCookie() throws Exception {
+        enableRememberMeFlow( "true", null );
+        signedInAs = null;
+
+        servlet.service( request, response );
+
+        verify( response, never() ).addCookie( any() );
+        verify( response ).sendRedirect( "/JSPWiki/wiki/Main" );
     }
 
     // ---- Helper: inject engine via reflection ----

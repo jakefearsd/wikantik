@@ -22,7 +22,11 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.spi.Wiki;
+import com.wikantik.auth.AuthenticationManager;
+import com.wikantik.auth.login.CookieAuthenticationLoginModule;
+import com.wikantik.auth.login.LoginTokenStore;
 import com.wikantik.auth.subsystem.AuthSubsystemBridge;
+import com.wikantik.util.TextUtil;
 import org.pac4j.core.config.Config;
 import org.pac4j.core.engine.CallbackLogic;
 import org.pac4j.core.engine.DefaultCallbackLogic;
@@ -35,6 +39,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import java.time.Duration;
+import java.util.Properties;
 
 /**
  * Servlet that handles the SSO callback from Identity Providers (OIDC or SAML).
@@ -52,6 +58,12 @@ public class SSOCallbackServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
 
     private static final Logger LOG = LogManager.getLogger( SSOCallbackServlet.class );
+
+    /** Hours a single sign-on remember-me cookie lives; 0 turns it off. The value is {@value}. */
+    static final String PROP_SSO_EXPIRY_HOURS = "wikantik.cookieAuthentication.ssoExpiryHours";
+
+    /** Built-in value for {@link #PROP_SSO_EXPIRY_HOURS}. */
+    static final int DEFAULT_SSO_EXPIRY_HOURS = 12;
 
     private transient Engine engine;
 
@@ -80,7 +92,10 @@ public class SSOCallbackServlet extends HttpServlet {
 
         try {
             final CallbackLogic callbackLogic = newCallbackLogic();
-            final var frameworkParameters = new JEEFrameworkParameters( request, response );
+            // pac4j writes the landing redirect into the response inside perform(); hold it back so the remember-me
+            // cookie can be added to the response first (a cookie added after a redirect is sent is lost).
+            final HeldRedirectResponse held = new HeldRedirectResponse( response );
+            final var frameworkParameters = new JEEFrameworkParameters( request, held );
             // Read BEFORE perform(): renewSession=true below swaps the HTTP session.
             final String defaultUrl = landingUrl( request );
             // renewSession=true causes pac4j to invalidate the pre-authentication session
@@ -97,9 +112,11 @@ public class SSOCallbackServlet extends HttpServlet {
             // WikiSession principals now. WikiServletFilter is only mapped to
             // /attach/*, so without this explicit call the SSOLoginModule never
             // runs and the React UI keeps seeing an anonymous session.
-            AuthSubsystemBridge.fromLegacyEngine( engine ).authentication().login( request );
+            completeLogin( request );
 
             logIfStillAnonymous( request, committedBeforeLogin );
+            issueRememberMeCookie( request, response );
+            held.release();
         } catch( final Exception e ) {
             // Most callback failures are bad/stale input (missing state, expired
             // session, user hit /sso/callback directly, replayed code) rather
@@ -108,6 +125,42 @@ public class SSOCallbackServlet extends HttpServlet {
             LOG.warn( "SSO callback processing failed", e );
             response.sendRedirect( request.getContextPath() + "/login?error=sso_callback_failed" );
         }
+    }
+
+    /** Seam for tests: translates the pac4j profile in the HTTP session into WikiSession principals. */
+    void completeLogin( final HttpServletRequest request ) throws com.wikantik.auth.WikiSecurityException {
+        AuthSubsystemBridge.fromLegacyEngine( engine ).authentication().login( request );
+    }
+
+    /** Seam for tests: the login name of the now-authenticated WikiSession, or null while it is still anonymous. */
+    String signedInLoginName( final HttpServletRequest request ) {
+        final var session = Wiki.session().find( engine, request );
+        if( session == null || !session.isAuthenticated() ) {
+            return null;
+        }
+        return session.getLoginPrincipal().getName();
+    }
+
+    /**
+     * Gives a signed-in user a fixed-life remember-me cookie ({@code origin = sso}), so a restart or an idle session
+     * does not sign them out. Off when cookie authentication is off or {@code ssoExpiryHours} is 0; a failure to issue
+     * it is logged by {@code issue} and never blocks the sign-in.
+     */
+    private void issueRememberMeCookie( final HttpServletRequest request, final HttpServletResponse response ) {
+        final Properties props = engine.getWikiProperties();
+        if( !TextUtil.getBooleanProperty( props, AuthenticationManager.PROP_ALLOW_COOKIE_AUTH, false ) ) {
+            return;
+        }
+        final int hours = TextUtil.getIntegerProperty( props, PROP_SSO_EXPIRY_HOURS, DEFAULT_SSO_EXPIRY_HOURS );
+        if( hours <= 0 ) {
+            return;
+        }
+        final String login = signedInLoginName( request );
+        if( login == null ) {
+            return;
+        }
+        CookieAuthenticationLoginModule.issue( engine, response, login, request.isSecure(),
+                LoginTokenStore.Origin.SSO, Duration.ofHours( hours ) );
     }
 
     /** Seam for tests; production always uses pac4j's {@link DefaultCallbackLogic}. */
@@ -163,6 +216,11 @@ public class SSOCallbackServlet extends HttpServlet {
      *
      * <p>If the committed flag is ever {@code true} here, the second rotation is the cause and the
      * fix is to drop it — pac4j has already renewed the session, so it adds no security anyway.</p>
+     *
+     * <p>Update: the landing redirect is now held ({@link HeldRedirectResponse}) until after {@code login()},
+     * so pac4j's redirect can no longer commit the response before the second rotation, and the session cookie
+     * from that rotation reaches the browser with it. The committed flag stays as a measurement: a response a
+     * pac4j content action wrote to still commits early.</p>
      */
     private void logIfStillAnonymous( final HttpServletRequest request, final boolean committedBeforeLogin ) {
         try {

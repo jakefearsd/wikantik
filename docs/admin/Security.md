@@ -59,6 +59,12 @@ matching marker fails closed. Configuration detail is in [SingleSignOn.md](Singl
   `login_token` (only a hash of each token is stored), so a restart or a second
   container keeps readers signed in; restrict database access accordingly. Records
   left in `$wikantik.workDir/logincookies` are imported once on upgrade.
+- SSO users get a remember-me cookie too when `wikantik.cookieAuthentication` is on: a
+  successful OIDC or SAML callback issues a `WikantikUID` cookie (record origin `sso`)
+  that lives `wikantik.cookieAuthentication.ssoExpiryHours` hours (default 12; `0` turns
+  it off). The life is fixed, and use does not extend it, so an SSO user stays signed in
+  across a restart or an idle session for up to 12 hours and then returns to the
+  identity provider. The callback holds the landing redirect until the cookie is set.
 - A user whose password was reset or created by an admin can be forced to change it;
   `MustChangePasswordFilter` enforces that before other `/api/*` and `/admin/*` calls.
 

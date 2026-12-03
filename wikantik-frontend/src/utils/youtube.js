@@ -4,7 +4,7 @@
 
 const WATCH_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com']);
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
-const START = /^(\d+)s?$/;
+const START = /^(\d{1,9})s?$/; // 1-9 digits: the server's START_PATTERN
 
 /** @returns {{id: string, start: number} | null} for an https?://(www.|m.)youtube.com/watch?v=ID[&t=N[s]] link. */
 export function parseYouTubeLink(href) {
@@ -65,7 +65,7 @@ export function hydrateYouTube(root) {
 }
 
 /** Replaces the thumbnail with the player. @returns {boolean} true when it swapped, false for a no-op. */
-export function playYouTube(figure) {
+export function playYouTube(figure, { focus = false } = {}) {
   if (!figure || figure.hasAttribute('data-yt-playing')) return false;
   const link = linkOf(figure);
   const parsed = link && parseYouTubeLink(link.getAttribute('href'));
@@ -86,6 +86,8 @@ export function playYouTube(figure) {
   figure.querySelectorAll('button.wk-youtube-play').forEach((b) => b.remove());
   link.replaceWith(frame);
   figure.setAttribute('data-yt-playing', '');
+  // The focused play button/link was just removed; keep keyboard users in place.
+  if (focus) iframe.focus();
   return true;
 }
 
@@ -105,7 +107,7 @@ export function handleYouTubeClick(e) {
   const parsed = link && parseYouTubeLink(link.getAttribute('href'));
   if (!parsed) return null;
   e.preventDefault();
-  playYouTube(figure);
+  playYouTube(figure, { focus: true });
   return parsed.id;
 }
 
@@ -138,4 +140,15 @@ export function videoIdFrom(input) {
   if (!id || !VIDEO_ID.test(id)) return null;
   const t = START.exec(url.searchParams.get('t') ?? '');
   return { id, start: t ? parseInt(t[1], 10) : 0 };
+}
+
+/**
+ * Text to insert so a block-level call lands on its own paragraph: a blank line before unless the caret sits on an
+ * empty line, and always a blank line after so following text starts a new paragraph.
+ * @param {string} lineText the text of the line holding the caret
+ * @param {number} column the caret's offset in that line (unused when the line is empty)
+ */
+export function asOwnBlock(lineText, column, text) {
+  const lead = lineText.length === 0 && column === 0 ? '' : '\n\n';
+  return `${lead}${text}\n\n`;
 }

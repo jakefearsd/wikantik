@@ -255,8 +255,8 @@ export default function PageView() {
     return undefined;
   }, [page]);
 
-  // YouTube plugin figures: add the play button over each server-written thumbnail. Idempotent, and re-run on
-  // every re-injection of the article HTML (which wipes the buttons) like the passes above.
+  // YouTube plugin figures: add the play button over each server-written thumbnail. Idempotent. Runs when `page`
+  // changes, which is when the article HTML is injected; the delegated click handler does the playing.
   useEffect(() => {
     if (articleRef.current && page?.contentHtml) hydrateYouTube(articleRef.current);
   }, [page]);
@@ -569,7 +569,7 @@ export default function PageView() {
     // clicks fall through to the anchor logic below.
     const playedId = handleYouTubeClick(e);
     if (playedId) {
-      track('video-play', { canonical_id: canonicalId, id: playedId });
+      track('video-play', { canonical_id: canonicalId, video_id: playedId });
       return;
     }
 

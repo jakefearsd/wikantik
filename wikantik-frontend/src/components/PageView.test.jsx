@@ -1437,6 +1437,14 @@ describe('PageView reader analytics events', () => {
     expect(events('diagram-interact')[0].data).toEqual({ canonical_id: 'cid-1', kind: 'math' });
   }, TEST_TIMEOUT);
 
+  it('video-play carries canonical_id and video_id (not id)', async () => {
+    const yt = 'dQw4w9WgXcQ';
+    const { container } = await mountWith(`<figure class="wk-youtube"><a class="wk-youtube-link" href="https://www.youtube.com/watch?v&#61;${yt}" title="Intro"><img alt="Intro"></a></figure>`);
+    fireEvent.click(container.querySelector('img'));
+    await waitFor(() => expect(events('video-play')).toHaveLength(1));
+    expect(events('video-play')[0].data).toEqual({ canonical_id: 'cid-1', video_id: yt });
+  }, TEST_TIMEOUT);
+
   it('code-copy carries the language', async () => {
     const { container } = await mountWith('<pre><code class="language-java">int x;</code></pre>');
     fireEvent.click(container.querySelector('.code-copy-btn'));
@@ -1472,5 +1480,20 @@ describe('PageView YouTube thumbnails', () => {
     fireEvent.click(container.querySelector('img'), { ctrlKey: true });
     expect(container.querySelector('iframe')).toBeNull();
     expect(container.querySelector('a.wk-youtube-link')).not.toBeNull();
+  }, TEST_TIMEOUT);
+
+  it('two figures on one page each play their own id', async () => {
+    const other = 'abcdefghijk';
+    const second = html.replaceAll(YT, other);
+    api.getPage.mockImplementation(async () => ({ ...PAGE, contentHtml: html + second }));
+    const { container } = renderPageView();
+    await waitFor(() => expect(container.querySelectorAll('button.wk-youtube-play')).toHaveLength(2));
+    const imgs = container.querySelectorAll('img');
+    fireEvent.click(imgs[1]);
+    fireEvent.click(imgs[0]);
+    await waitFor(() => expect(container.querySelectorAll('iframe')).toHaveLength(2));
+    const srcs = [...container.querySelectorAll('iframe')].map((i) => i.getAttribute('src'));
+    expect(srcs[0]).toContain(`/embed/${YT}?`);
+    expect(srcs[1]).toContain(`/embed/${other}?`);
   }, TEST_TIMEOUT);
 });

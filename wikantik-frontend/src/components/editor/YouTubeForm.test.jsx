@@ -81,4 +81,35 @@ describe('YouTubeForm', () => {
     expect(onClose).toHaveBeenCalled();
     expect(onInsert).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['a}]b', "a}\\]b"],
+    ['x](y', "x\\](y"],
+    ['[draft', "\\[draft"],
+    ["it's [v2]", "it\\'s \\[v2\\]"],
+  ])('escapes brackets in the title %s', (title, escaped) => {
+    expect(buildYouTubePlugin({ address: ID, title, start: '', uploaded: '' }).text)
+      .toBe(`[{YouTube id='${ID}' title='${escaped}'}]()`);
+  });
+
+  it.each(['1234567890', '9999999999'])('refuses a start of %s (more than 9 digits)', (start) => {
+    expect(buildYouTubePlugin({ address: ID, title: 'Cats', start, uploaded: '' }).error).toBeTruthy();
+  });
+
+  it('accepts a 9-digit start', () => {
+    expect(buildYouTubePlugin({ address: ID, title: 'Cats', start: '999999999', uploaded: '' }).text)
+      .toContain("start='999999999'");
+  });
+
+  it('ignores an over-long t= in a pasted URL', () => {
+    expect(buildYouTubePlugin({ address: `https://youtu.be/${ID}?t=1234567890`, title: 'Cats', start: '', uploaded: '' }).text)
+      .toBe(`[{YouTube id='${ID}' title='Cats'}]()`);
+  });
+
+  it('gives every input the full-width form-input class', () => {
+    setup();
+    ['YouTube address or video id', 'Title', 'Start at (seconds)', 'Upload date'].forEach((l) => {
+      expect(screen.getByLabelText(l).className).toContain('form-input');
+    });
+  });
 });

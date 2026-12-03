@@ -48,4 +48,16 @@ describe('remarkWikiMarkup', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('[link-targets]'), expect.anything(), expect.anything());
     warn.mockRestore();
   });
+
+  it.each([
+    ['a}\\]b', 'a}]b'],
+    ['x\\](y', 'x](y'],
+    ['\\[draft', '[draft'],
+    ["it\\'s \\[v2\\]", "it's [v2]"],
+  ])('renders one chip for a YouTube call whose title is written %s', (written) => {
+    const out = html(`[{YouTube id='dQw4w9WgXcQ' title='${written}'}]()`);
+    expect(out.match(/wiki-plugin-chip/g)).toHaveLength(1);
+    expect(out).toContain('YouTube');
+    expect(out).not.toContain('<a ');
+  });
 });

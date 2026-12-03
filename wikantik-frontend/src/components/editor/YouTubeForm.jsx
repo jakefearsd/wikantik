@@ -11,8 +11,11 @@ function validDate(text) {
   return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
 }
 
-/** Single-quoted plugin value: newlines become spaces, backslash and quote are backslash-escaped. */
-const quoted = (value) => `'${value.replace(/\s*[\r\n]+\s*/g, ' ').replace(/[\\']/g, '\\$&')}'`;
+/**
+ * Single-quoted plugin value: newlines become spaces; backslash, quote and square brackets are backslash-escaped
+ * (an unescaped `]` could end the call early or open a Markdown link in the preview).
+ */
+const quoted = (value) => `'${value.replace(/\s*[\r\n]+\s*/g, ' ').replace(/[\\'[\]]/g, '\\$&')}'`;
 
 /** The plugin text for the form's raw fields, or `{ error }` naming the first thing wrong. */
 export function buildYouTubePlugin({ address, title, start, uploaded }) {
@@ -21,7 +24,7 @@ export function buildYouTubePlugin({ address, title, start, uploaded }) {
   const cleanTitle = title.replace(/\s*[\r\n]+\s*/g, ' ').trim();
   if (!cleanTitle) return { error: 'A title is required.' };
   const startText = start.trim();
-  if (startText && !/^\d+$/.test(startText)) return { error: 'Start must be a whole number of seconds.' };
+  if (startText && !/^\d{1,9}$/.test(startText)) return { error: 'Start must be a whole number of seconds (at most 9 digits).' };
   const uploadedText = uploaded.trim();
   if (uploadedText && !validDate(uploadedText)) return { error: 'Upload date must be a real date as YYYY-MM-DD.' };
   const startSeconds = startText ? parseInt(startText, 10) : video.start;
@@ -49,13 +52,13 @@ function YouTubeFields({ onClose, onInsert }) {
     <form onSubmit={submit}>
       <h2 id="youtube-form-title" style={{ fontFamily: 'var(--font-display)', marginBottom: 'var(--space-md)' }}>Insert video</h2>
       <label className="field-label" htmlFor="youtube-address">YouTube address or video id</label>
-      <input id="youtube-address" className="input" value={fields.address} onChange={set('address')} autoFocus />
+      <input id="youtube-address" className="form-input" value={fields.address} onChange={set('address')} autoFocus />
       <label className="field-label" htmlFor="youtube-title" style={{ marginTop: 'var(--space-md)' }}>Title</label>
-      <input id="youtube-title" className="input" value={fields.title} onChange={set('title')} />
+      <input id="youtube-title" className="form-input" value={fields.title} onChange={set('title')} />
       <label className="field-label" htmlFor="youtube-start" style={{ marginTop: 'var(--space-md)' }}>Start at (seconds)</label>
-      <input id="youtube-start" className="input" inputMode="numeric" value={fields.start} onChange={set('start')} />
+      <input id="youtube-start" className="form-input" inputMode="numeric" value={fields.start} onChange={set('start')} />
       <label className="field-label" htmlFor="youtube-uploaded" style={{ marginTop: 'var(--space-md)' }}>Upload date</label>
-      <input id="youtube-uploaded" className="input" placeholder="YYYY-MM-DD" value={fields.uploaded} onChange={set('uploaded')} />
+      <input id="youtube-uploaded" className="form-input" placeholder="YYYY-MM-DD" value={fields.uploaded} onChange={set('uploaded')} />
       <p className="field-hint">The upload date is optional; search engines use it to describe the video.</p>
       {error && <p role="alert" className="field-error">{error}</p>}
       <div className="modal-actions">

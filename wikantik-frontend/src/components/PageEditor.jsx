@@ -91,6 +91,7 @@ import PublishDialog from '../collab/PublishDialog';
 import Modal from './ui/Modal';
 import AccessRuleForm from './editor/AccessRuleForm';
 import YouTubeForm from './editor/YouTubeForm';
+import { asOwnBlock } from '../utils/youtube';
 import LinkCard from './editor/LinkCard';
 import { useLinkCard } from '../hooks/useLinkCard';
 import TableControls from './editor/TableControls';
@@ -1075,7 +1076,15 @@ export default function PageEditor({ collabTransport } = {}) {
   const closeVideo = useCallback(() => setVideoOpen(false), []);
   const insertVideoFromForm = useCallback((text) => {
     setVideoOpen(false);
-    editorRef.current?.pasteText?.(text);
+    // The call is block-level: give it its own paragraph instead of landing mid-line.
+    const state = editorRef.current?.getView?.()?.state;
+    let block = `\n\n${text}\n\n`;
+    if (state) {
+      const from = state.selection.main.from;
+      const line = state.doc.lineAt(from);
+      block = asOwnBlock(line.text, from - line.from, text);
+    }
+    editorRef.current?.pasteText?.(block);
     requestAnimationFrame(() => editorRef.current?.focus());
   }, []);
   const foldAll = useCallback(() => editorRef.current?.foldAll?.(), []);

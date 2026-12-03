@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseYouTubeLink, hydrateYouTube, playYouTube, handleYouTubeClick, videoIdFrom } from './youtube';
+import { parseYouTubeLink, hydrateYouTube, playYouTube, handleYouTubeClick, videoIdFrom, asOwnBlock } from './youtube';
 
 const ID = 'dQw4w9WgXcQ';
 
@@ -173,5 +173,58 @@ describe('videoIdFrom', () => {
     `https://www.youtube.com/playlist?list=${ID}`,
   ])('refuses %s', (input) => {
     expect(videoIdFrom(input)).toBeNull();
+  });
+});
+
+describe('videoIdFrom start bounds', () => {
+  it('ignores a t= longer than 9 digits', () => {
+    expect(videoIdFrom('https://youtu.be/dQw4w9WgXcQ?t=1234567890')).toEqual({ id: 'dQw4w9WgXcQ', start: 0 });
+  });
+  it('keeps a 9-digit t=', () => {
+    expect(videoIdFrom('https://youtu.be/dQw4w9WgXcQ?t=123456789s').start).toBe(123456789);
+  });
+});
+
+describe('playYouTube focus and framing', () => {
+  const YT = 'dQw4w9WgXcQ';
+  const fig = (id) => {
+    const f = document.createElement('figure');
+    f.className = 'wk-youtube';
+    f.innerHTML = `<a class="wk-youtube-link" href="https://www.youtube.com/watch?v=${id}" title="T"><img alt="T"></a>`;
+    document.body.appendChild(f);
+    return f;
+  };
+  it('moves focus to the iframe when the play came from a click', () => {
+    const f = fig(YT);
+    hydrateYouTube(f.parentNode);
+    handleYouTubeClick({ button: 0, target: f.querySelector('button.wk-youtube-play'), preventDefault() {} });
+    expect(document.activeElement).toBe(f.querySelector('iframe'));
+    f.remove();
+  });
+  it('two figures each play their own id', () => {
+    const a = fig('aaaaaaaaaaa');
+    const b = fig('bbbbbbbbbbb');
+    playYouTube(b);
+    playYouTube(a);
+    expect(a.querySelector('iframe').getAttribute('src')).toContain('/embed/aaaaaaaaaaa?');
+    expect(b.querySelector('iframe').getAttribute('src')).toContain('/embed/bbbbbbbbbbb?');
+    a.remove();
+    b.remove();
+  });
+});
+
+describe('asOwnBlock', () => {
+  const T = '[{YouTube id=x}]()';
+  it('adds no leading break on an empty line', () => {
+    expect(asOwnBlock('', 0, T)).toBe(`${T}\n\n`);
+  });
+  it('adds a blank line before when the caret is after text', () => {
+    expect(asOwnBlock('Intro', 5, T)).toBe(`\n\n${T}\n\n`);
+  });
+  it('adds a blank line before when the caret is mid-line', () => {
+    expect(asOwnBlock('Intro text', 5, T)).toBe(`\n\n${T}\n\n`);
+  });
+  it('adds a blank line before at the start of a non-empty line', () => {
+    expect(asOwnBlock('Intro', 0, T)).toBe(`\n\n${T}\n\n`);
   });
 });

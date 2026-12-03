@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Remember-me records now live in the database (`login_token`, only a hash of each token) instead of files in `<workDir>/logincookies`, so a restart or a second container keeps readers signed in. Leftover cookie files are imported once at startup. Use no longer extends a record: it expires `wikantik.cookieAuthentication.expiry` days after issue.
+
 ## [2.8.15] - 2026-12-03
 
 - Every hashed asset is cached for a year. `CacheHeaderFilter` recognised a Vite hash only when it held letters and digits, but the hashes are base64url and can contain `-` and `_`, so about one asset in six (63 of 364 in 2.8.14, among them the main `index-*.js`) was sent as `private` and fetched again by returning visitors.

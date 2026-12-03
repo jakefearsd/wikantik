@@ -130,4 +130,13 @@ class LoginTokenStoreTest {
             assertEquals( "sso", rs.getString( 1 ) );
         }
     }
+
+    @Test
+    void hourlyScrubRunsOncePerHourPerStore() throws Exception {
+        store.issue( "old", "alice", Origin.PASSWORD, NOW.minusSeconds( 1 ) );
+        assertEquals( 1, store.scrubExpiredHourly( NOW ) );
+        store.issue( "old2", "alice", Origin.PASSWORD, NOW.minusSeconds( 1 ) );
+        assertEquals( 0, store.scrubExpiredHourly( NOW.plusSeconds( 60 ) ), "within the hour: skipped" );
+        assertEquals( 1, store.scrubExpiredHourly( NOW.plus( Duration.ofMinutes( 61 ) ) ) );
+    }
 }

@@ -23,7 +23,8 @@ import com.wikantik.api.core.Session;
 import com.wikantik.auth.apikeys.ApiKeyService;
 import com.wikantik.auth.authorize.Group;
 import com.wikantik.auth.authorize.GroupManager;
-import com.wikantik.auth.login.LoginCookieFiles;
+import com.wikantik.auth.login.LoginTokenStore;
+import com.wikantik.auth.login.LoginTokens;
 import com.wikantik.auth.user.UserDatabase;
 import com.wikantik.collab.CollabSessionRegistry;
 import com.wikantik.collab.adapter.CollabEngineAccess;
@@ -33,7 +34,6 @@ import com.wikantik.WikiEngine;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import java.io.IOException;
 import java.security.Principal;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -55,7 +55,7 @@ import java.util.function.Function;
  *   <li>The account is looked up first: an unknown login throws {@link NoSuchPrincipalException} with nothing
  *       changed.</li>
  *   <li>Revoking API keys, removing group memberships, removing the trusted-author entry and deleting the
- *       remember-me cookie files are <b>fail-closed</b>: a failure is logged and the delete is aborted with a
+ *       remember-me records are <b>fail-closed</b>: a failure is logged and the delete is aborted with a
  *       {@link WikiSecurityException} <em>before</em> pages or the profile row are touched, so the account remains
  *       intact and the operation can be retried. A live credential or privilege must never outlive its user. Group
  *       removal still attempts every group before reporting, so one bad group does not strand the others.</li>
@@ -82,6 +82,8 @@ public class UserDeletionService {
     private final TrustedAuthorsDao trustedAuthors;
     /** The collaboration registry of an engine, or null when collaboration is not wired. */
     private final Function< Engine, CollabSessionRegistry > collab;
+    /** The remember-me store of an engine, or null when none is wired. */
+    private final Function< Engine, LoginTokenStore > loginTokens;
 
     /**
      * @param apiKeys        {@code null} when no datasource is configured (nothing to revoke)
@@ -98,6 +100,15 @@ public class UserDeletionService {
     UserDeletionService( final Engine engine, final UserDatabase users, final GroupManager groups,
                          final ApiKeyService apiKeys, final PageOwnerService pageOwners,
                          final TrustedAuthorsDao trustedAuthors, final Function< Engine, CollabSessionRegistry > collab ) {
+        this( engine, users, groups, apiKeys, pageOwners, trustedAuthors, collab, LoginTokens::store );
+    }
+
+    /** As above, also reaching the remember-me store through {@code loginTokens} (tests). */
+    UserDeletionService( final Engine engine, final UserDatabase users, final GroupManager groups,
+                         final ApiKeyService apiKeys, final PageOwnerService pageOwners,
+                         final TrustedAuthorsDao trustedAuthors, final Function< Engine, CollabSessionRegistry > collab,
+                         final Function< Engine, LoginTokenStore > loginTokens ) {
+        this.loginTokens = loginTokens;
         this.engine = engine;
         this.users = users;
         this.groups = groups;
@@ -162,9 +173,13 @@ public class UserDeletionService {
 
     private void revokeRememberMeCookies( final String loginName ) throws WikiSecurityException {
         try {
-            final int removed = LoginCookieFiles.revokeFor( engine, loginName );
-            LOG.debug( "User delete: removed {} remember-me cookie file(s) of user={}", removed, loginName );
-        } catch ( final IOException | RuntimeException e ) {
+            final LoginTokenStore tokens = loginTokens.apply( engine );
+            if ( tokens == null ) {
+                return;
+            }
+            final int removed = tokens.deleteFor( loginName );
+            LOG.debug( "User delete: removed {} remember-me record(s) of user={}", removed, loginName );
+        } catch ( final SQLException | RuntimeException e ) {
             LOG.warn( "User delete aborted: failed to remove remember-me cookies of user={}: {}",
                     loginName, e.getMessage(), e );
             throw new WikiSecurityException( "Could not revoke remember-me cookies of '" + loginName

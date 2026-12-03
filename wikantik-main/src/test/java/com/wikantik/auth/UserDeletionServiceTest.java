@@ -54,16 +54,12 @@ import org.apache.logging.log4j.core.config.LoggerConfig;
 import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.mockito.InOrder;
 
-import java.io.File;
-import java.nio.file.Files;
 import java.security.Principal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.sql.SQLException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
@@ -214,20 +210,37 @@ class UserDeletionServiceTest {
         verify( pageOwners, never() ).orphanByOwner( anyString(), anyString() );
     }
 
+    private UserDeletionService serviceWithTokens( final com.wikantik.auth.login.LoginTokenStore tokens ) {
+        return new UserDeletionService( engine, users, groups, apiKeys, pageOwners, trusted,
+                e -> null, e -> tokens );
+    }
+
     @Test
-    void deleteRemovesTheUsersRememberMeCookieFilesOnly( @TempDir final File workDir ) throws Exception {
-        when( engine.getWorkDir() ).thenReturn( workDir.getAbsolutePath() );
-        final File cookieDir = new File( workDir, "logincookies" );
-        assertTrue( cookieDir.mkdirs() );
-        final File mine = new File( cookieDir, UUID.randomUUID().toString() );
-        final File theirs = new File( cookieDir, UUID.randomUUID().toString() );
-        Files.writeString( mine.toPath(), LOGIN );
-        Files.writeString( theirs.toPath(), "bob" );
+    void deletionRevokesEveryTokenOfTheUser() throws Exception {
+        final com.wikantik.auth.login.LoginTokenStore tokens = mock( com.wikantik.auth.login.LoginTokenStore.class );
+        when( tokens.deleteFor( LOGIN ) ).thenReturn( 2 );
 
-        service().delete( session, LOGIN );
+        serviceWithTokens( tokens ).delete( session, LOGIN );
 
-        assertFalse( mine.exists(), "a deleted user's remember-me cookie must stop authenticating" );
-        assertTrue( theirs.exists(), "another user's cookie is untouched" );
+        verify( tokens ).deleteFor( LOGIN );
+        verify( users ).deleteByLoginName( LOGIN );
+    }
+
+    @Test
+    void deletionAbortsWhenTokenRevokeFails() throws Exception {
+        final com.wikantik.auth.login.LoginTokenStore tokens = mock( com.wikantik.auth.login.LoginTokenStore.class );
+        when( tokens.deleteFor( LOGIN ) ).thenThrow( new java.sql.SQLException( "test: login_token down" ) );
+
+        assertThrows( WikiSecurityException.class, () -> serviceWithTokens( tokens ).delete( session, LOGIN ) );
+
+        verify( users, never() ).deleteByLoginName( anyString() );
+    }
+
+    @Test
+    void deletionWithNoStoreSucceeds() throws Exception {
+        serviceWithTokens( null ).delete( session, LOGIN );
+
+        verify( users ).deleteByLoginName( LOGIN );
     }
 
     @Test

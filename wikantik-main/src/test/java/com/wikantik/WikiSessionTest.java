@@ -152,11 +152,19 @@ public class WikiSessionTest {
         Assertions.assertEquals( "FredFlintstone", wikiSession.getUserPrincipal().getName() );
     }
 
+    private static void withLoginTokenStore( final TestEngine engine ) {
+        com.wikantik.jdbc.testing.PostgresTestDb.truncate( "login_token" );
+        engine.setManager( com.wikantik.auth.login.LoginTokenStore.class,
+                new com.wikantik.auth.login.LoginTokenStore( com.wikantik.jdbc.testing.PostgresTestDb.createDataSource() ) );
+    }
+
     @Test
+    @com.wikantik.jdbc.testing.RequiresPostgres
     void testAuthenticationCookieDefaults() throws ServletException, IOException, WikiException {
         final HttpServletRequest request;
         final Session wikiSession;
         m_engine = new TestEngine( TestEngine.getTestProperties() );
+        withLoginTokenStore( m_engine );
 
         // Set the authentication cookie first
         HttpServletResponse response = HttpMockFactory.createHttpResponse();
@@ -182,10 +190,12 @@ public class WikiSessionTest {
     }
 
     @Test
+    @com.wikantik.jdbc.testing.RequiresPostgres
     void testAuthenticationCookieWhenOn() throws WikiException, ServletException, IOException {
         final Properties props = TestEngine.getTestProperties();
         props.setProperty( AuthenticationManager.PROP_ALLOW_COOKIE_AUTH, "true" );
         m_engine = new TestEngine( props );
+        withLoginTokenStore( m_engine );
 
         final HttpServletRequest request;
         final Session wikiSession;

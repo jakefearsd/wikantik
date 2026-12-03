@@ -1584,6 +1584,9 @@ class AuthResourceTest {
         final Properties props = TestEngine.getTestProperties();
         props.setProperty( com.wikantik.auth.AuthenticationManager.PROP_ALLOW_COOKIE_AUTH, "true" );
         final TestEngine cookieEngine = new TestEngine( props );
+        // The remember-me record goes to the login_token store; a stub keeps this test off the database.
+        cookieEngine.setManager( com.wikantik.auth.login.LoginTokenStore.class,
+                Mockito.mock( com.wikantik.auth.login.LoginTokenStore.class ) );
         try {
             final com.wikantik.auth.UserManager um =
                     cookieEngine.getManager( com.wikantik.auth.UserManager.class );

@@ -26,7 +26,6 @@ import com.wikantik.auth.subsystem.AuthSubsystemBridge;
 import com.wikantik.auth.user.UserProfile;
 import com.wikantik.core.subsystem.CoreSubsystemBridge;
 import com.wikantik.auth.WikiPrincipal;
-import com.wikantik.util.FileUtil;
 import com.wikantik.util.HttpUtil;
 import com.wikantik.util.TextUtil;
 
@@ -37,26 +36,21 @@ import javax.security.auth.login.LoginException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.BufferedWriter;
-import java.io.File;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
-import java.io.StringReader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import java.sql.SQLException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 
 /**
  * Logs in a user based on a cookie stored in the user's computer.  The cookie
- * information is stored in the <code>wikantik.workDir</code>, under the directory
- * {@value #COOKIE_DIR}.  For security purposes it is a very, very good idea
- * to prevent access to this directory by everyone except the web server process;
- * otherwise people having read access to this directory may be able to spoof
- * other users.
- * <p>
- * The cookie directory is scrubbed of old entries at regular intervals.
+ * holds a random token; the token (hashed) and the login it was issued to are
+ * a record in the database table <code>login_token</code> ({@link LoginTokenStore}),
+ * so a restart or a second container keeps readers signed in.  A record
+ * expires a fixed time after issue (use does not extend it) and expired
+ * records are scrubbed at most hourly.
  * <p>
  * This module must be used with a CallbackHandler (such as
  * {@link WebContainerCallbackHandler}) that supports the following Callback
@@ -81,7 +75,7 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
     private static final String LOGIN_COOKIE_NAME = "WikantikUID";
     private static final String LEGACY_COOKIE_NAME = "JSPWikiUID";
 
-    /** The directory name under which the cookies are stored.  The value is {@value}. */
+    /** The directory the pre-database records lived in under the work directory; read once on upgrade.  The value is {@value}. */
     protected static final String COOKIE_DIR = "logincookies";
 
     /**
@@ -93,14 +87,7 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
     /**
      * Built-in value for storing the cookie.
      */
-    private static final int DEFAULT_EXPIRY_DAYS = 14;
-
-    private static long lastScrubTime;
-
-    /**
-     * Describes how often we scrub the cookieDir directory.
-     */
-    private static final long SCRUB_PERIOD = 60 * 60 * 1_000L; // In milliseconds
+    public static final int DEFAULT_EXPIRY_DAYS = 14;
 
     /**
      * {@inheritDoc}
@@ -121,44 +108,46 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
 
             if( uid != null ) {
                 final Engine engine = wcb.getEngine();
-                final File cookieFile = getCookieFile( engine, uid );
-                if( cookieFile != null && cookieFile.exists() && cookieFile.canRead() ) {
+                final LoginTokenStore store = LoginTokens.store( engine );
+                if( store == null ) {
+                    return false;
+                }
+                final Optional< String > owner;
+                try {
+                    owner = store.ownerOf( uid, Instant.now() );
+                } catch( final SQLException | RuntimeException e ) {
+                    // The token is a bearer credential: never log it.
+                    LOG.warn( "Could not look up a remember-me record; rejecting the cookie login: {}", e.getMessage(), e );
+                    throw new FailedLoginException( "Remember-me records are unavailable." );
+                }
+                if( owner.isPresent() ) {
+                    final String username = owner.get();
+
+                    // Reject re-auth if the account has been locked/deactivated
+                    // since the cookie was issued (fail closed, same as password login).
+                    // A missing profile is NOT rejected here: the remember-me cookie is
+                    // server-issued and trusted, and authenticated identities without a
+                    // local users row (e.g. SSO/container-provisioned) legitimately reach
+                    // this path. Only an existing, locked profile blocks re-auth.
                     try {
-                        final String username = LoginCookieFiles.readOwner( cookieFile );
-
-                        // Reject re-auth if the account has been locked/deactivated
-                        // since the cookie was issued (fail closed, same as password login).
-                        // A missing profile is NOT rejected here: the remember-me cookie is
-                        // server-issued and trusted, and authenticated identities without a
-                        // local users row (e.g. SSO/container-provisioned) legitimately reach
-                        // this path. Only an existing, locked profile blocks re-auth.
-                        try {
-                            final UserProfile profile =
-                                AuthSubsystemBridge.fromLegacyEngine( engine ).users()
-                                    .getUserDatabase().findByLoginName( username );
-                            if ( profile.isLocked() ) {
-                                LOG.warn( "Cookie re-auth rejected: account is locked for user '{}'", username );
-                                throw new FailedLoginException( "Account is locked." );
-                            }
-                        } catch( final NoSuchPrincipalException e ) {
-                            // No local profile — preserve the original trusted-cookie behavior
-                            // (the lock-bypass fix targets locked profiles, not missing ones).
-                            LOG.debug( "Cookie re-auth: no local profile for user '{}'; proceeding on trusted cookie", username );
+                        final UserProfile profile =
+                            AuthSubsystemBridge.fromLegacyEngine( engine ).users()
+                                .getUserDatabase().findByLoginName( username );
+                        if ( profile.isLocked() ) {
+                            LOG.warn( "Cookie re-auth rejected: account is locked for user '{}'", username );
+                            throw new FailedLoginException( "Account is locked." );
                         }
-
-                        LOG.debug( "Logged in cookie authenticated name={}", username );
-
-                        // If login succeeds, commit these principals/roles
-                        principals.add( new WikiPrincipal( username, WikiPrincipal.LOGIN_NAME ) );
-
-                        // Tag the file so that we know that it has been accessed recently.
-                        return cookieFile.setLastModified( System.currentTimeMillis() );
-
-                    } catch( final IOException e ) {
-                        // The file name is the remember-me bearer token, so log only the directory, never the file path.
-                        LOG.warn( "Could not read remember-me cookie file in directory {}; rejecting the cookie login: {}", cookieFile.getParent(), e.getMessage() );
-                        return false;
+                    } catch( final NoSuchPrincipalException e ) {
+                        // No local profile — preserve the original trusted-cookie behavior
+                        // (the lock-bypass fix targets locked profiles, not missing ones).
+                        LOG.debug( "Cookie re-auth: no local profile for user '{}'; proceeding on trusted cookie", username );
                     }
+
+                    LOG.debug( "Logged in cookie authenticated name={}", username );
+
+                    // If login succeeds, commit these principals/roles
+                    principals.add( new WikiPrincipal( username, WikiPrincipal.LOGIN_NAME ) );
+                    return true;
                 }
             }
         } catch( final IOException e ) {
@@ -178,48 +167,6 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
     }
 
     /**
-     * Attempts to locate the cookie file.
-     *
-     * @param engine Engine
-     * @param uid An unique ID fetched from the user cookie
-     * @return A File handle, or null, if there was a problem.
-     */
-    private static File getCookieFile( final Engine engine, final String uid ) {
-        final File cookieDir = new File( engine.getWorkDir(), COOKIE_DIR );
-        if( !cookieDir.exists() && !cookieDir.mkdirs() ) {
-            LOG.warn( "Failed to create cookie directory: {}", cookieDir.getAbsolutePath() );
-        }
-        if( !cookieDir.canRead() ) {
-            LOG.error( "Cannot read from cookie directory! {}", cookieDir.getAbsolutePath() );
-            return null;
-        }
-        if( !cookieDir.canWrite() ) {
-            LOG.error( "Cannot write to cookie directory! {}", cookieDir.getAbsolutePath() );
-            return null;
-        }
-
-        //  Scrub away old files
-        final long now = System.currentTimeMillis();
-        if( now > ( lastScrubTime + SCRUB_PERIOD ) ) {
-            scrub( TextUtil.getIntegerProperty( CoreSubsystemBridge.fromLegacyEngine( engine ).properties().asProperties(), PROP_LOGIN_EXPIRY_DAYS, DEFAULT_EXPIRY_DAYS ), cookieDir );
-            lastScrubTime = now;
-        }
-
-        //  Find the cookie file
-        final File file = new File( cookieDir, uid );
-        try {
-            // Compare against the directory plus a separator: a bare prefix match also admits a sibling such as "logincookies-x".
-            if( file.getCanonicalPath().startsWith( cookieDir.getCanonicalPath() + File.separator ) ) {
-                return file;
-            }
-        } catch( final IOException e ) {
-            LOG.error( "Problem retrieving login cookie, returning null: {}", e.getMessage() );
-            return null;
-        }
-        return null;
-    }
-
-    /**
      * Extracts the login cookie UID from the servlet request.
      *
      * @param request The HttpServletRequest
@@ -235,7 +182,7 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
 
     /**
      * Sets a login cookie based on properties set by the user.  This method also
-     * creates the cookie uid-username mapping in the work directory.
+     * stores the token-to-login record in the database.
      *
      * @param engine   The Engine
      * @param response The HttpServletResponse
@@ -258,37 +205,41 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
      */
     public static void setLoginCookie( final Engine engine, final HttpServletResponse response,
             final String username, final boolean secure ) {
-        setLoginCookie( engine, response, username, secure, UUID.randomUUID() );
-    }
-
-    /**
-     * Package-private overload accepting an explicit cookie UID rather than generating one
-     * internally. Production callers always go through the 4-arg overload above (a fresh
-     * random UUID); this seam exists solely so tests can deterministically target the
-     * cookie-file write path (e.g. forcing a collision) without the UUID being unpredictable —
-     * behavior is otherwise identical.
-     */
-    static void setLoginCookie( final Engine engine, final HttpServletResponse response,
-            final String username, final boolean secure, final UUID uid ) {
         final int days = TextUtil.getIntegerProperty( CoreSubsystemBridge.fromLegacyEngine( engine ).properties().asProperties(), PROP_LOGIN_EXPIRY_DAYS, DEFAULT_EXPIRY_DAYS );
-        final Cookie userId = getLoginCookie( uid.toString(), secure );
-        userId.setMaxAge( days * 24 * 60 * 60 );
-        response.addCookie( userId );
-
-        final File cf = getCookieFile( engine, uid.toString() );
-        if( cf != null ) {
-            //  Write the cookie content to the cookie store file.
-            try( Writer out = new BufferedWriter( new OutputStreamWriter( Files.newOutputStream( cf.toPath() ), StandardCharsets.UTF_8 ) ) ) {
-                FileUtil.copyContents( new StringReader( username ), out );
-                LOG.debug( "Created login cookie for user {} for {} days", username, days );
-            } catch( final IOException ex ) {
-                LOG.error( "Unable to create cookie file to store user id: {}", uid );
-            }
-        }
+        issue( engine, response, username, secure, LoginTokenStore.Origin.PASSWORD, Duration.ofDays( days ) );
     }
 
     /**
-     * Clears away the login cookie, and removes the uid-username mapping file as well.
+     * Issues a remember-me token for {@code username}: stores the record (expiring {@code life} from now) and adds the
+     * cookie with a matching {@code Max-Age}.
+     *
+     * @return false, with no cookie added, when no store is wired or the record could not be written
+     */
+    public static boolean issue( final Engine engine, final HttpServletResponse response, final String username,
+            final boolean secure, final LoginTokenStore.Origin origin, final Duration life ) {
+        final LoginTokenStore store = LoginTokens.store( engine );
+        if( store == null ) {
+            LOG.debug( "No remember-me store is wired; not issuing a cookie for user {}", username );
+            return false;
+        }
+        final String token = UUID.randomUUID().toString();
+        final Instant now = Instant.now();
+        try {
+            store.issue( token, username, origin, now.plus( life ) );
+        } catch( final SQLException | RuntimeException e ) {
+            LOG.warn( "Could not store a remember-me record for user {}; no cookie issued: {}", username, e.getMessage(), e );
+            return false;
+        }
+        store.scrubExpiredHourly( now );
+        final Cookie userId = getLoginCookie( token, secure );
+        userId.setMaxAge( ( int ) life.toSeconds() );
+        response.addCookie( userId );
+        LOG.debug( "Created login cookie for user {} for {}", username, life );
+        return true;
+    }
+
+    /**
+     * Clears away the login cookie, and deletes its database record as well.
      *
      * @param engine   Engine
      * @param request  Servlet request
@@ -310,10 +261,13 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
         legacyCookie.setMaxAge( 0 );
         response.addCookie( legacyCookie );
         final String uid = getLoginCookie( request );
-        if( uid != null ) {
-            final File cf = getCookieFile( engine, uid );
-            if( cf != null && !cf.delete() ) {
-                LOG.debug( "Error deleting cookie login {}", uid );
+        final LoginTokenStore store = LoginTokens.store( engine );
+        if( uid != null && store != null ) {
+            try {
+                store.delete( uid );
+            } catch( final SQLException | RuntimeException e ) {
+                // The token is a bearer credential: never log it.
+                LOG.warn( "Could not delete the remember-me record on logout; it lapses at its expiry: {}", e.getMessage(), e );
             }
         }
     }
@@ -338,40 +292,6 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
         // logouts for the JSESSIONID session cookie.
         loginCookie.setAttribute( "SameSite", "Lax" );
         return loginCookie;
-    }
-
-    /**
-     * Goes through the cookie directory and removes any obsolete files.
-     * The scrubbing takes place one day after the cookie was supposed to expire.
-     * However, if the user has logged in during the expiry period, the expiry is
-     * reset, and the cookie file left here.
-     *
-     * @param days number of days that the cookie will survive
-     * @param cookieDir cookie directory
-     */
-    private static synchronized void scrub( final int days, final File cookieDir ) {
-        LOG.debug( "Scrubbing cookieDir..." );
-        final File[] files = cookieDir.listFiles();
-        final long obsoleteDateLimit = System.currentTimeMillis() - ( ( long )days + 1 ) * 24 * 60 * 60 * 1000L;
-        int deleteCount = 0;
-
-        if( files == null ) {
-            LOG.debug( "Could not list cookie directory" );
-            return;
-        }
-        for( int i = 0; i < files.length; i++ ) {
-            final File cookieFile = files[ i ];
-            final long lastModified = cookieFile.lastModified();
-            if( lastModified < obsoleteDateLimit ) {
-                if( cookieFile.delete() ) {
-                    deleteCount++;
-                } else {
-                    LOG.debug( "Error deleting cookie login with index {}", i );
-                }
-            }
-        }
-
-        LOG.debug( "Removed {} obsolete cookie logins", deleteCount );
     }
 
 }

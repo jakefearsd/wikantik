@@ -20,6 +20,8 @@ package com.wikantik.auth.login;
 
 import com.wikantik.HttpMockFactory;
 import com.wikantik.TestEngine;
+import com.wikantik.jdbc.testing.PostgresTestDb;
+import com.wikantik.jdbc.testing.RequiresPostgres;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -30,9 +32,6 @@ import javax.security.auth.Subject;
 import javax.security.auth.callback.CallbackHandler;
 import javax.security.auth.login.LoginException;
 import javax.security.auth.spi.LoginModule;
-import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -45,7 +44,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The remember-me cookie as a credential: where its token may point, how long it lives, and what logout expires.
  */
+@RequiresPostgres
 class CookieAuthenticationLoginModuleCookieSecurityTest {
+
+    private static TestEngine newEngine( final Properties props ) throws Exception {
+        final TestEngine engine = new TestEngine( props );
+        PostgresTestDb.truncate( "login_token" );
+        engine.setManager( LoginTokenStore.class, new LoginTokenStore( PostgresTestDb.createDataSource() ) );
+        return engine;
+    }
 
     private static List< Cookie > capture( final HttpServletResponse response ) {
         final List< Cookie > cookies = new ArrayList<>();
@@ -66,29 +73,10 @@ class CookieAuthenticationLoginModuleCookieSecurityTest {
     }
 
     @Test
-    void aTokenPointingIntoASiblingDirectoryThatSharesTheCookieDirectoryPrefixIsRefused() throws Exception {
-        final TestEngine engine = new TestEngine( TestEngine.getTestProperties() );
-        final File work = new File( engine.getWorkDir() );
-        final File cookieDir = new File( work, CookieAuthenticationLoginModule.COOKIE_DIR );
-        assertTrue( cookieDir.exists() || cookieDir.mkdirs() );
-        final File sibling = new File( work, CookieAuthenticationLoginModule.COOKIE_DIR + "-sibling" );
-        assertTrue( sibling.exists() || sibling.mkdirs() );
-        final File siblingFile = new File( sibling, "token" );
-        Files.writeString( siblingFile.toPath(), "admin", StandardCharsets.UTF_8 );
-        try {
-            assertFalse( loginWith( engine, "../" + sibling.getName() + "/token" ),
-                    "a token that escapes the cookie directory must never authenticate" );
-        } finally {
-            Files.deleteIfExists( siblingFile.toPath() );
-            Files.deleteIfExists( sibling.toPath() );
-        }
-    }
-
-    @Test
     void theRememberMeCookieLivesForTheConfiguredNumberOfDays() throws Exception {
         final Properties props = TestEngine.getTestProperties();
         props.setProperty( CookieAuthenticationLoginModule.PROP_LOGIN_EXPIRY_DAYS, "3" );
-        final TestEngine engine = new TestEngine( props );
+        final TestEngine engine = newEngine( props );
         final HttpServletResponse response = HttpMockFactory.createHttpResponse();
         final List< Cookie > cookies = capture( response );
 
@@ -100,7 +88,7 @@ class CookieAuthenticationLoginModuleCookieSecurityTest {
 
     @Test
     void theRememberMeCookieDefaultsToFourteenDays() throws Exception {
-        final TestEngine engine = new TestEngine( TestEngine.getTestProperties() );
+        final TestEngine engine = newEngine( TestEngine.getTestProperties() );
         final HttpServletResponse response = HttpMockFactory.createHttpResponse();
         final List< Cookie > cookies = capture( response );
 
@@ -111,7 +99,7 @@ class CookieAuthenticationLoginModuleCookieSecurityTest {
 
     @Test
     void logoutExpiresBothTheCurrentAndTheLegacyCookieWithMatchingAttributes() throws Exception {
-        final TestEngine engine = new TestEngine( TestEngine.getTestProperties() );
+        final TestEngine engine = newEngine( TestEngine.getTestProperties() );
         final HttpServletRequest request = HttpMockFactory.createHttpRequest();
         Mockito.doReturn( true ).when( request ).isSecure();
         final HttpServletResponse response = HttpMockFactory.createHttpResponse();
@@ -132,7 +120,7 @@ class CookieAuthenticationLoginModuleCookieSecurityTest {
 
     @Test
     void logoutOverAPlainHttpRequestExpiresNonSecureCookies() throws Exception {
-        final TestEngine engine = new TestEngine( TestEngine.getTestProperties() );
+        final TestEngine engine = newEngine( TestEngine.getTestProperties() );
         final HttpServletRequest http = HttpMockFactory.createHttpRequest();
         Mockito.doReturn( false ).when( http ).isSecure();
         final HttpServletResponse response = HttpMockFactory.createHttpResponse();
@@ -149,7 +137,7 @@ class CookieAuthenticationLoginModuleCookieSecurityTest {
 
     @Test
     void logoutDeletesTheServerSideTokenSoItCanNeverAuthenticateAgain() throws Exception {
-        final TestEngine engine = new TestEngine( TestEngine.getTestProperties() );
+        final TestEngine engine = newEngine( TestEngine.getTestProperties() );
         final HttpServletResponse issued = HttpMockFactory.createHttpResponse();
         final List< Cookie > issuedCookies = capture( issued );
         CookieAuthenticationLoginModule.setLoginCookie( engine, issued, "janne", true );
@@ -160,8 +148,6 @@ class CookieAuthenticationLoginModuleCookieSecurityTest {
         Mockito.doReturn( new Cookie[] { new Cookie( "WikantikUID", token ) } ).when( request ).getCookies();
         CookieAuthenticationLoginModule.clearLoginCookie( engine, request, HttpMockFactory.createHttpResponse() );
 
-        final File file = new File( new File( engine.getWorkDir(), CookieAuthenticationLoginModule.COOKIE_DIR ), token );
-        assertFalse( file.exists() );
         assertFalse( loginWith( engine, token ) );
     }
 }

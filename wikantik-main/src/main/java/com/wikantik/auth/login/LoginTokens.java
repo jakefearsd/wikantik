@@ -35,9 +35,6 @@ public final class LoginTokens {
 
     private static final Logger LOG = LogManager.getLogger( LoginTokens.class );
 
-    /** Same default as the login module's cookie expiry. */
-    private static final int DEFAULT_EXPIRY_DAYS = 14;
-
     private LoginTokens() { }
 
     /**
@@ -52,7 +49,7 @@ public final class LoginTokens {
         final LoginTokenStore store = new LoginTokenStore( ds );
         engine.setManager( LoginTokenStore.class, store );
         final int days = TextUtil.getIntegerProperty( props, CookieAuthenticationLoginModule.PROP_LOGIN_EXPIRY_DAYS,
-                DEFAULT_EXPIRY_DAYS );
+                CookieAuthenticationLoginModule.DEFAULT_EXPIRY_DAYS );
         LoginCookieFileImport.run( store, new File( engine.getWorkDir(), CookieAuthenticationLoginModule.COOKIE_DIR ),
                 days, Instant.now() );
         return Optional.of( store );
@@ -60,6 +57,9 @@ public final class LoginTokens {
 
     /** The store wired on {@code engine}, or null when not wired or {@code engine} is not a {@link WikiEngine}. */
     public static LoginTokenStore store( final Engine engine ) {
-        return engine instanceof WikiEngine we ? we.serviceRegistry().get( LoginTokenStore.class ) : null;
+        if( !( engine instanceof WikiEngine we ) || we.serviceRegistry() == null ) {
+            return null;
+        }
+        return we.serviceRegistry().get( LoginTokenStore.class );
     }
 }

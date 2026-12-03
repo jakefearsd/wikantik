@@ -28,6 +28,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Locale;
@@ -49,6 +50,9 @@ public final class LoginTokenStore extends JdbcSupport {
             return name().toLowerCase( Locale.ROOT );
         }
     }
+
+    private static final Duration SCRUB_PERIOD = Duration.ofHours( 1 );
+    private final java.util.concurrent.atomic.AtomicReference< Instant > lastScrub = new java.util.concurrent.atomic.AtomicReference<>();
 
     public LoginTokenStore( final DataSource ds ) {
         super( ds );
@@ -86,6 +90,20 @@ public final class LoginTokenStore extends JdbcSupport {
     /** Deletes every record of exactly this login name; returns the count. */
     public int deleteFor( final String loginName ) throws SQLException {
         return update( "DELETE FROM login_token WHERE login_name = ?", ps -> ps.setString( 1, loginName ) );
+    }
+
+    /** Deletes expired records, but at most once an hour per store; returns the count (0 when skipped or failed, with a WARN). */
+    public int scrubExpiredHourly( final Instant now ) {
+        final Instant last = lastScrub.get();
+        if( last != null && now.isBefore( last.plus( SCRUB_PERIOD ) ) || !lastScrub.compareAndSet( last, now ) ) {
+            return 0;
+        }
+        try {
+            return scrubExpired( now );
+        } catch( final SQLException | RuntimeException e ) {
+            LOG.warn( "Could not scrub expired remember-me records; will retry in an hour: {}", e.getMessage(), e );
+            return 0;
+        }
     }
 
     /** Deletes records with {@code expires <= now}; returns the count. */

@@ -55,8 +55,10 @@ matching marker fails closed. Configuration detail is in [SingleSignOn.md](Singl
   `SameSite=Lax`, `Secure` on HTTPS, and holds an opaque, server-validated token.
   `RememberMeAuthFilter` uses it to re-establish the session after a restart or
   timeout. `wikantik.cookieAuthentication.expiry` sets the lifetime in days (default
-  14). The token-to-user mapping lives in `$wikantik.workDir/logincookies`; restrict
-  read access to that directory, because it can impersonate any user.
+  14); use does not extend it. The token-to-user mapping is the database table
+  `login_token` (only a hash of each token is stored), so a restart or a second
+  container keeps readers signed in; restrict database access accordingly. Records
+  left in `$wikantik.workDir/logincookies` are imported once on upgrade.
 - A user whose password was reset or created by an admin can be forced to change it;
   `MustChangePasswordFilter` enforces that before other `/api/*` and `/admin/*` calls.
 

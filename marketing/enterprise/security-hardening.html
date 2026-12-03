@@ -145,7 +145,7 @@
             <li><code>X-Frame-Options: DENY</code> — blocks clickjacking</li>
             <li><code>Referrer-Policy</code> — controls referrer leakage</li>
             <li><code>Strict-Transport-Security</code> — enforces HTTPS on compliant browsers</li>
-            <li><code>Cross-Origin-Embedder-Policy</code> and <code>Cross-Origin-Resource-Policy: same-origin</code> — keep other origins from embedding your resources</li>
+            <li><code>Cross-Origin-Resource-Policy: same-origin</code> — keeps other origins from embedding your resources. <code>Cross-Origin-Embedder-Policy</code> is not sent, because it would block the embedded YouTube player; the CSP <code>frame-src</code> allows only <code>youtube-nocookie.com</code></li>
           </ul>
 
           <h2>Session management</h2>

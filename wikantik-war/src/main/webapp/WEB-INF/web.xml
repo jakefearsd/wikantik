@@ -267,15 +267,9 @@
     http response headers into all outbound responses.
     most have optional init parameters that can be used to customize the output
    -->
-   <filter>
-     <filter-name>COEPFilter</filter-name>
-     <filter-class>com.wikantik.http.filter.COEPFilter</filter-class>
-     <async-supported>true</async-supported>
-   </filter>
-   <filter-mapping>
-     <filter-name>COEPFilter</filter-name>
-     <url-pattern>/*</url-pattern>
-   </filter-mapping>
+   <!-- COEPFilter is deliberately NOT registered: Cross-Origin-Embedder-Policy: require-corp would
+        block the embedded YouTube player (the YouTube plugin's click-to-play iframe), and nothing
+        in Wikantik needs cross-origin isolation. -->
    <filter>
      <filter-name>CORPFilter</filter-name>
      <filter-class>com.wikantik.http.filter.CORPFilter</filter-class>
@@ -353,14 +347,15 @@
         (KaTeX_Size3, the large-delimiter face, among them) as data:font/woff2 inside its own
         stylesheet - without it, every page with display math loses its big delimiters;
         img-src allows data: + https: for wiki-content images; worker-src allows blob: for
-        client-side visualisations. Tune the policy via the CSPValue init-param below. -->
+        client-side visualisations; frame-src allows only the YouTube plugin's
+        youtube-nocookie.com player iframe. Tune the policy via the CSPValue init-param below. -->
    <filter>
      <filter-name>CSPFilter</filter-name>
      <filter-class>com.wikantik.http.filter.CSPFilter</filter-class>
      <async-supported>true</async-supported>
      <init-param>
        <param-name>CSPValue</param-name>
-       <param-value>default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'</param-value>
+       <param-value>default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; frame-src https://www.youtube-nocookie.com</param-value>
      </init-param>
    </filter>
    <filter-mapping>

@@ -582,10 +582,13 @@ served to another.
   `ObjectInputStream` is used.
 - Responses carry `Content-Security-Policy`, `Strict-Transport-Security`,
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
-  `Referrer-Policy: no-referrer-when-downgrade`, `Cross-Origin-Embedder-Policy: require-corp`
+  `Referrer-Policy: no-referrer-when-downgrade`
   and `Cross-Origin-Resource-Policy: same-origin`, applied by the filters in `web.xml`
   (`CSPFilter`, `STSFilter`, `ClickJackFilter`, `ContentTypeOptionsFilter`,
-  `ReferrerPolicyFilter`, `COEPFilter`, `CORPFilter`).
+  `ReferrerPolicyFilter`, `CORPFilter`). `Cross-Origin-Embedder-Policy` is deliberately
+  not sent: `require-corp` would block the embedded YouTube player, and nothing in Wikantik
+  needs cross-origin isolation. The CSP's `frame-src` allows only
+  `https://www.youtube-nocookie.com`, for the `YouTube` plugin's click-to-play iframe.
 - `/api/health` and `/metrics` are reachable only from loopback and RFC 1918 networks
   (`InternalNetworkFilter`).
 - MCP write tools refuse system pages; `wikantik.systemPages.mcpEditable` (default

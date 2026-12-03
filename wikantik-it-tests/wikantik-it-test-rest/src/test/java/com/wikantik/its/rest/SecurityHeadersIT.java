@@ -68,6 +68,11 @@ public class SecurityHeadersIT {
                 "CSP must set frame-ancestors 'none' (clickjacking) on " + path + "; was: " + policy );
         assertTrue( policy.contains( "object-src 'none'" ),
                 "CSP must set object-src 'none' on " + path + "; was: " + policy );
+        assertTrue( policy.contains( "frame-src https://www.youtube-nocookie.com" ),
+                "CSP must allow the youtube-nocookie player frame on " + path + "; was: " + policy );
+        assertTrue( resp.headers().firstValue( "Cross-Origin-Embedder-Policy" ).isEmpty(),
+                "Cross-Origin-Embedder-Policy must not be sent on " + path
+                + " (require-corp would block the embedded YouTube player)" );
 
         final Optional< String > xfo = resp.headers().firstValue( "X-Frame-Options" );
         assertTrue( xfo.isPresent(), "X-Frame-Options header must be present on " + path );

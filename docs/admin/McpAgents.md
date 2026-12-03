@@ -236,7 +236,7 @@ returns as its instructions on `initialize`. Every write tool refuses system pag
 | `list_comment_threads` | Reader comment threads the commenter made available to agents, by page or cluster; each comment is marked `trusted` or not | read |
 | `respond_to_comment_thread` | Reply to, resolve or dismiss a comment thread as an agent; `resolve` needs a trusted comment, `dismiss` needs a reason | write (comments only) |
 | `list_attachments` | A page's attachments (name, size, version, author, `/attach/...` URL) | read |
-| `upload_attachment` | Store a file (base64, at most 10 MiB, operator upload policy applies) on an existing page; returns the Markdown to embed it. The way to put an image on a page: inline SVG and `data:` URIs are sanitized away and COEP blocks third-party images | write |
+| `upload_attachment` | Store a file (base64, at most 10 MiB, operator upload policy applies) on an existing page; returns the Markdown to embed it. The way to put an image on a page: inline SVG and `data:` URIs are sanitized away and the page-served CSP/hotlink limits make attachments the dependable route | write |
 | `rename_attachment` | Rename an attachment on a page (extension must not change) | write |
 | `delete_attachment` | Delete an attachment (`confirm=true` required) | write |
 

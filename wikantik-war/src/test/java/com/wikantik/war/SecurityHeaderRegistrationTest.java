@@ -173,6 +173,22 @@ class SecurityHeaderRegistrationTest {
     }
 
     @Test
+    void coepFilter_isNotMapped() throws Exception {
+        final Document doc = webXml();
+        assertTrue( mappingsFor( doc, "COEPFilter" ).isEmpty(),
+                "COEPFilter must not be mapped: Cross-Origin-Embedder-Policy: require-corp would block "
+                + "the embedded YouTube player (nothing in Wikantik needs cross-origin isolation)" );
+    }
+
+    @Test
+    void csp_allowsTheYouTubeNoCookiePlayerFrame() throws Exception {
+        final String csp = initParam( webXml(), "CSPFilter", "CSPValue" );
+        assertNotNull( csp, "CSPFilter must declare a CSPValue init-param (the production policy)" );
+        assertTrue( csp.contains( "frame-src https://www.youtube-nocookie.com" ),
+                "CSP must allow frame-src https://www.youtube-nocookie.com for the YouTube plugin; was: " + csp );
+    }
+
+    @Test
     void securityHeaderFilters_runBeforeChainShortCircuitingContentFilters() throws Exception {
         final Document doc = webXml();
         // SpaRoutingFilter and WikiPageFormatFilter serve /wiki/* (and the SPA shell) by WRITING the
@@ -188,7 +204,7 @@ class SecurityHeaderRegistrationTest {
 
         for ( final String headerFilter : new String[] {
                 "CSPFilter", "ClickJackFilter", "STSFilter", "ContentTypeOptionsFilter",
-                "ReferrerPolicyFilter", "COEPFilter", "CORPFilter", "CrossDomainFilter" } ) {
+                "ReferrerPolicyFilter", "CORPFilter", "CrossDomainFilter" } ) {
             final int idx = firstMappingIndex( doc, headerFilter );
             assertTrue( idx >= 0, headerFilter + " must be mapped in web.xml" );
             assertTrue( idx < earliestContent,

@@ -1,0 +1,133 @@
+/*
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements.  See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership.  The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License.  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+ */
+package com.wikantik.auth.login;
+
+import com.wikantik.auth.login.LoginTokenStore.Origin;
+import com.wikantik.jdbc.testing.PostgresTestDb;
+import com.wikantik.jdbc.testing.RequiresPostgres;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@RequiresPostgres
+class LoginTokenStoreTest {
+
+    private static final Instant NOW = Instant.parse( "2026-12-03T12:00:00Z" );
+    private DataSource ds;
+    private LoginTokenStore store;
+
+    @BeforeEach
+    void setUp() {
+        ds = PostgresTestDb.createDataSource();
+        PostgresTestDb.truncate( "login_token" );
+        store = new LoginTokenStore( ds );
+    }
+
+    @Test
+    void issuedTokenResolvesToItsOwner() throws Exception {
+        store.issue( "t1", "alice", Origin.PASSWORD, NOW.plus( Duration.ofDays( 14 ) ) );
+        assertEquals( Optional.of( "alice" ), store.ownerOf( "t1", NOW ) );
+        assertEquals( Optional.empty(), store.ownerOf( "other", NOW ) );
+    }
+
+    @Test
+    void expiredRecordIsRefusedBeforeScrub() throws Exception {
+        store.issue( "t1", "alice", Origin.PASSWORD, NOW.minusSeconds( 1 ) );
+        assertTrue( store.ownerOf( "t1", NOW ).isEmpty() );
+    }
+
+    @Test
+    void recordExpiringExactlyNowIsRefused() throws Exception {
+        store.issue( "t1", "alice", Origin.PASSWORD, NOW );
+        assertTrue( store.ownerOf( "t1", NOW ).isEmpty() );
+    }
+
+    @Test
+    void onlyTheHashIsStored() throws Exception {
+        store.issue( "t1", "alice", Origin.PASSWORD, NOW.plusSeconds( 60 ) );
+        try ( Connection c = ds.getConnection();
+              Statement st = c.createStatement();
+              ResultSet rs = st.executeQuery( "SELECT token_hash, login_name, origin FROM login_token" ) ) {
+            assertTrue( rs.next() );
+            final String hash = rs.getString( 1 );
+            assertEquals( LoginTokenStore.hash( "t1" ), hash );
+            assertEquals( 64, hash.length() );
+            assertNotEquals( "t1", rs.getString( 2 ) );
+            assertNotEquals( "t1", rs.getString( 3 ) );
+            assertFalse( rs.next() );
+        }
+    }
+
+    @Test
+    void deleteRemovesOneToken() throws Exception {
+        store.issue( "t1", "alice", Origin.PASSWORD, NOW.plusSeconds( 60 ) );
+        store.issue( "t2", "alice", Origin.PASSWORD, NOW.plusSeconds( 60 ) );
+        store.delete( "t1" );
+        assertTrue( store.ownerOf( "t1", NOW ).isEmpty() );
+        assertTrue( store.ownerOf( "t2", NOW ).isPresent() );
+    }
+
+    @Test
+    void deleteForRemovesEveryTokenOfThatLoginOnly() throws Exception {
+        store.issue( "t1", "alice", Origin.PASSWORD, NOW.plusSeconds( 60 ) );
+        store.issue( "t2", "alice", Origin.SSO, NOW.plusSeconds( 60 ) );
+        store.issue( "t3", "bob", Origin.PASSWORD, NOW.plusSeconds( 60 ) );
+        assertEquals( 2, store.deleteFor( "alice" ) );
+        assertTrue( store.ownerOf( "t1", NOW ).isEmpty() );
+        assertTrue( store.ownerOf( "t2", NOW ).isEmpty() );
+        assertEquals( Optional.of( "bob" ), store.ownerOf( "t3", NOW ) );
+    }
+
+    @Test
+    void scrubExpiredDeletesOnlyExpired() throws Exception {
+        store.issue( "old1", "alice", Origin.PASSWORD, NOW.minusSeconds( 10 ) );
+        store.issue( "old2", "bob", Origin.PASSWORD, NOW );
+        store.issue( "live", "carol", Origin.PASSWORD, NOW.plusSeconds( 10 ) );
+        assertEquals( 2, store.scrubExpired( NOW ) );
+        assertEquals( Optional.of( "carol" ), store.ownerOf( "live", NOW ) );
+    }
+
+    @Test
+    void insertIfAbsentDoesNotOverwrite() throws Exception {
+        final Instant exp = NOW.plusSeconds( 60 );
+        assertTrue( store.insertIfAbsent( "t1", "alice", Origin.PASSWORD, exp ) );
+        assertFalse( store.insertIfAbsent( "t1", "mallory", Origin.SSO, exp ) );
+        assertEquals( Optional.of( "alice" ), store.ownerOf( "t1", NOW ) );
+    }
+
+    @Test
+    void originIsStoredLowercase() throws Exception {
+        store.issue( "t1", "alice", Origin.SSO, NOW.plusSeconds( 60 ) );
+        try ( Connection c = ds.getConnection();
+              Statement st = c.createStatement();
+              ResultSet rs = st.executeQuery( "SELECT origin FROM login_token" ) ) {
+            assertTrue( rs.next() );
+            assertEquals( "sso", rs.getString( 1 ) );
+        }
+    }
+}

@@ -88,7 +88,7 @@ public class RememberMeIT {
         final JsonObject me = whoAmI( cookie );
 
         assertTrue( me.get( "authenticated" ).getAsBoolean(), "the remember-me cookie alone must sign the reader in: " + me );
-        assertEquals( ADMIN, me.get( "login" ).getAsString() );
+        assertEquals( ADMIN, me.get( "loginPrincipal" ).getAsString() );
     }
 
     @Test

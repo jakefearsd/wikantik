@@ -44,7 +44,7 @@ class LoginTokenStoreTest {
     @BeforeEach
     void setUp() {
         ds = PostgresTestDb.createDataSource();
-        PostgresTestDb.truncate( "login_token" );
+        PostgresTestDb.truncate( "login_token", "deleted_logins" );
         store = new LoginTokenStore( ds );
     }
 
@@ -53,6 +53,15 @@ class LoginTokenStoreTest {
         store.issue( "t1", "alice", Origin.PASSWORD, NOW.plus( Duration.ofDays( 14 ) ) );
         assertEquals( Optional.of( "alice" ), store.ownerOf( "t1", NOW ) );
         assertEquals( Optional.empty(), store.ownerOf( "other", NOW ) );
+    }
+
+    @Test
+    void aDeletedLoginOwnsNoToken() throws Exception {
+        store.issue( "t1", "alice", Origin.PASSWORD, NOW.plus( Duration.ofDays( 14 ) ) );
+        store.issue( "t2", "bob", Origin.SSO, NOW.plus( Duration.ofDays( 14 ) ) );
+        new com.wikantik.auth.user.DeletedLoginRepository( new com.wikantik.jdbc.Jdbc( ds ) ).record( "ALICE" );
+        assertEquals( Optional.empty(), store.ownerOf( "t1", NOW ), "tombstones match case-insensitively" );
+        assertEquals( Optional.of( "bob" ), store.ownerOf( "t2", NOW ) );
     }
 
     @Test

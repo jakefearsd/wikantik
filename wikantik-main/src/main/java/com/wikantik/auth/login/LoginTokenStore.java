@@ -75,9 +75,16 @@ public final class LoginTokenStore extends JdbcSupport {
                 + "ON CONFLICT DO NOTHING", ps -> bindRecord( ps, token, loginName, origin, expires ) ) > 0;
     }
 
-    /** The login that owns the token, or empty when absent or expired ({@code expires <= now}). */
+    /**
+     * The login that owns the token, or empty when absent, expired ({@code expires <= now}) or owned by a deleted
+     * account. A deleted login is one in the {@code deleted_logins} tombstone (V065), matched case-insensitively as
+     * account deletion and every create path match it: its records can outlive the deletion (a boot that never wired
+     * this store, or 2.8.15 serving the same database), and must never sign it in again. One query, so a tombstone
+     * that cannot be read fails the lookup like any other database error.
+     */
     public Optional< String > ownerOf( final String token, final Instant now ) throws SQLException {
-        return queryOne( "SELECT login_name FROM login_token WHERE token_hash = ? AND expires > ?", ps -> {
+        return queryOne( "SELECT t.login_name FROM login_token t WHERE t.token_hash = ? AND t.expires > ? "
+                + "AND NOT EXISTS ( SELECT 1 FROM deleted_logins d WHERE lower( d.login_name ) = lower( t.login_name ) )", ps -> {
             ps.setString( 1, hash( token ) );
             ps.setTimestamp( 2, Timestamp.from( now ) );
         }, rs -> rs.getString( 1 ) );

@@ -960,8 +960,17 @@ public class WikiEngine implements Engine {
      */
     private void initDataSourceSubsystems( final Properties props ) {
         final String datasource = AbstractJDBCDatabase.datasourceName( props );
+        final javax.sql.DataSource ds;
         try {
-            final WiringEnv env = new WiringEnv( props, resolveConfiguredDataSource( datasource ),
+            ds = resolveConfiguredDataSource( datasource );
+        } catch ( final javax.naming.NamingException | RuntimeException e ) {
+            LOG.warn( "Knowledge subsystem initialization failed: {}", e.getMessage(), e );
+            // No database, so no boot step runs: say here, once, that remember-me is off.
+            com.wikantik.auth.login.LoginTokens.wire( this, props, null );
+            return;
+        }
+        try {
+            final WiringEnv env = new WiringEnv( props, ds,
                 getManager( SearchManager.class ),
                 com.wikantik.api.observability.MeterRegistryHolder.get(),
                 getManager( PageManager.class ),
@@ -978,7 +987,7 @@ public class WikiEngine implements Engine {
 
             LOG.info( "Knowledge subsystem initialized with datasource '{}'", datasource );
 
-        } catch ( final javax.naming.NamingException | RuntimeException e ) {
+        } catch ( final RuntimeException e ) {
             LOG.warn( "Knowledge subsystem initialization failed: {}", e.getMessage(), e );
         }
     }
@@ -1003,6 +1012,13 @@ public class WikiEngine implements Engine {
      */
     List< BootStep > dataSourceBootSteps( final DataSourceBootProducts made ) {
         return List.of(
+            // Remember-me records live in login_token: register the store and import the old cookie files once. First,
+            // because it needs only the datasource and the work directory: after an aborting step it would never run,
+            // and with no store remember-me goes off without a word and account deletion revokes no record.
+            BootStep.continueOnFailure( "login-tokens", env ->
+                com.wikantik.auth.login.LoginTokens.wire( this, env.props(), env.dataSource() ),
+                e -> LOG.warn( "login token wiring failed (continuing without remember-me): {}", e.getMessage(), e ) ),
+
             // The anchored-comments DAOs (PageOwnerService, MentionService) ask "does this login exist?", "who is the
             // frontmatter author of this canonical_id?" and "which login owns this users.uid?". The first and third
             // live in the Auth subsystem (built before this boot), the second in the structural index (built by the
@@ -1099,11 +1115,6 @@ public class WikiEngine implements Engine {
             BootStep.continueOnFailure( "collaboration", env ->
                 com.wikantik.collab.adapter.CollabWiring.wire( this, env.props(), env.dataSource(), env.pageManager() ),
                 e -> LOG.warn( "collaboration wiring failed (continuing without collaboration): {}", e.getMessage(), e ) ),
-
-            // Remember-me records live in login_token: register the store and import the old cookie files once.
-            BootStep.continueOnFailure( "login-tokens", env ->
-                com.wikantik.auth.login.LoginTokens.wire( this, env.props(), env.dataSource() ),
-                e -> LOG.warn( "login token wiring failed (continuing without remember-me): {}", e.getMessage(), e ) ),
 
             // The ontology step's startup rebuildIfEmpty() has already run, so a first-boot rebuild does NOT trigger
             // a drift sweep — the first sweep comes from the nightly scheduler or the admin dashboard. Intentional:

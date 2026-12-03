@@ -21,6 +21,8 @@ package com.wikantik.auth.login;
 import com.wikantik.TestEngine;
 import com.wikantik.jdbc.testing.PostgresTestDb;
 import com.wikantik.jdbc.testing.RequiresPostgres;
+import com.wikantik.testing.LogCapture;
+import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
@@ -38,6 +40,22 @@ class LoginTokensTest {
             assertNull( LoginTokens.store( engine ) );
         } finally {
             engine.stop();
+        }
+    }
+
+    /** A unit-test engine has no JNDI datasource, as a wiki with no database configured has none. */
+    @Test
+    void aBootWithNoDatabaseSaysOnceThatRememberMeIsOff() {
+        try( LogCapture log = new LogCapture( LoginTokens.class, Level.INFO ) ) {
+            final TestEngine engine = TestEngine.build();
+            try {
+                assertNull( LoginTokens.store( engine ) );
+                assertEquals( 1, log.at( Level.INFO ).stream()
+                        .filter( e -> e.getMessage().getFormattedMessage().contains( "remember-me is off" ) ).count(),
+                        "said once at startup: " + log.events() );
+            } finally {
+                engine.stop();
+            }
         }
     }
 

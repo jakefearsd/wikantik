@@ -49,7 +49,7 @@ class CookieAuthenticationLoginModuleCookieSecurityTest {
 
     private static TestEngine newEngine( final Properties props ) throws Exception {
         final TestEngine engine = new TestEngine( props );
-        PostgresTestDb.truncate( "login_token" );
+        PostgresTestDb.truncate( "login_token", "deleted_logins" );
         engine.setManager( LoginTokenStore.class, new LoginTokenStore( PostgresTestDb.createDataSource() ) );
         return engine;
     }

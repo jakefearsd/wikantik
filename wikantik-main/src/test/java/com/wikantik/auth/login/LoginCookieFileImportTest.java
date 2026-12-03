@@ -49,7 +49,7 @@ class LoginCookieFileImportTest {
     @BeforeEach
     void setUp() {
         ds = PostgresTestDb.createDataSource();
-        PostgresTestDb.truncate( "login_token" );
+        PostgresTestDb.truncate( "login_token", "deleted_logins" );
         store = new LoginTokenStore( ds );
     }
 

@@ -153,7 +153,7 @@ public class WikiSessionTest {
     }
 
     private static void withLoginTokenStore( final TestEngine engine ) {
-        com.wikantik.jdbc.testing.PostgresTestDb.truncate( "login_token" );
+        com.wikantik.jdbc.testing.PostgresTestDb.truncate( "login_token", "deleted_logins" );
         engine.setManager( com.wikantik.auth.login.LoginTokenStore.class,
                 new com.wikantik.auth.login.LoginTokenStore( com.wikantik.jdbc.testing.PostgresTestDb.createDataSource() ) );
     }

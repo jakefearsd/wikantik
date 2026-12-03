@@ -23,14 +23,19 @@ import com.wikantik.TestEngine;
 import com.wikantik.auth.UserManager;
 import com.wikantik.auth.Users;
 import com.wikantik.auth.WikiPrincipal;
+import com.wikantik.auth.user.DeletedLoginRepository;
 import com.wikantik.auth.user.UserDatabase;
 import com.wikantik.auth.user.UserProfile;
+import com.wikantik.jdbc.Jdbc;
 import com.wikantik.jdbc.testing.FaultInjectingDataSource;
 import com.wikantik.jdbc.testing.PostgresTestDb;
 import com.wikantik.jdbc.testing.RequiresPostgres;
+import com.wikantik.testing.LogCapture;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -51,6 +56,7 @@ import java.security.Principal;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 
@@ -75,7 +81,7 @@ class CookieAuthenticationLoginModuleCITest {
         engine = new TestEngine( props );
         subject = new Subject();
         ds = PostgresTestDb.createDataSource();
-        PostgresTestDb.truncate( "login_token" );
+        PostgresTestDb.truncate( "login_token", "deleted_logins" );
         store = new LoginTokenStore( ds );
         engine.setManager( LoginTokenStore.class, store );
     }
@@ -227,12 +233,50 @@ class CookieAuthenticationLoginModuleCITest {
         final FaultInjectingDataSource faulty = new FaultInjectingDataSource( ds );
         faulty.failOn( 1, new IllegalStateException( "test: database down" ) );
         engine.setManager( LoginTokenStore.class, new LoginTokenStore( faulty ) );
-        try {
-            assertFalse( cookieLogin( uid ) );
-        } catch( final LoginException expected ) {
-            // also an acceptable fail-closed outcome
-            assertInstanceOf( FailedLoginException.class, expected );
+        CookieAuthenticationLoginModule.LOOKUP_FAILURE_WARNS.reset();
+        try( LogCapture log = new LogCapture( CookieAuthenticationLoginModule.class, Level.DEBUG ) ) {
+            assertThrows( FailedLoginException.class, () -> cookieLogin( uid ) );
+
+            final List< LogEvent > warns = log.at( Level.WARN );
+            assertEquals( 1, warns.size(), "one WARN for the failed lookup: " + warns );
+            assertTrue( warns.get( 0 ).getMessage().getFormattedMessage().contains( "test: database down" ),
+                    warns.get( 0 ).getMessage().getFormattedMessage() );
+            assertNull( warns.get( 0 ).getThrown(), "the WARN carries no stack trace; DEBUG has it" );
+            assertTrue( log.at( Level.DEBUG ).stream().anyMatch( e -> e.getThrown() != null ),
+                    "the stack trace is logged at DEBUG" );
         }
+    }
+
+    /** A made-up cookie during an outage must not grow the log at the caller's rate. */
+    @Test
+    void repeatedLookupFailuresWarnOnceAMinute() throws Exception {
+        final DataSource down = Mockito.mock( DataSource.class );
+        Mockito.when( down.getConnection() ).thenThrow( new java.sql.SQLException( "test: database down" ) );
+        engine.setManager( LoginTokenStore.class, new LoginTokenStore( down ) );
+        CookieAuthenticationLoginModule.LOOKUP_FAILURE_WARNS.reset();
+        try( LogCapture log = new LogCapture( CookieAuthenticationLoginModule.class, Level.WARN ) ) {
+            for( int i = 0; i < 5; i++ ) {
+                assertThrows( FailedLoginException.class, () -> cookieLogin( "made-up-token" ) );
+            }
+            assertEquals( 1, log.at( Level.WARN ).size(), "five failures inside a minute give one WARN" );
+        }
+    }
+
+    // --- a deleted account's remember-me records never sign it in again ---
+
+    @Test
+    void rememberedCookieOfADeletedLoginDoesNotSignIn() throws Exception {
+        // Rows can outlive the deletion: a boot without the store, or 2.8.15 serving the same database, deletes
+        // nothing from login_token. The tombstone (V065) is matched the way the deletion path matches it.
+        final String uid = issueCookie( "gone-user" );
+        new DeletedLoginRepository( new Jdbc( ds ) ).record( "Gone-User" );
+        assertFalse( cookieLogin( uid ), "a tombstoned login must not sign in from a remembered cookie" );
+    }
+
+    @Test
+    void rememberedCookieOfALiveLoginSignsInBesideATombstone() throws Exception {
+        new DeletedLoginRepository( new Jdbc( ds ) ).record( "gone-user" );
+        assertTrue( cookieLogin( issueCookie( "janne" ) ), "a live login still signs in" );
     }
 
     @Test

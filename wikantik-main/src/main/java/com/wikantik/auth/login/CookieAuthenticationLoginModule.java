@@ -90,6 +90,12 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
     public static final int DEFAULT_EXPIRY_DAYS = 14;
 
     /**
+     * At most one WARN a minute, per JVM, for a failed record lookup: any caller can send a made-up cookie, so during
+     * a database outage the lookup fails at the caller's rate. The stack trace goes to DEBUG.
+     */
+    static final LogThrottle LOOKUP_FAILURE_WARNS = new LogThrottle( Duration.ofMinutes( 1 ), System::nanoTime );
+
+    /**
      * {@inheritDoc}
      *
      * @see javax.security.auth.spi.LoginModule#login()
@@ -117,7 +123,7 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
                     owner = store.ownerOf( uid, Instant.now() );
                 } catch( final SQLException | RuntimeException e ) {
                     // The token is a bearer credential: never log it.
-                    LOG.warn( "Could not look up a remember-me record; rejecting the cookie login: {}", e.getMessage(), e );
+                    warnLookupFailure( e );
                     throw new FailedLoginException( "Remember-me records are unavailable." );
                 }
                 if( owner.isPresent() ) {
@@ -164,6 +170,16 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
             throw le;
         }
         return false;
+    }
+
+    /** The WARN without its stack trace, at most once a minute with a count of the ones held back; the trace at DEBUG. */
+    private static void warnLookupFailure( final Exception e ) {
+        final long held = LOOKUP_FAILURE_WARNS.permit();
+        if( held != LogThrottle.HELD ) {
+            LOG.warn( "Could not look up a remember-me record; rejecting the cookie login ({} more such failures since "
+                    + "the last of these warnings, which come at most once a minute): {}", held, e.getMessage() );
+        }
+        LOG.debug( "Remember-me record lookup failed", e );
     }
 
     /**
@@ -232,7 +248,7 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
         }
         store.scrubExpiredHourly( now );
         final Cookie userId = getLoginCookie( token, secure );
-        userId.setMaxAge( ( int ) life.toSeconds() );
+        userId.setMaxAge( ( int ) Math.min( Integer.MAX_VALUE, life.toSeconds() ) );
         response.addCookie( userId );
         LOG.debug( "Created login cookie for user {} for {}", username, life );
         return true;

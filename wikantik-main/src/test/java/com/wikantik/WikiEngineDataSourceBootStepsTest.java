@@ -31,7 +31,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  * Pins the datasource boot order and each step's failure policy to what the pre-BootSequence
  * {@code initDataSourceSubsystems} did: connectors, collaboration and work management had their own catch and
  * continued; anything else fell through to the method's single catch and abandoned the rest. The later remember-me
- * store, {@code login-tokens}, continues the same way, so a sign-in store failure never stops the wiki.
+ * store, {@code login-tokens}, continues the same way, so a sign-in store failure never stops the wiki, and it runs
+ * first: an aborting step before it would leave no store, so remember-me would go off without a word and account
+ * deletion would revoke nothing.
  */
 class WikiEngineDataSourceBootStepsTest {
 
@@ -45,6 +47,7 @@ class WikiEngineDataSourceBootStepsTest {
             final String abort = ":" + FailurePolicy.ABORT_REST;
             final String cont = ":" + FailurePolicy.CONTINUE;
             assertEquals( List.of(
+                "login-tokens" + cont,
                 "persistence" + abort,
                 "audit-dropped-gauge" + abort,
                 "knowledge-core" + abort,
@@ -54,7 +57,6 @@ class WikiEngineDataSourceBootStepsTest {
                 "ontology" + abort,
                 "connectors" + cont,
                 "collaboration" + cont,
-                "login-tokens" + cont,
                 "drift" + abort,
                 "citations" + abort,
                 "content-dates" + abort,

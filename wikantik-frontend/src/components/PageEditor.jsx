@@ -90,6 +90,7 @@ import DraftBanner from '../collab/DraftBanner';
 import PublishDialog from '../collab/PublishDialog';
 import Modal from './ui/Modal';
 import AccessRuleForm from './editor/AccessRuleForm';
+import YouTubeForm from './editor/YouTubeForm';
 import LinkCard from './editor/LinkCard';
 import { useLinkCard } from '../hooks/useLinkCard';
 import TableControls from './editor/TableControls';
@@ -1065,6 +1066,18 @@ export default function PageEditor({ collabTransport } = {}) {
     // After the dialog's focus trap has handed focus back to whatever opened it (a toolbar button, the palette).
     requestAnimationFrame(() => editorRef.current?.focus());
   }, [applyFormat]);
+  // The video form: the command opens it, Insert writes the plugin text at the caret the editor kept meanwhile.
+  const [videoOpen, setVideoOpen] = useState(false);
+  const pickVideo = useCallback(() => {
+    if (editorRef.current?.getView?.()?.state?.readOnly) return; // nothing could be inserted
+    setVideoOpen(true);
+  }, []);
+  const closeVideo = useCallback(() => setVideoOpen(false), []);
+  const insertVideoFromForm = useCallback((text) => {
+    setVideoOpen(false);
+    editorRef.current?.pasteText?.(text);
+    requestAnimationFrame(() => editorRef.current?.focus());
+  }, []);
   const foldAll = useCallback(() => editorRef.current?.foldAll?.(), []);
   const unfoldAll = useCallback(() => editorRef.current?.unfoldAll?.(), []);
   // "Paste as plain text" from the palette: the browser may refuse a programmatic clipboard read (permission prompt
@@ -1129,8 +1142,8 @@ export default function PageEditor({ collabTransport } = {}) {
   // Built inside the effect (not during render): several actions read refs, which render must not touch.
   useEffect(() => registerCommands(buildEditorCommands({
     format: applyFormat, save: saveNow, pickImage, togglePreview, toggleRail, foldAll, unfoldAll, toggleLivePreview: toggleEditorMode,
-    pastePlain, copyBlockLink, pickAccessRule, showSourcePane,
-  })), [applyFormat, saveNow, pickImage, togglePreview, toggleRail, foldAll, unfoldAll, toggleEditorMode, pastePlain, copyBlockLink, pickAccessRule, showSourcePane]);
+    pastePlain, copyBlockLink, pickAccessRule, pickVideo, showSourcePane,
+  })), [applyFormat, saveNow, pickImage, togglePreview, toggleRail, foldAll, unfoldAll, toggleEditorMode, pastePlain, copyBlockLink, pickAccessRule, pickVideo, showSourcePane]);
   // A paste converted to Markdown: the first one of the session says how to get plain text instead. Embedded raster
   // images upload in place (handlePasteImages); the ones that cannot (svg, blob:/file:/cid:, unreadable, oversize, past the
   // per-paste cap) are reported every time rather than dropped silently.
@@ -2193,6 +2206,7 @@ export default function PageEditor({ collabTransport } = {}) {
         </div>
       </Modal>
       <AccessRuleForm open={accessRuleOpen} onClose={closeAccessRule} onInsert={insertAccessRuleFromForm} />
+      <YouTubeForm open={videoOpen} onClose={closeVideo} onInsert={insertVideoFromForm} />
       {loginOpen && <LoginForm onClose={() => { setLoginOpen(false); collab.resume(); }} />}
 
       <AttachmentPanel

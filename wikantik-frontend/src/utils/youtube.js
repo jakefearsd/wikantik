@@ -108,3 +108,34 @@ export function handleYouTubeClick(e) {
   playYouTube(figure);
   return parsed.id;
 }
+
+const ANY_HOSTS = new Set([...WATCH_HOSTS, 'youtu.be', 'youtube-nocookie.com', 'www.youtube-nocookie.com']);
+
+/**
+ * Editor input to a video: a YouTube address (watch, youtu.be, shorts or embed form) or a bare 11-character id.
+ * @returns {{id: string, start: number} | null} start comes from a `t=` param when present, else 0.
+ */
+export function videoIdFrom(input) {
+  if (typeof input !== 'string') return null;
+  const text = input.trim();
+  if (VIDEO_ID.test(text)) return { id: text, start: 0 };
+  let url;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || !ANY_HOSTS.has(url.hostname)) return null;
+  let id = null;
+  if (url.hostname === 'youtu.be') {
+    id = url.pathname.slice(1);
+  } else if (url.pathname === '/watch') {
+    id = url.searchParams.get('v');
+  } else {
+    const m = /^\/(?:shorts|embed)\/([^/]+)\/?$/.exec(url.pathname);
+    if (m) id = m[1];
+  }
+  if (!id || !VIDEO_ID.test(id)) return null;
+  const t = START.exec(url.searchParams.get('t') ?? '');
+  return { id, start: t ? parseInt(t[1], 10) : 0 };
+}

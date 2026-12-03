@@ -29,7 +29,7 @@ describe('buildEditorCommands', () => {
     expect(slash).toEqual(['callout-danger', 'callout-info', 'callout-note', 'callout-tip', 'callout-warning',
       'code-block', 'heading-1', 'heading-2', 'heading-3', 'heading-4', 'horizontal-rule', 'insert-image', 'insert-link',
       'insert-table', 'math-block', 'format-list', 'format-ordered-list', 'format-task-list', 'format-quote',
-      'insert-mermaid', 'insert-plantuml', 'insert-footnote', 'insert-embed', 'insert-access-rule', 'format-highlight',
+      'insert-mermaid', 'insert-plantuml', 'insert-footnote', 'insert-embed', 'insert-video', 'insert-access-rule', 'format-highlight',
       'toggle-comment'].sort());
   });
 
@@ -51,6 +51,16 @@ describe('buildEditorCommands', () => {
     c.run();
     expect(d.format).toHaveBeenCalledTimes(1);
     expect(d.format).toHaveBeenCalledWith(arg);
+  });
+
+  it('"Insert video" is a slash command that opens the form instead of formatting', () => {
+    const d = { ...deps(), pickVideo: vi.fn() };
+    const c = buildEditorCommands(d).find((x) => x.id === 'insert-video');
+    expect(c).toMatchObject({ title: 'Insert video', slash: true });
+    expect(c.keywords).toEqual(['youtube', 'video', 'embed']);
+    c.run();
+    expect(d.pickVideo).toHaveBeenCalledTimes(1);
+    expect(d.format).not.toHaveBeenCalled();
   });
 
   it('declares Strikethrough with its Mod-Shift-X hint', () => {

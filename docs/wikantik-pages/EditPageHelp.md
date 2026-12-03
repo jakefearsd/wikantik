@@ -40,7 +40,7 @@ The toolbar works the same way in both modes: in Source it writes the same Markd
 
 * The buttons are bold, italic, strikethrough, bulleted list, numbered list, task list, quote, inline code, table and link. A button is lit when the cursor is in text of that kind, and pressing it again takes the formatting off.
 * The **Heading** menu shows the level of the line the cursor is on. Pick **Heading 1** to **Heading 4** to make the line a heading, or **Paragraph** to turn a heading back into ordinary text.
-* The **Insert** menu holds the rest: code block, Mermaid diagram, PlantUML diagram, math block, the five callouts (note, tip, info, warning, danger), image, page embed, footnote, highlight, comment, horizontal rule and access rule. **Access rule** asks for a permission and the names allowed to use it, then writes the rule on its own line above the cursor. On a narrow screen, buttons that do not fit move into this menu.
+* The **Insert** menu holds the rest: code block, Mermaid diagram, PlantUML diagram, math block, the five callouts (note, tip, info, warning, danger), image, video, page embed, footnote, highlight, comment, horizontal rule and access rule. **Access rule** asks for a permission and the names allowed to use it, then writes the rule on its own line above the cursor. **Video** asks for a YouTube address (or an 11-character video id), a title, and optionally a start time in seconds and an upload date, then writes a `YouTube` plugin at the cursor. On a narrow screen, buttons that do not fit move into this menu.
 * Type `/` at the start of a line, or after a space, for the same blocks as a menu at the cursor. Keep typing to narrow the list.
 * With the toolbar focused, the Left and Right arrow keys move along it and Tab leaves it.
 

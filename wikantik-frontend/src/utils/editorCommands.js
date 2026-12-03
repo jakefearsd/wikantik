@@ -5,7 +5,7 @@ const CALLOUTS = [['note', 'Note'], ['tip', 'Tip'], ['warning', 'Warning'], ['da
 export { FENCE_STARTERS };
 
 /** The editor's command-registry entries; every action is injected so the list stays pure. */
-export function buildEditorCommands({ format, save, pickImage, togglePreview, toggleRail, foldAll, unfoldAll, toggleLivePreview, pastePlain, copyBlockLink, pickAccessRule, showSourcePane }) {
+export function buildEditorCommands({ format, save, pickImage, togglePreview, toggleRail, foldAll, unfoldAll, toggleLivePreview, pastePlain, copyBlockLink, pickAccessRule, pickVideo, showSourcePane }) {
   const cmd = (id, title, section, run, extra = {}) => ({ id, title, section, run, ...extra });
   return [
     cmd('editor-save', 'Save', 'Editor', save, { keys: 'Mod-S' }),
@@ -34,6 +34,7 @@ export function buildEditorCommands({ format, save, pickImage, togglePreview, to
     cmd('horizontal-rule', 'Horizontal rule', 'Insert', () => format('rule'), { slash: true }),
     cmd('insert-image', 'Insert image', 'Insert', pickImage, { slash: true }),
     cmd('insert-embed', 'Embed a page', 'Insert', () => format('embed'), { slash: true, keywords: ['transclude', 'include', '![['] }),
+    cmd('insert-video', 'Insert video', 'Insert', pickVideo, { slash: true, keywords: ['youtube', 'video', 'embed'] }),
     cmd('insert-footnote', 'Footnote', 'Insert', () => format('footnote'), { slash: true, keywords: ['note', 'reference'] }),
     cmd('insert-access-rule', 'Access rule', 'Insert', pickAccessRule, { slash: true, keywords: ['acl', 'allow', 'permission', 'restrict'] }),
     cmd('fold-all', 'Fold all headings', 'View', foldAll, { keys: 'Ctrl-Alt-[' }),

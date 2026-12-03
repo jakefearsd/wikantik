@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseYouTubeLink, hydrateYouTube, playYouTube, handleYouTubeClick } from './youtube';
+import { parseYouTubeLink, hydrateYouTube, playYouTube, handleYouTubeClick, videoIdFrom } from './youtube';
 
 const ID = 'dQw4w9WgXcQ';
 
@@ -145,5 +145,33 @@ describe('handleYouTubeClick', () => {
     const r = click(root.querySelector('figcaption a'));
     expect(r.handled).toBeNull();
     expect(root.querySelector('iframe')).toBeNull();
+  });
+});
+
+describe('videoIdFrom', () => {
+  it.each([
+    [`https://www.youtube.com/watch?v=${ID}&feature=share`, { id: ID, start: 0 }],
+    [`https://youtu.be/${ID}`, { id: ID, start: 0 }],
+    [`https://youtu.be/${ID}?t=90`, { id: ID, start: 90 }],
+    [`https://m.youtube.com/watch?v=${ID}&t=90s`, { id: ID, start: 90 }],
+    [`https://www.youtube.com/shorts/${ID}`, { id: ID, start: 0 }],
+    [`https://www.youtube-nocookie.com/embed/${ID}`, { id: ID, start: 0 }],
+    [`http://youtube.com/embed/${ID}`, { id: ID, start: 0 }],
+    [ID, { id: ID, start: 0 }],
+    [`  ${ID}  `, { id: ID, start: 0 }],
+  ])('accepts %s', (input, expected) => {
+    expect(videoIdFrom(input)).toEqual(expected);
+  });
+
+  it.each([
+    '', null, undefined, 'abc', 'dQw4w9WgXc', 'dQw4w9WgXcQQ',
+    `https://vimeo.com/${ID}`,
+    `https://youtube.com.evil.example/watch?v=${ID}`,
+    `https://youtu.be.evil.example/${ID}`,
+    `ftp://youtu.be/${ID}`,
+    'https://www.youtube.com/watch?v=short',
+    `https://www.youtube.com/playlist?list=${ID}`,
+  ])('refuses %s', (input) => {
+    expect(videoIdFrom(input)).toBeNull();
   });
 });

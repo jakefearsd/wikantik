@@ -44,7 +44,7 @@ const BUTTONS = [
 const HEADING_AT = 3;
 const HEADING_LEVELS = [1, 2, 3, 4];
 const INSERT_IDS = ['code-block', 'insert-mermaid', 'insert-plantuml', 'math-block', 'callout-note', 'callout-tip', 'callout-info',
-  'callout-warning', 'callout-danger', 'insert-image', 'insert-embed', 'insert-footnote', 'format-highlight', 'toggle-comment',
+  'callout-warning', 'callout-danger', 'insert-image', 'insert-video', 'insert-embed', 'insert-footnote', 'format-highlight', 'toggle-comment',
   'horizontal-rule', 'insert-access-rule'];
 
 /** The mode control's two options, in order; both are toolbar items, so the arrow keys reach them. */

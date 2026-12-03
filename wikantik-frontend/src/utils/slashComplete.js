@@ -6,7 +6,7 @@ import { frontmatterCloseLine, YAML_KEY } from './markdownFold';
 
 const ICON_KIND = {
   'insert-table': 'table', 'code-block': 'code', 'math-block': 'math', 'horizontal-rule': 'rule',
-  'insert-image': 'image', 'insert-link': 'link',
+  'insert-image': 'image', 'insert-video': 'image', 'insert-link': 'link',
 };
 
 /**
@@ -52,7 +52,7 @@ export function slashAllowed(state, slashPos) {
 const SLASH_ORDER = ['heading-1', 'heading-2', 'heading-3', 'heading-4', 'format-list', 'format-ordered-list',
   'format-task-list', 'format-quote', 'callout-note', 'callout-tip', 'callout-info', 'callout-warning', 'callout-danger',
   'insert-table', 'code-block', 'insert-mermaid', 'insert-plantuml', 'math-block', 'horizontal-rule', 'insert-image',
-  'insert-link', 'insert-embed', 'insert-footnote', 'format-highlight', 'toggle-comment', 'insert-access-rule'];
+  'insert-link', 'insert-embed', 'insert-video', 'insert-footnote', 'format-highlight', 'toggle-comment', 'insert-access-rule'];
 const orderOf = (id) => { const i = SLASH_ORDER.indexOf(id); return i < 0 ? SLASH_ORDER.length : i; };
 const labelOf = (c) => c.slashLabel || c.title;
 const byFixedOrder = (a, b) => orderOf(a.id) - orderOf(b.id) || labelOf(a).localeCompare(labelOf(b));

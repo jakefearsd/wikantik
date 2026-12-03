@@ -5,7 +5,7 @@ import { EMPTY_FORMAT_STATE } from '../utils/formatState';
 
 const ROW = ['Bold', 'Italic', 'Strikethrough', 'Bulleted list', 'Numbered list', 'Task list', 'Quote', 'Inline code', 'Table', 'Link'];
 const INSERT_ITEMS = ['Code block', 'Mermaid diagram', 'PlantUML diagram', 'Math block', 'Callout: Note', 'Callout: Tip',
-  'Callout: Info', 'Callout: Warning', 'Callout: Danger', 'Image', 'Embed a page', 'Footnote', 'Highlight', 'Comment',
+  'Callout: Info', 'Callout: Warning', 'Callout: Danger', 'Image', 'Video', 'Embed a page', 'Footnote', 'Highlight', 'Comment',
   'Horizontal rule', 'Access rule'];
 
 const button = (name) => screen.getByRole('button', { name });
@@ -170,7 +170,7 @@ describe('EditorToolbar Insert menu', () => {
     ['Code block', 'code-block'], ['PlantUML diagram', 'insert-plantuml'], ['Math block', 'math-block'],
     ['Callout: Warning', 'callout-warning'], ['Image', 'insert-image'], ['Embed a page', 'insert-embed'],
     ['Footnote', 'insert-footnote'], ['Highlight', 'format-highlight'], ['Comment', 'toggle-comment'],
-    ['Horizontal rule', 'horizontal-rule'], ['Access rule', 'insert-access-rule'],
+    ['Horizontal rule', 'horizontal-rule'], ['Access rule', 'insert-access-rule'], ['Video', 'insert-video'],
   ])('%s runs %s', (label, id) => {
     const onRun = vi.fn();
     render(<EditorToolbar onRun={onRun} />);

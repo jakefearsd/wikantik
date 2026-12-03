@@ -26,9 +26,11 @@ import com.wikantik.its.environment.Env;
 import com.wikantik.pages.spa.ViewWikiPage;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.openqa.selenium.Cookie;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
 import java.time.Duration;
+import java.time.Instant;
 
 import static com.codeborne.selenide.Selenide.$;
 
@@ -128,20 +130,30 @@ public class SSOLoginIT extends WithIntegrationTestSetup {
         WebDriverRunner.getWebDriver().manage().deleteCookieNamed( "WikantikUID" );
 
         Selenide.open( baseUrl() + "/sso/login" );
+        // Keycloak may still hold a session from another test in this class, in which case it answers
+        // without showing its form.
         new WebDriverWait( WebDriverRunner.getWebDriver(), Duration.ofSeconds( 10 ) )
-            .until( driver -> driver.getCurrentUrl().startsWith( IDP_ISSUER ) );
-        new KeycloakLoginPage().submit( SSO_SUBJECT, "testpass" );
+            .until( driver -> driver.getCurrentUrl().startsWith( IDP_ISSUER )
+                          || ( driver.getCurrentUrl().startsWith( baseUrl() ) && !driver.getCurrentUrl().contains( "/sso/" ) ) );
+        if( WebDriverRunner.getWebDriver().getCurrentUrl().startsWith( IDP_ISSUER ) ) {
+            new KeycloakLoginPage().submit( SSO_SUBJECT, "testpass" );
+        }
         new WebDriverWait( WebDriverRunner.getWebDriver(), Duration.ofSeconds( 15 ) )
             .until( driver -> driver.getCurrentUrl().startsWith( baseUrl() )
                           && !driver.getCurrentUrl().contains( "/sso/" ) );
 
-        final org.openqa.selenium.Cookie cookie =
+        final Cookie cookie =
             WebDriverRunner.getWebDriver().manage().getCookieNamed( "WikantikUID" );
         Assertions.assertNotNull( cookie, "SSO sign-in should set the WikantikUID remember-me cookie." );
         Assertions.assertNotNull( cookie.getExpiry(), "The remember-me cookie must carry an expiry, not be a session cookie." );
-        final long hoursLeft = Duration.between( java.time.Instant.now(), cookie.getExpiry().toInstant() ).toMinutes();
-        Assertions.assertTrue( hoursLeft >= 11 * 60 + 30 && hoursLeft <= 12 * 60 + 30,
-            "Expected about 12 hours of life, got " + hoursLeft + " minutes." );
+        final long minutesLeft = Duration.between( Instant.now(), cookie.getExpiry().toInstant() ).toMinutes();
+        Assertions.assertTrue( minutesLeft >= 11 * 60 + 30 && minutesLeft <= 12 * 60 + 30,
+            "Expected about 12 hours of life, got " + minutesLeft + " minutes." );
+
+        // Leave no signed-in browser behind for whichever test runs next.
+        $( "[data-testid=user-badge-logout]" ).shouldBe( Condition.visible, Duration.ofSeconds( 10 ) ).click();
+        $( "[data-testid=user-badge][data-authenticated=false]" )
+            .shouldBe( Condition.visible, Duration.ofSeconds( 10 ) );
     }
 
     /**

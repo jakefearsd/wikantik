@@ -136,8 +136,8 @@ get_backlinks, verify_pages, preview_structured_data, etc.) is unaffected.
 
 Attachments are the ONLY way to show an image (or offer a file) on a page. Do not
 inline SVG, use data: URIs, or hotlink third-party images: the HTML sanitizer strips
-inline SVG and data: URIs, and the site's COEP require-corp header makes browsers
-block cross-origin images. Upload the file to the page that shows it:
+inline SVG and data: URIs, and a hot-linked image depends on another site staying up
+and allowing it, so an attachment is the dependable way. Upload the file to the page that shows it:
 
   1. Create the page first (write_pages) -- attachments need an existing page.
   2. upload_attachment {slug, fileName, contentBase64}; the result carries a ready
@@ -151,6 +151,24 @@ File names allow only a-zA-Z0-9._- (max 40 chars, exactly one period). Content i
 at 10 MiB and by the operator's upload policy (size and allowed/forbidden extensions;
 agents get no admin exemption). Uploading an existing name needs overwrite=true and
 stores a new version.
+
+== Plugins ==
+
+[{Name ...}]() in page text is a plugin call, not prose. The one agents usually need is YouTube:
+
+  [{YouTube id='VIDEO_ID' title='Title readers would search for'}]()
+
+  id        the 11-character YouTube id; or url: a youtube.com/watch, youtu.be, /shorts/ or
+            /embed/ address. One of the two is required.
+  title     required. It is the link text, the alt text, the player title and the VideoObject
+            name, so put the words a reader would search for in it.
+  start     whole seconds to begin at (optional).
+  uploaded  the video's upload date, YYYY-MM-DD (optional). When present, the page's JSON-LD
+            announces the video to search engines as a VideoObject.
+
+Values go in SINGLE quotes (double-quoted values are silently dropped); write \' for an
+apostrophe. One call per line. Readers see a thumbnail and play it in place; without
+JavaScript it is a link to the video on YouTube. Check the result with read_page.
 
 == Link format ==
 

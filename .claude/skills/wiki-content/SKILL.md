@@ -100,6 +100,14 @@ until `confirm=true`. Refuses a target another hub already declares. Page names 
 `mark_page_verified(slugs, verifier, confidence?)` stamps `verified_at`/`verified_by`.
 `delete_pages(slugs, confirm=true)` removes pages.
 
+### Videos
+
+Embed a YouTube video with a plugin call, one per line:
+
+    [{YouTube id='VIDEO_ID' title='Title readers would search for'}]()
+
+`id` (11 characters) or `url` (youtube.com/watch, youtu.be, /shorts/, /embed/); `title` is required; `start` is whole seconds; `uploaded` is the upload date `YYYY-MM-DD`. Use single quotes (double-quoted values are silently dropped; `\'` for an apostrophe). The `title` is embedded with the page text, so put the words a reader would search for in it, not just the video's name. Give `uploaded` and search engines are told about the video (VideoObject). Verify with `read_page`.
+
 ### Reader comment inbox
 
 Readers leave anchored comments on pages. **Before you update a page or work through a cluster, check its
@@ -240,7 +248,7 @@ Frontmatter drives search-engine, social, feed, and news outputs:
 | `mark_page_verified` | Stamp `verified_at`/`verified_by` |
 | `delete_pages` | Delete pages (`confirm=true`) |
 | `respond_to_comment_thread` | Answer a reader comment thread: `reply` / `resolve` / `dismiss`; `body` always required |
-| `upload_attachment` | Attach a file (base64, ≤10 MiB) to an existing page; returns `markdown` to embed it. **The only way to show an image** — inline SVG / `data:` URIs are sanitized away and COEP blocks hotlinked third-party images. A bare `![alt](file.png)` resolves on the owning page only; from another page write `![alt](OwnerPage/file.png)` |
+| `upload_attachment` | Attach a file (base64, ≤10 MiB) to an existing page; returns `markdown` to embed it. **The only way to show an image** — inline SVG / `data:` URIs are sanitized away, and a hot-linked image depends on another site staying up and allowing it, so an attachment is the dependable way. A bare `![alt](file.png)` resolves on the owning page only; from another page write `![alt](OwnerPage/file.png)` |
 | `list_attachments` / `rename_attachment` / `delete_attachment` | Attachment lifecycle (`delete` needs `confirm=true`) |
 
 ### Inspect / verify — admin-mcp

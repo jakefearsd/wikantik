@@ -123,15 +123,22 @@ class AuditWriterThreadShutdownTest {
 
     @Test
     void shutdownReportsLossWhenTheRepositoryAlwaysFails() {
+        final java.util.concurrent.atomic.AtomicReference< AuditWriterThread > ref = new java.util.concurrent.atomic.AtomicReference<>();
+        // The repository fails only once shutdown has begun, so every drop happens after running went false.
         final AuditRepository failing = new AuditRepository() {
             @Override public ChainHead chainHead() { return new ChainHead( 0L, AuditChainHasher.GENESIS_PREV_HASH ); }
-            @Override public void append( final List< AuditEntry > entries ) { throw new IllegalStateException( "down" ); }
+            @Override public void append( final List< AuditEntry > entries ) {
+                final long give = System.nanoTime() + 10_000_000_000L;
+                while ( ( ref.get() == null || !ref.get().isStopping() ) && System.nanoTime() < give ) Thread.onSpinWait();
+                throw new IllegalStateException( "down" );
+            }
             @Override public List< PersistedAuditEntry > query( final AuditQuery q ) { return List.of(); }
             @Override public Optional< Long > verifyChain( final long a, final long b ) { return Optional.empty(); }
         };
         final DefaultAuditService service = new DefaultAuditService( failing, 100 );
         for ( int i = 0; i < 5; i++ ) service.record( entry( "f" + i ) );
         final AuditWriterThread writer = new AuditWriterThread( service, failing, 1L );
+        ref.set( writer );
         writer.start();
 
         final long t0 = System.nanoTime();

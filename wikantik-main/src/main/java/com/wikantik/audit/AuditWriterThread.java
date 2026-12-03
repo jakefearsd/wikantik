@@ -98,6 +98,9 @@ public final class AuditWriterThread extends Thread {
         return false;
     }
 
+    /** True once shutdown has been requested; for tests that must order a failure after it. */
+    boolean isStopping() { return !running; }
+
     private static void restoreInterrupt( final boolean interrupted ) {
         if ( interrupted ) Thread.currentThread().interrupt();
     }

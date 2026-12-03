@@ -104,4 +104,23 @@ class YouTubeVideoTest {
                 () -> YouTubeVideo.fromParams( Map.of( "id", ID, "title", "T", "start", "1m" ) ) );
         assertTrue( e.getMessage().contains( "start" ) );
     }
+
+    @Test
+    void urlStartIsUsedWhenThereIsNoStartParam() {
+        assertEquals( 90, YouTubeVideo.fromParams( Map.of( "url", "https://youtu.be/dQw4w9WgXcQ?t=90", "title", "T" ) ).start() );
+        assertEquals( 90, YouTubeVideo.fromParams( Map.of( "url", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90s", "title", "T" ) ).start() );
+    }
+
+    @Test
+    void startParamBeatsUrlStartAndOverlongUrlStartIsIgnored() {
+        assertEquals( 5, YouTubeVideo.fromParams( Map.of( "url", "https://youtu.be/dQw4w9WgXcQ?t=90", "title", "T", "start", "5" ) ).start() );
+        assertEquals( 0, YouTubeVideo.fromParams( Map.of( "url", "https://youtu.be/dQw4w9WgXcQ?t=1234567890", "title", "T" ) ).start() );
+        assertEquals( 0, YouTubeVideo.fromParams( Map.of( "url", "https://youtu.be/dQw4w9WgXcQ?t=1m30s", "title", "T" ) ).start() );
+    }
+
+    @Test
+    void plainWatchUrlNeverCarriesStart() {
+        final YouTubeVideo v = YouTubeVideo.fromParams( Map.of( "id", ID, "title", "T", "start", "90" ) );
+        assertEquals( "https://www.youtube.com/watch?v=dQw4w9WgXcQ", v.plainWatchUrl() );
+    }
 }

@@ -88,4 +88,25 @@ class YouTubeTest {
         assertTrue( html.contains( "src=\"https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg\"" ), html );
         assertTrue( html.contains( "<figcaption><a href=\"https://www.youtube.com/watch?v&#61;dQw4w9WgXcQ\">Intro</a>" ), html );
     }
+
+    @Test
+    // exactly what the editor form writes for brackets, quotes and a }] inside the title
+    void formEscapedTitlesRenderAndParseToTheSameText() throws Exception {
+        final String[][] cases = {
+                { "title='a}\\]b'", "a}]b" },
+                { "title='it\\'s \\[v2\\]'", "it&#39;s [v2]" },
+        };
+        final String[] plain = { "a}]b", "it's [v2]" };
+        for( int i = 0; i < cases.length; i++ ) {
+            final String call = "[{YouTube id='dQw4w9WgXcQ' " + cases[ i ][ 0 ] + "}]()";
+            testEngine.saveText( "YouTubeTestPage", "Before\n\n" + call + "\n\nAfter" );
+            final String html = testEngine.getManager( RenderingManager.class ).getHTML( "YouTubeTestPage" );
+            final String shown = cases[ i ][ 1 ];
+            assertTrue( html.contains( "title=\"" + shown + "\"" ), html );
+            assertTrue( html.contains( "alt=\"" + shown + "\"" ), html );
+            assertTrue( html.contains( ">" + shown + "</a> (YouTube)" ), html );
+            assertFalse( html.contains( "()" ), html );
+            assertEquals( plain[ i ], YouTubeCalls.find( "Before\n\n" + call + "\n\nAfter" ).get( 0 ).title() );
+        }
+    }
 }

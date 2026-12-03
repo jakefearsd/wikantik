@@ -29,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -44,6 +45,7 @@ public record YouTubeVideo( String id, String title, int start, LocalDate upload
     private static final Logger LOG = LogManager.getLogger( YouTubeVideo.class );
     private static final Pattern ID_PATTERN = Pattern.compile( "[A-Za-z0-9_-]{11}" );
     private static final Pattern START_PATTERN = Pattern.compile( "\\d{1,9}" );
+    private static final Pattern URL_START_PATTERN = Pattern.compile( "(\\d{1,9})s?" );
     private static final Set< String > HOSTS = Set.of( "youtube.com", "www.youtube.com", "m.youtube.com",
             "youtu.be", "www.youtube-nocookie.com", "youtube-nocookie.com" );
 
@@ -55,7 +57,9 @@ public record YouTubeVideo( String id, String title, int start, LocalDate upload
         if( title == null ) {
             throw new IllegalArgumentException( "Parameter 'title' is required" );
         }
-        return new YouTubeVideo( id, title.strip(), parseStart( blankToNull( params.get( "start" ) ) ),
+        final String startParam = blankToNull( params.get( "start" ) );
+        final int start = startParam != null ? parseStart( startParam ) : startFromUrl( blankToNull( params.get( "url" ) ) );
+        return new YouTubeVideo( id, title.strip(), start,
                 parseUploaded( blankToNull( params.get( "uploaded" ) ) ) );
     }
 
@@ -82,6 +86,25 @@ public record YouTubeVideo( String id, String title, int start, LocalDate upload
             throw new IllegalArgumentException( "Parameter 'start' must be whole seconds, 0 or more" );
         }
         return Integer.parseInt( start );
+    }
+
+    /** The {@code t=} of a YouTube address ({@code 90} or {@code 90s}) as seconds; 0 when absent or not 1-9 digits. */
+    private static int startFromUrl( final String url ) {
+        if( url == null ) {
+            return 0;
+        }
+        try {
+            final String t = queryParam( new URI( url.strip() ).getRawQuery(), "t" );
+            if( t != null ) {
+                final Matcher m = URL_START_PATTERN.matcher( t );
+                if( m.matches() ) {
+                    return Integer.parseInt( m.group( 1 ) );
+                }
+            }
+        } catch( final URISyntaxException e ) {
+            LOG.warn( "Not a URI, no start taken from it: '{}': {}", url, e.getMessage() );
+        }
+        return 0;
     }
 
     private static LocalDate parseUploaded( final String uploaded ) {
@@ -151,7 +174,12 @@ public record YouTubeVideo( String id, String title, int start, LocalDate upload
 
     /** The YouTube watch address, with a start offset when one is set. */
     public String watchUrl() {
-        return "https://www.youtube.com/watch?v=" + id + ( start > 0 ? "&t=" + start + "s" : "" );
+        return plainWatchUrl() + ( start > 0 ? "&t=" + start + "s" : "" );
+    }
+
+    /** The watch address without a start offset, for structured data. */
+    public String plainWatchUrl() {
+        return "https://www.youtube.com/watch?v=" + id;
     }
 
     /** The thumbnail image address. */

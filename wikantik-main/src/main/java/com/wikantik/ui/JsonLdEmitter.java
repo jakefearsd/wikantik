@@ -159,7 +159,7 @@ final class JsonLdEmitter {
               .append( ",\"thumbnailUrl\":" ).append( jsonStr( v.thumbnailUrl() ) )
               .append( ",\"uploadDate\":" ).append( jsonStr( v.uploaded().toString() ) )
               .append( ",\"embedUrl\":" ).append( jsonStr( v.embedUrl() ) )
-              .append( ",\"url\":" ).append( jsonStr( v.watchUrl() ) ).append( '}' );
+              .append( ",\"url\":" ).append( jsonStr( v.plainWatchUrl() ) ).append( '}' );
         }
         sb.append( ']' );
     }
@@ -224,7 +224,7 @@ final class JsonLdEmitter {
         return sb.toString();
     }
 
-    /** JSON string literal with quotes. Escapes backslash, quote, and control chars. */
+    /** JSON string literal with quotes. Escapes backslash, quote, slash, angle brackets and control chars. */
     private static String jsonStr( final String s ) {
         if ( s == null ) {
             return "\"\"";
@@ -240,6 +240,8 @@ final class JsonLdEmitter {
                 case '\r' -> out.append( "\\r" );
                 case '\t' -> out.append( "\\t" );
                 case '/' -> out.append( "\\/" );
+                case '<' -> out.append( "\\u003c" ); // no <!-- or <script inside the script element
+                case '>' -> out.append( "\\u003e" );
                 default -> {
                     if ( c < 0x20 ) {
                         out.append( String.format( "\\u%04x", ( int ) c ) );

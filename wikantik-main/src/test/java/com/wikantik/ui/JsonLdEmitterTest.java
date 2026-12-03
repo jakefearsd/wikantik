@@ -20,6 +20,7 @@ package com.wikantik.ui;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -112,6 +113,50 @@ class JsonLdEmitterTest {
                 BASE_URL, APP_NAME, null );
         final String json = JsonLdEmitter.buildMainJsonLd( model );
         assertFalse( json.contains( "</script>" ), json );
-        assertTrue( json.contains( "Say \\\"hi\\\" <\\/script><b>" ), json );
+        assertTrue( json.contains( "Say \\\"hi\\\" \\u003c\\/script\\u003e\\u003cb\\u003e" ), json );
+    }
+
+    @Test
+    void videoObjectUrlIsThePlainWatchAddressEvenWithStart() {
+        final PageSeoModel model = PageSeoModel.from( "P", pageWith(
+                "[{YouTube id='dQw4w9WgXcQ' title='A talk' start='90' uploaded='2026-11-30'}]()" ), BASE_URL, APP_NAME, null );
+        final String json = JsonLdEmitter.buildMainJsonLd( model );
+        assertTrue( json.contains( "\"url\":\"https:\\/\\/www.youtube.com\\/watch?v=dQw4w9WgXcQ\"" ), json );
+        assertFalse( json.contains( "&t=" ), json );
+    }
+
+    @Test
+    void twoDatedVideosGiveAVideoArrayInPageOrder() {
+        final PageSeoModel model = PageSeoModel.from( "P", pageWith(
+                "[{YouTube id='aaaaaaaaaaa' title='First' uploaded='2026-11-30'}]()\n\n"
+                + "[{YouTube id='bbbbbbbbbbb' title='Second' uploaded='2026-12-01'}]()" ), BASE_URL, APP_NAME, null );
+        final String json = JsonLdEmitter.buildMainJsonLd( model );
+        final int first = json.indexOf( "\"name\":\"First\"" );
+        final int second = json.indexOf( "\"name\":\"Second\"" );
+        assertTrue( first > 0 && second > first, json );
+        assertEquals( 2, json.split( "\"@type\":\"VideoObject\"", -1 ).length - 1, json );
+        assertTrue( json.contains( "}," + "{\"@type\":\"VideoObject\",\"name\":\"Second\"" ), json );
+        assertTrue( json.contains( "\"video\":[" ), json );
+    }
+
+    @Test
+    void pageWithNoVideosHasNoVideoKey() {
+        final PageSeoModel model = PageSeoModel.from( "P", pageWith( "Just text." ), BASE_URL, APP_NAME, null );
+        assertFalse( JsonLdEmitter.buildMainJsonLd( model ).contains( "\"video\"" ) );
+    }
+
+    @Test
+    void angleBracketsInAnyStringAreEscapedSoNoCommentOrScriptTagSurvives() {
+        final PageSeoModel model = PageSeoModel.from( "P", pageWith(
+                "[{YouTube id='dQw4w9WgXcQ' title='x <!--<script> y' uploaded='2026-11-30'}]()" ), BASE_URL, APP_NAME, null );
+        final String json = JsonLdEmitter.buildMainJsonLd( model );
+        assertFalse( json.contains( "<" ), json );
+        assertFalse( json.contains( ">" ), json );
+        assertTrue( json.contains( "x \\u003c!--\\u003cscript\\u003e y" ), json );
+        final PageSeoModel summarised = PageSeoModel.from( "P",
+                "---\ntype: article\nsummary: \"a <!-- b\"\n---\n# P\n\nBody\n", BASE_URL, APP_NAME, null );
+        final String json2 = JsonLdEmitter.buildMainJsonLd( summarised );
+        assertFalse( json2.contains( "<!--" ), json2 );
+        assertTrue( json2.contains( "\\u003c!--" ), json2 );
     }
 }

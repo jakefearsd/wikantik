@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.8.15] - 2026-12-03
+
 - Every hashed asset is cached for a year. `CacheHeaderFilter` recognised a Vite hash only when it held letters and digits, but the hashes are base64url and can contain `-` and `_`, so about one asset in six (63 of 364 in 2.8.14, among them the main `index-*.js`) was sent as `private` and fetched again by returning visitors.
 - New `YouTube` plugin: `[{YouTube id='VIDEO_ID' title='Title readers would search for'}]()`. `id` (or `url`: a youtube.com/watch, youtu.be, /shorts/ or /embed/ address) and `title` (required; link text, alt text, player title and video name) are the main parameters; `start` is whole seconds and `uploaded` is `YYYY-MM-DD`. Values take single quotes. Readers see a thumbnail (from YouTube's image host) and play the video in place from `youtube-nocookie.com`; without JavaScript it is a titled link to the video on YouTube. The editor has Insert, Video and a slash command. When `uploaded` is given, the page's JSON-LD announces the video to search engines as a `VideoObject` (and now writes `<` and `>` in any JSON-LD string as `\u003c` and `\u003e`). Agents are told in the MCP instructions and the `wiki-content` skill.
 - `Cross-Origin-Embedder-Policy` is no longer sent: it blocked the YouTube player and nothing needed cross-origin isolation. The Content Security Policy gains `frame-src https://www.youtube-nocookie.com`. As a result, images hot-linked from other sites, which `img-src https:` already allowed, now load.

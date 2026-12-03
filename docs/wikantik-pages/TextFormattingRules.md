@@ -94,8 +94,8 @@ Plugins extend the static Markdown with dynamic content.
     *   `[{Image src='diagram.png' width='400' caption='System Flow'}]`
 *   **`YouTube`**: Embeds a YouTube video. Readers see a thumbnail with a play button and play the video in place; the page carries a plain link to the video for search engines and for readers without scripts.
     *   `[{YouTube id='dQw4w9WgXcQ' title='Never gonna give you up' start='43' uploaded='2009-10-25'}]()`
-    *   Parameters: `id` (the 11-character video id; a YouTube address in `url` also works) and `title` are required; `start` is the start time in whole seconds; `uploaded` is the upload date as `YYYY-MM-DD`, given to search engines.
-    *   Every value must be single-quoted. Write a `'` or `\` inside a title as `\'` or `\\`. The editor's **Insert video** form does this for you.
+    *   Parameters: `id` (the 11-character video id; a YouTube address in `url` also works) and `title` are required; `start` is the start time in whole seconds (a `t=90` in a `url` address sets it when `start` is absent); `uploaded` is the upload date as `YYYY-MM-DD`, given to search engines.
+    *   Every value must be single-quoted. Write a `'`, `\`, `[` or `]` inside a title as `\'`, `\\`, `\[` or `\]`. The editor's **Insert video** form does this for you.
 *   **`HubSetPlugin`**: Lists all pages belonging to a specific cluster hub. A plugin is named by its class, so `HubSet` alone does not resolve.
     *   `[{HubSetPlugin hub='JavaHub'}]()`
 *   **`RecentArticles`**: Renders a list of the most recently modified pages with excerpts.

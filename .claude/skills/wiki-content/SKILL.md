@@ -106,7 +106,7 @@ Embed a YouTube video with a plugin call, one per line:
 
     [{YouTube id='VIDEO_ID' title='Title readers would search for'}]()
 
-`id` (11 characters) or `url` (youtube.com/watch, youtu.be, /shorts/, /embed/); `title` is required; `start` is whole seconds; `uploaded` is the upload date `YYYY-MM-DD`. Use single quotes (double-quoted values are silently dropped; `\'` for an apostrophe). The `title` is embedded with the page text, so put the words a reader would search for in it, not just the video's name. Give `uploaded` and search engines are told about the video (VideoObject). Verify with `read_page`.
+`id` (11 characters) or `url` (youtube.com/watch, youtu.be, /shorts/, /embed/); `title` is required; `start` is whole seconds (a `t=90` or `t=90s` in a `url` sets it when `start` is absent); `uploaded` is the upload date `YYYY-MM-DD`. Use single quotes (double-quoted values are silently dropped; `\'` for an apostrophe, `\[` and `\]` for a square bracket in the title). The `title` is embedded with the page text, so put the words a reader would search for in it, not just the video's name. Give `uploaded` and search engines are told about the video (VideoObject). Verify with `read_page`.
 
 ### Reader comment inbox
 

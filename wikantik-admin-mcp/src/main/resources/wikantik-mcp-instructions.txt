@@ -162,13 +162,15 @@ stores a new version.
             /embed/ address. One of the two is required.
   title     required. It is the link text, the alt text, the player title and the VideoObject
             name, so put the words a reader would search for in it.
-  start     whole seconds to begin at (optional).
+  start     whole seconds to begin at (optional, up to 9 digits). A t=90 or t=90s in a url
+            sets it when start is absent.
   uploaded  the video's upload date, YYYY-MM-DD (optional). When present, the page's JSON-LD
             announces the video to search engines as a VideoObject.
 
 Values go in SINGLE quotes (double-quoted values are silently dropped); write \' for an
-apostrophe. One call per line. Readers see a thumbnail and play it in place; without
-JavaScript it is a link to the video on YouTube. Check the result with read_page.
+apostrophe, and \[ \] for a square bracket in the title. One call per line. Readers see a
+thumbnail and play it in place; without JavaScript it is a link to the video on YouTube.
+Check the result with read_page.
 
 == Link format ==
 

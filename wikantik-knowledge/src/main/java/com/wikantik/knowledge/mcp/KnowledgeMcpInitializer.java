@@ -225,8 +225,8 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
             "300 characters, context_missing 1000, friction[].what 500, notes 2000, workspace 100, context_used[].ref " +
             "500, products/skills/friction[].product/friction[].tool entries 100, at most 50 entries per list. " +
             "Every attempt the tool receives, refused or not, counts toward the hourly limit per key owner (60 by default). " +
-            "In page text, [{Name ...}]() is a plugin call, not prose; [{YouTube id='...' title='...'}]() is a video " +
-            "at https://www.youtube.com/watch?v=<id>.";
+            "In page text, [{Name ...}]() is a plugin call, not prose; [{YouTube id='...' title='...'}]() (or url='...') is a " +
+            "video at https://www.youtube.com/watch?v=<id>.";
     }
 
     /**

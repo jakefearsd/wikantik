@@ -295,9 +295,21 @@ public class DefaultPluginManager extends BaseModuleManager implements PluginMan
     }
 
     /** {@inheritDoc} */
-    @SuppressWarnings( "PMD.CloseResource" ) // StringReader wraps an in-memory string; no resource to release.
     @Override
     public Map< String, String > parseArgs( final String argstring ) throws IOException {
+        return parseArgString( argstring );
+    }
+
+    /**
+     * The plugin argument parser, usable without a manager instance: alternate words are
+     * parameter and value, single quotes group, an empty line starts the body.
+     *
+     * @param argstring the text after the plugin name; {@code null} yields an empty map
+     * @return the parsed parameters
+     * @throws IOException if the argument text cannot be read
+     */
+    @SuppressWarnings( "PMD.CloseResource" ) // StringReader wraps an in-memory string; no resource to release.
+    public static Map< String, String > parseArgString( final String argstring ) throws IOException {
         final Map< String, String > arglist = new HashMap<>();
         //  Protection against funny users.
         if( argstring == null ) {

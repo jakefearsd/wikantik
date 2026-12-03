@@ -19,6 +19,7 @@
 package com.wikantik.ui;
 
 import com.wikantik.ontology.Iris;
+import com.wikantik.plugin.YouTubeVideo;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -131,11 +132,36 @@ final class JsonLdEmitter {
         if ( !model.isHub() && !model.related().isEmpty() ) {
             appendRelatedLinks( sb, model.related(), model.safeBaseUrl() );
         }
+        appendVideos( sb, model.videos() );
         // Additive: link the schema.org entity to its dereferenceable RDF resource (Phase 6).
         final String canonicalId = model.canonicalId();
         if ( canonicalId != null && !canonicalId.isBlank() ) {
             sb.append( ",\"sameAs\":" ).append( jsonStr( Iris.page( canonicalId ) ) );
         }
+    }
+
+    /**
+     * Article {@code video} property: one VideoObject per YouTube call that states its upload
+     * date (schema.org requires {@code uploadDate}; a call without one is not announced).
+     */
+    private static void appendVideos( final StringBuilder sb, final List< YouTubeVideo > videos ) {
+        final List< YouTubeVideo > dated = videos.stream().filter( v -> v.uploaded() != null ).toList();
+        if ( dated.isEmpty() ) {
+            return;
+        }
+        sb.append( ",\"video\":[" );
+        for ( int i = 0; i < dated.size(); i++ ) {
+            final YouTubeVideo v = dated.get( i );
+            if ( i > 0 ) {
+                sb.append( ',' );
+            }
+            sb.append( "{\"@type\":\"VideoObject\",\"name\":" ).append( jsonStr( v.title() ) )
+              .append( ",\"thumbnailUrl\":" ).append( jsonStr( v.thumbnailUrl() ) )
+              .append( ",\"uploadDate\":" ).append( jsonStr( v.uploaded().toString() ) )
+              .append( ",\"embedUrl\":" ).append( jsonStr( v.embedUrl() ) )
+              .append( ",\"url\":" ).append( jsonStr( v.watchUrl() ) ).append( '}' );
+        }
+        sb.append( ']' );
     }
 
     private static void appendRelatedLinks( final StringBuilder sb, final List< String > related, final String baseUrl ) {

@@ -803,4 +803,20 @@ class SemanticHeadRendererTest {
         }
         return null;
     }
+
+    @Test
+    void bodyFragmentShowsYouTubeCallAsEscapedLink() {
+        final String html = SemanticHeadRenderer.renderBodyFragment( "P",
+                "# P\n\nSee [{YouTube id='dQw4w9WgXcQ' title='Tom & <Jerry>' start='5'}]() now\n" );
+        assertTrue( html.contains( "<a href=\"https://www.youtube.com/watch?v=dQw4w9WgXcQ&amp;t=5s\">Tom &amp; &lt;Jerry&gt;</a>" ), html );
+        assertFalse( html.contains( "[{YouTube" ), html );
+        assertTrue( html.contains( "See <a " ) && html.contains( "</a> now" ), html );
+    }
+
+    @Test
+    void bodyFragmentLeavesFencedYouTubeCallAsText() {
+        final String html = SemanticHeadRenderer.renderBodyFragment( "P",
+                "# P\n\n```\n[{YouTube id='dQw4w9WgXcQ' title='X'}]()\n```\n" );
+        assertFalse( html.contains( "<a " ), html );
+    }
 }

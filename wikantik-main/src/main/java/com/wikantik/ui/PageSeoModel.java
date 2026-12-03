@@ -21,6 +21,8 @@ package com.wikantik.ui;
 import com.wikantik.api.frontmatter.FrontmatterParser;
 import com.wikantik.api.frontmatter.ParsedPage;
 import com.wikantik.ontology.NodeTypeMapping;
+import com.wikantik.plugin.YouTubeCalls;
+import com.wikantik.plugin.YouTubeVideo;
 import com.wikantik.api.pagegraph.PageType;
 
 import java.text.SimpleDateFormat;
@@ -61,6 +63,7 @@ import java.util.Map;
  * @param hasCustomImage       {@code true} when frontmatter supplied a non-blank {@code image}
  * @param modified             the page's last-modified timestamp, or {@code null}
  * @param metadata             the raw frontmatter metadata map
+ * @param videos               YouTube plugin calls found in the body (see {@link YouTubeCalls})
  */
 record PageSeoModel(
         String safePageName,
@@ -82,7 +85,8 @@ record PageSeoModel(
         String imageUrl,
         boolean hasCustomImage,
         Date modified,
-        Map< String, Object > metadata ) {
+        Map< String, Object > metadata,
+        List< YouTubeVideo > videos ) {
 
     /**
      * Derive a {@link PageSeoModel} from the raw page inputs.
@@ -183,7 +187,8 @@ record PageSeoModel(
         return new PageSeoModel( safePageName, safeAppName, safeBaseUrl, canonical, documentTitle,
                 effectiveTitle, effectiveDescription, effectiveKeywords, pageDate, cluster, isHub,
                 related, hubMembers == null ? List.of() : List.copyOf( hubMembers ),
-                tags, schemaType, canonicalId, imageUrl, hasCustomImage, modified, meta );
+                tags, schemaType, canonicalId, imageUrl, hasCustomImage, modified, meta,
+                YouTubeCalls.find( parsed.body() ) );
     }
 
     // -------- derivation sub-steps (extracted to keep `from` itself trivially simple) --------

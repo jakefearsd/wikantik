@@ -20,6 +20,7 @@ package com.wikantik.ui;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -77,5 +78,40 @@ class JsonLdEmitterTest {
         final String weirdName = "Ctrl\u0001Char";
         final String json = JsonLdEmitter.buildBreadcrumbJsonLd( weirdName, BASE_URL, BASE_URL + "/wiki/x", "cluster" );
         assertTrue( json.contains( "Ctrl\\u0001Char" ), "expected \\u0001 escape; got: " + json );
+    }
+
+    // ---- YouTube videos announced as VideoObject on the Article ----
+
+    private static String pageWith( final String call ) {
+        return "---\ntype: article\n---\n# P\n\n" + call + "\n";
+    }
+
+    @Test
+    void youtubeCallWithUploadedBecomesVideoObject() {
+        final PageSeoModel model = PageSeoModel.from( "P", pageWith(
+                "[{YouTube id='dQw4w9WgXcQ' title='A talk' uploaded='2026-11-30'}]()" ), BASE_URL, APP_NAME, null );
+        final String json = JsonLdEmitter.buildMainJsonLd( model );
+        assertTrue( json.contains( "\"video\":[{\"@type\":\"VideoObject\",\"name\":\"A talk\"" ), json );
+        assertTrue( json.contains( "\"thumbnailUrl\":\"https:\\/\\/i.ytimg.com\\/vi\\/dQw4w9WgXcQ\\/hqdefault.jpg\"" ), json );
+        assertTrue( json.contains( "\"uploadDate\":\"2026-11-30\"" ), json );
+        assertTrue( json.contains( "\"embedUrl\":\"https:\\/\\/www.youtube.com\\/embed\\/dQw4w9WgXcQ\"" ), json );
+        assertTrue( json.contains( "\"url\":\"https:\\/\\/www.youtube.com\\/watch?v=dQw4w9WgXcQ\"" ), json );
+    }
+
+    @Test
+    void youtubeCallWithoutUploadedAddsNoVideoObject() {
+        final PageSeoModel model = PageSeoModel.from( "P", pageWith(
+                "[{YouTube id='dQw4w9WgXcQ' title='A talk'}]()" ), BASE_URL, APP_NAME, null );
+        assertFalse( JsonLdEmitter.buildMainJsonLd( model ).contains( "VideoObject" ) );
+    }
+
+    @Test
+    void youtubeTitleCannotBreakOutOfJsonOrScript() {
+        final PageSeoModel model = PageSeoModel.from( "P", pageWith(
+                "[{YouTube id='dQw4w9WgXcQ' title='Say \"hi\" </script><b>' uploaded='2026-11-30'}]()" ),
+                BASE_URL, APP_NAME, null );
+        final String json = JsonLdEmitter.buildMainJsonLd( model );
+        assertFalse( json.contains( "</script>" ), json );
+        assertTrue( json.contains( "Say \\\"hi\\\" <\\/script><b>" ), json );
     }
 }

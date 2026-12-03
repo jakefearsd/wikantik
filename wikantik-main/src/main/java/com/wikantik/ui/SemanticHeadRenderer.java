@@ -20,6 +20,7 @@ package com.wikantik.ui;
 
 import com.wikantik.api.frontmatter.FrontmatterParser;
 import com.wikantik.api.frontmatter.ParsedPage;
+import com.wikantik.plugin.YouTubeCalls;
 
 import java.util.Date;
 
@@ -209,9 +210,17 @@ public final class SemanticHeadRenderer {
         String heading = safePageName;
         final StringBuilder content = new StringBuilder( 256 );
         boolean headingFound = false;
+        boolean fenced = false;
         for ( final String rawLine : body.split( "\r?\n" ) ) {
             final String line = rawLine.trim();
             if ( line.isEmpty() ) {
+                continue;
+            }
+            if ( YouTubeCalls.isFence( line ) ) {
+                fenced = !fenced;
+            } else if ( !fenced && line.contains( "[{YouTube" ) ) {
+                content.append( "<p>" ).append( withYouTubeLinks( line.replaceAll( "^#+\\s*", "" ) ) )
+                       .append( "</p>" ).append( NL );
                 continue;
             }
             if ( !headingFound && line.startsWith( "# " ) ) {
@@ -232,6 +241,19 @@ public final class SemanticHeadRenderer {
         out.append( content );
         out.append( "</article>" ).append( NL );
         return out.toString();
+    }
+
+    /** Escapes {@code line}, rendering each YouTube plugin call in it as a link to the video. */
+    private static String withYouTubeLinks( final String line ) {
+        final StringBuilder out = new StringBuilder( line.length() + 64 );
+        int pos = 0;
+        for ( final YouTubeCalls.Call call : YouTubeCalls.scanLine( line ) ) {
+            out.append( escAttr( line.substring( pos, call.start() ) ) )
+               .append( "<a href=\"" ).append( escAttr( call.video().watchUrl() ) ).append( "\">" )
+               .append( escAttr( call.video().title() ) ).append( "</a>" );
+            pos = call.end();
+        }
+        return out.append( escAttr( line.substring( pos ) ) ).toString();
     }
 
     // -------- escaping --------

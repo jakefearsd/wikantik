@@ -10,6 +10,7 @@ import { useToast } from '../hooks/useToast';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { renderMath } from '../utils/math';
 import { renderFences } from '../utils/fences/renderFences';
+import { hydrateYouTube, handleYouTubeClick } from '../utils/youtube';
 import { addCopyButtons } from '../utils/codeCopy';
 import { highlightCodeBlocks, hasHighlightableCode } from '../utils/codeHighlight';
 import { useLowlight } from '../hooks/useLowlight';
@@ -252,6 +253,12 @@ export default function PageView() {
       return () => { stale = true; };
     }
     return undefined;
+  }, [page]);
+
+  // YouTube plugin figures: add the play button over each server-written thumbnail. Idempotent, and re-run on
+  // every re-injection of the article HTML (which wipes the buttons) like the passes above.
+  useEffect(() => {
+    if (articleRef.current && page?.contentHtml) hydrateYouTube(articleRef.current);
   }, [page]);
 
   // Syntax highlighting for fenced code. The highlighter is only downloaded when the page has a
@@ -556,6 +563,14 @@ export default function PageView() {
       });
     } else if (e.target.closest('.katex')) {
       track('diagram-interact', { canonical_id: canonicalId, kind: 'math' });
+    }
+
+    // A plain click on a YouTube thumbnail or its play button plays in place; the caption link and modified
+    // clicks fall through to the anchor logic below.
+    const playedId = handleYouTubeClick(e);
+    if (playedId) {
+      track('video-play', { canonical_id: canonicalId, id: playedId });
+      return;
     }
 
     const anchor = e.target.closest('a');

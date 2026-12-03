@@ -658,3 +658,59 @@ mark.comment-highlight-pulse { animation: comment-pulse 1.2s ease-out; }
 .locked-rules-banner-icon { flex: none; margin-top: 0.15rem; color: var(--color-warning); }
 .locked-rules-banner-reasons { margin: 0.35rem 0 0; padding-left: 1.1rem; }
 .locked-rules-banner-shape { opacity: 0.75; }
+
+/* YouTube plugin: thumbnail with a centered play button; a click swaps in a 16:9 player. */
+.article-prose figure.wk-youtube {
+  position: relative;
+  max-width: 640px;
+  margin: var(--space-md, 1rem) 0;
+}
+.article-prose .wk-youtube-link {
+  position: relative;
+  display: block;
+  line-height: 0;
+}
+.article-prose .wk-youtube-link img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+}
+.article-prose .wk-youtube-play {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  /* the thumbnail's height: stop above the figcaption */
+  aspect-ratio: 4 / 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.article-prose .wk-youtube-play svg {
+  width: 64px;
+  height: 64px;
+  padding: 16px 12px 16px 20px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.7);
+  fill: #fff;
+  transition: background 0.15s;
+}
+.article-prose .wk-youtube-play:hover svg { background: var(--accent); }
+.article-prose .wk-youtube-play:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.article-prose .wk-youtube-frame {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+.article-prose .wk-youtube-frame iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: var(--radius-md);
+}

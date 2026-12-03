@@ -1445,3 +1445,32 @@ describe('PageView reader analytics events', () => {
   }, TEST_TIMEOUT);
 });
 
+
+describe('PageView YouTube thumbnails', () => {
+  const YT = 'dQw4w9WgXcQ';
+  const html = `<figure class="wk-youtube"><a class="wk-youtube-link" href="https://www.youtube.com/watch?v&#61;${YT}" title="Intro">`
+    + `<img src="https://i.ytimg.com/vi/${YT}/hqdefault.jpg" alt="Intro" width="480" height="360" /></a>`
+    + `<figcaption><a href="https://www.youtube.com/watch?v&#61;${YT}">Intro</a> (YouTube)</figcaption></figure>`;
+
+  async function mountVideo() {
+    api.getPage.mockImplementation(async () => ({ ...PAGE, contentHtml: html }));
+    const view = renderPageView();
+    await waitFor(() => expect(view.container.querySelector('button.wk-youtube-play')).not.toBeNull());
+    return view;
+  }
+
+  it('a plain click on the thumbnail swaps in the player', async () => {
+    const { container } = await mountVideo();
+    fireEvent.click(container.querySelector('img'));
+    await waitFor(() => expect(container.querySelector('iframe')?.getAttribute('src'))
+      .toBe(`https://www.youtube-nocookie.com/embed/${YT}?autoplay=1&rel=0`));
+    expect(container.querySelector('a.wk-youtube-link')).toBeNull();
+  }, TEST_TIMEOUT);
+
+  it('a ctrl-click leaves the thumbnail alone', async () => {
+    const { container } = await mountVideo();
+    fireEvent.click(container.querySelector('img'), { ctrlKey: true });
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(container.querySelector('a.wk-youtube-link')).not.toBeNull();
+  }, TEST_TIMEOUT);
+});

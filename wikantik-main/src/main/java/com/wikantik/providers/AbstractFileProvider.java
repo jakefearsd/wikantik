@@ -272,6 +272,11 @@ public abstract class AbstractFileProvider implements PageProvider {
         return TextUtil.urlDecode( filename, encoding );
     }
 
+    /** Lease mode: flags a latest version written by a former active container. Advisory; the default does nothing. */
+    void checkStaleWrite( final String pageName ) {
+        // only the versioning provider records epochs
+    }
+
     /**
      *  Finds a Wiki page from the page repository. Checks for both .md (Markdown) and .txt (Wiki) extensions,
      *  with .md taking precedence if both exist.

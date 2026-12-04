@@ -23,8 +23,12 @@ import org.apache.logging.log4j.Logger;
 import com.wikantik.InternalWikiException;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
+import com.wikantik.ha.HaRuntime;
+import com.wikantik.ha.StaleWriteDetector;
 import com.wikantik.api.exceptions.NoRequiredPropertyException;
 import com.wikantik.api.exceptions.ProviderException;
+import com.wikantik.ha.HaRuntime;
+import com.wikantik.ha.StaleWriteDetector;
 import com.wikantik.api.providers.PageProvider;
 import com.wikantik.api.providers.WikiProvider;
 import com.wikantik.api.spi.Wiki;
@@ -186,6 +190,22 @@ public class VersioningFileProvider extends AbstractFileProvider {
             throw new InternalWikiException( "Page may NOT be null in the provider!" );
         }
         return new File( new File( getPageDirectory(), PAGEDIR ), mangleName( page ) );
+    }
+
+    /**
+     *  {@inheritDoc}  Reads the latest version's {@code ha.epoch} and hands it to {@link StaleWriteDetector}.
+     */
+    @Override
+    void checkStaleWrite( final String pageName ) {
+        try {
+            final int latest = findLatestVersion( pageName );
+            final File file = findPage( pageName );
+            if( latest > 0 && file != null && file.exists() ) {
+                StaleWriteDetector.check( pageName, latest, getPageProperties( pageName ), file.lastModified() );
+            }
+        } catch( final IOException | RuntimeException e ) {
+            LOG.warn( "Could not check {} for a stale write: {}", pageName, e.getMessage(), e );
+        }
     }
 
     /**
@@ -400,6 +420,9 @@ public class VersioningFileProvider extends AbstractFileProvider {
             final boolean firstUpdate = (versionNumber == 1);
 
             if( oldFile != null && oldFile.exists() ) {
+                // Advisory only: a latest version written under an older epoch after this container was promoted
+                // is a frozen former active that wrote late. The save goes on either way.
+                StaleWriteDetector.check( page.getName(), latest, preflight, oldFile.lastModified() );
                 final File pageFile = new File( pageDir, versionNumber + FILE_EXT );
                 if( pageFile.exists() ) {
                     // A crash between the archive copy and the live write leaves exactly this file behind; identical
@@ -455,6 +478,11 @@ public class VersioningFileProvider extends AbstractFileProvider {
 
             // Get additional custom properties from page and add to props
             getCustomProperties( page, props );
+            final HaRuntime ha = HaRuntime.current();
+            if( ha.leaseMode() ) {
+                props.setProperty( versionNumber + "." + StaleWriteDetector.EPOCH_KEY, Long.toString( ha.machine().epoch() ) );
+            }
+            // The version.ha.epoch property is written by this same guarded call, never separately.
             ProviderWriteGuard.check( "write version properties of " + page.getName() );
             putPageProperties( page.getName(), props );
         } catch( final IOException e ) {

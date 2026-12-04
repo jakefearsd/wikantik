@@ -299,6 +299,7 @@ public class PageDirectoryWatcher extends WikiBackgroundThread {
     public boolean processExternalChange( final String pageName ) {
         LOG.info( "External change detected for page: {}", pageName );
         try {
+            fileProvider.checkStaleWrite( pageName );
             invalidateCaches( pageName );
 
             final ReferenceManager refMgr = PageGraphSubsystemBridge.fromLegacyEngine( engine ).referenceManager();

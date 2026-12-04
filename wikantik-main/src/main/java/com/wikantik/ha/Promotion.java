@@ -128,12 +128,18 @@ public final class Promotion implements RoleListener {
         }
     }
 
+    /** Writes by this container start when the guard opens, so a version older than that moment is not ours to flag. */
+    private void openGuard() {
+        StaleWriteDetector.promotedAt( System.currentTimeMillis() );
+        machine.openForWrites();
+    }
+
     private void promote( final long epoch, final TakeoverKind kind ) {
         try {
             final long start = clock.nanoTime();
             LOG.info( "Promoting at epoch {} ({})", epoch, kind );
             final boolean reachedActive = catchUp()
-                    && step( "open the write guard", machine::openForWrites )
+                    && step( "open the write guard", this::openGuard )
                     && step( "deferred writes", tasks::runAll )
                     && step( "active-only jobs", () -> runtime.setActiveJobsAllowed( true ) )
                     && markActive();

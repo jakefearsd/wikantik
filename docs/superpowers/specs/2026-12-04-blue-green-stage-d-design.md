@@ -1,7 +1,9 @@
 # Blue/green releases, stage D (cutover) — design
 
 Status: designed 2026-12-04; the owner asked for it to be built straight after design ("get stage D done, continue
-directly into implementation"). Earlier stages: `2026-12-02-blue-green-stages-a-b-design.md` (A in 2.8.14, B in 2.8.16)
+directly into implementation"). **Built on main 2026-12-04 (unreleased); not activated: production stays single until
+stage E is ready.** Owed before activation: a standby that promotes between the active's release and its own drain on
+a clean reboot keeps the row under its version (D3.2 residual). Earlier stages: `2026-12-02-blue-green-stages-a-b-design.md` (A in 2.8.14, B in 2.8.16)
 and `2026-12-03-blue-green-stage-c-design.md` (C in 2.8.17). Their decisions stay in force and are not restated.
 
 ## Intent

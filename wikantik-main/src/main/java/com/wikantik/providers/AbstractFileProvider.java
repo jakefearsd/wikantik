@@ -430,6 +430,7 @@ public abstract class AbstractFileProvider implements PageProvider {
             // If markup syntax indicates markdown but file is .txt, migrate to .md
             final String syntax = page.getAttribute( Page.MARKUP_SYNTAX );
             if( "markdown".equals( syntax ) && file.getName().endsWith( FILE_EXT ) ) {
+                ProviderWriteGuard.check( "migrate page file " + page.getName() );
                 final File mdFile = new File( pageDirectory, mangleName( page.getName() ) + MARKDOWN_EXT );
                 if( file.renameTo( mdFile ) ) {
                     LOG.info( "Migrated page '{}' from {} to {}", page.getName(), FILE_EXT, MARKDOWN_EXT );
@@ -441,6 +442,7 @@ public abstract class AbstractFileProvider implements PageProvider {
             }
         }
 
+        ProviderWriteGuard.check( "write page file " + page.getName() );
         try {
             AtomicFileWriter.write( file.toPath(), text.getBytes( encoding ) );
         } catch( final IOException e ) {
@@ -670,6 +672,7 @@ public abstract class AbstractFileProvider implements PageProvider {
     public void deleteVersion( final String pageName, final int version ) throws ProviderException {
         if( version == WikiProvider.LATEST_VERSION ) {
             final File f = findPage( pageName );
+            ProviderWriteGuard.check( "delete page file " + pageName );
             if( !f.delete() ) {
                 LOG.warn( "Failed to delete page file: {}", f.getAbsolutePath() );
             }
@@ -693,6 +696,7 @@ public abstract class AbstractFileProvider implements PageProvider {
     @Override
     public void deletePage( final String pageName ) throws ProviderException {
         final File f = findPage( pageName );
+        ProviderWriteGuard.check( "delete page file " + pageName );
         if( !f.delete() && f.exists() ) {
             throw new ProviderException( "Failed to delete page file: " + f.getAbsolutePath() );
         }

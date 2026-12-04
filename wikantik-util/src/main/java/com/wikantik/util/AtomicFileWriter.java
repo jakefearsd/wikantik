@@ -49,6 +49,20 @@ public final class AtomicFileWriter {
 
     private static final AtomicLong SEQ = new AtomicLong();
 
+    /** Fixed per JVM: two processes sharing a pid (separate containers) still get different temp names. */
+    private static final String RANDOM = randomHex();
+
+    private static String randomHex() {
+        final byte[] b = new byte[ 8 ];
+        new java.security.SecureRandom().nextBytes( b );
+        return java.util.HexFormat.of().formatHex( b );
+    }
+
+    /** Temp file name: {@code .<name>.<pid>.<random>.<seq>.tmp}. Package-private for the test. */
+    static String tempName( final String fileName, final long pid, final long seq, final String random ) {
+        return "." + fileName + "." + pid + "." + random + "." + seq + TMP_SUFFIX;
+    }
+
     /** Produces the file content on the supplied stream. */
     @FunctionalInterface
     public interface ContentWriter {
@@ -77,8 +91,8 @@ public final class AtomicFileWriter {
      */
     public static void write( final Path target, final ContentWriter writer ) throws IOException {
         final Path abs = target.toAbsolutePath();
-        final Path tmp = abs.resolveSibling( "." + abs.getFileName() + "." + ProcessHandle.current().pid() + "."
-                                             + SEQ.incrementAndGet() + TMP_SUFFIX );
+        final Path tmp = abs.resolveSibling( tempName( abs.getFileName().toString(), ProcessHandle.current().pid(),
+                                                      SEQ.incrementAndGet(), RANDOM ) );
         boolean moved = false;
         try {
             try( FileOutputStream fos = new FileOutputStream( tmp.toFile() );

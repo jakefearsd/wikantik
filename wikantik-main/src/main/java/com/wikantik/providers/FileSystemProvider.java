@@ -76,6 +76,7 @@ public class FileSystemProvider extends AbstractFileProvider {
             throw new ProviderException( "Could not save page properties for '" + page.getName() + "': " + e.getMessage(), e );
         }
         super.putPageText( page, text );
+        ProviderWriteGuard.check( "write page properties " + page.getName() );
         try {
             putPageProperties( page );
         } catch( final IOException e ) {
@@ -189,6 +190,7 @@ public class FileSystemProvider extends AbstractFileProvider {
     @Override
     public void deletePage( final String pageName) throws ProviderException {
         super.deletePage( pageName );
+        ProviderWriteGuard.check( "delete page properties " + pageName );
         final File file = new File( getPageDirectory(), mangleName(pageName)+PROP_EXT );
         if( file.exists() && !file.delete() ) {
             LOG.warn( "Failed to delete properties file: {}", file.getAbsolutePath() );
@@ -202,6 +204,7 @@ public class FileSystemProvider extends AbstractFileProvider {
     public void movePage( final String from, final String to ) throws ProviderException {
         final File fromPage = findPage( from );
         final File toPage = findPage( to );
+        ProviderWriteGuard.check( "move page " + from );
         if( !fromPage.renameTo( toPage ) ) {
             LOG.warn( "Failed to rename page file {} to {}", fromPage, toPage );
         }

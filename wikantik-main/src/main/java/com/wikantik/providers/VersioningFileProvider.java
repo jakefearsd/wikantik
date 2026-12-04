@@ -37,6 +37,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
@@ -400,7 +401,17 @@ public class VersioningFileProvider extends AbstractFileProvider {
 
             if( oldFile != null && oldFile.exists() ) {
                 final File pageFile = new File( pageDir, versionNumber + FILE_EXT );
-                copyAtomically( oldFile, pageFile );
+                if( pageFile.exists() ) {
+                    // A crash between the archive copy and the live write leaves exactly this file behind; identical
+                    // bytes mean the copy is already done. Different bytes mean another writer saved this version.
+                    if( !Arrays.equals( Files.readAllBytes( pageFile.toPath() ), Files.readAllBytes( oldFile.toPath() ) ) ) {
+                        throw new ProviderException( "version " + versionNumber + " of " + page.getName()
+                                + " is already archived with different content; another writer saved this page" );
+                    }
+                } else {
+                    ProviderWriteGuard.check( "archive version " + versionNumber + " of " + page.getName() );
+                    copyAtomically( oldFile, pageFile );
+                }
 
                 // Kludge to make the property code to work properly.
                 versionNumber++;
@@ -444,6 +455,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
 
             // Get additional custom properties from page and add to props
             getCustomProperties( page, props );
+            ProviderWriteGuard.check( "write version properties of " + page.getName() );
             putPageProperties( page.getName(), props );
         } catch( final IOException e ) {
             LOG.error( "Saving failed", e );
@@ -629,6 +641,9 @@ public class VersioningFileProvider extends AbstractFileProvider {
             super.deletePage( page );
             final File dir = findOldPageDir( page );
             if( dir.exists() && dir.isDirectory() ) {
+                ProviderWriteGuard.check( "delete version history of " + page );
+            }
+            if( dir.exists() && dir.isDirectory() ) {
                 final File[] files = dir.listFiles( new WikiFileFilter() );
                 if( files == null ) {
                     LOG.warn( "Could not list old version files for deleted page '{}' in {}", page, dir.getAbsolutePath() );
@@ -671,6 +686,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
                 version == latest ||
                 (version == 1 && latest == -1) ) {
                 //  Delete the properties
+                ProviderWriteGuard.check( "delete version properties of " + page );
                 try {
                     final Properties props = getPageProperties( page );
                     props.remove( ((latest > 0) ? latest : 1)+".author" );
@@ -689,6 +705,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
                 final File pageDir = findOldPageDir( page );
                 final File previousFile = new File( pageDir, latest + FILE_EXT );
                 final File pageFile = findPage(page);
+                ProviderWriteGuard.check( "restore previous version of " + page );
                 try {
                     copyAtomically( previousFile, pageFile );
                 } catch( final IOException e ) {
@@ -700,6 +717,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
 
             final File pageFile = new File( dir, ""+version+FILE_EXT );
             if( pageFile.exists() ) {
+                ProviderWriteGuard.check( "delete version " + version + " of " + page );
                 if( !pageFile.delete() ) {
                     LOG.error("Unable to delete page. {}", pageFile.getPath() );
                 }
@@ -740,13 +758,14 @@ public class VersioningFileProvider extends AbstractFileProvider {
      *  {@inheritDoc}
      */
     @Override
-    public void movePage( final String from, final String to ) {
+    public void movePage( final String from, final String to ) throws ProviderException {
         final java.util.concurrent.locks.Lock writeLock = rwLock.writeLock();
         writeLock.lock();
         try {
             // Move the file itself
             final File fromFile = findPage( from );
             final File toFile = findPage( to );
+            ProviderWriteGuard.check( "move page " + from );
             if( !fromFile.renameTo( toFile ) ) {
                 LOG.warn( "Failed to rename page file {} to {}", fromFile, toFile );
             }

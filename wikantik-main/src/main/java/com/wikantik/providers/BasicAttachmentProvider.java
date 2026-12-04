@@ -243,6 +243,7 @@ public class BasicAttachmentProvider implements AttachmentProvider {
     private void putPageProperties( final Attachment att, final Properties properties ) throws IOException, ProviderException {
         final File attDir = findAttachmentDir( att );
         final File propertyFile = new File( attDir, PROPERTY_FILE );
+        ProviderWriteGuard.check( "write attachment properties " + att.getName() );
         AtomicFileWriter.write( propertyFile.toPath(),
                                 out -> properties.store( out, " JSPWiki page properties for " + att.getName() + ". DO NOT MODIFY!" ) );
     }
@@ -281,6 +282,7 @@ public class BasicAttachmentProvider implements AttachmentProvider {
         try {
             LOG.info( "Uploading attachment {} to page {}", att.getFileName(), att.getParentName() );
             LOG.info( "Saving attachment contents to {}", newfile.getAbsolutePath() );
+            ProviderWriteGuard.check( "write attachment " + att.getName() );
             AtomicFileWriter.write( newfile.toPath(), out -> FileUtil.copyContents( data, out ) );
 
             final Properties props = getPageProperties( att );
@@ -533,6 +535,7 @@ public class BasicAttachmentProvider implements AttachmentProvider {
 
         try {
             final File versionFile = findFile( dir, att );
+            ProviderWriteGuard.check( "delete attachment version " + att.getName() );
             if( !versionFile.delete() ) {
                 throw new ProviderException( "Failed to delete attachment version file " + versionFile.getAbsolutePath() );
             }
@@ -560,6 +563,7 @@ public class BasicAttachmentProvider implements AttachmentProvider {
         if( files == null ) {
             return;
         }
+        ProviderWriteGuard.check( "delete attachment " + att.getName() );
         for( final String filename : files ) {
             final File file = new File( dir.getAbsolutePath() + "/" + filename );
             if( !file.delete() ) {
@@ -646,6 +650,7 @@ public class BasicAttachmentProvider implements AttachmentProvider {
                     "Cannot move attachments: target directory already exists for " + newParent );
         }
 
+        ProviderWriteGuard.check( "move attachments of " + oldParent );
         if( srcDir.renameTo( destDir ) ) {
             return;
         }

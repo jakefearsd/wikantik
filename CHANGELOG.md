@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- A save that would overwrite an archived version with different content is refused; temp file names can no longer clash between two processes with the same process id.
+
 ## [2.8.16] - 2026-12-03
 
 - On shutdown the audit log writes every queued entry (up to 10 s, retries intact) instead of one batch, and the compose `wikantik` service allows 30 s to stop.

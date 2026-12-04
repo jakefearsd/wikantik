@@ -50,9 +50,10 @@ SLOT_SERVICES=(wikantik-blue wikantik-green)
 SQL_SELECT="SELECT coalesce(holder, ''), epoch, released, hold, coalesce(holder_version, ''), expires FROM ha_lease WHERE name = 'active'"
 SQL_SET_HOLD="UPDATE ha_lease SET hold = true WHERE name = 'active' RETURNING hold"
 SQL_CLEAR_HOLD="UPDATE ha_lease SET hold = false, last_unplanned_takeover = CASE WHEN hold THEN NULL ELSE last_unplanned_takeover END WHERE name = 'active' RETURNING hold"
-# enable step 5: clear the hold and re-stamp a released row's release instant (expires = now()), so blue,
-# which has already read the row, takes it as a planned handover without the young-version wait.
-SQL_CLEAR_HOLD_HANDOVER="UPDATE ha_lease SET hold = false, last_unplanned_takeover = CASE WHEN hold THEN NULL ELSE last_unplanned_takeover END, expires = CASE WHEN released THEN now() ELSE expires END WHERE name = 'active' RETURNING hold"
+# enable step 5: clear the hold and re-stamp a released row's release instant (expires = now()) and its
+# renewed (so a Postgres restart during the single-mode period does not make the row look stack-restarted),
+# so blue, which has already read the row, takes it as a planned handover without the young-version wait.
+SQL_CLEAR_HOLD_HANDOVER="UPDATE ha_lease SET hold = false, last_unplanned_takeover = CASE WHEN hold THEN NULL ELSE last_unplanned_takeover END, expires = CASE WHEN released THEN now() ELSE expires END, renewed = CASE WHEN released THEN now() ELSE renewed END WHERE name = 'active' RETURNING hold"
 SQL_RESET_LEASE="UPDATE ha_lease SET hold = false, released = true WHERE name = 'active' RETURNING released"
 # The lease period the holder runs with (expires - renewed of a held row).
 SQL_LEASE_PERIOD="SELECT round(extract(epoch FROM expires - renewed)) FROM ha_lease WHERE name = 'active' AND NOT released AND holder IS NOT NULL"

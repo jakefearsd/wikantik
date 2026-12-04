@@ -2,8 +2,7 @@
 
 Status: designed 2026-12-04; the owner asked for it to be built straight after design ("get stage D done, continue
 directly into implementation"). **Built on main 2026-12-04 (unreleased); not activated: production stays single until
-stage E is ready.** Owed before activation: a standby that promotes between the active's release and its own drain on
-a clean reboot keeps the row under its version (D3.2 residual). Earlier stages: `2026-12-02-blue-green-stages-a-b-design.md` (A in 2.8.14, B in 2.8.16)
+stage E is ready.** Earlier stages: `2026-12-02-blue-green-stages-a-b-design.md` (A in 2.8.14, B in 2.8.16)
 and `2026-12-03-blue-green-stage-c-design.md` (C in 2.8.17). Their decisions stay in force and are not restated.
 
 ## Intent
@@ -150,6 +149,53 @@ requests wait up to 30 s; requests that reach a draining container's write path 
    releases after the new slot booted and read the row, so it is still taken at once; `holder_version` survives a
    release (no schema change). Residual: a standby whose acquire was in flight when its SIGTERM arrived hands the
    lease back, but the row then carries its version.
+   *(Revised in implementation: the residual is closed.)* A container that stops mid-takeover leaves the row as it
+   found it. An acquire that commits after the stop began, and a promotion still running when the stop begins (the
+   standby took the active's just-released row and was PROMOTING when its own drain request arrived), are handed back
+   by one conditional update on holder and epoch (`LeaseStore.handBack`) that releases the row **and restores the
+   `holder_version` read before the acquire**; the epoch is not rolled back. `stopAcquiring()` abandons the promotion
+   under the machine's lock: the role turns EXITING (so `markActive` never runs), the write guard closes, and the
+   active-only jobs stay off (the runtime refuses them while EXITING). The release itself waits for the step boundary:
+   promotion steps run through `RoleMachine.runPromotionStep`, no step starts once the stop began, and the hand-back is
+   made only when no step runs, because the data source checks the guard only at checkout and a running step may hold
+   a writable connection. The drain request (`/api/health/drain`) stops acquiring, then waits (at most 20 s, the bound
+   it already had) for an acquire in flight and a running step; it answers `{"drained":false,"reason":"handed_back"}`
+   when it handed one back. If a step outlasts the bound, the owed hand-back is dropped with a WARN and the lease is
+   left to expire. An ACTIVE container still drains, under its own version. Promotions are counted
+   (`wikantik_ha_promotions_total`) when the role turns ACTIVE, so an abandoned promotion never counts. Remaining
+   residual: an acquire whose answer was lost (it committed, the client saw an error) followed by the stop before the
+   next standby tick is never released by this container (only a standby tick releases a stranded acquire), so the row
+   names the stopping container's version until it expires.
+   *(Revised in implementation, round 1)*: **a takeover after a stack restart is never suppressed and does not arm
+   the hold window.** After a host reboot (power cut, `reboot -f`, or a clean reboot whose release lost the race
+   against Postgres stopping) the row is left unreleased; the slot that took it was an unplanned takeover that stamped
+   `last_unplanned_takeover`, so a second reboot (or a crash) within `wikantik.ha.failover.holdMinutes` set the hold
+   and left the wiki without an active container. A row is **stack restarted** when it was last renewed before this
+   Postgres started: `renewed < pg_postmaster_start_time()`. On a single host every reboot, however fast, restarts
+   Postgres, and a crash loop on a live database never matches. `ACQUIRE` decides it itself, from the row it locks
+   `FOR UPDATE`: no suppression and no window stamp when it is true; everything else is as for any unplanned takeover
+   (epoch + 1, holder, expiry, `holder_version`, `last_takeover`, `takeover_kind = 'unplanned'`, so the SA-38 values,
+   the `ha.promoted` event, the promotions metric and `WikiHaFailover` are unchanged), and `WHERE NOT hold` still
+   blocks it. Every acquire and renew set `renewed = now()`, so a live holder's row never reads as restarted; the
+   never-held seed row is taken at once anyway. `READ` returns the same test as `stack_restarted`.
+   `pg_postmaster_start_time()` is executable by PUBLIC (a test checks it as a non-superuser role). Safety: a crash
+   while both slots run on a live database is suppressed inside the window as before. A deployment whose Postgres runs
+   on another host gets no exemption: a reboot of the app host counts as one unplanned failover and arms the window.
+   (An earlier version of this revision keyed the exemption on "expired before the slot's first read"; it missed fast
+   reboots, where a slot reads the row while it is still valid, and exempted crash loops whose restarts read the row
+   after the other's expiry.)
+   *(Revised in implementation, round 1)*: **the version preference applies only when the row went free before this
+   slot saw it.** A young slot whose version differs from `holder_version` defers (one more lease period on an expired
+   row; one lease period on a released one) only when the row is stack restarted, or went free (expired, or released)
+   before the slot's first lease read. A spare that read the row while it was valid and then saw the holder die does
+   not defer, whatever its age, so a crash is taken over after the normal lease period and is not won by the restarted
+   victim (the e2e saw the young spare, recreated by a rollback seconds earlier, lose to its restarted victim). A
+   released row is taken at once unless it is stack restarted or was released before the first read; a young slot on
+   the matching version then still takes it at once. After a reboot the version that was last active takes over about
+   one lease period after that slot's first lease read (at once for a released row); when both slots run the same
+   image (after a rollback, for instance) either slot may win. For tests, `wikantik.ha.version` overrides the version a
+   container writes to `holder_version` and compares (blank: the release version), so the end-to-end test gives its
+   two slots, built from one image, different versions.
 3. **Two new metrics** (lease mode only, like the others):
    - `wikantik_ha_hold`: 1 when this container's latest read of the lease row showed the hold set, else 0. The
      standby reads every poll; the active reads only in rule 1, so an active alone reports 0.

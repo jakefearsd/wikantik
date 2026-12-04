@@ -5,7 +5,10 @@
 #     PostgreSQL or another stack may hold);
 #   - the backup sidecar never starts (its profile is never enabled);
 #   - lower memory limits, so the stack fits beside a developer's own;
-#   - no embeddings (WIKANTIK_GENAI_MODE none), so no embedder is contacted.
+#   - no embeddings (WIKANTIK_GENAI_MODE none), so no embedder is contacted;
+#   - the slots report different versions (-Dwikantik.ha.version=e2e-blue / e2e-green), so the host-restart
+#     step exercises the boot preference (a young slot lets the holder_version match take the lease).
+#     JAVA_OPTS is restated in full: the mode and holderId are exactly those of docker-compose.bluegreen.yml.
 
 services:
   db:
@@ -28,6 +31,7 @@ services:
 
   wikantik-blue:
     environment:
+      JAVA_OPTS: "-Dwikantik.ha.mode=lease -Dwikantik.ha.holderId=blue -Dwikantik.ha.version=e2e-blue"
       WIKANTIK_GENAI_MODE: "none"
     deploy:
       resources:
@@ -36,6 +40,7 @@ services:
 
   wikantik-green:
     environment:
+      JAVA_OPTS: "-Dwikantik.ha.mode=lease -Dwikantik.ha.holderId=green -Dwikantik.ha.version=e2e-green"
       WIKANTIK_GENAI_MODE: "none"
     deploy:
       resources:

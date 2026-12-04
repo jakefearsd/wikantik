@@ -109,10 +109,11 @@ COMPOSE_FILES=(docker-compose.yml docker-compose.prod.yml docker-compose.bluegre
 SQL_SELECT="SELECT coalesce(holder, ''), epoch, released, hold, coalesce(holder_version, ''), expires FROM ha_lease WHERE name = 'active'"
 SQL_SET_HOLD="UPDATE ha_lease SET hold = true WHERE name = 'active' RETURNING hold"
 SQL_CLEAR_HOLD="UPDATE ha_lease SET hold = false, last_unplanned_takeover = CASE WHEN hold THEN NULL ELSE last_unplanned_takeover END WHERE name = 'active' RETURNING hold"
-# enable step 5 only: the same, and a released row's release instant is re-stamped (a release sets
-# expires = now()). Blue has already read the row, so to it this is a release that came after its first
-# read, a planned handover taken at once, never the young-version wait a reboot gets (spec D3.2).
-SQL_CLEAR_HOLD_HANDOVER="UPDATE ha_lease SET hold = false, last_unplanned_takeover = CASE WHEN hold THEN NULL ELSE last_unplanned_takeover END, expires = CASE WHEN released THEN now() ELSE expires END WHERE name = 'active' RETURNING hold"
+# enable step 5 only: the same, and a released row's release instant (expires) and renewed are re-stamped.
+# Blue has already read the row, so to it this is a release that came after its first read, a planned
+# handover taken at once, never the young-version wait a reboot gets (spec D3.2); re-stamping renewed keeps
+# a Postgres restart during the single-mode period from making the row look stack-restarted.
+SQL_CLEAR_HOLD_HANDOVER="UPDATE ha_lease SET hold = false, last_unplanned_takeover = CASE WHEN hold THEN NULL ELSE last_unplanned_takeover END, expires = CASE WHEN released THEN now() ELSE expires END, renewed = CASE WHEN released THEN now() ELSE renewed END WHERE name = 'active' RETURNING hold"
 SQL_RESET_LEASE="UPDATE ha_lease SET hold = false, released = true WHERE name = 'active' RETURNING released"
 
 # ---------- output ----------

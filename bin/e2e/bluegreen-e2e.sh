@@ -16,10 +16,19 @@
 #                 restarts the killed one (restart: always), which comes back as the standby.
 #    6. reboot:   `docker restart` both slots at once -> exactly one is active within 120 s and the
 #                 other is a healthy standby; never two answering readiness 200.
-#    7. proxy:    a request through the proxy with CF-Connecting-IP: 203.0.113.7 and
+#    7. hostrestart: a host reboot as Docker sees it, on ALL the project's containers (db, proxy, both
+#                 slots) at once, started with no ordering (Docker ignores depends_on at boot): a clean
+#                 `docker stop` of all, then `docker kill` of all, then `docker kill` of all again at once
+#                 (inside the 30-minute window). After each start-all, within 180 s: exactly one active
+#                 slot and it is the one that was active, the other a standby, the lease hold false, and
+#                 /api/pages/Main served through the proxy; after each hard cycle the lease row's
+#                 last_unplanned_takeover (armed by the crash step) is unchanged. A slot that exits while it boots before
+#                 Postgres is ready is `docker start`ed again within the budget (logged). The slots run
+#                 different versions (overlay: -Dwikantik.ha.version=e2e-blue / e2e-green).
+#    8. proxy:    a request through the proxy with CF-Connecting-IP: 203.0.113.7 and
 #                 X-Forwarded-Proto: https is logged by Tomcat's access log with client 203.0.113.7,
 #                 and is seen as secure (see "secure observable" below).
-#    8. disable:  bluegreen.sh disable -> the single container serves; no proxy or slot container is
+#    9. disable:  bluegreen.sh disable -> the single container serves; no proxy or slot container is
 #                 left.
 # Everything it created is removed on every exit (success, failure, Ctrl-C): `down -v` of its own
 # project, the scratch folder, and the image tags it set (put back as they were).
@@ -54,7 +63,7 @@
 #
 # Needs: Docker with compose, curl, flock, the image wikantik:latest (bin/container.sh build), and the
 # pgvector and caddy images of the compose files (pulled when missing). Run through
-# `bin/run-tests.sh --module bluegreen` (also run by --all). Takes about 2-3 minutes.
+# `bin/run-tests.sh --module bluegreen` (also run by --all). Takes about 5 minutes.
 # Evidence of each run (step timings, read logs, bluegreen.sh output, container logs on failure) is
 # kept in target/bluegreen-e2e-logs/ (replaced by the next run).
 #
@@ -109,6 +118,7 @@ STEP_NAMES=()
 STEP_RESULTS=()
 STEP_SECS=()
 STEP_NOTES=()
+SUMMARY_EXTRA=""
 FAILURES=()
 STEP=""
 STEP_T0=0
@@ -368,6 +378,7 @@ teardown() {
             echo "Failures:"
             printf '  - %s\n' "${FAILURES[@]}"
         fi
+        [[ -z "${SUMMARY_EXTRA}" ]] || echo "${SUMMARY_EXTRA}"
         echo "Total: $(elapsed)s. Evidence: ${LOGS}"
     } | tee "${LOGS}/summary.txt" 2>/dev/null
     if (( rc == 0 && ${#FAILURES[@]} == 0 )); then
@@ -584,7 +595,116 @@ else
 fi
 step_end "${ACTIVE} active and ${STANDBY} standby at ${REBOOT_S}s"
 
-# ---------- 7. proxy headers ----------
+# ---------- 7. host restart ----------
+
+step_begin hostrestart "stop-all/start-all, then kill-all/start-all twice, no ordering; same active slot, standby, no hold, page served"
+
+# lease_row — one line: holder|epoch|released|hold|holder_version|expires|last_unplanned_takeover ("-" when unreadable).
+lease_row() {
+    local cid out="" sql
+    sql="SELECT coalesce(holder,''), epoch, released, hold, coalesce(holder_version,''), expires, coalesce(last_unplanned_takeover::text,'') FROM ha_lease WHERE name = 'active'"
+    cid="$(cid_of db)"
+    if [[ -n "${cid}" ]]; then
+        # shellcheck disable=SC2016  # expanded inside the db container
+        out="$(docker exec "${cid}" sh -c 'exec psql -X -q -t -A -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' psql "${sql}" 2>/dev/null </dev/null | head -1)"
+    fi
+    printf '%s' "${out:--}"
+}
+# project_cids — every container of this compose project (running or not), one id per line.
+project_cids() { docker ps -a -q --no-trunc --filter "label=com.docker.compose.project=${PROJECT}"; }
+
+# hr_wait LABEL TIMEOUT A B — start every exited project container again (a slot may exit when it boots before
+# Postgres answers; the restart policy is checked and logged, a docker start does the rest), then poll until
+# exactly A is active, B is a standby, the hold is false and the page is served through the proxy.
+# Sets HR_S (seconds, or "-") and returns 1 on timeout.
+hr_wait() {
+    local label="$1" timeout="$2" want_a="$3" want_b="$4" t0 c st n row hold page last_start=0 now
+    t0="$(now_ms)"
+    while true; do
+        now="$(now_ms)"
+        if (( now - last_start >= 4000 )); then
+            last_start="${now}"
+            for c in $(project_cids); do
+                st="$(docker inspect -f '{{.State.Status}}' "${c}" 2>/dev/null)" || continue
+                if [[ "${st}" == exited || "${st}" == created ]]; then
+                    n="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}} policy={{.HostConfig.RestartPolicy.Name}} exit={{.State.ExitCode}} restarts={{.RestartCount}}' "${c}" 2>/dev/null)"
+                    say "${label}: ${n} is ${st}; docker start again ($(( ( now - t0 ) / 1000 ))s in)"
+                    docker start "${c}" >/dev/null 2>&1 || say "${label}: docker start of ${c:0:12} failed"
+                fi
+            done
+        fi
+        slots_now
+        if (( NREADY > 1 )) && (( ! TWO_WRITERS_SEEN )); then
+            check_fail "${label}: two slots answered readiness 200 at once: ${SLOTS_DESC}"; TWO_WRITERS_SEEN=1
+        fi
+        if (( NREADY == 1 )) && [[ "${ACTIVE}" == "${want_a}" && "${STANDBY}" == "${want_b}" ]]; then
+            row="$(lease_row)"; IFS='|' read -r _ _ _ hold _ <<<"${row}"
+            page="$(http_code "${PAGE_PATH}")"
+            if [[ "${hold}" == f && "${page}" == 200 ]]; then
+                HR_S="$(( ( $(now_ms) - t0 ) / 1000 ))"; return 0
+            fi
+        fi
+        if (( ( $(now_ms) - t0 ) / 1000 >= timeout )); then HR_S="-"; return 1; fi
+        sleep 1
+    done
+}
+
+hr_all() {  # hr_all VERB — docker VERB (stop|kill|start) on every project container at once
+    local verb="$1" c pids=() p rc=0
+    for c in $(project_cids); do docker "${verb}" "${c}" >/dev/null 2>&1 & pids+=($!); done
+    for p in "${pids[@]}"; do wait "${p}" || rc=1; done
+    return "${rc}"
+}
+
+slots_now
+HR_A="${ACTIVE}"; HR_B="${STANDBY}"
+[[ -n "${HR_A}" && -n "${HR_B}" ]] || abort "want an active slot and a standby before the host restart; saw ${SLOTS_DESC}"
+HR_ROW0="$(lease_row)"; IFS='|' read -r _ _ _ _ HR_VER _ _ <<<"${HR_ROW0}"
+say "before: active ${HR_A} (lease version '${HR_VER}'), standby ${HR_B}; lease ${HR_ROW0}"
+[[ "${HR_VER}" == "e2e-${HR_A#wikantik-}" ]] \
+    || check_fail "the lease row's holder_version is '${HR_VER}', not e2e-${HR_A#wikantik-}: the slots do not report different versions, so the boot preference is not exercised"
+mapfile -t HR_ALL < <(project_cids)
+docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}={{.HostConfig.RestartPolicy.Name}}' "${HR_ALL[@]}" 2>/dev/null \
+    | tr '\n' ' ' | sed 's/^/    restart policies: /'; echo
+HR_TIMES=()
+HR_CYCLES=("stop:clean stop-all, start-all" "kill:hard kill-all, start-all" "kill:second hard kill-all, start-all at once")
+HR_N=0
+for HR_CYCLE in "${HR_CYCLES[@]}"; do
+    HR_N=$(( HR_N + 1 )); HR_VERB="${HR_CYCLE%%:*}"; HR_LABEL="host restart ${HR_N} (${HR_CYCLE#*:})"
+    HR_PRE="$(lease_row)"
+    say "${HR_LABEL}: docker ${HR_VERB} on $(project_cids | wc -l | tr -d ' ') containers at once; lease before: ${HR_PRE}"
+    hr_all "${HR_VERB}" || say "WARN docker ${HR_VERB} of some container failed"
+    hr_all start || say "WARN docker start of some container failed (retried below)"
+    if hr_wait "${HR_LABEL}" 180 "${HR_A}" "${HR_B}"; then
+        HR_TIMES+=("${HR_S}s")
+        HR_POST="$(lease_row)"
+        say "${HR_LABEL}: ${HR_A} active, ${HR_B} standby, hold false, ${PAGE_PATH} served ${HR_S}s after docker start; lease ${HR_VERB} after: ${HR_POST}"
+        if [[ "${HR_VERB}" == kill ]]; then
+            # A takeover of a row last renewed before Postgres restarted never stamps the hold window (the crash step
+            # above armed it): last_unplanned_takeover must come through a hard host restart unchanged.
+            IFS='|' read -r _ _ _ _ _ _ HR_LUT0 <<<"${HR_PRE}"
+            IFS='|' read -r _ _ _ _ _ _ HR_LUT1 <<<"${HR_POST}"
+            if [[ "${HR_PRE}" == - || "${HR_POST}" == - || "${HR_LUT0}" != "${HR_LUT1}" ]]; then
+                check_fail "${HR_LABEL}: last_unplanned_takeover was '${HR_LUT0}' before and is '${HR_LUT1}' after (lease before ${HR_PRE} after ${HR_POST}): a stack-restart takeover must not stamp the hold window"
+            fi
+        fi
+    else
+        HR_TIMES+=("FAIL")
+        slots_now
+        HR_POST="$(lease_row)"
+        check_fail "${HR_LABEL}: within 180s want only ${HR_A} active, ${HR_B} standby, hold false and ${PAGE_PATH} 200; saw ${SLOTS_DESC}| lease (holder|epoch|released|hold|version|expires|last_unplanned_takeover) before ${HR_PRE} after ${HR_POST}; page $(http_code "${PAGE_PATH}")"
+        echo "${HR_LABEL}: lease after: ${HR_POST}; slots: ${SLOTS_DESC}" >> "${LOGS}/hostrestart-evidence.log"
+        # Leave a working stack for the steps after this one: clear the hold the way an operator would.
+        run_bg clear-hold
+        wait_roles 120 any other || say "WARN stack did not recover after clear-hold: ${SLOTS_DESC}"
+        slots_now; HR_A="${ACTIVE:-${HR_A}}"; HR_B="${STANDBY:-${HR_B}}"
+    fi
+    echo "${HR_LABEL}: lease before ${HR_PRE}; after $(lease_row); ${HR_TIMES[-1]}" >> "${LOGS}/hostrestart-evidence.log"
+done
+step_end "timings clean=${HR_TIMES[0]} hard=${HR_TIMES[1]} second-hard=${HR_TIMES[2]} (active ${HR_A})"
+SUMMARY_EXTRA="hostrestart timings: clean ${HR_TIMES[0]}, hard ${HR_TIMES[1]}, second hard ${HR_TIMES[2]}"
+
+# ---------- 8. proxy headers ----------
 
 step_begin proxy "CF-Connecting-IP and X-Forwarded-Proto through the proxy"
 UA="bge2e-probe-$$-$(now_ms)"
@@ -623,7 +743,7 @@ elif [[ "${LOGGED_CLIENT}" != "${CLIENT_IP}" ]]; then
 fi
 step_end "access log client ${LOGGED_CLIENT:-none}; ${SECURE_NOTE}"
 
-# ---------- 8. disable ----------
+# ---------- 9. disable ----------
 
 step_begin disable "bluegreen.sh disable; the single container serves; no proxy or slot container is left"
 run_bg disable

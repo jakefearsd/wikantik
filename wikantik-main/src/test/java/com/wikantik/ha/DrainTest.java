@@ -508,6 +508,53 @@ class DrainTest {
         }
     }
 
+    @Test
+    void aSlowListingCaptureIsWarnedAsLengtheningTheWritePause() {
+        final java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong();
+        final Drain d = new Drain( new Drain.Deps( machine, store, DRAIN, inFlight, collab, jobsOff, audit,
+                () -> b -> { }, () -> now.addAndGet( 3_000 * MS ) ) );
+
+        d.stepDown( "step_down", false );
+
+        assertTrue( messages( Level.WARN ).stream().anyMatch( m -> m.contains( "lengthened the write pause" ) ),
+                () -> "WARN lines: " + messages( Level.WARN ) );
+    }
+
+    @Test
+    void aFailureBeforeTheStepsStillReleasesTheFinishedLatch() throws Exception {
+        when( machine.holder() ).thenThrow( new IllegalStateException( "boom" ) );
+        final Drain d = drain( DRAIN );
+
+        assertThrows( IllegalStateException.class, () -> d.stepDown( "step_down", false ) );
+
+        assertTrue( d.awaitFinished( Duration.ofMillis( 500 ) ) );
+    }
+
+    @Test
+    void awaitFinishedIsTrueAtOnceWhenNoDrainStarted() throws Exception {
+        assertTrue( drain( DRAIN ).awaitFinished( Duration.ofMillis( 10 ) ) );
+    }
+
+    @Test
+    void awaitFinishedWaitsForTheDrainInProgressAndGivesUpAtTheBound() throws Exception {
+        final java.util.concurrent.CountDownLatch inside = new java.util.concurrent.CountDownLatch( 1 );
+        final java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch( 1 );
+        doAnswer( inv -> {
+            inside.countDown();
+            go.await();
+            return null;
+        } ).when( audit ).run();
+        final Drain d = drain( DRAIN );
+        final Thread t = new Thread( () -> d.stepDown( "step_down", false ) );
+        t.start();
+        assertTrue( inside.await( 5, java.util.concurrent.TimeUnit.SECONDS ) );
+
+        assertFalse( d.awaitFinished( Duration.ofMillis( 100 ) ), "still draining: gives up at the bound" );
+        go.countDown();
+        assertTrue( d.awaitFinished( Duration.ofSeconds( 5 ) ), "released once the drain finished" );
+        t.join( 5000 );
+    }
+
     // ---- helpers ------------------------------------------------------------------------------------------------
 
     private Drain drain( final Duration bound ) {

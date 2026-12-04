@@ -84,6 +84,13 @@ final class RestAuditSupport {
      */
     static void recordAdminAudit( final Engine engine, final String eventType, final String actorLogin,
                                   final String targetType, final String targetId, final String targetLabel ) {
+        recordAdminAudit( engine, eventType, actorLogin, targetType, targetId, targetLabel, AuditOutcome.SUCCESS );
+    }
+
+    /** As above, for a request that did not succeed: {@code outcome} is {@code DENIED} (refused) or {@code FAILURE}. */
+    static void recordAdminAudit( final Engine engine, final String eventType, final String actorLogin,
+                                  final String targetType, final String targetId, final String targetLabel,
+                                  final AuditOutcome outcome ) {
         try {
             final AuditService audit = engine instanceof WikiEngine wikiEngine
                     ? wikiEngine.getAuditService() : null;
@@ -92,7 +99,7 @@ final class RestAuditSupport {
                         .eventTime( Instant.now() )
                         .category( AuditCategory.ADMIN )
                         .eventType( eventType )
-                        .outcome( AuditOutcome.SUCCESS )
+                        .outcome( outcome )
                         .actorPrincipal( actorLogin )
                         .actorType( "user" )
                         .targetType( targetType )

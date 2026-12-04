@@ -140,9 +140,10 @@ class ToolsServerInitializerTest {
             new ToolsServerInitializer().contextInitialized( sce );
 
             final ArgumentCaptor< String > patterns = ArgumentCaptor.forClass( String.class );
-            verify( filterReg ).addMappingForUrlPatterns( any(), eq( false ), patterns.capture() );
+            verify( filterReg ).addMappingForUrlPatterns( any(), eq( true ), patterns.capture() );
             assertEquals( "/tools/*", patterns.getValue(),
                     "Tools filter must guard the /tools/* path tree exactly" );
+            // isMatchAfter=true: web.xml filters (HaRoleFilter) run first, so a standby answers 503 before any key lookup.
         }
     }
 
@@ -206,7 +207,7 @@ class ToolsServerInitializerTest {
             verify( servletReg ).setAsyncSupported( true );
             verify( filterReg ).setAsyncSupported( true );
             verify( filterReg ).addMappingForUrlPatterns(
-                    eq( java.util.EnumSet.of( jakarta.servlet.DispatcherType.REQUEST ) ), eq( false ), eq( "/tools/*" ) );
+                    eq( java.util.EnumSet.of( jakarta.servlet.DispatcherType.REQUEST ) ), eq( true ), eq( "/tools/*" ) );
         }
     }
 

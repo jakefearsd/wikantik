@@ -20,6 +20,7 @@ package com.wikantik.rest;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.wikantik.audit.AuditOutcome;
 import com.wikantik.ha.Drain;
 import com.wikantik.ha.HaConfig;
 import com.wikantik.ha.HaMode;
@@ -60,7 +61,9 @@ class AdminHaResourceTest {
     private static final LeaseRow ROW = new LeaseRow( "blue", 7, T.plusSeconds( 30 ), T, false, "2.8.17", T.minusSeconds( 90 ),
             TakeoverKind.PLANNED, false, false );
 
-    private final AdminHaResource resource = new AdminHaResource( request -> "root" );
+    private final java.util.List< String > audits = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final AdminHaResource resource = new AdminHaResource( request -> "root",
+            ( type, actor, label, outcome ) -> audits.add( type + "|" + actor + "|" + label + "|" + outcome ) );
     private final LeaseStore store = mock( LeaseStore.class );
     private AutoCloseable installed;
 
@@ -247,6 +250,57 @@ class AdminHaResourceTest {
         install( HaRole.ACTIVE, null );
         org.mockito.Mockito.doThrow( new SQLException( "db down" ) ).when( store ).setHold( true );
         assertEquals( 503, call( "POST", "/hold" ).status );
+    }
+
+    @Test
+    void anAcceptedStepDownIsAuditedOnce() throws Exception {
+        final Drain drain = mock( Drain.class );
+        when( drain.refusal() ).thenReturn( Optional.empty() );
+        when( drain.stepDown( "step_down", true ) ).thenReturn( Drain.Outcome.DRAINED );
+        install( HaRole.ACTIVE, drain );
+        call( "POST", "/step-down" );
+        assertEquals( java.util.List.of( "ha.step_down|root|draining|SUCCESS" ), audits );
+    }
+
+    @Test
+    void refusedStepDownsAreAuditedWithTheirReason() throws Exception {
+        final Drain drain = mock( Drain.class );
+        when( drain.refusal() ).thenReturn( Optional.of( Drain.Outcome.HOLD_SET ) );
+        install( HaRole.ACTIVE, drain );
+        call( "POST", "/step-down" );
+        assertEquals( java.util.List.of( "ha.step_down|root|hold_set|DENIED" ), audits );
+    }
+
+    @Test
+    void aStepDownBeforeTheDrainIsWiredIsAudited() throws Exception {
+        install( HaRole.ACTIVE, null );
+        call( "POST", "/step-down" );
+        assertEquals( java.util.List.of( "ha.step_down|root|not_ready|DENIED" ), audits );
+    }
+
+    @Test
+    void singleModeActionsAreAudited() throws Exception {
+        call( "POST", "/step-down" );
+        call( "POST", "/hold" );
+        call( "DELETE", "/hold" );
+        assertEquals( java.util.List.of( "ha.step_down|root|single_mode|DENIED", "ha.hold_set|root|single_mode|DENIED",
+                "ha.hold_cleared|root|single_mode|DENIED" ), audits );
+    }
+
+    @Test
+    void holdChangesAreAuditedOnce() throws Exception {
+        install( HaRole.STANDBY, null );
+        call( "POST", "/hold" );
+        call( "DELETE", "/hold" );
+        assertEquals( java.util.List.of( "ha.hold_set|root|hold_set|SUCCESS", "ha.hold_cleared|root|hold_cleared|SUCCESS" ), audits );
+    }
+
+    @Test
+    void aFailedHoldChangeIsAuditedWithItsOutcome() throws Exception {
+        install( HaRole.ACTIVE, null );
+        org.mockito.Mockito.doThrow( new SQLException( "db down" ) ).when( store ).setHold( true );
+        call( "POST", "/hold" );
+        assertEquals( java.util.List.of( "ha.hold_set|root|lease-unreadable|FAILURE" ), audits );
     }
 
     @Test

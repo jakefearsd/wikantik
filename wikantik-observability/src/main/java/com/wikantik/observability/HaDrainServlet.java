@@ -30,6 +30,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.util.Locale;
 
 /**
@@ -53,6 +54,8 @@ public class HaDrainServlet extends HttpServlet {
     public static final String TOKEN_HEADER = "X-Wikantik-Drain-Token";
     /** The JVM system property holding the expected token; unset or blank disables the endpoint. */
     public static final String TOKEN_PROPERTY = "wikantik.ha.drainToken";
+    /** The longest a request that finds a drain already running waits for it (the stop listener allows 25 s). */
+    static final Duration ALREADY_DRAINING_WAIT = Duration.ofSeconds( 20 );
 
     @Override
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
@@ -66,11 +69,36 @@ public class HaDrainServlet extends HttpServlet {
             return;
         }
         final HaRuntime ha = HaRuntime.current();
-        final Drain.Outcome outcome = ha.drain().map( d -> d.stepDown( "sigterm", false ) )
+        Drain.Outcome outcome = ha.drain().map( d -> d.stepDown( "sigterm", false ) )
                 .orElse( ha.leaseMode() ? Drain.Outcome.NOT_ACTIVE : Drain.Outcome.SINGLE_MODE );
+        String reason = outcome.name().toLowerCase( Locale.ROOT );
+        if ( outcome == Drain.Outcome.ALREADY_DRAINING ) {
+            // A drain started elsewhere (the admin step-down): answering now would let Tomcat stop mid-drain.
+            final String waited = awaitDrain( ha.drain().orElseThrow() );
+            if ( waited == null ) {
+                outcome = Drain.Outcome.DRAINED;
+            } else {
+                reason = waited;
+            }
+        }
         response.setStatus( HttpServletResponse.SC_OK );
         response.getWriter().write( outcome == Drain.Outcome.DRAINED ? "{\"drained\":true}"
-                : "{\"drained\":false,\"reason\":\"" + outcome.name().toLowerCase( Locale.ROOT ) + "\"}" );
+                : "{\"drained\":false,\"reason\":\"" + reason + "\"}" );
+    }
+
+    /** @return null when the drain finished, else {@code timeout} or {@code interrupted} */
+    private static String awaitDrain( final Drain drain ) {
+        try {
+            final boolean finished = drain.awaitFinished( ALREADY_DRAINING_WAIT );
+            if ( !finished ) {
+                LOG.warn( "The drain in progress did not finish within {} s; answering anyway", ALREADY_DRAINING_WAIT.toSeconds() );
+            }
+            return finished ? null : "timeout";
+        } catch ( final InterruptedException e ) {
+            Thread.currentThread().interrupt();
+            LOG.warn( "Interrupted while waiting for the drain in progress to finish", e );
+            return "interrupted";
+        }
     }
 
     /** Constant time over the bytes; an unset or blank expected token never matches. */

@@ -134,6 +134,40 @@ class HaDrainServletTest {
         verify( drain ).stepDown( "sigterm", false );
     }
 
+    @Test
+    void anAlreadyDrainingAnswerWaitsForTheDrainToFinish() throws Exception {
+        final Drain drain = mock( Drain.class );
+        when( drain.stepDown( "sigterm", false ) ).thenReturn( Drain.Outcome.ALREADY_DRAINING );
+        when( drain.awaitFinished( org.mockito.ArgumentMatchers.any() ) ).thenReturn( true );
+        try ( AutoCloseable ha = install( HaRole.ACTIVE, drain ) ) {
+            final Result r = post( TOKEN );
+            assertEquals( 200, r.status() );
+            assertEquals( "{\"drained\":true}", r.body() );
+        }
+        verify( drain ).awaitFinished( Duration.ofSeconds( 20 ) );
+    }
+
+    @Test
+    void anAlreadyDrainingAnswerGivesUpAtTheBound() throws Exception {
+        final Drain drain = mock( Drain.class );
+        when( drain.stepDown( "sigterm", false ) ).thenReturn( Drain.Outcome.ALREADY_DRAINING );
+        when( drain.awaitFinished( org.mockito.ArgumentMatchers.any() ) ).thenReturn( false );
+        try ( AutoCloseable ha = install( HaRole.ACTIVE, drain ) ) {
+            assertEquals( "{\"drained\":false,\"reason\":\"timeout\"}", post( TOKEN ).body() );
+        }
+    }
+
+    @Test
+    void anInterruptWhileWaitingAnswersInterruptedAndKeepsTheFlag() throws Exception {
+        final Drain drain = mock( Drain.class );
+        when( drain.stepDown( "sigterm", false ) ).thenReturn( Drain.Outcome.ALREADY_DRAINING );
+        when( drain.awaitFinished( org.mockito.ArgumentMatchers.any() ) ).thenThrow( new InterruptedException( "x" ) );
+        try ( AutoCloseable ha = install( HaRole.ACTIVE, drain ) ) {
+            assertEquals( "{\"drained\":false,\"reason\":\"interrupted\"}", post( TOKEN ).body() );
+            org.junit.jupiter.api.Assertions.assertTrue( Thread.interrupted(), "the interrupt flag is restored" );
+        }
+    }
+
     // ---- helpers ------------------------------------------------------------------------------------------------
 
     private static AutoCloseable install( final HaRole role, final Drain drain ) {

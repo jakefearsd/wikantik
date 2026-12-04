@@ -21,6 +21,7 @@ package com.wikantik.rest;
 import com.google.gson.JsonObject;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.spi.Wiki;
+import com.wikantik.audit.AuditOutcome;
 import com.wikantik.auth.AuthorKeys;
 import com.wikantik.ha.Drain;
 import com.wikantik.ha.HaRole;
@@ -54,8 +55,11 @@ import java.util.function.Function;
  *       store bypasses the write guard); 200 with the {@code GET} body, 409 in single mode, 503 on a database error.</li>
  * </ul>
  *
- * <p>Audit: the step-down is recorded by the {@code ha.stepped_down} event (reason {@code step_down}); each request and
- * each hold change also logs an INFO line with the administrator's login. None is written to {@code /admin/audit}.</p>
+ * <p>Audit: every step-down and hold request, refused ones too, writes one {@code /admin/audit} entry
+ * ({@code ha.step_down}, {@code ha.hold_set}, {@code ha.hold_cleared}; target {@code ha}/{@code lease}) whose label is
+ * the outcome ({@code draining}, {@code hold_set}, {@code hold_cleared}, or the refusal reason such as
+ * {@code not_active}) and whose outcome is SUCCESS, DENIED (refused) or FAILURE (database error). The step-down is also recorded by the {@code ha.stepped_down} event (reason {@code step_down}).
+ * An accepted step-down is audited when it is accepted, since the process exits at the end of the handover.</p>
  */
 public class AdminHaResource extends RestServletBase {
 
@@ -63,17 +67,35 @@ public class AdminHaResource extends RestServletBase {
     private static final Logger LOG = LogManager.getLogger( AdminHaResource.class );
     private static final String STEP_DOWN = "/step-down";
     private static final String HOLD = "/hold";
+    private static final String EVENT_STEP_DOWN = "ha.step_down";
+    private static final String EVENT_HOLD_SET = "ha.hold_set";
+    private static final String EVENT_HOLD_CLEARED = "ha.hold_cleared";
     private static final String NOT_LEASE = "Not in lease mode";
 
     private final transient Function< HttpServletRequest, String > adminKey;
+    private final transient AuditSink auditSink;
+
+    /** Records one admin audit entry: event type, the administrator's login, and the outcome label. */
+    @FunctionalInterface
+    interface AuditSink {
+        void record( String eventType, String actorLogin, String label, AuditOutcome outcome );
+    }
 
     public AdminHaResource() {
         this.adminKey = null;
+        this.auditSink = ( type, actor, label, outcome ) ->
+                RestAuditSupport.recordAdminAudit( getEngine(), type, actor, "ha", "lease", label, outcome );
     }
 
-    /** For tests: the caller's login. */
+    /** For tests: the caller's login; audit entries are dropped. */
     AdminHaResource( final Function< HttpServletRequest, String > adminKey ) {
+        this( adminKey, ( type, actor, label, outcome ) -> { } );
+    }
+
+    /** For tests: the caller's login and where audit entries go. */
+    AdminHaResource( final Function< HttpServletRequest, String > adminKey, final AuditSink auditSink ) {
         this.adminKey = adminKey;
+        this.auditSink = auditSink;
     }
 
     /** Admin endpoints are same-origin only. */
@@ -166,22 +188,27 @@ public class AdminHaResource extends RestServletBase {
 
     private void stepDown( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         final HaRuntime runtime = HaRuntime.current();
+        final String login = loginOf( request );
         if( !runtime.leaseMode() ) {
+            auditSink.record( EVENT_STEP_DOWN, login, "single_mode", AuditOutcome.DENIED );
             sendError( response, HttpServletResponse.SC_CONFLICT, NOT_LEASE, "single_mode" );
             return;
         }
         final Optional< Drain > drain = runtime.drain();
         if( drain.isEmpty() ) {
+            auditSink.record( EVENT_STEP_DOWN, login, "not_ready", AuditOutcome.DENIED );
             sendError( response, HttpServletResponse.SC_CONFLICT, "The handover is not wired yet; try again", "not_ready" );
             return;
         }
         final Optional< Drain.Outcome > refused = drain.get().refusal();
         if( refused.isPresent() ) {
-            sendError( response, HttpServletResponse.SC_CONFLICT, refusalMessage( refused.get() ),
-                refused.get().name().toLowerCase( Locale.ROOT ) );
+            final String reason = refused.get().name().toLowerCase( Locale.ROOT );
+            auditSink.record( EVENT_STEP_DOWN, login, reason, AuditOutcome.DENIED );
+            sendError( response, HttpServletResponse.SC_CONFLICT, refusalMessage( refused.get() ), reason );
             return;
         }
-        LOG.info( "ha admin: step-down requested by {}", loginOf( request ) );
+        LOG.info( "ha admin: step-down requested by {}", login );
+        auditSink.record( EVENT_STEP_DOWN, login, "draining", AuditOutcome.SUCCESS );
         final JsonObject body = new JsonObject();
         body.addProperty( "state", "draining" );
         response.setStatus( HttpServletResponse.SC_ACCEPTED );
@@ -217,7 +244,10 @@ public class AdminHaResource extends RestServletBase {
     private void hold( final HttpServletRequest request, final HttpServletResponse response, final boolean on )
             throws IOException {
         final HaRuntime runtime = HaRuntime.current();
+        final String login = loginOf( request );
+        final String event = on ? EVENT_HOLD_SET : EVENT_HOLD_CLEARED;
         if( !runtime.leaseMode() ) {
+            auditSink.record( event, login, "single_mode", AuditOutcome.DENIED );
             sendError( response, HttpServletResponse.SC_CONFLICT, NOT_LEASE, "single_mode" );
             return;
         }
@@ -225,11 +255,13 @@ public class AdminHaResource extends RestServletBase {
             runtime.leaseStore().setHold( on );
         } catch( final SQLException e ) {
             LOG.warn( "ha admin: the hold could not be {}: {}", on ? "set" : "cleared", e.getMessage(), e );
+            auditSink.record( event, login, "lease-unreadable", AuditOutcome.FAILURE );
             sendError( response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "The hold could not be changed",
                 "lease-unreadable" );
             return;
         }
-        LOG.info( "ha admin: hold {} by {}", on ? "set" : "cleared", loginOf( request ) );
+        LOG.info( "ha admin: hold {} by {}", on ? "set" : "cleared", login );
+        auditSink.record( event, login, on ? "hold_set" : "hold_cleared", AuditOutcome.SUCCESS );
         sendStatus( response );
     }
 }

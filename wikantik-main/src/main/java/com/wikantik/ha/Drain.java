@@ -25,6 +25,8 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.IntSupplier;
 
@@ -69,6 +71,7 @@ public final class Drain {
 
     private static final Logger LOG = LogManager.getLogger( Drain.class );
     private static final long POLL_MILLIS = 50;
+    private static final long SLOW_CAPTURE_MILLIS = 2_000;
 
     /** What a call to {@link #stepDown} did. */
     public enum Outcome { DRAINED, NOT_ACTIVE, HOLD_SET, ALREADY_DRAINING, SINGLE_MODE, LEASE_LOST }
@@ -113,6 +116,8 @@ public final class Drain {
 
     private final Deps deps;
     private final AtomicBoolean started = new AtomicBoolean();
+    /** Released when {@link #stepDown} ends, on every exit path of the drain that won {@link #started}. */
+    private final CountDownLatch finished = new CountDownLatch( 1 );
     /** An interrupt seen during the sequence (only the one thread that won {@link #started} runs it). */
     private boolean interrupted;
     /** Set by {@link #awaitInFlight}: no request that can write was left when the wait ended. */
@@ -165,12 +170,14 @@ public final class Drain {
         if ( !started.compareAndSet( false, true ) ) {
             return Outcome.ALREADY_DRAINING;
         }
-        final String holder = machine.holder();
-        final long epoch = machine.epoch();
-        LOG.info( "Stepping down ({}): draining at epoch {}", reason, epoch );
         boolean lost = false;
         boolean released = false;
+        String holder = "unknown";
+        long epoch = -1;
         try {
+            holder = machine.holder();
+            epoch = machine.epoch();
+            LOG.info( "Stepping down ({}): draining at epoch {}", reason, epoch );
             drainStartNanos = deps.clock().nanoTime();
             step( "begin the drain", machine::beginDrain );
             step( "wait for in-flight writes", this::awaitInFlight );
@@ -183,11 +190,15 @@ public final class Drain {
             }
         } finally {
             // Whatever happened above, even an Error: a container left DRAINING would renew the lease for ever.
-            if ( !lost ) {
-                released = finish( machine, holder, epoch, reason, exitAfter, writesStopped );
-            }
-            if ( interrupted ) {
-                Thread.currentThread().interrupt();
+            try {
+                if ( !lost ) {
+                    released = finish( machine, holder, epoch, reason, exitAfter, writesStopped );
+                }
+            } finally {
+                if ( interrupted ) {
+                    Thread.currentThread().interrupt();
+                }
+                finished.countDown();
             }
         }
         return lost || !released ? Outcome.LEASE_LOST : Outcome.DRAINED;
@@ -207,7 +218,15 @@ public final class Drain {
         // Captured before the release: afterwards the other slot may promote and write the shared store.
         final java.util.function.Consumer< Duration >[] saver = newSaverHolder();
         if ( saveListing ) {
+            final long captureStart = deps.clock().nanoTime();
             step( "capture the page listing", () -> saver[ 0 ] = deps.listing().get() );
+            final long captureMillis = ( deps.clock().nanoTime() - captureStart ) / 1_000_000L;
+            if ( captureMillis > SLOW_CAPTURE_MILLIS ) {
+                LOG.warn( "The page listing capture took {} ms, which lengthened the write pause (writes are refused "
+                        + "from the drain's start until the lease is released)", captureMillis );
+            } else {
+                LOG.debug( "The page listing capture took {} ms", captureMillis );
+            }
         }
         step( "release the lease", () -> released[ 0 ] = machine.release() );
         if ( !released[ 0 ] ) {
@@ -256,6 +275,17 @@ public final class Drain {
         LOG.warn( "The lease was lost during {} (epoch {}); the handover stops here and the process exits as for a "
                 + "lost lease", after, machine.epoch() );
         return true;
+    }
+
+    /**
+     * Waits for the drain in progress to end ({@link #stepDown} returned, whatever its outcome).
+     *
+     * @param max the longest to wait
+     * @return true when the drain finished within {@code max}, or none was started; false on timeout
+     * @throws InterruptedException if the wait is interrupted
+     */
+    public boolean awaitFinished( final Duration max ) throws InterruptedException {
+        return !started.get() || finished.await( max.toNanos(), TimeUnit.NANOSECONDS );
     }
 
     /**

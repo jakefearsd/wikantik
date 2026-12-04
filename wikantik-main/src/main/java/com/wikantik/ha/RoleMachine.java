@@ -1,0 +1,316 @@
+/*
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements.  See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership.  The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License.  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+ */
+package com.wikantik.ha;
+
+import com.wikantik.jdbc.guard.WriteGuard;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import java.sql.SQLException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Locale;
+
+/**
+ * The lease-mode role state machine, and the write guard it drives. Ticks arrive on one scheduler thread
+ * ({@link #activeTick()} every renew interval, {@link #standbyTick()} every poll interval, dispatched by
+ * {@link #role()}); {@link #isOpen()} is read from any thread, so everything it reads is volatile. Promotion and
+ * drain call {@link #openForWrites()}, {@link #markActive()}, {@link #beginDrain()} and {@link #release()} from their
+ * own threads; role changes are made under the instance lock so a lease lost meanwhile is never undone. Times on the
+ * lease row are the database's; deadlines and windows are measured only on the {@link MonotonicClock}.
+ *
+ * <pre>
+ * activeTick (every renew, while PROMOTING | ACTIVE | DRAINING):
+ *   if !probe.ok():                       checkDeadline(); return
+ *   t0 = clock.nanoTime()                 (before the renew: the database's now() is its transaction start)
+ *   try renewed = store.renew(holder, epoch, lease)
+ *   catch SQLException:                   checkDeadline(); return
+ *   if !renewed:                          role = EXITING; writable = false; HaEvents.leaseLost; listener.leaseLost(); return
+ *   deadlineNanos = t0 + deadline; lastRenewNanos = t0; deadlineLogged = false   (guard reopens if writable)
+ * checkDeadline: if clock.nanoTime() &gt;= deadlineNanos and !deadlineLogged: HaEvents.deadlinePassed; deadlineLogged = true
+ *
+ * standbyTick (every poll, while STANDBY):
+ *   try row = store.read()  catch SQLException: windowStart = null; return
+ *   if row.hold: if row.expired and (lastSuppressLog == null or now - lastSuppressLog &gt;= 60 s):
+ *                    HaEvents.failoverSuppressed(…, "hold_set"); lastSuppressLog = now
+ *                return
+ *   if row.released or row.epoch == 0: tryAcquire(row.epoch); return
+ *   key = (row.epoch, row.renewed)
+ *   if windowStart == null or key != lastKey: windowStart = now; lastKey = key
+ *   if row.expired and now - windowStart &gt;= lease: tryAcquire(row.epoch)
+ * tryAcquire(seen): t0 = clock.nanoTime(); r = store.acquire(holder, seen, version, lease, holdWindow)
+ *   Acquired → epoch = r.epoch; deadlineNanos = t0 + deadline; role = PROMOTING; listener.acquired(epoch, kind)
+ *   Suppressed → HaEvents.failoverSuppressed(…, "hold_window"); lastSuppressLog = now   Lost → windowStart = null
+ *   SQLException → windowStart = null (WARN)
+ * </pre>
+ *
+ * A failed probe or an unreachable database never makes the active container exit: the guard closes at the
+ * deadline and reopens at the next successful renew. Only a renew that finds the lease taken does.
+ */
+public final class RoleMachine implements WriteGuard {
+
+    private static final Logger LOG = LogManager.getLogger( RoleMachine.class );
+    private static final long SUPPRESS_LOG_EVERY = Duration.ofMinutes( 1 ).toNanos();
+
+    private final HaConfig cfg;
+    private final LeaseStore store;
+    private final SelfProbe probe;
+    private final MonotonicClock clock;
+    private final RoleListener listener;
+    private final String version;
+    private final String holder;
+    private final long deadline;
+    private final long lease;
+
+    private volatile HaRole role = HaRole.STANDBY;
+    private volatile long epoch;
+    private volatile boolean writable;
+    private volatile long deadlineNanos;
+    private volatile long lastRenewNanos;
+    private volatile boolean everHeld;
+
+    // Tick-thread only.
+    private boolean deadlineLogged;
+    private boolean windowOpen;
+    private long windowStart;
+    private WindowKey lastKey;
+    private boolean suppressLogged;
+    private long lastSuppressLog;
+
+    private record WindowKey( long epoch, Instant renewed ) { }
+
+    public RoleMachine( final HaConfig cfg, final LeaseStore store, final SelfProbe probe,
+                        final MonotonicClock clock, final RoleListener listener, final String version ) {
+        this.cfg = cfg;
+        this.store = store;
+        this.probe = probe;
+        this.clock = clock;
+        this.listener = listener;
+        this.version = version;
+        this.holder = cfg.holderId();
+        this.deadline = cfg.deadline().toNanos();
+        this.lease = cfg.lease().toNanos();
+        this.deadlineNanos = clock.nanoTime();
+    }
+
+    public HaRole role() {
+        return role;
+    }
+
+    public long epoch() {
+        return epoch;
+    }
+
+    public String holder() {
+        return holder;
+    }
+
+    @Override
+    public boolean isOpen() {
+        return writable && clock.nanoTime() - deadlineNanos < 0;
+    }
+
+    @Override
+    public String describe() {
+        return "role=" + role.name().toLowerCase( Locale.ROOT ) + " epoch=" + epoch + " writable=" + writable
+                + " deadline=" + ( clock.nanoTime() - deadlineNanos >= 0 ? "passed" : "ok" );
+    }
+
+    /** Promotion has caught up: writes may go through (while the deadline holds). Ignored once the lease is gone. */
+    public synchronized void openForWrites() {
+        if ( role == HaRole.PROMOTING || role == HaRole.ACTIVE ) {
+            writable = true;
+        } else {
+            LOG.warn( "Not opening the write guard: role is {} (epoch {})", role, epoch );
+        }
+    }
+
+    /** Promotion finished: readiness turns 200. Ignored unless promoting. */
+    public synchronized void markActive() {
+        if ( role == HaRole.PROMOTING ) {
+            role = HaRole.ACTIVE;
+        } else {
+            LOG.warn( "Not marking active: role is {} (epoch {})", role, epoch );
+        }
+    }
+
+    /** A planned handover started; the guard stays open so in-flight work can finish. */
+    public synchronized void beginDrain() {
+        if ( role == HaRole.ACTIVE || role == HaRole.PROMOTING ) {
+            role = HaRole.DRAINING;
+        } else {
+            LOG.warn( "Not draining: role is {} (epoch {})", role, epoch );
+        }
+    }
+
+    /** Closes the guard, then hands the lease back. True when the database recorded the release. */
+    public boolean release() {
+        final long held;
+        synchronized ( this ) {
+            writable = false;
+            role = HaRole.EXITING;
+            held = epoch;
+        }
+        try {
+            final boolean released = store.release( holder, held );
+            if ( !released ) {
+                LOG.warn( "Lease release found no row for holder {} at epoch {}; it was already taken", holder, held );
+            }
+            return released;
+        } catch ( final SQLException e ) {
+            LOG.warn( "Could not release the lease (holder {}, epoch {}); the standby will wait it out: {}",
+                    holder, held, e.getMessage(), e );
+            return false;
+        }
+    }
+
+    /** Nanoseconds since the start of the last successful renew (or acquire); -1 when never held. */
+    public long nanosSinceRenew() {
+        return everHeld ? clock.nanoTime() - lastRenewNanos : -1;
+    }
+
+    /** One renew-interval tick while holding the lease. */
+    public void activeTick() {
+        final HaRole r = role;
+        if ( r != HaRole.PROMOTING && r != HaRole.ACTIVE && r != HaRole.DRAINING ) {
+            return;
+        }
+        if ( !probeOk() ) {
+            checkDeadline();
+            return;
+        }
+        final long held = epoch;
+        final long t0 = clock.nanoTime();
+        final boolean renewed;
+        try {
+            renewed = store.renew( holder, held, cfg.lease() );
+        } catch ( final SQLException e ) {
+            LOG.warn( "Lease renew failed (holder {}, epoch {}); will retry: {}", holder, held, e.getMessage(), e );
+            checkDeadline();
+            return;
+        }
+        if ( !renewed ) {
+            loseLease( held );
+            return;
+        }
+        deadlineNanos = t0 + deadline;
+        lastRenewNanos = t0;
+        deadlineLogged = false;
+    }
+
+    /** One poll-interval tick while standing by. */
+    public void standbyTick() {
+        if ( role != HaRole.STANDBY ) {
+            return;
+        }
+        final LeaseRow row;
+        try {
+            row = store.read();
+        } catch ( final SQLException e ) {
+            LOG.warn( "Lease read failed; the takeover window starts again: {}", e.getMessage(), e );
+            windowOpen = false;
+            return;
+        }
+        final long now = clock.nanoTime();
+        if ( row.hold() ) {
+            if ( row.expired() && ( !suppressLogged || now - lastSuppressLog >= SUPPRESS_LOG_EVERY ) ) {
+                HaEvents.failoverSuppressed( holder, row.epoch(), "hold_set" );
+                noteSuppressLog( now );
+            }
+            return;
+        }
+        if ( row.released() || row.epoch() == 0 ) {
+            tryAcquire( row.epoch() );
+            return;
+        }
+        final WindowKey key = new WindowKey( row.epoch(), row.renewed() );
+        if ( !windowOpen || !key.equals( lastKey ) ) {
+            windowOpen = true;
+            windowStart = now;
+            lastKey = key;
+        }
+        if ( row.expired() && now - windowStart >= lease ) {
+            tryAcquire( row.epoch() );
+        }
+    }
+
+    private void tryAcquire( final long seen ) {
+        final long t0 = clock.nanoTime();
+        final AcquireResult r;
+        try {
+            r = store.acquire( holder, seen, version, cfg.lease(), cfg.holdWindow() );
+        } catch ( final SQLException e ) {
+            LOG.warn( "Lease acquire failed (seen epoch {}); the takeover window starts again: {}",
+                    seen, e.getMessage(), e );
+            windowOpen = false;
+            return;
+        }
+        switch ( r ) {
+            case AcquireResult.Acquired a -> {
+                synchronized ( this ) {
+                    epoch = a.epoch();
+                    deadlineNanos = t0 + deadline;
+                    lastRenewNanos = t0;
+                    everHeld = true;
+                    deadlineLogged = false;
+                    writable = false;
+                    role = HaRole.PROMOTING;
+                }
+                windowOpen = false;
+                LOG.info( "Acquired the lease at epoch {} ({}); promoting", a.epoch(), a.kind().column() );
+                listener.acquired( a.epoch(), a.kind() );
+            }
+            case AcquireResult.Suppressed s -> {
+                HaEvents.failoverSuppressed( holder, s.epoch(), "hold_window" );
+                noteSuppressLog( clock.nanoTime() );
+            }
+            case AcquireResult.Lost _ -> windowOpen = false;
+        }
+    }
+
+    private void loseLease( final long held ) {
+        synchronized ( this ) {
+            writable = false;
+            role = HaRole.EXITING;
+        }
+        HaEvents.leaseLost( holder, held );
+        listener.leaseLost();
+    }
+
+    private void checkDeadline() {
+        if ( clock.nanoTime() - deadlineNanos >= 0 && !deadlineLogged ) {
+            HaEvents.deadlinePassed( holder, epoch );
+            deadlineLogged = true;
+        }
+    }
+
+    private boolean probeOk() {
+        try {
+            return probe.ok();
+        } catch ( final RuntimeException e ) {
+            LOG.warn( "Self-probe threw; counting it as failed: {}", e.getMessage(), e );
+            return false;
+        }
+    }
+
+    private void noteSuppressLog( final long now ) {
+        suppressLogged = true;
+        lastSuppressLog = now;
+    }
+}

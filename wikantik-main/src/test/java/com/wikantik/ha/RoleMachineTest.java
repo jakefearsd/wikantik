@@ -1,0 +1,397 @@
+/*
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements.  See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership.  The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License.  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+ */
+package com.wikantik.ha;
+
+import com.wikantik.testing.LogCapture;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.net.URI;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The role state machine on one fake time line: lease 30 s, renew 10 s, deadline 20 s, poll 5 s, hold 30 min. */
+class RoleMachineTest {
+
+    private final FakeClock clock = new FakeClock();
+    private final FakeLeaseStore store = new FakeLeaseStore( clock );
+    private final AtomicBoolean probeOk = new AtomicBoolean( true );
+    private LogCapture events;
+
+    @BeforeEach
+    void capture() {
+        events = new LogCapture( HaEvents.LOGGER_NAME, Level.INFO );
+    }
+
+    @AfterEach
+    void release() {
+        events.close();
+    }
+
+    @Test
+    void renewsOnlyAfterAGoodProbe() {
+        final RoleMachine a = activeAt0( "a" );
+        probeOk.set( false );
+        clock.at( 10 );
+        a.activeTick();
+        assertEquals( 0, store.renewCalls );
+        probeOk.set( true );
+        a.activeTick();
+        assertEquals( 1, store.renewCalls );
+    }
+
+    @Test
+    void deadlinePassesBeforeTheDatabaseExpiry() {
+        final RoleMachine a = activeAt0( "a" );
+        clock.at( 10 );
+        a.activeTick();
+        store.failing = true;
+        clock.at( 20 );
+        a.activeTick();
+        clock.at( 29 );
+        assertTrue( a.isOpen(), "inside the deadline (10 s + 20 s)" );
+        clock.at( 30 );
+        assertFalse( a.isOpen(), "the deadline counted from before the 10 s renew has passed" );
+        assertFalse( store.peek().expired(), "while the database still holds the lease until 40 s" );
+        clock.at( 41 );
+        assertTrue( store.peek().expired() );
+    }
+
+    @Test
+    void deadlineCountsFromBeforeASlowRenew() {
+        final RoleMachine a = activeAt0( "a" );
+        clock.at( 10 );
+        store.renewLatency = Duration.ofSeconds( 3 );
+        a.activeTick();                       // the database renewed at 10 s; the answer arrived at 13 s
+        clock.at( 29 );
+        assertTrue( a.isOpen() );
+        clock.at( 30 );
+        assertFalse( a.isOpen(), "the deadline runs from 10 s, when the renew was sent, not 13 s" );
+    }
+
+    @Test
+    void pastTheDeadlineAGoodRenewReopensTheGuard() {
+        final RoleMachine a = activeAt0( "a" );
+        clock.at( 10 );
+        a.activeTick();
+        store.failing = true;
+        for ( long t = 20; t <= 30; t += 10 ) {
+            clock.at( t );
+            a.activeTick();
+        }
+        assertFalse( a.isOpen() );
+        clock.at( 35 );
+        store.failing = false;
+        clock.at( 40 );
+        a.activeTick();
+        assertTrue( a.isOpen(), "a renew with the same epoch reopens the guard" );
+        assertEquals( 1, a.epoch() );
+        assertEquals( 1, actions( "ha.deadline_passed" ).size() );
+    }
+
+    @Test
+    void exitsOnlyWhenTheLeaseIsTaken() {
+        final Recorder rec = new Recorder();
+        final RoleMachine a = machine( "a", rec );
+        a.standbyTick();
+        a.openForWrites();
+        a.markActive();
+        store.failing = true;
+        for ( long t = 10; t <= 120; t += 10 ) {
+            clock.at( t );
+            a.activeTick();
+        }
+        assertEquals( 0, rec.lost, "an unreachable database never counts as a lost lease" );
+        assertEquals( HaRole.ACTIVE, a.role() );
+        store.failing = false;
+        store.heldBy( "b", 2 );
+        clock.at( 130 );
+        a.activeTick();
+        assertEquals( 1, rec.lost );
+        assertEquals( HaRole.EXITING, a.role() );
+        assertFalse( a.isOpen() );
+        assertEquals( 1, actions( "ha.lease_lost" ).size() );
+        clock.at( 140 );
+        a.activeTick();
+        assertEquals( 1, rec.lost, "an exiting machine does not renew again" );
+    }
+
+    @Test
+    void failedReadResetsTheWindow() {
+        store.heldBy( "other", 1 );
+        clock.at( 31 );                       // expired at 30 on the database clock, never renewed again
+        final Recorder rec = new Recorder();
+        final RoleMachine b = machine( "b", rec );
+        long t = 31;
+        for ( ; t <= 56; t += 5 ) {           // 25 s of good reads
+            clock.at( t );
+            b.standbyTick();
+        }
+        store.failing = true;
+        clock.at( t );
+        b.standbyTick();                      // one failed read at 61
+        store.failing = false;
+        final long restart = t + 5;
+        for ( t = restart; t <= restart + 25; t += 5 ) {
+            clock.at( t );
+            b.standbyTick();
+        }
+        assertEquals( 0, store.acquireCalls, "25 s + a failure + 25 s is not a full window" );
+        clock.at( restart + 30 );
+        b.standbyTick();
+        assertEquals( 1, store.acquireCalls );
+        assertEquals( HaRole.PROMOTING, b.role() );
+        assertEquals( List.of( "2:UNPLANNED" ), rec.acquired );
+    }
+
+    @Test
+    void databaseOutageOf60sCausesNoSwitch() {
+        final RoleMachine a = activeAt0( "a" );
+        final Recorder recB = new Recorder();
+        final RoleMachine b = machine( "b", recB );
+        store.failing = true;
+        long reopenedAt = -1;
+        for ( long t = 0; t <= 120; t += 5 ) {
+            clock.at( t );
+            if ( t == 60 ) store.failing = false;
+            b.standbyTick();
+            if ( t > 0 && t % 10 == 0 ) a.activeTick();
+            if ( t == 25 ) assertFalse( a.isOpen(), "the guard is closed during the outage" );
+            if ( t >= 60 && reopenedAt < 0 && a.isOpen() ) reopenedAt = t;
+        }
+        assertEquals( 1, a.epoch() );
+        assertEquals( "a", store.peek().holder() );
+        assertEquals( 1, store.peek().epoch() );
+        assertEquals( HaRole.STANDBY, b.role() );
+        assertTrue( recB.acquired.isEmpty() );
+        assertTrue( reopenedAt >= 60 && reopenedAt <= 70, "reopened at " + reopenedAt );
+        assertTrue( a.isOpen() );
+    }
+
+    @Test
+    void releasedLeaseIsTakenAtOnce() {
+        store.heldBy( "other", 3 );
+        store.released = true;
+        store.holder = null;
+        final Recorder rec = new Recorder();
+        final RoleMachine b = machine( "b", rec );
+        b.standbyTick();
+        assertEquals( List.of( "4:PLANNED" ), rec.acquired );
+        assertEquals( 4, b.epoch() );
+        assertEquals( HaRole.PROMOTING, b.role() );
+        assertFalse( b.isOpen(), "the guard stays closed until promotion opens it" );
+    }
+
+    @Test
+    void neverHeldLeaseIsTakenAtOnce() {
+        final Recorder rec = new Recorder();
+        final RoleMachine b = machine( "b", rec );
+        b.standbyTick();
+        assertEquals( List.of( "1:PLANNED" ), rec.acquired );
+        assertEquals( "b", store.peek().holder() );
+    }
+
+    @Test
+    void holdBlocksAndLogsOncePerMinute() {
+        store.heldBy( "other", 5 );
+        store.hold = true;
+        final RoleMachine b = machine( "b", new Recorder() );
+        for ( long t = 31; t <= 31 + 130; t += 5 ) {
+            clock.at( t );
+            b.standbyTick();
+        }
+        final List< LogEvent > suppressed = actions( "ha.failover_suppressed" );
+        assertEquals( 3, suppressed.size() );
+        suppressed.forEach( e -> assertEquals( "hold_set", field( e, "ha.reason" ) ) );
+        assertEquals( "5", field( suppressed.get( 0 ), "ha.epoch" ) );
+        assertEquals( 0, store.acquireCalls );
+        assertEquals( HaRole.STANDBY, b.role() );
+    }
+
+    @Test
+    void suppressedAcquireLogsHoldWindow() {
+        store.heldBy( "other", 2 );
+        store.lastUnplannedTakeover = store.now();   // the previous unplanned takeover was just now
+        final RoleMachine b = machine( "b", new Recorder() );
+        for ( long t = 31; t <= 31 + 50; t += 5 ) {
+            clock.at( t );
+            b.standbyTick();
+        }
+        final List< LogEvent > suppressed = actions( "ha.failover_suppressed" );
+        assertEquals( 1, suppressed.size(), "the hold it set is not logged again inside the minute" );
+        assertEquals( "hold_window", field( suppressed.get( 0 ), "ha.reason" ) );
+        assertEquals( HaRole.STANDBY, b.role() );
+        assertTrue( store.peek().hold() );
+        assertEquals( 2, store.peek().epoch() );
+    }
+
+    @Test
+    void probeFailingAtStartOnlyDelaysTheRenew() {
+        final Recorder rec = new Recorder();
+        final RoleMachine a = machine( "a", rec );
+        a.standbyTick();
+        probeOk.set( false );
+        clock.at( 10 );
+        a.activeTick();
+        assertEquals( 0, store.renewCalls );
+        a.openForWrites();
+        probeOk.set( true );
+        clock.at( 20 );
+        a.activeTick();
+        assertEquals( 1, store.renewCalls );
+        assertEquals( store.now(), store.peek().renewed(), "renewed at 20 s" );
+        assertEquals( 0, rec.lost );
+        assertTrue( a.isOpen() );
+        clock.at( 39 );
+        assertTrue( a.isOpen(), "the deadline now runs from the 20 s renew" );
+    }
+
+    @Test
+    void lostLeaseDuringPromotionKeepsTheGuardClosed() {
+        final RoleMachine a = machine( "a", new Recorder() );
+        a.standbyTick();
+        store.heldBy( "b", 2 );
+        clock.at( 10 );
+        a.activeTick();
+        a.openForWrites();
+        a.markActive();
+        assertEquals( HaRole.EXITING, a.role() );
+        assertFalse( a.isOpen() );
+    }
+
+    @Test
+    void releaseClosesTheGuardAndHandsTheLeaseBack() {
+        final RoleMachine a = activeAt0( "a" );
+        a.beginDrain();
+        assertEquals( HaRole.DRAINING, a.role() );
+        assertTrue( a.isOpen(), "in-flight work may still finish while draining" );
+        assertTrue( a.release() );
+        assertFalse( a.isOpen() );
+        assertEquals( HaRole.EXITING, a.role() );
+        assertTrue( store.peek().released() );
+    }
+
+    @Test
+    void failedReleaseStillClosesTheGuard() {
+        final RoleMachine a = activeAt0( "a" );
+        a.beginDrain();
+        store.failing = true;
+        assertFalse( a.release() );
+        assertFalse( a.isOpen() );
+        assertEquals( HaRole.EXITING, a.role() );
+    }
+
+    @Test
+    void describeNamesRoleEpochAndDeadline() {
+        final RoleMachine a = activeAt0( "a" );
+        assertEquals( "role=active epoch=1 writable=true deadline=ok", a.describe() );
+        clock.at( 20 );
+        assertEquals( "role=active epoch=1 writable=true deadline=passed", a.describe() );
+        final RoleMachine b = machine( "b", new Recorder() );
+        assertEquals( "role=standby epoch=0 writable=false deadline=passed", b.describe() );
+    }
+
+    @Test
+    void nanosSinceRenewCountsFromBeforeTheLastRenew() {
+        final RoleMachine b = machine( "b", new Recorder() );
+        assertEquals( -1, b.nanosSinceRenew(), "never held" );
+        final RoleMachine a = activeAt0( "a" );
+        clock.at( 7 );
+        assertEquals( Duration.ofSeconds( 7 ).toNanos(), a.nanosSinceRenew() );
+        clock.at( 10 );
+        a.activeTick();
+        clock.at( 12 );
+        assertEquals( Duration.ofSeconds( 2 ).toNanos(), a.nanosSinceRenew() );
+    }
+
+    @Test
+    void ticksOutsideTheirRoleDoNothing() {
+        final RoleMachine b = machine( "b", new Recorder() );
+        b.activeTick();
+        assertEquals( 0, store.renewCalls );
+        final RoleMachine a = activeAt0( "a" );
+        final int reads = store.readCalls;
+        a.standbyTick();
+        assertEquals( reads, store.readCalls );
+    }
+
+    @Test
+    void throwingProbeCountsAsAFailedProbe() {
+        final RoleMachine a = new RoleMachine( config( "a" ), store, () -> {
+            throw new IllegalStateException( "probe exploded" );
+        }, clock, new Recorder(), "test" );
+        a.standbyTick();
+        clock.at( 10 );
+        a.activeTick();
+        assertEquals( 0, store.renewCalls );
+    }
+
+    // --- helpers ---
+
+    /** A machine that acquired the never-held lease at t = 0 and finished promotion. */
+    private RoleMachine activeAt0( final String holder ) {
+        final RoleMachine m = machine( holder, new Recorder() );
+        m.standbyTick();
+        m.openForWrites();
+        m.markActive();
+        return m;
+    }
+
+    private RoleMachine machine( final String holder, final RoleListener listener ) {
+        return new RoleMachine( config( holder ), store, probeOk::get, clock, listener, "test" );
+    }
+
+    private static HaConfig config( final String holder ) {
+        return new HaConfig( HaMode.LEASE, holder, Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
+                Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
+                Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ) );
+    }
+
+    private List< LogEvent > actions( final String action ) {
+        return events.events().stream().filter( e -> action.equals( field( e, "event.action" ) ) ).toList();
+    }
+
+    private static String field( final LogEvent e, final String key ) {
+        return e.getContextData().getValue( key );
+    }
+
+    private static final class Recorder implements RoleListener {
+        final List< String > acquired = new ArrayList<>();
+        int lost;
+
+        @Override
+        public void acquired( final long epoch, final TakeoverKind kind ) {
+            acquired.add( epoch + ":" + kind );
+        }
+
+        @Override
+        public void leaseLost() {
+            lost++;
+        }
+    }
+}

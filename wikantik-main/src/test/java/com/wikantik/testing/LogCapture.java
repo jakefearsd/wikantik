@@ -47,10 +47,15 @@ public final class LogCapture implements AutoCloseable {
 
     /** Starts capturing {@code c}'s events at {@code level} and above. */
     public LogCapture( final Class< ? > c, final Level level ) {
-        loggerName = c.getName();
+        this( c.getName(), level );
+    }
+
+    /** Starts capturing the events of the logger named {@code name} (e.g. an event logger) at {@code level} and above. */
+    public LogCapture( final String name, final Level level ) {
+        loggerName = name;
         ctx = ( LoggerContext ) LogManager.getContext( false );
         cfg = ctx.getConfiguration();
-        appender = new AbstractAppender( "logCapture-" + c.getSimpleName() + "-" + System.identityHashCode( this ),
+        appender = new AbstractAppender( "logCapture-" + name + "-" + System.identityHashCode( this ),
                 null, null, true, Property.EMPTY_ARRAY ) {
             @Override
             public void append( final LogEvent e ) {

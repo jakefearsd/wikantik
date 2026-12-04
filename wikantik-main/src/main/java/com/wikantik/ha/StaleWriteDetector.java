@@ -29,6 +29,9 @@ import java.util.Properties;
  * older epoch, with a file time after its own promotion, logs {@code ha.stale_write}. Advisory only: it never fails a
  * save and never throws. A version with no epoch (an operator's file push, or a version from single mode) is never
  * flagged.
+ * <p>
+ * Clock assumption: {@link #promotedAt} is this container's wall clock, while the version file's time comes from the
+ * writer's host, so the check assumes the same host or bounded clock skew. In production both containers share docker1.
  */
 public final class StaleWriteDetector {
 

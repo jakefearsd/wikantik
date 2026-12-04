@@ -23,15 +23,14 @@ import org.apache.logging.log4j.Logger;
 import com.wikantik.InternalWikiException;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
-import com.wikantik.ha.HaRuntime;
-import com.wikantik.ha.StaleWriteDetector;
 import com.wikantik.api.exceptions.NoRequiredPropertyException;
 import com.wikantik.api.exceptions.ProviderException;
-import com.wikantik.ha.HaRuntime;
-import com.wikantik.ha.StaleWriteDetector;
 import com.wikantik.api.providers.PageProvider;
 import com.wikantik.api.providers.WikiProvider;
 import com.wikantik.api.spi.Wiki;
+import com.wikantik.ha.HaRole;
+import com.wikantik.ha.HaRuntime;
+import com.wikantik.ha.StaleWriteDetector;
 import com.wikantik.util.AtomicFileWriter;
 import com.wikantik.util.FileUtil;
 
@@ -197,11 +196,18 @@ public class VersioningFileProvider extends AbstractFileProvider {
      */
     @Override
     void checkStaleWrite( final String pageName ) {
+        final HaRuntime ha = HaRuntime.current();
+        if( !ha.leaseMode() || ha.role() != HaRole.ACTIVE ) {
+            return; // single mode and standby pay nothing: no stat, no properties load
+        }
         try {
-            final int latest = findLatestVersion( pageName );
             final File file = findPage( pageName );
-            if( latest > 0 && file != null && file.exists() ) {
-                StaleWriteDetector.check( pageName, latest, getPageProperties( pageName ), file.lastModified() );
+            if( file != null && file.exists() ) {
+                final Properties props = getPageProperties( pageName );
+                final int latest = latestVersionIn( props );
+                if( latest > 0 ) {
+                    StaleWriteDetector.check( pageName, latest, props, file.lastModified() );
+                }
             }
         } catch( final IOException | RuntimeException e ) {
             LOG.warn( "Could not check {} for a stale write: {}", pageName, e.getMessage(), e );
@@ -215,32 +221,33 @@ public class VersioningFileProvider extends AbstractFileProvider {
      */
 
     private int findLatestVersion( final String page ) {
-        int version = -1;
-
         try {
-            final Properties props = getPageProperties( page );
+            return latestVersionIn( getPageProperties( page ) );
+        } catch( final IOException e ) {
+            LOG.error( "Unable to figure out latest version - dying...", e );
+        }
+        return -1;
+    }
 
-            for( final Object propertyKey : props.keySet() ) {
-                final String key = ( String )propertyKey;
-                if( key.endsWith( ".author" ) ) {
-                    final int cutpoint = key.indexOf( '.' );
-                    if( cutpoint > 0 ) {
-                        final String pageNum = key.substring( 0, cutpoint );
-
-                        try {
-                            final int res = Integer.parseInt( pageNum );
-
-                            if( res > version ) {
-                                version = res;
-                            }
-                        } catch( final NumberFormatException e ) {
-                            LOG.debug( "skipping non-numeric version key '{}' while computing latest version", pageNum );
+    /** The highest version number that has an author entry in {@code props}, or -1. */
+    private static int latestVersionIn( final Properties props ) {
+        int version = -1;
+        for( final Object propertyKey : props.keySet() ) {
+            final String key = ( String )propertyKey;
+            if( key.endsWith( ".author" ) ) {
+                final int cutpoint = key.indexOf( '.' );
+                if( cutpoint > 0 ) {
+                    final String pageNum = key.substring( 0, cutpoint );
+                    try {
+                        final int res = Integer.parseInt( pageNum );
+                        if( res > version ) {
+                            version = res;
                         }
+                    } catch( final NumberFormatException e ) {
+                        LOG.debug( "skipping non-numeric version key '{}' while computing latest version", pageNum );
                     }
                 }
             }
-        } catch( final IOException e ) {
-            LOG.error( "Unable to figure out latest version - dying...", e );
         }
 
         return version;
@@ -718,6 +725,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
                 try {
                     final Properties props = getPageProperties( page );
                     props.remove( ((latest > 0) ? latest : 1)+".author" );
+                    props.remove( ((latest > 0) ? latest : 1)+"." + StaleWriteDetector.EPOCH_KEY );
                     putPageProperties( page, props );
                 } catch( final IOException e ) {
                     LOG.error("Unable to modify page properties",e);

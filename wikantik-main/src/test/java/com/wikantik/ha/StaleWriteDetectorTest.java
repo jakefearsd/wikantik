@@ -73,11 +73,15 @@ class StaleWriteDetectorTest {
     }
 
     private void activeAtEpoch( final long epoch ) {
+        installRuntime( epoch, HaRole.ACTIVE );
+    }
+
+    private void installRuntime( final long epoch, final HaRole role ) {
         final HaConfig cfg = new HaConfig( HaMode.LEASE, "me", Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
                 Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
                 Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:1/api/health" ) );
         final RoleMachine m = Mockito.mock( RoleMachine.class );
-        Mockito.when( m.role() ).thenReturn( HaRole.ACTIVE );
+        Mockito.when( m.role() ).thenReturn( role );
         Mockito.when( m.epoch() ).thenReturn( epoch );
         Mockito.when( m.holder() ).thenReturn( "me" );
         runtime = HaRuntime.install( HaRuntime.forMachine( cfg, m ) );
@@ -215,5 +219,73 @@ class StaleWriteDetectorTest {
         p.putPageText( page(), "three" );
 
         assertEquals( "5", readProps( pageDir ).getProperty( "3.ha.epoch" ) );
+    }
+
+    private void saveThenPlant( final File pageDir, final String epoch ) throws Exception {
+        final VersioningFileProvider p = provider( pageDir );
+        activeAtEpoch( 5 );
+        p.putPageText( page(), "one" );
+        plantVersion( pageDir, "1", epoch, PROMOTED + 1_000 );
+        p.putPageText( page(), "two" );
+    }
+
+    @Test
+    void standbyNeverRaisesStaleWrite( @TempDir final File pageDir ) throws Exception {
+        final VersioningFileProvider p = provider( pageDir );
+        installRuntime( 5, HaRole.STANDBY );
+        StaleWriteDetector.promotedAt( PROMOTED );
+        p.putPageText( page(), "one" );
+        plantVersion( pageDir, "1", "4", PROMOTED + 1_000 );
+        p.putPageText( page(), "two" );
+        assertTrue( stale().isEmpty() );
+    }
+
+    @Test
+    void equalEpochIsNotFlagged( @TempDir final File pageDir ) throws Exception {
+        saveThenPlant( pageDir, "5" );
+        assertTrue( stale().isEmpty() );
+    }
+
+    @Test
+    void greaterEpochIsNotFlagged( @TempDir final File pageDir ) throws Exception {
+        saveThenPlant( pageDir, "6" );
+        assertTrue( stale().isEmpty() );
+    }
+
+    @Test
+    void leaseOffWithAnEpochPresentRaisesNothingOnTheWatcherPath( @TempDir final File pageDir ) throws Exception {
+        final VersioningFileProvider p = provider( pageDir );
+        p.putPageText( page(), "one" );
+        StaleWriteDetector.promotedAt( PROMOTED );
+        plantVersion( pageDir, "1", "4", PROMOTED + 1_000 );
+        com.wikantik.providers.PageDirectoryWatcherStaleWriteProbe.processExternalChange( engine, p, "P" );
+        assertTrue( stale().isEmpty() );
+    }
+
+    @Test
+    void singleModeWatcherPathReadsNothingFromTheProvider( @TempDir final File pageDir ) throws Exception {
+        final VersioningFileProvider p = Mockito.spy( provider( pageDir ) );
+        p.putPageText( page(), "one" );
+        Mockito.clearInvocations( p );
+
+        com.wikantik.providers.PageDirectoryWatcherStaleWriteProbe.processExternalChange( engine, p, "P" );
+
+        final List< String > reads = Mockito.mockingDetails( p ).getInvocations().stream()
+                .map( i -> i.getMethod().getName() ).filter( n -> n.equals( "findPage" ) ).toList();
+        assertTrue( reads.isEmpty(), "the stale-write check read the page file in single mode: " + reads );
+    }
+
+    @Test
+    void deletingTheLatestVersionRemovesItsEpoch( @TempDir final File pageDir ) throws Exception {
+        final VersioningFileProvider p = provider( pageDir );
+        activeAtEpoch( 5 );
+        p.putPageText( page(), "one" );
+        p.putPageText( page(), "two" );
+        assertEquals( "5", readProps( pageDir ).getProperty( "2.ha.epoch" ) );
+
+        p.deleteVersion( "P", 2 );
+
+        assertFalse( readProps( pageDir ).containsKey( "2.ha.epoch" ) );
+        assertEquals( "5", readProps( pageDir ).getProperty( "1.ha.epoch" ) );
     }
 }

@@ -179,4 +179,24 @@ class BootSequenceTest {
         assertEquals( List.of( "a" ), started );
         assertEquals( List.of( "a" ), sequence.steps().stream().map( BootStep::name ).toList() );
     }
+
+    @Test
+    void guardRefusalNeverAbortsTheRest() {
+        final BootSequence seq = new BootSequence( List.of(
+            throwing( "writer", FailurePolicy.ABORT_REST,
+                new IllegalStateException( new com.wikantik.jdbc.guard.WriteRefusedException( "x", "standby" ) ) ),
+            recording( "after", FailurePolicy.ABORT_REST ) ) );
+        seq.start( ENV );
+        assertEquals( List.of( "after" ), started );
+        assertEquals( 1, sequenceLog.stream().filter( l -> l.startsWith( "WARN" ) && l.contains( "write refused by the write guard" ) ).count() );
+    }
+
+    @Test
+    void otherFailuresStillAbort() {
+        final BootSequence seq = new BootSequence( List.of(
+            throwing( "boom", FailurePolicy.ABORT_REST, new IllegalStateException( "plain" ) ),
+            recording( "after", FailurePolicy.ABORT_REST ) ) );
+        assertThrows( IllegalStateException.class, () -> seq.start( ENV ) );
+        assertTrue( started.isEmpty() );
+    }
 }

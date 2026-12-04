@@ -72,10 +72,27 @@ public final class BootSequence {
     }
 
     private static void absorbOrRethrow( final BootStep step, final Exception failure, final RuntimeException abort ) {
-        if ( step.policy() == FailurePolicy.CONTINUE ) {
+        if ( isWriteRefusal( failure ) ) {
+            LOG.warn( "boot step '{}': write refused by the write guard (standby); continuing", step.name() );
+        } else if ( step.policy() == FailurePolicy.CONTINUE ) {
             step.reportContinuedFailure( failure );
         } else {
             throw abort;
         }
+    }
+
+    /** True when the cause chain holds a guard refusal: a standby container's boot writes are expected to fail. */
+    private static boolean isWriteRefusal( final Throwable failure ) {
+        int depth = 0;
+        for ( Throwable t = failure; t != null && depth < 20; t = t.getCause(), depth++ ) {
+            if ( t instanceof com.wikantik.jdbc.guard.WriteRefusedException ) {
+                return true;
+            }
+            if ( t instanceof java.sql.SQLException sql
+                    && com.wikantik.jdbc.guard.WriteRefusedException.SQL_STATE.equals( sql.getSQLState() ) ) {
+                return true;
+            }
+        }
+        return false;
     }
 }

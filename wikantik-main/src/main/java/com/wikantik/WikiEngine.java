@@ -447,6 +447,8 @@ public class WikiEngine implements Engine {
 
         configureWorkingDirectoryAndProperties( props );
 
+        installHaRuntime( props );
+
         //
         //  Initialize the important modules.  Any exception thrown by the managers means that we will not start up.
         //  initManagers() (managers) and the subsystem-factory phases below must run inside this try so a startup
@@ -516,6 +518,7 @@ public class WikiEngine implements Engine {
         stashSubsystemsOnServletContext();
 
         fireEvent( WikiEngineEvent.INITIALIZED ); // initialization complete
+        com.wikantik.ha.HaRuntime.current().startWatching( null ); // Task 12 supplies the Promotion listener
 
         LOG.info( "WikiEngine configured." );
         isConfigured = true;
@@ -546,6 +549,17 @@ public class WikiEngine implements Engine {
      *  Resolves and validates the working directory, then loads the core engine
      *  properties (encoding, user-info storage, front page, template directory).
      */
+    /** Creates and installs the HA runtime; invalid HA settings refuse the start. */
+    private void installHaRuntime( final Properties props ) throws WikiException {
+        try {
+            final var runtime = com.wikantik.ha.HaRuntime.create( props,
+                    () -> resolveConfiguredDataSource( AbstractJDBCDatabase.datasourceName( props ) ) );
+            com.wikantik.ha.HaRuntime.install( runtime );
+        } catch ( final IllegalArgumentException e ) {
+            throw new WikiException( "Invalid high-availability configuration: " + e.getMessage(), e );
+        }
+    }
+
     private void configureWorkingDirectoryAndProperties( final Properties props ) throws WikiException {
         createAndFindWorkingDirectory( props );
 
@@ -1845,6 +1859,7 @@ public class WikiEngine implements Engine {
      */
     @Override
     public void shutdown() {
+        com.wikantik.ha.HaRuntime.current().close();
         fireEvent( WikiEngineEvent.SHUTDOWN );
         // First, while the page cache still serves the page-sync drain: stops the ontology timer,
         // drains its sync workers, then closes the TDB2 dataset.

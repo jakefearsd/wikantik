@@ -384,6 +384,10 @@ fi
 # WIKANTIK_TEST_SUITE_LOG_DIR (below) keeps run-tests.sh's own logs inside the
 # shim dir so these runs cannot truncate a real run's .test-suite-logs/*.log.
 RTSHIM="$(mktemp -d)"
+# A pgrep that finds nothing: run-tests.sh's clean_zombies() would otherwise kill -9 this checkout's real
+# maven processes — a gate running beside this suite (see the guard at the end of this file).
+no_zombies_pgrep() { printf '#!/usr/bin/env bash\nexit 1\n' > "$1/pgrep"; chmod +x "$1/pgrep"; }
+no_zombies_pgrep "$RTSHIM"
 RTCALLS="${RTSHIM}/docker.calls"
 RTENV="${RTSHIM}/docker.env"
 RTCURLCOUNT="${RTSHIM}/curl.count"
@@ -609,6 +613,7 @@ fi
 # reason that has nothing to do with pre-clean ordering.
 ORDERSHIM="${RTSHIM}/order"
 mkdir -p "$ORDERSHIM"
+no_zombies_pgrep "$ORDERSHIM"
 ORDERCALLS="${ORDERSHIM}/docker.calls"
 cat > "${ORDERSHIM}/docker" <<EOF
 #!/usr/bin/env bash
@@ -653,6 +658,7 @@ fi
 # script still proceeds to dispatch mvn instead of aborting.
 PCSHIM="${RTSHIM}/preclean-fail"
 mkdir -p "$PCSHIM"
+no_zombies_pgrep "$PCSHIM"
 cat > "${PCSHIM}/docker" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
@@ -717,6 +723,7 @@ fi
 set -m
 SIGSHIM="${RTSHIM}/sig"
 mkdir -p "$SIGSHIM"
+no_zombies_pgrep "$SIGSHIM"
 cat > "${SIGSHIM}/curl" <<'EOF'
 #!/usr/bin/env bash
 printf '%s' '{"models":[{"name":"qwen3-embedding:0.6b"}]}'
@@ -912,6 +919,7 @@ fi
 
 SWSHIM="${RTSHIM}/sweep"
 mkdir -p "$SWSHIM"
+no_zombies_pgrep "$SWSHIM"
 # docker fails for EVERY call: proves the sweep cannot fail the run, and that a
 # machine with a broken/absent daemon still tests normally.
 cat > "${SWSHIM}/docker" <<'EOF'
@@ -981,6 +989,18 @@ if grep -q 'Using the external embedder http://embedder.example:11434' "${RTSHIM
 else
   fail "run-tests did not announce the external embedder: $(tail -5 "${RTSHIM}/out-external.log")"
 fi
+
+# run-tests.sh's clean_zombies() runs a REAL `pgrep` + `kill -9` on every maven whose command line names
+# this checkout, and WIKANTIK_TEST_SUITE_LOG_DIR moves the run lock to a temp dir — so without a pgrep shim
+# this suite SIGKILLs a gate running from the same checkout (2026-12-04: it killed a --parallel 4 gate).
+# Every shim dir put on PATH for run-tests.sh must carry a pgrep (CZSHIM's lists fake PIDs on purpose).
+for shim in "$RTSHIM" "$ORDERSHIM" "$PCSHIM" "$SIGSHIM" "$SWSHIM" "$CZSHIM"; do
+  if [ -x "${shim}/pgrep" ]; then
+    pass "shim $(basename "$shim") stubs pgrep (clean_zombies can never kill a real maven)"
+  else
+    fail "shim $(basename "$shim") has no pgrep stub — clean_zombies would kill this checkout's real maven (a running gate)"
+  fi
+done
 
 if [ "$fails" -ne 0 ]; then echo "test-embeddings: ${fails} failure(s)"; exit 1; fi
 echo "test-embeddings: all passed"

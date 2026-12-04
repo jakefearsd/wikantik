@@ -157,6 +157,15 @@
       </modules>
     </profile>
 
+    <!-- Opt-in profile: builds wikantik-it-test-ha (lease mode, two Tomcat nodes) ONLY when -Pha is active. About five
+         minutes of failover waits, so never part of the default gate; run-tests.sh runs it sequentially under "all". -->
+    <profile>
+      <id>ha</id>
+      <modules>
+        <module>wikantik-it-test-ha</module>
+      </modules>
+    </profile>
+
     <profile>
       <id>integration-tests</id>
 

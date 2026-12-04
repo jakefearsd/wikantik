@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements.  See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership.  The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License.  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+
+  <parent>
+    <groupId>com.wikantik.it</groupId>
+    <artifactId>wikantik-it-tests</artifactId>
+    <version>2.8.17-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>wikantik-it-test-ha</artifactId>
+  <modelVersion>4.0.0</modelVersion>
+  <packaging>war</packaging>
+  <description>Lease mode end to end (opt-in; never on the default gate): two Tomcat instances on one database and one page
+    folder, started and killed by the IT itself (TwoNodeHarness), proving catch-up, unplanned and planned handover and the
+    hold window.</description>
+
+  <properties>
+    <!-- The exploded WAR is what the two nodes run; nothing consumes the packaged WAR from the local repo. -->
+    <maven.install.skip>true</maven.install.skip>
+    <it-wikantik.context>${project.artifactId}</it-wikantik.context>
+
+    <it-wikantik.groupdatabase>com.wikantik.auth.authorize.JDBCGroupDatabase</it-wikantik.groupdatabase>
+    <it-wikantik.userdatabase>com.wikantik.auth.user.JDBCUserDatabase</it-wikantik.userdatabase>
+    <it-wikantik.referenceStyle>relative</it-wikantik.referenceStyle>
+
+    <!-- Where the harness finds its inputs, all under target/ so `clean` resets them. -->
+    <it.ha.dir>${project.build.directory}/ha</it.ha.dir>
+    <it.ha.lib>${project.build.directory}/ha-lib</it.ha.lib>
+    <it.ha.catalina.home>${project.build.directory}/cargo/installs/tomcat-${tomcat.version}/apache-tomcat-${tomcat.version}</it.ha.catalina.home>
+  </properties>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>properties-maven-plugin</artifactId>
+      </plugin>
+
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <executions>
+          <!-- The two app ports, next to the inherited reserve-it-ports (it.db.port and the Cargo ports, unused here). -->
+          <execution>
+            <id>reserve-ha-ports</id>
+            <phase>generate-resources</phase>
+            <goals><goal>reserve-network-port</goal></goals>
+            <configuration>
+              <portNames>
+                <portName>it.ha.blue.port</portName>
+                <portName>it.ha.green.port</portName>
+              </portNames>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>io.fabric8</groupId>
+        <artifactId>docker-maven-plugin</artifactId>
+      </plugin>
+
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+      </plugin>
+
+      <!-- Cargo only installs the Tomcat distribution (the parent's zipUrlInstaller); the two nodes are started by the IT
+           with catalina.sh, so the inherited start and stop executions are switched off. -->
+      <plugin>
+        <groupId>org.codehaus.cargo</groupId>
+        <artifactId>cargo-maven3-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>container-start</id>
+            <phase>none</phase>
+          </execution>
+          <execution>
+            <id>container-stop</id>
+            <phase>none</phase>
+          </execution>
+          <execution>
+            <id>tomcat-install</id>
+            <phase>pre-integration-test</phase>
+            <goals><goal>install</goal></goals>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- Tomcat's lib/ for each node: the Postgres driver (the JNDI pool) and the drain listener. -->
+      <plugin>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>ha-tomcat-lib</id>
+            <phase>pre-integration-test</phase>
+            <goals><goal>copy-dependencies</goal></goals>
+            <configuration>
+              <includeArtifactIds>postgresql,wikantik-tomcat-listener</includeArtifactIds>
+              <outputDirectory>${it.ha.lib}</outputDirectory>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <configuration>
+          <!-- Do NOT scan the selenide tests dependency — this module has its own tests -->
+          <dependenciesToScan combine.self="override" />
+          <includes>
+            <include>**/*IT.java</include>
+          </includes>
+          <systemPropertyVariables>
+            <it.db.user>${it.db.user}</it.db.user>
+            <it.db.password>${it.db.password}</it.db.password>
+            <it.db.port>${it.db.port}</it.db.port>
+            <it.db.name>${it.db.name}</it.db.name>
+            <it.ha.blue.port>${it.ha.blue.port}</it.ha.blue.port>
+            <it.ha.green.port>${it.ha.green.port}</it.ha.green.port>
+            <it.ha.dir>${it.ha.dir}</it.ha.dir>
+            <it.ha.lib>${it.ha.lib}</it.ha.lib>
+            <it.ha.catalina.home>${it.ha.catalina.home}</it.ha.catalina.home>
+            <it.ha.webapp>${project.build.directory}/${project.build.finalName}</it.ha.webapp>
+            <!-- The container image's Tomcat files (Dockerfile: server.xml, catalina.properties, context.xml). -->
+            <it.ha.server.xml>${project.basedir}/../../docker/config/server.xml</it.ha.server.xml>
+            <it.ha.catalina.properties>${project.basedir}/../../docker/config/catalina.properties</it.ha.catalina.properties>
+            <it.ha.context.xml>${project.basedir}/../../wikantik-war/src/main/config/tomcat/Tomcat-context.xml.template</it.ha.context.xml>
+            <it.ha.cascade>${project.basedir}/src/test/config/it-ha-cascade.properties</it.ha.cascade>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.google.code.gson</groupId>
+      <artifactId>gson</artifactId>
+      <scope>test</scope>
+    </dependency>
+
+    <!-- resetHoldWindow(): a test-fixture write on the IT database through Jdbc.unguarded. -->
+    <dependency>
+      <groupId>com.wikantik</groupId>
+      <artifactId>wikantik-jdbc</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+
+    <!-- A logging provider for wikantik-jdbc's Log4j API in the test JVM (else Log4j reports that none was found). -->
+    <dependency>
+      <groupId>org.apache.logging.log4j</groupId>
+      <artifactId>log4j-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+
+    <!-- Copied into each node's Tomcat lib/ (never into the WAR: test scope). -->
+    <dependency>
+      <groupId>com.wikantik</groupId>
+      <artifactId>wikantik-tomcat-listener</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter-api</artifactId>
+      <scope>test</scope>
+    </dependency>
+
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter-engine</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

@@ -485,7 +485,7 @@ CLAUDE.md is capped at 30 KB (rules and map only). The descriptive and historica
 - **wikantik-agent-reports**: agent field reports (SA-22): validation, append-only store (`agent_report*`, V098), per-key-owner hourly limit. Built to be extracted; surfaces are `file_agent_report` (knowledge MCP), `list_agent_reports` (admin MCP) and `/admin/agent-reports`.
 - **wikantik-work** (work management): projects, epics/stories/tasks, comments, queues, agents (each capped by a sponsor, with its own `wka_` token), claims, change records with autonomy gates, deployments, intake for people outside a project (the `reporter` role) and an append-only event log in `work_*` tables (V074, V076–V096, V099, no V093).
 - **wikantik-frontend**: React SPA (Vite build) — reader, editor, admin panel, Page Graph viewer (the Knowledge Graph UI was removed 2026-11-08).
-- **wikantik-it-tests**: Cargo-launched Tomcat + PostgreSQL/pgvector ITs. Default gate modules: `wikantik-it-test-rest` (REST + Selenide browser, built on the `wikantik-selenide-tests` test-jar), `-work` (work management: REST, `/work-mcp`, the `/work` UI), `-sso` (Keycloak OIDC+SAML), `-custom-jdbc`, `-dense` (the only one with embeddings on). Opt-in: `-scim-fullloop` (Authentik).
+- **wikantik-it-tests**: Cargo-launched Tomcat + PostgreSQL/pgvector ITs. Default gate modules: `wikantik-it-test-rest` (REST + Selenide browser, built on the `wikantik-selenide-tests` test-jar), `-work` (work management: REST, `/work-mcp`, the `/work` UI), `-sso` (Keycloak OIDC+SAML), `-custom-jdbc`, `-dense` (the only one with embeddings on). Opt-in: `-scim-fullloop` (Authentik), `-ha` (lease mode: two Tomcat nodes started by the IT itself, `-Pha`).
 
 ### Page Graph and the removed Knowledge Graph (history)
 

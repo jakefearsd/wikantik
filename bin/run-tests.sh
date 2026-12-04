@@ -33,11 +33,12 @@
 #   bin/run-tests.sh                 # DEFAULT GATE: unit phase + deterministic IT modules
 #                                    #   (rest, sso, custom-jdbc, dense) — the pre-commit run
 #   bin/run-tests.sh --all           # EVERYTHING: default gate + the opt-in, heavy
-#                                    #   Authentik SCIM full-loop (scim-fullloop) + the
+#                                    #   Authentik SCIM full-loop (scim-fullloop), the
+#                                    #   lease-mode two-node IT (ha) + the
 #                                    #   previous-version check (bin/compat-check.sh)
 #   bin/run-tests.sh --unit          # unit phase only (Phase 1)
 #   bin/run-tests.sh --it            # default-gate IT phase only (assumes a prior --unit)
-#   bin/run-tests.sh --module rest   # IT phase for one module: work|rest|sso|custom-jdbc|dense|scim-fullloop
+#   bin/run-tests.sh --module rest   # IT phase for one module: work|rest|sso|custom-jdbc|dense|scim-fullloop|ha
 #   bin/run-tests.sh --fullloop      # ONLY the opt-in Authentik full-loop
 #   bin/run-tests.sh --it --parallel 4   # opt-in: default IT modules in one -T 4 reactor
 #                                        # (-p 4 short form; or IT_PARALLELISM=4 env — flag wins)
@@ -77,10 +78,11 @@ There are two "everything" levels:
   * the no-arg run is the DEFAULT GATE  — unit + the deterministic IT modules
     (rest, sso, custom-jdbc, dense). This is what you run before committing.
   * --all is EVERYTHING               — the default gate PLUS the opt-in, heavy
-    Authentik SCIM full-loop (scim-fullloop). Use it for a complete run.
+    Authentik SCIM full-loop (scim-fullloop) and the lease-mode two-node IT (ha).
+    Use it for a complete run.
 
 MODES (default, no args: the default gate = unit, then default-gate IT modules)
-  --all                  EVERYTHING: unit + default-gate IT modules + scim-fullloop
+  --all                  EVERYTHING: unit + default-gate IT modules + scim-fullloop + ha
                          + bin/compat-check.sh (the previous release must still run on the
                          database and pages this build leaves; needs Docker and ghcr.io,
                          builds the image, reported as "Compat: previous version"; its
@@ -91,7 +93,7 @@ MODES (default, no args: the default gate = unit, then default-gate IT modules)
                          (-Dtests.fuzz=deep; the gate runs a twentieth on fixed seeds)
   --unit                 Unit reactor only (Phase 1)
   --it                   Default-gate IT modules only (assumes --unit ran)
-  --module <name>        One IT module: work|rest|sso|custom-jdbc|dense|scim-fullloop
+  --module <name>        One IT module: work|rest|sso|custom-jdbc|dense|scim-fullloop|ha
   --fullloop             ONLY the opt-in Authentik SCIM full-loop (-Pscim-fullloop)
   --collab               Run the IT modules with collaborative editing ON (server
                          wikantik.collab.enabled=true, browser suite in collab mode).
@@ -124,6 +126,7 @@ EXAMPLES
   bin/run-tests.sh --module sso -o both # Keycloak SSO IT, output to log AND console
   bin/run-tests.sh --module custom-jdbc --collab   # Selenide editor suite, collaborative editing ON
   bin/run-tests.sh --fullloop           # ONLY the opt-in Authentik full-loop (heavy)
+  bin/run-tests.sh --module ha          # ONLY the opt-in lease-mode two-node IT (~5 min)
 
 EXIT: 0 only if every phase/module that ran reached BUILD SUCCESS.
 EOF
@@ -139,8 +142,9 @@ list_modules() {
   echo "  custom-jdbc         wikantik-it-tests/wikantik-it-test-custom-jdbc        (Selenide browser suite)"
   echo "  dense               wikantik-it-tests/wikantik-it-test-dense              (dense retrieval + context bundle)"
   echo
-  echo "Opt-in (run only via --fullloop / --module scim-fullloop):"
+  echo "Opt-in (run by --all, sequentially; alone via --fullloop / --module scim-fullloop / --module ha):"
   echo "  scim-fullloop  wikantik-it-tests/wikantik-it-test-scim-fullloop (Authentik SCIM full-loop)"
+  echo "  ha             wikantik-it-tests/wikantik-it-test-ha            (lease mode: two Tomcat nodes, failover)"
 }
 
 # Logs/report live OUTSIDE any target/ dir — `mvn clean` wipes target/ at the
@@ -334,6 +338,7 @@ handle_embed_signal() {
 RUN_UNIT=1
 RUN_IT=1
 RUN_FULLLOOP=0
+RUN_HA=0         # --all: the opt-in lease-mode two-node IT (-Pha), sequential, never in --parallel
 COLLAB=0         # --collab: IT modules run with collaborative editing on
 RUN_COMPAT=0     # --all: bin/compat-check.sh (previous-version check) after the IT phases
 STRICT_AUDIT=0   # --all: npm audit findings fail the run instead of warning
@@ -380,14 +385,14 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --help|-h) usage; exit 0 ;;
     --list)    list_modules; exit 0 ;;
-    --all)     RUN_UNIT=1; RUN_IT=1; RUN_FULLLOOP=1; RUN_COMPAT=1; STRICT_AUDIT=1; FUZZ_MVN=(-Dtests.fuzz=deep) ;;
+    --all)     RUN_UNIT=1; RUN_IT=1; RUN_FULLLOOP=1; RUN_HA=1; RUN_COMPAT=1; STRICT_AUDIT=1; FUZZ_MVN=(-Dtests.fuzz=deep) ;;
     --deep)    FUZZ_MVN=(-Dtests.fuzz=deep) ;;
     --collab)  COLLAB=1 ;;
     --fullloop) RUN_UNIT=0; RUN_IT=0; ONE_MODULE="scim-fullloop" ;;
     --unit)    RUN_IT=0 ;;
     --it)      RUN_UNIT=0 ;;
     --module)  RUN_UNIT=0; RUN_IT=0; ONE_MODULE="${2:-}"; shift
-               [ -n "$ONE_MODULE" ] || { echo "--module needs a name (work|rest|sso|custom-jdbc|dense|scim-fullloop)" >&2; exit 2; } ;;
+               [ -n "$ONE_MODULE" ] || { echo "--module needs a name (work|rest|sso|custom-jdbc|dense|scim-fullloop|ha)" >&2; exit 2; } ;;
     --parallel|-p)
                IT_PARALLELISM="${2:-}"; shift
                case "$IT_PARALLELISM" in
@@ -640,7 +645,7 @@ fi
 
 # Only start the shared embedder for a run that actually needs it: the full
 # IT phase, or a single-module run of the dense module specifically. Other
-# --module runs (rest, sso, custom-jdbc, scim-fullloop)
+# --module runs (rest, sso, custom-jdbc, scim-fullloop, ha)
 # have nothing to do with embeddings — starting it for e.g. --fullloop would
 # add up to the full embed_start readiness budget (EMBED_READY_TRIES x
 # EMBED_READY_SLEEP, above) of dead wait for no reason. Named rather than
@@ -677,6 +682,9 @@ elif [ -n "$ONE_MODULE" ]; then
   if [ "$ONE_MODULE" = "scim-fullloop" ]; then
     run_step "IT: ${mod} (full-loop)" "${LOG_DIR}/it-${ONE_MODULE}.log" \
       clean install -Pintegration-tests,scim-fullloop -fae -pl "$mod"
+  elif [ "$ONE_MODULE" = "ha" ]; then
+    run_step "IT: ${mod} (lease mode)" "${LOG_DIR}/it-${ONE_MODULE}.log" \
+      clean install -Pintegration-tests,ha -fae -pl "$mod"
   else
     run_step "IT: ${mod}" "${LOG_DIR}/it-${ONE_MODULE}.log" \
       clean install -Pintegration-tests -fae "${EMBED_MVN_OPT}" "${COLLAB_MVN[@]}" -pl "$mod"
@@ -693,6 +701,19 @@ if [ "$RUN_FULLLOOP" = 1 ]; then
       clean install -Pintegration-tests,scim-fullloop -fae -pl "$fl_mod"
   else
     echo "no such IT module: $fl_mod" >&2; overall_rc=1
+  fi
+fi
+
+# Opt-in lease-mode two-node IT, additive after the default gate. Set by --all. It starts and kills its own two
+# Tomcats and waits out real lease expiries (~5 min), so it runs alone, sequentially, never folded into --parallel.
+# --module ha alone runs ONLY this, via ONE_MODULE above.
+if [ "$RUN_HA" = 1 ]; then
+  ha_mod="wikantik-it-tests/wikantik-it-test-ha"
+  if [ -d "$ha_mod" ]; then
+    run_step "IT: ${ha_mod} (lease mode)" "${LOG_DIR}/it-ha.log" \
+      clean install -Pintegration-tests,ha -fae -pl "$ha_mod"
+  else
+    echo "no such IT module: $ha_mod" >&2; overall_rc=1
   fi
 fi
 

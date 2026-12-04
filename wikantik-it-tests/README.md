@@ -14,6 +14,11 @@ is a shared support module, not a runnable IT suite of its own). There is
 also an opt-in **Authentik SCIM full-loop** suite
 (`wikantik-it-test-scim-fullloop`), built only under the `-Pscim-fullloop`
 profile and always run sequentially — never folded into a parallel run.
+The opt-in **lease-mode** suite (`wikantik-it-test-ha`, profile `-Pha`) is the
+same kind: it starts, kills and restarts two Tomcat nodes itself (no Cargo;
+`TwoNodeHarness`, node logs in `target/ha/<node>.log`) and waits out real lease
+expiries, about five minutes. `bin/run-tests.sh --all` runs both opt-in suites
+after the default gate.
 Only `wikantik-it-test-dense` uses the shared CPU-ollama embedder (port
 11435); invoking it directly with a bare `mvn -pl ...` skips that setup and
 the suite fails at `@BeforeAll` with the compose command it wanted.
@@ -56,7 +61,7 @@ mvn clean install -Pintegration-tests -fae
 or one module at a time via the wrapper script:
 
 ```bash
-bin/run-tests.sh --module rest   # rest|sso|custom-jdbc|dense|scim-fullloop
+bin/run-tests.sh --module rest   # work|rest|sso|custom-jdbc|dense|scim-fullloop|ha
 bin/run-tests.sh --fullloop      # ONLY the opt-in Authentik SCIM full-loop
 ```
 

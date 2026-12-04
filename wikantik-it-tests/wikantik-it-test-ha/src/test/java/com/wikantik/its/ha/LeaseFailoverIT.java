@@ -1,0 +1,313 @@
+/*
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements.  See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership.  The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License.  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+ */
+package com.wikantik.its.ha;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.wikantik.jdbc.Jdbc;
+import com.wikantik.jdbc.SqlBinder;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.postgresql.ds.PGSimpleDataSource;
+
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
+import java.util.function.BooleanSupplier;
+
+import static com.wikantik.its.ha.TwoNodeHarness.BLUE;
+import static com.wikantik.its.ha.TwoNodeHarness.GREEN;
+import static com.wikantik.its.ha.TwoNodeHarness.other;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Lease mode end to end: two nodes on one database and one page folder (spec C1-C10, "End to end"). The tests run in
+ * order on one pair of nodes; a node that exits is restarted by the test itself, standing in for compose. Each test
+ * starts with a fresh hold window, so only test 6 makes two unplanned takeovers inside one.
+ */
+@TestMethodOrder( MethodOrderer.OrderAnnotation.class )
+class LeaseFailoverIT {
+
+    /** Kill of the active to the standby ready: lease expiry (30 s) plus a poll (5 s) plus promotion. */
+    private static final Duration UNPLANNED = Duration.ofSeconds( 45 );
+    /** Step-down, SIGTERM or a cleared hold to the other node ready. */
+    private static final Duration PLANNED = Duration.ofSeconds( 15 );
+    /** How long a suppressed takeover is watched not to happen. */
+    private static final Duration SUPPRESSED = Duration.ofSeconds( 75 );
+    /** Test 1: both nodes up and in their roles. */
+    private static final Duration FIRST_BOOT = Duration.ofSeconds( 60 );
+    /** Patience for a restarted node to boot into standby, and for a timed wait to show how long it really took. */
+    private static final Duration PATIENCE = Duration.ofSeconds( 180 );
+
+    private static final Gson GSON = new Gson();
+    private static TwoNodeHarness ha;
+
+    @BeforeAll
+    static void startBothNodes() throws Exception {
+        ha = TwoNodeHarness.fromSystemProperties();
+        ha.start( BLUE );
+        Thread.sleep( 20_000 );
+        ha.start( GREEN );
+    }
+
+    @AfterAll
+    static void stopBothNodes() {
+        if ( ha != null ) {
+            ha.close();
+        }
+    }
+
+    /** A test-fixture write on the IT database: a fresh hold window for every test. App code is untouched. */
+    @BeforeEach
+    void resetHoldWindow() throws Exception {
+        final PGSimpleDataSource ds = new PGSimpleDataSource();
+        ds.setServerNames( new String[] { "localhost" } );
+        ds.setPortNumbers( new int[] { Integer.parseInt( System.getProperty( "it.db.port" ) ) } );
+        ds.setDatabaseName( System.getProperty( "it.db.name" ) );
+        ds.setUser( System.getProperty( "it.db.user" ) );
+        ds.setPassword( System.getProperty( "it.db.password" ) );
+        Jdbc.unguarded( ds ).update(
+                "UPDATE ha_lease SET hold = false, last_unplanned_takeover = NULL WHERE name = 'active'", SqlBinder.NONE );
+    }
+
+    @Test
+    @Order( 1 )
+    void firstNodeBecomesActiveSecondStaysStandby() throws Exception {
+        awaitWithin( FIRST_BOOT, () -> ha.readyStatus( BLUE ) == 200 && isStandby( GREEN ),
+                "blue ready (200) and green standby (503) within " + FIRST_BOOT.toSeconds() + " s" );
+
+        final HttpResponse< String > main = ha.get( GREEN, "/wiki/Main" );
+        assertEquals( 503, main.statusCode(), "the standby refuses page requests: " + main.body() );
+        assertEquals( "5", main.headers().firstValue( "Retry-After" ).orElse( null ), "Retry-After on the standby's 503" );
+    }
+
+    @Test
+    @Order( 2 )
+    void pageSavedOnActiveIsFoundOnStandbyAfterCatchUp() throws Exception {
+        final String active = awaitPair();
+        final String standby = other( active );
+        final String word = "haprobe" + letters( 10 );
+
+        final HttpResponse< String > page = ha.send( active, "PUT", "/api/pages/HaProbePage", GSON.toJson( Map.of(
+                "content", "---\ncluster: ha-probe\nsummary: The page the lease-mode IT saves on the active node\n---\n"
+                        + "# Ha probe\n\nThe word " + word + " marks this page.\n",
+                "changeNote", "LeaseFailoverIT" ) ) );
+        assertEquals( 200, page.statusCode(), "save HaProbePage on " + active + ": " + page.body() );
+        final HttpResponse< String > hub = ha.send( active, "PUT", "/api/pages/HaProbeHub", GSON.toJson( Map.of(
+                "content", "---\ntype: hub\ncluster: ha-probe\nsummary: The hub of the lease-mode IT's probe cluster\n---\n"
+                        + "# Ha probe hub\n\nSee [HaProbePage]().\n",
+                "changeNote", "LeaseFailoverIT" ) ) );
+        assertEquals( 200, hub.statusCode(), "save HaProbeHub on " + active + ": " + hub.body() );
+
+        Thread.sleep( 10_000 ); // two standby catch-ups (wikantik.ha.standby.refreshSeconds = 5)
+
+        ha.kill( active );
+        awaitReady( standby );
+
+        final HttpResponse< String > read = ha.get( standby, "/api/pages/HaProbePage" );
+        assertEquals( 200, read.statusCode(), "HaProbePage on the new active " + standby + ": " + read.body() );
+        final HttpResponse< String > search = ha.get( standby, "/api/search?q=" + word );
+        assertEquals( 200, search.statusCode(), "search on " + standby + ": " + search.body() );
+        assertTrue( search.body().contains( "HaProbePage" ), "search for " + word + " finds HaProbePage: " + search.body() );
+        final HttpResponse< String > clusters = ha.get( standby, "/api/structure/clusters" );
+        assertEquals( 200, clusters.statusCode(), "clusters on " + standby + ": " + clusters.body() );
+        assertTrue( clusters.body().contains( "\"ha-probe\"" ), "the ha-probe cluster is listed: " + clusters.body() );
+
+        ha.start( active );
+    }
+
+    @Test
+    @Order( 3 )
+    void killingTheActiveMakesTheStandbyReadyWithin45s() throws Exception {
+        final String active = awaitPair();
+        final String standby = other( active );
+
+        final long t0 = System.nanoTime();
+        ha.kill( active );
+        final Duration took = awaitReady( standby, t0 );
+        assertTrue( took.compareTo( UNPLANNED ) <= 0,
+                standby + " ready " + took.toMillis() + " ms after the kill of " + active + "; bound " + UNPLANNED );
+        assertEquals( "unplanned", lease( standby ).get( "takeoverKind" ).getAsString() );
+
+        ha.start( active );
+    }
+
+    @Test
+    @Order( 4 )
+    void stepDownHandsOverInUnder15s() throws Exception {
+        final String active = awaitPair();
+        final String standby = other( active );
+
+        final long t0 = System.nanoTime();
+        final HttpResponse< String > step = ha.post( active, "/admin/ha/step-down" );
+        assertEquals( 202, step.statusCode(), "step-down on " + active + ": " + step.body() );
+        final Duration took = awaitReady( standby, t0 );
+        assertTrue( took.compareTo( PLANNED ) <= 0,
+                standby + " ready " + took.toMillis() + " ms after the step-down of " + active + "; bound " + PLANNED );
+        assertEquals( 0, ha.awaitExit( active, Duration.ofSeconds( 60 ) ), active + " exits 0 after a step-down" );
+
+        ha.start( active );
+        awaitStandby( active );
+    }
+
+    @Test
+    @Order( 5 )
+    void sigtermHandsOverInUnder15s() throws Exception {
+        final String active = awaitPair();
+        final String standby = other( active );
+
+        final long t0 = System.nanoTime();
+        ha.term( active );
+        final Duration took = awaitReady( standby, t0 );
+        assertTrue( took.compareTo( PLANNED ) <= 0,
+                standby + " ready " + took.toMillis() + " ms after SIGTERM to " + active + "; bound " + PLANNED );
+        assertEquals( "planned", lease( standby ).get( "takeoverKind" ).getAsString() );
+
+        ha.awaitExit( active, Duration.ofSeconds( 60 ) );
+        ha.start( active );
+    }
+
+    @Test
+    @Order( 6 )
+    void secondUnplannedKillInsideTheHoldWindowDoesNotSwitch() throws Exception {
+        final String first = awaitPair();
+        final String second = other( first );
+
+        // Unplanned takeover #1: allowed.
+        final long t0 = System.nanoTime();
+        ha.kill( first );
+        final Duration took = awaitReady( second, t0 );
+        assertTrue( took.compareTo( UNPLANNED ) <= 0,
+                second + " ready " + took.toMillis() + " ms after the kill of " + first + "; bound " + UNPLANNED );
+        ha.start( first );
+        awaitStandby( first );
+
+        // Unplanned takeover #2, inside the hold window: suppressed, the hold is set, nobody is active.
+        final long offset = ha.logSize( first );
+        ha.kill( second );
+        Thread.sleep( SUPPRESSED.toMillis() );
+        assertTrue( isStandby( first ), first + " is still standby " + SUPPRESSED.toSeconds() + " s after the second kill" );
+        assertTrue( lease( first ).get( "hold" ).getAsBoolean(), "the hold is set on the lease row" );
+        assertTrue( ha.logSince( first, offset ).contains( "ha.failover_suppressed" ),
+                first + "'s log names ha.failover_suppressed (" + ha.log( first ) + ")" );
+
+        // Clearing the hold also resets the window: the survivor takes over.
+        final long t1 = System.nanoTime();
+        final HttpResponse< String > clear = ha.send( first, "DELETE", "/admin/ha/hold", null );
+        assertEquals( 200, clear.statusCode(), "clear the hold on " + first + ": " + clear.body() );
+        final Duration cleared = awaitReady( first, t1 );
+        assertTrue( cleared.compareTo( PLANNED ) <= 0,
+                first + " ready " + cleared.toMillis() + " ms after the hold was cleared; bound " + PLANNED );
+    }
+
+    // ---- helpers ----
+
+    /** Waits for one node active and the other standby; returns the active one. */
+    private static String awaitPair() throws InterruptedException {
+        final String[] active = new String[ 1 ];
+        awaitWithin( PATIENCE, () -> {
+            active[ 0 ] = ha.activeNode();
+            return active[ 0 ] != null && isStandby( other( active[ 0 ] ) );
+        }, "one node active and the other standby" );
+        return active[ 0 ];
+    }
+
+    private static void awaitStandby( final String node ) throws InterruptedException {
+        awaitWithin( PATIENCE, () -> isStandby( node ), node + " answers 503 standby" );
+    }
+
+    private static void awaitReady( final String node ) throws InterruptedException {
+        awaitReady( node, System.nanoTime() );
+    }
+
+    /**
+     * Waits (up to {@link #PATIENCE}) for the node to answer ready 200; returns the time since {@code t0}, also printed
+     * so a run shows the margin under each bound.
+     */
+    private static Duration awaitReady( final String node, final long t0 ) throws InterruptedException {
+        awaitWithin( PATIENCE, () -> ha.readyStatus( node ) == 200, node + " ready (200)" );
+        final Duration took = Duration.ofNanos( System.nanoTime() - t0 );
+        System.out.printf( "[ha] %s ready after %d ms%n", node, took.toMillis() );
+        return took;
+    }
+
+    /** {@code /api/health/ready} answers 503 {@code {"role":"standby"}}. */
+    private static boolean isStandby( final String node ) {
+        try {
+            final HttpResponse< String > r = ha.get( node, "/api/health/ready" );
+            return r.statusCode() == 503 && "standby".equals( field( r.body(), "role" ) );
+        } catch ( final java.io.IOException e ) {
+            return false;
+        } catch ( final InterruptedException e ) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /** The {@code lease} object of the node's {@code GET /admin/ha}. */
+    private static JsonObject lease( final String node ) throws Exception {
+        final HttpResponse< String > r = ha.get( node, "/admin/ha" );
+        assertEquals( 200, r.statusCode(), "GET /admin/ha on " + node + ": " + r.body() );
+        final JsonObject lease = JsonParser.parseString( r.body() ).getAsJsonObject().getAsJsonObject( "lease" );
+        assertNotNull( lease, "lease object in " + r.body() );
+        return lease;
+    }
+
+    private static String field( final String json, final String name ) {
+        try {
+            final JsonElement e = JsonParser.parseString( json ).getAsJsonObject().get( name );
+            return e == null || e.isJsonNull() ? null : e.getAsString();
+        } catch ( final RuntimeException e ) {
+            return null;
+        }
+    }
+
+    private static void awaitWithin( final Duration budget, final BooleanSupplier condition, final String what )
+            throws InterruptedException {
+        final long deadline = System.nanoTime() + budget.toNanos();
+        while ( System.nanoTime() < deadline ) {
+            if ( condition.getAsBoolean() ) {
+                return;
+            }
+            Thread.sleep( 250 );
+        }
+        throw new AssertionError( "Timed out after " + budget.toSeconds() + " s waiting for " + what + "; ready: blue="
+                + ha.readyStatus( BLUE ) + " green=" + ha.readyStatus( GREEN ) + "; logs in " + ha.log( BLUE ).getParent() );
+    }
+
+    private static String letters( final int n ) {
+        final Random r = new Random();
+        final StringBuilder sb = new StringBuilder( n );
+        for ( int i = 0; i < n; i++ ) {
+            sb.append( (char) ( 'a' + r.nextInt( 26 ) ) );
+        }
+        return sb.toString().toLowerCase( Locale.ROOT );
+    }
+}

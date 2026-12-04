@@ -548,6 +548,27 @@ else
   fail "run-tests --fullloop unexpectedly failed under the shimmed mvn (rc=${rt_rc2}) — see ${RTSHIM}/out-fullloop.log"
 fi
 
+# --module ha: the opt-in lease-mode IT is built only under its own profile (-Pha), so the dispatch must name it
+# next to integration-tests; like the full-loop it has nothing to do with embeddings.
+: > "$RTCALLS"
+: > "$RTMVNARGS"
+rt_rc3=0
+PATH="${RTSHIM}:${PATH}" WIKANTIK_TEST_SUITE_LOG_DIR="${RTLOGDIR}" IT_EMBED_URL= \
+  "$RUNTESTS" --module ha >"${RTSHIM}/out-ha.log" 2>&1 || rt_rc3=$?
+
+if grep -q -- '-Pintegration-tests,ha ' "$RTMVNARGS" 2>/dev/null \
+    && grep -q -- '-pl wikantik-it-tests/wikantik-it-test-ha' "$RTMVNARGS"; then
+  pass "run-tests --module ha dispatches maven under -Pintegration-tests,ha at -pl wikantik-it-tests/wikantik-it-test-ha"
+else
+  fail "run-tests --module ha did not dispatch under -Pintegration-tests,ha: $(cat "$RTMVNARGS" 2>/dev/null || echo '(mvn never invoked)')"
+fi
+
+if ! grep -q -- ' up -d' "$RTCALLS" 2>/dev/null && [ "$rt_rc3" -eq 0 ]; then
+  pass "run-tests --module ha completes under the shimmed mvn without starting the embedder"
+else
+  fail "run-tests --module ha started the embedder or failed (rc=${rt_rc3}) — see ${RTSHIM}/out-ha.log"
+fi
+
 # =============================================================================
 # Fix round 2: stale-embedder pre-clean + explicit SIGINT/SIGTERM handling.
 #

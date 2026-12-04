@@ -46,6 +46,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 
 /**
@@ -68,9 +69,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>A self-modification guard prevents double-processing when pages are saved
  * through JSPWiki's own API.
  *
+ * <p>Its processing is also used without the thread: a lease-mode standby's catch-up
+ * ({@code com.wikantik.ha.StandbyCatchUp}) finds the pages the active container changed and hands each to
+ * {@link #processExternalChange} or {@link #processExternalDelete}.
+ *
  * @since 2.12.3
  */
-class PageDirectoryWatcher extends WikiBackgroundThread {
+public class PageDirectoryWatcher extends WikiBackgroundThread {
 
     private static final Logger LOG = LogManager.getLogger( PageDirectoryWatcher.class );
 
@@ -109,6 +114,9 @@ class PageDirectoryWatcher extends WikiBackgroundThread {
     private final ConcurrentHashMap<String, Long> recentInternalSaves = new ConcurrentHashMap<>();
 
     private long lastGuardCleanup = System.currentTimeMillis();
+
+    /** Brings the caching provider's page listing in line with the page folder for one page. */
+    private volatile Consumer< String > relister = name -> { };
 
     /**
      * Creates a new PageDirectoryWatcher.
@@ -177,11 +185,11 @@ class PageDirectoryWatcher extends WikiBackgroundThread {
         for( final String pageName : changes.createdOrModified() ) {
             // If a page was both deleted and re-created in the same batch, treat as modified
             changes.deleted().remove( pageName );
-            processCreatedOrModified( pageName );
+            processExternalChange( pageName );
         }
 
         for( final String pageName : changes.deleted() ) {
-            processDeleted( pageName );
+            processExternalDelete( pageName );
         }
 
         // Periodically clean up stale guard entries
@@ -276,12 +284,18 @@ class PageDirectoryWatcher extends WikiBackgroundThread {
         return recentInternalSaves.size();
     }
 
+    /** Sets what keeps the caching provider's page listing in step with an external change (one page name). */
+    void setListingRefresher( final Consumer< String > relister ) {
+        this.relister = relister;
+    }
+
     /**
-     * Processes a file creation or modification event.
-     * Invalidates all relevant caches and fires events to trigger re-rendering,
-     * reference updates, and search re-indexing.
+     * Processes a page created or modified outside this container's API: invalidates all relevant caches, relists the
+     * page, and fires events to trigger re-rendering, reference updates, and search re-indexing. Never throws.
+     *
+     * @param pageName the page that changed
      */
-    private void processCreatedOrModified( final String pageName ) {
+    public void processExternalChange( final String pageName ) {
         LOG.info( "External change detected for page: {}", pageName );
         try {
             invalidateCaches( pageName );
@@ -309,8 +323,12 @@ class PageDirectoryWatcher extends WikiBackgroundThread {
      * <p>It deliberately does <b>not</b> fire {@code PAGE_DELETED}. That event retires the page's
      * canonical_id, owners, comment threads, citations and chunks, and an external {@code git mv}
      * arrives here as a delete plus a create — retiring on it would destroy the moved page's rows.</p>
+     *
+     * <p>Never throws.</p>
+     *
+     * @param pageName the page whose file went away
      */
-    private void processDeleted( final String pageName ) {
+    public void processExternalDelete( final String pageName ) {
         LOG.info( "External deletion detected for page: {}", pageName );
         try {
             invalidateCaches( pageName );
@@ -339,6 +357,7 @@ class PageDirectoryWatcher extends WikiBackgroundThread {
         cachingManager.remove( CachingManager.CACHE_PAGES, pageName );
         cachingManager.remove( CachingManager.CACHE_PAGES_TEXT, pageName );
         cachingManager.remove( CachingManager.CACHE_PAGES_HISTORY, pageName );
+        relister.accept( pageName );
 
         final FilterManager filterManager = RenderingSubsystemBridge.fromLegacyEngine( engine ).filterManager();
         if( filterManager != null && WikiEventManager.isListening( filterManager ) ) {

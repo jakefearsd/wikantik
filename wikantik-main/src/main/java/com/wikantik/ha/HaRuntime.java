@@ -54,6 +54,9 @@ public final class HaRuntime implements AutoCloseable {
     private final DelegatingListener listener = new DelegatingListener();
     private volatile boolean activeJobsAllowed;
     private final HaTicker ticker;
+    private volatile StandbyCatchUp catchUp;
+    private CatchUpTicker catchUpTicker;
+    private boolean watchingStopped;
     private WriteGuard previousGuard;
     private HaRuntime previous;
     private HaRuntime next;
@@ -160,13 +163,24 @@ public final class HaRuntime implements AutoCloseable {
         this.activeJobsAllowed = allowed;
     }
 
+    /** Hands over the standby catch-up; call before {@link #startWatching}, which schedules it in lease mode. */
+    public void setCatchUp( final StandbyCatchUp catchUp ) {
+        this.catchUp = catchUp;
+    }
+
+    /** The standby catch-up, if the engine handed one over; promotion runs a final pass of it. */
+    public java.util.Optional< StandbyCatchUp > catchUp() {
+        return java.util.Optional.ofNullable( catchUp );
+    }
+
     /** The listener the role machine reports to; exposed for tests. */
     RoleListener listener() {
         return listener;
     }
 
     /**
-     * Starts the {@code wikantik-ha} thread (lease mode only).
+     * Starts the {@code wikantik-ha} thread, and the {@code wikantik-ha-catchup} thread when a catch-up was handed
+     * over (lease mode only).
      *
      * @param promotion told when this container acquires the lease; null installs a stand-in that opens the guard
      */
@@ -186,12 +200,28 @@ public final class HaRuntime implements AutoCloseable {
             }
         };
         ticker.start();
+        final StandbyCatchUp c = catchUp;
+        if ( c != null && catchUpTicker == null && !watchingStopped ) {
+            catchUpTicker = new CatchUpTicker( this::role, c, config.refresh() );
+            catchUpTicker.start();
+        }
     }
 
-    /** Stops the {@code wikantik-ha} thread within 2 s (WARN otherwise); the machine's guard stays installed. */
+    /**
+     * Stops the {@code wikantik-ha} and {@code wikantik-ha-catchup} threads within 2 s each (WARN otherwise); the
+     * machine's guard stays installed.
+     */
     public void stopWatching() {
         if ( ticker != null ) {
             ticker.stop();
+        }
+        final CatchUpTicker c;
+        synchronized ( this ) {
+            watchingStopped = true;
+            c = catchUpTicker;
+        }
+        if ( c != null ) {
+            c.stop();
         }
     }
 

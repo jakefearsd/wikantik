@@ -192,7 +192,7 @@ class PageDirectoryWatcherUnitTest {
         assertTrue( watcher.isRecentInternalSave( "Guarded" ), "guard should still be active — test ran well within the 5s window" );
     }
 
-    // ---- backgroundTask() external creation/modification -> processCreatedOrModified() ----
+    // ---- backgroundTask() external creation/modification -> processExternalChange() ----
 
     @Test
     void testExternalCreationInvalidatesCachesAndNotifiesCollaborators() throws Exception {
@@ -223,7 +223,7 @@ class PageDirectoryWatcherUnitTest {
         verify( cachingManager ).remove( CachingManager.CACHE_PAGES, "Boom" );
     }
 
-    // ---- backgroundTask() external deletion -> processDeleted() ----
+    // ---- backgroundTask() external deletion -> processExternalDelete() ----
 
     @Test
     void testExternalDeletionInvalidatesCachesAndNotifiesCollaborators() throws Exception {

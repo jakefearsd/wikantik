@@ -102,6 +102,8 @@ public class CachingProvider implements PageProvider {
     private PageProvider provider;
     private Engine engine;
     private PageDirectoryWatcher pageDirectoryWatcher;
+    /** The external-change processing for a file-based store: the watcher, started only when it is enabled. */
+    private PageDirectoryWatcher externalChanges;
 
     /** TTL in milliseconds for the all-pages cache */
     private long allPagesTTLMillis;
@@ -139,14 +141,16 @@ public class CachingProvider implements PageProvider {
         provider = ProviderBootstrap.resolveAndInitialize(
             engine, properties, PageManager.PROP_PAGEPROVIDER, null );
 
-        // Start filesystem watcher if enabled and the underlying provider is file-based
-        final boolean watcherEnabled = TextUtil.getBooleanProperty( properties, PROP_WATCHER_ENABLED, true );
-        if( watcherEnabled && provider instanceof AbstractFileProvider ) {
+        // A file-based store gets the external-change processing; its watcher thread runs only if enabled
+        if( provider instanceof AbstractFileProvider fileProvider ) {
             final int watcherInterval = TextUtil.getIntegerProperty( properties, PROP_WATCHER_INTERVAL, DEFAULT_WATCHER_INTERVAL );
-            final AbstractFileProvider fileProvider = ( AbstractFileProvider ) provider;
-            pageDirectoryWatcher = new PageDirectoryWatcher( engine, watcherInterval, fileProvider, cachingManager );
-            pageDirectoryWatcher.start();
-            LOG.info( "Page directory watcher started with {}s interval", watcherInterval );
+            externalChanges = new PageDirectoryWatcher( engine, watcherInterval, fileProvider, cachingManager );
+            externalChanges.setListingRefresher( this::relistExternalChange );
+            if( TextUtil.getBooleanProperty( properties, PROP_WATCHER_ENABLED, true ) ) {
+                pageDirectoryWatcher = externalChanges;
+                pageDirectoryWatcher.start();
+                LOG.info( "Page directory watcher started with {}s interval", watcherInterval );
+            }
         }
     }
 
@@ -644,6 +648,19 @@ public class CachingProvider implements PageProvider {
         }
     }
 
+    /** As {@link #relist}, for a change made outside this provider: takes the write lock and never throws. */
+    private void relistExternalChange( final String pageName ) {
+        rwLock.writeLock().lock();
+        try {
+            relist( pageName );
+        } catch( final ProviderException e ) {
+            LOG.warn( "Could not relist externally changed page {}; it is listed again on the next all-pages refresh: {}",
+                    pageName, e.getMessage(), e );
+        } finally {
+            rwLock.writeLock().unlock();
+        }
+    }
+
     /** Re-reads one page's listing entry after a change made through this provider (absent = unlisted). */
     private void relist( final String pageName ) throws ProviderException {
         final Page now = getPageInfoFromCache( pageName );
@@ -671,6 +688,16 @@ public class CachingProvider implements PageProvider {
      */
     PageDirectoryWatcher getPageDirectoryWatcher() {
         return pageDirectoryWatcher;
+    }
+
+    /**
+     * The processing for pages changed outside this container's API: the directory watcher, whose thread runs only
+     * when the watcher is enabled. A lease-mode standby's catch-up feeds it the pages the active container changed.
+     *
+     * @return the processing, or null when the real provider is not file-based
+     */
+    public PageDirectoryWatcher externalChanges() {
+        return externalChanges;
     }
 
 }

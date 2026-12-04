@@ -44,12 +44,15 @@ import com.wikantik.ui.InputValidator;
 import com.wikantik.util.ClassUtil;
 
 import java.security.Principal;
-import java.util.HashMap;
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.StringTokenizer;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 
 /**
@@ -73,8 +76,8 @@ public class DefaultGroupManager implements GroupManager, Authorizer, WikiEventL
 
     private GroupDatabase groupDatabase;
 
-    /** Map with GroupPrincipals as keys, and Groups as values */
-    private final Map< Principal, Group > groups = new HashMap<>();
+    /** Map with GroupPrincipals as keys, and Groups as values. Read without the lock; written under it. */
+    private final Map< Principal, Group > groups = new ConcurrentHashMap<>();
 
     /** {@inheritDoc} */
     @Override
@@ -170,6 +173,36 @@ public class DefaultGroupManager implements GroupManager, Authorizer, WikiEventL
 
         // Success!
         LOG.info( "Authorizer GroupManager initialized successfully; loaded {} group(s).", groups.length );
+    }
+
+    /**
+     * Re-reads every group from the group database and brings the cache in line with it, for a lease-mode standby
+     * whose active container writes the groups. Fires {@code GROUP_REMOVE} for each group gone or changed, then
+     * {@code GROUP_ADD} for each group new or changed (as {@link #setGroup} does); an unchanged group fires nothing.
+     * A group present before and after is never missing from the cache in between.
+     *
+     * @throws WikiSecurityException if the group database cannot be read; the cache is then left as it was
+     */
+    public void reload() throws WikiSecurityException {
+        final Map< Principal, Group > fresh = Arrays.stream( getGroupDatabase().groups() )
+                .collect( Collectors.toMap( Group::getPrincipal, g -> g, ( first, second ) -> second ) );
+        final List< Group > removed;
+        final List< Group > added;
+        synchronized( groups ) {
+            removed = changedOrGone( groups, fresh );
+            added = changedOrGone( fresh, groups );
+            groups.keySet().retainAll( fresh.keySet() );
+            groups.putAll( fresh );
+        }
+        removed.forEach( g -> fireEvent( WikiSecurityEvent.GROUP_REMOVE, g ) );
+        added.forEach( g -> fireEvent( WikiSecurityEvent.GROUP_ADD, g ) );
+        LOG.debug( "Group cache reloaded: {} group(s) removed or changed, {} added or changed.", removed.size(),
+                added.size() );
+    }
+
+    /** The groups in {@code from} that {@code to} lacks or holds in another form. */
+    private static List< Group > changedOrGone( final Map< Principal, Group > from, final Map< Principal, Group > to ) {
+        return from.values().stream().filter( g -> !g.equals( to.get( g.getPrincipal() ) ) ).toList();
     }
 
     /** {@inheritDoc} */

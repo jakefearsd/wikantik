@@ -150,6 +150,76 @@ class HaRuntimeTest {
         assertSame( before, WriteGuards.current() );
     }
 
+    private static boolean catchUpThreadExists() {
+        return Thread.getAllStackTraces().keySet().stream()
+                .anyMatch( t -> t.getName().equals( "wikantik-ha-catchup" ) && t.isAlive() );
+    }
+
+    private static HaConfig fastRefresh() {
+        return new HaConfig( HaMode.LEASE, "t", java.time.Duration.ofSeconds( 30 ), java.time.Duration.ofSeconds( 10 ),
+                java.time.Duration.ofSeconds( 20 ), java.time.Duration.ofSeconds( 30 ), java.time.Duration.ofMillis( 20 ),
+                java.time.Duration.ofSeconds( 10 ), java.time.Duration.ofMinutes( 30 ),
+                java.net.URI.create( "http://127.0.0.1:1/x" ) );
+    }
+
+    /** A machine stuck in {@code role}; its ticks do nothing. */
+    private static RoleMachine machineIn( final HaRole role ) {
+        final RoleMachine m = org.mockito.Mockito.mock( RoleMachine.class );
+        org.mockito.Mockito.when( m.role() ).thenReturn( role );
+        return m;
+    }
+
+    @Test
+    void aStandbyCatchesUpEveryRefreshOnItsOwnThread() throws Exception {
+        final StandbyCatchUp catchUp = org.mockito.Mockito.mock( StandbyCatchUp.class );
+        final List< String > threads = java.util.Collections.synchronizedList( new ArrayList<>() );
+        org.mockito.Mockito.when( catchUp.runOnce() ).thenAnswer( inv -> {
+            threads.add( Thread.currentThread().getName() );
+            if ( threads.size() == 1 ) throw new AssertionError( "the first run fails" );
+            return new StandbyCatchUp.Result( 0, 0, 0, false );
+        } );
+        final HaRuntime r = HaRuntime.forMachine( fastRefresh(), machineIn( HaRole.STANDBY ) );
+        r.setCatchUp( catchUp );
+        assertSame( catchUp, r.catchUp().orElseThrow() );
+        try {
+            r.startWatching( null );
+            final long end = System.nanoTime() + java.time.Duration.ofSeconds( 5 ).toNanos();
+            while ( threads.size() < 3 && System.nanoTime() < end ) Thread.sleep( 10 );
+            assertTrue( threads.size() >= 3, "runs, including after a failing one: " + threads.size() );
+            assertTrue( threads.stream().allMatch( "wikantik-ha-catchup"::equals ), threads.toString() );
+        } finally {
+            r.stopWatching();
+        }
+        assertFalse( catchUpThreadExists(), "stopWatching stops the catch-up thread" );
+        final int runs = threads.size();
+        Thread.sleep( 100 );
+        assertEquals( runs, threads.size(), "no run after stopWatching" );
+    }
+
+    @Test
+    void onlyAStandbyCatchesUp() throws Exception {
+        final StandbyCatchUp catchUp = org.mockito.Mockito.mock( StandbyCatchUp.class );
+        final HaRuntime r = HaRuntime.forMachine( fastRefresh(), machineIn( HaRole.ACTIVE ) );
+        r.setCatchUp( catchUp );
+        try {
+            r.startWatching( null );
+            Thread.sleep( 200 );
+            assertTrue( catchUpThreadExists() );
+        } finally {
+            r.stopWatching();
+        }
+        org.mockito.Mockito.verify( catchUp, org.mockito.Mockito.never() ).runOnce();
+    }
+
+    @Test
+    void singleModeStartsNoCatchUpThread() throws Exception {
+        final HaRuntime r = HaRuntime.create( new Properties(), () -> { throw new NamingException( "unused" ); } );
+        r.setCatchUp( org.mockito.Mockito.mock( StandbyCatchUp.class ) );
+        r.startWatching( null );
+        assertFalse( catchUpThreadExists() );
+        r.stopWatching();
+    }
+
     @Test
     void anErrorInATickDoesNotStopTheTicking() throws Exception {
         final com.wikantik.ha.LeaseStore store = org.mockito.Mockito.mock( com.wikantik.ha.LeaseStore.class );

@@ -141,6 +141,7 @@ public final class SearchWiringHelper {
             // query) — an honest answer to an explicitly-dense request.
             final com.wikantik.search.hybrid.LuceneBm25ChunkIndex lexicalOnlyIndex =
                 buildBm25Index( props, ds );
+            registerBm25Index( engine, lexicalOnlyIndex );
             engine.setBundleSectionSources( buildBundleSourceMap(
                 props, QueryEmbedder.disabled(), null, chunkRepo, lexicalOnlyIndex ) );
             // Keep it current directly off the projector: this branch never builds an
@@ -252,6 +253,7 @@ public final class SearchWiringHelper {
         // every save AND handed to the bundle sources further down. null when BM25 is
         // disabled or its build failed — every use site is null-guarded.
         final com.wikantik.search.hybrid.LuceneBm25ChunkIndex bm25Index = buildBm25Index( props, ds );
+        registerBm25Index( engine, bm25Index );
 
         final AsyncEmbeddingIndexListener listener =
             new AsyncEmbeddingIndexListener( indexService, modelCode );
@@ -349,6 +351,14 @@ public final class SearchWiringHelper {
 
         LOG.info( "Hybrid retrieval wired (model={}, embed_backend={}, dense_backend={})",
             modelCode, cfg.backend(), denseBackend );
+    }
+
+    /** Registers the BM25 chunk index (when built) so a lease-mode standby's catch-up can reload it. */
+    private static void registerBm25Index( final WikiEngine engine,
+                                           final com.wikantik.search.hybrid.LuceneBm25ChunkIndex bm25Index ) {
+        if ( bm25Index != null ) {
+            engine.setManager( com.wikantik.search.hybrid.LuceneBm25ChunkIndex.class, bm25Index );
+        }
     }
 
     /**

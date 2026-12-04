@@ -521,6 +521,14 @@ public class WikiEngine implements Engine {
             buildPageGraphSubsystem();
             stashSubsystemsOnServletContext();
 
+            if ( haRuntime.leaseMode() ) {
+                // A warm standby follows the active container's writes so promotion is quick.
+                haRuntime.setCatchUp( newStandbyCatchUp( props,
+                    getManager( com.wikantik.ontology.runtime.OntologyRuntime.class ),
+                    getManager( com.wikantik.derived.ConnectorConfigService.class ),
+                    getManager( com.wikantik.search.hybrid.LuceneBm25ChunkIndex.class ) ) );
+            }
+
             fireEvent( WikiEngineEvent.INITIALIZED ); // initialization complete
             haRuntime.startWatching( null ); // Task 12 supplies the Promotion listener
 
@@ -1854,6 +1862,36 @@ public class WikiEngine implements Engine {
             return URLDecoder.decode( pagerequest, useUTF8 ? StandardCharsets.UTF_8.name() : StandardCharsets.ISO_8859_1.name() );
         } catch( final UnsupportedEncodingException e ) {
             throw new InternalWikiException("ISO-8859-1 not a supported encoding!?!  Your platform is borked.", e);
+        }
+    }
+
+    /**
+     * Builds the standby catch-up from the typed subsystems plus the three services only the registry holds (passed in,
+     * so the registry lookups stay in {@link #initialize}).
+     */
+    private com.wikantik.ha.StandbyCatchUp newStandbyCatchUp( final Properties props,
+            final com.wikantik.ontology.runtime.OntologyRuntime ontology,
+            final com.wikantik.derived.ConnectorConfigService connectors,
+            final com.wikantik.search.hybrid.LuceneBm25ChunkIndex bm25Index ) {
+        final var pages = pageSubsystem;
+        final var pageGraph = pageGraphSubsystem;
+        final var auth = authSubsystem;
+        return new com.wikantik.ha.StandbyCatchUp( com.wikantik.ha.StandbyCatchUp.Deps.of(
+            new com.wikantik.ha.StandbyCatchUp.Sources( pages == null ? null : pages.pages(),
+                pageGraph == null ? null : pageGraph.structuralIndexService(),
+                pageGraph == null ? null : pageGraph.pageGraphService(), ontology,
+                auth == null ? null : auth.authorization(), auth == null ? null : auth.groups(), connectors,
+                getChunkVectorIndex(), bm25Index, standbyCatchUpDataSource( props ) ) ) );
+    }
+
+    /** The DataSource the standby catch-up reads the chunk tables from; null (with a WARN) when it cannot be found. */
+    private javax.sql.DataSource standbyCatchUpDataSource( final Properties props ) {
+        try {
+            return resolveConfiguredDataSource( AbstractJDBCDatabase.datasourceName( props ) );
+        } catch ( final javax.naming.NamingException e ) {
+            LOG.warn( "Standby catch-up: no JNDI DataSource resolved ({}); the chunk indexes are not kept current.",
+                    e.getMessage() );
+            return null;
         }
     }
 

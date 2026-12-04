@@ -129,7 +129,8 @@ import java.util.stream.Collectors;
  * stored), when version B+1 is by its author with S_V's stored text (A2's claim rule); otherwise it credits nobody. A
  * save that stored nothing new credits nobody and still advances the publish point (re-ruling D1'). Invariants 10 and 11 are
  * checked after every step and at quiescence; while a publish is marked, the rows it may already have written before a
- * failed commit are accepted too.</p>
+ * failed commit are accepted too, and so are its saved version's rows removed as an unclaimed publish's before a failed
+ * marker clear.</p>
  *
  * <p><b>Token oracle</b> (lifecycle runs): every generated insert carries a unique token and no generated edit cuts one
  * ({@link TokenOracle}); after every step and at quiescence no token may appear twice in the draft or in a stored page
@@ -1359,13 +1360,27 @@ public final class SimScheduler {
                 // the server knew the version the save wrote: rows it credited there (or held from an earlier page at
                 // that number) are removed (ruling D2a). A recreate's credit clears every earlier row when it runs (R4),
                 // which the scheduler cannot see directly: the ledger tells whether it ran
-                final CollabInvariants.Attribution kept = attribution.copy();
-                kept.unclaimed( t.saved );
-                final CollabInvariants.Attribution cleared = kept.copy();
-                cleared.clearAll();
-                attribution = t.base == 0 && !server.ledger( CANONICAL_ID ).equals( kept.ledger() )
-                    && server.ledger( CANONICAL_ID ).equals( cleared.ledger() ) ? cleared : kept;
+                final List< CollabInvariants.Attribution > dropped = unclaimed( t );
+                final CollabInvariants.Attribution kept = dropped.get( 0 );
+                attribution = dropped.size() > 1 && !server.ledger( CANONICAL_ID ).equals( kept.ledger() )
+                    && server.ledger( CANONICAL_ID ).equals( dropped.get( 1 ).ledger() ) ? dropped.get( 1 ) : kept;
             }
+        }
+
+        /**
+         * The model once {@code t} (with a known saved version) goes unclaimed: the rows at its saved version removed
+         * (ruling D2a), and, for a recreate (B = 0), also with every earlier row cleared, as its credit does when it ran
+         * first (R4). The first entry is the one without the clearing.
+         */
+        private List< CollabInvariants.Attribution > unclaimed( final Ticket t ) {
+            final CollabInvariants.Attribution kept = attribution.copy();
+            kept.unclaimed( t.saved );
+            if( t.base != 0 ) {
+                return List.of( kept );
+            }
+            final CollabInvariants.Attribution cleared = kept.copy();
+            cleared.clearAll();
+            return List.of( kept, cleared );
         }
 
         /**
@@ -1418,13 +1433,22 @@ public final class SimScheduler {
         }
 
         /**
-         * The model as it would be with {@code t}'s rows written but the publish not completed, at the version its save
-         * wrote (B+1 when the scheduler has not seen it): a marked publish writes them before its commit.
+         * The ledgers a still-marked publish {@code t} may have left, besides the model's: its rows written but the
+         * publish not completed, at the version its save wrote (B+1 when the scheduler has not seen it), since a marked
+         * publish writes them before its commit; and, once the server knows that version, the rows there removed as an
+         * unclaimed publish's are ({@link #unclaimed}), since {@code PublishMarker.dropUnclaimed} removes them before the
+         * marker write that clears it, and a refused marker write leaves the marker for the retry to repeat both.
          */
-        private CollabInvariants.Attribution inFlight( final Ticket t ) {
+        private List< CollabInvariants.Attribution > inFlight( final Ticket t ) {
             final CollabInvariants.Attribution alt = attribution.copy();
             alt.orphaned( t.saved != null ? t.saved : t.base + 1, t.version, t.metaSeq, t.base == 0 );
-            return alt;
+            if( t.saved == null ) {
+                return List.of( alt );
+            }
+            final List< CollabInvariants.Attribution > out = new ArrayList<>();
+            out.add( alt );
+            out.addAll( unclaimed( t ) );
+            return out;
         }
 
         /**
@@ -1500,7 +1524,7 @@ public final class SimScheduler {
             CollabInvariants.contributors( server.contributors(), attribution );
             // a marked publish may have written its rows already, before the commit that failed (its retry rewrites them)
             CollabInvariants.ledger( server.ledger( CANONICAL_ID ), attribution,
-                ticket == null ? List.of() : List.of( inFlight( ticket ) ) );
+                ticket == null ? List.of() : inFlight( ticket ) );
         }
 
         /** A clear point for {@link #externalPending}: cleared once the server has nothing queued or owed. */

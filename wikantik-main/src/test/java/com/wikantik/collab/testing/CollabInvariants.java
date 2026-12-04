@@ -335,10 +335,12 @@ public final class CollabInvariants {
     }
 
     /**
-     * Invariant 11 while a publish is marked but not finished ({@code inFlight}: the model as it would be once that
-     * publish completes; empty when none is marked): the publish writes its rows before the commit that clears its
-     * marker, and its retry rewrites them (ruling R4: replaced per version), so the ledger may already be an
-     * {@code inFlight} one. Once the marker is settled only the model's ledger passes.
+     * Invariant 11 while a publish is marked but not finished ({@code inFlight}: the models the marked publish may have
+     * left; empty when none is marked): the publish writes its rows before the commit that clears its marker, and its
+     * retry rewrites them (ruling R4: replaced per version), so the ledger may already hold them. Likewise an unclaimed
+     * publish's rows at its saved version are removed before the marker write that clears it (ruling D2a), and a
+     * refused marker write leaves the marker for the retry to repeat both, so the ledger may already be the one the
+     * unclaimed publish leaves. Once the marker is settled only the model's ledger passes.
      */
     public static void ledger( final Map< Integer, List< String > > server, final Attribution model,
                                final List< Attribution > inFlight ) {

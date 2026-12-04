@@ -1886,7 +1886,9 @@ public class WikiEngine implements Engine {
                 pageGraph == null ? null : pageGraph.structuralIndexService(),
                 pageGraph == null ? null : pageGraph.pageGraphService(), ontology,
                 auth == null ? null : auth.authorization(), auth == null ? null : auth.groups(), connectors,
-                getChunkVectorIndex(), bm25Index, standbyCatchUpDataSource( props ) ) );
+                getChunkVectorIndex(), bm25Index, standbyCatchUpDataSource( props ),
+                searchSubsystem == null ? null : searchSubsystem.searchManager() ),
+            workDir == null ? null : java.nio.file.Path.of( workDir ) );
     }
 
     /** The DataSource the standby catch-up reads the chunk tables from; null (with a WARN) when it cannot be found. */

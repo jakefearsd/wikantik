@@ -209,6 +209,105 @@ class DrainTest {
     }
 
     @Test
+    void cleanStepDownSavesTheListingAfterTheLeaseIsReleased() {
+        final java.util.concurrent.atomic.AtomicReference< Duration > budget = new java.util.concurrent.atomic.AtomicReference<>();
+        doAnswer( inv -> steps.add( "audit" ) ).when( audit ).run();
+
+        assertSame( Drain.Outcome.DRAINED, listingDrain( DRAIN, b -> {
+            budget.set( b );
+            steps.add( "save listing after " + actions( "ha.stepped_down" ).size() + " stepped_down" );
+        } ).stepDown( "step_down", false ) );
+
+        final int save = steps.indexOf( "save listing after 1 stepped_down" );
+        assertTrue( save >= 0, "saved after the lease was released and ha.stepped_down logged: " + steps );
+        assertTrue( steps.indexOf( "audit" ) < steps.indexOf( "release after 0 stepped_down" ) && save > 0, "" + steps );
+        assertTrue( budget.get().compareTo( Duration.ofSeconds( 5 ) ) <= 0 && !budget.get().isNegative(),
+                "the budget is at most 5 s: " + budget.get() );
+    }
+
+    @Test
+    void theListingIsCapturedBeforeTheReleaseAndSavedAfterIt() {
+        assertSame( Drain.Outcome.DRAINED, listingDrain( DRAIN, () -> steps.add( "capture" ),
+                b -> steps.add( "save" ) ).stepDown( "step_down", false ) );
+
+        assertEquals( List.of( "beginDrain", "capture", "release after 0 stepped_down", "save" ), steps,
+                "the other slot may write once the lease is released, so the listing is taken before it" );
+    }
+
+    @Test
+    void noCaptureWhenWritesWereStillInFlightAtTheBound() {
+        when( inFlight.getAsInt() ).thenReturn( 1 );
+        final java.util.concurrent.atomic.AtomicInteger captures = new java.util.concurrent.atomic.AtomicInteger();
+
+        listingDrain( Duration.ofMillis( 150 ), captures::incrementAndGet, b -> { } ).stepDown( "step_down", false );
+
+        assertEquals( 0, captures.get() );
+    }
+
+    @Test
+    void theSaveBudgetNeverExceedsWhatRemainsOfTheDrainBound() {
+        final java.util.concurrent.atomic.AtomicReference< Duration > budget = new java.util.concurrent.atomic.AtomicReference<>();
+
+        listingDrain( Duration.ofSeconds( 2 ), budget::set ).stepDown( "step_down", false );
+
+        assertTrue( budget.get().compareTo( Duration.ofSeconds( 2 ) ) <= 0, "budget " + budget.get() );
+    }
+
+    @Test
+    void noSaveWhenWritesWereStillInFlightAtTheBound() {
+        when( inFlight.getAsInt() ).thenReturn( 1 );
+        final java.util.concurrent.atomic.AtomicInteger saves = new java.util.concurrent.atomic.AtomicInteger();
+
+        assertSame( Drain.Outcome.DRAINED, listingDrain( Duration.ofMillis( 150 ), b -> saves.incrementAndGet() )
+                .stepDown( "step_down", false ) );
+
+        assertEquals( 0, saves.get(), "a write may still land after the bound; the older listing stays" );
+    }
+
+    @Test
+    void noSaveWhenTheReleaseWasNotRecorded() {
+        when( machine.release() ).thenReturn( false );
+        final java.util.concurrent.atomic.AtomicInteger saves = new java.util.concurrent.atomic.AtomicInteger();
+
+        assertSame( Drain.Outcome.LEASE_LOST, listingDrain( DRAIN, b -> saves.incrementAndGet() )
+                .stepDown( "step_down", false ) );
+
+        assertEquals( 0, saves.get() );
+    }
+
+    @Test
+    void noSaveWhenTheLeaseWasGoneDuringTheDrain() {
+        when( machine.role() ).thenReturn( HaRole.ACTIVE, HaRole.ACTIVE, HaRole.EXITING );
+        final java.util.concurrent.atomic.AtomicInteger saves = new java.util.concurrent.atomic.AtomicInteger();
+
+        listingDrain( DRAIN, b -> saves.incrementAndGet() ).stepDown( "step_down", false );
+
+        assertEquals( 0, saves.get() );
+    }
+
+    @Test
+    void aFailingListingSaveDoesNotStopTheHandover() {
+        assertSame( Drain.Outcome.DRAINED, listingDrain( DRAIN, b -> {
+            throw new IllegalStateException( "disk full" );
+        } ).stepDown( "step_down", true ) );
+
+        verify( machine ).release();
+        assertEquals( List.of( HaExit.STEPPED_DOWN ), exits, "the exit still happens" );
+    }
+
+    @Test
+    void singleModeBuildsNoCatchUpAndTouchesNoListingFile() {
+        final com.wikantik.TestEngine engine = com.wikantik.TestEngine.build();
+        try {
+            assertFalse( HaRuntime.current().catchUp().isPresent(), "single mode builds no catch-up" );
+            assertFalse( java.nio.file.Files.exists( PageListingSnapshot.savedFile( java.nio.file.Path.of(
+                    engine.getWorkDir() ) ) ), "and no listing file" );
+        } finally {
+            engine.stop();
+        }
+    }
+
+    @Test
     void singleModeIsSingleMode() {
         final Drain d = new Drain( new Drain.Deps( null, null, DRAIN, inFlight, collab, jobsOff, audit,
                 MonotonicClock.SYSTEM ) );
@@ -414,6 +513,19 @@ class DrainTest {
     private Drain drain( final Duration bound ) {
         return new Drain( new Drain.Deps( machine, store, bound, inFlight, collab, jobsOff, audit,
                 MonotonicClock.SYSTEM ) );
+    }
+
+    private Drain listingDrain( final Duration bound, final java.util.function.Consumer< Duration > saver ) {
+        return listingDrain( bound, () -> { }, saver );
+    }
+
+    private Drain listingDrain( final Duration bound, final Runnable capture,
+                                final java.util.function.Consumer< Duration > saver ) {
+        return new Drain( new Drain.Deps( machine, store, bound, inFlight, collab, jobsOff, audit,
+                () -> {
+                    capture.run();
+                    return saver;
+                }, MonotonicClock.SYSTEM ) );
     }
 
     private static LeaseRow row( final boolean hold ) {

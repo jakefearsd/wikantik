@@ -44,11 +44,20 @@ import java.util.function.IntSupplier;
  *   <li>Co-editing: every live session stores its draft markers and every parked pull is answered.</li>
  *   <li>Active-only jobs off.</li>
  *   <li>The audit queue drains (gated on {@code Ha::mayWrite}, so it must run before the release closes the guard).</li>
+
  *   <li>{@link RoleMachine#release()}: the guard closes, the lease is handed back. A release that is not recorded
  *       (the row no longer names this holder at this epoch, or the database did not answer) is a lost lease: WARN,
  *       {@code ha.lease_lost}, no {@code ha.stepped_down}, {@link Outcome#LEASE_LOST}, and for a step-down
  *       {@code HaExit.exit(3)}.</li>
  *   <li>{@code ha.stepped_down}.</li>
+ *   <li>Only if the in-flight wait ended with no write left and the lease was neither lost nor unreleased: the page
+ *       listing the indexes reflect is captured just before the release (afterwards the other slot may promote and write
+ *       the shared store; the capture adds a listing of the page store to the write pause) and saved after it, for the
+ *       next start's catch-up ({@link
+ *       StandbyCatchUp#saveCurrentListing}), after the lease is released so the takeover is never delayed by it, within
+ *       what remains of the drain bound (at most 5 s). Residual window: an active-only job already running when the
+ *       jobs flag was cleared can store a page between the listing's capture and its own enqueue; the guard, closed by
+ *       the release, bounds it. A skipped save leaves the older file, which is always safe.</li>
  *   <li>For a step-down, {@code HaExit.exit(0)}; a SIGTERM drain returns, as Tomcat is already stopping.</li>
  * </ol>
  * A failing step, an {@code Error} included, is logged by name and never stops the ones after it, and the release,
@@ -75,11 +84,21 @@ public final class Drain {
      * @param collab stores the co-editing markers and answers the parked pulls
      * @param jobsOff stops the active-only jobs
      * @param audit drains the audit queue
+     * @param listing captures the page listing the indexes reflect (before the release) and returns the saver to run after it (lease mode, D3.7)
      * @param clock measures the drain bound
      */
     public record Deps( RoleMachine machine, LeaseStore store, Duration drain, IntSupplier inFlight, Runnable collab,
-                        Runnable jobsOff, Runnable audit, MonotonicClock clock ) {
+                        Runnable jobsOff, Runnable audit, java.util.function.Supplier< java.util.function.Consumer< Duration > > listing, MonotonicClock clock ) {
+
+        /** A drain that saves no page listing. */
+        public Deps( final RoleMachine machine, final LeaseStore store, final Duration drain,
+                     final IntSupplier inFlight, final Runnable collab, final Runnable jobsOff, final Runnable audit,
+                     final MonotonicClock clock ) {
+            this( machine, store, drain, inFlight, collab, jobsOff, audit, () -> budget -> { }, clock );
+        }
+
         public Deps {
+            Objects.requireNonNull( listing, "listing" );
             Objects.requireNonNull( drain, "drain" );
             Objects.requireNonNull( inFlight, "inFlight" );
             Objects.requireNonNull( collab, "collab" );
@@ -96,6 +115,9 @@ public final class Drain {
     private final AtomicBoolean started = new AtomicBoolean();
     /** An interrupt seen during the sequence (only the one thread that won {@link #started} runs it). */
     private boolean interrupted;
+    /** Set by {@link #awaitInFlight}: no request that can write was left when the wait ended. */
+    private boolean writesStopped;
+    private long drainStartNanos;
 
     public Drain( final Deps deps ) {
         this.deps = Objects.requireNonNull( deps, "deps" );
@@ -118,7 +140,7 @@ public final class Drain {
                              final Runnable audit ) {
         return new Drain( new Deps( runtime.machine(), store, runtime.config().drain(),
                 InFlightRequests::writes, collab, () -> runtime.setActiveJobsAllowed( false ), audit,
-                MonotonicClock.SYSTEM ) );
+                () -> runtime.catchUp().map( StandbyCatchUp::captureListingForSave ).orElse( budget -> { } ), MonotonicClock.SYSTEM ) );
     }
 
     /**
@@ -149,6 +171,7 @@ public final class Drain {
         boolean lost = false;
         boolean released = false;
         try {
+            drainStartNanos = deps.clock().nanoTime();
             step( "begin the drain", machine::beginDrain );
             step( "wait for in-flight writes", this::awaitInFlight );
             lost = leaseGone( machine, "the wait" );
@@ -161,7 +184,7 @@ public final class Drain {
         } finally {
             // Whatever happened above, even an Error: a container left DRAINING would renew the lease for ever.
             if ( !lost ) {
-                released = finish( machine, holder, epoch, reason, exitAfter );
+                released = finish( machine, holder, epoch, reason, exitAfter, writesStopped );
             }
             if ( interrupted ) {
                 Thread.currentThread().interrupt();
@@ -179,8 +202,13 @@ public final class Drain {
      * @return true when the database recorded the release
      */
     private boolean finish( final RoleMachine machine, final String holder, final long epoch, final String reason,
-                            final boolean exitAfter ) {
+                            final boolean exitAfter, final boolean saveListing ) {
         final boolean[] released = new boolean[ 1 ];
+        // Captured before the release: afterwards the other slot may promote and write the shared store.
+        final java.util.function.Consumer< Duration >[] saver = newSaverHolder();
+        if ( saveListing ) {
+            step( "capture the page listing", () -> saver[ 0 ] = deps.listing().get() );
+        }
         step( "release the lease", () -> released[ 0 ] = machine.release() );
         if ( !released[ 0 ] ) {
             LOG.warn( "The lease release was not recorded (holder {}, epoch {}); handled as a lost lease: no "
@@ -194,10 +222,27 @@ public final class Drain {
             return false;
         }
         step( "log ha.stepped_down", () -> HaEvents.steppedDown( holder, epoch, reason ) );
+        if ( saver[ 0 ] != null ) {
+            final Duration remaining = deps.drain().minusNanos( deps.clock().nanoTime() - drainStartNanos );
+            if ( remaining.isNegative() || remaining.isZero() ) {
+                LOG.warn( "Not saving the page listing: the drain bound is used up; the older listing stays" );
+            } else {
+                step( "save the page listing", () -> saver[ 0 ].accept(
+                        remaining.compareTo( Duration.ofSeconds( 5 ) ) > 0 ? Duration.ofSeconds( 5 ) : remaining ) );
+            }
+        } else {
+            LOG.warn( "Not saving the page listing: writes may still have been in flight or the capture failed; "
+                    + "the older listing stays" );
+        }
         if ( exitAfter ) {
             step( "exit", () -> HaExit.exit( HaExit.STEPPED_DOWN ) );
         }
         return true;
+    }
+
+    @SuppressWarnings( "unchecked" )
+    private static java.util.function.Consumer< Duration >[] newSaverHolder() {
+        return new java.util.function.Consumer[ 1 ];
     }
 
     /**
@@ -249,16 +294,19 @@ public final class Drain {
         final long bound = deps.drain().toNanos();
         final long start = deps.clock().nanoTime();
         int left = deps.inFlight().getAsInt();
+        writesStopped = left == 0;
         while ( left > 0 && deps.clock().nanoTime() - start < bound ) {
             try {
                 Thread.sleep( POLL_MILLIS );
             } catch ( final InterruptedException e ) {
                 interrupted = true;
                 LOG.warn( "Interrupted while waiting for {} requests in flight; the handover goes on", left );
+                writesStopped = false;
                 return;
             }
             left = deps.inFlight().getAsInt();
         }
+        writesStopped = left == 0;
         if ( left > 0 ) {
             LOG.warn( "{} requests still in flight after {} ms; the handover goes on", left, deps.drain().toMillis() );
         }

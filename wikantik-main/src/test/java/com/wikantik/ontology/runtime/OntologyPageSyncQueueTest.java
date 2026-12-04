@@ -76,6 +76,15 @@ class OntologyPageSyncQueueTest {
         queue = new OntologyPageSyncQueue( new OntologyPageSync( mgr, dao, pageManager, slug -> true ), 500L, scheduler );
     }
 
+    @Test
+    void isIdleOnlyWhenNothingIsQueuedOrBeingApplied() {
+        assertTrue( queue.isIdle() );
+        queue.saved( "IdleProbe" );
+        assertFalse( queue.isIdle(), "a queued save is owed" );
+        queue.drainNow();
+        assertTrue( queue.isIdle(), "idle once applied" );
+    }
+
     /** Projects {@code slug} the way an earlier JVM would have: the graph exists, this queue has no memo of it. */
     private void projectedBeforeThisRun( final String cid, final String slug ) {
         when( dao.findBySlug( slug ) ).thenReturn( row( cid, slug ) );

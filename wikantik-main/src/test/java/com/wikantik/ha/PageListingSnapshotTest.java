@@ -21,6 +21,13 @@ package com.wikantik.ha;
 import com.wikantik.api.core.Page;
 import org.junit.jupiter.api.Test;
 
+import com.wikantik.testing.LogCapture;
+import org.apache.logging.log4j.Level;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
@@ -71,6 +78,37 @@ class PageListingSnapshotTest {
         final PageListingSnapshot snapshot = PageListingSnapshot.of( List.of( undated ) );
 
         assertEquals( new PageListingSnapshot.Entry( 1, 0L ), snapshot.pages().get( "Undated" ) );
+    }
+
+    @Test
+    void saveThenLoadRoundTrips( @TempDir final Path workDir ) throws IOException {
+        final PageListingSnapshot listing = PageListingSnapshot.of( List.of( page( "One", 1, 10L ),
+                page( "Two", 4, 20L ) ) );
+        final Path file = PageListingSnapshot.savedFile( workDir );
+
+        listing.save( file );
+
+        assertEquals( workDir.resolve( "ha" ).resolve( "page-listing.json" ), file );
+        assertEquals( listing, PageListingSnapshot.load( file ).orElseThrow() );
+        try ( var files = Files.list( file.getParent() ) ) {
+            assertEquals( List.of( file ), files.toList(), "no temp file is left behind" );
+        }
+    }
+
+    @Test
+    void loadMissingIsEmpty( @TempDir final Path workDir ) {
+        assertTrue( PageListingSnapshot.load( PageListingSnapshot.savedFile( workDir ) ).isEmpty() );
+    }
+
+    @Test
+    void loadCorruptIsEmptyAndWarns( @TempDir final Path workDir ) throws IOException {
+        final Path file = PageListingSnapshot.savedFile( workDir );
+        Files.createDirectories( file.getParent() );
+        Files.writeString( file, "{ this is not json" );
+        try ( LogCapture log = new LogCapture( PageListingSnapshot.class, Level.WARN ) ) {
+            assertTrue( PageListingSnapshot.load( file ).isEmpty() );
+            assertTrue( log.events().stream().anyMatch( e -> e.getLevel() == Level.WARN ), "a WARN was logged" );
+        }
     }
 
     private static Page page( final String name, final int version, final long lastModified ) {

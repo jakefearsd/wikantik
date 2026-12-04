@@ -500,6 +500,228 @@ class StandbyCatchUpTest {
         verify( b.watcher, never() ).processExternalChange( anyString() );
     }
 
+    // ---- saved page listing (D3.7) -------------------------------------------------------------------------------
+
+    @Test
+    void firstRunDiffsAgainstSavedListing( @org.junit.jupiter.api.io.TempDir final Path workDir ) throws Exception {
+        final Path file = PageListingSnapshot.savedFile( workDir );
+        PageListingSnapshot.of( List.of( stubPage( "A", 1 ), stubPage( "B", 1 ), stubPage( "C", 1 ) ) ).save( file );
+        final Builder b = stubbedStore( stubPage( "A", 2 ), stubPage( "B", 1 ), stubPage( "D", 1 ) );
+        // The boot listing already shows today's store; only the saved listing knows what happened while down.
+        final PageListingSnapshot boot = PageListingSnapshot.of( List.of( stubPage( "A", 2 ), stubPage( "B", 1 ),
+                stubPage( "D", 1 ) ) );
+
+        final StandbyCatchUp.Result first = new StandbyCatchUp( b.build(), boot, file ).runOnce();
+
+        assertEquals( new StandbyCatchUp.Result( 1, 1, 1, false ), first );
+        verify( b.watcher ).processExternalChange( "A" );
+        verify( b.watcher ).processExternalChange( "D" );
+        verify( b.watcher ).processExternalDelete( "C" );
+        verify( b.watcher, never() ).processExternalChange( "B" );
+        verify( b.ontologyQueue ).saved( "A" );
+        verify( b.ontologyQueue ).saved( "D" );
+        verify( b.ontologyQueue ).deleted( "C" );
+    }
+
+    @Test
+    void withNoSavedListingTheBootListingIsTheBaseline( @org.junit.jupiter.api.io.TempDir final Path workDir )
+            throws Exception {
+        final Builder b = stubbedStore( stubPage( "A", 2 ) );
+        final PageListingSnapshot boot = PageListingSnapshot.of( List.of( stubPage( "A", 1 ) ) );
+
+        final StandbyCatchUp.Result first = new StandbyCatchUp( b.build(), boot,
+                PageListingSnapshot.savedFile( workDir ) ).runOnce();
+
+        assertEquals( 1, first.changed() );
+    }
+
+    @Test
+    void successfulPagePassSavesTheListingOnALaterRun( @org.junit.jupiter.api.io.TempDir final Path workDir )
+            throws Exception {
+        final Path file = PageListingSnapshot.savedFile( workDir );
+        final Builder b = stubbedStore( stubPage( "A", 2 ), stubPage( "D", 1 ) );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build(),
+                PageListingSnapshot.of( List.of( stubPage( "A", 1 ) ) ), file );
+
+        catchUp.runOnce();
+        assertFalse( Files.exists( file ), "the run that queued the re-processing does not save: its updates may "
+                + "still be queued" );
+
+        catchUp.runOnce();
+        assertEquals( PageListingSnapshot.of( List.of( stubPage( "A", 2 ), stubPage( "D", 1 ) ) ),
+                PageListingSnapshot.load( file ).orElseThrow() );
+    }
+
+    @Test
+    void theListingIsHeldWhileUpdatesAreStillQueued( @org.junit.jupiter.api.io.TempDir final Path workDir )
+            throws Exception {
+        final Path file = PageListingSnapshot.savedFile( workDir );
+        final Builder b = stubbedStore( stubPage( "A", 2 ) );
+        final java.util.concurrent.atomic.AtomicBoolean idle = new java.util.concurrent.atomic.AtomicBoolean( false );
+        b.queuesIdle = idle::get;
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build(),
+                PageListingSnapshot.of( List.of( stubPage( "A", 1 ) ) ), file );
+
+        catchUp.runOnce();
+        catchUp.runOnce();
+        catchUp.runOnce();
+        assertFalse( Files.exists( file ), "queues busy: nothing saved" );
+
+        final com.wikantik.api.core.Page a3 = stubPage( "A", 3 );
+        when( b.realProvider.getAllPages() ).thenReturn( List.of( a3 ) );
+        idle.set( true );
+        catchUp.runOnce();
+
+        assertEquals( PageListingSnapshot.of( List.of( stubPage( "A", 2 ) ) ),
+                PageListingSnapshot.load( file ).orElseThrow(),
+                "what was saved is the earlier snapshot, whose updates have flushed, not the newest one" );
+    }
+
+    @Test
+    void failedPagePassSavesNothing( @org.junit.jupiter.api.io.TempDir final Path workDir ) throws Exception {
+        final Path file = PageListingSnapshot.savedFile( workDir );
+        final Builder b = stubbedStore( stubPage( "A", 2 ) );
+        when( b.watcher.processExternalChange( "A" ) ).thenReturn( false );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build(),
+                PageListingSnapshot.of( List.of( stubPage( "A", 1 ) ) ), file );
+
+        catchUp.runOnce();
+        catchUp.runOnce();
+        assertFalse( Files.exists( file ), "an owed page means the indexes do not yet reflect the listing" );
+
+        when( b.watcher.processExternalChange( "A" ) ).thenReturn( true );
+        catchUp.runOnce();
+        catchUp.runOnce();
+        assertTrue( Files.exists( file ), "saved once the owed page went through" );
+    }
+
+    @Test
+    void noListingFileMeansNothingIsReadOrWritten( @org.junit.jupiter.api.io.TempDir final Path workDir )
+            throws Exception {
+        final Builder b = stubbedStore( stubPage( "A", 2 ) );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build(),
+                PageListingSnapshot.of( List.of( stubPage( "A", 1 ) ) ) );
+
+        assertEquals( 1, catchUp.runOnce().changed() );
+        catchUp.runOnce();
+        catchUp.saveCurrentListing( java.time.Duration.ofSeconds( 1 ) );
+
+        assertTrue( PageListingSnapshot.load( PageListingSnapshot.savedFile( workDir ) ).isEmpty() );
+        try ( var files = Files.list( workDir ) ) {
+            assertEquals( 0, files.count(), "nothing was written under the work dir" );
+        }
+    }
+
+    @Test
+    void saveCurrentListingSavesNothingWhileWorkIsOwed( @org.junit.jupiter.api.io.TempDir final Path workDir )
+            throws Exception {
+        final Path file = PageListingSnapshot.savedFile( workDir );
+        final Builder b = stubbedStore( stubPage( "A", 2 ) );
+        when( b.watcher.processExternalChange( "A" ) ).thenReturn( false );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build(),
+                PageListingSnapshot.of( List.of( stubPage( "A", 1 ) ) ), file );
+        catchUp.runOnce();
+
+        catchUp.saveCurrentListing( java.time.Duration.ofSeconds( 1 ) );
+
+        assertFalse( Files.exists( file ), "page A is still owed, so the store's listing is not what the indexes reflect" );
+    }
+
+    @Test
+    void saveCurrentListingWaitsForIdleQueuesWithinItsBudget( @org.junit.jupiter.api.io.TempDir final Path workDir )
+            throws Exception {
+        final Path file = PageListingSnapshot.savedFile( workDir );
+        final Builder b = stubbedStore( stubPage( "A", 2 ) );
+        final java.util.concurrent.atomic.AtomicInteger checks = new java.util.concurrent.atomic.AtomicInteger();
+        b.queuesIdle = () -> false;
+        final StandbyCatchUp busy = new StandbyCatchUp( b.build(), null, file );
+        final long t0 = System.nanoTime();
+        busy.saveCurrentListing( java.time.Duration.ofMillis( 400 ) );
+        final long tookMs = ( System.nanoTime() - t0 ) / 1_000_000L;
+        assertFalse( Files.exists( file ), "queues never idle: nothing saved" );
+        assertTrue( tookMs < 1_500, "the wait is bounded by the budget: " + tookMs + " ms" );
+
+        b.queuesIdle = () -> checks.incrementAndGet() > 3;
+        new StandbyCatchUp( b.build(), null, file ).saveCurrentListing( java.time.Duration.ofSeconds( 3 ) );
+        assertTrue( Files.exists( file ), "queues idle within the budget: saved" );
+    }
+
+    @Test
+    void theSavedListingIsTheOneCapturedBeforeTheOtherSlotWrote( @org.junit.jupiter.api.io.TempDir final Path workDir )
+            throws Exception {
+        final Path file = PageListingSnapshot.savedFile( workDir );
+        final Builder b = stubbedStore( stubPage( "P", 2 ) );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build(), null, file );
+
+        final java.util.function.Consumer< java.time.Duration > save = catchUp.captureListingForSave();
+        final com.wikantik.api.core.Page p3 = stubPage( "P", 3 );   // the promoting slot writes after our release
+        when( b.realProvider.getAllPages() ).thenReturn( List.of( p3 ) );
+        save.accept( java.time.Duration.ofSeconds( 1 ) );
+
+        assertEquals( PageListingSnapshot.of( List.of( stubPage( "P", 2 ) ) ),
+                PageListingSnapshot.load( file ).orElseThrow(), "P v3 was not applied by this slot's indexes" );
+    }
+
+    @Test
+    void anUnchangedListingIsNotWrittenAgain( @org.junit.jupiter.api.io.TempDir final Path workDir ) throws Exception {
+        final Path file = PageListingSnapshot.savedFile( workDir );
+        final Builder b = stubbedStore( stubPage( "A", 1 ) );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build(), null, file );
+        catchUp.saveCurrentListing( java.time.Duration.ofSeconds( 1 ) );
+        final java.nio.file.attribute.FileTime old = java.nio.file.attribute.FileTime.fromMillis( 1_000L );
+        Files.setLastModifiedTime( file, old );
+
+        catchUp.saveCurrentListing( java.time.Duration.ofSeconds( 1 ) );
+
+        assertEquals( old, Files.getLastModifiedTime( file ), "same listing: the file is left alone" );
+    }
+
+    @Test
+    void saveCurrentListingWritesTheStoreAsItIsNow( @org.junit.jupiter.api.io.TempDir final Path workDir )
+            throws Exception {
+        final Path file = PageListingSnapshot.savedFile( workDir );
+        final Builder b = stubbedStore( stubPage( "A", 3 ), stubPage( "E", 1 ) );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build(), null, file );
+
+        catchUp.saveCurrentListing( java.time.Duration.ofSeconds( 1 ) );
+
+        assertEquals( PageListingSnapshot.of( List.of( stubPage( "A", 3 ), stubPage( "E", 1 ) ) ),
+                PageListingSnapshot.load( file ).orElseThrow() );
+    }
+
+    @Test
+    void ofSourcesLoadsTheSavedListingFromTheWorkDir( @org.junit.jupiter.api.io.TempDir final Path workDir )
+            throws Exception {
+        PageListingSnapshot.of( List.of( stubPage( "Ghost", 1 ) ) ).save( PageListingSnapshot.savedFile( workDir ) );
+        final PageManager pages = mock( PageManager.class );
+        when( pages.getProvider() ).thenReturn( cachingProvider() );
+
+        final StandbyCatchUp catchUp = StandbyCatchUp.of( new StandbyCatchUp.Sources( pages, null, null, null, null,
+                null, null, null, null, null, null ), workDir );
+
+        assertTrue( catchUp.runOnce().deleted() >= 1, "Ghost is in the saved listing but not in the store" );
+    }
+
+    private static com.wikantik.api.core.Page stubPage( final String name, final int version ) {
+        final com.wikantik.api.core.Page p = mock( com.wikantik.api.core.Page.class );
+        when( p.getName() ).thenReturn( name );
+        when( p.getVersion() ).thenReturn( version );
+        when( p.getLastModified() ).thenReturn( new java.util.Date( 1_000L ) );
+        return p;
+    }
+
+    /** A catch-up whose page store lists exactly {@code pages}, with a watcher and ontology queue that succeed. */
+    private static Builder stubbedStore( final com.wikantik.api.core.Page... pages ) throws Exception {
+        final Builder b = new Builder();
+        b.realProvider = mock( com.wikantik.api.providers.PageProvider.class );
+        when( b.realProvider.getAllPages() ).thenReturn( List.of( pages ) );
+        b.watcher = mock( PageDirectoryWatcher.class );
+        when( b.watcher.processExternalChange( anyString() ) ).thenReturn( true );
+        when( b.watcher.processExternalDelete( anyString() ) ).thenReturn( true );
+        b.ontologyQueue = mock( OntologyPageSyncQueue.class );
+        return b;
+    }
+
     /** Mutable stand-in for the twelve-part {@link StandbyCatchUp.Deps}. */
     private static final class Builder {
         com.wikantik.api.providers.PageProvider realProvider;
@@ -514,11 +736,12 @@ class StandbyCatchUpTest {
         DefaultGroupManager groupManager;
         ConnectorConfigService connectorConfig;
         ConnectorConfigFingerprint connectorFingerprint;
+        java.util.function.BooleanSupplier queuesIdle;
 
         StandbyCatchUp.Deps build() {
             return new StandbyCatchUp.Deps( realProvider, watcher, ontologyQueue, structuralIndex, pageGraph,
                     chunkFingerprint, denseIndex, bm25Index, databasePolicy, groupManager, connectorConfig,
-                    connectorFingerprint );
+                    connectorFingerprint, queuesIdle );
         }
     }
 

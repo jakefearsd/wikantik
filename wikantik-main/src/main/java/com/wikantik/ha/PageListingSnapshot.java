@@ -18,15 +18,24 @@
  */
 package com.wikantik.ha;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.providers.PageProvider;
 import org.apache.logging.log4j.LogManager;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -64,6 +73,52 @@ public record PageListingSnapshot( Map< String, Entry > pages ) {
 
     public PageListingSnapshot {
         pages = Map.copyOf( pages );
+    }
+
+    private static final Gson GSON = new GsonBuilder().create();
+
+    /** Where a lease-mode container keeps the listing its indexes reflect: {@code <workDir>/ha/page-listing.json}. */
+    public static Path savedFile( final Path workDir ) {
+        return workDir.resolve( "ha" ).resolve( "page-listing.json" );
+    }
+
+    /**
+     * Writes this listing to {@code file} atomically (a temp file in the same folder, then a move), so a crash leaves
+     * the previous file or the new one, never half of one.
+     */
+    public void save( final Path file ) throws IOException {
+        final Path dir = file.toAbsolutePath().getParent();
+        Files.createDirectories( dir );
+        final Path temp = Files.createTempFile( dir, "page-listing", ".tmp" );
+        try {
+            Files.writeString( temp, GSON.toJson( this ), StandardCharsets.UTF_8 );
+            try {
+                Files.move( temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING );
+            } catch ( final java.nio.file.AtomicMoveNotSupportedException e ) {
+                Files.move( temp, file, StandardCopyOption.REPLACE_EXISTING );
+            }
+        } finally {
+            Files.deleteIfExists( temp );
+        }
+    }
+
+    /** The listing saved in {@code file}; empty when there is none, or (with a WARN) when it cannot be read. */
+    public static Optional< PageListingSnapshot > load( final Path file ) {
+        if ( !Files.isRegularFile( file ) ) {
+            return Optional.empty();
+        }
+        try {
+            final PageListingSnapshot loaded = GSON.fromJson( Files.readString( file, StandardCharsets.UTF_8 ),
+                    PageListingSnapshot.class );
+            if ( loaded == null || loaded.pages() == null ) {
+                throw new JsonParseException( "no page map" );
+            }
+            return Optional.of( loaded );
+        } catch ( final IOException | JsonParseException | NullPointerException e ) {
+            LogManager.getLogger( PageListingSnapshot.class ).warn( "The saved page listing {} cannot be read; the "
+                    + "catch-up starts from the boot listing instead: {}", file, e.getMessage(), e );
+            return Optional.empty();
+        }
     }
 
     /** {@link #capture} in lease mode (the standby catch-up's first diff); null in single mode. */

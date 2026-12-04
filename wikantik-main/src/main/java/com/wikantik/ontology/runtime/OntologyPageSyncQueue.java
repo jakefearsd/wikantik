@@ -55,6 +55,8 @@ public final class OntologyPageSyncQueue implements AutoCloseable {
     private final Map< String, Pending > pending = new LinkedHashMap<>();
     private boolean drainScheduled;
     private ScheduledFuture< ? > scheduledDrain;
+    /** Drains whose batch was taken but not yet fully applied. */
+    private int applying;
 
     /** What is owed for one slug; applied in field order: deletes, forget, then save. */
     private static final class Pending {
@@ -131,6 +133,16 @@ public final class OntologyPageSyncQueue implements AutoCloseable {
         }
     }
 
+    /**
+     * True when no page update is queued or being applied. A slug whose apply failed is logged and counts as applied;
+     * the nightly full ontology rebuild heals it.
+     */
+    public boolean isIdle() {
+        synchronized ( lock ) {
+            return pending.isEmpty() && applying == 0;
+        }
+    }
+
     /** One drain, synchronously. Scheduled-task body; package-private for deterministic tests. */
     void drainNow() {
         final Map< String, Pending > batch;
@@ -138,7 +150,18 @@ public final class OntologyPageSyncQueue implements AutoCloseable {
             batch = new LinkedHashMap<>( pending );
             pending.clear();
             drainScheduled = false;
+            applying++;
         }
+        try {
+            applyBatch( batch );
+        } finally {
+            synchronized ( lock ) {
+                applying--;
+            }
+        }
+    }
+
+    private void applyBatch( final Map< String, Pending > batch ) {
         for ( final Map.Entry< String, Pending > e : batch.entrySet() ) {
             final String slug = e.getKey();
             final Pending p = e.getValue();

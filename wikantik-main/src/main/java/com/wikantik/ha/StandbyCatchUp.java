@@ -34,6 +34,8 @@ import com.wikantik.ontology.runtime.OntologyRuntime;
 import com.wikantik.pagegraph.DefaultPageGraphService;
 import com.wikantik.providers.CachingProvider;
 import com.wikantik.providers.PageDirectoryWatcher;
+import com.wikantik.search.LuceneSearchProvider;
+import com.wikantik.search.SearchManager;
 import com.wikantik.search.hybrid.ChunkVectorIndex;
 import com.wikantik.search.hybrid.LuceneBm25ChunkIndex;
 import com.wikantik.search.hybrid.RefreshableChunkVectorIndex;
@@ -42,6 +44,8 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import javax.sql.DataSource;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -82,13 +86,17 @@ public final class StandbyCatchUp {
      * @param groupManager    the cached groups
      * @param connectorConfig the connector registry
      * @param connectorFingerprint tells when the shared connector settings changed
+     * @param queuesIdle      true when no page update is still queued in the local search index or the ontology store
+     *                        (a queued update is applied later, so a listing saved before then would claim too much);
+     *                        null: not wired, read as idle
      */
     public record Deps( PageProvider realProvider, PageDirectoryWatcher watcher, OntologyPageSyncQueue ontologyQueue,
                         StructuralIndexService structuralIndex, DefaultPageGraphService pageGraph,
                         ChunkTableFingerprint chunkFingerprint, RefreshableChunkVectorIndex denseIndex,
                         LuceneBm25ChunkIndex bm25Index, DatabasePolicy databasePolicy,
                         DefaultGroupManager groupManager, ConnectorConfigService connectorConfig,
-                        ConnectorConfigFingerprint connectorFingerprint ) {
+                        ConnectorConfigFingerprint connectorFingerprint,
+                        BooleanSupplier queuesIdle ) {
 
         /** Derives the collaborators from the engine's services; anything absent or of another kind becomes null. */
         public static Deps of( final Sources s ) {
@@ -99,11 +107,21 @@ public final class StandbyCatchUp {
                         + "changed by the active container (references and search stay as they were at boot)" );
                 return new Deps( provider, null, ontologyQueue( s ), s.structuralIndex(), pageGraph( s ),
                         fingerprint( s ), denseIndex( s ), s.bm25Index(), databasePolicy( s ), groupManager( s ),
-                        s.connectors(), connectorFingerprint( s ) );
+                        s.connectors(), connectorFingerprint( s ), queuesIdle( s ) );
             }
             return new Deps( caching.getRealProvider(), caching.externalChanges(), ontologyQueue( s ),
                     s.structuralIndex(), pageGraph( s ), fingerprint( s ), denseIndex( s ), s.bm25Index(),
-                    databasePolicy( s ), groupManager( s ), s.connectors(), connectorFingerprint( s ) );
+                    databasePolicy( s ), groupManager( s ), s.connectors(), connectorFingerprint( s ),
+                    queuesIdle( s ) );
+        }
+
+        /** Idle when neither the Lucene reindex queue nor the ontology page-sync queue holds a page update. */
+        private static BooleanSupplier queuesIdle( final Sources s ) {
+            final LuceneSearchProvider lucene = s.search() == null ? null
+                    : as( s.search().getSearchEngine(), LuceneSearchProvider.class );
+            final OntologyPageSyncQueue ontology = ontologyQueue( s );
+            return () -> ( lucene == null || lucene.getReindexQueueDepth() == 0 )
+                    && ( ontology == null || ontology.isIdle() );
         }
 
         private static OntologyPageSyncQueue ontologyQueue( final Sources s ) {
@@ -148,7 +166,7 @@ public final class StandbyCatchUp {
     public record Sources( PageManager pages, StructuralIndexService structuralIndex, PageGraphService pageGraph,
                            OntologyRuntime ontology, AuthorizationManager authorization, GroupManager groups,
                            ConnectorConfigService connectors, ChunkVectorIndex denseIndex,
-                           LuceneBm25ChunkIndex bm25Index, DataSource dataSource ) {
+                           LuceneBm25ChunkIndex bm25Index, DataSource dataSource, SearchManager search ) {
     }
 
     /**
@@ -163,7 +181,16 @@ public final class StandbyCatchUp {
     }
 
     private final Deps deps;
+    private final Path listingFile;
     private PageListingSnapshot lastListing;
+    /** The last listing written to {@link #listingFile} (or read from it at boot); an equal one is not written again. */
+    private PageListingSnapshot lastSaved;
+    /**
+     * The listing of the previous run, saved once its re-processing has flushed: Lucene and ontology updates are
+     * only queued by a run, so a listing is never saved by the run that queued them, but by a later one that finds
+     * the queues idle. A saved listing must never be newer than what the indexes applied; older is always safe.
+     */
+    private PageListingSnapshot pendingSave;
     /** Pages whose re-processing is still owed (a failure is retried on the next run). */
     private final Set< String > pendingChanged = new TreeSet<>();
     private final Set< String > pendingDeleted = new TreeSet<>();
@@ -190,15 +217,138 @@ public final class StandbyCatchUp {
      *                    while this container booted is caught. Null: the first run only records its listing.
      */
     public StandbyCatchUp( final Deps deps, final PageListingSnapshot bootListing ) {
+        this( deps, bootListing, null );
+    }
+
+    /**
+     * @param bootListing the page listing taken early in boot, the first run's baseline when there is no saved one
+     * @param listingFile where the listing the indexes reflect is kept between runs of this container (lease mode);
+     *                    null: none is read or written. A saved listing beats the boot listing as the first run's
+     *                    baseline: it is what the indexes reflected when the container last ran, so pages changed or
+     *                    deleted while it was down are re-processed. After each run whose page pass succeeded the
+     *                    listing it diffed to is saved.
+     */
+    public StandbyCatchUp( final Deps deps, final PageListingSnapshot bootListing, final Path listingFile ) {
         this.deps = deps;
-        this.lastListing = bootListing;
+        this.listingFile = listingFile;
+        this.lastSaved = listingFile == null ? null : PageListingSnapshot.load( listingFile ).orElse( null );
+        this.lastListing = lastSaved != null ? lastSaved : bootListing;
     }
 
     /** The catch-up for an engine: its collaborators, seeded with the page listing its caching provider took at boot. */
     public static StandbyCatchUp of( final Sources s ) {
+        return of( s, null );
+    }
+
+    /**
+     * As {@link #of(Sources)}, keeping the page listing under {@code workDir} (see {@link PageListingSnapshot#savedFile});
+     * a null {@code workDir} keeps none.
+     */
+    public static StandbyCatchUp of( final Sources s, final Path workDir ) {
         final CachingProvider caching = s.pages() == null ? null
                 : Deps.as( s.pages().getProvider(), CachingProvider.class );
-        return new StandbyCatchUp( Deps.of( s ), caching == null ? null : caching.bootListing() );
+        return new StandbyCatchUp( Deps.of( s ), caching == null ? null : caching.bootListing(),
+                workDir == null ? null : PageListingSnapshot.savedFile( workDir ) );
+    }
+
+    /**
+     * Saves the page store's listing as it is now, for an active container that has stopped writing (a clean step-down
+     * or SIGTERM, after the lease was released). Saved only if nothing is owed (an owed page means the indexes do not
+     * reflect the store; WARN once) and, once the listing is captured, the Lucene and ontology queues are idle on two
+     * checks 100 ms apart within {@code budget} (at most 5 s); otherwise WARN and the older file stays, which is always
+     * safe. A no-op without a listing file.
+     *
+     * <p>A slug whose re-processing threw is logged and counts as applied by the ontology queue; the nightly full
+     * ontology rebuild heals it.</p>
+     *
+     * <p>Residual window: an active-only job already running when the jobs flag was cleared can store a page between
+     * the capture and its own enqueue; the write guard, closed by the release before this runs, bounds it.</p>
+     *
+     * @param budget the most time the wait for idle queues may take (capped at 5 s)
+     */
+    public void saveCurrentListing( final java.time.Duration budget ) {
+        captureListingForSave().accept( budget );
+    }
+
+    /**
+     * The first half of {@link #saveCurrentListing}: refuses (WARN, returns a no-op) while anything is owed, else
+     * captures the store's listing now and returns the saver that waits for idle queues and writes that captured
+     * listing. A drain captures just before it releases the lease, because once the lease is released the other slot
+     * may promote and write to the shared store, and a listing taken then could claim a version this container's
+     * indexes never applied. A no-op without a listing file.
+     */
+    public synchronized java.util.function.Consumer< java.time.Duration > captureListingForSave() {
+        final java.util.function.Consumer< java.time.Duration > nothing = budget -> { };
+        if ( listingFile == null || deps.realProvider() == null ) {
+            return nothing;
+        }
+        if ( owed() ) {
+            LOG.warn( "Not saving the page listing at shutdown: re-processing is still owed ({} changed, {} deleted"
+                    + "{}); the older listing stays", pendingChanged.size(), pendingDeleted.size(),
+                    structuralDirty ? ", structural rebuild" : "" );
+            return nothing;
+        }
+        final PageListingSnapshot captured = PageListingSnapshot.capture( deps.realProvider() );
+        if ( captured == null ) {
+            return nothing;
+        }
+        return budget -> saveCaptured( captured, budget );
+    }
+
+    private synchronized void saveCaptured( final PageListingSnapshot captured, final java.time.Duration budget ) {
+        final long limit = Math.min( Math.max( budget.toNanos(), 0L ), java.time.Duration.ofSeconds( 5 ).toNanos() );
+        final long deadline = System.nanoTime() + limit;
+        if ( !awaitIdleTwice( deadline ) ) {
+            LOG.warn( "Not saving the page listing at shutdown: the search and ontology queues did not empty within "
+                    + "{} ms; the older listing stays", limit / 1_000_000L );
+            return;
+        }
+        saveListing( captured );
+    }
+
+    /** True when the queues read idle on two checks about 100 ms apart before {@code deadline} (nanoTime). */
+    private boolean awaitIdleTwice( final long deadline ) {
+        int idleChecks = 0;
+        while ( true ) {
+            if ( queuesIdle() ) {
+                if ( ++idleChecks == 2 ) {
+                    return true;
+                }
+            } else {
+                idleChecks = 0;
+            }
+            if ( System.nanoTime() + 100_000_000L > deadline ) {
+                return false;
+            }
+            try {
+                Thread.sleep( 100 );
+            } catch ( final InterruptedException e ) {
+                Thread.currentThread().interrupt();
+                LOG.warn( "Interrupted while waiting for the index queues to empty before saving the page listing" );
+                return false;
+            }
+        }
+    }
+
+    private boolean queuesIdle() {
+        return deps.queuesIdle() == null || deps.queuesIdle().getAsBoolean();
+    }
+
+    private boolean owed() {
+        return structuralDirty || !pendingChanged.isEmpty() || !pendingDeleted.isEmpty();
+    }
+
+    private void saveListing( final PageListingSnapshot listing ) {
+        if ( listing.equals( lastSaved ) ) {
+            return;
+        }
+        try {
+            listing.save( listingFile );
+            lastSaved = listing;
+        } catch ( final IOException e ) {
+            LOG.warn( "Could not save the page listing to {}; a restart will catch up from an older one: {}",
+                    listingFile, e.getMessage(), e );
+        }
     }
 
     /**
@@ -246,6 +396,7 @@ public final class StandbyCatchUp {
     /** Steps 1 to 3: diff the listing, re-process each owed page, then rebuild what spans pages. */
     private PageListingSnapshot.Diff catchUpPages() {
         PageListingSnapshot.Diff diff = PageListingSnapshot.Diff.EMPTY;
+        savePendingListing();
         final Optional< PageListingSnapshot > now = listing();
         if ( now.isPresent() ) {
             if ( lastListing != null ) {
@@ -259,7 +410,18 @@ public final class StandbyCatchUp {
         if ( structuralDirty ) {
             structuralDirty = !rebuildStructure();
         }
+        if ( pendingSave == null && now.isPresent() && listingFile != null && !stopping && !owed() ) {
+            pendingSave = now.get();
+        }
         return diff;
+    }
+
+    /** Start of a run: the previous run's listing is saved if all its work has been applied (nothing owed, queues idle). */
+    private void savePendingListing() {
+        if ( pendingSave != null && listingFile != null && !stopping && !owed() && queuesIdle() ) {
+            saveListing( pendingSave );
+            pendingSave = null;
+        }
     }
 
     private void owe( final PageListingSnapshot.Diff diff ) {

@@ -50,7 +50,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Lease mode end to end: two nodes on one database and one page folder (spec C1-C10, "End to end"). The tests run in
  * order on one pair of nodes; a node that exits is restarted by the test itself, standing in for compose. Each test
- * starts with a fresh hold window, so only test 6 makes two unplanned takeovers inside one.
+ * starts with a fresh hold window, so only test 7 makes two unplanned takeovers inside one.
  */
 @TestMethodOrder( MethodOrderer.OrderAnnotation.class )
 class LeaseFailoverIT {
@@ -196,6 +196,48 @@ class LeaseFailoverIT {
 
     @Test
     @Order( 6 )
+    void aRestartedStandbyCatchesUpOnPagesChangedWhileItWasDown() throws Exception {
+        final String active = awaitPair();
+        final String standby = other( active );
+        final String oldWord = "hadownold" + letters( 10 );
+        final String newWord = "hadownnew" + letters( 10 );
+        final String goneWord = "hadowngone" + letters( 10 );
+
+        savePage( active, "HaDownChanged", "The word " + oldWord + " marks this page." );
+        savePage( active, "HaDownDeleted", "The word " + goneWord + " marks this page." );
+        Thread.sleep( 12_000 ); // the standby catches up (and saves its page listing) at least twice
+
+        ha.term( standby );
+        ha.awaitExit( standby, Duration.ofSeconds( 60 ) );
+
+        // While the standby is down: one page changes, another goes.
+        savePage( active, "HaDownChanged", "The word " + newWord + " marks this page now." );
+        final HttpResponse< String > gone = ha.send( active, "DELETE", "/api/pages/HaDownDeleted", null );
+        assertEquals( 200, gone.statusCode(), "delete HaDownDeleted on " + active + ": " + gone.body() );
+
+        ha.start( standby );
+        awaitStandby( standby );
+
+        // The restarted standby promotes: its first catch-up diffs against the listing it saved before it stopped.
+        final HttpResponse< String > step = ha.post( active, "/admin/ha/step-down" );
+        assertEquals( 202, step.statusCode(), "step-down on " + active + ": " + step.body() );
+        awaitReady( standby );
+
+        final HttpResponse< String > changed = ha.get( standby, "/api/search?q=" + newWord );
+        assertEquals( 200, changed.statusCode(), "search on " + standby + ": " + changed.body() );
+        assertTrue( changed.body().contains( "HaDownChanged" ),
+                "search for " + newWord + " finds HaDownChanged: " + changed.body() );
+        final HttpResponse< String > deleted = ha.get( standby, "/api/search?q=" + goneWord );
+        assertEquals( 200, deleted.statusCode(), "search on " + standby + ": " + deleted.body() );
+        assertTrue( !deleted.body().contains( "HaDownDeleted" ),
+                "search for " + goneWord + " no longer lists HaDownDeleted: " + deleted.body() );
+
+        ha.awaitExit( active, Duration.ofSeconds( 60 ) );
+        ha.start( active );
+    }
+
+    @Test
+    @Order( 7 )
     void secondUnplannedKillInsideTheHoldWindowDoesNotSwitch() throws Exception {
         final String first = awaitPair();
         final String second = other( first );
@@ -228,6 +270,13 @@ class LeaseFailoverIT {
     }
 
     // ---- helpers ----
+
+    private static void savePage( final String node, final String name, final String body ) throws Exception {
+        final HttpResponse< String > r = ha.send( node, "PUT", "/api/pages/" + name, GSON.toJson( Map.of(
+                "content", "---\nsummary: A page the lease-mode IT saves while a standby is down\n---\n# " + name
+                        + "\n\n" + body + "\n", "changeNote", "LeaseFailoverIT" ) ) );
+        assertEquals( 200, r.statusCode(), "save " + name + " on " + node + ": " + r.body() );
+    }
 
     /** Waits for one node active and the other standby; returns the active one. */
     private static String awaitPair() throws InterruptedException {

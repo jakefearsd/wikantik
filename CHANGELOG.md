@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Blue/green stage D (built, not activated; production stays in single mode): `bin/bluegreen.sh` owns the topology (`status`, `active`, `spare`, `enable`, `disable`, `release`, `rollback`, `reset-lease`), and `docker-compose.bluegreen.yml` with a Caddy proxy (`docker/proxy/Caddyfile`, routing on `/api/health/ready`) runs two lease-mode slots, `wikantik-blue` and `wikantik-green`. The `Dockerfile` labels the image `com.wikantik.ha.lease-supported=true`. See `docs/admin/WikantikOperations.md` section 1.26.
+- `bin/remote.sh topology [single|bluegreen]` switches a host; on a blue/green host `deploy` releases into the spare slot, `rollback [--to X.Y.Z]` hands over, `status` shows the slots and `restore` resets the lease. `bin/container.sh` maps the service name `wikantik` to the active slot and starts with `up --no-recreate`.
+- `remote.sh restore` now removes only the app containers and keeps `db` and `backup` running, which the sidecar restore needs.
+- In lease mode a hung active container exits (code 3) once its lease has been taken, and after a host restart the version that was last active wins the race for the lease.
+- New metrics `wikantik_ha_hold` and `wikantik_ha_promotions_total{kind}` (lease mode only).
+- In lease mode a restarted slot saves the page listing its indexes reflect (`ha/page-listing.json`) and catches up on pages changed or deleted while it was down.
+- `POST /admin/ha/step-down`, `POST /admin/ha/hold` and `DELETE /admin/ha/hold` are recorded in the admin audit with their outcome; `/api/health/drain` waits (up to 20 s) for a step-down already in progress; `ToolsAccessFilter` runs after the other filters, so a standby answers `/tools/*` with `503` before any key lookup.
+
 ## [2.8.17] - 2026-12-04
 
 - A save that would overwrite an archived version with different content is refused; temp file names can no longer clash between two processes with the same process id.

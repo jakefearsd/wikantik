@@ -857,7 +857,7 @@ WIKANTIK_ANALYTICS_READBACK_PASSWORD=<docker2:~/backoffice/secrets/wikantik-ro>
 
 ### 1.25 Lease mode (two containers, blue/green stage C)
 
-Lease mode runs two app containers on one database and one page folder. A row in the `ha_lease` table (V101) picks the one **active** container, which takes all traffic, does every write and runs every background job. The other is a **standby**: it starts fully, keeps itself current, answers every request except the pass list below with `503`, and takes over by itself when the lease lapses. The default, `wikantik.ha.mode = single`, has no lease, no write guard and no role filter, and behaves as before. Stage D owns the proxy and the two-container compose file; stage C is only the machinery inside the app. Design: `docs/superpowers/specs/2026-12-03-blue-green-stage-c-design.md`.
+Lease mode runs two app containers on one database and one page folder. A row in the `ha_lease` table (V101) picks the one **active** container, which takes all traffic, does every write and runs every background job. The other is a **standby**: it starts fully, keeps itself current, answers every request except the pass list below with `503`, and takes over by itself when the lease lapses. The default, `wikantik.ha.mode = single`, has no lease, no write guard and no role filter, and behaves as before. Stage D owns the proxy and the two-container compose file (see §1.26); stage C is only the machinery inside the app. Design: `docs/superpowers/specs/2026-12-03-blue-green-stage-c-design.md`.
 
 **Turning it on.** Set on both containers (in `wikantik-custom.properties`, or the matching `wikantik_ha_*` environment override):
 
@@ -943,6 +943,123 @@ To recover, find out why the failovers happened and fix it, then `DELETE /admin/
 **Metrics** on `/metrics` (lease mode only; single mode registers none): `wikantik_ha_role{role}` (1 for the current role: `standby`, `promoting`, `active`, `draining`, `exiting`), `wikantik_ha_epoch`, `wikantik_ha_seconds_since_renew` (NaN when this container does not hold the lease) and `wikantik_ha_refused_writes_total` (shared writes the write guard refused).
 
 **Standby catch-up.** Every `standby.refreshSeconds` the standby re-indexes the pages the active container changed, reloads the chunk indexes when the shared chunk tables change, and re-reads grants and groups and the connector settings. Writes the standby would otherwise make at start (remember-me import, embedding reconcile, canonical ids, the follow-up of an ontology rebuild) wait for promotion, as do the active-only jobs. A job on a long timer (nightly jobs, compaction) may wait up to one configured interval after promotion before it first runs.
+
+### 1.26 Blue/green topology (stage D)
+
+Stage D turns lease mode (§1.25) into a deployment topology. **Production stays in single mode until stage E;** nothing in this section is switched on by a release, and a host whose `.topology` file is absent behaves exactly as before. Design: `docs/superpowers/specs/2026-12-04-blue-green-stage-d-design.md`.
+
+**What it is.** Two app containers, the *slots* `wikantik-blue` and `wikantik-green`, both in lease mode on the one database and the one page folder, behind a Caddy `proxy` container that publishes port 8080. The proxy sends each request to the slot whose `/api/health/ready` answers 200 (the active one) and holds requests for up to 30 s while no slot is ready. The slots run the images tagged `wikantik:blue` and `wikantik:green`, each with its own work, log and profiling volumes, and with `WIKANTIK_MIGRATIONS=check`: a slot never migrates the database on start. Migrations are a release step. The overlay is `docker-compose.bluegreen.yml`, used on top of `docker-compose.yml` and `docker-compose.prod.yml`; the proxy configuration is `docker/proxy/Caddyfile`. The single `wikantik` service is not started while the overlay is in use.
+
+`bin/bluegreen.sh` owns the topology and runs on the deployment host, in the compose project folder. `bin/remote.sh` ships it and calls it over ssh, so you rarely run it by hand. `bin/container.sh -e prod` reads the same `.topology` file: the service name `wikantik` given to `logs`, `shell`, `restart`, `migrate` or `ps` then means the active slot, `up` becomes `up --no-recreate`, and `down` stops everything. `up wikantik` and `up --force-recreate` are refused (exit 2): the first would start a single-mode writer beside the slots; use `bin/bluegreen.sh` (`release IMAGE`) instead.
+
+**Switching.**
+
+```bash
+bin/remote.sh topology              # print "single" or "bluegreen"
+bin/remote.sh topology bluegreen    # single -> blue/green
+bin/remote.sh topology single       # blue/green -> single
+```
+
+`topology bluegreen` takes the deploy lock, ships the scripts, the overlay and the Caddyfile, and runs `bluegreen.sh enable`. It refuses unless the running image supports lease mode (label `com.wikantik.ha.lease-supported=true`, or a release version 2.8.17 or later). Downtime is about 20 s: the drain of the single container and the promotion of blue. Green then starts as the standby; if it does not come up, the wiki runs without a spare and `status` says so (a warning, exit 0). If blue does not take over, the script puts the single container back and fails.
+
+`topology single` runs `bluegreen.sh disable`. Downtime is about 90 s: both slots and the proxy are removed, the `wikantik-work` volume (frozen since `enable`) is removed so the single container rebuilds its indexes from scratch instead of serving a stale search, and the active slot's image is retagged `wikantik:latest` and started in single mode. The slot volumes stay. A host already in the requested topology is left alone (exit 0).
+
+**Release.** On a blue/green host `bin/remote.sh deploy` (and `bin/deploy-release.sh`, which calls it) hands the image to `bluegreen.sh release IMAGE`:
+
+1. refuse when a hold is set, no slot is active, or the image is not lease-capable;
+2. run the migrations with the new image (`run --rm --no-deps` on the spare);
+3. recreate the spare slot on the new image and wait until it is a healthy standby;
+4. stop the active slot: its drain listener hands the lease over, and the new slot promotes;
+5. start the old slot again as the spare, so the previous version stays warm.
+
+On a blue/green host `bin/remote.sh deploy` does **not** roll back by itself, unlike single mode: after a failed release or a failed health check it retags `wikantik:latest` to the running image and tells you to run `bin/remote.sh status`, then `bin/remote.sh rollback`. The old active container never stops until the new version is a healthy standby. If the new slot does not take over, the script removes it, starts the old one again and fails, saying what state the deployment is in. Write downtime is the handover (a few seconds; a draining slot answers writes with `503` and `Retry-After`).
+
+**Rollback.**
+
+```bash
+bin/remote.sh rollback            # hand over to the spare (the previous version)
+bin/remote.sh rollback --to X.Y.Z # release version X.Y.Z, as a release does
+```
+
+`rollback` runs `bluegreen.sh rollback`: the spare must be a healthy standby; the active slot is stopped and removed, the spare takes over, and the vacated slot is recreated as the spare **on the new active's image**. The version rolled back from is not kept warm, so it can never become active by a failover. `--to` first runs the schema check and refuses, retagging nothing, a target that cannot run on the applied schema; otherwise it runs a release of that version.
+
+**`status`.** `bin/remote.sh status` adds the slot table on a blue/green host. On the host:
+
+```bash
+bin/bluegreen.sh status          # topology; per slot: state, image version, health, role; the lease row; the proxy
+bin/bluegreen.sh status --json   # the same, for scripts
+bin/bluegreen.sh active          # the active slot's service name, or exit 1
+bin/bluegreen.sh spare           # the healthy standby's service name, or exit 1
+```
+
+`status` is read-only and never waits for the lock. `active` and `spare` enforce the one-writer rule: a slot answering readiness 200 beside the active one is removed at once (unless another run holds the lock, when they only report it).
+
+**The hold.** The lease row's `hold` flag blocks every automatic takeover and makes `release` and `rollback` refuse. It is set by `enable` and `disable` while they work, and by the failover rule in §1.25 (`ha.failover_suppressed`). A script that died leaves it set. `status` shows it; the jakemon alert is `WikiHaHoldSet`. Find out why, then clear it:
+
+```bash
+curl -s -X DELETE -u admin:… http://<host>:8080/admin/ha/hold   # audited
+```
+
+That call goes through the proxy, which reaches only a slot answering ready 200, so **it needs an active slot**. When none is active (for example a hold left by a failed `enable` or `disable`, whose undo also fails and leaves the hold set), clear it on the database:
+
+```bash
+bin/container.sh -e prod psql -- -c "UPDATE ha_lease SET hold = false WHERE name = 'active'"
+```
+
+or run `bin/bluegreen.sh reset-lease`, which also clears the hold but is refused while a slot container runs. Prefer the API when a slot is active. The step-down and hold calls of §1.25 work through the proxy; `/admin/ha` actions are now recorded in the admin audit with their outcome.
+
+**`reset-lease` and restore.** After a database restore the lease row may carry a stale holder or `hold = true`. `bin/bluegreen.sh reset-lease` clears the hold and marks the lease released, so a slot takes it at once. It is **refused while either slot container exists and runs**, because a running holder would keep renewing and write beside the slot that took the released row. `bin/remote.sh restore REMOTE_PATH` does all of this on a blue/green host: it removes only the app containers (`wikantik-blue`, `wikantik-green`; `db` and `backup` are kept, the sidecar restore needs them), runs the sidecar restore, runs `reset-lease`, and starts both slots again. If a step fails the app containers are left down, and the message says so.
+
+**Restoring a dump older than V101.** A dump taken before the HA lease migration (V101) has no `ha_lease` table, and the slots run with `WIKANTIK_MIGRATIONS=check`, so they will not create it. `reset-lease` then fails, and `restore` stops with the app containers down. Run the migrations first, on the host in the project folder, with a slot's image and no slot running (this is the command `release` uses; it needs the `wikantik:blue` tag, which exists after `enable`):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.bluegreen.yml \
+  run --rm --no-deps -T wikantik-blue migrate </dev/null
+bin/bluegreen.sh reset-lease
+bin/container.sh -e prod up -d
+```
+
+`bin/remote.sh migrate [--status]` and `bin/container.sh migrate` exec into a *running* container and cannot be used while the slots are down; the by-hand route is described in the `local-setup` skill (`bin/db/migrate.sh`). The slot image must be one that carries the migrations you need (2.8.17 or later for V101). This path has not been exercised end to end.
+
+**Host files** (in the project folder on the deployment host):
+
+| File | Meaning |
+|---|---|
+| `.topology` | `bluegreen`; absent means single. Written by `enable` as soon as blue is active, removed by `disable`. |
+| `.bluegreen.log` | Every step line of every run, timestamped. Over 1 MiB at the start of a changing run it moves to `.bluegreen.log.1` (one generation). |
+| `.bluegreen.lock` | Exclusive lock held by `enable`, `disable`, `release`, `rollback` and `reset-lease` for the whole run. A second run waits `BLUEGREEN_LOCK_WAIT` seconds, then refuses (exit 1). |
+
+A dropped ssh session does not stop a command half-way: the script ignores `SIGHUP` and `SIGPIPE`. Read `.bluegreen.log` for what happened.
+
+**`bluegreen.sh` environment** (whole seconds):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `HEALTH_TIMEOUT` | 300 | A container's health after a start |
+| `READY_TIMEOUT` | 60 | A planned handover: the new slot answering readiness 200 |
+| `LEASE_SECONDS` | 30 | The app's lease period; when the lease row shows another, a WARN is printed and the row's period is used. A wait that includes a JVM boot allows `HEALTH_TIMEOUT + 2 x LEASE_SECONDS`; a handover allows `READY_TIMEOUT + 2 x LEASE_SECONDS` |
+| `PROMOTE_TIMEOUT` | 60 | How long a handover waits for the new slot to become active once it is seen holding the lease |
+| `BLUEGREEN_LOCK_WAIT` | 5 | Seconds a changing run waits for the lock |
+| `BLUEGREEN_POLL` | 2 | Seconds between polls (fractions allowed) |
+| `COMPOSE_PROJECT_NAME` | | Honoured, as `docker compose` does |
+
+`--project-dir DIR` names the compose project folder (default: the folder above the script). Exit codes: 0 success, 1 refused or failed, 2 usage.
+
+**What the app does in this topology.** A hung active container exits (code 3) once the standby has taken its lease. After a host reboot both slots race for the expired lease; a slot that has run under 5 minutes and whose version differs from the lease row's `holder_version` waits one extra lease period, so the version that was last active wins and a reboot is never an automatic failback. A restarted slot saves the page listing its indexes reflect (`ha/page-listing.json` in its work folder) and catches up on pages changed or deleted while it was down. Containers that must stay down are removed, never stopped, because `restart: always` would bring a stopped one back on a daemon restart. A container removed while still holding the lease has its lease row marked released, so the next slot takes it as a planned handover and `WikiHaFailover` stays quiet.
+
+**Alerts (jakemon)** The rules are in the jakemon repository (`central/prometheus/rules/wiki_ha.yml`, `wiki.yml`) and the runbook is its `docs/runbooks/IncidentWikiHa.md`. The new metrics are `wikantik_ha_hold` (1 while this container's last read of the lease row showed the hold; the active container reads it only occasionally, so an active alone reports 0) and `wikantik_ha_promotions_total{kind="planned|unplanned"}`. First action for each, after `bin/remote.sh status` or `bin/bluegreen.sh status`:
+
+| Alert | Fires when | First action |
+|---|---|---|
+| `WikiHaNoActive` | no container has `role="active"` for 2 m | Read the lease row: released or expired is taken within a poll; a set hold is the reason otherwise; with no active slot the hold cannot be cleared through the API: use the database command above; a slot stuck `promoting` or `draining` is restarted; after a restore run `reset-lease` |
+| `WikiHaTwoActive` | more than one `role="active"` for 1 m | Compare the epochs in `status`; stop the container with the older epoch, never the one the lease row names |
+| `WikiHaNoSpare` | no `role="standby"` for 15 m while a slot series exists | Start or fix the other slot; re-run the release, or `topology single` to leave |
+| `WikiHaFailover` | an unplanned promotion in the last 15 m | Find why the old active crashed, hung or lost its lease; check the hold before the next release |
+| `WikiHaHoldSet` | `wikantik_ha_hold == 1` for 2 m | `status` shows the hold; wait for a release in progress, otherwise `DELETE /admin/ha/hold` |
+| `WikiHaRenewLate` | the active container has not renewed for over 20 s, for 1 m | Check database latency and JVM pauses; `POST /admin/ha/step-down` if it persists |
+| `WikiAppNotScraped` | no `wikantik` target of `wiki-prod` scraped for 5 m | The app is stopped or gone from Docker discovery: `docker ps`, `status`; start it with `bin/container.sh -e prod up -d` |
+
+**Leaving blue/green.** `bin/remote.sh topology single`. The alerts above stop with it (a single container exposes no `wikantik_ha_*` series).
 
 ## 2. Backup & Disaster Recovery
 

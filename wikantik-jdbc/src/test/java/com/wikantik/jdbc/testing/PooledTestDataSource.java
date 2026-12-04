@@ -68,9 +68,11 @@ public final class PooledTestDataSource implements DataSource {
     public Connection getConnection() throws SQLException {
         Connection real;
         while ( ( real = idle.pollFirst() ) != null ) {
-            if ( !real.isClosed() ) {
+            // isValid: another test may have terminated the backend (pg_terminate_backend) while it sat idle.
+            if ( !real.isClosed() && real.isValid( 2 ) ) {
                 return lend( real );
             }
+            closeQuietly( real );
         }
         opened.incrementAndGet();
         return lend( physical.getConnection() );

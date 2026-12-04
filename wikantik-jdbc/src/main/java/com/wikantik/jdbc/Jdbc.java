@@ -18,6 +18,8 @@
  */
 package com.wikantik.jdbc;
 
+import com.wikantik.jdbc.guard.GuardedDataSource;
+import com.wikantik.jdbc.guard.WriteGuard;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -63,9 +65,29 @@ public final class Jdbc {
     private static final Logger LOG = LogManager.getLogger( Jdbc.class );
 
     private final DataSource dataSource;
+    private final WriteGuard guard;
 
+    /** Over a {@link GuardedDataSource}, writes are checked against its guard before they reach the server. */
     public Jdbc( final DataSource dataSource ) {
+        this( dataSource, dataSource instanceof GuardedDataSource g ? g.guard() : WriteGuard.OPEN );
+    }
+
+    private Jdbc( final DataSource dataSource, final WriteGuard guard ) {
         this.dataSource = dataSource;
+        this.guard = guard;
+    }
+
+    /** A {@code Jdbc} over the raw source beneath a {@link GuardedDataSource}: no read-only session, no statement checks. */
+    public static Jdbc unguarded( final DataSource ds ) {
+        return new Jdbc( ds instanceof GuardedDataSource g ? g.raw() : ds, WriteGuard.OPEN );
+    }
+
+    /** First SQL keyword, upper-cased, for the refusal message. */
+    private static String firstKeyword( final String sql ) {
+        final String t = sql.stripLeading();
+        int end = 0;
+        while ( end < t.length() && Character.isLetter( t.charAt( end ) ) ) end++;
+        return end == 0 ? "statement" : t.substring( 0, end ).toUpperCase( java.util.Locale.ROOT );
     }
 
     /** The {@link DataSource} this instance was built with, for the rare caller that must hand one onward. */
@@ -125,6 +147,7 @@ public final class Jdbc {
 
     /** {@link #update(String, SqlBinder)} on an already-open connection. */
     public int update( final Connection conn, final String sql, final SqlBinder binder ) throws SQLException {
+        guard.check( firstKeyword( sql ) );
         try ( PreparedStatement ps = conn.prepareStatement( sql ) ) {
             binder.bind( ps );
             return ps.executeUpdate();
@@ -146,6 +169,7 @@ public final class Jdbc {
     /** {@link #insertReturningKey(String, SqlBinder, RowMapper)} on an already-open connection. */
     public < K > Optional< K > insertReturningKey( final Connection conn, final String sql, final SqlBinder binder,
                                                     final RowMapper< K > keyMapper ) throws SQLException {
+        guard.check( firstKeyword( sql ) );
         try ( PreparedStatement ps = conn.prepareStatement( sql, Statement.RETURN_GENERATED_KEYS ) ) {
             binder.bind( ps );
             ps.executeUpdate();
@@ -162,6 +186,7 @@ public final class Jdbc {
      */
     public int[] batch( final Connection conn, final String sql, final List< SqlBinder > binders )
             throws SQLException {
+        guard.check( firstKeyword( sql ) );
         try ( PreparedStatement ps = conn.prepareStatement( sql ) ) {
             for ( final SqlBinder binder : binders ) {
                 binder.bind( ps );
@@ -193,6 +218,7 @@ public final class Jdbc {
     public < K > List< K > batchReturningKeys( final Connection conn, final String sql,
                                                 final List< SqlBinder > binders, final RowMapper< K > keyMapper )
             throws SQLException {
+        guard.check( firstKeyword( sql ) );
         try ( PreparedStatement ps = conn.prepareStatement( sql, Statement.RETURN_GENERATED_KEYS ) ) {
             for ( final SqlBinder binder : binders ) {
                 binder.bind( ps );
@@ -258,6 +284,7 @@ public final class Jdbc {
 
     /** {@link #execute(String)} on an already-open connection. */
     public void execute( final Connection conn, final String sql ) throws SQLException {
+        guard.check( firstKeyword( sql ) );
         try ( Statement st = conn.createStatement() ) {
             st.execute( sql );
         }

@@ -469,6 +469,192 @@ class RoleMachineTest {
         assertEquals( 0, store.renewCalls );
     }
 
+    // --- stage D: hung active, reboot preference, hold and promotions ---
+
+    @Test
+    void hungActivePastDeadlineFindsLeaseTakenAndExits() {
+        final Recorder rec = new Recorder();
+        final RoleMachine a = machine( "a", rec );
+        a.standbyTick();
+        a.openForWrites();
+        a.markActive();
+        probeOk.set( false );
+        store.heldBy( "b", 2 );
+        clock.at( 25 );
+        a.activeTick();
+        assertEquals( HaRole.EXITING, a.role() );
+        assertEquals( 1, rec.lost );
+        assertEquals( 1, actions( "ha.lease_lost" ).size() );
+    }
+
+    @Test
+    void hungActiveWithHigherEpochSameHolderExits() {
+        final Recorder rec = new Recorder();
+        final RoleMachine a = machine( "a", rec );
+        a.standbyTick();
+        a.openForWrites();
+        a.markActive();
+        probeOk.set( false );
+        store.heldBy( "a", 2 );
+        clock.at( 25 );
+        a.activeTick();
+        assertEquals( HaRole.EXITING, a.role() );
+        assertEquals( 1, rec.lost );
+    }
+
+    @Test
+    void hungActiveStillHoldingDoesNothing() {
+        final Recorder rec = new Recorder();
+        final RoleMachine a = machine( "a", rec );
+        a.standbyTick();
+        a.openForWrites();
+        a.markActive();
+        probeOk.set( false );
+        clock.at( 25 );
+        final int reads = store.readCalls;
+        a.activeTick();
+        assertEquals( reads + 1, store.readCalls, "past the deadline the row is read" );
+        assertEquals( HaRole.ACTIVE, a.role() );
+        assertEquals( 0, rec.lost );
+    }
+
+    @Test
+    void hungActiveReadFailureDoesNothing() {
+        final Recorder rec = new Recorder();
+        final RoleMachine a = machine( "a", rec );
+        a.standbyTick();
+        a.openForWrites();
+        a.markActive();
+        probeOk.set( false );
+        store.heldBy( "b", 2 );
+        store.failing = true;
+        clock.at( 25 );
+        a.activeTick();
+        assertEquals( HaRole.ACTIVE, a.role() );
+        assertEquals( 0, rec.lost );
+    }
+
+    @Test
+    void failedProbeBeforeDeadlineDoesNotReadTheRow() {
+        final RoleMachine a = activeAt0( "a" );
+        probeOk.set( false );
+        store.heldBy( "b", 2 );
+        clock.at( 10 );
+        final int reads = store.readCalls;
+        a.activeTick();
+        assertEquals( reads, store.readCalls );
+        assertEquals( HaRole.ACTIVE, a.role() );
+    }
+
+    @Test
+    void youngStandbyWithDifferentVersionWaitsOneMoreLease() {
+        store.heldBy( "other", 1 );
+        store.holderVersion = "2.8.17";
+        clock.at( 31 );                       // expired at 30
+        final Recorder rec = new Recorder();
+        final RoleMachine b = versioned( "b", rec, "2.8.18" );
+        for ( long t = 31; t <= 90; t += 5 ) {
+            clock.at( t );
+            b.standbyTick();
+        }
+        assertEquals( 0, store.acquireCalls, "one lease period is not enough for a young machine on another version" );
+        clock.at( 91 );
+        b.standbyTick();
+        assertEquals( 1, store.acquireCalls );
+        assertEquals( List.of( "2:UNPLANNED" ), rec.acquired );
+    }
+
+    @Test
+    void youngStandbySameVersionTakesAtOnce() {
+        store.heldBy( "other", 1 );
+        store.holderVersion = "2.8.18";
+        clock.at( 31 );
+        final Recorder rec = new Recorder();
+        final RoleMachine b = versioned( "b", rec, "2.8.18" );
+        for ( long t = 31; t <= 61; t += 5 ) {
+            clock.at( t );
+            b.standbyTick();
+        }
+        assertEquals( List.of( "2:UNPLANNED" ), rec.acquired );
+    }
+
+    @Test
+    void oldStandbyDifferentVersionTakesAtOnce() {
+        final Recorder rec = new Recorder();
+        final RoleMachine b = versioned( "b", rec, "2.8.18" );
+        clock.at( 301 );                      // past YOUNG
+        store.heldBy( "other", 1 );
+        store.holderVersion = "2.8.17";
+        clock.at( 332 );
+        for ( long t = 332; t <= 362; t += 5 ) {
+            clock.at( t );
+            b.standbyTick();
+        }
+        assertEquals( 1, store.acquireCalls );
+        assertEquals( HaRole.PROMOTING, b.role() );
+        assertEquals( List.of( "2:UNPLANNED" ), rec.acquired );
+    }
+
+    @Test
+    void missingHolderVersionTakesAtOnce() {
+        store.heldBy( "other", 1 );
+        store.holderVersion = null;
+        clock.at( 31 );
+        final Recorder rec = new Recorder();
+        final RoleMachine b = versioned( "b", rec, "2.8.18" );
+        for ( long t = 31; t <= 61; t += 5 ) {
+            clock.at( t );
+            b.standbyTick();
+        }
+        assertEquals( List.of( "2:UNPLANNED" ), rec.acquired );
+    }
+
+    @Test
+    void releasedRowIsTakenAtOnceEvenWhenYoungAndDifferent() {
+        store.heldBy( "other", 3 );
+        store.holderVersion = "2.8.17";
+        store.released = true;
+        store.holder = null;
+        final Recorder rec = new Recorder();
+        final RoleMachine b = versioned( "b", rec, "2.8.18" );
+        b.standbyTick();
+        assertEquals( List.of( "4:PLANNED" ), rec.acquired );
+    }
+
+    @Test
+    void lastSeenHoldFollowsStandbyReads() {
+        final RoleMachine b = machine( "b", new Recorder() );
+        assertFalse( b.lastSeenHold() );
+        store.heldBy( "other", 1 );
+        store.hold = true;
+        b.standbyTick();
+        assertTrue( b.lastSeenHold() );
+        store.hold = false;
+        clock.at( 5 );
+        b.standbyTick();
+        assertFalse( b.lastSeenHold() );
+    }
+
+    @Test
+    void promotionsCountByKind() {
+        final RoleMachine b = machine( "b", new Recorder() );
+        assertEquals( 0, b.promotions( TakeoverKind.PLANNED ) );
+        assertEquals( 0, b.promotions( TakeoverKind.UNPLANNED ) );
+        b.standbyTick();                      // never-held row: planned
+        assertEquals( 1, b.promotions( TakeoverKind.PLANNED ) );
+        assertEquals( 0, b.promotions( TakeoverKind.UNPLANNED ) );
+
+        store.heldBy( "other", 5 );
+        clock.at( 100 );
+        final RoleMachine c = machine( "c", new Recorder() );
+        for ( long t = 100; t <= 130; t += 5 ) {
+            clock.at( t );
+            c.standbyTick();
+        }
+        assertEquals( 1, c.promotions( TakeoverKind.UNPLANNED ) );
+        assertEquals( 0, c.promotions( TakeoverKind.PLANNED ) );
+    }
+
     // --- helpers ---
 
     /** A machine that acquired the never-held lease at t = 0 and finished promotion. */
@@ -482,6 +668,10 @@ class RoleMachineTest {
 
     private RoleMachine machine( final String holder, final RoleListener listener ) {
         return new RoleMachine( config( holder ), store, probeOk::get, clock, listener, "test" );
+    }
+
+    private RoleMachine versioned( final String holder, final RoleListener listener, final String version ) {
+        return new RoleMachine( config( holder ), store, probeOk::get, clock, listener, version );
     }
 
     private static HaConfig config( final String holder ) {

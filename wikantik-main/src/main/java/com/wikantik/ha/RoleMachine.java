@@ -26,6 +26,7 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The lease-mode role state machine, and the write guard it drives. Ticks arrive on one scheduler thread
@@ -37,7 +38,11 @@ import java.util.Locale;
  *
  * <pre>
  * activeTick (every renew, while PROMOTING | ACTIVE | DRAINING):
- *   if !probe.ok():                       checkDeadline(); return
+ *   if !probe.ok():                       checkDeadline()
+ *                                         if the deadline has passed: try row = store.read()   (a hung container must not stay active)
+ *                                             if row.holder != me or row.epoch != epoch: loseLease(epoch)
+ *                                           catch SQLException: WARN, nothing
+ *                                         return
  *   t0 = clock.nanoTime()                 (before the renew: the database's now() is its transaction start)
  *   try renewed = store.renew(holder, epoch, lease)
  *   catch SQLException:                   checkDeadline(); return
@@ -53,15 +58,18 @@ import java.util.Locale;
  *   if row.holder == me and !row.released:       (an acquire committed, its answer was lost)
  *                store.release(me, row.epoch) (WARN once per epoch; INFO only if it committed, else WARN); return
  *                                                → next poll takes it as PLANNED
+ *   lastSeenHold = row.hold
  *   if row.hold: if row.expired and (lastSuppressLog == null or now - lastSuppressLog &gt;= 60 s):
  *                    HaEvents.failoverSuppressed(…, "hold_set"); lastSuppressLog = now
  *                return
  *   if row.released or row.epoch == 0: tryAcquire(row.epoch); return
  *   key = (row.epoch, row.renewed)
  *   if windowStart == null or key != lastKey: windowStart = now; lastKey = key
- *   if row.expired and now - windowStart &gt;= lease: tryAcquire(row.epoch)
+ *   need = lease; if now - startedNanos &lt; YOUNG (5 min) and row.holderVersion != null and != my version: need = 2 * lease
+ *                 (a rebooted container prefers the version that was last active; a different one waits one more lease)
+ *   if row.expired and now - windowStart &gt;= need: tryAcquire(row.epoch)
  * tryAcquire(seen): t0 = clock.nanoTime(); r = store.acquire(holder, seen, version, lease, holdWindow)
- *   Acquired → epoch = r.epoch; deadlineNanos = t0 + deadline; role = PROMOTING; listener.acquired(epoch, kind)
+ *   Acquired → promotions[kind]++; epoch = r.epoch; deadlineNanos = t0 + deadline; role = PROMOTING; listener.acquired(epoch, kind)
  *   Suppressed → HaEvents.failoverSuppressed(…, "hold_window"); lastSuppressLog = now   Lost → windowStart = null
  *   SQLException → windowStart = null (WARN)
  * </pre>
@@ -72,6 +80,8 @@ import java.util.Locale;
 public final class RoleMachine implements WriteGuard {
 
     private static final Logger LOG = LogManager.getLogger( RoleMachine.class );
+    /** A machine younger than this prefers the version that was last active (rule D3.2). */
+    static final Duration YOUNG = Duration.ofMinutes( 5 );
     private static final long SUPPRESS_LOG_EVERY = Duration.ofMinutes( 1 ).toNanos();
 
     private final HaConfig cfg;
@@ -83,6 +93,9 @@ public final class RoleMachine implements WriteGuard {
     private final String holder;
     private final long deadline;
     private final long lease;
+    private final long startedNanos;
+    private final AtomicLong plannedPromotions = new AtomicLong();
+    private final AtomicLong unplannedPromotions = new AtomicLong();
 
     private volatile HaRole role = HaRole.STANDBY;
     private volatile long epoch;
@@ -90,6 +103,7 @@ public final class RoleMachine implements WriteGuard {
     private volatile long deadlineNanos;
     private volatile long lastRenewNanos;
     private volatile boolean everHeld;
+    private volatile boolean lastSeenHold;
 
     // Tick-thread only.
     private boolean deadlineLogged;
@@ -113,7 +127,8 @@ public final class RoleMachine implements WriteGuard {
         this.holder = cfg.holderId();
         this.deadline = cfg.deadline().toNanos();
         this.lease = cfg.lease().toNanos();
-        this.deadlineNanos = clock.nanoTime();
+        this.startedNanos = clock.nanoTime();
+        this.deadlineNanos = startedNanos;
     }
 
     public HaRole role() {
@@ -126,6 +141,16 @@ public final class RoleMachine implements WriteGuard {
 
     public String holder() {
         return holder;
+    }
+
+    /** Whether the last successful standby read of the lease row had the hold flag set. */
+    public boolean lastSeenHold() {
+        return lastSeenHold;
+    }
+
+    /** Promotions this container made, by takeover kind. */
+    public long promotions( final TakeoverKind kind ) {
+        return ( kind == TakeoverKind.PLANNED ? plannedPromotions : unplannedPromotions ).get();
     }
 
     /** The self-probe run before each renew; for tests. */
@@ -221,6 +246,9 @@ public final class RoleMachine implements WriteGuard {
         }
         if ( !probeOk() ) {
             checkDeadline();
+            if ( clock.nanoTime() - deadlineNanos >= 0 ) {
+                checkLeaseTaken();
+            }
             return;
         }
         final long held = epoch;
@@ -246,6 +274,24 @@ public final class RoleMachine implements WriteGuard {
         }
     }
 
+    /** A hung container (probe failing past its deadline) exits once the row shows the lease taken. */
+    private void checkLeaseTaken() {
+        final long held = epoch;
+        final LeaseRow row;
+        try {
+            row = store.read();
+        } catch ( final SQLException e ) {
+            LOG.warn( "Lease read failed while the self-probe fails (holder {}, epoch {}); staying as is: {}",
+                    holder, held, e.getMessage(), e );
+            return;
+        }
+        if ( !holder.equals( row.holder() ) || row.epoch() != held ) {
+            LOG.warn( "The self-probe fails and the lease row now names {} at epoch {} (this container held {}); exiting",
+                    row.holder(), row.epoch(), held );
+            loseLease( held );
+        }
+    }
+
     /** One poll-interval tick while standing by. */
     public void standbyTick() {
         if ( role != HaRole.STANDBY ) {
@@ -263,6 +309,7 @@ public final class RoleMachine implements WriteGuard {
             releaseStranded( row.epoch() );
             return;
         }
+        lastSeenHold = row.hold();
         final long now = clock.nanoTime();
         if ( row.hold() ) {
             logHoldOncePerMinute( row, now );
@@ -292,7 +339,9 @@ public final class RoleMachine implements WriteGuard {
             windowStart = now;
             lastKey = key;
         }
-        return row.expired() && now - windowStart >= lease;
+        final boolean preferOther = now - startedNanos < YOUNG.toNanos() && row.holderVersion() != null
+                && !row.holderVersion().equals( version );
+        return row.expired() && now - windowStart >= ( preferOther ? 2 * lease : lease );
     }
 
     private void tryAcquire( final long seen ) {
@@ -308,6 +357,7 @@ public final class RoleMachine implements WriteGuard {
         }
         switch ( r ) {
             case AcquireResult.Acquired a -> {
+                ( a.kind() == TakeoverKind.PLANNED ? plannedPromotions : unplannedPromotions ).incrementAndGet();
                 synchronized ( this ) {
                     epoch = a.epoch();
                     deadlineNanos = t0 + deadline;

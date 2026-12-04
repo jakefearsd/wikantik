@@ -36,6 +36,8 @@ public final class HaMetrics {
     public static final String EPOCH = "wikantik_ha_epoch";
     public static final String SECONDS_SINCE_RENEW = "wikantik_ha_seconds_since_renew";
     public static final String REFUSED_WRITES = "wikantik_ha_refused_writes_total";
+    public static final String HOLD = "wikantik_ha_hold";
+    public static final String PROMOTIONS = "wikantik_ha_promotions_total";
 
     private HaMetrics() {
     }
@@ -62,6 +64,16 @@ public final class HaMetrics {
                 .baseUnit( "seconds" )
                 .description( "Seconds since this container last renewed the lease; NaN when it does not hold it" )
                 .register( registry );
+        Gauge.builder( HOLD, machine, m -> m.lastSeenHold() ? 1.0 : 0.0 )
+                .strongReference( true )
+                .description( "1 when the last lease row this standby read had the failover hold set" )
+                .register( registry );
+        for ( final TakeoverKind kind : TakeoverKind.values() ) {
+            FunctionCounter.builder( PROMOTIONS, machine, m -> (double) m.promotions( kind ) )
+                    .tag( "kind", kind.column() )
+                    .description( "Promotions this container made, by takeover kind" )
+                    .register( registry );
+        }
         FunctionCounter.builder( REFUSED_WRITES, WriteGuards.class, c -> (double) WriteGuards.refusals() )
                 .description( "Shared writes the write guard refused" )
                 .register( registry );

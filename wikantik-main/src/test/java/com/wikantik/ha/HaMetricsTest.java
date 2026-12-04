@@ -71,6 +71,29 @@ class HaMetricsTest {
     }
 
     @Test
+    void holdAndPromotionMetersFollowTheMachine() {
+        final RoleMachine m = new RoleMachine( CFG, store, () -> true, clock, new RoleListener() {
+            @Override public void acquired( final long epoch, final TakeoverKind kind ) { }
+            @Override public void leaseLost() { }
+        }, "test" );
+        HaMetrics.register( registry, HaRuntime.forMachine( CFG, m, store ) );
+        assertEquals( 0.0, registry.get( HaMetrics.HOLD ).gauge().value() );
+        assertEquals( 0.0, registry.get( HaMetrics.PROMOTIONS ).tag( "kind", "planned" ).functionCounter().count() );
+        assertEquals( 0.0, registry.get( HaMetrics.PROMOTIONS ).tag( "kind", "unplanned" ).functionCounter().count() );
+
+        m.standbyTick();                      // a never-held lease: a planned promotion
+        assertEquals( 1.0, registry.get( HaMetrics.PROMOTIONS ).tag( "kind", "planned" ).functionCounter().count() );
+
+        final RoleMachine s = new RoleMachine( CFG, store, () -> true, clock, null, "test" );
+        final MeterRegistry other = new SimpleMeterRegistry();
+        HaMetrics.register( other, HaRuntime.forMachine( CFG, s, store ) );
+        store.heldBy( "other", 7 );
+        store.hold = true;
+        s.standbyTick();
+        assertEquals( 1.0, other.get( HaMetrics.HOLD ).gauge().value() );
+    }
+
+    @Test
     void notRegisteredInSingleMode() {
         HaMetrics.register( registry, HaRuntime.current() );
         assertTrue( registry.getMeters().isEmpty(), "single mode registers no HA meter" );

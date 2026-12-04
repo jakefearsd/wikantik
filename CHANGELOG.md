@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.8.17] - 2026-12-04
+
 - A save that would overwrite an archived version with different content is refused; temp file names can no longer clash between two processes with the same process id.
 - New `wikantik.ha.*` settings (default `single`, no behaviour change) and the `ha_lease` table (migration V101) prepare lease mode for two-container deployments.
 - In lease mode a container that is not the active writer answers 503 with `Retry-After: 5` (health, readiness, metrics and `/admin/ha` excepted), and `/api/health/ready` is 200 only on the active container; single mode is unchanged.

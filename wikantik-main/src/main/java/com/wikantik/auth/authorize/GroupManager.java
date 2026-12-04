@@ -51,6 +51,13 @@ public interface GroupManager extends Initializable, Authorizer, WikiEventListen
     String PROP_GROUPDATABASE = "wikantik.groupdatabase";
 
     /**
+     * Event attribute (value {@code "true"}) on a {@code GROUP_ADD} or {@code GROUP_REMOVE} fired by a cache reload
+     * ({@link DefaultGroupManager#reload()}): the change was made, and audited, by another container. Listeners that
+     * track membership act on it as usual; the audit listener skips it.
+     */
+    String RELOAD_ATTRIBUTE = "group.reload";
+
+    /**
      * Returns the Group matching a given name. If the group cannot be found, this method throws a <code>NoSuchPrincipalException</code>.
      *
      * @param name the name of the group to find

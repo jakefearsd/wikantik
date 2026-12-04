@@ -128,6 +128,17 @@ class AuditEventListenerTest {
         assertTrue( svc.recorded.isEmpty() );
     }
 
+    @Test
+    void aGroupEventFromACacheReloadIsNotAudited() {
+        // A standby's group reload repeats changes the active container already audited.
+        for ( final int type : new int[] { WikiSecurityEvent.GROUP_ADD, WikiSecurityEvent.GROUP_REMOVE } ) {
+            listener.actionPerformed( new WikiSecurityEvent( this, type, null, named( "Readers" ),
+                    java.util.Map.of( com.wikantik.auth.authorize.GroupManager.RELOAD_ATTRIBUTE, "true" ) ) );
+        }
+
+        assertTrue( svc.recorded.isEmpty(), svc.recorded.toString() );
+    }
+
     // ---------------------------------------------------------------- page events
 
     @Test

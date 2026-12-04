@@ -18,6 +18,7 @@
  */
 package com.wikantik.audit;
 
+import com.wikantik.auth.authorize.GroupManager;
 import com.wikantik.auth.permissions.AllPermission;
 import com.wikantik.auth.permissions.GroupPermission;
 import com.wikantik.auth.permissions.PagePermission;
@@ -81,7 +82,8 @@ public final class AuditEventListener implements WikiEventListener {
 
     private AuditEntry mapSecurity( final WikiSecurityEvent se ) {
         final SecurityAudit mapping = SECURITY_AUDITS.get( se.getType() );
-        if ( mapping == null ) return null;
+        // A group cache reload repeats a change another container made and audited.
+        if ( mapping == null || "true".equals( se.getAttributes().get( GroupManager.RELOAD_ATTRIBUTE ) ) ) return null;
         final String principal = principalName( se );
         final AuditEntry.Builder b = AuditEntry.builder()
             .eventTime( Instant.now() )

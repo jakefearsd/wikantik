@@ -194,10 +194,18 @@ public class DefaultGroupManager implements GroupManager, Authorizer, WikiEventL
             groups.keySet().retainAll( fresh.keySet() );
             groups.putAll( fresh );
         }
-        removed.forEach( g -> fireEvent( WikiSecurityEvent.GROUP_REMOVE, g ) );
-        added.forEach( g -> fireEvent( WikiSecurityEvent.GROUP_ADD, g ) );
+        removed.forEach( g -> fireReloadEvent( WikiSecurityEvent.GROUP_REMOVE, g ) );
+        added.forEach( g -> fireReloadEvent( WikiSecurityEvent.GROUP_ADD, g ) );
         LOG.debug( "Group cache reloaded: {} group(s) removed or changed, {} added or changed.", removed.size(),
                 added.size() );
+    }
+
+    /** As {@link #fireEvent}, marked with {@link #RELOAD_ATTRIBUTE} so the audit listener does not record it again. */
+    private void fireReloadEvent( final int type, final Group group ) {
+        if( WikiEventManager.isListening( this ) ) {
+            new com.wikantik.core.subsystem.DefaultWikiEventBus().fireEvent( this,
+                    new WikiSecurityEvent( this, type, null, group, Map.of( RELOAD_ATTRIBUTE, "true" ) ) );
+        }
     }
 
     /** The groups in {@code from} that {@code to} lacks or holds in another form. */

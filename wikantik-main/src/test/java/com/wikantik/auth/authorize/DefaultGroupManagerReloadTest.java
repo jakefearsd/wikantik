@@ -20,6 +20,8 @@ package com.wikantik.auth.authorize;
 
 import com.wikantik.TestEngine;
 import com.wikantik.TestJNDIContext;
+import com.wikantik.audit.AuditEventListener;
+import com.wikantik.audit.AuditService;
 import com.wikantik.auth.AbstractJDBCDatabase;
 import com.wikantik.auth.NoSuchPrincipalException;
 import com.wikantik.auth.SecurityEventTrap;
@@ -45,6 +47,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 /**
  * A standby container's group cache follows the groups the active container writes: {@link DefaultGroupManager#reload}
@@ -100,6 +106,10 @@ class DefaultGroupManagerReloadTest {
     void reloadPicksUpAGroupAddedBehindItsBack() throws Exception {
         final SecurityEventTrap trap = new SecurityEventTrap();
         groups.addWikiEventListener( trap );
+        // The audit listener as AuditWiringHelper attaches it: a reload must queue nothing for it.
+        final AuditService audit = mock( AuditService.class );
+        final AuditEventListener auditListener = new AuditEventListener( audit );
+        groups.addWikiEventListener( auditListener );
         try {
             final Group added = new Group( ADDED, engine.getApplicationName() );
             added.add( new WikiPrincipal( "alice", WikiPrincipal.LOGIN_NAME ) );
@@ -132,8 +142,10 @@ class DefaultGroupManagerReloadTest {
             assertThrows( NoSuchPrincipalException.class, () -> groups.getGroup( ADDED ),
                     "a group deleted behind its back disappears" );
             assertEquals( List.of( "GROUP_REMOVE " + ADDED ), describe( trap ) );
+            verify( audit, never() ).record( any() );
         } finally {
             groups.removeWikiEventListener( trap );
+            groups.removeWikiEventListener( auditListener );
         }
     }
 

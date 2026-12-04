@@ -346,7 +346,8 @@ class HaRuntimeTest {
     @org.junit.jupiter.params.provider.EnumSource( value = HaRole.class, names = { "STANDBY", "ACTIVE", "DRAINING" } )
     void restoreInLeaseModeLeavesNothingWritingWhateverTheRole( final HaRole role ) {
         assertTrue( WriteGuards.current().isOpen(), "the test starts with an open guard" );
-        final HaRuntime r = HaRuntime.forMachine( fastRefresh(), machineIn( role ) );
+        final HaRuntime r = HaRuntime.forMachine( fastRefresh(), realMachineIn( role ) );
+        assertEquals( role, r.role() );
         r.setActiveJobsAllowed( role != HaRole.STANDBY );
         HaRuntime.install( r );
 
@@ -360,6 +361,25 @@ class HaRuntimeTest {
         assertTrue( after.leaseMode(), "never the single-mode default" );
         assertEquals( HaRole.EXITING, after.role() );
         assertFalse( after.activeJobsAllowed() );
+        after.setActiveJobsAllowed( true );    // a promotion step racing the shutdown
+        assertFalse( Ha.isActive(), "a retired runtime never turns the active-only jobs back on" );
+        assertFalse( after.guard().isOpen() );
+    }
+
+    /** A real machine (on a fake lease) brought to {@code role}: STANDBY, ACTIVE or DRAINING. */
+    private static RoleMachine realMachineIn( final HaRole role ) {
+        final FakeClock clock = new FakeClock();
+        final RoleMachine m = new RoleMachine( fastRefresh(), new FakeLeaseStore( clock ), () -> true, clock,
+                NO_PROMOTION_ACQUIRED, "t" );
+        if ( role != HaRole.STANDBY ) {
+            m.standbyTick();                   // an empty row: acquired at once
+            m.openForWrites();
+            m.markActive();
+        }
+        if ( role == HaRole.DRAINING ) {
+            m.beginDrain();
+        }
+        return m;
     }
 
     @Test

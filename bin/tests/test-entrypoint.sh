@@ -390,5 +390,8 @@ test_ha_drain_listener_in_image() {
         ok "image ${WIKANTIK_TEST_IMAGE} carries the stop listener jar and server.xml line"
     fi
 }
+# Dockerfile.dev copies the same server.xml but never installs the jar: it must strip the listener line.
+grep -qE "sed -i '/HaDrainListener/d'.*conf/server.xml" "${REPO_ROOT}/Dockerfile.dev" \
+    || fail "Dockerfile.dev does not strip HaDrainListener from its server.xml"
 test_ha_drain_listener_in_image
 ok "HaDrainListener is built, copied into lib/ and declared in server.xml"

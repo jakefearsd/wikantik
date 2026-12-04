@@ -47,6 +47,7 @@ public final class HaDrainListener implements LifecycleListener {
 
     private static final Log LOG = LogFactory.getLog( HaDrainListener.class );
     private static final String TOKEN_PROPERTY = "wikantik.ha.drainToken";
+    private static final int MAX_LOGGED_BODY = 200;
     private static final String TOKEN_HEADER = "X-Wikantik-Drain-Token";
 
     private String drainUrl = "http://127.0.0.1:8080/api/health/drain";
@@ -97,16 +98,21 @@ public final class HaDrainListener implements LifecycleListener {
             LOG.warn( "HaDrainListener: no drain token is set; skipping the drain" );
             return;
         }
+        if ( timeoutSeconds < 1 ) {
+            LOG.warn( "HaDrainListener: timeoutSeconds=" + timeoutSeconds + " is not positive; using 1" );
+        }
         final Duration timeout = Duration.ofSeconds( Math.max( 1, timeoutSeconds ) );
-        try {
-            final HttpClient client = HttpClient.newBuilder().connectTimeout( timeout ).build();
+        try ( HttpClient client = HttpClient.newBuilder()
+                .version( HttpClient.Version.HTTP_1_1 ).connectTimeout( timeout ).build() ) {
             final HttpRequest request = HttpRequest.newBuilder( URI.create( drainUrl ) )
                     .timeout( timeout )
                     .header( TOKEN_HEADER, token )
                     .POST( HttpRequest.BodyPublishers.noBody() )
                     .build();
             final HttpResponse< String > response = client.send( request, HttpResponse.BodyHandlers.ofString() );
-            LOG.info( "HaDrainListener: drain answered HTTP " + response.statusCode() + " " + response.body() );
+            final String body = response.body();
+            final String shown = body.length() > MAX_LOGGED_BODY ? body.substring( 0, MAX_LOGGED_BODY ) + "..." : body;
+            LOG.info( "HaDrainListener: drain answered HTTP " + response.statusCode() + " " + shown );
         } catch ( final InterruptedException e ) {
             Thread.currentThread().interrupt();
             LOG.warn( "HaDrainListener: interrupted while waiting for the drain; carrying on" );

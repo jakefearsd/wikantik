@@ -21,6 +21,9 @@ RUN curl -fsSL -o ${CATALINA_HOME}/lib/postgresql-${POSTGRES_JDBC_VERSION}.jar \
 
 # Copy Tomcat configuration
 COPY docker/config/server.xml ${CATALINA_HOME}/conf/server.xml
+# Dev runs in single mode and ships no stop-listener jar: drop the listener the shared server.xml names,
+# or Catalina cannot load it and Tomcat will not start.
+RUN sed -i '/HaDrainListener/d' "${CATALINA_HOME}/conf/server.xml"
 COPY docker/config/catalina.properties ${CATALINA_HOME}/conf/catalina.properties
 COPY docker/config/log4j2-docker.xml ${CATALINA_HOME}/lib/log4j2.xml
 

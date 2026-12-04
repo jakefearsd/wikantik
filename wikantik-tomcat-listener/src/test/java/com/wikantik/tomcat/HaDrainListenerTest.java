@@ -184,4 +184,61 @@ class HaDrainListenerTest {
         assertEquals( "http://127.0.0.1:8080/api/health/drain", l.getDrainUrl() );
         assertEquals( 25, l.getTimeoutSeconds() );
     }
+
+    /** Captures juli log records for HaDrainListener. */
+    private static java.util.List< java.util.logging.LogRecord > capture( final Runnable r ) {
+        final java.util.logging.Logger logger = java.util.logging.Logger.getLogger( HaDrainListener.class.getName() );
+        final java.util.List< java.util.logging.LogRecord > records = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final java.util.logging.Handler h = new java.util.logging.Handler() {
+            @Override public void publish( final java.util.logging.LogRecord rec ) { records.add( rec ); }
+            @Override public void flush() { }
+            @Override public void close() { }
+        };
+        final java.util.logging.Level old = logger.getLevel();
+        logger.setLevel( java.util.logging.Level.ALL );
+        logger.addHandler( h );
+        try {
+            r.run();
+        } finally {
+            logger.removeHandler( h );
+            logger.setLevel( old );
+        }
+        return records;
+    }
+
+    @Test
+    void longResponseBodyIsTruncatedInTheLog() throws Exception {
+        server = HttpServer.create( new InetSocketAddress( InetAddress.getLoopbackAddress(), 0 ), 0 );
+        server.createContext( "/api/health/drain", ex -> {
+            final byte[] body = "x".repeat( 5000 ).getBytes();
+            ex.sendResponseHeaders( 200, body.length );
+            ex.getResponseBody().write( body );
+            ex.close();
+        } );
+        server.start();
+        final HaDrainListener l = new HaDrainListener();
+        l.setDrainUrl( url() );
+        l.lifecycleEvent( event( Lifecycle.BEFORE_INIT_EVENT ) );
+        final var records = capture( () -> l.lifecycleEvent( event( Lifecycle.BEFORE_STOP_EVENT ) ) );
+        assertTrue( records.stream().anyMatch( r -> r.getMessage().contains( "answered HTTP 200" ) ), "no answer logged" );
+        assertTrue( records.stream().allMatch( r -> r.getMessage().length() < 400 ),
+                "log line not truncated" );
+    }
+
+    @Test
+    void nonPositiveTimeoutIsClampedWithAWarning() throws Exception {
+        server = HttpServer.create( new InetSocketAddress( InetAddress.getLoopbackAddress(), 0 ), 0 );
+        server.createContext( "/api/health/drain", ex -> {
+            ex.sendResponseHeaders( 200, -1 );
+            ex.close();
+        } );
+        server.start();
+        final HaDrainListener l = new HaDrainListener();
+        l.setDrainUrl( url() );
+        l.setTimeoutSeconds( 0 );
+        l.lifecycleEvent( event( Lifecycle.BEFORE_INIT_EVENT ) );
+        final var records = capture( () -> l.lifecycleEvent( event( Lifecycle.BEFORE_STOP_EVENT ) ) );
+        assertTrue( records.stream().anyMatch( r -> r.getLevel() == java.util.logging.Level.WARNING
+                && r.getMessage().contains( "timeoutSeconds" ) ), "no clamp warning" );
+    }
 }

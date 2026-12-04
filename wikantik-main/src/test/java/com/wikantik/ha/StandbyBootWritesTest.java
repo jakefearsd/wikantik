@@ -52,6 +52,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
@@ -158,6 +159,7 @@ class StandbyBootWritesTest {
             final TestEngine engine = new TestEngine( props );
             try {
                 assertSame( HaRole.STANDBY, HaRuntime.current().role(), "the engine must boot as a standby" );
+                assertFalse( WriteGuards.current().isOpen(), "a standby's write guard must be closed" );
                 awaitBootThreads();
 
                 // The other container saves a page: the watcher picks it up and fires POST_SAVE_BEGIN here.

@@ -7,9 +7,18 @@ ruling. Tasks 9 and 10 implement the rulings. Design: `docs/superpowers/specs/20
 
 Rulings:
 
-- **active-only (Task 9)**: the job or writer does nothing unless `Ha::isActive` (or `Ha::mayWrite` where noted).
-- **deferred to promotion (Task 10)**: a one-shot that runs at boot on an active container. A standby skips it at
-  boot and registers it as a promotion task.
+- **active-only (Task 9)**: the job or writer does nothing while the container is not active. The predicate follows
+  one rule:
+  - Schedulers, daemons, writer queues and request-path writers gate on **`Ha.isActive()`**. It is true once
+    promotion has started the active-only jobs, and false from the start of a drain.
+  - Code that runs as part of promotion or drain gates on **`Ha.mayWrite()`** (the write guard is open). This covers
+    the `PromotionTasks`, hooks that can fire while the role is `PROMOTING` (the B6 completion hooks, and S9 when
+    the B6 hook triggers it), and the audit drain at shutdown (S12).
+
+  A row gated by anything other than `Ha.isActive()` says so in its Ruling cell.
+- **deferred to promotion (Task 10)**: a one-shot that runs at boot on an active container. At boot, `Ha.isActive()`
+  decides. A standby skips the one-shot and registers it as a promotion task, which runs after the guard opens
+  (gate: `Ha.mayWrite()`).
 - **skipped on standby (Task 10)**: a listener or step that does its work in memory and skips only the shared
   write while `!Ha.mayWrite()`.
 - **not reachable on standby**: no path a standby runs gets there. The reason is stated in the row.
@@ -58,26 +67,30 @@ ruled from the code. The test is committed `@Disabled` until Task 10 makes it pa
 | B5 | `ontology/runtime/OntologyWiringHelper.java:126` `rebuildIfEmpty` → `OntologyRebuildCoordinator.runRebuild` | boot step `ontology`; thread `wikantik-ontology-rebuild` | TDB2 store in the work folder only. `page_canonical_ids` is read | runs on the standby (work folder only, C4). |
 | B6 | `ontology/runtime/OntologyRebuildCoordinator.java:176-178` completion hooks: `citation/CitationWiringHelper.java:138` `reconcileAll` → `CitationSync.java:114` `updateStatus`; `drift/DriftWiringHelper.java:81` → `DriftSweepService.triggerAsync` (`:160`) → `DriftSnapshotRepository.insertSweep` (`:53`) | end of any full rebuild. The boot steps `drift` and `citations` register these hooks after `ontology` has started the rebuild, so a rebuild still running at that point fires them. In the measurement it did, with 3 pages | `citations` UPDATE when a status changes; drift sweep and snapshot INSERTs | **deferred to promotion** (Task 10: hooks run only when `Ha.mayWrite()`, else `rebuiltWhileStandby = true`; promotion runs `runCompletionHooks()`, `ontology-hooks`). Measured (drift). |
 | B7 | `derived/ConnectorWiringHelper.java:132` `ConnectorConfigService.rebuild` | boot step `connectors` | reads `connector_configs` and credentials; swaps the in-memory registry | not a write: runs on the standby (C6 repeats it in catch-up). |
-| B8 | `providers/AbstractFileProvider.java:219`, `providers/VersioningFileProvider.java:138`, `providers/BasicAttachmentProvider.java:123` (`mkdirs`) | `initManagers`: PageManager, AttachmentManager | creates the page, `OLD` and attachment folders on the shared volume if they are missing | **not reachable on standby**: the active container's first start created them, and `mkdirs` on an existing folder writes nothing. |
+| B8 | `providers/AbstractFileProvider.java:219`, `providers/VersioningFileProvider.java:138`, `providers/BasicAttachmentProvider.java:123` (`mkdirs`) | `initManagers`: PageManager, AttachmentManager | creates the page, `OLD` and attachment folders on the shared volume if they are missing | **not reachable on standby, under a deployment assumption**: the active container started first on the shared volume and created these folders, and `mkdirs` on an existing folder writes nothing. A standby started on a fresh volume creates only its own local work folders. If the assumption fails (both containers start at once on a fresh shared volume), the standby **can** reach these `mkdirs`. Ruling for that case: **runs on the standby, unguarded**. An empty folder holds no state, and refusing it would fail the boot. A simultaneous `mkdirs` by both containers makes `AbstractFileProvider.java:219` (and `VersioningFileProvider.java:138`) throw in the loser, so that container's first start fails and its restart succeeds. The attachment folder only WARNs. |
 | B9 | `auth/sso/OidcDiscoverySelfCheck.java:226` | boot, when SSO is configured | outbound GET of the discovery document; no write | runs on the standby (a read). |
 | B10 | the remaining start-up work: `initManagers` (Lucene index, reference scan and snapshot: work folder), steps `persistence`, `audit-dropped-gauge`, `knowledge-core`, `content-services`, `collaboration` (wiring), `content-dates`, `query-log`, `insights` (wiring), `agent-reports`, `reader-readback` (wiring), `work-management` (`WorkWiring.build`), `briefing-log`, `save-filters`; `initAuditSubsystem` (starts S11); `initExtraComponents` (none mapped); `buildSearchSubsystem` (dense index loads from the database, read); `buildPageGraphSubsystem` | boot | nothing shared at start: constructors, reads, listener and filter registration, and thread starts. Each thread they start is its own row | none: the measurement saw no refusal from them. |
 
 ## Schedulers, daemons and writer queues
 
+Every row here gates on `Ha.isActive()` unless its Ruling cell names another predicate. Timers keep the schedule
+they got at boot and skip ticks while the container is not active. The first tick after promotion runs as
+scheduled, and promotion never triggers a run (note 7).
+
 | # | Where (file:line) | Trigger | Writes | Ruling |
 |---|---|---|---|---|
 | S1 | `search/embedding/AsyncEmbeddingIndexListener.java:155` submit → `runIndex` (`:186`) | `ChunkProjector` sinks on a save (save pipeline) | `content_chunk_embeddings`; calls the embedding server | **active-only** (Task 9). Not reachable today (saves answer 503 on a standby); gated anyway. |
-| S2 | `wikantik-connectors/…/connectors/runtime/ConnectorRuntime.java:158-163` due tick, started at `derived/ConnectorWiringHelper.java:136` | 60 s scheduler | derived page files (guarded by the provider check), `connector_sync_state`, `connector_sync_runs`; calls the sources | **active-only** (Task 9). |
-| S3 | `work/runtime/WorkDaemon.java:57` loop, used by `WorkClaimSweeper.java:65` and `WorkNotifyDispatcher.java:62`, started at `WikiEngine.java:1913` and `:1952` | daemon threads; the first cycle runs at start | claim expiry UPDATE (`wikantik-work/…/JdbcWorkClaims.java:472`), notification INSERT (`JdbcNotifyDispatch.java:107`), retention DELETE (`JdbcNotifyRetention.java:56`); webhook and email call-outs | **active-only** (Task 9). Measured (3 refusals). |
+| S2 | `wikantik-connectors/…/connectors/runtime/ConnectorRuntime.java:158-163` due tick, started at `derived/ConnectorWiringHelper.java:136` | 60 s scheduler | derived page files (guarded by the provider check), `connector_sync_state`, `connector_sync_runs`; calls the sources | **active-only** (Task 9). The gate is `Ha::isActive`, passed as a `BooleanSupplier` to the new `startDueTickScheduler` overload, because wikantik-connectors does not depend on wikantik-main. It is checked once per tick. |
+| S3 | `work/runtime/WorkDaemon.java:57` loop, used by `WorkClaimSweeper.java:65` and `WorkNotifyDispatcher.java:62`, started at `WikiEngine.java:1913` and `:1952` | daemon threads; the first cycle runs at start | claim expiry UPDATE (`wikantik-work/…/JdbcWorkClaims.java:472`), notification INSERT (`JdbcNotifyDispatch.java:107`), retention DELETE (`JdbcNotifyRetention.java:56`); webhook and email call-outs | **active-only** (Task 9, `Ha::isActive`, checked once per cycle in the `WorkDaemon` loop). The claim sweeper's UPDATE has to be gated at the loop: it bypasses `Jdbc`'s statement check (it was refused by the server's read-only session), so no statement-level gate would catch it. Measured (3 refusals). |
 | S4 | `insights/runtime/EffectEvaluationScheduler.java:74`, started at `insights/runtime/InsightsWiring.java:108` | every 24 h | insights effect verdicts | **active-only** (Task 9). |
 | S5 | `insights/runtime/ReaderAnalyticsScheduler.java:68`, started at `insights/runtime/InsightsWiring.java:144` | 5 min after start, then every `readbackHours` | reader rollups; reads Umami | **active-only** (Task 9). |
 | S6 | `knowledge/eval/DefaultRetrievalQualityRunner.java:131` (`scheduleNightly` `:118`, called at `search/subsystem/SearchWiringHelper.java:474`) | nightly | retrieval-quality run rows | **active-only** (Task 9). |
 | S7 | `knowledge/eval/BundleEvalScheduler.java:71`, started at `WikiEngine.java:1670` (`patchContextRetrievalService`) | every `wikantik.bundle.eval.interval.hours` (default 0, off) | `bundle_eval_runs` | **active-only** (Task 9). |
 | S8 | `ontology/runtime/OntologyRebuildScheduler.java:117` (rebuild, first run 10 min after start) and `:144` (compaction tick) | 24 h / 168 h | TDB2 (work folder); a rebuild fires the B6 hooks | **active-only** (Task 9, per C4). Compaction itself writes only the work folder: see note 4. |
-| S9 | `drift/DriftSweepService.java:167` `triggerAsync` | the ontology hook (B6); admin request | drift sweep and snapshot rows | **active-only** (Task 9, gated by `Ha::mayWrite`). Measured via B6. |
-| S10 | `collab/adapter/CollabWiring.java:126` tick → `collab/CollabSessionRegistry.java:362` `renames.retryPending`, `:366` draft retention, per-session settle and publish | 1 s scheduler | collab draft rows; page files (publish) | **active-only** (Task 9). With no drafts past retention and no sessions it writes nothing (measured). |
+| S9 | `drift/DriftSweepService.java:167` `triggerAsync` | the ontology hook (B6); admin request | drift sweep and snapshot rows | **active-only** (Task 9). Gate: **`Ha::mayWrite`**, not `isActive`. The B6 hook can trigger the sweep while the role is `PROMOTING`, when `isActive()` is still false. The admin request path is already refused on a standby. Measured via B6. |
+| S10 | `collab/adapter/CollabWiring.java:126` tick → `collab/CollabSessionRegistry.java:362` `renames.retryPending`, `:366` draft retention, per-session settle and publish | 1 s scheduler | collab draft rows; page files (publish) | **active-only** (Task 9, `Ha::isActive`, checked once per tick; the tick thread keeps running). With no drafts past retention and no sessions it writes nothing (measured). |
 | S11 | `audit/AuditWriterThread.java:109` `run` → `:66` `repository.append`, started at `audit/AuditSubsystemFactory.java:34` | thread polling the audit queue | `audit_log` | **active-only** (Task 9: entries wait; overflow is counted as dropped). The standby still enqueues entries for sign-ins and denials on `/admin/ha`. |
-| S12 | `WikiEngine.java:1898` `AuditWriterThread.shutdownAndDrain` (`audit/AuditWriterThread.java:148`) | engine shutdown | `audit_log` (the queued entries) | **active-only** (Task 9): a standby's shutdown must not drain. **Not named in the design**, see note 2. |
+| S12 | `WikiEngine.java:1898` `AuditWriterThread.shutdownAndDrain` (`audit/AuditWriterThread.java:148`) | engine shutdown | `audit_log` (the queued entries) | **active-only** (Task 9). Gate: **`Ha.mayWrite()`**, not `isActive`. `isActive()` turns false at the start of a drain, yet a planned handover must still drain the queue before it releases the lease (C7). A standby's guard is closed, so its shutdown drains nothing. **Not named in the design**, see note 2. |
 | S13 | `knowledge/querylog/JdbcQueryLogService.java:79`, `:93` (writer `QueryLogWiring.java:65`) | search and MCP retrieval requests | `retrieval_query_log` | **active-only** (Task 9: drop at submit). Not reachable today (those requests answer 503). |
 | S14 | `knowledge/querylog/JdbcBriefingLogService.java:65` (writer `BriefingLogWiring.java:59`) | `get_briefing` requests | `briefing_log` | **active-only** (Task 9: drop at submit). Not reachable today. |
 | S15 | `auth/apikeys/ApiKeyService.java:259` → `touchLastUsed` (`:418`) | any bearer-key verification, which includes `wikantik-tools/…/ToolsAccessFilter`. That filter is registered with `isMatchAfter=false` (`wikantik-tools/…/tools/ToolsServerInitializer.java:82`), so on `/tools/*` it runs **before** `HaRoleFilter` | `api_keys.last_used_at` UPDATE | **active-only** (Task 9: drop at submit). **Reachable on a standby** through `/tools/*`, see note 3. |
@@ -128,8 +141,9 @@ These run on the standby unchanged:
    `persistVerification` runs inside `persistCanonicalId`. Task 10's tests should assert on `page_verification`, not
    only on `page_canonical_ids`.
 2. **S12, the shutdown drain.** `WikiEngine.shutdown` calls `shutdownAndDrain`, and that writes the queued entries
-   directly. A standby that is stopped would have its writes refused. Proposed: while `!mayRun`,
-   `shutdownAndDrain` writes nothing and logs at WARN how many entries it leaves.
+   directly. A standby that is stopped would have its writes refused. Proposed: while `!Ha.mayWrite()`,
+   `shutdownAndDrain` writes nothing and logs at WARN how many entries it leaves. The gate is `mayWrite`, not the
+   writer thread's `isActive`, so a draining active (guard still open) still writes its queue.
 3. **S15, `/tools/*` reaches the standby.** `ToolsAccessFilter` is mapped with `isMatchAfter=false`, so for
    `/tools/*` it runs before `HaRoleFilter`. A standby therefore verifies the bearer key, which reads `api_keys`
    and submits the last-used touch, and applies the tools rate limit, all before it answers 503. Task 9's
@@ -147,3 +161,12 @@ These run on the standby unchanged:
 6. **Statements outside `Jdbc`'s check.** The claim sweeper's UPDATE (`JdbcWorkClaims.java:472`) was refused by the
    read-only session at the server, not by `Jdbc`'s statement check. The guard still held, and the refusal was
    counted.
+7. **Timer cadence across promotion.** Active-only timers (S2, S4-S8, S10) are scheduled once at boot, on the
+   standby as on an active container. Each tick that arrives while `!Ha.isActive()` does nothing, and after
+   promotion the next scheduled tick runs. No promotion task triggers a first run. After a long standby, a job can
+   therefore wait up to one interval after promotion: 24 h for the nightly jobs, 168 h for compaction (S8). A
+   planned handover promotes minutes after the standby booted, so it loses nothing. The daemons (S3) and the
+   writer queues (S1, S11, S13-S15) resume on their next cycle or submit.
+8. **One predicate rule.** See "active-only" above: `Ha.isActive()` for schedulers, queues and request-path writes,
+   `Ha.mayWrite()` for promotion and drain code. The rows that use `mayWrite` are B6, S9 and S12, plus every Task 10
+   "skipped on standby" row and the promotion tasks.

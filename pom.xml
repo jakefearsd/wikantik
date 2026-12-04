@@ -236,6 +236,7 @@
   <modules>
     <module>wikantik-wikipages</module>
     <module>wikantik-util</module>
+    <module>wikantik-tomcat-listener</module>
     <module>wikantik-jdbc</module>
     <module>wikantik-event</module>
     <module>wikantik-api</module>

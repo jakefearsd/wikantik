@@ -20,7 +20,7 @@ RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
 
 WORKDIR /src
 COPY . .
-RUN mvn -B clean package -pl wikantik-war -am -DskipTests
+RUN mvn -B clean package -pl wikantik-war,wikantik-tomcat-listener -am -DskipTests
 
 # Explode the WAR here, in the build stage, so the runtime stage can COPY the
 # exploded tree directly. Copying the ~150 MB WAR into the runtime stage and
@@ -98,6 +98,9 @@ RUN chmod +x /opt/wikantik/db/migrate.sh
 
 # Deploy WAR (exploded in the build stage for faster startup and so no WAR layer is kept)
 COPY --from=build /out/ROOT ${CATALINA_HOME}/webapps/ROOT/
+
+# Stop listener: on SIGTERM Tomcat asks the webapp to drain before it stops (blue/green lease mode)
+COPY --from=build /src/wikantik-tomcat-listener/target/wikantik-tomcat-listener.jar ${CATALINA_HOME}/lib/
 
 # Copy default page content
 COPY docs/wikantik-pages/ /var/wikantik/pages/

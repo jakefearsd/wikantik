@@ -5,6 +5,9 @@
   <Listener className="org.apache.catalina.core.JreMemoryLeakPreventionListener" />
   <Listener className="org.apache.catalina.mbeans.GlobalResourcesLifecycleListener" />
   <Listener className="org.apache.catalina.core.ThreadLocalLeakPreventionListener" />
+  <!-- Blue/green lease mode: on SIGTERM ask the webapp to drain before Tomcat stops (BEFORE_STOP_EVENT).
+       25 s keeps the drain inside compose stop_grace_period 30s. Jar is in CATALINA_HOME/lib. -->
+  <Listener className="com.wikantik.tomcat.HaDrainListener" drainUrl="http://127.0.0.1:8080/api/health/drain" timeoutSeconds="25" />
 
   <GlobalNamingResources>
     <Resource name="UserDatabase" auth="Container"

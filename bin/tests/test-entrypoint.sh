@@ -372,3 +372,23 @@ for d in mig-unset mig-apply mig-check-pending mig-cmd; do
     if grep -rqF 'p-secret' "${TMP}/${d}/stdout" "${TMP}/${d}/stderr"; then fail "password printed in ${d}"; fi
 done
 ok "no password in migration output"
+
+# SIGTERM drains first (blue/green lease mode): the stop listener jar must be built into the
+# image's lib/ and named in server.xml. The source-level checks always run; the image check runs
+# when WIKANTIK_TEST_IMAGE names a built image (docker build -t wikantik:stagec-test .).
+test_ha_drain_listener_in_image() {
+    grep -qF 'wikantik-tomcat-listener.jar ${CATALINA_HOME}/lib/' "${REPO_ROOT}/Dockerfile" \
+        || fail "Dockerfile does not copy the stop listener jar into lib/"
+    grep -qF -- '-pl wikantik-war,wikantik-tomcat-listener' "${REPO_ROOT}/Dockerfile" \
+        || fail "Dockerfile does not build the stop listener module"
+    grep -q 'com.wikantik.tomcat.HaDrainListener' "${REPO_ROOT}/docker/config/server.xml" \
+        || fail "docker/config/server.xml lacks the HaDrainListener line"
+    if [[ -n "${WIKANTIK_TEST_IMAGE:-}" ]]; then
+        docker run --rm --entrypoint sh "${WIKANTIK_TEST_IMAGE}" -c \
+            'ls $CATALINA_HOME/lib/wikantik-tomcat-listener.jar && grep -q HaDrainListener $CATALINA_HOME/conf/server.xml' \
+            >/dev/null || fail "image ${WIKANTIK_TEST_IMAGE} lacks the stop listener jar or its server.xml line"
+        ok "image ${WIKANTIK_TEST_IMAGE} carries the stop listener jar and server.xml line"
+    fi
+}
+test_ha_drain_listener_in_image
+ok "HaDrainListener is built, copied into lib/ and declared in server.xml"

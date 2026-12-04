@@ -250,25 +250,34 @@ public final class RoleMachine implements WriteGuard {
         }
         final long now = clock.nanoTime();
         if ( row.hold() ) {
-            if ( row.expired() && ( !suppressLogged || now - lastSuppressLog >= SUPPRESS_LOG_EVERY ) ) {
-                HaEvents.failoverSuppressed( holder, row.epoch(), "hold_set" );
-                noteSuppressLog( now );
-            }
+            logHoldOncePerMinute( row, now );
             return;
         }
         if ( row.released() || row.epoch() == 0 ) {
             tryAcquire( row.epoch() );
             return;
         }
+        if ( windowFull( row, now ) ) {
+            tryAcquire( row.epoch() );
+        }
+    }
+
+    private void logHoldOncePerMinute( final LeaseRow row, final long now ) {
+        if ( row.expired() && ( !suppressLogged || now - lastSuppressLog >= SUPPRESS_LOG_EVERY ) ) {
+            HaEvents.failoverSuppressed( holder, row.epoch(), "hold_set" );
+            noteSuppressLog( now );
+        }
+    }
+
+    /** Restarts the window when {@code (epoch, renewed)} changed; true once an expired row has held still a full lease. */
+    private boolean windowFull( final LeaseRow row, final long now ) {
         final WindowKey key = new WindowKey( row.epoch(), row.renewed() );
         if ( !windowOpen || !key.equals( lastKey ) ) {
             windowOpen = true;
             windowStart = now;
             lastKey = key;
         }
-        if ( row.expired() && now - windowStart >= lease ) {
-            tryAcquire( row.epoch() );
-        }
+        return row.expired() && now - windowStart >= lease;
     }
 
     private void tryAcquire( final long seen ) {

@@ -51,7 +51,8 @@ import java.util.Locale;
  * standbyTick (every poll, while STANDBY):
  *   try row = store.read()  catch SQLException: windowStart = null; return
  *   if row.holder == me and !row.released:       (an acquire committed, its answer was lost)
- *                store.release(me, row.epoch) (WARN once per epoch); return   → next poll takes it as PLANNED
+ *                store.release(me, row.epoch) (WARN once per epoch; INFO only if it committed, else WARN); return
+ *                                                → next poll takes it as PLANNED
  *   if row.hold: if row.expired and (lastSuppressLog == null or now - lastSuppressLog &gt;= 60 s):
  *                    HaEvents.failoverSuppressed(…, "hold_set"); lastSuppressLog = now
  *                return
@@ -333,10 +334,18 @@ public final class RoleMachine implements WriteGuard {
                     + " answer was lost; releasing it", holder, stranded );
             strandedWarned = stranded;
         }
+        final boolean released;
         try {
-            store.release( holder, stranded );
+            released = store.release( holder, stranded );
         } catch ( final SQLException e ) {
             LOG.warn( "Could not release the stranded lease at epoch {}; will retry: {}", stranded, e.getMessage(), e );
+            return;
+        }
+        if ( released ) {
+            LOG.info( "Released the stranded lease at epoch {}; the next poll takes it as planned", stranded );
+        } else {
+            LOG.warn( "The stranded lease at epoch {} was not released: the row no longer names {} at that epoch; the"
+                    + " next poll reads it again", stranded, holder );
         }
     }
 

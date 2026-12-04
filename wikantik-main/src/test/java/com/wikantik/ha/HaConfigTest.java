@@ -66,10 +66,15 @@ class HaConfigTest {
     }
 
     @Test
-    void configuredHolderIdIsKept() {
+    void configuredHolderIdIsAPrefixWithAFreshSuffixAtEveryStart() {
         final Properties p = new Properties();
-        p.setProperty( "wikantik.ha.holderId", "blue" );
-        assertEquals( "blue", HaConfig.from( p ).holderId() );
+        p.setProperty( "wikantik.ha.mode", "lease" );
+        p.setProperty( "wikantik.ha.holderId", " blue " );
+        final String a = HaConfig.from( p ).holderId();
+        final String b = HaConfig.from( p ).holderId();
+        assertTrue( a.matches( "^blue-[0-9a-f]{8}$" ), a );
+        assertTrue( b.matches( "^blue-[0-9a-f]{8}$" ), b );
+        assertNotEquals( a, b, "two containers (or two starts) with the same configured id are different holders" );
     }
 
     @Test

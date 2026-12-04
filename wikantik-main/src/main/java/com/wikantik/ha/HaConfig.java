@@ -64,7 +64,15 @@ public record HaConfig( HaMode mode, String holderId, Duration lease, Duration r
                 URI.create( probe ) );
     }
 
+    /**
+     * The holder id, unique to this process: the configured prefix (blank: the host name) plus a dash and 8 random
+     * hex characters made now. Two containers given the same id, or one container restarted, are different holders.
+     */
     private static String holderId( final String configured ) {
+        return prefix( configured ) + "-" + String.format( "%08x", RANDOM.nextInt() );
+    }
+
+    private static String prefix( final String configured ) {
         if ( !configured.isBlank() ) return configured.trim();
         String host;
         try {
@@ -74,7 +82,7 @@ public record HaConfig( HaMode mode, String holderId, Duration lease, Duration r
                     .warn( "Could not resolve the host name for the HA holder id, using 'wikantik': {}", e.getMessage(), e );
             host = "wikantik";
         }
-        return host + "-" + String.format( "%08x", RANDOM.nextInt() );
+        return host;
     }
 
     private static Duration seconds( final Properties p, final String key, final long dflt ) {

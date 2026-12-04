@@ -215,6 +215,42 @@ class RoleMachineTest {
     }
 
     @Test
+    void aStrandedReleaseThatFindsNoRowIsNotTakenAsDone() throws Exception {
+        final LeaseStore mocked = org.mockito.Mockito.mock( LeaseStore.class );
+        final java.time.Instant t = java.time.Instant.parse( "2026-12-03T00:00:00Z" );
+        org.mockito.Mockito.when( mocked.read() ).thenReturn( new LeaseRow( "b", 3, t.plusSeconds( 30 ), t, false, "v",
+                t, TakeoverKind.UNPLANNED, false, false ) );
+        org.mockito.Mockito.when( mocked.release( "b", 3 ) ).thenReturn( false );
+        final RoleMachine b = new RoleMachine( config( "b" ), mocked, probeOk::get, clock, new Recorder(), "v" );
+        try ( LogCapture log = new LogCapture( RoleMachine.class, Level.INFO ) ) {
+            b.standbyTick();
+
+            org.mockito.Mockito.verify( mocked ).release( "b", 3 );
+            assertTrue( messages( log, Level.WARN ).stream().anyMatch( m -> m.contains( "was not released" ) ),
+                    messages( log, Level.WARN ).toString() );
+            assertTrue( messages( log, Level.INFO ).stream().noneMatch( m -> m.contains( "Released the stranded" ) ),
+                    messages( log, Level.INFO ).toString() );
+        }
+        assertEquals( HaRole.STANDBY, b.role() );
+    }
+
+    @Test
+    void aStrandedReleaseThatCommitsIsLoggedAsDone() throws Exception {
+        final Recorder rec = new Recorder();
+        final RoleMachine b = machine( "b", rec );
+        store.loseNextAcquireAck = true;
+        b.standbyTick();                      // the update committed, the caller saw an SQLException
+        try ( LogCapture log = new LogCapture( RoleMachine.class, Level.INFO ) ) {
+            clock.at( 5 );
+            b.standbyTick();
+
+            assertTrue( store.peek().released() );
+            assertTrue( messages( log, Level.INFO ).stream().anyMatch( m -> m.contains( "Released the stranded" ) ),
+                    messages( log, Level.INFO ).toString() );
+        }
+    }
+
+    @Test
     void releaseOnAStandbyIsANoOp() {
         store.heldBy( "other", 4 );
         final RoleMachine b = machine( "b", new Recorder() );
@@ -456,6 +492,10 @@ class RoleMachineTest {
 
     private List< LogEvent > actions( final String action ) {
         return events.events().stream().filter( e -> action.equals( field( e, "event.action" ) ) ).toList();
+    }
+
+    private static List< String > messages( final LogCapture log, final Level level ) {
+        return log.at( level ).stream().map( e -> e.getMessage().getFormattedMessage() ).toList();
     }
 
     private static String field( final LogEvent e, final String key ) {

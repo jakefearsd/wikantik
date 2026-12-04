@@ -1030,7 +1030,7 @@ Full descriptions (truncated above to keep the table scannable):
 | Key | Type | Default | Override | Description |
 |---|---|---|---|---|
 | `wikantik.ha.mode` | `string` | `single` | `wikantik_ha_mode` | Deployment mode. … |
-| `wikantik.ha.holderId` | `string` | *(blank: the host name plus a dash and 8 random hex characters, made at start (a restarted container is a new holder).)* | `wikantik_ha_holderId` | Identity of this container in the lease row. |
+| `wikantik.ha.holderId` | `string` | *(blank: the host name, so the id is the host name plus a dash and 8 random hex characters.)* | `wikantik_ha_holderId` | Prefix of this container's identity in the lease row. … |
 | `wikantik.ha.lease.seconds` | `int` | `30` | `wikantik_ha_lease_seconds` | Lifetime of the lease, in seconds, counted from the database clock at each renewal. Start is refused unless renewSeconds < deadlineSeconds < seconds. |
 | `wikantik.ha.lease.renewSeconds` | `int` | `10` | `wikantik_ha_lease_renewSeconds` | How often the active container renews the lease, in seconds. |
 | `wikantik.ha.lease.deadlineSeconds` | `int` | `20` | `wikantik_ha_lease_deadlineSeconds` | Seconds after the last successful renewal at which the active container closes its write guard and stops writing. Must be below wikantik.ha.lease.seconds. |
@@ -1043,6 +1043,7 @@ Full descriptions (truncated above to keep the table scannable):
 Full descriptions (truncated above to keep the table scannable):
 
 - **`wikantik.ha.mode`** — Deployment mode. "single" (the default) has no lease, no write guard and no role filter. "lease" runs two app containers on one database; a Postgres lease row picks the one active writer and the other answers 503 until it takes over. See the blue/green stage C design.
+- **`wikantik.ha.holderId`** — Prefix of this container's identity in the lease row. A dash and 8 random hex characters are always added at start, so the id is unique to each process: two containers given the same value, or one container restarted, are different holders.
 - **`wikantik.ha.failover.holdMinutes`** — After an unplanned takeover, a second one within this many minutes is suppressed: the lease is held for an operator instead of flapping; clearing the hold (DELETE /admin/ha/hold) also restarts this window.
 
 The following settings come from `wikantik-admin-mcp/src/main/resources/wikantik-mcp.properties` (bundled in the wikantik-admin-mcp jar, overlaid by a same-named file in `tomcat/lib/`).

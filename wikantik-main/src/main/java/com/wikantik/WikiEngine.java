@@ -1291,9 +1291,7 @@ public class WikiEngine implements Engine {
      */
     private javax.sql.DataSource resolveConfiguredDataSource( final String datasource )
             throws javax.naming.NamingException {
-        final javax.naming.Context initCtx = new javax.naming.InitialContext();
-        final javax.naming.Context ctx = ( javax.naming.Context ) initCtx.lookup( "java:comp/env" );
-        return ( javax.sql.DataSource ) ctx.lookup( datasource );
+        return com.wikantik.auth.JndiDataSources.lookupOrThrowNaming( datasource );
     }
 
     /**
@@ -1634,9 +1632,7 @@ public class WikiEngine implements Engine {
         javax.sql.DataSource evalDs = null;
         try {
             final String datasource = AbstractJDBCDatabase.datasourceName( properties );
-            final javax.naming.Context initCtx = new javax.naming.InitialContext();
-            final javax.naming.Context ctx = ( javax.naming.Context ) initCtx.lookup( "java:comp/env" );
-            evalDs = ( javax.sql.DataSource ) ctx.lookup( datasource );
+            evalDs = com.wikantik.auth.JndiDataSources.lookupOrThrowNaming( datasource );
         } catch ( final javax.naming.NamingException e ) {
             LOG.warn( "bundle-eval scheduler: no JNDI DataSource ({}); eval persistence disabled", e.getMessage() );
         }

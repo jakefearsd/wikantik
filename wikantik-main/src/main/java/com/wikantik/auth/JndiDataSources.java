@@ -21,6 +21,7 @@ package com.wikantik.auth;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.wikantik.api.exceptions.NoRequiredPropertyException;
+import com.wikantik.jdbc.guard.WriteGuards;
 
 import javax.naming.Context;
 import javax.naming.InitialContext;
@@ -57,14 +58,27 @@ public final class JndiDataSources {
     public static DataSource lookup( final String jndiName, final String ownerName,
             final String datasourcePropertyName ) throws NoRequiredPropertyException {
         try {
-            final Context initCtx = new InitialContext();
-            final Context ctx = (Context) initCtx.lookup( "java:comp/env" );
-            return (DataSource) ctx.lookup( jndiName );
+            return lookupOrThrowNaming( jndiName );
         } catch( final NamingException e ) {
             // LOG.error justified: a failed JNDI DataSource lookup is fatal — the JDBC auth store cannot initialize.
             LOG.error( "{} initialization error: {}", ownerName, e.getMessage() );
             throw new NoRequiredPropertyException( datasourcePropertyName,
                     ownerName + " initialization error: " + e.getMessage(), e );
         }
+    }
+
+    /**
+     * The one {@code java:comp/env} DataSource lookup for application code. The result passes through
+     * {@link WriteGuards#wrap}, so it is the raw pool in single mode and a {@link com.wikantik.jdbc.guard.GuardedDataSource}
+     * when a write guard is installed. Callers keep their own failure handling for the checked exception.
+     *
+     * @param jndiName the JNDI name relative to {@code java:comp/env}
+     * @return the (possibly guarded) DataSource
+     * @throws NamingException if the name cannot be resolved
+     */
+    public static DataSource lookupOrThrowNaming( final String jndiName ) throws NamingException {
+        final Context initCtx = new InitialContext();
+        final Context ctx = (Context) initCtx.lookup( "java:comp/env" );
+        return WriteGuards.wrap( (DataSource) ctx.lookup( jndiName ) );
     }
 }

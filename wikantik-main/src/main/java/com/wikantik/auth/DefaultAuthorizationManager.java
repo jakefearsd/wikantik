@@ -481,9 +481,7 @@ public class DefaultAuthorizationManager implements AuthorizationManager {
 
     private void initializeDatabasePolicy( final String datasource ) throws WikiException {
         try {
-            final javax.naming.Context initCtx = new javax.naming.InitialContext();
-            final javax.naming.Context ctx = (javax.naming.Context) initCtx.lookup( "java:comp/env" );
-            final DataSource policyDs = (DataSource) ctx.lookup( datasource );
+            final DataSource policyDs = JndiDataSources.lookupOrThrowNaming( datasource );
             databasePolicy = new DatabasePolicy( policyDs, POLICY_TABLE );
             LOG.info( "Initialized database-backed security policy from JNDI DataSource: {}", datasource );
         } catch ( final Exception e ) {

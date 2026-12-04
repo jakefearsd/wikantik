@@ -19,12 +19,11 @@
 package com.wikantik.auth.apikeys;
 
 import com.wikantik.auth.AbstractJDBCDatabase;
+import com.wikantik.auth.JndiDataSources;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import javax.naming.Context;
-import javax.naming.InitialContext;
 import javax.sql.DataSource;
 
 import java.util.Properties;
@@ -64,9 +63,7 @@ public final class ApiKeyServiceHolder {
         synchronized ( ApiKeyServiceHolder.class ) {
             if ( cached != null ) return cached;
             try {
-                final Context initCtx = new InitialContext();
-                final Context ctx = ( Context ) initCtx.lookup( "java:comp/env" );
-                final DataSource ds = ( DataSource ) ctx.lookup( datasource );
+                final DataSource ds = JndiDataSources.lookupOrThrowNaming( datasource );
                 final ApiKeyService svc = new ApiKeyService( ds );
                 cached = svc;
                 LOG.info( "ApiKeyService initialized from JNDI DataSource '{}'", datasource );

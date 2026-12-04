@@ -23,14 +23,13 @@ import org.apache.logging.log4j.Logger;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.exceptions.NoRequiredPropertyException;
 import com.wikantik.auth.AbstractJDBCDatabase;
+import com.wikantik.auth.JndiDataSources;
 import com.wikantik.auth.NoSuchPrincipalException;
 import com.wikantik.auth.WikiPrincipal;
 import com.wikantik.auth.WikiSecurityException;
 import com.wikantik.jdbc.Jdbc;
 import com.wikantik.jdbc.SqlBinder;
 
-import javax.naming.Context;
-import javax.naming.InitialContext;
 import javax.naming.NamingException;
 import javax.sql.DataSource;
 import java.security.Principal;
@@ -260,9 +259,7 @@ public class JDBCGroupDatabase extends AbstractJDBCDatabase implements GroupData
         final String jndiName = datasourceName( props );
         try
         {
-            final Context initCtx = new InitialContext();
-            final Context ctx = (Context) initCtx.lookup( "java:comp/env" );
-            ds = (DataSource) ctx.lookup( jndiName );
+            ds = JndiDataSources.lookupOrThrowNaming( jndiName );
         }
         catch( final NamingException e )
         {

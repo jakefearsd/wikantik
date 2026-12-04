@@ -897,6 +897,12 @@
        <servlet-class>com.wikantik.rest.AdminCollabResource</servlet-class>
    </servlet>
 
+   <!-- Lease mode (/admin/ha): status, step-down, hold. Behind AdminAuthFilter; on HaRoleFilter's pass list. -->
+   <servlet>
+       <servlet-name>AdminHaResource</servlet-name>
+       <servlet-class>com.wikantik.rest.AdminHaResource</servlet-class>
+   </servlet>
+
    <!-- Agent field reports (/admin/agent-reports), behind AdminAuthFilter. -->
    <servlet>
        <servlet-name>AdminAgentReportsResource</servlet-name>
@@ -1342,6 +1348,12 @@
    <servlet-mapping>
        <servlet-name>AdminCollabResource</servlet-name>
        <url-pattern>/admin/collab/*</url-pattern>
+   </servlet-mapping>
+
+   <servlet-mapping>
+       <servlet-name>AdminHaResource</servlet-name>
+       <url-pattern>/admin/ha</url-pattern>
+       <url-pattern>/admin/ha/*</url-pattern>
    </servlet-mapping>
 
    <servlet-mapping>

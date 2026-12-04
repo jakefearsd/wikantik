@@ -53,10 +53,10 @@ public final class HaRuntime implements AutoCloseable {
         DataSource get() throws NamingException;
     }
 
-    private static volatile HaRuntime current = singleMode( new HaConfig( com.wikantik.ha.HaMode.SINGLE, "single",
+    private static volatile HaRuntime current = new HaRuntime( new HaConfig( com.wikantik.ha.HaMode.SINGLE, "single",
             Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ), Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ),
             Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ), Duration.ofMinutes( 30 ),
-            java.net.URI.create( "http://127.0.0.1:8080/api/health" ) ) );
+            java.net.URI.create( "http://127.0.0.1:8080/api/health" ) ), null, null );
 
     private final HaConfig config;
     private final RoleMachine machine;
@@ -83,10 +83,6 @@ public final class HaRuntime implements AutoCloseable {
         this.ticker = machine == null ? null : new HaTicker( machine, config );
     }
 
-    private static HaRuntime singleMode( final HaConfig cfg ) {
-        return new HaRuntime( cfg, null, null );
-    }
-
     /**
      * @throws IllegalArgumentException on bad timings or mode, or lease mode without a database: a lease cannot
      *         exist without it, and falling back to single mode would allow two writers
@@ -94,7 +90,7 @@ public final class HaRuntime implements AutoCloseable {
     public static HaRuntime create( final Properties props, final DataSourceSupplier ds ) {
         final HaConfig cfg = HaConfig.from( props );
         if ( cfg.mode() != HaMode.LEASE ) {
-            return singleMode( cfg );
+            return new HaRuntime( cfg, null, null );
         }
         final DataSource source;
         try {
@@ -143,6 +139,11 @@ public final class HaRuntime implements AutoCloseable {
      */
     public static HaRuntime forMachine( final HaConfig cfg, final RoleMachine machine ) {
         return new HaRuntime( cfg, machine, null );
+    }
+
+    /** As {@link #forMachine(HaConfig, RoleMachine)} with a lease store, so {@link #leaseStore()} answers; for tests. */
+    public static HaRuntime forMachine( final HaConfig cfg, final RoleMachine machine, final LeaseStore store ) {
+        return new HaRuntime( cfg, machine, store );
     }
 
     public HaConfig config() {
@@ -230,6 +231,7 @@ public final class HaRuntime implements AutoCloseable {
             throw new IllegalStateException( "startWatching was already called; the promotion listener is set" );
         }
         listener.promotion = promotion;
+        HaMetrics.register( com.wikantik.api.observability.MeterRegistryHolder.get(), this );
         ticker.start();
         final StandbyCatchUp c = catchUp;
         if ( c != null && catchUpTicker == null && !watchingStopped ) {

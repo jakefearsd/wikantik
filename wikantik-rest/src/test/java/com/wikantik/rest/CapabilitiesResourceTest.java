@@ -305,6 +305,13 @@ class CapabilitiesResourceTest {
     }
 
     @Test
+    void reportsHaModeAndLeaseSupport() throws Exception {
+        final JsonObject ha = doGetAsJson().getAsJsonObject( "ha" );
+        assertEquals( "single", ha.get( "mode" ).getAsString() );
+        assertTrue( ha.get( "leaseSupported" ).getAsBoolean() );
+    }
+
+    @Test
     void collabIsAlwaysPresent() throws Exception {
         assertTrue( doGetAsJson().getAsJsonObject( "collab" ).has( "enabled" ) );
     }

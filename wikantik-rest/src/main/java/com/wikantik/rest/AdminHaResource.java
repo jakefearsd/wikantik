@@ -1,0 +1,235 @@
+/*
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements.  See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership.  The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License.  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+ */
+package com.wikantik.rest;
+
+import com.google.gson.JsonObject;
+import com.wikantik.api.core.Session;
+import com.wikantik.api.spi.Wiki;
+import com.wikantik.auth.AuthorKeys;
+import com.wikantik.ha.Drain;
+import com.wikantik.ha.HaRole;
+import com.wikantik.ha.HaRuntime;
+import com.wikantik.ha.LeaseRow;
+import com.wikantik.ha.RoleMachine;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import java.io.IOException;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.function.Function;
+
+/**
+ * The operator's view of lease mode, {@code /admin/ha/*}, behind {@link AdminAuthFilter}. It is on {@link HaRoleFilter}'s
+ * pass list, so a standby serves it too. HA state is reached only through {@link HaRuntime#current()}.
+ *
+ * <ul>
+ *   <li>{@code GET /admin/ha}: 200 {@code {mode:"single"}}, or in lease mode {@code {mode:"lease", role, holderId, epoch,
+ *       deadlinePassed, lease:{holder, epoch, expires, renewed, released, holderVersion, lastTakeover, takeoverKind,
+ *       hold}}} (ISO-8601 instants, nulls kept); 503 when the lease row cannot be read.</li>
+ *   <li>{@code POST /admin/ha/step-down}: 202 {@code {state:"draining"}}, the response flushed, then the planned handover
+ *       runs on thread {@code wikantik-ha-stepdown} and the process exits; 409 with the reason when the handover would
+ *       be refused (single mode, not active, a hold is set, already draining).</li>
+ *   <li>{@code POST|DELETE /admin/ha/hold}: sets or clears the hold on the lease row, on either container (the lease
+ *       store bypasses the write guard); 200 with the {@code GET} body, 409 in single mode, 503 on a database error.</li>
+ * </ul>
+ *
+ * <p>Audit: the step-down is recorded by the {@code ha.stepped_down} event (reason {@code step_down}); each request and
+ * each hold change also logs an INFO line with the administrator's login. None is written to {@code /admin/audit}.</p>
+ */
+public class AdminHaResource extends RestServletBase {
+
+    private static final long serialVersionUID = 1L;
+    private static final Logger LOG = LogManager.getLogger( AdminHaResource.class );
+    private static final String STEP_DOWN = "/step-down";
+    private static final String HOLD = "/hold";
+    private static final String NOT_LEASE = "Not in lease mode";
+
+    private final transient Function< HttpServletRequest, String > adminKey;
+
+    public AdminHaResource() {
+        this.adminKey = null;
+    }
+
+    /** For tests: the caller's login. */
+    AdminHaResource( final Function< HttpServletRequest, String > adminKey ) {
+        this.adminKey = adminKey;
+    }
+
+    /** Admin endpoints are same-origin only. */
+    @Override
+    protected boolean isCrossOriginAllowed() {
+        return false;
+    }
+
+    private String loginOf( final HttpServletRequest request ) {
+        if( adminKey != null ) {
+            return adminKey.apply( request );
+        }
+        final Session session = Wiki.session().find( getEngine(), request );
+        return AuthorKeys.authorKeyFor( session );
+    }
+
+    @Override
+    protected void doGet( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
+        response.setHeader( "Cache-Control", "no-store" );
+        if( request.getPathInfo() != null && !"/".equals( request.getPathInfo() ) ) {
+            sendNotFound( response, "Unknown HA admin call" );
+            return;
+        }
+        sendStatus( response );
+    }
+
+    @Override
+    protected void doPost( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
+        response.setHeader( "Cache-Control", "no-store" );
+        final String path = request.getPathInfo();
+        if( STEP_DOWN.equals( path ) ) {
+            stepDown( request, response );
+        } else if( HOLD.equals( path ) ) {
+            hold( request, response, true );
+        } else {
+            sendNotFound( response, "Unknown HA admin call" );
+        }
+    }
+
+    @Override
+    protected void doDelete( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
+        response.setHeader( "Cache-Control", "no-store" );
+        if( HOLD.equals( request.getPathInfo() ) ) {
+            hold( request, response, false );
+        } else {
+            sendNotFound( response, "Unknown HA admin call" );
+        }
+    }
+
+    private void sendStatus( final HttpServletResponse response ) throws IOException {
+        final HaRuntime runtime = HaRuntime.current();
+        final JsonObject body = new JsonObject();
+        if( !runtime.leaseMode() ) {
+            body.addProperty( "mode", "single" );
+            RestJson.sendJsonKeepingNulls( response, body );
+            return;
+        }
+        final LeaseRow row;
+        try {
+            row = runtime.leaseStore().read();
+        } catch( final SQLException e ) {
+            LOG.warn( "ha admin: the lease row could not be read: {}", e.getMessage(), e );
+            sendError( response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "The lease row cannot be read", "lease-unreadable" );
+            return;
+        }
+        final RoleMachine machine = runtime.machine();
+        final HaRole role = machine.role();
+        body.addProperty( "mode", "lease" );
+        body.addProperty( "role", role.name().toLowerCase( Locale.ROOT ) );
+        body.addProperty( "holderId", machine.holder() );
+        body.addProperty( "epoch", machine.epoch() );
+        body.addProperty( "deadlinePassed", role == HaRole.ACTIVE && !machine.isOpen() );
+        final JsonObject lease = new JsonObject();
+        lease.addProperty( "holder", row.holder() );
+        lease.addProperty( "epoch", row.epoch() );
+        lease.addProperty( "expires", iso( row.expires() ) );
+        lease.addProperty( "renewed", iso( row.renewed() ) );
+        lease.addProperty( "released", row.released() );
+        lease.addProperty( "holderVersion", row.holderVersion() );
+        lease.addProperty( "lastTakeover", iso( row.lastTakeover() ) );
+        lease.addProperty( "takeoverKind", row.takeoverKind() == null ? null : row.takeoverKind().column() );
+        lease.addProperty( "hold", row.hold() );
+        body.add( "lease", lease );
+        RestJson.sendJsonKeepingNulls( response, body );
+    }
+
+    private static String iso( final Instant i ) {
+        return i == null ? null : i.toString();
+    }
+
+    private void stepDown( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
+        final HaRuntime runtime = HaRuntime.current();
+        if( !runtime.leaseMode() ) {
+            sendError( response, HttpServletResponse.SC_CONFLICT, NOT_LEASE, "single_mode" );
+            return;
+        }
+        final Optional< Drain > drain = runtime.drain();
+        if( drain.isEmpty() ) {
+            sendError( response, HttpServletResponse.SC_CONFLICT, "The handover is not wired yet; try again", "not_ready" );
+            return;
+        }
+        final Optional< Drain.Outcome > refused = drain.get().refusal();
+        if( refused.isPresent() ) {
+            sendError( response, HttpServletResponse.SC_CONFLICT, refusalMessage( refused.get() ),
+                refused.get().name().toLowerCase( Locale.ROOT ) );
+            return;
+        }
+        LOG.info( "ha admin: step-down requested by {}", loginOf( request ) );
+        final JsonObject body = new JsonObject();
+        body.addProperty( "state", "draining" );
+        response.setStatus( HttpServletResponse.SC_ACCEPTED );
+        RestJson.sendJsonKeepingNulls( response, body );
+        response.flushBuffer();
+        final Thread t = new Thread( () -> runStepDown( drain.get() ), "wikantik-ha-stepdown" );
+        t.setDaemon( true );
+        t.start();
+    }
+
+    private static void runStepDown( final Drain drain ) {
+        try {
+            final Drain.Outcome outcome = drain.stepDown( "step_down", true );
+            if( outcome != Drain.Outcome.DRAINED ) {
+                LOG.warn( "ha admin: the step-down did not run: {}", outcome );
+            }
+        } catch( final RuntimeException e ) {
+            LOG.warn( "ha admin: the step-down failed: {}", e.getMessage(), e );
+        }
+    }
+
+    private static String refusalMessage( final Drain.Outcome outcome ) {
+        return switch( outcome ) {
+            case SINGLE_MODE -> NOT_LEASE;
+            case NOT_ACTIVE -> "This container is not the active one";
+            case HOLD_SET -> "A hold is set (or the lease row is unreadable); clear it with DELETE /admin/ha/hold first";
+            case ALREADY_DRAINING -> "A handover is already in progress";
+            case LEASE_LOST -> "The lease was lost";
+            case DRAINED -> "Drained";
+        };
+    }
+
+    private void hold( final HttpServletRequest request, final HttpServletResponse response, final boolean on )
+            throws IOException {
+        final HaRuntime runtime = HaRuntime.current();
+        if( !runtime.leaseMode() ) {
+            sendError( response, HttpServletResponse.SC_CONFLICT, NOT_LEASE, "single_mode" );
+            return;
+        }
+        try {
+            runtime.leaseStore().setHold( on );
+        } catch( final SQLException e ) {
+            LOG.warn( "ha admin: the hold could not be {}: {}", on ? "set" : "cleared", e.getMessage(), e );
+            sendError( response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "The hold could not be changed",
+                "lease-unreadable" );
+            return;
+        }
+        LOG.info( "ha admin: hold {} by {}", on ? "set" : "cleared", loginOf( request ) );
+        sendStatus( response );
+    }
+}

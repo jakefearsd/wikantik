@@ -127,6 +127,9 @@ public class CapabilitiesResource extends RestServletBase {
             // the live kill switch, not the property: the registry's flag can change at runtime (ruling P8)
             result.put( "collab", Map.of( "enabled", collabRegistry.apply( getEngine() )
                     .map( CollabSessionRegistry::isEnabled ).orElse( false ) ) );
+            // the container's HA mode; leaseSupported tells a client that this build understands lease mode at all
+            result.put( "ha", Map.of( "mode", com.wikantik.ha.HaRuntime.current().leaseMode() ? "lease" : "single",
+                    "leaseSupported", true ) );
 
             response.setContentType( "application/json" );
             response.setCharacterEncoding( "UTF-8" );

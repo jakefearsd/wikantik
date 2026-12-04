@@ -119,10 +119,7 @@ public final class HaRuntime implements AutoCloseable {
 
     /** The single-mode runtime current before anything is installed: guard open, role ACTIVE, jobs allowed. */
     private static HaRuntime singleDefault() {
-        return new HaRuntime( new HaConfig( HaMode.SINGLE, "single", Duration.ofSeconds( 30 ),
-                Duration.ofSeconds( 10 ), Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ),
-                Duration.ofSeconds( 10 ), Duration.ofMinutes( 30 ),
-                java.net.URI.create( "http://127.0.0.1:8080/api/health" ) ), null, null );
+        return new HaRuntime( HaConfig.SINGLE_MODE, null, null );
     }
 
     /**

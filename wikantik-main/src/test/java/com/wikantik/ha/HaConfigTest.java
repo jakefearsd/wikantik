@@ -57,10 +57,16 @@ class HaConfigTest {
                 .getMessage().contains( "wikantik.ha.mode" ) );
     }
 
+    private static Properties lease() {
+        final Properties p = new Properties();
+        p.setProperty( "wikantik.ha.mode", "lease" );
+        return p;
+    }
+
     @Test
     void blankHolderIdIsHostPlusRandom() {
-        final String a = HaConfig.from( new Properties() ).holderId();
-        final String b = HaConfig.from( new Properties() ).holderId();
+        final String a = HaConfig.from( lease() ).holderId();
+        final String b = HaConfig.from( lease() ).holderId();
         assertTrue( a.matches( "^.+-[0-9a-f]{8}$" ), a );
         assertNotEquals( a, b );
     }
@@ -79,16 +85,49 @@ class HaConfigTest {
 
     @Test
     void deadlineNotBelowLeaseIsRefused() {
-        final Properties p = new Properties();
+        final Properties p = lease();
         p.setProperty( "wikantik.ha.lease.deadlineSeconds", "30" );
         assertNamesBothKeys( p );
     }
 
     @Test
     void renewNotBelowDeadlineIsRefused() {
-        final Properties p = new Properties();
+        final Properties p = lease();
         p.setProperty( "wikantik.ha.lease.renewSeconds", "20" );
         assertNamesBothKeys( p );
+    }
+
+    // ---- final review M-2: single mode does no lease-mode work ---------------------------------------------------
+
+    @Test
+    void singleModeIgnoresBadLeaseSettings() {
+        final Properties p = new Properties();
+        p.setProperty( "wikantik.ha.lease.deadlineSeconds", "40" );     // not below the lease
+        p.setProperty( "wikantik.ha.standby.pollSeconds", "soon" );     // not a number
+        p.setProperty( "wikantik.ha.probeUrl", "http://bad host/x" );   // not a URI
+        final HaConfig c = assertDoesNotThrow( () -> HaConfig.from( p ) );
+        assertEquals( HaMode.SINGLE, c.mode() );
+        assertEquals( Duration.ofSeconds( 20 ), c.deadline(), "single mode keeps the defaults" );
+    }
+
+    @Test
+    void leaseModeStillRefusesABadProbeUrl() {
+        final Properties p = lease();
+        p.setProperty( "wikantik.ha.probeUrl", "http://bad host/x" );
+        assertThrows( IllegalArgumentException.class, () -> HaConfig.from( p ) );
+    }
+
+    @Test
+    void singleModeNeverLooksUpTheHostName() {
+        final java.util.concurrent.atomic.AtomicInteger lookups = new java.util.concurrent.atomic.AtomicInteger();
+        final HaConfig.HostName counting = () -> {
+            lookups.incrementAndGet();
+            return "host";
+        };
+        HaConfig.from( new Properties(), counting );
+        assertEquals( 0, lookups.get(), "InetAddress.getLocalHost() can block on DNS" );
+        assertTrue( HaConfig.from( lease(), counting ).holderId().startsWith( "host-" ) );
+        assertEquals( 1, lookups.get() );
     }
 
     private static void assertNamesBothKeys( final Properties p ) {

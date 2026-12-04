@@ -133,7 +133,7 @@ public final class ConnectorWiringHelper {
         engine.setManager( ConnectorConfigService.class, service );
 
         if ( enabled ) {
-            runtime.startDueTickScheduler( service::intervalHoursFor );
+            runtime.startDueTickScheduler( service::intervalHoursFor, com.wikantik.ha.Ha::isActive );
         }
         LOG.info( "connector runtime wired: {} connector(s) after DB rebuild, enabled={}",
             runtime.registry().ids().size(), enabled );

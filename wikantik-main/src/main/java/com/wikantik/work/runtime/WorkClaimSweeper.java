@@ -63,7 +63,7 @@ public final class WorkClaimSweeper implements AutoCloseable {
     private WorkClaimSweeper( final WorkService service, final Duration interval ) {
         this.service = service;
         this.daemon = new WorkDaemon( "work-claim-sweeper", interval, this::cycle,
-            "work claim sweeper stopped — claims will not expire until restart", LOG );
+            "work claim sweeper stopped — claims will not expire until restart", LOG, com.wikantik.ha.Ha::isActive );
     }
 
     /** Whether the sweeper thread is running (false once closed or stopped by an uncaught throwable). */

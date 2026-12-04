@@ -23,6 +23,7 @@ import org.apache.logging.log4j.Logger;
 
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 /**
  * One daemon thread that runs a cycle every {@code interval} until closed: the loop, the timed wait, the handler for
@@ -39,6 +40,7 @@ final class WorkDaemon implements AutoCloseable {
     private final String stoppedMessage;
     private final Object lock = new Object();
     private final Logger log;
+    private final BooleanSupplier mayRun;
     private final Thread thread;
     private boolean closed;
 
@@ -50,7 +52,18 @@ final class WorkDaemon implements AutoCloseable {
     /** As above, reporting a stopped thread and a slow close through the owner's logger. */
     WorkDaemon( final String threadName, final Duration interval, final Runnable cycle,
                 final String stoppedMessage, final Logger log ) {
+        this( threadName, interval, cycle, stoppedMessage, log, () -> true );
+    }
+
+    /**
+     * As above, running a cycle only while {@code mayRun} is true ({@code Ha::isActive} in production). The gate is
+     * checked once per cycle: a standby keeps the thread and its schedule but does no work, because the claim sweeper's
+     * UPDATE bypasses the {@code Jdbc} statement check and no statement-level gate would catch it.
+     */
+    WorkDaemon( final String threadName, final Duration interval, final Runnable cycle,
+                final String stoppedMessage, final Logger log, final BooleanSupplier mayRun ) {
         this.log = log;
+        this.mayRun = mayRun;
         this.intervalNanos = interval.toNanos();
         this.cycle = cycle;
         this.stoppedMessage = stoppedMessage;
@@ -91,7 +104,11 @@ final class WorkDaemon implements AutoCloseable {
 
     private void run() {
         while ( !closed() ) {
-            cycle.run();
+            if ( mayRun.getAsBoolean() ) {
+                cycle.run();
+            } else {
+                log.debug( "{}: cycle skipped, container is not active", thread.getName() );
+            }
             if ( !pause() ) {
                 return;
             }

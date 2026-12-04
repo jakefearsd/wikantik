@@ -50,9 +50,11 @@ public final class BundleEvalWiring {
         final BundleEvalThresholds thresholds = loadThresholds( corpus );
         final String configId = props == null ? "unknown"
             : props.getProperty( "wikantik.applicationName", "wikantik" );
-        return new BundleEvalScheduler(
+        final BundleEvalScheduler scheduler = new BundleEvalScheduler(
             new BundleHarnessAdapter( bundleService ), Path.of( corpus ),
             thresholds, new BundleEvalRunDao( dataSource )::insert, configId, precisionK, interval );
+        scheduler.setMayRun( com.wikantik.ha.Ha::isActive );
+        return scheduler;
         // NB: the 4th arg is a Consumer< BundleEvalRun > (the Task-4 write seam); the DAO stays final
         // and we pass its ::insert method reference, not the DAO itself.
     }

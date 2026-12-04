@@ -118,6 +118,7 @@ public final class OntologyWiringHelper {
                 props.getProperty( "wikantik.ontology.compaction.interval.hours", "168" ) );
         final OntologyRebuildScheduler scheduler =
                 new OntologyRebuildScheduler( coordinator, rebuildIntervalHours, compactionIntervalHours );
+        scheduler.setMayRun( com.wikantik.ha.Ha::isActive );
         scheduler.start();
         // Closed by WikiEngine.shutdown(): stop the timer, drain the workers, close the dataset.
         engine.setManager( OntologyRuntime.class, new OntologyRuntime( scheduler, pageQueue, mgr ) );

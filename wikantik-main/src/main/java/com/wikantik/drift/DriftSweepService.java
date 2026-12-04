@@ -18,6 +18,7 @@
  */
 package com.wikantik.drift;
 
+import java.util.function.BooleanSupplier;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.exceptions.ProviderException;
 import com.wikantik.api.frontmatter.FrontmatterParseException;
@@ -76,6 +77,13 @@ public final class DriftSweepService {
     private volatile int progressTotal;
     /** Last sweep failure message; null when the last sweep succeeded or none failed since the latest trigger. */
     private volatile String lastError;
+    /** Role gate (blue/green stage C): checked per run; {@code Ha::mayWrite} in production: the ontology hook triggers a sweep during promotion. */
+    private volatile BooleanSupplier mayRun = () -> true;
+
+    /** Installs the role gate; the default is always-true. */
+    public void setMayRun( final BooleanSupplier mayRun ) {
+        this.mayRun = java.util.Objects.requireNonNull( mayRun, "mayRun" );
+    }
 
     public DriftSweepService( final PageManager pageManager,
                               final SchemaDrivenFrontmatterValidator validator,
@@ -158,6 +166,10 @@ public final class DriftSweepService {
      * @throws SweepAlreadyRunningException if a sweep is already known to be running
      */
     public void triggerAsync( final String triggeredBy ) {
+        if ( !mayRun.getAsBoolean() ) {
+            LOG.debug( "drift sweep ({}) not started: the write guard is closed", triggeredBy );
+            return;
+        }
         // Clear any prior failure the instant a new sweep is accepted, so a client polling /status
         // during the brief pre-running window never mistakes a stale error for this sweep's outcome.
         this.lastError = null;

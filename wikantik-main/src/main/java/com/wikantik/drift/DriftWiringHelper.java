@@ -75,6 +75,7 @@ public final class DriftWiringHelper {
                 SchemaValidationPageFilter.engineBackedCtx( props, pageManager,
                                                             structuralIndexOrNull( engine ) ),
                 new DriftSnapshotRepository( dataSource ) );
+        service.setMayRun( com.wikantik.ha.Ha::mayWrite );
         engine.setManager( DriftSweepService.class, service );
 
         if ( coordinator != null ) {

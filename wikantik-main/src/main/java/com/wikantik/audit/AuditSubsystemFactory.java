@@ -18,6 +18,7 @@
  */
 package com.wikantik.audit;
 
+import java.util.function.BooleanSupplier;
 import javax.sql.DataSource;
 
 /** Builds the audit subsystem: JDBC repository, async service, and writer thread. */
@@ -30,7 +31,7 @@ public final class AuditSubsystemFactory {
     public static AuditSubsystem build( final DataSource dataSource, final int queueCapacity ) {
         final JdbcAuditRepository repo = new JdbcAuditRepository( dataSource );
         final DefaultAuditService service = new DefaultAuditService( repo, queueCapacity );
-        final AuditWriterThread writer = new AuditWriterThread( service, repo );
+        final AuditWriterThread writer = new AuditWriterThread( service, repo, com.wikantik.ha.Ha::isActive, com.wikantik.ha.Ha::mayWrite );
         writer.start();
         return new AuditSubsystem( service, writer );
     }

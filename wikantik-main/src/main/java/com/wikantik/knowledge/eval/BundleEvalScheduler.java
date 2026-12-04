@@ -18,6 +18,7 @@
  */
 package com.wikantik.knowledge.eval;
 
+import java.util.function.BooleanSupplier;
 import com.wikantik.api.eval.BundleEvalQuestion;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -44,6 +45,13 @@ public final class BundleEvalScheduler {
     private final int precisionK;
     private final long intervalHours;
     private ScheduledExecutorService executor;
+    /** Role gate (blue/green stage C): checked per run; {@code Ha::isActive} in production. */
+    private volatile BooleanSupplier mayRun = () -> true;
+
+    /** Installs the role gate; the default is always-true. */
+    public void setMayRun( final BooleanSupplier mayRun ) {
+        this.mayRun = java.util.Objects.requireNonNull( mayRun, "mayRun" );
+    }
 
     public BundleEvalScheduler( final BundleEvalRunner.BundleRetriever retriever, final Path corpusCsv,
                                 final BundleEvalThresholds thresholds, final Consumer< BundleEvalRun > runWriter,
@@ -74,6 +82,10 @@ public final class BundleEvalScheduler {
 
     /** One scheduled tick: load corpus → run → check → persist → alert. Never throws. */
     void runOnce() {
+        if ( !mayRun.getAsBoolean() ) {
+            LOG.debug( "bundle-eval run skipped: container is not active" );
+            return;
+        }
         try {
             final List< BundleEvalQuestion > corpus = BundleCorpusLoader.load( corpusCsv );
             if ( corpus.isEmpty() ) {

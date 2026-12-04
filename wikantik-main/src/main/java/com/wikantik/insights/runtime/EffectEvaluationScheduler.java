@@ -18,6 +18,7 @@
  */
 package com.wikantik.insights.runtime;
 
+import java.util.function.BooleanSupplier;
 import com.wikantik.insights.EffectEvaluator;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -48,6 +49,13 @@ public final class EffectEvaluationScheduler implements AutoCloseable {
     private final long intervalHours;
     private final Clock clock;
     private ScheduledExecutorService executor;
+    /** Role gate (blue/green stage C): checked per run; {@code Ha::isActive} in production. */
+    private volatile BooleanSupplier mayRun = () -> true;
+
+    /** Installs the role gate; the default is always-true. */
+    public void setMayRun( final BooleanSupplier mayRun ) {
+        this.mayRun = java.util.Objects.requireNonNull( mayRun, "mayRun" );
+    }
 
     public EffectEvaluationScheduler( final EffectEvaluator evaluator, final long intervalHours ) {
         this( evaluator, intervalHours, Clock.systemUTC() );
@@ -77,6 +85,10 @@ public final class EffectEvaluationScheduler implements AutoCloseable {
 
     /** One scheduled tick. Never throws. */
     void runOnce() {
+        if ( !mayRun.getAsBoolean() ) {
+            LOG.debug( "scheduled effect evaluation skipped: container is not active" );
+            return;
+        }
         try {
             final int evaluated = evaluator.evaluatePending( LocalDate.now( clock ) );
             if ( evaluated > 0 ) {

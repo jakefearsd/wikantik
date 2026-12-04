@@ -255,6 +255,7 @@ public final class SearchWiringHelper {
 
         final AsyncEmbeddingIndexListener listener =
             new AsyncEmbeddingIndexListener( indexService, modelCode );
+        listener.setMayRun( com.wikantik.ha.Ha::isActive );
         // Backends with an in-process index (inmemory, lucene-hnsw) refresh it
         // incrementally after each embedding write. pgvector dual-writes the embedding
         // column in EmbeddingIndexService, so it needs no listener-side callback.
@@ -471,7 +472,7 @@ public final class SearchWiringHelper {
             engine.setManager( RetrievalQualityRunner.class, runner );
 
             if ( TextUtil.getBooleanProperty( props, "wikantik.retrieval.cron.enabled", true ) ) {
-                runner.scheduleNightly();
+                runner.scheduleNightlyGated( com.wikantik.ha.Ha::isActive );
                 LOG.info( "RetrievalQualityRunner registered with nightly schedule (hour={}Z)", hour );
             } else {
                 LOG.info( "RetrievalQualityRunner registered (nightly schedule disabled by config)" );

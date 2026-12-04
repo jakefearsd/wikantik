@@ -18,6 +18,7 @@
  */
 package com.wikantik.insights.runtime;
 
+import java.util.function.BooleanSupplier;
 import com.wikantik.insights.readers.ReaderAnalyticsReadback;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -44,6 +45,13 @@ public final class ReaderAnalyticsScheduler implements AutoCloseable {
     private final long period;
     private final TimeUnit unit;
     private ScheduledExecutorService executor;
+    /** Role gate (blue/green stage C): checked per run; {@code Ha::isActive} in production. */
+    private volatile BooleanSupplier mayRun = () -> true;
+
+    /** Installs the role gate; the default is always-true. */
+    public void setMayRun( final BooleanSupplier mayRun ) {
+        this.mayRun = java.util.Objects.requireNonNull( mayRun, "mayRun" );
+    }
 
     public ReaderAnalyticsScheduler( final ReaderAnalyticsReadback readback, final int intervalHours ) {
         this( readback::runOnce, INITIAL_DELAY_MINUTES, Math.max( 1, intervalHours ) * 60L, TimeUnit.MINUTES );
@@ -70,7 +78,11 @@ public final class ReaderAnalyticsScheduler implements AutoCloseable {
                 initialDelay, unit, period, unit );
     }
 
-    private void tick() {
+    void tick() {
+        if ( !mayRun.getAsBoolean() ) {
+            LOG.debug( "scheduled reader analytics read-back skipped: container is not active" );
+            return;
+        }
         try {
             task.run();
         } catch ( final Throwable t ) {   // an Error must not silently cancel the periodic task

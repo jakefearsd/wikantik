@@ -18,6 +18,7 @@
  */
 package com.wikantik.collab.adapter;
 
+import java.util.function.BooleanSupplier;
 import com.wikantik.WikiEngine;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.managers.PageManager;
@@ -123,7 +124,7 @@ public final class CollabWiring implements AutoCloseable {
             t.setDaemon( true );
             return t;
         } );
-        ticker.scheduleAtFixedRate( guarded( registry::tick ), 1, 1, TimeUnit.SECONDS );
+        ticker.scheduleAtFixedRate( guarded( registry::tick, com.wikantik.ha.Ha::isActive ), 1, 1, TimeUnit.SECONDS );
         final CollabWiring wiring = new CollabWiring( registry, listener, ticker );
         engine.setManager( CollabWiring.class, wiring );
         LOG.info( "Collaboration wired (enabled={})", config.enabled() );
@@ -147,7 +148,19 @@ public final class CollabWiring implements AutoCloseable {
 
     /** One escaping Error would cancel a fixed-rate task for good, so everything is caught and logged. */
     static Runnable guarded( final Runnable tick ) {
+        return guarded( tick, () -> true );
+    }
+
+    /**
+     * As {@link #guarded(Runnable)}, doing nothing on a tick while {@code mayRun} is false (a standby): the thread
+     * keeps ticking, and draft retention, rename retries and session publishes resume once the container is active.
+     */
+    static Runnable guarded( final Runnable tick, final BooleanSupplier mayRun ) {
         return () -> {
+            if ( !mayRun.getAsBoolean() ) {
+                LOG.debug( "Collaboration tick skipped: container is not active" );
+                return;
+            }
             try {
                 tick.run();
             } catch( final Throwable t ) {

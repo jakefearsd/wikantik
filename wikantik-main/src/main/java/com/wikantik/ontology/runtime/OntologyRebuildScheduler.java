@@ -18,6 +18,7 @@
  */
 package com.wikantik.ontology.runtime;
 
+import java.util.function.BooleanSupplier;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -60,6 +61,13 @@ public final class OntologyRebuildScheduler {
     private final Clock clock;
     private final Supplier< ScheduledExecutorService > executorFactory;
     private volatile ScheduledExecutorService executor;
+    /** Role gate (blue/green stage C): checked per run; {@code Ha::isActive} in production. */
+    private volatile BooleanSupplier mayRun = () -> true;
+
+    /** Installs the role gate; the default is always-true. */
+    public void setMayRun( final BooleanSupplier mayRun ) {
+        this.mayRun = java.util.Objects.requireNonNull( mayRun, "mayRun" );
+    }
 
     public OntologyRebuildScheduler( final OntologyRebuildCoordinator coordinator,
                                       final long rebuildIntervalHours,
@@ -149,6 +157,10 @@ public final class OntologyRebuildScheduler {
 
     /** One scheduled rebuild tick — triggers a rebuild, swallowing the "already running" conflict. */
     void runRebuildOnce() {
+        if ( !mayRun.getAsBoolean() ) {
+            LOG.debug( "scheduled ontology rebuild skipped: container is not active" );
+            return;
+        }
         try {
             coordinator.triggerRebuild();
             LOG.info( "scheduled ontology rebuild triggered" );
@@ -172,6 +184,10 @@ public final class OntologyRebuildScheduler {
      * compaction is not pushed back a whole interval by a coincident rebuild.
      */
     Duration runCompactionOnce() {
+        if ( !mayRun.getAsBoolean() ) {
+            LOG.debug( "scheduled ontology compaction skipped: container is not active" );
+            return compactionInterval();
+        }
         try {
             coordinator.triggerCompaction();
             LOG.info( "scheduled ontology compaction triggered" );

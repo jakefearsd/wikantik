@@ -18,6 +18,7 @@
  */
 package com.wikantik.audit;
 
+import java.util.function.BooleanSupplier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import java.time.Duration;
@@ -39,6 +40,10 @@ public final class AuditWriterThread extends Thread {
     private static final long DEFAULT_BACKOFF_MILLIS = 250;
 
     private final long backoffMillis;
+    /** Polling gate ({@code Ha::isActive} in production): while false, entries wait in the queue. */
+    private final BooleanSupplier mayRun;
+    /** Shutdown-drain gate ({@code Ha::mayWrite}): a planned drain still flushes before the lease is released. */
+    private final BooleanSupplier mayDrain;
     private volatile boolean running = true;
     private volatile int inFlight;
     private final java.util.concurrent.atomic.AtomicInteger lostSinceShutdown = new java.util.concurrent.atomic.AtomicInteger();
@@ -48,7 +53,20 @@ public final class AuditWriterThread extends Thread {
     }
 
     AuditWriterThread( final DefaultAuditService service, final AuditRepository repository, final long backoffMillis ) {
+        this( service, repository, backoffMillis, () -> true, () -> true );
+    }
+
+    /** As the public constructor, with the role gates: polling gates on {@code mayRun}, the shutdown drain on {@code mayDrain}. */
+    public AuditWriterThread( final DefaultAuditService service, final AuditRepository repository,
+                              final BooleanSupplier mayRun, final BooleanSupplier mayDrain ) {
+        this( service, repository, DEFAULT_BACKOFF_MILLIS, mayRun, mayDrain );
+    }
+
+    AuditWriterThread( final DefaultAuditService service, final AuditRepository repository, final long backoffMillis,
+                       final BooleanSupplier mayRun, final BooleanSupplier mayDrain ) {
         super( "audit-writer" );
+        this.mayRun = mayRun;
+        this.mayDrain = mayDrain;
         setDaemon( true );
         this.service = service;
         this.repository = repository;
@@ -109,6 +127,11 @@ public final class AuditWriterThread extends Thread {
     public void run() {
         while ( running ) {
             try {
+                if ( !mayRun.getAsBoolean() ) {
+                    // Standby: leave the entries queued (overflow is counted as dropped) until this container is active.
+                    Thread.sleep( POLL_MILLIS );
+                    continue;
+                }
                 final AuditEntry first = service.pollOne( POLL_MILLIS );
                 if ( first == null ) continue;
                 final List<AuditEntry> batch = new ArrayList<>();
@@ -122,6 +145,11 @@ public final class AuditWriterThread extends Thread {
         }
         // Final drain: the whole queue, in batches. The interrupt flag is cleared so retries can back off.
         Thread.interrupted();
+        if ( !mayDrain.getAsBoolean() ) {
+            LOG.warn( "Audit writer not draining on shutdown: the write guard is closed, {} queued entries are left",
+                    service.queued() );
+            return;
+        }
         try {
             while ( true ) {
                 final List<AuditEntry> tail = new ArrayList<>();
@@ -154,6 +182,10 @@ public final class AuditWriterThread extends Thread {
             LOG.warn( "Interrupted while waiting for the audit writer to drain" );
         }
         final int left = service.queued() + ( isAlive() ? inFlight : 0 );
+        if ( !mayDrain.getAsBoolean() ) {
+            // Logged by run(); a standby's closed guard refuses the write, so leaving the queue is not a loss to report.
+            return left == 0;
+        }
         final int lost = lostSinceShutdown.get();
         if ( isAlive() || left > 0 || lost > 0 ) {
             // LOG.error justified: audit entries are lost on this shutdown

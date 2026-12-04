@@ -65,6 +65,7 @@ public final class ApiKeyServiceHolder {
             try {
                 final DataSource ds = JndiDataSources.lookupOrThrowNaming( datasource );
                 final ApiKeyService svc = new ApiKeyService( ds );
+                svc.setTouchGate( com.wikantik.ha.Ha::isActive );
                 cached = svc;
                 LOG.info( "ApiKeyService initialized from JNDI DataSource '{}'", datasource );
                 return svc;

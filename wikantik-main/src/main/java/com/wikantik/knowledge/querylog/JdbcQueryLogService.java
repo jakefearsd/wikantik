@@ -18,6 +18,7 @@
  */
 package com.wikantik.knowledge.querylog;
 
+import java.util.function.BooleanSupplier;
 import com.wikantik.api.querylog.ActorType;
 import com.wikantik.api.querylog.QueryLogService;
 import com.wikantik.api.querylog.SourceSurface;
@@ -56,11 +57,19 @@ public final class JdbcQueryLogService implements QueryLogService {
     private final Jdbc jdbc;
     private final boolean enabled;
     private final Executor executor;
+    private final BooleanSupplier mayRun;
 
     public JdbcQueryLogService( final DataSource dataSource, final boolean enabled, final Executor executor ) {
+        this( dataSource, enabled, executor, () -> true );
+    }
+
+    /** As above; a record is dropped at submit while {@code mayRun} is false ({@code Ha::isActive} in production). */
+    public JdbcQueryLogService( final DataSource dataSource, final boolean enabled, final Executor executor,
+                                final BooleanSupplier mayRun ) {
         this.jdbc = new Jdbc( dataSource );
         this.enabled = enabled;
         this.executor = executor;
+        this.mayRun = mayRun;
     }
 
     @Override
@@ -75,6 +84,10 @@ public final class JdbcQueryLogService implements QueryLogService {
         if ( !enabled || query == null || query.isBlank() ) {
             return;
         }
+        if ( !mayRun.getAsBoolean() ) {
+            LOG.debug( "Query-log record dropped: container is not active" );
+            return;
+        }
         try {
             executor.execute( () -> insert( query, actor, surface, resultCount, coverage, sessionHash ) );
         } catch ( final RuntimeException e ) {
@@ -87,6 +100,10 @@ public final class JdbcQueryLogService implements QueryLogService {
     public void recordClick( final String sessionHash, final String queryText, final int rank ) {
         if ( !enabled || sessionHash == null || sessionHash.isBlank()
                 || queryText == null || queryText.isBlank() ) {
+            return;
+        }
+        if ( !mayRun.getAsBoolean() ) {
+            LOG.debug( "Query-log click dropped: container is not active" );
             return;
         }
         try {

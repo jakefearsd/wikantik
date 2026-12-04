@@ -18,7 +18,9 @@
  */
 package com.wikantik.knowledge.eval;
 
+import java.util.function.BooleanSupplier;
 import com.wikantik.api.eval.RetrievalMode;
+import com.wikantik.ha.RoleGated;
 import com.wikantik.api.eval.RetrievalQualityRunner;
 import com.wikantik.api.eval.RetrievalRunResult;
 import org.apache.logging.log4j.LogManager;
@@ -115,7 +117,15 @@ public final class DefaultRetrievalQualityRunner implements RetrievalQualityRunn
     }
 
     @Override
-    public synchronized void scheduleNightly() {
+    public void scheduleNightly() {
+        scheduleNightlyGated( () -> true );
+    }
+
+    /**
+     * As {@link #scheduleNightly()}, skipping a tick while {@code mayRun} is false ({@code Ha::isActive} in production);
+     * the timer keeps its schedule and the first tick after the container turns active runs normally.
+     */
+    public synchronized void scheduleNightlyGated( final BooleanSupplier mayRun ) {
         if ( scheduleStarted ) {
             LOG.debug( "scheduleNightly() called twice; skipping" );
             return;
@@ -128,7 +138,7 @@ public final class DefaultRetrievalQualityRunner implements RetrievalQualityRunn
             } );
         }
         final long initialDelaySec = secondsUntilNextRun( Instant.now() );
-        scheduler.scheduleAtFixedRate( this::runAllForNightly,
+        scheduler.scheduleAtFixedRate( RoleGated.tick( mayRun, this::runAllForNightly, "nightly retrieval-quality run" ),
             initialDelaySec, TimeUnit.DAYS.toSeconds( 1 ), TimeUnit.SECONDS );
         scheduleStarted = true;
         LOG.info( "Retrieval-quality nightly scheduled in {}s (every 24h, hour={}Z)",
@@ -259,12 +269,9 @@ public final class DefaultRetrievalQualityRunner implements RetrievalQualityRunn
     // ---- internals ----
 
     private List< String > resolveAll( final List< String > pageNames ) {
-        if ( pageNames == null || pageNames.isEmpty() ) return List.of();
-        final List< String > out = new ArrayList<>( pageNames.size() );
-        for ( final String name : pageNames ) {
-            final Optional< String > id = resolver.canonicalIdForSlug( name );
-            id.ifPresent( out::add );
-        }
+        final List< String > out = new ArrayList<>();
+        Optional.ofNullable( pageNames ).orElse( List.of() )
+            .forEach( name -> resolver.canonicalIdForSlug( name ).ifPresent( out::add ) );
         return out;
     }
 

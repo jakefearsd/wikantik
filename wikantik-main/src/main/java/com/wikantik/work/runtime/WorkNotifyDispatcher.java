@@ -60,7 +60,7 @@ public final class WorkNotifyDispatcher implements AutoCloseable {
         this.service = service;
         this.clock = clock;
         this.daemon = new WorkDaemon( "work-notify-dispatcher", interval, this::cycle,
-            "work notify dispatcher stopped — notifications will not be sent until restart", LOG );
+            "work notify dispatcher stopped — notifications will not be sent until restart", LOG, com.wikantik.ha.Ha::isActive );
     }
 
     /** Starts the dispatcher; the interval is {@code service.notifications().settings().dispatchInterval()}. */

@@ -106,6 +106,7 @@ public final class InsightsWiring {
                 store, site, settings.effectWindowDays(), settings.effectMinBaselineImpressions(),
                 EFFECT_SNAPSHOT_TOLERANCE_DAYS );
         final EffectEvaluationScheduler scheduler = new EffectEvaluationScheduler( evaluator, EFFECT_INTERVAL_HOURS );
+        scheduler.setMayRun( com.wikantik.ha.Ha::isActive );
         scheduler.start();
         background.add( scheduler );
     }
@@ -142,6 +143,7 @@ public final class InsightsWiring {
                 settings.resolveSiteHost( env.baseUrl() ), settings.readbackDays(), Clock.systemUTC(),
                 env.meters() );
         final ReaderAnalyticsScheduler scheduler = new ReaderAnalyticsScheduler( readback, settings.readbackHours() );
+        scheduler.setMayRun( com.wikantik.ha.Ha::isActive );
         scheduler.start();
         background.add( scheduler );
     }

@@ -18,6 +18,7 @@
  */
 package com.wikantik.auth.apikeys;
 
+import java.util.function.BooleanSupplier;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.stats.CacheStats;
@@ -98,6 +99,14 @@ public class ApiKeyService {
      * Populated lazily on cache miss; entries survive until the verifyCache evicts them.
      */
     private final ConcurrentHashMap< Integer, String > idToHash = new ConcurrentHashMap<>();
+
+    /** Gate for the last-used touch ({@code Ha::isActive} in production): a standby verifies keys but never writes. */
+    private volatile BooleanSupplier touchGate = () -> true;
+
+    /** Installs the touch gate; the default is always-true. */
+    public void setTouchGate( final BooleanSupplier touchGate ) {
+        this.touchGate = java.util.Objects.requireNonNull( touchGate, "touchGate" );
+    }
 
     public ApiKeyService( final DataSource dataSource ) {
         this.jdbc = new Jdbc( dataSource );
@@ -256,7 +265,13 @@ public class ApiKeyService {
         final String hash = sha256Hex( plaintext );
         return verifyCache.get( hash, h -> {
             final Optional< Record > looked = lookupByHash( h );
-            looked.ifPresent( rec -> touchExecutor.submit( () -> touchLastUsed( rec.id() ) ) );
+            looked.ifPresent( rec -> {
+                if ( touchGate.getAsBoolean() ) {
+                    touchExecutor.submit( () -> touchLastUsed( rec.id() ) );
+                } else {
+                    LOG.debug( "API key last-used touch dropped: container is not active" );
+                }
+            } );
             return looked;
         } );
     }

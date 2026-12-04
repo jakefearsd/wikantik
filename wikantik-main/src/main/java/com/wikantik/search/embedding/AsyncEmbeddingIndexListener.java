@@ -18,6 +18,7 @@
  */
 package com.wikantik.search.embedding;
 
+import java.util.function.BooleanSupplier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -62,6 +63,13 @@ public class AsyncEmbeddingIndexListener implements Consumer< List< UUID > >, Au
     private final boolean ownsExecutor;
     private volatile Consumer< List< UUID > > postIndexCallback;
     private volatile Consumer< List< UUID > > chunkChangeCallback;
+    /** Role gate (blue/green stage C): checked per run; {@code Ha::isActive} in production. */
+    private volatile BooleanSupplier mayRun = () -> true;
+
+    /** Installs the role gate; the default is always-true. */
+    public void setMayRun( final BooleanSupplier mayRun ) {
+        this.mayRun = java.util.Objects.requireNonNull( mayRun, "mayRun" );
+    }
 
     /**
      * Builds a listener backed by a private single-thread executor. Caller
@@ -147,6 +155,10 @@ public class AsyncEmbeddingIndexListener implements Consumer< List< UUID > >, Au
     @Override
     public void accept( final List< UUID > chunkIds ) {
         if ( chunkIds == null || chunkIds.isEmpty() ) {
+            return;
+        }
+        if ( !mayRun.getAsBoolean() ) {
+            LOG.debug( "Embedding reindex of {} chunks skipped: container is not active", chunkIds.size() );
             return;
         }
         // Defensive copy — the caller may mutate after return.

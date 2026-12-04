@@ -18,6 +18,7 @@
  */
 package com.wikantik.knowledge.querylog;
 
+import java.util.function.BooleanSupplier;
 import com.wikantik.api.briefing.BriefingLogEntry;
 import com.wikantik.api.briefing.BriefingLogService;
 import com.wikantik.jdbc.Jdbc;
@@ -49,16 +50,28 @@ public final class JdbcBriefingLogService implements BriefingLogService {
     private final Jdbc jdbc;
     private final boolean enabled;
     private final Executor executor;
+    private final BooleanSupplier mayRun;
 
     public JdbcBriefingLogService( final DataSource dataSource, final boolean enabled, final Executor executor ) {
+        this( dataSource, enabled, executor, () -> true );
+    }
+
+    /** As above; an entry is dropped at submit while {@code mayRun} is false ({@code Ha::isActive} in production). */
+    public JdbcBriefingLogService( final DataSource dataSource, final boolean enabled, final Executor executor,
+                                   final BooleanSupplier mayRun ) {
         this.jdbc = new Jdbc( dataSource );
         this.enabled = enabled;
         this.executor = executor;
+        this.mayRun = mayRun;
     }
 
     @Override
     public void log( final BriefingLogEntry entry ) {
         if ( !enabled || entry == null ) {
+            return;
+        }
+        if ( !mayRun.getAsBoolean() ) {
+            LOG.debug( "Briefing-log entry dropped: container is not active" );
             return;
         }
         try {

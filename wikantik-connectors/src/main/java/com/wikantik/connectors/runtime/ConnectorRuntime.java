@@ -27,6 +27,7 @@ import org.apache.logging.log4j.Logger;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.function.BooleanSupplier;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
@@ -149,6 +150,12 @@ public final class ConnectorRuntime {
      *  own interval (via {@code intervals}) and syncs the ones that are due. Replaces the old
      *  single fixed-rate scheduler so each connector can carry its own interval. */
     public synchronized void startDueTickScheduler( final IntervalProvider intervals ) {
+        startDueTickScheduler( intervals, () -> true );
+    }
+
+    /** As {@link #startDueTickScheduler(IntervalProvider)}, skipping a tick while {@code mayRun} is false (a standby);
+     *  the timer keeps its schedule and the next tick after the container turns active runs normally. */
+    public synchronized void startDueTickScheduler( final IntervalProvider intervals, final BooleanSupplier mayRun ) {
         if ( isSchedulerRunning() ) {
             // idempotent restart — shut the prior executor down first so a second start
             // (e.g. a startup retry) can't orphan a live scheduled task
@@ -160,8 +167,17 @@ public final class ConnectorRuntime {
             t.setDaemon( true );
             return t;
         } );
-        executor.scheduleAtFixedRate( () -> syncDue( intervals, Instant.now() ), 60, 60, TimeUnit.SECONDS );
+        executor.scheduleAtFixedRate( () -> dueTick( intervals, mayRun ), 60, 60, TimeUnit.SECONDS );
         LOG.info( "connector due-tick scheduler started (60s tick, {} connectors)", registry.ids().size() );
+    }
+
+    /** One scheduled tick: nothing while {@code mayRun} is false, otherwise {@link #syncDue}. Package-visible for testing. */
+    void dueTick( final IntervalProvider intervals, final BooleanSupplier mayRun ) {
+        if ( !mayRun.getAsBoolean() ) {
+            LOG.debug( "connector due-tick skipped: container is not active" );
+            return;
+        }
+        syncDue( intervals, Instant.now() );
     }
 
     /** Syncs every registered connector whose interval has elapsed as of {@code now}. A connector

@@ -18,6 +18,7 @@
  */
 package com.wikantik.knowledge.querylog;
 
+import java.util.function.BooleanSupplier;
 import com.wikantik.api.briefing.BriefingLogService;
 
 import javax.sql.DataSource;
@@ -46,7 +47,7 @@ public final class BriefingLogWiring {
     public static BriefingLogService build( final DataSource dataSource, final Properties props ) {
         final boolean enabled = props == null
             || Boolean.parseBoolean( props.getProperty( ENABLED_KEY, "true" ) );
-        return new JdbcBriefingLogService( dataSource, enabled, writerExecutor() );
+        return new JdbcBriefingLogService( dataSource, enabled, writerExecutor(), com.wikantik.ha.Ha::isActive );
     }
 
     /** One daemon writer thread + a bounded queue; discard-oldest on overflow (fail-open). */

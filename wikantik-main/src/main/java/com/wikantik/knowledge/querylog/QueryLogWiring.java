@@ -18,6 +18,7 @@
  */
 package com.wikantik.knowledge.querylog;
 
+import java.util.function.BooleanSupplier;
 import com.wikantik.api.querylog.QueryLogReader;
 import com.wikantik.api.querylog.QueryLogService;
 
@@ -47,7 +48,7 @@ public final class QueryLogWiring {
     public static QueryLogService build( final DataSource dataSource, final Properties props ) {
         final boolean enabled = props == null
             || Boolean.parseBoolean( props.getProperty( ENABLED_KEY, "true" ) );
-        return new JdbcQueryLogService( dataSource, enabled, writerExecutor() );
+        return new JdbcQueryLogService( dataSource, enabled, writerExecutor(), com.wikantik.ha.Ha::isActive );
     }
 
     /** A read-only {@link QueryLogReader} over {@code dataSource} (always available — no enable flag). */

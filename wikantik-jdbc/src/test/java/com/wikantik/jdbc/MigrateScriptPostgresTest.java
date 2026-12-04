@@ -137,11 +137,27 @@ class MigrateScriptPostgresTest {
         return PostgresTestDb.execInContainer( cmd.toArray( new String[ 0 ] ) );
     }
 
-    /** Like {@link #run} but writes the script's pid first so a test can kill it. */
+    /**
+     * Reaps the orphans of a killed script inside the container. PID 1 there is the postmaster: an orphaned psql
+     * adopted by it and exiting non-zero (2, after the test terminates its backend) is logged by PG18 as an
+     * "untracked child process" crash, and the server reinitialises, so the next run cannot connect. Run under this,
+     * the orphans are adopted by perl instead, which waits for every one before it exits. The image has perl but no
+     * tini. {@code syscall(157, 36, 1, …)} is prctl(PR_SET_CHILD_SUBREAPER, 1) on x86_64: 157 is __NR_prctl
+     * (asm/unistd_64.h), 36 is PR_SET_CHILD_SUBREAPER (linux/prctl.h).
+     */
+    private static final String SUBREAPER = "syscall(157, 36, 1, 0, 0, 0) == 0 or die \"prctl: $!\";"
+        + " my $p = fork; defined $p or die \"fork: $!\"; if ( !$p ) { exec @ARGV or die \"exec: $!\" }"
+        + " 1 while wait != -1;";
+
+    /**
+     * Like {@link #run} but writes the script's pid first so a test can kill it, and runs it under {@link #SUBREAPER},
+     * so the call returns only once the script and every process it left behind have exited.
+     */
     private ExecResult runKillable( final String timeout ) throws Exception {
         return PostgresTestDb.execInContainer( "env",
             "DB_NAME=" + DB, "DB_APP_USER=" + PostgresTestDb.getUsername(), "PGUSER=" + PostgresTestDb.getUsername(),
             "PGPASSWORD=" + PostgresTestDb.getPassword(), "PGHOST=localhost", "MIGRATE_LOCK_TIMEOUT=" + timeout,
+            "perl", "-e", SUBREAPER,
             "bash", "-c", "echo $$ > " + dir + "/pid; exec bash " + dir + "/migrate.sh" );
     }
 
@@ -206,10 +222,11 @@ class MigrateScriptPostgresTest {
         final Future<ExecResult> victim = pool.submit( () -> runKillable( "60" ) );
         waitFor( MIGRATION_SLEEPING );
         PostgresTestDb.execInContainer( "sh", "-c", "kill -KILL $(cat " + dir + "/pid)" );
-        victim.get( 30, TimeUnit.SECONDS );
-        // the migration the dead script started is a separate process; end it as the machine would on a kill
+        // the migration the dead script started is a separate process; end it as the machine would on a kill. Before
+        // the wait: the subreaper returns only once that orphaned psql has exited.
         scalar( "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname='" + DB
             + "' AND pid <> pg_backend_pid() AND query LIKE '%pg_sleep%'" );
+        victim.get( 30, TimeUnit.SECONDS );
         final ExecResult next = run( "30" );
         assertEquals( 0, next.getExitCode(), next.getStderr() + next.getStdout() );
     }

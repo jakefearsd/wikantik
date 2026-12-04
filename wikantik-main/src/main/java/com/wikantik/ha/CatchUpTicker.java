@@ -41,7 +41,7 @@ final class CatchUpTicker {
     private final StandbyCatchUp catchUp;
     private final Duration every;
     private ScheduledExecutorService executor;
-    private boolean stopped;
+    private volatile boolean stopped;
 
     CatchUpTicker( final Supplier< HaRole > role, final StandbyCatchUp catchUp, final Duration every ) {
         this.role = role;
@@ -67,27 +67,33 @@ final class CatchUpTicker {
     }
 
     private void tick() {
+        if ( stopped ) {
+            return;
+        }
         try {
-            if ( role.get() == HaRole.STANDBY ) {
-                catchUp.runOnce();
-            }
+            // The role is checked again under the catch-up's lock: promotion's final pass may hold it.
+            catchUp.runIfStandby( () -> role.get() == HaRole.STANDBY );
         } catch ( final Throwable t ) {
             // LOG.error justified: a throw here would cancel every later run, and the standby would go stale silently
             LOG.error( "Standby catch-up failed: {}", t.getMessage(), t );
         }
     }
 
-    /** Stops the thread within 2 s (WARN otherwise). */
+    /**
+     * Stops the thread within 2 s (WARN otherwise). A pass in progress is not interrupted (that would break Lucene
+     * work mid-write): the catch-up is told to stop, skips its remaining steps, and the thread ends after it.
+     */
     void stop() {
         final ScheduledExecutorService ex;
         synchronized ( this ) {
             stopped = true;
             ex = executor;
         }
+        catchUp.requestStop();
         if ( ex == null ) {
             return;
         }
-        ex.shutdownNow();
+        ex.shutdown();
         try {
             if ( !ex.awaitTermination( 2, TimeUnit.SECONDS ) ) {
                 LOG.warn( "The wikantik-ha-catchup thread did not stop within 2 seconds" );

@@ -19,6 +19,8 @@
 package com.wikantik.ha;
 
 import com.wikantik.api.core.Page;
+import com.wikantik.api.providers.PageProvider;
+import org.apache.logging.log4j.LogManager;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -62,6 +64,25 @@ public record PageListingSnapshot( Map< String, Entry > pages ) {
 
     public PageListingSnapshot {
         pages = Map.copyOf( pages );
+    }
+
+    /** {@link #capture} in lease mode (the standby catch-up's first diff); null in single mode. */
+    public static PageListingSnapshot atBoot( final PageProvider provider ) {
+        return HaRuntime.current().leaseMode() ? capture( provider ) : null;
+    }
+
+    /**
+     * The provider's listing now, for a lease-mode standby to diff its first catch-up against; null (with a WARN)
+     * when the provider cannot list its pages.
+     */
+    public static PageListingSnapshot capture( final PageProvider provider ) {
+        try {
+            return of( provider.getAllPages() );
+        } catch ( final Exception e ) {
+            LogManager.getLogger( PageListingSnapshot.class ).warn( "Could not list the page store at boot; the "
+                    + "standby catch-up starts from its first run's listing instead: {}", e.getMessage(), e );
+            return null;
+        }
     }
 
     public static PageListingSnapshot of( final Collection< Page > listing ) {

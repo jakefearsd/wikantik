@@ -436,8 +436,8 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
 
     /** Full rebuild from the database. Fail-closed: SQL errors log WARN and leave the prior contents. */
     @Override
-    public void reload() {
-        if ( jdbc == null ) return; // test-only instance
+    public boolean reload() {
+        if ( jdbc == null ) return true; // test-only instance
         try {
             final int[] loadedHolder = { 0 };
             writer.deleteAll();
@@ -446,9 +446,11 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
             } );
             commitAndRefresh();
             LOG.info( "Lucene HNSW index loaded: model={} rows={} dim={}", modelCode, loadedHolder[ 0 ], dim );
+            return true;
         } catch ( final java.sql.SQLException | java.io.IOException e ) {
             LOG.warn( "Lucene HNSW reload failed (model={}); prior index contents preserved: {}",
                 modelCode, e.getMessage(), e );
+            return false;
         }
     }
 

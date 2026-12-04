@@ -63,15 +63,20 @@ class CachingProviderExternalChangesTest {
 
         provider.getAllPages(); // fills the listing; its TTL is minutes
         final Path dir = Path.of( engine.getWikiProperties().getProperty( FileSystemProvider.PROP_PAGEDIR ) );
-        Files.writeString( dir.resolve( "WrittenBehindItsBack.md" ), "# Written behind its back\n", StandardCharsets.UTF_8 );
-        assertFalse( names( provider ).contains( "WrittenBehindItsBack" ), "the listing is cached" );
+        final Path file = dir.resolve( "WrittenBehindItsBack.md" );
+        try {
+            Files.writeString( file, "# Written behind its back\n", StandardCharsets.UTF_8 );
+            assertFalse( names( provider ).contains( "WrittenBehindItsBack" ), "the listing is cached" );
 
-        changes.processExternalChange( "WrittenBehindItsBack" );
-        assertTrue( names( provider ).contains( "WrittenBehindItsBack" ) );
+            assertTrue( changes.processExternalChange( "WrittenBehindItsBack" ) );
+            assertTrue( names( provider ).contains( "WrittenBehindItsBack" ) );
 
-        Files.delete( dir.resolve( "WrittenBehindItsBack.md" ) );
-        changes.processExternalDelete( "WrittenBehindItsBack" );
-        assertFalse( names( provider ).contains( "WrittenBehindItsBack" ) );
+            Files.delete( file );
+            assertTrue( changes.processExternalDelete( "WrittenBehindItsBack" ) );
+            assertFalse( names( provider ).contains( "WrittenBehindItsBack" ) );
+        } finally {
+            Files.deleteIfExists( file );
+        }
     }
 
     private static Set< String > names( final CachingProvider provider ) throws Exception {

@@ -92,14 +92,17 @@ public final class InMemoryChunkVectorIndex implements RefreshableChunkVectorInd
      * Rebuild the in-memory snapshot from the current database state. Intended
      * to be called after {@code EmbeddingIndexService} writes a batch — the
      * async reindex listener hooks this to keep the query-path index warm.
+     *
+     * @return true; a load failure throws
      */
     @Override
-    public void reload() {
+    public boolean reload() {
         final Snapshot loaded = loadFromDatabase();
         this.snapshot = loaded;
         this.lastRefreshMillis = System.currentTimeMillis();
         LOG.info( "ChunkVectorIndex loaded: model={} rows={} dim={}",
             modelCode, loaded.size(), loaded.dim );
+        return true;
     }
 
     /**

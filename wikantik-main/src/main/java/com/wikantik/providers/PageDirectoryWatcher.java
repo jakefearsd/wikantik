@@ -294,8 +294,9 @@ public class PageDirectoryWatcher extends WikiBackgroundThread {
      * page, and fires events to trigger re-rendering, reference updates, and search re-indexing. Never throws.
      *
      * @param pageName the page that changed
+     * @return true when every step ran; false when one failed (logged), so the caller may try again
      */
-    public void processExternalChange( final String pageName ) {
+    public boolean processExternalChange( final String pageName ) {
         LOG.info( "External change detected for page: {}", pageName );
         try {
             invalidateCaches( pageName );
@@ -311,8 +312,10 @@ public class PageDirectoryWatcher extends WikiBackgroundThread {
                 page.setVersion( PageProvider.LATEST_VERSION );
                 searchMgr.reindexPage( page );
             }
+            return true;
         } catch( final Exception e ) {
             LOG.error( "Error processing external change for page: {}", pageName, e );
+            return false;
         }
     }
 
@@ -327,8 +330,9 @@ public class PageDirectoryWatcher extends WikiBackgroundThread {
      * <p>Never throws.</p>
      *
      * @param pageName the page whose file went away
+     * @return true when every step ran; false when one failed (logged), so the caller may try again
      */
-    public void processExternalDelete( final String pageName ) {
+    public boolean processExternalDelete( final String pageName ) {
         LOG.info( "External deletion detected for page: {}", pageName );
         try {
             invalidateCaches( pageName );
@@ -342,8 +346,10 @@ public class PageDirectoryWatcher extends WikiBackgroundThread {
             if( searchMgr != null ) {
                 searchMgr.pageRemoved( Wiki.contents().page( engine, pageName ) );
             }
+            return true;
         } catch( final Exception e ) {
             LOG.error( "Error processing external deletion for page: {}", pageName, e );
+            return false;
         }
     }
 

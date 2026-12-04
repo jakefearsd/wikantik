@@ -104,6 +104,8 @@ public class CachingProvider implements PageProvider {
     private PageDirectoryWatcher pageDirectoryWatcher;
     /** The external-change processing for a file-based store: the watcher, started only when it is enabled. */
     private PageDirectoryWatcher externalChanges;
+    /** The real provider's listing right after it started, in lease mode only (the standby catch-up's first diff). */
+    private com.wikantik.ha.PageListingSnapshot bootListing;
 
     /** TTL in milliseconds for the all-pages cache */
     private long allPagesTTLMillis;
@@ -140,6 +142,9 @@ public class CachingProvider implements PageProvider {
         //  Find and initialize real provider.
         provider = ProviderBootstrap.resolveAndInitialize(
             engine, properties, PageManager.PROP_PAGEPROVIDER, null );
+        // Before any index reads the store: a page the active container changes from here on is caught by the
+        // standby catch-up's first run.
+        bootListing = com.wikantik.ha.PageListingSnapshot.atBoot( provider );
 
         // A file-based store gets the external-change processing; its watcher thread runs only if enabled
         if( provider instanceof AbstractFileProvider fileProvider ) {
@@ -698,6 +703,14 @@ public class CachingProvider implements PageProvider {
      */
     public PageDirectoryWatcher externalChanges() {
         return externalChanges;
+    }
+
+    /**
+     * The real provider's page listing taken as this provider started, before any index read the store; null in
+     * single mode or when the store could not be listed.
+     */
+    public com.wikantik.ha.PageListingSnapshot bootListing() {
+        return bootListing;
     }
 
 }

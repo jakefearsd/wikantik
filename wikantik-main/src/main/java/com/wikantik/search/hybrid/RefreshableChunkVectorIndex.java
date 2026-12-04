@@ -31,8 +31,12 @@ import java.util.UUID;
  */
 public interface RefreshableChunkVectorIndex extends ChunkVectorIndex {
 
-    /** Rebuilds the whole snapshot from the database. */
-    void reload();
+    /**
+     * Rebuilds the whole snapshot from the database.
+     *
+     * @return true when the snapshot was rebuilt; false when the load failed and the prior contents stay live
+     */
+    boolean reload();
 
     /**
      * Brings the snapshot up to date for the given chunks after their embeddings were written.

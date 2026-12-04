@@ -1867,7 +1867,7 @@ public class WikiEngine implements Engine {
 
     /**
      * Builds the standby catch-up from the typed subsystems plus the three services only the registry holds (passed in,
-     * so the registry lookups stay in {@link #initialize}).
+     * so the registry lookups stay in {@link #initialize}), seeded with the page listing taken as the provider started.
      */
     private com.wikantik.ha.StandbyCatchUp newStandbyCatchUp( final Properties props,
             final com.wikantik.ontology.runtime.OntologyRuntime ontology,
@@ -1876,12 +1876,12 @@ public class WikiEngine implements Engine {
         final var pages = pageSubsystem;
         final var pageGraph = pageGraphSubsystem;
         final var auth = authSubsystem;
-        return new com.wikantik.ha.StandbyCatchUp( com.wikantik.ha.StandbyCatchUp.Deps.of(
+        return com.wikantik.ha.StandbyCatchUp.of(
             new com.wikantik.ha.StandbyCatchUp.Sources( pages == null ? null : pages.pages(),
                 pageGraph == null ? null : pageGraph.structuralIndexService(),
                 pageGraph == null ? null : pageGraph.pageGraphService(), ontology,
                 auth == null ? null : auth.authorization(), auth == null ? null : auth.groups(), connectors,
-                getChunkVectorIndex(), bm25Index, standbyCatchUpDataSource( props ) ) ) );
+                getChunkVectorIndex(), bm25Index, standbyCatchUpDataSource( props ) ) );
     }
 
     /** The DataSource the standby catch-up reads the chunk tables from; null (with a WARN) when it cannot be found. */

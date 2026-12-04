@@ -46,11 +46,25 @@ public final class ChunkTableFingerprint {
         this.jdbc = new Jdbc( ds );
     }
 
+    /**
+     * One reading of the tables.
+     *
+     * @param fingerprint   changes whenever a chunk or an embedding is written or deleted
+     * @param embeddingRows the number of embedding rows, all models together
+     */
+    public record Reading( String fingerprint, long embeddingRows ) {
+    }
+
     /** The current fingerprint; empty (with a WARN) when the tables cannot be read. */
     public Optional< String > read() {
+        return reading().map( Reading::fingerprint );
+    }
+
+    /** The current reading; empty (with a WARN) when the tables cannot be read. */
+    public Optional< Reading > reading() {
         try {
-            return jdbc.queryOne( SQL, SqlBinder.NONE, rs -> rs.getLong( 1 ) + "|" + rs.getString( 2 ) + "|"
-                    + rs.getLong( 3 ) + "|" + rs.getString( 4 ) );
+            return jdbc.queryOne( SQL, SqlBinder.NONE, rs -> new Reading( rs.getLong( 1 ) + "|" + rs.getString( 2 )
+                    + "|" + rs.getLong( 3 ) + "|" + rs.getString( 4 ), rs.getLong( 3 ) ) );
         } catch ( final SQLException | RuntimeException e ) {
             LOG.warn( "Could not read the chunk tables' fingerprint; the chunk indexes are not checked this time: {}",
                     e.getMessage(), e );

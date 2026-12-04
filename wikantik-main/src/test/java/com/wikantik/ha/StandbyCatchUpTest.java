@@ -26,21 +26,29 @@ import com.wikantik.api.core.ContextEnum;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.managers.ReferenceManager;
 import com.wikantik.api.pagegraph.ClusterSummary;
+import com.wikantik.api.pagegraph.IndexHealth;
 import com.wikantik.api.pagegraph.PageGraphNode;
 import com.wikantik.api.pagegraph.PageGraphService;
 import com.wikantik.api.pagegraph.PageGraphSnapshot;
 import com.wikantik.api.pagegraph.StructuralIndexService;
 import com.wikantik.api.search.SearchResult;
 import com.wikantik.api.spi.Wiki;
+import com.wikantik.audit.DefaultAuditService;
 import com.wikantik.auth.AbstractJDBCDatabase;
+import com.wikantik.auth.AuthorizationManager;
 import com.wikantik.auth.DatabasePolicy;
+import com.wikantik.auth.DefaultAuthorizationManager;
 import com.wikantik.auth.authorize.DefaultGroupManager;
+import com.wikantik.auth.authorize.GroupManager;
 import com.wikantik.derived.ConnectorConfigService;
 import com.wikantik.jdbc.Jdbc;
+import com.wikantik.jdbc.guard.WriteGuards;
 import com.wikantik.jdbc.testing.PostgresTestDb;
 import com.wikantik.jdbc.testing.RequiresPostgres;
+import com.wikantik.ontology.runtime.OntologyPageSyncQueue;
 import com.wikantik.pagegraph.DefaultPageGraphService;
 import com.wikantik.providers.CachingProvider;
+import com.wikantik.providers.PageDirectoryWatcher;
 import com.wikantik.search.SearchManager;
 import com.wikantik.search.hybrid.LuceneBm25ChunkIndex;
 import com.wikantik.search.hybrid.RefreshableChunkVectorIndex;
@@ -58,19 +66,26 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -88,7 +103,7 @@ import static org.mockito.Mockito.when;
 @TestInstance( TestInstance.Lifecycle.PER_CLASS )
 class StandbyCatchUpTest {
 
-    private static final java.util.Set< String > BOOT_THREADS = java.util.Set.of( "structural-index-bootstrap",
+    private static final Set< String > BOOT_THREADS = Set.of( "structural-index-bootstrap",
             "wikantik-ontology-rebuild", "wikantik-drift-sweep" );
 
     private DataSource ds;
@@ -98,7 +113,30 @@ class StandbyCatchUpTest {
 
     @BeforeAll
     void startStandby() throws Exception {
-        ds = PostgresTestDb.createDataSource();
+        ds = bindDatabase();
+        holdLeaseElsewhere( ds );
+        final Path root = Path.of( "target", "standby-catch-up-" + System.nanoTime() );
+        pageDir = root.resolve( "pages" );
+        Files.createDirectories( pageDir );
+        engine = new TestEngine( standbyProps( root, "catch-up-under-test" ) );
+        runtime = HaRuntime.current();
+        assertSame( HaRole.STANDBY, runtime.role(), "the engine must boot as a standby" );
+        awaitBootThreads();
+    }
+
+    @AfterAll
+    void stopStandby() throws SQLException {
+        try {
+            engine.stop();
+        } finally {
+            releaseLease( ds );
+            TestJNDIContext.reset();
+        }
+    }
+
+    /** Binds the test database as the wiki's DataSource. */
+    static DataSource bindDatabase() throws Exception {
+        final DataSource ds = PostgresTestDb.createDataSource();
         TestJNDIContext.initialize();
         final InitialContext initCtx = new InitialContext();
         try {
@@ -113,40 +151,37 @@ class StandbyCatchUpTest {
         } catch ( final NameAlreadyBoundException e ) {
             ctx.rebind( AbstractJDBCDatabase.DEFAULT_DATASOURCE, ds );
         }
-        // Another container holds the lease far into the future, so this engine never leaves STANDBY.
-        Jdbc.unguarded( ds ).update( "UPDATE ha_lease SET holder='the-other-container', epoch=41, released=false, "
-                + "hold=false, expires=now() + interval '1 hour', renewed=now() WHERE name='active'", ps -> { } );
-
-        final Path root = Path.of( "target", "standby-catch-up-" + System.nanoTime() );
-        pageDir = root.resolve( "pages" );
-        Files.createDirectories( pageDir );
-        final Properties props = TestEngine.getTestProperties();
-        props.setProperty( "wikantik.test.disable-clean-props", "true" );
-        props.setProperty( "wikantik.fileSystemProvider.pageDir", pageDir.toString() );
-        props.setProperty( "wikantik.basicAttachmentProvider.storageDir", root.resolve( "attachments" ).toString() );
-        props.setProperty( "wikantik.workDir", root.resolve( "work" ).toString() );
-        props.setProperty( HaConfig.KEY_MODE, "lease" );
-        props.setProperty( HaConfig.KEY_HOLDER_ID, "catch-up-under-test" );
-        props.setProperty( HaConfig.KEY_PROBE, "http://127.0.0.1:1/api/health" ); // never probed by a standby
-        // The engine's own catch-up takes its baseline at start and then waits an hour: each test drives its own.
-        props.setProperty( HaConfig.KEY_REFRESH, "3600" );
-        props.setProperty( CachingProvider.PROP_WATCHER_ENABLED, "false" );
-        engine = new TestEngine( props );
-        runtime = HaRuntime.current();
-        assertSame( HaRole.STANDBY, runtime.role(), "the engine must boot as a standby" );
-        awaitBootThreads();
+        return ds;
     }
 
-    @AfterAll
-    void stopStandby() throws SQLException {
-        try {
-            engine.stop();
-        } finally {
-            Jdbc.unguarded( ds ).update( "UPDATE ha_lease SET holder=NULL, epoch=0, released=false, hold=false, "
-                    + "last_takeover=NULL, takeover_kind=NULL, last_unplanned_takeover=NULL, "
-                    + "expires=now(), renewed=now() WHERE name='active'", ps -> { } );
-            TestJNDIContext.reset();
-        }
+    /** Another container holds the lease far into the future, so an engine started now never leaves STANDBY. */
+    static void holdLeaseElsewhere( final DataSource ds ) throws SQLException {
+        Jdbc.unguarded( ds ).update( "UPDATE ha_lease SET holder='the-other-container', epoch=41, released=false, "
+                + "hold=false, expires=now() + interval '1 hour', renewed=now() WHERE name='active'", ps -> { } );
+    }
+
+    static void releaseLease( final DataSource ds ) throws SQLException {
+        Jdbc.unguarded( ds ).update( "UPDATE ha_lease SET holder=NULL, epoch=0, released=false, hold=false, "
+                + "last_takeover=NULL, takeover_kind=NULL, last_unplanned_takeover=NULL, "
+                + "expires=now(), renewed=now() WHERE name='active'", ps -> { } );
+    }
+
+    /** A lease-mode standby with its own folders, no watcher thread, an immediate Lucene updater, and an hour's refresh. */
+    static Properties standbyProps( final Path root, final String holder ) {
+        final Properties props = TestEngine.getTestProperties();
+        props.setProperty( "wikantik.test.disable-clean-props", "true" );
+        props.setProperty( "wikantik.fileSystemProvider.pageDir", root.resolve( "pages" ).toString() );
+        props.setProperty( "wikantik.basicAttachmentProvider.storageDir", root.resolve( "attachments" ).toString() );
+        props.setProperty( "wikantik.workDir", root.resolve( "work" ).toString() );
+        props.setProperty( "wikantik.lucene.initialdelay", "0" );
+        props.setProperty( "wikantik.lucene.indexdelay", "0" );
+        props.setProperty( HaConfig.KEY_MODE, "lease" );
+        props.setProperty( HaConfig.KEY_HOLDER_ID, holder );
+        props.setProperty( HaConfig.KEY_PROBE, "http://127.0.0.1:1/api/health" ); // never probed by a standby
+        // The engine's own catch-up runs once at start and then waits an hour: each test drives its own.
+        props.setProperty( HaConfig.KEY_REFRESH, "3600" );
+        props.setProperty( CachingProvider.PROP_WATCHER_ENABLED, "false" );
+        return props;
     }
 
     @Test
@@ -156,61 +191,84 @@ class StandbyCatchUpTest {
         assertTrue( Thread.getAllStackTraces().keySet().stream()
                 .anyMatch( t -> t.isAlive() && "wikantik-ha-catchup".equals( t.getName() ) ),
                 "the catch-up runs on its own thread" );
+        assertNotNull( cachingProvider().bootListing(), "a lease-mode provider lists the store as it starts" );
     }
 
     @Test
     @Timeout( value = 2, unit = TimeUnit.MINUTES )
     void pageChangedOutsideIsFoundEverywhereAfterOneCatchUp() throws Exception {
-        final StandbyCatchUp catchUp = new StandbyCatchUp( realDeps() );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( realDeps().build() );
         catchUp.runOnce();
+        final PageGraphService pageGraph = engine.getManager( PageGraphService.class );
+        assertFalse( edgeNames( pageGraph.snapshot( guest() ) ).contains( "CatchUpHub->CatchUpProbe" ),
+                "the Page Graph snapshot is cached without the edge" );
 
         writePage( "CatchUpProbe", "article", "catchup-test", "The word quokkazanzibar appears only here." );
         writePage( "CatchUpHub", "hub", "catchup-test", "Start at [CatchUpProbe](CatchUpProbe)." );
+        final long refusals = WriteGuards.refusals();
+        final int queued = auditQueued();
         final StandbyCatchUp.Result result = catchUp.runOnce();
+        assertEquals( refusals, WriteGuards.refusals(), "the catch-up attempted a shared write" );
 
         assertEquals( 2, result.added(), result.toString() );
         assertEquals( 0, result.changed() + result.deleted(), result.toString() );
-        Awaitility.await( "search finds the probe" ).atMost( 60, TimeUnit.SECONDS )
+        Awaitility.await( "search finds the probe" ).atMost( 30, TimeUnit.SECONDS )
                 .until( () -> searchHits( "quokkazanzibar" ).contains( "CatchUpProbe" ) );
         assertTrue( references().findReferrers( "CatchUpProbe" ).contains( "CatchUpHub" ) );
-        final PageGraphSnapshot graph = engine.getManager( PageGraphService.class )
-                .snapshot( com.wikantik.WikiSession.guestSession( engine ) ); // the pages carry no access rules
+        final PageGraphSnapshot graph = pageGraph.snapshot( guest() );
         assertTrue( edgeNames( graph ).contains( "CatchUpHub->CatchUpProbe" ), edgeNames( graph ).toString() );
         assertTrue( clusters().contains( "catchup-test" ) );
+        assertEquals( queued, auditQueued(), "the catch-up queued audit entries" );
+        assertEquals( refusals, WriteGuards.refusals(), "the re-processing attempted a shared write" );
     }
 
     @Test
     @Timeout( value = 2, unit = TimeUnit.MINUTES )
     void deletedPageDisappears() throws Exception {
-        final StandbyCatchUp catchUp = new StandbyCatchUp( realDeps() );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( realDeps().build() );
         catchUp.runOnce();
         writePage( "CatchUpDoomed", "hub", "catchup-doomed",
                 "The word wombatcaravel appears only here, beside [CatchUpDoomTarget](CatchUpDoomTarget)." );
         assertEquals( 1, catchUp.runOnce().added() );
-        Awaitility.await( "search finds the doomed page" ).atMost( 60, TimeUnit.SECONDS )
+        Awaitility.await( "search finds the doomed page" ).atMost( 30, TimeUnit.SECONDS )
                 .until( () -> searchHits( "wombatcaravel" ).contains( "CatchUpDoomed" ) );
         assertTrue( references().findReferrers( "CatchUpDoomTarget" ).contains( "CatchUpDoomed" ) );
         assertTrue( clusters().contains( "catchup-doomed" ) );
 
         Files.delete( pageDir.resolve( "CatchUpDoomed.md" ) );
+        final long refusals = WriteGuards.refusals();
+        final int queued = auditQueued();
         final StandbyCatchUp.Result result = catchUp.runOnce();
 
         assertEquals( 1, result.deleted(), result.toString() );
-        Awaitility.await( "search forgets the doomed page" ).atMost( 60, TimeUnit.SECONDS )
+        Awaitility.await( "search forgets the doomed page" ).atMost( 30, TimeUnit.SECONDS )
                 .until( () -> !searchHits( "wombatcaravel" ).contains( "CatchUpDoomed" ) );
         assertFalse( references().findReferrers( "CatchUpDoomTarget" ).contains( "CatchUpDoomed" ) );
         assertFalse( clusters().contains( "catchup-doomed" ) );
+        assertEquals( queued, auditQueued(), "the catch-up queued audit entries" );
+        assertEquals( refusals, WriteGuards.refusals(), "the catch-up attempted a shared write" );
+    }
+
+    @Test
+    void aPageChangedBeforeTheFirstRunIsCaughtWhenSeededWithTheBootListing() throws Exception {
+        final StandbyCatchUp.Deps deps = realDeps().build();
+        final PageListingSnapshot bootListing = PageListingSnapshot.capture( deps.realProvider() );
+        writePage( "CatchUpDuringBoot", "article", "catchup-boot", "Written while this container was booting." );
+
+        final StandbyCatchUp.Result first = new StandbyCatchUp( deps, bootListing ).runOnce();
+
+        assertEquals( 1, first.added(), first.toString() );
+        assertTrue( clusters().contains( "catchup-boot" ) );
     }
 
     @Test
     void nothingRunsWhenNothingChanged() {
         final StructuralIndexService index = mock( StructuralIndexService.class,
                 delegatesTo( engine.getManager( StructuralIndexService.class ) ) );
-        final ChunkTableFingerprint steady = mock( ChunkTableFingerprint.class );
-        when( steady.read() ).thenReturn( Optional.of( "steady" ) );
-        final StandbyCatchUp.Deps real = realDeps();
-        final StandbyCatchUp catchUp = new StandbyCatchUp( new StandbyCatchUp.Deps( real.realProvider(),
-                real.watcher(), real.ontologyQueue(), index, real.pageGraph(), steady, null, null, null, null, null ) );
+        final Builder b = realDeps();
+        b.structuralIndex = index;
+        b.chunkFingerprint = steadyChunks( 0 );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
         catchUp.runOnce();
 
         assertEquals( new StandbyCatchUp.Result( 0, 0, 0, false ), catchUp.runOnce() );
@@ -219,11 +277,11 @@ class StandbyCatchUpTest {
 
     @Test
     void chunkChangeReloadsTheIndexes() throws SQLException {
-        final RefreshableChunkVectorIndex dense = mock( RefreshableChunkVectorIndex.class );
-        when( dense.size() ).thenReturn( 5 );
-        final LuceneBm25ChunkIndex bm25 = mock( LuceneBm25ChunkIndex.class );
-        final StandbyCatchUp catchUp = new StandbyCatchUp( new StandbyCatchUp.Deps( realDeps().realProvider(),
-                null, null, null, null, new ChunkTableFingerprint( ds ), dense, bm25, null, null, null ) );
+        final Builder b = providerOnly();
+        b.chunkFingerprint = new ChunkTableFingerprint( ds );
+        b.denseIndex = denseIndex( 5, true );
+        b.bm25Index = bm25Index( true );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
         assertFalse( catchUp.runOnce().chunksReloaded(), "the first run records the fingerprint" );
 
         Jdbc.unguarded( ds ).update( "INSERT INTO kg_content_chunks (page_name, chunk_index, text, char_count, "
@@ -231,8 +289,8 @@ class StandbyCatchUpTest {
                 ps -> { } );
         try {
             assertTrue( catchUp.runOnce().chunksReloaded() );
-            verify( dense, times( 1 ) ).reload();
-            verify( bm25, times( 1 ) ).reload();
+            verify( b.denseIndex, times( 1 ) ).reload();
+            verify( b.bm25Index, times( 1 ) ).reload();
         } finally {
             Jdbc.unguarded( ds ).update( "DELETE FROM kg_content_chunks WHERE page_name = 'CatchUpChunkPage'", ps -> { } );
         }
@@ -240,60 +298,248 @@ class StandbyCatchUpTest {
 
     @Test
     void firstRunReloadsAnEmptyDenseIndex() {
-        final RefreshableChunkVectorIndex dense = mock( RefreshableChunkVectorIndex.class );
-        when( dense.size() ).thenReturn( 0 );
-        final LuceneBm25ChunkIndex bm25 = mock( LuceneBm25ChunkIndex.class );
-        final ChunkTableFingerprint steady = mock( ChunkTableFingerprint.class );
-        when( steady.read() ).thenReturn( Optional.of( "steady" ) );
-        final StandbyCatchUp catchUp = new StandbyCatchUp( new StandbyCatchUp.Deps( realDeps().realProvider(),
-                null, null, null, null, steady, dense, bm25, null, null, null ) );
+        final Builder b = providerOnly();
+        b.chunkFingerprint = steadyChunks( 7 );
+        b.denseIndex = mock( RefreshableChunkVectorIndex.class );
+        // Empty at start (its boot load failed); the reload fills it.
+        when( b.denseIndex.size() ).thenReturn( 0, 7 );
+        when( b.denseIndex.reload() ).thenReturn( true );
+        b.bm25Index = bm25Index( true );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
 
         assertTrue( catchUp.runOnce().chunksReloaded(), "an empty dense index (its boot load failed) is reloaded" );
         assertFalse( catchUp.runOnce().chunksReloaded(), "and only once, while the chunk tables stay the same" );
-        verify( dense, times( 1 ) ).reload();
-        verify( bm25, times( 1 ) ).reload();
+        verify( b.denseIndex, times( 1 ) ).reload();
+        verify( b.bm25Index, times( 1 ) ).reload();
+    }
+
+    @Test
+    void aFailedAreaIsRetriedOnTheNextRun() throws Exception {
+        final Builder b = providerOnly();
+        b.watcher = mock( PageDirectoryWatcher.class );
+        when( b.watcher.processExternalChange( "CatchUpRetried" ) ).thenReturn( false, true );
+        b.structuralIndex = mock( StructuralIndexService.class );
+        when( b.structuralIndex.health() ).thenReturn( health( IndexHealth.Status.DEGRADED ),
+                health( IndexHealth.Status.UP ) );
+        b.chunkFingerprint = steadyChunks( 7 );
+        b.denseIndex = mock( RefreshableChunkVectorIndex.class );
+        when( b.denseIndex.size() ).thenReturn( 0, 7 );
+        when( b.denseIndex.reload() ).thenReturn( false, true );
+        b.connectorConfig = mock( ConnectorConfigService.class );
+        doThrow( new IllegalStateException( "connector table locked" ) ).doNothing().when( b.connectorConfig ).rebuild();
+        b.connectorFingerprint = mock( ConnectorConfigFingerprint.class );
+        when( b.connectorFingerprint.read() ).thenReturn( Optional.of( "before" ), Optional.of( "after" ) );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
+        catchUp.runOnce(); // the empty dense index's reload fails
+        writePage( "CatchUpRetried", "article", "catchup-retried", "Its first re-processing fails." );
+
+        catchUp.runOnce(); // the dense reload is retried; the page, the structural rebuild and the connectors fail
+        catchUp.runOnce(); // and are retried
+        catchUp.runOnce(); // nothing is owed any more
+
+        verify( b.watcher, times( 2 ) ).processExternalChange( "CatchUpRetried" );
+        verify( b.structuralIndex, times( 2 ) ).rebuild();
+        verify( b.denseIndex, times( 2 ) ).reload();
+        verify( b.connectorConfig, times( 2 ) ).rebuild();
     }
 
     @Test
     void grantsAndGroupsRefreshEveryRun() throws Exception {
-        final DatabasePolicy policy = mock( DatabasePolicy.class );
-        final DefaultGroupManager groups = mock( DefaultGroupManager.class );
-        final ConnectorConfigService connectors = mock( ConnectorConfigService.class );
-        final StandbyCatchUp catchUp = new StandbyCatchUp( new StandbyCatchUp.Deps( realDeps().realProvider(),
-                null, null, null, null, null, null, null, policy, groups, connectors ) );
+        final Builder b = providerOnly();
+        b.databasePolicy = mock( DatabasePolicy.class );
+        b.groupManager = mock( DefaultGroupManager.class );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
 
         catchUp.runOnce();
         catchUp.runOnce();
 
-        verify( policy, times( 2 ) ).refresh();
-        verify( groups, times( 2 ) ).reload();
-        verify( connectors, times( 2 ) ).rebuild();
+        verify( b.databasePolicy, times( 2 ) ).refresh();
+        verify( b.groupManager, times( 2 ) ).reload();
+    }
+
+    @Test
+    void connectorsRebuildOnlyWhenTheirSettingsChange() throws SQLException {
+        final Builder b = providerOnly();
+        b.connectorConfig = mock( ConnectorConfigService.class );
+        b.connectorFingerprint = new ConnectorConfigFingerprint( ds );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
+        catchUp.runOnce();
+        catchUp.runOnce();
+        verify( b.connectorConfig, never() ).rebuild();
+
+        Jdbc.unguarded( ds ).update( "INSERT INTO connector_configs (connector_id, connector_type, config) "
+                + "VALUES ('catch-up-probe', 'web', '{}')", ps -> { } );
+        try {
+            catchUp.runOnce();
+            catchUp.runOnce();
+            verify( b.connectorConfig, times( 1 ) ).rebuild();
+        } finally {
+            Jdbc.unguarded( ds ).update( "DELETE FROM connector_configs WHERE connector_id = 'catch-up-probe'", ps -> { } );
+        }
     }
 
     @Test
     void oneFailingAreaDoesNotBlockTheOthers() throws Exception {
-        final DatabasePolicy policy = mock( DatabasePolicy.class );
-        doThrow( new IllegalStateException( "grants table gone" ) ).when( policy ).refresh();
-        final DefaultGroupManager groups = mock( DefaultGroupManager.class );
-        doThrow( new com.wikantik.auth.WikiSecurityException( "groups table gone" ) ).when( groups ).reload();
-        final ConnectorConfigService connectors = mock( ConnectorConfigService.class );
-        final StandbyCatchUp catchUp = new StandbyCatchUp( new StandbyCatchUp.Deps( realDeps().realProvider(),
-                null, null, null, null, null, null, null, policy, groups, connectors ) );
+        final Builder b = providerOnly();
+        b.databasePolicy = mock( DatabasePolicy.class );
+        doThrow( new IllegalStateException( "grants table gone" ) ).when( b.databasePolicy ).refresh();
+        b.groupManager = mock( DefaultGroupManager.class );
+        doThrow( new com.wikantik.auth.WikiSecurityException( "groups table gone" ) ).when( b.groupManager ).reload();
+        b.bm25Index = bm25Index( true );
+        b.chunkFingerprint = mock( ChunkTableFingerprint.class );
+        when( b.chunkFingerprint.reading() ).thenReturn( Optional.of( new ChunkTableFingerprint.Reading( "a", 0 ) ),
+                Optional.of( new ChunkTableFingerprint.Reading( "b", 0 ) ) );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
+        catchUp.runOnce();
 
         catchUp.runOnce();
 
-        verify( groups ).reload();
-        verify( connectors ).rebuild();
+        verify( b.groupManager, times( 2 ) ).reload();
+        verify( b.bm25Index ).reload();
     }
 
-    private StandbyCatchUp.Deps realDeps() {
-        final CachingProvider provider = ( CachingProvider ) engine.getManager( PageManager.class ).getProvider();
+    @Test
+    void theOntologyQueueHearsSavesAndDeletes() throws Exception {
+        final Builder b = providerOnly();
+        b.ontologyQueue = mock( OntologyPageSyncQueue.class );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
+        catchUp.runOnce();
+
+        writePage( "CatchUpOntology", "article", "catchup-ontology", "Projected into the local ontology store." );
+        catchUp.runOnce();
+        verify( b.ontologyQueue ).saved( "CatchUpOntology" );
+
+        Files.delete( pageDir.resolve( "CatchUpOntology.md" ) );
+        catchUp.runOnce();
+        verify( b.ontologyQueue ).deleted( "CatchUpOntology" );
+    }
+
+    @Test
+    @Timeout( value = 30, unit = TimeUnit.SECONDS )
+    void aQueuedPassDoesNotRunOnceTheContainerIsActive() throws Exception {
+        final Builder b = providerOnly();
+        b.databasePolicy = mock( DatabasePolicy.class );
+        final CountDownLatch inPass = new CountDownLatch( 1 );
+        final CountDownLatch release = new CountDownLatch( 1 );
+        doAnswer( inv -> {
+            inPass.countDown();
+            release.await();
+            return null;
+        } ).doNothing().when( b.databasePolicy ).refresh();
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
+        final AtomicBoolean standby = new AtomicBoolean( true );
+        final AtomicReference< Optional< StandbyCatchUp.Result > > queued = new AtomicReference<>();
+
+        final Thread promotion = new Thread( catchUp::runOnce, "promotion-pass" );
+        promotion.start();
+        assertTrue( inPass.await( 10, TimeUnit.SECONDS ) );
+        final Thread periodic = new Thread( () -> queued.set( catchUp.runIfStandby( standby::get ) ), "periodic-pass" );
+        periodic.start();
+        Awaitility.await().atMost( 10, TimeUnit.SECONDS ).until( () -> periodic.getState() == Thread.State.BLOCKED );
+        standby.set( false ); // promotion finished while the periodic pass waited for the lock
+        release.countDown();
+        promotion.join( 10_000 );
+        periodic.join( 10_000 );
+
+        assertEquals( Optional.empty(), queued.get() );
+        verify( b.databasePolicy, times( 1 ) ).refresh();
+    }
+
+    @Test
+    void aStoppedCatchUpRunsNothing() throws Exception {
+        final Builder b = providerOnly();
+        b.databasePolicy = mock( DatabasePolicy.class );
+        b.watcher = mock( PageDirectoryWatcher.class );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
+        catchUp.runOnce();
+        writePage( "CatchUpAfterStop", "article", "catchup-stop", "Written as the container stops." );
+
+        catchUp.requestStop();
+        catchUp.runOnce();
+
+        verify( b.databasePolicy, times( 1 ) ).refresh();
+        verify( b.watcher, never() ).processExternalChange( anyString() );
+    }
+
+    /** Mutable stand-in for the twelve-part {@link StandbyCatchUp.Deps}. */
+    private static final class Builder {
+        com.wikantik.api.providers.PageProvider realProvider;
+        PageDirectoryWatcher watcher;
+        OntologyPageSyncQueue ontologyQueue;
+        StructuralIndexService structuralIndex;
+        DefaultPageGraphService pageGraph;
+        ChunkTableFingerprint chunkFingerprint;
+        RefreshableChunkVectorIndex denseIndex;
+        LuceneBm25ChunkIndex bm25Index;
+        DatabasePolicy databasePolicy;
+        DefaultGroupManager groupManager;
+        ConnectorConfigService connectorConfig;
+        ConnectorConfigFingerprint connectorFingerprint;
+
+        StandbyCatchUp.Deps build() {
+            return new StandbyCatchUp.Deps( realProvider, watcher, ontologyQueue, structuralIndex, pageGraph,
+                    chunkFingerprint, denseIndex, bm25Index, databasePolicy, groupManager, connectorConfig,
+                    connectorFingerprint );
+        }
+    }
+
+    private CachingProvider cachingProvider() {
+        return ( CachingProvider ) engine.getManager( PageManager.class ).getProvider();
+    }
+
+    private Builder providerOnly() {
+        final Builder b = new Builder();
+        b.realProvider = cachingProvider().getRealProvider();
+        return b;
+    }
+
+    /** The engine's own collaborators, as {@link StandbyCatchUp.Deps#of} derives them (the connectors left out). */
+    private Builder realDeps() {
+        final CachingProvider provider = cachingProvider();
         final com.wikantik.ontology.runtime.OntologyRuntime ontology =
                 engine.getManager( com.wikantik.ontology.runtime.OntologyRuntime.class );
-        return new StandbyCatchUp.Deps( provider.getRealProvider(), provider.externalChanges(),
-                ontology == null ? null : ontology.pageSync(), engine.getManager( StructuralIndexService.class ),
-                ( DefaultPageGraphService ) engine.getManager( PageGraphService.class ), new ChunkTableFingerprint( ds ),
-                null, null, null, null, null );
+        final Builder b = new Builder();
+        b.realProvider = provider.getRealProvider();
+        b.watcher = provider.externalChanges();
+        b.ontologyQueue = ontology == null ? null : ontology.pageSync();
+        b.structuralIndex = engine.getManager( StructuralIndexService.class );
+        b.pageGraph = ( DefaultPageGraphService ) engine.getManager( PageGraphService.class );
+        b.chunkFingerprint = new ChunkTableFingerprint( ds );
+        b.databasePolicy = engine.getManager( AuthorizationManager.class ) instanceof DefaultAuthorizationManager a
+                ? a.getDatabasePolicy() : null;
+        b.groupManager = engine.getManager( GroupManager.class ) instanceof DefaultGroupManager g ? g : null;
+        return b;
+    }
+
+    private static ChunkTableFingerprint steadyChunks( final long embeddingRows ) {
+        final ChunkTableFingerprint steady = mock( ChunkTableFingerprint.class );
+        when( steady.reading() ).thenReturn( Optional.of( new ChunkTableFingerprint.Reading( "steady", embeddingRows ) ) );
+        return steady;
+    }
+
+    private static RefreshableChunkVectorIndex denseIndex( final int size, final boolean reloads ) {
+        final RefreshableChunkVectorIndex dense = mock( RefreshableChunkVectorIndex.class );
+        when( dense.size() ).thenReturn( size );
+        when( dense.reload() ).thenReturn( reloads );
+        return dense;
+    }
+
+    private static LuceneBm25ChunkIndex bm25Index( final boolean reloads ) {
+        final LuceneBm25ChunkIndex bm25 = mock( LuceneBm25ChunkIndex.class );
+        when( bm25.reload() ).thenReturn( reloads );
+        return bm25;
+    }
+
+    private static IndexHealth health( final IndexHealth.Status status ) {
+        return new IndexHealth( status, 0, 0, Instant.now(), Instant.now(), 0L, 0L );
+    }
+
+    private int auditQueued() {
+        return ( ( DefaultAuditService ) engine.getAuditService() ).queued();
+    }
+
+    private com.wikantik.api.core.Session guest() {
+        return com.wikantik.WikiSession.guestSession( engine ); // the pages carry no access rules
     }
 
     private void writePage( final String name, final String type, final String cluster, final String body )
@@ -331,7 +577,7 @@ class StandbyCatchUpTest {
                 .collect( Collectors.toSet() );
     }
 
-    private static void awaitBootThreads() throws InterruptedException {
+    static void awaitBootThreads() throws InterruptedException {
         final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 90 );
         while ( System.nanoTime() < deadline ) {
             final boolean busy = Thread.getAllStackTraces().keySet().stream()

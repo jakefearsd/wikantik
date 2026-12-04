@@ -150,11 +150,6 @@ class HaRuntimeTest {
         assertSame( before, WriteGuards.current() );
     }
 
-    private static boolean catchUpThreadExists() {
-        return Thread.getAllStackTraces().keySet().stream()
-                .anyMatch( t -> t.getName().equals( "wikantik-ha-catchup" ) && t.isAlive() );
-    }
-
     private static HaConfig fastRefresh() {
         return new HaConfig( HaMode.LEASE, "t", java.time.Duration.ofSeconds( 30 ), java.time.Duration.ofSeconds( 10 ),
                 java.time.Duration.ofSeconds( 20 ), java.time.Duration.ofSeconds( 30 ), java.time.Duration.ofMillis( 20 ),
@@ -169,55 +164,84 @@ class HaRuntimeTest {
         return m;
     }
 
+    /**
+     * A catch-up mock whose periodic passes record the thread they ran on and what the standby check said; the
+     * first pass fails. Recording this runtime's own thread keeps the assertions apart from any other catch-up
+     * thread alive in the JVM.
+     */
+    private static StandbyCatchUp recordingCatchUp( final List< Thread > threads, final List< Boolean > standby ) {
+        final StandbyCatchUp catchUp = org.mockito.Mockito.mock( StandbyCatchUp.class );
+        org.mockito.Mockito.when( catchUp.runIfStandby( org.mockito.ArgumentMatchers.any() ) ).thenAnswer( inv -> {
+            threads.add( Thread.currentThread() );
+            final boolean isStandby = inv.< java.util.function.BooleanSupplier >getArgument( 0 ).getAsBoolean();
+            standby.add( isStandby );
+            if ( threads.size() == 1 ) throw new AssertionError( "the first run fails" );
+            return isStandby ? java.util.Optional.of( new StandbyCatchUp.Result( 0, 0, 0, false ) )
+                    : java.util.Optional.empty();
+        } );
+        return catchUp;
+    }
+
+    private static void awaitPasses( final List< Thread > threads, final int passes ) throws InterruptedException {
+        final long end = System.nanoTime() + java.time.Duration.ofSeconds( 5 ).toNanos();
+        while ( threads.size() < passes && System.nanoTime() < end ) Thread.sleep( 10 );
+        assertTrue( threads.size() >= passes, "runs, including after a failing one: " + threads.size() );
+    }
+
     @Test
     void aStandbyCatchesUpEveryRefreshOnItsOwnThread() throws Exception {
-        final StandbyCatchUp catchUp = org.mockito.Mockito.mock( StandbyCatchUp.class );
-        final List< String > threads = java.util.Collections.synchronizedList( new ArrayList<>() );
-        org.mockito.Mockito.when( catchUp.runOnce() ).thenAnswer( inv -> {
-            threads.add( Thread.currentThread().getName() );
-            if ( threads.size() == 1 ) throw new AssertionError( "the first run fails" );
-            return new StandbyCatchUp.Result( 0, 0, 0, false );
-        } );
+        final List< Thread > threads = java.util.Collections.synchronizedList( new ArrayList<>() );
+        final List< Boolean > standby = java.util.Collections.synchronizedList( new ArrayList<>() );
+        final StandbyCatchUp catchUp = recordingCatchUp( threads, standby );
         final HaRuntime r = HaRuntime.forMachine( fastRefresh(), machineIn( HaRole.STANDBY ) );
         r.setCatchUp( catchUp );
         assertSame( catchUp, r.catchUp().orElseThrow() );
         try {
             r.startWatching( null );
-            final long end = System.nanoTime() + java.time.Duration.ofSeconds( 5 ).toNanos();
-            while ( threads.size() < 3 && System.nanoTime() < end ) Thread.sleep( 10 );
-            assertTrue( threads.size() >= 3, "runs, including after a failing one: " + threads.size() );
-            assertTrue( threads.stream().allMatch( "wikantik-ha-catchup"::equals ), threads.toString() );
+            awaitPasses( threads, 3 );
+            assertTrue( threads.stream().allMatch( t -> "wikantik-ha-catchup".equals( t.getName() ) ),
+                    threads.toString() );
+            assertEquals( 1, java.util.Set.copyOf( threads ).size(), "one thread runs every pass" );
+            assertTrue( standby.stream().allMatch( Boolean::booleanValue ), standby.toString() );
         } finally {
             r.stopWatching();
         }
-        assertFalse( catchUpThreadExists(), "stopWatching stops the catch-up thread" );
+        threads.get( 0 ).join( 1_000 ); // the executor has terminated; its worker is finishing its exit
+        assertFalse( threads.get( 0 ).isAlive(), "stopWatching stops the catch-up thread" );
+        org.mockito.Mockito.verify( catchUp ).requestStop();
         final int runs = threads.size();
         Thread.sleep( 100 );
         assertEquals( runs, threads.size(), "no run after stopWatching" );
+        org.mockito.Mockito.verify( catchUp, org.mockito.Mockito.never() ).runOnce();
     }
 
     @Test
     void onlyAStandbyCatchesUp() throws Exception {
-        final StandbyCatchUp catchUp = org.mockito.Mockito.mock( StandbyCatchUp.class );
+        final List< Thread > threads = java.util.Collections.synchronizedList( new ArrayList<>() );
+        final List< Boolean > standby = java.util.Collections.synchronizedList( new ArrayList<>() );
+        final StandbyCatchUp catchUp = recordingCatchUp( threads, standby );
         final HaRuntime r = HaRuntime.forMachine( fastRefresh(), machineIn( HaRole.ACTIVE ) );
         r.setCatchUp( catchUp );
         try {
             r.startWatching( null );
-            Thread.sleep( 200 );
-            assertTrue( catchUpThreadExists() );
+            awaitPasses( threads, 3 );
+            assertTrue( threads.get( 0 ).isAlive() );
         } finally {
             r.stopWatching();
         }
+        assertFalse( standby.contains( true ), "an active container's passes are told it is not a standby" );
         org.mockito.Mockito.verify( catchUp, org.mockito.Mockito.never() ).runOnce();
     }
 
     @Test
     void singleModeStartsNoCatchUpThread() throws Exception {
         final HaRuntime r = HaRuntime.create( new Properties(), () -> { throw new NamingException( "unused" ); } );
-        r.setCatchUp( org.mockito.Mockito.mock( StandbyCatchUp.class ) );
+        final StandbyCatchUp catchUp = org.mockito.Mockito.mock( StandbyCatchUp.class );
+        r.setCatchUp( catchUp );
         r.startWatching( null );
-        assertFalse( catchUpThreadExists() );
+        Thread.sleep( 100 );
         r.stopWatching();
+        org.mockito.Mockito.verifyNoInteractions( catchUp );
     }
 
     @Test

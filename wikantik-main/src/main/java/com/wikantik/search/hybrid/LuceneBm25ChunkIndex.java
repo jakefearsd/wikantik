@@ -195,18 +195,21 @@ public final class LuceneBm25ChunkIndex {
     /**
      * Full rebuild from the database. Fail-closed in the same way as {@link #upsertChunks}:
      * a load failure leaves the existing index untouched rather than blanking it.
+     *
+     * @return true when the index was rebuilt; false when the load failed
      */
-    public void reload() {
-        if ( store == null ) return;   // in-list (test) instance: nothing to reload from
+    public boolean reload() {
+        if ( store == null ) return true;   // in-list (test) instance: nothing to reload from
         final List< IndexedChunk > chunks;
         try {
             chunks = store.loadAll();
         } catch ( final IllegalStateException e ) {
             LOG.warn( "BM25 chunk reload failed; prior index contents preserved: {}", e.getMessage(), e );
-            return;
+            return false;
         }
         replaceAll( chunks );
         LOG.info( "BM25 chunk index reloaded: chunks={}", cachedSize );
+        return true;
     }
 
     /** Wipes the index and rebuilds it from {@code chunks}. Used by construction and {@link #reload}. */

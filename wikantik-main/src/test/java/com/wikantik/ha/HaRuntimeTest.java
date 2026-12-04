@@ -116,4 +116,61 @@ class HaRuntimeTest {
         assertEquals( List.of( "a", "c" ), ran );
         assertEquals( List.of( "a", "b", "c" ), t.names() );
     }
+
+    @Test
+    @RequiresPostgres
+    void stopWatchingKeepsTheMachineGuardUntilRestore() throws Exception {
+        final WriteGuard before = WriteGuards.current();
+        final HaRuntime r = HaRuntime.create( lease(), PostgresTestDb::createDataSource );
+        HaRuntime.install( r );
+        r.startWatching( null );
+        r.stopWatching();
+        assertFalse( haThreadExists() );
+        assertSame( r.machine(), WriteGuards.current() );
+        assertSame( r, HaRuntime.current() );
+        r.restore();
+        assertSame( before, WriteGuards.current() );
+        assertNotSame( r, HaRuntime.current() );
+    }
+
+    @Test
+    @RequiresPostgres
+    void closingOutOfOrderAffectsOnlyTheClosedRuntime() throws Exception {
+        final WriteGuard before = WriteGuards.current();
+        final HaRuntime outerBefore = HaRuntime.current();
+        final HaRuntime r1 = HaRuntime.create( lease(), PostgresTestDb::createDataSource );
+        final HaRuntime r2 = HaRuntime.create( lease(), PostgresTestDb::createDataSource );
+        HaRuntime.install( r1 );
+        HaRuntime.install( r2 );
+        r1.close();
+        assertSame( r2, HaRuntime.current() );
+        assertSame( r2.machine(), WriteGuards.current() );
+        r2.close();
+        assertSame( outerBefore, HaRuntime.current() );
+        assertSame( before, WriteGuards.current() );
+    }
+
+    @Test
+    void anErrorInATickDoesNotStopTheTicking() throws Exception {
+        final com.wikantik.ha.LeaseStore store = org.mockito.Mockito.mock( com.wikantik.ha.LeaseStore.class );
+        final java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+        org.mockito.Mockito.when( store.read() ).thenAnswer( inv -> {
+            if ( reads.incrementAndGet() == 1 ) throw new AssertionError( "boom" );
+            throw new java.sql.SQLException( "down" );
+        } );
+        final HaConfig cfg = new HaConfig( HaMode.LEASE, "t", java.time.Duration.ofSeconds( 30 ),
+                java.time.Duration.ofSeconds( 10 ), java.time.Duration.ofSeconds( 20 ), java.time.Duration.ofMillis( 30 ),
+                java.time.Duration.ofSeconds( 30 ), java.time.Duration.ofSeconds( 10 ), java.time.Duration.ofMinutes( 30 ),
+                java.net.URI.create( "http://127.0.0.1:1/x" ) );
+        final RoleMachine m = new RoleMachine( cfg, store, () -> true, MonotonicClock.SYSTEM, null, "t" );
+        final HaRuntime r = HaRuntime.forMachine( cfg, m );
+        try {
+            r.startWatching( null );
+            final long end = System.nanoTime() + java.time.Duration.ofSeconds( 5 ).toNanos();
+            while ( reads.get() < 3 && System.nanoTime() < end ) Thread.sleep( 20 );
+            assertTrue( reads.get() >= 3, "ticks after the Error: " + reads.get() );
+        } finally {
+            r.close();
+        }
+    }
 }

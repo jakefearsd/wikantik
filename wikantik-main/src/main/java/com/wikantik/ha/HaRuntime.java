@@ -58,9 +58,12 @@ public final class HaRuntime implements AutoCloseable {
     private final DelegatingListener listener = new DelegatingListener();
     private volatile boolean activeJobsAllowed;
     private ScheduledExecutorService executor;
-    private WriteGuards.Installed guardInstalled;
+    private WriteGuard previousGuard;
     private HaRuntime previous;
-    private boolean closed;
+    private HaRuntime next;
+    private boolean installed;
+    private boolean watchingStopped;
+    private boolean restored;
 
     private HaRuntime( final HaConfig config, final RoleMachine machine ) {
         this.config = config;
@@ -112,9 +115,17 @@ public final class HaRuntime implements AutoCloseable {
     /** Makes {@code r} current and installs its guard; closing the result closes {@code r}. */
     public static synchronized AutoCloseable install( final HaRuntime r ) {
         r.previous = current;
-        r.guardInstalled = WriteGuards.install( r.guard() );
+        r.previousGuard = WriteGuards.current();
+        current.next = r;
+        WriteGuards.install( r.guard() );
+        r.installed = true;
         current = r;
         return r;
+    }
+
+    /** A runtime around an existing machine, for tests that drive the tick loop directly. */
+    static HaRuntime forMachine( final HaConfig cfg, final RoleMachine machine ) {
+        return new HaRuntime( cfg, machine );
     }
 
     public HaConfig config() {
@@ -161,7 +172,7 @@ public final class HaRuntime implements AutoCloseable {
      * @param promotion told when this container acquires the lease; null installs a stand-in that opens the guard
      */
     public synchronized void startWatching( final RoleListener promotion ) {
-        if ( machine == null || executor != null || closed ) {
+        if ( machine == null || executor != null || watchingStopped ) {
             return;
         }
         listener.promotion = promotion != null ? promotion : new RoleListener() {
@@ -192,55 +203,74 @@ public final class HaRuntime implements AutoCloseable {
     }
 
     private void tick() {
-        final HaRole before = machine.role();
+        HaRole role = machine.role();
         try {
-            switch ( before ) {
+            switch ( role ) {
                 case PROMOTING, ACTIVE, DRAINING -> machine.activeTick();
                 case STANDBY -> machine.standbyTick();
                 case EXITING -> { }
             }
-        } catch ( final RuntimeException e ) {
-            LOG.warn( "HA tick failed in role {}: {}", before, e.getMessage(), e );
+        } catch ( final Throwable t ) {
+            // LOG.error justified: an Error here would otherwise stop lease renewal silently
+            LOG.error( "HA tick failed in role {}: {}", role, t.getMessage(), t );
+        } finally {
+            role = machine.role();
+            if ( role != HaRole.EXITING && !watchingStopped ) {
+                schedule( ( role == HaRole.STANDBY ? config.poll() : config.renew() ).toNanos() );
+            }
         }
-        final HaRole after = machine.role();
-        if ( after == HaRole.EXITING ) {
-            return;
-        }
-        final boolean standby = after == HaRole.STANDBY;
-        schedule( ( standby ? config.poll() : config.renew() ).toNanos() );
     }
 
-    /** Stops the thread (WARN if it outlives 2 s) and restores the previous guard and runtime. */
-    @Override
-    public void close() {
+    /** Stops the {@code wikantik-ha} thread within 2 s (WARN otherwise); the machine's guard stays installed. */
+    public void stopWatching() {
         final ScheduledExecutorService ex;
         synchronized ( this ) {
-            if ( closed ) {
-                return;
-            }
-            closed = true;
+            watchingStopped = true;
             ex = executor;
         }
-        if ( ex != null ) {
-            ex.shutdownNow();
-            try {
-                if ( !ex.awaitTermination( 2, TimeUnit.SECONDS ) ) {
-                    LOG.warn( "The wikantik-ha thread did not stop within 2 seconds" );
-                }
-            } catch ( final InterruptedException e ) {
-                Thread.currentThread().interrupt();
-                LOG.warn( "Interrupted while stopping the wikantik-ha thread", e );
-            }
+        if ( ex == null ) {
+            return;
         }
+        ex.shutdownNow();
+        try {
+            if ( !ex.awaitTermination( 2, TimeUnit.SECONDS ) ) {
+                LOG.warn( "The wikantik-ha thread did not stop within 2 seconds" );
+            }
+        } catch ( final InterruptedException e ) {
+            Thread.currentThread().interrupt();
+            LOG.warn( "Interrupted while stopping the wikantik-ha thread", e );
+        }
+    }
+
+    /**
+     * Unlinks this runtime and restores the guard that was current when it was installed. Safe out of order: a
+     * runtime that is no longer the current one is unlinked without changing the current guard or runtime.
+     */
+    public void restore() {
         synchronized ( HaRuntime.class ) {
-            if ( guardInstalled != null ) {
-                guardInstalled.close();
-                guardInstalled = null;
+            if ( restored || !installed ) {
+                return;
             }
-            if ( current == this && previous != null ) {
+            restored = true;
+            if ( current == this ) {
+                WriteGuards.install( previousGuard );
                 current = previous;
+                previous.next = null;
+            } else {
+                if ( next != null ) {
+                    next.previous = previous;
+                    next.previousGuard = previousGuard;
+                }
+                previous.next = next;
             }
         }
+    }
+
+    /** {@link #stopWatching} then {@link #restore}. */
+    @Override
+    public void close() {
+        stopWatching();
+        restore();
     }
 
     /** Forwards role events to the promotion listener, and leaves the JVM on a lease loss. */

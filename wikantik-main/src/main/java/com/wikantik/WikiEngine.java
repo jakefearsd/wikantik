@@ -449,78 +449,88 @@ public class WikiEngine implements Engine {
 
         installHaRuntime( props );
 
-        //
-        //  Initialize the important modules.  Any exception thrown by the managers means that we will not start up.
-        //  initManagers() (managers) and the subsystem-factory phases below must run inside this try so a startup
-        //  failure aborts the whole engine; the catch handlers below preserve the original per-type diagnostics.
-        //
+        // A start that fails after the install must give the runtime and its guard back, or a closed
+        // lease-mode guard would leak into every later engine in this JVM.
+        boolean started = false;
         try {
-            initManagers( props );
-
-            // getManager() lookups stay in initialize() — the decomposition
-            // ArchUnit rule freezes getManager callers by method, so the helpers
-            // receive their collaborators as parameters rather than looking them up.
-            initFrontmatterMetadataCache( getManager( PageManager.class ) );
-            wireCorePageFilters( getManager( FilterManager.class ),
-                getManager( ReferenceManager.class ), getManager( SearchManager.class ) );
-            buildCoreAuthPageRenderingSubsystems( props,
-                getManager( SystemPageRegistry.class ),
-                getManager( RecentArticlesManager.class ) );
-
-            // Phase 9: Knowledge subsystem (optional — requires datasource
-            // configuration). Builds persistenceSubsystem internally.
-            initDataSourceSubsystems( props );
-
-            // Audit subsystem is initialized independently of Knowledge init so a
-            // Knowledge failure cannot silently disable auditing. initDataSourceSubsystems swallows
-            // its own exceptions, so this runs on both the happy and the failed path.
+            //
+            //  Initialize the important modules.  Any exception thrown by the managers means that we will not start up.
+            //  initManagers() (managers) and the subsystem-factory phases below must run inside this try so a startup
+            //  failure aborts the whole engine; the catch handlers below preserve the original per-type diagnostics.
+            //
             try {
-                initAuditSubsystem( props );
-            } catch ( final RuntimeException e ) {
-                // Never break engine startup because of auditing; never swallow silently.
-                LOG.warn( "Audit subsystem initialization failed; continuing without audit.", e );
+                initManagers( props );
+
+                // getManager() lookups stay in initialize() — the decomposition
+                // ArchUnit rule freezes getManager callers by method, so the helpers
+                // receive their collaborators as parameters rather than looking them up.
+                initFrontmatterMetadataCache( getManager( PageManager.class ) );
+                wireCorePageFilters( getManager( FilterManager.class ),
+                    getManager( ReferenceManager.class ), getManager( SearchManager.class ) );
+                buildCoreAuthPageRenderingSubsystems( props,
+                    getManager( SystemPageRegistry.class ),
+                    getManager( RecentArticlesManager.class ) );
+
+                // Phase 9: Knowledge subsystem (optional — requires datasource
+                // configuration). Builds persistenceSubsystem internally.
+                initDataSourceSubsystems( props );
+
+                // Audit subsystem is initialized independently of Knowledge init so a
+                // Knowledge failure cannot silently disable auditing. initDataSourceSubsystems swallows
+                // its own exceptions, so this runs on both the happy and the failed path.
+                try {
+                    initAuditSubsystem( props );
+                } catch ( final RuntimeException e ) {
+                    // Never break engine startup because of auditing; never swallow silently.
+                    LOG.warn( "Audit subsystem initialization failed; continuing without audit.", e );
+                }
+
+                buildSearchSubsystem();
+            } catch( final RuntimeException e ) {
+                // RuntimeExceptions may occur here, even if they shouldn't.
+                LOG.fatal( "Failed to start managers.", e );
+                throw new WikiException( "Failed to start managers: " + e.getMessage(), e );
+            } catch( final ClassNotFoundException e ) {
+                LOG.fatal( "JSPWiki could not start, URLConstructor was not found: {}", e.getMessage(), e );
+                throw new WikiException( e.getMessage(), e );
+            } catch( final InstantiationException e ) {
+                LOG.fatal( "JSPWiki could not start, URLConstructor could not be instantiated: {}", e.getMessage(), e );
+                throw new WikiException( e.getMessage(), e );
+            } catch( final IllegalAccessException e ) {
+                LOG.fatal( "JSPWiki could not start, URLConstructor cannot be accessed: {}", e.getMessage(), e );
+                throw new WikiException( e.getMessage(), e );
+            } catch( final Exception e ) {
+                // Final catch-all for everything
+                LOG.fatal( "JSPWiki could not start, due to an unknown exception when starting.", e );
+                throw new WikiException( "Failed to start. Caused by: " + e.getMessage() + "; please check log files for better information.", e );
             }
 
-            buildSearchSubsystem();
-        } catch( final RuntimeException e ) {
-            // RuntimeExceptions may occur here, even if they shouldn't.
-            LOG.fatal( "Failed to start managers.", e );
-            throw new WikiException( "Failed to start managers: " + e.getMessage(), e );
-        } catch( final ClassNotFoundException e ) {
-            LOG.fatal( "JSPWiki could not start, URLConstructor was not found: {}", e.getMessage(), e );
-            throw new WikiException( e.getMessage(), e );
-        } catch( final InstantiationException e ) {
-            LOG.fatal( "JSPWiki could not start, URLConstructor could not be instantiated: {}", e.getMessage(), e );
-            throw new WikiException( e.getMessage(), e );
-        } catch( final IllegalAccessException e ) {
-            LOG.fatal( "JSPWiki could not start, URLConstructor cannot be accessed: {}", e.getMessage(), e );
-            throw new WikiException( e.getMessage(), e );
-        } catch( final Exception e ) {
-            // Final catch-all for everything
-            LOG.fatal( "JSPWiki could not start, due to an unknown exception when starting.", e );
-            throw new WikiException( "Failed to start. Caused by: " + e.getMessage() + "; please check log files for better information.", e );
+            final Map< String, String > extraComponents = ClassUtil.getExtraClassMappings();
+            initExtraComponents( extraComponents );
+
+            // Phase 8 Ckpt 1.5: rebuild the KnowledgeSubsystem.Services record with the
+            // post-construction services that were wired into the manager registry by
+            // initDataSourceSubsystems (ForAgentProjectionService, RetrievalQualityRunner) after
+            // KnowledgeSubsystemFactory.create() returned. ContextRetrievalService is wired
+            // even later by ContextRetrievalServiceInitializer (a servlet listener) and stays
+            // null here; patchContextRetrievalService() will fill it in once the servlet listener fires.
+            if ( knowledgeSubsystem != null ) {
+                knowledgeSubsystem = rebuildKnowledgeSubsystemWithPostConstructionServices( knowledgeSubsystem );
+            }
+
+            buildPageGraphSubsystem();
+            stashSubsystemsOnServletContext();
+
+            fireEvent( WikiEngineEvent.INITIALIZED ); // initialization complete
+            haRuntime.startWatching( null ); // Task 12 supplies the Promotion listener
+
+            LOG.info( "WikiEngine configured." );
+            started = true;
+        } finally {
+            if ( !started ) {
+                haRuntime.close();
+            }
         }
-
-        final Map< String, String > extraComponents = ClassUtil.getExtraClassMappings();
-        initExtraComponents( extraComponents );
-
-        // Phase 8 Ckpt 1.5: rebuild the KnowledgeSubsystem.Services record with the
-        // post-construction services that were wired into the manager registry by
-        // initDataSourceSubsystems (ForAgentProjectionService, RetrievalQualityRunner) after
-        // KnowledgeSubsystemFactory.create() returned. ContextRetrievalService is wired
-        // even later by ContextRetrievalServiceInitializer (a servlet listener) and stays
-        // null here; patchContextRetrievalService() will fill it in once the servlet listener fires.
-        if ( knowledgeSubsystem != null ) {
-            knowledgeSubsystem = rebuildKnowledgeSubsystemWithPostConstructionServices( knowledgeSubsystem );
-        }
-
-        buildPageGraphSubsystem();
-        stashSubsystemsOnServletContext();
-
-        fireEvent( WikiEngineEvent.INITIALIZED ); // initialization complete
-        com.wikantik.ha.HaRuntime.current().startWatching( null ); // Task 12 supplies the Promotion listener
-
-        LOG.info( "WikiEngine configured." );
         isConfigured = true;
     }
 
@@ -545,21 +555,25 @@ public class WikiEngine implements Engine {
         }
     }
 
-    /**
-     *  Resolves and validates the working directory, then loads the core engine
-     *  properties (encoding, user-info storage, front page, template directory).
-     */
     /** Creates and installs the HA runtime; invalid HA settings refuse the start. */
+    /** The HA runtime this engine created and installed; closed or restored only by this engine. */
+    private volatile com.wikantik.ha.HaRuntime haRuntime;
+
     private void installHaRuntime( final Properties props ) throws WikiException {
         try {
             final var runtime = com.wikantik.ha.HaRuntime.create( props,
                     () -> resolveConfiguredDataSource( AbstractJDBCDatabase.datasourceName( props ) ) );
             com.wikantik.ha.HaRuntime.install( runtime );
+            haRuntime = runtime;
         } catch ( final IllegalArgumentException e ) {
             throw new WikiException( "Invalid high-availability configuration: " + e.getMessage(), e );
         }
     }
 
+    /**
+     *  Resolves and validates the working directory, then loads the core engine
+     *  properties (encoding, user-info storage, front page, template directory).
+     */
     private void configureWorkingDirectoryAndProperties( final Properties props ) throws WikiException {
         createAndFindWorkingDirectory( props );
 
@@ -1859,25 +1873,36 @@ public class WikiEngine implements Engine {
      */
     @Override
     public void shutdown() {
-        com.wikantik.ha.HaRuntime.current().close();
-        fireEvent( WikiEngineEvent.SHUTDOWN );
-        // First, while the page cache still serves the page-sync drain: stops the ontology timer,
-        // drains its sync workers, then closes the TDB2 dataset.
-        closeQuietly( com.wikantik.ontology.runtime.OntologyRuntime.class );
-        getManager( CachingManager.class ).shutdown();
-        getManager( FilterManager.class ).destroy();
-        closeQuietly( com.wikantik.collab.adapter.CollabWiring.class );
-        closeQuietly( com.wikantik.search.embedding.AsyncEmbeddingIndexListener.class );
-        closeQuietly( com.wikantik.search.hybrid.QueryEmbedder.class );
-        closeQuietly( com.wikantik.search.embedding.BootstrapEmbeddingIndexer.class );
-        closeQuietly( com.wikantik.work.runtime.WorkClaimSweeper.class );
-        closeQuietly( com.wikantik.work.runtime.WorkNotifyDispatcher.class );
-        closeQuietly( com.wikantik.insights.runtime.InsightsBackground.class );
-        final var aw = auditWired;
-        if ( aw != null && aw.writer() != null ) {
-            aw.writer().shutdownAndDrain( java.time.Duration.ofSeconds( 10 ) );
+        // Stop the lease thread first; the role machine's guard stays installed until the very last step,
+        // so a container that lost the lease cannot write while the rest of shutdown drains.
+        final com.wikantik.ha.HaRuntime ha = haRuntime;
+        if ( ha != null ) {
+            ha.stopWatching();
         }
-        WikiEventManager.unregisterListenersFor( this );
+        try {
+            fireEvent( WikiEngineEvent.SHUTDOWN );
+            // First, while the page cache still serves the page-sync drain: stops the ontology timer,
+            // drains its sync workers, then closes the TDB2 dataset.
+            closeQuietly( com.wikantik.ontology.runtime.OntologyRuntime.class );
+            getManager( CachingManager.class ).shutdown();
+            getManager( FilterManager.class ).destroy();
+            closeQuietly( com.wikantik.collab.adapter.CollabWiring.class );
+            closeQuietly( com.wikantik.search.embedding.AsyncEmbeddingIndexListener.class );
+            closeQuietly( com.wikantik.search.hybrid.QueryEmbedder.class );
+            closeQuietly( com.wikantik.search.embedding.BootstrapEmbeddingIndexer.class );
+            closeQuietly( com.wikantik.work.runtime.WorkClaimSweeper.class );
+            closeQuietly( com.wikantik.work.runtime.WorkNotifyDispatcher.class );
+            closeQuietly( com.wikantik.insights.runtime.InsightsBackground.class );
+            final var aw = auditWired;
+            if ( aw != null && aw.writer() != null ) {
+                aw.writer().shutdownAndDrain( java.time.Duration.ofSeconds( 10 ) );
+            }
+            WikiEventManager.unregisterListenersFor( this );
+        } finally {
+            if ( ha != null ) {
+                ha.restore();
+            }
+        }
     }
 
     /**

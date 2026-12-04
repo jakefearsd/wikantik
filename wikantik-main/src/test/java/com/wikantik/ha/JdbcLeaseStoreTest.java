@@ -19,8 +19,6 @@
 package com.wikantik.ha;
 
 import com.wikantik.jdbc.Jdbc;
-import com.wikantik.jdbc.guard.GuardedDataSource;
-import com.wikantik.jdbc.guard.WriteGuard;
 import com.wikantik.jdbc.testing.PostgresTestDb;
 import com.wikantik.jdbc.testing.RequiresPostgres;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,7 +89,11 @@ class JdbcLeaseStoreTest {
     @Test
     void acquireAfterExpiryIsUnplanned() throws Exception {
         store.acquire( "a", 0, "2.9.0", Duration.ofSeconds( 1 ), WINDOW );
-        while ( !store.read().expired() ) Thread.sleep( 100 );
+        final long deadline = System.nanoTime() + Duration.ofSeconds( 15 ).toNanos();
+        while ( !store.read().expired() ) {
+            assertTrue( System.nanoTime() < deadline, "lease never expired" );
+            Thread.sleep( 100 );
+        }
         assertEquals( new AcquireResult.Acquired( 2, TakeoverKind.UNPLANNED ), acquire( "b", 1 ) );
         final Boolean set = Jdbc.unguarded( ds ).queryOne(
                 "SELECT last_unplanned_takeover IS NOT NULL FROM ha_lease WHERE name='active'", ps -> { },
@@ -202,12 +204,57 @@ class JdbcLeaseStoreTest {
 
     @Test
     void writesSucceedOnAReadOnlySessionDefault() throws Exception {
-        final WriteGuard closed = new WriteGuard() {
-            @Override public boolean isOpen() { return false; }
-            @Override public String describe() { return "closed for test"; }
-        };
-        final JdbcLeaseStore guarded = new JdbcLeaseStore( new GuardedDataSource( ds, closed ) );
+        // A plain delegating DataSource (not a GuardedDataSource, so Jdbc.unguarded cannot unwrap it) whose
+        // every connection starts with a read-only session default.
+        final DataSource readOnly = ( DataSource ) java.lang.reflect.Proxy.newProxyInstance(
+                DataSource.class.getClassLoader(), new Class< ? >[] { DataSource.class }, ( proxy, m, args ) -> {
+                    try {
+                        final Object r = m.invoke( ds, args );
+                        if ( "getConnection".equals( m.getName() ) ) {
+                            try ( java.sql.Statement st = ( ( java.sql.Connection ) r ).createStatement() ) {
+                                st.execute( "SET default_transaction_read_only = on" );
+                            }
+                        }
+                        return r;
+                    } catch ( final java.lang.reflect.InvocationTargetException e ) {
+                        throw e.getCause();
+                    }
+                } );
+        final java.sql.SQLException refused = assertThrows( java.sql.SQLException.class,
+                () -> new Jdbc( readOnly ).update( "UPDATE ha_lease SET hold = false WHERE name='active'", ps -> { } ) );
+        assertEquals( "25006", refused.getSQLState() );
+
+        final JdbcLeaseStore ro = new JdbcLeaseStore( readOnly );
         assertEquals( new AcquireResult.Acquired( 1, TakeoverKind.PLANNED ),
-                guarded.acquire( "a", 0, "2.9.0", LEASE, WINDOW ) );
+                ro.acquire( "a", 0, "2.9.0", LEASE, WINDOW ) );
+        assertTrue( ro.renew( "a", 1, LEASE ) );
+    }
+
+    @Test
+    void acquireBlocksOnAConcurrentWriterAndThenLoses() throws Exception {
+        final ExecutorService pool = Executors.newSingleThreadExecutor();
+        try ( java.sql.Connection other = ds.getConnection() ) {
+            other.setAutoCommit( false );
+            try ( java.sql.Statement st = other.createStatement() ) {
+                st.execute( "UPDATE ha_lease SET epoch = 1, holder = 'a' WHERE name = 'active'" );
+            }
+            final Future< AcquireResult > pending = pool.submit( () -> acquire( "b", 0 ) );
+            final long deadline = System.nanoTime() + Duration.ofSeconds( 10 ).toNanos();
+            boolean blocked = false;
+            while ( !blocked && System.nanoTime() < deadline ) {
+                blocked = Jdbc.unguarded( ds ).queryOne(
+                        "SELECT count(*) > 0 FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+                        + "AND query LIKE 'WITH cur AS%'", ps -> { }, rs -> rs.getBoolean( 1 ) ).orElse( false );
+                if ( !blocked ) Thread.sleep( 50 );
+            }
+            assertTrue( blocked, "acquire never blocked on the row lock" );
+            other.commit();
+            assertInstanceOf( AcquireResult.Lost.class, pending.get( 10, java.util.concurrent.TimeUnit.SECONDS ) );
+        } finally {
+            pool.shutdownNow();
+        }
+        final LeaseRow row = store.read();
+        assertEquals( 1, row.epoch() );
+        assertEquals( "a", row.holder() );
     }
 }

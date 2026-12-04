@@ -7,6 +7,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 - A save that would overwrite an archived version with different content is refused; temp file names can no longer clash between two processes with the same process id.
+- New `wikantik.ha.*` settings (default `single`, no behaviour change) and the `ha_lease` table (migration V101) prepare lease mode for two-container deployments.
 
 ## [2.8.16] - 2026-12-03
 

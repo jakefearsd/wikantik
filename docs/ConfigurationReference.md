@@ -1018,11 +1018,22 @@ Full descriptions (truncated above to keep the table scannable):
 | `wikantik.collab.memory.idleEvictMinutes` | `int` | `10` | `wikantik_collab_memory_idleEvictMinutes` | Minutes a session with no participants stays in memory before it is evicted. |
 | `wikantik.collab.draft.retentionDays` | `int` | `0` | `wikantik_collab_draft_retentionDays` | Days a stored collaborative draft is kept before cleanup. 0 keeps drafts indefinitely. |
 | `wikantik.collab.pushesPerSecond` | `int` | `20` | `wikantik_collab_pushesPerSecond` | Per-participant cap on updates accepted per second. Requests over it are refused with HTTP 429. |
+| `wikantik.ha.mode` | `string` | `single` | `wikantik_ha_mode` | --- High availability: lease mode (blue/green stage C) --- Deployment mode. … |
+| `wikantik.ha.holderId` | `string` | *(blank: the host name plus a dash and 8 random hex characters, made at start (a restarted container is a new holder).)* | `wikantik_ha_holderId` | Identity of this container in the lease row. |
+| `wikantik.ha.lease.seconds` | `int` | `30` | `wikantik_ha_lease_seconds` | Lifetime of the lease, in seconds, counted from the database clock at each renewal. Start is refused unless renewSeconds < deadlineSeconds < seconds. |
+| `wikantik.ha.lease.renewSeconds` | `int` | `10` | `wikantik_ha_lease_renewSeconds` | How often the active container renews the lease, in seconds. |
+| `wikantik.ha.lease.deadlineSeconds` | `int` | `20` | `wikantik_ha_lease_deadlineSeconds` | Seconds after the last successful renewal at which the active container closes its write guard and stops writing. Must be below wikantik.ha.lease.seconds. |
+| `wikantik.ha.standby.pollSeconds` | `int` | `5` | `wikantik_ha_standby_pollSeconds` | How often the standby polls the lease row, in seconds. |
+| `wikantik.ha.standby.refreshSeconds` | `int` | `30` | `wikantik_ha_standby_refreshSeconds` | How often the standby refreshes its in-memory view of the wiki from the shared database, in seconds. |
+| `wikantik.ha.drain.seconds` | `int` | `10` | `wikantik_ha_drain_seconds` | How long a planned handover waits for in-flight work to drain, in seconds. |
+| `wikantik.ha.failover.holdMinutes` | `int` | `30` | `wikantik_ha_failover_holdMinutes` | After an unplanned takeover, a second one within this many minutes is suppressed: the lease is held for an operator instead of flapping. |
+| `wikantik.ha.probeUrl` | `url` | `http://127.0.0.1:8080/api/health` | `wikantik_ha_probeUrl` | URL the active container probes to prove its own connector accepts requests before it renews the lease (5 second timeout). |
 
 Full descriptions (truncated above to keep the table scannable):
 
 - **`wikantik.collab.maxUpdateBytes`** — Maximum size, in bytes, of a single collaborative update a client may submit. Larger updates are refused. At most 16777216 (16 MiB); a larger value falls back to the default.
 - **`wikantik.collab.poll.timeoutSeconds`** — How long, in seconds, a collaboration long-poll waits for new updates before returning empty. At most 60, and below wikantik.collab.presence.timeoutSeconds; otherwise both fall back to their defaults.
+- **`wikantik.ha.mode`** — --- High availability: lease mode (blue/green stage C) --- Deployment mode. "single" (the default) has no lease, no write guard and no role filter. "lease" runs two app containers on one database; a Postgres lease row picks the one active writer and the other serves reads only. See the blue/green stage C design.
 
 The following settings come from `wikantik-admin-mcp/src/main/resources/wikantik-mcp.properties` (bundled in the wikantik-admin-mcp jar, overlaid by a same-named file in `tomcat/lib/`).
 

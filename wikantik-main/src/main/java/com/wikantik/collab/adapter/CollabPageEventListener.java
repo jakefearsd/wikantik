@@ -34,6 +34,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 
 /**
  * Turns the engine's page and security events into {@link CollabSessionRegistry} calls (docs/MultiEdit.MD A1, A3, A5,
@@ -75,6 +76,9 @@ public final class CollabPageEventListener implements WikiEventListener {
     private final CollabSessionRegistry registry;
     private final CollabPageWriter writer;
 
+    /** Role gate for the shared write (blue/green stage C): {@code Ha::mayWrite} in production. */
+    private volatile BooleanSupplier mayWrite = () -> true;
+
     public CollabPageEventListener( final CollabSessionRegistry registry, final CollabPageWriter writer ) {
         this.registry = Objects.requireNonNull( registry, "registry" );
         this.writer = Objects.requireNonNull( writer, "writer" );
@@ -106,6 +110,11 @@ public final class CollabPageEventListener implements WikiEventListener {
         return 1;
     }
 
+    /** Installs the role gate; the default always allows. */
+    public void setMayWrite( final BooleanSupplier mayWrite ) {
+        this.mayWrite = Objects.requireNonNull( mayWrite, "mayWrite" );
+    }
+
     @Override
     public void actionPerformed( final WikiEvent event ) {
         try {
@@ -127,11 +136,19 @@ public final class CollabPageEventListener implements WikiEventListener {
             return;
         }
         switch( type ) {
-            case WikiPageEvent.POST_SAVE_BEGIN, WikiPageEvent.POST_SAVE_END ->
-                registry.liveForPage( pageName ).ifPresent( CollabSession::settle );
+            case WikiPageEvent.POST_SAVE_BEGIN, WikiPageEvent.POST_SAVE_END -> settle( pageName );
             case WikiPageEvent.PAGE_DELETED -> deleted( pageName );
             default -> { /* not a collab concern */ }
         }
+    }
+
+    /** Settling writes collab rows and may publish: skipped while this container may not write (audit row L1). */
+    private void settle( final String pageName ) {
+        if( !mayWrite.getAsBoolean() ) {
+            LOG.debug( "collab: not settling {} on its save event: this container may not write", pageName );
+            return;
+        }
+        registry.liveForPage( pageName ).ifPresent( CollabSession::settle );
     }
 
     /** Rekey first, then every live session reconciles: the referrer rewrites fired no save event. */

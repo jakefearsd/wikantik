@@ -71,4 +71,35 @@ class LoginTokensTest {
             engine.stop();
         }
     }
+
+    /**
+     * Audit row B1: on a standby the store is registered (sign-ins read it) but the import of the old cookie files,
+     * which writes {@code login_token}, waits for promotion as the task {@code remember-me-import}.
+     */
+    @Test
+    @RequiresPostgres
+    void aStandbyDefersTheCookieFileImportToPromotion() throws Exception {
+        final javax.sql.DataSource ds = PostgresTestDb.createDataSource();
+        final TestEngine engine = TestEngine.build();
+        final java.nio.file.Path dir = java.nio.file.Path.of( engine.getWorkDir(), CookieAuthenticationLoginModule.COOKIE_DIR );
+        final java.nio.file.Path cookie = dir.resolve( "0f1e2d3c4b5a69788796a5b4c3d2e1f0" );
+        try( com.wikantik.ha.HaRuntime standby = com.wikantik.ha.StandbyHa.install() ) {
+            java.nio.file.Files.createDirectories( dir );
+            java.nio.file.Files.writeString( cookie, "standby-import-owner" );
+
+            final Optional< LoginTokenStore > wired = LoginTokens.wire( engine, new Properties(), ds );
+
+            assertTrue( wired.isPresent(), "the store is registered on a standby too" );
+            assertTrue( java.nio.file.Files.exists( cookie ), "a standby must not import at boot" );
+            assertEquals( java.util.List.of( "remember-me-import" ), standby.promotionTasks().names() );
+
+            standby.promotionTasks().runAll();
+            assertFalse( java.nio.file.Files.exists( cookie ), "the promotion task imports the file" );
+        } finally {
+            com.wikantik.jdbc.Jdbc.unguarded( ds ).update( "DELETE FROM login_token WHERE login_name = ?",
+                    ps -> ps.setString( 1, "standby-import-owner" ) );
+            java.nio.file.Files.deleteIfExists( cookie );
+            engine.stop();
+        }
+    }
 }

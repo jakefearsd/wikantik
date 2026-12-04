@@ -117,6 +117,42 @@ class OntologyRebuildCoordinatorTest {
         assertNull( svc.status().lastError(), "rebuild must not record an error when only a hook throws" );
     }
 
+    /**
+     * Audit row B6: while the container may not write (a standby), a finished rebuild holds its hooks back and
+     * records that it did; {@code runCompletionHooks} (the promotion task) runs them and clears the record.
+     */
+    @Test
+    void hooksAreHeldBackWhileWritesAreNotAllowedAndRunAtPromotion() {
+        final OntologyModelManager mgr = OntologyModelManager.inMemory();
+        mgr.loadTBox();
+        final OntologyRebuildCoordinator svc = coordinator( mgr, true );
+        final java.util.concurrent.atomic.AtomicInteger ran = new java.util.concurrent.atomic.AtomicInteger();
+        svc.onRebuildComplete( ran::incrementAndGet );
+        svc.setHooksMayRun( () -> false );
+        svc.triggerRebuild();
+        Awaitility.await().atMost( 10, TimeUnit.SECONDS ).until( () -> "IDLE".equals( svc.status().state() )
+                && svc.status().graphCount() >= 0 );
+
+        assertEquals( 0, ran.get(), "no hook may run while the guard is closed" );
+        assertTrue( svc.rebuiltWhileStandby() );
+
+        svc.runCompletionHooks();
+        assertEquals( 1, ran.get() );
+        org.junit.jupiter.api.Assertions.assertFalse( svc.rebuiltWhileStandby() );
+    }
+
+    @Test
+    void hooksRunAtOnceWhenWritesAreAllowed() throws InterruptedException {
+        final OntologyModelManager mgr = OntologyModelManager.inMemory();
+        mgr.loadTBox();
+        final OntologyRebuildCoordinator svc = coordinator( mgr, true );
+        final CountDownLatch hookRan = new CountDownLatch( 1 );
+        svc.onRebuildComplete( hookRan::countDown );
+        svc.triggerRebuild();
+        assertTrue( hookRan.await( 10, TimeUnit.SECONDS ) );
+        org.junit.jupiter.api.Assertions.assertFalse( svc.rebuiltWhileStandby() );
+    }
+
     // ------------------------------------------------------------------ compaction
 
     private Model triple( final String s, final String o ) {

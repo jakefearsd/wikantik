@@ -20,6 +20,7 @@ package com.wikantik.auth.login;
 
 import com.wikantik.WikiEngine;
 import com.wikantik.api.core.Engine;
+import com.wikantik.ha.Ha;
 import com.wikantik.util.TextUtil;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -38,8 +39,8 @@ public final class LoginTokens {
     private LoginTokens() { }
 
     /**
-     * Builds and registers the store, then imports the leftover file-based records. With no datasource there is
-     * no store (remember-me is off) and nothing is registered.
+     * Builds and registers the store, then imports the leftover file-based records (on a standby, at promotion). With
+     * no datasource there is no store (remember-me is off) and nothing is registered.
      */
     public static Optional< LoginTokenStore > wire( final WikiEngine engine, final Properties props, final DataSource ds ) {
         if( ds == null ) {
@@ -50,8 +51,12 @@ public final class LoginTokens {
         engine.setManager( LoginTokenStore.class, store );
         final int days = TextUtil.getIntegerProperty( props, CookieAuthenticationLoginModule.PROP_LOGIN_EXPIRY_DAYS,
                 CookieAuthenticationLoginModule.DEFAULT_EXPIRY_DAYS );
-        LoginCookieFileImport.run( store, new File( engine.getWorkDir(), CookieAuthenticationLoginModule.COOKIE_DIR ),
-                days, Instant.now() );
+        final File dir = new File( engine.getWorkDir(), CookieAuthenticationLoginModule.COOKIE_DIR );
+        // The import writes login_token: a standby leaves it for promotion (boot-write audit row B1).
+        final Runnable importFiles = () -> LoginCookieFileImport.run( store, dir, days, Instant.now() );
+        if( !Ha.deferToPromotion( "remember-me-import", importFiles ) ) {
+            importFiles.run();
+        }
         return Optional.of( store );
     }
 

@@ -114,6 +114,7 @@ public final class CollabWiring implements AutoCloseable {
             meters.bindGauges( registry );
         }
         final CollabPageEventListener listener = new CollabPageEventListener( registry, writer );
+        listener.setMayWrite( com.wikantik.ha.Ha::mayWrite );
         final AuthSubsystem.Services auth = AuthSubsystemBridge.fromLegacyEngine( engine );
         listener.register( pages, RenderingSubsystemBridge.fromLegacyEngine( engine ).filterManager(),
                 PageSubsystemBridge.fromLegacyEngine( engine ).pageRenamer(),

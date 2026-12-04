@@ -20,6 +20,7 @@ package com.wikantik.ontology.runtime;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import com.wikantik.ontology.OntologyModelManager;
@@ -58,6 +59,11 @@ public final class OntologyRebuildCoordinator {
 
     private final java.util.List< Runnable > rebuildCompleteHooks =
             new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** Role gate for the completion hooks (they write shared state); {@code Ha::mayWrite} in production. */
+    private volatile BooleanSupplier hooksMayRun = () -> true;
+    /** A rebuild finished while the hooks could not run; promotion runs them ({@link #runCompletionHooks}). */
+    private volatile boolean rebuiltWhileStandby;
 
     private final AtomicReference< State > state = new AtomicReference<>( State.IDLE );
     private volatile long graphCount = -1;
@@ -143,10 +149,32 @@ public final class OntologyRebuildCoordinator {
                 lastCompactionSizeBeforeBytes, lastCompactionSizeAfterBytes, lastCompactionError );
     }
 
-    /** Registers a callback invoked (on the rebuild thread) after each successful full rebuild.
-     *  Hook exceptions are caught and logged — they can never fail the rebuild. */
+    /** Registers a callback invoked (on the rebuild thread) after each successful full rebuild, or at promotion when
+     *  the rebuild finished on a standby. Hook exceptions are caught and logged — they can never fail the rebuild. */
     public void onRebuildComplete( final Runnable hook ) {
         rebuildCompleteHooks.add( hook );
+    }
+
+    /** Installs the role gate for the completion hooks; the default always allows. */
+    public void setHooksMayRun( final BooleanSupplier mayRun ) {
+        this.hooksMayRun = java.util.Objects.requireNonNull( mayRun, "mayRun" );
+    }
+
+    /** True when a rebuild finished while the hooks were held back and they have not run since. */
+    public boolean rebuiltWhileStandby() {
+        return rebuiltWhileStandby;
+    }
+
+    /** Runs every completion hook now, on the caller's thread; a failing hook is logged and never stops the rest. */
+    public void runCompletionHooks() {
+        rebuiltWhileStandby = false;
+        for ( final Runnable hook : rebuildCompleteHooks ) {
+            try {
+                hook.run();
+            } catch ( final RuntimeException e ) {
+                LOG.warn( "post-rebuild hook failed: {}", e.getMessage(), e );
+            }
+        }
     }
 
     /** Kicks a rebuild only if the dataset is empty (startup self-heal). Returns true if started. */
@@ -173,12 +201,11 @@ public final class OntologyRebuildCoordinator {
             graphCount = written;
             lastError = null;
             LOG.info( "ontology rebuild complete: {} named graphs", written );
-            for ( final Runnable hook : rebuildCompleteHooks ) {
-                try {
-                    hook.run();
-                } catch ( final RuntimeException e ) {
-                    LOG.warn( "post-rebuild hook failed: {}", e.getMessage(), e );
-                }
+            if ( hooksMayRun.getAsBoolean() ) {
+                runCompletionHooks();
+            } else {
+                rebuiltWhileStandby = true;
+                LOG.info( "ontology rebuild hooks held back until promotion: the write guard is closed" );
             }
         } catch ( final RuntimeException e ) {
             lastError = e.getMessage();

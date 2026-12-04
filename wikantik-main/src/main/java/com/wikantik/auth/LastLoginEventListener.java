@@ -31,6 +31,8 @@ import org.apache.logging.log4j.Logger;
 import java.security.Principal;
 import java.time.Duration;
 import java.util.Date;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
 
 /**
  * Stamps an account's last-login timestamp whenever it successfully authenticates.
@@ -54,6 +56,9 @@ public final class LastLoginEventListener implements WikiEventListener {
     /** Logins stamped within {@link #WRITE_INTERVAL}; bounded so it cannot grow without limit. */
     private final Cache< String, Boolean > recentlyStamped;
 
+    /** Role gate for the shared write (blue/green stage C): {@code Ha::mayWrite} in production. */
+    private volatile BooleanSupplier mayWrite = () -> true;
+
     public LastLoginEventListener( final UserDatabase userDatabase ) {
         this( userDatabase, Ticker.systemTicker() );
     }
@@ -67,6 +72,11 @@ public final class LastLoginEventListener implements WikiEventListener {
                 .build();
     }
 
+    /** Installs the role gate; the default always allows. */
+    public void setMayWrite( final BooleanSupplier mayWrite ) {
+        this.mayWrite = Objects.requireNonNull( mayWrite, "mayWrite" );
+    }
+
     @Override
     public void actionPerformed( final WikiEvent event ) {
         if ( !( event instanceof WikiSecurityEvent se ) || se.getType() != WikiSecurityEvent.LOGIN_AUTHENTICATED ) {
@@ -75,6 +85,11 @@ public final class LastLoginEventListener implements WikiEventListener {
         final String loginName = principalName( se );
         if ( loginName == null ) {
             LOG.debug( "LOGIN_AUTHENTICATED with no resolvable principal name; not recording last login" );
+            return;
+        }
+        if ( !mayWrite.getAsBoolean() ) {
+            // A standby (audit row L2): the sign-in stands, the stamp waits for a sign-in on the active container.
+            LOG.debug( "Not recording last login for '{}': this container may not write", loginName );
             return;
         }
         // Basic-auth clients authenticate on every request; one write per window is enough for a

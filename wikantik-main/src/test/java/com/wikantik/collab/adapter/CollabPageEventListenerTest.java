@@ -235,6 +235,21 @@ class CollabPageEventListenerTest {
         assertEquals( 1, serverUpdates( a ) );
     }
 
+    /** Audit row L1: a container that may not write (a standby) does not settle a session on a save event. */
+    @Test
+    void aSaveEventDoesNotSettleWhileWritesAreNotAllowed() {
+        final Joined a = join( "alice" );
+        listener.setMayWrite( () -> false );
+        writer.overwriteWithoutVersion( PAGE, BODY + "disk\n" );
+        fire( WikiPageEvent.POST_SAVE_BEGIN, PAGE );
+        fire( WikiPageEvent.POST_SAVE_END, PAGE );
+        assertEquals( BODY, a.session().view().doc(), "nothing merged while the guard is closed" );
+
+        listener.setMayWrite( () -> true );
+        fire( WikiPageEvent.POST_SAVE_BEGIN, PAGE );
+        assertEquals( BODY + "disk\n", a.session().view().doc() );
+    }
+
     @Test
     void aWatcherOverwriteWithoutANewVersionIsMergedOnTheEvent() {
         final Joined a = join( "alice" );

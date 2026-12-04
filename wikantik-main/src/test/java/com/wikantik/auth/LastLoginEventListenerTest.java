@@ -137,4 +137,22 @@ class LastLoginEventListenerTest {
 
         verify( db, never() ).recordLastLogin( any(), any() );
     }
+
+    /** Audit row L2: while the container may not write (a standby), the sign-in is not stamped; once it may, it is. */
+    @Test
+    void skipsTheStampWhileWritesAreNotAllowedAndStampsOnceTheyAre() throws Exception {
+        final UserDatabase db = mock( UserDatabase.class );
+        final LastLoginEventListener listener = new LastLoginEventListener( db );
+        final java.util.concurrent.atomic.AtomicBoolean mayWrite = new java.util.concurrent.atomic.AtomicBoolean( false );
+        listener.setMayWrite( mayWrite::get );
+
+        listener.actionPerformed( new WikiSecurityEvent( this,
+                WikiSecurityEvent.LOGIN_AUTHENTICATED, new WikiPrincipal( "alice" ), null ) );
+        verify( db, never() ).recordLastLogin( any(), any() );
+
+        mayWrite.set( true );
+        listener.actionPerformed( new WikiSecurityEvent( this,
+                WikiSecurityEvent.LOGIN_AUTHENTICATED, new WikiPrincipal( "alice" ), null ) );
+        verify( db, times( 1 ) ).recordLastLogin( eq( "alice" ), any( Date.class ) );
+    }
 }

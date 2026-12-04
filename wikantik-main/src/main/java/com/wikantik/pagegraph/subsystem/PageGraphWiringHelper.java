@@ -87,6 +87,11 @@ public final class PageGraphWiringHelper {
                 pageManager, canonicalIdsDao,
                 pageVerificationDao, confidenceComputer, structuralMetrics );
 
+        // Canonical-id and verification rows are shared state: a standby builds the index without them, and promotion
+        // re-runs the rebuild with the guard open (boot-write audit rows B3, B4, L3).
+        structuralIndex.setPersistAllowed( com.wikantik.ha.Ha::mayWrite );
+        com.wikantik.ha.Ha.deferToPromotion( "structural-index-persist", structuralIndex::rebuild );
+
         engine.setManager( PageVerificationDao.class, pageVerificationDao );
         engine.setManager( TrustedAuthorsDao.class, trustedAuthorsDao );
         engine.setManager( com.wikantik.api.pagegraph.StructuralIndexService.class, structuralIndex );

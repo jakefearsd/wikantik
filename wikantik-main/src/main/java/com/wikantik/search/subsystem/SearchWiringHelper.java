@@ -315,10 +315,14 @@ public final class SearchWiringHelper {
             new BootstrapEmbeddingIndexer( ds, indexService, modelCode, indexReloadHook );
         bootstrap.setReloadWhen( denseIndexEmpty );
         engine.setManager( BootstrapEmbeddingIndexer.class, bootstrap );
-        try {
-            bootstrap.startIfNeeded();
-        } catch ( final RuntimeException e ) {
-            LOG.warn( "Embedding bootstrap start failed (model={}): {}", modelCode, e.getMessage(), e );
+        // The reconcile writes embeddings and calls the embedding server: a standby leaves it for promotion
+        // (boot-write audit row B2).
+        if ( !com.wikantik.ha.Ha.deferToPromotion( "embedding-reconcile", bootstrap::startIfNeeded ) ) {
+            try {
+                bootstrap.startIfNeeded();
+            } catch ( final RuntimeException e ) {
+                LOG.warn( "Embedding bootstrap start failed (model={}): {}", modelCode, e.getMessage(), e );
+            }
         }
 
         final io.micrometer.core.instrument.MeterRegistry meterRegistry =

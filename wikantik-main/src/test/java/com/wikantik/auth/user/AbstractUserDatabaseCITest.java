@@ -151,6 +151,19 @@ class AbstractUserDatabaseCITest {
                     "the same password must verify against the upgraded bcrypt hash" );
     }
 
+    /**
+     * Blue/green stage C: on a standby (write guard closed) the legacy hash still verifies, so the operator signs in,
+     * but the bcrypt re-hash, a shared write, is left for a sign-in on the active container.
+     */
+    @Test
+    void testValidatePasswordOnAStandbyVerifiesWithoutReHashing() throws Exception {
+        try ( com.wikantik.ha.HaRuntime standby = com.wikantik.ha.StandbyHa.install() ) {
+            assertTrue( db.validatePassword( "janne", Users.JANNE_PASS ), "the sign-in must succeed on a standby" );
+            assertTrue( db.findByLoginName( "janne" ).getPassword().startsWith( "{SHA-256}" ),
+                        "a standby must not re-hash the stored credential" );
+        }
+    }
+
     // --- {SHA} (unsalted SHA-1) support was removed — a stored {SHA} hash must never verify ---
 
     @Test

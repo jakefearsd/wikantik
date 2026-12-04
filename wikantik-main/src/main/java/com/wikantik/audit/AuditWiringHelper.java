@@ -127,6 +127,7 @@ public final class AuditWiringHelper {
         // LOGIN_AUTHENTICATED fires from the authentication manager; the user database is the write target.
         if ( m.authn() != null && m.user() != null && m.user().getUserDatabase() != null ) {
             final LastLoginEventListener lastLogin = new LastLoginEventListener( m.user().getUserDatabase() );
+            lastLogin.setMayWrite( com.wikantik.ha.Ha::mayWrite );
             m.authn().addWikiEventListener( lastLogin );
             return lastLogin;
         }

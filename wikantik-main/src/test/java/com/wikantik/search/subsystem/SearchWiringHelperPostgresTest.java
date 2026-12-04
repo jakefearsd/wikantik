@@ -241,6 +241,40 @@ class SearchWiringHelperPostgresTest {
         }
     }
 
+    /**
+     * Audit row B2: a standby does not start the boot-time embedding reconcile (it writes embeddings and calls the
+     * embedding server); it registers it as the promotion task {@code embedding-reconcile}, which starts it.
+     */
+    @Test
+    void wireHybridRetrieval_onAStandby_defersTheEmbeddingReconcileToPromotion() throws Exception {
+        final DataSource ds = PostgresTestDb.createDataSource();
+        final Properties props = new Properties();
+        props.setProperty( EmbeddingConfig.PROP_ENABLED, "true" );
+        props.setProperty( EmbeddingConfig.PROP_BASE_URL, "http://127.0.0.1:1" );
+        props.setProperty( EmbeddingConfig.PROP_MODEL, "bge-m3" );
+        props.setProperty( "wikantik.search.dense.backend", "inmemory" );
+        final WikiEngine engine = mock( WikiEngine.class );
+
+        try ( com.wikantik.ha.HaRuntime standby = com.wikantik.ha.StandbyHa.install() ) {
+            SearchWiringHelper.wireHybridRetrieval( props, ds, mock( ChunkProjector.class ),
+                new ContentChunkRepository( ds ), /*fmCache=*/ null, /*rebuildService=*/ null, engine );
+
+            final ArgumentCaptor< BootstrapEmbeddingIndexer > bootCaptor =
+                ArgumentCaptor.forClass( BootstrapEmbeddingIndexer.class );
+            verify( engine ).setManager( org.mockito.ArgumentMatchers.eq( BootstrapEmbeddingIndexer.class ),
+                bootCaptor.capture() );
+            final BootstrapEmbeddingIndexer bootstrap = bootCaptor.getValue();
+            assertEquals( BootstrapEmbeddingIndexer.State.IDLE, bootstrap.progress().state(),
+                "a standby must not start the reconcile at boot" );
+            assertEquals( List.of( "embedding-reconcile" ), standby.promotionTasks().names() );
+
+            standby.promotionTasks().runAll();
+            assertTrue( bootstrap.progress().state() != BootstrapEmbeddingIndexer.State.IDLE,
+                "the promotion task starts the reconcile" );
+            bootstrap.close();
+        }
+    }
+
     private static void awaitSize( final InMemoryChunkVectorIndex index, final int expected, final String message )
             throws InterruptedException {
         final long deadline = System.currentTimeMillis() + 10_000;

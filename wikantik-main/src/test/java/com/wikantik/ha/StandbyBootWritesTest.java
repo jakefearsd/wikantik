@@ -31,7 +31,6 @@ import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.Timeout;
@@ -53,7 +52,9 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A lease-mode engine that stays standby (another holder owns the lease) must not attempt a single shared write
@@ -65,7 +66,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
  */
 @RequiresPostgres
 @TestInstance( TestInstance.Lifecycle.PER_CLASS )
-@Disabled( "enabled by Task 10: boot writes not yet gated on standby" )
 class StandbyBootWritesTest {
 
     private static final Set< String > BOOT_THREADS = Set.of( "structural-index-bootstrap", "wikantik-ontology-rebuild",
@@ -181,6 +181,43 @@ class StandbyBootWritesTest {
         final long refused = WriteGuards.refusals() - refusalsBefore;
         assertEquals( 0, refused, "a standby attempted " + refused + " shared write(s); logged sources ("
                 + sources.size() + "):\n" + String.join( "\n", sources ) );
+    }
+
+    /**
+     * A boot step whose write the guard refuses is logged and the boot goes on: the steps after it still wire their
+     * services, and the engine finishes starting as a standby.
+     */
+    @Test
+    @Timeout( value = 3, unit = TimeUnit.MINUTES )
+    void aGuardRefusalDuringBootDoesNotStopStartUp() throws Exception {
+        Jdbc.unguarded( ds ).update( "UPDATE ha_lease SET holder='the-other-container', epoch=41, released=false, "
+                + "hold=false, expires=now() + interval '1 hour', renewed=now() WHERE name='active'", ps -> { } );
+        final Path root = Path.of( "target", "standby-boot-refusal-" + System.nanoTime() );
+        final Properties props = TestEngine.getTestProperties();
+        props.setProperty( "wikantik.test.disable-clean-props", "true" );
+        props.setProperty( "wikantik.fileSystemProvider.pageDir", root.resolve( "pages" ).toString() );
+        props.setProperty( "wikantik.basicAttachmentProvider.storageDir", root.resolve( "attachments" ).toString() );
+        props.setProperty( "wikantik.workDir", root.resolve( "work" ).toString() );
+        props.setProperty( HaConfig.KEY_MODE, "lease" );
+        props.setProperty( HaConfig.KEY_HOLDER_ID, "standby-under-test" );
+        props.setProperty( HaConfig.KEY_PROBE, "http://127.0.0.1:1/api/health" );
+
+        final long refusalsBefore = WriteGuards.refusals();
+        final TestEngine engine = com.wikantik.BootStepInjectingTestEngine.build( props, "structural-spine",
+                com.wikantik.runtime.boot.BootStep.abortRestOnFailure( "test-shared-write", env ->
+                        new Jdbc( env.dataSource() ).update( "INSERT INTO page_canonical_ids (canonical_id, "
+                                + "current_slug, title, type) VALUES ('01JSTANDBYREFUSED000000000', 'Refused', "
+                                + "'Refused', 'article')", ps -> { } ) ) );
+        try {
+            assertSame( HaRole.STANDBY, HaRuntime.current().role(), "the engine must boot as a standby" );
+            assertTrue( WriteGuards.refusals() > refusalsBefore, "the injected step's write must have been refused" );
+            assertNotNull( engine.getManager( com.wikantik.ontology.runtime.OntologyRebuildCoordinator.class ),
+                    "the ontology step, after the refused one, must have run" );
+            assertNotNull( engine.getKnowledgeSubsystem(), "the datasource boot must have finished every step" );
+            awaitBootThreads();
+        } finally {
+            engine.stop();
+        }
     }
 
     /** A small clustered corpus whose pages carry authored canonical ids, so start-up has rows it would persist. */

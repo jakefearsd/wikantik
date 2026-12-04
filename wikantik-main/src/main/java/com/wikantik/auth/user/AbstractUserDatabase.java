@@ -241,7 +241,8 @@ public abstract class AbstractUserDatabase implements UserDatabase {
             // Transparent migration: on a successful login against any non-bcrypt (legacy) hash,
             // re-hash the just-verified plaintext with bcrypt and persist it. No reset, no password
             // change — the plaintext is only available here, during the successful login.
-            if( verified && !storedPassword.startsWith( BCRYPT_PREFIX ) ) {
+            // A standby may not write: the sign-in stands and the re-hash waits for a sign-in on the active container.
+            if( verified && !storedPassword.startsWith( BCRYPT_PREFIX ) && com.wikantik.ha.Ha.mayWrite() ) {
                 profile.setPassword( password );
                 save( profile );
             }

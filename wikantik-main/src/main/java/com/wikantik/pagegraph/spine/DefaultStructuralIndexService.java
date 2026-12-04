@@ -48,6 +48,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 /**
  * Default implementation of {@link StructuralIndexService}. Maintains an in-memory
@@ -127,6 +128,17 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
 
     /** Bumped on every change to the projection (rebuild and incremental save/rename/delete). */
     private final AtomicLong revision = new AtomicLong();
+
+    /**
+     * Whether canonical-id and verification rows may be written (blue/green stage C): {@code Ha::mayWrite} in
+     * production, so a standby builds the index in memory only. Checked per page.
+     */
+    private volatile BooleanSupplier persistAllowed = () -> true;
+
+    /** Installs the persist gate; the default always allows. */
+    public void setPersistAllowed( final BooleanSupplier allowed ) {
+        this.persistAllowed = java.util.Objects.requireNonNull( allowed, "allowed" );
+    }
 
     @Override
     public synchronized void rebuild() {
@@ -337,6 +349,9 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
      *  @param fm its parsed frontmatter, read for the verification stamp
      */
     private void persistCanonicalId( final PageDescriptor pd, final Map< String, Object > fm ) {
+        if ( !persistAllowed.getAsBoolean() ) {
+            return;   // a standby: the projection is built in memory; promotion's rebuild persists
+        }
         PageCanonicalIdsDao.UpsertResult upsertResult = null;
         try {
             upsertResult = dao.upsert( pd.canonicalId(), pd.slug(), pd.title(),

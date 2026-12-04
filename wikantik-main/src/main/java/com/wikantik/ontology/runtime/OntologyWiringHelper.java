@@ -80,6 +80,14 @@ public final class OntologyWiringHelper {
         final OntologyRebuildCoordinator coordinator =
                 newCoordinator( mgr, pageBuilder::build, isPublic );
 
+        // The completion hooks (citations reconcile, drift sweep) write shared state: on a standby a finished rebuild
+        // holds them back, and promotion runs them (boot-write audit row B6).
+        coordinator.setHooksMayRun( com.wikantik.ha.Ha::mayWrite );
+        com.wikantik.ha.Ha.deferToPromotion( "ontology-hooks", () -> {
+            if ( coordinator.rebuiltWhileStandby() ) {
+                coordinator.runCompletionHooks();
+            }
+        } );
         engine.setManager( OntologyRebuildCoordinator.class, coordinator );
         // Disable SPARQL SERVICE federation engine-wide before any public /sparql or
         // knowledge-MCP query can run — the public endpoint is unauthenticated, so a

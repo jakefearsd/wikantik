@@ -15,6 +15,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - In lease mode the active container can hand over without a takeover wait: it stops taking writes, waits for the requests in flight (up to `wikantik.ha.drain.seconds`), stores the co-editing drafts and answers parked co-editing polls, stops the active-only jobs, writes the audit queue, releases the lease and logs `ha.stepped_down`; the standby then takes over at once. `POST /api/health/drain` (internal network only) runs it when the header `X-Wikantik-Drain-Token` matches the `wikantik.ha.drainToken` system property, and answers 403 when that property is unset. A shutdown also stops an unfinished promotion (waiting up to 2 s), and a lost lease turns the active-only jobs off before the process exits.
 - `/api/capabilities` reports `ha.mode` and `ha.leaseSupported`; lease mode adds `/admin/ha` (status, step-down, hold), `/api/health/ready` and HA metrics (`wikantik_ha_role`, `_epoch`, `_seconds_since_renew`, `_refused_writes_total`) (opt-in, tested, not deployed).
 - `wikantik.ha.holderId` is a prefix: every start adds a dash and 8 random hex characters, so two containers given the same value, or a restarted container, are always different lease holders.
+- The container image's Tomcat runs a drain listener (`wikantik-tomcat-listener`): on shutdown it asks the app to hand over (waiting up to 25 s) before Tomcat stops; in single mode the app answers at once. The development image leaves it out.
+- dompurify 3.5.0 (GHSA-qm7q-q8h9-jg8q, GHSA-hrxw-jjj6-2g2j).
 
 ## [2.8.16] - 2026-12-03
 

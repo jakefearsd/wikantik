@@ -1,0 +1,5 @@
+[dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'mkdir -p /tmp/repo && flock --nonblock --conflict-exit-code 75 /tmp/repo/.deploy.lock -c '\''true'\'''
+[dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'cd /tmp/repo && docker compose -f docker-compose.yml -f docker-compose.prod.yml rm -s -f wikantik'
+[dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'cd /tmp/repo && bin/container.sh -e prod up -d --no-recreate db backup'
+[dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'cd /tmp/repo && bin/container.sh -e prod restore /backups/daily/2026-05-14'
+[dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'cd /tmp/repo && bin/container.sh -e prod up -d'

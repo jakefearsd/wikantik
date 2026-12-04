@@ -29,6 +29,12 @@
 #          project wikantik-test (own containers + volumes, dev/prod untouched)
 #   base   base only                               — no overlays
 #
+# Blue/green (-e prod only): when the file .topology in the repo root says `bluegreen`
+# (written by bin/bluegreen.sh enable), docker-compose.bluegreen.yml is added, the service
+# name `wikantik` given to logs, shell, restart, migrate or ps means the active slot
+# (bin/bluegreen.sh active; exit 1 when there is none), and `up` becomes
+# `up --no-recreate` (--force-recreate is refused). `down` stops everything.
+#
 # Usage:
 #   bin/container.sh --help                         # this help
 #   bin/container.sh <subcommand> --help            # subcommand-specific help
@@ -163,7 +169,8 @@ restore — restore both the database and page tree from a backup snapshot.
 Usage: bin/container.sh [-e ENV] restore /backups/<tier>/<YYYY-MM-DD>
 
 Procedure (this command runs steps 3 + 4):
-  1. Ensure the wikantik container is stopped (operator responsibility).
+  1. Ensure the app containers are stopped and db + backup are running
+     (bin/remote.sh restore does this; never `down`, which removes both).
   2. Identify the snapshot path: ls ./backups/daily/
   3. Run this command with the path inside the sidecar's mount.
   4. Start wikantik back up: bin/container.sh up -d.
@@ -252,6 +259,45 @@ case "${ENV}" in
         ;;
 esac
 
+# ---------- Blue/green topology (-e prod only) ----------------------------
+# The marker file .topology in the repo root holds `bluegreen` on a host switched with
+# bin/bluegreen.sh; absent (or anything else) is the single topology. In blue/green the overlay
+# is added, and the service name `wikantik` means the active slot (see resolve_service_args).
+TOPOLOGY=single
+if [[ "${ENV}" == "prod" && -e .topology ]]; then
+    # A marker that exists but cannot be read is an error, never "single".
+    if ! marker="$(tr -d '[:space:]' < .topology)"; then
+        echo "container.sh: cannot read ${REPO_ROOT}/.topology; refusing to guess the topology." >&2
+        exit 1
+    fi
+    if [[ "${marker}" == "bluegreen" ]]; then
+        TOPOLOGY=bluegreen
+        COMPOSE_FILES+=(-f docker-compose.bluegreen.yml)
+    fi
+fi
+
+# resolve_service_args ARGS...  — sets SVC_ARGS to ARGS with every `wikantik` replaced by the
+# active slot's service (bin/bluegreen.sh active). Unchanged in the single topology. Asked
+# lazily: a command that names no `wikantik` needs no active slot.
+SVC_ARGS=()
+resolve_service_args() {
+    SVC_ARGS=("$@")
+    [[ "${TOPOLOGY}" == "bluegreen" ]] || return 0
+    local i slot=""
+    for i in "${!SVC_ARGS[@]}"; do
+        [[ "${SVC_ARGS[$i]}" == "wikantik" ]] || continue
+        if [[ -z "${slot}" ]]; then
+            slot="$("${REPO_ROOT}/bin/bluegreen.sh" active)" || slot=""
+            if [[ "${slot}" != "wikantik-blue" && "${slot}" != "wikantik-green" ]]; then
+                echo "container.sh: blue/green topology, but there is no active slot (neither wikantik-blue nor wikantik-green is serving)." >&2
+                echo "              Inspect with: bin/bluegreen.sh status" >&2
+                exit 1
+            fi
+        fi
+        SVC_ARGS[i]="${slot}"
+    done
+}
+
 # ---------- Subcommand dispatch ------------------------------------------
 
 if [[ $# -eq 0 ]]; then
@@ -274,28 +320,49 @@ case "${SUBCOMMAND}" in
         exec docker compose "${COMPOSE_BASE[@]}" build "$@"
         ;;
     up)
+        if [[ "${TOPOLOGY}" == "bluegreen" ]]; then
+            # Start what is missing, never recreate a running slot: recreating is `bluegreen.sh
+            # release`'s job, and recreating both slots at once would be an outage.
+            has_no_recreate=0
+            for a in "$@"; do
+                case "${a}" in
+                    --force-recreate)
+                        echo "container.sh: up --force-recreate is refused in the blue/green topology; use bin/bluegreen.sh release IMAGE." >&2
+                        exit 2 ;;
+                    --no-recreate) has_no_recreate=1 ;;
+                    wikantik)
+                        # Naming a profile-gated service activates its profile: it would start a
+                        # single-mode writer beside the slots.
+                        echo "container.sh: up wikantik is refused in the blue/green topology (it would start a single-mode writer beside wikantik-blue and wikantik-green); use bin/bluegreen.sh." >&2
+                        exit 2 ;;
+                esac
+            done
+            if [[ "${has_no_recreate}" -eq 0 ]]; then set -- "$@" --no-recreate; fi
+        fi
         exec docker compose "${COMPOSE_FILES[@]}" up "$@"
         ;;
     down)
         exec docker compose "${COMPOSE_FILES[@]}" down "$@"
         ;;
     restart)
-        service="${1:-wikantik}"
-        exec docker compose "${COMPOSE_FILES[@]}" restart "${service}"
+        resolve_service_args "${1:-wikantik}"
+        exec docker compose "${COMPOSE_FILES[@]}" restart "${SVC_ARGS[0]}"
         ;;
     ps)
-        exec docker compose "${COMPOSE_FILES[@]}" ps "$@"
+        resolve_service_args "$@"
+        exec docker compose "${COMPOSE_FILES[@]}" ps "${SVC_ARGS[@]+"${SVC_ARGS[@]}"}"
         ;;
     logs)
         # Default to following wikantik if no service given and -f not specified.
         if [[ $# -eq 0 ]]; then
             set -- wikantik
         fi
-        exec docker compose "${COMPOSE_FILES[@]}" logs "$@"
+        resolve_service_args "$@"
+        exec docker compose "${COMPOSE_FILES[@]}" logs "${SVC_ARGS[@]}"
         ;;
     shell)
-        service="${1:-wikantik}"
-        exec docker compose "${COMPOSE_FILES[@]}" exec "${service}" /bin/bash
+        resolve_service_args "${1:-wikantik}"
+        exec docker compose "${COMPOSE_FILES[@]}" exec "${SVC_ARGS[0]}" /bin/bash
         ;;
     psql)
         # Pop a leading `--` so callers can pass psql flags transparently.
@@ -304,7 +371,8 @@ case "${SUBCOMMAND}" in
             psql -U "${POSTGRES_USER:-wikantik}" -d "${POSTGRES_DB:-wikantik}" "$@"
         ;;
     migrate)
-        exec docker compose "${COMPOSE_FILES[@]}" exec wikantik \
+        resolve_service_args wikantik
+        exec docker compose "${COMPOSE_FILES[@]}" exec "${SVC_ARGS[0]}" \
             /opt/wikantik/db/migrate.sh "$@"
         ;;
     backup)

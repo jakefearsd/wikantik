@@ -1,0 +1,108 @@
+remote.sh: --skip-build set; reusing wikantik:latest from local docker daemon.
+[dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'mkdir -p /tmp/repo && flock --nonblock --conflict-exit-code 75 /tmp/repo/.deploy.lock -c '\''true'\'''
+[dry-run] rsync -e 'ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new' -avz --update --chmod=F644 docker-compose.yml docker-compose.prod.yml tester@test.example.invalid:/tmp/repo/
+[dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'docker tag wikantik:latest wikantik:__deploy_prev 2>/dev/null || true'
+[dry-run] docker save wikantik:latest | ssh ... 'docker load'
+[dry-run] (remote) docker load
+[dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'cd /tmp/repo || exit 1
+say() { echo "remote.sh: $*"; }
+die() { echo "remote.sh: $*" >&2; exit 1; }
+ov=$(mktemp) || exit 1
+trap '\''rm -f "${ov}"'\'' EXIT
+has_image() { docker image inspect "$1" >/dev/null 2>&1; }
+# version_of IMAGE: its version label; anything that is not X.Y.Z is unknown.
+version_of() {
+    v=$(docker image inspect -f '\''{{index .Config.Labels "org.opencontainers.image.version"}}'\'' "$1" 2>/dev/null) || v=
+    printf '\''%s'\'' "${v}" | grep -Eq '\''^[0-9]+\.[0-9]+\.[0-9]+$'\'' || v=unknown
+    printf '\''%s\n'\'' "${v}"
+}
+# has_check IMAGE: does it carry the check?
+has_check() {
+    hrc=0
+    docker run --rm --pull=never --entrypoint test "$1" -f /opt/wikantik/db/contract-check.sh || hrc=$?
+    case "${hrc}" in
+        0) return 0 ;;
+        1) return 1 ;;
+        *) die "could not look inside $1 (docker exit ${hrc}); the schema check cannot run." ;;
+    esac
+}
+# in_image IMAGE ARGS: a one-off container of the wikantik service on IMAGE; sets rc.
+in_image() {
+    printf '\''services:\n  wikantik:\n    image: %s\n'\'' "$1" > "${ov}" || exit 1
+    shift
+    rc=0
+    docker compose -f docker-compose.yml -f docker-compose.prod.yml -f "${ov}" run --rm --no-deps -T wikantik "$@" </dev/null || rc=$?
+}
+# judge_elsewhere IMAGE VERSION WHY: wikantik:latest cannot judge the applied migrations (WHY is
+# ahead: it lacks one of them; nocheck: it predates the check). Ask IMAGE whether VERSION can run.
+judge_elsewhere() {
+    if has_image "$1" && has_check "$1"; then
+        say "wikantik:latest cannot judge this schema; asking $1 (version $2)."
+        in_image "$1" contract-check rollback "$2"
+        [ "${rc}" -ne 4 ] || die "neither wikantik:latest nor $1 carries every applied migration at V100 or later, so neither can judge this schema; deploy a release that does."
+        exit "${rc}"
+    fi
+    [ "$3" = nocheck ] || die "an applied migration at V100 or later is not in wikantik:latest, and $1 has no /opt/wikantik/db/contract-check.sh to judge it."
+    printf '\''services:\n  wikantik:\n    image: %s\n'\'' wikantik:latest > "${ov}" || exit 1
+    applied=$(docker compose -f docker-compose.yml -f docker-compose.prod.yml -f "${ov}" run --rm --no-deps -T --entrypoint /bin/sh wikantik -c '\''DB_NAME="$POSTGRES_DB" DB_APP_USER="$POSTGRES_USER" PGHOST="$POSTGRES_HOST" PGPORT="${POSTGRES_PORT:-5432}" PGUSER="$POSTGRES_USER" PGPASSWORD="$POSTGRES_PASSWORD" /opt/wikantik/db/migrate.sh --status'\'' </dev/null)         || die "cannot read the applied migrations; the schema check cannot run."
+    if printf '\''%s\n'\'' "${applied}" | awk '\''/^V[0-9]+__/ { if (substr($1, 2) + 0 >= 100) found = 1 } END { exit !found }'\''; then
+        die "migrations at V100 or later are applied, and neither wikantik:latest nor $1 has /opt/wikantik/db/contract-check.sh to judge them."
+    fi
+    say "neither wikantik:latest nor $1 has /opt/wikantik/db/contract-check.sh (images from before the schema check), and no migration at V100 or later is applied; skipping the check."
+    exit 0
+}
+cid=$(bin/container.sh -e prod ps -q wikantik) || die '\''cannot list the running container; the schema check cannot run.'\''
+if [ -n "${cid}" ]; then
+    img=$(docker inspect -f '\''{{.Image}}'\'' "${cid}") || die '\''cannot inspect the running container; the schema check cannot run.'\''
+elif has_image wikantik:__deploy_prev; then
+    say '\''no running wikantik container; checking against the image this deploy replaces.'\''
+    img=wikantik:__deploy_prev
+else
+    say '\''no running wikantik container and no previous image (first deploy); skipping the schema check.'\''
+    exit 0
+fi
+why=nocheck
+if has_check wikantik:latest; then
+    ver=$(version_of "${img}")
+    say "schema check (deploy, version ${ver})."
+    in_image wikantik:latest contract-check deploy "${ver}"
+    [ "${rc}" -eq 4 ] || exit "${rc}"
+    why=ahead
+fi
+judge_elsewhere wikantik:__deploy_prev "$(version_of wikantik:latest)" "${why}"'
+[dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'set -e
+prev=$(docker image inspect -f '\''{{.Id}}'\'' wikantik:__deploy_prev 2>/dev/null || true)
+new=$(docker image inspect -f '\''{{.Id}}'\'' wikantik:latest 2>/dev/null || true)
+if [ -z "${new}" ]; then
+    echo '\''remote.sh: no wikantik:latest on the remote after load.'\'' >&2; exit 1
+fi
+if [ -z "${prev}" ]; then
+    echo '\''remote.sh: first deploy — no prior image, rollback target not set.'\''
+elif [ "${prev}" = "${new}" ]; then
+    echo '\''remote.sh: same image redeployed; rollback target left unchanged.'\''
+else
+    docker tag wikantik:__deploy_prev wikantik:rollback
+    echo "remote.sh: rollback target set to the prior image (${prev})."
+fi
+ver=$(docker image inspect -f '\''{{index .Config.Labels "org.opencontainers.image.version"}}'\'' wikantik:latest 2>/dev/null || true)
+if [ -n "${ver}" ]; then
+    docker tag wikantik:latest "wikantik:${ver}"
+    echo "remote.sh: tagged wikantik:${ver}."
+fi'
+[dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'cd /tmp/repo && bin/container.sh -e prod up -d'
+[dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'set -e
+cid=$(cd /tmp/repo && bin/container.sh -e prod ps -q wikantik)
+if [ -z "${cid}" ]; then
+    echo '\''remote.sh: no running wikantik container after up -d.'\'' >&2; exit 1
+fi
+running=$(docker inspect -f '\''{{.Image}}'\'' "${cid}")
+want=$(docker image inspect -f '\''{{.Id}}'\'' wikantik:latest)
+if [ "${running}" != "${want}" ]; then
+    echo "remote.sh: deployed image is not the running image (running ${running}, expected ${want}) — the container was not recreated." >&2
+    exit 1
+fi
+echo '\''remote.sh: verified the running container is the deployed image.'\'''
+[dry-run] poll http://test.example.invalid:8080/api/health every 3s up to 90s
+[dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'docker rmi wikantik:__deploy_prev >/dev/null 2>&1 || true'
+[dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'bash -s -- --keep 2 --image wikantik --image ghcr.io/jakefearsd/wikantik'
+[dry-run] bash @SANDBOX@/bin/prune-releases.sh --keep 2 --image wikantik --image ghcr.io/jakefearsd/wikantik

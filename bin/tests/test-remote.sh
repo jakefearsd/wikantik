@@ -688,7 +688,8 @@ settag() { awk -v r="\$1" '\$1 != r' "\$T" > "\$T.n"; echo "\$1 \$2" >> "\$T.n";
 case "\$1" in
     save) echo image ;;
     load) cat >/dev/null; settag wikantik:latest "${new_id}" ;;
-    tag)  i="\$(id "\$2")" || exit 1; settag "\$3" "\$i" ;;
+    tag)  echo "docker \$*" >> "${dir}/order.log"; i="\$(id "\$2")" || exit 1; settag "\$3" "\$i" ;;
+    ps)   printf '%s\n' \${PS_NAMES:-} ;;
     image) i="\$(id "\${*: -1}")" || exit 1
            case "\$*" in
                *RepoTags*) awk -v i="\$i" '\$2 == i { print \$1 }' "\$T" ;;
@@ -700,6 +701,7 @@ case "\$1" in
           exit "\$(knob "\${TEST_RCS:-}" "\$img" "\${DOCKER_TEST_RC:-0}")" ;;
     compose) img=wikantik:latest; p=""; for a in "\$@"; do [[ "\$p" == -f && -f "\$a" && "\$a" != docker-compose* ]] && img="\$(sed -n 's/^ *image: *//p' "\$a")"; p="\$a"; done
           echo "[\$img] \$*" >> "${dir}/compose.log"
+          echo "compose-run \$*" >> "${dir}/order.log"
           if [[ "\$*" == *--entrypoint* ]]; then printf '%s\n' "Applied migrations in w:" \${STATUS:-V001__a V099__b}; exit "\${STATUS_RC:-0}"; fi
           exit "\$(knob "\${CHECK_RCS:-}" "\$img" "\${CHECK_RC:-0}")" ;;
     rmi)  echo "\$2" >> "${dir}/rmi.log"; awk -v r="\$2" '\$1 != r' "\$T" > "\$T.n"; mv "\$T.n" "\$T" ;;
@@ -711,27 +713,48 @@ cmd="\${*: -1}"
 case "\$cmd" in
     "bash -s -- "*) echo "\$cmd" >> "${dir}/prune.log"; cat >/dev/null; exit "\${PRUNE_RC:-0}" ;;
     *flock*) exit 0 ;;
+    *topology*) [[ -z "\${PROBE_FAIL:-}" ]] || exit 255 ;;
     "docker rmi wikantik:__deploy_prev"*) [[ -z "\${DROP_SSH:-}" ]] || exit 255 ;;
 esac
 exec bash -c "\$cmd"
 STUB
-    printf '#!/usr/bin/env bash\nexit 0\n' > "${dir}/stub/rsync"
+    cat > "${dir}/stub/rsync" <<STUB
+#!/usr/bin/env bash
+echo "\$*" >> "${dir}/rsync.log"
+STUB
+    : > "${dir}/order.log"; : > "${dir}/rsync.log"; : > "${dir}/bluegreen.log"
     cat > "${dir}/repo/bin/container.sh" <<STUB
 #!/usr/bin/env bash
 echo "\$*" >> "${dir}/container.log"
+echo "container \$*" >> "${dir}/order.log"
 case "\$*" in
     *"up -d"*) rm -f "${dir}/nocontainer"; awk '\$1 == "wikantik:latest" { print \$2 }' "${dir}/tags" > "${dir}/running" ;;
-    *"ps -q"*) [[ -e "${dir}/nocontainer" ]] || echo c1 ;;
+    *" restore "*) exit "\${RESTORE_RC:-0}" ;;
+    *"ps -q"*) [[ -z "\${NOACTIVE:-}" ]] || exit 1; [[ -e "${dir}/nocontainer" ]] || echo c1 ;;
 esac
 STUB
     printf '#!/usr/bin/env bash\nexit "${CURL_RC:-1}"\n' > "${dir}/stub/curl"
-    chmod +x "${dir}"/stub/* "${dir}/repo/bin/container.sh"
+    # BG=1: the host runs blue/green (.topology) and bin/bluegreen.sh is a logging stub (BG_RC = its exit).
+    cat > "${dir}/repo/bin/bluegreen.sh" <<STUB
+#!/usr/bin/env bash
+echo "\$*" >> "${dir}/bluegreen.log"
+echo "bluegreen \$*" >> "${dir}/order.log"
+exit "\${BG_RC:-0}"
+STUB
+    rm -f "${dir}/repo/.topology"
+    if [[ -n "${BG:-}" ]]; then
+        printf 'bluegreen\n' > "${dir}/repo/.topology"
+        # the active slot runs image act1, which is neither the shipped (new) nor the replaced (old) image
+        echo act1 > "${dir}/running"; echo 'wikantik:blue act1' >> "${dir}/tags"
+        if [[ -n "${UNREADABLE:-}" ]]; then chmod 000 "${dir}/repo/.topology"; fi
+    fi
+    chmod +x "${dir}"/stub/* "${dir}/repo/bin/container.sh" "${dir}/repo/bin/bluegreen.sh"
     sed -i "s#^SSH_CONTROL_DIR=.*#SSH_CONTROL_DIR=${dir}/cm#; s#^REMOTE_REPO_DIR=.*#REMOTE_REPO_DIR=${dir}/repo#" "${dir}/remote.env"
     # Whole seconds: with a timeout of 1 the clock can tick over before the first poll, so a run whose health check
     # answers gets room (it returns at once); one whose check fails keeps the short timeout.
     local timeout=1; [[ "${CURL_RC:-1}" != 0 ]] || timeout=30
     DEPLOY_RC=0
-    DEPLOY_OUT="$(PATH="${dir}/stub:${PATH}" "${dir}/bin/remote.sh" deploy --skip-build --health-timeout="${timeout}" 2>&1 </dev/null)" || DEPLOY_RC=$?
+    DEPLOY_OUT="$(PATH="${dir}/stub:${PATH}" "${dir}/bin/remote.sh" ${REMOTE_ARGS:-deploy --skip-build --health-timeout="${timeout}"} 2>&1 </dev/null)" || DEPLOY_RC=$?
 }
 _body_failed_deploy_drops_image() {
     _run_failed_deploy old1 new1
@@ -1015,3 +1038,387 @@ test_schema_check() {
     ok "dry-run prints the check commands; --help documents them"
 }
 test_schema_check
+
+# --- blue/green topology (spec D5) ---
+#
+# 1. Single topology must not change in any observable way: the dry-run trace of each subcommand equals the one
+#    captured BEFORE this feature (bin/tests/remote-single-traces/), apart from the rsync lines that ship the
+#    blue/green tooling. @SANDBOX@ stands for the throwaway directory the script runs from.
+_trace() { # _trace ARGS...  -> dry-run output, sandbox path normalised, shipping lines removed
+    "${FAKE_ENV}/bin/remote.sh" --dry-run "$@" 2>&1 | sed "s#${FAKE_ENV}#@SANDBOX@#g" \
+        | grep -v -e 'bin/bluegreen.sh' -e 'docker-compose.bluegreen.yml' || true
+}
+_body_single_trace_unchanged() {
+    local name args want got
+    local TRACES="${REPO_ROOT}/bin/tests/remote-single-traces"
+    for name in deploy deploy-pull rollback rollback-to status restore; do
+        case "${name}" in
+            deploy) args=(deploy --skip-build) ;;
+            deploy-pull) args=(deploy --pull v1.2.3) ;;
+            rollback) args=(rollback) ;;
+            rollback-to) args=(rollback --to 2.3.10) ;;
+            status) args=(status) ;;
+            restore) args=(restore /backups/daily/2026-05-14) ;;
+        esac
+        want="$(cat "${TRACES}/${name}.trace")"
+        got="$(_trace "${args[@]}")"
+        [[ "${got}" == "${want}" ]] || fail "single-topology ${name} trace changed:
+$(diff <(printf '%s\n' "${want}") <(printf '%s\n' "${got}") | head -30)"
+    done
+}
+_body_single_ships_the_tooling() {
+    local name out
+    for name in "deploy --skip-build" "rollback" "rollback --to 2.3.10"; do
+        # shellcheck disable=SC2086
+        out="$("${FAKE_ENV}/bin/remote.sh" --dry-run ${name} 2>&1)"
+        grep -F 'rsync' <<<"${out}" | grep -q 'bin/container.sh' || fail "${name}: container.sh was not shipped"
+        grep -F 'rsync' <<<"${out}" | grep -q 'bin/bluegreen.sh' || fail "${name}: bluegreen.sh was not shipped"
+        grep -F 'rsync' <<<"${out}" | grep -q 'docker-compose.bluegreen.yml' || fail "${name}: the overlay was not shipped"
+        grep -F 'rsync' <<<"${out}" | grep -q 'docker/proxy/Caddyfile' || fail "${name}: the Caddyfile was not shipped"
+    done
+    out="$("${FAKE_ENV}/bin/remote.sh" --dry-run status 2>&1)"
+    grep -q 'rsync' <<<"${out}" && fail "status must not ship anything"
+    return 0
+}
+test_single_topology_unchanged() {
+    with_fake_env _body_single_trace_unchanged
+    ok "single topology: deploy, deploy --pull, rollback, rollback --to, status and restore dry-run traces are unchanged"
+    with_fake_env _body_single_ships_the_tooling
+    ok "deploy, rollback and rollback --to rsync container.sh, bluegreen.sh, the overlay and the Caddyfile"
+}
+test_single_topology_unchanged
+
+# A real run (not dry): the ssh stub runs the remote text locally, so `.topology` in the fake repo dir is read for real.
+_bg_run() { # _bg_run OLD NEW "remote args" [VAR=val ...]
+    local old="$1" new="$2" args="$3"; shift 3
+    REMOTE_ARGS="${args}" _deploy_with "${old}" "${new}" "$@"
+}
+_ord() { # _ord A B -> line numbers of the first A and B in order.log must be ordered A < B
+    local a b
+    a="$(grep -n -m1 -e "$1" "${FAKE_ENV}/order.log" | cut -d: -f1 || true)"; b="$(grep -n -m1 -e "$2" "${FAKE_ENV}/order.log" | cut -d: -f1 || true)"
+    [[ -n "${a}" && -n "${b}" ]] || fail "order.log lacks '$1' or '$2': $(cat "${FAKE_ENV}/order.log")"
+    [[ "${a}" -lt "${b}" ]] || fail "'$1' must come before '$2': $(cat "${FAKE_ENV}/order.log")"
+}
+_body_bg_deploy() {
+    _bg_run old1 new1 "deploy --skip-build --health-timeout=30" BG=1
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "blue/green deploy failed (rc ${DEPLOY_RC}): ${DEPLOY_OUT}"
+    grep -qx 'release wikantik:latest' "${FAKE_ENV}/bluegreen.log" || fail "no release: $(cat "${FAKE_ENV}/bluegreen.log")"
+    grep -q 'contract-check deploy 1.1.0' "${FAKE_ENV}/compose.log" || fail "the schema check did not run: $(cat "${FAKE_ENV}/compose.log")"
+    _ord 'compose-run' 'bluegreen release'
+    grep -q 'ps -q wikantik' "${FAKE_ENV}/container.log" || fail "the schema check does not read the running container through container.sh"
+    if grep -qE 'up -d|force-recreate' "${FAKE_ENV}/container.log"; then fail "blue/green deploy ran steps 7-9: $(cat "${FAKE_ENV}/container.log")"; fi
+    grep -qx 'wikantik:rollback old1' "${FAKE_ENV}/tags" || fail "step 6a: rollback target not set: $(cat "${FAKE_ENV}/tags")"
+    grep -qx 'wikantik:1.1.0 new1' "${FAKE_ENV}/tags" || fail "step 6a: version tag not made: $(cat "${FAKE_ENV}/tags")"
+    grep -q 'verified the running container' <<<"${DEPLOY_OUT}" && fail "7a ran in blue/green"
+    grep -q 'Deploy healthy' <<<"${DEPLOY_OUT}" || fail "no final health poll: ${DEPLOY_OUT}"
+    grep -q -- '--keep 2' "${FAKE_ENV}/prune.log" || fail "a healthy deploy does not prune"
+    grep -q 'bluegreen.sh' "${FAKE_ENV}/rsync.log" || fail "the tooling was not shipped: $(cat "${FAKE_ENV}/rsync.log")"
+    grep -qx 'wikantik:latest act1' "${FAKE_ENV}/tags" || fail "latest does not name the running image: $(cat "${FAKE_ENV}/tags")"
+    _ord 'bluegreen release' 'docker tag act1 wikantik:latest'
+}
+_body_bg_deploy_release_fails() {
+    _bg_run old1 new1 "deploy --skip-build --health-timeout=30" BG=1 BG_RC=1
+    [[ "${DEPLOY_RC}" -eq 1 ]] || fail "a failed release must fail the deploy (rc ${DEPLOY_RC}): ${DEPLOY_OUT}"
+    if grep -qE 'up -d|force-recreate' "${FAKE_ENV}/container.log"; then fail "no auto-rollback beyond release: $(cat "${FAKE_ENV}/container.log")"; fi
+    grep -q 'Deploy healthy' <<<"${DEPLOY_OUT}" && fail "reported healthy after a failed release"
+    grep -qx 'wikantik:rollback old1' "${FAKE_ENV}/tags" || fail "rollback target lost: $(cat "${FAKE_ENV}/tags")"
+    grep -q 'bluegreen.sh status' <<<"${DEPLOY_OUT}" || fail "the failure does not say where to look: ${DEPLOY_OUT}"
+    grep -qx 'wikantik:latest act1' "${FAKE_ENV}/tags" || fail "a failed release left latest off the running image: $(cat "${FAKE_ENV}/tags")"
+    _ord 'bluegreen release' 'docker tag act1 wikantik:latest'
+    [[ ! -s "${FAKE_ENV}/prune.log" ]] || fail "pruned after a failed release"
+}
+_body_bg_deploy_health_fails() {
+    _bg_run old1 new1 "deploy --skip-build --health-timeout=1" BG=1 CURL_RC=1
+    [[ "${DEPLOY_RC}" -eq 1 ]] || fail "a failed final health poll must fail the deploy (rc ${DEPLOY_RC}): ${DEPLOY_OUT}"
+    if grep -qE 'up -d|force-recreate' "${FAKE_ENV}/container.log"; then fail "auto-rollback ran in blue/green: $(cat "${FAKE_ENV}/container.log")"; fi
+    grep -q 'did not return 200' <<<"${DEPLOY_OUT}" || fail "no health failure message: ${DEPLOY_OUT}"
+    grep -qx 'wikantik:latest act1' "${FAKE_ENV}/tags" || fail "latest does not name the running image after a failed poll: $(cat "${FAKE_ENV}/tags")"
+    [[ ! -s "${FAKE_ENV}/prune.log" ]] || fail "pruned after a failed health poll"
+}
+_body_bg_deploy_dry_run() {
+    local out
+    out="$(DRY_RUN_TOPOLOGY=bluegreen "${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build 2>&1)"
+    grep -q 'bin/bluegreen.sh release wikantik:latest' <<<"${out}" || fail "dry-run: no release: ${out}"
+    grep -qE 'up -d|force-recreate|verified the running' <<<"${out}" && fail "dry-run: steps 7-9 present: ${out}"
+    grep -q 'poll .* every 3s' <<<"${out}" || fail "dry-run: no health poll line: ${out}"
+    return 0
+}
+_body_bg_rollback() {
+    _bg_run old1 new1 "rollback" BG=1
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "blue/green rollback failed: ${DEPLOY_OUT}"
+    grep -qx 'rollback' "${FAKE_ENV}/bluegreen.log" || fail "no bluegreen.sh rollback: $(cat "${FAKE_ENV}/bluegreen.log")"
+    if grep -qE 'up -d|force-recreate' "${FAKE_ENV}/container.log"; then fail "blue/green rollback recreated a service"; fi
+    grep -qx 'wikantik:latest act1' "${FAKE_ENV}/tags" || fail "rollback did not retag latest to the active image: $(cat "${FAKE_ENV}/tags")"
+    _ord 'bluegreen rollback' 'docker tag act1 wikantik:latest'
+    grep -q 'bluegreen.sh' "${FAKE_ENV}/rsync.log" || fail "the tooling was not shipped before rolling back"
+}
+_body_bg_rollback_fails() {
+    _bg_run old1 new1 "rollback" BG=1 BG_RC=1
+    [[ "${DEPLOY_RC}" -ne 0 ]] || fail "a failed bluegreen.sh rollback exited 0: ${DEPLOY_OUT}"
+    grep -q 'Rollback complete' <<<"${DEPLOY_OUT}" && fail "claimed success: ${DEPLOY_OUT}"
+    grep -qx 'wikantik:latest act1' "${FAKE_ENV}/tags" || fail "a failed rollback left latest off the running image: $(cat "${FAKE_ENV}/tags")"
+    return 0
+}
+_body_bg_retag_failure_only_warns() {
+    _bg_run old1 new1 "rollback" BG=1 NOACTIVE=1
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "a retag that finds no active slot failed the rollback: ${DEPLOY_OUT}"
+    grep -q 'wikantik:latest left unchanged' <<<"${DEPLOY_OUT}" || fail "no warning: ${DEPLOY_OUT}"
+}
+_body_bg_rollback_to() {
+    _bg_run old1 new1 "rollback --to 1.0.0" BG=1
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "blue/green rollback --to failed: ${DEPLOY_OUT}"
+    grep -q 'contract-check rollback 1.1.0' "${FAKE_ENV}/compose.log" || fail "no rollback-mode schema check: $(cat "${FAKE_ENV}/compose.log")"
+    grep -qx 'release wikantik:1.0.0' "${FAKE_ENV}/bluegreen.log" || fail "no release of the target: $(cat "${FAKE_ENV}/bluegreen.log")"
+    _ord 'compose-run' 'bluegreen release wikantik:1.0.0'
+    _ord 'bluegreen release wikantik:1.0.0' 'docker tag act1 wikantik:latest'
+    grep -qx 'wikantik:latest act1' "${FAKE_ENV}/tags" || fail "rollback --to left latest off the running image: $(cat "${FAKE_ENV}/tags")"
+    if grep -qE 'up -d|force-recreate' "${FAKE_ENV}/container.log"; then fail "blue/green rollback --to recreated a service"; fi
+}
+_body_bg_rollback_to_refused() {
+    _bg_run old1 new1 "rollback --to 1.0.0" BG=1 CHECK_RC=1
+    [[ "${DEPLOY_RC}" -ne 0 ]] || fail "a refused rollback exited 0"
+    [[ ! -s "${FAKE_ENV}/bluegreen.log" ]] || fail "a refused rollback still called bluegreen.sh: $(cat "${FAKE_ENV}/bluegreen.log")"
+}
+_body_bg_rollback_dry_run() {
+    local out
+    out="$(DRY_RUN_TOPOLOGY=bluegreen "${FAKE_ENV}/bin/remote.sh" --dry-run rollback 2>&1)"
+    grep -q 'bin/bluegreen.sh rollback' <<<"${out}" || fail "dry-run: no rollback: ${out}"
+    out="$(DRY_RUN_TOPOLOGY=bluegreen "${FAKE_ENV}/bin/remote.sh" --dry-run rollback --to 2.3.10 2>&1)"
+    grep -q 'bin/bluegreen.sh release wikantik:2.3.10' <<<"${out}" || fail "dry-run: no release: ${out}"
+    grep -q 'in_image wikantik:latest contract-check rollback' <<<"${out}" || fail "dry-run: no schema check: ${out}"
+    return 0
+}
+test_bluegreen_deploy_rollback() {
+    with_fake_env _body_bg_deploy
+    ok "blue/green deploy: steps 1-6a, then bluegreen.sh release wikantik:latest, then the health poll; no up -d"
+    with_fake_env _body_bg_deploy_release_fails
+    ok "blue/green deploy: a failed release fails the deploy with no auto-rollback"
+    with_fake_env _body_bg_deploy_health_fails
+    ok "blue/green deploy: a failed final health poll fails without auto-rollback"
+    with_fake_env _body_bg_deploy_dry_run
+    ok "blue/green deploy dry-run shows release and no steps 7-9"
+    with_fake_env _body_bg_rollback
+    ok "blue/green rollback calls bluegreen.sh rollback"
+    with_fake_env _body_bg_rollback_fails
+    ok "blue/green rollback propagates a failure, and still retags latest"
+    with_fake_env _body_bg_retag_failure_only_warns
+    ok "a retag that finds no active slot only warns"
+    with_fake_env _body_bg_rollback_to
+    ok "blue/green rollback --to: rollback-mode schema check, then bluegreen.sh release wikantik:X.Y.Z"
+    with_fake_env _body_bg_rollback_to_refused
+    ok "blue/green rollback --to refused by the schema check never reaches bluegreen.sh"
+    with_fake_env _body_bg_rollback_dry_run
+    ok "blue/green rollback dry-runs"
+}
+test_bluegreen_deploy_rollback
+
+_body_topology_prints() {
+    _bg_run old1 new1 "topology"
+    [[ "${DEPLOY_RC}" -eq 0 && "${DEPLOY_OUT}" == "single" ]] || fail "topology (single host) printed '${DEPLOY_OUT}' rc ${DEPLOY_RC}"
+    _bg_run old1 new1 "topology" BG=1
+    [[ "${DEPLOY_RC}" -eq 0 && "${DEPLOY_OUT}" == "bluegreen" ]] || fail "topology (blue/green host) printed '${DEPLOY_OUT}' rc ${DEPLOY_RC}"
+    [[ ! -s "${FAKE_ENV}/rsync.log" ]] || fail "printing the topology shipped files"
+}
+_body_topology_enable() {
+    _bg_run old1 new1 "topology bluegreen"
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "topology bluegreen failed: ${DEPLOY_OUT}"
+    grep -qx 'enable' "${FAKE_ENV}/bluegreen.log" || fail "no enable: $(cat "${FAKE_ENV}/bluegreen.log")"
+    _ord 'bluegreen enable' 'docker tag .* wikantik:latest'
+    grep -q 'bluegreen.sh' "${FAKE_ENV}/rsync.log" && grep -q 'docker-compose.bluegreen.yml' "${FAKE_ENV}/rsync.log" \
+        || fail "the tooling was not shipped: $(cat "${FAKE_ENV}/rsync.log")"
+    _bg_run old1 new1 "topology bluegreen" BG=1
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "enabling an enabled host must exit 0: ${DEPLOY_OUT}"
+    grep -qi 'already' <<<"${DEPLOY_OUT}" || fail "no 'already' message: ${DEPLOY_OUT}"
+    [[ ! -s "${FAKE_ENV}/bluegreen.log" ]] || fail "enable ran on a blue/green host"
+}
+_body_topology_disable() {
+    _bg_run old1 new1 "topology single" BG=1
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "topology single failed: ${DEPLOY_OUT}"
+    grep -qx 'disable' "${FAKE_ENV}/bluegreen.log" || fail "no disable: $(cat "${FAKE_ENV}/bluegreen.log")"
+    _bg_run old1 new1 "topology single"
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "disabling a single host must exit 0: ${DEPLOY_OUT}"
+    grep -qi 'already' <<<"${DEPLOY_OUT}" || fail "no 'already' message: ${DEPLOY_OUT}"
+    [[ ! -s "${FAKE_ENV}/bluegreen.log" ]] || fail "disable ran on a single host"
+}
+_body_topology_failure_and_usage() {
+    _bg_run old1 new1 "topology bluegreen" BG_RC=1
+    [[ "${DEPLOY_RC}" -ne 0 ]] || fail "a failed enable exited 0"
+    _bg_run old1 new1 "topology sideways"
+    [[ "${DEPLOY_RC}" -eq 2 ]] || fail "a bad topology must exit 2, got ${DEPLOY_RC}: ${DEPLOY_OUT}"
+    _bg_run old1 new1 "topology bluegreen extra"
+    [[ "${DEPLOY_RC}" -eq 2 ]] || fail "an extra argument must exit 2, got ${DEPLOY_RC}"
+}
+_body_topology_takes_the_lock() {
+    local out
+    out="$("${FAKE_ENV}/bin/remote.sh" --dry-run topology bluegreen 2>&1)"
+    grep -q 'flock' <<<"${out}" || fail "topology change did not take the deploy lock: ${out}"
+    grep -q 'bin/bluegreen.sh enable' <<<"${out}" || fail "dry-run: no enable: ${out}"
+    grep -q 'bin/bluegreen.sh' <<<"$(grep rsync <<<"${out}")" || fail "dry-run: tooling not shipped: ${out}"
+    out="$(DRY_RUN_TOPOLOGY=bluegreen "${FAKE_ENV}/bin/remote.sh" --dry-run topology single 2>&1)"
+    grep -q 'bin/bluegreen.sh disable' <<<"${out}" || fail "dry-run: no disable: ${out}"
+    out="$("${FAKE_ENV}/bin/remote.sh" topology --help 2>&1)"
+    grep -q 'bluegreen' <<<"${out}" || fail "topology --help is empty: ${out}"
+}
+test_topology_subcommand() {
+    with_fake_env _body_topology_prints
+    ok "topology with no argument prints the remote topology"
+    with_fake_env _body_topology_enable
+    ok "topology bluegreen ships the tooling and runs enable; refuses (exit 0) when already blue/green"
+    with_fake_env _body_topology_disable
+    ok "topology single runs disable; refuses (exit 0) when already single"
+    with_fake_env _body_topology_failure_and_usage
+    ok "topology: a failing enable fails; a bad argument is a usage error"
+    with_fake_env _body_topology_takes_the_lock
+    ok "topology change takes the deploy lock (dry-run), --help documents it"
+}
+test_topology_subcommand
+
+_body_bg_status() {
+    _bg_run old1 new1 "status" BG=1
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "blue/green status failed: ${DEPLOY_OUT}"
+    grep -qx 'status' "${FAKE_ENV}/bluegreen.log" || fail "status did not ask bluegreen.sh: $(cat "${FAKE_ENV}/bluegreen.log")"
+    _bg_run old1 new1 "status"
+    [[ ! -s "${FAKE_ENV}/bluegreen.log" ]] || fail "single status called bluegreen.sh"
+}
+# Review focus 4: restoring an old dump (hold=true or a stale holder) must not leave the wiki with no active container.
+# The sidecar restore needs db and backup UP, so only the app containers go down (never `container.sh down`).
+_body_bg_restore() {
+    local R='restore /backups/daily/2026-05-14'
+    _bg_run old1 new1 "${R}" BG=1
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "blue/green restore failed: ${DEPLOY_OUT}"
+    grep -qx 'reset-lease' "${FAKE_ENV}/bluegreen.log" || fail "no reset-lease: $(cat "${FAKE_ENV}/bluegreen.log")"
+    grep -q 'container -e prod down' "${FAKE_ENV}/order.log" && fail "restore ran down (removes db and backup): $(cat "${FAKE_ENV}/order.log")"
+    grep -q -e '-f docker-compose.bluegreen.yml .*rm -s -f wikantik-blue wikantik-green$' "${FAKE_ENV}/order.log" \
+        || fail "the slots were not removed: $(cat "${FAKE_ENV}/order.log")"
+    _ord 'rm -s -f wikantik-blue wikantik-green$' 'container -e prod up -d --no-recreate db backup'
+    _ord 'container -e prod up -d --no-recreate db backup' 'container -e prod restore'
+    _ord 'container -e prod restore' 'bluegreen reset-lease'
+    _ord 'bluegreen reset-lease' 'container -e prod up -d --no-recreate$'
+    # single
+    _bg_run old1 new1 "${R}"
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "single restore failed: ${DEPLOY_OUT}"
+    [[ ! -s "${FAKE_ENV}/bluegreen.log" ]] || fail "single restore called bluegreen.sh"
+    grep -q 'container -e prod down' "${FAKE_ENV}/order.log" && fail "single restore ran down: $(cat "${FAKE_ENV}/order.log")"
+    grep -q 'bluegreen.yml' "${FAKE_ENV}/order.log" && fail "single restore used the overlay"
+    _ord 'rm -s -f wikantik$' 'container -e prod up -d --no-recreate db backup'
+    _ord 'container -e prod up -d --no-recreate db backup' 'container -e prod restore'
+    _ord 'container -e prod restore' 'container -e prod up -d$'
+    # reset-lease fails: the app stays down, with a way out
+    _bg_run old1 new1 "${R}" BG=1 BG_RC=1
+    [[ "${DEPLOY_RC}" -eq 1 ]] || fail "restore went on although reset-lease failed (rc ${DEPLOY_RC})"
+    grep -q 'lease reset failed; app containers left down; fix, then bin/container.sh -e prod up -d' <<<"${DEPLOY_OUT}" || fail "no recovery message: ${DEPLOY_OUT}"
+    grep -q 'container -e prod up -d --no-recreate$' "${FAKE_ENV}/order.log" && fail "the app was started after a failed reset-lease"
+    return 0
+}
+test_bluegreen_status_restore() {
+    with_fake_env _body_bg_status
+    ok "status appends bluegreen.sh status in blue/green only"
+    with_fake_env _body_bg_restore
+    ok "restore runs reset-lease after the restore and before up in blue/green only"
+}
+test_bluegreen_status_restore
+
+_body_bg_schema_check_no_active_slot() {
+    _bg_run old1 new1 "deploy --skip-build --health-timeout=30" BG=1 NOACTIVE=1
+    [[ "${DEPLOY_RC}" -ne 0 ]] || fail "a deploy with no active slot went through: ${DEPLOY_OUT}"
+    grep -q 'no active slot (bin/bluegreen.sh status)' <<<"${DEPLOY_OUT}" || fail "no 'no active slot' message: ${DEPLOY_OUT}"
+    grep -q 'cannot list the running container' <<<"${DEPLOY_OUT}" && fail "the single-topology message was used: ${DEPLOY_OUT}"
+    [[ ! -s "${FAKE_ENV}/bluegreen.log" ]] || fail "release ran without an active slot"
+}
+# The main safety assertion: a host that cannot be asked about its topology is never taken for single, so none of
+# deploy's steps 5-9 (nor rollback's) run against it.
+_body_probe_failure_stops_everything() {
+    local args
+    for args in "deploy --skip-build --health-timeout=1" "rollback" "rollback --to 1.0.0" "status" "restore /backups/x"; do
+        _bg_run old1 new1 "${args}" BG=1 PROBE_FAIL=1
+        [[ "${DEPLOY_RC}" -eq 1 ]] || fail "'${args}': a failed topology probe must exit 1, got ${DEPLOY_RC}: ${DEPLOY_OUT}"
+        [[ ! -s "${FAKE_ENV}/container.log" ]] || fail "'${args}': ran container.sh after a failed probe: $(cat "${FAKE_ENV}/container.log")"
+        [[ ! -s "${FAKE_ENV}/bluegreen.log" ]] || fail "'${args}': ran bluegreen.sh after a failed probe"
+        [[ ! -s "${FAKE_ENV}/compose.log" ]] || fail "'${args}': ran compose after a failed probe"
+        grep -q 'docker tag' "${FAKE_ENV}/order.log" && fail "'${args}': retagged after a failed probe"
+        [[ ! -s "${FAKE_ENV}/prune.log" ]] || fail "'${args}': pruned after a failed probe"
+    done
+}
+_body_unreadable_marker_is_not_single() {
+    [[ "$(id -u)" -ne 0 ]] || { echo "skip: root reads any file"; return 0; }
+    _bg_run old1 new1 "deploy --skip-build --health-timeout=1" BG=1 UNREADABLE=1
+    chmod 644 "${FAKE_ENV}/repo/.topology" 2>/dev/null || true
+    [[ "${DEPLOY_RC}" -eq 1 ]] || fail "an unreadable .topology must fail, got ${DEPLOY_RC}: ${DEPLOY_OUT}"
+    [[ ! -s "${FAKE_ENV}/container.log" ]] || fail "ran container.sh with an unreadable marker: $(cat "${FAKE_ENV}/container.log")"
+}
+_body_slot_without_marker_is_refused() {
+    local args
+    for args in "deploy --skip-build --health-timeout=1" "rollback" "topology"; do
+        _bg_run old1 new1 "${args}" PS_NAMES="jspwiki-wikantik-blue-1"
+        [[ "${DEPLOY_RC}" -eq 1 ]] || fail "'${args}': a slot container with no blue/green marker must be refused, got ${DEPLOY_RC}: ${DEPLOY_OUT}"
+        grep -q 'wikantik-blue' <<<"${DEPLOY_OUT}" || fail "'${args}': the refusal does not name the container: ${DEPLOY_OUT}"
+        [[ ! -s "${FAKE_ENV}/container.log" && ! -s "${FAKE_ENV}/bluegreen.log" ]] || fail "'${args}': ran something"
+    done
+    _bg_run old1 new1 "topology" PS_NAMES="jspwiki-wikantik-1 jspwiki-db-1"
+    [[ "${DEPLOY_RC}" -eq 0 && "${DEPLOY_OUT}" == "single" ]] || fail "plain containers must not trip the guard: ${DEPLOY_OUT}"
+}
+_body_dry_run_notes_the_assumed_topology() {
+    local out err
+    err="$(DRY_RUN_TOPOLOGY=bluegreen "${FAKE_ENV}/bin/remote.sh" --dry-run rollback 2>&1 >/dev/null)"
+    grep -q 'dry run assumes topology bluegreen' <<<"${err}" || fail "no stderr note: ${err}"
+    err="$("${FAKE_ENV}/bin/remote.sh" --dry-run rollback 2>&1 >/dev/null)"
+    grep -q 'assumes' <<<"${err}" && fail "a plain dry run printed a note: ${err}"
+    return 0
+}
+_body_dry_run_shows_retag() {
+    local out
+    out="$(DRY_RUN_TOPOLOGY=bluegreen "${FAKE_ENV}/bin/remote.sh" --dry-run rollback 2>/dev/null)"
+    grep -q 'bin/bluegreen.sh rollback' <<<"${out}" || fail "no rollback: ${out}"
+    awk '/bin\/bluegreen.sh rollback/{r=1} r && /wikantik:latest/{f=1} END{exit !f}' <<<"${out}" || fail "no retag after rollback in the trace: ${out}"
+}
+test_bluegreen_hardening() {
+    with_fake_env _body_bg_schema_check_no_active_slot
+    ok "blue/green: the schema check with no active slot says so"
+    with_fake_env _body_probe_failure_stops_everything
+    ok "a failing topology probe exits 1 and runs nothing (deploy, rollback, status, restore)"
+    with_fake_env _body_unreadable_marker_is_not_single
+    ok "an unreadable .topology fails, never single"
+    with_fake_env _body_slot_without_marker_is_refused
+    ok "a wikantik-blue/green container with a single (or absent) marker is refused"
+    with_fake_env _body_dry_run_notes_the_assumed_topology
+    ok "a dry run with DRY_RUN_TOPOLOGY says so on stderr"
+    with_fake_env _body_dry_run_shows_retag
+    ok "the dry-run trace shows the retag after the bluegreen.sh call"
+}
+test_bluegreen_hardening
+
+_body_status_with_inconsistent_marker_warns() {
+    _bg_run old1 new1 "status" PS_NAMES="jspwiki-wikantik-green-1"
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "status must not refuse an inconsistent host (rc ${DEPLOY_RC}): ${DEPLOY_OUT}"
+    grep -q 'WARNING: inconsistent topology' <<<"${DEPLOY_OUT}" || fail "no warning: ${DEPLOY_OUT}"
+    grep -qx 'status' "${FAKE_ENV}/bluegreen.log" || fail "the blue/green view was not shown: $(cat "${FAKE_ENV}/bluegreen.log")"
+    _bg_run old1 new1 "deploy --skip-build --health-timeout=1" PS_NAMES="jspwiki-wikantik-green-1"
+    [[ "${DEPLOY_RC}" -eq 1 ]] || fail "deploy must still refuse (rc ${DEPLOY_RC})"
+}
+_body_restore_failure_hint() {
+    local bg
+    for bg in "" 1; do
+        if [[ -n "${bg}" ]]; then _bg_run old1 new1 "restore /backups/x" BG=1 RESTORE_RC=1
+        else _bg_run old1 new1 "restore /backups/x" RESTORE_RC=1; fi
+        [[ "${DEPLOY_RC}" -eq 1 ]] || fail "failed restore (bg='${bg}') must exit 1, got ${DEPLOY_RC}: ${DEPLOY_OUT}"
+        grep -q 'restore failed; app containers left down; fix, then bin/container.sh -e prod up -d' <<<"${DEPLOY_OUT}" || fail "no hint (bg='${bg}'): ${DEPLOY_OUT}"
+        grep -q 'container -e prod up -d$' "${FAKE_ENV}/order.log" && fail "the app was started after a failed restore"
+        [[ ! -s "${FAKE_ENV}/bluegreen.log" ]] || fail "reset-lease ran after a failed restore"
+    done
+    return 0
+}
+_body_restore_script_hint() {
+    grep -q 'bin/container.sh -e prod up -d' "${REPO_ROOT}/docker/backup/restore.sh" || fail "restore.sh does not hint at container.sh"
+    grep -q 'docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d wikantik' "${REPO_ROOT}/docker/backup/restore.sh" \
+        && fail "restore.sh still prints the raw compose hint (starts a single-mode writer in blue/green)"
+    return 0
+}
+test_round2() {
+    with_fake_env _body_status_with_inconsistent_marker_warns
+    ok "status warns about slot containers without a bluegreen marker and shows the blue/green view; deploy still refuses"
+    with_fake_env _body_restore_failure_hint
+    ok "a failed sidecar restore prints a recovery hint and exits 1 (single and blue/green)"
+    with_fake_env _body_restore_script_hint
+    ok "restore.sh hints at container.sh, not raw compose"
+}
+test_round2

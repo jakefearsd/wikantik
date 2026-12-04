@@ -14,7 +14,8 @@
 #                                   ghcr.io/jakefearsd/wikantik:TAG directly instead
 #                                   (for a target with its own registry access, e.g.
 #                                   a cloud VM — see REMOTE_ENV_FILE below).
-#   rollback                        re-promote :rollback tag to :latest
+#   rollback [--to X.Y.Z]           re-promote :rollback (or a version tag) to :latest
+#   topology [single|bluegreen]     print the host's topology, or switch it (bluegreen.sh)
 #   up | down | restart             pass-through to remote container.sh -e prod
 #   status                          health + container ps + disk free + pages size
 #   logs     [-f] [SERVICE]         tail logs
@@ -26,6 +27,11 @@
 #   backup-trigger [TIER]           invoke prod backup sidecar
 #   backup-pull   [DATE]            rsync a backup snapshot back to the dev box
 #   restore       REMOTE_PATH       sidecar restore + restart
+#
+# Blue/green: a host whose REMOTE_REPO_DIR/.topology says `bluegreen` is driven through
+# bin/bluegreen.sh (shipped by deploy, rollback and topology): deploy releases the new
+# image into the spare slot, rollback hands over to the spare, restore resets the lease,
+# status adds the slot table. A single-topology host behaves exactly as before.
 #
 # Global flags:
 #   --dry-run       print commands instead of running them
@@ -345,6 +351,86 @@ _prune_local() {
         || echo "remote.sh: WARN pruning old images on this machine failed; see above." >&2
 }
 
+# ---------- blue/green topology ----------
+
+# _remote_topology — prints "bluegreen" when the remote REMOTE_REPO_DIR/.topology says so, else
+# "single". Callers use `x="$(_remote_topology)" || exit 1`: a host that cannot be asked is an
+# error, never taken for single. Under --dry-run nothing is sent: DRY_RUN_TOPOLOGY (default
+# single) stands in, so a dry run of a single host prints exactly what it always did.
+_remote_topology() {
+    if [[ "${DRY_RUN}" -eq 1 ]]; then
+        if [[ -n "${DRY_RUN_TOPOLOGY:-}" ]]; then
+            echo "remote.sh: dry run assumes topology ${DRY_RUN_TOPOLOGY} (DRY_RUN_TOPOLOGY); nothing was asked of ${REMOTE_HOST}." >&2
+        fi
+        printf '%s\n' "${DRY_RUN_TOPOLOGY:-single}"
+        return 0
+    fi
+    # One ssh call: the marker (an unreadable one fails the call), then one "slot:" line per
+    # wikantik-blue / wikantik-green container, whatever its state.
+    local out marker slots
+    if ! out="$(_ssh "f=$(printf '%q' "${REMOTE_REPO_DIR}/.topology")
+if [ -e \"\${f}\" ]; then cat \"\${f}\" || exit 3; fi
+echo
+docker ps -a --format '{{.Names}}' 2>/dev/null | grep -E '(^|[-_])wikantik-(blue|green)([-_][0-9]+)?\$' | sed 's/^/slot:/' || true")"; then
+        echo "remote.sh: could not read the topology of ${REMOTE_HOST} (ssh failed, or .topology is unreadable); refusing to guess." >&2
+        return 1
+    fi
+    marker="$(printf '%s\n' "${out}" | grep -v '^slot:' | tr -d '[:space:]')"
+    slots="$(printf '%s\n' "${out}" | grep '^slot:' | tr '\n' ' ' || true)"
+    if [[ "${marker}" == "bluegreen" ]]; then
+        echo bluegreen
+        return 0
+    fi
+    if [[ -n "${slots}" && "${1:-}" == "lenient" ]]; then
+        # status only: show the blue/green view of an inconsistent host instead of refusing.
+        echo "remote.sh: WARNING: inconsistent topology on ${REMOTE_HOST}: .topology says '${marker:-single}' but slot containers exist (${slots//slot:/}); showing the blue/green view." >&2
+        echo "WARNING: inconsistent topology: .topology says '${marker:-single}', slot containers exist (${slots//slot:/})"
+        echo bluegreen
+        return 0
+    fi
+    if [[ -n "${slots}" ]]; then
+        echo "remote.sh: ${REMOTE_HOST} has slot containers (${slots//slot:/}) but its .topology does not say bluegreen; refusing. An enable may have failed to write the marker: check 'bin/bluegreen.sh status' on the host." >&2
+        return 1
+    fi
+    echo single
+}
+
+# _ship_bluegreen_tooling — every deploy, rollback and topology change ships the blue/green
+# tooling, so the remote copy is never stale. Same relative paths on the host; scripts executable.
+_ship_bluegreen_tooling() {
+    _rsync -avzR --chmod=F755 bin/container.sh bin/bluegreen.sh \
+        "${REMOTE_USER}@${REMOTE_HOST}:${REMOTE_REPO_DIR}/"
+    _rsync -avzR --chmod=F644 docker-compose.bluegreen.yml docker/proxy/Caddyfile \
+        "${REMOTE_USER}@${REMOTE_HOST}:${REMOTE_REPO_DIR}/"
+}
+
+# _remote_bluegreen ARGS... — run bin/bluegreen.sh on the host, in the project folder.
+_remote_bluegreen() {
+    local quoted="" a
+    for a in "$@"; do quoted+=" $(printf '%q' "${a}")"; done
+    _ssh "cd $(printf '%q' "${REMOTE_REPO_DIR}") && bin/bluegreen.sh${quoted}"
+}
+
+# _retag_latest_to_active — wikantik:latest must name the image that runs. After any bluegreen.sh
+# call, point it at the active container's image (host-side; the host has no jq). A failure here
+# only warns: the command keeps its own exit code.
+_retag_latest_to_active() {
+    _ssh "cd $(printf '%q' "${REMOTE_REPO_DIR}") || exit 1
+cid=\$(bin/container.sh -e prod ps -q wikantik 2>/dev/null) || cid=
+[ -n \"\${cid}\" ] || { echo 'remote.sh: no active slot; wikantik:latest left unchanged' >&2; exit 0; }
+docker tag \"\$(docker inspect -f '{{.Image}}' \"\${cid}\")\" wikantik:latest" \
+        || echo "remote.sh: WARN could not retag wikantik:latest to the active image on ${REMOTE_HOST}." >&2
+}
+
+# _remote_bluegreen_retag ARGS... — bluegreen.sh, then the retag, success or failure; returns
+# bluegreen.sh's exit code.
+_remote_bluegreen_retag() {
+    local rc=0
+    _remote_bluegreen "$@" || rc=$?
+    _retag_latest_to_active
+    return "${rc}"
+}
+
 # ---------- schema check (expand, then contract) ----------
 # Two app versions share one database, so a migration that drops or tightens something
 # must not run under a version that still needs the old shape. The check runs INSIDE an
@@ -419,9 +505,13 @@ EOF
 # replaces), and the APPLIED ones against the version being deployed when it is an older
 # release. Nothing running and no previous image (first deploy): skipped.
 _schema_check_deploy_script() {
+    local no_list="cannot list the running container; the schema check cannot run."
+    if [[ "${1:-single}" == "bluegreen" ]]; then
+        no_list="no active slot (bin/bluegreen.sh status); the schema check cannot run."
+    fi
     _schema_check_prelude
     cat <<EOF
-cid=\$(bin/container.sh -e prod ps -q wikantik) || die 'cannot list the running container; the schema check cannot run.'
+cid=\$(bin/container.sh -e prod ps -q wikantik) || die '${no_list}'
 if [ -n "\${cid}" ]; then
     img=\$(docker inspect -f '{{.Image}}' "\${cid}") || die 'cannot inspect the running container; the schema check cannot run.'
 elif has_image ${PREV_TAG}; then
@@ -510,6 +600,14 @@ Flow (default / --skip-build):
  10. either way: prune old Wikantik images on the target, and after a healthy
      deploy here too, to the current one plus ROLLBACK_KEEP (${ROLLBACK_KEEP}) backups
      (bin/prune-releases.sh)
+
+Blue/green host (REMOTE_REPO_DIR/.topology says bluegreen): steps 1-6a are the
+same (step 4 also ships bin/container.sh, bin/bluegreen.sh, the overlay and the
+Caddyfile, on every deploy); steps 7-9 become
+  7. bin/bluegreen.sh release wikantik:latest   (spare slot, handover, old version kept warm)
+  8. poll HEALTH_URL (through the proxy)
+and there is no auto-rollback beyond what release did itself: the active slot never
+changed unless the handover completed. Roll back with 'rollback'.
 
 Flow (--pull TAG) — steps 1+2+6 above are replaced by a single remote pull+tag:
   3. flock --nonblock on the remote
@@ -606,6 +704,9 @@ EOF
     if [[ -n "${env_src}" ]]; then
         _rsync -avz --chmod=F600 "${env_src}" "${REMOTE_USER}@${REMOTE_HOST}:${REMOTE_REPO_DIR}/.env"
     fi
+    _ship_bluegreen_tooling
+    local topology
+    topology="$(_remote_topology)" || exit 1
 
     # ---------- 5: snapshot the prior image (silent on first deploy) ----------
     # NOT :rollback yet. Tagging :rollback here unconditionally meant a repeat
@@ -639,7 +740,7 @@ EOF
     # a refusal leaves :rollback and the version tags untouched. A check that cannot run is a
     # refusal too. There is no override. (The automatic rollback in step 9 is not checked: it
     # returns to the version that was running, which this check already covered.)
-    if ! _ssh "$(_schema_check_deploy_script)"; then
+    if ! _ssh "$(_schema_check_deploy_script "${topology}")"; then
         echo "remote.sh: the schema check refused this deploy (or could not run); restoring the previous image." >&2
         _ssh "prev=\$(docker image inspect -f '{{.Id}}' ${PREV_TAG} 2>/dev/null || true)
 failed=\$(docker image inspect -f '{{.Id}}' wikantik:latest 2>/dev/null || true)
@@ -682,6 +783,15 @@ if [ -n \"\${ver}\" ]; then
     echo \"remote.sh: tagged wikantik:\${ver}.\"
 fi"
 
+    if [[ "${topology}" == "bluegreen" ]]; then
+        # ---------- 7 (blue/green): release into the spare slot, hand over ----------
+        # bluegreen.sh owns the sequence and undoes what it can; nothing here rolls back after it.
+        # wikantik:latest is pointed at the running image afterwards, whatever happened.
+        if ! _remote_bluegreen_retag release wikantik:latest; then
+            echo "remote.sh: bluegreen.sh release failed on ${REMOTE_HOST}. No automatic rollback: see its output above for which slot is active; inspect with 'bin/remote.sh status' (bin/bluegreen.sh status on the host). wikantik:latest now names the running image." >&2
+            exit 1
+        fi
+    else
     # ---------- 7: up -d via remote container.sh ----------
     _ssh "cd $(printf '%q' "${REMOTE_REPO_DIR}") && bin/container.sh -e prod up -d"
 
@@ -701,6 +811,7 @@ if [ \"\${running}\" != \"\${want}\" ]; then
     exit 1
 fi
 echo 'remote.sh: verified the running container is the deployed image.'"
+    fi
 
     # ---------- 8: health poll ----------
     if [[ "${DRY_RUN}" -eq 1 ]]; then
@@ -719,6 +830,11 @@ echo 'remote.sh: verified the running container is the deployed image.'"
         fi
         sleep 3
     done
+
+    if [[ "${topology}" == "bluegreen" ]]; then
+        echo "remote.sh: ${HEALTH_URL} did not return 200 within ${health_timeout}s after the release. No automatic rollback in the blue/green topology: check 'bin/remote.sh status', then 'bin/remote.sh rollback' hands over to the warm spare." >&2
+        exit 1
+    fi
 
     # ---------- 9: failure → auto-rollback ----------
     echo "remote.sh: ${HEALTH_URL} did not return 200 within ${health_timeout}s; rolling back." >&2
@@ -768,6 +884,10 @@ Fails if the requested image does not exist on the remote, listing the version
 tags that ARE available. If none are, recovery is manual: re-deploy a known-good
 build or restore from backup. Acquires the same deploy lock as `deploy` and
 `restore`.
+
+Blue/green host: without --to, runs bin/bluegreen.sh rollback (hands over to the warm
+spare, which is the previous version). With --to, the same schema check runs, then
+bin/bluegreen.sh release wikantik:X.Y.Z. Ships the blue/green tooling first, like deploy.
 EOF
 
     local target="wikantik:rollback" to_version=""
@@ -794,6 +914,17 @@ EOF
     fi
 
     _acquire_deploy_lock
+    _ship_bluegreen_tooling
+    local topology
+    topology="$(_remote_topology)" || exit 1
+    if [[ "${topology}" == "bluegreen" && -z "${to_version}" ]]; then
+        if ! _remote_bluegreen_retag rollback; then
+            echo "remote.sh: bluegreen.sh rollback failed on ${REMOTE_HOST}; see its output above." >&2
+            exit 1
+        fi
+        echo "Rollback complete on ${REMOTE_HOST} (blue/green: handed over to the spare slot)."
+        return 0
+    fi
     _ssh "if ! docker image inspect $(printf '%q' "${target}") >/dev/null 2>&1; then
     echo 'no ${target} image on ${REMOTE_HOST} — nothing to roll back to.' >&2
     echo 'available wikantik tags:' >&2
@@ -806,6 +937,14 @@ fi"
     if ! _ssh "$(_schema_check_rollback_script "${target}")"; then
         echo "remote.sh: the schema check refused this rollback (or could not run); nothing was retagged." >&2
         exit 1
+    fi
+    if [[ "${topology}" == "bluegreen" ]]; then
+        if ! _remote_bluegreen_retag release "${target}"; then
+            echo "remote.sh: bluegreen.sh release ${target} failed on ${REMOTE_HOST}; see its output above." >&2
+            exit 1
+        fi
+        echo "Rollback complete on ${REMOTE_HOST} (blue/green: released ${target})."
+        return 0
     fi
     # Preserve a way back out of the rollback itself: the image being replaced
     # becomes the new :rollback, unless we are re-promoting :rollback already.
@@ -1016,8 +1155,15 @@ Prints:
   - df -h on the REMOTE_PAGES_DIR partition              (disk free)
   - du -sh REMOTE_PAGES_DIR REMOTE_BACKUP_DIR            (data size)
   - last 10 wikantik log lines                           (recent activity)
+  - blue/green host: bin/bluegreen.sh status             (slots, lease, proxy)
 EOF
 
+    local topology
+    topology="$(_remote_topology lenient)" || exit 1
+    if [[ "${topology}" == WARNING* ]]; then
+        echo "${topology%%$'\n'*}"
+        topology=bluegreen
+    fi
     echo "=== ${REMOTE_HOST} — container state ==="
     _ssh "cd $(printf '%q' "${REMOTE_REPO_DIR}") && bin/container.sh -e prod ps"
 
@@ -1037,7 +1183,16 @@ EOF
 
     echo
     echo "=== last 10 wikantik log lines ==="
-    _ssh "cd $(printf '%q' "${REMOTE_REPO_DIR}") && bin/container.sh -e prod logs --tail=10 wikantik"
+    if [[ "${topology}" == "bluegreen" ]]; then
+        # No active slot is exactly when the slot table below is wanted: do not stop here.
+        _ssh "cd $(printf '%q' "${REMOTE_REPO_DIR}") && bin/container.sh -e prod logs --tail=10 wikantik" \
+            || echo "(no log: no active slot, or the logs could not be read)"
+        echo
+        echo "=== blue/green ==="
+        _remote_bluegreen status
+    else
+        _ssh "cd $(printf '%q' "${REMOTE_REPO_DIR}") && bin/container.sh -e prod logs --tail=10 wikantik"
+    fi
 }
 
 cmd_restore() {
@@ -1047,15 +1202,82 @@ restore — invoke the prod backup sidecar's restore.sh with a remote backup pat
 Usage: bin/remote.sh [--dry-run] restore REMOTE_PATH
   REMOTE_PATH: e.g. /backups/daily/2026-05-14  (path inside the backup sidecar)
 
-The wikantik container is brought down for restore and back up afterward.
+Only the app containers (wikantik; wikantik-blue and wikantik-green) are removed for the
+restore; db and backup are kept running (started if needed), because the sidecar restore
+needs them. The app is started again afterwards.
 Acquires the same deploy lock as `deploy` and `rollback`.
+
+Blue/green host: bin/bluegreen.sh reset-lease runs after the restore and before up, so a
+slot takes the restored lease row at once (an old dump can carry hold=true or a stale holder).
 EOF
     local path="${1:-}"
     [[ -n "${path}" ]] || { echo "restore: missing REMOTE_PATH" >&2; exit 2; }
     _acquire_deploy_lock
-    _remote_container down
-    _remote_container restore "${path}"
-    _remote_container up -d
+    local topology
+    topology="$(_remote_topology)" || exit 1
+    # Only the app containers go down: the sidecar restore needs db and backup running, and
+    # reset-lease needs db. (`container.sh down` would remove all of them.)
+    local files="-f docker-compose.yml -f docker-compose.prod.yml" apps="wikantik"
+    if [[ "${topology}" == "bluegreen" ]]; then
+        files+=" -f docker-compose.bluegreen.yml"
+        apps="wikantik-blue wikantik-green"
+    fi
+    _ssh "cd $(printf '%q' "${REMOTE_REPO_DIR}") && docker compose ${files} rm -s -f ${apps}"
+    _remote_container up -d --no-recreate db backup
+    if ! _remote_container restore "${path}"; then
+        echo "remote.sh: restore failed; app containers left down; fix, then bin/container.sh -e prod up -d" >&2
+        exit 1
+    fi
+    if [[ "${topology}" == "bluegreen" ]]; then
+        if ! _remote_bluegreen reset-lease; then
+            echo "remote.sh: lease reset failed; app containers left down; fix, then bin/container.sh -e prod up -d" >&2
+            exit 1
+        fi
+        _remote_container up -d --no-recreate
+    else
+        _remote_container up -d
+    fi
+}
+
+cmd_topology() {
+    _subcommand_help "${1:-}" <<'EOF' || return 0
+topology — print or change the deployment host's topology.
+
+Usage: bin/remote.sh [--dry-run] topology [single|bluegreen]
+
+No argument: prints the topology ("single", or "bluegreen" when REMOTE_REPO_DIR/.topology
+says so). With one: takes the deploy lock, ships bin/container.sh, bin/bluegreen.sh,
+docker-compose.bluegreen.yml and docker/proxy/Caddyfile, then runs
+bin/bluegreen.sh enable (single -> bluegreen, about 20 s of downtime) or disable
+(bluegreen -> single, about 90 s). A host already in the requested topology is left
+alone (exit 0, with a message).
+EOF
+    if [[ $# -gt 1 ]]; then
+        echo "topology: expected at most one argument (single | bluegreen), got: $*" >&2
+        exit 2
+    fi
+    local want="${1:-}" current
+    case "${want}" in
+        ""|single|bluegreen) ;;
+        *) echo "topology: '${want}' is not single or bluegreen." >&2; exit 2 ;;
+    esac
+    if [[ -z "${want}" ]]; then
+        _remote_topology || exit 1
+        return 0
+    fi
+    _acquire_deploy_lock
+    _ship_bluegreen_tooling
+    current="$(_remote_topology)" || exit 1
+    if [[ "${current}" == "${want}" ]]; then
+        echo "remote.sh: ${REMOTE_HOST} is already in the ${want} topology; nothing to do."
+        return 0
+    fi
+    if [[ "${want}" == "bluegreen" ]]; then
+        _remote_bluegreen_retag enable || { echo "remote.sh: bluegreen.sh enable failed on ${REMOTE_HOST}; see its output above." >&2; exit 1; }
+    else
+        _remote_bluegreen disable || { echo "remote.sh: bluegreen.sh disable failed on ${REMOTE_HOST}; see its output above." >&2; exit 1; }
+    fi
+    echo "Topology of ${REMOTE_HOST} is now ${want}."
 }
 
 # ---------- Subcommand dispatch ----------
@@ -1078,6 +1300,7 @@ case "${SUBCOMMAND}" in
     backup-trigger) cmd_backup_trigger "$@" ;;
     backup-pull)    cmd_backup_pull "$@" ;;
     restore)        cmd_restore "$@" ;;
+    topology)       cmd_topology "$@" ;;
     *) echo "remote.sh: unknown subcommand: ${SUBCOMMAND}" >&2
        echo "           run: bin/remote.sh --help" >&2
        exit 2 ;;

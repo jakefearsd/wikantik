@@ -1,0 +1,12 @@
+=== test.example.invalid — container state ===
+[dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'cd /tmp/repo && bin/container.sh -e prod ps'
+
+=== health (http://test.example.invalid:8080/api/health) ===
+[dry-run] curl -sfo /dev/null -w 'HTTP %{http_code}\n' http://test.example.invalid:8080/api/health
+
+=== disk + data size ===
+[dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'df -h /tmp/pages || df -h /'
+[dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'du -sh /tmp/pages /tmp/backups 2>/dev/null || true'
+
+=== last 10 wikantik log lines ===
+[dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'cd /tmp/repo && bin/container.sh -e prod logs --tail=10 wikantik'

@@ -17,7 +17,7 @@
 #        docker compose -f docker-compose.yml -f docker-compose.prod.yml \
 #          exec backup /usr/local/bin/restore.sh /backups/daily/2026-03-21
 #   4. Start wikantik (Lucene search index rebuilds automatically):
-#        docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d wikantik
+#        bin/container.sh -e prod up -d
 #   5. Verify: browse to your wiki and confirm content is restored.
 #
 # What gets restored:
@@ -154,7 +154,7 @@ echo "================================================================"
 echo "Restore complete!"
 echo ""
 echo "Next step: start the wikantik container:"
-echo "  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d wikantik"
+echo "  bin/container.sh -e prod up -d"
 echo ""
 echo "The search index will rebuild automatically on startup (~30-60 seconds)."
 echo "================================================================"

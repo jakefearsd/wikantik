@@ -865,7 +865,7 @@ Lease mode runs two app containers on one database and one page folder. A row in
 wikantik.ha.mode = lease
 ```
 
-The other keys have defaults and are listed in the generated reference under High availability: `wikantik.ha.holderId` (a prefix: every start adds a dash and 8 random hex characters, so two containers given the same value are still different holders; blank: the host name), `lease.seconds` 30, `lease.renewSeconds` 10, `lease.deadlineSeconds` 20 (start is refused unless renew < deadline < seconds), `standby.pollSeconds` 5, `standby.refreshSeconds` 30, `drain.seconds` 10, `failover.holdMinutes` 30 and `probeUrl` (the active container probes it before each renewal, 2 s timeout).
+The other keys have defaults and are listed in the generated reference under High availability: `wikantik.ha.holderId` (a prefix: every start adds a dash and 8 random hex characters, so two containers given the same value are still different holders; blank: the host name), `lease.seconds` 30, `lease.renewSeconds` 10, `lease.deadlineSeconds` 20 (start is refused unless renew < deadline < seconds), `standby.pollSeconds` 5, `standby.refreshSeconds` 30, `drain.seconds` 10, `failover.holdMinutes` 30 and `probeUrl` (the active container probes it before each renewal, 5 s timeout).
 
 Requirements:
 

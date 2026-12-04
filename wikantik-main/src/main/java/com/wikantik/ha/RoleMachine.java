@@ -128,6 +128,11 @@ public final class RoleMachine implements WriteGuard {
         return holder;
     }
 
+    /** The self-probe run before each renew; for tests. */
+    SelfProbe probe() {
+        return probe;
+    }
+
     @Override
     public boolean isOpen() {
         return writable && clock.nanoTime() - deadlineNanos < 0;

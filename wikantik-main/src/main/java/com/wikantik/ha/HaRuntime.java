@@ -37,6 +37,8 @@ public final class HaRuntime implements AutoCloseable {
 
     private static final Logger LOG = LogManager.getLogger( HaRuntime.class );
     private static final Duration STOP_BOUND = Duration.ofSeconds( 2 );
+    /** How long the active container's self-probe waits for {@code /api/health} (design C3). */
+    private static final Duration PROBE_TIMEOUT = Duration.ofSeconds( 5 );
     /** The guard left behind by a runtime whose lease was released or lost: closed for good. */
     private static final WriteGuard LEASE_GONE = new WriteGuard() {
         @Override public boolean isOpen() {
@@ -109,7 +111,7 @@ public final class HaRuntime implements AutoCloseable {
         };
         final LeaseStore store = new JdbcLeaseStore( source );
         final RoleMachine m = new RoleMachine( cfg, store,
-                new HttpSelfProbe( cfg.probeUrl(), Duration.ofSeconds( 2 ) ), MonotonicClock.SYSTEM, forwarding,
+                new HttpSelfProbe( cfg.probeUrl(), PROBE_TIMEOUT ), MonotonicClock.SYSTEM, forwarding,
                 Release.VERSTR );
         self[ 0 ] = new HaRuntime( cfg, m, store );
         return self[ 0 ];

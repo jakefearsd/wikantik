@@ -407,6 +407,32 @@ class HaRuntimeTest {
         assertTrue( Ha.mayWrite() );
     }
 
+    // ---- final review I-3: the self-probe waits 5 s (design C3) --------------------------------------------------
+
+    @Test
+    void theSelfProbeWaitsUpToFiveSecondsForTheHealthAnswer() throws Exception {
+        final com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress( "127.0.0.1", 0 ), 0 );
+        server.createContext( "/api/health", exchange -> {
+            try {
+                Thread.sleep( 3_000 );           // slower than 2 s, inside 5 s
+            } catch ( final InterruptedException e ) {
+                Thread.currentThread().interrupt();
+            }
+            exchange.sendResponseHeaders( 200, -1 );
+            exchange.close();
+        } );
+        server.start();
+        try {
+            final Properties p = lease();
+            p.setProperty( "wikantik.ha.probeUrl", "http://127.0.0.1:" + server.getAddress().getPort() + "/api/health" );
+            final HaRuntime r = HaRuntime.create( p, () -> org.mockito.Mockito.mock( javax.sql.DataSource.class ) );
+            assertTrue( r.machine().probe().ok(), "a health answer after 3 s is within the 5 s probe timeout" );
+        } finally {
+            server.stop( 0 );
+        }
+    }
+
     // ---- lease loss and shutdown (Task 12 follow-ups) -----------------------------------------------------------
 
     @Test

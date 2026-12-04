@@ -1,0 +1,169 @@
+/*
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements.  See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership.  The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License.  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+ */
+package com.wikantik.ha;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import java.time.Duration;
+
+/**
+ * Turns a standby that won the lease into the active container (design C7). The steps, in this fixed order: a final
+ * catch-up with the guard still closed (skipped when the engine handed none over); open the write guard; run the
+ * deferred boot writes (the ontology hooks' exactly-once argument needs the guard open first); allow the active-only
+ * jobs; mark active, so readiness turns 200; then log {@code ha.promoted}.
+ * <p>
+ * It runs on its own {@code wikantik-ha-promotion} thread, one per acquisition, so the {@code wikantik-ha} thread
+ * keeps renewing the lease while the structural index re-parses the corpus. A failing step is logged by name and
+ * never stops the ones after it: a container must not sit in {@link HaRole#PROMOTING} while it holds the lease.
+ * When the lease is lost meanwhile the remaining steps are skipped; leaving the JVM is the runtime's job, not this
+ * class's.
+ */
+public final class Promotion implements RoleListener {
+
+    private static final Logger LOG = LogManager.getLogger( Promotion.class );
+    private static final long TARGET_NANOS = Duration.ofSeconds( 10 ).toNanos();
+
+    private final RoleMachine machine;
+    private final StandbyCatchUp catchUp;
+    private final PromotionTasks tasks;
+    private final HaRuntime runtime;
+    private final MonotonicClock clock;
+    private volatile Thread inFlight;
+    private volatile boolean leaseLost;
+
+    /**
+     * @param catchUp the standby catch-up whose final pass runs first; null skips that step
+     */
+    public Promotion( final RoleMachine machine, final StandbyCatchUp catchUp, final PromotionTasks tasks,
+                      final HaRuntime runtime, final MonotonicClock clock ) {
+        this.machine = machine;
+        this.catchUp = catchUp;
+        this.tasks = tasks;
+        this.runtime = runtime;
+        this.clock = clock;
+    }
+
+    /**
+     * The promotion of a lease-mode runtime: its machine, catch-up (if one was handed over) and deferred writes.
+     *
+     * @throws IllegalStateException in single mode, which never promotes
+     */
+    public static Promotion forRuntime( final HaRuntime runtime ) {
+        if ( !runtime.leaseMode() ) {
+            throw new IllegalStateException( "Promotion exists only in lease mode" );
+        }
+        return new Promotion( runtime.machine(), runtime.catchUp().orElse( null ), runtime.promotionTasks(), runtime,
+                MonotonicClock.SYSTEM );
+    }
+
+    /** Called on the {@code wikantik-ha} thread; starts the promotion on its own thread and returns at once. */
+    @Override
+    public void acquired( final long epoch, final TakeoverKind kind ) {
+        leaseLost = false;
+        final Thread t = new Thread( () -> promote( epoch, kind ), "wikantik-ha-promotion" );
+        t.setDaemon( true );
+        inFlight = t;
+        t.start();
+    }
+
+    /** Stops an in-flight promotion after its current step. The runtime's forwarding listener exits the JVM. */
+    @Override
+    public void leaseLost() {
+        leaseLost = true;
+        if ( inFlight != null && inFlight.isAlive() ) {
+            LOG.info( "Lease lost while promoting (epoch {}); the remaining promotion steps are skipped",
+                    machine.epoch() );
+        }
+    }
+
+    /** Waits up to {@code max} for the last promotion thread to end; for tests. */
+    void awaitFinished( final Duration max ) throws InterruptedException {
+        final Thread t = inFlight;
+        if ( t != null ) {
+            t.join( max.toMillis() );
+            if ( t.isAlive() ) {
+                throw new IllegalStateException( "Promotion still running after " + max );
+            }
+        }
+    }
+
+    private void promote( final long epoch, final TakeoverKind kind ) {
+        try {
+            final long start = clock.nanoTime();
+            LOG.info( "Promoting at epoch {} ({})", epoch, kind );
+            final boolean reachedActive = catchUp()
+                    && step( "open the write guard", machine::openForWrites )
+                    && step( "deferred writes", tasks::runAll )
+                    && step( "active-only jobs", () -> runtime.setActiveJobsAllowed( true ) )
+                    && markActive();
+            if ( !reachedActive ) {
+                return;
+            }
+            final long elapsed = clock.nanoTime() - start;
+            HaEvents.promoted( machine.holder(), epoch, kind, elapsed );
+            if ( elapsed > TARGET_NANOS ) {
+                LOG.warn( "promotion took {} ms (target 10 s)", Duration.ofNanos( elapsed ).toMillis() );
+            }
+        } catch ( final Throwable t ) {
+            // LOG.error justified: the last line of the promotion thread; nothing above it would report the failure
+            LOG.error( "Promotion at epoch {} failed outside its steps: {}", epoch, t.getMessage(), t );
+        }
+    }
+
+    private boolean catchUp() {
+        return catchUp == null || step( "final catch-up", catchUp::runOnce );
+    }
+
+    private boolean markActive() {
+        try {
+            machine.markActive();
+        } catch ( final RuntimeException e ) {
+            LOG.warn( "Promotion step 'mark active' failed: {}", e.getMessage(), e );
+        }
+        if ( machine.role() != HaRole.ACTIVE ) {
+            LOG.info( "Promotion stopped at 'mark active': role is {} (epoch {})", machine.role(), machine.epoch() );
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Runs one step; a failure is logged with the step's name and the next step still runs (an {@code Error} too, at
+     * ERROR: the container must not stay promoting while it holds the lease).
+     *
+     * @return whether promotion goes on: the role is still PROMOTING and the lease was not lost
+     */
+    private boolean step( final String name, final Runnable body ) {
+        try {
+            body.run();
+        } catch ( final RuntimeException e ) {
+            LOG.warn( "Promotion step '{}' failed; promotion goes on: {}", name, e.getMessage(), e );
+        } catch ( final Error e ) {
+            // LOG.error justified: an Error mid-promotion; the remaining steps still run so the container goes active
+            LOG.error( "Promotion step '{}' failed with an error; promotion goes on: {}", name, e.getMessage(), e );
+        }
+        final HaRole role = machine.role();
+        if ( leaseLost || role != HaRole.PROMOTING ) {
+            LOG.info( "Promotion stopped after '{}': role is {} (epoch {})", name, role, machine.epoch() );
+            return false;
+        }
+        return true;
+    }
+}

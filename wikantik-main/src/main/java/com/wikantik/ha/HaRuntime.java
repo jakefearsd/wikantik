@@ -178,27 +178,28 @@ public final class HaRuntime implements AutoCloseable {
         return listener;
     }
 
+    /** The promotion listener {@link #startWatching} installed, or null; for tests. */
+    RoleListener promotionListener() {
+        return listener.promotion;
+    }
+
     /**
      * Starts the {@code wikantik-ha} thread, and the {@code wikantik-ha-catchup} thread when a catch-up was handed
-     * over (lease mode only).
+     * over (lease mode only). Call it once: a second call would swap the listener under a running ticker.
      *
-     * @param promotion told when this container acquires the lease; null installs a stand-in that opens the guard
+     * @param promotion told when this container acquires the lease (a {@link Promotion}); required in lease mode,
+     *        ignored in single mode
+     * @throws IllegalStateException on a second call in lease mode
      */
     public synchronized void startWatching( final RoleListener promotion ) {
         if ( machine == null ) {
             return;
         }
-        listener.promotion = promotion != null ? promotion : new RoleListener() {
-            @Override public void acquired( final long epoch, final TakeoverKind kind ) {
-                LOG.info( "Lease acquired at epoch {} ({}); opening for writes", epoch, kind );
-                machine.openForWrites();
-                machine.markActive();
-                setActiveJobsAllowed( true );
-            }
-            @Override public void leaseLost() {
-                LOG.warn( "Lease lost" );
-            }
-        };
+        java.util.Objects.requireNonNull( promotion, "lease mode needs a promotion listener" );
+        if ( listener.promotion != null ) {
+            throw new IllegalStateException( "startWatching was already called; the promotion listener is set" );
+        }
+        listener.promotion = promotion;
         ticker.start();
         final StandbyCatchUp c = catchUp;
         if ( c != null && catchUpTicker == null && !watchingStopped ) {

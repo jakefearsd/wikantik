@@ -530,7 +530,8 @@ public class WikiEngine implements Engine {
             }
 
             fireEvent( WikiEngineEvent.INITIALIZED ); // initialization complete
-            haRuntime.startWatching( null ); // Task 12 supplies the Promotion listener
+            // Exactly once: a second call would swap the promotion listener under the running ticker.
+            haRuntime.startWatching( haRuntime.leaseMode() ? com.wikantik.ha.Promotion.forRuntime( haRuntime ) : null );
 
             LOG.info( "WikiEngine configured." );
             started = true;

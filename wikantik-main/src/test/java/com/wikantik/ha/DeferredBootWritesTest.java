@@ -49,7 +49,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -137,7 +137,7 @@ class DeferredBootWritesTest {
 
     @Test
     @Timeout( value = 3, unit = TimeUnit.MINUTES )
-    void deferredWritesRunWithTheGuardOpenBeforeJobsStart() throws Exception {
+    void aStandbyThatWinsTheLeaseIsPromotedWithItsDeferredWritesDone() throws Exception {
         HaExit.setForTests( code -> { } );
         holdLeaseElsewhere();
         final HttpServer probe = healthyProbe();
@@ -161,32 +161,32 @@ class DeferredBootWritesTest {
                 final OntologyRebuildCoordinator ontology = engine.getManager( OntologyRebuildCoordinator.class );
                 assertTrue( ontology.rebuiltWhileStandby(), "the standby's start-up rebuild held its hooks back" );
 
-                // Promotion as Task 12 will drive it: open the guard, run the deferred writes, then start the jobs.
-                final CountDownLatch opened = new CountDownLatch( 1 );
-                final RoleMachine machine = HaRuntime.current().machine();
-                HaRuntime.current().startWatching( new RoleListener() {
-                    @Override public void acquired( final long epoch, final TakeoverKind kind ) {
-                        machine.openForWrites();
-                        opened.countDown();
-                    }
-                    @Override public void leaseLost() {
-                        // the test's lease is never taken from it
-                    }
+                // The engine's own Promotion drives it once the lease is free. A task registered after the boot's
+                // runs last, so it sees what every deferred write saw: the guard open, the jobs not yet started.
+                final List< Boolean > writableDuring = new CopyOnWriteArrayList<>();
+                final List< Boolean > activeDuring = new CopyOnWriteArrayList<>();
+                HaRuntime.current().promotionTasks().register( "observe", () -> {
+                    writableDuring.add( Ha.mayWrite() );
+                    activeDuring.add( Ha.isActive() );
                 } );
-                Jdbc.unguarded( ds ).update( "UPDATE ha_lease SET released=true WHERE name='active'", ps -> { } );
-                assertTrue( opened.await( 30, TimeUnit.SECONDS ), "the standby must acquire the released lease" );
-                assertTrue( Ha.mayWrite(), "promotion opened the write guard" );
-                assertFalse( Ha.isActive(), "the active-only jobs have not started yet" );
-
                 final int logged = log.events().size();
-                HaRuntime.current().promotionTasks().runAll();
+                Jdbc.unguarded( ds ).update( "UPDATE ha_lease SET released=true WHERE name='active'", ps -> { } );
+                awaitRole( HaRole.ACTIVE );
 
+                assertEquals( List.of( true ), writableDuring,
+                        "promotion opened the write guard before the deferred writes" );
+                assertEquals( List.of( false ), activeDuring, "the active-only jobs start after the deferred writes" );
+                assertTrue( Ha.mayWrite() );
+                assertTrue( Ha.isActive(), "the promoted container runs the active-only jobs" );
                 assertEquals( 3, canonicalIds(), "the deferred structural rebuild persists the authored ids" );
                 assertEquals( 3, verifications(), "and their verification rows (audit row B4)" );
                 assertFalse( Files.exists( cookie ), "the deferred import consumed the remember-me file" );
                 assertEquals( 1, importedTokens(), "and recorded its token" );
                 assertFalse( ontology.rebuiltWhileStandby(), "the held-back hooks ran" );
                 final List< LogEvent > during = log.events().subList( logged, log.events().size() );
+                assertTrue( during.stream()
+                        .anyMatch( e -> "ha.promoted".equals( e.getContextData().getValue( "event.action" ) ) ),
+                        "promotion logged ha.promoted" );
                 assertTrue( during.stream().noneMatch( DeferredBootWritesTest::isRefusal ),
                         "no deferred write may be refused: " + during.stream().filter( DeferredBootWritesTest::isRefusal )
                                 .map( e -> e.getMessage().getFormattedMessage() ).toList() );
@@ -300,6 +300,14 @@ class DeferredBootWritesTest {
             }
             Thread.sleep( 100 );
         }
+    }
+
+    private static void awaitRole( final HaRole role ) throws InterruptedException {
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 60 );
+        while ( HaRuntime.current().role() != role && System.nanoTime() < deadline ) {
+            Thread.sleep( 50 );
+        }
+        assertSame( role, HaRuntime.current().role(), "the standby must acquire the released lease and be promoted" );
     }
 
     private static boolean isRefusal( final LogEvent e ) {

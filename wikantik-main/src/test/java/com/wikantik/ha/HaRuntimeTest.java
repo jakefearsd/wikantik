@@ -34,6 +34,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class HaRuntimeTest {
 
+    /** A promotion listener for runtimes that never acquire the lease in the test. */
+    private static final RoleListener NO_PROMOTION = new RoleListener() {
+        @Override public void acquired( final long epoch, final TakeoverKind kind ) {
+            throw new AssertionError( "this test never acquires the lease" );
+        }
+        @Override public void leaseLost() {
+            // nothing to stop
+        }
+    };
+
     private AutoCloseable installed;
 
     @AfterEach
@@ -106,6 +116,26 @@ class HaRuntimeTest {
     }
 
     @Test
+    void leaseModeNeedsAPromotionListener() {
+        final HaRuntime r = HaRuntime.forMachine( fastRefresh(), machineIn( HaRole.STANDBY ) );
+        assertThrows( NullPointerException.class, () -> r.startWatching( null ) );
+        r.stopWatching();
+    }
+
+    @Test
+    void startWatchingTwiceIsRefused() {
+        final HaRuntime r = HaRuntime.forMachine( fastRefresh(), machineIn( HaRole.STANDBY ) );
+        final RoleListener first = Promotion.forRuntime( r );
+        try {
+            r.startWatching( first );
+            assertThrows( IllegalStateException.class, () -> r.startWatching( NO_PROMOTION ) );
+            assertSame( first, r.promotionListener() );
+        } finally {
+            r.stopWatching();
+        }
+    }
+
+    @Test
     void promotionTasksRunInOrderAndSurviveFailures() {
         final PromotionTasks t = new PromotionTasks();
         final List< String > ran = new ArrayList<>();
@@ -123,7 +153,7 @@ class HaRuntimeTest {
         final WriteGuard before = WriteGuards.current();
         final HaRuntime r = HaRuntime.create( lease(), PostgresTestDb::createDataSource );
         HaRuntime.install( r );
-        r.startWatching( null );
+        r.startWatching( NO_PROMOTION );
         r.stopWatching();
         assertFalse( haThreadExists() );
         assertSame( r.machine(), WriteGuards.current() );
@@ -197,7 +227,7 @@ class HaRuntimeTest {
         r.setCatchUp( catchUp );
         assertSame( catchUp, r.catchUp().orElseThrow() );
         try {
-            r.startWatching( null );
+            r.startWatching( NO_PROMOTION );
             awaitPasses( threads, 3 );
             assertTrue( threads.stream().allMatch( t -> "wikantik-ha-catchup".equals( t.getName() ) ),
                     threads.toString() );
@@ -223,7 +253,7 @@ class HaRuntimeTest {
         final HaRuntime r = HaRuntime.forMachine( fastRefresh(), machineIn( HaRole.ACTIVE ) );
         r.setCatchUp( catchUp );
         try {
-            r.startWatching( null );
+            r.startWatching( NO_PROMOTION );
             awaitPasses( threads, 3 );
             assertTrue( threads.get( 0 ).isAlive() );
         } finally {
@@ -259,7 +289,7 @@ class HaRuntimeTest {
         final RoleMachine m = new RoleMachine( cfg, store, () -> true, MonotonicClock.SYSTEM, null, "t" );
         final HaRuntime r = HaRuntime.forMachine( cfg, m );
         try {
-            r.startWatching( null );
+            r.startWatching( NO_PROMOTION );
             final long end = System.nanoTime() + java.time.Duration.ofSeconds( 5 ).toNanos();
             while ( reads.get() < 3 && System.nanoTime() < end ) Thread.sleep( 20 );
             assertTrue( reads.get() >= 3, "ticks after the Error: " + reads.get() );

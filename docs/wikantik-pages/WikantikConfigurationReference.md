@@ -1053,7 +1053,7 @@ Full descriptions (truncated above to keep the table scannable):
 | `wikantik.ha.standby.refreshSeconds` | `int` | `30` | `wikantik_ha_standby_refreshSeconds` | How often the standby refreshes its in-memory view of the wiki from the shared database, in seconds. |
 | `wikantik.ha.drain.seconds` | `int` | `10` | `wikantik_ha_drain_seconds` | How long a planned handover waits for in-flight work to drain, in seconds. |
 | `wikantik.ha.failover.holdMinutes` | `int` | `30` | `wikantik_ha_failover_holdMinutes` | After an unplanned takeover, a second one within this many minutes is suppressed: the lease is held for an operator instead of flapping. |
-| `wikantik.ha.probeUrl` | `url` | `http://127.0.0.1:8080/api/health` | `wikantik_ha_probeUrl` | URL the active container probes to prove its own connector accepts requests before it renews the lease (5 second timeout). |
+| `wikantik.ha.probeUrl` | `url` | `http://127.0.0.1:8080/api/health` | `wikantik_ha_probeUrl` | URL the active container probes to prove its own connector accepts requests before it renews the lease (2 second timeout). |
 
 Full descriptions (truncated above to keep the table scannable):
 

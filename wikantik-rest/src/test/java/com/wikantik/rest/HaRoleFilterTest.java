@@ -54,12 +54,68 @@ class HaRoleFilterTest {
         return HaRuntime.install( HaRuntime.forMachine( cfg, m ) );
     }
 
+    /** A request as Tomcat presents it for a plain path: raw URI equals the dispatch path. */
     private static HttpServletRequest request( final String method, final String uri ) {
+        return request( method, uri, uri );
+    }
+
+    /** {@code rawUri} is as sent; {@code dispatchPath} is the normalised servletPath (no pathInfo). */
+    private static HttpServletRequest request( final String method, final String rawUri, final String dispatchPath ) {
         final HttpServletRequest r = mock( HttpServletRequest.class );
         when( r.getMethod() ).thenReturn( method );
         when( r.getContextPath() ).thenReturn( "" );
-        when( r.getRequestURI() ).thenReturn( uri );
+        when( r.getRequestURI() ).thenReturn( rawUri );
+        when( r.getServletPath() ).thenReturn( dispatchPath );
+        when( r.getPathInfo() ).thenReturn( null );
         return r;
+    }
+
+    private void assertRefusedOnStandby( final HttpServletRequest req ) throws Exception {
+        try ( AutoCloseable ha = install( HaRole.STANDBY ) ) {
+            final FilterChain chain = mock( FilterChain.class );
+            final Out out = response();
+            filter.doFilter( req, out.response(), chain );
+            verify( out.response() ).setStatus( 503 );
+            verify( chain, never() ).doFilter( any(), any() );
+        }
+    }
+
+    private void assertPassesOnStandby( final HttpServletRequest req ) throws Exception {
+        try ( AutoCloseable ha = install( HaRole.STANDBY ) ) {
+            final FilterChain chain = mock( FilterChain.class );
+            final Out out = response();
+            filter.doFilter( req, out.response(), chain );
+            verify( chain ).doFilter( req, out.response() );
+        }
+    }
+
+    @Test
+    void dotDotEscapeFromAdminHaIsRefused() throws Exception {
+        assertRefusedOnStandby( request( "GET", "/admin/ha/../users", "/admin/users" ) );
+        assertRefusedOnStandby( request( "GET", "/admin/ha/x/../../api/pages/X", "/api/pages/X" ) );
+    }
+
+    @Test
+    void sessionParameterOnHealthPasses() throws Exception {
+        assertPassesOnStandby( request( "GET", "/api/health;jsessionid=1", "/api/health" ) );
+    }
+
+    @Test
+    void encodedPathResolvingToHealthPasses() throws Exception {
+        assertPassesOnStandby( request( "GET", "/api/%68ealth", "/api/health" ) );
+    }
+
+    @Test
+    void pathInfoIsPartOfThePath() throws Exception {
+        final HttpServletRequest req = request( "GET", "/admin/ha/hold", "/admin/ha" );
+        when( req.getPathInfo() ).thenReturn( "/hold" );
+        assertPassesOnStandby( req );
+    }
+
+    @Test
+    void lookalikePathsAreRefused() throws Exception {
+        assertRefusedOnStandby( request( "GET", "/admin/hax" ) );
+        assertRefusedOnStandby( request( "GET", "/api/healthz" ) );
     }
 
     private record Out( HttpServletResponse response, StringWriter body ) { }

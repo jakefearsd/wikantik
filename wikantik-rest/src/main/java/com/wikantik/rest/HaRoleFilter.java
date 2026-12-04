@@ -47,7 +47,11 @@ public class HaRoleFilter implements Filter {
 
     private static final AtomicInteger IN_FLIGHT = new AtomicInteger();
 
-    /** Requests currently inside the chain, excluding the pass list. */
+    /**
+     * Requests currently inside the chain, excluding the pass list. An async request (for example the collab
+     * long-poll, which calls {@code startAsync}) is counted only while it is inside the filter chain, not while
+     * it is parked.
+     */
     public static int inFlight() {
         return IN_FLIGHT.get();
     }
@@ -79,13 +83,11 @@ public class HaRoleFilter implements Filter {
         }
     }
 
+    /** The path the container dispatches on: decoded and normalised (no {@code ;jsessionid}, no {@code ..}). */
     private static String path( final HttpServletRequest req ) {
-        final String uri = req.getRequestURI();
-        final String ctx = req.getContextPath();
-        if ( uri == null ) {
-            return "";
-        }
-        return ctx != null && !ctx.isEmpty() && uri.startsWith( ctx ) ? uri.substring( ctx.length() ) : uri;
+        final String servletPath = req.getServletPath();
+        final String pathInfo = req.getPathInfo();
+        return ( servletPath == null ? "" : servletPath ) + ( pathInfo == null ? "" : pathInfo );
     }
 
     private static boolean passes( final String path ) {

@@ -135,8 +135,9 @@ public class RateLimitFilter implements Filter {
     private static final String TIER_EXPENSIVE = "expensive";
     private static final String TIER_SESSION = "session";
 
-    /** Exact paths that must never be limited (monitoring probes). */
-    private static final String EXEMPT_EXACT_PATH = "/api/health";
+    /** Exact paths that must never be limited (monitoring probes, the proxy's readiness probe, the drain call). */
+    private static final java.util.Set< String > EXEMPT_EXACT_PATHS =
+            java.util.Set.of( "/api/health", "/api/health/ready", "/api/health/drain" );
 
     /**
      * Resolved filter configuration. Package-private test seam: tests build one
@@ -321,7 +322,7 @@ public class RateLimitFilter implements Filter {
         final String path = classificationPath( httpReq );
         final String rawUri = httpReq.getRequestURI();   // for logging only
         final String ip = httpReq.getRemoteAddr();
-        if ( EXEMPT_EXACT_PATH.equals( path ) || isExemptAddress( ip ) ) {
+        if ( EXEMPT_EXACT_PATHS.contains( path ) || isExemptAddress( ip ) ) {
             chain.doFilter( request, response );
             return;
         }

@@ -277,6 +277,25 @@ class RateLimitFilterTest {
     }
 
     @Test
+    void readinessAndDrainPathsAreExemptButOthersUnderHealthAreNot() throws Exception {
+        final RateLimitFilter f = new RateLimitFilter( config( 1, 1, 1, List.of(), ticker ) );
+        f.init( null );
+
+        final FilterChain chain = mock( FilterChain.class );
+        for ( final String path : new String[] { "/api/health/ready", "/api/health/drain" } ) {
+            for ( int i = 0; i < 5; i++ ) {
+                f.doFilter( request( path, "8.8.8.8" ), response(), chain );
+            }
+        }
+        verify( chain, times( 10 ) ).doFilter( org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any() );
+
+        f.doFilter( request( "/api/health/other", "9.9.9.9" ), response(), chain );
+        final HttpServletResponse blocked = response();
+        f.doFilter( request( "/api/health/other", "9.9.9.9" ), blocked, chain );
+        verify( blocked ).setStatus( 429 );
+    }
+
+    @Test
     void globalExpensiveCapBindsAcrossClients() throws Exception {
         final RateLimitFilter f = new RateLimitFilter( config( 100, 10, 2, List.of(), ticker ) );
         f.init( null );

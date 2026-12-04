@@ -1,0 +1,254 @@
+#!/usr/bin/env bash
+# Fake `docker` for bin/tests/test-bluegreen.sh: logs every call, then answers from the scripted
+# world in $BGSTUB_STATE (see lib.sh). It starts nothing. Between calls it moves the lease the way
+# the slots' role machines would, and records two writers at once as a violation.
+set -uo pipefail
+# shellcheck source=bin/tests/bluegreen-stubs/lib.sh
+. "${0%/*}/lib.sh"
+
+echo "$*" >> "${BG_DIR}/calls.log"
+
+die_stub() { echo "docker (stub): $*" >&2; exit 1; }
+
+# ---------- docker compose ----------
+compose_up() {
+    local force=0 nodeps=0 svcs=() a
+    for a in "$@"; do
+        case "${a}" in
+            -d|--detach) ;;
+            --no-deps) nodeps=1 ;;
+            --force-recreate) force=1 ;;
+            -*) die_stub "compose up: unexpected flag ${a}" ;;
+            *) svcs+=("${a}") ;;
+        esac
+    done
+    (( nodeps )) || violation "compose up without --no-deps (would touch db): $*"
+    (( ${#svcs[@]} )) || violation "compose up with no service named (starts everything): $*"
+    local svc ref id
+    for svc in "${svcs[@]}"; do
+        ref="$(svc_image_ref "${svc}")" || die_stub "no such service: ${svc}"
+        id="$(img_id "${ref}")" || die_stub "pull access denied for ${ref}"
+        if [[ "${svc}" == proxy ]] && ctr_running wikantik; then
+            echo "Error response from daemon: port 8080 is already allocated (wikantik)" >&2; exit 1
+        fi
+        if [[ "${svc}" == wikantik ]] && ctr_running proxy; then
+            echo "Error response from daemon: port 8080 is already allocated (proxy)" >&2; exit 1
+        fi
+        if ctr_exists "${svc}"; then
+            if (( force )) || [[ "$(ctr_get "${svc}" image)" != "${id}" ]]; then
+                stop_ctr "${svc}"   # compose stops the old container (its drain runs), then creates anew
+                create_ctr "${svc}" "${id}"
+                event "recreate ${svc} $(short_id "${id}")"
+            elif ! ctr_running "${svc}"; then
+                start_ctr "${svc}"; event "start ${svc}"
+            fi
+        else
+            create_ctr "${svc}" "${id}"
+            event "create ${svc} $(short_id "${id}")"
+        fi
+    done
+}
+
+compose_rm() {
+    local stop=0 force=0 svcs=() a
+    for a in "$@"; do
+        case "${a}" in
+            -s|--stop) stop=1 ;;
+            -f|--force) force=1 ;;
+            -sf|-fs) stop=1; force=1 ;;
+            -*) die_stub "compose rm: unexpected flag ${a}" ;;
+            *) svcs+=("${a}") ;;
+        esac
+    done
+    (( force )) || die_stub "compose rm without -f would prompt"
+    local svc rc=0
+    for svc in "${svcs[@]}"; do
+        ctr_exists "${svc}" || continue
+        if (( stop )); then stop_ctr "${svc}" || rc=1; fi
+        if ctr_running "${svc}"; then
+            echo "No stopped containers" >&2   # compose rm leaves a running container alone
+            continue
+        fi
+        rm -rf "${BG_DIR:?}/ctr/${svc}"
+        event "rm ${svc}"
+    done
+    return "${rc}"
+}
+
+compose_sql() {
+    local sql="${*: -1}"
+    [[ -f "${BG_DIR}/db_down" ]] && { echo "psql: error: connection refused" >&2; exit 2; }
+    case "${sql}" in
+        "${SQL_SELECT}")
+            printf '%s|%s|%s|%s|%s|%s\n' "$(st_get lease/holder)" "$(st_get lease/epoch)" \
+                "$(st_get lease/released)" "$(st_get lease/hold)" "$(st_get lease/holder_version)" \
+                "$(st_get lease/expires)" ;;
+        "${SQL_LEASE_PERIOD}")
+            if [[ -n "$(st_get lease/holder)" && "$(st_get lease/released)" == f ]]; then st_get lease/period 1; echo; fi ;;
+        "${SQL_SET_HOLD}")
+            set_lease hold=t; echo t; event "sql set-hold" ;;
+        "${SQL_CLEAR_HOLD}")
+            [[ "$(st_get lease/hold)" == t ]] && set_lease lut=
+            set_lease hold=f; echo f; event "sql clear-hold" ;;
+        "${SQL_RESET_LEASE}")
+            set_lease hold=f released=t; echo t; event "sql reset-lease" ;;
+        *)
+            if [[ "${sql}" =~ ${SQL_RELEASE_HELD_RE} ]]; then
+                local holder="${BASH_REMATCH[1]}" epoch="${BASH_REMATCH[2]}"
+                if [[ "$(st_get lease/holder)" == "${holder}" && "$(st_get lease/epoch)" == "${epoch}" ]]; then
+                    set_lease holder= released=t
+                    echo t
+                    event "sql release-held wikantik-${holder%%-*}"
+                fi
+                return 0
+            fi
+            violation "unknown SQL: ${sql}"
+            echo "ERROR: stub does not know this SQL" >&2; exit 3 ;;
+    esac
+}
+
+compose() {
+    local files=()
+    while (( $# )); do
+        case "$1" in
+            -f) files+=("$2"); shift 2 ;;
+            --profile|-p|--project-directory|--env-file) shift 2 ;;
+            *) break ;;
+        esac
+    done
+    [[ "${files[*]}" == "docker-compose.yml docker-compose.prod.yml docker-compose.bluegreen.yml" ]] \
+        || violation "compose files were '${files[*]}': $*"
+    local sub="$1"; shift
+    case "${sub}" in
+        ps)
+            local all=0 svc="" a
+            for a in "$@"; do case "${a}" in -a|--all) all=1 ;; -q|--quiet) ;; -*) ;; *) svc="${a}" ;; esac; done
+            [[ -n "${svc}" ]] || die_stub "compose ps without a service"
+            [[ -f "${BG_DIR}/ps_down" ]] && { echo "Cannot connect to the Docker daemon" >&2; exit 1; }
+            if ctr_exists "${svc}" && { (( all )) || ctr_running "${svc}"; }; then ctr_get "${svc}" id; echo; fi ;;
+        up)    compose_up "$@" ;;
+        stop)
+            local s rc=0
+            for s in "$@"; do [[ "${s}" == -* ]] || stop_ctr "${s}" || rc=1; done
+            return "${rc}" ;;
+        start)
+            local s
+            for s in "$@"; do
+                [[ "${s}" == -* ]] && continue
+                ctr_exists "${s}" || die_stub "service \"${s}\" has no container to start"
+                ctr_running "${s}" || { start_ctr "${s}"; event "start ${s}"; }
+            done ;;
+        rm)    compose_rm "$@" ;;
+        run)
+            local svc="" a rest=()
+            for a in "$@"; do
+                case "${a}" in --rm|--no-deps|-T) ;; -*) die_stub "compose run: unexpected flag ${a}" ;; *) rest+=("${a}") ;; esac
+            done
+            svc="${rest[0]}"
+            [[ "${rest[1]:-}" == migrate ]] || die_stub "compose run: expected 'migrate', got '${rest[*]}'"
+            local id; id="$(img_id "$(svc_image_ref "${svc}")")" || die_stub "no image for ${svc}"
+            event "migrate ${svc} $(short_id "${id}")"
+            return "$(st_get migrate_rc 0)" ;;
+        exec)
+            [[ "$1" == -T && "$2" == db ]] || die_stub "compose exec: only 'exec -T db' is scripted: $*"
+            compose_sql "$@" ;;
+        *) die_stub "compose ${sub} is not scripted" ;;
+    esac
+}
+
+# ---------- docker exec CID curl … (a probe) ----------
+probe() {
+    local cid="$1"; shift
+    local svc; svc="$(svc_of_cid "${cid}")" || die_stub "No such container: ${cid}"
+    ctr_running "${svc}" || { echo "Error response from daemon: container ${cid} is not running" >&2; exit 1; }
+    [[ "$1" == curl ]] || die_stub "exec: only curl is scripted"
+    local quiet=0 url="" a
+    for a in "$@"; do
+        [[ "${a}" == /dev/null ]] && quiet=1
+        [[ "${a}" == *"/api/health"* ]] && url="${a}"
+    done
+    local code body boot
+    boot="$(ctr_get "${svc}" boot)"
+    if (( boot > 0 )); then
+        st_put "ctr/${svc}/boot" "$(( boot - 1 ))"
+        if (( quiet )); then printf '000'; else printf '\n000'; fi
+        exit 7
+    fi
+    local fault; fault="$(eff_fault "${svc}")"
+    if [[ "${url}" == *"/api/health/ready" ]]; then
+        if [[ "${svc}" == wikantik || "${fault}" == single ]]; then
+            code=200; body='{"status":"UP"}'
+        elif [[ "${fault}" == unhealthy ]]; then
+            code=503; body='{"status":"DOWN"}'
+        elif holds_lease "${svc}"; then
+            local promote; promote="$(ctr_get "${svc}" promote)"
+            if (( promote != 0 )); then
+                (( promote > 0 )) && st_put "ctr/${svc}/promote" "$(( promote - 1 ))"
+                code=503; body='{"status":"UP","role":"promoting"}'
+            else
+                code=200; body='{"status":"UP","role":"active"}'
+            fi
+        else
+            code=503; body='{"status":"UP","role":"standby"}'
+        fi
+    else
+        if [[ "${fault}" == unhealthy ]]; then code=503; body='{"status":"DOWN"}'; else code=200; body='{"status":"UP"}'; fi
+    fi
+    if (( quiet )); then printf '%s' "${code}"; else printf '%s\n%s' "${body}" "${code}"; fi
+}
+
+# ---------- docker inspect / image inspect ----------
+render_labels() {  # render_labels FMT ID — the template subset bin/bluegreen.sh uses
+    local fmt="$1" id="$2" key val
+    fmt="${fmt//\{\{.Id\}\}/${id}}"
+    while [[ "${fmt}" =~ \{\{index\ \.Config\.Labels\ \"([^\"]+)\"\}\} ]]; do
+        key="${BASH_REMATCH[1]}"
+        if [[ -f "${BG_DIR}/images/$(short_id "${id}")/labels/${key}" ]]; then
+            val="$(img_label "${id}" "${key}")"
+        else
+            val="<no value>"
+        fi
+        fmt="${fmt/"${BASH_REMATCH[0]}"/${val}}"
+    done
+    echo "${fmt}"
+}
+
+main() {
+    case "${1:-}" in
+        compose) shift; compose "$@" ;;
+        exec)    shift; probe "$@" ;;
+        tag)
+            local id; id="$(img_id "$2")" || die_stub "No such image: $2"
+            st_put "tags/$(enc_ref "$3")" "${id}"
+            event "tag $(short_id "${id}") $3" ;;
+        image)
+            [[ "$2" == inspect && "$3" == -f ]] || die_stub "image $2 is not scripted"
+            local id; id="$(img_id "$5")" || { echo "Error: No such image: $5" >&2; exit 1; }
+            render_labels "$4" "${id}" ;;
+        inspect)
+            [[ "$2" == -f ]] || die_stub "inspect without -f"
+            local svc; svc="$(svc_of_cid "$4")" || { echo "Error: No such object: $4" >&2; exit 1; }
+            case "$3" in
+                *com.docker.compose.project*) st_get project repo; echo ;;
+                '{{.State.Status}} {{.Image}}') echo "$(ctr_get "${svc}" state) $(ctr_get "${svc}" image)" ;;
+                *) die_stub "inspect format not scripted: $3" ;;
+            esac ;;
+        volume)
+            case "$2" in
+                inspect) [[ -f "${BG_DIR}/volumes/$3" ]] || { echo "Error: No such volume: $3" >&2; exit 1; }; echo "$3" ;;
+                rm)
+                    [[ -f "${BG_DIR}/volumes/$3" ]] || { echo "Error: No such volume: $3" >&2; exit 1; }
+                    [[ -f "${BG_DIR}/volume_rm_fails" ]] && { echo "Error: volume is in use" >&2; exit 1; }
+                    rm -f "${BG_DIR}/volumes/$3"; event "volume-rm $3" ;;
+                *) die_stub "volume $2 is not scripted" ;;
+            esac ;;
+        *) die_stub "'$*' is not scripted" ;;
+    esac
+}
+
+tick
+rc=0
+( main "$@" ) || rc=$?   # a subshell: an `exit` in a handler still reaches the checks below
+tick
+check_writers "$*"
+exit "${rc}"

@@ -198,57 +198,113 @@ container, `disable` removes the proxy and both slots, `rollback` removes the sl
 every failure path removes what it must not leave running. A slot stopped briefly during `release` (step 5 to step 7)
 is fine: if the daemon restarts it, it comes back as a standby. (The volumes always stay.)
 
+**A removed holder's lease row is released** *(revised in implementation)*. A drain releases the lease only when its
+container is ACTIVE and the hold is not set (`Drain` refuses `NOT_ACTIVE` and `HOLD_SET`), so a container removed while
+the hold is set, while still promoting, or after its stop timed out leaves the row naming a holder that is gone. The
+next slot would then wait for the row to expire and take it as an *unplanned* takeover (stamping
+`last_unplanned_takeover`, firing `WikiHaFailover`). Wherever the script has removed the holder's container, it marks
+the row released with `UPDATE ha_lease SET holder = NULL, released = true, expires = now() WHERE name = 'active' AND
+holder = '<holder read just before>' AND epoch = <epoch read just before>` — conditional, so a slot that took the
+lease meanwhile is never touched; the hold is left as it is. The next slot then takes it as a planned handover.
+
+**Waits** *(revised in implementation)*. Environment, whole seconds: `HEALTH_TIMEOUT` (300), `READY_TIMEOUT` (60),
+`LEASE_SECONDS` (30, the app's lease period). A wait that includes a JVM boot (a slot created or started) allows
+`HEALTH_TIMEOUT + 2 × LEASE_SECONDS`. A handover wait (the new slot answering readiness 200 after the old one stopped)
+allows `READY_TIMEOUT + 2 × LEASE_SECONDS` for the new slot to take the lease, so a lease that was not released (a
+stop that timed out, a lost lease) can expire first. A second clock starts the moment the new slot is first seen
+holding the lease: it then has `PROMOTE_TIMEOUT` (60) seconds from that moment to answer readiness 200 (promotion
+normally takes under 10 s; while a slot is stuck promoting no container is active, so a slot that takes a released
+lease at 5 s and sticks is given up at about 65 s, not at the end of the takeover allowance). At the start of
+`release`, `rollback` and `disable` the script reads the held lease row's period (`expires - renewed`); when it
+differs from `LEASE_SECONDS` it warns and sizes that run's waits for the row's period, since the row is
+authoritative (the app exposes the period nowhere else without credentials).
+
+**The caller may vanish** *(revised in implementation)*: the script ignores `SIGHUP` and `SIGPIPE` and tolerates
+write errors on its output, so a dropped ssh session never stops a command half-way. Every step line is also
+appended, timestamped, to `.bluegreen.log` in the project folder; a run that changes something first moves a log
+over 1 MiB to `.bluegreen.log.1` (one generation).
+
 **Subcommands** (all print one line per step; exit 0 success, 1 failure, 2 usage):
 
 - `status`: topology; per slot: container state, image version, health, role; the lease row; the proxy's state.
   `--json` for scripts.
-- `active` / `spare`: print the slot service name (`wikantik-blue` or `wikantik-green`) or fail.
+- `active` / `spare`: print the slot service name (`wikantik-blue` or `wikantik-green`) or fail. `spare` prints the
+  other slot only when it is a healthy standby. Both enforce the one-writer rule above, so they may remove a second
+  writer *(revised in implementation)*; `status` only reports it (exit 1).
 - `enable` (single → blue/green). Downtime ≈ the drain of the single container plus a promotion, about 20 s:
   1. Refuse unless the running `wikantik` image meets the floor.
   2. Set the hold (`UPDATE ha_lease SET hold = true`), so no slot can take the lease yet.
   3. Tag the running image `wikantik:blue` and `wikantik:green`; start `wikantik-blue`; wait until it is a healthy
-     standby (timeout `HEALTH_TIMEOUT`, default 300 s). On failure: stop it, clear the hold, fail; the single
+     standby (the boot allowance, see Waits). On failure: remove it, clear the hold, fail; the single
      container never stopped.
   4. Stop and remove `wikantik` (its drain answers at once in single mode); start `proxy`.
   5. Clear the hold with the same SQL the app uses (`hold = false`, and `last_unplanned_takeover = NULL` when the
      hold was set). Blue acquires the free lease within one poll and promotes.
-  6. Wait until blue's readiness is 200 (60 s). On failure: remove blue and the proxy, start `wikantik` again
-     (recreated from the same image), clear the hold, fail.
+  6. Wait until blue's readiness is 200 (the handover allowance). On failure: remove blue, release its row if it
+     still holds it *(revised in implementation)*, remove the proxy, start `wikantik` again (recreated from the same
+     image), clear the hold, fail. On success write `.topology` *(revised in implementation: written here, not after
+     step 7, so a failure of the spare never leaves a blue/green deployment without its marker)*.
   7. Start `wikantik-green`; wait until it is a healthy standby (a failure here is a warning: the wiki runs without a
-     spare and `status` says so). Write `.topology`.
+     spare and `status` says so).
 - `disable` (blue/green → single). Downtime ≈ a full start of one container (about 90 s); the owner accepted a short
   outage for leaving the topology *(call)*:
-  1. Note the active slot's image; set the hold; remove the spare, then the active (stopped first, so its drain
-     releases the lease), then the proxy.
+  1. Note the active slot's image; set the hold; remove the spare, then the active. Under the hold its drain does not
+     release the lease (`HOLD_SET`), so once both slots are gone the script releases the row itself, conditionally
+     *(revised in implementation; ruling: disable releases the lease after both slots are gone)*. Then remove the
+     proxy.
   2. Remove the `wikantik-work` volume: it has been frozen since `enable`, and a single-mode start does not catch up
      on pages changed meanwhile, so the single container rebuilds its indexes from scratch *(call: a longer warm-up
      once, instead of a stale search)*.
   3. Tag that image `wikantik:latest`; start `wikantik` (single mode); wait for `/api/health`. On failure: remove it,
-     start the proxy and the old active slot again, clear the hold, fail.
+     start the proxy and the old active slot again, clear the hold, fail. The restore never touches the lease row
+     (when the spare could not be removed the active still holds it), and its message says whether the spare was
+     removed or still exists *(revised in implementation)*.
   4. Clear the hold; remove `.topology`. Slot volumes stay.
 - `release IMAGE` (used by `remote.sh deploy` and `rollback --to`):
   1. Refuse if the hold is set, if no slot is active, or if `IMAGE` is below the floor.
   2. Remember the spare slot's current image id. Tag `IMAGE` as the spare slot's tag.
   3. Run migrations with the new image (`compose run --rm --no-deps <spare> migrate`).
-  4. Recreate the spare slot with the new image; wait until it is a healthy standby reporting lease mode. On failure:
-     tag the remembered image back, recreate the spare with it, fail. The active container never stopped.
-  5. Check the hold again; stop the active slot (compose `stop`, 30 s grace: the drain listener hands the lease over).
-  6. Wait until the new slot's readiness is 200 (60 s). On failure: start the old active slot again (it comes back
-     as the standby and takes the lease when it is free or expires) and fail, saying which slot is active.
-  7. Start the old active slot again, as the spare; wait until it is a healthy standby. A failure here is a warning.
+  4. Recreate the spare slot with the new image; wait (boot allowance) until it is a healthy standby reporting lease
+     mode. On failure: tag the remembered image back, recreate the spare with it, fail. The active container never
+     stopped.
+  5. Check the hold again (if it is set: the step 4 restore, fail *(revised in implementation)*); stop the active slot
+     (compose `stop`, 30 s grace: the drain listener hands the lease over).
+  6. Wait until the new slot's readiness is 200 (the handover allowance). On failure *(revised in implementation: the
+     new slot may hold the lease forever, stuck promoting, so restarting the old one beside it never recovers)*:
+     1. remove the new slot and verify it is gone;
+     2. verify the old active is not running; if it is (its stop did not finish), start nothing and fail, naming
+        both slots and saying whether the old active is still serving;
+     3. release the row if the removed slot, or the old active whose stop timed out or met the hold, still holds it
+        (conditional, as above), so the old active takes it as a planned handover;
+     4. start the old active again and wait (boot allowance) for it to become active; if the hold is set, say that
+        no slot will take over until it is cleared;
+     5. once it is active, put the remembered image back into the spare slot as in step 4's restore;
+     then fail, saying what state the deployment is in.
+  7. Start the old active slot again, as the spare; wait (boot allowance) until it is a healthy standby. A failure
+     here is a warning.
 - `rollback`: hand over to the spare. Refuse if the hold is set or the spare is not a healthy standby. Stop and
-  remove the active slot; wait for the spare's readiness 200; then tag the removed slot with the new active's image
-  and create it as the spare, so a warm spare exists again *(call: the image rolled back from stays tagged by version for
-  inspection, but does not stay warm, so it can never become active by a failover)*.
+  remove the active slot; wait for the spare's readiness 200 (the handover allowance); then tag the removed slot with
+  the new active's image and create it as the spare, so a warm spare exists again *(call: the image rolled back from
+  stays tagged by version for inspection, but does not stay warm, so it can never become active by a failover)*. If
+  the spare does not take over, the same recovery as `release` step 6, with the removed slot created again from its
+  own tag *(revised in implementation)*.
 
 - `reset-lease`: after a database restore, `UPDATE ha_lease SET hold = false, released = true` so a slot takes the
-  restored row at once instead of waiting out a stale holder or a restored hold.
+  restored row at once instead of waiting out a stale holder or a restored hold. Refused while either slot container
+  runs *(revised in implementation)*: renewing ignores `released`, so a running holder would go on writing beside the
+  slot that takes the released row. No override; `remote.sh restore` calls it with everything down.
 
 **Configuration of the spare.** `release` recreates only the slot it upgrades; the old active slot restarts with the
 container it had, so its configuration (the `.env` of its own release) stays with its version. That is the intent:
 the spare is the previous version as it ran. `rollback` creates the vacated slot from current files.
 
-A deploy lock is not this script's job: `remote.sh` holds its lock around every call.
+**One run at a time** *(revised in implementation: `remote.sh`'s deploy lock only probes, so two topology changes
+could interleave)*. `enable`, `disable`, `release`, `rollback` and `reset-lease` take an exclusive lock on
+`.bluegreen.lock` in the project folder, held on a file descriptor for the whole run. They wait up to
+`BLUEGREEN_LOCK_WAIT` (5) seconds for it (`flock -w`), so the brief shared probe `active` and `spare` take can never make
+a release fail, and refuse (exit 1, "another bluegreen.sh run holds the lock (see .bluegreen.log)") when another run
+still holds it after that. `status`, `active` and `spare` never hold it nor wait for it; while another run holds it,
+`active` and `spare` report a second writer without removing it.
 
 ## D5. `bin/remote.sh`, `bin/container.sh`, `bin/deploy-release.sh`
 

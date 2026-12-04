@@ -62,3 +62,9 @@ loadtest/loadtest.env
 .test-suite-logs/
 .build-logs/
 loadtest/slugs.local.txt
+
+# Blue/green topology state on a deployment host (bin/bluegreen.sh)
+/.topology
+/.bluegreen.log
+/.bluegreen.log.1
+/.bluegreen.lock

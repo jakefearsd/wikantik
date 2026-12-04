@@ -1052,12 +1052,13 @@ Full descriptions (truncated above to keep the table scannable):
 | `wikantik.ha.standby.pollSeconds` | `int` | `5` | `wikantik_ha_standby_pollSeconds` | How often the standby polls the lease row, in seconds. |
 | `wikantik.ha.standby.refreshSeconds` | `int` | `30` | `wikantik_ha_standby_refreshSeconds` | How often the standby refreshes its in-memory view of the wiki from the shared database, in seconds. |
 | `wikantik.ha.drain.seconds` | `int` | `10` | `wikantik_ha_drain_seconds` | How long a planned handover waits for in-flight work to drain, in seconds. |
-| `wikantik.ha.failover.holdMinutes` | `int` | `30` | `wikantik_ha_failover_holdMinutes` | After an unplanned takeover, a second one within this many minutes is suppressed: the lease is held for an operator instead of flapping. |
+| `wikantik.ha.failover.holdMinutes` | `int` | `30` | `wikantik_ha_failover_holdMinutes` | After an unplanned takeover, a second one within this many minutes is suppressed: the lease is held for an operator instead of flapping; clearing the hold … |
 | `wikantik.ha.probeUrl` | `url` | `http://127.0.0.1:8080/api/health` | `wikantik_ha_probeUrl` | URL the active container probes to prove its own connector accepts requests before it renews the lease (2 second timeout). |
 
 Full descriptions (truncated above to keep the table scannable):
 
 - **`wikantik.ha.mode`** — Deployment mode. "single" (the default) has no lease, no write guard and no role filter. "lease" runs two app containers on one database; a Postgres lease row picks the one active writer and the other answers 503 until it takes over. See the blue/green stage C design.
+- **`wikantik.ha.failover.holdMinutes`** — After an unplanned takeover, a second one within this many minutes is suppressed: the lease is held for an operator instead of flapping; clearing the hold (DELETE /admin/ha/hold) also restarts this window.
 
 The following settings come from `wikantik-admin-mcp/src/main/resources/wikantik-mcp.properties` (bundled in the wikantik-admin-mcp jar, overlaid by a same-named file in `tomcat/lib/`).
 

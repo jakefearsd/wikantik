@@ -159,6 +159,33 @@ class JdbcLeaseStoreTest {
     }
 
     @Test
+    void clearingTheHoldResetsTheWindowSoTheNextAcquireProceeds() throws Exception {
+        acquire( "a", 0 );
+        expire();
+        assertEquals( new AcquireResult.Acquired( 2, TakeoverKind.UNPLANNED ), acquire( "b", 1 ) );
+        expire();
+        assertEquals( new AcquireResult.Suppressed( 2 ), acquire( "a", 2 ) );
+        assertTrue( store.read().hold() );
+        store.setHold( false );
+        assertFalse( store.read().hold() );
+        assertEquals( new AcquireResult.Acquired( 3, TakeoverKind.UNPLANNED ), acquire( "a", 2 ) );
+    }
+
+    @Test
+    void settingTheHoldLeavesTheWindowAlone() throws Exception {
+        acquire( "a", 0 );
+        expire();
+        acquire( "b", 1 );
+        final Object before = Jdbc.unguarded( ds ).queryOne( "SELECT last_unplanned_takeover FROM ha_lease "
+                + "WHERE name='active'", ps -> { }, rs -> rs.getTimestamp( 1 ) ).orElse( null );
+        assertNotNull( before );
+        store.setHold( true );
+        final Object after = Jdbc.unguarded( ds ).queryOne( "SELECT last_unplanned_takeover FROM ha_lease "
+                + "WHERE name='active'", ps -> { }, rs -> rs.getTimestamp( 1 ) ).orElse( null );
+        assertEquals( before, after );
+    }
+
+    @Test
     void plannedHandoverDoesNotCountTowardTheWindow() throws Exception {
         acquire( "a", 0 );
         expire();

@@ -72,7 +72,8 @@ public final class JdbcLeaseStore implements LeaseStore {
             UPDATE ha_lease SET holder = NULL, released = true, expires = now()
              WHERE name = 'active' AND holder = ? AND epoch = ?""";
 
-    private static final String SET_HOLD = "UPDATE ha_lease SET hold = ? WHERE name = 'active'";
+    private static final String SET_HOLD = "UPDATE ha_lease SET hold = ?, "
+            + "last_unplanned_takeover = CASE WHEN ? THEN last_unplanned_takeover ELSE NULL END WHERE name = 'active'";
 
     private final Jdbc jdbc;
 
@@ -124,7 +125,10 @@ public final class JdbcLeaseStore implements LeaseStore {
 
     @Override
     public void setHold( final boolean hold ) throws SQLException {
-        write( conn -> jdbc.update( conn, SET_HOLD, ps -> ps.setBoolean( 1, hold ) ) );
+        write( conn -> jdbc.update( conn, SET_HOLD, ps -> {
+            ps.setBoolean( 1, hold );
+            ps.setBoolean( 2, hold );
+        } ) );
     }
 
     private < T > T write( final com.wikantik.jdbc.TransactionBody< T > body ) throws SQLException {

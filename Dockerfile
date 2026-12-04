@@ -43,6 +43,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl unzip post
 # can find untagged ones without touching another project's images.
 LABEL org.opencontainers.image.source="https://github.com/jakefearsd/wikantik"
 
+# Lease-mode support (blue/green): bin/bluegreen.sh refuses to start a slot from an image
+# without this label (or a release version >= 2.8.17).
+LABEL com.wikantik.ha.lease-supported="true"
+
 # Remove default webapps
 RUN rm -rf ${CATALINA_HOME}/webapps/* ${CATALINA_HOME}/bin/*.bat
 

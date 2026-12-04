@@ -1,0 +1,23 @@
+# Blue/green front door: sends traffic to whichever slot answers /api/health/ready with 200
+# (the active one; the standby answers 503). Only this container publishes a host port.
+{
+	admin off
+	auto_https off
+	servers {
+		# Keep X-Forwarded-Proto from the Cloudflare tunnel connector on the LAN.
+		trusted_proxies static private_ranges
+	}
+}
+
+:8080 {
+	reverse_proxy wikantik-blue:8080 wikantik-green:8080 {
+		lb_policy first
+		health_uri /api/health/ready
+		health_interval 2s
+		health_timeout 2s
+		health_status 200
+		lb_try_duration 30s
+		lb_try_interval 250ms
+		flush_interval -1
+	}
+}

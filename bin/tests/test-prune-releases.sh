@@ -92,6 +92,10 @@ expect_removed "wikantik:2.8.0-SNAPSHOT wikantik:2.8.10 wikantik:2.8.9 wikantik:
 reset; five_releases; img d wikantik extra 27; bash "${SCRIPT}" >/dev/null
 expect_removed "wikantik:2.8.10 wikantik:2.8.9" "counts images, not tags"
 
+# Blue/green slot images are in use by name; the daemon may be down, so they are protected by tag too.
+reset; five_releases; img s1 wikantik blue 10; img s2 wikantik green 11; bash "${SCRIPT}" >/dev/null
+expect_removed "wikantik:2.8.10 wikantik:2.8.9" "wikantik:blue and wikantik:green are never removed"
+
 reset; five_releases; img y postgres 18 01; img x ghcr.io/jakefearsd/pressroom 0.1.0 01; bash "${SCRIPT}" >/dev/null
 expect_removed "wikantik:2.8.10 wikantik:2.8.9" "never touches another project's images"
 

@@ -9,6 +9,7 @@
 # Kept:
 #   - the current image: wikantik:latest (or wikantik:staging)
 #   - KEEP backups (default 2): wikantik:rollback, then the newest other images
+#   - blue/green slot images: wikantik:blue and wikantik:green (never a backup slot)
 #   - every image that any container uses, running or stopped
 # Removed: every other image of the named repositories, whatever its tag looks
 # like, plus untagged builds that carry Wikantik's source label.
@@ -56,6 +57,13 @@ if [[ ${current} -eq 0 ]]; then
     echo "prune-releases.sh: no ${PRIMARY}:latest or ${PRIMARY}:staging here; refusing to guess what is current." >&2
     exit 1
 fi
+
+# Blue/green slot images are referenced by tag from the compose overlay; keep them
+# even when no container uses them yet (a deploy tags the image before starting the slot).
+for tag in blue green; do
+    id="$(image_id "${PRIMARY}:${tag}")"
+    if [[ -n "${id}" ]]; then keep["${id}"]=1; fi
+done
 
 backups=0
 id="$(image_id "${PRIMARY}:rollback")"

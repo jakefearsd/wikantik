@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Tests for docker-compose.bluegreen.yml, docker/proxy/Caddyfile and the Dockerfile lease label.
+# Uses `docker compose config` only — never starts a container. Hermetic like test-remote.sh:
+# --project-directory points at a scratch dir with an empty .env, so the real .env is never read.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "${REPO_ROOT}"
+COMPOSE_TMP="$(mktemp -d)"
+trap 'rm -rf "${COMPOSE_TMP}"' EXIT
+: > "${COMPOSE_TMP}/.env"
+
+fail() { echo "FAIL: $*" >&2; exit 1; }
+ok()   { echo "ok: $*"; }
+command -v jq >/dev/null || fail "jq is required"
+
+BASE=(-f "${REPO_ROOT}/docker-compose.yml" -f "${REPO_ROOT}/docker-compose.prod.yml")
+BG=("${BASE[@]}" -f "${REPO_ROOT}/docker-compose.bluegreen.yml")
+
+# render <json|...> -- compose args...  (WIKANTIK_HOST_PORT may be exported by the caller)
+render() {
+    docker compose --project-directory "${COMPOSE_TMP}" "$@" config --format json 2>&1 \
+        || fail "docker compose config rejected: $*"
+}
+
+base_json="$(render "${BASE[@]}")"
+bg_json="$(render "${BG[@]}")"
+
+# (d) base+prod alone: no proxy or slots, wikantik publishes 8080.
+[[ "$(jq -r '.services | has("proxy") or has("wikantik-blue") or has("wikantik-green")' <<<"${base_json}")" == false ]] \
+    || fail "base+prod must not define proxy or slots"
+[[ "$(jq -r '.services.wikantik.ports[0].published' <<<"${base_json}")" == 8080 ]] \
+    || fail "base+prod: wikantik must publish 8080"
+ok "base+prod has no proxy/slots and wikantik publishes 8080"
+
+# (d) with the overlay wikantik is single-profile only.
+# Without --profile single compose leaves it out of the rendered config entirely.
+[[ "$(jq -r '.services | has("wikantik")' <<<"${bg_json}")" == false ]] \
+    || fail "overlay: wikantik must not start without --profile single"
+single_json="$(render --profile single "${BG[@]}")"
+[[ "$(jq -c '.services.wikantik.profiles' <<<"${single_json}")" == '["single"]' ]] \
+    || fail "overlay: wikantik must have profiles [single]"
+ok "wikantik is profile single with the overlay"
+
+# (a) each slot equals prod wikantik after removing the allowed differences.
+strip='del(.image, .build, .ports, .expose, .profiles, .container_name)
+       | .volumes |= map(select(.target | IN("/var/wikantik/work", "/var/wikantik/logs", "/var/wikantik/profiling") | not))
+       | .environment |= del(.JAVA_OPTS, .WIKANTIK_MIGRATIONS)
+       | .volumes |= sort_by(.target)'
+prod_norm="$(jq -S ".services.wikantik | ${strip}" <<<"${base_json}")"
+for slot in blue green; do
+    svc="wikantik-${slot}"
+    [[ "$(jq -r --arg s "${svc}" '.services | has($s)' <<<"${bg_json}")" == true ]] || fail "${svc} missing"
+    slot_norm="$(jq -S ".services[\"${svc}\"] | ${strip}" <<<"${bg_json}")"
+    [[ "${slot_norm}" == "${prod_norm}" ]] \
+        || { diff <(echo "${prod_norm}") <(echo "${slot_norm}") >&2 || true; fail "${svc} drifted from prod wikantik"; }
+    ok "${svc} equals prod wikantik apart from the allowed differences"
+
+    # (b) lease settings
+    [[ "$(jq -r --arg s "${svc}" '.services[$s].environment.JAVA_OPTS' <<<"${bg_json}")" \
+        == "-Dwikantik.ha.mode=lease -Dwikantik.ha.holderId=${slot}" ]] || fail "${svc} JAVA_OPTS wrong"
+    [[ "$(jq -r --arg s "${svc}" '.services[$s].environment.WIKANTIK_MIGRATIONS' <<<"${bg_json}")" == check ]] \
+        || fail "${svc} WIKANTIK_MIGRATIONS must be check"
+    [[ "$(jq -r --arg s "${svc}" '.services[$s].image' <<<"${bg_json}")" == "wikantik:${slot}" ]] \
+        || fail "${svc} image wrong"
+    [[ "$(jq -r --arg s "${svc}" '.services[$s] | has("build")' <<<"${bg_json}")" == false ]] || fail "${svc} must not build"
+    [[ "$(jq -c --arg s "${svc}" '.services[$s].expose' <<<"${bg_json}")" == '["8080"]' ]] || fail "${svc} must expose 8080"
+    ok "${svc} lease settings, image and expose"
+
+    # per-slot volumes, shared pages mount
+    for v in work logs profiling; do
+        jq -e --arg s "${svc}" --arg v "wikantik-${v}-${slot}" \
+            '.services[$s].volumes | map(select(.source == $v or (.source // "" | endswith("_" + $v)))) | length == 1' \
+            <<<"${bg_json}" >/dev/null || fail "${svc} missing own volume wikantik-${v}-${slot}"
+    done
+    ok "${svc} has its own work/logs/profiling volumes"
+done
+[[ "$(jq -r '[.services["wikantik-blue"], .services["wikantik-green"]] | map(.volumes[] | select(.target == "/var/wikantik/pages") | .source) | unique | length' <<<"${bg_json}")" == 1 ]] \
+    || fail "slots must share one pages mount"
+ok "slots share the pages bind mount"
+
+# (c) only proxy publishes a host port.
+published="$(jq -r '.services | to_entries[] | select(.value.ports != null) | .key' <<<"${bg_json}" | grep -v -e '^db$' -e '^proxy$' || true)"
+[[ -z "${published}" ]] || fail "only proxy (and db) may publish ports, also: ${published}"
+[[ "$(jq -r '.services.proxy.ports[0].published' <<<"${bg_json}")" == 8080 ]] || fail "proxy must publish 8080 by default"
+alt="$(WIKANTIK_HOST_PORT=18080 render "${BG[@]}")"
+[[ "$(jq -r '.services.proxy.ports[0].published' <<<"${alt}")" == 18080 ]] || fail "proxy must honour WIKANTIK_HOST_PORT"
+ok "only proxy publishes the app port; WIKANTIK_HOST_PORT honoured"
+
+# (e) proxy image pinned by tag and digest.
+img="$(jq -r '.services.proxy.image' <<<"${bg_json}")"
+[[ "${img}" =~ ^caddy:2\.[0-9]+\.[0-9]+-alpine@sha256:[0-9a-f]{64}$ ]] || fail "proxy image not pinned by tag and digest: ${img}"
+[[ "$(jq -r '.services.proxy.restart' <<<"${bg_json}")" == always ]] || fail "proxy restart must be always"
+ok "proxy image pinned: ${img}"
+
+# (f) Dockerfile label.
+grep -q '^LABEL com.wikantik.ha.lease-supported="true"' Dockerfile || fail "Dockerfile lacks the lease-supported label"
+ok "Dockerfile carries the lease label"
+
+# (g) Caddyfile directives.
+CF=docker/proxy/Caddyfile
+[[ -f "${CF}" ]] || fail "${CF} missing"
+for d in 'admin off' 'auto_https off' 'trusted_proxies static private_ranges' ':8080 {' \
+         'reverse_proxy wikantik-blue:8080 wikantik-green:8080' 'lb_policy first' 'health_uri /api/health/ready' \
+         'health_interval 2s' 'health_timeout 2s' 'health_status 200' 'lb_try_duration 30s' \
+         'lb_try_interval 250ms' 'flush_interval -1'; do
+    grep -qF "${d}" "${CF}" || fail "Caddyfile lacks: ${d}"
+done
+ok "Caddyfile has every required directive"

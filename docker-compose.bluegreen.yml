@@ -1,0 +1,112 @@
+# Blue/green overlay (stage D): two lease-mode slots behind a Caddy proxy.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+#          -f docker-compose.bluegreen.yml up -d
+# Compose cannot inherit across files, so each slot repeats the prod `wikantik`
+# service's keys; bin/tests/test-compose-bluegreen.sh fails if they drift apart.
+# Allowed differences: image/build, ports/expose, profiles, the per-slot work, logs
+# and profiling volumes, and JAVA_OPTS / WIKANTIK_MIGRATIONS. The pages bind mount is shared.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "10"
+
+services:
+  # Single-topology service: never started in blue/green.
+  wikantik:
+    profiles: ["single"]
+
+  wikantik-blue:
+    image: wikantik:blue
+    restart: always
+    logging: *default-logging
+    stop_grace_period: 30s
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      WIKANTIK_JVM_MAX_RAM_PERCENTAGE: "50"
+      JAVA_OPTS: "-Dwikantik.ha.mode=lease -Dwikantik.ha.holderId=blue"
+      WIKANTIK_MIGRATIONS: check
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    expose:
+      - "8080"
+    deploy:
+      resources:
+        limits:
+          memory: 3G
+    volumes:
+      - ${WIKANTIK_PAGES_DIR:-/srv/wikantik/pages}:/var/wikantik/pages
+      - wikantik-work-blue:/var/wikantik/work
+      - wikantik-logs-blue:/var/wikantik/logs
+      - wikantik-profiling-blue:/var/wikantik/profiling
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 90s
+      retries: 5
+
+  wikantik-green:
+    image: wikantik:green
+    restart: always
+    logging: *default-logging
+    stop_grace_period: 30s
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      WIKANTIK_JVM_MAX_RAM_PERCENTAGE: "50"
+      JAVA_OPTS: "-Dwikantik.ha.mode=lease -Dwikantik.ha.holderId=green"
+      WIKANTIK_MIGRATIONS: check
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    expose:
+      - "8080"
+    deploy:
+      resources:
+        limits:
+          memory: 3G
+    volumes:
+      - ${WIKANTIK_PAGES_DIR:-/srv/wikantik/pages}:/var/wikantik/pages
+      - wikantik-work-green:/var/wikantik/work
+      - wikantik-logs-green:/var/wikantik/logs
+      - wikantik-profiling-green:/var/wikantik/profiling
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 90s
+      retries: 5
+
+  proxy:
+    # Pinned (Caddy 2.11.9): same reasoning as the db image. To update, pull the newest
+    # 2.x alpine tag, then set the tag and the digest from
+    # `docker inspect --format '{{index .RepoDigests 0}}' caddy:<tag>` here.
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: always
+    logging: *default-logging
+    ports:
+      - "${WIKANTIK_HOST_PORT:-8080}:8080"
+    volumes:
+      - ./docker/proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+volumes:
+  wikantik-work-blue:
+  wikantik-logs-blue:
+  wikantik-profiling-blue:
+  wikantik-work-green:
+  wikantik-logs-green:
+  wikantik-profiling-green:

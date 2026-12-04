@@ -127,6 +127,7 @@ class RoleMachineTest {
             a.activeTick();
         }
         assertEquals( 0, rec.lost, "an unreachable database never counts as a lost lease" );
+        assertEquals( 1, actions( "ha.deadline_passed" ).size(), "logged once per outage, not once per tick" );
         assertEquals( HaRole.ACTIVE, a.role() );
         store.failing = false;
         store.heldBy( "b", 2 );
@@ -139,6 +140,87 @@ class RoleMachineTest {
         clock.at( 140 );
         a.activeTick();
         assertEquals( 1, rec.lost, "an exiting machine does not renew again" );
+    }
+
+    @Test
+    void eachOutageLogsTheDeadlineOnce() {
+        final RoleMachine a = activeAt0( "a" );
+        store.failing = true;
+        for ( long t = 10; t <= 50; t += 10 ) {
+            clock.at( t );
+            a.activeTick();
+        }
+        store.failing = false;
+        clock.at( 60 );
+        a.activeTick();
+        assertTrue( a.isOpen() );
+        store.failing = true;
+        for ( long t = 70; t <= 110; t += 10 ) {
+            clock.at( t );
+            a.activeTick();
+        }
+        assertEquals( 2, actions( "ha.deadline_passed" ).size() );
+    }
+
+    @Test
+    void renewLandingPastItsDeadlineLogsTheDeadline() {
+        final RoleMachine a = activeAt0( "a" );
+        clock.at( 10 );
+        store.renewLatency = Duration.ofSeconds( 25 );
+        a.activeTick();                       // sent at 10 s, answered at 35 s: the new deadline (30 s) has passed
+        assertFalse( a.isOpen() );
+        assertEquals( 1, actions( "ha.deadline_passed" ).size() );
+        store.renewLatency = Duration.ZERO;
+        clock.at( 40 );
+        a.activeTick();
+        assertTrue( a.isOpen() );
+        assertEquals( 1, actions( "ha.deadline_passed" ).size() );
+    }
+
+    @Test
+    void releaseDuringARenewIsNotALostLease() {
+        final Recorder rec = new Recorder();
+        final RoleMachine a = machine( "a", rec );
+        a.standbyTick();
+        a.openForWrites();
+        a.markActive();
+        a.beginDrain();
+        store.duringRenew = () -> {
+            store.duringRenew = () -> { };
+            assertTrue( a.release() );        // the drain thread's release commits while the renew is in flight
+        };
+        clock.at( 10 );
+        a.activeTick();
+        assertEquals( 0, rec.lost, "a planned release must not exit as a lost lease" );
+        assertTrue( actions( "ha.lease_lost" ).isEmpty() );
+        assertEquals( HaRole.EXITING, a.role() );
+        assertFalse( a.isOpen() );
+    }
+
+    @Test
+    void lostAcquireAcknowledgementIsReleasedAndRetakenAsPlanned() {
+        final Recorder rec = new Recorder();
+        final RoleMachine b = machine( "b", rec );
+        store.loseNextAcquireAck = true;
+        b.standbyTick();                      // the update committed, the caller saw an SQLException
+        assertEquals( HaRole.STANDBY, b.role() );
+        assertEquals( "b", store.peek().holder() );
+        for ( long t = 5; t <= 10; t += 5 ) {
+            clock.at( t );
+            b.standbyTick();
+        }
+        assertEquals( List.of( "2:PLANNED" ), rec.acquired, "released the stranded epoch 1, so retaken at once" );
+        assertEquals( HaRole.PROMOTING, b.role() );
+        assertEquals( null, store.lastUnplannedTakeover, "no unplanned takeover to arm the hold window" );
+    }
+
+    @Test
+    void releaseOnAStandbyIsANoOp() {
+        store.heldBy( "other", 4 );
+        final RoleMachine b = machine( "b", new Recorder() );
+        assertFalse( b.release() );
+        assertEquals( HaRole.STANDBY, b.role() );
+        assertEquals( "other", store.peek().holder() );
     }
 
     @Test

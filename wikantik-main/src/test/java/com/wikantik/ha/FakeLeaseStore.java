@@ -34,6 +34,10 @@ final class FakeLeaseStore implements LeaseStore {
     private final FakeClock clock;
 
     volatile boolean failing;
+    /** Runs inside {@link #renew} before the row is checked (another thread's work landing mid-call). */
+    Runnable duringRenew = () -> { };
+    /** The next acquire applies its update, then the acknowledgement is lost: the caller gets an SQLException. */
+    boolean loseNextAcquireAck;
     /** How long a renew takes; the database's now() is the start of the call, the caller sees the end. */
     Duration renewLatency = Duration.ZERO;
     int renewCalls;
@@ -106,6 +110,10 @@ final class FakeLeaseStore implements LeaseStore {
         lastTakeover = now;
         takeoverKind = unplanned ? TakeoverKind.UNPLANNED : TakeoverKind.PLANNED;
         if ( unplanned ) lastUnplannedTakeover = now;
+        if ( loseNextAcquireAck ) {
+            loseNextAcquireAck = false;
+            throw new SQLException( "fake connection reset after commit", "08006" );
+        }
         return new AcquireResult.Acquired( epoch, takeoverKind );
     }
 
@@ -113,6 +121,7 @@ final class FakeLeaseStore implements LeaseStore {
     public synchronized boolean renew( final String h, final long e, final Duration lease ) throws SQLException {
         renewCalls++;
         fail();
+        duringRenew.run();
         if ( !h.equals( holder ) || e != epoch ) return false;
         expires = now().plus( lease );
         renewed = now();

@@ -42,11 +42,16 @@ import java.util.Locale;
  *   try renewed = store.renew(holder, epoch, lease)
  *   catch SQLException:                   checkDeadline(); return
  *   if !renewed:                          role = EXITING; writable = false; HaEvents.leaseLost; listener.leaseLost(); return
- *   deadlineNanos = t0 + deadline; lastRenewNanos = t0; deadlineLogged = false   (guard reopens if writable)
+ *   deadlineNanos = t0 + deadline; lastRenewNanos = t0
+ *   if now &gt;= deadlineNanos: checkDeadline()     (answered too late: still closed)
+ *   else: deadlineLogged = false                  (guard reopens if writable)
+ * loseLease: under the lock, if role == EXITING (this container released it meanwhile): INFO, no event, return
  * checkDeadline: if clock.nanoTime() &gt;= deadlineNanos and !deadlineLogged: HaEvents.deadlinePassed; deadlineLogged = true
  *
  * standbyTick (every poll, while STANDBY):
  *   try row = store.read()  catch SQLException: windowStart = null; return
+ *   if row.holder == me and !row.released:       (an acquire committed, its answer was lost)
+ *                store.release(me, row.epoch) (WARN once per epoch); return   → next poll takes it as PLANNED
  *   if row.hold: if row.expired and (lastSuppressLog == null or now - lastSuppressLog &gt;= 60 s):
  *                    HaEvents.failoverSuppressed(…, "hold_set"); lastSuppressLog = now
  *                return
@@ -92,6 +97,7 @@ public final class RoleMachine implements WriteGuard {
     private WindowKey lastKey;
     private boolean suppressLogged;
     private long lastSuppressLog;
+    private long strandedWarned = -1;
 
     private record WindowKey( long epoch, Instant renewed ) { }
 
@@ -159,10 +165,17 @@ public final class RoleMachine implements WriteGuard {
         }
     }
 
-    /** Closes the guard, then hands the lease back. True when the database recorded the release. */
+    /**
+     * Closes the guard, then hands the lease back. True when the database recorded the release; a standby holds
+     * nothing to release and gets false.
+     */
     public boolean release() {
         final long held;
         synchronized ( this ) {
+            if ( role == HaRole.STANDBY ) {
+                LOG.warn( "Not releasing: this container is a standby and holds no lease" );
+                return false;
+            }
             writable = false;
             role = HaRole.EXITING;
             held = epoch;
@@ -211,7 +224,11 @@ public final class RoleMachine implements WriteGuard {
         }
         deadlineNanos = t0 + deadline;
         lastRenewNanos = t0;
-        deadlineLogged = false;
+        if ( clock.nanoTime() - deadlineNanos >= 0 ) {
+            checkDeadline();                  // the answer came too late: the guard stays closed, say so
+        } else {
+            deadlineLogged = false;
+        }
     }
 
     /** One poll-interval tick while standing by. */
@@ -225,6 +242,10 @@ public final class RoleMachine implements WriteGuard {
         } catch ( final SQLException e ) {
             LOG.warn( "Lease read failed; the takeover window starts again: {}", e.getMessage(), e );
             windowOpen = false;
+            return;
+        }
+        if ( holder.equals( row.holder() ) && !row.released() ) {
+            releaseStranded( row.epoch() );
             return;
         }
         final long now = clock.nanoTime();
@@ -284,8 +305,29 @@ public final class RoleMachine implements WriteGuard {
         }
     }
 
+    /**
+     * The row names this standby as holder: an acquire committed but its answer was lost. Hand it back so the next
+     * poll takes it at once as planned, rather than waiting out the lease and recording an unplanned takeover.
+     */
+    private void releaseStranded( final long stranded ) {
+        if ( stranded != strandedWarned ) {
+            LOG.warn( "The lease row names this standby ({}) as holder at epoch {}: an acquire committed but its"
+                    + " answer was lost; releasing it", holder, stranded );
+            strandedWarned = stranded;
+        }
+        try {
+            store.release( holder, stranded );
+        } catch ( final SQLException e ) {
+            LOG.warn( "Could not release the stranded lease at epoch {}; will retry: {}", stranded, e.getMessage(), e );
+        }
+    }
+
     private void loseLease( final long held ) {
         synchronized ( this ) {
+            if ( role == HaRole.EXITING ) {
+                LOG.info( "Renew found the lease released by this container (epoch {}); not a lost lease", held );
+                return;
+            }
             writable = false;
             role = HaRole.EXITING;
         }

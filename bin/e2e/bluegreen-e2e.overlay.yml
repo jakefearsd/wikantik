@@ -1,0 +1,43 @@
+# E2E-only overlay for bin/e2e/bluegreen-e2e.sh: applied last, after docker-compose.yml,
+# docker-compose.prod.yml and docker-compose.bluegreen.yml, in the compose project
+# wikantik-bge2e on a developer workstation. Never used on a deployment host.
+#   - the db publishes no port (prod publishes 5432 on the docker0 gateway, which a local
+#     PostgreSQL or another stack may hold);
+#   - the backup sidecar never starts (its profile is never enabled);
+#   - lower memory limits, so the stack fits beside a developer's own;
+#   - no embeddings (WIKANTIK_GENAI_MODE none), so no embedder is contacted.
+
+services:
+  db:
+    ports: !reset []
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  backup:
+    profiles: ["bluegreen-e2e-never"]
+
+  wikantik:
+    environment:
+      WIKANTIK_GENAI_MODE: "none"
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+  wikantik-blue:
+    environment:
+      WIKANTIK_GENAI_MODE: "none"
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+  wikantik-green:
+    environment:
+      WIKANTIK_GENAI_MODE: "none"
+    deploy:
+      resources:
+        limits:
+          memory: 2G

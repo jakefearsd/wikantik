@@ -395,3 +395,27 @@ grep -qE "sed -i '/HaDrainListener/d'.*conf/server.xml" "${REPO_ROOT}/Dockerfile
     || fail "Dockerfile.dev does not strip HaDrainListener from its server.xml"
 test_ha_drain_listener_in_image
 ok "HaDrainListener is built, copied into lib/ and declared in server.xml"
+
+# Behind a proxy, RemoteIpValve resolves the client address (CF-Connecting-IP) only for the duration of the
+# request and restores the proxy's when the pipeline returns; AccessLogValve writes its line afterwards, so it
+# logs the proxy unless it reads the request attributes RemoteIpValve leaves behind (seen in the blue/green e2e:
+# every request logged as the Caddy container). Both the container and the bare-metal server.xml carry the valve.
+for sx in docker/config/server.xml wikantik-war/src/main/config/tomcat/Tomcat-server.xml.template; do
+    valve="$(awk '/<Valve className="org.apache.catalina.valves.AccessLogValve"/{f=1} f{print} f && /\/>/{exit}' "${REPO_ROOT}/${sx}")"
+    [[ -n "${valve}" ]] || fail "${sx} has no AccessLogValve"
+    grep -q 'requestAttributesEnabled="true"' <<<"${valve}" \
+        || fail "${sx}: AccessLogValve lacks requestAttributesEnabled=\"true\" (it would log the proxy, not the client)"
+done
+ok "AccessLogValve logs the client address RemoteIpValve resolved (requestAttributesEnabled) in both server.xml files"
+
+# A local build must say what it is: without its own version label the image inherits the base image's
+# org.opencontainers.image.version (the tomcat image's Ubuntu "26.04"), which bin/bluegreen.sh shows as the slot
+# version. The release workflow's --label overrides it with the release X.Y.Z.
+grep -qE '^ARG WIKANTIK_VERSION=dev$' "${REPO_ROOT}/Dockerfile" \
+    || fail "Dockerfile lacks ARG WIKANTIK_VERSION=dev"
+grep -qF 'LABEL org.opencontainers.image.version="${WIKANTIK_VERSION}"' "${REPO_ROOT}/Dockerfile" \
+    || fail "Dockerfile lacks LABEL org.opencontainers.image.version=\"\${WIKANTIK_VERSION}\""
+grep -qE '^[[:space:]]+org\.opencontainers\.image\.version=\$\{\{ steps\.version\.outputs\.version \}\}' \
+    "${REPO_ROOT}/.github/workflows/release.yml" \
+    || fail "the release workflow no longer sets org.opencontainers.image.version as a build label"
+ok "local builds carry their own version label (dev); releases override it"

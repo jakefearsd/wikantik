@@ -34,11 +34,13 @@
 #                                    #   (rest, sso, custom-jdbc, dense) — the pre-commit run
 #   bin/run-tests.sh --all           # EVERYTHING: default gate + the opt-in, heavy
 #                                    #   Authentik SCIM full-loop (scim-fullloop), the
-#                                    #   lease-mode two-node IT (ha) + the
+#                                    #   lease-mode two-node IT (ha), the blue/green
+#                                    #   end-to-end (bluegreen) + the
 #                                    #   previous-version check (bin/compat-check.sh)
 #   bin/run-tests.sh --unit          # unit phase only (Phase 1)
 #   bin/run-tests.sh --it            # default-gate IT phase only (assumes a prior --unit)
 #   bin/run-tests.sh --module rest   # IT phase for one module: work|rest|sso|custom-jdbc|dense|scim-fullloop|ha
+#   bin/run-tests.sh --module bluegreen  # ONLY the blue/green end-to-end (bin/e2e/bluegreen-e2e.sh)
 #   bin/run-tests.sh --fullloop      # ONLY the opt-in Authentik full-loop
 #   bin/run-tests.sh --it --parallel 4   # opt-in: default IT modules in one -T 4 reactor
 #                                        # (-p 4 short form; or IT_PARALLELISM=4 env — flag wins)
@@ -78,11 +80,12 @@ There are two "everything" levels:
   * the no-arg run is the DEFAULT GATE  — unit + the deterministic IT modules
     (rest, sso, custom-jdbc, dense). This is what you run before committing.
   * --all is EVERYTHING               — the default gate PLUS the opt-in, heavy
-    Authentik SCIM full-loop (scim-fullloop) and the lease-mode two-node IT (ha).
-    Use it for a complete run.
+    Authentik SCIM full-loop (scim-fullloop), the lease-mode two-node IT (ha) and
+    the blue/green end-to-end (bluegreen). Use it for a complete run.
 
 MODES (default, no args: the default gate = unit, then default-gate IT modules)
   --all                  EVERYTHING: unit + default-gate IT modules + scim-fullloop + ha
+                         + bluegreen (bin/e2e/bluegreen-e2e.sh, after ha, sequentially)
                          + bin/compat-check.sh (the previous release must still run on the
                          database and pages this build leaves; needs Docker and ghcr.io,
                          builds the image, reported as "Compat: previous version"; its
@@ -93,7 +96,11 @@ MODES (default, no args: the default gate = unit, then default-gate IT modules)
                          (-Dtests.fuzz=deep; the gate runs a twentieth on fixed seeds)
   --unit                 Unit reactor only (Phase 1)
   --it                   Default-gate IT modules only (assumes --unit ran)
-  --module <name>        One IT module: work|rest|sso|custom-jdbc|dense|scim-fullloop|ha
+  --module <name>        One IT module: work|rest|sso|custom-jdbc|dense|scim-fullloop|ha,
+                         or bluegreen: the blue/green end-to-end alone (bin/e2e/bluegreen-e2e.sh:
+                         the real bin/bluegreen.sh against real containers, compose project
+                         wikantik-bge2e on port 18090, image wikantik:latest from
+                         bin/container.sh build; ~2-3 min; no Maven)
   --fullloop             ONLY the opt-in Authentik SCIM full-loop (-Pscim-fullloop)
   --collab               Run the IT modules with collaborative editing ON (server
                          wikantik.collab.enabled=true, browser suite in collab mode).
@@ -127,6 +134,7 @@ EXAMPLES
   bin/run-tests.sh --module custom-jdbc --collab   # Selenide editor suite, collaborative editing ON
   bin/run-tests.sh --fullloop           # ONLY the opt-in Authentik full-loop (heavy)
   bin/run-tests.sh --module ha          # ONLY the opt-in lease-mode two-node IT (~5 min)
+  bin/run-tests.sh --module bluegreen   # ONLY the blue/green end-to-end (~2-3 min; needs wikantik:latest)
 
 EXIT: 0 only if every phase/module that ran reached BUILD SUCCESS.
 EOF
@@ -142,9 +150,10 @@ list_modules() {
   echo "  custom-jdbc         wikantik-it-tests/wikantik-it-test-custom-jdbc        (Selenide browser suite)"
   echo "  dense               wikantik-it-tests/wikantik-it-test-dense              (dense retrieval + context bundle)"
   echo
-  echo "Opt-in (run by --all, sequentially; alone via --fullloop / --module scim-fullloop / --module ha):"
+  echo "Opt-in (run by --all, sequentially; alone via --fullloop / --module scim-fullloop / --module ha / --module bluegreen):"
   echo "  scim-fullloop  wikantik-it-tests/wikantik-it-test-scim-fullloop (Authentik SCIM full-loop)"
   echo "  ha             wikantik-it-tests/wikantik-it-test-ha            (lease mode: two Tomcat nodes, failover)"
+  echo "  bluegreen      bin/e2e/bluegreen-e2e.sh                         (blue/green end to end: real bluegreen.sh, Docker)"
 }
 
 # Logs/report live OUTSIDE any target/ dir — `mvn clean` wipes target/ at the
@@ -339,6 +348,7 @@ RUN_UNIT=1
 RUN_IT=1
 RUN_FULLLOOP=0
 RUN_HA=0         # --all: the opt-in lease-mode two-node IT (-Pha), sequential, never in --parallel
+RUN_BLUEGREEN=0  # --all: the blue/green end-to-end (bin/e2e/bluegreen-e2e.sh), after ha, sequential
 COLLAB=0         # --collab: IT modules run with collaborative editing on
 RUN_COMPAT=0     # --all: bin/compat-check.sh (previous-version check) after the IT phases
 STRICT_AUDIT=0   # --all: npm audit findings fail the run instead of warning
@@ -385,14 +395,14 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --help|-h) usage; exit 0 ;;
     --list)    list_modules; exit 0 ;;
-    --all)     RUN_UNIT=1; RUN_IT=1; RUN_FULLLOOP=1; RUN_HA=1; RUN_COMPAT=1; STRICT_AUDIT=1; FUZZ_MVN=(-Dtests.fuzz=deep) ;;
+    --all)     RUN_UNIT=1; RUN_IT=1; RUN_FULLLOOP=1; RUN_HA=1; RUN_BLUEGREEN=1; RUN_COMPAT=1; STRICT_AUDIT=1; FUZZ_MVN=(-Dtests.fuzz=deep) ;;
     --deep)    FUZZ_MVN=(-Dtests.fuzz=deep) ;;
     --collab)  COLLAB=1 ;;
     --fullloop) RUN_UNIT=0; RUN_IT=0; ONE_MODULE="scim-fullloop" ;;
     --unit)    RUN_IT=0 ;;
     --it)      RUN_UNIT=0 ;;
     --module)  RUN_UNIT=0; RUN_IT=0; ONE_MODULE="${2:-}"; shift
-               [ -n "$ONE_MODULE" ] || { echo "--module needs a name (work|rest|sso|custom-jdbc|dense|scim-fullloop|ha)" >&2; exit 2; } ;;
+               [ -n "$ONE_MODULE" ] || { echo "--module needs a name (work|rest|sso|custom-jdbc|dense|scim-fullloop|ha|bluegreen)" >&2; exit 2; } ;;
     --parallel|-p)
                IT_PARALLELISM="${2:-}"; shift
                case "$IT_PARALLELISM" in
@@ -518,6 +528,28 @@ run_step() {
     echo "FAIL  ${label}  [${dur}]" | tee -a "$REPORT"
     [ -n "$fails" ] && echo "${fails}" | sed 's/^/        /' | tee -a "$REPORT"
     echo "        (log: ${log})" | tee -a "$REPORT"
+  fi
+}
+
+# The blue/green end-to-end (bin/e2e/bluegreen-e2e.sh): not a Maven module, so not run_step. Reported like
+# the compat check; its own evidence (step timings, read logs) is in target/bluegreen-e2e-logs/.
+run_bluegreen_e2e() {
+  echo ">>> E2E: blue/green (bin/e2e/bluegreen-e2e.sh)"
+  local log="${LOG_DIR}/e2e-bluegreen.log" t0 rc=0 dur
+  t0="$(date +%s)"
+  case "$OUTPUT_MODE" in
+    console) bin/e2e/bluegreen-e2e.sh 2>&1 </dev/null || rc=$? ;;
+    both)    bin/e2e/bluegreen-e2e.sh 2>&1 </dev/null | tee "$log"; rc=${PIPESTATUS[0]} ;;
+    *)       bin/e2e/bluegreen-e2e.sh > "$log" 2>&1 </dev/null || rc=$? ;;
+  esac
+  dur="$(fmt_dur $(( $(date +%s) - t0 )) )"
+  if [ "$rc" -eq 0 ]; then
+    echo "PASS  E2E: blue/green  [${dur}]" | tee -a "$REPORT"
+  else
+    overall_rc=1
+    echo "FAIL  E2E: blue/green (exit ${rc})  [${dur}]" | tee -a "$REPORT"
+    [ -f "$log" ] && grep -E '^(FAIL|  - )|RESULT' "$log" | tail -12 | sed 's/^/        /' | tee -a "$REPORT"
+    echo "        (log: ${log}; evidence: target/bluegreen-e2e-logs/)" | tee -a "$REPORT"
   fi
 }
 
@@ -676,6 +708,8 @@ if [ "$RUN_IT" = 1 ]; then
         clean install -Pintegration-tests -fae "${EMBED_MVN_OPT}" "${COLLAB_MVN[@]}" -pl "$mod"
     done
   fi
+elif [ "$ONE_MODULE" = "bluegreen" ]; then
+  run_bluegreen_e2e
 elif [ -n "$ONE_MODULE" ]; then
   mod="wikantik-it-tests/wikantik-it-test-${ONE_MODULE}"
   [ -d "$mod" ] || { echo "no such IT module: $mod" >&2; exit 2; }
@@ -715,6 +749,13 @@ if [ "$RUN_HA" = 1 ]; then
   else
     echo "no such IT module: $ha_mod" >&2; overall_rc=1
   fi
+fi
+
+# Blue/green end-to-end, additive after the ha module. Set by --all. It starts its own Docker stack (compose
+# project wikantik-bge2e, port 18090) and drives the real bin/bluegreen.sh, so it runs alone, sequentially.
+# --module bluegreen alone runs ONLY this, via ONE_MODULE above.
+if [ "$RUN_BLUEGREEN" = 1 ]; then
+  run_bluegreen_e2e
 fi
 
 # --all: one extra collab-mode pass of the browser suite (R9) — unless the whole run is already --collab.

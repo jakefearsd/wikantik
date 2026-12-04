@@ -47,6 +47,11 @@ LABEL org.opencontainers.image.source="https://github.com/jakefearsd/wikantik"
 # without this label (or a release version >= 2.8.17).
 LABEL com.wikantik.ha.lease-supported="true"
 
+# The version this image says it is. A local build is "dev" (without this label it would inherit the base image's,
+# Ubuntu's "26.04"); the release workflow's build labels override it with the release X.Y.Z.
+ARG WIKANTIK_VERSION=dev
+LABEL org.opencontainers.image.version="${WIKANTIK_VERSION}"
+
 # Remove default webapps
 RUN rm -rf ${CATALINA_HOME}/webapps/* ${CATALINA_HOME}/bin/*.bat
 

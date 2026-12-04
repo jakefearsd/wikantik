@@ -35,13 +35,16 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 /**
- * Lease mode (blue/green stage C): only the active container serves. STANDBY, PROMOTING and EXITING answer
- * {@code 503} with {@code Retry-After: 5} and {@code {"error":"standby","role":"..."}}; DRAINING refuses writes
- * and every {@code /api/collab/*} request (so parked co-editing polls are not re-parked on a draining container)
- * and still serves reads. Health, readiness, drain, metrics and {@code /admin/ha/*} always pass.
+ * Lease mode (blue/green stage C): only the active container serves. STANDBY and PROMOTING answer
+ * {@code 503} with {@code Retry-After: 5} and {@code {"error":"standby","role":"..."}}; DRAINING and EXITING refuse
+ * writes and every {@code /api/collab/*} request (so parked co-editing polls are not re-parked on a departing
+ * container) and still serve reads: a departing container is reachable through the proxy until its next readiness
+ * check, and a 503 on a read there is a failure the proxy cannot retry (stage D, spec D3.9). Health, readiness,
+ * drain, metrics and {@code /admin/ha/*} always pass.
  *
  * <p>Single mode costs one field read, then the chain. Requests that are not on the pass list are counted in
- * {@link #inFlight()}, and those that can write also in {@link InFlightRequests#writes()}, which a drain waits for. HA state is reached only through {@link HaRuntime#current()}.</p>
+ * {@link #inFlight()}, and those that can write also in {@link InFlightRequests#writes()}, which a drain waits for.
+ * HA state is reached only through {@link HaRuntime#current()}.</p>
  */
 public class HaRoleFilter implements Filter {
 
@@ -97,8 +100,10 @@ public class HaRoleFilter implements Filter {
     private static boolean refuses( final HaRole role, final String method, final String path ) {
         return switch ( role ) {
             case ACTIVE -> false;
-            case STANDBY, PROMOTING, EXITING -> true;
-            case DRAINING -> canWrite( method, path );
+            case STANDBY, PROMOTING -> true;
+            // A departing container still accepts connections for a moment before Tomcat stops, and the proxy routes
+            // to it until its next readiness check: it serves reads as a draining one does (spec D3.9).
+            case DRAINING, EXITING -> canWrite( method, path );
         };
     }
 

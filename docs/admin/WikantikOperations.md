@@ -883,7 +883,7 @@ Requirements:
 | `promoting` | Won the lease; final catch-up and start-up of the active-only jobs | same `503`, role `promoting` |
 | `active` | Holds the lease; write guard open | normal |
 | `draining` | Handing over | reads are served; writes and every `/api/collab/*` request get the `503` |
-| `exiting` | Leaving | `503` |
+| `exiting` | Leaving (after a drain, or a lost lease) until Tomcat stops | reads are served, as when draining; writes and every `/api/collab/*` request get the `503`, role `exiting` |
 
 Always answered, whatever the role: `/api/health`, `/api/health/ready`, `/api/health/drain`, `/metrics`, `/admin/ha` and `/admin/ha/*`.
 

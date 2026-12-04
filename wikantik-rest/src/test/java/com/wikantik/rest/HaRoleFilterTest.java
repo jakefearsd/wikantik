@@ -159,15 +159,59 @@ class HaRoleFilterTest {
     }
 
     @Test
-    void promotingAndExitingAlsoRefuse() throws Exception {
-        for ( final HaRole role : new HaRole[] { HaRole.PROMOTING, HaRole.EXITING } ) {
-            try ( AutoCloseable ha = install( role ) ) {
-                final FilterChain chain = mock( FilterChain.class );
-                final Out out = response();
-                filter.doFilter( request( "GET", "/wiki/Main" ), out.response(), chain );
-                verify( out.response() ).setStatus( 503 );
-                verify( chain, never() ).doFilter( any(), any() );
+    void promotingAlsoRefusesReads() throws Exception {
+        try ( AutoCloseable ha = install( HaRole.PROMOTING ) ) {
+            final FilterChain chain = mock( FilterChain.class );
+            final Out out = response();
+            filter.doFilter( request( "GET", "/wiki/Main" ), out.response(), chain );
+            verify( out.response() ).setStatus( 503 );
+            verify( chain, never() ).doFilter( any(), any() );
+            assertTrue( out.body().toString().contains( "\"role\":\"promoting\"" ) );
+        }
+    }
+
+    /**
+     * A departing container (drained on SIGTERM, or a lost lease about to exit) still accepts connections for a
+     * moment before Tomcat stops, and the proxy routes to it until its next readiness check: its reads are served,
+     * as a draining container's are, so a reader never sees a 503 the proxy cannot retry (spec D3.9).
+     */
+    @Test
+    void exitingRefusesCollabAndWrites() throws Exception {
+        try ( AutoCloseable ha = install( HaRole.EXITING ) ) {
+            final FilterChain chain = mock( FilterChain.class );
+            final Out post = response();
+            filter.doFilter( request( "POST", "/api/pages/X" ), post.response(), chain );
+            verify( post.response() ).setStatus( 503 );
+            verify( post.response() ).setHeader( "Retry-After", "5" );
+            assertTrue( post.body().toString().contains( "\"role\":\"exiting\"" ) );
+
+            final Out collab = response();
+            filter.doFilter( request( "GET", "/api/collab/s/pull" ), collab.response(), chain );
+            verify( collab.response() ).setStatus( 503 );
+            verify( chain, never() ).doFilter( any(), any() );
+
+            for ( final String method : new String[] { "GET", "HEAD", "OPTIONS" } ) {
+                final Out read = response();
+                final HttpServletRequest req = request( method, "/api/pages/X" );
+                filter.doFilter( req, read.response(), chain );
+                verify( chain, description( method ) ).doFilter( req, read.response() );
+                verify( read.response(), never() ).setStatus( anyInt() );
             }
+        }
+    }
+
+    /** Reads on a departing container are counted in flight like a draining container's, never as writes. */
+    @Test
+    void exitingReadsAreCountedAsReads() throws Exception {
+        try ( AutoCloseable ha = install( HaRole.EXITING ) ) {
+            final int[] seen = { -1, -1 };
+            filter.doFilter( request( "GET", "/api/pages/Main" ), response().response(), ( q, s ) -> {
+                seen[ 0 ] = HaRoleFilter.inFlight();
+                seen[ 1 ] = com.wikantik.ha.InFlightRequests.writes();
+            } );
+            assertEquals( 1, seen[ 0 ] );
+            assertEquals( 0, seen[ 1 ] );
+            assertEquals( 0, HaRoleFilter.inFlight() );
         }
     }
 

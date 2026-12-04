@@ -32,8 +32,8 @@ case "${1:-}" in
     pull)
         SHIPPED="${2:-}" ;;
     image)
-        # Only the release workflow labels an image with its version; a locally built image carries its base
-        # image's label, which no deployment was approved for, so it is refused rather than guessed at.
+        # Only the release workflow labels an image with its release version; a locally built image says "dev"
+        # (the Dockerfile's default), which no deployment was approved for, so it is refused rather than guessed at.
         SHIPPED="$(docker image inspect wikantik:latest \
             --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' 2>/dev/null | head -1)" || SHIPPED="" ;;
     build)

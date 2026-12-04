@@ -60,7 +60,9 @@
                remoteIpHeader="${wikantik.proxy.remoteIpHeader}"
                protocolHeader="X-Forwarded-Proto" />
 
+        <!-- requestAttributesEnabled: log the client address RemoteIpValve resolved, not the proxy's it restores after the request. -->
         <Valve className="org.apache.catalina.valves.AccessLogValve" directory="logs"
+               requestAttributesEnabled="true"
                prefix="access" suffix=".log" maxDays="14"
                pattern="%h %l %u %t &quot;%r&quot; %s %b %D %{CF-IPCountry}i &quot;%{User-Agent}i&quot;" />
 

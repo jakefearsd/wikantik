@@ -72,8 +72,14 @@ public final class JdbcLeaseStore implements LeaseStore {
             UPDATE ha_lease SET holder = NULL, released = true, expires = now()
              WHERE name = 'active' AND holder = ? AND epoch = ?""";
 
+    /**
+     * Sets or clears the hold. Clearing a hold that was set also resets the hold window; clearing when none was set
+     * (an idempotent {@code DELETE /admin/ha/hold}) leaves the window alone. {@code hold} on the right is the old value.
+     * Binds: 1 the new hold, 2 the new hold.
+     */
     private static final String SET_HOLD = "UPDATE ha_lease SET hold = ?, "
-            + "last_unplanned_takeover = CASE WHEN ? THEN last_unplanned_takeover ELSE NULL END WHERE name = 'active'";
+            + "last_unplanned_takeover = CASE WHEN ? OR NOT hold THEN last_unplanned_takeover ELSE NULL END "
+            + "WHERE name = 'active'";
 
     private final Jdbc jdbc;
 

@@ -172,6 +172,18 @@ class JdbcLeaseStoreTest {
     }
 
     @Test
+    void clearingWhenNoHoldIsSetLeavesTheWindowAlone() throws Exception {
+        acquire( "a", 0 );
+        expire();
+        assertEquals( new AcquireResult.Acquired( 2, TakeoverKind.UNPLANNED ), acquire( "b", 1 ) );
+        assertFalse( store.read().hold() );
+        store.setHold( false );                // an idempotent DELETE /admin/ha/hold with no hold set
+        expire();
+        assertEquals( new AcquireResult.Suppressed( 2 ), acquire( "a", 2 ),
+                "the window of the unplanned takeover still holds" );
+    }
+
+    @Test
     void settingTheHoldLeavesTheWindowAlone() throws Exception {
         acquire( "a", 0 );
         expire();

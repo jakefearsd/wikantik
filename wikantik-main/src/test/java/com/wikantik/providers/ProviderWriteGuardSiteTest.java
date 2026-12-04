@@ -191,6 +191,7 @@ class ProviderWriteGuardSiteTest {
         final FileSystemProvider p = plain( dir );
         p.putPageText( page( "P" ), "one" );
         refused( "delete page properties", () -> p.deletePage( "P" ) );
+        // super.deletePage legitimately removed P.md before this check; the properties file is guarded.
         assertTrue( new File( dir, "P.properties" ).exists() );
     }
 
@@ -201,6 +202,8 @@ class ProviderWriteGuardSiteTest {
         refused( "move page", () -> p.movePage( "P", "Q" ) );
         assertTrue( new File( dir, "P.md" ).exists() );
         assertFalse( new File( dir, "Q.md" ).exists() );
+        assertTrue( new File( dir, "P.properties" ).exists() );
+        assertFalse( new File( dir, "Q.properties" ).exists() );
     }
 
     // ---- VersioningFileProvider ----
@@ -234,6 +237,7 @@ class ProviderWriteGuardSiteTest {
         p.putPageText( page( "P" ), "one" );
         p.putPageText( page( "P" ), "two" );
         refused( "delete version history", () -> p.deletePage( "P" ) );
+        // super.deletePage legitimately removed P.md and P.properties before this check; the OLD history is guarded.
         assertTrue( new File( dir, "OLD/P/1.txt" ).exists() );
     }
 

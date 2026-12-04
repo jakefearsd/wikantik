@@ -28,10 +28,6 @@ import javax.naming.NamingException;
 import javax.sql.DataSource;
 import java.time.Duration;
 import java.util.Properties;
-import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Wires lease mode into the engine: the role machine, its write guard, and the one {@code wikantik-ha} thread
@@ -57,18 +53,18 @@ public final class HaRuntime implements AutoCloseable {
     private final PromotionTasks promotionTasks = new PromotionTasks();
     private final DelegatingListener listener = new DelegatingListener();
     private volatile boolean activeJobsAllowed;
-    private ScheduledExecutorService executor;
+    private final HaTicker ticker;
     private WriteGuard previousGuard;
     private HaRuntime previous;
     private HaRuntime next;
     private boolean installed;
-    private boolean watchingStopped;
     private boolean restored;
 
     private HaRuntime( final HaConfig config, final RoleMachine machine ) {
         this.config = config;
         this.machine = machine;
         this.activeJobsAllowed = machine == null;
+        this.ticker = machine == null ? null : new HaTicker( machine, config );
     }
 
     private static HaRuntime singleMode( final HaConfig cfg ) {
@@ -175,7 +171,7 @@ public final class HaRuntime implements AutoCloseable {
      * @param promotion told when this container acquires the lease; null installs a stand-in that opens the guard
      */
     public synchronized void startWatching( final RoleListener promotion ) {
-        if ( machine == null || executor != null || watchingStopped ) {
+        if ( machine == null ) {
             return;
         }
         listener.promotion = promotion != null ? promotion : new RoleListener() {
@@ -189,59 +185,13 @@ public final class HaRuntime implements AutoCloseable {
                 LOG.warn( "Lease lost" );
             }
         };
-        executor = Executors.newSingleThreadScheduledExecutor( r -> {
-            final Thread t = new Thread( r, "wikantik-ha" );
-            t.setDaemon( true );
-            return t;
-        } );
-        schedule( 0 );
-    }
-
-    private void schedule( final long delayNanos ) {
-        try {
-            executor.schedule( this::tick, delayNanos, TimeUnit.NANOSECONDS );
-        } catch ( final RejectedExecutionException e ) {
-            LOG.debug( "HA tick not rescheduled; the runtime is closing" );
-        }
-    }
-
-    private void tick() {
-        HaRole role = machine.role();
-        try {
-            switch ( role ) {
-                case PROMOTING, ACTIVE, DRAINING -> machine.activeTick();
-                case STANDBY -> machine.standbyTick();
-                case EXITING -> { }
-            }
-        } catch ( final Throwable t ) {
-            // LOG.error justified: an Error here would otherwise stop lease renewal silently
-            LOG.error( "HA tick failed in role {}: {}", role, t.getMessage(), t );
-        } finally {
-            role = machine.role();
-            if ( role != HaRole.EXITING && !watchingStopped ) {
-                schedule( ( role == HaRole.STANDBY ? config.poll() : config.renew() ).toNanos() );
-            }
-        }
+        ticker.start();
     }
 
     /** Stops the {@code wikantik-ha} thread within 2 s (WARN otherwise); the machine's guard stays installed. */
     public void stopWatching() {
-        final ScheduledExecutorService ex;
-        synchronized ( this ) {
-            watchingStopped = true;
-            ex = executor;
-        }
-        if ( ex == null ) {
-            return;
-        }
-        ex.shutdownNow();
-        try {
-            if ( !ex.awaitTermination( 2, TimeUnit.SECONDS ) ) {
-                LOG.warn( "The wikantik-ha thread did not stop within 2 seconds" );
-            }
-        } catch ( final InterruptedException e ) {
-            Thread.currentThread().interrupt();
-            LOG.warn( "Interrupted while stopping the wikantik-ha thread", e );
+        if ( ticker != null ) {
+            ticker.stop();
         }
     }
 

@@ -19,7 +19,6 @@
 package com.wikantik.jdbc.guard;
 
 import com.wikantik.jdbc.Jdbc;
-import com.wikantik.jdbc.testing.PooledTestDataSource;
 import com.wikantik.jdbc.testing.PostgresTestDb;
 import com.wikantik.jdbc.testing.RequiresPostgres;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +28,8 @@ import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -136,10 +137,55 @@ class GuardedDataSourceTest {
         assertEquals( 1, n );
     }
 
+    /** Hands back one physical connection on every lend; on return it rolls back but never resets session state. */
+    private static DataSource keepingPool( final DataSource physical, final Connection[] holder ) {
+        return new javax.sql.DataSource() {
+            @Override public Connection getConnection() throws SQLException {
+                if ( holder[ 0 ] == null ) holder[ 0 ] = physical.getConnection();
+                final Connection real = holder[ 0 ];
+                return ( Connection ) Proxy.newProxyInstance( Connection.class.getClassLoader(),
+                    new Class< ? >[] { Connection.class }, ( p, m, a ) -> {
+                        if ( m.getName().equals( "close" ) ) {
+                            if ( !real.getAutoCommit() ) { real.rollback(); real.setAutoCommit( true ); }
+                            return null;
+                        }
+                        try { return m.invoke( real, a ); } catch ( final InvocationTargetException e ) { throw e.getCause(); }
+                    } );
+            }
+            @Override public Connection getConnection( final String u, final String pw ) { throw new UnsupportedOperationException(); }
+            @Override public java.io.PrintWriter getLogWriter() { return null; }
+            @Override public void setLogWriter( final java.io.PrintWriter out ) { }
+            @Override public void setLoginTimeout( final int seconds ) { }
+            @Override public int getLoginTimeout() { return 0; }
+            @Override public java.util.logging.Logger getParentLogger() { return null; }
+            @Override public < T > T unwrap( final Class< T > iface ) { throw new UnsupportedOperationException(); }
+            @Override public boolean isWrapperFor( final Class< ? > iface ) { return false; }
+        };
+    }
+
+    private static String readOnlySetting( final Connection c ) throws SQLException {
+        try ( Statement st = c.createStatement(); var rs = st.executeQuery( "SHOW default_transaction_read_only" ) ) {
+            rs.next();
+            return rs.getString( 1 );
+        }
+    }
+
+    @Test
+    void cleanCloseResetsReadOnlyOnThePhysicalConnection() throws SQLException {
+        final Connection[] holder = new Connection[ 1 ];
+        final GuardedDataSource g = new GuardedDataSource( keepingPool( raw, holder ), guard );
+        open.set( false );
+        try ( Connection c = g.getConnection() ) {
+            assertEquals( "on", readOnlySetting( c ) );
+        }
+        assertEquals( "off", readOnlySetting( holder[ 0 ] ) );
+        holder[ 0 ].close();
+    }
+
     @Test
     void lendSetsReadWriteEvenIfPreviousResetFailed() throws SQLException {
-        final PooledTestDataSource pool = new PooledTestDataSource( raw );
-        final GuardedDataSource g = new GuardedDataSource( pool, guard );
+        final Connection[] holder = new Connection[ 1 ];
+        final GuardedDataSource g = new GuardedDataSource( keepingPool( raw, holder ), guard );
         open.set( false );
         final Connection c = g.getConnection();
         c.setAutoCommit( false );
@@ -148,9 +194,25 @@ class GuardedDataSourceTest {
                 st.execute( "SELECT 1/0" );
             }
         } );
-        c.close(); // RESET fails inside the aborted transaction; the close still happens
+        c.close(); // RESET fails inside the aborted transaction; the session stays read-only
+        assertEquals( "on", readOnlySetting( holder[ 0 ] ) );
         open.set( true );
         assertEquals( 1, new Jdbc( g ).update( INSERT, ps -> ps.setString( 1, HASH ) ) );
-        assertEquals( 1, pool.physicalConnectionsOpened() );
+        holder[ 0 ].close();
+    }
+
+    @Test
+    void connectionLentAfterGuardOpensWritesOnAConnectionLeftReadOnly() throws SQLException {
+        final Connection[] holder = new Connection[ 1 ];
+        final DataSource pool = keepingPool( raw, holder );
+        open.set( false );
+        final Connection c = pool.getConnection();
+        try ( Statement st = c.createStatement() ) {
+            st.execute( "SET default_transaction_read_only = on" );
+        }
+        c.close();
+        open.set( true );
+        assertEquals( 1, new Jdbc( new GuardedDataSource( pool, guard ) ).update( INSERT, ps -> ps.setString( 1, HASH ) ) );
+        holder[ 0 ].close();
     }
 }

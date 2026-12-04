@@ -1,0 +1,189 @@
+/*
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements.  See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership.  The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License.  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+ */
+package com.wikantik.rest;
+
+import com.wikantik.ha.HaConfig;
+import com.wikantik.ha.HaMode;
+import com.wikantik.ha.HaRole;
+import com.wikantik.ha.HaRuntime;
+import com.wikantik.ha.RoleMachine;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class HaRoleFilterTest {
+
+    private final HaRoleFilter filter = new HaRoleFilter();
+
+    private static AutoCloseable install( final HaRole role ) {
+        final HaConfig cfg = new HaConfig( HaMode.LEASE, "t", Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
+                Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
+                Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ) );
+        final RoleMachine m = mock( RoleMachine.class );
+        when( m.role() ).thenReturn( role );
+        return HaRuntime.install( HaRuntime.forMachine( cfg, m ) );
+    }
+
+    private static HttpServletRequest request( final String method, final String uri ) {
+        final HttpServletRequest r = mock( HttpServletRequest.class );
+        when( r.getMethod() ).thenReturn( method );
+        when( r.getContextPath() ).thenReturn( "" );
+        when( r.getRequestURI() ).thenReturn( uri );
+        return r;
+    }
+
+    private record Out( HttpServletResponse response, StringWriter body ) { }
+
+    private static Out response() throws IOException {
+        final HttpServletResponse r = mock( HttpServletResponse.class );
+        final StringWriter sw = new StringWriter();
+        when( r.getWriter() ).thenReturn( new PrintWriter( sw ) );
+        return new Out( r, sw );
+    }
+
+    @Test
+    void singleModePassesEverything() throws Exception {
+        final FilterChain chain = mock( FilterChain.class );
+        final Out out = response();
+        final HttpServletRequest req = request( "POST", "/wiki/Main" );
+        filter.doFilter( req, out.response(), chain );
+        verify( chain ).doFilter( req, out.response() );
+        verify( out.response(), never() ).setStatus( anyInt() );
+    }
+
+    @Test
+    void standbyAnswers503WithRetryAfter() throws Exception {
+        try ( AutoCloseable ha = install( HaRole.STANDBY ) ) {
+            final FilterChain chain = mock( FilterChain.class );
+            final Out out = response();
+            filter.doFilter( request( "GET", "/wiki/Main" ), out.response(), chain );
+            verify( out.response() ).setStatus( 503 );
+            verify( out.response() ).setHeader( "Retry-After", "5" );
+            verify( chain, never() ).doFilter( any(), any() );
+            assertTrue( out.body().toString().contains( "\"error\":\"standby\"" ) );
+            assertTrue( out.body().toString().contains( "\"role\":\"standby\"" ) );
+        }
+    }
+
+    @Test
+    void promotingAndExitingAlsoRefuse() throws Exception {
+        for ( final HaRole role : new HaRole[] { HaRole.PROMOTING, HaRole.EXITING } ) {
+            try ( AutoCloseable ha = install( role ) ) {
+                final FilterChain chain = mock( FilterChain.class );
+                final Out out = response();
+                filter.doFilter( request( "GET", "/wiki/Main" ), out.response(), chain );
+                verify( out.response() ).setStatus( 503 );
+                verify( chain, never() ).doFilter( any(), any() );
+            }
+        }
+    }
+
+    @Test
+    void standbyPassesHealthReadyDrainMetricsAndAdminHa() throws Exception {
+        try ( AutoCloseable ha = install( HaRole.STANDBY ) ) {
+            for ( final String uri : new String[] { "/api/health", "/api/health/ready", "/api/health/drain", "/metrics",
+                    "/admin/ha", "/admin/ha/hold" } ) {
+                final FilterChain chain = mock( FilterChain.class );
+                final Out out = response();
+                final HttpServletRequest req = request( "GET", uri );
+                filter.doFilter( req, out.response(), chain );
+                verify( chain, description( uri ) ).doFilter( req, out.response() );
+            }
+        }
+    }
+
+    @Test
+    void standbyRefusesOtherAdmin() throws Exception {
+        try ( AutoCloseable ha = install( HaRole.STANDBY ) ) {
+            final FilterChain chain = mock( FilterChain.class );
+            final Out out = response();
+            filter.doFilter( request( "GET", "/admin/users" ), out.response(), chain );
+            verify( out.response() ).setStatus( 503 );
+            verify( chain, never() ).doFilter( any(), any() );
+        }
+    }
+
+    @Test
+    void drainingRefusesCollabAndWrites() throws Exception {
+        try ( AutoCloseable ha = install( HaRole.DRAINING ) ) {
+            final FilterChain chain = mock( FilterChain.class );
+            final Out post = response();
+            filter.doFilter( request( "POST", "/api/pages/X" ), post.response(), chain );
+            verify( post.response() ).setStatus( 503 );
+            verify( post.response() ).setHeader( "Retry-After", "5" );
+            assertTrue( post.body().toString().contains( "\"role\":\"draining\"" ) );
+
+            final Out collab = response();
+            filter.doFilter( request( "GET", "/api/collab/s/pull" ), collab.response(), chain );
+            verify( collab.response() ).setStatus( 503 );
+            verify( chain, never() ).doFilter( any(), any() );
+
+            final Out read = response();
+            final HttpServletRequest get = request( "GET", "/api/pages/X" );
+            filter.doFilter( get, read.response(), chain );
+            verify( chain ).doFilter( get, read.response() );
+        }
+    }
+
+    @Test
+    void inFlightIsCountedAndReleasedOnException() throws Exception {
+        try ( AutoCloseable ha = install( HaRole.ACTIVE ) ) {
+            assertEquals( 0, HaRoleFilter.inFlight() );
+            final int[] seen = { -1 };
+            final FilterChain chain = ( q, s ) -> {
+                seen[ 0 ] = HaRoleFilter.inFlight();
+                throw new ServletException( "boom" );
+            };
+            assertThrows( ServletException.class,
+                    () -> filter.doFilter( request( "GET", "/wiki/Main" ), response().response(), chain ) );
+            assertEquals( 1, seen[ 0 ] );
+            assertEquals( 0, HaRoleFilter.inFlight() );
+
+            final int[] passSeen = { -1 };
+            filter.doFilter( request( "GET", "/api/health" ), response().response(),
+                    ( q, s ) -> passSeen[ 0 ] = HaRoleFilter.inFlight() );
+            assertEquals( 0, passSeen[ 0 ], "the pass list is not counted" );
+        }
+    }
+
+    @Test
+    void isTheFirstFilterMapping() throws IOException {
+        final Path webXml = Path.of( "..", "wikantik-war", "src", "main", "webapp", "WEB-INF", "web.xml" );
+        final String xml = Files.readString( webXml, java.nio.charset.StandardCharsets.ISO_8859_1 );
+        final int mapping = xml.indexOf( "<filter-mapping>" );
+        assertTrue( mapping > 0 );
+        final String first = xml.substring( mapping, xml.indexOf( "</filter-mapping>", mapping ) );
+        assertTrue( first.contains( "<filter-name>HaRoleFilter</filter-name>" ), first );
+        assertTrue( first.contains( "<url-pattern>/*</url-pattern>" ), first );
+    }
+}

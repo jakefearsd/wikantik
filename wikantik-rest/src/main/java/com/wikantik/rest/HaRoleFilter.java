@@ -1,0 +1,112 @@
+/*
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements.  See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership.  The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License.  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+ */
+package com.wikantik.rest;
+
+import com.wikantik.ha.HaRole;
+import com.wikantik.ha.HaRuntime;
+
+import jakarta.servlet.Filter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * Lease mode (blue/green stage C): only the active container serves. STANDBY, PROMOTING and EXITING answer
+ * {@code 503} with {@code Retry-After: 5} and {@code {"error":"standby","role":"..."}}; DRAINING refuses writes
+ * and every {@code /api/collab/*} request (so parked co-editing polls are not re-parked on a draining container)
+ * and still serves reads. Health, readiness, drain, metrics and {@code /admin/ha/*} always pass.
+ *
+ * <p>Single mode costs one field read, then the chain. Requests that are not on the pass list are counted in
+ * {@link #inFlight()} so a drain can wait for them. HA state is reached only through {@link HaRuntime#current()}.</p>
+ */
+public class HaRoleFilter implements Filter {
+
+    private static final AtomicInteger IN_FLIGHT = new AtomicInteger();
+
+    /** Requests currently inside the chain, excluding the pass list. */
+    public static int inFlight() {
+        return IN_FLIGHT.get();
+    }
+
+    @Override
+    public void doFilter( final ServletRequest request, final ServletResponse response, final FilterChain chain )
+            throws IOException, ServletException {
+        final HaRuntime ha = HaRuntime.current();
+        if ( !ha.leaseMode() ) {
+            chain.doFilter( request, response );
+            return;
+        }
+        final HttpServletRequest req = (HttpServletRequest) request;
+        final String path = path( req );
+        if ( passes( path ) ) {
+            chain.doFilter( request, response );
+            return;
+        }
+        final HaRole role = ha.role();
+        if ( refuses( role, req.getMethod(), path ) ) {
+            refuse( (HttpServletResponse) response, role );
+            return;
+        }
+        IN_FLIGHT.incrementAndGet();
+        try {
+            chain.doFilter( request, response );
+        } finally {
+            IN_FLIGHT.decrementAndGet();
+        }
+    }
+
+    private static String path( final HttpServletRequest req ) {
+        final String uri = req.getRequestURI();
+        final String ctx = req.getContextPath();
+        if ( uri == null ) {
+            return "";
+        }
+        return ctx != null && !ctx.isEmpty() && uri.startsWith( ctx ) ? uri.substring( ctx.length() ) : uri;
+    }
+
+    private static boolean passes( final String path ) {
+        return "/api/health".equals( path ) || "/api/health/ready".equals( path ) || "/api/health/drain".equals( path )
+                || "/metrics".equals( path ) || "/admin/ha".equals( path ) || path.startsWith( "/admin/ha/" );
+    }
+
+    private static boolean refuses( final HaRole role, final String method, final String path ) {
+        return switch ( role ) {
+            case ACTIVE -> false;
+            case STANDBY, PROMOTING, EXITING -> true;
+            case DRAINING -> path.startsWith( "/api/collab/" ) || path.equals( "/api/collab" )
+                    || !( "GET".equals( method ) || "HEAD".equals( method ) || "OPTIONS".equals( method ) );
+        };
+    }
+
+    private static void refuse( final HttpServletResponse response, final HaRole role ) throws IOException {
+        response.setStatus( HttpServletResponse.SC_SERVICE_UNAVAILABLE );
+        response.setHeader( "Retry-After", "5" );
+        response.setContentType( "application/json" );
+        response.setCharacterEncoding( StandardCharsets.UTF_8.name() );
+        response.getWriter().write( "{\"error\":\"standby\",\"role\":\"" + role.name().toLowerCase( Locale.ROOT ) + "\"}" );
+    }
+}

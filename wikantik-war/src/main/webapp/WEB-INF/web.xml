@@ -36,6 +36,19 @@
       and is required for attachment serving via /attach/*.
    -->
 
+   <!-- Lease mode (blue/green stage C): a container that is not the active writer answers 503 + Retry-After: 5
+        for everything but health, readiness, drain, metrics and /admin/ha. Must be the first filter-mapping so
+        a standby does no work for a request it will refuse. Single mode: one field read, then the chain. -->
+   <filter>
+     <filter-name>HaRoleFilter</filter-name>
+     <filter-class>com.wikantik.rest.HaRoleFilter</filter-class>
+     <async-supported>true</async-supported>
+   </filter>
+   <filter-mapping>
+     <filter-name>HaRoleFilter</filter-name>
+     <url-pattern>/*</url-pattern>
+   </filter-mapping>
+
    <!-- Request correlation: generates unique request ID and enriches MDC for all log lines -->
    <filter>
      <filter-name>RequestCorrelationFilter</filter-name>
@@ -70,6 +83,8 @@
    <filter-mapping>
      <filter-name>InternalNetworkFilter</filter-name>
      <url-pattern>/api/health</url-pattern>
+     <url-pattern>/api/health/ready</url-pattern>
+     <url-pattern>/api/health/drain</url-pattern>
      <url-pattern>/metrics</url-pattern>
    </filter-mapping>
 
@@ -1362,6 +1377,7 @@
    <servlet-mapping>
        <servlet-name>HealthServlet</servlet-name>
        <url-pattern>/api/health</url-pattern>
+       <url-pattern>/api/health/ready</url-pattern>
    </servlet-mapping>
    <servlet-mapping>
        <servlet-name>MetricsServlet</servlet-name>

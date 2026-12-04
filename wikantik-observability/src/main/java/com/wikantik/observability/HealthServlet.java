@@ -20,6 +20,8 @@ package com.wikantik.observability;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.wikantik.ha.HaRole;
+import com.wikantik.ha.HaRuntime;
 import com.wikantik.observability.health.HealthCheck;
 import com.wikantik.observability.health.HealthResult;
 import com.wikantik.observability.health.HealthStatus;
@@ -46,12 +48,24 @@ public class HealthServlet extends HttpServlet {
 
     static final String HEALTH_CHECKS_ATTR = "com.wikantik.observability.healthChecks";
 
+    private static final String READY_PATH = "/api/health/ready";
+
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     @Override
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         response.setContentType( "application/json" );
         response.setCharacterEncoding( "UTF-8" );
+
+        // Lease mode: /api/health/ready is 200 only on the active container. Single mode answers as /api/health.
+        final HaRuntime ha = HaRuntime.current();
+        if ( ha.leaseMode() && READY_PATH.equals( request.getServletPath() ) ) {
+            final HaRole role = ha.role();
+            response.setStatus( role == HaRole.ACTIVE
+                    ? HttpServletResponse.SC_OK : HttpServletResponse.SC_SERVICE_UNAVAILABLE );
+            response.getWriter().write( "{\"role\":\"" + readinessRole( role ) + "\"}" );
+            return;
+        }
 
         @SuppressWarnings( "unchecked" )
         final List<HealthCheck> checks = (List<HealthCheck>) getServletContext().getAttribute( HEALTH_CHECKS_ATTR );
@@ -96,6 +110,16 @@ public class HealthServlet extends HttpServlet {
                 ? HttpServletResponse.SC_SERVICE_UNAVAILABLE
                 : HttpServletResponse.SC_OK );
         response.getWriter().write( GSON.toJson( body ) );
+    }
+
+    /** The role as readiness reports it; a container that is leaving reads as draining. */
+    private static String readinessRole( final HaRole role ) {
+        return switch ( role ) {
+            case ACTIVE -> "active";
+            case STANDBY -> "standby";
+            case PROMOTING -> "promoting";
+            case DRAINING, EXITING -> "draining";
+        };
     }
 
 }

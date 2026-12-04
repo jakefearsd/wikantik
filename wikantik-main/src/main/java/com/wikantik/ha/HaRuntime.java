@@ -123,8 +123,11 @@ public final class HaRuntime implements AutoCloseable {
         return r;
     }
 
-    /** A runtime around an existing machine, for tests that drive the tick loop directly. */
-    static HaRuntime forMachine( final HaConfig cfg, final RoleMachine machine ) {
+    /**
+     * A runtime around an existing machine, for tests: they drive the tick loop directly, or (from other modules)
+     * hand in a stubbed machine to put the web layer in a chosen role.
+     */
+    public static HaRuntime forMachine( final HaConfig cfg, final RoleMachine machine ) {
         return new HaRuntime( cfg, machine );
     }
 

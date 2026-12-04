@@ -45,8 +45,9 @@ import java.util.function.IntSupplier;
  *   <li>Active-only jobs off.</li>
  *   <li>The audit queue drains (gated on {@code Ha::mayWrite}, so it must run before the release closes the guard).</li>
  *   <li>{@link RoleMachine#release()}: the guard closes, the lease is handed back. A release that is not recorded
- *       (the row no longer names this holder at this epoch, or the database did not answer) is a lost lease: WARN, no
- *       {@code ha.stepped_down}, {@link Outcome#LEASE_LOST}, and for a step-down {@code HaExit.exit(3)}.</li>
+ *       (the row no longer names this holder at this epoch, or the database did not answer) is a lost lease: WARN,
+ *       {@code ha.lease_lost}, no {@code ha.stepped_down}, {@link Outcome#LEASE_LOST}, and for a step-down
+ *       {@code HaExit.exit(3)}.</li>
  *   <li>{@code ha.stepped_down}.</li>
  *   <li>For a step-down, {@code HaExit.exit(0)}; a SIGTERM drain returns, as Tomcat is already stopping.</li>
  * </ol>
@@ -171,8 +172,9 @@ public final class Drain {
 
     /**
      * Release, {@code ha.stepped_down}, then the exit; each on its own, so a failure never skips the ones after. A
-     * release that was not recorded is a lost lease: no {@code ha.stepped_down}, and a step-down leaves with the
-     * lease-lost code (the ticker no longer runs once the machine is EXITING, so it would not exit for us).
+     * release that was not recorded is a lost lease: {@code ha.lease_lost}, no {@code ha.stepped_down}, and a
+     * step-down leaves with the lease-lost code (the ticker no longer runs once the machine is EXITING, so it would not
+     * exit for us).
      *
      * @return true when the database recorded the release
      */
@@ -183,6 +185,9 @@ public final class Drain {
         if ( !released[ 0 ] ) {
             LOG.warn( "The lease release was not recorded (holder {}, epoch {}); handled as a lost lease: no "
                     + "ha.stepped_down{}", holder, epoch, exitAfter ? ", exit " + HaExit.LEASE_LOST : "" );
+            // Exit 3 always comes with ha.lease_lost (SA-38). Only this path logs it: release() already set EXITING,
+            // so a later renew that finds the lease taken returns early in RoleMachine.loseLease without the event.
+            step( "log ha.lease_lost", () -> HaEvents.leaseLost( holder, epoch ) );
             if ( exitAfter ) {
                 step( "exit", () -> HaExit.exit( HaExit.LEASE_LOST ) );
             }

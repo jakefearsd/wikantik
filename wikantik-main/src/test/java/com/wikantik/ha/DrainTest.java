@@ -228,6 +228,10 @@ class DrainTest {
         assertTrue( messages( Level.WARN ).stream().anyMatch( m -> m.contains( "release" ) ), messages( Level.WARN ).toString() );
         assertTrue( actions( "ha.stepped_down" ).isEmpty(), "nothing was handed over" );
         assertEquals( List.of( HaExit.LEASE_LOST ), exits, "the lease-lost exit, not a planned one" );
+        final List< LogEvent > lost = actions( "ha.lease_lost" );
+        assertEquals( 1, lost.size(), "exit 3 means ha.lease_lost was logged (SA-38), once" );
+        assertEquals( "a", field( lost.get( 0 ), "ha.holder" ) );
+        assertEquals( "7", field( lost.get( 0 ), "ha.epoch" ) );
     }
 
     @Test
@@ -237,6 +241,7 @@ class DrainTest {
         assertSame( Drain.Outcome.LEASE_LOST, drain( DRAIN ).stepDown( "sigterm", false ) );
 
         assertTrue( actions( "ha.stepped_down" ).isEmpty() );
+        assertEquals( 1, actions( "ha.lease_lost" ).size() );
         assertTrue( exits.isEmpty(), "Tomcat is already stopping the process" );
     }
 

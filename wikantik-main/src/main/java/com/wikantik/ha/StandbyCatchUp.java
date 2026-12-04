@@ -37,6 +37,7 @@ import com.wikantik.providers.PageDirectoryWatcher;
 import com.wikantik.search.hybrid.ChunkVectorIndex;
 import com.wikantik.search.hybrid.LuceneBm25ChunkIndex;
 import com.wikantik.search.hybrid.RefreshableChunkVectorIndex;
+import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -58,9 +59,9 @@ import java.util.function.Function;
  * guard is closed, and a group reload's events are not audited again.
  *
  * <p>The first run diffs the pages against the listing taken early in boot (when there is one), records the chunk
- * and connector fingerprints, and reloads the chunk indexes if the dense index is empty while embeddings exist (its
- * boot-time load failed). A null collaborator (the area is not wired) is skipped. Each area runs in its own
- * try/catch; an area that fails stays pending and is retried on the next run.</p>
+ * and connector fingerprints, reloads the chunk indexes and rebuilds the connector registry once (boot loaded them
+ * before this pass, and the shared rows may have changed in between). A null collaborator (the area is not wired)
+ * is skipped. Each area runs in its own try/catch; an area that fails stays pending and is retried on the next run.</p>
  */
 public final class StandbyCatchUp {
 
@@ -166,12 +167,18 @@ public final class StandbyCatchUp {
     /** Pages whose re-processing is still owed (a failure is retried on the next run). */
     private final Set< String > pendingChanged = new TreeSet<>();
     private final Set< String > pendingDeleted = new TreeSet<>();
+    /** Pages whose last re-processing failed: a repeat failure logs at DEBUG, not WARN. */
+    private final Set< String > failingPages = new TreeSet<>();
     private boolean structuralDirty;
     private String lastChunkFingerprint;
-    private boolean denseDirty;
-    private boolean bm25Dirty;
+    /*
+     * The first run reloads the chunk indexes and rebuilds the connector registry once: boot loaded them before this
+     * container's first pass, and the active container may have changed the shared rows in between.
+     */
+    private boolean denseDirty = true;
+    private boolean bm25Dirty = true;
     private String lastConnectorFingerprint;
-    private boolean connectorsDirty;
+    private boolean connectorsDirty = true;
     private volatile boolean stopping;
 
     public StandbyCatchUp( final Deps deps ) {
@@ -212,7 +219,11 @@ public final class StandbyCatchUp {
         return standby.getAsBoolean() ? Optional.of( run() ) : Optional.empty();
     }
 
-    /** Makes every later step a no-op (the areas stay pending); called as the container stops. */
+    /**
+     * Makes every later step a no-op (the areas stay pending); called as the container stops. Irreversible, and
+     * {@link #runOnce()} honours it too: promotion must run its final {@code runOnce()} before anything stops the
+     * ticker.
+     */
     public void requestStop() {
         stopping = true;
     }
@@ -282,13 +293,18 @@ public final class StandbyCatchUp {
     private void reprocess( final Set< String > owed, final BiPredicate< PageDirectoryWatcher, String > local,
                             final BiConsumer< OntologyPageSyncQueue, String > ontology ) {
         for ( final String slug : List.copyOf( owed ) ) {
-            final boolean done = step( "page re-processing of " + slug, deps.watcher(), w -> local.test( w, slug ) )
-                    & step( "ontology sync of " + slug, deps.ontologyQueue(), q -> {
+            // WARN on a page's first failure; while it keeps failing, DEBUG (it is still retried every run).
+            final Level level = failingPages.contains( slug ) ? Level.DEBUG : Level.WARN;
+            final boolean done = step( "page re-processing of " + slug, deps.watcher(), w -> local.test( w, slug ),
+                    level ) & step( "ontology sync of " + slug, deps.ontologyQueue(), q -> {
                         ontology.accept( q, slug );
                         return true;
-                    } );
+                    }, level );
             if ( done ) {
                 owed.remove( slug );
+                failingPages.remove( slug );
+            } else {
+                failingPages.add( slug );
             }
         }
     }
@@ -305,23 +321,22 @@ public final class StandbyCatchUp {
     }
 
     /**
-     * Step 4: reload the chunk indexes when the shared chunk tables changed, or when the dense index is empty while
-     * embeddings exist (checked on the first run, and again while a dense reload is owed). A failed reload is owed.
+     * Step 4: reload the chunk indexes on the first run and whenever the shared chunk tables changed. A reload owed
+     * stays owed until the index reports it succeeded (an index left empty by a successful reload, say with
+     * embeddings only for another model, is not reloaded again).
      */
     private boolean catchUpChunks() {
         if ( deps.chunkFingerprint() == null ) {
             return false;
         }
-        final Optional< ChunkTableFingerprint.Reading > now = deps.chunkFingerprint().reading();
-        now.ifPresent( this::recordChunks );
+        deps.chunkFingerprint().read().ifPresent( this::recordChunks );
         if ( !denseDirty && !bm25Dirty ) {
             return false;
         }
         LOG.info( "Standby catch-up: reloading the chunk indexes (dense owed: {}, BM25 owed: {})", denseDirty,
                 bm25Dirty );
         if ( denseDirty ) {
-            denseDirty = !step( "dense chunk index reload", deps.denseIndex(), RefreshableChunkVectorIndex::reload )
-                    || now.map( this::denseShort ).orElse( false );
+            denseDirty = !step( "dense chunk index reload", deps.denseIndex(), RefreshableChunkVectorIndex::reload );
         }
         if ( bm25Dirty ) {
             bm25Dirty = !step( "BM25 chunk index reload", deps.bm25Index(), LuceneBm25ChunkIndex::reload );
@@ -329,26 +344,18 @@ public final class StandbyCatchUp {
         return true;
     }
 
-    /** Owes both reloads when the chunk tables moved, or (first reading) when the dense index is short. */
-    private void recordChunks( final ChunkTableFingerprint.Reading reading ) {
-        final boolean moved = lastChunkFingerprint != null && !lastChunkFingerprint.equals( reading.fingerprint() );
-        final boolean emptyAtStart = lastChunkFingerprint == null && denseShort( reading );
-        denseDirty |= moved || emptyAtStart;
-        bm25Dirty |= moved || emptyAtStart;
-        lastChunkFingerprint = reading.fingerprint();
+    /** Owes both reloads when the chunk tables moved since the last reading. */
+    private void recordChunks( final String fingerprint ) {
+        final boolean moved = lastChunkFingerprint != null && !lastChunkFingerprint.equals( fingerprint );
+        denseDirty |= moved;
+        bm25Dirty |= moved;
+        lastChunkFingerprint = fingerprint;
     }
 
-    /** The dense index holds nothing although the shared table holds embeddings (its load failed or never ran). */
-    private boolean denseShort( final ChunkTableFingerprint.Reading reading ) {
-        try {
-            return deps.denseIndex() != null && reading.embeddingRows() > 0 && deps.denseIndex().size() == 0;
-        } catch ( final RuntimeException e ) {
-            LOG.warn( "Standby catch-up could not size the dense chunk index: {}", e.getMessage(), e );
-            return false;
-        }
-    }
-
-    /** Step 5, connectors: rebuild the registry only when the connector settings changed (or a rebuild is owed). */
+    /**
+     * Step 5, connectors: rebuild the registry on the first run, then only when the connector settings changed (or a
+     * rebuild is owed).
+     */
     private void catchUpConnectors() {
         if ( deps.connectorConfig() == null || deps.connectorFingerprint() == null ) {
             return;
@@ -377,6 +384,11 @@ public final class StandbyCatchUp {
      * is logged, never thrown. Once a stop is requested, nothing runs and the area stays owed.
      */
     private < T > boolean step( final String what, final T target, final Step< T > action ) {
+        return step( what, target, action, Level.WARN );
+    }
+
+    /** As {@link #step(String, Object, Step)}, logging a failure at {@code level}. */
+    private < T > boolean step( final String what, final T target, final Step< T > action, final Level level ) {
         if ( target == null ) {
             return true;
         }
@@ -387,9 +399,9 @@ public final class StandbyCatchUp {
             if ( action.run( target ) ) {
                 return true;
             }
-            LOG.warn( "Standby catch-up: {} did not complete; retried on the next run", what );
+            LOG.log( level, "Standby catch-up: {} did not complete; retried on the next run", what );
         } catch ( final Exception e ) {
-            LOG.warn( "Standby catch-up: {} failed; retried on the next run: {}", what, e.getMessage(), e );
+            LOG.log( level, "Standby catch-up: {} failed; retried on the next run: {}", what, e.getMessage(), e );
         }
         return false;
     }

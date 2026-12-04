@@ -68,6 +68,7 @@ import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
@@ -267,7 +268,7 @@ class StandbyCatchUpTest {
                 delegatesTo( engine.getManager( StructuralIndexService.class ) ) );
         final Builder b = realDeps();
         b.structuralIndex = index;
-        b.chunkFingerprint = steadyChunks( 0 );
+        b.chunkFingerprint = steadyChunks();
         final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
         catchUp.runOnce();
 
@@ -282,35 +283,50 @@ class StandbyCatchUpTest {
         b.denseIndex = denseIndex( 5, true );
         b.bm25Index = bm25Index( true );
         final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
-        assertFalse( catchUp.runOnce().chunksReloaded(), "the first run records the fingerprint" );
+        assertTrue( catchUp.runOnce().chunksReloaded(), "the first run reloads once" );
+        assertFalse( catchUp.runOnce().chunksReloaded(), "then only when the chunk tables change" );
 
         Jdbc.unguarded( ds ).update( "INSERT INTO kg_content_chunks (page_name, chunk_index, text, char_count, "
                 + "token_count_estimate, content_hash) VALUES ('CatchUpChunkPage', 0, 'chunk text', 10, 3, 'h')",
                 ps -> { } );
         try {
             assertTrue( catchUp.runOnce().chunksReloaded() );
-            verify( b.denseIndex, times( 1 ) ).reload();
-            verify( b.bm25Index, times( 1 ) ).reload();
+            verify( b.denseIndex, times( 2 ) ).reload();
+            verify( b.bm25Index, times( 2 ) ).reload();
         } finally {
             Jdbc.unguarded( ds ).update( "DELETE FROM kg_content_chunks WHERE page_name = 'CatchUpChunkPage'", ps -> { } );
         }
     }
 
     @Test
-    void firstRunReloadsAnEmptyDenseIndex() {
+    void theFirstRunReloadsTheChunkIndexesOnce() {
+        // Chunks written between the boot load and the first pass are in the tables but not the indexes.
         final Builder b = providerOnly();
-        b.chunkFingerprint = steadyChunks( 7 );
-        b.denseIndex = mock( RefreshableChunkVectorIndex.class );
-        // Empty at start (its boot load failed); the reload fills it.
-        when( b.denseIndex.size() ).thenReturn( 0, 7 );
-        when( b.denseIndex.reload() ).thenReturn( true );
+        b.chunkFingerprint = steadyChunks();
+        b.denseIndex = denseIndex( 7, true );
         b.bm25Index = bm25Index( true );
         final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
 
-        assertTrue( catchUp.runOnce().chunksReloaded(), "an empty dense index (its boot load failed) is reloaded" );
+        assertTrue( catchUp.runOnce().chunksReloaded(), "the first run reloads the chunk indexes" );
         assertFalse( catchUp.runOnce().chunksReloaded(), "and only once, while the chunk tables stay the same" );
         verify( b.denseIndex, times( 1 ) ).reload();
         verify( b.bm25Index, times( 1 ) ).reload();
+    }
+
+    @Test
+    void aSuccessfulDenseReloadSettlesEvenIfTheIndexStaysEmpty() {
+        // The only embeddings are for another model (left from a model switch, or mid re-embed): the index stays
+        // empty after a reload that worked, and must not be reloaded on every pass.
+        final Builder b = providerOnly();
+        b.chunkFingerprint = steadyChunks();
+        b.denseIndex = denseIndex( 0, true );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
+
+        catchUp.runOnce();
+        catchUp.runOnce();
+        catchUp.runOnce();
+
+        verify( b.denseIndex, times( 1 ) ).reload();
     }
 
     @Test
@@ -321,7 +337,7 @@ class StandbyCatchUpTest {
         b.structuralIndex = mock( StructuralIndexService.class );
         when( b.structuralIndex.health() ).thenReturn( health( IndexHealth.Status.DEGRADED ),
                 health( IndexHealth.Status.UP ) );
-        b.chunkFingerprint = steadyChunks( 7 );
+        b.chunkFingerprint = steadyChunks();
         b.denseIndex = mock( RefreshableChunkVectorIndex.class );
         when( b.denseIndex.size() ).thenReturn( 0, 7 );
         when( b.denseIndex.reload() ).thenReturn( false, true );
@@ -330,10 +346,10 @@ class StandbyCatchUpTest {
         b.connectorFingerprint = mock( ConnectorConfigFingerprint.class );
         when( b.connectorFingerprint.read() ).thenReturn( Optional.of( "before" ), Optional.of( "after" ) );
         final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
-        catchUp.runOnce(); // the empty dense index's reload fails
+        catchUp.runOnce(); // the first run's dense reload and connector rebuild fail
         writePage( "CatchUpRetried", "article", "catchup-retried", "Its first re-processing fails." );
 
-        catchUp.runOnce(); // the dense reload is retried; the page, the structural rebuild and the connectors fail
+        catchUp.runOnce(); // both are retried; the page and the structural rebuild fail
         catchUp.runOnce(); // and are retried
         catchUp.runOnce(); // nothing is owed any more
 
@@ -358,21 +374,21 @@ class StandbyCatchUpTest {
     }
 
     @Test
-    void connectorsRebuildOnlyWhenTheirSettingsChange() throws SQLException {
+    void connectorsRebuildOnTheFirstRunAndWhenTheirSettingsChange() throws SQLException {
         final Builder b = providerOnly();
         b.connectorConfig = mock( ConnectorConfigService.class );
         b.connectorFingerprint = new ConnectorConfigFingerprint( ds );
         final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
         catchUp.runOnce();
         catchUp.runOnce();
-        verify( b.connectorConfig, never() ).rebuild();
+        verify( b.connectorConfig, times( 1 ) ).rebuild(); // a change made while this container booted is caught
 
         Jdbc.unguarded( ds ).update( "INSERT INTO connector_configs (connector_id, connector_type, config) "
                 + "VALUES ('catch-up-probe', 'web', '{}')", ps -> { } );
         try {
             catchUp.runOnce();
             catchUp.runOnce();
-            verify( b.connectorConfig, times( 1 ) ).rebuild();
+            verify( b.connectorConfig, times( 2 ) ).rebuild();
         } finally {
             Jdbc.unguarded( ds ).update( "DELETE FROM connector_configs WHERE connector_id = 'catch-up-probe'", ps -> { } );
         }
@@ -387,15 +403,14 @@ class StandbyCatchUpTest {
         doThrow( new com.wikantik.auth.WikiSecurityException( "groups table gone" ) ).when( b.groupManager ).reload();
         b.bm25Index = bm25Index( true );
         b.chunkFingerprint = mock( ChunkTableFingerprint.class );
-        when( b.chunkFingerprint.reading() ).thenReturn( Optional.of( new ChunkTableFingerprint.Reading( "a", 0 ) ),
-                Optional.of( new ChunkTableFingerprint.Reading( "b", 0 ) ) );
+        when( b.chunkFingerprint.read() ).thenReturn( Optional.of( "a" ), Optional.of( "b" ) );
         final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
         catchUp.runOnce();
 
         catchUp.runOnce();
 
         verify( b.groupManager, times( 2 ) ).reload();
-        verify( b.bm25Index ).reload();
+        verify( b.bm25Index, times( 2 ) ).reload();
     }
 
     @Test
@@ -412,6 +427,29 @@ class StandbyCatchUpTest {
         Files.delete( pageDir.resolve( "CatchUpOntology.md" ) );
         catchUp.runOnce();
         verify( b.ontologyQueue ).deleted( "CatchUpOntology" );
+    }
+
+    @Test
+    void aPageThatKeepsFailingWarnsOnceThenLogsAtDebug() throws Exception {
+        final Builder b = providerOnly();
+        b.watcher = mock( PageDirectoryWatcher.class );
+        when( b.watcher.processExternalChange( "CatchUpStuck" ) ).thenReturn( false );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
+        catchUp.runOnce();
+        writePage( "CatchUpStuck", "article", "catchup-stuck", "Its re-processing always fails." );
+        try {
+            final List< org.apache.logging.log4j.core.LogEvent > events = catchUpLog( () -> {
+                catchUp.runOnce();
+                catchUp.runOnce();
+                catchUp.runOnce();
+            } ).stream().filter( e -> e.getMessage().getFormattedMessage().contains( "CatchUpStuck" ) ).toList();
+
+            verify( b.watcher, times( 3 ) ).processExternalChange( "CatchUpStuck" ); // still retried
+            assertEquals( List.of( "WARN", "DEBUG", "DEBUG" ),
+                    events.stream().map( e -> e.getLevel().name() ).toList(), events.toString() );
+        } finally {
+            Files.deleteIfExists( pageDir.resolve( "CatchUpStuck.md" ) );
+        }
     }
 
     @Test
@@ -511,9 +549,9 @@ class StandbyCatchUpTest {
         return b;
     }
 
-    private static ChunkTableFingerprint steadyChunks( final long embeddingRows ) {
+    private static ChunkTableFingerprint steadyChunks() {
         final ChunkTableFingerprint steady = mock( ChunkTableFingerprint.class );
-        when( steady.reading() ).thenReturn( Optional.of( new ChunkTableFingerprint.Reading( "steady", embeddingRows ) ) );
+        when( steady.read() ).thenReturn( Optional.of( "steady" ) );
         return steady;
     }
 
@@ -532,6 +570,42 @@ class StandbyCatchUpTest {
 
     private static IndexHealth health( final IndexHealth.Status status ) {
         return new IndexHealth( status, 0, 0, Instant.now(), Instant.now(), 0L, 0L );
+    }
+
+    /** Every event {@link StandbyCatchUp} logs, DEBUG included, while {@code r} runs. */
+    private static List< org.apache.logging.log4j.core.LogEvent > catchUpLog( final Runnable r ) {
+        final List< org.apache.logging.log4j.core.LogEvent > got =
+                java.util.Collections.synchronizedList( new java.util.ArrayList<>() );
+        final org.apache.logging.log4j.core.appender.AbstractAppender appender =
+                new org.apache.logging.log4j.core.appender.AbstractAppender( "catchUpLog", null, null, true,
+                        org.apache.logging.log4j.core.config.Property.EMPTY_ARRAY ) {
+                    @Override
+                    public void append( final org.apache.logging.log4j.core.LogEvent e ) {
+                        got.add( e.toImmutable() );
+                    }
+                };
+        appender.start();
+        final org.apache.logging.log4j.core.LoggerContext ctx =
+                ( org.apache.logging.log4j.core.LoggerContext ) org.apache.logging.log4j.LogManager.getContext( false );
+        final org.apache.logging.log4j.core.config.Configuration cfg = ctx.getConfiguration();
+        final String name = StandbyCatchUp.class.getName();
+        final org.apache.logging.log4j.core.config.LoggerConfig previous = cfg.getLoggers().get( name );
+        final org.apache.logging.log4j.core.config.LoggerConfig own = new org.apache.logging.log4j.core.config
+                .LoggerConfig( name, org.apache.logging.log4j.Level.DEBUG, false );
+        own.addAppender( appender, org.apache.logging.log4j.Level.DEBUG, null );
+        cfg.addLogger( name, own );
+        ctx.updateLoggers();
+        try {
+            r.run();
+        } finally {
+            cfg.removeLogger( name );
+            if ( previous != null ) {
+                cfg.addLogger( name, previous );
+            }
+            ctx.updateLoggers();
+            appender.stop();
+        }
+        return List.copyOf( got );
     }
 
     private int auditQueued() {

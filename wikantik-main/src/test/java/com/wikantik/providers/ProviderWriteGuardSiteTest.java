@@ -38,6 +38,7 @@ import java.nio.file.Files;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -115,6 +116,17 @@ class ProviderWriteGuardSiteTest {
         return new ByteArrayInputStream( s.getBytes( StandardCharsets.UTF_8 ) );
     }
 
+    /** Relative paths of every regular file under {@code root}, sorted. */
+    private static java.util.List< String > files( final File root ) throws Exception {
+        try( java.util.stream.Stream< java.nio.file.Path > s = Files.walk( root.toPath() ) ) {
+            return s.filter( Files::isRegularFile ).map( f -> root.toPath().relativize( f ).toString() ).sorted().toList();
+        }
+    }
+
+    private static String read( final File dir, final String rel ) throws Exception {
+        return Files.readString( new File( dir, rel ).toPath() );
+    }
+
     @FunctionalInterface
     private interface Op { void run() throws Exception; }
 
@@ -169,7 +181,9 @@ class ProviderWriteGuardSiteTest {
     void fileSystemPropertiesWriteRefused( @TempDir final File dir ) throws Exception {
         final FileSystemProvider p = plain( dir );
         refused( "write page properties", () -> p.putPageText( page( "P" ), "one" ) );
-        assertFalse( new File( dir, "P.properties" ).exists() );
+        // The page text legitimately landed first (super.putPageText); only the properties file is guarded here.
+        assertEquals( "one", read( dir, "P.md" ) );
+        assertEquals( java.util.List.of( "P.md" ), files( dir ) );
     }
 
     @Test
@@ -195,15 +209,23 @@ class ProviderWriteGuardSiteTest {
     void archiveVersionRefused( @TempDir final File dir ) throws Exception {
         final VersioningFileProvider p = versioning( dir );
         p.putPageText( page( "P" ), "one" );
+        final String propsBefore = read( dir, "OLD/P/page.properties" );
         refused( "archive version", () -> p.putPageText( page( "P" ), "two" ) );
         assertFalse( new File( dir, "OLD/P/1.txt" ).exists() );
+        assertEquals( "one", read( dir, "P.md" ) );
+        assertEquals( propsBefore, read( dir, "OLD/P/page.properties" ) );
     }
 
     @Test
     void versionPropertiesWriteRefusedAfterTextWritten( @TempDir final File dir ) throws Exception {
         final VersioningFileProvider p = versioning( dir );
         p.putPageText( page( "P" ), "one" );
+        final String propsBefore = read( dir, "OLD/P/page.properties" );
         refused( "write version properties", () -> p.putPageText( page( "P" ), "two" ) );
+        // The archive copy and the live text legitimately landed first; page.properties was not rewritten.
+        assertEquals( "one", read( dir, "OLD/P/1.txt" ) );
+        assertEquals( "two", read( dir, "P.md" ) );
+        assertEquals( propsBefore, read( dir, "OLD/P/page.properties" ) );
     }
 
     @Test
@@ -220,7 +242,12 @@ class ProviderWriteGuardSiteTest {
         final VersioningFileProvider p = versioning( dir );
         p.putPageText( page( "P" ), "one" );
         p.putPageText( page( "P" ), "two" );
+        final String propsBefore = read( dir, "OLD/P/page.properties" );
         refused( "delete version properties", () -> p.deleteVersion( "P", PageProvider.LATEST_VERSION ) );
+        // This is the first step of deleteVersion: nothing ran before it, so nothing at all changed.
+        assertEquals( propsBefore, read( dir, "OLD/P/page.properties" ) );
+        assertEquals( "two", read( dir, "P.md" ) );
+        assertEquals( "one", read( dir, "OLD/P/1.txt" ) );
     }
 
     @Test
@@ -229,6 +256,11 @@ class ProviderWriteGuardSiteTest {
         p.putPageText( page( "P" ), "one" );
         p.putPageText( page( "P" ), "two" );
         refused( "restore previous version", () -> p.deleteVersion( "P", PageProvider.LATEST_VERSION ) );
+        // The version properties were trimmed and super.deleteVersion removed the live file legitimately
+        // before this check; the guarded step is copying OLD/P/1.txt back, which must not have happened.
+        assertFalse( new File( dir, "P.md" ).exists() );
+        assertFalse( new File( dir, "P.txt" ).exists() );
+        assertEquals( "one", read( dir, "OLD/P/1.txt" ) );
     }
 
     @Test
@@ -237,15 +269,21 @@ class ProviderWriteGuardSiteTest {
         p.putPageText( page( "P" ), "one" );
         p.putPageText( page( "P" ), "two" );
         p.putPageText( page( "P" ), "three" );
+        final java.util.List< String > before = files( dir );
         refused( "delete version 1 of", () -> p.deleteVersion( "P", 1 ) );
-        assertTrue( new File( dir, "OLD/P/1.txt" ).exists() );
+        assertEquals( before, files( dir ) );
+        assertEquals( "one", read( dir, "OLD/P/1.txt" ) );
     }
 
     @Test
     void versioningMovePageRefused( @TempDir final File dir ) throws Exception {
         final VersioningFileProvider p = versioning( dir );
         p.putPageText( page( "P" ), "one" );
+        final java.util.List< String > before = files( dir );
         refused( "move page", () -> p.movePage( "P", "Q" ) );
+        assertEquals( before, files( dir ) );
+        assertFalse( new File( dir, "Q.md" ).exists() );
+        assertFalse( new File( dir, "OLD/Q" ).exists() );
         assertTrue( new File( dir, "P.md" ).exists() );
     }
 
@@ -255,12 +293,18 @@ class ProviderWriteGuardSiteTest {
     void attachmentDataWriteRefused( @TempDir final File dir ) throws Exception {
         final BasicAttachmentProvider p = attachments( dir );
         refused( "write attachment P/f.txt", () -> p.putAttachmentData( att(), bytes( "v1" ) ) );
+        // Nothing ran before the data write (only an empty directory may exist).
+        assertEquals( java.util.List.of(), files( dir ) );
     }
 
     @Test
     void attachmentPropertiesWriteRefused( @TempDir final File dir ) throws Exception {
         final BasicAttachmentProvider p = attachments( dir );
         refused( "write attachment properties", () -> p.putAttachmentData( att(), bytes( "v1" ) ) );
+        // The data file legitimately landed first; only the properties file is guarded here.
+        final java.util.List< String > landed = files( dir );
+        assertEquals( 1, landed.size(), landed.toString() );
+        assertTrue( landed.get( 0 ).endsWith( "1.txt" ), landed.toString() );
     }
 
     @Test
@@ -268,21 +312,33 @@ class ProviderWriteGuardSiteTest {
         final BasicAttachmentProvider p = attachments( dir );
         p.putAttachmentData( att(), bytes( "v1" ) );
         p.putAttachmentData( att(), bytes( "v2" ) );
+        final java.util.List< String > before = files( dir );
+        final String propsFile = before.stream().filter( f -> f.endsWith( "attachment.properties" ) ).findFirst().orElseThrow();
+        final String propsBefore = read( dir, propsFile );
         refused( "delete attachment version", () -> p.deleteVersion( att() ) );
+        // First step of deleteVersion: no version file was deleted and the properties were not rewritten.
+        assertEquals( before, files( dir ) );
+        assertEquals( propsBefore, read( dir, propsFile ) );
     }
 
     @Test
     void attachmentDeleteAllRefused( @TempDir final File dir ) throws Exception {
         final BasicAttachmentProvider p = attachments( dir );
         p.putAttachmentData( att(), bytes( "v1" ) );
+        final java.util.List< String > before = files( dir );
         refused( "delete attachment P/f.txt", () -> p.deleteAttachment( att() ) );
+        assertEquals( before, files( dir ) );
+        assertEquals( 2, before.size(), before.toString() );
     }
 
     @Test
     void attachmentMoveRefused( @TempDir final File dir ) throws Exception {
         final BasicAttachmentProvider p = attachments( dir );
         p.putAttachmentData( att(), bytes( "v1" ) );
+        final java.util.List< String > before = files( dir );
         refused( "move attachments of", () -> p.moveAttachmentsForPage( "P", "Q" ) );
+        assertEquals( before, files( dir ) );
+        assertFalse( new File( dir, "Q-att" ).exists() );
     }
 
     @Test

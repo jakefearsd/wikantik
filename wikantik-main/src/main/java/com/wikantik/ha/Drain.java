@@ -218,15 +218,7 @@ public final class Drain {
         // Captured before the release: afterwards the other slot may promote and write the shared store.
         final java.util.function.Consumer< Duration >[] saver = newSaverHolder();
         if ( saveListing ) {
-            final long captureStart = deps.clock().nanoTime();
-            step( "capture the page listing", () -> saver[ 0 ] = deps.listing().get() );
-            final long captureMillis = ( deps.clock().nanoTime() - captureStart ) / 1_000_000L;
-            if ( captureMillis > SLOW_CAPTURE_MILLIS ) {
-                LOG.warn( "The page listing capture took {} ms, which lengthened the write pause (writes are refused "
-                        + "from the drain's start until the lease is released)", captureMillis );
-            } else {
-                LOG.debug( "The page listing capture took {} ms", captureMillis );
-            }
+            captureListing( saver );
         }
         step( "release the lease", () -> released[ 0 ] = machine.release() );
         if ( !released[ 0 ] ) {
@@ -241,22 +233,40 @@ public final class Drain {
             return false;
         }
         step( "log ha.stepped_down", () -> HaEvents.steppedDown( holder, epoch, reason ) );
-        if ( saver[ 0 ] != null ) {
-            final Duration remaining = deps.drain().minusNanos( deps.clock().nanoTime() - drainStartNanos );
-            if ( remaining.isNegative() || remaining.isZero() ) {
-                LOG.warn( "Not saving the page listing: the drain bound is used up; the older listing stays" );
-            } else {
-                step( "save the page listing", () -> saver[ 0 ].accept(
-                        remaining.compareTo( Duration.ofSeconds( 5 ) ) > 0 ? Duration.ofSeconds( 5 ) : remaining ) );
-            }
-        } else {
-            LOG.warn( "Not saving the page listing: writes may still have been in flight or the capture failed; "
-                    + "the older listing stays" );
-        }
+        saveListing( saver[ 0 ] );
         if ( exitAfter ) {
             step( "exit", () -> HaExit.exit( HaExit.STEPPED_DOWN ) );
         }
         return true;
+    }
+
+    /** Captures the page listing into {@code saver[0]}, timing it: a slow capture lengthens the write pause. */
+    private void captureListing( final java.util.function.Consumer< Duration >[] saver ) {
+        final long captureStart = deps.clock().nanoTime();
+        step( "capture the page listing", () -> saver[ 0 ] = deps.listing().get() );
+        final long captureMillis = ( deps.clock().nanoTime() - captureStart ) / 1_000_000L;
+        if ( captureMillis > SLOW_CAPTURE_MILLIS ) {
+            LOG.warn( "The page listing capture took {} ms, which lengthened the write pause (writes are refused "
+                    + "from the drain's start until the lease is released)", captureMillis );
+        } else {
+            LOG.debug( "The page listing capture took {} ms", captureMillis );
+        }
+    }
+
+    /** Saves a captured listing within what is left of the drain bound (at most 5 s); no saver means none was captured. */
+    private void saveListing( final java.util.function.Consumer< Duration > saver ) {
+        if ( saver == null ) {
+            LOG.warn( "Not saving the page listing: writes may still have been in flight or the capture failed; "
+                    + "the older listing stays" );
+            return;
+        }
+        final Duration remaining = deps.drain().minusNanos( deps.clock().nanoTime() - drainStartNanos );
+        if ( remaining.isNegative() || remaining.isZero() ) {
+            LOG.warn( "Not saving the page listing: the drain bound is used up; the older listing stays" );
+            return;
+        }
+        step( "save the page listing", () -> saver.accept(
+                remaining.compareTo( Duration.ofSeconds( 5 ) ) > 0 ? Duration.ofSeconds( 5 ) : remaining ) );
     }
 
     @SuppressWarnings( "unchecked" )

@@ -44,7 +44,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import javax.sql.DataSource;
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -181,32 +180,17 @@ public final class StandbyCatchUp {
     }
 
     private final Deps deps;
-    private final Path listingFile;
+    private final SavedListing saved;
     private PageListingSnapshot lastListing;
-    /** The last listing written to {@link #listingFile} (or read from it at boot); an equal one is not written again. */
-    private PageListingSnapshot lastSaved;
-    /**
-     * The listing of the previous run, saved once its re-processing has flushed: Lucene and ontology updates are
-     * only queued by a run, so a listing is never saved by the run that queued them, but by a later one that finds
-     * the queues idle. A saved listing must never be newer than what the indexes applied; older is always safe.
-     */
-    private PageListingSnapshot pendingSave;
     /** Pages whose re-processing is still owed (a failure is retried on the next run). */
     private final Set< String > pendingChanged = new TreeSet<>();
     private final Set< String > pendingDeleted = new TreeSet<>();
     /** Pages whose last re-processing failed: a repeat failure logs at DEBUG, not WARN. */
     private final Set< String > failingPages = new TreeSet<>();
     private boolean structuralDirty;
-    private String lastChunkFingerprint;
-    /*
-     * The first run reloads the chunk indexes and rebuilds the connector registry once: boot loaded them before this
-     * container's first pass, and the active container may have changed the shared rows in between.
-     */
-    private boolean denseDirty = true;
-    private boolean bm25Dirty = true;
-    private String lastConnectorFingerprint;
-    private boolean connectorsDirty = true;
     private volatile boolean stopping;
+    private final CatchUpSteps steps = new CatchUpSteps( () -> stopping );
+    private final SharedTablesCatchUp sharedTables;
 
     public StandbyCatchUp( final Deps deps ) {
         this( deps, null );
@@ -230,9 +214,9 @@ public final class StandbyCatchUp {
      */
     public StandbyCatchUp( final Deps deps, final PageListingSnapshot bootListing, final Path listingFile ) {
         this.deps = deps;
-        this.listingFile = listingFile;
-        this.lastSaved = listingFile == null ? null : PageListingSnapshot.load( listingFile ).orElse( null );
-        this.lastListing = lastSaved != null ? lastSaved : bootListing;
+        this.sharedTables = new SharedTablesCatchUp( deps, steps );
+        this.saved = new SavedListing( listingFile, deps.queuesIdle() );
+        this.lastListing = saved.lastSaved() != null ? saved.lastSaved() : bootListing;
     }
 
     /** The catch-up for an engine: its collaborators, seeded with the page listing its caching provider took at boot. */
@@ -279,7 +263,7 @@ public final class StandbyCatchUp {
      */
     public synchronized java.util.function.Consumer< java.time.Duration > captureListingForSave() {
         final java.util.function.Consumer< java.time.Duration > nothing = budget -> { };
-        if ( listingFile == null || deps.realProvider() == null ) {
+        if ( !saved.enabled() || deps.realProvider() == null ) {
             return nothing;
         }
         if ( owed() ) {
@@ -288,67 +272,20 @@ public final class StandbyCatchUp {
                     structuralDirty ? ", structural rebuild" : "" );
             return nothing;
         }
-        final PageListingSnapshot captured = PageListingSnapshot.capture( deps.realProvider() );
+        final PageListingSnapshot captured = saved.capture( deps.realProvider() );
         if ( captured == null ) {
             return nothing;
         }
         return budget -> saveCaptured( captured, budget );
     }
 
+    /** Runs under the catch-up's monitor, as the state of {@link SavedListing} is guarded by it. */
     private synchronized void saveCaptured( final PageListingSnapshot captured, final java.time.Duration budget ) {
-        final long limit = Math.min( Math.max( budget.toNanos(), 0L ), java.time.Duration.ofSeconds( 5 ).toNanos() );
-        final long deadline = System.nanoTime() + limit;
-        if ( !awaitIdleTwice( deadline ) ) {
-            LOG.warn( "Not saving the page listing at shutdown: the search and ontology queues did not empty within "
-                    + "{} ms; the older listing stays", limit / 1_000_000L );
-            return;
-        }
-        saveListing( captured );
-    }
-
-    /** True when the queues read idle on two checks about 100 ms apart before {@code deadline} (nanoTime). */
-    private boolean awaitIdleTwice( final long deadline ) {
-        int idleChecks = 0;
-        while ( true ) {
-            if ( queuesIdle() ) {
-                if ( ++idleChecks == 2 ) {
-                    return true;
-                }
-            } else {
-                idleChecks = 0;
-            }
-            if ( System.nanoTime() + 100_000_000L > deadline ) {
-                return false;
-            }
-            try {
-                Thread.sleep( 100 );
-            } catch ( final InterruptedException e ) {
-                Thread.currentThread().interrupt();
-                LOG.warn( "Interrupted while waiting for the index queues to empty before saving the page listing" );
-                return false;
-            }
-        }
-    }
-
-    private boolean queuesIdle() {
-        return deps.queuesIdle() == null || deps.queuesIdle().getAsBoolean();
+        saved.saveWhenIdle( captured, budget );
     }
 
     private boolean owed() {
         return structuralDirty || !pendingChanged.isEmpty() || !pendingDeleted.isEmpty();
-    }
-
-    private void saveListing( final PageListingSnapshot listing ) {
-        if ( listing.equals( lastSaved ) ) {
-            return;
-        }
-        try {
-            listing.save( listingFile );
-            lastSaved = listing;
-        } catch ( final IOException e ) {
-            LOG.warn( "Could not save the page listing to {}; a restart will catch up from an older one: {}",
-                    listingFile, e.getMessage(), e );
-        }
     }
 
     /**
@@ -380,23 +317,23 @@ public final class StandbyCatchUp {
 
     private Result run() {
         final PageListingSnapshot.Diff diff = catchUpPages();
-        final boolean chunksReloaded = catchUpChunks();
-        step( "grant refresh", deps.databasePolicy(), p -> {
+        final boolean chunksReloaded = sharedTables.catchUpChunks();
+        steps.step( "grant refresh", deps.databasePolicy(), p -> {
             p.refresh();
             return true;
         } );
-        step( "group reload", deps.groupManager(), g -> {
+        steps.step( "group reload", deps.groupManager(), g -> {
             g.reload();
             return true;
         } );
-        catchUpConnectors();
+        sharedTables.catchUpConnectors();
         return new Result( diff.changed().size(), diff.added().size(), diff.deleted().size(), chunksReloaded );
     }
 
     /** Steps 1 to 3: diff the listing, re-process each owed page, then rebuild what spans pages. */
     private PageListingSnapshot.Diff catchUpPages() {
         PageListingSnapshot.Diff diff = PageListingSnapshot.Diff.EMPTY;
-        savePendingListing();
+        saved.savePending( stopping, owed() );
         final Optional< PageListingSnapshot > now = listing();
         if ( now.isPresent() ) {
             if ( lastListing != null ) {
@@ -410,18 +347,8 @@ public final class StandbyCatchUp {
         if ( structuralDirty ) {
             structuralDirty = !rebuildStructure();
         }
-        if ( pendingSave == null && now.isPresent() && listingFile != null && !stopping && !owed() ) {
-            pendingSave = now.get();
-        }
+        saved.offerPending( now.orElse( null ), stopping, owed() );
         return diff;
-    }
-
-    /** Start of a run: the previous run's listing is saved if all its work has been applied (nothing owed, queues idle). */
-    private void savePendingListing() {
-        if ( pendingSave != null && listingFile != null && !stopping && !owed() && queuesIdle() ) {
-            saveListing( pendingSave );
-            pendingSave = null;
-        }
     }
 
     private void owe( final PageListingSnapshot.Diff diff ) {
@@ -457,8 +384,8 @@ public final class StandbyCatchUp {
         for ( final String slug : List.copyOf( owed ) ) {
             // WARN on a page's first failure; while it keeps failing, DEBUG (it is still retried every run).
             final Level level = failingPages.contains( slug ) ? Level.DEBUG : Level.WARN;
-            final boolean done = step( "page re-processing of " + slug, deps.watcher(), w -> local.test( w, slug ),
-                    level ) & step( "ontology sync of " + slug, deps.ontologyQueue(), q -> {
+            final boolean done = steps.step( "page re-processing of " + slug, deps.watcher(), w -> local.test( w, slug ),
+                    level ) & steps.step( "ontology sync of " + slug, deps.ontologyQueue(), q -> {
                         ontology.accept( q, slug );
                         return true;
                     }, level );
@@ -473,98 +400,12 @@ public final class StandbyCatchUp {
 
     /** The structural rebuild (a DEGRADED index counts as failed), then the Page Graph cache drop. */
     private boolean rebuildStructure() {
-        return step( "structural index rebuild", deps.structuralIndex(), index -> {
+        return steps.step( "structural index rebuild", deps.structuralIndex(), index -> {
             index.rebuild();
             return index.health().status() != IndexHealth.Status.DEGRADED;
-        } ) && step( "Page Graph cache drop", deps.pageGraph(), graph -> {
+        } ) && steps.step( "Page Graph cache drop", deps.pageGraph(), graph -> {
             graph.invalidateCache();
             return true;
         } );
-    }
-
-    /**
-     * Step 4: reload the chunk indexes on the first run and whenever the shared chunk tables changed. A reload owed
-     * stays owed until the index reports it succeeded (an index left empty by a successful reload, say with
-     * embeddings only for another model, is not reloaded again).
-     */
-    private boolean catchUpChunks() {
-        if ( deps.chunkFingerprint() == null ) {
-            return false;
-        }
-        deps.chunkFingerprint().read().ifPresent( this::recordChunks );
-        if ( !denseDirty && !bm25Dirty ) {
-            return false;
-        }
-        LOG.info( "Standby catch-up: reloading the chunk indexes (dense owed: {}, BM25 owed: {})", denseDirty,
-                bm25Dirty );
-        if ( denseDirty ) {
-            denseDirty = !step( "dense chunk index reload", deps.denseIndex(), RefreshableChunkVectorIndex::reload );
-        }
-        if ( bm25Dirty ) {
-            bm25Dirty = !step( "BM25 chunk index reload", deps.bm25Index(), LuceneBm25ChunkIndex::reload );
-        }
-        return true;
-    }
-
-    /** Owes both reloads when the chunk tables moved since the last reading. */
-    private void recordChunks( final String fingerprint ) {
-        final boolean moved = lastChunkFingerprint != null && !lastChunkFingerprint.equals( fingerprint );
-        denseDirty |= moved;
-        bm25Dirty |= moved;
-        lastChunkFingerprint = fingerprint;
-    }
-
-    /**
-     * Step 5, connectors: rebuild the registry on the first run, then only when the connector settings changed (or a
-     * rebuild is owed).
-     */
-    private void catchUpConnectors() {
-        if ( deps.connectorConfig() == null || deps.connectorFingerprint() == null ) {
-            return;
-        }
-        final Optional< String > now = deps.connectorFingerprint().read();
-        if ( now.isPresent() ) {
-            connectorsDirty |= lastConnectorFingerprint != null && !lastConnectorFingerprint.equals( now.get() );
-            lastConnectorFingerprint = now.get();
-        }
-        if ( connectorsDirty ) {
-            connectorsDirty = !step( "connector rebuild", deps.connectorConfig(), c -> {
-                c.rebuild();
-                return true;
-            } );
-        }
-    }
-
-    /** One area's work on its collaborator; false (or a throw) means it failed and is owed. */
-    @FunctionalInterface
-    private interface Step< T > {
-        boolean run( T target ) throws Exception;
-    }
-
-    /**
-     * Runs {@code action} on {@code target}; true when it succeeded or the area is not wired (null target). A failure
-     * is logged, never thrown. Once a stop is requested, nothing runs and the area stays owed.
-     */
-    private < T > boolean step( final String what, final T target, final Step< T > action ) {
-        return step( what, target, action, Level.WARN );
-    }
-
-    /** As {@link #step(String, Object, Step)}, logging a failure at {@code level}. */
-    private < T > boolean step( final String what, final T target, final Step< T > action, final Level level ) {
-        if ( target == null ) {
-            return true;
-        }
-        if ( stopping ) {
-            return false;
-        }
-        try {
-            if ( action.run( target ) ) {
-                return true;
-            }
-            LOG.log( level, "Standby catch-up: {} did not complete; retried on the next run", what );
-        } catch ( final Exception e ) {
-            LOG.log( level, "Standby catch-up: {} failed; retried on the next run: {}", what, e.getMessage(), e );
-        }
-        return false;
     }
 }

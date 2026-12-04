@@ -22,6 +22,11 @@
 #                     active's image
 #   reset-lease       after a database restore, with no slot running: clear the hold and mark
 #                     the lease released (refused while a slot container runs)
+#   clear-hold        clear the hold on the database with the statement the app's own
+#                     DELETE /admin/ha/hold runs (that route needs an active slot; this does
+#                     not), resetting the hold window too; refused while the single wikantik container runs
+#                     beside a slot container (an interrupted enable: remove the slot first,
+#                     bin/bluegreen.sh disable, never clear the hold)
 #
 # Options:
 #   --project-dir DIR   the compose project folder (default: the folder above this script)
@@ -50,7 +55,7 @@
 # POSTGRES_USER: no credential passes through this script. A dropped caller (ssh hang-up, a
 # closed pipe) does not stop a command half-way.
 #
-# One run at a time: enable, disable, release, rollback and reset-lease hold an exclusive lock on
+# One run at a time: enable, disable, release, rollback, reset-lease and clear-hold hold an exclusive lock on
 # .bluegreen.lock in the project folder for the whole run; they wait BLUEGREEN_LOCK_WAIT seconds
 # for it (long enough for a reader's brief probe) and refuse (exit 1) when another run still holds
 # it. status, active and spare never hold it and never wait for it.
@@ -104,6 +109,10 @@ COMPOSE_FILES=(docker-compose.yml docker-compose.prod.yml docker-compose.bluegre
 SQL_SELECT="SELECT coalesce(holder, ''), epoch, released, hold, coalesce(holder_version, ''), expires FROM ha_lease WHERE name = 'active'"
 SQL_SET_HOLD="UPDATE ha_lease SET hold = true WHERE name = 'active' RETURNING hold"
 SQL_CLEAR_HOLD="UPDATE ha_lease SET hold = false, last_unplanned_takeover = CASE WHEN hold THEN NULL ELSE last_unplanned_takeover END WHERE name = 'active' RETURNING hold"
+# enable step 5 only: the same, and a released row's release instant is re-stamped (a release sets
+# expires = now()). Blue has already read the row, so to it this is a release that came after its first
+# read, a planned handover taken at once, never the young-version wait a reboot gets (spec D3.2).
+SQL_CLEAR_HOLD_HANDOVER="UPDATE ha_lease SET hold = false, last_unplanned_takeover = CASE WHEN hold THEN NULL ELSE last_unplanned_takeover END, expires = CASE WHEN released THEN now() ELSE expires END WHERE name = 'active' RETURNING hold"
 SQL_RESET_LEASE="UPDATE ha_lease SET hold = false, released = true WHERE name = 'active' RETURNING released"
 
 # ---------- output ----------
@@ -359,6 +368,7 @@ lease_update() {  # lease_update SQL WANT — run an UPDATE … RETURNING; fails
 }
 set_hold()   { lease_update "${SQL_SET_HOLD}" t; }
 clear_hold() { lease_update "${SQL_CLEAR_HOLD}" f; }
+clear_hold_handover() { lease_update "${SQL_CLEAR_HOLD_HANDOVER}" f; }
 
 # holds_lease_row SVC — does the lease row name SVC's slot as the holder (and not released)?
 holds_lease_row() {
@@ -369,8 +379,10 @@ holds_lease_row() {
 # is still held by one of them (its drain did not release it: the hold was set, it was still
 # promoting, or its stop timed out), mark it released — conditional on the holder and epoch read
 # just now, so a slot that took it meanwhile is never touched; the hold is left as it is. The next
-# slot then takes it as a planned handover: no wait for expiry, no last_unplanned_takeover, no
-# young-version extra wait. Never fails the command: without it the row frees itself on expiry.
+# slot then takes it as a planned handover: no wait for expiry and no last_unplanned_takeover. A
+# young slot on another version than the row's holder_version still waits one extra lease (the
+# reboot rule: the release came before it first read the row). Never fails the command: without it
+# the row frees itself on expiry.
 release_gone_holder() {
     local s owner=""
     if ! lease_read; then
@@ -523,7 +535,7 @@ recover_handover() {
     if ! poll_until "${BOOT_TIMEOUT}" check_ready "${old}"; then
         local seen; seen="$(describe_probe)"
         if lease_read && [[ "${L_HOLD}" == t ]]; then
-            die "${why}. ${new} was removed and ${old} started again, but the hold is set; no slot will take over until it is cleared (bin/bluegreen.sh reset-lease after checking, or clear the hold). The spare slot ${new} is empty."
+            die "${why}. ${new} was removed and ${old} started again, but the hold is set; no slot will take over until it is cleared (bin/bluegreen.sh clear-hold, after checking why it was set). The spare slot ${new} is empty."
         fi
         die "${why}. ${new} was removed and ${old} started again, but it did not become active within ${BOOT_TIMEOUT}s (${seen}): no slot is active. The spare slot ${new} is empty; see bin/bluegreen.sh status."
     fi
@@ -552,12 +564,16 @@ recover_handover() {
 
 ENABLE_IMAGE=""
 
-# enable_undo_blue WHY — step 3 failed: the single container never stopped.
+# enable_undo_blue WHY — step 3 failed: the single container never stopped. The hold is cleared only
+# once wikantik-blue is verified gone: cleared beside a blue still there (or of unknown state), blue
+# would take the free lease and turn active beside the single container, two writers.
 enable_undo_blue() {
     local ok=1
     say "removing wikantik-blue and clearing the hold; the single container keeps serving."
-    remove_svc wikantik-blue || ok=0
-    clear_hold || { err "could not clear the hold; clear it with: bin/bluegreen.sh reset-lease"; ok=0; }
+    if ! remove_svc wikantik-blue; then
+        die "enable failed: $1. wikantik-blue could NOT be removed, so the hold stays set (cleared, wikantik-blue would take the lease beside the single wikantik container: two writers); wikantik never stopped and serves. Remove it by hand: docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.bluegreen.yml rm -s -f wikantik-blue; then, with no slot container left, clear the hold: bin/bluegreen.sh clear-hold"
+    fi
+    clear_hold || { err "could not clear the hold; clear it with: bin/bluegreen.sh clear-hold"; ok=0; }
     (( ok )) || die "enable failed: $1. Restoring was incomplete (see above); wikantik never stopped."
     die "enable failed: $1. wikantik-blue removed, hold cleared; wikantik never stopped."
 }
@@ -579,7 +595,7 @@ enable_restore_single() {
     else
         err "the proxy could not be removed, so wikantik was NOT started (both publish port 8080)."
     fi
-    clear_hold || { err "could not clear the hold; clear it with: bin/bluegreen.sh reset-lease"; ok=0; }
+    clear_hold || { err "could not clear the hold; clear it with: bin/bluegreen.sh clear-hold"; ok=0; }
     if (( ok )); then
         say "waiting up to ${HEALTH_TIMEOUT}s for wikantik to be healthy."
         poll_until "${HEALTH_TIMEOUT}" check_healthy wikantik || { err "wikantik is not healthy ($(describe_probe))."; ok=0; }
@@ -625,7 +641,7 @@ cmd_enable() {
     up_svc proxy || enable_restore_single "could not start the proxy"
 
     say "5/7 clearing the hold; wikantik-blue takes the lease."
-    clear_hold || enable_restore_single "could not clear the hold"
+    clear_hold_handover || enable_restore_single "could not clear the hold"
 
     say "6/7 waiting up to ${TAKEOVER_TIMEOUT}s for wikantik-blue to become active."
     wait_takeover wikantik-blue \
@@ -666,8 +682,10 @@ disable_restore() {
     if (( DISABLE_LATEST_MOVED )) && [[ -n "${DISABLE_LATEST}" ]]; then
         quiet docker tag "${DISABLE_LATEST}" wikantik:latest || { err "could not point wikantik:latest back at ${DISABLE_LATEST}."; ok=0; }
     fi
-    up_svc proxy "${active}" || { err "could not start the proxy and ${active}."; ok=0; }
-    clear_hold || { err "could not clear the hold; clear it with: bin/bluegreen.sh reset-lease"; ok=0; }
+    # --no-recreate: an active slot still running (its spare could not be removed) is never recreated,
+    # even if its tag moved; a removed one is created again from its tag.
+    up_svc --no-recreate proxy "${active}" || { err "could not start the proxy and ${active}."; ok=0; }
+    clear_hold || { err "could not clear the hold; clear it with: bin/bluegreen.sh clear-hold"; ok=0; }
     if poll_until "${BOOT_TIMEOUT}" check_ready "${active}"; then
         say "${active} is active again."
     else
@@ -730,7 +748,7 @@ cmd_disable() {
     clear_hold || held=1
     rm -f .topology
     if (( held )); then
-        die "the single topology runs, but the hold could not be cleared; clear it with: bin/bluegreen.sh reset-lease"
+        die "the single topology runs, but the hold could not be cleared; clear it with: bin/bluegreen.sh clear-hold"
     fi
     say "done: single topology; wikantik serves."
 }
@@ -763,7 +781,7 @@ cmd_release() {
     local image="$1" active spare spare_tag
     [[ "$(topology)" == bluegreen ]] || die "the topology is single (no .topology marker in ${PWD}); release is for blue/green."
     lease_read || die "cannot read the lease row; refusing to release."
-    [[ "${L_HOLD}" == f ]] || die "refusing: the hold is set (failover is blocked). Clear it first: DELETE /admin/ha/hold, or bin/bluegreen.sh reset-lease after a restore."
+    [[ "${L_HOLD}" == f ]] || die "refusing: the hold is set (failover is blocked). Clear it first: DELETE /admin/ha/hold, or bin/bluegreen.sh clear-hold (reset-lease after a restore)."
     find_active
     [[ -n "${ACTIVE}" ]] || die "refusing: no slot is active. See bin/bluegreen.sh status."
     lease_capable "${image}" || die "refusing: ${image} cannot run as a slot: ${WHY}."
@@ -832,7 +850,7 @@ cmd_rollback() {
     local active spare spare_image
     [[ "$(topology)" == bluegreen ]] || die "the topology is single (no .topology marker in ${PWD}); rollback here is for blue/green."
     lease_read || die "cannot read the lease row; refusing to roll back."
-    [[ "${L_HOLD}" == f ]] || die "refusing: the hold is set (failover is blocked). Clear it first: DELETE /admin/ha/hold."
+    [[ "${L_HOLD}" == f ]] || die "refusing: the hold is set (failover is blocked). Clear it first: DELETE /admin/ha/hold, or bin/bluegreen.sh clear-hold."
     find_active
     [[ -n "${ACTIVE}" ]] || die "refusing: no slot is active. See bin/bluegreen.sh status."
     check_lease_period
@@ -880,6 +898,30 @@ cmd_reset_lease() {
     done
     say "resetting the lease row: hold cleared, lease released (a slot takes it as soon as one starts)."
     lease_update "${SQL_RESET_LEASE}" t || die "could not reset the lease row (is the db up, and is there an ha_lease 'active' row? migration V101)."
+    say "done."
+}
+
+# cmd_clear_hold — the hold without the API (which needs an active slot). Refused while the single
+# wikantik container runs beside any slot container, or when docker cannot say: after an
+# interrupted enable a slot would take the freed lease and write beside the single container.
+cmd_clear_hold() {
+    local s single slots=()
+    ctr_info wikantik
+    single="${C_STATE}"
+    if [[ "${single}" == unknown ]]; then
+        die "refusing: cannot tell whether the single wikantik container runs (docker compose ps failed); the hold stays set."
+    fi
+    if [[ "${single}" != absent && "${single}" != exited && "${single}" != created && "${single}" != dead ]]; then
+        for s in "${SLOTS[@]}"; do
+            ctr_info "${s}"
+            if [[ "${C_STATE}" != absent ]]; then slots+=("${s} (${C_STATE})"); fi
+        done
+    fi
+    if (( ${#slots[@]} )); then
+        die "refusing: the single wikantik container is ${single} beside ${slots[*]} (an interrupted enable); cleared, the hold would let a slot take the lease and write beside it. Remove the slot first: bin/bluegreen.sh disable when the topology is blue/green, otherwise docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.bluegreen.yml rm -s -f <slot>. Never clear the hold beside the single container."
+    fi
+    say "clearing the hold (and the hold window, when the hold was set): a slot may take the lease again."
+    clear_hold || die "could not clear the hold (is the db up, and is there an ha_lease 'active' row? migration V101)."
     say "done."
 }
 
@@ -1024,7 +1066,7 @@ main() {
                 esac
                 shift
             done ;;
-        active|spare|enable|disable|rollback|reset-lease)
+        active|spare|enable|disable|rollback|reset-lease|clear-hold)
             if (( $# )); then
                 case "$1" in -h|--help) print_help; exit 0 ;; esac
                 usage "${cmd} takes no arguments."
@@ -1043,7 +1085,7 @@ main() {
     done
     LOG_FILE="${PWD}/.bluegreen.log"
     case "${cmd}" in
-        enable|disable|release|rollback|reset-lease) take_lock; rotate_log ;;
+        enable|disable|release|rollback|reset-lease|clear-hold) take_lock; rotate_log ;;
         active|spare) lock_is_free || NO_REMOVE=1 ;;
     esac
 
@@ -1056,6 +1098,7 @@ main() {
         release)     cmd_release "$1" ;;
         rollback)    cmd_rollback ;;
         reset-lease) cmd_reset_lease ;;
+        clear-hold)  cmd_clear_hold ;;
     esac
 }
 

@@ -53,6 +53,35 @@ cat > "${TMP}/shim/docker" <<EOF
 #!/usr/bin/env bash
 echo "\$*" >> "${TMP}/docker.calls"
 echo "\${WIKANTIK_HOST_PORT:-UNSET}" >> "${TMP}/docker.env"
+# docker ps answers from \$DOCKER_PS_OUT (see ps-emul) and fails when DOCKER_PS_FAILS is set
+if [[ "\$1" == ps ]]; then
+    [[ -z "\${DOCKER_PS_FAILS:-}" ]] || { echo "Cannot connect to the Docker daemon" >&2; exit 1; }
+    "${TMP}/shim/ps-emul" "\$@"
+fi
+exit 0
+EOF
+# ps-emul: docker ps over \$DOCKER_PS_OUT (compose container names repo-<service>-<n>, one per line).
+# Repeated --filter label=com.docker.compose.service=X flags AND together, exactly as Docker's do, so a
+# check that ORs services through one docker ps call is caught here rather than on the host.
+cat > "${TMP}/shim/ps-emul" <<'EOF'
+#!/usr/bin/env bash
+want=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --filter)
+            [[ "$2" == label=com.docker.compose.service=* ]] && want+=("${2#label=com.docker.compose.service=}")
+            shift 2 ;;
+        --format) shift 2 ;;
+        *) shift ;;
+    esac
+done
+while IFS= read -r name; do
+    [[ -n "${name}" ]] || continue
+    svc="${name#repo-}"; svc="${svc%-*}"
+    keep=1
+    for w in "${want[@]}"; do [[ "${svc}" == "${w}" ]] || keep=0; done
+    if [[ "${keep}" -eq 1 ]]; then printf '%s\n' "${name}"; fi
+done <<<"${DOCKER_PS_OUT:-}"
 exit 0
 EOF
 cat > "${TMP}/shim/curl" <<EOF
@@ -60,7 +89,7 @@ cat > "${TMP}/shim/curl" <<EOF
 echo "\$*" >> "${TMP}/curl.calls"
 exit 0
 EOF
-chmod +x "${TMP}/shim/docker" "${TMP}/shim/curl"
+chmod +x "${TMP}/shim/docker" "${TMP}/shim/curl" "${TMP}/shim/ps-emul"
 
 # run_shimmed [ENV_VAR=VAL ...] -- ARGS...  → runs bin/container.sh with the
 # shims first on PATH, recording into fresh call logs.
@@ -181,6 +210,7 @@ bg_run() {
     BG_OUT="$(env BG_LOG="${TMP}/bg.log" "${envs[@]+"${envs[@]}"}" PATH="${TMP}/shim:${PATH}" "${SB}/bin/container.sh" "$@" 2>&1)" || BG_RC=$?
 }
 docker_calls() { cat "${TMP}/docker.calls" 2>/dev/null || true; }
+compose_calls() { grep '^compose' "${TMP}/docker.calls" 2>/dev/null || true; }
 
 test_bluegreen_overlay() {
     bg_sandbox bluegreen
@@ -248,8 +278,9 @@ test_bluegreen_no_active_slot() {
         # shellcheck disable=SC2086
         bg_run -- -e prod ${c}
         [[ "${BG_RC}" -eq 1 ]] || fail "'${c}' with no active slot exited ${BG_RC}, want 1: ${BG_OUT}"
-        grep -q 'wikantik-blue' <<<"${BG_OUT}" && grep -q 'wikantik-green' <<<"${BG_OUT}" \
-            || fail "'${c}': the error must name both slots: ${BG_OUT}"
+        if ! grep -q 'wikantik-blue' <<<"${BG_OUT}" || ! grep -q 'wikantik-green' <<<"${BG_OUT}"; then
+            fail "'${c}': the error must name both slots: ${BG_OUT}"
+        fi
         [[ -z "$(docker_calls)" ]] || fail "'${c}' ran docker anyway: $(docker_calls)"
     done
     ok "blue/green: no active slot fails with exit 1 naming wikantik-blue and wikantik-green"
@@ -274,7 +305,7 @@ test_bluegreen_up_never_recreates() {
         || fail "down must stay a plain down with the overlay: $(docker_calls)"
     bg_sandbox single
     bg_run -- -e prod up -d
-    [[ "$(docker_calls)" == "compose -f docker-compose.yml -f docker-compose.prod.yml up -d" ]] || fail "single up -d changed: $(docker_calls)"
+    [[ "$(compose_calls)" == "compose -f docker-compose.yml -f docker-compose.prod.yml up -d" ]] || fail "single up -d changed: $(docker_calls)"
     bg_run -- -e prod up -d --force-recreate wikantik
     docker_calls | grep -qF 'up -d --force-recreate wikantik' || fail "single --force-recreate changed: $(docker_calls)"
     ok "blue/green up -d is up -d --no-recreate; --force-recreate is refused; single is unchanged"
@@ -288,8 +319,10 @@ test_bluegreen_up_refuses_bare_wikantik() {
         # shellcheck disable=SC2086
         bg_run -- -e prod ${c}
         [[ "${BG_RC}" -eq 2 ]] || fail "'${c}' must be refused (rc ${BG_RC}): ${BG_OUT}"
-        grep -q 'wikantik-blue' <<<"${BG_OUT}" && grep -q 'wikantik-green' <<<"${BG_OUT}" && grep -q 'bin/bluegreen.sh' <<<"${BG_OUT}" \
-            || fail "'${c}': the message must name the slots and bin/bluegreen.sh: ${BG_OUT}"
+        if ! grep -q 'wikantik-blue' <<<"${BG_OUT}" || ! grep -q 'wikantik-green' <<<"${BG_OUT}" \
+            || ! grep -q 'bin/bluegreen.sh' <<<"${BG_OUT}"; then
+            fail "'${c}': the message must name the slots and bin/bluegreen.sh: ${BG_OUT}"
+        fi
         [[ -z "$(docker_calls)" ]] || fail "'${c}' reached docker: $(docker_calls)"
     done
     bg_run -- -e prod up -d db backup
@@ -300,6 +333,39 @@ test_bluegreen_up_refuses_bare_wikantik() {
     ok "blue/green up refuses a bare wikantik (a single-mode writer beside the slots); single unchanged"
 }
 test_bluegreen_up_refuses_bare_wikantik
+
+# A single-topology `up` beside slot containers (an interrupted enable, or a removed .topology) would
+# start a single-mode writer next to a lease-mode one.
+test_single_up_refuses_beside_slot_containers() {
+    local topo c
+    for topo in single ""; do
+        # shellcheck disable=SC2086  # an empty topology means no marker file at all
+        bg_sandbox ${topo}
+        for c in "up -d" "up -d wikantik" "up"; do
+            # shellcheck disable=SC2086
+            bg_run DOCKER_PS_OUT=$'repo-wikantik-blue-1\nrepo-wikantik-green-1' -- -e prod ${c}
+            [[ "${BG_RC}" -eq 2 ]] || fail "single '${c}' beside slot containers must be refused with 2 (rc ${BG_RC}): ${BG_OUT}"
+            if ! grep -q 'repo-wikantik-blue-1' <<<"${BG_OUT}" || ! grep -q 'repo-wikantik-green-1' <<<"${BG_OUT}" \
+                || ! grep -q 'bin/bluegreen.sh' <<<"${BG_OUT}"; then
+                fail "the refusal must name the containers and bin/bluegreen.sh: ${BG_OUT}"
+            fi
+            [[ -z "$(compose_calls)" ]] || fail "'${c}' reached compose: $(docker_calls)"
+        done
+    done
+    docker_calls | grep -qF 'label=com.docker.compose.service=wikantik-blue' || fail "the check must look for the slot services: $(docker_calls)"
+    bg_run DOCKER_PS_OUT=repo-wikantik-green-1 -- -e prod up -d
+    [[ "${BG_RC}" -eq 2 ]] || fail "one slot container is enough to refuse (rc ${BG_RC})"
+    bg_run DOCKER_PS_FAILS=1 -- -e prod up -d
+    [[ "${BG_RC}" -ne 0 && -z "$(compose_calls)" ]] || fail "an unanswered docker ps must not start the single container (rc ${BG_RC}): $(docker_calls)"
+    bg_run DOCKER_PS_OUT=$'repo-wikantik-1\nrepo-db-1\nrepo-backup-1' -- -e prod up -d
+    [[ "${BG_RC}" -eq 0 ]] || fail "single up -d without slot containers failed: ${BG_OUT}"
+    bg_run DOCKER_PS_OUT=repo-wikantik-blue-1 -- -e dev up -d
+    [[ "${BG_RC}" -eq 0 ]] || fail "-e dev is not checked (rc ${BG_RC}): ${BG_OUT}"
+    bg_run DOCKER_PS_OUT=repo-wikantik-blue-1 -- -e prod down
+    [[ "${BG_RC}" -eq 0 ]] || fail "single down is not checked (rc ${BG_RC}): ${BG_OUT}"
+    ok "single-topology -e prod up refuses (exit 2) beside wikantik-blue/wikantik-green containers"
+}
+test_single_up_refuses_beside_slot_containers
 
 test_bluegreen_marker_and_errors() {
     if [[ "$(id -u)" -ne 0 ]]; then
@@ -312,7 +378,9 @@ test_bluegreen_marker_and_errors() {
     fi
     bg_sandbox bluegreen
     bg_run -- -e prod logs wikantik
-    grep -q 'no active slot' <<<"${BG_OUT}" && grep -q 'bluegreen.sh' <<<"${BG_OUT}" || fail "bluegreen.sh's own error is hidden: ${BG_OUT}"
+    if ! grep -q 'no active slot' <<<"${BG_OUT}" || ! grep -q 'bluegreen.sh' <<<"${BG_OUT}"; then
+        fail "bluegreen.sh's own error is hidden: ${BG_OUT}"
+    fi
     ok "an unreadable .topology fails; bluegreen.sh's stderr is shown"
 }
 test_bluegreen_marker_and_errors

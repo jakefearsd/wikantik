@@ -147,6 +147,7 @@ t_help() {
     expect_rc 0
     expect_out 'bin/bluegreen.sh'
     expect_out 'release IMAGE'
+    expect_out 'clear-hold'
     expect_out 'HEALTH_TIMEOUT'
     expect_out 'LEASE_SECONDS'
     expect_out 'PROMOTE_TIMEOUT'
@@ -194,7 +195,7 @@ create wikantik-blue v2
 stop wikantik
 rm wikantik
 create proxy caddy
-sql clear-hold
+sql clear-hold handover
 takeover wikantik-blue planned
 create wikantik-green v2
 EOF
@@ -266,7 +267,7 @@ create wikantik-blue v2
 stop wikantik
 rm wikantik
 create proxy caddy
-sql clear-hold
+sql clear-hold handover
 stop wikantik-blue
 rm wikantik-blue
 stop proxy
@@ -292,7 +293,7 @@ create wikantik-blue v2
 stop wikantik
 rm wikantik
 create proxy caddy
-sql clear-hold
+sql clear-hold handover
 takeover wikantik-blue planned
 stop wikantik-blue
 rm wikantik-blue
@@ -305,6 +306,43 @@ EOF
     [[ "$(st_get lease/released)" == t && -z "$(st_get lease/holder)" ]] || fail "dead holder left in the row"
     expect_running wikantik
     expect_topology single
+}
+
+t_enable_undo_keeps_hold_when_blue_cannot_be_removed() {
+    # step 3 failed and wikantik-blue cannot be removed: clearing the hold would let it take the
+    # free lease and turn active beside the still-running single container (two writers)
+    single_world
+    st_put svcfault/wikantik-blue unhealthy
+    st_put stop_fails/wikantik-blue 1
+    run_bg enable
+    expect_rc 1
+    expect_events <<'EOF'
+sql set-hold
+tag v2 wikantik:blue
+tag v2 wikantik:green
+create wikantik-blue v2
+EOF
+    [[ "$(st_get lease/hold)" == t ]] || fail "the hold was cleared although wikantik-blue is still there"
+    expect_out 'wikantik-blue could NOT be removed'
+    expect_out 'hold stays set'
+    expect_out 'rm -s -f wikantik-blue'
+    expect_running wikantik
+    expect_topology single
+    rm -rf "${BGSTUB_STATE}/ctr/wikantik-blue"   # the operator's manual step (the invariants check the rest)
+}
+
+t_enable_undo_keeps_hold_when_blue_state_unknown() {
+    single_world
+    st_put svcfault/wikantik-blue unhealthy
+    st_put ps-fails-after-event "create wikantik-blue v2"   # the daemon stops answering `ps`
+    run_bg enable
+    expect_rc 1
+    [[ "$(st_get lease/hold)" == t ]] || fail "the hold was cleared although wikantik-blue's state is unknown"
+    if grep -q 'sql clear-hold' "${BGSTUB_STATE}/events.log"; then fail "clear-hold ran"; fi
+    expect_out 'wikantik-blue could NOT be removed'
+    expect_running wikantik
+    # the stub removed it or not, the script cannot know; take it away so the invariants judge only the script
+    rm -rf "${BGSTUB_STATE}/ctr/wikantik-blue"
 }
 
 t_enable_restore_reports_ps_failure() {
@@ -420,6 +458,24 @@ EOF
     expect_running wikantik-blue wikantik-green proxy
     expect_out 'wikantik-green .*running'
     expect_topology bluegreen
+}
+
+t_disable_restore_never_recreates_the_running_active() {
+    # the spare cannot be removed, so the restore runs with the active still serving; its tag has
+    # moved meanwhile (as a release in progress elsewhere would): `up` must not recreate it
+    bg_world
+    set_tag wikantik:blue v3
+    st_put stop_fails/wikantik-green 1
+    run_bg disable
+    expect_rc 1
+    expect_events <<'EOF'
+sql set-hold
+sql clear-hold
+EOF
+    expect_holder wikantik-blue
+    [[ "$(ctr_get wikantik-blue image)" == sha256:v2 ]] || fail "the active slot was recreated"
+    grep -q -- 'up -d --no-deps --no-recreate proxy wikantik-blue' "${BGSTUB_STATE}/calls.log" \
+        || fail "the restore's up lacks --no-recreate: $(grep ' up ' "${BGSTUB_STATE}/calls.log")"
 }
 
 t_disable_refuses_in_single() {
@@ -952,6 +1008,62 @@ t_reset_lease_refuses_running_slot() {
     expect_holder wikantik-blue
 }
 
+t_clear_hold_bluegreen() {
+    bg_world
+    set_lease hold=t lut="2026-12-04 00:00:01+00"
+    run_bg clear-hold
+    expect_rc 0
+    expect_events <<'EOF'
+sql clear-hold
+EOF
+    [[ "$(st_get lease/hold)" == f ]] || fail "hold left set"
+    [[ -z "$(st_get lease/lut)" ]] || fail "clearing a set hold must reset last_unplanned_takeover, as the app does"
+    expect_holder wikantik-blue
+}
+
+t_clear_hold_single_without_slots() {
+    single_world
+    set_lease hold=t
+    run_bg clear-hold
+    expect_rc 0
+    expect_events <<'EOF'
+sql clear-hold
+EOF
+    [[ "$(st_get lease/hold)" == f ]] || fail "hold left set"
+}
+
+t_clear_hold_refuses_single_beside_a_slot() {
+    # an interrupted enable: the single container still runs and a slot container exists. Cleared,
+    # the hold would let the slot take the lease and write beside the single container.
+    local state
+    for state in running exited; do
+        rm -rf "${BGSTUB_STATE}/ctr" && mkdir -p "${BGSTUB_STATE}/ctr"
+        : > "${BGSTUB_STATE}/events.log"
+        single_world
+        put_ctr wikantik-green v2 "${state}"
+        set_lease hold=t
+        run_bg clear-hold
+        expect_rc 1
+        expect_out 'refusing'
+        expect_out 'wikantik-green'
+        expect_out 'bin/bluegreen.sh disable'
+        expect_no_events
+        [[ "$(st_get lease/hold)" == t ]] || fail "the hold was cleared beside the single container (${state} slot)"
+    done
+    rm -rf "${BGSTUB_STATE}/ctr/wikantik-green"
+}
+
+t_clear_hold_refuses_when_state_unknown() {
+    single_world
+    set_lease hold=t
+    : > "${BGSTUB_STATE}/ps_down"
+    run_bg clear-hold
+    expect_rc 1
+    expect_out 'refusing'
+    expect_no_events
+    [[ "$(st_get lease/hold)" == t ]] || fail "the hold was cleared with the containers' state unknown"
+}
+
 t_active_and_spare() {
     bg_world
     run_bg active
@@ -1046,7 +1158,7 @@ t_lock_refuses_every_mutating_subcommand() {
     bg_world
     hold_lock
     local c
-    for c in enable disable "release wikantik:latest" rollback reset-lease; do
+    for c in enable disable "release wikantik:latest" rollback reset-lease clear-hold; do
         # shellcheck disable=SC2086
         run_bg ${c}
         expect_rc 1

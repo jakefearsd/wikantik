@@ -99,6 +99,7 @@ load_env() {
     : "${SSH_CONTROL_DIR:=${HOME}/.ssh/cm}"
     : "${HEALTH_URL:=http://${REMOTE_HOST}:8080/api/health}"
     : "${HEALTH_TIMEOUT:=90}"
+    : "${RESTORE_ACTIVE_WAIT:=420}"
     # Registry image prefix for `deploy --pull TAG` (remote-side docker pull).
     # Default matches bin/deploy-release.sh's WIKANTIK_IMAGE convention.
     : "${WIKANTIK_IMAGE:=ghcr.io/jakefearsd/wikantik}"
@@ -107,6 +108,11 @@ load_env() {
     : "${ROLLBACK_KEEP:=2}"
     if [[ ! "${ROLLBACK_KEEP}" =~ ^[0-9]+$ ]]; then   # interpolated into an ssh command
         echo "remote.sh: ROLLBACK_KEEP '${ROLLBACK_KEEP}' is not a number." >&2
+        exit 2
+    fi
+    # How long a blue/green restore waits for a slot to become active before retagging wikantik:latest.
+    if [[ ! "${RESTORE_ACTIVE_WAIT}" =~ ^[0-9]+$ ]]; then   # interpolated into an ssh command
+        echo "remote.sh: RESTORE_ACTIVE_WAIT '${RESTORE_ACTIVE_WAIT}' is not a number." >&2
         exit 2
     fi
 }
@@ -411,13 +417,20 @@ _remote_bluegreen() {
     _ssh "cd $(printf '%q' "${REMOTE_REPO_DIR}") && bin/bluegreen.sh${quoted}"
 }
 
-# _retag_latest_to_active — wikantik:latest must name the image that runs. After any bluegreen.sh
-# call, point it at the active container's image (host-side; the host has no jq). A failure here
-# only warns: the command keeps its own exit code.
+# _retag_latest_to_active [WAIT] — wikantik:latest must name the image that runs. After any bluegreen.sh
+# call, point it at the active container's image (host-side; the host has no jq). WAIT (seconds,
+# default 0: one look) is how long to wait for a slot to become active, for callers that have just
+# started the slots. A failure here only warns: the command keeps its own exit code.
 _retag_latest_to_active() {
+    local wait="${1:-0}"
     _ssh "cd $(printf '%q' "${REMOTE_REPO_DIR}") || exit 1
-cid=\$(bin/container.sh -e prod ps -q wikantik 2>/dev/null) || cid=
-[ -n \"\${cid}\" ] || { echo 'remote.sh: no active slot; wikantik:latest left unchanged' >&2; exit 0; }
+end=\$(( \$(date +%s) + ${wait} ))
+while :; do
+    cid=\$(bin/container.sh -e prod ps -q wikantik 2>/dev/null) || cid=
+    [ -z \"\${cid}\" ] || break
+    [ \"\$(date +%s)\" -lt \"\${end}\" ] || { echo 'remote.sh: no active slot; wikantik:latest left unchanged' >&2; exit 0; }
+    sleep 5
+done
 docker tag \"\$(docker inspect -f '{{.Image}}' \"\${cid}\")\" wikantik:latest" \
         || echo "remote.sh: WARN could not retag wikantik:latest to the active image on ${REMOTE_HOST}." >&2
 }
@@ -742,16 +755,31 @@ EOF
     # returns to the version that was running, which this check already covered.)
     if ! _ssh "$(_schema_check_deploy_script "${topology}")"; then
         echo "remote.sh: the schema check refused this deploy (or could not run); restoring the previous image." >&2
+        # Only the tags this deploy added go: wikantik:latest when there was no previous image to
+        # point it back at, and the pulled registry tag. Never a slot tag (wikantik:blue,
+        # wikantik:green: the rejected image may be the warm spare's), and nothing at all while a
+        # container runs the rejected image. Once untagged, the prune below drops it.
+        local added=""
+        if [[ -n "${pull_tag}" ]]; then added="$(printf '%q' "${WIKANTIK_IMAGE}:${pull_tag}")"; fi
         _ssh "prev=\$(docker image inspect -f '{{.Id}}' ${PREV_TAG} 2>/dev/null || true)
 failed=\$(docker image inspect -f '{{.Id}}' wikantik:latest 2>/dev/null || true)
+added=${added}
 if [ -n \"\${prev}\" ]; then
     docker tag ${PREV_TAG} wikantik:latest
+else
+    added=\"wikantik:latest \${added}\"
 fi
 if [ -n \"\${failed}\" ] && [ \"\${prev}\" != \"\${failed}\" ]; then
-    echo \"remote.sh: removing the rejected image (\${failed}).\"
-    for ref in \$(docker image inspect -f '{{range .RepoTags}}{{println .}}{{end}}' \"\${failed}\"); do
-        docker rmi \"\${ref}\" >/dev/null || echo \"remote.sh: WARN could not remove \${ref}\" >&2
-    done
+    if [ -n \"\$(docker ps -aq --filter ancestor=\"\${failed}\" 2>/dev/null)\" ]; then
+        echo \"remote.sh: a container runs the rejected image (\${failed}); keeping its tags.\"
+    else
+        echo \"remote.sh: removing the tags this deploy added to the rejected image (\${failed}).\"
+        for ref in \${added}; do
+            case \"\${ref}\" in wikantik:blue|wikantik:green) continue ;; esac
+            [ \"\$(docker image inspect -f '{{.Id}}' \"\${ref}\" 2>/dev/null)\" = \"\${failed}\" ] || continue
+            docker rmi \"\${ref}\" >/dev/null || echo \"remote.sh: WARN could not remove \${ref}\" >&2
+        done
+    fi
 fi" || echo "remote.sh: WARN restoring the previous image failed on ${REMOTE_HOST}." >&2
         echo "remote.sh: the new compose files and .env are already on ${REMOTE_HOST}: 'remote.sh up' would apply them to the old image." >&2
         _prune_remote
@@ -1217,12 +1245,12 @@ EOF
     topology="$(_remote_topology)" || exit 1
     # Only the app containers go down: the sidecar restore needs db and backup running, and
     # reset-lease needs db. (`container.sh down` would remove all of them.)
-    local files="-f docker-compose.yml -f docker-compose.prod.yml" apps="wikantik"
+    local compose_files="-f docker-compose.yml -f docker-compose.prod.yml" apps="wikantik"
     if [[ "${topology}" == "bluegreen" ]]; then
-        files+=" -f docker-compose.bluegreen.yml"
+        compose_files="${compose_files} -f docker-compose.bluegreen.yml"
         apps="wikantik-blue wikantik-green"
     fi
-    _ssh "cd $(printf '%q' "${REMOTE_REPO_DIR}") && docker compose ${files} rm -s -f ${apps}"
+    _ssh "cd $(printf '%q' "${REMOTE_REPO_DIR}") && docker compose ${compose_files} rm -s -f ${apps}"
     _remote_container up -d --no-recreate db backup
     if ! _remote_container restore "${path}"; then
         echo "remote.sh: restore failed; app containers left down; fix, then bin/container.sh -e prod up -d" >&2
@@ -1234,6 +1262,9 @@ EOF
             exit 1
         fi
         _remote_container up -d --no-recreate
+        # wikantik:latest names the active slot's image, as after every blue/green path. The slots
+        # have just booted: wait for one to become active (boot plus the lease's version preference).
+        _retag_latest_to_active "${RESTORE_ACTIVE_WAIT}"
     else
         _remote_container up -d
     fi

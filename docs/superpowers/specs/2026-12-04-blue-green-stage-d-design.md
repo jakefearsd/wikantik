@@ -137,6 +137,17 @@ requests wait up to 30 s; requests that reach a draining container's write path 
    lease (planned handover) is taken at once as today, and an ordinary failover (the spare has run for more than 5
    minutes) is not slowed. If the container that was last active never comes back, the other takes over one lease
    period later.
+   *(Revised in implementation)*: a clean host reboot does not leave an expired lease: Docker sends SIGTERM to both
+   slots, the active one's drain **releases** the lease, and a released row was taken at once by any slot, so the
+   previous version could win, or the dying standby could grab it during shutdown. Two additions: (a) a container
+   that is stopping (the SIGTERM drain request has arrived, whatever its role, or the engine is shutting down) never
+   acquires, and an acquire that commits after the stop began is released again at once; (b) a young standby whose
+   version differs from `holder_version` and that sees a row **released before its first lease read** (the release
+   sets `expires = now()`; both instants on the database clock: the row's `expires` against the `now()` of this
+   JVM's first read) waits one extra lease period before taking it, as for an expired row. A planned handover always
+   releases after the new slot booted and read the row, so it is still taken at once; `holder_version` survives a
+   release (no schema change). Residual: a standby whose acquire was in flight when its SIGTERM arrived hands the
+   lease back, but the row then carries its version.
 3. **Two new metrics** (lease mode only, like the others):
    - `wikantik_ha_hold`: 1 when this container's latest read of the lease row showed the hold set, else 0. The
      standby reads every poll; the active reads only in rule 1, so an active alone reports 0.
@@ -243,10 +254,15 @@ over 1 MiB to `.bluegreen.log.1` (one generation).
   2. Set the hold (`UPDATE ha_lease SET hold = true`), so no slot can take the lease yet.
   3. Tag the running image `wikantik:blue` and `wikantik:green`; start `wikantik-blue`; wait until it is a healthy
      standby (the boot allowance, see Waits). On failure: remove it, clear the hold, fail; the single
-     container never stopped.
+     container never stopped. *(Revised in implementation)*: the hold is cleared only once blue is verified gone;
+     when it cannot be removed (or its state is unknown) the hold stays set and the command fails, naming blue and
+     the manual removal, since a cleared hold would let blue take the lease beside the single container.
   4. Stop and remove `wikantik` (its drain answers at once in single mode); start `proxy`.
   5. Clear the hold with the same SQL the app uses (`hold = false`, and `last_unplanned_takeover = NULL` when the
-     hold was set). Blue acquires the free lease within one poll and promotes.
+     hold was set). Blue acquires the free lease within one poll and promotes. *(Revised in implementation)*: the
+     same statement also sets a released row's `expires = now()`, re-stamping its release instant after blue's first
+     read, so the young-version wait D3.2 gives a row released before a slot started (a reboot) never slows `enable`
+     when the row's `holder_version` (from the last lease-mode run) differs from blue's.
   6. Wait until blue's readiness is 200 (the handover allowance). On failure: remove blue, release its row if it
      still holds it *(revised in implementation)*, remove the proxy, start `wikantik` again (recreated from the same
      image), clear the hold, fail. On success write `.topology` *(revised in implementation: written here, not after
@@ -263,7 +279,8 @@ over 1 MiB to `.bluegreen.log.1` (one generation).
      on pages changed meanwhile, so the single container rebuilds its indexes from scratch *(call: a longer warm-up
      once, instead of a stale search)*.
   3. Tag that image `wikantik:latest`; start `wikantik` (single mode); wait for `/api/health`. On failure: remove it,
-     start the proxy and the old active slot again, clear the hold, fail. The restore never touches the lease row
+     start the proxy and the old active slot again (`up --no-recreate`, so an active slot still running is never
+     recreated *(revised in implementation)*), clear the hold, fail. The restore never touches the lease row
      (when the spare could not be removed the active still holds it), and its message says whether the spare was
      removed or still exists *(revised in implementation)*.
   4. Clear the hold; remove `.topology`. Slot volumes stay.
@@ -301,12 +318,19 @@ over 1 MiB to `.bluegreen.log.1` (one generation).
   runs *(revised in implementation)*: renewing ignores `released`, so a running holder would go on writing beside the
   slot that takes the released row. No override; `remote.sh restore` calls it with everything down.
 
+- `clear-hold` *(added in implementation)*: clears the hold with the app's own statement (`hold = false`, and
+  `last_unplanned_takeover = NULL` when the hold was set, as `JdbcLeaseStore.SET_HOLD` does on `DELETE
+  /admin/ha/hold`), for when no slot is active and the API cannot be reached. Takes the lock. Refused (exit 1) while
+  the single `wikantik` container runs beside any slot container, or when Docker cannot say: that is an interrupted
+  `enable`, and a cleared hold would let the slot take the lease beside the single container. Remove the slot first
+  (`disable`, or remove the slot container); never clear the hold there.
+
 **Configuration of the spare.** `release` recreates only the slot it upgrades; the old active slot restarts with the
 container it had, so its configuration (the `.env` of its own release) stays with its version. That is the intent:
 the spare is the previous version as it ran. `rollback` creates the vacated slot from current files.
 
 **One run at a time** *(revised in implementation: `remote.sh`'s deploy lock only probes, so two topology changes
-could interleave)*. `enable`, `disable`, `release`, `rollback` and `reset-lease` take an exclusive lock on
+could interleave)*. `enable`, `disable`, `release`, `rollback`, `reset-lease` and `clear-hold` take an exclusive lock on
 `.bluegreen.lock` in the project folder, held on a file descriptor for the whole run. They wait up to
 `BLUEGREEN_LOCK_WAIT` (5) seconds for it (`flock -w`), so the brief shared probe `active` and `spare` take can never make
 a release fail, and refuse (exit 1, "another bluegreen.sh run holds the lock (see .bluegreen.log)") when another run
@@ -334,7 +358,14 @@ still holds it after that. `status`, `active` and `spare` never hold it nor wait
   back as the standby. `up` in blue/green runs `up -d --no-recreate`: it starts what is missing and never recreates a
   running slot (recreating is `release`'s job; a blind recreate of both slots would be an outage). `down` stops
   everything, as today.
-- `remote.sh restore` in blue/green runs `bluegreen.sh reset-lease` after the restore and before `up`.
+- `remote.sh restore` in blue/green runs `bluegreen.sh reset-lease` after the restore and before `up`, and after `up`
+  points `wikantik:latest` at the active slot's image once a slot is active (waiting up to `RESTORE_ACTIVE_WAIT`,
+  420 s) *(revised in implementation)*.
+- `container.sh -e prod up` in the single topology refuses (exit 2) while a `wikantik-blue` or `wikantik-green`
+  container exists, naming them and `bin/bluegreen.sh` *(added in implementation)*: a single-mode writer beside a slot.
+- A deploy the schema check refuses removes only the tags it added (`wikantik:latest` when there was no previous
+  image, and the pulled registry tag); never `wikantik:blue` or `wikantik:green`, and nothing while a container runs
+  the rejected image *(revised in implementation)*.
 - `bin/prune-releases.sh` never removes an image tagged `wikantik:blue` or `wikantik:green`.
 - `deploy-release.sh` is unchanged (it calls `remote.sh deploy`).
 
@@ -374,7 +405,7 @@ still holds it after that. `status`, `active` and `spare` never hold it nor wait
 | Part | Proof |
 |---|---|
 | D1 | `bin/tests/test-compose-bluegreen.sh` (stub style: `docker compose config` only): each slot equals the prod `wikantik` service except the listed keys; only `proxy` publishes the host port; `wikantik` is profile-gated in the overlay; base+prod without the overlay is unchanged (no `proxy`, no slots, `wikantik` publishes 8080) |
-| D3.1, D3.2, D3.3 | `RoleMachine` tests on the fake clock and fake store: past the deadline with a failing probe, a row naming another holder or epoch → lease lost; same row → nothing; a failed read → nothing; probe failing before the deadline → no read. Boot preference: young + different version + expired row → waits one more lease period; old enough, or same version, or no `holder_version`, or released row → no extra wait. Metric values for hold and promotions |
+| D3.1, D3.2, D3.3 | `RoleMachine` tests on the fake clock and fake store: past the deadline with a failing probe, a row naming another holder or epoch → lease lost; same row → nothing; a failed read → nothing; probe failing before the deadline → no read. Boot preference: young + different version + expired row → waits one more lease period; old enough, or same version, or no `holder_version`, or a row released after the first read (a planned handover) → no extra wait; a row released before the first read, young + different version → one extra lease period; a stopping container never acquires *(revised in implementation)*. Metric values for hold and promotions |
 | D3.7 | `StandbyCatchUp` / `PageListingSnapshot` tests: a saved listing round-trips; at boot with a saved listing, pages changed, added and deleted since it are re-processed; a failed page pass saves nothing; an active container saves at shutdown; single mode reads and writes no file. The two-node IT gains a case: stop the standby, change and delete pages on the active, start the standby, and search on it (after promotion) finds the change and not the deleted page |
 | D3.8 | The `Dockerfile` carries the label (checked in `test-compose-bluegreen.sh` by reading the `Dockerfile`) |
 | D3.9 | `HaRoleFilterTest`: EXITING refuses writes and every `/api/collab/*` request with `503` role `exiting`, passes GET, HEAD and OPTIONS, and counts them in flight as reads, not writes; PROMOTING still refuses reads. The e2e's release read counter (`bin/e2e/bluegreen-e2e.sh`, 0 non-200 reads through the proxy) is the end-to-end proof *(added in implementation)* |

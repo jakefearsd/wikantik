@@ -12,17 +12,19 @@ die_stub() { echo "docker (stub): $*" >&2; exit 1; }
 
 # ---------- docker compose ----------
 compose_up() {
-    local force=0 nodeps=0 svcs=() a
+    local force=0 nodeps=0 norecreate=0 svcs=() a
     for a in "$@"; do
         case "${a}" in
             -d|--detach) ;;
             --no-deps) nodeps=1 ;;
             --force-recreate) force=1 ;;
+            --no-recreate) norecreate=1 ;;
             -*) die_stub "compose up: unexpected flag ${a}" ;;
             *) svcs+=("${a}") ;;
         esac
     done
     (( nodeps )) || violation "compose up without --no-deps (would touch db): $*"
+    (( force && norecreate )) && die_stub "compose up: --force-recreate and --no-recreate together"
     (( ${#svcs[@]} )) || violation "compose up with no service named (starts everything): $*"
     local svc ref id
     for svc in "${svcs[@]}"; do
@@ -35,7 +37,9 @@ compose_up() {
             echo "Error response from daemon: port 8080 is already allocated (proxy)" >&2; exit 1
         fi
         if ctr_exists "${svc}"; then
-            if (( force )) || [[ "$(ctr_get "${svc}" image)" != "${id}" ]]; then
+            if (( norecreate )); then
+                ctr_running "${svc}" || { start_ctr "${svc}"; event "start ${svc}"; }
+            elif (( force )) || [[ "$(ctr_get "${svc}" image)" != "${id}" ]]; then
                 stop_ctr "${svc}"   # compose stops the old container (its drain runs), then creates anew
                 create_ctr "${svc}" "${id}"
                 event "recreate ${svc} $(short_id "${id}")"
@@ -90,6 +94,9 @@ compose_sql() {
         "${SQL_CLEAR_HOLD}")
             [[ "$(st_get lease/hold)" == t ]] && set_lease lut=
             set_lease hold=f; echo f; event "sql clear-hold" ;;
+        "${SQL_CLEAR_HOLD_HANDOVER}")
+            [[ "$(st_get lease/hold)" == t ]] && set_lease lut=
+            set_lease hold=f; echo f; event "sql clear-hold handover" ;;
         "${SQL_RESET_LEASE}")
             set_lease hold=f released=t; echo t; event "sql reset-lease" ;;
         *)

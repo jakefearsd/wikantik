@@ -70,6 +70,7 @@ with_fake_env() {
     WITH_FAKE_ENV_TMPS+=("${tmp}")
     # Cleanup-on-return — survives normal exits from BODY_FN. The EXIT
     # trap catches fail()/set -e bailouts.
+    # shellcheck disable=SC2064  # expand now: the RETURN trap must remove this call's directory
     trap "rm -rf '${tmp}'" RETURN
     mkdir -p "${tmp}/bin"
     cp bin/remote.sh bin/prune-releases.sh "${tmp}/bin/"
@@ -677,6 +678,7 @@ _run_failed_deploy() {
     mkdir -p "${dir}/stub" "${dir}/repo/bin"
     printf 'wikantik:latest %s\nwikantik:rollback good1\nwikantik:1.0.0 %s\n' "${old_id}" "${old_id}" > "${dir}/tags"
     if [[ -n "${NOIMAGE:-}" ]]; then printf 'wikantik:rollback good1\n' > "${dir}/tags"; fi
+    if [[ -f "${dir}/extra_tags" ]]; then cat "${dir}/extra_tags" >> "${dir}/tags"; fi
     echo "${old_id}" > "${dir}/running"
     : > "${dir}/rmi.log"; : > "${dir}/prune.log"; : > "${dir}/compose.log"; : > "${dir}/run.log"; : > "${dir}/container.log"
     cat > "${dir}/stub/docker" <<STUB
@@ -728,11 +730,13 @@ STUB
 echo "\$*" >> "${dir}/container.log"
 echo "container \$*" >> "${dir}/order.log"
 case "\$*" in
-    *"up -d"*) rm -f "${dir}/nocontainer"; awk '\$1 == "wikantik:latest" { print \$2 }' "${dir}/tags" > "${dir}/running" ;;
+    *"up -d"*) rm -f "${dir}/nocontainer"; ref=wikantik:latest; [[ ! -e "${dir}/repo/.topology" ]] || ref=wikantik:blue
+               awk -v r="\${ref}" '\$1 == r { print \$2 }' "${dir}/tags" > "${dir}/running" ;;
     *" restore "*) exit "\${RESTORE_RC:-0}" ;;
     *"ps -q"*) [[ -z "\${NOACTIVE:-}" ]] || exit 1; [[ -e "${dir}/nocontainer" ]] || echo c1 ;;
 esac
 STUB
+    # shellcheck disable=SC2016  # the stub expands CURL_RC when it runs
     printf '#!/usr/bin/env bash\nexit "${CURL_RC:-1}"\n' > "${dir}/stub/curl"
     # BG=1: the host runs blue/green (.topology) and bin/bluegreen.sh is a logging stub (BG_RC = its exit).
     cat > "${dir}/repo/bin/bluegreen.sh" <<STUB
@@ -754,6 +758,7 @@ STUB
     # answers gets room (it returns at once); one whose check fails keeps the short timeout.
     local timeout=1; [[ "${CURL_RC:-1}" != 0 ]] || timeout=30
     DEPLOY_RC=0
+    # shellcheck disable=SC2086  # REMOTE_ARGS is a word list on purpose
     DEPLOY_OUT="$(PATH="${dir}/stub:${PATH}" "${dir}/bin/remote.sh" ${REMOTE_ARGS:-deploy --skip-build --health-timeout="${timeout}"} 2>&1 </dev/null)" || DEPLOY_RC=$?
 }
 _body_failed_deploy_drops_image() {
@@ -920,8 +925,9 @@ _body_deploy_of_release_without_check() {
 }
 _body_refused_deploy_says_files_are_there() {
     _deploy_with old1 new1 CHECK_RC=1
-    grep -q 'compose files and .env are already on' <<<"${DEPLOY_OUT}" && grep -q 'remote.sh up' <<<"${DEPLOY_OUT}" \
-        || fail "a refused deploy does not say what is already on the host: ${DEPLOY_OUT}"
+    if ! grep -q 'compose files and .env are already on' <<<"${DEPLOY_OUT}" || ! grep -q 'remote.sh up' <<<"${DEPLOY_OUT}"; then
+        fail "a refused deploy does not say what is already on the host: ${DEPLOY_OUT}"
+    fi
 }
 _body_unlabelled_running_version_is_unknown() {
     _deploy_with old1 new1 LABEL='<no value>'
@@ -987,7 +993,9 @@ _body_rollback_two_steps() {
     _run_rollback DOCKER_TEST_RC=1 STATUS="V099__b V101__c" -- --to 2.3.10
     [[ "${ROLLBACK_RC}" -ne 0 && "$(cat "${FAKE_ENV}/tags")" == "${same}" ]] || fail "rolled back with V100+ applied and no image that can judge it"
     _run_rollback DOCKER_TEST_RC=1 -- --to 2.3.10
-    [[ "${ROLLBACK_RC}" -eq 0 ]] && grep -q 'skipping the check' <<<"${ROLLBACK_OUT}" || fail "images from before the check, nothing at V100: ${ROLLBACK_OUT}"
+    if [[ "${ROLLBACK_RC}" -ne 0 ]] || ! grep -q 'skipping the check' <<<"${ROLLBACK_OUT}"; then
+        fail "images from before the check, nothing at V100: ${ROLLBACK_OUT}"
+    fi
 }
 _body_schema_check_dry_run() {
     local out
@@ -1003,7 +1011,34 @@ _body_schema_check_dry_run() {
         "${FAKE_ENV}/bin/remote.sh" "${cmd}" --help | grep -q 'database must be up' || fail "${cmd} --help does not say the check needs the database"
     done
 }
+# A refused deploy removes only the tags the deploy added: never a slot tag, nor a tag naming an image
+# a container runs (the rejected image may be the warm spare's).
+_body_deploy_refused_keeps_slot_tags() {
+    printf 'wikantik:green new1\n' > "${FAKE_ENV}/extra_tags"
+    _deploy_with old1 new1 CHECK_RC=1 BG=1
+    [[ "${DEPLOY_RC}" -ne 0 ]] || fail "a refused deploy exited 0: ${DEPLOY_OUT}"
+    grep -qx 'wikantik:green new1' "${FAKE_ENV}/tags" || fail "the refusal removed the spare slot's tag: $(cat "${FAKE_ENV}/tags")"
+    grep -qx 'wikantik:blue act1' "${FAKE_ENV}/tags" || fail "the refusal touched the active slot's tag: $(cat "${FAKE_ENV}/tags")"
+    grep -qx 'wikantik:latest act1' "${FAKE_ENV}/tags" || grep -qx 'wikantik:latest old1' "${FAKE_ENV}/tags" \
+        || fail "latest was not restored: $(cat "${FAKE_ENV}/tags")"
+    grep -qx 'wikantik:green' "${FAKE_ENV}/rmi.log" && fail "rmi wikantik:green: $(cat "${FAKE_ENV}/rmi.log")"
+    return 0
+}
+_body_deploy_refused_keeps_a_running_image() {
+    # first deploy (no previous image): latest is the only tag the deploy added, but a container runs that image
+    _deploy_with old1 new1 CHECK_RC=1 NOIMAGE=1 PS_NAMES=jspwiki-wikantik-1
+    [[ "${DEPLOY_RC}" -ne 0 ]] || fail "a refused deploy exited 0: ${DEPLOY_OUT}"
+    grep -qx 'wikantik:latest new1' "${FAKE_ENV}/tags" || fail "a tag naming an image a container runs was removed: $(cat "${FAKE_ENV}/tags")"
+    # the same with no container on it: the tag the deploy added goes
+    _deploy_with old1 new1 CHECK_RC=1 NOIMAGE=1
+    grep -q ' new1$' "${FAKE_ENV}/tags" && fail "the rejected image kept the tag the deploy added: $(cat "${FAKE_ENV}/tags")"
+    return 0
+}
 test_schema_check() {
+    with_fake_env _body_deploy_refused_keeps_slot_tags
+    ok "a refused deploy never removes a slot tag (the rejected image may be the spare's)"
+    with_fake_env _body_deploy_refused_keeps_a_running_image
+    ok "a refused deploy keeps a tag naming an image a container runs; removes only what the deploy added"
     with_fake_env _body_deploy_refused_by_schema_check
     ok "a deploy the schema check refuses stops before up -d, restores latest, removes the image, keeps :rollback and tags"
     with_fake_env _body_deploy_check_cannot_run
@@ -1090,8 +1125,8 @@ test_single_topology_unchanged
 
 # A real run (not dry): the ssh stub runs the remote text locally, so `.topology` in the fake repo dir is read for real.
 _bg_run() { # _bg_run OLD NEW "remote args" [VAR=val ...]
-    local old="$1" new="$2" args="$3"; shift 3
-    REMOTE_ARGS="${args}" _deploy_with "${old}" "${new}" "$@"
+    local old="$1" new="$2" remote_args="$3"; shift 3
+    REMOTE_ARGS="${remote_args}" _deploy_with "${old}" "${new}" "$@"
 }
 _ord() { # _ord A B -> line numbers of the first A and B in order.log must be ordered A < B
     local a b
@@ -1224,8 +1259,9 @@ _body_topology_enable() {
     [[ "${DEPLOY_RC}" -eq 0 ]] || fail "topology bluegreen failed: ${DEPLOY_OUT}"
     grep -qx 'enable' "${FAKE_ENV}/bluegreen.log" || fail "no enable: $(cat "${FAKE_ENV}/bluegreen.log")"
     _ord 'bluegreen enable' 'docker tag .* wikantik:latest'
-    grep -q 'bluegreen.sh' "${FAKE_ENV}/rsync.log" && grep -q 'docker-compose.bluegreen.yml' "${FAKE_ENV}/rsync.log" \
-        || fail "the tooling was not shipped: $(cat "${FAKE_ENV}/rsync.log")"
+    if ! grep -q 'bluegreen.sh' "${FAKE_ENV}/rsync.log" || ! grep -q 'docker-compose.bluegreen.yml' "${FAKE_ENV}/rsync.log"; then
+        fail "the tooling was not shipped: $(cat "${FAKE_ENV}/rsync.log")"
+    fi
     _bg_run old1 new1 "topology bluegreen" BG=1
     [[ "${DEPLOY_RC}" -eq 0 ]] || fail "enabling an enabled host must exit 0: ${DEPLOY_OUT}"
     grep -qi 'already' <<<"${DEPLOY_OUT}" || fail "no 'already' message: ${DEPLOY_OUT}"
@@ -1294,6 +1330,9 @@ _body_bg_restore() {
     _ord 'container -e prod up -d --no-recreate db backup' 'container -e prod restore'
     _ord 'container -e prod restore' 'bluegreen reset-lease'
     _ord 'bluegreen reset-lease' 'container -e prod up -d --no-recreate$'
+    # wikantik:latest names the image the active slot runs once one is active (as after every blue/green path)
+    _ord 'container -e prod up -d --no-recreate$' 'docker tag act1 wikantik:latest'
+    grep -qx 'wikantik:latest act1' "${FAKE_ENV}/tags" || fail "restore did not retag latest to the active image: $(cat "${FAKE_ENV}/tags")"
     # single
     _bg_run old1 new1 "${R}"
     [[ "${DEPLOY_RC}" -eq 0 ]] || fail "single restore failed: ${DEPLOY_OUT}"
@@ -1303,6 +1342,7 @@ _body_bg_restore() {
     _ord 'rm -s -f wikantik$' 'container -e prod up -d --no-recreate db backup'
     _ord 'container -e prod up -d --no-recreate db backup' 'container -e prod restore'
     _ord 'container -e prod restore' 'container -e prod up -d$'
+    grep -q 'docker tag .* wikantik:latest' "${FAKE_ENV}/order.log" && fail "single restore retagged latest: $(cat "${FAKE_ENV}/order.log")"
     # reset-lease fails: the app stays down, with a way out
     _bg_run old1 new1 "${R}" BG=1 BG_RC=1
     [[ "${DEPLOY_RC}" -eq 1 ]] || fail "restore went on although reset-lease failed (rc ${DEPLOY_RC})"

@@ -33,7 +33,8 @@
 # (written by bin/bluegreen.sh enable), docker-compose.bluegreen.yml is added, the service
 # name `wikantik` given to logs, shell, restart, migrate or ps means the active slot
 # (bin/bluegreen.sh active; exit 1 when there is none), and `up` becomes
-# `up --no-recreate` (--force-recreate is refused). `down` stops everything.
+# `up --no-recreate` (--force-recreate is refused). `down` stops everything. In the single
+# topology, `-e prod up` refuses (exit 2) while a wikantik-blue or wikantik-green container exists.
 #
 # Usage:
 #   bin/container.sh --help                         # this help
@@ -91,6 +92,9 @@ Options:
 
 Equivalent to:
   docker compose -f docker-compose.yml -f docker-compose.<env>.yml up [-d]
+
+-e prod, single topology: refused (exit 2) while a wikantik-blue or wikantik-green
+container exists (a single-mode writer beside a slot); see bin/bluegreen.sh.
 EOF
             ;;
         down)       cat <<'EOF'
@@ -338,6 +342,26 @@ case "${SUBCOMMAND}" in
                 esac
             done
             if [[ "${has_no_recreate}" -eq 0 ]]; then set -- "$@" --no-recreate; fi
+        elif [[ "${ENV}" == "prod" ]]; then
+            # Single topology beside slot containers (an interrupted bin/bluegreen.sh enable, or a lost
+            # .topology): starting the single container would put a single-mode writer next to a
+            # lease-mode one. Any project on the host counts: slot services exist only in blue/green.
+            # One docker ps per service: Docker ANDs repeated label filters, so a single call naming both
+            # services would match nothing.
+            slots=""
+            for slot_svc in wikantik-blue wikantik-green; do
+                if ! found="$(docker ps -a --filter "label=com.docker.compose.service=${slot_svc}" --format '{{.Names}}')"; then
+                    echo "container.sh: cannot list containers (docker ps failed); not starting the single topology blind." >&2
+                    exit 1
+                fi
+                if [[ -n "${found}" ]]; then slots+="${found}"$'\n'; fi
+            done
+            if [[ -n "${slots}" ]]; then
+                echo "container.sh: up is refused in the single topology: blue/green slot containers exist: $(tr '\n' ' ' <<<"${slots}")" >&2
+                echo "              (a single-mode wikantik beside a slot is two writers). Check bin/bluegreen.sh status; use bin/bluegreen.sh," >&2
+                echo "              or remove the slot containers, before starting the single container." >&2
+                exit 2
+            fi
         fi
         exec docker compose "${COMPOSE_FILES[@]}" up "$@"
         ;;

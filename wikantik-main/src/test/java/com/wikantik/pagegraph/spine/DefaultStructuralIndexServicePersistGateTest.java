@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -99,5 +100,20 @@ class DefaultStructuralIndexServicePersistGateTest {
 
         verify( dao, times( 1 ) ).upsert( anyString(), anyString(), anyString(), anyString(), any() );
         verify( verificationDao, times( 1 ) ).upsert( anyString(), any() );
+    }
+
+    /**
+     * A standby re-indexing a saved page writes no row but keeps the in-memory verification view current, so it
+     * does not rely on promotion's full rebuild reloading the table.
+     */
+    @Test
+    void aSavedPageUpdatesTheInMemoryVerificationWhileNotAllowedToPersist() {
+        svc.rebuild();   // loads the (empty) table: the in-memory view is live from here on
+        assertTrue( svc.verificationOf( ID ).isEmpty() );
+
+        svc.onPageSaved( "GatedPage" );
+
+        assertEquals( "alice", svc.verificationOf( ID ).orElseThrow().verifiedBy() );
+        verify( verificationDao, never() ).upsert( anyString(), any() );
     }
 }

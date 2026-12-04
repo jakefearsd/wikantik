@@ -67,6 +67,11 @@ final class VerificationStore {
     /** Persists the row, then mirrors it in memory. */
     void save( final String canonicalId, final Verification verification ) {
         dao.upsert( canonicalId, verification );
+        remember( canonicalId, verification );
+    }
+
+    /** Mirrors a row in memory without persisting it: a standby re-indexing a page the active container wrote. */
+    void remember( final String canonicalId, final Verification verification ) {
         final Map< String, Verification > cached = rows;
         if ( cached != null ) {
             cached.put( canonicalId, verification );

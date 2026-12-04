@@ -217,6 +217,8 @@ class StandbyBootWritesTest {
             awaitBootThreads();
         } finally {
             engine.stop();
+            Jdbc.unguarded( ds ).update( "DELETE FROM page_canonical_ids WHERE canonical_id = '01JSTANDBYREFUSED000000000'",
+                    ps -> { } );
         }
     }
 

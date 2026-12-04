@@ -350,7 +350,10 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
      */
     private void persistCanonicalId( final PageDescriptor pd, final Map< String, Object > fm ) {
         if ( !persistAllowed.getAsBoolean() ) {
-            return;   // a standby: the projection is built in memory; promotion's rebuild persists
+            // A standby: no row is written (promotion's rebuild persists), but the in-memory verification view
+            // follows the page as it would after a write.
+            applyVerification( pd.canonicalId(), fm, false );
+            return;
         }
         PageCanonicalIdsDao.UpsertResult upsertResult = null;
         try {
@@ -362,7 +365,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
             upsertResult = PageCanonicalIdsDao.UpsertResult.SKIPPED_STALE_SLUG_OWNER;
         }
         if ( upsertResult != PageCanonicalIdsDao.UpsertResult.SKIPPED_STALE_SLUG_OWNER ) {
-            persistVerification( pd.canonicalId(), fm );
+            applyVerification( pd.canonicalId(), fm, true );
         }
     }
 
@@ -523,12 +526,12 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
     }
 
     /**
-     * Project frontmatter verification fields into {@code page_verification}.
-     * No-op when the verification DAO isn't wired (older constructors). The
+     * Project frontmatter verification fields into {@code page_verification}, or with {@code persist} false (a
+     * standby) into the in-memory view only. No-op when the verification DAO isn't wired (older constructors). The
      * confidence stored is the rule-engine's output — author overrides win,
      * but otherwise it's a function of verified_at + trusted-authors.
      */
-    private void persistVerification( final String canonicalId, final Map< String, Object > fm ) {
+    private void applyVerification( final String canonicalId, final Map< String, Object > fm, final boolean persist ) {
         if ( !verifications.wired() ) {
             return;
         }
@@ -542,9 +545,13 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
             final com.wikantik.api.pagegraph.Confidence confidence =
                     confidenceComputer.compute( verifiedAt, verifiedBy, explicitOverride, Instant.now() );
             final Verification verification = new Verification( verifiedAt, verifiedBy, confidence, audience );
-            verifications.save( canonicalId, verification );
+            if ( persist ) {
+                verifications.save( canonicalId, verification );
+            } else {
+                verifications.remember( canonicalId, verification );
+            }
         } catch ( final RuntimeException ex ) {
-            LOG.warn( "verification persistence failed for {}: {}", canonicalId, ex.getMessage() );
+            LOG.warn( "verification {} failed for {}: {}", persist ? "persistence" : "update", canonicalId, ex.getMessage() );
         }
     }
 

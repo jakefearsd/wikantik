@@ -119,7 +119,7 @@ class OntologyRebuildCoordinatorTest {
 
     /**
      * Audit row B6: while the container may not write (a standby), a finished rebuild holds its hooks back and
-     * records that it did; {@code runCompletionHooks} (the promotion task) runs them and clears the record.
+     * records that it did; {@code runHooksIfPending} (the promotion task) runs them once and clears the record.
      */
     @Test
     void hooksAreHeldBackWhileWritesAreNotAllowedAndRunAtPromotion() {
@@ -136,9 +136,47 @@ class OntologyRebuildCoordinatorTest {
         assertEquals( 0, ran.get(), "no hook may run while the guard is closed" );
         assertTrue( svc.rebuiltWhileStandby() );
 
-        svc.runCompletionHooks();
+        svc.runHooksIfPending();
         assertEquals( 1, ran.get() );
         org.junit.jupiter.api.Assertions.assertFalse( svc.rebuiltWhileStandby() );
+
+        svc.runHooksIfPending();
+        assertEquals( 1, ran.get(), "a second promotion-task call runs nothing" );
+    }
+
+    /**
+     * The B6 window: promotion opens the guard and runs its {@code ontology-hooks} task in the instant between the
+     * rebuild finishing and the rebuild thread reading the guard. Modelled deterministically: when the rebuild thread
+     * reads the gate, the gate first runs the promotion task (as promotion would at that instant), then answers. The
+     * hooks must run exactly once whichever answer the read got: never twice (both paths), never zero times (each
+     * path leaving them to the other).
+     */
+    @Test
+    void hooksRunExactlyOnceWhenPromotionRunsJustBeforeTheGuardIsReadOpen() {
+        assertEquals( 1, hookRunsWhenPromotionRacesTheRebuild( true ) );
+    }
+
+    @Test
+    void hooksRunExactlyOnceWhenPromotionRunsJustAfterTheGuardIsReadClosed() {
+        assertEquals( 1, hookRunsWhenPromotionRacesTheRebuild( false ) );
+    }
+
+    private int hookRunsWhenPromotionRacesTheRebuild( final boolean guardReadOpen ) {
+        final OntologyModelManager mgr = OntologyModelManager.inMemory();
+        mgr.loadTBox();
+        final OntologyRebuildCoordinator svc = coordinator( mgr, true );
+        final java.util.concurrent.atomic.AtomicInteger ran = new java.util.concurrent.atomic.AtomicInteger();
+        svc.onRebuildComplete( ran::incrementAndGet );
+        svc.setHooksMayRun( () -> {
+            svc.runHooksIfPending();   // promotion's ontology-hooks task, run at this instant
+            return guardReadOpen;
+        } );
+        svc.triggerRebuild();
+        Awaitility.await().atMost( 10, TimeUnit.SECONDS ).until( () -> "IDLE".equals( svc.status().state() )
+                && svc.status().graphCount() >= 0 );
+        // promotion runs its task once (PromotionTasks.runAll): no later call may rescue a missed run
+        org.junit.jupiter.api.Assertions.assertFalse( svc.rebuiltWhileStandby() );
+        return ran.get();
     }
 
     @Test

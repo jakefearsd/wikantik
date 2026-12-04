@@ -375,7 +375,7 @@ class DefaultStructuralIndexServiceCoverageTest {
     }
 
     // -----------------------------------------------------------------------
-    // persistVerification — verificationDao.upsert throws, caught and logged
+    // applyVerification — verificationDao.upsert throws, caught and logged
     // -----------------------------------------------------------------------
 
     @Test

@@ -62,8 +62,8 @@ public final class OntologyRebuildCoordinator {
 
     /** Role gate for the completion hooks (they write shared state); {@code Ha::mayWrite} in production. */
     private volatile BooleanSupplier hooksMayRun = () -> true;
-    /** A rebuild finished while the hooks could not run; promotion runs them ({@link #runCompletionHooks}). */
-    private volatile boolean rebuiltWhileStandby;
+    /** A finished rebuild whose hooks have not run yet; whoever clears it ({@link #runHooksIfPending}) runs them. */
+    private final java.util.concurrent.atomic.AtomicBoolean hooksPending = new java.util.concurrent.atomic.AtomicBoolean();
 
     private final AtomicReference< State > state = new AtomicReference<>( State.IDLE );
     private volatile long graphCount = -1;
@@ -150,7 +150,7 @@ public final class OntologyRebuildCoordinator {
     }
 
     /** Registers a callback invoked (on the rebuild thread) after each successful full rebuild, or at promotion when
-     *  the rebuild finished on a standby. Hook exceptions are caught and logged — they can never fail the rebuild. */
+     *  the rebuild finished on a standby ({@link #runHooksIfPending}). Hook exceptions are caught and logged — they can never fail the rebuild. */
     public void onRebuildComplete( final Runnable hook ) {
         rebuildCompleteHooks.add( hook );
     }
@@ -162,12 +162,17 @@ public final class OntologyRebuildCoordinator {
 
     /** True when a rebuild finished while the hooks were held back and they have not run since. */
     public boolean rebuiltWhileStandby() {
-        return rebuiltWhileStandby;
+        return hooksPending.get();
     }
 
-    /** Runs every completion hook now, on the caller's thread; a failing hook is logged and never stops the rest. */
-    public void runCompletionHooks() {
-        rebuiltWhileStandby = false;
+    /**
+     * Runs the completion hooks if a finished rebuild left them pending, exactly once per rebuild: the rebuild thread
+     * and promotion's {@code ontology-hooks} task both call this, and only the caller that clears the flag runs them.
+     */
+    public void runHooksIfPending() {
+        if ( !hooksPending.compareAndSet( true, false ) ) {
+            return;
+        }
         for ( final Runnable hook : rebuildCompleteHooks ) {
             try {
                 hook.run();
@@ -201,10 +206,14 @@ public final class OntologyRebuildCoordinator {
             graphCount = written;
             lastError = null;
             LOG.info( "ontology rebuild complete: {} named graphs", written );
+            // Exactly once across promotion: the flag is set BEFORE the guard is read, and promotion opens the guard
+            // BEFORE it runs its ontology-hooks task (PromotionTasks.runAll). So either this read sees the guard open,
+            // or promotion's task runs after the flag is set; in every interleaving at least one caller finds the flag
+            // set, and the compareAndSet in runHooksIfPending lets only one of them run the hooks.
+            hooksPending.set( true );
             if ( hooksMayRun.getAsBoolean() ) {
-                runCompletionHooks();
+                runHooksIfPending();
             } else {
-                rebuiltWhileStandby = true;
                 LOG.info( "ontology rebuild hooks held back until promotion: the write guard is closed" );
             }
         } catch ( final RuntimeException e ) {

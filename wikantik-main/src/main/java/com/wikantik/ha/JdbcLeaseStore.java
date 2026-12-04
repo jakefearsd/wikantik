@@ -36,7 +36,7 @@ public final class JdbcLeaseStore implements LeaseStore {
 
     private static final String READ = """
             SELECT holder, epoch, expires, renewed, released, holder_version, last_takeover, takeover_kind, hold,
-                   expires < now() AS expired
+                   expires < now() AS expired, now() AS db_now
               FROM ha_lease WHERE name = 'active'""";
 
     private static final String ACQUIRE = """
@@ -149,7 +149,7 @@ public final class JdbcLeaseStore implements LeaseStore {
                 instant( rs, "expires" ), instant( rs, "renewed" ), rs.getBoolean( "released" ),
                 rs.getString( "holder_version" ), instant( rs, "last_takeover" ),
                 TakeoverKind.fromColumn( rs.getString( "takeover_kind" ) ), rs.getBoolean( "hold" ),
-                rs.getBoolean( "expired" ) );
+                rs.getBoolean( "expired" ), instant( rs, "db_now" ) );
     }
 
     private static java.time.Instant instant( final ResultSet rs, final String col ) throws SQLException {

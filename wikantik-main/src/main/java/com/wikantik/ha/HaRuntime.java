@@ -245,13 +245,22 @@ public final class HaRuntime implements AutoCloseable {
         }
     }
 
+    /** The process is stopping (the SIGTERM drain request): from here on this container never takes the lease. */
+    public void beginStopping() {
+        if ( machine != null ) {
+            machine.stopAcquiring();
+        }
+    }
+
     /**
      * Stops the {@code wikantik-ha} thread, then an in-flight {@code wikantik-ha-promotion} (its remaining steps are
      * skipped; the running one is waited for, never interrupted), then the {@code wikantik-ha-catchup} thread: within
      * 2 s each (WARN otherwise), so a promotion does not go on writing while the engine shuts down. The machine's
-     * guard stays installed.
+     * guard stays installed. First of all the machine stops acquiring ({@link #beginStopping}), so a tick still
+     * running cannot take the lease for a container that is going away.
      */
     public void stopWatching() {
+        beginStopping();
         if ( ticker != null ) {
             ticker.stop();
         }

@@ -36,6 +36,8 @@ final class FakeLeaseStore implements LeaseStore {
     volatile boolean failing;
     /** Runs inside {@link #renew} before the row is checked (another thread's work landing mid-call). */
     Runnable duringRenew = () -> { };
+    /** Runs inside {@link #acquire} before the row is checked (another thread's work landing mid-call). */
+    Runnable duringAcquire = () -> { };
     /** The next acquire applies its update, then the acknowledgement is lost: the caller gets an SQLException. */
     boolean loseNextAcquireAck;
     /** How long a renew takes; the database's now() is the start of the call, the caller sees the end. */
@@ -66,7 +68,7 @@ final class FakeLeaseStore implements LeaseStore {
     /** The row as {@link #read()} would return it, ignoring {@link #failing} (a test's look behind the curtain). */
     synchronized LeaseRow peek() {
         return new LeaseRow( holder, epoch, expires, renewed, released, holderVersion, lastTakeover, takeoverKind,
-                hold, expires.isBefore( now() ) );
+                hold, expires.isBefore( now() ), now() );
     }
 
     /** Another container holds the lease at {@code e}, renewed now. */
@@ -90,6 +92,7 @@ final class FakeLeaseStore implements LeaseStore {
                                                final Duration lease, final Duration holdWindow ) throws SQLException {
         acquireCalls++;
         fail();
+        duringAcquire.run();
         final Instant now = now();
         if ( epoch != seenEpoch || hold || !( released || epoch == 0 || expires.isBefore( now ) ) ) {
             return new AcquireResult.Lost();

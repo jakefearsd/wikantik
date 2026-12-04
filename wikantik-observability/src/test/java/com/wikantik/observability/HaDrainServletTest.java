@@ -116,6 +116,32 @@ class HaDrainServletTest {
     }
 
     @Test
+    void aSigtermDrainRequestStopsEveryRoleFromAcquiringBeforeTheDrain() throws Exception {
+        for ( final HaRole role : new HaRole[] { HaRole.STANDBY, HaRole.ACTIVE } ) {
+            final Drain drain = mock( Drain.class );
+            when( drain.stepDown( "sigterm", false ) ).thenReturn(
+                    role == HaRole.ACTIVE ? Drain.Outcome.DRAINED : Drain.Outcome.NOT_ACTIVE );
+            try ( AutoCloseable ha = install( role, drain ) ) {
+                final RoleMachine m = HaRuntime.current().machine();
+                post( TOKEN );
+                final org.mockito.InOrder order = org.mockito.Mockito.inOrder( m, drain );
+                order.verify( m ).stopAcquiring();
+                order.verify( drain ).stepDown( "sigterm", false );
+            }
+        }
+    }
+
+    @Test
+    void aRefusedDrainRequestNeverStopsAcquiring() throws Exception {
+        final Drain drain = mock( Drain.class );
+        try ( AutoCloseable ha = install( HaRole.STANDBY, drain ) ) {
+            final RoleMachine m = HaRuntime.current().machine();
+            post( "wrong" );
+            verify( m, never() ).stopAcquiring();
+        }
+    }
+
+    @Test
     void leaseModeBeforeTheEngineWiredTheDrainIsNotActive() throws Exception {
         try ( AutoCloseable ha = install( HaRole.STANDBY, null ) ) {
             assertEquals( "{\"drained\":false,\"reason\":\"not_active\"}", post( TOKEN ).body() );

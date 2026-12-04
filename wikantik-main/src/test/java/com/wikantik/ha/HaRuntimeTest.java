@@ -190,6 +190,22 @@ class HaRuntimeTest {
         assertFalse( WriteGuards.current().isOpen() );
     }
 
+    @Test
+    void stopWatchingStopsTheMachineAcquiringFirst() {
+        final RoleMachine m = realMachineIn( HaRole.STANDBY );
+        final HaRuntime r = HaRuntime.forMachine( fastRefresh(), m );
+        r.stopWatching();
+        assertTrue( m.stopping(), "a standby whose engine shuts down must never take the lease" );
+    }
+
+    @Test
+    void beginStoppingStopsTheMachineAcquiringAndIsANoOpInSingleMode() {
+        final RoleMachine m = realMachineIn( HaRole.STANDBY );
+        HaRuntime.forMachine( fastRefresh(), m ).beginStopping();
+        assertTrue( m.stopping() );
+        HaRuntime.current().beginStopping();   // single mode: nothing to stop
+    }
+
     private static HaConfig fastRefresh() {
         return new HaConfig( HaMode.LEASE, "t", java.time.Duration.ofSeconds( 30 ), java.time.Duration.ofSeconds( 10 ),
                 java.time.Duration.ofSeconds( 20 ), java.time.Duration.ofSeconds( 30 ), java.time.Duration.ofMillis( 20 ),

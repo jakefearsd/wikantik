@@ -86,7 +86,7 @@ class AdminHaStandbyAuthTest {
         assertEquals( HaRole.STANDBY, standby.role() );
         installed = HaRuntime.install( HaRuntime.forMachine( cfg, standby, store ) );
         final Instant t = Instant.parse( "2026-12-03T10:00:00Z" );
-        when( store.read() ).thenReturn( new LeaseRow( "blue", 3, t, t, false, "2.8.17", null, null, false, false ) );
+        when( store.read() ).thenReturn( new LeaseRow( "blue", 3, t, t, false, "2.8.17", null, null, false, false, null ) );
     }
 
     @AfterEach

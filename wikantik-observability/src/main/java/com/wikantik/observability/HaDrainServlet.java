@@ -41,7 +41,8 @@ import java.util.Locale;
  *
  * <p>On the active container it runs the drain synchronously and answers {@code 200 {"drained":true}} when it is
  * done: the process is already stopping, so nothing exits here. Single mode, a standby or a container already leaving
- * answers {@code 200 {"drained":false,"reason":"<outcome>"}} at once. The path is on the role filter's pass list (so
+ * answers {@code 200 {"drained":false,"reason":"<outcome>"}} at once. Every accepted request first stops this container
+ * taking the lease ({@link HaRuntime#beginStopping()}), whatever its role. The path is on the role filter's pass list (so
  * the drain never waits for its own request) and behind {@code InternalNetworkFilter}. HA state is reached only
  * through {@link HaRuntime#current()}.</p>
  */
@@ -69,6 +70,9 @@ public class HaDrainServlet extends HttpServlet {
             return;
         }
         final HaRuntime ha = HaRuntime.current();
+        // The process is stopping, whatever the role: a standby must not take the lease the active is about to release
+        // (on a host reboot both get SIGTERM; the dying standby would hold the lease through the reboot).
+        ha.beginStopping();
         Drain.Outcome outcome = ha.drain().map( d -> d.stepDown( "sigterm", false ) )
                 .orElse( ha.leaseMode() ? Drain.Outcome.NOT_ACTIVE : Drain.Outcome.SINGLE_MODE );
         String reason = outcome.name().toLowerCase( Locale.ROOT );

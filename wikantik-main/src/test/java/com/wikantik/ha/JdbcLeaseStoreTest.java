@@ -109,6 +109,19 @@ class JdbcLeaseStoreTest {
     }
 
     @Test
+    void releaseKeepsTheHolderVersionAndStampsTheReleaseInstantOnTheDatabaseClock() throws Exception {
+        acquire( "a", 0 );
+        final LeaseRow before = store.read();
+        assertTrue( store.release( "a", 1 ) );
+        final LeaseRow row = store.read();
+        assertTrue( row.released() );
+        assertEquals( "2.9.0", row.holderVersion(), "the young-version rule reads holder_version after a release" );
+        assertTrue( row.now() != null && before.now() != null, "a read carries the database's now()" );
+        assertFalse( row.expires().isBefore( before.now() ), "expires is the release instant (after the read before)" );
+        assertFalse( row.expires().isAfter( row.now() ), "and not after the read that follows it" );
+    }
+
+    @Test
     void renewSucceedsAfterExpiryWithSameHolderAndEpoch() throws Exception {
         acquire( "a", 0 );
         expire();

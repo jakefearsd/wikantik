@@ -20,8 +20,12 @@ package com.wikantik.ha;
 
 import java.time.Instant;
 
-/** One read of the {@code ha_lease} row; {@code expired} is decided by the database's {@code now()}. */
+/**
+ * One read of the {@code ha_lease} row; {@code expired} is decided by the database's {@code now()}, and {@code now} is
+ * that {@code now()} (null when unknown). A release sets {@code expires = now()}, so on a released row {@code expires}
+ * is the release instant; {@code holder_version} survives a release.
+ */
 public record LeaseRow( String holder, long epoch, Instant expires, Instant renewed, boolean released,
                         String holderVersion, Instant lastTakeover, TakeoverKind takeoverKind, boolean hold,
-                        boolean expired ) {
+                        boolean expired, Instant now ) {
 }

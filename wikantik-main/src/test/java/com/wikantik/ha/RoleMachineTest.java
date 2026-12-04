@@ -219,7 +219,7 @@ class RoleMachineTest {
         final LeaseStore mocked = org.mockito.Mockito.mock( LeaseStore.class );
         final java.time.Instant t = java.time.Instant.parse( "2026-12-03T00:00:00Z" );
         org.mockito.Mockito.when( mocked.read() ).thenReturn( new LeaseRow( "b", 3, t.plusSeconds( 30 ), t, false, "v",
-                t, TakeoverKind.UNPLANNED, false, false ) );
+                t, TakeoverKind.UNPLANNED, false, false, null ) );
         org.mockito.Mockito.when( mocked.release( "b", 3 ) ).thenReturn( false );
         final RoleMachine b = new RoleMachine( config( "b" ), mocked, probeOk::get, clock, new Recorder(), "v" );
         try ( LogCapture log = new LogCapture( RoleMachine.class, Level.INFO ) ) {
@@ -621,6 +621,141 @@ class RoleMachineTest {
         assertEquals( List.of( "4:PLANNED" ), rec.acquired );
     }
 
+    // --- a clean host reboot is not a failback (I-3) ---
+
+    @Test
+    void aStoppingStandbyNeverTakesAReleasedLease() {
+        store.heldBy( "other", 3 );
+        assertTrue( releaseNow( "other", 3 ) );
+        final Recorder rec = new Recorder();
+        final RoleMachine b = machine( "b", rec );
+        b.stopAcquiring();
+        b.standbyTick();
+        assertEquals( 0, store.acquireCalls, "a container that is stopping never acquires" );
+        assertEquals( HaRole.STANDBY, b.role() );
+        assertTrue( rec.acquired.isEmpty() );
+        assertTrue( b.stopping() );
+    }
+
+    @Test
+    void aStoppingStandbyNeverTakesAnExpiredLease() {
+        store.heldBy( "other", 1 );
+        final RoleMachine b = machine( "b", new Recorder() );
+        for ( long t = 31; t <= 100; t += 5 ) {
+            clock.at( t );
+            if ( t == 61 ) {
+                b.stopAcquiring();
+            }
+            b.standbyTick();
+        }
+        assertEquals( 0, store.acquireCalls );
+        assertEquals( HaRole.STANDBY, b.role() );
+    }
+
+    @Test
+    void anAcquireThatCommitsAfterTheStopBeganIsHandedBack() {
+        store.heldBy( "other", 3 );
+        assertTrue( releaseNow( "other", 3 ) );
+        final Recorder rec = new Recorder();
+        final RoleMachine b = machine( "b", rec );
+        store.duringAcquire = b::stopAcquiring;   // SIGTERM lands while the acquire is on the wire
+        b.standbyTick();
+        assertEquals( 1, store.acquireCalls );
+        assertTrue( rec.acquired.isEmpty(), "a stopping container does not promote" );
+        assertEquals( HaRole.STANDBY, b.role() );
+        assertTrue( store.peek().released(), "the lease it took is released again at once" );
+        assertEquals( null, store.peek().holder() );
+        assertEquals( 0, b.promotions( TakeoverKind.PLANNED ) );
+    }
+
+    @Test
+    void youngStandbyWithDifferentVersionWaitsOneLeaseForARowReleasedBeforeItStarted() {
+        store.heldBy( "other", 3 );
+        store.holderVersion = "2.8.17";
+        assertTrue( releaseNow( "other", 3 ) );   // the old active's SIGTERM drain at t = 0 (a clean reboot)
+        clock.at( 40 );                           // both slots boot again
+        final Recorder rec = new Recorder();
+        final RoleMachine b = versioned( "b", rec, "2.8.18" );
+        for ( long t = 40; t < 70; t += 5 ) {
+            clock.at( t );
+            b.standbyTick();
+        }
+        assertEquals( 0, store.acquireCalls, "the version last active gets one lease period to take it first" );
+        clock.at( 70 );
+        b.standbyTick();
+        assertEquals( List.of( "4:PLANNED" ), rec.acquired );
+    }
+
+    @Test
+    void youngStandbyWithTheLastActiveVersionTakesARowReleasedBeforeItStartedAtOnce() {
+        store.heldBy( "other", 3 );
+        store.holderVersion = "2.8.17";
+        assertTrue( releaseNow( "other", 3 ) );
+        clock.at( 40 );
+        final Recorder rec = new Recorder();
+        final RoleMachine a = versioned( "a", rec, "2.8.17" );
+        a.standbyTick();
+        assertEquals( List.of( "4:PLANNED" ), rec.acquired );
+    }
+
+    @Test
+    void theVersionLastActiveWinsTheRebootRaceEvenWhenItPollsSecond() {
+        store.heldBy( "other", 3 );
+        store.holderVersion = "2.8.17";
+        assertTrue( releaseNow( "other", 3 ) );
+        clock.at( 40 );
+        final Recorder newer = new Recorder();
+        final Recorder last = new Recorder();
+        final RoleMachine b = versioned( "b", newer, "2.8.18" );
+        final RoleMachine a = versioned( "a", last, "2.8.17" );
+        b.standbyTick();                          // polls first, but waits
+        a.standbyTick();
+        assertEquals( List.of( "4:PLANNED" ), last.acquired );
+        for ( long t = 45; t <= 100; t += 5 ) {
+            clock.at( t );
+            b.standbyTick();
+        }
+        assertTrue( newer.acquired.isEmpty(), "no failback to the version that lost the last handover" );
+    }
+
+    @Test
+    void plannedHandoverReleasedAfterTheFirstReadIsTakenAtOnceWhenYoungAndDifferent() {
+        store.heldBy( "other", 3 );
+        store.holderVersion = "2.8.17";
+        final Recorder rec = new Recorder();
+        final RoleMachine b = versioned( "b", rec, "2.8.18" );   // the new release, booted as the standby
+        b.standbyTick();                                         // first read: the lease is held
+        clock.at( 5 );
+        assertTrue( releaseNow( "other", 3 ) );                  // the old active's drain hands it over
+        b.standbyTick();
+        assertEquals( List.of( "4:PLANNED" ), rec.acquired, "a planned handover is never slowed down" );
+    }
+
+    @Test
+    void oldStandbyTakesARowReleasedBeforeItStartedAtOnce() {
+        final Recorder rec = new Recorder();
+        final RoleMachine b = versioned( "b", rec, "2.8.18" );
+        clock.at( 301 );                                         // past YOUNG
+        store.heldBy( "other", 3 );
+        store.holderVersion = "2.8.17";
+        assertTrue( releaseNow( "other", 3 ) );
+        clock.at( 302 );
+        b.standbyTick();
+        assertEquals( List.of( "4:PLANNED" ), rec.acquired );
+    }
+
+    @Test
+    void releasedRowWithoutAHolderVersionIsTakenAtOnceWhenYoung() {
+        store.heldBy( "other", 3 );
+        store.holderVersion = null;
+        assertTrue( releaseNow( "other", 3 ) );
+        clock.at( 40 );
+        final Recorder rec = new Recorder();
+        final RoleMachine b = versioned( "b", rec, "2.8.18" );
+        b.standbyTick();
+        assertEquals( List.of( "4:PLANNED" ), rec.acquired );
+    }
+
     @Test
     void lastSeenHoldFollowsStandbyReads() {
         final RoleMachine b = machine( "b", new Recorder() );
@@ -672,6 +807,14 @@ class RoleMachineTest {
 
     private RoleMachine versioned( final String holder, final RoleListener listener, final String version ) {
         return new RoleMachine( config( holder ), store, probeOk::get, clock, listener, version );
+    }
+
+    private boolean releaseNow( final String holder, final long epoch ) {
+        try {
+            return store.release( holder, epoch );
+        } catch ( final java.sql.SQLException e ) {
+            throw new IllegalStateException( e );
+        }
     }
 
     private static HaConfig config( final String holder ) {

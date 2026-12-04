@@ -577,7 +577,7 @@ class DrainTest {
 
     private static LeaseRow row( final boolean hold ) {
         final Instant now = Instant.parse( "2026-12-04T00:00:00Z" );
-        return new LeaseRow( "a", 7, now.plusSeconds( 30 ), now, false, "test", null, null, hold, false );
+        return new LeaseRow( "a", 7, now.plusSeconds( 30 ), now, false, "test", null, null, hold, false, null );
     }
 
     private List< LogEvent > actions( final String action ) {

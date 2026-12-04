@@ -4,7 +4,7 @@ cluster: wikantik-development
 canonical_id: 01M1S6EHZHT62VAB8JK3ZWM5BX
 type: article
 status: active
-date: '2026-12-03'
+date: '2026-12-04'
 summary: Every configuration key Wikantik reads, with its shipped default, type, override name and description. Generated from ini/wikantik.properties.
 tags:
 - configuration
@@ -101,6 +101,7 @@ The following settings come from `wikantik-main/src/main/resources/ini/wikantik.
 - [Export](#export)
 - [Import](#import)
 - [Collaborative editing](#collaborative-editing)
+- [High availability](#high-availability)
 
 ## General
 
@@ -1033,7 +1034,17 @@ Full descriptions (truncated above to keep the table scannable):
 | `wikantik.collab.memory.idleEvictMinutes` | `int` | `10` | `wikantik_collab_memory_idleEvictMinutes` | Minutes a session with no participants stays in memory before it is evicted. |
 | `wikantik.collab.draft.retentionDays` | `int` | `0` | `wikantik_collab_draft_retentionDays` | Days a stored collaborative draft is kept before cleanup. 0 keeps drafts indefinitely. |
 | `wikantik.collab.pushesPerSecond` | `int` | `20` | `wikantik_collab_pushesPerSecond` | Per-participant cap on updates accepted per second. Requests over it are refused with HTTP 429. |
-| `wikantik.ha.mode` | `string` | `single` | `wikantik_ha_mode` | --- High availability: lease mode (blue/green stage C) --- Deployment mode. … |
+
+Full descriptions (truncated above to keep the table scannable):
+
+- **`wikantik.collab.maxUpdateBytes`** — Maximum size, in bytes, of a single collaborative update a client may submit. Larger updates are refused. At most 16777216 (16 MiB); a larger value falls back to the default.
+- **`wikantik.collab.poll.timeoutSeconds`** — How long, in seconds, a collaboration long-poll waits for new updates before returning empty. At most 60, and below wikantik.collab.presence.timeoutSeconds; otherwise both fall back to their defaults.
+
+## High availability
+
+| Key | Type | Default | Override | Description |
+|---|---|---|---|---|
+| `wikantik.ha.mode` | `string` | `single` | `wikantik_ha_mode` | Deployment mode. … |
 | `wikantik.ha.holderId` | `string` | *(blank: the host name plus a dash and 8 random hex characters, made at start (a restarted container is a new holder).)* | `wikantik_ha_holderId` | Identity of this container in the lease row. |
 | `wikantik.ha.lease.seconds` | `int` | `30` | `wikantik_ha_lease_seconds` | Lifetime of the lease, in seconds, counted from the database clock at each renewal. Start is refused unless renewSeconds < deadlineSeconds < seconds. |
 | `wikantik.ha.lease.renewSeconds` | `int` | `10` | `wikantik_ha_lease_renewSeconds` | How often the active container renews the lease, in seconds. |
@@ -1046,9 +1057,7 @@ Full descriptions (truncated above to keep the table scannable):
 
 Full descriptions (truncated above to keep the table scannable):
 
-- **`wikantik.collab.maxUpdateBytes`** — Maximum size, in bytes, of a single collaborative update a client may submit. Larger updates are refused. At most 16777216 (16 MiB); a larger value falls back to the default.
-- **`wikantik.collab.poll.timeoutSeconds`** — How long, in seconds, a collaboration long-poll waits for new updates before returning empty. At most 60, and below wikantik.collab.presence.timeoutSeconds; otherwise both fall back to their defaults.
-- **`wikantik.ha.mode`** — --- High availability: lease mode (blue/green stage C) --- Deployment mode. "single" (the default) has no lease, no write guard and no role filter. "lease" runs two app containers on one database; a Postgres lease row picks the one active writer and the other serves reads only. See the blue/green stage C design.
+- **`wikantik.ha.mode`** — Deployment mode. "single" (the default) has no lease, no write guard and no role filter. "lease" runs two app containers on one database; a Postgres lease row picks the one active writer and the other answers 503 until it takes over. See the blue/green stage C design.
 
 The following settings come from `wikantik-admin-mcp/src/main/resources/wikantik-mcp.properties` (bundled in the wikantik-admin-mcp jar, overlaid by a same-named file in `tomcat/lib/`).
 

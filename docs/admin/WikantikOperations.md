@@ -855,6 +855,82 @@ WIKANTIK_ANALYTICS_READBACK_PASSWORD=<docker2:~/backoffice/secrets/wikantik-ro>
 - Proxy `504`: Umami is slow to answer.
 - Proxy `400`: the beacon is for a different website id than `WIKANTIK_ANALYTICS_WEBSITE_ID`.
 
+### 1.25 Lease mode (two containers, blue/green stage C)
+
+Lease mode runs two app containers on one database and one page folder. A row in the `ha_lease` table (V101) picks the one **active** container, which takes all traffic, does every write and runs every background job. The other is a **standby**: it starts fully, keeps itself current, answers every request except the pass list below with `503`, and takes over by itself when the lease lapses. The default, `wikantik.ha.mode = single`, has no lease, no write guard and no role filter, and behaves as before. Stage D owns the proxy and the two-container compose file; stage C is only the machinery inside the app. Design: `docs/superpowers/specs/2026-12-03-blue-green-stage-c-design.md`.
+
+**Turning it on.** Set on both containers (in `wikantik-custom.properties`, or the matching `wikantik_ha_*` environment override):
+
+```
+wikantik.ha.mode = lease
+```
+
+The other keys have defaults and are listed in the generated reference under High availability: `wikantik.ha.holderId` (blank: host name plus a random suffix, new at every start), `lease.seconds` 30, `lease.renewSeconds` 10, `lease.deadlineSeconds` 20 (start is refused unless renew < deadline < seconds), `standby.pollSeconds` 5, `standby.refreshSeconds` 30, `drain.seconds` 10, `failover.holdMinutes` 30 and `probeUrl` (the active container probes it before each renewal, 5 s timeout).
+
+Requirements:
+
+- One shared database and one shared page folder. Each container needs **its own** `wikantik.workDir`: the Lucene index and the ontology store lock out a second process. Both are rebuildable from the pages and the database.
+- Run the containers with `restart: always` or `unless-stopped`, and a stop grace period of at least 30 s (the drain listener waits up to 25 s).
+- On a **fresh shared volume start the active container first.** Two containers creating the folders at once can fail the loser's first start; a restart fixes it.
+- The first release containing stage C must not run beside an older image: an older container does not know the lease and would write while the other is active. Check `GET /api/capabilities`: `ha.leaseSupported` must be `true` on both before either is put in lease mode (`ha.mode` shows the current mode).
+- The container image (`Dockerfile`) installs the stop listener `HaDrainListener` in `server.xml`. The dev image (`Dockerfile.dev`) strips it and runs single mode.
+
+**Roles and what answers.**
+
+| Role | Meaning | Requests |
+|---|---|---|
+| `standby` | Waiting; write guard closed | `503`, `Retry-After: 5`, body `{"error":"standby","role":"standby"}` |
+| `promoting` | Won the lease; final catch-up and start-up of the active-only jobs | same `503`, role `promoting` |
+| `active` | Holds the lease; write guard open | normal |
+| `draining` | Handing over | reads are served; writes and every `/api/collab/*` request get the `503` |
+| `exiting` | Leaving | `503` |
+
+Always answered, whatever the role: `/api/health`, `/api/health/ready`, `/api/health/drain`, `/metrics`, `/admin/ha` and `/admin/ha/*`.
+
+**Readiness versus health.** `/api/health` is liveness: it answers the same on both containers and says nothing about the role. `/api/health/ready` is `200` only on the active container; every other role answers `503`. Its body is `{"role":"active|standby|promoting|draining"}`. A proxy sends traffic to whichever container is ready. In single mode ready answers as health.
+
+**Reading `GET /admin/ha`** (administrator; answered by either container):
+
+```bash
+curl -s -u admin:… http://<host>:8080/admin/ha
+```
+
+`{"mode":"single"}` in single mode. In lease mode: `role`, `holderId` and `epoch` (this container's view; the epoch counts takeovers), `deadlinePassed` (true while this active container has stopped writing because no renewal succeeded within `lease.deadlineSeconds`), and `lease`: the row itself with `holder`, `epoch`, `expires`, `renewed`, `released`, `holderVersion`, `lastTakeover`, `takeoverKind` (`planned` or `unplanned`) and `hold` (true while a hold is set). Times are ISO-8601; unset values are `null`. It answers `503` when the lease row cannot be read.
+
+**Step-down and hold.**
+
+```bash
+curl -s -X POST   -u admin:… http://<host>:8080/admin/ha/step-down   # planned handover
+curl -s -X POST   -u admin:… http://<host>:8080/admin/ha/hold        # set a hold
+curl -s -X DELETE -u admin:… http://<host>:8080/admin/ha/hold        # clear it
+```
+
+- Step-down, sent to the active container: `202 {"state":"draining"}`, then it stops taking writes, waits for the writes in flight (up to `drain.seconds`; reads keep being served and are not awaited), stores co-editing drafts, answers parked co-editing polls, stops the active-only jobs, writes the audit queue, releases the lease and exits with code 0. The standby takes over at once. `409` with a reason when it would be refused: single mode, not active, a hold is set, or already draining.
+- Hold: set or cleared on either container. While a hold is set the lease is kept for the operator and step-down is refused (`409`).
+- The same handover runs on SIGTERM: `HaDrainListener` (Tomcat stop listener, before the connector stops) POSTs `/api/health/drain` on `127.0.0.1:8080` with header `X-Wikantik-Drain-Token` and waits up to 25 s. The token is a secret the listener generates per JVM at start unless you set it with `-Dwikantik.ha.drainToken=…`; the endpoint answers `403` when no token is set, and is reachable only from the internal network. A standby or single container answers `{"drained":false,"reason":…}` at once and just stops.
+- **A shutdown during promotion does no handover.** The container keeps the lease until it expires; the standby then waits out the expiry (up to `lease.seconds`).
+
+**Failover and `ha.failover_suppressed`.** A standby takes over when the lease is released (immediate) or has expired (after up to `lease.seconds`). The active container closes its own write guard after `lease.deadlineSeconds` without a successful renewal, before the lease can be taken, so two writers never overlap. A save by a container whose epoch is older than the one recorded on the page's latest version is refused and logs `ha.stale_write` (a late write by a former active container).
+
+After an *unplanned* takeover, a second unplanned takeover within `failover.holdMinutes` is not made: the standby logs `ha.failover_suppressed` (reason `hold_window`), and the lease stays with whoever holds it, so a flapping pair does not trade writers. A `hold` set by an operator also suppresses takeover (reason `hold_set`). To clear it: find out why the first failover happened, fix it, then `DELETE /admin/ha/hold` (a hold window ends by itself after `failover.holdMinutes`).
+
+**Exit code 3 is expected.** An active container that finds another container holding the lease logs `ha.lease_lost` and exits with code 3 (`0` is a planned step-down). The supervisor (`restart: always` or `unless-stopped`) starts it again, and it comes back as the standby. Do not alert on a single exit 3; alert on repeats.
+
+**Events** (ECS log events on logger `com.wikantik.ha.events`, field `event.action`; each carries `ha.holder` and `ha.epoch`):
+
+| `event.action` | Level | Extra fields |
+|---|---|---|
+| `ha.promoted` | INFO | `ha.takeover_kind` (`planned`/`unplanned`), `event.duration` (ns) |
+| `ha.deadline_passed` | WARN | none |
+| `ha.lease_lost` | WARN | none |
+| `ha.stepped_down` | INFO | `ha.reason` (`step_down`/`sigterm`) |
+| `ha.failover_suppressed` | WARN | `ha.reason` (`hold_window`/`hold_set`) |
+| `ha.stale_write` | WARN | `ha.page`, `ha.version`, `ha.version_epoch` |
+
+**Metrics** on `/metrics` (lease mode only; single mode registers none): `wikantik_ha_role{role}` (1 for the current role: `standby`, `promoting`, `active`, `draining`, `exiting`), `wikantik_ha_epoch`, `wikantik_ha_seconds_since_renew` (NaN when this container does not hold the lease) and `wikantik_ha_refused_writes_total` (shared writes the write guard refused).
+
+**Standby catch-up.** Every `standby.refreshSeconds` the standby re-indexes the pages the active container changed, reloads the chunk indexes when the shared chunk tables change, and re-reads grants and groups and the connector settings. Writes the standby would otherwise make at start (remember-me import, embedding reconcile, canonical ids, the follow-up of an ontology rebuild) wait for promotion, as do the active-only jobs. A job on a long timer (nightly jobs, compaction) may wait up to one configured interval after promotion before it first runs.
+
 ## 2. Backup & Disaster Recovery
 
 See **[BackupAndRecovery.md](BackupAndRecovery.md)** for the complete guide: the 3-2-1 topology

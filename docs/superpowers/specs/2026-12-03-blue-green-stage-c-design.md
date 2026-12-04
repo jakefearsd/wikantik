@@ -1,6 +1,7 @@
 # Blue/green releases, stage C (roles) — design
 
-Status: approved by the owner (2026-12-03). Nothing here is built.
+Status: approved by the owner (2026-12-03); built on main (unreleased); lease mode tested, not deployed.
+A container shut down during promotion keeps the lease until it expires (the standby then waits out the expiry); SIGTERM during PROMOTING does no handover.
 Earlier stages: `2026-12-02-blue-green-stages-a-b-design.md` (A shipped in 2.8.14, B in 2.8.16). Its section
 "What stage C must do for the lease to be safe" is binding here and is restated where it applies.
 
@@ -132,8 +133,8 @@ Defaults: `wikantik.ha.lease.seconds = 30`, `wikantik.ha.lease.renewSeconds = 10
 - **Background jobs.** Every job that writes shared state or calls out runs only while active. From the stage C
   inventory (2026-12-03), these are: the embedding queue and the boot-time embedding reconcile; connectors; work
   claim sweeper and notification dispatcher (webhooks, email); insights effect evaluation and reader analytics;
-  the nightly retrieval-quality job and bundle eval; ontology rebuild/compaction and per-save ontology sync to the
-  database; drift sweep; collab tick and publishing; structural-index `persistCanonicalId`; the remember-me file
+  the nightly retrieval-quality job and bundle eval; ontology rebuild/compaction and per-save ontology sync (these
+  write only the TDB2 store in the work folder, not the database); drift sweep; collab tick and publishing; structural-index `persistCanonicalId`; the remember-me file
   import; audit writing; query and briefing logs; API-key last-used; the hooks that run after an ontology rebuild
   (citations `reconcileAll`, the drift sweep). Jobs that write only the container's own work folder run on the
   standby: Lucene indexing, reference snapshots, and building or updating its own TDB2 store (including

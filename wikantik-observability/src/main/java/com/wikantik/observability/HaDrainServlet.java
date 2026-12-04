@@ -20,6 +20,7 @@ package com.wikantik.observability;
 
 import com.wikantik.ha.Drain;
 import com.wikantik.ha.HaRuntime;
+import com.wikantik.ha.RoleMachine;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -42,7 +43,11 @@ import java.util.Locale;
  * <p>On the active container it runs the drain synchronously and answers {@code 200 {"drained":true}} when it is
  * done: the process is already stopping, so nothing exits here. Single mode, a standby or a container already leaving
  * answers {@code 200 {"drained":false,"reason":"<outcome>"}} at once. Every accepted request first stops this container
- * taking the lease ({@link HaRuntime#beginStopping()}), whatever its role. The path is on the role filter's pass list (so
+ * taking the lease ({@link HaRuntime#beginStopping()}), whatever its role, and waits (at most
+ * {@link #ALREADY_DRAINING_WAIT}) for an acquire already in flight to settle and a promotion step in progress to end. A
+ * container that was taking the lease when it began stopping (promoting, or an acquire that committed meanwhile) hands
+ * it back with the row's previous {@code holder_version} (or, if a step outlasts the wait, leaves it to expire), never
+ * becomes active, and answers {@code 200 {"drained":false,"reason":"handed_back"}}. The path is on the role filter's pass list (so
  * the drain never waits for its own request) and behind {@code InternalNetworkFilter}. HA state is reached only
  * through {@link HaRuntime#current()}.</p>
  */
@@ -71,8 +76,15 @@ public class HaDrainServlet extends HttpServlet {
         }
         final HaRuntime ha = HaRuntime.current();
         // The process is stopping, whatever the role: a standby must not take the lease the active is about to release
-        // (on a host reboot both get SIGTERM; the dying standby would hold the lease through the reboot).
+        // (on a host reboot both get SIGTERM; the dying standby would hold the lease through the reboot). A promotion in
+        // progress, or an acquire that commits while we wait, is handed back with the row's previous version.
         ha.beginStopping();
+        if ( handedBack( ha.machine() ) ) {
+            LOG.info( "Drain request: this container was taking the lease when it began stopping and handed it back" );
+            response.setStatus( HttpServletResponse.SC_OK );
+            response.getWriter().write( "{\"drained\":false,\"reason\":\"handed_back\"}" );
+            return;
+        }
         Drain.Outcome outcome = ha.drain().map( d -> d.stepDown( "sigterm", false ) )
                 .orElse( ha.leaseMode() ? Drain.Outcome.NOT_ACTIVE : Drain.Outcome.SINGLE_MODE );
         String reason = outcome.name().toLowerCase( Locale.ROOT );
@@ -88,6 +100,23 @@ public class HaDrainServlet extends HttpServlet {
         response.setStatus( HttpServletResponse.SC_OK );
         response.getWriter().write( outcome == Drain.Outcome.DRAINED ? "{\"drained\":true}"
                 : "{\"drained\":false,\"reason\":\"" + reason + "\"}" );
+    }
+
+    /**
+     * Waits (bounded) for an acquire in flight when stopping began to settle (one that commits is handed back on the
+     * {@code wikantik-ha} thread) and for a promotion step in progress to end (an abandoned promotion hands its lease
+     * back only then, never under an open step). True when this container handed back a lease it took, or was promoting with, after
+     * it began stopping; false in single mode.
+     */
+    private static boolean handedBack( final RoleMachine machine ) {
+        if ( machine == null ) {
+            return false;
+        }
+        if ( !machine.awaitAcquireSettled( ALREADY_DRAINING_WAIT ) ) {
+            LOG.warn( "A lease acquire or a promotion step was still running {} s after the container began stopping;"
+                    + " a lease it holds is left to expire", ALREADY_DRAINING_WAIT.toSeconds() );
+        }
+        return machine.handedBack();
     }
 
     /** @return null when the drain finished, else {@code timeout} or {@code interrupted} */

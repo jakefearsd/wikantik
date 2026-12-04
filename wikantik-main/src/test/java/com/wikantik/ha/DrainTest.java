@@ -557,6 +557,56 @@ class DrainTest {
 
     // ---- helpers ------------------------------------------------------------------------------------------------
 
+    // --- the SIGTERM path with a real machine: stopping first, then the drain (HaDrainServlet's order) ---
+
+    private static HaConfig leaseConfig() {
+        return new HaConfig( HaMode.LEASE, "a", Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
+                Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
+                Duration.ofMinutes( 30 ), java.net.URI.create( "http://127.0.0.1:8080/api/health" ) );
+    }
+
+    @Test
+    void anActiveContainerThatBeganStoppingStillDrainsAndKeepsItsOwnVersion() {
+        final FakeClock clock = new FakeClock();
+        final FakeLeaseStore lease = new FakeLeaseStore( clock );
+        lease.holderVersion = "2.8.16";                  // the row's version before this container took it
+        final RoleMachine active = new RoleMachine( leaseConfig(), lease, () -> true, clock,
+                new RoleListener() {
+                    @Override public void acquired( final long epoch, final TakeoverKind kind ) { }
+                    @Override public void leaseLost() { }
+                }, "2.8.17" );
+        active.standbyTick();
+        active.openForWrites();
+        active.markActive();
+        active.stopAcquiring();                          // the servlet stops acquiring before it drains
+        assertFalse( active.handedBack() );
+        assertSame( Drain.Outcome.DRAINED, new Drain( new Drain.Deps( active, lease, DRAIN, inFlight, collab, jobsOff,
+                audit, MonotonicClock.SYSTEM ) ).stepDown( "sigterm", false ) );
+        final LeaseRow row = lease.peek();
+        assertTrue( row.released() );
+        assertEquals( "2.8.17", row.holderVersion(), "a drained active hands over under its own version" );
+        assertEquals( HaRole.EXITING, active.role() );
+    }
+
+    @Test
+    void aPromotionHandedBackOnStopIsNotDrainedAgain() {
+        final FakeClock clock = new FakeClock();
+        final FakeLeaseStore lease = new FakeLeaseStore( clock );
+        lease.holderVersion = "2.8.17";
+        final RoleMachine promoting = new RoleMachine( leaseConfig(), lease, () -> true, clock,
+                new RoleListener() {
+                    @Override public void acquired( final long epoch, final TakeoverKind kind ) { }
+                    @Override public void leaseLost() { }
+                }, "2.8.16" );
+        promoting.standbyTick();
+        promoting.stopAcquiring();
+        assertTrue( promoting.handedBack() );
+        assertSame( Drain.Outcome.NOT_ACTIVE, new Drain( new Drain.Deps( promoting, lease, DRAIN, inFlight, collab,
+                jobsOff, audit, MonotonicClock.SYSTEM ) ).stepDown( "sigterm", false ) );
+        assertEquals( "2.8.17", lease.peek().holderVersion() );
+        verifyNoInteractions( collab, jobsOff, audit );
+    }
+
     private Drain drain( final Duration bound ) {
         return new Drain( new Drain.Deps( machine, store, bound, inFlight, collab, jobsOff, audit,
                 MonotonicClock.SYSTEM ) );
@@ -577,7 +627,7 @@ class DrainTest {
 
     private static LeaseRow row( final boolean hold ) {
         final Instant now = Instant.parse( "2026-12-04T00:00:00Z" );
-        return new LeaseRow( "a", 7, now.plusSeconds( 30 ), now, false, "test", null, null, hold, false, null );
+        return new LeaseRow( "a", 7, now.plusSeconds( 30 ), now, false, "test", null, null, hold, false, null, false );
     }
 
     private List< LogEvent > actions( final String action ) {

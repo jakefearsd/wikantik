@@ -81,7 +81,9 @@ class HaMetricsTest {
         assertEquals( 0.0, registry.get( HaMetrics.PROMOTIONS ).tag( "kind", "planned" ).functionCounter().count() );
         assertEquals( 0.0, registry.get( HaMetrics.PROMOTIONS ).tag( "kind", "unplanned" ).functionCounter().count() );
 
-        m.standbyTick();                      // a never-held lease: a planned promotion
+        m.standbyTick();                      // a never-held lease: a planned promotion, counted once ACTIVE
+        assertEquals( 0.0, registry.get( HaMetrics.PROMOTIONS ).tag( "kind", "planned" ).functionCounter().count() );
+        m.markActive();
         assertEquals( 1.0, registry.get( HaMetrics.PROMOTIONS ).tag( "kind", "planned" ).functionCounter().count() );
 
         final RoleMachine s = new RoleMachine( CFG, store, () -> true, clock, null, "test" );

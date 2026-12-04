@@ -103,6 +103,18 @@ class HaRuntimeTest {
     }
 
     @Test
+    @RequiresPostgres
+    void theVersionOverrideReachesTheRoleMachine() throws Exception {
+        final Properties p = lease();
+        p.setProperty( "wikantik.ha.version", "9.9.9-e2e" );
+        final HaRuntime r = HaRuntime.create( p, PostgresTestDb::createDataSource );
+        installed = HaRuntime.install( r );
+        assertEquals( "9.9.9-e2e", r.machine().version() );
+        final HaRuntime plain = HaRuntime.create( lease(), PostgresTestDb::createDataSource );
+        assertEquals( com.wikantik.api.Release.VERSTR, plain.machine().version() );
+    }
+
+    @Test
     void invalidTimingsRefuseStart() {
         final Properties p = lease();
         p.setProperty( "wikantik.ha.lease.deadlineSeconds", "40" );
@@ -206,6 +218,46 @@ class HaRuntimeTest {
         HaRuntime.current().beginStopping();   // single mode: nothing to stop
     }
 
+    @Test
+    void theActiveJobsStayOffOnceAPromotionIsHandedBack() {
+        final FakeClock clock = new FakeClock();
+        final FakeLeaseStore store = new FakeLeaseStore( clock );
+        final RoleMachine m = new RoleMachine( fastRefresh(), store, () -> true, clock, NO_PROMOTION_ACQUIRED, "t" );
+        m.standbyTick();                                 // the never-held row: acquired, PROMOTING
+        assertEquals( HaRole.PROMOTING, m.role() );
+        final HaRuntime r = HaRuntime.forMachine( fastRefresh(), m, store );
+        r.setActiveJobsAllowed( true );                  // the promotion's jobs step had already run
+        r.beginStopping();                               // the SIGTERM drain request
+        assertTrue( m.handedBack() );
+        assertEquals( HaRole.EXITING, m.role() );
+        assertTrue( store.peek().released() );
+        assertFalse( r.activeJobsAllowed(), "an abandoned promotion runs no active-only job" );
+        r.setActiveJobsAllowed( true );                  // a promotion step landing late changes nothing
+        assertFalse( r.activeJobsAllowed() );
+    }
+
+    @Test
+    void beginStoppingLeavesAnActiveContainerAndItsJobsToTheDrain() {
+        final RoleMachine active = realMachineIn( HaRole.ACTIVE );
+        final HaRuntime r = HaRuntime.forMachine( fastRefresh(), active );
+        r.setActiveJobsAllowed( true );
+        r.beginStopping();
+        assertFalse( active.handedBack() );
+        assertEquals( HaRole.ACTIVE, active.role() );
+        assertTrue( r.activeJobsAllowed() );
+    }
+
+    @Test
+    void stopWatchingHandsBackAPromotionInProgress() {
+        final FakeClock clock = new FakeClock();
+        final FakeLeaseStore store = new FakeLeaseStore( clock );
+        final RoleMachine m = new RoleMachine( fastRefresh(), store, () -> true, clock, NO_PROMOTION_ACQUIRED, "t" );
+        m.standbyTick();
+        HaRuntime.forMachine( fastRefresh(), m, store ).stopWatching();
+        assertEquals( HaRole.EXITING, m.role(), "an engine shutting down mid-promotion never turns active" );
+        assertTrue( store.peek().released() );
+    }
+
     private static HaConfig fastRefresh() {
         return new HaConfig( HaMode.LEASE, "t", java.time.Duration.ofSeconds( 30 ), java.time.Duration.ofSeconds( 10 ),
                 java.time.Duration.ofSeconds( 20 ), java.time.Duration.ofSeconds( 30 ), java.time.Duration.ofMillis( 20 ),
@@ -217,6 +269,14 @@ class HaRuntimeTest {
     private static RoleMachine machineIn( final HaRole role ) {
         final RoleMachine m = org.mockito.Mockito.mock( RoleMachine.class );
         org.mockito.Mockito.when( m.role() ).thenReturn( role );
+        // A promotion step runs while the (stubbed) role is PROMOTING, as the real machine does.
+        org.mockito.Mockito.when( m.runPromotionStep( org.mockito.ArgumentMatchers.any() ) ).thenAnswer( inv -> {
+            if ( m.role() != HaRole.PROMOTING ) {
+                return false;
+            }
+            inv.< Runnable >getArgument( 0 ).run();
+            return true;
+        } );
         return m;
     }
 

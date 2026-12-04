@@ -134,6 +134,8 @@
             <it.db.password>${it.db.password}</it.db.password>
             <it.db.port>${it.db.port}</it.db.port>
             <it.db.name>${it.db.name}</it.db.name>
+            <!-- The pgvector container's name: test 8 restarts it, as a host reboot restarts Postgres. -->
+            <it.db.container>${it.db.container-alias}</it.db.container>
             <it.ha.blue.port>${it.ha.blue.port}</it.ha.blue.port>
             <it.ha.green.port>${it.ha.green.port}</it.ha.green.port>
             <it.ha.dir>${it.ha.dir}</it.ha.dir>

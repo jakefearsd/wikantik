@@ -219,7 +219,7 @@ class RoleMachineTest {
         final LeaseStore mocked = org.mockito.Mockito.mock( LeaseStore.class );
         final java.time.Instant t = java.time.Instant.parse( "2026-12-03T00:00:00Z" );
         org.mockito.Mockito.when( mocked.read() ).thenReturn( new LeaseRow( "b", 3, t.plusSeconds( 30 ), t, false, "v",
-                t, TakeoverKind.UNPLANNED, false, false, null ) );
+                t, TakeoverKind.UNPLANNED, false, false, null, false ) );
         org.mockito.Mockito.when( mocked.release( "b", 3 ) ).thenReturn( false );
         final RoleMachine b = new RoleMachine( config( "b" ), mocked, probeOk::get, clock, new Recorder(), "v" );
         try ( LogCapture log = new LogCapture( RoleMachine.class, Level.INFO ) ) {
@@ -356,6 +356,7 @@ class RoleMachineTest {
         store.heldBy( "other", 2 );
         store.lastUnplannedTakeover = store.now();   // the previous unplanned takeover was just now
         final RoleMachine b = machine( "b", new Recorder() );
+        b.standbyTick();                              // a running standby: it saw the lease valid
         for ( long t = 31; t <= 31 + 50; t += 5 ) {
             clock.at( t );
             b.standbyTick();
@@ -714,6 +715,9 @@ class RoleMachineTest {
         for ( long t = 45; t <= 100; t += 5 ) {
             clock.at( t );
             b.standbyTick();
+            if ( t % 10 == 0 ) {
+                a.activeTick();                   // the winner keeps renewing
+            }
         }
         assertTrue( newer.acquired.isEmpty(), "no failback to the version that lost the last handover" );
     }
@@ -756,6 +760,329 @@ class RoleMachineTest {
         assertEquals( List.of( "4:PLANNED" ), rec.acquired );
     }
 
+    // --- a container that stops mid-takeover leaves the row as it found it ---
+
+    @Test
+    void anAcquireInFlightWhenStoppingBeginsIsHandedBackWithThePreviousVersion() {
+        store.heldBy( "other", 3 );
+        store.holderVersion = "2.8.17";
+        final Recorder rec = new Recorder();
+        final RoleMachine b = versioned( "b", rec, "2.8.16" );   // the previous release, warm as the spare
+        b.standbyTick();                                         // it saw the lease held
+        clock.at( 5 );
+        assertTrue( releaseNow( "other", 3 ) );                  // clean reboot: the active's drain released it
+        store.duringAcquire = b::stopAcquiring;                  // and b's own SIGTERM lands mid-acquire
+        b.standbyTick();
+        assertEquals( 1, store.acquireCalls );
+        assertTrue( rec.acquired.isEmpty() );
+        final LeaseRow row = store.peek();
+        assertTrue( row.released() );
+        assertEquals( null, row.holder() );
+        assertEquals( 4, row.epoch(), "the epoch never goes back" );
+        assertEquals( "2.8.17", row.holderVersion(), "the row names the version that was last active again" );
+        assertTrue( b.handedBack() );
+        assertEquals( HaRole.STANDBY, b.role() );
+    }
+
+    @Test
+    void afterAHandBackTheRebootPrefersTheVersionLastActive() {
+        store.heldBy( "other", 3 );
+        store.holderVersion = "2.8.17";
+        final RoleMachine dying = versioned( "b", new Recorder(), "2.8.16" );
+        dying.standbyTick();
+        clock.at( 5 );
+        assertTrue( releaseNow( "other", 3 ) );
+        store.duringAcquire = dying::stopAcquiring;
+        dying.standbyTick();
+        store.duringAcquire = () -> { };
+        clock.at( 60 );                                          // the host is back
+        final Recorder older = new Recorder();
+        final Recorder last = new Recorder();
+        final RoleMachine b2 = versioned( "b2", older, "2.8.16" );
+        final RoleMachine a2 = versioned( "a2", last, "2.8.17" );
+        b2.standbyTick();
+        a2.standbyTick();
+        assertEquals( List.of( "5:PLANNED" ), last.acquired, "no failback to the previous release" );
+        assertTrue( older.acquired.isEmpty() );
+    }
+
+    @Test
+    void promotingWhenStoppingBeginsHandsBackWithThePreviousVersionAndNeverTurnsActive() {
+        store.heldBy( "other", 3 );
+        store.holderVersion = "2.8.17";
+        final Recorder rec = new Recorder();
+        final RoleMachine b = versioned( "b", rec, "2.8.16" );
+        b.standbyTick();
+        clock.at( 5 );
+        assertTrue( releaseNow( "other", 3 ) );
+        b.standbyTick();
+        assertEquals( List.of( "4:PLANNED" ), rec.acquired );
+        assertEquals( HaRole.PROMOTING, b.role() );
+        assertEquals( "2.8.16", store.peek().holderVersion() );
+
+        b.stopAcquiring();                                       // SIGTERM while the promotion runs
+
+        final LeaseRow row = store.peek();
+        assertTrue( row.released(), "the lease is handed back at once" );
+        assertEquals( null, row.holder() );
+        assertEquals( 4, row.epoch() );
+        assertEquals( "2.8.17", row.holderVersion() );
+        assertTrue( b.handedBack() );
+        assertEquals( HaRole.EXITING, b.role() );
+        b.openForWrites();                                       // the promotion's later steps change nothing
+        b.markActive();
+        assertEquals( HaRole.EXITING, b.role(), "never ACTIVE after stopping began" );
+        assertFalse( b.isOpen() );
+        final int renews = store.renewCalls;
+        clock.at( 15 );
+        b.activeTick();
+        assertEquals( renews, store.renewCalls, "an abandoned promotion does not renew" );
+        b.stopAcquiring();                                       // the engine's shutdown asks again: no second release
+        assertTrue( store.peek().released() );
+    }
+
+    @Test
+    void aFailedHandBackIsLoggedAndNeverThrows() {
+        store.heldBy( "other", 3 );
+        assertTrue( releaseNow( "other", 3 ) );
+        final RoleMachine b = machine( "b", new Recorder() );
+        b.standbyTick();
+        assertEquals( HaRole.PROMOTING, b.role() );
+        store.failing = true;
+        try ( LogCapture log = new LogCapture( RoleMachine.class, Level.WARN ) ) {
+            b.stopAcquiring();
+            assertFalse( b.handedBack() );
+            assertEquals( HaRole.EXITING, b.role(), "still never ACTIVE: the lease frees itself on expiry" );
+            assertTrue( messages( log, Level.WARN ).stream().anyMatch( m -> m.contains( "could not hand" ) ),
+                    messages( log, Level.WARN ).toString() );
+        }
+    }
+
+    @Test
+    void stoppingAnActiveContainerLeavesTheRowAlone() {
+        final RoleMachine a = activeAt0( "a" );
+        a.stopAcquiring();
+        assertEquals( HaRole.ACTIVE, a.role(), "an active container stops through its drain, not here" );
+        assertFalse( a.handedBack() );
+        assertEquals( "a", store.peek().holder() );
+        assertFalse( store.peek().released() );
+        assertTrue( a.release() );
+        assertEquals( "test", store.peek().holderVersion(), "a drained active keeps its own version on the row" );
+    }
+
+    @Test
+    void awaitAcquireSettledWaitsForAnAcquireInFlightAndItsHandBack() throws Exception {
+        store.heldBy( "other", 3 );
+        assertTrue( releaseNow( "other", 3 ) );
+        final RoleMachine b = machine( "b", new Recorder() );
+        final java.util.concurrent.CountDownLatch onTheWire = new java.util.concurrent.CountDownLatch( 1 );
+        final java.util.concurrent.CountDownLatch answer = new java.util.concurrent.CountDownLatch( 1 );
+        store.duringAcquire = () -> {
+            onTheWire.countDown();
+            try {
+                answer.await();
+            } catch ( final InterruptedException e ) {
+                Thread.currentThread().interrupt();
+            }
+        };
+        final Thread tick = new Thread( b::standbyTick, "test-tick" );
+        tick.start();
+        try {
+            assertTrue( onTheWire.await( 5, java.util.concurrent.TimeUnit.SECONDS ) );
+            b.stopAcquiring();
+            assertFalse( b.awaitAcquireSettled( Duration.ofMillis( 50 ) ), "the acquire is still on the wire" );
+            answer.countDown();
+            assertTrue( b.awaitAcquireSettled( Duration.ofSeconds( 5 ) ) );
+            assertTrue( b.handedBack(), "settled means the hand-back is done too" );
+            assertTrue( store.peek().released() );
+        } finally {
+            answer.countDown();
+            tick.join( 5_000 );
+        }
+    }
+
+    @Test
+    void awaitAcquireSettledAnswersAtOnceWhenNothingIsInFlight() {
+        store.heldBy( "other", 3 );
+        assertTrue( releaseNow( "other", 3 ) );
+        final RoleMachine b = machine( "b", new Recorder() );
+        assertTrue( b.awaitAcquireSettled( Duration.ofMillis( 10 ) ), "nothing in flight" );
+        assertFalse( b.handedBack() );
+    }
+
+    // --- a stack restart (Postgres restarted since the last renew) is never suppressed and does not arm the window ---
+
+    @Test
+    void aFastHardRebootInsideAnArmedWindowIsNotSuppressedAndLeavesTheWindowAlone() {
+        store.heldBy( "other", 2 );                   // the active at the moment of a hard host reboot
+        final java.time.Instant armed = store.now();
+        store.lastUnplannedTakeover = armed;          // an unplanned takeover just armed the window
+        clock.at( 5 );
+        store.restartStack();                         // Postgres is back first
+        clock.at( 10 );
+        final Recorder rec = new Recorder();
+        final RoleMachine b = machine( "b", rec );    // boots fast: its first read sees the lease still valid
+        for ( long t = 10; t <= 100; t += 5 ) {
+            clock.at( t );
+            b.standbyTick();
+        }
+        assertEquals( List.of( "3:UNPLANNED" ), rec.acquired, "taken, and still reported as unplanned" );
+        assertFalse( store.peek().hold(), "a whole-host restart is not flapping: no hold" );
+        assertTrue( actions( "ha.failover_suppressed" ).isEmpty() );
+        assertEquals( armed, store.lastUnplannedTakeover, "the window is not restamped" );
+    }
+
+    @Test
+    void twoFastHardRebootsInsideTheWindowLeaveAnActiveContainerEachTime() {
+        store.heldBy( "other", 2 );
+        store.lastUnplannedTakeover = store.now();
+        for ( final long boot : new long[] { 10, 200 } ) {
+            clock.at( boot - 5 );
+            store.restartStack();
+            final Recorder rec = new Recorder();
+            final RoleMachine m = machine( "m" + boot, rec );
+            for ( long t = boot; t <= boot + 90; t += 5 ) {
+                clock.at( t );
+                m.standbyTick();
+            }
+            assertEquals( 1, rec.acquired.size(), "the reboot at " + boot + " leaves an active container" );
+            assertFalse( store.peek().hold() );
+        }
+    }
+
+    @Test
+    void aCrashLoopOnALiveDatabaseIsSuppressedEvenWhenTheFirstReadComesAfterTheExpiry() {
+        store.heldBy( "other", 2 );
+        store.lastUnplannedTakeover = store.now();
+        clock.at( 31 );                               // a restart whose first read comes after the other's expiry
+        final Recorder rec = new Recorder();
+        final RoleMachine b = machine( "b", rec );
+        for ( long t = 31; t <= 91; t += 5 ) {
+            clock.at( t );
+            b.standbyTick();
+        }
+        assertTrue( rec.acquired.isEmpty(), "Postgres never restarted: this is flapping" );
+        assertTrue( store.peek().hold() );
+    }
+
+    @Test
+    void aYoungStandbyThatSawTheLeaseValidOnALiveDatabaseIsSuppressed() {
+        store.heldBy( "other", 2 );
+        store.lastUnplannedTakeover = store.now();
+        final Recorder rec = new Recorder();
+        final RoleMachine b = machine( "b", rec );
+        b.standbyTick();                              // young, but it saw the lease valid: it was running
+        for ( long t = 31; t <= 91; t += 5 ) {
+            clock.at( t );
+            b.standbyTick();
+        }
+        assertTrue( rec.acquired.isEmpty() );
+        assertTrue( store.peek().hold(), "a crash it watched happen is suppressed inside the window" );
+        assertEquals( "hold_window", field( actions( "ha.failover_suppressed" ).get( 0 ), "ha.reason" ) );
+    }
+
+    // --- the version preference applies only to a row that went free before this machine saw it (D3.2) ---
+
+    @Test
+    void aCrashWithAYoungSpareOnTheOtherVersionIsTakenByTheSpareNotTheRestartedVictim() {
+        store.heldBy( "blue", 2 );                    // blue active on e2e-blue, renewed at 0, then SIGKILLed
+        store.holderVersion = "e2e-blue";
+        final Recorder spare = new Recorder();
+        final Recorder victim = new Recorder();
+        final RoleMachine green = versioned( "green", spare, "e2e-green" );   // recreated by a rollback: young
+        RoleMachine blue2 = null;
+        for ( long t = 0; t <= 100; t += 5 ) {
+            clock.at( t );
+            green.standbyTick();
+            if ( t == 10 ) {
+                blue2 = versioned( "blue2", victim, "e2e-blue" );           // Docker restarted the victim
+            }
+            if ( blue2 != null ) {
+                blue2.standbyTick();
+            }
+        }
+        assertEquals( List.of( "3:UNPLANNED" ), spare.acquired, "the spare saw the holder die: it does not defer" );
+        assertTrue( victim.acquired.isEmpty(), "the restarted victim does not win" );
+        assertEquals( "green", store.peek().holder() );
+    }
+
+    @Test
+    void aStackRestartRebootIsWonByTheYoungSlotOnTheVersionLastActive() {
+        store.heldBy( "blue", 2 );
+        store.holderVersion = "e2e-blue";
+        clock.at( 5 );
+        store.restartStack();
+        clock.at( 10 );                               // both slots boot fast and read the still-valid row
+        final Recorder other = new Recorder();
+        final Recorder last = new Recorder();
+        final RoleMachine green = versioned( "green", other, "e2e-green" );
+        final RoleMachine blue = versioned( "blue2", last, "e2e-blue" );
+        for ( long t = 10; t <= 120; t += 5 ) {
+            clock.at( t );
+            green.standbyTick();                      // polls first every time
+            blue.standbyTick();
+            if ( t % 10 == 0 ) {
+                blue.activeTick();                    // once it holds the lease it renews (a no-op while standby)
+            }
+        }
+        assertEquals( List.of( "3:UNPLANNED" ), last.acquired );
+        assertTrue( other.acquired.isEmpty(), "the other version waits one more lease and then finds it taken" );
+    }
+
+    @Test
+    void aStackRestartedReleasedRowIsTakenAtOnceByTheVersionLastActiveAndAfterALeaseByTheOther() {
+        store.heldBy( "blue", 3 );
+        store.holderVersion = "e2e-blue";
+        final RoleMachine green = versioned( "green", new Recorder(), "e2e-green" );
+        green.standbyTick();                          // green ran before the reboot and saw the row held
+        clock.at( 2 );
+        assertTrue( releaseNow( "blue", 3 ) );        // the clean-reboot release landed
+        clock.at( 5 );
+        store.restartStack();
+        clock.at( 10 );
+        final Recorder rec = new Recorder();
+        final RoleMachine g2 = versioned( "green2", rec, "e2e-green" );
+        for ( long t = 10; t < 40; t += 5 ) {
+            clock.at( t );
+            g2.standbyTick();
+        }
+        assertTrue( rec.acquired.isEmpty(), "the other version defers one lease period" );
+        clock.at( 40 );
+        g2.standbyTick();
+        assertEquals( List.of( "4:PLANNED" ), rec.acquired );
+    }
+
+    @Test
+    void flappingBetweenTwoRunningContainersIsStillSuppressed() {
+        activeAt0( "a" );                             // a holds the lease from 0, expiring at 30
+        final Recorder recB = new Recorder();
+        final RoleMachine b = machine( "b", recB );
+        b.standbyTick();                              // b runs beside it
+        long t = 0;
+        while ( recB.acquired.isEmpty() && t < 120 ) {   // a crashes: it never renews
+            t += 5;
+            clock.at( t );
+            b.standbyTick();
+        }
+        assertEquals( List.of( "2:UNPLANNED" ), recB.acquired, "the first crash fails over" );
+        assertTrue( store.lastUnplannedTakeover != null, "and arms the window" );
+        b.openForWrites();
+        b.markActive();
+        final Recorder recA = new Recorder();
+        final RoleMachine a2 = machine( "a2", recA );    // a restarts as the standby and reads the valid lease
+        a2.standbyTick();
+        clock.at( t + 10 );
+        b.activeTick();                               // b renews once, then crashes too
+        for ( long s = t + 10; s <= t + 200; s += 5 ) {
+            clock.at( s );
+            a2.standbyTick();
+        }
+        assertTrue( recA.acquired.isEmpty(), "a second crash inside the window is not taken" );
+        assertTrue( store.peek().hold() );
+        assertEquals( HaRole.STANDBY, a2.role() );
+        assertEquals( "hold_window", field( actions( "ha.failover_suppressed" ).get( 0 ), "ha.reason" ) );
+    }
+
     @Test
     void lastSeenHoldFollowsStandbyReads() {
         final RoleMachine b = machine( "b", new Recorder() );
@@ -776,8 +1103,13 @@ class RoleMachineTest {
         assertEquals( 0, b.promotions( TakeoverKind.PLANNED ) );
         assertEquals( 0, b.promotions( TakeoverKind.UNPLANNED ) );
         b.standbyTick();                      // never-held row: planned
+        assertEquals( 0, b.promotions( TakeoverKind.PLANNED ), "counted when the role turns ACTIVE, not at acquire" );
+        b.openForWrites();
+        b.markActive();
         assertEquals( 1, b.promotions( TakeoverKind.PLANNED ) );
         assertEquals( 0, b.promotions( TakeoverKind.UNPLANNED ) );
+        b.markActive();                       // a repeated call (refused) counts nothing
+        assertEquals( 1, b.promotions( TakeoverKind.PLANNED ) );
 
         store.heldBy( "other", 5 );
         clock.at( 100 );
@@ -786,8 +1118,145 @@ class RoleMachineTest {
             clock.at( t );
             c.standbyTick();
         }
+        c.markActive();
         assertEquals( 1, c.promotions( TakeoverKind.UNPLANNED ) );
         assertEquals( 0, c.promotions( TakeoverKind.PLANNED ) );
+    }
+
+    @Test
+    void anAbandonedPromotionIsNotCounted() {
+        store.heldBy( "other", 5 );
+        clock.at( 100 );
+        final RoleMachine c = machine( "c", new Recorder() );
+        for ( long t = 100; t <= 135; t += 5 ) {
+            clock.at( t );
+            c.standbyTick();
+        }
+        assertEquals( HaRole.PROMOTING, c.role() );
+        c.stopAcquiring();
+        c.markActive();
+        assertEquals( 0, c.promotions( TakeoverKind.UNPLANNED ), "it never served: WikiHaFailover must not count it" );
+    }
+
+    // --- I3: the hand-back waits for the promotion step in progress ---
+
+    /** A machine that acquired the released row at once and is PROMOTING, the row's version before it "2.8.17". */
+    private RoleMachine promotingOverReleasedRow() {
+        store.heldBy( "other", 3 );
+        store.holderVersion = "2.8.17";
+        assertTrue( releaseNow( "other", 3 ) );
+        final RoleMachine b = versioned( "b", new Recorder(), "2.8.16" );
+        b.standbyTick();
+        assertEquals( HaRole.PROMOTING, b.role() );
+        return b;
+    }
+
+    /** Runs a promotion step on its own thread, blocked until {@code release} counts down. */
+    private static Thread blockedStep( final RoleMachine m, final java.util.concurrent.CountDownLatch inStep,
+                                       final java.util.concurrent.CountDownLatch release ) {
+        final Thread t = new Thread( () -> m.runPromotionStep( () -> {
+            inStep.countDown();
+            try {
+                release.await( 10, java.util.concurrent.TimeUnit.SECONDS );
+            } catch ( final InterruptedException e ) {
+                Thread.currentThread().interrupt();
+            }
+        } ), "test-promotion-step" );
+        t.start();
+        return t;
+    }
+
+    @Test
+    void aStopDuringAPromotionStepHandsBackOnlyOnceTheStepHasEnded() throws Exception {
+        final RoleMachine b = promotingOverReleasedRow();
+        final java.util.concurrent.CountDownLatch inStep = new java.util.concurrent.CountDownLatch( 1 );
+        final java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch( 1 );
+        final Thread step = blockedStep( b, inStep, release );
+        try {
+            assertTrue( inStep.await( 5, java.util.concurrent.TimeUnit.SECONDS ) );
+            b.stopAcquiring();
+            assertEquals( HaRole.EXITING, b.role(), "abandoned: never ACTIVE" );
+            assertFalse( b.isOpen(), "the guard is closed before anything else" );
+            assertEquals( "b", store.peek().holder(), "not released while a step may hold a writable connection" );
+            assertFalse( b.handedBack() );
+            release.countDown();
+            step.join( 5_000 );
+            assertTrue( store.peek().released(), "handed back at the step boundary" );
+            assertEquals( "2.8.17", store.peek().holderVersion() );
+            assertTrue( b.handedBack() );
+        } finally {
+            release.countDown();
+            step.join( 5_000 );
+        }
+    }
+
+    @Test
+    void noPromotionStepRunsOnceTheStopBegan() {
+        final RoleMachine b = promotingOverReleasedRow();
+        b.stopAcquiring();
+        final AtomicBoolean ran = new AtomicBoolean();
+        assertFalse( b.runPromotionStep( () -> ran.set( true ) ) );
+        assertFalse( ran.get() );
+        assertTrue( store.peek().released(), "no step was running: handed back at once" );
+    }
+
+    @Test
+    void aPromotionStepRunsWhilePromoting() {
+        final RoleMachine b = promotingOverReleasedRow();
+        final AtomicBoolean ran = new AtomicBoolean();
+        assertTrue( b.runPromotionStep( () -> ran.set( true ) ) );
+        assertTrue( ran.get() );
+        assertEquals( HaRole.PROMOTING, b.role() );
+    }
+
+    @Test
+    void awaitAcquireSettledWaitsForTheStepAndTheHandBack() throws Exception {
+        final RoleMachine b = promotingOverReleasedRow();
+        final java.util.concurrent.CountDownLatch inStep = new java.util.concurrent.CountDownLatch( 1 );
+        final java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch( 1 );
+        final Thread step = blockedStep( b, inStep, release );
+        try {
+            assertTrue( inStep.await( 5, java.util.concurrent.TimeUnit.SECONDS ) );
+            b.stopAcquiring();
+            final Thread ender = new Thread( () -> {
+                try {
+                    Thread.sleep( 200 );
+                } catch ( final InterruptedException e ) {
+                    Thread.currentThread().interrupt();
+                }
+                release.countDown();
+            } );
+            ender.start();
+            assertTrue( b.awaitAcquireSettled( Duration.ofSeconds( 5 ) ) );
+            assertTrue( b.handedBack() );
+            assertTrue( store.peek().released() );
+            ender.join( 5_000 );
+        } finally {
+            release.countDown();
+            step.join( 5_000 );
+        }
+    }
+
+    @Test
+    void aStepStillRunningAtTheBoundLeavesTheLeaseToExpire() throws Exception {
+        final RoleMachine b = promotingOverReleasedRow();
+        final java.util.concurrent.CountDownLatch inStep = new java.util.concurrent.CountDownLatch( 1 );
+        final java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch( 1 );
+        final Thread step = blockedStep( b, inStep, release );
+        try ( LogCapture log = new LogCapture( RoleMachine.class, Level.WARN ) ) {
+            assertTrue( inStep.await( 5, java.util.concurrent.TimeUnit.SECONDS ) );
+            b.stopAcquiring();
+            assertFalse( b.awaitAcquireSettled( Duration.ofMillis( 100 ) ) );
+            assertTrue( messages( log, Level.WARN ).stream().anyMatch( m -> m.contains( "left to expire" ) ),
+                    messages( log, Level.WARN ).toString() );
+            release.countDown();
+            step.join( 5_000 );
+            assertEquals( "b", store.peek().holder(), "no release once the bound ran out: the lease expires" );
+            assertFalse( b.handedBack() );
+        } finally {
+            release.countDown();
+            step.join( 5_000 );
+        }
     }
 
     // --- helpers ---

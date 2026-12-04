@@ -194,6 +194,35 @@ class HaDrainServletTest {
         }
     }
 
+    @Test
+    void aPromotionHandedBackBecauseTheStopBeganAnswersHandedBackWithoutADrain() throws Exception {
+        final Drain drain = mock( Drain.class );
+        when( drain.stepDown( "sigterm", false ) ).thenReturn( Drain.Outcome.NOT_ACTIVE );
+        try ( AutoCloseable ha = install( HaRole.EXITING, drain ) ) {
+            final RoleMachine m = HaRuntime.current().machine();
+            when( m.handedBack() ).thenReturn( true );
+            final Result r = post( TOKEN );
+            assertEquals( 200, r.status() );
+            assertEquals( "{\"drained\":false,\"reason\":\"handed_back\"}", r.body() );
+            verify( drain, never() ).stepDown( org.mockito.ArgumentMatchers.anyString(),
+                    org.mockito.ArgumentMatchers.anyBoolean() );
+        }
+    }
+
+    @Test
+    void anAcquireInFlightIsWaitedForWithinTheBoundBeforeTheDrain() throws Exception {
+        final Drain drain = mock( Drain.class );
+        when( drain.stepDown( "sigterm", false ) ).thenReturn( Drain.Outcome.NOT_ACTIVE );
+        try ( AutoCloseable ha = install( HaRole.STANDBY, drain ) ) {
+            final RoleMachine m = HaRuntime.current().machine();
+            assertEquals( "{\"drained\":false,\"reason\":\"not_active\"}", post( TOKEN ).body() );
+            final org.mockito.InOrder order = org.mockito.Mockito.inOrder( m, drain );
+            order.verify( m ).stopAcquiring();
+            order.verify( m ).awaitAcquireSettled( Duration.ofSeconds( 20 ) );
+            order.verify( drain ).stepDown( "sigterm", false );
+        }
+    }
+
     // ---- helpers ------------------------------------------------------------------------------------------------
 
     private static AutoCloseable install( final HaRole role, final Drain drain ) {
@@ -202,6 +231,7 @@ class HaDrainServletTest {
                 Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ) );
         final RoleMachine m = mock( RoleMachine.class );
         when( m.role() ).thenReturn( role );
+        when( m.awaitAcquireSettled( org.mockito.ArgumentMatchers.any() ) ).thenReturn( true );
         final HaRuntime runtime = HaRuntime.forMachine( cfg, m );
         if ( drain != null ) {
             runtime.setDrain( drain );

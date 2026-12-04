@@ -36,13 +36,24 @@ public final class JdbcLeaseStore implements LeaseStore {
 
     private static final String READ = """
             SELECT holder, epoch, expires, renewed, released, holder_version, last_takeover, takeover_kind, hold,
-                   expires < now() AS expired, now() AS db_now
+                   expires < now() AS expired, now() AS db_now, renewed < pg_postmaster_start_time() AS stack_restarted
               FROM ha_lease WHERE name = 'active'""";
 
+    /**
+     * Takes a free row in one statement. {@code restarted} ({@code renewed < pg_postmaster_start_time()}: Postgres
+     * restarted since the holder last renewed, which on a single host is a whole-stack restart) turns off the
+     * suppression and the window stamp of an unplanned takeover, decided here under {@code FOR UPDATE} so it cannot go
+     * stale; the hold ({@code NOT hold}) still blocks it, and every other column, {@code takeover_kind} included, is
+     * written as for any unplanned takeover. Every acquire sets {@code renewed = now()}, so a new holder's row never
+     * reads as restarted. Binds: 1 the hold window in seconds, 2 the epoch seen, 3 the holder, 4 the lease in seconds,
+     * 5 the version.
+     */
     private static final String ACQUIRE = """
             WITH cur AS (
               SELECT (NOT released AND epoch > 0) AS unplanned,
-                     (NOT released AND epoch > 0 AND last_unplanned_takeover IS NOT NULL
+                     (renewed < pg_postmaster_start_time()) AS restarted,
+                     (NOT released AND epoch > 0 AND renewed >= pg_postmaster_start_time()
+                          AND last_unplanned_takeover IS NOT NULL
                           AND last_unplanned_takeover > now() - make_interval(secs => ?)) AS suppress
                 FROM ha_lease
                WHERE name = 'active' AND epoch = ? AND NOT hold
@@ -59,7 +70,7 @@ public final class JdbcLeaseStore implements LeaseStore {
               last_takeover           = CASE WHEN cur.suppress THEN l.last_takeover ELSE now() END,
               takeover_kind           = CASE WHEN cur.suppress THEN l.takeover_kind
                                              WHEN cur.unplanned THEN 'unplanned' ELSE 'planned' END,
-              last_unplanned_takeover = CASE WHEN NOT cur.suppress AND cur.unplanned THEN now()
+              last_unplanned_takeover = CASE WHEN NOT cur.suppress AND cur.unplanned AND NOT cur.restarted THEN now()
                                              ELSE l.last_unplanned_takeover END
               FROM cur WHERE l.name = 'active'
             RETURNING l.epoch, l.hold, l.takeover_kind""";
@@ -70,6 +81,11 @@ public final class JdbcLeaseStore implements LeaseStore {
 
     private static final String RELEASE = """
             UPDATE ha_lease SET holder = NULL, released = true, expires = now()
+             WHERE name = 'active' AND holder = ? AND epoch = ?""";
+
+    /** {@link #RELEASE}, also putting back the {@code holder_version} read before the acquire. */
+    private static final String HAND_BACK = """
+            UPDATE ha_lease SET holder = NULL, released = true, expires = now(), holder_version = ?
              WHERE name = 'active' AND holder = ? AND epoch = ?""";
 
     /**
@@ -130,6 +146,15 @@ public final class JdbcLeaseStore implements LeaseStore {
     }
 
     @Override
+    public boolean handBack( final String holder, final long epoch, final String previousVersion ) throws SQLException {
+        return write( conn -> jdbc.update( conn, HAND_BACK, ps -> {
+            ps.setString( 1, previousVersion );
+            ps.setString( 2, holder );
+            ps.setLong( 3, epoch );
+        } ) == 1 );
+    }
+
+    @Override
     public void setHold( final boolean hold ) throws SQLException {
         write( conn -> jdbc.update( conn, SET_HOLD, ps -> {
             ps.setBoolean( 1, hold );
@@ -149,7 +174,7 @@ public final class JdbcLeaseStore implements LeaseStore {
                 instant( rs, "expires" ), instant( rs, "renewed" ), rs.getBoolean( "released" ),
                 rs.getString( "holder_version" ), instant( rs, "last_takeover" ),
                 TakeoverKind.fromColumn( rs.getString( "takeover_kind" ) ), rs.getBoolean( "hold" ),
-                rs.getBoolean( "expired" ), instant( rs, "db_now" ) );
+                rs.getBoolean( "expired" ), instant( rs, "db_now" ), rs.getBoolean( "stack_restarted" ) );
     }
 
     private static java.time.Instant instant( final ResultSet rs, final String col ) throws SQLException {

@@ -63,24 +63,33 @@ import java.util.concurrent.atomic.AtomicLong;
  *   if row.hold: if row.expired and (lastSuppressLog == null or now - lastSuppressLog &gt;= 60 s):
  *                    HaEvents.failoverSuppressed(…, "hold_set"); lastSuppressLog = now
  *                return
- *   if row.epoch == 0, or row.released and not (row.expires &lt; firstReadAt): tryAcquire(row.epoch); return
+ *   freeEarly = row.stackRestarted (renewed &lt; pg_postmaster_start_time()) or row.expires &lt; firstReadAt
  *                 (a release sets expires = now(): a planned handover releases after the new slot's first read)
+ *   if row.epoch == 0, or row.released and not freeEarly: tryAcquire(row.epoch); return
  *   key = (row.epoch, row.renewed)
  *   if windowStart == null or key != lastKey: windowStart = now; lastKey = key
- *   preferOther = now - startedNanos &lt; YOUNG (5 min) and row.holderVersion != null and != my version
- *   need = row.released ? (preferOther ? lease : 0) : (preferOther ? 2 * lease : lease)
- *                 (a rebooted container prefers the version that was last active; a different one waits one more
- *                  lease, whether the old active's lease expired or its SIGTERM drain released it before this JVM ran)
+ *   defer = now - startedNanos &lt; YOUNG (5 min) and row.holderVersion != null and != my version and freeEarly
+ *   need = row.released ? (defer ? lease : 0) : (defer ? 2 * lease : lease)
+ *                 (after a host restart the version that was last active wins; a spare that saw the holder die
+ *                  does not defer)
  *   if (row.released or row.expired) and now - windowStart &gt;= need: tryAcquire(row.epoch)
- * tryAcquire(seen): t0 = clock.nanoTime(); r = store.acquire(holder, seen, version, lease, holdWindow)
- *   Acquired, stopping meanwhile → store.release(holder, r.epoch) (handed straight back; no promotion)
- *   Acquired → promotions[kind]++; epoch = r.epoch; deadlineNanos = t0 + deadline; role = PROMOTING; listener.acquired(epoch, kind)
+ * tryAcquire(seen), under the acquire gate, and only if still not stopping:
+ *   t0 = clock.nanoTime(); r = store.acquire(holder, seen, version, lease, holdWindow)
+ *                 (the store never suppresses, nor stamps the window for, a takeover of a stack-restarted row)
+ *   Acquired, stopping meanwhile → store.handBack(holder, r.epoch, row.holderVersion) (released, previous version
+ *                 restored; no promotion)
+ *   Acquired → epoch = r.epoch; deadlineNanos = t0 + deadline; role = PROMOTING; listener.acquired(epoch, kind)
+ *                 (promotions[kind]++ when markActive turns the role ACTIVE)
  *   Suppressed → HaEvents.failoverSuppressed(…, "hold_window"); lastSuppressLog = now   Lost → windowStart = null
  *   SQLException → windowStart = null (WARN)
  * </pre>
  *
  * A container that is stopping ({@link #stopAcquiring()}: the SIGTERM drain request, or the engine's shutdown) never
- * takes the lease, so a standby dying beside a releasing active on a host reboot cannot grab the released row.
+ * takes the lease, so a standby dying beside a releasing active on a host reboot cannot grab the released row. One
+ * that was PROMOTING when the stop began abandons the promotion (role EXITING, never ACTIVE) and hands the lease back
+ * with the row's previous {@code holder_version}, as an acquire that commits after the stop does, but only once no
+ * promotion step runs ({@link #runPromotionStep}); {@link #awaitAcquireSettled} lets the drain request wait for both,
+ * bounded, and leaves the lease to expire when a step outlasts the bound.
  *
  * <p>A failed probe or an unreachable database never makes the active container exit: the guard closes at the
  * deadline and reopens at the next successful renew. Only a renew that finds the lease taken does.
@@ -103,6 +112,11 @@ public final class RoleMachine implements WriteGuard {
     private final BootPreference boot;
     private final AtomicLong plannedPromotions = new AtomicLong();
     private final AtomicLong unplannedPromotions = new AtomicLong();
+    /** Held by the tick thread for a whole acquire: the call, then the promotion or the hand-back. */
+    private final RunGate acquiring = new RunGate();
+    /** Promotion steps: the lease is never handed back under one (it may hold a writable connection). */
+    private final PromotionStepGate steps;
+    private final LeaseGiveBack giveBack;
 
     private volatile HaRole role = HaRole.STANDBY;
     private volatile long epoch;
@@ -112,6 +126,10 @@ public final class RoleMachine implements WriteGuard {
     private volatile boolean everHeld;
     private volatile boolean lastSeenHold;
     private volatile boolean stopping;
+    /** The row's {@code holder_version} before the acquire that made this machine PROMOTING; guarded by the monitor. */
+    private String previousVersion;
+    /** The kind of the acquire that made this machine PROMOTING; counted when it turns ACTIVE. Guarded by the monitor. */
+    private TakeoverKind promotingKind = TakeoverKind.PLANNED;
 
     // Tick-thread only.
     private boolean deadlineLogged;
@@ -120,7 +138,6 @@ public final class RoleMachine implements WriteGuard {
     private WindowKey lastKey;
     private boolean suppressLogged;
     private long lastSuppressLog;
-    private long strandedWarned = -1;
 
     private record WindowKey( long epoch, Instant renewed ) { }
 
@@ -133,6 +150,8 @@ public final class RoleMachine implements WriteGuard {
         this.listener = listener;
         this.version = version;
         this.holder = cfg.holderId();
+        this.giveBack = new LeaseGiveBack( store, holder );
+        this.steps = new PromotionStepGate( giveBack, () -> role == HaRole.PROMOTING );
         this.deadline = cfg.deadline().toNanos();
         final long startedNanos = clock.nanoTime();
         this.boot = new BootPreference( version, cfg.lease(), startedNanos );
@@ -151,12 +170,17 @@ public final class RoleMachine implements WriteGuard {
         return holder;
     }
 
+    /** The version this machine writes to {@code holder_version} and compares in the boot preference. */
+    public String version() {
+        return version;
+    }
+
     /** Whether the last successful standby read of the lease row had the hold flag set. */
     public boolean lastSeenHold() {
         return lastSeenHold;
     }
 
-    /** Promotions this container made, by takeover kind. */
+    /** Promotions this container completed (the role turned ACTIVE), by takeover kind. */
     public long promotions( final TakeoverKind kind ) {
         return ( kind == TakeoverKind.PLANNED ? plannedPromotions : unplannedPromotions ).get();
     }
@@ -186,10 +210,11 @@ public final class RoleMachine implements WriteGuard {
         }
     }
 
-    /** Promotion finished: readiness turns 200. Ignored unless promoting. */
+    /** Promotion finished: readiness turns 200, and the promotion counts (by kind). Ignored unless promoting. */
     public synchronized void markActive() {
         if ( role == HaRole.PROMOTING ) {
             role = HaRole.ACTIVE;
+            ( promotingKind == TakeoverKind.PLANNED ? plannedPromotions : unplannedPromotions ).incrementAndGet();
         } else {
             LOG.warn( "Not marking active: role is {} (epoch {})", role, epoch );
         }
@@ -241,12 +266,61 @@ public final class RoleMachine implements WriteGuard {
         role = HaRole.EXITING;
     }
 
-    /** The container is stopping (SIGTERM, or the engine shutting down): from here on it never acquires. */
-    public synchronized void stopAcquiring() {
-        if ( !stopping ) {
-            LOG.info( "The container is stopping: it no longer takes the lease (role {})", role );
+    /**
+     * The container is stopping (SIGTERM, or the engine shutting down): from here on it never acquires. A promotion in
+     * progress is abandoned: the role turns EXITING (so it never becomes ACTIVE; the promotion's remaining steps see
+     * it and stop), the guard closes, and the lease is handed back with the row's previous {@code holder_version}, so
+     * the next boot still prefers the version that was last active. An ACTIVE or DRAINING container is left to its
+     * drain. Never throws.
+     */
+    public void stopAcquiring() {
+        final long abandoned;
+        final String restore;
+        synchronized ( this ) {
+            if ( !stopping ) {
+                LOG.info( "The container is stopping: it no longer takes the lease (role {})", role );
+            }
+            stopping = true;
+            if ( role != HaRole.PROMOTING ) {
+                return;
+            }
+            writable = false;
+            role = HaRole.EXITING;
+            abandoned = epoch;
+            restore = previousVersion;
         }
-        stopping = true;
+        LOG.info( "The container began stopping while promoting at epoch {}; the promotion is abandoned and the lease"
+                + " handed back once no promotion step runs", abandoned );
+        giveBack.owe( abandoned, restore );
+        steps.handBackWhenIdle();
+    }
+
+    /**
+     * Runs one promotion step, unless the promotion was abandoned (the role is no longer PROMOTING): then nothing runs
+     * and the answer is false. A hand-back owed by a stop that began during the step is made as soon as the step ends.
+     */
+    public boolean runPromotionStep( final Runnable step ) {
+        return steps.run( step );
+    }
+
+    /** Whether this container handed back a lease it took, or was promoting with, after it began stopping. */
+    public boolean handedBack() {
+        return giveBack.handedBack();
+    }
+
+    /**
+     * Waits until no acquire is in flight on the tick thread (one that commits after {@link #stopAcquiring()} has been
+     * handed back by then) and no promotion step runs (the hand-back an abandoned promotion owes is made then). Call it
+     * after {@code stopAcquiring}: no acquire or step starts once stopping. When a step still runs at the bound, the
+     * owed hand-back is dropped with a WARN and the lease is left to expire: never released under an open step. Never
+     * throws.
+     *
+     * @return true when settled; false when an acquire or a step still ran after {@code max}, or on an interrupt (the
+     *         flag is kept)
+     */
+    public boolean awaitAcquireSettled( final Duration max ) {
+        final long end = System.nanoTime() + max.toNanos();
+        return acquiring.awaitIdle( max ) && steps.settle( Duration.ofNanos( Math.max( 0L, end - System.nanoTime() ) ) );
     }
 
     /** Whether {@link #stopAcquiring()} was called. */
@@ -328,7 +402,7 @@ public final class RoleMachine implements WriteGuard {
         }
         boot.noteRead( row );
         if ( holder.equals( row.holder() ) && !row.released() ) {
-            releaseStranded( row.epoch() );
+            giveBack.stranded( row.epoch() );
             return;
         }
         lastSeenHold = row.hold();
@@ -337,12 +411,8 @@ public final class RoleMachine implements WriteGuard {
             logHoldOncePerMinute( row, now );
             return;
         }
-        if ( boot.takeAtOnce( row ) ) {
-            tryAcquire( row.epoch() );
-            return;
-        }
-        if ( windowFull( row, now ) ) {
-            tryAcquire( row.epoch() );
+        if ( boot.takeAtOnce( row ) || windowFull( row, now ) ) {
+            tryAcquire( row );
         }
     }
 
@@ -367,8 +437,20 @@ public final class RoleMachine implements WriteGuard {
         return ( row.released() || row.expired() ) && now - windowStart >= boot.need( row, now );
     }
 
-    /** Only from {@link #standbyTick}, which never runs once stopping; {@link #promote} checks again after the acquire. */
-    private void tryAcquire( final long seen ) {
+    /**
+     * Only from {@link #standbyTick}, which never runs once stopping; checked again under {@link #acquiring} (a stop
+     * that landed after the tick's entry check) and by {@link #promote} after the acquire.
+     */
+    private void tryAcquire( final LeaseRow row ) {
+        acquiring.run( () -> {
+            if ( !stopping ) {
+                acquire( row );
+            }
+        } );
+    }
+
+    private void acquire( final LeaseRow row ) {
+        final long seen = row.epoch();
         final long t0 = clock.nanoTime();
         final AcquireResult r;
         try {
@@ -381,8 +463,11 @@ public final class RoleMachine implements WriteGuard {
         }
         switch ( r ) {
             case AcquireResult.Acquired a -> {
-                if ( !promote( a, t0 ) ) {
-                    handBack( a.epoch() );
+                windowOpen = false;
+                if ( !promote( a, t0, row.holderVersion() ) ) {
+                    LOG.info( "Acquired the lease at epoch {} after the container began stopping; handing it back",
+                            a.epoch() );
+                    giveBack.whileStopping( a.epoch(), row.holderVersion() );
                 }
             }
             case AcquireResult.Suppressed s -> {
@@ -394,11 +479,13 @@ public final class RoleMachine implements WriteGuard {
     }
 
     /** Takes the role an acquire won, unless the container began stopping meanwhile (then false: nothing changed). */
-    private boolean promote( final AcquireResult.Acquired a, final long t0 ) {
+    private boolean promote( final AcquireResult.Acquired a, final long t0, final String before ) {
         synchronized ( this ) {
             if ( stopping ) {
                 return false;
             }
+            previousVersion = before;
+            promotingKind = a.kind();
             epoch = a.epoch();
             deadlineNanos = t0 + deadline;
             lastRenewNanos = t0;
@@ -407,54 +494,9 @@ public final class RoleMachine implements WriteGuard {
             writable = false;
             role = HaRole.PROMOTING;
         }
-        ( a.kind() == TakeoverKind.PLANNED ? plannedPromotions : unplannedPromotions ).incrementAndGet();
-        windowOpen = false;
         LOG.info( "Acquired the lease at epoch {} ({}); promoting", a.epoch(), a.kind().column() );
         listener.acquired( a.epoch(), a.kind() );
         return true;
-    }
-
-    /**
-     * An acquire committed after the container began stopping: hand the lease straight back, so the other slot takes
-     * it as planned instead of waiting out a lease held by a container that is going away.
-     */
-    private void handBack( final long acquired ) {
-        windowOpen = false;
-        try {
-            if ( store.release( holder, acquired ) ) {
-                LOG.info( "Acquired the lease at epoch {} while stopping; released it again", acquired );
-            } else {
-                LOG.warn( "Acquired the lease at epoch {} while stopping; its release found the row changed", acquired );
-            }
-        } catch ( final SQLException e ) {
-            LOG.warn( "Acquired the lease at epoch {} while stopping and could not release it; it frees itself on"
-                    + " expiry: {}", acquired, e.getMessage(), e );
-        }
-    }
-
-    /**
-     * The row names this standby as holder: an acquire committed but its answer was lost. Hand it back so the next
-     * poll takes it at once as planned, rather than waiting out the lease and recording an unplanned takeover.
-     */
-    private void releaseStranded( final long stranded ) {
-        if ( stranded != strandedWarned ) {
-            LOG.warn( "The lease row names this standby ({}) as holder at epoch {}: an acquire committed but its"
-                    + " answer was lost; releasing it", holder, stranded );
-            strandedWarned = stranded;
-        }
-        final boolean released;
-        try {
-            released = store.release( holder, stranded );
-        } catch ( final SQLException e ) {
-            LOG.warn( "Could not release the stranded lease at epoch {}; will retry: {}", stranded, e.getMessage(), e );
-            return;
-        }
-        if ( released ) {
-            LOG.info( "Released the stranded lease at epoch {}; the next poll takes it as planned", stranded );
-        } else {
-            LOG.warn( "The stranded lease at epoch {} was not released: the row no longer names {} at that epoch; the"
-                    + " next poll reads it again", stranded, holder );
-        }
     }
 
     private void loseLease( final long held ) {

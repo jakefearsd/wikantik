@@ -56,6 +56,8 @@ final class FakeLeaseStore implements LeaseStore {
     TakeoverKind takeoverKind;
     boolean hold;
     Instant lastUnplannedTakeover;
+    /** The fake Postgres's {@code pg_postmaster_start_time()}; {@link #restartStack} moves it to now. */
+    Instant postmasterStart = DB_EPOCH.minusSeconds( 86_400 );
 
     FakeLeaseStore( final FakeClock clock ) {
         this.clock = clock;
@@ -68,7 +70,12 @@ final class FakeLeaseStore implements LeaseStore {
     /** The row as {@link #read()} would return it, ignoring {@link #failing} (a test's look behind the curtain). */
     synchronized LeaseRow peek() {
         return new LeaseRow( holder, epoch, expires, renewed, released, holderVersion, lastTakeover, takeoverKind,
-                hold, expires.isBefore( now() ), now() );
+                hold, expires.isBefore( now() ), now(), renewed.isBefore( postmasterStart ) );
+    }
+
+    /** The host rebooted: this Postgres started now, after the holder's last renew. */
+    synchronized void restartStack() {
+        postmasterStart = now();
     }
 
     /** Another container holds the lease at {@code e}, renewed now. */
@@ -98,7 +105,8 @@ final class FakeLeaseStore implements LeaseStore {
             return new AcquireResult.Lost();
         }
         final boolean unplanned = !released && epoch > 0;
-        final boolean suppress = unplanned && lastUnplannedTakeover != null
+        final boolean restarted = renewed.isBefore( postmasterStart );
+        final boolean suppress = unplanned && !restarted && lastUnplannedTakeover != null
                 && lastUnplannedTakeover.isAfter( now.minus( holdWindow ) );
         if ( suppress ) {
             hold = true;
@@ -112,7 +120,7 @@ final class FakeLeaseStore implements LeaseStore {
         holderVersion = version;
         lastTakeover = now;
         takeoverKind = unplanned ? TakeoverKind.UNPLANNED : TakeoverKind.PLANNED;
-        if ( unplanned ) lastUnplannedTakeover = now;
+        if ( unplanned && !restarted ) lastUnplannedTakeover = now;
         if ( loseNextAcquireAck ) {
             loseNextAcquireAck = false;
             throw new SQLException( "fake connection reset after commit", "08006" );
@@ -140,6 +148,14 @@ final class FakeLeaseStore implements LeaseStore {
         released = true;
         expires = now();
         return true;
+    }
+
+    @Override
+    public synchronized boolean handBack( final String h, final long e, final String previousVersion )
+            throws SQLException {
+        final boolean released = release( h, e );
+        if ( released ) holderVersion = previousVersion;
+        return released;
     }
 
     @Override

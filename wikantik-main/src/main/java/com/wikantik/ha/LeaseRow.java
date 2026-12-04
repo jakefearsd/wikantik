@@ -23,9 +23,11 @@ import java.time.Instant;
 /**
  * One read of the {@code ha_lease} row; {@code expired} is decided by the database's {@code now()}, and {@code now} is
  * that {@code now()} (null when unknown). A release sets {@code expires = now()}, so on a released row {@code expires}
- * is the release instant; {@code holder_version} survives a release.
+ * is the release instant; {@code holder_version} survives a release. {@code stackRestarted}: the row was last renewed
+ * before this Postgres started ({@code renewed < pg_postmaster_start_time()}), which on a single host means the whole
+ * stack restarted since the holder last renewed (rule D3.2).
  */
 public record LeaseRow( String holder, long epoch, Instant expires, Instant renewed, boolean released,
                         String holderVersion, Instant lastTakeover, TakeoverKind takeoverKind, boolean hold,
-                        boolean expired, Instant now ) {
+                        boolean expired, Instant now, boolean stackRestarted ) {
 }

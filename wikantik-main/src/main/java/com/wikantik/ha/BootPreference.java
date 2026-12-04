@@ -25,15 +25,19 @@ import java.time.Instant;
  * Rule D3.2, after a host restart the version that was last active wins: how long a standby waits before taking a
  * free lease row. Tick-thread only (the {@link RoleMachine}'s standby tick).
  *
+ * <p>A young machine (under {@link #YOUNG}) whose version differs from the row's {@code holder_version} <em>defers</em>
+ * only when the row's freedom says the host restarted: Postgres restarted since the holder last renewed
+ * ({@link LeaseRow#stackRestarted()}), or the row went free (expired, or released) before this machine's first lease
+ * read. A spare that read the row while it was valid and then saw the holder die does not defer, whatever its age, so
+ * a crash is taken over after the normal lease period, not won by the restarted victim.
  * <ul>
- *   <li>An expired row: one lease period of stillness; two for a young machine (under {@link #YOUNG}) whose version
- *       differs from the row's {@code holder_version}.</li>
- *   <li>A row released before this machine's first lease read: at once; one lease period for a young machine on
- *       another version. A clean host reboot leaves such a row (the old active's SIGTERM drain released it).</li>
- *   <li>A row released after the first read (a planned handover: the new slot booted, read the row, then the old
- *       one released it): at once. So is a never-held row, and any row when an instant is unknown.</li>
+ *   <li>An expired row: one lease period of stillness; two when deferring.</li>
+ *   <li>A released row: at once (a planned handover: the new slot booted, read the row, then the old one released
+ *       it); after a stack restart or when released before the first read, after no wait, or one lease period when
+ *       deferring.</li>
+ *   <li>A never-held row: at once.</li>
  * </ul>
- * Both instants are the database's: a release sets {@code expires = now()}, compared with the {@code now()} of this
+ * The instants are the database's: a release sets {@code expires = now()}, compared with the {@code now()} of this
  * machine's first read. A missing {@code holder_version} means no preference.
  */
 final class BootPreference {
@@ -60,22 +64,33 @@ final class BootPreference {
         }
     }
 
-    /** True when the row may be taken on this poll, without a window: never held, or released by a planned handover. */
+    /**
+     * True when the row may be taken on this poll, without a window: never held, or released by a planned handover
+     * (after this machine's first read, with no stack restart since the last renew).
+     */
     boolean takeAtOnce( final LeaseRow row ) {
-        return row.epoch() == 0 || row.released() && !releasedBeforeFirstRead( row );
+        return row.epoch() == 0 || row.released() && !row.stackRestarted() && !freeBeforeFirstRead( row );
     }
 
-    /** Nanoseconds a free row must hold still (expired, or released before the first read) before it is taken. */
+    /** Nanoseconds a free row must hold still before it is taken. */
     long need( final LeaseRow row, final long now ) {
-        final boolean preferOther = now - startedNanos < YOUNG.toNanos() && row.holderVersion() != null
-                && !row.holderVersion().equals( version );
+        final boolean defer = young( now ) && row.holderVersion() != null && !row.holderVersion().equals( version )
+                && ( row.stackRestarted() || freeBeforeFirstRead( row ) );
         if ( row.released() ) {
-            return preferOther ? lease : 0;
+            return defer ? lease : 0;
         }
-        return preferOther ? 2 * lease : lease;
+        return defer ? 2 * lease : lease;
     }
 
-    private boolean releasedBeforeFirstRead( final LeaseRow row ) {
+    private boolean young( final long now ) {
+        return now - startedNanos < YOUNG.toNanos();
+    }
+
+    /**
+     * The row went free before this machine first read it: {@code expires} is the expiry of an unreleased row and the
+     * release instant of a released one, compared with the database's {@code now()} at the first read.
+     */
+    private boolean freeBeforeFirstRead( final LeaseRow row ) {
         return firstReadAt != null && row.expires() != null && row.expires().isBefore( firstReadAt );
     }
 }

@@ -1039,12 +1039,14 @@ Full descriptions (truncated above to keep the table scannable):
 | `wikantik.ha.drain.seconds` | `int` | `10` | `wikantik_ha_drain_seconds` | How long a planned handover waits for in-flight work to drain, in seconds. |
 | `wikantik.ha.failover.holdMinutes` | `int` | `30` | `wikantik_ha_failover_holdMinutes` | After an unplanned takeover, a second one within this many minutes is suppressed: the lease is held for an operator instead of flapping; clearing the hold … |
 | `wikantik.ha.probeUrl` | `url` | `http://127.0.0.1:8080/api/health` | `wikantik_ha_probeUrl` | URL the active container probes to prove its own connector accepts requests before it renews the lease (5 second timeout). |
+| `wikantik.ha.version` | `string` | *(blank: the release version of this build.)* | `wikantik_ha_version` | For tests only: the version this container writes to the lease row's holder_version and compares when it boots (after a host restart a container under 5 … |
 
 Full descriptions (truncated above to keep the table scannable):
 
 - **`wikantik.ha.mode`** — Deployment mode. "single" (the default) has no lease, no write guard and no role filter. "lease" runs two app containers on one database; a Postgres lease row picks the one active writer and the other answers 503 until it takes over. See the blue/green stage C design.
 - **`wikantik.ha.holderId`** — Prefix of this container's identity in the lease row. A dash and 8 random hex characters are always added at start, so the id is unique to each process: two containers given the same value, or one container restarted, are different holders.
-- **`wikantik.ha.failover.holdMinutes`** — After an unplanned takeover, a second one within this many minutes is suppressed: the lease is held for an operator instead of flapping; clearing the hold (DELETE /admin/ha/hold) also restarts this window.
+- **`wikantik.ha.failover.holdMinutes`** — After an unplanned takeover, a second one within this many minutes is suppressed: the lease is held for an operator instead of flapping; clearing the hold (DELETE /admin/ha/hold) also restarts this window. A takeover of a lease last renewed before Postgres started (the whole stack restarted, as on a host reboot) is never suppressed and does not start the window; a set hold still blocks it. Only a deployment whose Postgres runs on the same host gets this: with Postgres on another host, a reboot of the app host counts as one unplanned takeover and starts the window.
+- **`wikantik.ha.version`** — For tests only: the version this container writes to the lease row's holder_version and compares when it boots (after a host restart a container under 5 minutes old leaves the lease to the version last active for one more lease period). The end-to-end test gives its two slots, built from one image, different versions with it. It affects nothing else: not the release version shown anywhere, not compatibility checks.
 
 The following settings come from `wikantik-admin-mcp/src/main/resources/wikantik-mcp.properties` (bundled in the wikantik-admin-mcp jar, overlaid by a same-named file in `tomcat/lib/`).
 

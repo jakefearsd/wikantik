@@ -26,6 +26,12 @@ public interface LeaseStore {
 
     LeaseRow read() throws SQLException;
 
+    /**
+     * Takes the row when it is free (never held, released, or expired) at {@code seenEpoch} and no hold is set. An
+     * unplanned takeover inside {@code holdWindow} of the last one sets the hold instead, unless the row was last
+     * renewed before this Postgres started (a stack restart, decided in the same statement): that takeover is never
+     * suppressed and does not stamp the window.
+     */
     AcquireResult acquire( String holder, long seenEpoch, String version, Duration lease, Duration holdWindow )
             throws SQLException;
 
@@ -33,6 +39,13 @@ public interface LeaseStore {
     boolean renew( String holder, long epoch, Duration lease ) throws SQLException;
 
     boolean release( String holder, long epoch ) throws SQLException;
+
+    /**
+     * Hands back a lease taken by a container that began stopping: released as {@link #release} does, conditional on
+     * holder and epoch, with {@code holder_version} set back to {@code previousVersion} (the value read before the
+     * acquire; may be null), so the row names the version that was last active again.
+     */
+    boolean handBack( String holder, long epoch, String previousVersion ) throws SQLException;
 
     void setHold( boolean hold ) throws SQLException;
 }

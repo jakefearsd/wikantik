@@ -43,6 +43,16 @@ class HaConfigTest {
     }
 
     @Test
+    void theVersionOverrideDefaultsToTheReleaseVersion() {
+        assertEquals( com.wikantik.api.Release.VERSTR, HaConfig.version( new Properties() ) );
+        final Properties p = new Properties();
+        p.setProperty( "wikantik.ha.version", "   " );
+        assertEquals( com.wikantik.api.Release.VERSTR, HaConfig.version( p ), "blank means the release version" );
+        p.setProperty( "wikantik.ha.version", " 9.9.9-e2e " );
+        assertEquals( "9.9.9-e2e", HaConfig.version( p ) );
+    }
+
+    @Test
     void leaseModeIsParsed() {
         final Properties p = new Properties();
         p.setProperty( "wikantik.ha.mode", "Lease" );

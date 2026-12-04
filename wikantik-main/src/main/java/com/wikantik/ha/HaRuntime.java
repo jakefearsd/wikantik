@@ -18,7 +18,6 @@
  */
 package com.wikantik.ha;
 
-import com.wikantik.api.Release;
 import com.wikantik.jdbc.guard.WriteGuard;
 import com.wikantik.jdbc.guard.WriteGuards;
 import org.apache.logging.log4j.LogManager;
@@ -111,7 +110,7 @@ public final class HaRuntime implements AutoCloseable {
         final LeaseStore store = new JdbcLeaseStore( source );
         final RoleMachine m = new RoleMachine( cfg, store,
                 new HttpSelfProbe( cfg.probeUrl(), PROBE_TIMEOUT ), MonotonicClock.SYSTEM, forwarding,
-                Release.VERSTR );
+                HaConfig.version( props ) );
         self[ 0 ] = new HaRuntime( cfg, m, store );
         return self[ 0 ];
     }
@@ -180,9 +179,13 @@ public final class HaRuntime implements AutoCloseable {
         return promotionTasks;
     }
 
-    /** Whether the active-only jobs may run; false for good once {@link #restore} retired a lease-mode runtime. */
+    /**
+     * Whether the active-only jobs may run; false for good once {@link #restore} retired a lease-mode runtime, and
+     * whenever the machine is EXITING (a released, lost or handed-back lease: a promotion step that set the flag after
+     * the hand-back cannot turn them on).
+     */
     public boolean activeJobsAllowed() {
-        return activeJobsAllowed && !retired;
+        return activeJobsAllowed && !retired && ( machine == null || machine.role() != HaRole.EXITING );
     }
 
     public void setActiveJobsAllowed( final boolean allowed ) {

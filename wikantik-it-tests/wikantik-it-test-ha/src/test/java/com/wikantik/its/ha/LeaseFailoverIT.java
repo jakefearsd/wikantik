@@ -87,14 +87,19 @@ class LeaseFailoverIT {
     /** A test-fixture write on the IT database: a fresh hold window for every test. App code is untouched. */
     @BeforeEach
     void resetHoldWindow() throws Exception {
+        db().update( "UPDATE ha_lease SET hold = false, last_unplanned_takeover = NULL WHERE name = 'active'",
+                SqlBinder.NONE );
+    }
+
+    /** The IT database, for test-fixture reads and writes of the lease row. */
+    private static Jdbc db() {
         final PGSimpleDataSource ds = new PGSimpleDataSource();
         ds.setServerNames( new String[] { "localhost" } );
         ds.setPortNumbers( new int[] { Integer.parseInt( System.getProperty( "it.db.port" ) ) } );
         ds.setDatabaseName( System.getProperty( "it.db.name" ) );
         ds.setUser( System.getProperty( "it.db.user" ) );
         ds.setPassword( System.getProperty( "it.db.password" ) );
-        Jdbc.unguarded( ds ).update(
-                "UPDATE ha_lease SET hold = false, last_unplanned_takeover = NULL WHERE name = 'active'", SqlBinder.NONE );
+        return Jdbc.unguarded( ds );
     }
 
     @Test
@@ -269,7 +274,65 @@ class LeaseFailoverIT {
                 first + " ready " + cleared.toMillis() + " ms after the hold was cleared; bound " + PLANNED );
     }
 
+    /**
+     * A whole-host hard restart inside an armed hold window: both JVMs SIGKILLed and Postgres restarted (its container,
+     * as a reboot restarts it), then the last active node started at once, with no wait for the lease to expire (its
+     * first read may still see the lease valid). The row was last renewed before this Postgres started, so the takeover
+     * is not suppressed and does not restamp the window. Last in order: it leaves one node running.
+     */
+    @Test
+    @Order( 8 )
+    void aHardRestartOfTheWholeStackInsideTheHoldWindowIsNotSuppressed() throws Exception {
+        final String active = awaitActive();
+        for ( final String node : TwoNodeHarness.NODES ) {
+            if ( ha.isAlive( node ) ) {
+                ha.kill( node );
+            }
+        }
+        // An unplanned takeover just armed the window (a test-fixture write, as resetHoldWindow's).
+        final java.sql.Timestamp armed = db().queryOne( "UPDATE ha_lease SET last_unplanned_takeover = now() "
+                + "WHERE name = 'active' RETURNING last_unplanned_takeover", SqlBinder.NONE, rs -> rs.getTimestamp( 1 ) )
+                .orElseThrow();
+        restartPostgres();
+        assertTrue( db().queryOne( "SELECT NOT released AND renewed < pg_postmaster_start_time() FROM ha_lease "
+                + "WHERE name = 'active'", SqlBinder.NONE, rs -> rs.getBoolean( 1 ) ).orElse( false ),
+                "the lease " + active + " held is unreleased and was last renewed before Postgres restarted" );
+
+        final long t0 = System.nanoTime();
+        ha.start( active );
+        awaitReady( active, t0 );
+        final JsonObject lease = lease( active );
+        assertTrue( !lease.get( "hold" ).getAsBoolean(), "a stack restart is never suppressed: " + lease );
+        assertEquals( "unplanned", lease.get( "takeoverKind" ).getAsString() );
+        assertEquals( armed, db().queryOne( "SELECT last_unplanned_takeover FROM ha_lease WHERE name = 'active'",
+                SqlBinder.NONE, rs -> rs.getTimestamp( 1 ) ).orElse( null ), "the window is not restamped" );
+    }
+
+    /** {@code docker restart} of the IT's Postgres container, then waits until it answers again. */
+    private static void restartPostgres() throws Exception {
+        final String container = System.getProperty( "it.db.container" );
+        assertNotNull( container, "it.db.container is set by the module's failsafe configuration" );
+        final Process p = new ProcessBuilder( "docker", "restart", container ).redirectErrorStream( true )
+                .redirectOutput( ProcessBuilder.Redirect.DISCARD ).start();
+        assertTrue( p.waitFor( 90, java.util.concurrent.TimeUnit.SECONDS ), "docker restart " + container + " finished" );
+        assertEquals( 0, p.exitValue(), "docker restart " + container );
+        awaitWithin( Duration.ofSeconds( 60 ), () -> {
+            try {
+                return db().queryOne( "SELECT 1", SqlBinder.NONE, rs -> rs.getInt( 1 ) ).isPresent();
+            } catch ( final java.sql.SQLException e ) {
+                return false;
+            }
+        }, "Postgres answering after its restart" );
+    }
+
     // ---- helpers ----
+
+    /** The node answering ready 200, waiting for one (up to {@link #PATIENCE}). */
+    private static String awaitActive() throws InterruptedException {
+        final String[] active = new String[ 1 ];
+        awaitWithin( PATIENCE, () -> ( active[ 0 ] = ha.activeNode() ) != null, "one node active" );
+        return active[ 0 ];
+    }
 
     private static void savePage( final String node, final String name, final String body ) throws Exception {
         final HttpResponse< String > r = ha.send( node, "PUT", "/api/pages/" + name, GSON.toJson( Map.of(

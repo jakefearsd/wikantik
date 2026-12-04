@@ -174,13 +174,7 @@ public final class Promotion implements RoleListener {
         return true;
     }
 
-    /**
-     * Runs one step; a failure is logged with the step's name and the next step still runs (an {@code Error} too, at
-     * ERROR: the container must not stay promoting while it holds the lease).
-     *
-     * @return whether promotion goes on: the role is still PROMOTING and the lease was not lost
-     */
-    private boolean step( final String name, final Runnable body ) {
+    private static void runLogged( final String name, final Runnable body ) {
         try {
             body.run();
         } catch ( final RuntimeException e ) {
@@ -189,8 +183,19 @@ public final class Promotion implements RoleListener {
             // LOG.error justified: an Error mid-promotion; the remaining steps still run so the container goes active
             LOG.error( "Promotion step '{}' failed with an error; promotion goes on: {}", name, e.getMessage(), e );
         }
+    }
+
+    /**
+     * Runs one step through {@link RoleMachine#runPromotionStep} (it does not start once the container began stopping,
+     * and the lease is never handed back while it runs); a failure is logged with the step's name and the next step still runs (an {@code Error} too, at
+     * ERROR: the container must not stay promoting while it holds the lease).
+     *
+     * @return whether promotion goes on: the role is still PROMOTING and the lease was not lost
+     */
+    private boolean step( final String name, final Runnable body ) {
+        final boolean ran = machine.runPromotionStep( () -> runLogged( name, body ) );
         final HaRole role = machine.role();
-        if ( leaseLost || stopped || role != HaRole.PROMOTING ) {
+        if ( !ran || leaseLost || stopped || role != HaRole.PROMOTING ) {
             LOG.info( "Promotion stopped after '{}': role is {} (epoch {})", name, role, machine.epoch() );
             return false;
         }

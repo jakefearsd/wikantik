@@ -122,6 +122,42 @@ class JdbcLeaseStoreTest {
     }
 
     @Test
+    void handBackReleasesAndRestoresThePreviousVersion() throws Exception {
+        acquire( "a", 0 );                                       // 2.9.0, the version last active
+        assertTrue( store.release( "a", 1 ) );
+        final LeaseRow before = store.read();
+        assertEquals( new AcquireResult.Acquired( 2, TakeoverKind.PLANNED ),
+                store.acquire( "b", 1, "2.8.9", LEASE, WINDOW ) );
+        assertTrue( store.handBack( "b", 2, "2.9.0" ) );
+        final LeaseRow row = store.read();
+        assertTrue( row.released() );
+        assertNull( row.holder() );
+        assertEquals( 2, row.epoch(), "the epoch never goes back" );
+        assertEquals( "2.9.0", row.holderVersion() );
+        assertFalse( row.expires().isBefore( before.now() ), "expires is the hand-back instant, as for a release" );
+        assertEquals( new AcquireResult.Acquired( 3, TakeoverKind.PLANNED ), acquire( "c", 2 ),
+                "the next slot takes it as planned" );
+    }
+
+    @Test
+    void handBackRestoresAMissingPreviousVersion() throws Exception {
+        assertEquals( new AcquireResult.Acquired( 1, TakeoverKind.PLANNED ), acquire( "a", 0 ) );
+        assertTrue( store.handBack( "a", 1, null ) );
+        assertNull( store.read().holderVersion() );
+    }
+
+    @Test
+    void handBackIsConditionalOnHolderAndEpoch() throws Exception {
+        acquire( "a", 0 );
+        assertFalse( store.handBack( "b", 1, "x" ) );
+        assertFalse( store.handBack( "a", 2, "x" ) );
+        final LeaseRow row = store.read();
+        assertFalse( row.released() );
+        assertEquals( "a", row.holder() );
+        assertEquals( "2.9.0", row.holderVersion() );
+    }
+
+    @Test
     void renewSucceedsAfterExpiryWithSameHolderAndEpoch() throws Exception {
         acquire( "a", 0 );
         expire();
@@ -169,6 +205,126 @@ class JdbcLeaseStoreTest {
         assertEquals( "b", row.holder() );
         assertEquals( 2, row.epoch() );
         assertTrue( row.hold() );
+    }
+
+    // --- a stack restart (Postgres restarted since the last renew) is never suppressed and does not arm the window ---
+
+    private java.sql.Timestamp lastUnplanned() throws Exception {
+        return Jdbc.unguarded( ds ).queryOne( "SELECT last_unplanned_takeover FROM ha_lease WHERE name='active'",
+                ps -> { }, rs -> rs.getTimestamp( 1 ) ).orElse( null );
+    }
+
+    /** As a host reboot leaves the row: last renewed (and expired) before this Postgres started. */
+    private void stackRestart() throws Exception {
+        Jdbc.unguarded( ds ).update( "UPDATE ha_lease SET renewed = pg_postmaster_start_time() - interval '1 minute', "
+                + "expires = pg_postmaster_start_time() - interval '30 seconds' WHERE name='active'", ps -> { } );
+    }
+
+    @Test
+    void readReportsWhetherPostgresRestartedSinceTheLastRenew() throws Exception {
+        acquire( "a", 0 );
+        assertFalse( store.read().stackRestarted(), "renewed by this Postgres" );
+        stackRestart();
+        assertTrue( store.read().stackRestarted() );
+        assertTrue( store.renew( "a", 1, LEASE ) );
+        assertFalse( store.read().stackRestarted(), "a renew stamps renewed after the postmaster start" );
+    }
+
+    @Test
+    void aStackRestartedExpiredRowIsTakenUnsuppressedInsideAnArmedWindowWithoutAStamp() throws Exception {
+        acquire( "a", 0 );
+        expire();
+        assertEquals( new AcquireResult.Acquired( 2, TakeoverKind.UNPLANNED ), acquire( "b", 1 ) );   // arms it
+        final java.sql.Timestamp armed = lastUnplanned();
+        assertNotNull( armed );
+        stackRestart();                                 // the host reboots hard: b's lease lapses unreleased
+        assertEquals( new AcquireResult.Acquired( 3, TakeoverKind.UNPLANNED ),
+                store.acquire( "a2", 2, "2.9.1", LEASE, WINDOW ) );
+        final LeaseRow row = store.read();
+        assertFalse( row.hold(), "a stack restart is never suppressed" );
+        assertEquals( "a2", row.holder() );
+        assertEquals( 3, row.epoch() );
+        assertEquals( "2.9.1", row.holderVersion() );
+        assertEquals( TakeoverKind.UNPLANNED, row.takeoverKind(), "the SA-38 kind values are unchanged" );
+        assertFalse( row.expired() );
+        assertFalse( row.stackRestarted(), "the acquire stamps renewed after the postmaster start" );
+        assertNotNull( row.lastTakeover() );
+        assertEquals( armed, lastUnplanned(), "the window is left as it was" );
+    }
+
+    @Test
+    void aStackRestartOutsideAnyWindowDoesNotArmOne() throws Exception {
+        acquire( "a", 0 );
+        stackRestart();
+        assertEquals( new AcquireResult.Acquired( 2, TakeoverKind.UNPLANNED ), acquire( "b", 1 ) );
+        assertNull( lastUnplanned(), "no last_unplanned_takeover stamp" );
+        expire();
+        assertEquals( new AcquireResult.Acquired( 3, TakeoverKind.UNPLANNED ), acquire( "a", 2 ),
+                "so the next crash failover is not suppressed either" );
+        assertNotNull( lastUnplanned(), "but that live-database crash does arm it" );
+    }
+
+    @Test
+    void aLiveDatabaseCrashInsideTheWindowIsStillSuppressed() throws Exception {
+        acquire( "a", 0 );
+        expire();
+        assertEquals( new AcquireResult.Acquired( 2, TakeoverKind.UNPLANNED ), acquire( "b", 1 ) );
+        expire();
+        assertFalse( store.read().stackRestarted(), "b renewed on this Postgres before it crashed" );
+        assertEquals( new AcquireResult.Suppressed( 2 ), acquire( "a", 2 ), "the stage C flapping guard" );
+        assertTrue( store.read().hold() );
+    }
+
+    @Test
+    void theHoldStillBlocksAStackRestartedRow() throws Exception {
+        acquire( "a", 0 );
+        stackRestart();
+        store.setHold( true );
+        assertInstanceOf( AcquireResult.Lost.class, acquire( "b", 1 ) );
+        final LeaseRow row = store.read();
+        assertEquals( 1, row.epoch() );
+        assertEquals( "a", row.holder() );
+        assertTrue( row.hold() );
+    }
+
+    @Test
+    void aStackRestartedReleasedRowIsTakenAsPlanned() throws Exception {
+        acquire( "a", 0 );
+        assertTrue( store.release( "a", 1 ) );
+        stackRestart();
+        assertTrue( store.read().stackRestarted() );
+        assertEquals( new AcquireResult.Acquired( 2, TakeoverKind.PLANNED ), acquire( "b", 1 ) );
+        assertNull( lastUnplanned() );
+    }
+
+    @Test
+    void theNeverHeldSeedRowIsTakenAtOnceEvenWhenRenewedBeforeThePostmasterStart() throws Exception {
+        stackRestart();                                  // the V101 seed row, renewed = its insert time
+        assertTrue( store.read().stackRestarted() );
+        assertEquals( new AcquireResult.Acquired( 1, TakeoverKind.PLANNED ), acquire( "a", 0 ) );
+        assertFalse( store.read().stackRestarted() );
+    }
+
+    @Test
+    void theAppRoleMayCallPgPostmasterStartTime() throws Exception {
+        // The tests connect as the container's superuser; production's app role is not one. PUBLIC may execute
+        // pg_postmaster_start_time() by default: check it as a plain role holding only V101's grant.
+        final Jdbc jdbc = Jdbc.unguarded( ds );
+        jdbc.execute( "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ha_lease_probe') THEN "
+                + "CREATE ROLE ha_lease_probe NOLOGIN NOSUPERUSER; END IF; END $$" );
+        jdbc.execute( "GRANT SELECT, UPDATE ON ha_lease TO ha_lease_probe" );
+        try ( java.sql.Connection c = ds.getConnection(); java.sql.Statement st = c.createStatement() ) {
+            st.execute( "SET ROLE ha_lease_probe" );
+            try ( java.sql.ResultSet rs = st.executeQuery( "SELECT rolsuper FROM pg_roles WHERE rolname = current_user" ) ) {
+                assertTrue( rs.next() );
+                assertFalse( rs.getBoolean( 1 ), "the check runs as a non-superuser" );
+            }
+            try ( java.sql.ResultSet rs = st.executeQuery(
+                    "SELECT renewed < pg_postmaster_start_time() FROM ha_lease WHERE name = 'active'" ) ) {
+                assertTrue( rs.next() );
+            }
+            st.execute( "RESET ROLE" );
+        }
     }
 
     @Test

@@ -40,7 +40,19 @@ public record HaConfig( HaMode mode, String holderId, Duration lease, Duration r
     public static final String KEY_HOLD = "wikantik.ha.failover.holdMinutes";
     public static final String KEY_PROBE = "wikantik.ha.probeUrl";
 
+    public static final String KEY_VERSION = "wikantik.ha.version";
+
     private static final SecureRandom RANDOM = new SecureRandom();
+
+    /**
+     * The version this container writes to the lease row's {@code holder_version} and compares in the boot preference
+     * (rule D3.2): {@value #KEY_VERSION}, for tests that give two slots of one build different versions; blank means
+     * {@link com.wikantik.api.Release#VERSTR}. Nothing else reads it.
+     */
+    public static String version( final Properties p ) {
+        final String v = p.getProperty( KEY_VERSION );
+        return v == null || v.isBlank() ? com.wikantik.api.Release.VERSTR : v.trim();
+    }
 
     /**
      * The single-mode configuration: the declared defaults, holder {@code single}. Single mode reads no other HA key,

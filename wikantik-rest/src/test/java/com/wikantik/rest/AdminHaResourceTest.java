@@ -59,7 +59,7 @@ class AdminHaResourceTest {
 
     private static final Instant T = Instant.parse( "2026-12-03T10:00:00Z" );
     private static final LeaseRow ROW = new LeaseRow( "blue", 7, T.plusSeconds( 30 ), T, false, "2.8.17", T.minusSeconds( 90 ),
-            TakeoverKind.PLANNED, false, false, null );
+            TakeoverKind.PLANNED, false, false, null, false );
 
     private final java.util.List< String > audits = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final AdminHaResource resource = new AdminHaResource( request -> "root",
@@ -155,7 +155,7 @@ class AdminHaResourceTest {
     @Test
     void nullsInTheRowAreKept() throws Exception {
         final HaRuntime ignored = install( HaRole.STANDBY, null );
-        when( store.read() ).thenReturn( new LeaseRow( null, 0, T, T, true, null, null, null, false, true, null ) );
+        when( store.read() ).thenReturn( new LeaseRow( null, 0, T, T, true, null, null, null, false, true, null, false ) );
         final JsonObject lease = call( "GET", null ).body().getAsJsonObject( "lease" );
         assertTrue( lease.has( "holder" ) && lease.get( "holder" ).isJsonNull() );
         assertTrue( lease.has( "takeoverKind" ) && lease.get( "takeoverKind" ).isJsonNull() );

@@ -43,6 +43,14 @@ import static org.mockito.Mockito.*;
 
 class HaRoleFilterTest {
 
+    /** A runtime installed EXITING restores a closed guard: put back the one the test started with. */
+    private final com.wikantik.jdbc.guard.WriteGuard guardBefore = com.wikantik.jdbc.guard.WriteGuards.current();
+
+    @org.junit.jupiter.api.AfterEach
+    void reopenTheGuard() {
+        com.wikantik.jdbc.guard.WriteGuards.install( guardBefore );
+    }
+
     private final HaRoleFilter filter = new HaRoleFilter();
 
     private static AutoCloseable install( final HaRole role ) {
@@ -242,6 +250,26 @@ class HaRoleFilterTest {
                         ( q, s ) -> seen[ 0 ] = HaRoleFilter.inFlight() );
                 assertEquals( 0, seen[ 0 ], path );
             }
+        }
+    }
+
+    @Test
+    void onlyRequestsThatCanWriteAreCountedAsWrites() throws Exception {
+        try ( AutoCloseable ha = install( HaRole.ACTIVE ) ) {
+            final String[][] cases = { { "GET", "/wiki/Main", "0" }, { "HEAD", "/api/pages/Main", "0" },
+                    { "OPTIONS", "/api/pages", "0" }, { "POST", "/api/pages/Main", "1" }, { "PUT", "/api/x", "1" },
+                    { "DELETE", "/api/x", "1" }, { "GET", "/api/collab/abc/pull", "1" } };
+            for ( final String[] c : cases ) {
+                final int[] seen = { -1, -1 };
+                filter.doFilter( request( c[ 0 ], c[ 1 ] ), response().response(), ( q, s ) -> {
+                    seen[ 0 ] = HaRoleFilter.inFlight();
+                    seen[ 1 ] = com.wikantik.ha.InFlightRequests.writes();
+                } );
+                assertEquals( 1, seen[ 0 ], c[ 0 ] + " " + c[ 1 ] );
+                assertEquals( Integer.parseInt( c[ 2 ] ), seen[ 1 ], c[ 0 ] + " " + c[ 1 ] );
+            }
+            assertEquals( 0, com.wikantik.ha.InFlightRequests.writes() );
+            assertEquals( 0, HaRoleFilter.inFlight() );
         }
     }
 

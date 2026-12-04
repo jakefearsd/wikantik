@@ -35,9 +35,12 @@ import java.util.function.IntSupplier;
  * <ol>
  *   <li>{@link RoleMachine#beginDrain()}: readiness answers {@code 503 draining}; the role filter refuses new writes
  *       and co-editing requests, and still serves reads.</li>
- *   <li>Wait until no counted request is in flight, bounded by {@code wikantik.ha.drain.seconds} (WARN with the count
- *       left). The HTTP triggers ({@code /api/health/drain}, {@code /admin/ha/*}) are on the role filter's pass list and
- *       never counted, so a drain started by a request does not wait for itself.</li>
+ *   <li>Wait until no request that can write is in flight ({@link InFlightRequests#writes()}: not GET, HEAD or
+ *       OPTIONS, or under {@code /api/collab}), bounded by {@code wikantik.ha.drain.seconds} (WARN with the count
+ *       left). Reads keep being served and are not waited for. The HTTP triggers ({@code /api/health/drain},
+ *       {@code /admin/ha/*}) are on the role filter's pass list and never counted, so a drain started by a request
+ *       does not wait for itself. If the lease was lost meanwhile (the machine turned EXITING), the handover stops
+ *       here with {@link Outcome#LEASE_LOST}: no release, no event, no exit(0); the ticker's exit(3) leaves.</li>
  *   <li>Co-editing: every live session stores its draft markers and every parked pull is answered.</li>
  *   <li>Active-only jobs off.</li>
  *   <li>The audit queue drains (gated on {@code Ha::mayWrite}, so it must run before the release closes the guard).</li>
@@ -46,8 +49,10 @@ import java.util.function.IntSupplier;
  *   <li>{@code ha.stepped_down}.</li>
  *   <li>For a step-down, {@code HaExit.exit(0)}; a SIGTERM drain returns, as Tomcat is already stopping.</li>
  * </ol>
- * A failing step is logged by name and never stops the ones after it: the lease must still be released. It runs
- * once per container; later calls answer {@link Outcome#ALREADY_DRAINING}.
+ * A failing step, an {@code Error} included, is logged by name and never stops the ones after it, and the release,
+ * the event and the exit run in a {@code finally}: a container left DRAINING would renew the lease for ever. An
+ * interrupt is kept aside while the steps run (so the audit drain's join still waits) and re-asserted at the end. It
+ * runs once per container; later calls answer {@link Outcome#ALREADY_DRAINING}.
  */
 public final class Drain {
 
@@ -55,7 +60,7 @@ public final class Drain {
     private static final long POLL_MILLIS = 50;
 
     /** What a call to {@link #stepDown} did. */
-    public enum Outcome { DRAINED, NOT_ACTIVE, HOLD_SET, ALREADY_DRAINING, SINGLE_MODE }
+    public enum Outcome { DRAINED, NOT_ACTIVE, HOLD_SET, ALREADY_DRAINING, SINGLE_MODE, LEASE_LOST }
 
     /**
      * What a drain works on.
@@ -63,7 +68,8 @@ public final class Drain {
      * @param machine the role machine; null in single mode, where nothing drains
      * @param store the lease row, read for the hold
      * @param drain how long to wait for in-flight requests
-     * @param inFlight the requests still inside the role filter's chain ({@link InFlightRequests#count()})
+     * @param inFlight the requests that can write still inside the role filter's chain
+     *        ({@link InFlightRequests#writes()})
      * @param collab stores the co-editing markers and answers the parked pulls
      * @param jobsOff stops the active-only jobs
      * @param audit drains the audit queue
@@ -86,21 +92,30 @@ public final class Drain {
 
     private final Deps deps;
     private final AtomicBoolean started = new AtomicBoolean();
+    /** An interrupt seen during the sequence (only the one thread that won {@link #started} runs it). */
+    private boolean interrupted;
 
     public Drain( final Deps deps ) {
         this.deps = Objects.requireNonNull( deps, "deps" );
     }
 
     /**
-     * The drain of {@code runtime}: its machine, lease store, drain bound and jobs switch, with the in-flight count
-     * of {@link InFlightRequests}.
+     * The drain of {@code runtime}: its machine, lease store, drain bound and jobs switch, with the in-flight writes
+     * of {@link InFlightRequests}. Needs a runtime from {@link HaRuntime#create} (a {@link HaRuntime#forMachine} one
+     * has no lease store).
      *
      * @param collab stores the co-editing markers and answers the parked pulls (a no-op when co-editing is not wired)
      * @param audit drains the audit queue (a no-op when audit is not wired)
      */
     public static Drain forRuntime( final HaRuntime runtime, final Runnable collab, final Runnable audit ) {
-        return new Drain( new Deps( runtime.machine(), runtime.leaseStore(), runtime.config().drain(),
-                InFlightRequests::count, collab, () -> runtime.setActiveJobsAllowed( false ), audit,
+        return forRuntime( runtime, runtime.leaseStore(), collab, audit );
+    }
+
+    /** As {@link #forRuntime(HaRuntime, Runnable, Runnable)} over {@code store}; for tests. */
+    static Drain forRuntime( final HaRuntime runtime, final LeaseStore store, final Runnable collab,
+                             final Runnable audit ) {
+        return new Drain( new Deps( runtime.machine(), store, runtime.config().drain(),
+                InFlightRequests::writes, collab, () -> runtime.setActiveJobsAllowed( false ), audit,
                 MonotonicClock.SYSTEM ) );
     }
 
@@ -109,8 +124,8 @@ public final class Drain {
      *
      * @param reason {@code step_down} (an operator's request) or {@code sigterm} (the process is stopping)
      * @param exitAfter leave the JVM with {@link HaExit#STEPPED_DOWN} at the end
-     * @return {@link Outcome#DRAINED} once the lease was handed back (or its release failed, logged); otherwise why
-     *         nothing was done
+     * @return {@link Outcome#DRAINED} once the lease was handed back (or its release failed, logged);
+     *         {@link Outcome#LEASE_LOST} when the lease was lost while draining; otherwise why nothing was done
      */
     public Outcome stepDown( final String reason, final boolean exitAfter ) {
         final RoleMachine machine = deps.machine();
@@ -129,22 +144,55 @@ public final class Drain {
         final String holder = machine.holder();
         final long epoch = machine.epoch();
         LOG.info( "Stepping down ({}): draining at epoch {}", reason, epoch );
-        step( "begin the drain", machine::beginDrain );
-        step( "wait for in-flight requests", this::awaitInFlight );
-        step( "close co-editing", deps.collab() );
-        step( "active-only jobs off", deps.jobsOff() );
-        step( "drain the audit queue", deps.audit() );
+        boolean lost = false;
+        try {
+            step( "begin the drain", machine::beginDrain );
+            step( "wait for in-flight writes", this::awaitInFlight );
+            lost = leaseGone( machine, "the wait" );
+            if ( !lost ) {
+                step( "close co-editing", deps.collab() );
+                step( "active-only jobs off", deps.jobsOff() );
+                step( "drain the audit queue", deps.audit() );
+                lost = leaseGone( machine, "the audit drain" );
+            }
+        } finally {
+            // Whatever happened above, even an Error: a container left DRAINING would renew the lease for ever.
+            if ( !lost ) {
+                finish( machine, holder, epoch, reason, exitAfter );
+            }
+            if ( interrupted ) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        return lost ? Outcome.LEASE_LOST : Outcome.DRAINED;
+    }
+
+    /** Release, {@code ha.stepped_down}, then the exit; each on its own, so a failure never skips the ones after. */
+    private void finish( final RoleMachine machine, final String holder, final long epoch, final String reason,
+                         final boolean exitAfter ) {
         step( "release the lease", () -> {
             if ( !machine.release() ) {
                 LOG.warn( "The lease release was not recorded (holder {}, epoch {}); the standby takes over once the "
                         + "lease expires", holder, epoch );
             }
         } );
-        HaEvents.steppedDown( holder, epoch, reason );
+        step( "log ha.stepped_down", () -> HaEvents.steppedDown( holder, epoch, reason ) );
         if ( exitAfter ) {
-            HaExit.exit( HaExit.STEPPED_DOWN );
+            step( "exit", () -> HaExit.exit( HaExit.STEPPED_DOWN ) );
         }
-        return Outcome.DRAINED;
+    }
+
+    /**
+     * True when the lease was lost while draining: the role machine turned EXITING (only a lost renew does that
+     * before the release). The remaining steps and {@code ha.stepped_down} are skipped; the ticker's exit(3) leaves.
+     */
+    private static boolean leaseGone( final RoleMachine machine, final String after ) {
+        if ( machine.role() != HaRole.EXITING ) {
+            return false;
+        }
+        LOG.warn( "The lease was lost during {} (epoch {}); the handover stops here and the process exits as for a "
+                + "lost lease", after, machine.epoch() );
+        return true;
     }
 
     /**
@@ -175,6 +223,10 @@ public final class Drain {
         }
     }
 
+    /**
+     * Waits for the requests that can write (reads go on being served while draining and are never waited for). An
+     * interrupt ends the wait; the flag is kept aside so the audit drain's join still waits, and handed back at the end.
+     */
     private void awaitInFlight() {
         final long bound = deps.drain().toNanos();
         final long start = deps.clock().nanoTime();
@@ -183,7 +235,7 @@ public final class Drain {
             try {
                 Thread.sleep( POLL_MILLIS );
             } catch ( final InterruptedException e ) {
-                Thread.currentThread().interrupt();
+                interrupted = true;
                 LOG.warn( "Interrupted while waiting for {} requests in flight; the handover goes on", left );
                 return;
             }
@@ -194,11 +246,22 @@ public final class Drain {
         }
     }
 
-    private static void step( final String name, final Runnable body ) {
+    /**
+     * Runs one step with the interrupt flag clear (an interrupt is kept aside and handed back at the end); a failure,
+     * an {@code Error} too, is logged with the step's name and the next step still runs.
+     */
+    private void step( final String name, final Runnable body ) {
+        if ( Thread.interrupted() ) {
+            interrupted = true;
+        }
         try {
             body.run();
         } catch ( final RuntimeException e ) {
             LOG.warn( "Handover step '{}' failed; the handover goes on: {}", name, e.getMessage(), e );
+        } catch ( final Error e ) {
+            // An Error mid-handover: the lease must still be released, or the container stays DRAINING and renews it.
+            // LOG.error justified: an Error mid-handover; the steps after it still run
+            LOG.error( "Handover step '{}' failed with an error; the handover goes on: {}", name, e.getMessage(), e );
         }
     }
 }

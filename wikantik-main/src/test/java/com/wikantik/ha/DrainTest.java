@@ -33,11 +33,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.IntSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -76,7 +78,8 @@ class DrainTest {
         when( machine.role() ).thenReturn( HaRole.ACTIVE );
         when( machine.holder() ).thenReturn( "a" );
         when( machine.epoch() ).thenReturn( 7L );
-        when( machine.release() ).thenAnswer( inv -> steps.add( "release" ) );
+        when( machine.release() ).thenAnswer( inv -> steps.add( "release after "
+                + actions( "ha.stepped_down" ).size() + " stepped_down" ) );
         doAnswer( inv -> steps.add( "beginDrain" ) ).when( machine ).beginDrain();
         when( store.read() ).thenReturn( row( false ) );
         when( inFlight.getAsInt() ).thenReturn( 0 );
@@ -100,7 +103,7 @@ class DrainTest {
         order.verify( jobsOff ).run();
         order.verify( audit ).run();
         order.verify( machine ).release();
-        assertEquals( List.of( "beginDrain", "release", "exit 0 after 1 stepped_down" ), steps );
+        assertEquals( List.of( "beginDrain", "release after 0 stepped_down", "exit 0 after 1 stepped_down" ), steps );
         assertEquals( List.of( 0 ), exits );
         final LogEvent e = actions( "ha.stepped_down" ).get( 0 );
         assertEquals( "a", field( e, "ha.holder" ) );
@@ -238,6 +241,114 @@ class DrainTest {
         assertEquals( List.of( 0 ), exits );
         assertTrue( messages( Level.WARN ).stream().anyMatch( m -> m.contains( "collab boom" ) ), messages( Level.WARN ).toString() );
         assertTrue( messages( Level.WARN ).stream().anyMatch( m -> m.contains( "audit boom" ) ), messages( Level.WARN ).toString() );
+    }
+
+    // ---- fix round 1 ---------------------------------------------------------------------------------------------
+
+    @Test
+    void anErrorInAStepStillReleasesAndExits() {
+        doThrow( new AssertionError( "collab error" ) ).when( collab ).run();
+
+        assertSame( Drain.Outcome.DRAINED, drain( DRAIN ).stepDown( "step_down", true ) );
+
+        verify( jobsOff ).run();
+        verify( audit ).run();
+        verify( machine ).release();
+        assertEquals( 1, actions( "ha.stepped_down" ).size() );
+        assertEquals( List.of( 0 ), exits );
+    }
+
+    @Test
+    void anErrorOutsideTheStepsStillReleasesAndExitsThenPropagates() {
+        // the role is read once by the refusal check, then again after the wait: that read throws
+        when( machine.role() ).thenReturn( HaRole.ACTIVE ).thenThrow( new AssertionError( "role error" ) );
+
+        assertThrows( AssertionError.class, () -> drain( DRAIN ).stepDown( "step_down", true ) );
+
+        verify( machine ).release();
+        assertEquals( 1, actions( "ha.stepped_down" ).size() );
+        assertEquals( List.of( 0 ), exits );
+    }
+
+    @Test
+    void leaseLostDuringTheWaitSkipsTheRestAndDoesNotExit() {
+        final AtomicReference< HaRole > role = new AtomicReference<>( HaRole.ACTIVE );
+        when( machine.role() ).thenAnswer( inv -> role.get() );
+        doAnswer( inv -> {
+            role.set( HaRole.DRAINING );
+            return null;
+        } ).when( machine ).beginDrain();
+        when( inFlight.getAsInt() ).thenAnswer( inv -> {
+            role.set( HaRole.EXITING );   // the ticker's renew found the lease taken
+            return 0;
+        } );
+
+        assertSame( Drain.Outcome.LEASE_LOST, drain( DRAIN ).stepDown( "step_down", true ) );
+
+        verify( machine, never() ).release();
+        verifyNoInteractions( collab, jobsOff, audit );
+        assertTrue( actions( "ha.stepped_down" ).isEmpty() );
+        assertTrue( exits.isEmpty(), "the ticker's exit(3) owns the exit" );
+    }
+
+    @Test
+    void anInterruptedWaitFinishesTheSequenceWithTheFlagClearAndReassertsIt() {
+        when( inFlight.getAsInt() ).thenAnswer( inv -> {
+            Thread.currentThread().interrupt();
+            return 1;
+        } );
+        final List< Boolean > interruptedDuringAudit = new CopyOnWriteArrayList<>();
+        doAnswer( inv -> interruptedDuringAudit.add( Thread.currentThread().isInterrupted() ) ).when( audit ).run();
+        final long start = System.nanoTime();
+
+        final Drain.Outcome out = drain( DRAIN ).stepDown( "sigterm", false );
+
+        final boolean reasserted = Thread.interrupted();   // clears it for the next test
+        assertSame( Drain.Outcome.DRAINED, out );
+        assertTrue( System.nanoTime() - start < 2_000 * MS, "the interrupt ends the wait" );
+        assertEquals( List.of( false ), interruptedDuringAudit, "the audit drain's join must not see the interrupt" );
+        verify( machine ).release();
+        assertTrue( reasserted, "the interrupt is handed back at the end" );
+    }
+
+    @Test
+    void aSteadyStreamOfReadsDoesNotDelayTheRelease() throws Exception {
+        final HaRuntime runtime = HaRuntime.forMachine( new HaConfig( HaMode.LEASE, "a", Duration.ofSeconds( 30 ),
+                Duration.ofSeconds( 10 ), Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ),
+                Duration.ofSeconds( 5 ), Duration.ofMinutes( 30 ), java.net.URI.create( "http://127.0.0.1:1/x" ) ),
+                machine );
+        final Drain d = Drain.forRuntime( runtime, store, collab, audit );
+        InFlightRequests.enter( false );   // a read that stays in flight the whole time
+        try {
+            final long start = System.nanoTime();
+            assertSame( Drain.Outcome.DRAINED, d.stepDown( "step_down", false ) );
+            final long ms = ( System.nanoTime() - start ) / MS;
+            assertTrue( ms < 1_000, "released after " + ms + " ms" );
+        } finally {
+            InFlightRequests.leave( false );
+        }
+        InFlightRequests.enter( true );    // a write does hold the release, up to the drain bound
+        final Drain again = Drain.forRuntime( runtime, store, collab, audit );
+        when( machine.role() ).thenReturn( HaRole.ACTIVE );
+        try {
+            final Thread t = new Thread( () -> {
+                try {
+                    Thread.sleep( 300 );
+                } catch ( final InterruptedException e ) {
+                    Thread.currentThread().interrupt();
+                }
+                InFlightRequests.leave( true );
+            } );
+            final long start = System.nanoTime();
+            t.start();
+            assertSame( Drain.Outcome.DRAINED, again.stepDown( "step_down", false ) );
+            assertTrue( System.nanoTime() - start >= 300 * MS );
+            t.join();
+        } finally {
+            if ( InFlightRequests.writes() > 0 ) {
+                InFlightRequests.leave( true );
+            }
+        }
     }
 
     @Test

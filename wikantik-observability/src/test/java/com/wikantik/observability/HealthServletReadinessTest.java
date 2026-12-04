@@ -44,6 +44,14 @@ import static org.mockito.Mockito.*;
 
 class HealthServletReadinessTest {
 
+    /** A runtime installed EXITING restores a closed guard: put back the one the test started with. */
+    private final com.wikantik.jdbc.guard.WriteGuard guardBefore = com.wikantik.jdbc.guard.WriteGuards.current();
+
+    @org.junit.jupiter.api.AfterEach
+    void reopenTheGuard() {
+        com.wikantik.jdbc.guard.WriteGuards.install( guardBefore );
+    }
+
     private record Result( int status, String body ) { }
 
     private static AutoCloseable install( final HaRole role ) {

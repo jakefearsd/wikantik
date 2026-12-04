@@ -37,6 +37,15 @@ public final class HaRuntime implements AutoCloseable {
 
     private static final Logger LOG = LogManager.getLogger( HaRuntime.class );
     private static final Duration STOP_BOUND = Duration.ofSeconds( 2 );
+    /** The guard left behind by a runtime whose lease was released or lost: closed for good. */
+    private static final WriteGuard LEASE_GONE = new WriteGuard() {
+        @Override public boolean isOpen() {
+            return false;
+        }
+        @Override public String describe() {
+            return "lease released or lost; this container never writes again";
+        }
+    };
 
     /** Looks up the wiki's DataSource. */
     @FunctionalInterface
@@ -129,7 +138,8 @@ public final class HaRuntime implements AutoCloseable {
 
     /**
      * A runtime around an existing machine, for tests: they drive the tick loop directly, or (from other modules)
-     * hand in a stubbed machine to put the web layer in a chosen role.
+     * hand in a stubbed machine to put the web layer in a chosen role. It has no lease store ({@link #leaseStore()} is
+     * null), so {@link Drain#forRuntime(HaRuntime, Runnable, Runnable)} cannot be used with it.
      */
     public static HaRuntime forMachine( final HaConfig cfg, final RoleMachine machine ) {
         return new HaRuntime( cfg, machine, null );
@@ -253,7 +263,10 @@ public final class HaRuntime implements AutoCloseable {
 
     /**
      * Unlinks this runtime and restores the guard that was current when it was installed. Safe out of order: a
-     * runtime that is no longer the current one is unlinked without changing the current guard or runtime.
+     * runtime that is no longer the current one is unlinked without changing the current guard or runtime. Once the
+     * lease was released or lost (the machine is EXITING) a closed guard takes the previous one's place, here and for
+     * the runtime installed after this one: the background threads joined after the engine shut down must not write
+     * while the standby is active (design C3: a container that released or lost the lease never writes again).
      */
     public void restore() {
         synchronized ( HaRuntime.class ) {
@@ -261,14 +274,15 @@ public final class HaRuntime implements AutoCloseable {
                 return;
             }
             restored = true;
+            final WriteGuard handBack = machine != null && machine.role() == HaRole.EXITING ? LEASE_GONE : previousGuard;
             if ( current == this ) {
-                WriteGuards.install( previousGuard );
+                WriteGuards.install( handBack );
                 current = previous;
                 previous.next = null;
             } else {
                 if ( next != null ) {
                     next.previous = previous;
-                    next.previousGuard = previousGuard;
+                    next.previousGuard = handBack;
                 }
                 previous.next = next;
             }

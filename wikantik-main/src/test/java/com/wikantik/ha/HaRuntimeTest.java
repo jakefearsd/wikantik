@@ -44,12 +44,25 @@ class HaRuntimeTest {
         }
     };
 
+    /** A machine listener for tests that acquire by hand and drive nothing after. */
+    private static final RoleListener NO_PROMOTION_ACQUIRED = new RoleListener() {
+        @Override public void acquired( final long epoch, final TakeoverKind kind ) {
+            // the test releases by hand
+        }
+        @Override public void leaseLost() {
+            // nothing to stop
+        }
+    };
+
     private AutoCloseable installed;
+    /** A runtime left EXITING restores a closed guard: put back the one the test started with. */
+    private final WriteGuard guardBefore = WriteGuards.current();
 
     @AfterEach
     void restore() throws Exception {
         HaExit.setForTests( null );
         if ( installed != null ) installed.close();
+        WriteGuards.install( guardBefore );
     }
 
     private static boolean haThreadExists() {
@@ -296,6 +309,45 @@ class HaRuntimeTest {
         } finally {
             r.close();
         }
+    }
+
+    @Test
+    void restoreAfterTheLeaseIsReleasedLeavesTheGuardClosed() {
+        assertTrue( WriteGuards.current().isOpen(), "the test starts with an open guard" );
+        final FakeClock clock = new FakeClock();
+        final RoleMachine m = new RoleMachine( fastRefresh(), new FakeLeaseStore( clock ), () -> true, clock,
+                NO_PROMOTION_ACQUIRED, "t" );
+        m.standbyTick();                       // an empty row: acquired at once
+        assertEquals( HaRole.PROMOTING, m.role() );
+        final HaRuntime r = HaRuntime.forMachine( fastRefresh(), m );
+        HaRuntime.install( r );
+        assertTrue( m.release() );
+
+        r.restore();
+
+        assertFalse( WriteGuards.current().isOpen(), "a container that released the lease never writes again" );
+        assertNotSame( r, HaRuntime.current() );
+    }
+
+    @Test
+    void restoreOutOfOrderAfterTheLeaseIsGoneHandsTheClosedGuardOn() {
+        final HaRuntime gone = HaRuntime.forMachine( fastRefresh(), machineIn( HaRole.EXITING ) );
+        final HaRuntime later = HaRuntime.forMachine( fastRefresh(), machineIn( HaRole.STANDBY ) );
+        HaRuntime.install( gone );
+        HaRuntime.install( later );
+
+        gone.restore();
+        later.restore();
+
+        assertFalse( WriteGuards.current().isOpen() );
+    }
+
+    @Test
+    void restoreOfARuntimeStillHoldingNothingReinstallsThePreviousGuard() {
+        final HaRuntime r = HaRuntime.forMachine( fastRefresh(), machineIn( HaRole.STANDBY ) );
+        HaRuntime.install( r );
+        r.restore();
+        assertSame( guardBefore, WriteGuards.current() );
     }
 
     // ---- lease loss and shutdown (Task 12 follow-ups) -----------------------------------------------------------

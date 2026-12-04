@@ -41,7 +41,7 @@ import java.util.Locale;
  * and still serves reads. Health, readiness, drain, metrics and {@code /admin/ha/*} always pass.
  *
  * <p>Single mode costs one field read, then the chain. Requests that are not on the pass list are counted in
- * {@link #inFlight()} so a drain can wait for them. HA state is reached only through {@link HaRuntime#current()}.</p>
+ * {@link #inFlight()}, and those that can write also in {@link InFlightRequests#writes()}, which a drain waits for. HA state is reached only through {@link HaRuntime#current()}.</p>
  */
 public class HaRoleFilter implements Filter {
 
@@ -73,11 +73,12 @@ public class HaRoleFilter implements Filter {
             refuse( (HttpServletResponse) response, role );
             return;
         }
-        InFlightRequests.enter();
+        final boolean writes = canWrite( req.getMethod(), path );
+        InFlightRequests.enter( writes );
         try {
             chain.doFilter( request, response );
         } finally {
-            InFlightRequests.leave();
+            InFlightRequests.leave( writes );
         }
     }
 
@@ -97,9 +98,14 @@ public class HaRoleFilter implements Filter {
         return switch ( role ) {
             case ACTIVE -> false;
             case STANDBY, PROMOTING, EXITING -> true;
-            case DRAINING -> path.startsWith( "/api/collab/" ) || path.equals( "/api/collab" )
-                    || !( "GET".equals( method ) || "HEAD".equals( method ) || "OPTIONS".equals( method ) );
+            case DRAINING -> canWrite( method, path );
         };
+    }
+
+    /** Requests a drain refuses and waits for: any but GET, HEAD and OPTIONS, and every co-editing request. */
+    private static boolean canWrite( final String method, final String path ) {
+        return path.startsWith( "/api/collab/" ) || path.equals( "/api/collab" )
+                || !( "GET".equals( method ) || "HEAD".equals( method ) || "OPTIONS".equals( method ) );
     }
 
     private static void refuse( final HttpServletResponse response, final HaRole role ) throws IOException {

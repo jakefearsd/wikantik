@@ -1,0 +1,308 @@
+/*
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements.  See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership.  The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License.  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+ */
+package com.wikantik.ha;
+
+import com.wikantik.testing.LogCapture;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+import org.mockito.Mockito;
+
+import java.sql.SQLException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Properties;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.IntSupplier;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+class DrainTest {
+
+    private static final Duration DRAIN = Duration.ofSeconds( 5 );
+    private static final long MS = 1_000_000L;
+
+    private final List< Integer > exits = new CopyOnWriteArrayList<>();
+    /** The steps as they happened, the event and the exit included. */
+    private final List< String > steps = new CopyOnWriteArrayList<>();
+    private final RoleMachine machine = mock( RoleMachine.class );
+    private final LeaseStore store = mock( LeaseStore.class );
+    private final IntSupplier inFlight = mock( IntSupplier.class );
+    private final Runnable collab = mock( Runnable.class );
+    private final Runnable jobsOff = mock( Runnable.class );
+    private final Runnable audit = mock( Runnable.class );
+    private LogCapture events;
+    private LogCapture log;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        events = new LogCapture( HaEvents.LOGGER_NAME, Level.INFO );
+        log = new LogCapture( Drain.class, Level.INFO );
+        HaExit.setForTests( code -> {
+            steps.add( "exit " + code + " after " + actions( "ha.stepped_down" ).size() + " stepped_down" );
+            exits.add( code );
+        } );
+        when( machine.role() ).thenReturn( HaRole.ACTIVE );
+        when( machine.holder() ).thenReturn( "a" );
+        when( machine.epoch() ).thenReturn( 7L );
+        when( machine.release() ).thenAnswer( inv -> steps.add( "release" ) );
+        doAnswer( inv -> steps.add( "beginDrain" ) ).when( machine ).beginDrain();
+        when( store.read() ).thenReturn( row( false ) );
+        when( inFlight.getAsInt() ).thenReturn( 0 );
+    }
+
+    @AfterEach
+    void tearDown() {
+        HaExit.setForTests( null );
+        events.close();
+        log.close();
+    }
+
+    @Test
+    void stepDownSequenceInOrder() {
+        assertSame( Drain.Outcome.DRAINED, drain( DRAIN ).stepDown( "step_down", true ) );
+
+        final InOrder order = Mockito.inOrder( machine, inFlight, collab, jobsOff, audit );
+        order.verify( machine ).beginDrain();
+        order.verify( inFlight, Mockito.atLeastOnce() ).getAsInt();
+        order.verify( collab ).run();
+        order.verify( jobsOff ).run();
+        order.verify( audit ).run();
+        order.verify( machine ).release();
+        assertEquals( List.of( "beginDrain", "release", "exit 0 after 1 stepped_down" ), steps );
+        assertEquals( List.of( 0 ), exits );
+        final LogEvent e = actions( "ha.stepped_down" ).get( 0 );
+        assertEquals( "a", field( e, "ha.holder" ) );
+        assertEquals( "7", field( e, "ha.epoch" ) );
+        assertEquals( "step_down", field( e, "ha.reason" ) );
+    }
+
+    @Test
+    void sigtermDrainsWithoutExiting() {
+        assertSame( Drain.Outcome.DRAINED, drain( DRAIN ).stepDown( "sigterm", false ) );
+
+        verify( machine ).release();
+        assertEquals( "sigterm", field( actions( "ha.stepped_down" ).get( 0 ), "ha.reason" ) );
+        assertTrue( exits.isEmpty(), "Tomcat is already stopping the process" );
+    }
+
+    @Test
+    void inFlightRequestsFinishFirst() {
+        final long start = System.nanoTime();
+        when( inFlight.getAsInt() ).thenAnswer( inv -> System.nanoTime() - start < 300 * MS ? 2 : 0 );
+        final long[] releasedAt = new long[ 1 ];
+        when( machine.release() ).thenAnswer( inv -> {
+            releasedAt[ 0 ] = System.nanoTime();
+            return true;
+        } );
+
+        assertSame( Drain.Outcome.DRAINED, drain( DRAIN ).stepDown( "step_down", true ) );
+
+        assertTrue( releasedAt[ 0 ] - start >= 300 * MS, "released after " + ( releasedAt[ 0 ] - start ) / MS + " ms" );
+        assertTrue( log.at( Level.WARN ).isEmpty(), "the requests finished in time: " + messages( Level.WARN ) );
+    }
+
+    @Test
+    void drainIsBoundedByDrainSeconds() {
+        when( inFlight.getAsInt() ).thenReturn( 3 );
+        final long start = System.nanoTime();
+
+        assertSame( Drain.Outcome.DRAINED, drain( Duration.ofMillis( 500 ) ).stepDown( "step_down", true ) );
+
+        final long elapsed = System.nanoTime() - start;
+        assertTrue( elapsed < 1_500 * MS, "took " + elapsed / MS + " ms" );
+        assertTrue( elapsed >= 500 * MS, "took " + elapsed / MS + " ms" );
+        assertTrue( messages( Level.WARN ).stream().anyMatch( m -> m.contains( "3 requests" ) ), messages( Level.WARN ).toString() );
+        verify( machine ).release();
+        assertEquals( List.of( 0 ), exits );
+    }
+
+    @Test
+    void holdSetRefusesBeforeDraining() throws Exception {
+        when( store.read() ).thenReturn( row( true ) );
+
+        assertSame( Drain.Outcome.HOLD_SET, drain( DRAIN ).stepDown( "step_down", true ) );
+
+        verify( machine, never() ).beginDrain();
+        verify( machine, never() ).release();
+        verifyNoInteractions( collab, jobsOff, audit );
+        assertTrue( exits.isEmpty() );
+    }
+
+    @Test
+    void anUnreadableLeaseRowRefusesAsTheHoldIsUnknown() throws Exception {
+        when( store.read() ).thenThrow( new SQLException( "down" ) );
+
+        assertSame( Drain.Outcome.HOLD_SET, drain( DRAIN ).stepDown( "step_down", true ) );
+
+        verify( machine, never() ).beginDrain();
+        assertTrue( exits.isEmpty() );
+        assertTrue( messages( Level.WARN ).stream().anyMatch( m -> m.contains( "down" ) ), messages( Level.WARN ).toString() );
+    }
+
+    @Test
+    void secondCallIsAlreadyDraining() {
+        final Drain d = drain( DRAIN );
+        assertSame( Drain.Outcome.DRAINED, d.stepDown( "step_down", true ) );
+
+        assertSame( Drain.Outcome.ALREADY_DRAINING, d.stepDown( "sigterm", false ) );
+
+        verify( machine, times( 1 ) ).beginDrain();
+        verify( machine, times( 1 ) ).release();
+        assertEquals( List.of( 0 ), exits );
+    }
+
+    @Test
+    void aContainerAlreadyDrainingIsAlreadyDraining() {
+        when( machine.role() ).thenReturn( HaRole.DRAINING );
+
+        assertSame( Drain.Outcome.ALREADY_DRAINING, drain( DRAIN ).stepDown( "step_down", true ) );
+
+        verify( machine, never() ).beginDrain();
+    }
+
+    @Test
+    void standbyIsNotActive() {
+        for ( final HaRole role : new HaRole[] { HaRole.STANDBY, HaRole.PROMOTING, HaRole.EXITING } ) {
+            when( machine.role() ).thenReturn( role );
+
+            assertSame( Drain.Outcome.NOT_ACTIVE, drain( DRAIN ).stepDown( "sigterm", false ), role.name() );
+        }
+        verify( machine, never() ).beginDrain();
+        verify( machine, never() ).release();
+        verifyNoInteractions( collab, jobsOff, audit );
+        assertTrue( exits.isEmpty() );
+    }
+
+    @Test
+    void singleModeIsSingleMode() {
+        final Drain d = new Drain( new Drain.Deps( null, null, DRAIN, inFlight, collab, jobsOff, audit,
+                MonotonicClock.SYSTEM ) );
+
+        assertSame( Drain.Outcome.SINGLE_MODE, d.stepDown( "sigterm", false ) );
+
+        verifyNoInteractions( inFlight, collab, jobsOff, audit );
+        assertTrue( exits.isEmpty() );
+    }
+
+    @Test
+    void releaseFailureStillExits() {
+        when( machine.release() ).thenReturn( false );
+
+        assertSame( Drain.Outcome.DRAINED, drain( DRAIN ).stepDown( "step_down", true ) );
+
+        assertTrue( messages( Level.WARN ).stream().anyMatch( m -> m.contains( "release" ) ), messages( Level.WARN ).toString() );
+        assertEquals( List.of( 0 ), exits );
+    }
+
+    @Test
+    void aFailingStepDoesNotStopTheHandover() {
+        doThrow( new IllegalStateException( "collab boom" ) ).when( collab ).run();
+        doThrow( new IllegalStateException( "audit boom" ) ).when( audit ).run();
+
+        assertSame( Drain.Outcome.DRAINED, drain( DRAIN ).stepDown( "step_down", true ) );
+
+        verify( jobsOff ).run();
+        verify( machine ).release();
+        assertEquals( List.of( 0 ), exits );
+        assertTrue( messages( Level.WARN ).stream().anyMatch( m -> m.contains( "collab boom" ) ), messages( Level.WARN ).toString() );
+        assertTrue( messages( Level.WARN ).stream().anyMatch( m -> m.contains( "audit boom" ) ), messages( Level.WARN ).toString() );
+    }
+
+    @Test
+    void refusalChecksWithoutStarting() throws Exception {
+        final Drain d = drain( DRAIN );
+        assertTrue( d.refusal().isEmpty(), "an active container without a hold would drain" );
+        when( store.read() ).thenReturn( row( true ) );
+        assertEquals( java.util.Optional.of( Drain.Outcome.HOLD_SET ), d.refusal() );
+        when( machine.role() ).thenReturn( HaRole.STANDBY );
+        assertEquals( java.util.Optional.of( Drain.Outcome.NOT_ACTIVE ), d.refusal() );
+        assertEquals( java.util.Optional.of( Drain.Outcome.SINGLE_MODE ), new Drain( new Drain.Deps( null, null, DRAIN,
+                inFlight, collab, jobsOff, audit, MonotonicClock.SYSTEM ) ).refusal() );
+        verify( machine, never() ).beginDrain();
+        verifyNoInteractions( collab, jobsOff, audit );
+
+        when( machine.role() ).thenReturn( HaRole.ACTIVE );
+        when( store.read() ).thenReturn( row( false ) );
+        assertSame( Drain.Outcome.DRAINED, d.stepDown( "step_down", false ) );
+        assertEquals( java.util.Optional.of( Drain.Outcome.ALREADY_DRAINING ), d.refusal() );
+    }
+
+    @Test
+    void forRuntimeReadsTheRuntime() throws Exception {
+        final HaRuntime single = HaRuntime.create( new Properties(), () -> {
+            throw new javax.naming.NamingException( "unused" );
+        } );
+        assertSame( Drain.Outcome.SINGLE_MODE, Drain.forRuntime( single, collab, audit ).stepDown( "sigterm", false ) );
+        assertFalse( single.drain().isPresent() );
+        final Drain d = Drain.forRuntime( single, collab, audit );
+        single.setDrain( d );
+        assertSame( d, single.drain().orElseThrow() );
+    }
+
+    @Test
+    void theEngineWiresTheDrain() {
+        final com.wikantik.TestEngine engine = com.wikantik.TestEngine.build();
+        try {
+            final Drain d = HaRuntime.current().drain().orElseThrow();
+            assertSame( Drain.Outcome.SINGLE_MODE, d.stepDown( "sigterm", false ) );
+        } finally {
+            engine.stop();
+        }
+    }
+
+    // ---- helpers ------------------------------------------------------------------------------------------------
+
+    private Drain drain( final Duration bound ) {
+        return new Drain( new Drain.Deps( machine, store, bound, inFlight, collab, jobsOff, audit,
+                MonotonicClock.SYSTEM ) );
+    }
+
+    private static LeaseRow row( final boolean hold ) {
+        final Instant now = Instant.parse( "2026-12-04T00:00:00Z" );
+        return new LeaseRow( "a", 7, now.plusSeconds( 30 ), now, false, "test", null, null, hold, false );
+    }
+
+    private List< LogEvent > actions( final String action ) {
+        return events.events().stream().filter( e -> action.equals( field( e, "event.action" ) ) ).toList();
+    }
+
+    private List< String > messages( final Level level ) {
+        return log.at( level ).stream().map( e -> e.getMessage().getFormattedMessage() ).toList();
+    }
+
+    private static String field( final LogEvent e, final String key ) {
+        return e.getContextData().getValue( key );
+    }
+}

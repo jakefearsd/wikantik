@@ -93,7 +93,9 @@ class ConfigSurfaceDriftTest {
         Map.entry( "mcp.tool", "log-event field name (McpCallEvent)" ),
         Map.entry( "mcp.client.name", "log-event field name (McpCallEvent)" ),
         Map.entry( "mcp.session.hash", "log-event field name (McpCallEvent)" ),
-        Map.entry( "mcp.response.bytes", "log-event field name (McpCallEvent)" )
+        Map.entry( "mcp.response.bytes", "log-event field name (McpCallEvent)" ),
+        // HaDrainServlet.TOKEN_PROPERTY: a JVM system property the Tomcat stop listener sets to a random token at start
+        Map.entry( "wikantik.ha.drainToken", "JVM system property set at start, not a wikantik.properties key" )
     );
 
     /** Config keys physically declared in {@link #MCP_INI} even though the code reads them with a {@code wikantik.} prefix. */

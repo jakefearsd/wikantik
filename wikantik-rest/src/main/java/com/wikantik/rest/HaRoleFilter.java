@@ -20,6 +20,7 @@ package com.wikantik.rest;
 
 import com.wikantik.ha.HaRole;
 import com.wikantik.ha.HaRuntime;
+import com.wikantik.ha.InFlightRequests;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -32,7 +33,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Lease mode (blue/green stage C): only the active container serves. STANDBY, PROMOTING and EXITING answer
@@ -45,15 +45,13 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public class HaRoleFilter implements Filter {
 
-    private static final AtomicInteger IN_FLIGHT = new AtomicInteger();
-
     /**
      * Requests currently inside the chain, excluding the pass list. An async request (for example the collab
      * long-poll, which calls {@code startAsync}) is counted only while it is inside the filter chain, not while
      * it is parked.
      */
     public static int inFlight() {
-        return IN_FLIGHT.get();
+        return InFlightRequests.count();
     }
 
     @Override
@@ -75,11 +73,11 @@ public class HaRoleFilter implements Filter {
             refuse( (HttpServletResponse) response, role );
             return;
         }
-        IN_FLIGHT.incrementAndGet();
+        InFlightRequests.enter();
         try {
             chain.doFilter( request, response );
         } finally {
-            IN_FLIGHT.decrementAndGet();
+            InFlightRequests.leave();
         }
     }
 

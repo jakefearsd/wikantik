@@ -529,6 +529,10 @@ public class WikiEngine implements Engine {
                     getManager( com.wikantik.search.hybrid.LuceneBm25ChunkIndex.class ) ) );
             }
 
+            // The planned handover behind /api/health/drain and /admin/ha/step-down; single mode answers SINGLE_MODE.
+            haRuntime.setDrain( com.wikantik.ha.Drain.forRuntime( haRuntime, this::closeCollabForHandover,
+                this::drainAuditQueue ) );
+
             fireEvent( WikiEngineEvent.INITIALIZED ); // initialization complete
             // Exactly once: a second call would swap the promotion listener under the running ticker.
             haRuntime.startWatching( haRuntime.leaseMode() ? com.wikantik.ha.Promotion.forRuntime( haRuntime ) : null );
@@ -1932,10 +1936,7 @@ public class WikiEngine implements Engine {
             closeQuietly( com.wikantik.work.runtime.WorkClaimSweeper.class );
             closeQuietly( com.wikantik.work.runtime.WorkNotifyDispatcher.class );
             closeQuietly( com.wikantik.insights.runtime.InsightsBackground.class );
-            final var aw = auditWired;
-            if ( aw != null && aw.writer() != null ) {
-                aw.writer().shutdownAndDrain( java.time.Duration.ofSeconds( 10 ) );
-            }
+            drainAuditQueue();
             WikiEventManager.unregisterListenersFor( this );
         } finally {
             if ( ha != null ) {
@@ -2018,6 +2019,20 @@ public class WikiEngine implements Engine {
             LOG.error( "work notify dispatcher failed to start; work management continues but notifications will "
                 + "not be made: {}", e.getMessage(), e );
         }
+    }
+
+    /** Stops the audit writer once its queue is written (bounded at 10 s); a second call finds nothing left to do. */
+    private void drainAuditQueue() {
+        final var aw = auditWired;
+        if ( aw != null && aw.writer() != null ) {
+            aw.writer().shutdownAndDrain( java.time.Duration.ofSeconds( 10 ) );
+        }
+    }
+
+    /** The handover's co-editing step: markers stored, parked pulls answered; nothing when co-editing is not wired. */
+    private void closeCollabForHandover() {
+        com.wikantik.collab.adapter.CollabWiring.registryFor( this )
+            .ifPresent( com.wikantik.collab.CollabSessionRegistry::drainForHandover );
     }
 
     /**

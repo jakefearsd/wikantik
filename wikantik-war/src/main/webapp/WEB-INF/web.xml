@@ -926,6 +926,11 @@
        <servlet-name>MetricsServlet</servlet-name>
        <servlet-class>com.wikantik.observability.MetricsServlet</servlet-class>
    </servlet>
+   <!-- Lease mode (blue/green stage C): the Tomcat stop listener asks the webapp to hand the lease over. -->
+   <servlet>
+       <servlet-name>HaDrainServlet</servlet-name>
+       <servlet-class>com.wikantik.observability.HaDrainServlet</servlet-class>
+   </servlet>
 
    <!-- SSO servlets for OIDC/SAML authentication -->
    <servlet>
@@ -1382,6 +1387,10 @@
    <servlet-mapping>
        <servlet-name>MetricsServlet</servlet-name>
        <url-pattern>/metrics</url-pattern>
+   </servlet-mapping>
+   <servlet-mapping>
+       <servlet-name>HaDrainServlet</servlet-name>
+       <url-pattern>/api/health/drain</url-pattern>
    </servlet-mapping>
 
    <!-- D10: container error-page handler returning JSON for /api/* + /admin/* errors -->

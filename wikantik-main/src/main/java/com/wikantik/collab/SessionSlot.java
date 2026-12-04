@@ -162,14 +162,18 @@ final class SessionSlot {
         }
     }
 
-    /** Counts one 503 {@code store}; true when {@code limit} have come in a row. */
-    boolean storeFailed( final int limit ) {
-        return storeFailures.incrementAndGet() >= limit;
-    }
-
-    /** A success breaks the run of store failures. */
-    void storeSucceeded() {
-        storeFailures.set( 0 );
+    /**
+     * An answer the HTTP surface gave for this session: a 503 {@code store} counts one store failure, a 2xx breaks the
+     * run, anything else leaves it. True when {@code limit} store failures have come in a row.
+     */
+    boolean wedgedBy( final int status, final String reason, final int limit ) {
+        if( status == 503 && CollabSession.STORE.equals( reason ) ) {
+            return storeFailures.incrementAndGet() >= limit;
+        }
+        if( status >= 200 && status < 300 ) {
+            storeFailures.set( 0 );
+        }
+        return false;
     }
 
     /**

@@ -198,7 +198,9 @@ public final class CollabWiring implements AutoCloseable {
 
     /**
      * Unregisters the page event listener, stops the tick thread, then stores every live session's draft markers
-     * ({@link CollabSessionRegistry#close}) so a restart reads each draft's unpublished state.
+     * ({@link CollabSessionRegistry#close}) so a restart reads each draft's unpublished state. Not while the write
+     * guard is closed (lease mode): after a planned handover the drain stored them already, and a container that lost
+     * the lease must not write.
      */
     @Override
     public void close() {
@@ -206,7 +208,11 @@ public final class CollabWiring implements AutoCloseable {
         if( ticker != null ) {
             stopTicking();
         }
-        registry.close();
+        if( com.wikantik.ha.Ha.mayWrite() ) {
+            registry.close();
+        } else {
+            LOG.info( "Collaboration: not storing the draft markers on shutdown: the write guard is closed" );
+        }
     }
 
     private void stopTicking() {

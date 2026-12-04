@@ -1066,6 +1066,19 @@ public final class CollabSession {
             return true;
         }
 
+        /** Answers every parked pull ({@link Answers#answerAllParked}), outside the session lock; returns how many. */
+        static int answerAllParked( final CollabSession s ) {
+            final List< Runnable > completions = new ArrayList<>();
+            s.lock.lock();
+            try {
+                s.answers.answerAllParked( completions );
+            } finally {
+                s.lock.unlock();
+            }
+            completions.forEach( Runnable::run );
+            return completions.size();
+        }
+
         /** Stores the draft markers from memory (the session is leaving memory); a failure only warns. */
         static void storeMarkers( final CollabSession s ) {
             s.lock.lock();

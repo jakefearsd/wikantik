@@ -297,4 +297,79 @@ class HaRuntimeTest {
             r.close();
         }
     }
+
+    // ---- lease loss and shutdown (Task 12 follow-ups) -----------------------------------------------------------
+
+    @Test
+    void leaseLostTurnsTheActiveJobsOffBeforeExiting() {
+        final HaRuntime r = HaRuntime.forMachine( fastRefresh(), machineIn( HaRole.EXITING ) );
+        r.setActiveJobsAllowed( true );
+        final List< String > atExit = new ArrayList<>();
+        HaExit.setForTests( code -> atExit.add( code + " jobs=" + r.activeJobsAllowed() ) );
+
+        r.listener().leaseLost();
+
+        assertEquals( List.of( "3 jobs=false" ), atExit );
+    }
+
+    @Test
+    void stopWatchingWaitsForAnInFlightPromotionAndSkipsItsRemainingSteps() throws Exception {
+        final RoleMachine m = machineIn( HaRole.PROMOTING );
+        final HaRuntime r = HaRuntime.forMachine( fastRefresh(), m );
+        final java.util.concurrent.CountDownLatch inCatchUp = new java.util.concurrent.CountDownLatch( 1 );
+        final StandbyCatchUp catchUp = org.mockito.Mockito.mock( StandbyCatchUp.class );
+        org.mockito.Mockito.when( catchUp.runOnce() ).thenAnswer( inv -> {
+            inCatchUp.countDown();
+            Thread.sleep( 300 );
+            return new StandbyCatchUp.Result( 0, 0, 0, false );
+        } );
+        final Promotion p = new Promotion( m, catchUp, new PromotionTasks(), r, MonotonicClock.SYSTEM );
+        r.startWatching( p );
+        p.acquired( 4, TakeoverKind.PLANNED );
+        assertTrue( inCatchUp.await( 5, java.util.concurrent.TimeUnit.SECONDS ) );
+
+        try ( com.wikantik.testing.LogCapture log = new com.wikantik.testing.LogCapture( Promotion.class,
+                org.apache.logging.log4j.Level.WARN ) ) {
+            r.stopWatching();
+            assertTrue( log.at( org.apache.logging.log4j.Level.WARN ).isEmpty(), "it ended within the bound" );
+        }
+
+        p.awaitFinished( java.time.Duration.ofMillis( 1 ) );   // already over: stopWatching waited for it
+        org.mockito.Mockito.verify( m, org.mockito.Mockito.never() ).openForWrites();
+        org.mockito.Mockito.verify( m, org.mockito.Mockito.never() ).markActive();
+        assertFalse( r.activeJobsAllowed() );
+    }
+
+    @Test
+    void stopWatchingGivesUpOnAStuckPromotionAfterTwoSecondsWithAWarn() throws Exception {
+        final RoleMachine m = machineIn( HaRole.PROMOTING );
+        final HaRuntime r = HaRuntime.forMachine( fastRefresh(), m );
+        final java.util.concurrent.CountDownLatch inCatchUp = new java.util.concurrent.CountDownLatch( 1 );
+        final java.util.concurrent.CountDownLatch unblock = new java.util.concurrent.CountDownLatch( 1 );
+        final StandbyCatchUp catchUp = org.mockito.Mockito.mock( StandbyCatchUp.class );
+        org.mockito.Mockito.when( catchUp.runOnce() ).thenAnswer( inv -> {
+            inCatchUp.countDown();
+            unblock.await( 30, java.util.concurrent.TimeUnit.SECONDS );
+            return new StandbyCatchUp.Result( 0, 0, 0, false );
+        } );
+        final Promotion p = new Promotion( m, catchUp, new PromotionTasks(), r, MonotonicClock.SYSTEM );
+        r.startWatching( p );
+        p.acquired( 4, TakeoverKind.PLANNED );
+        assertTrue( inCatchUp.await( 5, java.util.concurrent.TimeUnit.SECONDS ) );
+
+        try ( com.wikantik.testing.LogCapture log = new com.wikantik.testing.LogCapture( Promotion.class,
+                org.apache.logging.log4j.Level.WARN ) ) {
+            final long start = System.nanoTime();
+            r.stopWatching();
+            final long ms = ( System.nanoTime() - start ) / 1_000_000L;
+            assertTrue( ms >= 1_900 && ms < 3_500, "stopWatching took " + ms + " ms" );
+            assertTrue( log.at( org.apache.logging.log4j.Level.WARN ).stream().anyMatch( e -> e.getMessage()
+                    .getFormattedMessage().contains( "still running" ) ), log.events().toString() );
+        } finally {
+            unblock.countDown();
+        }
+
+        p.awaitFinished( java.time.Duration.ofSeconds( 5 ) );
+        org.mockito.Mockito.verify( m, org.mockito.Mockito.never() ).openForWrites();
+    }
 }

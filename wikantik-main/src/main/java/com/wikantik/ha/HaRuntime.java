@@ -36,6 +36,7 @@ import java.util.Properties;
 public final class HaRuntime implements AutoCloseable {
 
     private static final Logger LOG = LogManager.getLogger( HaRuntime.class );
+    private static final Duration STOP_BOUND = Duration.ofSeconds( 2 );
 
     /** Looks up the wiki's DataSource. */
     @FunctionalInterface
@@ -50,11 +51,13 @@ public final class HaRuntime implements AutoCloseable {
 
     private final HaConfig config;
     private final RoleMachine machine;
+    private final LeaseStore leaseStore;
     private final PromotionTasks promotionTasks = new PromotionTasks();
-    private final DelegatingListener listener = new DelegatingListener();
+    private final DelegatingListener listener = new DelegatingListener( this );
     private volatile boolean activeJobsAllowed;
     private final HaTicker ticker;
     private volatile StandbyCatchUp catchUp;
+    private volatile Drain drain;
     private CatchUpTicker catchUpTicker;
     private boolean watchingStopped;
     private WriteGuard previousGuard;
@@ -63,15 +66,16 @@ public final class HaRuntime implements AutoCloseable {
     private boolean installed;
     private boolean restored;
 
-    private HaRuntime( final HaConfig config, final RoleMachine machine ) {
+    private HaRuntime( final HaConfig config, final RoleMachine machine, final LeaseStore leaseStore ) {
         this.config = config;
         this.machine = machine;
+        this.leaseStore = leaseStore;
         this.activeJobsAllowed = machine == null;
         this.ticker = machine == null ? null : new HaTicker( machine, config );
     }
 
     private static HaRuntime singleMode( final HaConfig cfg ) {
-        return new HaRuntime( cfg, null );
+        return new HaRuntime( cfg, null, null );
     }
 
     /**
@@ -99,10 +103,11 @@ public final class HaRuntime implements AutoCloseable {
                 self[ 0 ].listener.leaseLost();
             }
         };
-        final RoleMachine m = new RoleMachine( cfg, new JdbcLeaseStore( source ),
+        final LeaseStore store = new JdbcLeaseStore( source );
+        final RoleMachine m = new RoleMachine( cfg, store,
                 new HttpSelfProbe( cfg.probeUrl(), Duration.ofSeconds( 2 ) ), MonotonicClock.SYSTEM, forwarding,
                 Release.VERSTR );
-        self[ 0 ] = new HaRuntime( cfg, m );
+        self[ 0 ] = new HaRuntime( cfg, m, store );
         return self[ 0 ];
     }
 
@@ -127,7 +132,7 @@ public final class HaRuntime implements AutoCloseable {
      * hand in a stubbed machine to put the web layer in a chosen role.
      */
     public static HaRuntime forMachine( final HaConfig cfg, final RoleMachine machine ) {
-        return new HaRuntime( cfg, machine );
+        return new HaRuntime( cfg, machine, null );
     }
 
     public HaConfig config() {
@@ -145,6 +150,11 @@ public final class HaRuntime implements AutoCloseable {
     /** The role machine; null in single mode. */
     public RoleMachine machine() {
         return machine;
+    }
+
+    /** The shared lease row; null in single mode and for {@link #forMachine} runtimes. */
+    public LeaseStore leaseStore() {
+        return leaseStore;
     }
 
     public WriteGuard guard() {
@@ -171,6 +181,16 @@ public final class HaRuntime implements AutoCloseable {
     /** The standby catch-up, if the engine handed one over; promotion runs a final pass of it. */
     public java.util.Optional< StandbyCatchUp > catchUp() {
         return java.util.Optional.ofNullable( catchUp );
+    }
+
+    /** Hands over the planned handover ({@link Drain#forRuntime}); the engine sets it once it is wired. */
+    public void setDrain( final Drain drain ) {
+        this.drain = drain;
+    }
+
+    /** The planned handover, once the engine wired it; {@code /api/health/drain} and {@code /admin/ha} use it. */
+    public java.util.Optional< Drain > drain() {
+        return java.util.Optional.ofNullable( drain );
     }
 
     /** The listener the role machine reports to; exposed for tests. */
@@ -209,12 +229,17 @@ public final class HaRuntime implements AutoCloseable {
     }
 
     /**
-     * Stops the {@code wikantik-ha} and {@code wikantik-ha-catchup} threads within 2 s each (WARN otherwise); the
-     * machine's guard stays installed.
+     * Stops the {@code wikantik-ha} thread, then an in-flight {@code wikantik-ha-promotion} (its remaining steps are
+     * skipped; the running one is waited for, never interrupted), then the {@code wikantik-ha-catchup} thread: within
+     * 2 s each (WARN otherwise), so a promotion does not go on writing while the engine shuts down. The machine's
+     * guard stays installed.
      */
     public void stopWatching() {
         if ( ticker != null ) {
             ticker.stop();
+        }
+        if ( listener.promotion instanceof Promotion p ) {
+            p.stop( STOP_BOUND );
         }
         final CatchUpTicker c;
         synchronized ( this ) {
@@ -257,9 +282,17 @@ public final class HaRuntime implements AutoCloseable {
         restore();
     }
 
-    /** Forwards role events to the promotion listener, and leaves the JVM on a lease loss. */
+    /**
+     * Forwards role events to the promotion listener, and leaves the JVM on a lease loss: the active-only jobs are
+     * turned off first, so none starts writing while the exit thread runs the shutdown.
+     */
     private static final class DelegatingListener implements RoleListener {
+        private final HaRuntime runtime;
         volatile RoleListener promotion;
+
+        DelegatingListener( final HaRuntime runtime ) {
+            this.runtime = runtime;
+        }
 
         @Override
         public void acquired( final long epoch, final TakeoverKind kind ) {
@@ -281,6 +314,7 @@ public final class HaRuntime implements AutoCloseable {
             } catch ( final RuntimeException e ) {
                 LOG.warn( "Promotion listener failed on lease loss: {}", e.getMessage(), e );
             }
+            runtime.setActiveJobsAllowed( false );
             HaExit.exit( HaExit.LEASE_LOST );
         }
     }

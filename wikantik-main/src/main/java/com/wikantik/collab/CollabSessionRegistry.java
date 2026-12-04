@@ -442,15 +442,8 @@ public final class CollabSessionRegistry {
      */
     public void observe( final UUID id, final int status, final String reason ) {
         final SessionSlot slot = byId.get( id );
-        if( slot == null ) {
-            return;
-        }
-        if( status == 503 && CollabSession.STORE.equals( reason ) ) {
-            if( slot.storeFailed( STORE_FAILURE_LIMIT ) ) {
-                evictWedged( slot );
-            }
-        } else if( status >= 200 && status < 300 ) {
-            slot.storeSucceeded();
+        if( slot != null && slot.wedgedBy( status, reason, STORE_FAILURE_LIMIT ) ) {
+            evictWedged( slot );
         }
     }
 
@@ -550,6 +543,20 @@ public final class CollabSessionRegistry {
      */
     public void close() {
         admin.storeAllMarkers();
+    }
+
+    /**
+     * Lease mode's planned handover (design C7), after the role filter stopped letting co-editing requests in: stores
+     * the draft markers of every live session, as {@link #close} does, then answers every parked pull of every live
+     * session with what it asked for (an empty batch at head), so each client re-polls and is sent to the container
+     * that takes over. Best-effort and never throws: each session on its own, a failure logged at WARN; a session
+     * whose markers could not be stored still has its pulls answered. Sessions stay in memory.
+     */
+    public void drainForHandover() {
+        admin.storeAllMarkers();
+        final int answered = forEachLive( Hooks::answerAllParked );
+        LOG.info( "collab: handover stored the markers of {} live sessions and answered {} parked pulls", liveCount(),
+            answered );
     }
 
     /**

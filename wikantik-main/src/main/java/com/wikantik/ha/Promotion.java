@@ -47,6 +47,7 @@ public final class Promotion implements RoleListener {
     private final MonotonicClock clock;
     private volatile Thread inFlight;
     private volatile boolean leaseLost;
+    private volatile boolean stopped;
 
     /**
      * @param catchUp the standby catch-up whose final pass runs first; null skips that step
@@ -90,6 +91,29 @@ public final class Promotion implements RoleListener {
         if ( inFlight != null && inFlight.isAlive() ) {
             LOG.info( "Lease lost while promoting (epoch {}); the remaining promotion steps are skipped",
                     machine.epoch() );
+        }
+    }
+
+    /**
+     * The engine is shutting down: the remaining steps are skipped, and the running one is waited for up to {@code max}
+     * (WARN when it is still running). The thread is never interrupted: a step cut short mid-write (a Lucene index, a
+     * TDB2 dataset) would do more harm than one that finishes.
+     */
+    void stop( final Duration max ) {
+        stopped = true;
+        final Thread t = inFlight;
+        if ( t == null || !t.isAlive() ) {
+            return;
+        }
+        try {
+            t.join( Math.max( 1L, max.toMillis() ) );
+        } catch ( final InterruptedException e ) {
+            Thread.currentThread().interrupt();
+            LOG.warn( "Interrupted while waiting for the promotion at epoch {} to stop", machine.epoch() );
+        }
+        if ( t.isAlive() ) {
+            LOG.warn( "Promotion at epoch {} still running {} ms after shutdown asked it to stop; its current step "
+                    + "goes on, the rest are skipped", machine.epoch(), max.toMillis() );
         }
     }
 
@@ -160,7 +184,7 @@ public final class Promotion implements RoleListener {
             LOG.error( "Promotion step '{}' failed with an error; promotion goes on: {}", name, e.getMessage(), e );
         }
         final HaRole role = machine.role();
-        if ( leaseLost || role != HaRole.PROMOTING ) {
+        if ( leaseLost || stopped || role != HaRole.PROMOTING ) {
             LOG.info( "Promotion stopped after '{}': role is {} (epoch {})", name, role, machine.epoch() );
             return false;
         }

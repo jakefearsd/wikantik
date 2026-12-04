@@ -158,6 +158,15 @@ final class Answers {
         } ) );
     }
 
+    /**
+     * The node hands over (lease mode, design C7): every parked pull is answered from what it asked for, so its client
+     * re-polls at once and reaches the container that takes over. Unlike {@link #wakeAll} with an empty batch, which
+     * answers only the pulls behind on meta ops or events, this answers every one.
+     */
+    void answerAllParked( final List< Runnable > completions ) {
+        completions.addAll( waiters.drainAll( ( participantId, c ) -> answer( List.of(), participantId, c ) ) );
+    }
+
     /** The parked pulls whose long-poll timeout passed, removed; each runnable answers one of them. */
     List< Runnable > expire( final Instant now ) {
         return waiters.expire( now, ( participantId, c ) -> answer( List.of(), participantId, c ) );

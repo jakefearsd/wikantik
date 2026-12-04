@@ -233,6 +233,19 @@ class HaRoleFilterTest {
     }
 
     @Test
+    void theHandoverTriggersAreNotCounted() throws Exception {
+        // a drain started by /api/health/drain or /admin/ha/step-down must not wait for its own request
+        try ( AutoCloseable ha = install( HaRole.ACTIVE ) ) {
+            for ( final String path : new String[] { "/api/health/drain", "/admin/ha/step-down" } ) {
+                final int[] seen = { -1 };
+                filter.doFilter( request( "POST", path ), response().response(),
+                        ( q, s ) -> seen[ 0 ] = HaRoleFilter.inFlight() );
+                assertEquals( 0, seen[ 0 ], path );
+            }
+        }
+    }
+
+    @Test
     void isTheFirstFilterMapping() throws IOException {
         final Path webXml = Path.of( "..", "wikantik-war", "src", "main", "webapp", "WEB-INF", "web.xml" );
         final String xml = Files.readString( webXml, java.nio.charset.StandardCharsets.ISO_8859_1 );

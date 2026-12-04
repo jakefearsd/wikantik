@@ -58,8 +58,8 @@ public class CsrfProtectionFilter implements Filter {
     @Override
     public void doFilter( final ServletRequest request, final ServletResponse response, final FilterChain chain ) throws IOException, ServletException {
         final HttpServletRequest httpRequest = ( HttpServletRequest ) request;
-        if( isStateChanging( httpRequest ) && !isMcpEndpoint( httpRequest ) && !hasBearerAuth( httpRequest )
-                && !isSsoCallbackEndpoint( httpRequest ) ) {
+        if( isStateChanging( httpRequest ) && !isMcpEndpoint( httpRequest ) && !isToolsEndpoint( httpRequest )
+                && !hasBearerAuth( httpRequest ) && !isSsoCallbackEndpoint( httpRequest ) ) {
             final Engine engine = Wiki.engine().find( request.getServletContext(), null );
             final String allowedOrigins = engine.getWikiProperties().getProperty( PROP_ALLOWED_ORIGINS, "" );
 
@@ -176,6 +176,17 @@ public class CsrfProtectionFilter implements Filter {
         return "/wikantik-admin-mcp".equals( servletPath )
             || "/knowledge-mcp".equals( servletPath )
             || "/work-mcp".equals( servletPath );
+    }
+
+    /**
+     * The OpenAPI tool server ({@code /tools/*}) is exempt, like the MCP endpoints: it is gated by
+     * {@code ToolsAccessFilter} (a DB API key or a CIDR allowlist, never a session cookie) and none of
+     * its tools changes state (page fetch and search). That filter runs after this one (stage D, so a
+     * standby's {@code HaRoleFilter} answers first), and must still give an anonymous POST its 403.
+     */
+    static boolean isToolsEndpoint( final HttpServletRequest request ) {
+        final String servletPath = request.getServletPath();
+        return "/tools".equals( servletPath ) || servletPath != null && servletPath.startsWith( "/tools/" );
     }
 
     /**

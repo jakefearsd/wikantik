@@ -196,7 +196,7 @@ public class AdminHaResource extends RestServletBase {
         try {
             final Drain.Outcome outcome = drain.stepDown( "step_down", true );
             if( outcome != Drain.Outcome.DRAINED ) {
-                LOG.warn( "ha admin: the step-down did not run: {}", outcome );
+                LOG.warn( "ha admin: the step-down ended without a handover: {}", outcome );
             }
         } catch( final RuntimeException e ) {
             LOG.warn( "ha admin: the step-down failed: {}", e.getMessage(), e );

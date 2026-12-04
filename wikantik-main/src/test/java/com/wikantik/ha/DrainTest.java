@@ -220,13 +220,24 @@ class DrainTest {
     }
 
     @Test
-    void releaseFailureStillExits() {
+    void aReleaseThatLostIsALostLeaseNotAStepDown() {
         when( machine.release() ).thenReturn( false );
 
-        assertSame( Drain.Outcome.DRAINED, drain( DRAIN ).stepDown( "step_down", true ) );
+        assertSame( Drain.Outcome.LEASE_LOST, drain( DRAIN ).stepDown( "step_down", true ) );
 
         assertTrue( messages( Level.WARN ).stream().anyMatch( m -> m.contains( "release" ) ), messages( Level.WARN ).toString() );
-        assertEquals( List.of( 0 ), exits );
+        assertTrue( actions( "ha.stepped_down" ).isEmpty(), "nothing was handed over" );
+        assertEquals( List.of( HaExit.LEASE_LOST ), exits, "the lease-lost exit, not a planned one" );
+    }
+
+    @Test
+    void aSigtermReleaseThatLostIsALostLeaseAndDoesNotExit() {
+        when( machine.release() ).thenReturn( false );
+
+        assertSame( Drain.Outcome.LEASE_LOST, drain( DRAIN ).stepDown( "sigterm", false ) );
+
+        assertTrue( actions( "ha.stepped_down" ).isEmpty() );
+        assertTrue( exits.isEmpty(), "Tomcat is already stopping the process" );
     }
 
     @Test

@@ -44,8 +44,9 @@ import java.util.function.IntSupplier;
  *   <li>Co-editing: every live session stores its draft markers and every parked pull is answered.</li>
  *   <li>Active-only jobs off.</li>
  *   <li>The audit queue drains (gated on {@code Ha::mayWrite}, so it must run before the release closes the guard).</li>
- *   <li>{@link RoleMachine#release()}: the guard closes, the lease is handed back (a release that is not recorded is a
- *       WARN and the handover goes on: the standby then waits out the lease).</li>
+ *   <li>{@link RoleMachine#release()}: the guard closes, the lease is handed back. A release that is not recorded
+ *       (the row no longer names this holder at this epoch, or the database did not answer) is a lost lease: WARN, no
+ *       {@code ha.stepped_down}, {@link Outcome#LEASE_LOST}, and for a step-down {@code HaExit.exit(3)}.</li>
  *   <li>{@code ha.stepped_down}.</li>
  *   <li>For a step-down, {@code HaExit.exit(0)}; a SIGTERM drain returns, as Tomcat is already stopping.</li>
  * </ol>
@@ -124,8 +125,8 @@ public final class Drain {
      *
      * @param reason {@code step_down} (an operator's request) or {@code sigterm} (the process is stopping)
      * @param exitAfter leave the JVM with {@link HaExit#STEPPED_DOWN} at the end
-     * @return {@link Outcome#DRAINED} once the lease was handed back (or its release failed, logged);
-     *         {@link Outcome#LEASE_LOST} when the lease was lost while draining; otherwise why nothing was done
+     * @return {@link Outcome#DRAINED} once the lease was handed back; {@link Outcome#LEASE_LOST} when the lease was
+     *         lost while draining or its release was not recorded; otherwise why nothing was done
      */
     public Outcome stepDown( final String reason, final boolean exitAfter ) {
         final RoleMachine machine = deps.machine();
@@ -145,6 +146,7 @@ public final class Drain {
         final long epoch = machine.epoch();
         LOG.info( "Stepping down ({}): draining at epoch {}", reason, epoch );
         boolean lost = false;
+        boolean released = false;
         try {
             step( "begin the drain", machine::beginDrain );
             step( "wait for in-flight writes", this::awaitInFlight );
@@ -158,28 +160,39 @@ public final class Drain {
         } finally {
             // Whatever happened above, even an Error: a container left DRAINING would renew the lease for ever.
             if ( !lost ) {
-                finish( machine, holder, epoch, reason, exitAfter );
+                released = finish( machine, holder, epoch, reason, exitAfter );
             }
             if ( interrupted ) {
                 Thread.currentThread().interrupt();
             }
         }
-        return lost ? Outcome.LEASE_LOST : Outcome.DRAINED;
+        return lost || !released ? Outcome.LEASE_LOST : Outcome.DRAINED;
     }
 
-    /** Release, {@code ha.stepped_down}, then the exit; each on its own, so a failure never skips the ones after. */
-    private void finish( final RoleMachine machine, final String holder, final long epoch, final String reason,
-                         final boolean exitAfter ) {
-        step( "release the lease", () -> {
-            if ( !machine.release() ) {
-                LOG.warn( "The lease release was not recorded (holder {}, epoch {}); the standby takes over once the "
-                        + "lease expires", holder, epoch );
+    /**
+     * Release, {@code ha.stepped_down}, then the exit; each on its own, so a failure never skips the ones after. A
+     * release that was not recorded is a lost lease: no {@code ha.stepped_down}, and a step-down leaves with the
+     * lease-lost code (the ticker no longer runs once the machine is EXITING, so it would not exit for us).
+     *
+     * @return true when the database recorded the release
+     */
+    private boolean finish( final RoleMachine machine, final String holder, final long epoch, final String reason,
+                            final boolean exitAfter ) {
+        final boolean[] released = new boolean[ 1 ];
+        step( "release the lease", () -> released[ 0 ] = machine.release() );
+        if ( !released[ 0 ] ) {
+            LOG.warn( "The lease release was not recorded (holder {}, epoch {}); handled as a lost lease: no "
+                    + "ha.stepped_down{}", holder, epoch, exitAfter ? ", exit " + HaExit.LEASE_LOST : "" );
+            if ( exitAfter ) {
+                step( "exit", () -> HaExit.exit( HaExit.LEASE_LOST ) );
             }
-        } );
+            return false;
+        }
         step( "log ha.stepped_down", () -> HaEvents.steppedDown( holder, epoch, reason ) );
         if ( exitAfter ) {
             step( "exit", () -> HaExit.exit( HaExit.STEPPED_DOWN ) );
         }
+        return true;
     }
 
     /**

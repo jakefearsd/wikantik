@@ -237,6 +237,7 @@ class PromotionTest {
             assertTrue( HaRuntime.current().activeJobsAllowed() );
         } finally {
             runtime.restore();
+            HaRuntime.resetForTests();
         }
     }
 

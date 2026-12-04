@@ -193,6 +193,15 @@ public final class RoleMachine implements WriteGuard {
         }
     }
 
+    /**
+     * The engine shut down: the guard closes for good and the role turns EXITING, without touching the lease row (a
+     * lease still held is waited out by the standby). A data source wrapped over this machine refuses writes from here.
+     */
+    public synchronized void retire() {
+        writable = false;
+        role = HaRole.EXITING;
+    }
+
     /** Nanoseconds since the start of the last successful renew (or acquire); -1 when never held. */
     public long nanosSinceRenew() {
         return everHeld ? clock.nanoTime() - lastRenewNanos : -1;

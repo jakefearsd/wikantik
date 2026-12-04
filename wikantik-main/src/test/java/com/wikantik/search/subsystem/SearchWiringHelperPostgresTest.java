@@ -255,7 +255,7 @@ class SearchWiringHelperPostgresTest {
         props.setProperty( "wikantik.search.dense.backend", "inmemory" );
         final WikiEngine engine = mock( WikiEngine.class );
 
-        try ( com.wikantik.ha.HaRuntime standby = com.wikantik.ha.StandbyHa.install() ) {
+        try ( com.wikantik.ha.StandbyHa.Installed standby = com.wikantik.ha.StandbyHa.install() ) {
             SearchWiringHelper.wireHybridRetrieval( props, ds, mock( ChunkProjector.class ),
                 new ContentChunkRepository( ds ), /*fmCache=*/ null, /*rebuildService=*/ null, engine );
 

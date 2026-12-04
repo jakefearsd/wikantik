@@ -56,6 +56,7 @@ class CollabWiringTest {
         if( wiring != null ) {
             wiring.close();
         }
+        com.wikantik.ha.HaRuntime.resetForTests();   // a lease-mode runtime's restore leaves writing closed for good
         engine.stop();
     }
 

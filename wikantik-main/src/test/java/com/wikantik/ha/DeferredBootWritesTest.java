@@ -97,6 +97,7 @@ class DeferredBootWritesTest {
     @AfterEach
     void cleanUpDatabase() throws SQLException {
         HaExit.setForTests( null );
+        HaRuntime.resetForTests();   // a lease-mode engine's shutdown leaves writing closed for good
         // page_verification rows go with their canonical ids (ON DELETE CASCADE).
         Jdbc.unguarded( ds ).update( "DELETE FROM page_canonical_ids WHERE canonical_id LIKE '01JDEFER%'", ps -> { } );
         Jdbc.unguarded( ds ).update( "DELETE FROM login_token WHERE login_name = ?", ps -> ps.setString( 1, IMPORT_LOGIN ) );

@@ -62,7 +62,6 @@ import static org.mockito.Mockito.when;
  */
 class AdminHaStandbyAuthTest {
 
-    private final com.wikantik.jdbc.guard.WriteGuard guardBefore = WriteGuards.current();
     private TestEngine engine;
     private AutoCloseable installed;
     private BasicAuthFilter basic;
@@ -93,7 +92,7 @@ class AdminHaStandbyAuthTest {
     @AfterEach
     void tearDown() throws Exception {
         installed.close();
-        WriteGuards.install( guardBefore );
+        HaRuntime.resetForTests();   // a lease-mode runtime's restore leaves writing closed for good
         engine.stop();
     }
 

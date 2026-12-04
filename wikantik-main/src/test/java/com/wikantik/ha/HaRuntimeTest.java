@@ -55,14 +55,13 @@ class HaRuntimeTest {
     };
 
     private AutoCloseable installed;
-    /** A runtime left EXITING restores a closed guard: put back the one the test started with. */
-    private final WriteGuard guardBefore = WriteGuards.current();
 
+    /** A lease-mode runtime's restore leaves writing closed for good: put the single-mode default back. */
     @AfterEach
     void restore() throws Exception {
         HaExit.setForTests( null );
         if ( installed != null ) installed.close();
-        WriteGuards.install( guardBefore );
+        HaRuntime.resetForTests();
     }
 
     private static boolean haThreadExists() {
@@ -163,7 +162,6 @@ class HaRuntimeTest {
     @Test
     @RequiresPostgres
     void stopWatchingKeepsTheMachineGuardUntilRestore() throws Exception {
-        final WriteGuard before = WriteGuards.current();
         final HaRuntime r = HaRuntime.create( lease(), PostgresTestDb::createDataSource );
         HaRuntime.install( r );
         r.startWatching( NO_PROMOTION );
@@ -172,15 +170,14 @@ class HaRuntimeTest {
         assertSame( r.machine(), WriteGuards.current() );
         assertSame( r, HaRuntime.current() );
         r.restore();
-        assertSame( before, WriteGuards.current() );
-        assertNotSame( r, HaRuntime.current() );
+        assertFalse( WriteGuards.current().isOpen(), "lease mode never reopens writing at shutdown" );
+        assertSame( r, HaRuntime.current(), "the retired runtime stays current" );
+        assertEquals( HaRole.EXITING, r.role() );
     }
 
     @Test
     @RequiresPostgres
     void closingOutOfOrderAffectsOnlyTheClosedRuntime() throws Exception {
-        final WriteGuard before = WriteGuards.current();
-        final HaRuntime outerBefore = HaRuntime.current();
         final HaRuntime r1 = HaRuntime.create( lease(), PostgresTestDb::createDataSource );
         final HaRuntime r2 = HaRuntime.create( lease(), PostgresTestDb::createDataSource );
         HaRuntime.install( r1 );
@@ -189,8 +186,8 @@ class HaRuntimeTest {
         assertSame( r2, HaRuntime.current() );
         assertSame( r2.machine(), WriteGuards.current() );
         r2.close();
-        assertSame( outerBefore, HaRuntime.current() );
-        assertSame( before, WriteGuards.current() );
+        assertSame( r2, HaRuntime.current(), "a lease-mode runtime stays current, retired" );
+        assertFalse( WriteGuards.current().isOpen() );
     }
 
     private static HaConfig fastRefresh() {
@@ -326,7 +323,8 @@ class HaRuntimeTest {
         r.restore();
 
         assertFalse( WriteGuards.current().isOpen(), "a container that released the lease never writes again" );
-        assertNotSame( r, HaRuntime.current() );
+        assertSame( r, HaRuntime.current() );
+        assertEquals( HaRole.EXITING, r.role() );
     }
 
     @Test
@@ -342,12 +340,71 @@ class HaRuntimeTest {
         assertFalse( WriteGuards.current().isOpen() );
     }
 
+    // ---- final review I-1: restore never reopens writing in lease mode ------------------------------------------
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource( value = HaRole.class, names = { "STANDBY", "ACTIVE", "DRAINING" } )
+    void restoreInLeaseModeLeavesNothingWritingWhateverTheRole( final HaRole role ) {
+        assertTrue( WriteGuards.current().isOpen(), "the test starts with an open guard" );
+        final HaRuntime r = HaRuntime.forMachine( fastRefresh(), machineIn( role ) );
+        r.setActiveJobsAllowed( role != HaRole.STANDBY );
+        HaRuntime.install( r );
+
+        r.restore();
+
+        assertFalse( Ha.isActive(), "no active-only job may start after shutdown" );
+        assertFalse( Ha.mayWrite(), "the new active may already have taken over" );
+        assertThrows( com.wikantik.jdbc.guard.WriteRefusedException.class,
+                () -> WriteGuards.current().check( "a leftover background write" ) );
+        final HaRuntime after = HaRuntime.current();
+        assertTrue( after.leaseMode(), "never the single-mode default" );
+        assertEquals( HaRole.EXITING, after.role() );
+        assertFalse( after.activeJobsAllowed() );
+    }
+
     @Test
-    void restoreOfARuntimeStillHoldingNothingReinstallsThePreviousGuard() {
+    void restoreInLeaseModeRetiresTheMachineSoAGuardHeldElsewhereClosesToo() {
+        final FakeClock clock = new FakeClock();
+        final RoleMachine m = new RoleMachine( fastRefresh(), new FakeLeaseStore( clock ), () -> true, clock,
+                NO_PROMOTION_ACQUIRED, "t" );
+        m.standbyTick();                       // an empty row: acquired at once
+        m.openForWrites();
+        m.markActive();
+        assertTrue( m.isOpen() );
+        final HaRuntime r = HaRuntime.forMachine( fastRefresh(), m );
+        HaRuntime.install( r );
+
+        r.restore();
+
+        assertFalse( m.isOpen(), "a GuardedDataSource wrapped over the machine must refuse writes too" );
+        assertEquals( HaRole.EXITING, m.role() );
+    }
+
+    @Test
+    void restoreInSingleModeLeavesWritingOpenAsToday() throws Exception {
+        final HaRuntime before = HaRuntime.current();
+        final HaRuntime r = HaRuntime.create( new Properties(), () -> { throw new NamingException( "unused" ); } );
+        HaRuntime.install( r );
+
+        r.restore();
+
+        assertTrue( Ha.isActive() );
+        assertTrue( Ha.mayWrite() );
+        assertDoesNotThrow( () -> WriteGuards.current().check( "a single-mode write" ) );
+        assertSame( before, HaRuntime.current() );
+    }
+
+    @Test
+    void resetForTestsReinstallsTheSingleModeDefault() {
         final HaRuntime r = HaRuntime.forMachine( fastRefresh(), machineIn( HaRole.STANDBY ) );
         HaRuntime.install( r );
         r.restore();
-        assertSame( guardBefore, WriteGuards.current() );
+
+        HaRuntime.resetForTests();
+
+        assertFalse( HaRuntime.current().leaseMode() );
+        assertTrue( Ha.isActive() );
+        assertTrue( Ha.mayWrite() );
     }
 
     // ---- lease loss and shutdown (Task 12 follow-ups) -----------------------------------------------------------

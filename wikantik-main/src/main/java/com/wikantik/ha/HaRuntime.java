@@ -53,10 +53,7 @@ public final class HaRuntime implements AutoCloseable {
         DataSource get() throws NamingException;
     }
 
-    private static volatile HaRuntime current = new HaRuntime( new HaConfig( com.wikantik.ha.HaMode.SINGLE, "single",
-            Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ), Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ),
-            Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ), Duration.ofMinutes( 30 ),
-            java.net.URI.create( "http://127.0.0.1:8080/api/health" ) ), null, null );
+    private static volatile HaRuntime current = singleDefault();
 
     private final HaConfig config;
     private final RoleMachine machine;
@@ -74,6 +71,8 @@ public final class HaRuntime implements AutoCloseable {
     private HaRuntime next;
     private boolean installed;
     private boolean restored;
+    /** Set by {@link #restore} in lease mode: role EXITING, guard closed, active-only jobs off, for good. */
+    private volatile boolean retired;
 
     private HaRuntime( final HaConfig config, final RoleMachine machine, final LeaseStore leaseStore ) {
         this.config = config;
@@ -116,6 +115,24 @@ public final class HaRuntime implements AutoCloseable {
         return self[ 0 ];
     }
 
+    /** The single-mode runtime current before anything is installed: guard open, role ACTIVE, jobs allowed. */
+    private static HaRuntime singleDefault() {
+        return new HaRuntime( new HaConfig( HaMode.SINGLE, "single", Duration.ofSeconds( 30 ),
+                Duration.ofSeconds( 10 ), Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ),
+                Duration.ofSeconds( 10 ), Duration.ofMinutes( 30 ),
+                java.net.URI.create( "http://127.0.0.1:8080/api/health" ) ), null, null );
+    }
+
+    /**
+     * For tests only: makes a fresh single-mode runtime current and installs the open guard, whatever was installed
+     * before. A lease-mode runtime's {@link #restore} leaves writing closed for good (as production needs), so tests
+     * that installed one put the JVM back with this.
+     */
+    public static synchronized void resetForTests() {
+        current = singleDefault();
+        WriteGuards.install( WriteGuard.OPEN );
+    }
+
     /** The installed runtime; a single-mode one before {@link #install}. Never null. */
     public static HaRuntime current() {
         return current;
@@ -151,6 +168,9 @@ public final class HaRuntime implements AutoCloseable {
     }
 
     public HaRole role() {
+        if ( retired ) {
+            return HaRole.EXITING;
+        }
         return machine == null ? HaRole.ACTIVE : machine.role();
     }
 
@@ -169,6 +189,9 @@ public final class HaRuntime implements AutoCloseable {
     }
 
     public WriteGuard guard() {
+        if ( retired ) {
+            return LEASE_GONE;
+        }
         return machine == null ? WriteGuard.OPEN : machine;
     }
 
@@ -180,7 +203,12 @@ public final class HaRuntime implements AutoCloseable {
         return activeJobsAllowed;
     }
 
+    /** Turns the active-only jobs on or off; once {@link #restore} retired this runtime they stay off. */
     public void setActiveJobsAllowed( final boolean allowed ) {
+        if ( allowed && retired ) {
+            LOG.warn( "Not allowing the active-only jobs: this lease-mode runtime was shut down" );
+            return;
+        }
         this.activeJobsAllowed = allowed;
     }
 
@@ -264,11 +292,15 @@ public final class HaRuntime implements AutoCloseable {
     }
 
     /**
-     * Unlinks this runtime and restores the guard that was current when it was installed. Safe out of order: a
-     * runtime that is no longer the current one is unlinked without changing the current guard or runtime. Once the
-     * lease was released or lost (the machine is EXITING) a closed guard takes the previous one's place, here and for
-     * the runtime installed after this one: the background threads joined after the engine shut down must not write
-     * while the standby is active (design C3: a container that released or lost the lease never writes again).
+     * Ends this runtime's hold on the process. In single mode it unlinks this runtime and restores the guard that was
+     * current when it was installed; safe out of order: a runtime that is no longer the current one is unlinked without
+     * changing the current guard or runtime.
+     *
+     * <p>In lease mode, whatever the role, writing never reopens: the machine is retired (its guard closed, role
+     * EXITING), this runtime turns terminal (role EXITING, active-only jobs off) and stays current, and a closed guard
+     * is installed, here or for the runtime installed after this one. The background threads that outlive the engine's
+     * shutdown must not write: the standby may already be active (design C3: a container that stopped being active
+     * never writes again). Tests put the JVM back with {@link #resetForTests()}.
      */
     public void restore() {
         synchronized ( HaRuntime.class ) {
@@ -276,18 +308,33 @@ public final class HaRuntime implements AutoCloseable {
                 return;
             }
             restored = true;
-            final WriteGuard handBack = machine != null && machine.role() == HaRole.EXITING ? LEASE_GONE : previousGuard;
+            if ( machine != null ) {
+                retire();
+                return;
+            }
             if ( current == this ) {
-                WriteGuards.install( handBack );
+                WriteGuards.install( previousGuard );
                 current = previous;
                 previous.next = null;
             } else {
                 if ( next != null ) {
                     next.previous = previous;
-                    next.previousGuard = handBack;
+                    next.previousGuard = previousGuard;
                 }
                 previous.next = next;
             }
+        }
+    }
+
+    /** Lease-mode end of {@link #restore}, under the class lock: terminal for good, and so is the guard after it. */
+    private void retire() {
+        machine.retire();
+        retired = true;
+        activeJobsAllowed = false;
+        if ( current == this ) {
+            WriteGuards.install( LEASE_GONE );
+        } else if ( next != null ) {
+            next.previousGuard = LEASE_GONE;
         }
     }
 

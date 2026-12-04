@@ -83,7 +83,7 @@ class LoginTokensTest {
         final TestEngine engine = TestEngine.build();
         final java.nio.file.Path dir = java.nio.file.Path.of( engine.getWorkDir(), CookieAuthenticationLoginModule.COOKIE_DIR );
         final java.nio.file.Path cookie = dir.resolve( "0f1e2d3c4b5a69788796a5b4c3d2e1f0" );
-        try( com.wikantik.ha.HaRuntime standby = com.wikantik.ha.StandbyHa.install() ) {
+        try( com.wikantik.ha.StandbyHa.Installed standby = com.wikantik.ha.StandbyHa.install() ) {
             java.nio.file.Files.createDirectories( dir );
             java.nio.file.Files.writeString( cookie, "standby-import-owner" );
 

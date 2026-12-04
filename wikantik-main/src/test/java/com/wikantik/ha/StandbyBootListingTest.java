@@ -70,6 +70,7 @@ class StandbyBootListingTest {
                 engine.stop();
             }
             StandbyCatchUpTest.awaitBootThreads();
+            HaRuntime.resetForTests();   // the standby's shutdown leaves writing closed for good
             StandbyCatchUpTest.releaseLease( ds );
             TestJNDIContext.reset();
         }

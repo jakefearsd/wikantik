@@ -69,6 +69,7 @@ class AdminHaResourceTest {
         if ( installed != null ) {
             installed.close();
         }
+        HaRuntime.resetForTests();   // a lease-mode runtime's restore leaves writing closed for good
     }
 
     private HaRuntime install( final HaRole role, final Drain drain ) throws Exception {

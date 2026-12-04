@@ -44,11 +44,10 @@ import static org.mockito.Mockito.*;
 class HaRoleFilterTest {
 
     /** A runtime installed EXITING restores a closed guard: put back the one the test started with. */
-    private final com.wikantik.jdbc.guard.WriteGuard guardBefore = com.wikantik.jdbc.guard.WriteGuards.current();
-
+    /** A lease-mode runtime's restore leaves writing closed for good: put the single-mode default back. */
     @org.junit.jupiter.api.AfterEach
     void reopenTheGuard() {
-        com.wikantik.jdbc.guard.WriteGuards.install( guardBefore );
+        HaRuntime.resetForTests();
     }
 
     private final HaRoleFilter filter = new HaRoleFilter();

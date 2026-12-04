@@ -64,6 +64,7 @@ class StaleWriteDetectorTest {
     void tearDown() throws Exception {
         if ( runtime != null ) {
             runtime.close();
+            HaRuntime.resetForTests();   // a lease-mode runtime's restore leaves writing closed for good
         }
         StaleWriteDetector.reset();
         events.close();

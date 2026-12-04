@@ -157,7 +157,7 @@ class AbstractUserDatabaseCITest {
      */
     @Test
     void testValidatePasswordOnAStandbyVerifiesWithoutReHashing() throws Exception {
-        try ( com.wikantik.ha.HaRuntime standby = com.wikantik.ha.StandbyHa.install() ) {
+        try ( com.wikantik.ha.StandbyHa.Installed standby = com.wikantik.ha.StandbyHa.install() ) {
             assertTrue( db.validatePassword( "janne", Users.JANNE_PASS ), "the sign-in must succeed on a standby" );
             assertTrue( db.findByLoginName( "janne" ).getPassword().startsWith( "{SHA-256}" ),
                         "a standby must not re-hash the stored credential" );

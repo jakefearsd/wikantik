@@ -58,6 +58,7 @@ class HaDrainServletTest {
 
     @AfterEach
     void restoreToken() {
+        HaRuntime.resetForTests();   // a lease-mode runtime's restore leaves writing closed for good
         if ( savedToken == null ) {
             System.clearProperty( HaDrainServlet.TOKEN_PROPERTY );
         } else {

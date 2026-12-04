@@ -92,6 +92,12 @@ class StandbyBootWritesTest {
         }
     }
 
+    /** A lease-mode engine's shutdown leaves writing closed for good: put the single-mode default back. */
+    @org.junit.jupiter.api.AfterEach
+    void resetHa() {
+        HaRuntime.resetForTests();
+    }
+
     @AfterAll
     void unbindDatabase() throws SQLException {
         cleanUpDatabase();

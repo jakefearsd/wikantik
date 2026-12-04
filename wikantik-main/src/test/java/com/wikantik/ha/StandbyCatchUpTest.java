@@ -130,6 +130,7 @@ class StandbyCatchUpTest {
         try {
             engine.stop();
         } finally {
+            HaRuntime.resetForTests();   // the standby's shutdown leaves writing closed for good
             releaseLease( ds );
             TestJNDIContext.reset();
         }

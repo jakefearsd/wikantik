@@ -1,6 +1,6 @@
 # Blue/green releases, stage C (roles) — design
 
-Status: draft for the owner's review (2026-12-03). Nothing here is built.
+Status: approved by the owner (2026-12-03). Nothing here is built.
 Earlier stages: `2026-12-02-blue-green-stages-a-b-design.md` (A shipped in 2.8.14, B in 2.8.16). Its section
 "What stage C must do for the lease to be safe" is binding here and is restated where it applies.
 
@@ -190,8 +190,10 @@ For those pages it repeats the watcher's work as a backstop (cache invalidation 
 references, Lucene), queues them for the ontology's per-page sync (work folder only), and, when any page changed,
 rebuilds the structural index (clusters, hubs, titles, aliases) and invalidates the Page Graph snapshot.
 Independently of pages it reloads the dense and BM25 chunk indexes when the chunk table has changed since the
-last reload, refreshes permission grants (`DatabasePolicy.refresh()`, which exists), and reloads groups
-(`DefaultGroupManager`) and connector configuration, which gain a reload.
+last reload, refreshes permission grants (`DatabasePolicy.refresh()`) and connector configuration
+(`ConnectorConfigService.rebuild()`), both of which exist, and reloads groups (`DefaultGroupManager`), which gains
+a reload. On the standby the structural-index rebuild must not persist canonical ids (it writes `page_canonical_ids`
+today); it gains a no-persist mode.
 
 ### C7. Promotion and handover
 
@@ -230,8 +232,9 @@ paths pass the standby's role filter so an operator can inspect either container
 
 ### C10. Flapping and alerts
 
-When a standby takes over **unplanned** within `wikantik.ha.failover.holdMinutes = 30` of the previous unplanned
-takeover, it sets `hold` in the same update and logs `ha.failover_suppressed`; it does not take over a third time.
+When a standby would take over **unplanned** within `wikantik.ha.failover.holdMinutes = 30` of the previous
+unplanned takeover, it sets `hold` instead of taking over and logs `ha.failover_suppressed` (the 2026-12-02 rule:
+a second failure soon after a failover stops further switching).
 The wiki stays on whichever container is active; if that one has also died, the wiki is down until the owner
 clears the hold. Planned handovers never count.
 

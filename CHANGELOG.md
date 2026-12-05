@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- A database connection lend no longer sends `SET default_transaction_read_only` when the server already reports the wanted state, halving database transactions per second under load (found by the 2026-12-05 soak).
+- A login or profile event reaches only the session it names instead of every live session, so CPU per request no longer grows with the number of live sessions (cookieless Basic-auth traffic grew it from 3% to 33% of samples in an hour).
 ## [2.9.1] - 2026-12-05
 
 - A rate-limited request (429) on the MCP endpoints, `/tools` and `/api` now carries `Retry-After` (whole seconds) and `retryAfterMs`, from the limiter's live window, so scripted bulk passes know how long to wait.

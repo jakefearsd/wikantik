@@ -23,6 +23,7 @@ import com.wikantik.api.core.Engine;
 import com.wikantik.auth.authorize.GroupManager;
 import com.wikantik.event.WikiEvent;
 import com.wikantik.event.WikiEventListener;
+import com.wikantik.event.WikiSecurityEvent;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -51,11 +52,17 @@ import java.util.concurrent.ConcurrentHashMap;
  * session in that set. Dead sessions auto-clear via the {@link WeakHashMap}.</p>
  *
  * <p>The dispatcher implements {@link WikiEventListener} so it slots into the
- * existing manager-listener machinery without any manager-side changes. The
- * event-dispatch contract is identical to the previous per-session pattern:
- * every alive session receives every event from any of the three managers, and
- * each session's {@code actionPerformed} filters by {@link WikiEvent#getTarget()}
- * exactly as before.</p>
+ * existing manager-listener machinery without any manager-side changes. Events
+ * are <em>routed</em>, not broadcast: an event that names one session (login,
+ * principal-add and failure events target it; profile events come from it) is
+ * delivered to that session alone, because {@link WikiSession#actionPerformed}
+ * acts on such an event only in the session it names. Only events that may
+ * concern any session (group changes) fan out to every alive session. A login
+ * therefore costs O(1) whatever the number of live sessions; broadcasting each
+ * login to every session made a stateless Basic-auth soak, which keeps one live
+ * session per request for the HTTP session timeout, quadratic (2026-12-05
+ * blue/green campaign, finding 2). Other listeners on the managers (audit,
+ * last-login, metrics) are registered separately and are untouched.</p>
  */
 public final class SessionEventDispatcher implements WikiEventListener {
 
@@ -69,7 +76,7 @@ public final class SessionEventDispatcher implements WikiEventListener {
      * Weak-keyed set of alive sessions. Dead sessions clear automatically via
      * the {@link WeakHashMap} backing. Wrapped in {@link Collections#synchronizedSet}
      * for thread-safe add/iterate; iteration is done via snapshot-then-release
-     * (see {@link #actionPerformed}).
+     * (see {@link #broadcast}).
      */
     private final Set< WikiSession > sessions =
         Collections.synchronizedSet( Collections.newSetFromMap( new WeakHashMap<>() ) );
@@ -110,23 +117,58 @@ public final class SessionEventDispatcher implements WikiEventListener {
     }
 
     /**
-     * Dispatch the event to every alive session. Snapshot-then-release pattern
-     * — listener callbacks fire outside the set's intrinsic lock so a slow
-     * session callback doesn't block concurrent {@link #register} calls.
+     * Route the event to the sessions that can act on it: the one session it
+     * names, or every alive session for an event that names none (group
+     * changes). Events {@link WikiSession#actionPerformed} ignores outright (not
+     * a security event, or no target) go nowhere.
      */
     @Override
     public void actionPerformed( final WikiEvent event ) {
+        if ( !( event instanceof WikiSecurityEvent e ) || e.getTarget() == null ) {
+            return;
+        }
+        final Object named = isProfileEvent( e ) ? e.getSource() : e.getTarget();
+        if ( named instanceof WikiSession session ) {
+            deliverTo( session, e );
+        } else {
+            broadcast( e );
+        }
+    }
+
+    /** Profile events carry the profile as target and the session that saved it as source. */
+    private static boolean isProfileEvent( final WikiSecurityEvent e ) {
+        return e.getType() == WikiSecurityEvent.PROFILE_SAVE || e.getType() == WikiSecurityEvent.PROFILE_NAME_CHANGED;
+    }
+
+    /** Deliver to {@code session} only if it registered here, exactly as the broadcast would have reached it. */
+    private void deliverTo( final WikiSession session, final WikiEvent event ) {
+        if ( sessions.contains( session ) ) {
+            deliver( session, event );
+        }
+    }
+
+    /**
+     * Dispatch to every alive session. Snapshot-then-release pattern — listener
+     * callbacks fire outside the set's intrinsic lock so a slow session callback
+     * (a group check may read the user store) doesn't block concurrent
+     * {@link #register} calls.
+     */
+    private void broadcast( final WikiEvent event ) {
         final List< WikiSession > snapshot;
         synchronized ( sessions ) {
             if ( sessions.isEmpty() ) return;
             snapshot = new ArrayList<>( sessions );
         }
         for ( final WikiSession s : snapshot ) {
-            try {
-                s.actionPerformed( event );
-            } catch ( final Throwable t ) { //NOPMD — session-callback safety; preserves previous broad-catch posture.
-                LOG.warn( "Session {} threw on event {}: {}", s, event, t.toString(), t );
-            }
+            deliver( s, event );
+        }
+    }
+
+    private static void deliver( final WikiSession s, final WikiEvent event ) {
+        try {
+            s.actionPerformed( event );
+        } catch ( final Throwable t ) { //NOPMD — session-callback safety; preserves previous broad-catch posture.
+            LOG.warn( "Session {} threw on event {}: {}", s, event, t.toString(), t );
         }
     }
 }

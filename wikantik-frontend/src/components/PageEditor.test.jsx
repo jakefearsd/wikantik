@@ -922,14 +922,122 @@ describe('version conflict (409) flow', () => {
     expect(getEditable()).toHaveValue('server content wins');
   });
 
+  it('shows a diff with the server-only text and who/when', async () => {
+    api.getPage
+      .mockResolvedValueOnce({ content: PAGE_CONTENT, metadata: {}, version: 1, markupSyntax: 'markdown' })
+      .mockResolvedValueOnce({ content: 'server only line\nshared', metadata: {}, version: 7, author: 'Ana', lastModified: '2026-12-04T10:15:00Z' });
+    api.savePage.mockRejectedValueOnce(Object.assign(new Error('conflict'), { status: 409 }));
+    renderEditor();
+    await waitForEditor();
+    fireEvent.click(screen.getByTestId('editor-save'));
+    const diff = await screen.findByRole('region', { name: /Differences between the server version/ });
+    expect(diff).toHaveTextContent('server only line');
+    expect(diff.querySelector('.work-diff-del')).toHaveTextContent('server only line');
+    expect(screen.getByTestId('conflict-server-version')).toHaveTextContent('Version 7, edited by Ana');
+  });
+
+  it('Overwrite sends expectedVersion of the server version shown', async () => {
+    setupConflict();
+    renderEditor();
+    await waitForEditor();
+    fireEvent.click(screen.getByTestId('editor-save'));
+    await screen.findByText('Version Conflict');
+    fireEvent.click(screen.getByRole('button', { name: 'Overwrite with my version' }));
+    await waitFor(() => expect(api.savePage).toHaveBeenCalledTimes(2));
+    expect(api.savePage.mock.calls[1][1].expectedVersion).toBe(7);
+  });
+
+  it('a second 409 on Overwrite reopens the dialog on the new server text, with no third save', async () => {
+    setupConflict();
+    api.savePage.mockRejectedValueOnce(Object.assign(new Error('conflict again'), { status: 409 }));
+    api.getPage.mockResolvedValueOnce({ content: 'third edit text', metadata: {}, version: 8 });
+    renderEditor();
+    await waitForEditor();
+    fireEvent.click(screen.getByTestId('editor-save'));
+    await screen.findByText('Version Conflict');
+    fireEvent.click(screen.getByRole('button', { name: 'Overwrite with my version' }));
+    await waitFor(() => expect(screen.getByTestId('conflict-server-version')).toHaveTextContent('Version 8'));
+    expect(screen.getByTestId('conflict-diff')).toHaveTextContent('third edit text');
+    expect(api.savePage).toHaveBeenCalledTimes(2);
+  });
+
+  it('a very large server text shows the size notice instead of a diff', async () => {
+    api.getPage
+      .mockResolvedValueOnce({ content: PAGE_CONTENT, metadata: {}, version: 1, markupSyntax: 'markdown' })
+      .mockResolvedValueOnce({ content: 'x'.repeat(300 * 1024), metadata: {}, version: 7 });
+    api.savePage.mockRejectedValueOnce(Object.assign(new Error('conflict'), { status: 409 }));
+    renderEditor();
+    await waitForEditor();
+    fireEvent.click(screen.getByTestId('editor-save'));
+    expect(await screen.findByTestId('conflict-diff-toolarge')).toHaveTextContent(/300 KB/);
+    expect(screen.queryByTestId('conflict-diff')).not.toBeInTheDocument();
+  });
+
+  it('the diff marks editor-only text with + and the legend explains the marks', async () => {
+    setupConflict();
+    renderEditor();
+    await waitForEditor();
+    fireEvent.click(screen.getByTestId('editor-save'));
+    const diff = await screen.findByTestId('conflict-diff');
+    expect(Array.from(diff.querySelectorAll('.work-diff-add')).map((e) => e.textContent).join('')).toContain('+ Some content here.');
+    expect(screen.getByTestId('conflict-server-version')).toHaveTextContent(
+      'Removed lines (-) exist only on the server; added lines (+) only in your text.');
+  });
+
+  it('a refetch after a second 409 that fails closes the dialog with the error', async () => {
+    setupConflict();
+    api.savePage.mockRejectedValueOnce(Object.assign(new Error('conflict again'), { status: 409 }));
+    api.getPage.mockRejectedValueOnce(new Error('fetch failed'));
+    renderEditor();
+    await waitForEditor();
+    fireEvent.click(screen.getByTestId('editor-save'));
+    await screen.findByText('Version Conflict');
+    fireEvent.click(screen.getByRole('button', { name: 'Overwrite with my version' }));
+    expect(await screen.findByTestId('editor-error')).toHaveTextContent(
+      'Version conflict, and failed to fetch the current server version.');
+    expect(screen.queryByText('Version Conflict')).not.toBeInTheDocument();
+    expect(api.savePage).toHaveBeenCalledTimes(2);
+  });
+
+  it('a refetched page without a version never allows a blind Overwrite', async () => {
+    setupConflict();
+    api.savePage.mockRejectedValueOnce(Object.assign(new Error('conflict again'), { status: 409 }));
+    api.getPage.mockResolvedValueOnce({ content: 'x', metadata: {} });
+    renderEditor();
+    await waitForEditor();
+    fireEvent.click(screen.getByTestId('editor-save'));
+    await screen.findByText('Version Conflict');
+    fireEvent.click(screen.getByRole('button', { name: 'Overwrite with my version' }));
+    expect(await screen.findByTestId('editor-error')).toHaveTextContent(
+      'Version conflict, and failed to fetch the current server version.');
+    expect(screen.queryByText('Version Conflict')).not.toBeInTheDocument();
+    expect(api.savePage).toHaveBeenCalledTimes(2);
+  });
+
+  it('Esc and an overlay click do not close the dialog while an Overwrite is in flight', async () => {
+    setupConflict();
+    let release;
+    api.savePage.mockReturnValueOnce(new Promise((r) => { release = r; }));
+    renderEditor();
+    await waitForEditor();
+    fireEvent.click(screen.getByTestId('editor-save'));
+    await screen.findByText('Version Conflict');
+    fireEvent.click(screen.getByRole('button', { name: 'Overwrite with my version' }));
+    await screen.findByText('Saving...');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(document.querySelector('.modal-overlay'));
+    expect(screen.getByText('Version Conflict')).toBeInTheDocument();
+    await act(async () => { release({ version: 8 }); });
+  });
+
   it('clicking the modal overlay dismisses the conflict modal', async () => {
     setupConflict();
-    const { container } = renderEditor();
+    renderEditor();
     await waitForEditor();
     fireEvent.click(screen.getByTestId('editor-save'));
     await screen.findByText('Version Conflict');
 
-    fireEvent.click(container.querySelector('.modal-overlay'));
+    fireEvent.click(document.querySelector('.modal-overlay'));
     await waitFor(() => expect(screen.queryByText('Version Conflict')).not.toBeInTheDocument());
   });
 });

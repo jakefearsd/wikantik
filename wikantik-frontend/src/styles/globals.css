@@ -3081,3 +3081,11 @@ h3:focus-within .heading-anchor {
 /* field edits a recovery panel offers (carried across a resync, left out of a recreate, abandoned on eviction) */
 .collab-recovery-meta-list { margin: var(--space-sm) 0; padding-left: 1.2rem; }
 .collab-recovery-meta-list li { margin: 2px 0; overflow-wrap: anywhere; }
+
+/* Keyboard shortcuts dialog (editor cheat sheet) */
+.shortcuts-dialog { max-height: 80vh; overflow-y: auto; }
+.shortcuts-title-heading { font-family: var(--font-display); font-size: 1.25rem; font-weight: 600; margin: 0 0 var(--space-md); }
+.shortcut-section { margin: var(--space-md) 0 var(--space-xs); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.shortcut-list { list-style: none; margin: 0; padding: 0; }
+.shortcut-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding: var(--space-xs) 0; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+.shortcut-keys { font-family: var(--font-mono); font-size: 0.75rem; padding: 1px var(--space-xs); background: var(--code-bg); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: var(--radius-sm); white-space: nowrap; color: var(--text); }

@@ -5,6 +5,7 @@ import { languages } from '@codemirror/language-data';
 import { EditorView, keymap } from '@codemirror/view';
 import { Prec, EditorState } from '@codemirror/state';
 import { autocompletion } from '@codemirror/autocomplete';
+import { openSearchPanel } from '@codemirror/search';
 import { foldAll, unfoldAll } from '@codemirror/language';
 import { isolateHistory } from '@codemirror/commands';
 import { frontmatterFold, revealEffects } from '../utils/markdownFold';
@@ -276,6 +277,15 @@ const CodeEditor = forwardRef(function CodeEditor(
     },
     focus() {
       viewRef.current?.focus();
+    },
+    /** Open CodeMirror's search panel (Find); with `replace` the Replace field takes focus. False without a view. */
+    openSearch(replace = false) {
+      const view = viewRef.current;
+      if (!view) return false;
+      view.focus();
+      openSearchPanel(view);
+      if (replace) view.dom.querySelector('.cm-search input[name=replace]')?.focus();
+      return true;
     },
     /** Fold every foldable heading / frontmatter block. */
     foldAll() {

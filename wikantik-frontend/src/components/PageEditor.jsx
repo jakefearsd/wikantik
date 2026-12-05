@@ -98,6 +98,8 @@ import TableControls from './editor/TableControls';
 import { useTableControls } from '../hooks/useTableControls';
 import { useBlockPicker } from '../hooks/useBlockPicker';
 import { DiffHtml } from './DiffViewer';
+import ConflictDiff, { serverVersionLine } from './ConflictDiff';
+import KeyboardShortcutsDialog from './KeyboardShortcutsDialog';
 import '../styles/article.css';
 import '../styles/admin.css';
 
@@ -1088,6 +1090,10 @@ export default function PageEditor({ collabTransport } = {}) {
     editorRef.current?.pasteText?.(block);
     requestAnimationFrame(() => editorRef.current?.focus());
   }, []);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const showShortcuts = useCallback(() => setShortcutsOpen(true), []);
+  const findInEditor = useCallback(() => editorRef.current?.openSearch?.(false), []);
+  const replaceInEditor = useCallback(() => editorRef.current?.openSearch?.(true), []);
   const foldAll = useCallback(() => editorRef.current?.foldAll?.(), []);
   const unfoldAll = useCallback(() => editorRef.current?.unfoldAll?.(), []);
   // "Paste as plain text" from the palette: the browser may refuse a programmatic clipboard read (permission prompt
@@ -1153,7 +1159,8 @@ export default function PageEditor({ collabTransport } = {}) {
   useEffect(() => registerCommands(buildEditorCommands({
     format: applyFormat, save: saveNow, pickImage, togglePreview, toggleRail, foldAll, unfoldAll, toggleLivePreview: toggleEditorMode,
     pastePlain, copyBlockLink, pickAccessRule, pickVideo, showSourcePane,
-  })), [applyFormat, saveNow, pickImage, togglePreview, toggleRail, foldAll, unfoldAll, toggleEditorMode, pastePlain, copyBlockLink, pickAccessRule, pickVideo, showSourcePane]);
+    find: findInEditor, replace: replaceInEditor, showShortcuts,
+  })), [applyFormat, saveNow, pickImage, togglePreview, toggleRail, foldAll, unfoldAll, toggleEditorMode, pastePlain, copyBlockLink, pickAccessRule, pickVideo, showSourcePane, findInEditor, replaceInEditor, showShortcuts]);
   // A paste converted to Markdown: the first one of the session says how to get plain text instead. Embedded raster
   // images upload in place (handlePasteImages); the ones that cannot (svg, blob:/file:/cid:, unreadable, oversize, past the
   // per-paste cap) are reported every time rather than dropped silently.
@@ -1330,6 +1337,20 @@ export default function PageEditor({ collabTransport } = {}) {
     }
   };
 
+  // Fetch the server's current version and open the conflict dialog on it.
+  const loadConflict = async () => {
+    const serverPage = await api.getPage(name);
+    // No version means Overwrite could not pin what it overwrites: treat it as a failed fetch.
+    if (serverPage?.version == null) throw new Error('the server page carried no version');
+    setConflict({
+      serverMetadata: serverPage.metadata || {},
+      serverBody: serverPage.content || '',
+      serverVersion: serverPage.version,
+      serverAuthor: serverPage.author || null,
+      serverModified: serverPage.lastModified || null,
+    });
+  };
+
   const saveContent = async ({ stay = false } = {}) => {
     setSaving(true);
     savingRef.current = true;
@@ -1369,12 +1390,7 @@ export default function PageEditor({ collabTransport } = {}) {
     } catch (err) {
       if (err.status === 409) {
         try {
-          const serverPage = await api.getPage(name);
-          setConflict({
-            serverMetadata: serverPage.metadata || {},
-            serverBody: serverPage.content || '',
-            serverVersion: serverPage.version,
-          });
+          await loadConflict();
         } catch (fetchErr) {
           console.warn('[editor] version conflict, and fetching the current server version failed', fetchErr?.message || fetchErr);
           setError('Version conflict, and failed to fetch the current server version.');
@@ -1568,9 +1584,10 @@ export default function PageEditor({ collabTransport } = {}) {
     }
   };
 
+  // Overwrite expects the server version the dialog showed; a newer one (a third edit) reopens the dialog on it.
   const handleOverwrite = async () => {
+    const shownVersion = conflict.serverVersion;
     setSaving(true);
-    setConflict(null);
     setError(null);
     try {
       await api.savePage(name, {
@@ -1578,11 +1595,24 @@ export default function PageEditor({ collabTransport } = {}) {
         metadata,
         replaceMetadata: true,
         changeNote: changeNote || 'Updated page (overwrite)',
+        expectedVersion: shownVersion,
       });
+      setConflict(null);
       clearDraft();
       navigate(`/wiki/${name}`);
     } catch (err) {
-      setError(err.message || 'Save failed');
+      if (err.status === 409) {
+        try {
+          await loadConflict();
+        } catch (fetchErr) {
+          console.warn('[editor] second version conflict, and fetching the current server version failed', fetchErr?.message || fetchErr);
+          setConflict(null);
+          setError('Version conflict, and failed to fetch the current server version.');
+        }
+      } else {
+        setConflict(null);
+        setError(err.message || 'Save failed');
+      }
     } finally {
       setSaving(false);
     }
@@ -2127,10 +2157,12 @@ export default function PageEditor({ collabTransport } = {}) {
       </div>
       <EditorStatusBar body={body} cursorStore={cursorStore} />
 
-      {conflict && (
-        <div className="modal-overlay" onClick={() => setConflict(null)}>
-          <div className="modal-content admin-modal" onClick={e => e.stopPropagation()}>
-            <h3 style={{
+      <KeyboardShortcutsDialog isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <Modal isOpen={!!conflict} onClose={() => { if (!saving) setConflict(null); }} labelledBy="conflict-title" testId="conflict-dialog"
+        className="admin-modal">
+        {conflict && (
+          <>
+            <h3 id="conflict-title" style={{
               fontFamily: 'var(--font-display)',
               fontSize: '1.25rem',
               fontWeight: 600,
@@ -2143,10 +2175,14 @@ export default function PageEditor({ collabTransport } = {}) {
               fontSize: '0.9rem',
               color: 'var(--text-secondary)',
               lineHeight: 1.6,
-              marginBottom: 'var(--space-lg)',
+              marginBottom: 'var(--space-md)',
             }}>
               Someone else edited this page while you were working. Choose how to proceed:
             </p>
+            <p className="field-hint" data-testid="conflict-server-version">
+              Server: {serverVersionLine(conflict)}. Removed lines (-) exist only on the server; added lines (+) only in your text.
+            </p>
+            <ConflictDiff serverText={reconstructContent(conflict.serverMetadata, conflict.serverBody)} myText={fullText} />
             <div className="modal-actions" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
               <button className="btn btn-primary" onClick={handleOverwrite} disabled={saving}>
                 {saving ? 'Saving...' : 'Overwrite with my version'}
@@ -2158,9 +2194,9 @@ export default function PageEditor({ collabTransport } = {}) {
                 Copy my text to clipboard, then load server version
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Modal>
 
       {collabFrozen && recreateCheck?.asking && (
         <ConfirmDialog

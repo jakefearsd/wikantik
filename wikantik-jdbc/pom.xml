@@ -114,7 +114,8 @@
     <dependency>
       <groupId>org.postgresql</groupId>
       <artifactId>postgresql</artifactId>
-      <scope>test</scope>
+      <!-- GuardedDataSource reads the server-reported session state through PGConnection -->
+      <scope>provided</scope>
     </dependency>
   </dependencies>
 

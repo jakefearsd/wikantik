@@ -20,6 +20,7 @@ package com.wikantik.jdbc.guard;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.postgresql.PGConnection;
 
 import javax.sql.DataSource;
 import java.io.PrintWriter;
@@ -37,13 +38,18 @@ import java.sql.Statement;
 /**
  * A {@link DataSource} that makes the server refuse writes while the {@link WriteGuard} is closed:
  * every lent connection gets {@code SET default_transaction_read_only} matching the guard at that
- * moment, set explicitly on every lend so a failed reset on return can never leak a stale value.
+ * moment. The value is set whenever the server's reported state differs, so a failed reset on return
+ * or a session reset can never leak a stale value, and a connection already at the wanted state costs
+ * no round trip.
  * The lent connection and its statements are proxies that only count a server refusal (SQLState
  * 25006) before rethrowing it.
  */
 public final class GuardedDataSource implements DataSource {
 
     private static final Logger LOG = LogManager.getLogger( GuardedDataSource.class );
+
+    private static final java.util.concurrent.atomic.AtomicBoolean FALLBACK_LOGGED =
+        new java.util.concurrent.atomic.AtomicBoolean();
 
     private final DataSource raw;
     private final WriteGuard guard;
@@ -74,11 +80,13 @@ public final class GuardedDataSource implements DataSource {
     private Connection guarded( final Connection conn ) throws SQLException {
         final boolean readOnly = !guard.isOpen();
         try {
-            try ( Statement st = conn.createStatement() ) {
-                st.execute( "SET default_transaction_read_only = " + ( readOnly ? "on" : "off" ) );
-            }
-            if ( !conn.getAutoCommit() ) {
-                conn.commit();
+            if ( !serverAlreadyAt( conn, readOnly ) ) {
+                try ( Statement st = conn.createStatement() ) {
+                    st.execute( "SET default_transaction_read_only = " + ( readOnly ? "on" : "off" ) );
+                }
+                if ( !conn.getAutoCommit() ) {
+                    conn.commit();
+                }
             }
         } catch ( final SQLException | RuntimeException e ) {
             closeAfterFailedLend( conn, e );
@@ -86,6 +94,29 @@ public final class GuardedDataSource implements DataSource {
         }
         return ( Connection ) Proxy.newProxyInstance( Connection.class.getClassLoader(),
             new Class< ? >[] { Connection.class }, new ConnectionHandler( conn, readOnly ) );
+    }
+
+    /**
+     * True only when the server has itself told this physical connection that
+     * {@code default_transaction_read_only} already has the wanted value. PostgreSQL reports that
+     * setting (a {@code ParameterStatus} message, PostgreSQL 14+) on every change, including
+     * {@code RESET} and {@code DISCARD ALL}, and PgJDBC keeps the last value, so reading it costs no
+     * round trip and cannot be stale. Anything unknown (older server, a connection that cannot be
+     * unwrapped to PgJDBC) answers false and the caller sets the value, the safe direction. The
+     * client-side status is trusted because no transaction-mode pooler (PgBouncer) sits in front of
+     * the database; behind one the status could lag the real session.
+     */
+    private static boolean serverAlreadyAt( final Connection conn, final boolean readOnly ) {
+        try {
+            final PGConnection pg = conn.unwrap( PGConnection.class );
+            return ( readOnly ? "on" : "off" ).equals( pg.getParameterStatus( "default_transaction_read_only" ) );
+        } catch ( final SQLException | RuntimeException | LinkageError e ) {
+            if ( FALLBACK_LOGGED.compareAndSet( false, true ) ) {
+                LOG.warn( "GuardedDataSource: cannot read the server-reported read-only state; every lend will SET it (logged once): {}",
+                    e.toString(), e );
+            }
+            return false;
+        }
     }
 
     private static void closeAfterFailedLend( final Connection conn, final Exception cause ) {

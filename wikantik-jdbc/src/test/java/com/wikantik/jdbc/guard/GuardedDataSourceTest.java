@@ -215,4 +215,134 @@ class GuardedDataSourceTest {
         assertEquals( 1, new Jdbc( new GuardedDataSource( pool, guard ) ).update( INSERT, ps -> ps.setString( 1, HASH ) ) );
         holder[ 0 ].close();
     }
+
+    /** Like {@link #keepingPool} but every executed statement text is recorded in {@code sql}. */
+    private static DataSource countingPool( final DataSource physical, final Connection[] holder, final List< String > sql ) {
+        final DataSource inner = keepingPool( physical, holder );
+        return new DelegatingPool( inner ) {
+            @Override public Connection getConnection() throws SQLException {
+                final Connection c = inner.getConnection();
+                return ( Connection ) Proxy.newProxyInstance( Connection.class.getClassLoader(),
+                    new Class< ? >[] { Connection.class }, ( p, m, a ) -> {
+                        try {
+                            final Object r = m.invoke( c, a );
+                            if ( r instanceof Statement st && m.getName().equals( "createStatement" ) ) {
+                                return Proxy.newProxyInstance( Statement.class.getClassLoader(),
+                                    new Class< ? >[] { Statement.class }, ( p2, m2, a2 ) -> {
+                                        if ( m2.getName().startsWith( "execute" ) && a2 != null && a2[ 0 ] instanceof String q ) {
+                                            sql.add( q );
+                                        }
+                                        try { return m2.invoke( st, a2 ); } catch ( final InvocationTargetException e ) { throw e.getCause(); }
+                                    } );
+                            }
+                            return r;
+                        } catch ( final InvocationTargetException e ) { throw e.getCause(); }
+                    } );
+            }
+        };
+    }
+
+    private abstract static class DelegatingPool implements DataSource {
+        private final DataSource d;
+        DelegatingPool( final DataSource d ) { this.d = d; }
+        @Override public Connection getConnection( final String u, final String pw ) { throw new UnsupportedOperationException(); }
+        @Override public java.io.PrintWriter getLogWriter() { return null; }
+        @Override public void setLogWriter( final java.io.PrintWriter out ) { }
+        @Override public void setLoginTimeout( final int seconds ) { }
+        @Override public int getLoginTimeout() { return 0; }
+        @Override public java.util.logging.Logger getParentLogger() { return null; }
+        @Override public < T > T unwrap( final Class< T > iface ) throws SQLException { return d.unwrap( iface ); }
+        @Override public boolean isWrapperFor( final Class< ? > iface ) throws SQLException { return d.isWrapperFor( iface ); }
+    }
+
+    private static long guardSets( final List< String > sql ) {
+        return sql.stream().filter( q -> q.startsWith( "SET default_transaction_read_only" ) ).count();
+    }
+
+    @Test
+    void connectionBorrowedTwiceWithGuardUnchangedSendsNoSet() throws SQLException {
+        final Connection[] holder = new Connection[ 1 ];
+        final List< String > sql = new java.util.ArrayList<>();
+        final GuardedDataSource g = new GuardedDataSource( countingPool( raw, holder, sql ), guard );
+        open.set( true );
+        g.getConnection().close();
+        g.getConnection().close();
+        assertEquals( 0L, guardSets( sql ), sql.toString() );
+        holder[ 0 ].close();
+    }
+
+    @Test
+    void guardClosedBetweenBorrowsMakesNextBorrowReadOnlyAndWriteFails() throws SQLException {
+        final Connection[] holder = new Connection[ 1 ];
+        final List< String > sql = new java.util.ArrayList<>();
+        final GuardedDataSource g = new GuardedDataSource( countingPool( raw, holder, sql ), guard );
+        open.set( true );
+        g.getConnection().close();
+        open.set( false );
+        final long before = guardSets( sql );
+        try ( Connection c = g.getConnection() ) {
+            assertEquals( "on", readOnlySetting( c ) );
+            final SQLException e = assertThrows( SQLException.class, () -> new Jdbc( g ).update( c, INSERT, ps -> ps.setString( 1, HASH ) ) );
+            assertEquals( "25006", e.getSQLState() );
+        }
+        assertEquals( before + 1, guardSets( sql ) );
+        holder[ 0 ].close();
+    }
+
+    @Test
+    void connectionWhoseSessionStateWasChangedUnderTheGuardIsStillCorrect() throws SQLException {
+        final Connection[] holder = new Connection[ 1 ];
+        final GuardedDataSource g = new GuardedDataSource( keepingPool( raw, holder ), guard );
+        open.set( true );
+        g.getConnection().close();
+        // something outside the guard flips the session read-only; the guard is open, so the next lend must be writable
+        try ( Statement st = holder[ 0 ].createStatement() ) {
+            st.execute( "SET default_transaction_read_only = on" );
+        }
+        assertEquals( 1, new Jdbc( g ).update( INSERT, ps -> ps.setString( 1, HASH ) ) );
+        // a full session reset, then a closed guard: must be read-only again
+        try ( Statement st = holder[ 0 ].createStatement() ) {
+            st.execute( "DISCARD ALL" );
+        }
+        open.set( false );
+        try ( Connection c = g.getConnection() ) {
+            assertEquals( "on", readOnlySetting( c ) );
+        }
+        holder[ 0 ].close();
+    }
+
+    /** Wraps every lent connection so that {@code unwrap} fails with the given throwable. */
+    private static DataSource unwrapFailingPool( final DataSource inner, final Throwable failure ) {
+        return new DelegatingPool( inner ) {
+            @Override public Connection getConnection() throws SQLException {
+                final Connection c = inner.getConnection();
+                return ( Connection ) Proxy.newProxyInstance( Connection.class.getClassLoader(),
+                    new Class< ? >[] { Connection.class }, ( p, m, a ) -> {
+                        if ( m.getName().equals( "unwrap" ) ) { throw failure; }
+                        try { return m.invoke( c, a ); } catch ( final InvocationTargetException e ) { throw e.getCause(); }
+                    } );
+            }
+        };
+    }
+
+    @Test
+    void unknownReportedStateFallsBackToSetWhenUnwrapFailsWithSqlOrLinkageError() throws SQLException {
+        for ( final Throwable failure : new Throwable[] { new SQLException( "no unwrap" ),
+                                                          new NoClassDefFoundError( "org/postgresql/PGConnection" ) } ) {
+            final Connection[] holder = new Connection[ 1 ];
+            final List< String > sql = new java.util.ArrayList<>();
+            final GuardedDataSource g = new GuardedDataSource(
+                unwrapFailingPool( countingPool( raw, holder, sql ), failure ), guard );
+            open.set( false );
+            try ( Connection c = g.getConnection() ) {
+                assertEquals( "on", readOnlySetting( c ) );
+            }
+            open.set( true );
+            try ( Connection c = g.getConnection() ) {
+                assertEquals( "off", readOnlySetting( c ) );
+            }
+            assertEquals( 2L, guardSets( sql ), failure + " " + sql );
+            holder[ 0 ].close();
+        }
+    }
 }

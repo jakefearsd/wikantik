@@ -108,6 +108,9 @@ final class PageRenameHandler {
             servlet.sendJson( response, result );
 
         } catch ( final WikiException e ) {
+            if ( HaRoleFilter.answerIfWriteRefused( response, e, "Rename of page " + pageName ) ) {
+                return;
+            }
             LOG.error( "Error renaming page {} to {}: {}", pageName, newName, e.getMessage() );
             servlet.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Error renaming page: " + e.getMessage() );

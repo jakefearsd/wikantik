@@ -20,8 +20,8 @@ package com.wikantik.observability;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.wikantik.ha.HaRole;
 import com.wikantik.ha.HaRuntime;
+import com.wikantik.ha.Readiness;
 import com.wikantik.observability.health.HealthCheck;
 import com.wikantik.observability.health.HealthResult;
 import com.wikantik.observability.health.HealthStatus;
@@ -57,13 +57,15 @@ public class HealthServlet extends HttpServlet {
         response.setContentType( "application/json" );
         response.setCharacterEncoding( "UTF-8" );
 
-        // Lease mode: /api/health/ready is 200 only on the active container. Single mode answers as /api/health.
+        // Lease mode: /api/health/ready is 200 only on the active container that is not leaving and whose readiness no
+        // planned handover withdrew (Readiness.of); a fenced active (past its lease deadline) stays ready so reads go on
+        // while its write guard refuses writes. Single mode answers as /api/health.
         final HaRuntime ha = HaRuntime.current();
         if ( ha.leaseMode() && READY_PATH.equals( request.getServletPath() ) ) {
-            final HaRole role = ha.role();
-            response.setStatus( role == HaRole.ACTIVE
+            final Readiness readiness = Readiness.of( ha.machine() );
+            response.setStatus( readiness.ready()
                     ? HttpServletResponse.SC_OK : HttpServletResponse.SC_SERVICE_UNAVAILABLE );
-            response.getWriter().write( "{\"role\":\"" + readinessRole( role ) + "\"}" );
+            response.getWriter().write( "{\"role\":\"" + readiness.role() + "\"}" );
             return;
         }
 
@@ -110,16 +112,6 @@ public class HealthServlet extends HttpServlet {
                 ? HttpServletResponse.SC_SERVICE_UNAVAILABLE
                 : HttpServletResponse.SC_OK );
         response.getWriter().write( GSON.toJson( body ) );
-    }
-
-    /** The role as readiness reports it; a container that is leaving reads as draining. */
-    private static String readinessRole( final HaRole role ) {
-        return switch ( role ) {
-            case ACTIVE -> "active";
-            case STANDBY -> "standby";
-            case PROMOTING -> "promoting";
-            case DRAINING, EXITING -> "draining";
-        };
     }
 
 }

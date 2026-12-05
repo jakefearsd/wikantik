@@ -262,7 +262,7 @@ class HaRuntimeTest {
         return new HaConfig( HaMode.LEASE, "t", java.time.Duration.ofSeconds( 30 ), java.time.Duration.ofSeconds( 10 ),
                 java.time.Duration.ofSeconds( 20 ), java.time.Duration.ofSeconds( 30 ), java.time.Duration.ofMillis( 20 ),
                 java.time.Duration.ofSeconds( 10 ), java.time.Duration.ofMinutes( 30 ),
-                java.net.URI.create( "http://127.0.0.1:1/x" ) );
+                java.net.URI.create( "http://127.0.0.1:1/x" ), java.time.Duration.ZERO );
     }
 
     /** A machine stuck in {@code role}; its ticks do nothing. */
@@ -328,6 +328,7 @@ class HaRuntimeTest {
         final int runs = threads.size();
         Thread.sleep( 100 );
         assertEquals( runs, threads.size(), "no run after stopWatching" );
+        org.mockito.Mockito.verify( catchUp, org.mockito.Mockito.never() ).runFinal( org.mockito.ArgumentMatchers.anyBoolean() );
         org.mockito.Mockito.verify( catchUp, org.mockito.Mockito.never() ).runOnce();
     }
 
@@ -346,6 +347,7 @@ class HaRuntimeTest {
             r.stopWatching();
         }
         assertFalse( standby.contains( true ), "an active container's passes are told it is not a standby" );
+        org.mockito.Mockito.verify( catchUp, org.mockito.Mockito.never() ).runFinal( org.mockito.ArgumentMatchers.anyBoolean() );
         org.mockito.Mockito.verify( catchUp, org.mockito.Mockito.never() ).runOnce();
     }
 
@@ -371,7 +373,7 @@ class HaRuntimeTest {
         final HaConfig cfg = new HaConfig( HaMode.LEASE, "t", java.time.Duration.ofSeconds( 30 ),
                 java.time.Duration.ofSeconds( 10 ), java.time.Duration.ofSeconds( 20 ), java.time.Duration.ofMillis( 30 ),
                 java.time.Duration.ofSeconds( 30 ), java.time.Duration.ofSeconds( 10 ), java.time.Duration.ofMinutes( 30 ),
-                java.net.URI.create( "http://127.0.0.1:1/x" ) );
+                java.net.URI.create( "http://127.0.0.1:1/x" ), java.time.Duration.ZERO );
         final RoleMachine m = new RoleMachine( cfg, store, () -> true, MonotonicClock.SYSTEM, null, "t" );
         final HaRuntime r = HaRuntime.forMachine( cfg, m );
         try {
@@ -549,7 +551,7 @@ class HaRuntimeTest {
         final HaRuntime r = HaRuntime.forMachine( fastRefresh(), m );
         final java.util.concurrent.CountDownLatch inCatchUp = new java.util.concurrent.CountDownLatch( 1 );
         final StandbyCatchUp catchUp = org.mockito.Mockito.mock( StandbyCatchUp.class );
-        org.mockito.Mockito.when( catchUp.runOnce() ).thenAnswer( inv -> {
+        org.mockito.Mockito.when( catchUp.runFinal( org.mockito.ArgumentMatchers.anyBoolean() ) ).thenAnswer( inv -> {
             inCatchUp.countDown();
             Thread.sleep( 300 );
             return new StandbyCatchUp.Result( 0, 0, 0, false );
@@ -578,7 +580,7 @@ class HaRuntimeTest {
         final java.util.concurrent.CountDownLatch inCatchUp = new java.util.concurrent.CountDownLatch( 1 );
         final java.util.concurrent.CountDownLatch unblock = new java.util.concurrent.CountDownLatch( 1 );
         final StandbyCatchUp catchUp = org.mockito.Mockito.mock( StandbyCatchUp.class );
-        org.mockito.Mockito.when( catchUp.runOnce() ).thenAnswer( inv -> {
+        org.mockito.Mockito.when( catchUp.runFinal( org.mockito.ArgumentMatchers.anyBoolean() ) ).thenAnswer( inv -> {
             inCatchUp.countDown();
             unblock.await( 30, java.util.concurrent.TimeUnit.SECONDS );
             return new StandbyCatchUp.Result( 0, 0, 0, false );

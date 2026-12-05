@@ -22,12 +22,19 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.time.Duration;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Turns a standby that won the lease into the active container (design C7). The steps, in this fixed order: a final
- * catch-up with the guard still closed (skipped when the engine handed none over); open the write guard; run the
- * deferred boot writes (the ontology hooks' exactly-once argument needs the guard open first); allow the active-only
- * jobs; mark active, so readiness turns 200; then log {@code ha.promoted}.
+ * catch-up with the guard still closed (skipped when the engine handed none over; its chunk-index reloads run beside
+ * its page work and both finish before it returns); open the write guard; run the deferred boot writes (the ontology
+ * hooks' exactly-once argument needs the guard open first); settle the structural index; allow the active-only jobs;
+ * mark active, so readiness turns 200; then log {@code ha.promoted}.
+ * <p>
+ * When the deferred {@value PromotionTasks#STRUCTURAL_INDEX_PERSIST} task is registered it rebuilds the structural
+ * index with the guard open, so the final catch-up skips its own rebuild (one full re-parse, not two); the settle
+ * step then drops the Page Graph cache, or rebuilds the index itself when that task failed (stage E, task 10).
  * <p>
  * It runs on its own {@code wikantik-ha-promotion} thread, one per acquisition, so the {@code wikantik-ha} thread
  * keeps renewing the lease while the structural index re-parses the corpus. A failing step is logged by name and
@@ -138,9 +145,12 @@ public final class Promotion implements RoleListener {
         try {
             final long start = clock.nanoTime();
             LOG.info( "Promoting at epoch {} ({})", epoch, kind );
-            final boolean reachedActive = catchUp()
+            final boolean structureLater = catchUp != null && tasks.has( PromotionTasks.STRUCTURAL_INDEX_PERSIST );
+            final AtomicReference< Set< String > > failedTasks = new AtomicReference<>();
+            final boolean reachedActive = catchUp( structureLater )
                     && step( "open the write guard", this::openGuard )
-                    && step( "deferred writes", tasks::runAll )
+                    && step( "deferred writes", () -> failedTasks.set( tasks.runAll() ) )
+                    && settleStructure( structureLater, failedTasks.get() )
                     && step( "active-only jobs", () -> runtime.setActiveJobsAllowed( true ) )
                     && markActive();
             if ( !reachedActive ) {
@@ -157,8 +167,20 @@ public final class Promotion implements RoleListener {
         }
     }
 
-    private boolean catchUp() {
-        return catchUp == null || step( "final catch-up", catchUp::runOnce );
+    private boolean catchUp( final boolean structureLater ) {
+        return catchUp == null || step( "final catch-up", () -> catchUp.runFinal( structureLater ) );
+    }
+
+    /**
+     * After the deferred writes: tells the catch-up whether the structural persist rebuilt the index. Null
+     * {@code failedTasks} (the deferred writes threw an {@code Error}) counts as that task having failed.
+     */
+    private boolean settleStructure( final boolean structureLater, final Set< String > failedTasks ) {
+        if ( !structureLater ) {
+            return true;
+        }
+        final boolean rebuilt = failedTasks != null && !failedTasks.contains( PromotionTasks.STRUCTURAL_INDEX_PERSIST );
+        return step( "structural index settle", () -> catchUp.settleDeferredStructure( rebuilt ) );
     }
 
     private boolean markActive() {

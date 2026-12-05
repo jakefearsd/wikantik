@@ -228,7 +228,7 @@ class HaDrainServletTest {
     private static AutoCloseable install( final HaRole role, final Drain drain ) {
         final HaConfig cfg = new HaConfig( HaMode.LEASE, "t", Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
                 Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
-                Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ) );
+                Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ), Duration.ZERO );
         final RoleMachine m = mock( RoleMachine.class );
         when( m.role() ).thenReturn( role );
         when( m.awaitAcquireSettled( org.mockito.ArgumentMatchers.any() ) ).thenReturn( true );

@@ -19,7 +19,6 @@
 package com.wikantik.ha;
 
 import com.wikantik.api.managers.PageManager;
-import com.wikantik.api.pagegraph.IndexHealth;
 import com.wikantik.api.pagegraph.PageGraphService;
 import com.wikantik.api.pagegraph.StructuralIndexService;
 import com.wikantik.api.providers.PageProvider;
@@ -69,6 +68,8 @@ import java.util.function.Function;
 public final class StandbyCatchUp {
 
     private static final Logger LOG = LogManager.getLogger( StandbyCatchUp.class );
+    private static final BooleanSupplier ALWAYS = () -> true;
+    private static final String CHUNK_THREAD = "wikantik-ha-chunk-reload";
 
     /**
      * The collaborators; any may be null when its area is not wired.
@@ -187,10 +188,14 @@ public final class StandbyCatchUp {
     private final Set< String > pendingDeleted = new TreeSet<>();
     /** Pages whose last re-processing failed: a repeat failure logs at DEBUG, not WARN. */
     private final Set< String > failingPages = new TreeSet<>();
-    private boolean structuralDirty;
     private volatile boolean stopping;
-    private final CatchUpSteps steps = new CatchUpSteps( () -> stopping );
+    /** Whether the running pass goes on: a periodic pass stops between areas once the container left STANDBY. */
+    private volatile BooleanSupplier passGoesOn = ALWAYS;
+    private final CatchUpSteps steps = new CatchUpSteps( this::halted );
     private final SharedTablesCatchUp sharedTables;
+    private final StructureCatchUp structure;
+    /** Where promotion's final pass gets the thread its chunk reloads run on; a seam for tests. */
+    private volatile java.util.concurrent.ThreadFactory chunkThreads = Alongside.daemonThreads( CHUNK_THREAD );
 
     public StandbyCatchUp( final Deps deps ) {
         this( deps, null );
@@ -215,6 +220,7 @@ public final class StandbyCatchUp {
     public StandbyCatchUp( final Deps deps, final PageListingSnapshot bootListing, final Path listingFile ) {
         this.deps = deps;
         this.sharedTables = new SharedTablesCatchUp( deps, steps );
+        this.structure = new StructureCatchUp( deps, steps );
         this.saved = new SavedListing( listingFile, deps.queuesIdle() );
         this.lastListing = saved.lastSaved() != null ? saved.lastSaved() : bootListing;
     }
@@ -269,7 +275,7 @@ public final class StandbyCatchUp {
         if ( owed() ) {
             LOG.warn( "Not saving the page listing at shutdown: re-processing is still owed ({} changed, {} deleted"
                     + "{}); the older listing stays", pendingChanged.size(), pendingDeleted.size(),
-                    structuralDirty ? ", structural rebuild" : "" );
+                    structure.owed() ? ", structural rebuild" : "" );
             return nothing;
         }
         final PageListingSnapshot captured = saved.capture( deps.realProvider() );
@@ -285,7 +291,7 @@ public final class StandbyCatchUp {
     }
 
     private boolean owed() {
-        return structuralDirty || !pendingChanged.isEmpty() || !pendingDeleted.isEmpty();
+        return structure.owed() || !pendingChanged.isEmpty() || !pendingDeleted.isEmpty();
     }
 
     /**
@@ -298,26 +304,89 @@ public final class StandbyCatchUp {
 
     /**
      * A periodic pass: runs only if {@code standby} still holds once the lock is taken, so a pass queued behind
-     * promotion's final one does not run on the active container.
+     * promotion's final one does not run on the active container. {@code standby} is checked again before each area
+     * (each page counts as one): once it fails the pass stops, the areas not yet done stay owed, and promotion's
+     * final pass, which waits for this lock, does them. An acquire landing mid-pass so waits for one area at most.
      *
      * @return the pass's result, or empty when the container is no longer a standby
      */
     public synchronized Optional< Result > runIfStandby( final BooleanSupplier standby ) {
-        return standby.getAsBoolean() ? Optional.of( run() ) : Optional.empty();
+        if ( !standby.getAsBoolean() ) {
+            return Optional.empty();
+        }
+        passGoesOn = standby;
+        try {
+            return Optional.of( run() );
+        } finally {
+            passGoesOn = ALWAYS;
+        }
+    }
+
+    /**
+     * Promotion's final pass (the write guard still closed): as {@link #runOnce()}, but the chunk-index reloads run on
+     * a {@code wikantik-ha-chunk-reload} thread beside the page work, and this returns only once both have finished,
+     * so nothing after the catch-up (the guard opening, readiness) starts before the reloads are done. An area that
+     * fails on either side stays owed, as in any pass. A throw on either side is rethrown once both have finished (the
+     * chunk side's added as suppressed when both threw), so promotion logs it as it would a sequential pass's.
+     *
+     * @param structureRebuiltLater the deferred {@code structural-index-persist} promotion task rebuilds the structural
+     *                              index after this pass: this pass skips its own structural rebuild (owed until
+     *                              {@link #settleDeferredStructure} is told how that task went)
+     */
+    public synchronized Result runFinal( final boolean structureRebuiltLater ) {
+        final Alongside< Boolean > chunks = Alongside.start( CHUNK_THREAD, sharedTables::catchUpChunks, chunkThreads );
+        final PageListingSnapshot.Diff diff;
+        try {
+            diff = catchUpPages( !structureRebuiltLater );
+            refreshTheRest();
+        } catch ( final RuntimeException | Error e ) {
+            chunks.joinAfter( e );
+            throw e;
+        }
+        final boolean chunksReloaded = chunks.join();
+        return new Result( diff.changed().size(), diff.added().size(), diff.deleted().size(), chunksReloaded );
+    }
+
+    /**
+     * After the promotion tasks ran: settles a structural rebuild that {@link #runFinal runFinal(true)} left owed. When
+     * the deferred persist rebuilt the index (and left it healthy) only the Page Graph cache is dropped; otherwise
+     * (the task failed, or left the index DEGRADED) this rebuilds it itself, so the index never stays stale. Whatever
+     * fails stays owed, and a later drain then refuses to save its page listing. A no-op when nothing is owed.
+     *
+     * @param rebuiltByPromotion whether the {@code structural-index-persist} task ran without throwing
+     */
+    public synchronized void settleDeferredStructure( final boolean rebuiltByPromotion ) {
+        structure.settleDeferred( rebuiltByPromotion );
     }
 
     /**
      * Makes every later step a no-op (the areas stay pending); called as the container stops. Irreversible, and
-     * {@link #runOnce()} honours it too: promotion must run its final {@code runOnce()} before anything stops the
-     * ticker.
+     * {@link #runOnce()} and {@link #runFinal} honour it too: promotion must run its final pass before anything
+     * stops the ticker.
      */
     public void requestStop() {
         stopping = true;
     }
 
+    /** Replaces the thread source of the final pass's chunk reloads; for tests. */
+    void chunkThreadsForTests( final java.util.concurrent.ThreadFactory threads ) {
+        chunkThreads = threads;
+    }
+
+    /** True once the container stops, or the running pass was told to stop (see {@link #runIfStandby}). */
+    private boolean halted() {
+        return stopping || !passGoesOn.getAsBoolean();
+    }
+
     private Result run() {
-        final PageListingSnapshot.Diff diff = catchUpPages();
+        final PageListingSnapshot.Diff diff = catchUpPages( true );
         final boolean chunksReloaded = sharedTables.catchUpChunks();
+        refreshTheRest();
+        return new Result( diff.changed().size(), diff.added().size(), diff.deleted().size(), chunksReloaded );
+    }
+
+    /** Grants, groups and the connector registry. */
+    private void refreshTheRest() {
         steps.step( "grant refresh", deps.databasePolicy(), p -> {
             p.refresh();
             return true;
@@ -327,11 +396,13 @@ public final class StandbyCatchUp {
             return true;
         } );
         sharedTables.catchUpConnectors();
-        return new Result( diff.changed().size(), diff.added().size(), diff.deleted().size(), chunksReloaded );
     }
 
-    /** Steps 1 to 3: diff the listing, re-process each owed page, then rebuild what spans pages. */
-    private PageListingSnapshot.Diff catchUpPages() {
+    /**
+     * Steps 1 to 3: diff the listing, re-process each owed page, then rebuild what spans pages (unless
+     * {@code withStructure} is false: then a structural rebuild owed stays owed).
+     */
+    private PageListingSnapshot.Diff catchUpPages( final boolean withStructure ) {
         PageListingSnapshot.Diff diff = PageListingSnapshot.Diff.EMPTY;
         saved.savePending( stopping, owed() );
         final Optional< PageListingSnapshot > now = listing();
@@ -344,8 +415,8 @@ public final class StandbyCatchUp {
         }
         reprocess( pendingChanged, PageDirectoryWatcher::processExternalChange, OntologyPageSyncQueue::saved );
         reprocess( pendingDeleted, PageDirectoryWatcher::processExternalDelete, OntologyPageSyncQueue::deleted );
-        if ( structuralDirty ) {
-            structuralDirty = !rebuildStructure();
+        if ( withStructure ) {
+            structure.rebuildIfOwed();
         }
         saved.offerPending( now.orElse( null ), stopping, owed() );
         return diff;
@@ -362,11 +433,11 @@ public final class StandbyCatchUp {
         pendingChanged.removeAll( diff.deleted() );
         pendingDeleted.removeAll( pendingChanged );
         pendingDeleted.addAll( diff.deleted() );
-        structuralDirty = true;
+        structure.owe();
     }
 
     private Optional< PageListingSnapshot > listing() {
-        if ( deps.realProvider() == null || stopping ) {
+        if ( deps.realProvider() == null || halted() ) {
             return Optional.empty();
         }
         try {
@@ -382,6 +453,9 @@ public final class StandbyCatchUp {
     private void reprocess( final Set< String > owed, final BiPredicate< PageDirectoryWatcher, String > local,
                             final BiConsumer< OntologyPageSyncQueue, String > ontology ) {
         for ( final String slug : List.copyOf( owed ) ) {
+            if ( halted() ) {
+                return;      // the rest stay owed; a page not tried is not a failing one
+            }
             // WARN on a page's first failure; while it keeps failing, DEBUG (it is still retried every run).
             final Level level = failingPages.contains( slug ) ? Level.DEBUG : Level.WARN;
             final boolean done = steps.step( "page re-processing of " + slug, deps.watcher(), w -> local.test( w, slug ),
@@ -392,20 +466,9 @@ public final class StandbyCatchUp {
             if ( done ) {
                 owed.remove( slug );
                 failingPages.remove( slug );
-            } else {
+            } else if ( !halted() ) {
                 failingPages.add( slug );
             }
         }
-    }
-
-    /** The structural rebuild (a DEGRADED index counts as failed), then the Page Graph cache drop. */
-    private boolean rebuildStructure() {
-        return steps.step( "structural index rebuild", deps.structuralIndex(), index -> {
-            index.rebuild();
-            return index.health().status() != IndexHealth.Status.DEGRADED;
-        } ) && steps.step( "Page Graph cache drop", deps.pageGraph(), graph -> {
-            graph.invalidateCache();
-            return true;
-        } );
     }
 }

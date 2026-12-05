@@ -33,7 +33,7 @@ class HaMetricsTest {
 
     private static final HaConfig CFG = new HaConfig( HaMode.LEASE, "a", Duration.ofSeconds( 30 ),
             Duration.ofSeconds( 10 ), Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ),
-            Duration.ofSeconds( 10 ), Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ) );
+            Duration.ofSeconds( 10 ), Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ), Duration.ZERO );
 
     private final FakeClock clock = new FakeClock();
     private final FakeLeaseStore store = new FakeLeaseStore( clock );

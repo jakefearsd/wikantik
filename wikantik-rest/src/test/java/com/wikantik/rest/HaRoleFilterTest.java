@@ -55,7 +55,7 @@ class HaRoleFilterTest {
     private static AutoCloseable install( final HaRole role ) {
         final HaConfig cfg = new HaConfig( HaMode.LEASE, "t", Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
                 Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
-                Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ) );
+                Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ), Duration.ZERO );
         final RoleMachine m = mock( RoleMachine.class );
         when( m.role() ).thenReturn( role );
         return HaRuntime.install( HaRuntime.forMachine( cfg, m ) );
@@ -284,6 +284,18 @@ class HaRoleFilterTest {
     }
 
     @Test
+    void anActiveContainerInItsReadinessGraceStillServesWrites() throws Exception {
+        // Stage E item 7: readiness is 503 (the proxy stops routing here) while writes still in flight to it, or
+        // routed before the proxy noticed, are served: the container still holds the lease and the open guard.
+        try ( AutoCloseable ha = install( HaRole.ACTIVE ) ) {
+            HaRuntime.current().machine().withdrawReadiness();
+            final boolean[] served = { false };
+            filter.doFilter( request( "POST", "/api/pages/Main" ), response().response(), ( q, s ) -> served[ 0 ] = true );
+            assertTrue( served[ 0 ], "a write during the grace reaches the servlet" );
+        }
+    }
+
+    @Test
     void theHandoverTriggersAreNotCounted() throws Exception {
         // a drain started by /api/health/drain or /admin/ha/step-down must not wait for its own request
         try ( AutoCloseable ha = install( HaRole.ACTIVE ) ) {
@@ -325,5 +337,47 @@ class HaRoleFilterTest {
         final String first = xml.substring( mapping, xml.indexOf( "</filter-mapping>", mapping ) );
         assertTrue( first.contains( "<filter-name>HaRoleFilter</filter-name>" ), first );
         assertTrue( first.contains( "<url-pattern>/*</url-pattern>" ), first );
+    }
+
+    @Test
+    void anExceptionFromTheChainCausedByAWriteRefusalAnswers503() throws Exception {
+        try ( AutoCloseable ha = install( HaRole.ACTIVE ) ) {
+            final FilterChain chain = mock( FilterChain.class );
+            doThrow( new ServletException( new RuntimeException(
+                    new com.wikantik.jdbc.guard.WriteRefusedException( "page text", "closed" ) ) ) )
+                    .when( chain ).doFilter( any(), any() );
+            final Out out = response();
+            filter.doFilter( request( "PUT", "/api/pages/X" ), out.response(), chain );
+            verify( out.response() ).setStatus( 503 );
+            verify( out.response() ).setHeader( "Retry-After", "5" );
+            out.response().getWriter().flush();
+            assertTrue( out.body().toString().contains( "\"error\":\"not-active-writer\"" ), out.body().toString() );
+        }
+    }
+
+    @Test
+    void aCommittedResponseIsLeftAloneAndTheExceptionPropagates() throws Exception {
+        try ( AutoCloseable ha = install( HaRole.ACTIVE ) ) {
+            final FilterChain chain = mock( FilterChain.class );
+            final ServletException boom = new ServletException( new com.wikantik.jdbc.guard.WriteRefusedException( "x", "closed" ) );
+            doThrow( boom ).when( chain ).doFilter( any(), any() );
+            final Out out = response();
+            when( out.response().isCommitted() ).thenReturn( true );
+            assertSame( boom, assertThrows( ServletException.class,
+                    () -> filter.doFilter( request( "PUT", "/api/pages/X" ), out.response(), chain ) ) );
+            verify( out.response(), never() ).setStatus( 503 );
+        }
+    }
+
+    @Test
+    void anUnrelatedExceptionFromTheChainPropagates() throws Exception {
+        try ( AutoCloseable ha = install( HaRole.ACTIVE ) ) {
+            final FilterChain chain = mock( FilterChain.class );
+            doThrow( new ServletException( "other" ) ).when( chain ).doFilter( any(), any() );
+            final Out out = response();
+            assertThrows( ServletException.class,
+                    () -> filter.doFilter( request( "PUT", "/api/pages/X" ), out.response(), chain ) );
+            verify( out.response(), never() ).setStatus( 503 );
+        }
     }
 }

@@ -351,6 +351,216 @@ class RoleMachineTest {
         assertEquals( HaRole.STANDBY, b.role() );
     }
 
+    // --- stage E item 6: stillness seen while a hold is set counts once it clears ---
+
+    @Test
+    void stillnessSeenDuringAHoldCountsOnceTheHoldClears() throws Exception {
+        store.heldBy( "other", 5 );
+        final Recorder r = new Recorder();
+        final RoleMachine b = machine( "b", r );
+        b.standbyTick();                                  // t=0: a running standby sees the lease valid
+        clock.at( 5 );
+        store.setHold( true );
+        clock.at( 10 );
+        assertTrue( store.renew( "other", 5, Duration.ofSeconds( 30 ) ) );   // its last renew; then it dies
+        for ( long t = 15; t <= 95; t += 5 ) {
+            clock.at( t );
+            b.standbyTick();
+        }
+        assertEquals( 0, store.acquireCalls, "never while the hold is set" );
+        clock.at( 100 );
+        store.setHold( false );                           // bluegreen.sh clear-hold
+
+        b.standbyTick();                                  // the row has held still since 15 s: 85 s >= one lease
+
+        assertEquals( List.of( "6:UNPLANNED" ), r.acquired );
+        assertEquals( HaRole.PROMOTING, b.role() );
+    }
+
+    @Test
+    void aHolderRenewingDuringTheHoldKeepsRestartingTheWindow() throws Exception {
+        store.heldBy( "other", 5 );
+        final Recorder r = new Recorder();
+        final RoleMachine b = machine( "b", r );
+        b.standbyTick();
+        store.setHold( true );
+        for ( long t = 1; t <= 90; t++ ) {
+            clock.at( t );
+            if ( t % 10 == 0 && t <= 60 ) {               // alive under the hold: renews every 10 s up to 60 s
+                assertTrue( store.renew( "other", 5, Duration.ofSeconds( 30 ) ) );
+            }
+            if ( t % 5 == 2 ) {                           // polls between the renews
+                b.standbyTick();
+            }
+        }
+        clock.at( 91 );
+        store.setHold( false );
+
+        b.standbyTick();                                  // expired since 90 s, but still only since the 62 s tick
+        assertEquals( List.of(), r.acquired, "29 s of stillness is short of a lease" );
+        clock.at( 92 );
+        b.standbyTick();
+        assertEquals( List.of( "6:UNPLANNED" ), r.acquired );
+    }
+
+    @Test
+    void aReadFailureDuringTheHoldRestartsTheWindow() throws Exception {
+        store.heldBy( "other", 5 );
+        final Recorder r = new Recorder();
+        final RoleMachine b = machine( "b", r );
+        b.standbyTick();
+        store.setHold( true );
+        clock.at( 10 );
+        assertTrue( store.renew( "other", 5, Duration.ofSeconds( 30 ) ) );
+        for ( long t = 15; t <= 95; t += 5 ) {
+            clock.at( t );
+            store.failing = t == 80;                      // one failed read at 80 s
+            b.standbyTick();
+        }
+        store.failing = false;
+        clock.at( 100 );
+        store.setHold( false );
+
+        b.standbyTick();
+        assertEquals( List.of(), r.acquired, "the window restarted at 85 s: 15 s is short of a lease" );
+        clock.at( 115 );
+        b.standbyTick();
+        assertEquals( List.of( "6:UNPLANNED" ), r.acquired );
+    }
+
+    @Test
+    void aHoldSpanningARebootStillLetsTheVersionLastActiveWin() throws Exception {
+        store.heldBy( "blue", 2 );
+        store.holderVersion = "e2e-blue";
+        store.setHold( true );                        // held before the host went down
+        clock.at( 5 );
+        store.restartStack();
+        clock.at( 10 );                               // both slots boot fast and read the still-valid, held row
+        final Recorder other = new Recorder();
+        final Recorder last = new Recorder();
+        final RoleMachine green = versioned( "green", other, "e2e-green" );
+        final RoleMachine blue = versioned( "blue2", last, "e2e-blue" );
+        for ( long t = 10; t <= 100; t += 5 ) {        // still the whole time: more than two leases under the hold
+            clock.at( t );
+            green.standbyTick();
+            blue.standbyTick();
+        }
+        assertEquals( 0, store.acquireCalls );
+        clock.at( 101 );
+        store.setHold( false );
+
+        green.standbyTick();                          // polls first after the clear, but defers (D3.2)
+        blue.standbyTick();
+
+        assertTrue( other.acquired.isEmpty(), "the deferring version's wait starts at the clear" );
+        assertEquals( List.of( "3:UNPLANNED" ), last.acquired, "the version last active takes it at once" );
+    }
+
+    @Test
+    void aDeferringSlotAloneStillTakesTheRowTwoLeasesAfterTheClear() throws Exception {
+        store.heldBy( "blue", 2 );
+        store.holderVersion = "e2e-blue";
+        store.setHold( true );
+        clock.at( 5 );
+        store.restartStack();
+        final Recorder other = new Recorder();
+        final RoleMachine green = versioned( "green", other, "e2e-green" );
+        for ( long t = 10; t <= 100; t += 5 ) {
+            clock.at( t );
+            green.standbyTick();
+        }
+        clock.at( 101 );
+        store.setHold( false );
+        for ( long t = 101; t < 161; t += 5 ) {
+            clock.at( t );
+            green.standbyTick();
+        }
+        assertTrue( other.acquired.isEmpty(), "two leases from the clear not yet up at 156 s" );
+        clock.at( 161 );
+        green.standbyTick();
+        assertEquals( List.of( "3:UNPLANNED" ), other.acquired );
+    }
+
+    @Test
+    void aFailingLeaseReadLogsItsStackAtMostOnceAMinute() {
+        store.heldBy( "other", 5 );
+        final RoleMachine b = machine( "b", new Recorder() );
+        b.standbyTick();
+        store.failing = true;
+        try ( LogCapture log = new LogCapture( RoleMachine.class, Level.WARN ) ) {
+            for ( long t = 1; t <= 120; t++ ) {        // a two-minute outage at a one-second poll
+                clock.at( t );
+                b.standbyTick();
+            }
+            final List< LogEvent > warns = log.at( Level.WARN ).stream()
+                    .filter( e -> e.getMessage().getFormattedMessage().startsWith( "Lease read failed" ) ).toList();
+            assertEquals( 120, warns.size(), "every failed read is still logged" );
+            assertEquals( 2, warns.stream().filter( e -> e.getThrown() != null ).count(),
+                    "with its stack trace once a minute" );
+        }
+    }
+
+    @Test
+    void theEnableHandoverClearStillTakesAReleasedRowAtOnce() throws Exception {
+        store.heldBy( "single", 5 );
+        final Recorder r = new Recorder();
+        final RoleMachine b = machine( "b", r );
+        b.standbyTick();
+        store.setHold( true );                            // bluegreen.sh enable holds before the single container drains
+        clock.at( 3 );
+        assertTrue( store.release( "single", 5 ) );
+        for ( long t = 5; t <= 40; t += 5 ) {
+            clock.at( t );
+            b.standbyTick();
+        }
+        assertEquals( List.of(), r.acquired );
+        clock.at( 42 );
+        synchronized ( store ) {                          // SQL_CLEAR_HOLD_HANDOVER: on a released row, re-stamp both
+            store.hold = false;
+            store.expires = store.now();
+            store.renewed = store.now();
+        }
+
+        b.standbyTick();
+
+        assertEquals( List.of( "6:PLANNED" ), r.acquired );
+    }
+
+    // --- stage E items 7 and 8: readiness is the write guard's fence, and a drain can withdraw it first ---
+
+    @Test
+    void aFencedActiveStaysReadySoReadsGoOn() {
+        final RoleMachine a = activeAt0( "a" );
+        store.failing = true;                         // the database is unreachable
+        clock.at( 10 );
+        a.activeTick();                               // the renew fails
+        clock.at( 25 );                               // past the 20 s deadline
+        assertEquals( HaRole.ACTIVE, a.role() );
+        assertFalse( a.isOpen(), "the guard refuses writes" );
+        assertTrue( Readiness.of( a ).ready(), "readiness stays 200: the active serves reads through an outage" );
+    }
+
+    @Test
+    void aWithdrawnReadinessLeavesTheRoleAndTheGuardAlone() {
+        final RoleMachine a = activeAt0( "a" );
+        a.withdrawReadiness();
+        assertFalse( Readiness.of( a ).ready() );
+        assertTrue( a.leaving() );
+        assertEquals( HaRole.ACTIVE, a.role() );
+        assertTrue( a.isOpen(), "writes go on through the grace" );
+    }
+
+    @Test
+    void onlyAnActiveContainerIsReady() {
+        store.heldBy( "other", 2 );
+        final RoleMachine b = machine( "b", new Recorder() );
+        b.standbyTick();
+        assertFalse( Readiness.of( b ).ready(), "a standby" );
+        final RoleMachine a = activeAt0( "a2" );
+        a.beginDrain();
+        assertFalse( Readiness.of( a ).ready(), "a draining container" );
+    }
+
     @Test
     void suppressedAcquireLogsHoldWindow() {
         store.heldBy( "other", 2 );
@@ -1289,7 +1499,7 @@ class RoleMachineTest {
     private static HaConfig config( final String holder ) {
         return new HaConfig( HaMode.LEASE, holder, Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
                 Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
-                Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ) );
+                Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ), Duration.ZERO );
     }
 
     private List< LogEvent > actions( final String action ) {

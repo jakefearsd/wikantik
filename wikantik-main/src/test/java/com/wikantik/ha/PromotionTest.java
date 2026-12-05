@@ -28,6 +28,7 @@ import org.mockito.InOrder;
 import org.mockito.Mockito;
 
 import java.net.URI;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -81,7 +82,7 @@ class PromotionTest {
         p.awaitFinished( WAIT );
 
         final InOrder order = Mockito.inOrder( catchUp, machine, tasks, runtime );
-        order.verify( catchUp ).runOnce();
+        order.verify( catchUp ).runFinal( false );
         order.verify( machine ).openForWrites();
         order.verify( tasks ).runAll();
         order.verify( runtime ).setActiveJobsAllowed( true );
@@ -95,7 +96,7 @@ class PromotionTest {
         final RoleMachine machine = promoting();
         final StandbyCatchUp catchUp = Mockito.mock( StandbyCatchUp.class );
         final List< Boolean > openDuring = new ArrayList<>();
-        Mockito.when( catchUp.runOnce() ).thenAnswer( inv -> {
+        Mockito.when( catchUp.runFinal( Mockito.anyBoolean() ) ).thenAnswer( inv -> {
             openDuring.add( machine.isOpen() );
             return new StandbyCatchUp.Result( 0, 0, 0, false );
         } );
@@ -166,7 +167,7 @@ class PromotionTest {
         final RoleMachine machine = promoting();
         final HaRuntime runtime = runtime( machine );
         final StandbyCatchUp catchUp = Mockito.mock( StandbyCatchUp.class );
-        Mockito.when( catchUp.runOnce() ).thenThrow( new IllegalStateException( "index unreadable" ) );
+        Mockito.when( catchUp.runFinal( Mockito.anyBoolean() ) ).thenThrow( new IllegalStateException( "index unreadable" ) );
         final Promotion p = new Promotion( machine, catchUp, new PromotionTasks(), runtime, clock );
 
         p.acquired( 4, TakeoverKind.UNPLANNED );
@@ -248,7 +249,7 @@ class PromotionTest {
         final CountDownLatch inCatchUp = new CountDownLatch( 1 );
         final CountDownLatch letGo = new CountDownLatch( 1 );
         final AtomicReference< Thread > ranOn = new AtomicReference<>();
-        Mockito.when( catchUp.runOnce() ).thenAnswer( inv -> {
+        Mockito.when( catchUp.runFinal( Mockito.anyBoolean() ) ).thenAnswer( inv -> {
             ranOn.set( Thread.currentThread() );
             inCatchUp.countDown();
             assertTrue( letGo.await( 10, TimeUnit.SECONDS ) );
@@ -297,6 +298,109 @@ class PromotionTest {
     }
 
     @Test
+    void aDeferredStructuralPersistReplacesTheFinalCatchUpsRebuild( @org.junit.jupiter.api.io.TempDir final Path work )
+            throws Exception {
+        final RoleMachine machine = promoting();
+        final Pages pages = new Pages();
+        final StandbyCatchUp catchUp = pages.catchUp( PageListingSnapshot.savedFile( work ) );
+        final PromotionTasks tasks = new PromotionTasks();
+        final List< Boolean > openDuring = new CopyOnWriteArrayList<>();
+        tasks.register( PromotionTasks.STRUCTURAL_INDEX_PERSIST, () -> {
+            openDuring.add( machine.isOpen() );
+            pages.structural.rebuild();
+        } );
+        final Promotion p = new Promotion( machine, catchUp, tasks, runtime( machine ), clock );
+
+        p.acquired( 4, TakeoverKind.PLANNED );
+        p.awaitFinished( WAIT );
+
+        assertEquals( HaRole.ACTIVE, machine.role() );
+        Mockito.verify( pages.structural, Mockito.times( 1 ) ).rebuild();   // the persist's, not the catch-up's too
+        Mockito.verify( pages.watcher ).processExternalChange( "A" );
+        final InOrder order = Mockito.inOrder( pages.watcher, pages.structural, pages.graph );
+        order.verify( pages.watcher ).processExternalChange( "A" );
+        order.verify( pages.structural ).rebuild();
+        order.verify( pages.graph ).invalidateCache();
+        assertEquals( List.of( true ), openDuring, "the persist runs with the guard open" );
+        catchUp.captureListingForSave().accept( Duration.ofSeconds( 1 ) );
+        assertTrue( java.nio.file.Files.exists( PageListingSnapshot.savedFile( work ) ),
+                "nothing is owed after promotion, so a later drain saves its page listing" );
+    }
+
+    @Test
+    void aFailingDeferredPersistStillLeavesTheStructureRebuilt() throws Exception {
+        final RoleMachine machine = promoting();
+        final Pages pages = new Pages();
+        final StandbyCatchUp catchUp = pages.catchUp( null );
+        final PromotionTasks tasks = new PromotionTasks();
+        tasks.register( PromotionTasks.STRUCTURAL_INDEX_PERSIST, () -> {
+            throw new IllegalStateException( "canonical ids table locked" );
+        } );
+        final Promotion p = new Promotion( machine, catchUp, tasks, runtime( machine ), clock );
+
+        p.acquired( 4, TakeoverKind.PLANNED );
+        p.awaitFinished( WAIT );
+
+        assertEquals( HaRole.ACTIVE, machine.role() );
+        Mockito.verify( pages.structural, Mockito.times( 1 ) ).rebuild();   // by the catch-up, after the failure
+        Mockito.verify( pages.graph, Mockito.times( 1 ) ).invalidateCache();
+    }
+
+    @Test
+    void anErrorInTheDeferredWritesStillLeavesTheStructureRebuilt() throws Exception {
+        final RoleMachine machine = promoting();
+        final Pages pages = new Pages();
+        final StandbyCatchUp catchUp = pages.catchUp( null );
+        final PromotionTasks tasks = new PromotionTasks();
+        tasks.register( PromotionTasks.STRUCTURAL_INDEX_PERSIST, () -> {
+            throw new AssertionError( "linkage" );
+        } );
+        final Promotion p = new Promotion( machine, catchUp, tasks, runtime( machine ), clock );
+
+        p.acquired( 4, TakeoverKind.PLANNED );
+        p.awaitFinished( WAIT );
+
+        assertEquals( HaRole.ACTIVE, machine.role() );
+        Mockito.verify( pages.structural, Mockito.times( 1 ) ).rebuild();
+    }
+
+    @Test
+    void withoutADeferredPersistTheFinalCatchUpRebuildsTheStructure() throws Exception {
+        final RoleMachine machine = promoting();
+        final StandbyCatchUp catchUp = Mockito.mock( StandbyCatchUp.class );
+        final PromotionTasks tasks = new PromotionTasks();
+        tasks.register( "remember-me-import", () -> { } );
+        final Promotion p = new Promotion( machine, catchUp, tasks, runtime( machine ), clock );
+
+        p.acquired( 4, TakeoverKind.PLANNED );
+        p.awaitFinished( WAIT );
+
+        Mockito.verify( catchUp ).runFinal( false );
+        Mockito.verify( catchUp, Mockito.never() ).settleDeferredStructure( Mockito.anyBoolean() );
+    }
+
+    @Test
+    void theSettleStepRunsAfterTheDeferredWritesAndBeforeTheJobs() throws Exception {
+        final RoleMachine machine = Mockito.spy( promoting() );
+        final StandbyCatchUp catchUp = Mockito.mock( StandbyCatchUp.class );
+        final PromotionTasks tasks = Mockito.spy( new PromotionTasks() );
+        tasks.register( PromotionTasks.STRUCTURAL_INDEX_PERSIST, () -> { } );
+        final HaRuntime runtime = Mockito.mock( HaRuntime.class );
+        final Promotion p = new Promotion( machine, catchUp, tasks, runtime, clock );
+
+        p.acquired( 4, TakeoverKind.PLANNED );
+        p.awaitFinished( WAIT );
+
+        final InOrder order = Mockito.inOrder( catchUp, machine, tasks, runtime );
+        order.verify( catchUp ).runFinal( true );
+        order.verify( machine ).openForWrites();
+        order.verify( tasks ).runAll();
+        order.verify( catchUp ).settleDeferredStructure( true );
+        order.verify( runtime ).setActiveJobsAllowed( true );
+        order.verify( machine ).markActive();
+    }
+
+    @Test
     void forRuntimeNeedsLeaseMode() {
         final HaRuntime single = HaRuntime.create( new java.util.Properties(), () -> {
             throw new javax.naming.NamingException( "unused" );
@@ -310,6 +414,39 @@ class PromotionTest {
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------
+
+    /** A real catch-up over stubs: page A moved from version 1 to 2 while this container stood by. */
+    private static final class Pages {
+        final com.wikantik.api.providers.PageProvider provider = Mockito.mock( com.wikantik.api.providers.PageProvider.class );
+        final com.wikantik.providers.PageDirectoryWatcher watcher =
+                Mockito.mock( com.wikantik.providers.PageDirectoryWatcher.class );
+        final com.wikantik.api.pagegraph.StructuralIndexService structural =
+                Mockito.mock( com.wikantik.api.pagegraph.StructuralIndexService.class );
+        final com.wikantik.pagegraph.DefaultPageGraphService graph =
+                Mockito.mock( com.wikantik.pagegraph.DefaultPageGraphService.class );
+
+        Pages() throws Exception {
+            final com.wikantik.api.core.Page current = page( 2 );
+            Mockito.when( provider.getAllPages() ).thenReturn( List.of( current ) );
+            Mockito.when( watcher.processExternalChange( Mockito.anyString() ) ).thenReturn( true );
+            Mockito.when( structural.health() ).thenReturn( new com.wikantik.api.pagegraph.IndexHealth(
+                    com.wikantik.api.pagegraph.IndexHealth.Status.UP, 1, 0, java.time.Instant.now(),
+                    java.time.Instant.now(), 0L, 0L ) );
+        }
+
+        StandbyCatchUp catchUp( final Path listingFile ) {
+            return new StandbyCatchUp( new StandbyCatchUp.Deps( provider, watcher, null, structural, graph, null, null,
+                    null, null, null, null, null, null ), PageListingSnapshot.of( List.of( page( 1 ) ) ), listingFile );
+        }
+
+        private static com.wikantik.api.core.Page page( final int version ) {
+            final com.wikantik.api.core.Page p = Mockito.mock( com.wikantik.api.core.Page.class );
+            Mockito.when( p.getName() ).thenReturn( "A" );
+            Mockito.when( p.getVersion() ).thenReturn( version );
+            Mockito.when( p.getLastModified() ).thenReturn( new java.util.Date( 1_000L ) );
+            return p;
+        }
+    }
 
     /** A machine for holder {@code b} that has just acquired the lease at epoch 4 after a holder vanished. */
     private RoleMachine promoting() {
@@ -340,7 +477,7 @@ class PromotionTest {
     private static HaConfig config() {
         return new HaConfig( HaMode.LEASE, "b", Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
                 Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
-                Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ) );
+                Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ), Duration.ZERO );
     }
 
     private List< LogEvent > actions( final String action ) {

@@ -203,7 +203,7 @@ class CollabWiringTest {
                     java.time.Duration.ofSeconds( 10 ), java.time.Duration.ofSeconds( 20 ),
                     java.time.Duration.ofSeconds( 5 ), java.time.Duration.ofSeconds( 30 ),
                     java.time.Duration.ofSeconds( 10 ), java.time.Duration.ofMinutes( 30 ),
-                    java.net.URI.create( "http://127.0.0.1:1/x" ) ), closed ) ) ) {
+                    java.net.URI.create( "http://127.0.0.1:1/x" ), java.time.Duration.ZERO ), closed ) ) ) {
             wiring.close();
             wiring = null;
         }

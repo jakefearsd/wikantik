@@ -54,11 +54,25 @@ class HealthServletReadinessTest {
     private record Result( int status, String body ) { }
 
     private static AutoCloseable install( final HaRole role ) {
+        return install( role, true, false );
+    }
+
+    /**
+     * A runtime over a mocked machine in {@code role}; {@code open} is its write guard (false: the lease deadline has
+     * passed), {@code withdrawn} a drain's readiness grace. The readiness rule itself is the machine's real one.
+     */
+    private static AutoCloseable install( final HaRole role, final boolean open, final boolean withdrawn ) {
         final HaConfig cfg = new HaConfig( HaMode.LEASE, "t", Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
                 Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
-                Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ) );
+                Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ), Duration.ZERO );
         final RoleMachine m = mock( RoleMachine.class );
         when( m.role() ).thenReturn( role );
+        when( m.isOpen() ).thenReturn( open );
+        when( m.leaving() ).thenCallRealMethod();
+        doCallRealMethod().when( m ).withdrawReadiness();
+        if ( withdrawn ) {
+            m.withdrawReadiness();
+        }
         return HaRuntime.install( HaRuntime.forMachine( cfg, m ) );
     }
 
@@ -114,6 +128,25 @@ class HealthServletReadinessTest {
             final Result r = doGet( "/api/health/ready" );
             assertEquals( 200, r.status() );
             assertTrue( r.body().contains( "\"role\":\"active\"" ), r.body() );
+        }
+    }
+
+    @Test
+    void anActiveContainerPastItsLeaseDeadlineStaysReady() throws Exception {
+        // Fenced by a database outage: the guard refuses writes, but reads go on, so the proxy keeps routing here.
+        try ( AutoCloseable ha = install( HaRole.ACTIVE, false, false ) ) {
+            final Result r = doGet( "/api/health/ready" );
+            assertEquals( 200, r.status() );
+            assertTrue( r.body().contains( "\"role\":\"active\"" ), r.body() );
+        }
+    }
+
+    @Test
+    void anActiveContainerInItsReadinessGraceIs503Draining() throws Exception {
+        try ( AutoCloseable ha = install( HaRole.ACTIVE, true, true ) ) {
+            final Result r = doGet( "/api/health/ready" );
+            assertEquals( 503, r.status() );
+            assertTrue( r.body().contains( "\"role\":\"draining\"" ), r.body() );
         }
     }
 

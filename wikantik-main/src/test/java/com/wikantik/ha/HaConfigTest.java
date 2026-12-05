@@ -35,7 +35,7 @@ class HaConfigTest {
         assertEquals( Duration.ofSeconds( 30 ), c.lease() );
         assertEquals( Duration.ofSeconds( 10 ), c.renew() );
         assertEquals( Duration.ofSeconds( 20 ), c.deadline() );
-        assertEquals( Duration.ofSeconds( 5 ), c.poll() );
+        assertEquals( Duration.ofSeconds( 1 ), c.poll(), "a 1 s poll keeps a planned handover's wait short" );
         assertEquals( Duration.ofSeconds( 30 ), c.refresh() );
         assertEquals( Duration.ofSeconds( 10 ), c.drain() );
         assertEquals( Duration.ofMinutes( 30 ), c.holdWindow() );
@@ -50,6 +50,31 @@ class HaConfigTest {
         assertEquals( com.wikantik.api.Release.VERSTR, HaConfig.version( p ), "blank means the release version" );
         p.setProperty( "wikantik.ha.version", " 9.9.9-e2e " );
         assertEquals( "9.9.9-e2e", HaConfig.version( p ) );
+    }
+
+    @Test
+    void leaseModeDefaultsToAOneSecondPoll() {
+        final Properties p = new Properties();
+        p.setProperty( "wikantik.ha.mode", "lease" );
+        p.setProperty( "wikantik.ha.holderId", "x" );
+        assertEquals( Duration.ofSeconds( 1 ), HaConfig.from( p ).poll() );
+    }
+
+    @Test
+    void theReadinessGraceDefaultsToTwoSecondsAndIsParsed() {
+        assertEquals( Duration.ofMillis( 2_000 ), HaConfig.from( new Properties() ).readinessGrace() );
+        final Properties p = new Properties();
+        p.setProperty( "wikantik.ha.mode", "lease" );
+        p.setProperty( "wikantik.ha.holderId", "x" );
+        assertEquals( Duration.ofMillis( 2_000 ), HaConfig.from( p ).readinessGrace() );
+        p.setProperty( "wikantik.ha.drain.readinessGraceMillis", "750" );
+        assertEquals( Duration.ofMillis( 750 ), HaConfig.from( p ).readinessGrace() );
+        p.setProperty( "wikantik.ha.drain.readinessGraceMillis", "0" );
+        assertEquals( Duration.ZERO, HaConfig.from( p ).readinessGrace(), "0 turns the grace off" );
+        p.setProperty( "wikantik.ha.drain.readinessGraceMillis", "-1" );
+        assertThrows( IllegalArgumentException.class, () -> HaConfig.from( p ) );
+        p.setProperty( "wikantik.ha.drain.readinessGraceMillis", "soon" );
+        assertThrows( IllegalArgumentException.class, () -> HaConfig.from( p ) );
     }
 
     @Test

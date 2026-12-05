@@ -24,7 +24,6 @@ import org.apache.logging.log4j.Logger;
 
 import java.sql.SQLException;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -54,7 +53,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * checkDeadline: if clock.nanoTime() &gt;= deadlineNanos and !deadlineLogged: HaEvents.deadlinePassed; deadlineLogged = true
  *
  * standbyTick (every poll, while STANDBY and not stopping):
- *   try row = store.read()  catch SQLException: windowStart = null; return
+ *   try row = store.read()  catch SQLException: windowStart = null (WARN; stack at most once a minute); return
  *   if firstReadAt == null: firstReadAt = row.now      (the database's now() at this machine's first read)
  *   if row.holder == me and !row.released:       (an acquire committed, its answer was lost)
  *                store.release(me, row.epoch) (WARN once per epoch; INFO only if it committed, else WARN); return
@@ -62,7 +61,9 @@ import java.util.concurrent.atomic.AtomicLong;
  *   lastSeenHold = row.hold
  *   if row.hold: if row.expired and (lastSuppressLog == null or now - lastSuppressLog &gt;= 60 s):
  *                    HaEvents.failoverSuppressed(…, "hold_set"); lastSuppressLog = now
- *                return
+ *                if boot.defers(row): windowStart = null    (D3.2: a deferring slot's wait starts at the clear)
+ *                else track the window as below (key changed or no window: windowStart = now); never acquire;
+ *                return          (stillness seen under the hold counts once it clears: stage E)
  *   freeEarly = row.stackRestarted (renewed &lt; pg_postmaster_start_time()) or row.expires &lt; firstReadAt
  *                 (a release sets expires = now(): a planned handover releases after the new slot's first read)
  *   if row.epoch == 0, or row.released and not freeEarly: tryAcquire(row.epoch); return
@@ -99,7 +100,6 @@ public final class RoleMachine implements WriteGuard {
     private static final Logger LOG = LogManager.getLogger( RoleMachine.class );
     /** A machine younger than this prefers the version that was last active (rule D3.2). */
     static final Duration YOUNG = BootPreference.YOUNG;
-    private static final long SUPPRESS_LOG_EVERY = Duration.ofMinutes( 1 ).toNanos();
 
     private final HaConfig cfg;
     private final LeaseStore store;
@@ -122,6 +122,8 @@ public final class RoleMachine implements WriteGuard {
     private volatile long epoch;
     private volatile boolean writable;
     private volatile long deadlineNanos;
+    /** Set by {@link #withdrawReadiness()}: readiness answers 503 for the rest of this container's life. */
+    private volatile boolean leaving;
     private volatile long lastRenewNanos;
     private volatile boolean everHeld;
     private volatile boolean lastSeenHold;
@@ -133,13 +135,10 @@ public final class RoleMachine implements WriteGuard {
 
     // Tick-thread only.
     private boolean deadlineLogged;
-    private boolean windowOpen;
-    private long windowStart;
-    private WindowKey lastKey;
-    private boolean suppressLogged;
-    private long lastSuppressLog;
+    private final TakeoverWindow window = new TakeoverWindow();
+    /** {@code ha.failover_suppressed} at most once a minute. */
+    private final OncePerMinute suppressLog = new OncePerMinute();
 
-    private record WindowKey( long epoch, Instant renewed ) { }
 
     public RoleMachine( final HaConfig cfg, final LeaseStore store, final SelfProbe probe,
                         final MonotonicClock clock, final RoleListener listener, final String version ) {
@@ -219,6 +218,23 @@ public final class RoleMachine implements WriteGuard {
             LOG.warn( "Not marking active: role is {} (epoch {})", role, epoch );
         }
     }
+
+    /**
+     * A planned handover is about to begin: readiness answers 503 from now on, so the proxy stops routing here, while
+     * the role stays ACTIVE and the guard open, so writes already routed here are still served until
+     * {@link #beginDrain()} (stage E, item 7). Irreversible: the container is leaving.
+     */
+    public void withdrawReadiness() {
+        leaving = true;
+        LOG.info( "Readiness withdrawn for a planned handover (epoch {}); writes are served until the drain begins",
+                epoch );
+    }
+
+    /** Whether a planned handover withdrew readiness ({@link #withdrawReadiness()}). */
+    public boolean leaving() {
+        return leaving;
+    }
+
 
     /** A planned handover started; the guard stays open so in-flight work can finish. */
     public synchronized void beginDrain() {
@@ -396,8 +412,7 @@ public final class RoleMachine implements WriteGuard {
         try {
             row = store.read();
         } catch ( final SQLException e ) {
-            LOG.warn( "Lease read failed; the takeover window starts again: {}", e.getMessage(), e );
-            windowOpen = false;
+            window.readFailed( e, clock.nanoTime() );
             return;
         }
         boot.noteRead( row );
@@ -409,6 +424,7 @@ public final class RoleMachine implements WriteGuard {
         final long now = clock.nanoTime();
         if ( row.hold() ) {
             logHoldOncePerMinute( row, now );
+            trackHeldWindow( row, now );
             return;
         }
         if ( boot.takeAtOnce( row ) || windowFull( row, now ) ) {
@@ -416,10 +432,23 @@ public final class RoleMachine implements WriteGuard {
         }
     }
 
+    /**
+     * Window bookkeeping while a hold is set (never an acquire): stillness seen under the hold is real and counts once
+     * it clears, except for a machine that rule D3.2 says defers. Its window stays closed, so its longer wait starts at
+     * the clear and the version that was last active, whose window is already full, wins the reboot race.
+     */
+    private void trackHeldWindow( final LeaseRow row, final long now ) {
+        if ( boot.defers( row, now ) ) {
+            window.close();
+        } else {
+            window.track( row, now );
+        }
+    }
+
     private void logHoldOncePerMinute( final LeaseRow row, final long now ) {
-        if ( row.expired() && ( !suppressLogged || now - lastSuppressLog >= SUPPRESS_LOG_EVERY ) ) {
+        if ( row.expired() && suppressLog.due( now ) ) {
             HaEvents.failoverSuppressed( holder, row.epoch(), "hold_set" );
-            noteSuppressLog( now );
+            suppressLog.mark( now );
         }
     }
 
@@ -428,13 +457,8 @@ public final class RoleMachine implements WriteGuard {
      * machine's first read) has held still as long as {@link BootPreference#need} says.
      */
     private boolean windowFull( final LeaseRow row, final long now ) {
-        final WindowKey key = new WindowKey( row.epoch(), row.renewed() );
-        if ( !windowOpen || !key.equals( lastKey ) ) {
-            windowOpen = true;
-            windowStart = now;
-            lastKey = key;
-        }
-        return ( row.released() || row.expired() ) && now - windowStart >= boot.need( row, now );
+        window.track( row, now );
+        return ( row.released() || row.expired() ) && window.lasted( now, boot.need( row, now ) );
     }
 
     /**
@@ -458,12 +482,12 @@ public final class RoleMachine implements WriteGuard {
         } catch ( final SQLException e ) {
             LOG.warn( "Lease acquire failed (seen epoch {}); the takeover window starts again: {}",
                     seen, e.getMessage(), e );
-            windowOpen = false;
+            window.close();
             return;
         }
         switch ( r ) {
             case AcquireResult.Acquired a -> {
-                windowOpen = false;
+                window.close();
                 if ( !promote( a, t0, row.holderVersion() ) ) {
                     LOG.info( "Acquired the lease at epoch {} after the container began stopping; handing it back",
                             a.epoch() );
@@ -472,9 +496,9 @@ public final class RoleMachine implements WriteGuard {
             }
             case AcquireResult.Suppressed s -> {
                 HaEvents.failoverSuppressed( holder, s.epoch(), "hold_window" );
-                noteSuppressLog( clock.nanoTime() );
+                suppressLog.mark( clock.nanoTime() );
             }
-            case AcquireResult.Lost _ -> windowOpen = false;
+            case AcquireResult.Lost _ -> window.close();
         }
     }
 
@@ -528,8 +552,4 @@ public final class RoleMachine implements WriteGuard {
         }
     }
 
-    private void noteSuppressLog( final long now ) {
-        suppressLogged = true;
-        lastSuppressLog = now;
-    }
 }

@@ -152,14 +152,25 @@ final class PageSaveHandler {
         } catch ( final VersionConflictException e ) {
             LOG.debug( "Version conflict saving page {}: {}", pageName, e.getMessage() );
             servlet.sendError( response, HttpServletResponse.SC_CONFLICT, e.getMessage() );
-        } catch ( final WikiException e ) {
+        } catch ( final WikiException | RuntimeException e ) {
+            answerSaveFailure( response, pageName, e );
+        }
+    }
+
+    /** The 5xx answer for a save that failed unexpectedly: 503 for a write-guard refusal, else a sanitized 500. */
+    private void answerSaveFailure( final HttpServletResponse response, final String pageName, final Exception e )
+            throws IOException {
+        if ( HaRoleFilter.answerIfWriteRefused( response, e, "Save of page " + pageName ) ) {
+            return;
+        }
+        if ( e instanceof WikiException we ) {
             // D5: do not leak the underlying provider message verbatim — a deep IOException
             // may carry an absolute filesystem path. Log the real cause server-side; return
             // a sanitized message to the client.
             LOG.error( "Error saving page {}: {}", pageName, e.getMessage(), e );
             servlet.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    PageSaveErrors.sanitizeSaveErrorMessage( e ) );
-        } catch ( final RuntimeException e ) {
+                    PageSaveErrors.sanitizeSaveErrorMessage( we ) );
+        } else {
             LOG.error( "Unexpected error saving page {}: {}", pageName, e.getMessage(), e );
             servlet.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Error saving page: internal server error." );
@@ -402,6 +413,9 @@ final class PageSaveHandler {
             response.setStatus( 422 );
             servlet.sendJson( response, PageSaveErrors.accessRuleShapeErrorBody( e ) );
         } catch ( final WikiException e ) {
+            if ( HaRoleFilter.answerIfWriteRefused( response, e, "Patch of page " + pageName ) ) {
+                return;
+            }
             LOG.error( "Error patching page {}: {}", pageName, e.getMessage() );
             servlet.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Error patching page: " + e.getMessage() );

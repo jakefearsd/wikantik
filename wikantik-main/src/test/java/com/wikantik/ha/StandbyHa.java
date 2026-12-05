@@ -59,7 +59,7 @@ public final class StandbyHa {
     public static Installed install() {
         final HaConfig cfg = new HaConfig( HaMode.LEASE, "test-standby", Duration.ofSeconds( 30 ),
                 Duration.ofSeconds( 10 ), Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ),
-                Duration.ofSeconds( 10 ), Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:1/api/health" ) );
+                Duration.ofSeconds( 10 ), Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:1/api/health" ), Duration.ZERO );
         final RoleMachine machine = new RoleMachine( cfg, Mockito.mock( LeaseStore.class ), () -> true,
                 MonotonicClock.SYSTEM, null, "test" );
         final HaRuntime runtime = HaRuntime.forMachine( cfg, machine );

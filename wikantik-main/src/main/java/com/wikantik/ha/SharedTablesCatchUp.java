@@ -32,7 +32,10 @@ import java.util.Optional;
  * since.
  *
  * <p><b>Locking:</b> no lock of its own. Its state is guarded by the monitor of the owning {@link StandbyCatchUp},
- * whose synchronized {@code run} is the only caller; nothing here calls back into the catch-up.</p>
+ * whose synchronized passes are the only callers; nothing here calls back into the catch-up. Promotion's final pass
+ * ({@link StandbyCatchUp#runFinal}) runs {@link #catchUpChunks} on its own thread while the monitor holder runs
+ * {@link #catchUpConnectors}: the two touch disjoint fields, the thread is started and joined by the monitor holder
+ * (which gives the happens-before edges both ways), and no other pass can start meanwhile.</p>
  */
 final class SharedTablesCatchUp {
 

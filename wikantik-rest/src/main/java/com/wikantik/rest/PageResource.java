@@ -153,6 +153,9 @@ public class PageResource extends RestServletBase {
             sendJson( response, result );
 
         } catch ( final Exception e ) {
+            if ( HaRoleFilter.answerIfWriteRefused( response, e, "Delete of page " + pageName ) ) {
+                return;
+            }
             LOG.error( "Error deleting page {}: {}", pageName, e.getMessage() );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Error deleting page: " + e.getMessage() );

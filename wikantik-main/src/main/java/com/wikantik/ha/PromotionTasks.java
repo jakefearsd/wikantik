@@ -22,13 +22,18 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /** Writes deferred from a standby boot, run in registration order when this container is promoted. */
 public final class PromotionTasks {
 
     private static final Logger LOG = LogManager.getLogger( PromotionTasks.class );
+
+    /** The deferred structural rebuild with persistence (registered by the Page Graph wiring). */
+    public static final String STRUCTURAL_INDEX_PERSIST = "structural-index-persist";
 
     private record Task( String name, Runnable body ) { }
 
@@ -44,14 +49,29 @@ public final class PromotionTasks {
         return names;
     }
 
-    /** Runs every task in registration order; a failing task is logged by name and never stops the rest. */
-    public void runAll() {
+    /** Whether a task of this name is registered. */
+    public boolean has( final String name ) {
+        for ( final Task t : tasks ) {
+            if ( t.name().equals( name ) ) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Runs every task in registration order; a failing task is logged by name and never stops the rest.
+     *
+     * @return the names of the tasks that threw
+     */
+    public Set< String > runAll() {
+        final Set< String > failed = new LinkedHashSet<>();
         for ( final Task t : tasks ) {
             try {
                 t.body().run();
             } catch ( final RuntimeException e ) {
                 LOG.warn( "Promotion task '{}' failed: {}", t.name(), e.getMessage(), e );
+                failed.add( t.name() );
             }
         }
+        return failed;
     }
 }

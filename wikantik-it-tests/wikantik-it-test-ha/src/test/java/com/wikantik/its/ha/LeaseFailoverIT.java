@@ -55,7 +55,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @TestMethodOrder( MethodOrderer.OrderAnnotation.class )
 class LeaseFailoverIT {
 
-    /** Kill of the active to the standby ready: lease expiry (30 s) plus a poll (5 s) plus promotion. */
+    /** Kill of the active to the standby ready: lease expiry (30 s) plus a poll (1 s) plus promotion. */
     private static final Duration UNPLANNED = Duration.ofSeconds( 45 );
     /** Step-down, SIGTERM or a cleared hold to the other node ready. */
     private static final Duration PLANNED = Duration.ofSeconds( 15 );

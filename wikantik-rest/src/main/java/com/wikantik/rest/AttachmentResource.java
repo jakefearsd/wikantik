@@ -245,6 +245,9 @@ public class AttachmentResource extends RestServletBase {
         } catch ( final AttachmentRefusedException e ) {
             sendRefusal( response, e );
         } catch ( final Exception e ) {
+            if ( HaRoleFilter.answerIfWriteRefused( response, e, "Upload to attachments of " + pageName ) ) {
+                return;
+            }
             LOG.error( "Error uploading attachment to {}: {}", pageName, e.getMessage() );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Error uploading attachment: " + e.getMessage() );
@@ -283,6 +286,9 @@ public class AttachmentResource extends RestServletBase {
         } catch ( final AttachmentRefusedException e ) {
             sendRefusal( response, e );
         } catch ( final Exception e ) {
+            if ( HaRoleFilter.answerIfWriteRefused( response, e, "Rename in attachments of " + pageName ) ) {
+                return;
+            }
             LOG.error( "Error renaming attachment {}/{}: {}", pageName, oldName, e.getMessage() );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Error renaming attachment: " + e.getMessage() );
@@ -313,6 +319,9 @@ public class AttachmentResource extends RestServletBase {
         } catch ( final AttachmentRefusedException e ) {
             sendRefusal( response, e );
         } catch ( final Exception e ) {
+            if ( HaRoleFilter.answerIfWriteRefused( response, e, "Delete in attachments of " + pageName ) ) {
+                return;
+            }
             LOG.error( "Error deleting attachment {}/{}: {}", pageName, fileName, e.getMessage() );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Error deleting attachment: " + e.getMessage() );

@@ -21,6 +21,9 @@ package com.wikantik.rest;
 import com.wikantik.ha.HaRole;
 import com.wikantik.ha.HaRuntime;
 import com.wikantik.ha.InFlightRequests;
+import com.wikantik.jdbc.guard.WriteRefusedException;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -47,6 +50,8 @@ import java.util.Locale;
  * HA state is reached only through {@link HaRuntime#current()}.</p>
  */
 public class HaRoleFilter implements Filter {
+
+    private static final Logger LOG = LogManager.getLogger( HaRoleFilter.class );
 
     /**
      * Requests currently inside the chain, excluding the pass list. An async request (for example the collab
@@ -80,9 +85,50 @@ public class HaRoleFilter implements Filter {
         InFlightRequests.enter( writes );
         try {
             chain.doFilter( request, response );
+        } catch ( final IOException | ServletException | RuntimeException e ) {
+            if ( !answerIfWriteRefused( (HttpServletResponse) response, e, req.getMethod() + " " + path ) ) {
+                throw e;
+            }
         } finally {
             InFlightRequests.leave( writes );
         }
+    }
+
+    /**
+     * The same answer as a non-active container gives, for a request that passed this filter while ACTIVE and then
+     * failed because the write guard refused it (the JVM was frozen past its lease deadline): {@code 503},
+     * {@code Retry-After: 5}, {@code {"error":"not-active-writer","role":"..."}}, which clients and the proxy retry.
+     * Returns {@code false}, answering nothing, when no {@link WriteRefusedException} is in {@code failure}'s cause
+     * chain or the response is already committed. Logs at WARN.
+     */
+    static boolean answerIfWriteRefused( final HttpServletResponse response, final Throwable failure, final String what ) {
+        if ( !causedByWriteRefusal( failure ) ) {
+            return false;
+        }
+        if ( response.isCommitted() ) {
+            LOG.warn( "{} was refused by the write guard after its response was committed; cannot answer 503", what, failure );
+            return false;
+        }
+        final HaRole role = HaRuntime.current().role();
+        LOG.warn( "{} was refused by the write guard (role {}); answering 503 not-active-writer: {}", what, role,
+                failure.getMessage() );
+        try {
+            respond( response, "not-active-writer", role );
+        } catch ( final IOException ioe ) {
+            LOG.warn( "Could not write the 503 not-active-writer answer for {}: {}", what, ioe.getMessage(), ioe );
+        }
+        return true;
+    }
+
+    /** True when a {@link WriteRefusedException} is {@code failure} or anywhere in its cause chain. */
+    static boolean causedByWriteRefusal( final Throwable failure ) {
+        int depth = 0;
+        for ( Throwable t = failure; t != null && depth < 32; t = t.getCause(), depth++ ) {
+            if ( t instanceof WriteRefusedException ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The path the container dispatches on: decoded and normalised (no {@code ;jsessionid}, no {@code ..}). */
@@ -114,10 +160,15 @@ public class HaRoleFilter implements Filter {
     }
 
     private static void refuse( final HttpServletResponse response, final HaRole role ) throws IOException {
+        respond( response, "standby", role );
+    }
+
+    private static void respond( final HttpServletResponse response, final String error, final HaRole role )
+            throws IOException {
         response.setStatus( HttpServletResponse.SC_SERVICE_UNAVAILABLE );
         response.setHeader( "Retry-After", "5" );
         response.setContentType( "application/json" );
         response.setCharacterEncoding( StandardCharsets.UTF_8.name() );
-        response.getWriter().write( "{\"error\":\"standby\",\"role\":\"" + role.name().toLowerCase( Locale.ROOT ) + "\"}" );
+        response.getWriter().write( "{\"error\":\"" + error + "\",\"role\":\"" + role.name().toLowerCase( Locale.ROOT ) + "\"}" );
     }
 }

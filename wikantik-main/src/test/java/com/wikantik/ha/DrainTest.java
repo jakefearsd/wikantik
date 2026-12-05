@@ -151,6 +151,130 @@ class DrainTest {
         assertEquals( List.of( 0 ), exits );
     }
 
+    // --- stage E item 7: readiness turns 503 first, writes go on through a grace, then the drain refuses them ---
+
+    @Test
+    void readinessIsWithdrawnAGraceBeforeWritesAreRefused() {
+        final long[] at = new long[ 2 ];
+        doAnswer( inv -> {
+            at[ 0 ] = System.nanoTime();
+            steps.add( "withdrawReadiness" );
+            return null;
+        } ).when( machine ).withdrawReadiness();
+        doAnswer( inv -> {
+            at[ 1 ] = System.nanoTime();
+            steps.add( "beginDrain" );
+            return null;
+        } ).when( machine ).beginDrain();
+
+        assertSame( Drain.Outcome.DRAINED, graceDrain( DRAIN, Duration.ofMillis( 400 ) ).stepDown( "sigterm", false ) );
+
+        assertEquals( List.of( "withdrawReadiness", "beginDrain", "release after 0 stepped_down" ), steps );
+        assertTrue( at[ 1 ] - at[ 0 ] >= 400 * MS, "writes refused " + ( at[ 1 ] - at[ 0 ] ) / MS
+                + " ms after readiness turned 503, inside the 400 ms grace" );
+    }
+
+    @Test
+    void theGraceCountsInsideTheDrainBound() {
+        when( inFlight.getAsInt() ).thenReturn( 2 );    // writes that never finish
+        final long start = System.nanoTime();
+
+        assertSame( Drain.Outcome.DRAINED, graceDrain( Duration.ofMillis( 1_000 ), Duration.ofMillis( 600 ) )
+                .stepDown( "sigterm", false ) );
+
+        final long elapsed = ( System.nanoTime() - start ) / MS;
+        assertTrue( elapsed >= 1_000 && elapsed < 3_000, "the grace plus the in-flight wait took " + elapsed
+                + " ms; the drain bound is 1000 ms" );
+    }
+
+    @Test
+    void aGraceLongerThanTheDrainBoundIsCappedAtIt() {
+        final long start = System.nanoTime();
+
+        assertSame( Drain.Outcome.DRAINED, graceDrain( Duration.ofMillis( 500 ), Duration.ofSeconds( 30 ) )
+                .stepDown( "sigterm", false ) );
+
+        final long elapsed = ( System.nanoTime() - start ) / MS;
+        assertTrue( elapsed >= 500 && elapsed < 2_500, "took " + elapsed + " ms" );
+    }
+
+    @Test
+    void aLeaseLostDuringTheGraceEndsItAndTheHandover() {
+        final long start = System.nanoTime();
+        // ACTIVE for the refusal check, then the renew finds the lease taken 200 ms into the grace
+        when( machine.role() ).thenAnswer( inv -> System.nanoTime() - start < 200 * MS ? HaRole.ACTIVE
+                : HaRole.EXITING );
+
+        assertSame( Drain.Outcome.LEASE_LOST, graceDrain( DRAIN, Duration.ofSeconds( 3 ) ).stepDown( "sigterm", false ) );
+
+        final long elapsed = ( System.nanoTime() - start ) / MS;
+        assertTrue( elapsed < 1_500, "the grace ended when the lease was lost: " + elapsed + " ms" );
+        verify( machine, never() ).release();
+    }
+
+    @Test
+    void anInterruptEndsTheGraceAndIsHandedBack() throws Exception {
+        final AtomicReference< Drain.Outcome > outcome = new AtomicReference<>();
+        final java.util.concurrent.atomic.AtomicBoolean flag = new java.util.concurrent.atomic.AtomicBoolean();
+        final Thread t = new Thread( () -> {
+            outcome.set( graceDrain( DRAIN, Duration.ofSeconds( 3 ) ).stepDown( "sigterm", false ) );
+            flag.set( Thread.currentThread().isInterrupted() );
+        } );
+        final long start = System.nanoTime();
+        t.start();
+        Thread.sleep( 150 );
+        t.interrupt();
+        t.join( 5_000 );
+
+        assertSame( Drain.Outcome.DRAINED, outcome.get() );
+        assertTrue( ( System.nanoTime() - start ) / MS < 2_000, "the interrupt ended the grace" );
+        assertTrue( flag.get(), "the interrupt is handed back at the end" );
+        assertTrue( messages( Level.WARN ).stream().anyMatch( m -> m.contains( "readiness grace" ) ),
+                messages( Level.WARN ).toString() );
+    }
+
+    @Test
+    void duringTheGraceARealMachineIsUnreadyButStillActiveAndWritable() throws Exception {
+        final FakeClock clock = new FakeClock();
+        final FakeLeaseStore lease = new FakeLeaseStore( clock );
+        final RoleMachine active = new RoleMachine( leaseConfig(), lease, () -> true, clock,
+                new RoleListener() {
+                    @Override public void acquired( final long epoch, final TakeoverKind kind ) { }
+                    @Override public void leaseLost() { }
+                }, "2.8.17" );
+        active.standbyTick();
+        active.openForWrites();
+        active.markActive();
+        assertTrue( Readiness.of( active ).ready() );
+        final Thread t = new Thread( () -> new Drain( new Drain.Deps( active, lease, DRAIN, Duration.ofMillis( 800 ),
+                inFlight, collab, jobsOff, audit, () -> budget -> { }, MonotonicClock.SYSTEM ) )
+                .stepDown( "sigterm", false ) );
+        t.start();
+        Thread.sleep( 200 );
+
+        assertEquals( HaRole.ACTIVE, active.role(), "the role filter still serves writes" );
+        assertTrue( active.isOpen(), "the write guard is still open" );
+        assertFalse( Readiness.of( active ).ready(), "readiness answers 503, so the proxy stops routing here" );
+        t.join( 10_000 );
+        assertEquals( HaRole.EXITING, active.role() );
+        assertTrue( lease.peek().released() );
+    }
+
+    @Test
+    void forRuntimeTakesTheReadinessGraceFromTheConfig() {
+        final HaRuntime runtime = HaRuntime.forMachine( new HaConfig( HaMode.LEASE, "a", Duration.ofSeconds( 30 ),
+                Duration.ofSeconds( 10 ), Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ),
+                Duration.ofSeconds( 5 ), Duration.ofMinutes( 30 ), java.net.URI.create( "http://127.0.0.1:1/x" ),
+                Duration.ofMillis( 300 ) ), machine );
+        final long start = System.nanoTime();
+
+        assertSame( Drain.Outcome.DRAINED, Drain.forRuntime( runtime, store, collab, audit ).stepDown( "sigterm", false ) );
+
+        final long ms = ( System.nanoTime() - start ) / MS;
+        assertTrue( ms >= 300 && ms < 2_500, "the 300 ms grace from the config: " + ms + " ms" );
+        verify( machine ).withdrawReadiness();
+    }
+
     @Test
     void holdSetRefusesBeforeDraining() throws Exception {
         when( store.read() ).thenReturn( row( true ) );
@@ -430,8 +554,8 @@ class DrainTest {
     void aSteadyStreamOfReadsDoesNotDelayTheRelease() throws Exception {
         final HaRuntime runtime = HaRuntime.forMachine( new HaConfig( HaMode.LEASE, "a", Duration.ofSeconds( 30 ),
                 Duration.ofSeconds( 10 ), Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ),
-                Duration.ofSeconds( 5 ), Duration.ofMinutes( 30 ), java.net.URI.create( "http://127.0.0.1:1/x" ) ),
-                machine );
+                Duration.ofSeconds( 5 ), Duration.ofMinutes( 30 ), java.net.URI.create( "http://127.0.0.1:1/x" ),
+                Duration.ZERO ), machine );        // no readiness grace: this is about the in-flight wait
         final Drain d = Drain.forRuntime( runtime, store, collab, audit );
         InFlightRequests.enter( false );   // a read that stays in flight the whole time
         try {
@@ -511,8 +635,8 @@ class DrainTest {
     @Test
     void aSlowListingCaptureIsWarnedAsLengtheningTheWritePause() {
         final java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong();
-        final Drain d = new Drain( new Drain.Deps( machine, store, DRAIN, inFlight, collab, jobsOff, audit,
-                () -> b -> { }, () -> now.addAndGet( 3_000 * MS ) ) );
+        final Drain d = new Drain( new Drain.Deps( machine, store, DRAIN, Duration.ZERO, inFlight, collab, jobsOff,
+                audit, () -> b -> { }, () -> now.addAndGet( 3_000 * MS ) ) );
 
         d.stepDown( "step_down", false );
 
@@ -562,7 +686,7 @@ class DrainTest {
     private static HaConfig leaseConfig() {
         return new HaConfig( HaMode.LEASE, "a", Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
                 Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
-                Duration.ofMinutes( 30 ), java.net.URI.create( "http://127.0.0.1:8080/api/health" ) );
+                Duration.ofMinutes( 30 ), java.net.URI.create( "http://127.0.0.1:8080/api/health" ), Duration.ZERO );
     }
 
     @Test
@@ -607,6 +731,11 @@ class DrainTest {
         verifyNoInteractions( collab, jobsOff, audit );
     }
 
+    private Drain graceDrain( final Duration bound, final Duration grace ) {
+        return new Drain( new Drain.Deps( machine, store, bound, grace, inFlight, collab, jobsOff, audit,
+                () -> budget -> { }, MonotonicClock.SYSTEM ) );
+    }
+
     private Drain drain( final Duration bound ) {
         return new Drain( new Drain.Deps( machine, store, bound, inFlight, collab, jobsOff, audit,
                 MonotonicClock.SYSTEM ) );
@@ -618,7 +747,7 @@ class DrainTest {
 
     private Drain listingDrain( final Duration bound, final Runnable capture,
                                 final java.util.function.Consumer< Duration > saver ) {
-        return new Drain( new Drain.Deps( machine, store, bound, inFlight, collab, jobsOff, audit,
+        return new Drain( new Drain.Deps( machine, store, bound, Duration.ZERO, inFlight, collab, jobsOff, audit,
                 () -> {
                     capture.run();
                     return saver;

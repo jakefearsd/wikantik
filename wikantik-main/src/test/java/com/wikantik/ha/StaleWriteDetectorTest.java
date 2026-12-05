@@ -80,7 +80,7 @@ class StaleWriteDetectorTest {
     private void installRuntime( final long epoch, final HaRole role ) {
         final HaConfig cfg = new HaConfig( HaMode.LEASE, "me", Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
                 Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ), Duration.ofSeconds( 10 ),
-                Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:1/api/health" ) );
+                Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:1/api/health" ), Duration.ZERO );
         final RoleMachine m = Mockito.mock( RoleMachine.class );
         Mockito.when( m.role() ).thenReturn( role );
         Mockito.when( m.epoch() ).thenReturn( epoch );

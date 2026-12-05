@@ -35,10 +35,16 @@ import java.util.function.IntSupplier;
  * queue, releases the lease and (for a step-down) exits, so the standby sees {@code released} and takes over at once
  * as a planned takeover. The steps, in this fixed order:
  * <ol>
- *   <li>{@link RoleMachine#beginDrain()}: readiness answers {@code 503 draining}; the role filter refuses new writes
- *       and co-editing requests, and still serves reads.</li>
+ *   <li>{@link RoleMachine#withdrawReadiness()}: readiness answers {@code 503 draining} while the role stays ACTIVE,
+ *       so writes are still served; then the readiness grace ({@code wikantik.ha.drain.readinessGraceMillis}), long
+ *       enough for the proxy to stop routing here, so no request it still sends is refused (stage E, item 7). The
+ *       container holds the lease throughout: one writer. A lease lost during the grace ends the handover
+ *       ({@link Outcome#LEASE_LOST}); an interrupt ends the grace (WARN).</li>
+ *   <li>{@link RoleMachine#beginDrain()}: the role filter refuses new writes and co-editing requests, and still
+ *       serves reads.</li>
  *   <li>Wait until no request that can write is in flight ({@link InFlightRequests#writes()}: not GET, HEAD or
- *       OPTIONS, or under {@code /api/collab}), bounded by {@code wikantik.ha.drain.seconds} (WARN with the count
+ *       OPTIONS, or under {@code /api/collab}), bounded by {@code wikantik.ha.drain.seconds} counted from the drain's
+ *       start, so the grace and this wait together stay within it (the grace is capped at it; WARN with the count
  *       left). Reads keep being served and are not waited for. The HTTP triggers ({@code /api/health/drain},
  *       {@code /admin/ha/*}) are on the role filter's pass list and never counted, so a drain started by a request
  *       does not wait for itself. If the lease was lost meanwhile (the machine turned EXITING), the handover stops
@@ -81,7 +87,9 @@ public final class Drain {
      *
      * @param machine the role machine; null in single mode, where nothing drains
      * @param store the lease row, read for the hold
-     * @param drain how long to wait for in-flight requests
+     * @param drain the drain bound: the readiness grace and the wait for in-flight requests together
+     * @param readinessGrace how long, after readiness turns 503, writes are still served before the drain refuses
+     *        them (so the proxy stops routing here first); capped at {@code drain}
      * @param inFlight the requests that can write still inside the role filter's chain
      *        ({@link InFlightRequests#writes()})
      * @param collab stores the co-editing markers and answers the parked pulls
@@ -90,19 +98,23 @@ public final class Drain {
      * @param listing captures the page listing the indexes reflect (before the release) and returns the saver to run after it (lease mode, D3.7)
      * @param clock measures the drain bound
      */
-    public record Deps( RoleMachine machine, LeaseStore store, Duration drain, IntSupplier inFlight, Runnable collab,
-                        Runnable jobsOff, Runnable audit, java.util.function.Supplier< java.util.function.Consumer< Duration > > listing, MonotonicClock clock ) {
+    public record Deps( RoleMachine machine, LeaseStore store, Duration drain, Duration readinessGrace,
+                        IntSupplier inFlight, Runnable collab, Runnable jobsOff, Runnable audit,
+                        java.util.function.Supplier< java.util.function.Consumer< Duration > > listing,
+                        MonotonicClock clock ) {
 
-        /** A drain that saves no page listing. */
+        /** A drain that saves no page listing, with no readiness grace. */
         public Deps( final RoleMachine machine, final LeaseStore store, final Duration drain,
                      final IntSupplier inFlight, final Runnable collab, final Runnable jobsOff, final Runnable audit,
                      final MonotonicClock clock ) {
-            this( machine, store, drain, inFlight, collab, jobsOff, audit, () -> budget -> { }, clock );
+            this( machine, store, drain, Duration.ZERO, inFlight, collab, jobsOff, audit, () -> budget -> { },
+                    clock );
         }
 
         public Deps {
             Objects.requireNonNull( listing, "listing" );
             Objects.requireNonNull( drain, "drain" );
+            Objects.requireNonNull( readinessGrace, "readinessGrace" );
             Objects.requireNonNull( inFlight, "inFlight" );
             Objects.requireNonNull( collab, "collab" );
             Objects.requireNonNull( jobsOff, "jobsOff" );
@@ -144,7 +156,7 @@ public final class Drain {
     static Drain forRuntime( final HaRuntime runtime, final LeaseStore store, final Runnable collab,
                              final Runnable audit ) {
         return new Drain( new Deps( runtime.machine(), store, runtime.config().drain(),
-                InFlightRequests::writes, collab, () -> runtime.setActiveJobsAllowed( false ), audit,
+                runtime.config().readinessGrace(), InFlightRequests::writes, collab, () -> runtime.setActiveJobsAllowed( false ), audit,
                 () -> runtime.catchUp().map( StandbyCatchUp::captureListingForSave ).orElse( budget -> { } ), MonotonicClock.SYSTEM ) );
     }
 
@@ -179,9 +191,14 @@ public final class Drain {
             epoch = machine.epoch();
             LOG.info( "Stepping down ({}): draining at epoch {}", reason, epoch );
             drainStartNanos = deps.clock().nanoTime();
-            step( "begin the drain", machine::beginDrain );
-            step( "wait for in-flight writes", this::awaitInFlight );
-            lost = leaseGone( machine, "the wait" );
+            step( "withdraw readiness", machine::withdrawReadiness );
+            step( "readiness grace", () -> awaitReadinessGrace( machine ) );
+            lost = leaseGone( machine, "the readiness grace" );
+            if ( !lost ) {
+                step( "begin the drain", machine::beginDrain );
+                step( "wait for in-flight writes", this::awaitInFlight );
+                lost = leaseGone( machine, "the wait" );
+            }
             if ( !lost ) {
                 step( "close co-editing", deps.collab() );
                 step( "active-only jobs off", deps.jobsOff() );
@@ -332,7 +349,7 @@ public final class Drain {
      */
     private void awaitInFlight() {
         final long bound = deps.drain().toNanos();
-        final long start = deps.clock().nanoTime();
+        final long start = drainStartNanos;
         int left = deps.inFlight().getAsInt();
         writesStopped = left == 0;
         while ( left > 0 && deps.clock().nanoTime() - start < bound ) {
@@ -349,6 +366,28 @@ public final class Drain {
         writesStopped = left == 0;
         if ( left > 0 ) {
             LOG.warn( "{} requests still in flight after {} ms; the handover goes on", left, deps.drain().toMillis() );
+        }
+    }
+
+    /**
+     * The readiness grace: writes are still served while the proxy notices the 503 and stops routing here. Capped at
+     * the drain bound; ends early when the lease is lost (the role turned EXITING) or on an interrupt (kept aside and
+     * handed back at the end, as in {@link #awaitInFlight}).
+     */
+    private void awaitReadinessGrace( final RoleMachine machine ) {
+        final long grace = Math.min( deps.readinessGrace().toNanos(), deps.drain().toNanos() );
+        final long start = deps.clock().nanoTime();
+        long left = grace;
+        while ( left > 0 && machine.role() != HaRole.EXITING ) {
+            try {
+                Thread.sleep( Math.max( 1L, Math.min( POLL_MILLIS, left / 1_000_000L ) ) );
+            } catch ( final InterruptedException e ) {
+                interrupted = true;
+                LOG.warn( "Interrupted during the readiness grace ({} ms left); the drain begins now",
+                        left / 1_000_000L );
+                return;
+            }
+            left = grace - ( deps.clock().nanoTime() - start );
         }
     }
 

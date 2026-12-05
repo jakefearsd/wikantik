@@ -74,12 +74,20 @@ final class BootPreference {
 
     /** Nanoseconds a free row must hold still before it is taken. */
     long need( final LeaseRow row, final long now ) {
-        final boolean defer = young( now ) && row.holderVersion() != null && !row.holderVersion().equals( version )
-                && ( row.stackRestarted() || freeBeforeFirstRead( row ) );
+        final boolean defer = defers( row, now );
         if ( row.released() ) {
             return defer ? lease : 0;
         }
         return defer ? 2 * lease : lease;
+    }
+
+    /**
+     * Whether this machine defers to the version that was last active: young, on another version than the row's
+     * {@code holder_version}, and the row says the host restarted (stack restarted, or free before the first read).
+     */
+    boolean defers( final LeaseRow row, final long now ) {
+        return young( now ) && row.holderVersion() != null && !row.holderVersion().equals( version )
+                && ( row.stackRestarted() || freeBeforeFirstRead( row ) );
     }
 
     private boolean young( final long now ) {

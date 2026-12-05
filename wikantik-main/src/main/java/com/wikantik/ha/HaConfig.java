@@ -27,7 +27,8 @@ import java.util.Properties;
 
 /** Lease-mode configuration; every key is declared in {@code ini/wikantik.properties}. */
 public record HaConfig( HaMode mode, String holderId, Duration lease, Duration renew, Duration deadline,
-                        Duration poll, Duration refresh, Duration drain, Duration holdWindow, URI probeUrl ) {
+                        Duration poll, Duration refresh, Duration drain, Duration holdWindow, URI probeUrl,
+                        Duration readinessGrace ) {
 
     public static final String KEY_MODE = "wikantik.ha.mode";
     public static final String KEY_HOLDER_ID = "wikantik.ha.holderId";
@@ -37,12 +38,16 @@ public record HaConfig( HaMode mode, String holderId, Duration lease, Duration r
     public static final String KEY_POLL = "wikantik.ha.standby.pollSeconds";
     public static final String KEY_REFRESH = "wikantik.ha.standby.refreshSeconds";
     public static final String KEY_DRAIN = "wikantik.ha.drain.seconds";
+    public static final String KEY_READINESS_GRACE = "wikantik.ha.drain.readinessGraceMillis";
+    /** The declared default of {@value #KEY_READINESS_GRACE}. */
+    static final Duration DEFAULT_READINESS_GRACE = Duration.ofMillis( 2_000 );
     public static final String KEY_HOLD = "wikantik.ha.failover.holdMinutes";
     public static final String KEY_PROBE = "wikantik.ha.probeUrl";
 
     public static final String KEY_VERSION = "wikantik.ha.version";
 
     private static final SecureRandom RANDOM = new SecureRandom();
+
 
     /**
      * The version this container writes to the lease row's {@code holder_version} and compares in the boot preference
@@ -59,8 +64,9 @@ public record HaConfig( HaMode mode, String holderId, Duration lease, Duration r
      * so a stray bad lease setting never refuses a single-mode start.
      */
     public static final HaConfig SINGLE_MODE = new HaConfig( HaMode.SINGLE, "single", Duration.ofSeconds( 30 ),
-            Duration.ofSeconds( 10 ), Duration.ofSeconds( 20 ), Duration.ofSeconds( 5 ), Duration.ofSeconds( 30 ),
-            Duration.ofSeconds( 10 ), Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ) );
+            Duration.ofSeconds( 10 ), Duration.ofSeconds( 20 ), Duration.ofSeconds( 1 ), Duration.ofSeconds( 30 ),
+            Duration.ofSeconds( 10 ), Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ),
+            DEFAULT_READINESS_GRACE );
 
     /** Looks up this host's name for the holder id; a seam for tests. */
     @FunctionalInterface
@@ -95,9 +101,9 @@ public record HaConfig( HaMode mode, String holderId, Duration lease, Duration r
         }
         final String probe = p.getProperty( "wikantik.ha.probeUrl", "http://127.0.0.1:8080/api/health" ).trim();
         return new HaConfig( mode, holderId( p.getProperty( KEY_HOLDER_ID, "" ), hostName ), lease, renew, deadline,
-                seconds( p, KEY_POLL, 5 ), seconds( p, KEY_REFRESH, 30 ), seconds( p, KEY_DRAIN, 10 ),
+                seconds( p, KEY_POLL, 1 ), seconds( p, KEY_REFRESH, 30 ), seconds( p, KEY_DRAIN, 10 ),
                 Duration.ofMinutes( number( p, KEY_HOLD, 30 ) ),
-                URI.create( probe ) );
+                URI.create( probe ), readinessGrace( p ) );
     }
 
     /**
@@ -119,6 +125,20 @@ public record HaConfig( HaMode mode, String holderId, Duration lease, Duration r
             host = "wikantik";
         }
         return host;
+    }
+
+    /** {@value #KEY_READINESS_GRACE}: whole milliseconds, 0 or more (0 turns the grace off). */
+    private static Duration readinessGrace( final Properties p ) {
+        final String v = p.getProperty( KEY_READINESS_GRACE );
+        if ( v == null || v.isBlank() ) return DEFAULT_READINESS_GRACE;
+        final long n;
+        try {
+            n = Long.parseLong( v.trim() );
+        } catch ( final NumberFormatException e ) {
+            throw new IllegalArgumentException( KEY_READINESS_GRACE + " must be a whole number, not '" + v + "'", e );
+        }
+        if ( n < 0 ) throw new IllegalArgumentException( KEY_READINESS_GRACE + " must not be negative, not " + n );
+        return Duration.ofMillis( n );
     }
 
     private static Duration seconds( final Properties p, final String key, final long dflt ) {

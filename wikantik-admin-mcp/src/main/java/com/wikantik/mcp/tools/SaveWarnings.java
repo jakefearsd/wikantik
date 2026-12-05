@@ -53,4 +53,33 @@ final class SaveWarnings {
             entry.put( "mathWarnings", mathWarnings );
         }
     }
+
+    private static final java.util.regex.Pattern UNRESOLVED_REF =
+        java.util.regex.Pattern.compile( "^related page '(.*)' does not resolve" );
+
+    /**
+     * Drops from {@code entry} each {@code related.unresolved} warning naming one of {@code created}, the pages
+     * the batch really created; a sibling that failed leaves its warning in place.
+     */
+    @SuppressWarnings( "unchecked" )
+    static void dropResolvedByBatch( final Map< String, Object > entry, final java.util.Set< String > created ) {
+        if ( entry.get( "frontmatterWarnings" ) instanceof java.util.List< ? > raw ) {
+            final var kept = new java.util.ArrayList<>( (java.util.List< com.wikantik.api.frontmatter.schema.FieldViolation >) raw );
+            kept.removeIf( w -> namesBatchSlug( w, created ) );
+            if ( kept.isEmpty() ) {
+                entry.remove( "frontmatterWarnings" );
+            } else {
+                entry.put( "frontmatterWarnings", kept );
+            }
+        }
+    }
+
+    private static boolean namesBatchSlug( final com.wikantik.api.frontmatter.schema.FieldViolation w,
+                                           final java.util.Set< String > batchSlugs ) {
+        if ( batchSlugs.isEmpty() || !"related.unresolved".equals( w.code() ) || w.message() == null ) {
+            return false;
+        }
+        final var m = UNRESOLVED_REF.matcher( w.message() );
+        return m.find() && batchSlugs.contains( m.group( 1 ) );
+    }
 }

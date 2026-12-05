@@ -128,8 +128,10 @@ navigation drift without an admin in the loop. Every write tool on this server r
   upload_attachment, delete_attachment, rename_attachment
                       → top-level error "system page — refusing to attach via MCP"
 
-If you genuinely need to change a system page, route the work through the admin
-UI / direct database access — not the MCP surface. Read access (read_page,
+If you genuinely need to change a system page, do not use the MCP surface: edit
+its file under docs/wikantik-pages/ and have an operator push it with
+bin/remote.sh pages-push docs/wikantik-pages (or list the page in
+wikantik.systemPages.mcpEditable). The update_page refusal carries this as hint. Read access (read_page,
 get_backlinks, verify_pages, preview_structured_data, etc.) is unaffected.
 
 == Attachments / images ==
@@ -211,6 +213,14 @@ read_page         Read the raw Markdown body and YAML frontmatter of a page.
                   expectedContentHash to edit safely. For retrieval/summary
                   queries (token-budgeted projection rather than raw body),
                   use the agent-grade projection on the knowledge MCP endpoint.
+                  Large pages: outline:true returns the headings [{level, text,
+                  offset}] and no body; section:"<heading>" returns that
+                  section only (subsections included); offset/limit window the
+                  raw text in characters. Those answers add totalChars and
+                  truncated, and contentHash is always the hash of the WHOLE
+                  page (bare lowercase hex, no "sha256:"). Large pages: use
+                  outline, then section, then update_page edits. A bundled
+                  system page answers systemPage:true.
 
 get_page_history  Version history of a page, newest first. Returns
                   {exists, pageName, versions: [{version, author, lastModified,
@@ -218,7 +228,8 @@ get_page_history  Version history of a page, newest first. Returns
 
 diff_page         Diff between two versions of a page. Returns
                   {pageName, version1, version2, diff} where diff is plain text.
-                  Required: slug, version1 (older), version2 (newer).
+                  Required: slug, version1 (older), version2 (newer);
+                  fromVersion/toVersion are refused.
 
 get_backlinks     Pages that link to a given page.
                   Returns {pageName, backlinks: [...]} sorted alphabetically.
@@ -243,15 +254,37 @@ Write tools
 write_pages       Batch-create new wiki pages. Argument: pages, a non-empty
                   array whose items are {slug, content, metadata?} (slug and
                   content required). Pages that already exist are failed
-                  individually (use update_page to edit those). Returns
+                  individually (use update_page to edit those). A related:
+                  entry naming another page of the same batch raises no
+                  related.unresolved warning. Returns
                   {results: [{pageName, created, error?}], summary}.
 
-update_page       Edit an existing page with optimistic locking. Required:
-                  slug, expectedContentHash (the contentHash from the most
-                  recent read_page on this page). content is optional: it is
+update_page       Edit an existing page. PREFER the edits argument for any
+                  change smaller than a rewrite. edits is a list applied in
+                  order to the current body (frontmatter excluded), each item
+                  one of {old, new, replaceAll?} (old must occur exactly once
+                  unless replaceAll:true), {append} (text added at the end,
+                  as its own paragraph) or {insertAfterHeading, text} (text
+                  added at the end of the section under the heading whose text
+                  matches exactly once, any level). CRLF and LF match as equal
+                  and the page keeps its line endings. If any edit matches
+                  zero or several places NOTHING is saved and the answer is
+                  {updated:false, error:"edit not applied", index, matches,
+                  reason}: add context to old, or fix the heading, and retry.
+                  edits cannot be combined with content; metadata and
+                  removeKeys may accompany it. With edits as the only body
+                  change expectedContentHash is optional (the server re-applies
+                  the edits if the page changes under the save; send a hash only
+                  if you need the edit to fail when the page changed). An edit
+                  that changes nothing saves nothing and answers {updated:false,
+                  unchanged:true, contentHash}. Required: slug. Otherwise, for a rewrite or a
+                  metadata-only edit, send expectedContentHash (the contentHash
+                  from the most recent read_page on this page; a "sha256:"
+                  prefix is tolerated). content is optional: it is
                   the new body, and omitting it edits metadata only, leaving
-                  the body unchanged (provide at least one of content,
-                  metadata, removeKeys). Optional metadata
+                  the body unchanged (provide at least one of edits, content,
+                  metadata, removeKeys). Unknown argument names are refused
+                  with the list of valid ones. Optional metadata
                   is merged into frontmatter — listed fields are added or
                   overwritten, every other existing field is preserved, so a
                   one-field edit cannot drop the rest. Because the merge only
@@ -261,8 +294,12 @@ update_page       Edit an existing page with optimistic locking. Required:
                   does not have are ignored, and 'canonical_id' is refused —
                   it is the page's rename-stable identity. Returns {pageName,
                   updated, newContentHash, newVersion} on success or {pageName,
-                  updated:false, error:"hash mismatch", currentHash} if another
-                  writer changed the page first — re-fetch and retry.
+                  updated:false, error:"hash mismatch", currentHash,
+                  latestContent} if another writer changed the page first
+                  (pages over 20000 characters return latestContentOmitted:
+                  true and totalChars instead of latestContent: refetch just
+                  the part you need with read_page section/outline, or use
+                  edits). Re-base and retry.
 
 delete_pages      Batch-delete wiki pages. Required: slugs, confirm=true.
                   Optional: allowWithBacklinks, changeNote (audit log only).
@@ -483,12 +520,18 @@ respond_to_comment_thread
 
 Edits use optimistic concurrency, not explicit locks. The flow is:
 
-  1. Call read_page to fetch the current content and contentHash.
-  2. Compose the new content locally.
-  3. Call update_page with expectedContentHash set to the hash from step 1.
-  4. If another writer changed the page first, update_page returns
-     {updated:false, error:"hash mismatch", currentHash}. Re-fetch with
-     read_page, re-base your edits onto the new content, and retry.
+  1. For a small change, skip the read of the whole page: call update_page with
+     edits ({old,new}, {append}, {insertAfterHeading,text}). The save itself is
+     the lock: it is refused if the page changed since the server read it, and an
+     edits-only call with no hash is then rebuilt on the new text (up to 3 tries),
+     so two concurrent appends both survive. An anchor that no longer matches
+     exactly once refuses the whole call and saves nothing.
+  2. For a rewrite or a metadata-only change, call read_page to fetch the
+     current content and contentHash, compose the new content locally, and call
+     update_page with expectedContentHash set to that hash.
+  3. If another writer changed the page first, update_page returns
+     {updated:false, error:"hash mismatch", currentHash} (plus latestContent
+     unless the page exceeds 20000 characters). Re-fetch, re-base, and retry.
 
 This avoids long-lived locks, lets human and agent writers coexist, and makes
 hash mismatches a recoverable signal rather than a hard failure.
@@ -531,8 +574,9 @@ server suggests matching pages.
   history entry is the tool name. mark_page_verified accepts an optional
   changeNote for the page's version history, and delete_pages accepts one that
   is recorded in the audit log only — use them to explain the change.
-- For edits, fetch with read_page first, edit, then update_page with
-  expectedContentHash. The hash is your concurrency guard.
+- For edits, prefer update_page with edits (no hash needed, a few tokens). Only
+  for a full rewrite or a metadata-only change: fetch with read_page first, then
+  update_page with expectedContentHash. The hash is your concurrency guard.
 - Use write_pages to create many pages in one call. Per-page results let you
   retry only the failures.
 - After creating or updating pages, call verify_pages to confirm integrity in

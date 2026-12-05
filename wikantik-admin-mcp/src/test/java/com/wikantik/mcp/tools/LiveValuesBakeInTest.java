@@ -73,7 +73,7 @@ class LiveValuesBakeInTest {
 
         final ArgumentCaptor< SaveOptions > opts = ArgumentCaptor.forClass( SaveOptions.class );
         final ArgumentCaptor< String > body = ArgumentCaptor.forClass( String.class );
-        verify( helper ).saveText( eq( "P" ), body.capture(), opts.capture() );
+        verify( helper ).saveTracked( eq( "P" ), body.capture(), opts.capture() );
         assertTokensIntact( opts.getValue().metadata(), body.getValue() );
     }
 

@@ -129,4 +129,16 @@ class DiffPageToolTest {
         assertEquals( "a\n\nb", DiffPageTool.stripHtml( "a<p></p><p></p><p></p>b" ), "three or more newlines collapse to two" );
         assertEquals( "x", DiffPageTool.stripHtml( "  <p>x</p>  " ), "result is stripped" );
     }
+
+    @Test
+    void fromVersionToVersionAreRefusedNamingTheRightParameters() {
+        final Map< String, Object > args = new HashMap<>();
+        args.put( "slug", "Anything" );
+        args.put( "fromVersion", 1 );
+        args.put( "toVersion", 2 );
+        final McpSchema.CallToolResult result = tool.execute( args );
+        assertTrue( Boolean.TRUE.equals( result.isError() ) );
+        final String t = ( ( McpSchema.TextContent ) result.content().get( 0 ) ).text();
+        assertTrue( t.contains( "version1" ) && t.contains( "version2" ) && t.contains( "fromVersion" ), t );
+    }
 }

@@ -107,7 +107,10 @@ public class McpProtocolIT extends WithMcpTestSetup {
         Assertions.assertTrue( toolRequiredParams.get( "get_backlinks" ).contains( "slug" ) );
         Assertions.assertTrue( toolRequiredParams.get( "write_pages" ).contains( "pages" ) );
         Assertions.assertTrue( toolRequiredParams.get( "update_page" ).contains( "slug" ) );
-        Assertions.assertTrue( toolRequiredParams.get( "update_page" ).contains( "expectedContentHash" ) );
+        // expectedContentHash is OPTIONAL in the schema since update_page took `edits` (an edits-only call is locked
+        // by its anchors and the save-time hash pin); the tool still refuses content or metadata-only calls without it.
+        Assertions.assertFalse( toolRequiredParams.get( "update_page" ).contains( "expectedContentHash" ),
+                "update_page expectedContentHash is checked at execute() time, not advertised as required" );
         // content is OPTIONAL since the merge-safe update_page fix (metadata-only edits leave the
         // body untouched), so it must NOT be advertised as required.
         Assertions.assertFalse( toolRequiredParams.get( "update_page" ).contains( "content" ),

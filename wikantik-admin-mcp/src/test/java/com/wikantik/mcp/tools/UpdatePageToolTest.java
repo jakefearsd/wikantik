@@ -43,19 +43,34 @@ import static org.mockito.Mockito.*;
 
 class UpdatePageToolTest {
 
+    /** A helper mock whose saveTracked delegates to saveText, so tests stub and verify the one method. */
+    private static PageSaveHelper helperMock() {
+        return mock( PageSaveHelper.class, inv -> {
+            if ( "saveTracked".equals( inv.getMethod().getName() ) && inv.getArguments().length == 3 ) {
+                final PageSaveHelper self = (PageSaveHelper) inv.getMock();
+                final Page saved = self.saveText( inv.getArgument( 0 ), inv.getArgument( 1 ), inv.getArgument( 2 ) );
+                return new com.wikantik.api.pages.SaveOutcome( saved, 0, false );
+            }
+            return org.mockito.Answers.RETURNS_DEFAULTS.answer( inv );
+        } );
+    }
+
+
     @Test
     void name_isUpdatePage() {
         assertEquals( "update_page",
-            new UpdatePageTool( mock( PageSaveHelper.class ), mock( PageManager.class ), null ).name() );
+            new UpdatePageTool( helperMock(), mock( PageManager.class ), null ).name() );
     }
 
     @Test
-    void definition_requiresOnlySlugAndHash_contentOptional() {
+    void definition_requiresOnlySlug_hashAndContentOptional() {
         final UpdatePageTool t = new UpdatePageTool(
-            mock( PageSaveHelper.class ), mock( PageManager.class ), null );
+            helperMock(), mock( PageManager.class ), null );
         final var req = ToolSchemas.required( t.definition().inputSchema() );
         assertTrue( req.contains( "slug" ) );
-        assertTrue( req.contains( "expectedContentHash" ) );
+        // The hash is enforced at run time (optional only for an edits-only body change), so the
+        // schema must not require it or the SDK would refuse an edits call before execute().
+        assertFalse( req.contains( "expectedContentHash" ) );
         // content is now OPTIONAL — a metadata-only edit must not require re-sending the body.
         assertFalse( req.contains( "content" ) );
     }
@@ -63,7 +78,7 @@ class UpdatePageToolTest {
     @Test
     void execute_updatesWhenHashMatches() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 2 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -89,7 +104,7 @@ class UpdatePageToolTest {
     @Test
     void execute_refusesAnUnreadableAccessRuleCitingTheReason() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 2 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -124,7 +139,7 @@ class UpdatePageToolTest {
     @Test
     void execute_anAccessRuleRefusalIsBoundedAndCarriesTheTotal() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 2 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -145,7 +160,7 @@ class UpdatePageToolTest {
     @Test
     void execute_anAccessRuleRefusalClearsTheWarningSinks() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 2 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -169,7 +184,7 @@ class UpdatePageToolTest {
     @Test
     void execute_refusesOnFrontmatterValidationErrorCitingViolations() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 2 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -194,7 +209,7 @@ class UpdatePageToolTest {
     @Test
     void execute_surfacesFrontmatterWarningsOnSuccess() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 2 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -221,7 +236,7 @@ class UpdatePageToolTest {
     @Test
     void execute_warnsWhenTheEditDropsLiveValueTokens() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 2 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -245,7 +260,7 @@ class UpdatePageToolTest {
     @Test
     void execute_doesNotWarnWhenTokensSurvive() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 2 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -261,7 +276,7 @@ class UpdatePageToolTest {
     @Test
     void execute_doesNotSurfaceAnotherPagesFrontmatterWarnings() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 2 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -293,7 +308,7 @@ class UpdatePageToolTest {
     @Test
     void execute_preservesExistingFrontmatterWhenBodyOnlyContent() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 3 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -324,7 +339,7 @@ class UpdatePageToolTest {
     @Test
     void execute_metadataOnlyEditKeepsBody() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 4 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -355,7 +370,7 @@ class UpdatePageToolTest {
     @Test
     void execute_removeKeysDeletesTheField() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 3 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -377,7 +392,7 @@ class UpdatePageToolTest {
     @Test
     void execute_removeKeysAppliesAfterTheMetadataMerge() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 3 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -404,7 +419,7 @@ class UpdatePageToolTest {
     @Test
     void execute_removeKeysRefusesCanonicalId() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 3 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -425,7 +440,7 @@ class UpdatePageToolTest {
     @Test
     void execute_removeKeysIgnoresAbsentFields() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 3 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -445,7 +460,7 @@ class UpdatePageToolTest {
     @Test
     void execute_removeKeysAloneIsAValidEdit() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 3 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -462,7 +477,7 @@ class UpdatePageToolTest {
     @Test
     void execute_errorsWhenNeitherContentNorMetadata() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 2 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -486,7 +501,7 @@ class UpdatePageToolTest {
         // must be the hash of the ACTUAL persisted text — identical to what a later
         // read_page returns — so the agent can chain edits without a read-after-write.
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 2 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -516,7 +531,7 @@ class UpdatePageToolTest {
     @Test
     void execute_failsOnHashMismatch() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         when( pm.getPage( "P" ) ).thenReturn( mock( Page.class ) );
         when( pm.getPureText( eq( "P" ), anyInt() ) ).thenReturn( "drift body" );
 
@@ -543,7 +558,7 @@ class UpdatePageToolTest {
     @Test
     void execute_failsWhenPageDoesNotExist() {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         when( pm.getPage( "Missing" ) ).thenReturn( null );
 
         final UpdatePageTool tool = new UpdatePageTool( helper, pm, null );
@@ -560,7 +575,7 @@ class UpdatePageToolTest {
     @Test
     void execute_returnsErrorOnBlankPageName() {
         final UpdatePageTool tool = new UpdatePageTool(
-            mock( PageSaveHelper.class ), mock( PageManager.class ), null );
+            helperMock(), mock( PageManager.class ), null );
         final McpSchema.CallToolResult result = tool.execute( Map.of(
             "slug", "",
             "content", "body",
@@ -572,7 +587,7 @@ class UpdatePageToolTest {
     @Test
     void execute_returnsErrorOnBlankHash() {
         final UpdatePageTool tool = new UpdatePageTool(
-            mock( PageSaveHelper.class ), mock( PageManager.class ), null );
+            helperMock(), mock( PageManager.class ), null );
         final McpSchema.CallToolResult result = tool.execute( Map.of(
             "slug", "P",
             "content", "body",
@@ -586,7 +601,7 @@ class UpdatePageToolTest {
         // Defends shipped CSS / menu / help pages: even if the agent has a valid
         // contentHash for a system page, the tool must refuse to write.
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final SystemPageRegistry sys = mock( SystemPageRegistry.class );
         when( sys.isSystemPage( "CSSRibbon" ) ).thenReturn( true );
 
@@ -611,7 +626,7 @@ class UpdatePageToolTest {
         // About is a system page but is MCP-editable (editorial default content),
         // so update_page must NOT refuse it — it proceeds past the system-page guard.
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final SystemPageRegistry sys = mock( SystemPageRegistry.class );
         when( sys.isSystemPage( "About" ) ).thenReturn( true );
         when( sys.isMcpEditable( "About" ) ).thenReturn( true );
@@ -638,7 +653,7 @@ class UpdatePageToolTest {
         final PageManager pm = mock( PageManager.class );
         when( pm.getPage( anyString() ) ).thenThrow( new RuntimeException( "DB offline" ) );
         final UpdatePageTool tool = new UpdatePageTool(
-            mock( PageSaveHelper.class ), pm, null );
+            helperMock(), pm, null );
         final McpSchema.CallToolResult result = tool.execute( Map.of(
             "slug", "P",
             "content", "body",
@@ -663,7 +678,7 @@ class UpdatePageToolTest {
         when( pm.getPage( "P" ) ).thenReturn( existing );
         when( pm.getPureText( eq( "P" ), anyInt() ) ).thenReturn( "cur" );
 
-        final var json = jsonOf( new UpdatePageTool( mock( PageSaveHelper.class ), pm, null ).execute( Map.of(
+        final var json = jsonOf( new UpdatePageTool( helperMock(), pm, null ).execute( Map.of(
             "slug", "P", "content", "new", "expectedContentHash", McpToolUtils.computeContentHash( "cur" ) ) ) );
 
         assertEquals( 5, json.get( "newVersion" ).getAsInt() );
@@ -674,7 +689,7 @@ class UpdatePageToolTest {
     @Test
     void execute_hashMismatchCarriesTheCurrentHashVersionAndLatestContent() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 7 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -696,7 +711,7 @@ class UpdatePageToolTest {
         when( pm.getPage( "P" ) ).thenReturn( mock( Page.class ) );
         when( pm.getPureText( eq( "P" ), anyInt() ) ).thenReturn( null );
 
-        final var json = jsonOf( new UpdatePageTool( mock( PageSaveHelper.class ), pm, null ).execute( Map.of(
+        final var json = jsonOf( new UpdatePageTool( helperMock(), pm, null ).execute( Map.of(
             "slug", "P", "content", "new", "expectedContentHash", "stale" ) ) );
 
         assertEquals( "", json.get( "latestContent" ).getAsString() );
@@ -706,7 +721,7 @@ class UpdatePageToolTest {
     @Test
     void execute_aPageWithNoStoredTextIsHashedAsEmptyAndCanBeUpdated() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 1 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -724,7 +739,7 @@ class UpdatePageToolTest {
     @Test
     void execute_carriesTheExistingCanonicalIdForwardWhenTheAgentOmitsIt() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 1 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -742,7 +757,7 @@ class UpdatePageToolTest {
     @Test
     void execute_aBodyOnlyEditOfAFrontmatterFreePageSavesNoMetadata() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final PageSaveHelper helper = helperMock();
         final Page existing = mock( Page.class );
         when( existing.getVersion() ).thenReturn( 1 );
         when( pm.getPage( "P" ) ).thenReturn( existing );
@@ -770,9 +785,565 @@ class UpdatePageToolTest {
         com.wikantik.api.content.ContentWarningSink.put( List.of( new com.wikantik.api.content.ContentViolation(
             "body", Severity.WARNING, "C", "stale math", null ) ) );
 
-        final String text = textOf( new UpdatePageTool( mock( PageSaveHelper.class ), pm, null ).execute( Map.of(
+        final String text = textOf( new UpdatePageTool( helperMock(), pm, null ).execute( Map.of(
             "slug", "P", "content", "new", "expectedContentHash", McpToolUtils.computeContentHash( "cur" ) ) ) );
 
         assertFalse( text.contains( "stale" ), text );
+    }
+
+    // --- edits: anchored body edits (A1/A2), bounded mismatch (A4), hash prefix (A5), A7 hint ---------------
+
+    private static final String CRLF_PAGE = "---\r\ntitle: T\r\ncluster: c\r\n---\r\n# Top\r\n\r\nline one\r\nline two\r\n";
+
+    private PageManager pageHolding( final String text ) {
+        final PageManager pm = mock( PageManager.class );
+        final Page existing = mock( Page.class );
+        when( existing.getVersion() ).thenReturn( 2 );
+        when( pm.getPage( "P" ) ).thenReturn( existing );
+        when( pm.getPureText( eq( "P" ), anyInt() ) ).thenReturn( text );
+        return pm;
+    }
+
+    private String savedBody( final PageSaveHelper helper ) throws Exception {
+        final ArgumentCaptor< String > body = ArgumentCaptor.forClass( String.class );
+        verify( helper ).saveText( eq( "P" ), body.capture(), any( SaveOptions.class ) );
+        return body.getValue();
+    }
+
+    private String run( final PageSaveHelper helper, final PageManager pm, final Map< String, Object > args ) {
+        final UpdatePageTool tool = new UpdatePageTool( helper, pm, null );
+        tool.setDefaultAuthor( "bot" );
+        return textOf( tool.execute( args ) );
+    }
+
+    private static Map< String, Object > args( final Object... kv ) {
+        final Map< String, Object > m = new java.util.LinkedHashMap<>();
+        m.put( "slug", "P" );
+        for ( int i = 0; i < kv.length; i += 2 ) {
+            m.put( (String) kv[ i ], kv[ i + 1 ] );
+        }
+        return m;
+    }
+
+    @Test
+    void edits_replaceWithoutAHash_savesTheEditedBody() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "---\ntitle: T\n---\nhello world\nbye\n" ),
+            args( "edits", List.of( Map.of( "old", "world", "new", "there" ) ) ) );
+        assertTrue( text.contains( "\"updated\":true" ), text );
+        assertEquals( "hello there\nbye\n", savedBody( helper ) );
+    }
+
+    @Test
+    void edits_onACrlfPage_matchAcrossLfAndKeepCrlf() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( CRLF_PAGE ),
+            args( "edits", List.of( Map.of( "old", "line one\nline two", "new", "X\nY" ) ) ) );
+        assertTrue( text.contains( "\"updated\":true" ), text );
+        assertEquals( "# Top\r\n\r\nX\r\nY\r\n", savedBody( helper ) );
+    }
+
+    @Test
+    void edits_oldWithCrlfMatchesAnLfPage() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        run( helper, pageHolding( "a\nb\n" ),
+            args( "edits", List.of( Map.of( "old", "a\r\nb", "new", "c" ) ) ) );
+        assertEquals( "c\n", savedBody( helper ) );
+    }
+
+    @Test
+    void edits_notUnique_savesNothingAndNamesIndexAndMatches() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "x one x two x\n" ),
+            args( "edits", List.of( Map.of( "old", "one", "new", "1" ), Map.of( "old", "x", "new", "y" ) ) ) );
+        assertTrue( text.contains( "\"updated\":false" ), text );
+        assertTrue( text.contains( "edit not applied" ), text );
+        assertTrue( text.contains( "\"index\":1" ), text );
+        assertTrue( text.contains( "\"matches\":3" ), text );
+        verify( helper, never() ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+    }
+
+    @Test
+    void edits_noMatch_savesNothingWithZeroMatches() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "alpha\n" ),
+            args( "edits", List.of( Map.of( "old", "beta", "new", "g" ) ) ) );
+        assertTrue( text.contains( "\"index\":0" ) && text.contains( "\"matches\":0" ), text );
+        verify( helper, never() ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+    }
+
+    @Test
+    void edits_replaceAllReplacesEveryOccurrence_andStillNeedsOne() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        run( helper, pageHolding( "x a x b x\n" ),
+            args( "edits", List.of( Map.of( "old", "x", "new", "y", "replaceAll", true ) ) ) );
+        assertEquals( "y a y b y\n", savedBody( helper ) );
+
+        final PageSaveHelper helper2 = helperMock();
+        final String text = run( helper2, pageHolding( "q\n" ),
+            args( "edits", List.of( Map.of( "old", "x", "new", "y", "replaceAll", true ) ) ) );
+        assertTrue( text.contains( "edit not applied" ) && text.contains( "\"matches\":0" ), text );
+    }
+
+    @Test
+    void edits_areAppliedInOrder_laterOnesSeeEarlierResults() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        run( helper, pageHolding( "one\n" ), args( "edits", List.of(
+            Map.of( "old", "one", "new", "two" ), Map.of( "old", "two", "new", "three" ) ) ) );
+        assertEquals( "three\n", savedBody( helper ) );
+    }
+
+    @Test
+    void edits_doNotTouchFrontmatter() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "---\ntitle: T\n---\nbody\n" ),
+            args( "edits", List.of( Map.of( "old", "title", "new", "x" ) ) ) );
+        assertTrue( text.contains( "\"matches\":0" ), "the frontmatter is not searched: " + text );
+    }
+
+    @Test
+    void edits_append_putsTextOnItsOwnParagraph() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        run( helper, pageHolding( "para\n\n\n" ), args( "edits", List.of( Map.of( "append", "tail\n" ) ) ) );
+        assertEquals( "para\n\ntail\n", savedBody( helper ) );
+    }
+
+    @Test
+    void edits_append_addsMissingNewlineAndKeepsCrlf() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        run( helper, pageHolding( "---\r\ntitle: T\r\n---\r\nlast" ),
+            args( "edits", List.of( Map.of( "append", "added" ) ) ) );
+        assertEquals( "last\r\n\r\nadded\r\n", savedBody( helper ) );
+    }
+
+    @Test
+    void edits_append_toAnEmptyBody() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        run( helper, pageHolding( "---\ntitle: T\n---\n" ), args( "edits", List.of( Map.of( "append", "first" ) ) ) );
+        assertEquals( "first\n", savedBody( helper ) );
+    }
+
+    @Test
+    void edits_append_toAListContinuesTheList() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        run( helper, pageHolding( "- a\n- b\n" ), args( "edits", List.of( Map.of( "append", "- c" ) ) ) );
+        assertEquals( "- a\n- b\n- c\n", savedBody( helper ) );
+    }
+
+    private static final String DOC = "# Title\n\nintro\n\n## Alpha\n\nalpha text\n\n### Sub\n\nsub text\n\n## Beta\n\nbeta text\n";
+
+    @Test
+    void edits_insertAfterHeading_addsAtTheEndOfTheSectionIncludingSubsections() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        run( helper, pageHolding( DOC ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "Alpha", "text", "added para" ) ) ) );
+        assertEquals( "# Title\n\nintro\n\n## Alpha\n\nalpha text\n\n### Sub\n\nsub text\n\nadded para\n\n## Beta\n\nbeta text\n",
+            savedBody( helper ) );
+    }
+
+    @Test
+    void edits_insertAfterHeading_subsectionEndsAtTheNextSameOrHigherHeading() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        run( helper, pageHolding( DOC ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "### Sub", "text", "more" ) ) ) );
+        assertEquals( "# Title\n\nintro\n\n## Alpha\n\nalpha text\n\n### Sub\n\nsub text\n\nmore\n\n## Beta\n\nbeta text\n",
+            savedBody( helper ) );
+    }
+
+    @Test
+    void edits_insertAfterHeading_lastSectionAndEmptySection() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        run( helper, pageHolding( "# A\n## B\n# C\nc text\n" ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "B", "text", "in b" ),
+            Map.of( "insertAfterHeading", "C", "text", "in c" ) ) ) );
+        assertEquals( "# A\n## B\n\nin b\n# C\nc text\n\nin c\n", savedBody( helper ) );
+    }
+
+    @Test
+    void edits_insertAfterHeading_ignoresHeadingsInsideFences_andKeepsCrlf() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String page = "# A\r\n\r\n```sh\r\n# not a heading\r\n```\r\n\r\n## B\r\n\r\nb\r\n";
+        run( helper, pageHolding( page ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "A", "text", "x" ) ) ) );
+        // B is a subsection of A, so the end of A's section is after B's text.
+        assertEquals( "# A\r\n\r\n```sh\r\n# not a heading\r\n```\r\n\r\n## B\r\n\r\nb\r\n\r\nx\r\n", savedBody( helper ) );
+
+        final PageSaveHelper helper2 = helperMock();
+        final String text = run( helper2, pageHolding( page ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "not a heading", "text", "x" ) ) ) );
+        assertTrue( text.contains( "edit not applied" ) && text.contains( "\"matches\":0" ), text );
+    }
+
+    @Test
+    void edits_insertAfterHeading_ambiguousHeadingRefused() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "## Notes\n\na\n\n### Notes\n\nb\n" ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "Notes", "text", "x" ) ) ) );
+        assertTrue( text.contains( "edit not applied" ) && text.contains( "\"matches\":2" ), text );
+        verify( helper, never() ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+    }
+
+    @Test
+    void edits_withContent_isRefused() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "a\n" ), args( "content", "b",
+            "edits", List.of( Map.of( "append", "c" ) ) ) );
+        assertTrue( text.contains( "edits" ) && text.contains( "content" ), text );
+        verify( helper, never() ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+    }
+
+    @Test
+    void edits_withMetadataAndRemoveKeys_isAllowed() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "---\ntitle: T\nold: v\n---\nbody\n" ), args(
+            "edits", List.of( Map.of( "append", "more" ) ),
+            "metadata", Map.of( "summary", "a summary that is long enough to be a reasonable one" ),
+            "removeKeys", List.of( "old" ) ) );
+        assertTrue( text.contains( "\"updated\":true" ), text );
+        final ArgumentCaptor< SaveOptions > opts = ArgumentCaptor.forClass( SaveOptions.class );
+        verify( helper ).saveText( eq( "P" ), eq( "body\n\nmore\n" ), opts.capture() );
+        assertFalse( opts.getValue().metadata().containsKey( "old" ) );
+        assertEquals( "T", opts.getValue().metadata().get( "title" ) );
+    }
+
+    @Test
+    void edits_aSuppliedHashIsStillEnforced() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "a\n" ), args( "expectedContentHash", "stale",
+            "edits", List.of( Map.of( "append", "c" ) ) ) );
+        assertTrue( text.contains( "hash mismatch" ), text );
+        verify( helper, never() ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+    }
+
+    @Test
+    void edits_aMatchingHashIsAccepted() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "a\n" ), args(
+            "expectedContentHash", McpToolUtils.computeContentHash( "a\n" ),
+            "edits", List.of( Map.of( "append", "c" ) ) ) );
+        assertTrue( text.contains( "\"updated\":true" ), text );
+    }
+
+    @Test
+    void metadataOnlyWithoutAHash_isStillRefused() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "a\n" ), args( "metadata", Map.of( "summary", "s" ) ) );
+        assertTrue( text.contains( "expectedContentHash required" ), text );
+        verify( helper, never() ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+    }
+
+    @Test
+    void edits_malformedEntriesAreRefusedWithTheirIndex() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "a\n" ), args( "edits", List.of(
+            Map.of( "append", "ok" ), Map.of( "bogus", "x" ) ) ) );
+        assertTrue( text.contains( "edit not applied" ) && text.contains( "\"index\":1" ), text );
+        verify( helper, never() ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+    }
+
+    @Test
+    void hashMismatch_onALargePage_omitsLatestContentAndSaysHow() throws Exception {
+        final String big = "x".repeat( 20_001 );
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( big ), args( "content", "new", "expectedContentHash", "stale" ) );
+        assertTrue( text.contains( "hash mismatch" ), text );
+        assertFalse( text.contains( "latestContent\":" ), "no body above the cap: " + text.length() );
+        assertTrue( text.contains( "\"latestContentOmitted\":true" ), text );
+        assertTrue( text.contains( "\"totalChars\":20001" ), text );
+        assertTrue( text.contains( "read_page" ) && text.contains( "outline" ), text );
+        assertTrue( text.length() < 2_000, "answer stays small" );
+    }
+
+    @Test
+    void hashMismatch_atTheCapStillCarriesLatestContent() throws Exception {
+        final String exact = "x".repeat( 20_000 );
+        final String text = run( helperMock(), pageHolding( exact ),
+            args( "content", "new", "expectedContentHash", "stale" ) );
+        assertTrue( text.contains( "latestContent\":" ), text.substring( 0, 200 ) );
+        assertFalse( text.contains( "latestContentOmitted" ) );
+    }
+
+    @Test
+    void expectedContentHash_acceptsASha256Prefix() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "cur" ), args( "content", "new",
+            "expectedContentHash", "sha256:" + McpToolUtils.computeContentHash( "cur" ) ) );
+        assertTrue( text.contains( "\"updated\":true" ), text );
+    }
+
+    @Test
+    void systemPageRefusal_namesTheWayToChangeOne() throws Exception {
+        final SystemPageRegistry sys = mock( SystemPageRegistry.class );
+        when( sys.isSystemPage( "CSSRibbon" ) ).thenReturn( true );
+        final UpdatePageTool tool = new UpdatePageTool( helperMock(), mock( PageManager.class ), sys );
+        final String text = textOf( tool.execute( Map.of( "slug", "CSSRibbon", "content", "x", "expectedContentHash", "h" ) ) );
+        assertTrue( text.contains( "system page" ), text );
+        assertTrue( text.contains( "pages-push" ) && text.contains( "mcpEditable" ), text );
+    }
+
+    @Test
+    void unknownArgument_isRefusedListingTheValidNames() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "a\n" ), args( "expectedHash", "h", "content", "b" ) );
+        assertTrue( text.contains( "expectedHash" ), text );
+        assertTrue( text.contains( "expectedContentHash" ) && text.contains( "removeKeys" ) && text.contains( "edits" ), text );
+        verify( helper, never() ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+    }
+
+    @Test
+    void definition_documentsEditsAndItsExample() {
+        final McpSchema.Tool def = new UpdatePageTool( helperMock(), mock( PageManager.class ), null ).definition();
+        assertTrue( ToolSchemas.properties( def.inputSchema() ).containsKey( "edits" ) );
+        assertFalse( ToolSchemas.required( def.inputSchema() ).contains( "expectedContentHash" ),
+            "the hash is optional when edits is the only body change" );
+        assertTrue( def.description().contains( "edits" ) );
+    }
+
+    // --- round 1 review fixes ------------------------------------------------------------------------
+
+    /** A page store whose text can be changed by "another writer" between the tool's read and its save. */
+    private static final class RacingPage {
+        final PageManager pm = mock( PageManager.class );
+        final PageSaveHelper helper = helperMock();
+        volatile String text;
+        volatile boolean gone;
+        static final String GONE = "\u0000gone";
+        final java.util.List< String > expectedHashes = new java.util.ArrayList<>();
+        int saveCalls;
+
+        RacingPage( final String initial, final java.util.function.IntFunction< String > otherWriterBeforeSave ) throws Exception {
+            text = initial;
+            final Page page = mock( Page.class );
+            when( page.getVersion() ).thenReturn( 2 );
+            when( pm.getPage( "P" ) ).thenAnswer( inv -> gone ? null : page );
+            when( pm.getPureText( eq( "P" ), anyInt() ) ).thenAnswer( inv -> text );
+            doAnswer( inv -> {
+                saveCalls++;
+                final String other = otherWriterBeforeSave == null ? null : otherWriterBeforeSave.apply( saveCalls );
+                if ( GONE.equals( other ) ) {
+                    gone = true;
+                    text = null;
+                } else if ( other != null ) {
+                    text = other;
+                }
+                final SaveOptions o = inv.getArgument( 2 );
+                expectedHashes.add( o.expectedContentHash() );
+                if ( o.expectedContentHash() != null
+                        && !o.expectedContentHash().equals( McpToolUtils.computeContentHash( text == null ? "" : text ) ) ) {
+                    throw new com.wikantik.api.pages.VersionConflictException( "P", -1, -1, true );
+                }
+                text = inv.getArgument( 1 );
+                return null;
+            } ).when( helper ).saveText( eq( "P" ), anyString(), any( SaveOptions.class ) );
+        }
+    }
+
+    @Test
+    void race_twoConcurrentAppendsBothSurvive() throws Exception {
+        final RacingPage page = new RacingPage( "a\n", n -> n == 1 ? "a\n\nB\n" : null );
+        final String answer = run( page.helper, page.pm, args( "edits", List.of( Map.of( "append", "C" ) ) ) );
+        assertTrue( answer.contains( "\"updated\":true" ), answer );
+        assertEquals( "a\n\nB\n\nC\n", page.text, "the other writer's append is kept, ours is rebuilt on top" );
+        assertEquals( 2, page.saveCalls );
+    }
+
+    @Test
+    void race_withASuppliedHash_answersHashMismatchAndSavesNothing() throws Exception {
+        final RacingPage page = new RacingPage( "a\n", n -> "a\n\nB\n" );
+        final String answer = run( page.helper, page.pm, args(
+            "expectedContentHash", McpToolUtils.computeContentHash( "a\n" ),
+            "edits", List.of( Map.of( "append", "C" ) ) ) );
+        assertTrue( answer.contains( "hash mismatch" ) && answer.contains( "\"updated\":false" ), answer );
+        assertEquals( "a\n\nB\n", page.text );
+        assertEquals( 1, page.saveCalls, "no rebuild when the caller pinned a hash" );
+    }
+
+    @Test
+    void race_contentSaveAnswersHashMismatch() throws Exception {
+        final RacingPage page = new RacingPage( "a\n", n -> "changed\n" );
+        final String answer = run( page.helper, page.pm, args( "content", "mine",
+            "expectedContentHash", McpToolUtils.computeContentHash( "a\n" ) ) );
+        assertTrue( answer.contains( "hash mismatch" ), answer );
+        assertEquals( "changed\n", page.text );
+    }
+
+    @Test
+    void race_anAnchorThatVanishedGivesEditNotApplied() throws Exception {
+        final RacingPage page = new RacingPage( "keep target\n", n -> n == 1 ? "keep other\n" : null );
+        final String answer = run( page.helper, page.pm, args( "edits", List.of( Map.of( "old", "target", "new", "x" ) ) ) );
+        assertTrue( answer.contains( "edit not applied" ) && answer.contains( "\"matches\":0" ), answer );
+        assertEquals( "keep other\n", page.text );
+    }
+
+    @Test
+    void race_givesUpAfterThreeAttempts() throws Exception {
+        final int[] writes = { 0 };
+        final RacingPage page = new RacingPage( "a\n", n -> "a\n" + "w".repeat( ++writes[ 0 ] ) + "\n" );
+        final String answer = run( page.helper, page.pm, args( "edits", List.of( Map.of( "append", "C" ) ) ) );
+        assertTrue( answer.contains( "hash mismatch" ), answer );
+        assertEquals( 3, page.saveCalls );
+    }
+
+    @Test
+    void everySavePathPinsTheHashOfTheTextItBuiltFrom() throws Exception {
+        for ( final Map< String, Object > a : List.of(
+                args( "content", "new", "expectedContentHash", McpToolUtils.computeContentHash( "cur" ) ),
+                args( "edits", List.of( Map.of( "old", "cur", "new", "x" ) ) ),
+                args( "metadata", Map.of( "summary", "s" ), "expectedContentHash", McpToolUtils.computeContentHash( "cur" ) ) ) ) {
+            final RacingPage page = new RacingPage( "cur", null );
+            run( page.helper, page.pm, a );
+            assertEquals( List.of( McpToolUtils.computeContentHash( "cur" ) ), page.expectedHashes, a.keySet().toString() );
+        }
+    }
+
+    @Test
+    void edits_overlappingMatchesCountAsSeparateMatches() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        String text = run( helper, pageHolding( "ab ab ab\n" ), args( "edits", List.of( Map.of( "old", "ab ab", "new", "x" ) ) ) );
+        assertTrue( text.contains( "\"matches\":2" ), text );
+        text = run( helper, pageHolding( "a\n\n\nb\n" ), args( "edits", List.of( Map.of( "old", "\n\n", "new", "-" ) ) ) );
+        assertTrue( text.contains( "\"matches\":2" ), text );
+        verify( helper, never() ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+    }
+
+    @Test
+    void edits_anItemHoldingTwoKindsIsRefusedWithItsIndex() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "a\n" ), args( "edits", List.of( Map.of( "append", "ok" ),
+            Map.of( "old", "a", "new", "b", "append", "c" ) ) ) );
+        assertTrue( text.contains( "edit not applied" ) && text.contains( "\"index\":1" ) && text.contains( "more than one kind" ), text );
+        verify( helper, never() ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+    }
+
+    @Test
+    void edits_unknownKeysInAnItemAreRefusedNamingTheValidOnes() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "a\n" ), args( "edits", List.of(
+            Map.of( "old", "a", "new", "b", "replace_all", true ) ) ) );
+        assertTrue( text.contains( "replace_all" ) && text.contains( "replaceAll" ), text );
+        final String text2 = run( helper, pageHolding( "a\n" ), args( "edits", List.of( Map.of( "append", "x", "text", "y" ) ) ) );
+        assertTrue( text2.contains( "unknown key" ) && text2.contains( "text" ), text2 );
+        verify( helper, never() ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+    }
+
+    @Test
+    void edits_setextHeadingsAreSectionBoundariesAndMatchable() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        run( helper, pageHolding( "Alpha\n-----\nbody\n\nBeta\n=====\nb2\n" ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "Alpha", "text", "added" ) ) ) );
+        assertEquals( "Alpha\n-----\nbody\n\nadded\n\nBeta\n=====\nb2\n", savedBody( helper ) );
+
+        final PageSaveHelper helper2 = helperMock();
+        run( helper2, pageHolding( "Alpha\n=====\nBeta\n=====\nb2\n" ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "Alpha", "text", "in alpha" ) ) ) );
+        assertEquals( "Alpha\n=====\n\nin alpha\nBeta\n=====\nb2\n", savedBody( helper2 ) );
+    }
+
+    @Test
+    void edits_aThematicBreakAfterABlankLineIsNotAHeading() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        run( helper, pageHolding( "# T\n\ntext\n\n---\n\nmore\n" ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "T", "text", "x" ) ) ) );
+        assertEquals( "# T\n\ntext\n\n---\n\nmore\n\nx\n", savedBody( helper ) );
+
+        final String text = run( helperMock(), pageHolding( "# T\n\ntext\n\n---\n\nmore\n" ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "text", "text", "x" ) ) ) );
+        assertTrue( text.contains( "\"matches\":0" ), text );
+    }
+
+    @Test
+    void edits_closingHashesAreNotPartOfTheHeadingText() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        run( helper, pageHolding( "## Notes ##\n\nbody\n\n## Next\n" ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "Notes", "text", "n" ) ) ) );
+        assertEquals( "## Notes ##\n\nbody\n\nn\n\n## Next\n", savedBody( helper ) );
+
+        final PageSaveHelper helper2 = helperMock();
+        run( helper2, pageHolding( "## C#\n\nbody\n" ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "C#", "text", "n" ) ) ) );
+        assertEquals( "## C#\n\nbody\n\nn\n", savedBody( helper2 ) );
+    }
+
+    @Test
+    void edits_aMostlyLfPageWithOneCrlfLineStaysLf() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        run( helper, pageHolding( "one\ntwo\r\nthree\nfour\n" ), args( "edits", List.of( Map.of( "append", "five" ) ) ) );
+        assertEquals( "one\ntwo\nthree\nfour\n\nfive\n", savedBody( helper ) );
+    }
+
+    @Test
+    void unknownArgument_keysStartingWithUnderscoreAreIgnored() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "a\n" ), args( "_meta", Map.of( "progressToken", 1 ),
+            "edits", List.of( Map.of( "append", "b" ) ) ) );
+        assertTrue( text.contains( "\"updated\":true" ), text );
+    }
+
+    @Test
+    void edits_thatChangeNothingSaveNothingAndSayUnchanged() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "a\n" ), args( "edits", List.of( Map.of( "old", "a", "new", "a" ) ) ) );
+        assertTrue( text.contains( "\"updated\":false" ) && text.contains( "\"unchanged\":true" ), text );
+        assertTrue( text.contains( "\"contentHash\":\"" + McpToolUtils.computeContentHash( "a\n" ) + "\"" ), text );
+        assertFalse( text.contains( "\"error\"" ), text );
+        verify( helper, never() ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+    }
+
+    @Test
+    void edits_thatWouldMakeABodyStartWithAFrontmatterBlockAreRefused() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        String text = run( helper, pageHolding( "# Top\n" ), args( "edits", List.of(
+            Map.of( "old", "# Top", "new", "---\ntitle: x\n---\n# Top" ) ) ) );
+        assertTrue( text.contains( "edit not applied" ) && text.contains( "\"index\":0" ) && text.contains( "frontmatter" ), text );
+        text = run( helper, pageHolding( "---\ntitle: T\n---\n" ), args( "edits", List.of(
+            Map.of( "append", "---\nx\n---" ) ) ) );
+        assertTrue( text.contains( "edit not applied" ) && text.contains( "frontmatter" ), text );
+        verify( helper, never() ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+    }
+
+    @Test
+    void race_aPageDeletedMidEditIsNotRecreated() throws Exception {
+        final RacingPage page = new RacingPage( "a\n", n -> n == 1 ? RacingPage.GONE : null );
+        final String answer = run( page.helper, page.pm, args( "edits", List.of( Map.of( "append", "C" ) ) ) );
+        assertTrue( answer.contains( "\"updated\":false" ) && answer.contains( "not found" ), answer );
+        assertEquals( 1, page.saveCalls, "no second save after the page vanished" );
+        assertNull( page.text );
+    }
+
+    @Test
+    void edits_aListItemFollowedByADashLineIsNotASetextHeading() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        run( helper, pageHolding( "## Steps\n\n- one\n- two\n---\n\n## Next\n" ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "Steps", "text", "x" ) ) ) );
+        assertEquals( "## Steps\n\n- one\n- two\n---\n\nx\n\n## Next\n", savedBody( helper ) );
+
+        final String text = run( helperMock(), pageHolding( "- two\n---\n" ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "- two", "text", "x" ) ) ) );
+        assertTrue( text.contains( "\"matches\":0" ), text );
+        final String bq = run( helperMock(), pageHolding( "> quote\n---\n" ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "> quote", "text", "x" ) ) ) );
+        assertTrue( bq.contains( "\"matches\":0" ), bq );
+    }
+
+    @Test
+    void save_reportsTheVersionTheSaveWrote() throws Exception {
+        final PageManager pm = pageHolding( "a\n" );
+        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        when( helper.saveTracked( eq( "P" ), anyString(), any( SaveOptions.class ) ) )
+            .thenReturn( new com.wikantik.api.pages.SaveOutcome( mock( Page.class ), 7, false ) );
+        final String text = run( helper, pm, args( "edits", List.of( Map.of( "append", "b" ) ) ) );
+        assertTrue( text.contains( "\"newVersion\":7" ), text );
+    }
+
+    @Test
+    void save_thatChangedNothingAnswersUnchanged() throws Exception {
+        final PageManager pm = pageHolding( "---\ntitle: T\n---\nbody\n" );
+        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        when( helper.saveTracked( eq( "P" ), anyString(), any( SaveOptions.class ) ) )
+            .thenReturn( new com.wikantik.api.pages.SaveOutcome( mock( Page.class ), 2, true ) );
+        final String text = run( helper, pm, args( "metadata", Map.of( "title", "T" ),
+            "expectedContentHash", McpToolUtils.computeContentHash( "---\ntitle: T\n---\nbody\n" ) ) );
+        assertTrue( text.contains( "\"updated\":false" ) && text.contains( "\"unchanged\":true" ), text );
+        assertFalse( text.contains( "\"error\"" ), text );
     }
 }

@@ -345,4 +345,64 @@ class WritePagesToolTest {
 
         assertTrue( text.contains( "frontmatterWarnings" ) && text.contains( "too short" ), text );
     }
+
+    private String writeRelatedBatch( final boolean referencerFirst ) throws Exception {
+        final PageManager pm = mock( PageManager.class );
+        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        when( pm.getPage( anyString() ) ).thenReturn( null );
+        final java.util.function.Consumer< String > warnFor = who -> com.wikantik.api.frontmatter.schema.FrontmatterWarningSink.put( who,
+            List.of( com.wikantik.api.frontmatter.schema.FieldViolation.of( "related",
+                com.wikantik.api.frontmatter.schema.Severity.WARNING, "related.unresolved",
+                "related page 'SiblingB' does not resolve to an existing page." ),
+                com.wikantik.api.frontmatter.schema.FieldViolation.of( "related",
+                com.wikantik.api.frontmatter.schema.Severity.WARNING, "related.unresolved",
+                "related page 'Elsewhere' does not resolve to an existing page." ) ) );
+        doAnswer( inv -> { warnFor.accept( "RefA" ); return null; } ).when( helper )
+            .saveText( eq( "RefA" ), anyString(), any( SaveOptions.class ) );
+        final WritePagesTool tool = new WritePagesTool( helper, pm, null );
+        tool.setDefaultAuthor( "bot" );
+        final var a = Map.of( "slug", "RefA", "content", "a" );
+        final var b = Map.of( "slug", "SiblingB", "content", "b" );
+        return ( (McpSchema.TextContent) tool.execute( Map.of( "pages",
+            referencerFirst ? List.of( a, b ) : List.of( b, a ) ) ).content().get( 0 ) ).text();
+    }
+
+    @Test
+    void execute_aRelatedEntryNamingABatchSlugRaisesNoUnresolvedWarning_referencerFirst() throws Exception {
+        final String text = writeRelatedBatch( true );
+        assertFalse( text.contains( "related page \\u0027SiblingB" ), text );
+        assertTrue( text.contains( "related page \\u0027Elsewhere" ), text );
+    }
+
+    @Test
+    void execute_aRelatedEntryNamingABatchSlugRaisesNoUnresolvedWarning_referencerLast() throws Exception {
+        final String text = writeRelatedBatch( false );
+        assertFalse( text.contains( "related page \\u0027SiblingB" ), text );
+        assertTrue( text.contains( "related page \\u0027Elsewhere" ), text );
+    }
+
+    @Test
+    void execute_aRelatedEntryKeepsItsWarningWhenTheBatchSiblingFailsToCreate() throws Exception {
+        for ( final boolean referencerFirst : new boolean[] { true, false } ) {
+            final PageManager pm = mock( PageManager.class );
+            final PageSaveHelper helper = mock( PageSaveHelper.class );
+            when( pm.getPage( anyString() ) ).thenReturn( null );
+            doAnswer( inv -> {
+                com.wikantik.api.frontmatter.schema.FrontmatterWarningSink.put( "RefA", List.of(
+                    com.wikantik.api.frontmatter.schema.FieldViolation.of( "related",
+                        com.wikantik.api.frontmatter.schema.Severity.WARNING, "related.unresolved",
+                        "related page 'SiblingB' does not resolve to an existing page." ) ) );
+                return null;
+            } ).when( helper ).saveText( eq( "RefA" ), anyString(), any( SaveOptions.class ) );
+            doThrow( new IllegalStateException( "boom" ) ).when( helper )
+                .saveText( eq( "SiblingB" ), anyString(), any( SaveOptions.class ) );
+            final WritePagesTool tool = new WritePagesTool( helper, pm, null );
+            tool.setDefaultAuthor( "bot" );
+            final var a = Map.of( "slug", "RefA", "content", "a" );
+            final var b = Map.of( "slug", "SiblingB", "content", "b" );
+            final String text = ( (McpSchema.TextContent) tool.execute( Map.of( "pages",
+                referencerFirst ? List.of( a, b ) : List.of( b, a ) ) ).content().get( 0 ) ).text();
+            assertTrue( text.contains( "related page \\u0027SiblingB" ), text );
+        }
+    }
 }

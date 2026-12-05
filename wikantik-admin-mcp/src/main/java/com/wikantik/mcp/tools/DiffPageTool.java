@@ -97,6 +97,11 @@ public class DiffPageTool extends AbstractMcpTool {
 
     @Override
     protected McpSchema.CallToolResult doExecute( final Map< String, Object > arguments ) throws Exception {
+        if ( arguments.containsKey( "fromVersion" ) || arguments.containsKey( "toVersion" ) ) {
+            return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON,
+                    "unknown argument(s): fromVersion/toVersion. The parameters are version1 (older) and version2 (newer).",
+                    "Call get_page_history for the version numbers, then pass version1 and version2." );
+        }
         final String pageName = McpToolUtils.pageSlug( arguments );
         final int version1 = McpToolUtils.getInt( arguments, "version1", 1 );
         final int version2 = McpToolUtils.getInt( arguments, "version2", 1 );

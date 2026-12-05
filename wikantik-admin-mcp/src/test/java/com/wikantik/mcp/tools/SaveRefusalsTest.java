@@ -61,7 +61,7 @@ class SaveRefusalsTest {
         when( pm.getPage( "P" ) ).thenReturn( existing );
         when( pm.getPureText( eq( "P" ), anyInt() ) ).thenReturn( "cur" );
         if ( toThrow != null ) {
-            doThrow( toThrow ).when( helper ).saveText( eq( "P" ), any(), any( SaveOptions.class ) );
+            doThrow( toThrow ).when( helper ).saveTracked( eq( "P" ), any(), any( SaveOptions.class ) );
         }
         return text( new UpdatePageTool( helper, pm, null ).execute( Map.of(
             "slug", "P", "content", content, "expectedContentHash", McpToolUtils.computeContentHash( "cur" ) ) ) );

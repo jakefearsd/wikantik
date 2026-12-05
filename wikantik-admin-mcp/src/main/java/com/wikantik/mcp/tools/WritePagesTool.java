@@ -105,7 +105,8 @@ public class WritePagesTool extends DefaultAuthorTool {
                 "— use update_page for those. Refuses to create pages whose names match the " +
                 "system-page registry (CSS themes, menu fragments, help pages, anything shipped " +
                 "with the wiki). Per-page {created, error?} results let the agent retry only " +
-                "the failures." )
+                "the failures. A related: entry naming another page of the same batch raises no " +
+                "related.unresolved warning." )
             .inputSchema( new McpSchema.JsonSchema(
                 "object", properties, List.of( "pages" ), null, null, null ) )
             .outputSchema( outputSchema )
@@ -123,6 +124,7 @@ public class WritePagesTool extends DefaultAuthorTool {
         }
         final List< Map< String, Object > > pages = (List< Map< String, Object > >) rawPages;
 
+        final java.util.Set< String > createdSlugs = new java.util.HashSet<>();
         final List< Map< String, Object > > results = new ArrayList<>();
         int createdCount = 0;
         int failedCount = 0;
@@ -197,6 +199,7 @@ public class WritePagesTool extends DefaultAuthorTool {
                 McpAudit.logWrite( TOOL_NAME, "created", pageName, defaultAuthor );
                 entry.put( "created", true );
                 SaveWarnings.attach( entry, pageName );
+                createdSlugs.add( pageName );
                 results.add( entry );
                 createdCount++;
             } catch ( final ContentValidationException | AccessRuleShapeException | FrontmatterValidationException e ) {
@@ -213,6 +216,7 @@ public class WritePagesTool extends DefaultAuthorTool {
             }
         }
 
+        results.forEach( r -> SaveWarnings.dropResolvedByBatch( r, createdSlugs ) );
         final Map< String, Object > payload = new LinkedHashMap<>();
         payload.put( "results", results );
         final Map< String, Object > summary = new LinkedHashMap<>();

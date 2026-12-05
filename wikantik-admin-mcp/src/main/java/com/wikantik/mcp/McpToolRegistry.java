@@ -105,7 +105,7 @@ public class McpToolRegistry {
         final DeletePagesTool deletePages = new DeletePagesTool( pageManager, referenceManager, systemPageRegistry );
         readOnlyList.add( deletePages );
 
-        final ReadPageTool readPage = new ReadPageTool( pageManager );
+        final ReadPageTool readPage = new ReadPageTool( pageManager, systemPageRegistry );
         readOnlyList.add( readPage );
 
         // --- Author-configurable tools (need author resolution from MCP exchange) ---

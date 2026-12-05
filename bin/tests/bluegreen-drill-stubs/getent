@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Fake `getent ahosts|hosts NAME` for bin/tests/test-bluegreen-drill.sh: addresses from
+# $BGSTUB_STATE/hosts ("NAME ADDRESS" lines; an address-looking NAME is how the resolver normalises
+# it); an IP literal not listed answers itself; unknown: exit 2.
+set -uo pipefail
+db="$1" name="$2" found=0
+mapfile -t addrs < <(awk -v n="${name}" 'tolower($1) == tolower(n) {print $2}' "${BGSTUB_STATE}/hosts" 2>/dev/null)
+if (( ${#addrs[@]} == 0 )) && [[ "${name}" =~ ^[0-9.]+$ || "${name}" == *:* ]]; then
+    addrs=("${name}")
+fi
+for a in "${addrs[@]}"; do
+    [[ -n "${a}" ]] || continue
+    found=1
+    if [[ "${db}" == ahosts ]]; then echo "${a}      STREAM ${name}"; else echo "${a}      ${name}"; fi
+done
+(( found )) || exit 2

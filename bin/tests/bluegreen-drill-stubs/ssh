@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Fake `ssh` for bin/tests/test-bluegreen-drill.sh: the "host" is this machine. The remote command runs
+# in bash here (its stdin, the runner's script, passed through), with the fake docker on PATH, so the
+# real bin/bluegreen.sh in the scratch project folder drives the bluegreen-stubs world.
+#   ssh -G NAME        prints `hostname H` (H from $BGSTUB_STATE/ssh-aliases "NAME H", else NAME)
+# Every call (destination and command, never stdin) goes to ssh-calls.log.
+# Knobs: ssh_fail — every connection fails (exit 255), as a dropped link would; ssh_fail_after (an
+# events.log regex) with ssh_fail_count N — once the event is logged, the next N connections fail;
+# ssh_drop_after (an events.log regex, once) — the first call after which the event is logged ran its
+# command on the host, but the connection drops before the answer (exit 255).
+set -uo pipefail
+st="${BGSTUB_STATE:?BGSTUB_STATE is not set}"
+G=0
+while (( $# )); do
+    case "$1" in
+        -o|-i|-p|-l|-F|-S) shift 2 ;;
+        -G) G=1; shift ;;
+        --) shift; break ;;
+        -*) shift ;;
+        *) break ;;
+    esac
+done
+dest="${1:-}"; shift || true
+if (( G )); then
+    name="${dest#*@}" h=""
+    [[ -f "${st}/ssh-aliases" ]] && h="$(awk -v n="${name}" '$1 == n {print $2; exit}' "${st}/ssh-aliases")"
+    echo "host ${name}"
+    echo "hostname ${h:-${name}}"
+    echo "user stub"
+    exit 0
+fi
+printf '%s %s\n' "${dest}" "$*" >> "${st}/ssh-calls.log"
+if [[ -f "${st}/ssh_fail" ]]; then echo "ssh: connect to host ${dest#*@} port 22: Connection timed out" >&2; exit 255; fi
+if [[ -f "${st}/ssh_fail_after" ]] && grep -Eq -- "$(cat "${st}/ssh_fail_after")" "${st}/events.log" 2>/dev/null; then
+    n="$(cat "${st}/ssh_fail_count" 2>/dev/null || echo 0)"
+    if (( n > 0 )); then
+        echo "$(( n - 1 ))" > "${st}/ssh_fail_count"
+        echo "Connection to ${dest#*@} closed by remote host." >&2
+        exit 255
+    fi
+fi
+if [[ -f "${st}/ssh_drop_after" ]]; then
+    rc=0
+    answer="$(bash -c "$*")" || rc=$?
+    if grep -Eq -- "$(cat "${st}/ssh_drop_after")" "${st}/events.log" 2>/dev/null; then
+        rm -f "${st}/ssh_drop_after"
+        echo "Connection to ${dest#*@} closed by remote host." >&2   # the answer is lost with it
+        exit 255
+    fi
+    printf '%s\n' "${answer}"
+    exit "${rc}"
+fi
+exec bash -c "$*"

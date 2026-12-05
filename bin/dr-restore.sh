@@ -25,7 +25,16 @@
 #   --snapshot-path PATH       a dated snapshot dir, or a tier dir containing
 #                              LATEST (default: the NAS Drive archive's daily/).
 #   --base-url URL             smoke-test URL (default: http://TARGET_HOST:8080).
-#   --force                    override the prod-host safety guard (dangerous).
+#   --env-file FILE            ship FILE as the target's .env instead of generating
+#                              one (e.g. a replica's, from bin/replica-env.sh). Its
+#                              WIKANTIK_PAGES_DIR and BACKUP_DIR, when set, decide
+#                              the target's pages and backup dirs. It is in place
+#                              before anything starts. FILE must contain
+#                              WIKANTIK_REPLICA=true (exit 2 otherwise, before any
+#                              remote call), so production's .env cannot be passed
+#                              by mistake; --force overrides.
+#   --force                    override the prod-host safety guard and the
+#                              --env-file replica check (dangerous).
 #   --dry-run                  print the plan; change nothing.
 #   -h, --help
 #
@@ -61,6 +70,7 @@ SNAPSHOT_PATH="/volume1/@home/jakefear/GoogleDrive/wikantik-backups/daily"
 BASE_URL=""
 FORCE=0
 DRY=0
+ENV_FILE=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -69,12 +79,31 @@ while [ $# -gt 0 ]; do
         --snapshot-host) SNAPSHOT_HOST="$2"; shift 2 ;;
         --snapshot-path) SNAPSHOT_PATH="$2"; shift 2 ;;
         --base-url)      BASE_URL="$2"; shift 2 ;;
+        --env-file)      ENV_FILE="$2"; shift 2 ;;
         --force)         FORCE=1; shift ;;
         --dry-run)       DRY=1; shift ;;
         *) die "unknown arg: $1" ;;
     esac
 done
 BASE_URL="${BASE_URL:-http://${TARGET}:8080}"
+if [ -n "${ENV_FILE}" ]; then
+    if [ ! -f "${ENV_FILE}" ] || [ ! -r "${ENV_FILE}" ]; then die "--env-file ${ENV_FILE} is not a readable file"; fi
+fi
+
+# env_file_value KEY — KEY's value in --env-file (paths only; never a secret), empty when unset.
+env_file_value() {
+    sed -n -E "s/^[[:space:]]*(export[[:space:]]+)?$1=//p" "${ENV_FILE}" | tail -1 | tr -d "\"'"
+}
+
+# Only a replica's env file (bin/replica-env.sh writes WIKANTIK_REPLICA=true) may be shipped without --force.
+if [ -n "${ENV_FILE}" ] && [ "$(env_file_value WIKANTIK_REPLICA)" != "true" ]; then
+    if [ "${FORCE}" -eq 1 ]; then
+        log "WARNING: --force set; shipping ${ENV_FILE}, which lacks WIKANTIK_REPLICA=true"
+    else
+        echo "dr-restore: --env-file ${ENV_FILE} lacks WIKANTIK_REPLICA=true, so it is not a replica's env file (write one with bin/replica-env.sh). Refusing; --force overrides." >&2
+        exit 2
+    fi
+fi
 
 # --- Safety: never restore over the production host ---
 PROD_HOST=""
@@ -102,6 +131,11 @@ if [ "${DRY}" -eq 1 ]; then THOME="/home/jakefear"; else THOME="$(ssh -o BatchMo
 RDIR="${THOME}/wikantik/repo"
 PAGES_DIR="${THOME}/wikantik/pages"
 BDIR="${THOME}/wikantik/backups"
+if [ -n "${ENV_FILE}" ]; then
+    # The compose overlay mounts these from the shipped .env, so the snapshot must land where it says.
+    v="$(env_file_value WIKANTIK_PAGES_DIR)"; [ -n "${v}" ] && PAGES_DIR="${v}"
+    v="$(env_file_value BACKUP_DIR)"; [ -n "${v}" ] && BDIR="${v}"
+fi
 COMPOSE="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
 
 # --- 1. Stage compose + scripts + .env on the target ---
@@ -116,15 +150,23 @@ else
     rsync -az --chmod=F644 docker/backup/crontab "${TARGET}:${RDIR}/docker/backup/"
 fi
 
-if [ "${DRY}" -eq 1 ]; then PW="DRYRUNPASS"; else PW="$(openssl rand -hex 16)"; fi
-log "1/6 writing target .env (fresh DB password)"
-if [ "${DRY}" -eq 1 ]; then
-    echo "  + write ${RDIR}/.env (POSTGRES_PASSWORD=<generated>, WIKANTIK_PAGES_DIR=${PAGES_DIR}, BACKUP_DIR=${BDIR})"
+if [ -n "${ENV_FILE}" ]; then
+    log "1/6 shipping ${ENV_FILE} as the target .env"
+    if [ "${DRY}" -eq 1 ]; then
+        echo "  + rsync ${ENV_FILE} -> ${TARGET}:${RDIR}/.env (mode 600)"
+    else
+        rsync -az --chmod=F600 "${ENV_FILE}" "${TARGET}:${RDIR}/.env"
+    fi
 else
-    # Heredoc expands client-side on purpose — ${PW}, ${PAGES_DIR}, ${BDIR} are
-    # local values written into the target's .env.
-    # shellcheck disable=SC2087
-    ssh -o BatchMode=yes "${TARGET}" "cat > ${RDIR}/.env" <<EOF
+    if [ "${DRY}" -eq 1 ]; then PW="DRYRUNPASS"; else PW="$(openssl rand -hex 16)"; fi
+    log "1/6 writing target .env (fresh DB password)"
+    if [ "${DRY}" -eq 1 ]; then
+        echo "  + write ${RDIR}/.env (POSTGRES_PASSWORD=<generated>, WIKANTIK_PAGES_DIR=${PAGES_DIR}, BACKUP_DIR=${BDIR})"
+    else
+        # Heredoc expands client-side on purpose — ${PW}, ${PAGES_DIR}, ${BDIR} are
+        # local values written into the target's .env.
+        # shellcheck disable=SC2087
+        ssh -o BatchMode=yes "${TARGET}" "cat > ${RDIR}/.env" <<EOF
 POSTGRES_DB=wikantik
 POSTGRES_USER=wikantik
 POSTGRES_PASSWORD=${PW}
@@ -137,7 +179,8 @@ BACKUP_DIR=${BDIR}
 MCP_USERS=curator
 DB_HOST_BIND=172.17.0.1
 EOF
-    ssh -o BatchMode=yes "${TARGET}" "chmod 600 ${RDIR}/.env"
+        ssh -o BatchMode=yes "${TARGET}" "chmod 600 ${RDIR}/.env"
+    fi
 fi
 
 # --- 2. Get the wikantik image onto the target ---

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Fake `hostname` for bin/tests/test-bluegreen-drill.sh: the host's name ($BGSTUB_STATE/hostname, default docker2).
+cat "${BGSTUB_STATE}/hostname" 2>/dev/null || echo docker2

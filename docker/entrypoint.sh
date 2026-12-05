@@ -145,6 +145,11 @@
 #                                appending -XX:MaxRAMPercentage=... to CATALINA_OPTS; set it
 #                                lower when raising the memory limit for off-heap headroom.
 #                                The script refuses to boot (exit 1) on a malformed value.
+#   WIKANTIK_REPLICA             "true" on a replica host only: append replica.properties last, switching
+#                                off the outbound features it lists (a -D system property or a same-named env
+#                                var still takes precedence; see the block below). Default off; any value but
+#                                true/false/empty refuses to boot. WIKANTIK_REPLICA_PROPERTIES overrides the
+#                                overlay path (default /opt/wikantik/replica.properties).
 #   CATALINA_HOME                tomcat root (default /usr/local/tomcat)
 
 set -euo pipefail
@@ -554,6 +559,36 @@ wikantik.sso.claimMapping.fullName = ${WIKANTIK_SSO_CLAIM_FULL_NAME:-name}
 wikantik.sso.claimMapping.email = ${WIKANTIK_SSO_CLAIM_EMAIL:-email}
 EOF
 fi
+
+# Optional: replica overlay (blue/green stage E). Must stay the LAST write to wikantik-custom.properties.
+#   WIKANTIK_REPLICA             "true" appends replica.properties, which switches off every outbound feature
+#                                (connectors, work notify mail/webhooks, SSO, mail, IndexNow, analytics). A
+#                                properties file keeps the last value of a key, so its values replace the ini
+#                                defaults and the blocks above. They do not beat a -D system property, nor, for
+#                                keys read through TextUtil, an env var named after the key (dots as
+#                                underscores). bin/replica-env.sh removes such env vars from a replica's .env
+#                                and refuses a -D for any key the overlay sets (or a mail.*/outbound key).
+#                                Unset, empty or "false": nothing is appended (output unchanged). Any other value
+#                                refuses to boot, as does a missing overlay file: a replica must never start
+#                                with production's outbound settings.
+#   WIKANTIK_REPLICA_PROPERTIES  the overlay file (default /opt/wikantik/replica.properties, baked into the image
+#                                from docker/config/replica.properties; tests point it elsewhere)
+case "${WIKANTIK_REPLICA:-false}" in
+  false) ;;
+  true)
+    REPLICA_PROPERTIES="${WIKANTIK_REPLICA_PROPERTIES:-/opt/wikantik/replica.properties}"
+    if [ ! -f "${REPLICA_PROPERTIES}" ] || [ ! -r "${REPLICA_PROPERTIES}" ]; then
+      echo "ERROR: WIKANTIK_REPLICA=true but the overlay ${REPLICA_PROPERTIES} is missing or unreadable; refusing to start a replica with outbound features on." >&2
+      exit 1
+    fi
+    { printf '\n'; cat "${REPLICA_PROPERTIES}"; } >> "${CATALINA_HOME}/lib/wikantik-custom.properties"
+    echo "Replica mode: appended ${REPLICA_PROPERTIES} to wikantik-custom.properties (outbound features off)."
+    ;;
+  *)
+    echo "ERROR: WIKANTIK_REPLICA='${WIKANTIK_REPLICA}' is not valid; allowed values are true and false (empty means false)." >&2
+    exit 1
+    ;;
+esac
 
 # --- Generate ROOT.xml (Tomcat context with JNDI DataSources) ---
 POSTGRES_HOST="${POSTGRES_HOST:-db}"

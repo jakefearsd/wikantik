@@ -41,6 +41,9 @@
 # Override the file with REMOTE_ENV_FILE=path/to/other.env to drive a second
 # target (e.g. a cloud VM) without touching the docker1 remote.env, e.g.:
 #   REMOTE_ENV_FILE=remote-aws.env bin/remote.sh deploy --pull 2.4.0
+# LOCAL_ENV_FILE in that file names the local env file deploy and bootstrap ship
+# as the remote .env (default: .env.prod if present, else .env), so a replica
+# host gets its own file (bin/replica-env.sh), never docker1's.
 #
 # Exit codes:
 #   0   success
@@ -81,6 +84,9 @@ load_env() {
         /*|*/*) ;;                       # absolute, or already has a directory component
         *) source_path="./${source_path}" ;;
     esac
+    # LOCAL_ENV_FILE counts only when the remote env file sets it: one exported in the calling shell for
+    # another host must never pick the file shipped to this one.
+    unset LOCAL_ENV_FILE
     # shellcheck source=/dev/null
     . "${source_path}"
     set +a
@@ -93,6 +99,12 @@ load_env() {
     done
     if (( ${#missing[@]} > 0 )); then
         echo "remote.sh: required vars unset in ${ENV_FILE}: ${missing[*]}" >&2
+        exit 2
+    fi
+
+    if [[ -n "${LOCAL_ENV_FILE:-}" && ! -f "${LOCAL_ENV_FILE}" ]]; then
+        echo "remote.sh: LOCAL_ENV_FILE '${LOCAL_ENV_FILE}' (set in ${ENV_FILE}) is not a file in $(pwd)." >&2
+        echo "           Create it (a replica: bin/replica-env.sh --base-url URL --embedder-url URL .env.prod ${LOCAL_ENV_FILE}) or remove the setting." >&2
         exit 2
     fi
 
@@ -217,11 +229,14 @@ _run() {
     "$@"
 }
 
-# _local_env_file — the local file shipped to the remote as .env. A prod-only
+# _local_env_file — the local file shipped to the remote as .env. LOCAL_ENV_FILE
+# from the remote env file wins (a replica host ships its own file, never
+# docker1's; load_env has checked that it exists). Otherwise a prod-only
 # .env.prod wins over .env, so prod deploys never require overwriting the dev
-# .env with prod values. Echoes nothing if neither file exists.
+# .env with prod values. Echoes nothing if no file applies.
 _local_env_file() {
-    if [[ -f .env.prod ]]; then printf '%s\n' .env.prod
+    if [[ -n "${LOCAL_ENV_FILE:-}" ]]; then printf '%s\n' "${LOCAL_ENV_FILE}"
+    elif [[ -f .env.prod ]]; then printf '%s\n' .env.prod
     elif [[ -f .env ]]; then printf '%s\n' .env
     fi
 }
@@ -996,8 +1011,8 @@ Steps:
   2. Create REMOTE_REPO_DIR, REMOTE_PAGES_DIR, REMOTE_BACKUP_DIR on the remote.
   3. Create local SSH_CONTROL_DIR (mode 0700) if absent.
   4. rsync docker-compose.yml + docker-compose.prod.yml + docker/ + bin/ and
-     the local env file (.env.prod if present, else .env) to REMOTE_REPO_DIR
-     as .env.
+     the local env file (LOCAL_ENV_FILE from the remote env file if set, else .env.prod
+     if present, else .env) to REMOTE_REPO_DIR as .env.
 
 Does NOT:
   - Install docker (distro-specific; if step 1 fails the script tells you what to install).

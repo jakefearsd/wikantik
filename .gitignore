@@ -19,6 +19,7 @@ tmp
 .env.*
 !.env.example
 /remote.env
+/remote-*.env
 backups/
 docs/wikantik-pages/OLD/
 # JSPWiki-style version-history sidecar dirs anywhere under the page tree

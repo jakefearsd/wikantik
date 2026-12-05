@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Fake `uptime -s` for bin/tests/test-bluegreen-drill.sh: the host's boot time ($BGSTUB_STATE/boot_time).
+[[ "${1:-}" == -s ]] || { echo "uptime (stub): only -s is scripted" >&2; exit 1; }
+cat "${BGSTUB_STATE}/boot_time" 2>/dev/null || echo "2026-01-01 00:00:00"

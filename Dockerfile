@@ -99,6 +99,9 @@ COPY wikantik-war/src/main/config/tomcat/Tomcat-context.xml.template \
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
+# Replica overlay: appended to wikantik-custom.properties only when WIKANTIK_REPLICA=true (blue/green stage E).
+COPY docker/config/replica.properties /opt/wikantik/replica.properties
+
 # Database migrations bundled with the image so the entrypoint can run
 # them before Tomcat starts. Same migrate.sh + migrations/ used by the
 # bare-metal install and CI — single source of truth.

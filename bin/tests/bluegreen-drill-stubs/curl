@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Fake `curl` for bin/tests/test-bluegreen-drill.sh: the host's proxy in front of the bluegreen-stubs
+# world, as the drill runner's reader and writer see it. Supports only the runner's two shapes:
+#   curl -s -o /dev/null -m N -w '%{http_code} %{time_total}' URL                         (a read)
+#   curl -s -o /dev/null -m N -w '%{http_code} %{time_total}' -K - -X PUT -H … --data-binary @F URL
+# It never moves the world (no tick): the runner's sampler and bluegreen.sh do. A request is answered
+# 200 when a slot is active; with none, it is held (as Caddy's lb_try_duration
+# does) for DRILLSTUB_PROXY_HOLD seconds (default 3), then 502. No proxy container: 000 (refused).
+# A db that is down makes page requests 500. A PUT must carry `user = "<expected_auth>"` on stdin
+# (never on the command line); every argv is logged to curl-calls.log.
+# Knobs: fail_reads (a count): that many next requests answer 502 at once; curl_sleep (seconds): every
+# request first waits that long (a reader stuck in one request); jar_401: a PUT that sends a cookie jar
+# (-b) is refused 401 (a server that will not take the kept session); put_stall (seconds, once): the next
+# PUT waits that long and then succeeds (a write the proxy held through a handover).
+set -uo pipefail
+BGSTUBS="$(cd "${0%/*}/../bluegreen-stubs" && pwd)"
+# shellcheck source=bin/tests/bluegreen-stubs/lib.sh
+. "${BGSTUBS}/lib.sh"
+
+printf '%s\n' "$*" >> "${BG_DIR}/curl-calls.log"
+
+method=GET config=0 jar=""
+while (( $# )); do
+    case "$1" in
+        -X) method="$2"; shift 2 ;;
+        -b) jar="$2"; shift 2 ;;
+        -c) shift 2 ;;
+        -K) [[ "$2" == - ]] && config=1; shift 2 ;;
+        -o|-m|-w|-H|--data-binary) shift 2 ;;
+        -*) shift ;;
+        *) shift ;;
+    esac
+done
+
+code="" auth_ok=1
+if [[ "${method}" == PUT ]]; then
+    auth_ok=0
+    if (( config )); then
+        want="user = \"$(st_get expected_auth)\""
+        while IFS= read -r line; do [[ "${line}" == "${want}" ]] && auth_ok=1; done
+    fi
+fi
+
+t0="${EPOCHREALTIME/[.,]/}"
+if [[ -f "${BG_DIR}/curl_sleep" ]]; then sleep "$(st_get curl_sleep)"; fi
+if [[ "${method}" == PUT && -f "${BG_DIR}/put_stall" ]]; then
+    stall="$(st_get put_stall)"; rm -f "${BG_DIR}/put_stall"; sleep "${stall}"
+fi
+if [[ "${method}" == PUT && -n "${jar}" && -f "${BG_DIR}/jar_401" ]]; then auth_ok=0; fi
+hold_us=$(( ${DRILLSTUB_PROXY_HOLD:-3} * 1000000 ))
+exec 9>>"${BG_DIR}/.lock"
+while [[ -z "${code}" ]]; do
+    flock 9
+    if [[ -f "${BG_DIR}/db_up_at_us" ]]; then
+        now_us
+        (( NOW_US >= $(st_get db_up_at_us 0) )) && rm -f "${BG_DIR}/db_down" "${BG_DIR}/db_up_at_us"
+    fi
+    n="$(st_get fail_reads 0)"
+    if ! ctr_running proxy; then
+        code=000
+    elif (( n > 0 )); then
+        st_put fail_reads "$(( n - 1 ))"; code=502
+    elif is_active wikantik-blue || is_active wikantik-green; then
+        if (( ! auth_ok )); then code=401
+        elif [[ -f "${BG_DIR}/db_down" ]]; then code=500
+        elif [[ "${method}" == PUT ]]; then code=200; echo "$(date +%s) write" >> "${BG_DIR}/writes"
+        else code=200
+        fi
+    fi
+    flock -u 9
+    if [[ -z "${code}" ]]; then
+        now_us
+        if (( NOW_US - t0 >= hold_us )); then code=502; else sleep 0.1; fi
+    fi
+done
+now_us
+el=$(( NOW_US - t0 ))
+printf '%s %d.%06d' "${code}" $(( el / 1000000 )) $(( el % 1000000 ))
+[[ "${code}" == 000 ]] && exit 7
+exit 0

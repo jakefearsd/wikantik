@@ -28,6 +28,7 @@ render() { # render <outdir> [VAR=val ...]
 
 # Every optional WIKANTIK_*/PROXY_* variable the script reads, minus the ones
 # that carry required/base values (they appear in both renders identically).
+# shellcheck disable=SC2016  # the pattern matches a literal ${VAR in the script
 mapfile -t OPTIONAL < <(grep -o '\${\(WIKANTIK_[A-Z0-9_]*\|PROXY_REMOTE_IP_HEADER\)[:}-]' "${ENTRYPOINT}" \
     | sed 's/^\${//; s/[:}-]$//' | sort -u)
 [[ ${#OPTIONAL[@]} -gt 10 ]] || fail "found only ${#OPTIONAL[@]} optional vars; extraction broke"
@@ -88,6 +89,7 @@ ok "image CATALINA_OPTS carries -XX:+ExitOnOutOfMemoryError"
 heap_pct() { # heap_pct <outdir> [VAR=val ...] — the MaxRAMPercentage the JVM would apply
     local out="$1"; shift
     mkdir -p "${out}/lib" "${out}/conf" "${out}/webapps"
+    # shellcheck disable=SC2016  # the inner bash expands ${CATALINA_OPTS}, not this one
     env -i PATH="${PATH}" CATALINA_HOME="${out}" CATALINA_OPTS="${IMAGE_OPTS}" \
         POSTGRES_HOST=db POSTGRES_DB=w POSTGRES_USER=u POSTGRES_PASSWORD=p "$@" \
         bash "${ENTRYPOINT}" bash -c 'printf "%s" "${CATALINA_OPTS}" > "$1"' _ "${out}/opts" \
@@ -212,8 +214,10 @@ ok "check with nothing pending runs migrate.sh --check, then starts"
 mig mig-check-pending 3 WIKANTIK_MIGRATIONS=check
 [[ "${MIG_RC}" != 0 && ! -f "${MIG_DIR}/started" && "$(stub_args)" == "--check" ]] \
     || fail "check with pending: rc=${MIG_RC} args='$(stub_args)' started=$([[ -f ${MIG_DIR}/started ]] && echo y || echo n)"
-grep -q 'docker compose run --rm wikantik migrate' "${MIG_DIR}/stderr" && ! grep -q 'entrypoint.sh migrate' "${MIG_DIR}/stderr" && grep -q 'WIKANTIK_MIGRATIONS=apply' "${MIG_DIR}/stderr" \
-    || fail "check with pending did not say what to do: $(cat "${MIG_DIR}/stderr")"
+if ! grep -q 'docker compose run --rm wikantik migrate' "${MIG_DIR}/stderr" || grep -q 'entrypoint.sh migrate' "${MIG_DIR}/stderr" \
+    || ! grep -q 'WIKANTIK_MIGRATIONS=apply' "${MIG_DIR}/stderr"; then
+    fail "check with pending did not say what to do: $(cat "${MIG_DIR}/stderr")"
+fi
 ok "check with pending migrations refuses to start and says how to proceed"
 
 mig mig-check-error 1 WIKANTIK_MIGRATIONS=check
@@ -238,8 +242,9 @@ ok "entrypoint.sh migrate applies, returns migrate.sh's status, renders and star
 mig mig-bad 0 WIKANTIK_MIGRATIONS=later
 [[ "${MIG_RC}" == 1 && ! -f "${MIG_DIR}/args" && ! -f "${MIG_DIR}/started" ]] \
     || fail "WIKANTIK_MIGRATIONS=later: rc=${MIG_RC}"
-grep -q 'apply' "${MIG_DIR}/stderr" && grep -q 'check' "${MIG_DIR}/stderr" \
-    || fail "rejection did not name the allowed values: $(cat "${MIG_DIR}/stderr")"
+if ! grep -q 'apply' "${MIG_DIR}/stderr" || ! grep -q 'check' "${MIG_DIR}/stderr"; then
+    fail "rejection did not name the allowed values: $(cat "${MIG_DIR}/stderr")"
+fi
 ok "an unknown WIKANTIK_MIGRATIONS value exits 1 naming apply and check"
 
 # Without a migrate script: apply skips silently (existing behaviour); check and migrate were
@@ -308,7 +313,7 @@ cc_not_started() { [[ ! -e "${MIG_DIR}/started" && ! -e "${MIG_DIR}/lib/wikantik
 cc cc-deploy 0 0 -- contract-check deploy 2.8.0
 [[ "${MIG_RC}" == 0 ]] || fail "contract-check deploy ok: rc=${MIG_RC}: $(cat "${MIG_DIR}/stderr")"
 [[ "$(cat "${MIG_DIR}/args")" == $'--pending\n--status' ]] || fail "deploy asked migrate.sh '$(cat "${MIG_DIR}/args")', not --pending then --status"
-read -r cc_a cc_v cc_d cc_l cc_m < "${MIG_DIR}/cc-args"
+read -r cc_a cc_v cc_d _ cc_m < "${MIG_DIR}/cc-args"
 [[ "${cc_a} ${cc_v} ${cc_d} ${cc_m}" == "against 2.8.0 ${MIG_DIR}/db/migrations deploy" ]] || fail "contract-check.sh got: $(cat "${MIG_DIR}/cc-args")"
 [[ "$(cat "${MIG_DIR}/cc-list")" == $'V101__a\nV102__b' ]] || fail "deploy list was: $(cat "${MIG_DIR}/cc-list")"
 grep -q "^carries ${MIG_DIR}/db/migrations " "${MIG_DIR}/carries-args" || fail "deploy did not ask about the applied set: $(cat "${MIG_DIR}/carries-args")"
@@ -319,7 +324,7 @@ ok "contract-check deploy lists the pending migrations, checks them against the 
 cc cc-deploy-refused 0 1 -- contract-check deploy 2.8.0
 [[ "${MIG_RC}" == 1 ]] || fail "refusal not passed on: rc=${MIG_RC}"
 cc cc-deploy-unknown 0 1 -- contract-check deploy unknown
-[[ "${MIG_RC}" == 1 ]] && grep -q '^against unknown ' "${MIG_DIR}/cc-args" || fail "unknown version: rc=${MIG_RC} args=$(cat "${MIG_DIR}/cc-args")"
+if [[ "${MIG_RC}" != 1 ]] || ! grep -q '^against unknown ' "${MIG_DIR}/cc-args"; then fail "unknown version: rc=${MIG_RC} args=$(cat "${MIG_DIR}/cc-args")"; fi
 ok "contract-check returns contract-check.sh's refusal, for a version or unknown"
 
 # An applied migration at V100 or later that this image lacks has its own exit code: another image must judge.
@@ -377,6 +382,7 @@ ok "no password in migration output"
 # image's lib/ and named in server.xml. The source-level checks always run; the image check runs
 # when WIKANTIK_TEST_IMAGE names a built image (docker build -t wikantik:stagec-test .).
 test_ha_drain_listener_in_image() {
+    # shellcheck disable=SC2016  # a literal ${CATALINA_HOME} in the Dockerfile
     grep -qF 'wikantik-tomcat-listener.jar ${CATALINA_HOME}/lib/' "${REPO_ROOT}/Dockerfile" \
         || fail "Dockerfile does not copy the stop listener jar into lib/"
     grep -qF -- '-pl wikantik-war,wikantik-tomcat-listener' "${REPO_ROOT}/Dockerfile" \
@@ -413,9 +419,101 @@ ok "AccessLogValve logs the client address RemoteIpValve resolved (requestAttrib
 # version. The release workflow's --label overrides it with the release X.Y.Z.
 grep -qE '^ARG WIKANTIK_VERSION=dev$' "${REPO_ROOT}/Dockerfile" \
     || fail "Dockerfile lacks ARG WIKANTIK_VERSION=dev"
+# shellcheck disable=SC2016  # a literal ${WIKANTIK_VERSION} in the Dockerfile
 grep -qF 'LABEL org.opencontainers.image.version="${WIKANTIK_VERSION}"' "${REPO_ROOT}/Dockerfile" \
     || fail "Dockerfile lacks LABEL org.opencontainers.image.version=\"\${WIKANTIK_VERSION}\""
 grep -qE '^[[:space:]]+org\.opencontainers\.image\.version=\$\{\{ steps\.version\.outputs\.version \}\}' \
     "${REPO_ROOT}/.github/workflows/release.yml" \
     || fail "the release workflow no longer sets org.opencontainers.image.version as a build label"
 ok "local builds carry their own version label (dev); releases override it"
+
+# Replica overlay (blue/green stage E): WIKANTIK_REPLICA=true appends the image's replica.properties to
+# wikantik-custom.properties, after everything else, so its outbound switches win (a properties file keeps the last
+# value of a key). Unset, empty or false leaves the output byte-identical. The repo copy stands in for the image's.
+REPLICA_PROPS="${REPO_ROOT}/docker/config/replica.properties"
+[[ -s "${REPLICA_PROPS}" ]] || fail "docker/config/replica.properties missing or empty"
+rep() { # rep <name> [VAR=val ...] - render with the repo's replica.properties; sets REP_RC, REP_DIR
+    REP_DIR="${TMP}/$1"; shift
+    mkdir -p "${REP_DIR}/lib" "${REP_DIR}/conf" "${REP_DIR}/webapps"
+    REP_RC=0
+    env -i PATH="${PATH}" CATALINA_HOME="${REP_DIR}" WIKANTIK_REPLICA_PROPERTIES="${REPLICA_PROPS}" \
+        POSTGRES_HOST=db POSTGRES_DB=w POSTGRES_USER=u POSTGRES_PASSWORD=p "$@" \
+        bash "${ENTRYPOINT}" touch "${REP_DIR}/started" >"${REP_DIR}/stdout" 2>"${REP_DIR}/stderr" || REP_RC=$?
+}
+last_value() { # last_value <file> <key> - the value a properties loader keeps (last occurrence, trimmed)
+    awk -v k="$2" '{ line=$0; sub(/^[ \t]+/, "", line); if (line ~ /^[#!]/) next
+                     split(line, kv, /[ \t]*[=:][ \t]*/); if (kv[1] != k) next
+                     v=line; sub(/^[^=:]*[=:][ \t]*/, "", v); sub(/[ \t]+$/, "", v); last=v; found=1 }
+                   END { if (found) print last; else print "<absent>" }' "$1"
+}
+REP_OPTS=(WIKANTIK_SSO_ENABLED=true WIKANTIK_SSO_OIDC_CLIENT_SECRET=sso-x MAIL_SMTP_HOST=smtp.example.invalid
+          MAIL_SMTP_ACCOUNT=acct MAIL_SMTP_PASSWORD=mail-x WIKANTIK_ANALYTICS_WEBSITE_ID=site
+          WIKANTIK_ANALYTICS_UPSTREAM=http://umami.example.invalid WIKANTIK_ANALYTICS_READBACK_URL=jdbc:x
+          WIKANTIK_INDEXNOW_API_KEY=ink WIKANTIK_CONNECTORS_CRYPTO_KEY=ck WIKANTIK_DENSE_BACKEND=lucene-hnsw)
+CUSTOM=lib/wikantik-custom.properties
+
+rep rep-unset
+cmp -s "${TMP}/unset/${CUSTOM}" "${REP_DIR}/${CUSTOM}" || fail "unset WIKANTIK_REPLICA changed the baseline render"
+rep rep-false WIKANTIK_REPLICA=false
+cmp -s "${TMP}/unset/${CUSTOM}" "${REP_DIR}/${CUSTOM}" || fail "WIKANTIK_REPLICA=false changed the baseline render"
+rep rep-off "${REP_OPTS[@]}"
+rep rep-off-false "${REP_OPTS[@]}" WIKANTIK_REPLICA=false
+cmp -s "${TMP}/rep-off/${CUSTOM}" "${REP_DIR}/${CUSTOM}" || fail "WIKANTIK_REPLICA=false changed a render with options set"
+for f in lib/wikantik-mcp.properties conf/Catalina/localhost/ROOT.xml; do
+    cmp -s "${TMP}/unset/${f}" "${TMP}/rep-false/${f}" || fail "WIKANTIK_REPLICA=false changed ${f}"
+done
+ok "WIKANTIK_REPLICA unset, empty or false leaves the rendered files byte-identical"
+
+rep rep-on "${REP_OPTS[@]}" WIKANTIK_REPLICA=true
+[[ "${REP_RC}" == 0 && -f "${REP_DIR}/started" ]] || fail "WIKANTIK_REPLICA=true did not start: rc=${REP_RC} $(cat "${REP_DIR}/stderr")"
+cmp -s <(cat "${TMP}/rep-off/${CUSTOM}"; printf '\n'; cat "${REPLICA_PROPS}") "${REP_DIR}/${CUSTOM}" \
+    || fail "WIKANTIK_REPLICA=true must append replica.properties (after a blank line) to the otherwise unchanged render, last:
+$(diff <(cat "${TMP}/rep-off/${CUSTOM}"; printf '\n'; cat "${REPLICA_PROPS}") "${REP_DIR}/${CUSTOM}" | head -20)"
+for f in lib/wikantik-mcp.properties conf/Catalina/localhost/ROOT.xml; do
+    cmp -s "${TMP}/rep-off/${f}" "${REP_DIR}/${f}" || fail "WIKANTIK_REPLICA=true changed ${f}"
+done
+grep -qi 'replica' "${REP_DIR}/stdout" || fail "replica mode is not announced on stdout"
+ok "WIKANTIK_REPLICA=true appends replica.properties after everything else and changes nothing else"
+
+ON="${REP_DIR}/${CUSTOM}"
+check_off() { # check_off <key> <want>
+    local got; got="$(last_value "${ON}" "$1")"
+    [[ "${got}" == "$2" ]] || fail "replica: $1 resolves to '${got}', want '$2'"
+}
+check_off wikantik.connectors.enabled false
+check_off wikantik.work.notify.email.enabled false
+check_off wikantik.work.notify.webhooks.enabled false
+check_off wikantik.sso.enabled false
+check_off wikantik.indexnow.apiKey ''
+check_off mail.smtp.host 127.0.0.1
+check_off mail.smtp.account ''
+check_off mail.smtp.password ''
+check_off wikantik.admin.notification.email ''
+check_off wikantik.analytics.website.id ''
+check_off wikantik.analytics.upstream ''
+check_off wikantik.analytics.readback.url ''
+check_off wikantik.analytics.readback.password ''
+check_off wikantik.cache.memcached.servers ''
+[[ "$(last_value "${ON}" wikantik.search.dense.backend)" == lucene-hnsw ]] || fail "replica overlay must not touch the dense backend"
+if grep -qE '^[[:space:]]*wikantik\.search\.embedding\.' "${REPLICA_PROPS}"; then fail "replica.properties must leave the embedder to .env"; fi
+ok "with the overlay every outbound switch resolves off; the embedder and dense backend stay with .env"
+
+# Every key in replica.properties carries a comment in its block saying what it stops.
+awk '/^[[:space:]]*$/ { c=0; next } /^[[:space:]]*#/ { c=1; next } !c { print "uncommented: " $0; bad=1 } END { exit bad }' \
+    "${REPLICA_PROPS}" >&2 || fail "every key in replica.properties needs a comment above it"
+ok "every replica.properties key is commented"
+
+rep rep-bad WIKANTIK_REPLICA=yes
+[[ "${REP_RC}" == 1 && ! -f "${REP_DIR}/started" ]] || fail "WIKANTIK_REPLICA=yes should refuse to boot (rc=${REP_RC})"
+grep -q 'WIKANTIK_REPLICA' "${REP_DIR}/stderr" || fail "the refusal does not name WIKANTIK_REPLICA: $(cat "${REP_DIR}/stderr")"
+rep rep-nofile WIKANTIK_REPLICA=true WIKANTIK_REPLICA_PROPERTIES="${TMP}/no-such.properties"
+[[ "${REP_RC}" == 1 && ! -f "${REP_DIR}/started" ]] || fail "WIKANTIK_REPLICA=true without the overlay file must not boot (rc=${REP_RC})"
+grep -q 'no-such.properties' "${REP_DIR}/stderr" || fail "the refusal does not name the missing file: $(cat "${REP_DIR}/stderr")"
+ok "an unknown WIKANTIK_REPLICA value or a missing overlay file refuses to boot"
+
+# shellcheck disable=SC2016  # the pattern matches a literal ${WIKANTIK_REPLICA_PROPERTIES:- in the script
+IMAGE_PATH="$(sed -n 's/.*\${WIKANTIK_REPLICA_PROPERTIES:-\([^}]*\)}.*/\1/p' "${ENTRYPOINT}" | head -1)"
+[[ -n "${IMAGE_PATH}" ]] || fail "entrypoint names no default path for replica.properties"
+grep -qE "^COPY docker/config/replica\.properties ${IMAGE_PATH}\$" "${REPO_ROOT}/Dockerfile" \
+    || fail "Dockerfile does not copy docker/config/replica.properties to ${IMAGE_PATH}"
+ok "the Dockerfile puts replica.properties where the entrypoint looks (${IMAGE_PATH})"

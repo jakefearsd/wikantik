@@ -1462,3 +1462,73 @@ test_round2() {
     ok "restore.sh hints at container.sh, not raw compose"
 }
 test_round2
+
+# --- per-host local env file (stage E): LOCAL_ENV_FILE in the remote env picks the file shipped as the remote .env ---
+# The sandbox holds made-up env files only. Without LOCAL_ENV_FILE the choice is today's (.env.prod, else .env).
+_env_ship_line() { # _env_ship_line OUTPUT -> the rsync line that ships the remote .env
+    grep -F 'rsync' <<<"$1" | grep -F 'tester@test.example.invalid:/tmp/repo/.env' || true
+}
+_make_local_envs() {
+    printf 'FAKE=prod\n' > "${FAKE_ENV}/.env.prod"
+    printf 'FAKE=dev\n' > "${FAKE_ENV}/.env"
+    printf 'FAKE=replica\n' > "${FAKE_ENV}/fixture.env"
+}
+_body_local_env_file_default() {
+    _make_local_envs
+    local cmd out line
+    for cmd in "deploy --skip-build" bootstrap; do
+        # shellcheck disable=SC2086
+        out="$("${FAKE_ENV}/bin/remote.sh" --dry-run ${cmd} 2>&1)" || fail "${cmd} dry-run failed: ${out}"
+        line="$(_env_ship_line "${out}")"
+        grep -qF -- '--chmod=F600 .env.prod tester@' <<<"${line}" || fail "${cmd}: without LOCAL_ENV_FILE .env.prod should ship: ${line}"
+    done
+    rm -f "${FAKE_ENV}/.env.prod"
+    out="$("${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build 2>&1)" || fail "deploy dry-run failed: ${out}"
+    grep -qF -- '--chmod=F600 .env tester@' <<<"$(_env_ship_line "${out}")" || fail "without .env.prod, .env should ship"
+    return 0
+}
+_body_local_env_file_set() {
+    _make_local_envs
+    echo 'LOCAL_ENV_FILE=fixture.env' >> "${FAKE_ENV}/remote.env"
+    local cmd out line
+    for cmd in "deploy --skip-build" bootstrap; do
+        # shellcheck disable=SC2086
+        out="$("${FAKE_ENV}/bin/remote.sh" --dry-run ${cmd} 2>&1)" || fail "${cmd} dry-run failed: ${out}"
+        line="$(_env_ship_line "${out}")"
+        [[ "$(grep -c . <<<"${line}")" == 1 ]] || fail "${cmd}: expected one .env ship line, got: ${line}"
+        grep -qF -- '--chmod=F600 fixture.env tester@' <<<"${line}" || fail "${cmd}: LOCAL_ENV_FILE was not shipped: ${line}"
+        grep -qF '.env.prod' <<<"${out}" && fail "${cmd}: .env.prod appears although LOCAL_ENV_FILE is set: ${out}"
+    done
+    return 0
+}
+_body_local_env_file_missing() {
+    _make_local_envs
+    echo 'LOCAL_ENV_FILE=absent.env' >> "${FAKE_ENV}/remote.env"
+    local out rc=0
+    out="$("${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build 2>&1)" || rc=$?
+    [[ "${rc}" == 2 ]] || fail "a LOCAL_ENV_FILE that does not exist should exit 2, got ${rc}: ${out}"
+    grep -q 'absent.env' <<<"${out}" || fail "the error does not name the file: ${out}"
+    grep -q 'rsync' <<<"${out}" && fail "something was shipped although LOCAL_ENV_FILE is missing: ${out}"
+    return 0
+}
+_body_local_env_file_only_from_remote_env() {
+    _make_local_envs
+    local out
+    out="$(LOCAL_ENV_FILE=fixture.env "${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build 2>&1)" || fail "deploy failed: ${out}"
+    grep -qF -- '--chmod=F600 .env.prod tester@' <<<"$(_env_ship_line "${out}")" \
+        || fail "a LOCAL_ENV_FILE from the calling shell must not count, only the remote env file's: $(_env_ship_line "${out}")"
+    return 0
+}
+test_local_env_file() {
+    with_fake_env _body_local_env_file_default
+    ok "without LOCAL_ENV_FILE deploy and bootstrap ship .env.prod, else .env (today's choice)"
+    with_fake_env _body_local_env_file_set
+    ok "LOCAL_ENV_FILE in the remote env: deploy and bootstrap ship that file as the remote .env"
+    with_fake_env _body_local_env_file_missing
+    ok "a LOCAL_ENV_FILE that does not exist exits 2 and ships nothing"
+    with_fake_env _body_local_env_file_only_from_remote_env
+    ok "LOCAL_ENV_FILE counts only from the remote env file, not the calling shell"
+    grep -q '^#\? \?LOCAL_ENV_FILE=' remote.env.example || fail "remote.env.example does not document LOCAL_ENV_FILE"
+    ok "remote.env.example documents LOCAL_ENV_FILE"
+}
+test_local_env_file

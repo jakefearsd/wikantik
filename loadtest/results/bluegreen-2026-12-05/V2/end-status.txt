@@ -1,0 +1,10 @@
+bluegreen.sh: done: wikantik-green is active on ghcr.io/jakefearsd/wikantik:2.9.0; wikantik-blue is the spare.
+bluegreen.sh: done: wikantik-blue is active on ghcr.io/jakefearsd/wikantik:2.9.0; wikantik-green is the spare.
+blue exempt=0
+green exempt=0
+health 200
+topology: bluegreen
+wikantik-blue   running    2.9.0      health 200  role active
+wikantik-green  running    2.9.0      health 200  role standby
+lease: holder blue-c9490b77  epoch 51  released f  hold f  version 1.0.0-git-01  expires 2026-12-05 13:01:21.306737+00
+proxy: running

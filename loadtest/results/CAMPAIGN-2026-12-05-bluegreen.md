@@ -175,3 +175,88 @@ wikantik-green  running    2.9.0      health 200  role standby
 lease: holder blue-0a0ec4fa  epoch 39  released f  hold f  version 1.0.0-git-01  expires 2026-12-05 11:26:32.575514+00
 proxy: running
 ```
+
+## Validation of the fixes (2026-12-05)
+
+Run V1: an image built from main (`1b3a425f84` write-guard skip, `b730e9361b` session-event routing; `docker build`
+of the checkout, tagged `wikantik:2.9.2-soakfix`, loaded on docker2) released into both blue/green slots, then the
+B4 load for 30 minutes through the proxy (40 read + 10 admin + 2 write VUs), the same 10 s sampler, JFR on the
+active slot (blue) for minutes 20-30 plus a 4-minute JFR at minutes 8-12 (the early point; B4 had no early JFR).
+Account `perfbot` and the rate-limit exemption were re-created for the run and removed afterwards. Raw outputs:
+`loadtest/results/bluegreen-2026-12-05/V1/` (`analysis.txt`, `jfr-early/`, `jfr-late/`, `samples/`).
+
+| metric | B4 (2.9.0) | V1 (2.9.2 fixes) |
+|---|---|---|
+| db transactions/s, soak | 172.3 (172.6 first 10 min, 173.6 last 10) | **85.2** (85.3 first 10, 85.0 last 10) |
+| `SessionEventDispatcher.actionPerformed`, share of wikantik-frame samples | 34.2% (min 25-35); 1.1-2.9% in the 3-8 min runs | **0% at 8-12 min and at 20-30 min** (frame absent) |
+| req/s | 56.9 (60 min) | 56.8 (30 min) |
+| p50 / p95 / p99 ms | 5.1 / 35.6 / 55.7 (60 min aggregate) | 2.1 / 27.9 / 64.7 (30 min) |
+| failed | 0.17% | 0.00% |
+| active heap used / old gen at 10 min, end (MiB) | 740 / 382, 938 / 485 (60 min) | 692 / 342, 561 / 401 (30 min) |
+| active RSS at 10 min, 20 min, end (GiB) | 2.27, 2.32, 2.63 | 1.93, 2.03, 2.20 |
+| standby CPU / db CPU / proxy CPU (first 30 min) | 1.5% / 14.4% / 5.2% | 2.1% / 15.7% / 5.2% |
+| db connections, max | 25 | 21 |
+| active CPU by 10 min bucket | 35, 35, 39 (min 0-30) | 57, 41, 53 (JFR running in buckets 0 and 2) |
+
+Caveats: B4's latency figures are a 60-minute aggregate, V1's a 30-minute one, and k6 exports no time series, so
+the latency comparison is not like for like; the drift B4 showed grows with time, so at 30 minutes it was
+already far into the slow regime (CPU 39% and rising).
+
+Findings:
+- **Fix 1 confirmed:** transactions/s halved (172 to 85, within 5% of the single-mode 89), flat across the run.
+  `GuardedDataSource.call` is 0.8% of active samples.
+- **Fix 2 confirmed:** `SessionEventDispatcher.actionPerformed` does not appear in the sampled stacks at either
+  point; in B4 it held a third of all CPU samples at minutes 25-35. Heap old-gen floor stayed 287-401 MiB and RSS
+  2.2 GiB at the end (B4 2.63 GiB at 60 min, 2.32 at 20).
+- **Not explained, worth a look:** active-slot CPU (docker stats) was higher in V1 than B4 (about 50% against
+  36% over the first 30 minutes) at the same req/s and with a lower JFR sample count per request is not the cause
+  (13,472 samples in 10 minutes against 13,999). The profile is now dominated by `LuceneHnswChunkVectorIndex.topKChunks`
+  at 40% (B4: 18% of a smaller total), i.e. the vector search that was previously diluted. The CPU gap was not
+  diagnosed here (no V1 run without the fixes on the same fresh JVM, so a fresh-JVM effect cannot be separated
+  from a fix effect); a fresh-JVM 2.9.0 control would settle it.
+- Warnings: 1,780 WARN lines per slot, the known embedding-race noise (as in B4).
+
+Replica end state: exemption line removed from `.env` and confirmed absent from both containers, `perfbot`, its
+keys and group rows deleted, staged env file shredded, both slots recreated on the released 2.9.0 image, blue
+active, hold clear, health 200. `bin/bluegreen.sh status`:
+
+```
+topology: bluegreen
+wikantik-blue   running    2.9.0      health 200  role active
+wikantik-green  running    2.9.0      health 200  role standby
+lease: holder blue-18616f3a  epoch 47  released f  hold f  version 1.0.0-git-01  expires 2026-12-05 12:26:26.941371+00
+proxy: running
+```
+
+### Control run (V2): fresh 2.9.0, same soak
+
+Both slots released onto the published 2.9.0 (active a freshly started JVM, as in V1), the same 30 minute load,
+sampler and JFR windows (minutes 8-12 and 20-30). Raw outputs: `loadtest/results/bluegreen-2026-12-05/V2/`.
+
+| metric (first 30 min) | B4 (2.9.0, JVM aged by B0-B3) | V1 (fixes, fresh) | V2 (2.9.0, fresh) |
+|---|---|---|---|
+| active CPU by 10 min bucket | 35, 35, 39 | 57, 41, 53 | 68, 43, 53 |
+| mean active CPU | 36.4% | 50.2% | 54.5% |
+| CPU-ms per request (CPU% x 10 / req/s) | 6.4 | 8.8 | 9.6 |
+| `topKChunks` share of wikantik-frame samples | 18% (min 25-35) | 38.6% / 40.3% (8-12 / 20-30) | 36.3% / 34.3% |
+| `SessionEventDispatcher` share | 34% (min 25-35) | 0% / 0% | 5.4% / 10.7% |
+| db xact/s | 172 | 85 | 167 |
+| p50 / p95 / p99 ms | 5.1 / 35.6 / 55.7 (60 min) | 2.1 / 27.9 / 64.7 | 2.9 / 31.2 / 70.4 |
+| req/s, failed | 56.9, 0.17% | 56.8, 0% | 56.8, 0% |
+
+Index state: at V2 start the page index had 2 Lucene segments (10 files, 16 MB) and the dense HNSW index loaded
+25,262 rows; the standby's catch-up reload at start was normal; 2 segments and 10 files again at the end. The
+V1 start logs were not kept (slots recreated since), so V1's index state cannot be compared directly; the data
+are identical (same restored corpus, 25.2k chunks) and no merges or reloads appear in the 30 minute window apart
+from the two one-page catch-up lines.
+
+**Conclusion:** the CPU difference is a fresh-JVM effect, not a cost of the fixes. The fresh 2.9.0 control
+(54.5%, 9.6 CPU-ms/request) looks like V1 (50.2%, 8.8), not like B4 (36.4%, 6.4). B4's JVM had already served the
+B0-B3 runs (about 25 minutes of load, JIT and caches warm) before its soak started. The fixes did their jobs
+(xact/s 167 to 85; the dispatcher share 5-11% at 30 minutes in the fresh control against 0% with the fix), and
+they cost about 4 CPU points less, not more, than the control. Corollary: the 2.9.0 dispatcher drift also shows
+in a fresh JVM (5% at 10 minutes, 11% at 30), and CPU-per-request on a freshly started slot is about 40% above a
+warmed one, so judge a deploy's CPU after the JIT warm-up.
+
+Replica end state after V2: exemption and `perfbot` removed (confirmed absent from both containers), both slots
+on 2.9.0, blue active, hold clear, health 200 (`V2/end-status.txt`).

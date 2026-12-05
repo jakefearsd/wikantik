@@ -1,0 +1,13 @@
+10
+16208	/var/wikantik/work/lucene
+_0.cfe
+_0.cfs
+_0.si
+_0_1.liv
+_1t.cfe
+_1t.cfs
+_1t.si
+_1t_4j.liv
+segments_an
+write.lock
+2

@@ -1,0 +1,2 @@
+{"@timestamp":"2026-12-05T12:55:07.886Z","ecs.version":"1.2.0","log.level":"INFO","message":"Standby catch-up: 0 page(s) changed, 1 added, 0 deleted by the active container","process.thread.name":"wikantik-ha-catchup","log.logger":"com.wikantik.ha.StandbyCatchUp","application":"wikantik"}
+{"@timestamp":"2026-12-05T12:55:39.621Z","ecs.version":"1.2.0","log.level":"INFO","message":"Standby catch-up: 0 page(s) changed, 0 added, 1 deleted by the active container","process.thread.name":"wikantik-ha-catchup","log.logger":"com.wikantik.ha.StandbyCatchUp","application":"wikantik"}

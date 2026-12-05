@@ -1,0 +1,7 @@
+xact/s whole 167.4  min0-10 167.6  last10 169.5
+conn max 28
+active CPU by 10min bucket [68.2, 42.5, 52.9]
+active RSS GiB at 1,10,20,end [1.79, 2.17, 1.99, 2.2]
+heap used/old MiB at 1,10,20,end [(785, 304), (650, 374), (536, 313), (860, 356)]
+reqs 102406 56.8 /s failed 0 %
+p50/95/99 2.872096 31.23871125 70.36996059999998

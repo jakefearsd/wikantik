@@ -1,0 +1,8 @@
+blue exempt=0
+green exempt=0
+health 200
+topology: bluegreen
+wikantik-blue   running    2.9.0      health 200  role active
+wikantik-green  running    2.9.0      health 200  role standby
+lease: holder blue-18616f3a  epoch 47  released f  hold f  version 1.0.0-git-01  expires 2026-12-05 12:26:26.941371+00
+proxy: running

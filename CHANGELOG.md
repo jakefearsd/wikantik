@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-04
+
 - Blue/green stage E: `bin/bluegreen-probe.sh` (read-only host check: Docker and systemd stop settings, restart policies, stop grace, clock sync, disk, memory, boot-to-first-lease-read; exit 0/1/2) and `bin/bluegreen-drill.sh` (release, rollback, kill, pause, dbrestart, hold, stackrestart, reboot-prepare/verify, with a reader through the proxy, an optional writer, lease and per-slot metric sampling and an evidence folder; `--writes` is refused against production, disruptive drills need `--disruptive`). Every failure mode was drilled on a production replica before activation.
 - Replicas: `bin/replica-env.sh` writes a replica's env from a production env file (outbound integrations removed, a fresh database password, the replica's own base URL and embedder; JVM options that would override a replica switch are refused). `WIKANTIK_REPLICA=true` makes the entrypoint append `replica.properties`, which switches off mail, SSO, IndexNow, connectors, work notifications and webhooks, analytics and memcached. `bin/dr-restore.sh --env-file` ships such a file (and refuses one without `WIKANTIK_REPLICA=true`); `remote.sh` honours `LOCAL_ENV_FILE` from the host env file.
 - Faster planned handover (write pause measured 10.7–12.6 s, now about 8 s): the standby polls the lease every second (`wikantik.ha.standby.pollSeconds`, was 5); the promoting slot reloads its chunk indexes alongside the page catch-up and skips a structural rebuild the deferred persist repeats; a standby pass stops between areas when a promotion begins; the proxy checks health every 500 ms (1 s timeout; two failures drop a slot, two passes bring one back).

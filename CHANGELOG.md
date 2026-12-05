@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.1] - 2026-12-05
+
 - A rate-limited request (429) on the MCP endpoints, `/tools` and `/api` now carries `Retry-After` (whole seconds) and `retryAfterMs`, from the limiter's live window, so scripted bulk passes know how long to wait.
 - Editor: the restore-draft banner says how many lines differ from the saved page and can show the differences; when Save is blocked, "Show first problem" jumps to the first frontmatter field or math error, or to the problems panel.
 - MCP `update_page` takes `edits`: exact find/replace (`{old, new, replaceAll?}`, unique match required, overlapping matches counted), `{append}` and `{insertAfterHeading, text}`, applied to the current body server-side with the page's line endings kept. An edits-only call needs no `expectedContentHash`; every save now pins the hash of the text it was built from, so concurrent appends both land (rebuilt up to 3 times) and a change is never silently lost. A save that changes nothing answers `unchanged:true`, `newVersion` is the version written, and a `sha256:` prefix on the hash is accepted. On a page over 20,000 characters a hash mismatch no longer returns the whole text. Unknown arguments are refused with the valid names; the system-page refusal names the way to change one.

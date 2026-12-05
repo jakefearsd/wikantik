@@ -8,7 +8,7 @@ export default function MathValidationSummary({ violations = [], onJump }) {
   if (!violations || violations.length === 0) return null;
 
   return (
-    <div className="math-violations" data-testid="math-validation-summary">
+    <div className="math-violations" data-testid="math-validation-summary" tabIndex={-1}>
       <div className="math-violations-header">
         <strong>Math validation</strong>
       </div>

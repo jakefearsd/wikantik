@@ -5,11 +5,16 @@ const MAX_CELLS = 4_000_000;
 
 const lines = (s) => (s === '' || s == null ? [] : String(s).split('\n'));
 
+/** True when lineDiff would skip the LCS table and return the plain remove-all / add-all fallback. */
+export function diffIsApproximate(before, after) {
+  return (lines(before).length + 1) * (lines(after).length + 1) > MAX_CELLS;
+}
+
 /** @returns {{type: 'same'|'add'|'del', text: string}[]} */
 export function lineDiff(before, after) {
   const a = lines(before);
   const b = lines(after);
-  if ((a.length + 1) * (b.length + 1) > MAX_CELLS) {
+  if (diffIsApproximate(before, after)) {
     return [...a.map((text) => ({ type: 'del', text })), ...b.map((text) => ({ type: 'add', text }))];
   }
   const w = b.length + 1;

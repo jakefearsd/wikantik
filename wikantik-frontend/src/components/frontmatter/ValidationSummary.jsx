@@ -19,7 +19,7 @@ export default function ValidationSummary({ violations = [], validating = false,
   }
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   return (
-    <div className="fm-summary">
+    <div className="fm-summary" tabIndex={-1} data-testid="frontmatter-validation-summary">
       {errors.length > 0 && (
         <button type="button" className="fm-summary-count" onClick={() => onJump?.(errors[0].field)}>
           <Badge variant="danger">{plural(errors.length, 'error')}</Badge>

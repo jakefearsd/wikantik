@@ -602,6 +602,69 @@ describe('live frontmatter validation', () => {
     await waitFor(() => expect(save.disabled).toBe(true));
   });
 
+  it('a blocked Save offers "Show first problem", which scrolls to the first error field', async () => {
+    api.validateFrontmatter.mockResolvedValue({
+      violations: [{ field: 'type', severity: 'ERROR', code: 'x', message: 'bad type' }],
+    });
+    renderEditor('Sample');
+    const link = await screen.findByTestId('editor-show-first-problem');
+    const target = document.createElement('div');
+    target.setAttribute('data-field', 'type');
+    target.scrollIntoView = vi.fn();
+    document.body.appendChild(target);
+    fireEvent.click(link);
+    expect(target.scrollIntoView).toHaveBeenCalled();
+    target.remove();
+  });
+
+  it('Show first problem falls through to the violations panel when no field is mounted', async () => {
+    api.validateFrontmatter.mockResolvedValue({
+      violations: [{ field: 'nope', severity: 'ERROR', code: 'x', message: 'bad' }],
+    });
+    renderEditor('Sample');
+    const link = await screen.findByTestId('editor-show-first-problem');
+    fireEvent.click(link);
+    expect(document.activeElement).toBe(screen.getByTestId('frontmatter-validation-summary'));
+  });
+
+  it('Show first problem reaches a located math error instead of the panel', async () => {
+    api.validateFrontmatter.mockResolvedValue({ violations: [] });
+    api.savePage.mockRejectedValueOnce({
+      status: 422,
+      body: { error: 'math_validation_failed', violations: [{ locus: 'math', severity: 'ERROR', code: 'U', message: 'm',
+        location: { line: 1, column: 1, endLine: 1, endColumn: 2, startOffset: 0, endOffset: 1 } }] },
+    });
+    renderEditor('Sample');
+    fireEvent.click(await screen.findByTestId('editor-save'));
+    const link = await screen.findByTestId('editor-show-first-problem');
+    const panel = screen.getByTestId('math-validation-summary');
+    panel.focus = vi.fn();
+    fireEvent.click(link);
+    expect(panel.focus).not.toHaveBeenCalled();
+  });
+
+  it('Show first problem focuses the math panel when the math error has no location', async () => {
+    api.validateFrontmatter.mockResolvedValue({ violations: [] });
+    api.savePage.mockRejectedValueOnce({
+      status: 422,
+      body: { error: 'math_validation_failed', violations: [{ locus: 'math', severity: 'ERROR', code: 'U', message: 'm' }] },
+    });
+    renderEditor('Sample');
+    fireEvent.click(await screen.findByTestId('editor-save'));
+    const link = await screen.findByTestId('editor-show-first-problem');
+    const panel = screen.getByTestId('math-validation-summary');
+    panel.focus = vi.fn();
+    fireEvent.click(link);
+    expect(panel.focus).toHaveBeenCalled();
+  });
+
+  it('shows no "Show first problem" link when nothing blocks Save', async () => {
+    api.validateFrontmatter.mockResolvedValue({ violations: [] });
+    renderEditor('Sample');
+    await screen.findByTestId('editor-save');
+    expect(screen.queryByTestId('editor-show-first-problem')).toBeNull();
+  });
+
   it('keeps Save enabled when only warnings are present', async () => {
     api.validateFrontmatter.mockResolvedValue({
       violations: [{ field: 'summary', severity: 'WARNING', code: 'y', message: 'long summary' }],

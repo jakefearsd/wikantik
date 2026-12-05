@@ -99,6 +99,7 @@ import { useTableControls } from '../hooks/useTableControls';
 import { useBlockPicker } from '../hooks/useBlockPicker';
 import { DiffHtml } from './DiffViewer';
 import ConflictDiff, { serverVersionLine } from './ConflictDiff';
+import DraftRestoreBanner from './DraftRestoreBanner';
 import KeyboardShortcutsDialog from './KeyboardShortcutsDialog';
 import '../styles/article.css';
 import '../styles/admin.css';
@@ -278,6 +279,20 @@ export default function PageEditor({ collabTransport } = {}) {
   const jumpToField = (field) => {
     const top = String(field || '').split('.')[0];
     document.querySelector(`[data-field="${top}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  // Always visible: the first frontmatter error whose field is mounted, else the first math error with a location,
+  // else the violations panel itself (a field on the Raw YAML tab, or a field-less error, has nothing to scroll to).
+  const showFirstProblem = () => {
+    const fieldError = displayViolations.find((x) => x.severity === 'ERROR' && x.field
+      && document.querySelector(`[data-field="${String(x.field).split('.')[0]}"]`));
+    if (fieldError) { jumpToField(fieldError.field); return; }
+    const mathError = mathViolations.find((x) => x.severity === 'ERROR' && x.location);
+    if (mathError && editorRef.current) { jumpToMath(mathError.location); return; }
+    const panel = document.querySelector('[data-testid="math-validation-summary"]')
+      || document.querySelector('[data-testid="frontmatter-validation-summary"]');
+    panel?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    panel?.focus?.();
   };
 
   const jumpToMath = (loc) => {
@@ -1720,6 +1735,11 @@ export default function PageEditor({ collabTransport } = {}) {
               Discard draft
             </button>
           )}
+          {hasBlockingErrors && !collabForbidden && !collabEvicted && (
+            <button type="button" className="btn btn-ghost" data-testid="editor-show-first-problem" onClick={showFirstProblem}>
+              Show first problem
+            </button>
+          )}
           {!collabForbidden && !collabEvicted && (
           <button
             className="btn btn-primary"
@@ -1997,24 +2017,8 @@ export default function PageEditor({ collabTransport } = {}) {
       )}
 
       {restorePrompt && (
-        <div className="draft-restore-banner" role="status">
-          <span className="draft-restore-text" title={new Date(draft.savedAt).toLocaleString()}>
-            You have unsaved changes from{' '}
-            {formatRelative(draft.savedAt)}.
-          </span>
-          <button type="button" className="draft-btn draft-btn-restore" onClick={restoreDraft}>
-            Restore
-          </button>
-          <button type="button" className="draft-btn draft-btn-discard"
-            onClick={() => { clearDraft(); setRestorePrompt(false); }}>
-            Discard
-          </button>
-          <button type="button" className="draft-btn-dismiss"
-            aria-label="Dismiss draft notice"
-            onClick={() => setRestorePrompt(false)}>
-            <span aria-hidden="true">×</span>
-          </button>
-        </div>
+        <DraftRestoreBanner draft={draft} serverText={loadedContent} onRestore={restoreDraft}
+          onDiscard={() => { clearDraft(); setRestorePrompt(false); }} onDismiss={() => setRestorePrompt(false)} />
       )}
 
       {/* Structured frontmatter tab — shares the edit pane; CodeMirror below is body-only. */}

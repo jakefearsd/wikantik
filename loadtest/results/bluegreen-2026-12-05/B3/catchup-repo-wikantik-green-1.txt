@@ -1,0 +1,2 @@
+{"@timestamp":"2026-12-05T08:11:15.766Z","ecs.version":"1.2.0","log.level":"INFO","message":"Standby catch-up: 0 page(s) changed, 3 added, 0 deleted by the active container","process.thread.name":"wikantik-ha-catchup","log.logger":"com.wikantik.ha.StandbyCatchUp","application":"wikantik"}
+{"@timestamp":"2026-12-05T08:11:18.074Z","ecs.version":"1.2.0","log.level":"INFO","message":"Standby catch-up: reloading the chunk indexes (dense owed: true, BM25 owed: true)","process.thread.name":"wikantik-ha-catchup","log.logger":"com.wikantik.ha.StandbyCatchUp","application":"wikantik"}

@@ -1,0 +1,3 @@
+B2 start 2026-12-05T09:00:53+01:00 containers: repo-wikantik-blue-1 repo-wikantik-green-1  args: smoke --duration 3m --vus 40 --admin-vus 10 --write-vus 2
+k6 exit 0
+B2 end 2026-12-05T09:04:31+01:00

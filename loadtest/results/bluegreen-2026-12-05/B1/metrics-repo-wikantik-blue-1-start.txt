@@ -1,0 +1,932 @@
+# HELP http_server_requests_seconds  
+# TYPE http_server_requests_seconds summary
+http_server_requests_seconds_count{method="GET",status="200",uri="/admin/apikeys"} 1
+http_server_requests_seconds_sum{method="GET",status="200",uri="/admin/apikeys"} 0.017149793
+http_server_requests_seconds_count{method="GET",status="200",uri="/admin/audit"} 2
+http_server_requests_seconds_sum{method="GET",status="200",uri="/admin/audit"} 0.035102055
+http_server_requests_seconds_count{method="GET",status="200",uri="/admin/connectors"} 2
+http_server_requests_seconds_sum{method="GET",status="200",uri="/admin/connectors"} 0.005888279
+http_server_requests_seconds_count{method="GET",status="200",uri="/admin/content/{id}"} 7
+http_server_requests_seconds_sum{method="GET",status="200",uri="/admin/content/{id}"} 0.26313654
+http_server_requests_seconds_count{method="GET",status="200",uri="/admin/drift/{id}"} 5
+http_server_requests_seconds_sum{method="GET",status="200",uri="/admin/drift/{id}"} 0.027925153
+http_server_requests_seconds_count{method="GET",status="200",uri="/admin/embedding-activity"} 3
+http_server_requests_seconds_sum{method="GET",status="200",uri="/admin/embedding-activity"} 0.004372799
+http_server_requests_seconds_count{method="GET",status="200",uri="/admin/embeddings/{id}"} 2
+http_server_requests_seconds_sum{method="GET",status="200",uri="/admin/embeddings/{id}"} 0.094576527
+http_server_requests_seconds_count{method="GET",status="200",uri="/admin/frontmatter-issues"} 1
+http_server_requests_seconds_sum{method="GET",status="200",uri="/admin/frontmatter-issues"} 0.063715162
+http_server_requests_seconds_count{method="GET",status="200",uri="/admin/groups"} 4
+http_server_requests_seconds_sum{method="GET",status="200",uri="/admin/groups"} 0.005444306
+http_server_requests_seconds_count{method="GET",status="200",uri="/admin/insights/{id}"} 2
+http_server_requests_seconds_sum{method="GET",status="200",uri="/admin/insights/{id}"} 0.122889513
+http_server_requests_seconds_count{method="GET",status="200",uri="/admin/overview"} 3
+http_server_requests_seconds_sum{method="GET",status="200",uri="/admin/overview"} 0.136258182
+http_server_requests_seconds_count{method="GET",status="200",uri="/admin/profiling/{id}"} 1
+http_server_requests_seconds_sum{method="GET",status="200",uri="/admin/profiling/{id}"} 0.292868047
+http_server_requests_seconds_count{method="GET",status="200",uri="/admin/retrieval-quality"} 1
+http_server_requests_seconds_sum{method="GET",status="200",uri="/admin/retrieval-quality"} 0.00358043
+http_server_requests_seconds_count{method="GET",status="200",uri="/admin/users"} 4
+http_server_requests_seconds_sum{method="GET",status="200",uri="/admin/users"} 0.026262494
+http_server_requests_seconds_count{method="GET",status="200",uri="/api/changes"} 6
+http_server_requests_seconds_sum{method="GET",status="200",uri="/api/changes"} 0.076938914
+http_server_requests_seconds_count{method="GET",status="200",uri="/api/health"} 75
+http_server_requests_seconds_sum{method="GET",status="200",uri="/api/health"} 0.324816764
+http_server_requests_seconds_count{method="GET",status="200",uri="/api/health/{id}"} 1009
+http_server_requests_seconds_sum{method="GET",status="200",uri="/api/health/{id}"} 0.063776924
+http_server_requests_seconds_count{method="GET",status="200",uri="/api/pages/{id}"} 61
+http_server_requests_seconds_sum{method="GET",status="200",uri="/api/pages/{id}"} 1.103352152
+http_server_requests_seconds_count{method="GET",status="200",uri="/api/search"} 25
+http_server_requests_seconds_sum{method="GET",status="200",uri="/api/search"} 3.556612629
+http_server_requests_seconds_count{method="GET",status="200",uri="/wiki/{page}"} 10
+http_server_requests_seconds_sum{method="GET",status="200",uri="/wiki/{page}"} 0.039792428
+http_server_requests_seconds_count{method="GET",status="503",uri="/api/health/{id}"} 48
+http_server_requests_seconds_sum{method="GET",status="503",uri="/api/health/{id}"} 0.323243668
+http_server_requests_seconds_count{method="POST",status="200",uri="/knowledge-mcp"} 30
+http_server_requests_seconds_sum{method="POST",status="200",uri="/knowledge-mcp"} 2.044050667
+http_server_requests_seconds_count{method="POST",status="200",uri="/tools/search_wiki"} 2
+http_server_requests_seconds_sum{method="POST",status="200",uri="/tools/search_wiki"} 0.173177049
+http_server_requests_seconds_count{method="POST",status="200",uri="/wikantik-admin-mcp"} 49
+http_server_requests_seconds_sum{method="POST",status="200",uri="/wikantik-admin-mcp"} 0.911036791
+http_server_requests_seconds_count{method="POST",status="400",uri="/knowledge-mcp"} 2
+http_server_requests_seconds_sum{method="POST",status="400",uri="/knowledge-mcp"} 0.003980177
+http_server_requests_seconds_count{method="POST",status="400",uri="/wikantik-admin-mcp"} 4
+http_server_requests_seconds_sum{method="POST",status="400",uri="/wikantik-admin-mcp"} 0.177887891
+# HELP http_server_requests_seconds_max  
+# TYPE http_server_requests_seconds_max gauge
+http_server_requests_seconds_max{method="GET",status="200",uri="/admin/apikeys"} 0.0
+http_server_requests_seconds_max{method="GET",status="200",uri="/admin/audit"} 0.0
+http_server_requests_seconds_max{method="GET",status="200",uri="/admin/connectors"} 0.0
+http_server_requests_seconds_max{method="GET",status="200",uri="/admin/content/{id}"} 0.0
+http_server_requests_seconds_max{method="GET",status="200",uri="/admin/drift/{id}"} 0.0
+http_server_requests_seconds_max{method="GET",status="200",uri="/admin/embedding-activity"} 0.0
+http_server_requests_seconds_max{method="GET",status="200",uri="/admin/embeddings/{id}"} 0.0
+http_server_requests_seconds_max{method="GET",status="200",uri="/admin/frontmatter-issues"} 0.0
+http_server_requests_seconds_max{method="GET",status="200",uri="/admin/groups"} 0.0
+http_server_requests_seconds_max{method="GET",status="200",uri="/admin/insights/{id}"} 0.0
+http_server_requests_seconds_max{method="GET",status="200",uri="/admin/overview"} 0.0
+http_server_requests_seconds_max{method="GET",status="200",uri="/admin/profiling/{id}"} 0.0
+http_server_requests_seconds_max{method="GET",status="200",uri="/admin/retrieval-quality"} 0.0
+http_server_requests_seconds_max{method="GET",status="200",uri="/admin/users"} 0.0
+http_server_requests_seconds_max{method="GET",status="200",uri="/api/changes"} 0.0
+http_server_requests_seconds_max{method="GET",status="200",uri="/api/health"} 5.28259E-4
+http_server_requests_seconds_max{method="GET",status="200",uri="/api/health/{id}"} 2.30473E-4
+http_server_requests_seconds_max{method="GET",status="200",uri="/api/pages/{id}"} 0.0
+http_server_requests_seconds_max{method="GET",status="200",uri="/api/search"} 0.0
+http_server_requests_seconds_max{method="GET",status="200",uri="/wiki/{page}"} 0.0
+http_server_requests_seconds_max{method="GET",status="503",uri="/api/health/{id}"} 0.0
+http_server_requests_seconds_max{method="POST",status="200",uri="/knowledge-mcp"} 0.0
+http_server_requests_seconds_max{method="POST",status="200",uri="/tools/search_wiki"} 0.0
+http_server_requests_seconds_max{method="POST",status="200",uri="/wikantik-admin-mcp"} 0.0
+http_server_requests_seconds_max{method="POST",status="400",uri="/knowledge-mcp"} 0.0
+http_server_requests_seconds_max{method="POST",status="400",uri="/wikantik-admin-mcp"} 0.0
+# HELP jvm_buffer_count_buffers An estimate of the number of buffers in the pool
+# TYPE jvm_buffer_count_buffers gauge
+jvm_buffer_count_buffers{id="direct"} 0.0
+jvm_buffer_count_buffers{id="mapped"} 12.0
+jvm_buffer_count_buffers{id="mapped - 'non-volatile memory'"} 0.0
+# HELP jvm_buffer_memory_used_bytes An estimate of the memory that the Java virtual machine is using for this buffer pool
+# TYPE jvm_buffer_memory_used_bytes gauge
+jvm_buffer_memory_used_bytes{id="direct"} 0.0
+jvm_buffer_memory_used_bytes{id="mapped"} 1.00663296E8
+jvm_buffer_memory_used_bytes{id="mapped - 'non-volatile memory'"} 0.0
+# HELP jvm_buffer_total_capacity_bytes An estimate of the total capacity of the buffers in this pool
+# TYPE jvm_buffer_total_capacity_bytes gauge
+jvm_buffer_total_capacity_bytes{id="direct"} 0.0
+jvm_buffer_total_capacity_bytes{id="mapped"} 1.00663296E8
+jvm_buffer_total_capacity_bytes{id="mapped - 'non-volatile memory'"} 0.0
+# HELP jvm_classes_loaded_classes The number of classes that are currently loaded in the Java virtual machine
+# TYPE jvm_classes_loaded_classes gauge
+jvm_classes_loaded_classes 18164.0
+# HELP jvm_classes_loaded_count_classes_total The number of classes loaded in the Java virtual machine
+# TYPE jvm_classes_loaded_count_classes_total counter
+jvm_classes_loaded_count_classes_total 18188.0
+# HELP jvm_classes_unloaded_classes_total The number of classes unloaded in the Java virtual machine
+# TYPE jvm_classes_unloaded_classes_total counter
+jvm_classes_unloaded_classes_total 24.0
+# HELP jvm_gc_concurrent_phase_time_seconds Time spent in concurrent phase
+# TYPE jvm_gc_concurrent_phase_time_seconds summary
+jvm_gc_concurrent_phase_time_seconds_count{action="end of concurrent GC pause",cause="No GC",gc="G1 Concurrent GC"} 34
+jvm_gc_concurrent_phase_time_seconds_sum{action="end of concurrent GC pause",cause="No GC",gc="G1 Concurrent GC"} 0.06
+# HELP jvm_gc_concurrent_phase_time_seconds_max Time spent in concurrent phase
+# TYPE jvm_gc_concurrent_phase_time_seconds_max gauge
+jvm_gc_concurrent_phase_time_seconds_max{action="end of concurrent GC pause",cause="No GC",gc="G1 Concurrent GC"} 0.0
+# HELP jvm_gc_live_data_size_bytes Size of long-lived heap memory pool after reclamation
+# TYPE jvm_gc_live_data_size_bytes gauge
+jvm_gc_live_data_size_bytes 3.1592952E8
+# HELP jvm_gc_max_data_size_bytes Max size of long-lived heap memory pool
+# TYPE jvm_gc_max_data_size_bytes gauge
+jvm_gc_max_data_size_bytes 1.610612736E9
+# HELP jvm_gc_memory_allocated_bytes_total Incremented for an increase in the size of the (young) heap memory pool after one GC to before the next
+# TYPE jvm_gc_memory_allocated_bytes_total counter
+jvm_gc_memory_allocated_bytes_total 9.214885864E9
+# HELP jvm_gc_memory_promoted_bytes_total Count of positive increases in the size of the old generation memory pool before GC to after GC
+# TYPE jvm_gc_memory_promoted_bytes_total counter
+jvm_gc_memory_promoted_bytes_total 8.35170016E8
+# HELP jvm_gc_pause_seconds Time spent in GC pause
+# TYPE jvm_gc_pause_seconds summary
+jvm_gc_pause_seconds_count{action="end of minor GC",cause="G1 Evacuation Pause",gc="G1 Young Generation"} 64
+jvm_gc_pause_seconds_sum{action="end of minor GC",cause="G1 Evacuation Pause",gc="G1 Young Generation"} 0.354
+jvm_gc_pause_seconds_count{action="end of minor GC",cause="G1 Humongous Allocation",gc="G1 Young Generation"} 2
+jvm_gc_pause_seconds_sum{action="end of minor GC",cause="G1 Humongous Allocation",gc="G1 Young Generation"} 0.007
+jvm_gc_pause_seconds_count{action="end of minor GC",cause="Metadata GC Threshold",gc="G1 Young Generation"} 2
+jvm_gc_pause_seconds_sum{action="end of minor GC",cause="Metadata GC Threshold",gc="G1 Young Generation"} 0.007
+# HELP jvm_gc_pause_seconds_max Time spent in GC pause
+# TYPE jvm_gc_pause_seconds_max gauge
+jvm_gc_pause_seconds_max{action="end of minor GC",cause="G1 Evacuation Pause",gc="G1 Young Generation"} 0.006
+jvm_gc_pause_seconds_max{action="end of minor GC",cause="G1 Humongous Allocation",gc="G1 Young Generation"} 0.0
+jvm_gc_pause_seconds_max{action="end of minor GC",cause="Metadata GC Threshold",gc="G1 Young Generation"} 0.0
+# HELP jvm_memory_committed_bytes The amount of memory in bytes that is committed for the Java virtual machine to use
+# TYPE jvm_memory_committed_bytes gauge
+jvm_memory_committed_bytes{area="heap",id="G1 Eden Space"} 5.00170752E8
+jvm_memory_committed_bytes{area="heap",id="G1 Old Gen"} 3.96361728E8
+jvm_memory_committed_bytes{area="heap",id="G1 Survivor Space"} 2.62144E7
+jvm_memory_committed_bytes{area="nonheap",id="CodeHeap 'non-nmethods'"} 4325376.0
+jvm_memory_committed_bytes{area="nonheap",id="CodeHeap 'non-profiled nmethods'"} 1.3238272E7
+jvm_memory_committed_bytes{area="nonheap",id="CodeHeap 'profiled nmethods'"} 2.62144E7
+jvm_memory_committed_bytes{area="nonheap",id="Compressed Class Space"} 1.2320768E7
+jvm_memory_committed_bytes{area="nonheap",id="Metaspace"} 1.00663296E8
+# HELP jvm_memory_max_bytes The maximum amount of memory in bytes that can be used for memory management
+# TYPE jvm_memory_max_bytes gauge
+jvm_memory_max_bytes{area="heap",id="G1 Eden Space"} -1.0
+jvm_memory_max_bytes{area="heap",id="G1 Old Gen"} 1.610612736E9
+jvm_memory_max_bytes{area="heap",id="G1 Survivor Space"} -1.0
+jvm_memory_max_bytes{area="nonheap",id="CodeHeap 'non-nmethods'"} 7606272.0
+jvm_memory_max_bytes{area="nonheap",id="CodeHeap 'non-profiled nmethods'"} 1.22028032E8
+jvm_memory_max_bytes{area="nonheap",id="CodeHeap 'profiled nmethods'"} 1.22028032E8
+jvm_memory_max_bytes{area="nonheap",id="Compressed Class Space"} 1.073741824E9
+jvm_memory_max_bytes{area="nonheap",id="Metaspace"} -1.0
+# HELP jvm_memory_used_after_last_gc_bytes Measure of memory used, as measured after the most recent garbage collection event on this pool.
+# TYPE jvm_memory_used_after_last_gc_bytes gauge
+jvm_memory_used_after_last_gc_bytes{area="heap",id="G1 Eden Space"} 0.0
+jvm_memory_used_after_last_gc_bytes{area="heap",id="G1 Old Gen"} 3.32595176E8
+jvm_memory_used_after_last_gc_bytes{area="heap",id="G1 Survivor Space"} 2.6204128E7
+# HELP jvm_memory_used_bytes The amount of used memory
+# TYPE jvm_memory_used_bytes gauge
+jvm_memory_used_bytes{area="heap",id="G1 Eden Space"} 4.5088768E7
+jvm_memory_used_bytes{area="heap",id="G1 Old Gen"} 3.32595176E8
+jvm_memory_used_bytes{area="heap",id="G1 Survivor Space"} 2.6204128E7
+jvm_memory_used_bytes{area="nonheap",id="CodeHeap 'non-nmethods'"} 2169472.0
+jvm_memory_used_bytes{area="nonheap",id="CodeHeap 'non-profiled nmethods'"} 1.3184512E7
+jvm_memory_used_bytes{area="nonheap",id="CodeHeap 'profiled nmethods'"} 2.6159744E7
+jvm_memory_used_bytes{area="nonheap",id="Compressed Class Space"} 1.1968784E7
+jvm_memory_used_bytes{area="nonheap",id="Metaspace"} 9.9881992E7
+# HELP jvm_threads_daemon_threads The current number of live daemon threads
+# TYPE jvm_threads_daemon_threads gauge
+jvm_threads_daemon_threads 74.0
+# HELP jvm_threads_live_threads The current number of live threads including both daemon and non-daemon threads
+# TYPE jvm_threads_live_threads gauge
+jvm_threads_live_threads 83.0
+# HELP jvm_threads_peak_threads The peak live thread count since the Java virtual machine started or peak was reset
+# TYPE jvm_threads_peak_threads gauge
+jvm_threads_peak_threads 98.0
+# HELP jvm_threads_started_threads_total The total number of application threads started in the JVM
+# TYPE jvm_threads_started_threads_total counter
+jvm_threads_started_threads_total 102.0
+# HELP jvm_threads_states_threads The current number of threads
+# TYPE jvm_threads_states_threads gauge
+jvm_threads_states_threads{state="blocked"} 0.0
+jvm_threads_states_threads{state="new"} 0.0
+jvm_threads_states_threads{state="runnable"} 12.0
+jvm_threads_states_threads{state="terminated"} 0.0
+jvm_threads_states_threads{state="timed-waiting"} 61.0
+jvm_threads_states_threads{state="waiting"} 10.0
+# HELP wikantik_agent_hints_derivation_failures_total Whole-block agent_hints derivation failures (deriver exception caught by projection service)
+# TYPE wikantik_agent_hints_derivation_failures_total counter
+wikantik_agent_hints_derivation_failures_total 0.0
+# HELP wikantik_audit_dropped Audit entries dropped due to full queue
+# TYPE wikantik_audit_dropped gauge
+wikantik_audit_dropped 0.0
+# HELP wikantik_auth_logins_total Total login attempts
+# TYPE wikantik_auth_logins_total counter
+wikantik_auth_logins_total{result="failure"} 0.0
+wikantik_auth_logins_total{result="success"} 39.0
+# HELP wikantik_backpressure_inflight Requests currently holding a backpressure permit
+# TYPE wikantik_backpressure_inflight gauge
+wikantik_backpressure_inflight 0.0
+# HELP wikantik_backpressure_permits_max Configured backpressure permit ceiling
+# TYPE wikantik_backpressure_permits_max gauge
+wikantik_backpressure_permits_max 390.0
+# HELP wikantik_backpressure_rejected_total HTTP requests rejected by the in-flight-concurrency cap (503)
+# TYPE wikantik_backpressure_rejected_total counter
+wikantik_backpressure_rejected_total 0.0
+# HELP wikantik_cache_evictions_total Caffeine cache evictions since process start for page_properties
+# TYPE wikantik_cache_evictions_total counter
+wikantik_cache_evictions_total{cache="chunk_text"} 0.0
+wikantik_cache_evictions_total{cache="frontmatter_metadata"} 0.0
+wikantik_cache_evictions_total{cache="likely_wiki_syntax"} 0.0
+wikantik_cache_evictions_total{cache="page_properties"} 0.0
+# HELP wikantik_cache_hits_total Caffeine cache hits since process start for page_properties
+# TYPE wikantik_cache_hits_total counter
+wikantik_cache_hits_total{cache="chunk_text"} 2680.0
+wikantik_cache_hits_total{cache="frontmatter_metadata"} 446.0
+wikantik_cache_hits_total{cache="likely_wiki_syntax"} 2.0
+wikantik_cache_hits_total{cache="page_properties"} 16215.0
+# HELP wikantik_cache_misses_total Caffeine cache misses since process start for page_properties
+# TYPE wikantik_cache_misses_total counter
+wikantik_cache_misses_total{cache="chunk_text"} 1423.0
+wikantik_cache_misses_total{cache="frontmatter_metadata"} 214.0
+wikantik_cache_misses_total{cache="likely_wiki_syntax"} 59.0
+wikantik_cache_misses_total{cache="page_properties"} 1220.0
+# HELP wikantik_cache_size Current Caffeine cache element count for page_properties
+# TYPE wikantik_cache_size gauge
+wikantik_cache_size{cache="chunk_text"} 1423.0
+wikantik_cache_size{cache="frontmatter_metadata"} 214.0
+wikantik_cache_size{cache="likely_wiki_syntax"} 59.0
+wikantik_cache_size{cache="page_properties"} 1228.0
+# HELP wikantik_chunker_chunk_size_tokens Per-chunk estimated token count distribution
+# TYPE wikantik_chunker_chunk_size_tokens summary
+wikantik_chunker_chunk_size_tokens_count 8
+wikantik_chunker_chunk_size_tokens_sum 204.0
+# HELP wikantik_chunker_chunk_size_tokens_max Per-chunk estimated token count distribution
+# TYPE wikantik_chunker_chunk_size_tokens_max gauge
+wikantik_chunker_chunk_size_tokens_max 0.0
+# HELP wikantik_chunker_chunks_produced_total Total content chunks produced by the save-time chunker
+# TYPE wikantik_chunker_chunks_produced_total counter
+wikantik_chunker_chunks_produced_total 8.0
+# HELP wikantik_chunker_duration_seconds Duration of a single page chunk-projection run
+# TYPE wikantik_chunker_duration_seconds summary
+wikantik_chunker_duration_seconds_count 8
+wikantik_chunker_duration_seconds_sum 0.043106064
+# HELP wikantik_chunker_duration_seconds_max Duration of a single page chunk-projection run
+# TYPE wikantik_chunker_duration_seconds_max gauge
+wikantik_chunker_duration_seconds_max 0.0
+# HELP wikantik_collab_external_merges_total Outside page writes merged into a collaborative draft
+# TYPE wikantik_collab_external_merges_total counter
+wikantik_collab_external_merges_total 0.0
+# HELP wikantik_collab_participants_active Participants across the collaborative-editing sessions in memory
+# TYPE wikantik_collab_participants_active gauge
+wikantik_collab_participants_active 0.0
+# HELP wikantik_collab_publish_total Collaborative-editing publishes by result
+# TYPE wikantik_collab_publish_total counter
+wikantik_collab_publish_total{result="conflict"} 0.0
+wikantik_collab_publish_total{result="failed"} 0.0
+wikantik_collab_publish_total{result="published"} 0.0
+wikantik_collab_publish_total{result="refused"} 0.0
+wikantik_collab_publish_total{result="store"} 0.0
+wikantik_collab_publish_total{result="unchanged"} 0.0
+# HELP wikantik_collab_push_total Collaborative-editing pushes by result
+# TYPE wikantik_collab_push_total counter
+wikantik_collab_push_total{result="accepted"} 0.0
+wikantik_collab_push_total{result="rebase"} 0.0
+wikantik_collab_push_total{result="rejected"} 0.0
+# HELP wikantik_collab_push_latency_seconds Time to answer one collaborative-editing push
+# TYPE wikantik_collab_push_latency_seconds histogram
+wikantik_collab_push_latency_seconds_bucket{le="0.001"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.001048576"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.001398101"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.001747626"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.002097151"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.002446676"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.002796201"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.003145726"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.003495251"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.003844776"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.004194304"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.005592405"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.006990506"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.008388607"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.009786708"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.011184809"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.01258291"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.013981011"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.015379112"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.016777216"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.022369621"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.027962026"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.033554431"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.039146836"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.044739241"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.050331646"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.055924051"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.061516456"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.067108864"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.089478485"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.111848106"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.134217727"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.156587348"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.178956969"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.20132659"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.223696211"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.246065832"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.268435456"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.357913941"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.447392426"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.536870911"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.626349396"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.715827881"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.805306366"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.894784851"} 0
+wikantik_collab_push_latency_seconds_bucket{le="0.984263336"} 0
+wikantik_collab_push_latency_seconds_bucket{le="1.073741824"} 0
+wikantik_collab_push_latency_seconds_bucket{le="1.431655765"} 0
+wikantik_collab_push_latency_seconds_bucket{le="1.789569706"} 0
+wikantik_collab_push_latency_seconds_bucket{le="2.147483647"} 0
+wikantik_collab_push_latency_seconds_bucket{le="2.505397588"} 0
+wikantik_collab_push_latency_seconds_bucket{le="2.863311529"} 0
+wikantik_collab_push_latency_seconds_bucket{le="3.22122547"} 0
+wikantik_collab_push_latency_seconds_bucket{le="3.579139411"} 0
+wikantik_collab_push_latency_seconds_bucket{le="3.937053352"} 0
+wikantik_collab_push_latency_seconds_bucket{le="4.294967296"} 0
+wikantik_collab_push_latency_seconds_bucket{le="5.726623061"} 0
+wikantik_collab_push_latency_seconds_bucket{le="7.158278826"} 0
+wikantik_collab_push_latency_seconds_bucket{le="8.589934591"} 0
+wikantik_collab_push_latency_seconds_bucket{le="10.021590356"} 0
+wikantik_collab_push_latency_seconds_bucket{le="11.453246121"} 0
+wikantik_collab_push_latency_seconds_bucket{le="12.884901886"} 0
+wikantik_collab_push_latency_seconds_bucket{le="14.316557651"} 0
+wikantik_collab_push_latency_seconds_bucket{le="15.748213416"} 0
+wikantik_collab_push_latency_seconds_bucket{le="17.179869184"} 0
+wikantik_collab_push_latency_seconds_bucket{le="22.906492245"} 0
+wikantik_collab_push_latency_seconds_bucket{le="28.633115306"} 0
+wikantik_collab_push_latency_seconds_bucket{le="30.0"} 0
+wikantik_collab_push_latency_seconds_bucket{le="+Inf"} 0
+wikantik_collab_push_latency_seconds_count 0
+wikantik_collab_push_latency_seconds_sum 0.0
+# HELP wikantik_collab_push_latency_seconds_max Time to answer one collaborative-editing push
+# TYPE wikantik_collab_push_latency_seconds_max gauge
+wikantik_collab_push_latency_seconds_max 0.0
+# HELP wikantik_collab_resync_total Collaborative-editing pulls answered 410 resync
+# TYPE wikantik_collab_resync_total counter
+wikantik_collab_resync_total 0.0
+# HELP wikantik_collab_sessions_active Collaborative-editing sessions in memory
+# TYPE wikantik_collab_sessions_active gauge
+wikantik_collab_sessions_active 0.0
+# HELP wikantik_for_agent_response_bytes Serialised JSON size of /for-agent projections
+# TYPE wikantik_for_agent_response_bytes histogram
+wikantik_for_agent_response_bytes_bucket{le="1.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="5.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="6.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="7.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="8.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="9.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="10.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="11.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="12.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="13.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="14.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="16.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="21.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="26.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="31.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="36.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="41.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="46.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="51.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="56.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="64.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="85.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="106.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="127.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="148.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="169.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="190.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="211.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="232.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="256.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="341.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="426.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="511.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="596.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="681.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="766.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="851.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="936.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="1024.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="1365.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="1706.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="2047.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="2388.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="2729.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="3070.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="3411.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="3752.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="4096.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="5461.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="6826.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="8191.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="9556.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="10921.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="12286.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="13651.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="15016.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="16384.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="21845.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="27306.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="32767.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="38228.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="43689.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="49150.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="54611.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="60072.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="65536.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="87381.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="109226.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="131071.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="152916.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="174761.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="196606.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="218451.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="240296.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="262144.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="349525.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="436906.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="524287.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="611668.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="699049.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="786430.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="873811.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="961192.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="1048576.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="1398101.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="1747626.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="2097151.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="2446676.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="2796201.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="3145726.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="3495251.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="3844776.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="4194304.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="5592405.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="6990506.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="8388607.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="9786708.0"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.1184809E7"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.258291E7"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.3981011E7"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.5379112E7"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.6777216E7"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.2369621E7"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.7962026E7"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.3554431E7"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.9146836E7"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.4739241E7"} 0
+wikantik_for_agent_response_bytes_bucket{le="5.0331646E7"} 0
+wikantik_for_agent_response_bytes_bucket{le="5.5924051E7"} 0
+wikantik_for_agent_response_bytes_bucket{le="6.1516456E7"} 0
+wikantik_for_agent_response_bytes_bucket{le="6.7108864E7"} 0
+wikantik_for_agent_response_bytes_bucket{le="8.9478485E7"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.11848106E8"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.34217727E8"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.56587348E8"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.78956969E8"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.0132659E8"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.23696211E8"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.46065832E8"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.68435456E8"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.57913941E8"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.47392426E8"} 0
+wikantik_for_agent_response_bytes_bucket{le="5.36870911E8"} 0
+wikantik_for_agent_response_bytes_bucket{le="6.26349396E8"} 0
+wikantik_for_agent_response_bytes_bucket{le="7.15827881E8"} 0
+wikantik_for_agent_response_bytes_bucket{le="8.05306366E8"} 0
+wikantik_for_agent_response_bytes_bucket{le="8.94784851E8"} 0
+wikantik_for_agent_response_bytes_bucket{le="9.84263336E8"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.073741824E9"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.431655765E9"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.789569706E9"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.147483647E9"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.505397588E9"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.863311529E9"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.22122547E9"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.579139411E9"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.937053352E9"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.294967296E9"} 0
+wikantik_for_agent_response_bytes_bucket{le="5.726623061E9"} 0
+wikantik_for_agent_response_bytes_bucket{le="7.158278826E9"} 0
+wikantik_for_agent_response_bytes_bucket{le="8.589934591E9"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.0021590356E10"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.1453246121E10"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.2884901886E10"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.4316557651E10"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.5748213416E10"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.7179869184E10"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.2906492245E10"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.8633115306E10"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.4359738367E10"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.0086361428E10"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.5812984489E10"} 0
+wikantik_for_agent_response_bytes_bucket{le="5.153960755E10"} 0
+wikantik_for_agent_response_bytes_bucket{le="5.7266230611E10"} 0
+wikantik_for_agent_response_bytes_bucket{le="6.2992853672E10"} 0
+wikantik_for_agent_response_bytes_bucket{le="6.8719476736E10"} 0
+wikantik_for_agent_response_bytes_bucket{le="9.1625968981E10"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.14532461226E11"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.37438953471E11"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.60345445716E11"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.83251937961E11"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.06158430206E11"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.29064922451E11"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.51971414696E11"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.74877906944E11"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.66503875925E11"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.58129844906E11"} 0
+wikantik_for_agent_response_bytes_bucket{le="5.49755813887E11"} 0
+wikantik_for_agent_response_bytes_bucket{le="6.41381782868E11"} 0
+wikantik_for_agent_response_bytes_bucket{le="7.33007751849E11"} 0
+wikantik_for_agent_response_bytes_bucket{le="8.2463372083E11"} 0
+wikantik_for_agent_response_bytes_bucket{le="9.16259689811E11"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.007885658792E12"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.099511627776E12"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.466015503701E12"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.832519379626E12"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.199023255551E12"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.565527131476E12"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.932031007401E12"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.298534883326E12"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.665038759251E12"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.031542635176E12"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.398046511104E12"} 0
+wikantik_for_agent_response_bytes_bucket{le="5.864062014805E12"} 0
+wikantik_for_agent_response_bytes_bucket{le="7.330077518506E12"} 0
+wikantik_for_agent_response_bytes_bucket{le="8.796093022207E12"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.0262108525908E13"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.1728124029609E13"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.319413953331E13"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.4660155037011E13"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.6126170540712E13"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.7592186044416E13"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.3456248059221E13"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.9320310074026E13"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.5184372088831E13"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.1048434103636E13"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.6912496118441E13"} 0
+wikantik_for_agent_response_bytes_bucket{le="5.2776558133246E13"} 0
+wikantik_for_agent_response_bytes_bucket{le="5.8640620148051E13"} 0
+wikantik_for_agent_response_bytes_bucket{le="6.4504682162856E13"} 0
+wikantik_for_agent_response_bytes_bucket{le="7.0368744177664E13"} 0
+wikantik_for_agent_response_bytes_bucket{le="9.3824992236885E13"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.17281240296106E14"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.40737488355327E14"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.64193736414548E14"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.87649984473769E14"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.1110623253299E14"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.34562480592211E14"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.58018728651432E14"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.81474976710656E14"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.75299968947541E14"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.69124961184426E14"} 0
+wikantik_for_agent_response_bytes_bucket{le="5.62949953421311E14"} 0
+wikantik_for_agent_response_bytes_bucket{le="6.56774945658196E14"} 0
+wikantik_for_agent_response_bytes_bucket{le="7.50599937895081E14"} 0
+wikantik_for_agent_response_bytes_bucket{le="8.44424930131966E14"} 0
+wikantik_for_agent_response_bytes_bucket{le="9.38249922368851E14"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.032074914605736E15"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.125899906842624E15"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.501199875790165E15"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.876499844737706E15"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.251799813685247E15"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.627099782632788E15"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.002399751580329E15"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.37769972052787E15"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.752999689475411E15"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.128299658422952E15"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.503599627370496E15"} 0
+wikantik_for_agent_response_bytes_bucket{le="6.004799503160661E15"} 0
+wikantik_for_agent_response_bytes_bucket{le="7.505999378950826E15"} 0
+wikantik_for_agent_response_bytes_bucket{le="9.007199254740991E15"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.0508399130531156E16"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.200959900632132E16"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.3510798882111486E16"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.5011998757901652E16"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.6513198633691816E16"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.8014398509481984E16"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.4019198012642644E16"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.0023997515803304E16"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.602879701896397E16"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.203359652212462E16"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.803839602528529E16"} 0
+wikantik_for_agent_response_bytes_bucket{le="5.404319552844595E16"} 0
+wikantik_for_agent_response_bytes_bucket{le="6.004799503160661E16"} 0
+wikantik_for_agent_response_bytes_bucket{le="6.605279453476727E16"} 0
+wikantik_for_agent_response_bytes_bucket{le="7.205759403792794E16"} 0
+wikantik_for_agent_response_bytes_bucket{le="9.607679205057058E16"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.2009599006321323E17"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.4411518807585587E17"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.6813438608849853E17"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.9215358410114115E17"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.161727821137838E17"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.4019198012642646E17"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.642111781390691E17"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.8823037615171174E17"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.843071682022823E17"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.803839602528529E17"} 0
+wikantik_for_agent_response_bytes_bucket{le="5.764607523034235E17"} 0
+wikantik_for_agent_response_bytes_bucket{le="6.725375443539941E17"} 0
+wikantik_for_agent_response_bytes_bucket{le="7.686143364045646E17"} 0
+wikantik_for_agent_response_bytes_bucket{le="8.646911284551352E17"} 0
+wikantik_for_agent_response_bytes_bucket{le="9.607679205057059E17"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.0568447125562764E18"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.152921504606847E18"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.5372286728091292E18"} 0
+wikantik_for_agent_response_bytes_bucket{le="1.9215358410114117E18"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.305843009213694E18"} 0
+wikantik_for_agent_response_bytes_bucket{le="2.6901501774159764E18"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.0744573456182584E18"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.458764513820541E18"} 0
+wikantik_for_agent_response_bytes_bucket{le="3.8430716820228234E18"} 0
+wikantik_for_agent_response_bytes_bucket{le="4.2273788502251054E18"} 0
+wikantik_for_agent_response_bytes_bucket{le="+Inf"} 0
+wikantik_for_agent_response_bytes_count 0
+wikantik_for_agent_response_bytes_sum 0.0
+# HELP wikantik_for_agent_response_bytes_max Serialised JSON size of /for-agent projections
+# TYPE wikantik_for_agent_response_bytes_max gauge
+wikantik_for_agent_response_bytes_max 0.0
+# HELP wikantik_ha_epoch The lease epoch this container holds, or last held (0: never)
+# TYPE wikantik_ha_epoch gauge
+wikantik_ha_epoch 36.0
+# HELP wikantik_ha_hold 1 when the last lease row this standby read had the failover hold set
+# TYPE wikantik_ha_hold gauge
+wikantik_ha_hold 0.0
+# HELP wikantik_ha_promotions_total Promotions this container made, by takeover kind
+# TYPE wikantik_ha_promotions_total counter
+wikantik_ha_promotions_total{kind="planned"} 1.0
+wikantik_ha_promotions_total{kind="unplanned"} 0.0
+# HELP wikantik_ha_refused_writes_total Shared writes the write guard refused
+# TYPE wikantik_ha_refused_writes_total counter
+wikantik_ha_refused_writes_total 0.0
+# HELP wikantik_ha_role 1 for this container's current HA role, 0 for the others
+# TYPE wikantik_ha_role gauge
+wikantik_ha_role{role="active"} 1.0
+wikantik_ha_role{role="draining"} 0.0
+wikantik_ha_role{role="exiting"} 0.0
+wikantik_ha_role{role="promoting"} 0.0
+wikantik_ha_role{role="standby"} 0.0
+# HELP wikantik_ha_seconds_since_renew_seconds Seconds since this container last renewed the lease; NaN when it does not hold it
+# TYPE wikantik_ha_seconds_since_renew_seconds gauge
+wikantik_ha_seconds_since_renew_seconds 6.830503054
+# HELP wikantik_hub_summary_overlay_total Times a for-agent response replaced a hub's generic authored summary with a deterministic top-3 preferred-pages overlay (template-based; no model involved)
+# TYPE wikantik_hub_summary_overlay_total counter
+wikantik_hub_summary_overlay_total 0.0
+# HELP wikantik_page_deletes_total Total page deletions
+# TYPE wikantik_page_deletes_total counter
+wikantik_page_deletes_total 8.0
+# HELP wikantik_page_edits_total Total page saves
+# TYPE wikantik_page_edits_total counter
+wikantik_page_edits_total 8.0
+# HELP wikantik_page_views_total Total page view requests
+# TYPE wikantik_page_views_total counter
+wikantik_page_views_total 71.0
+# HELP wikantik_ratelimit_rejected_total HTTP requests rejected by the per-client rate limiter (429)
+# TYPE wikantik_ratelimit_rejected_total counter
+wikantik_ratelimit_rejected_total{tier="default"} 0.0
+wikantik_ratelimit_rejected_total{tier="expensive"} 0.0
+wikantik_ratelimit_rejected_total{tier="session"} 0.0
+# HELP wikantik_rebuild_duration_seconds End-to-end rebuild duration (STARTING through IDLE)
+# TYPE wikantik_rebuild_duration_seconds summary
+wikantik_rebuild_duration_seconds_count 0
+wikantik_rebuild_duration_seconds_sum 0.0
+# HELP wikantik_rebuild_duration_seconds_max End-to-end rebuild duration (STARTING through IDLE)
+# TYPE wikantik_rebuild_duration_seconds_max gauge
+wikantik_rebuild_duration_seconds_max 0.0
+# HELP wikantik_rebuild_pages_chunked Pages chunked by the current/last rebuild
+# TYPE wikantik_rebuild_pages_chunked gauge
+wikantik_rebuild_pages_chunked 0.0
+# HELP wikantik_rebuild_pages_iterated Pages visited by the current/last rebuild
+# TYPE wikantik_rebuild_pages_iterated gauge
+wikantik_rebuild_pages_iterated 0.0
+# HELP wikantik_rebuild_state Rebuild state: 0=IDLE 1=STARTING 2=RUNNING 3=EMBEDDING 4=DRAINING_LUCENE
+# TYPE wikantik_rebuild_state gauge
+wikantik_rebuild_state 0.0
+# HELP wikantik_rebuild_system_pages_skipped System pages skipped for chunking in current/last rebuild
+# TYPE wikantik_rebuild_system_pages_skipped gauge
+wikantik_rebuild_system_pages_skipped 0.0
+# HELP wikantik_retrieval_run_duration_seconds  
+# TYPE wikantik_retrieval_run_duration_seconds summary
+wikantik_retrieval_run_duration_seconds_count 0
+wikantik_retrieval_run_duration_seconds_sum 0.0
+# HELP wikantik_retrieval_run_duration_seconds_max  
+# TYPE wikantik_retrieval_run_duration_seconds_max gauge
+wikantik_retrieval_run_duration_seconds_max 0.0
+# HELP wikantik_retrieval_run_failed_total  
+# TYPE wikantik_retrieval_run_failed_total counter
+wikantik_retrieval_run_failed_total 0.0
+# HELP wikantik_search_hybrid_bootstrap_chunks Planned chunk count for the current bootstrap run
+# TYPE wikantik_search_hybrid_bootstrap_chunks gauge
+wikantik_search_hybrid_bootstrap_chunks 25254.0
+# HELP wikantik_search_hybrid_bootstrap_state Embedding bootstrap state (0=IDLE, 1=SKIPPED_ALREADY_POPULATED, 2=SKIPPED_NO_CHUNKS, 3=RUNNING, 4=COMPLETED, 5=FAILED)
+# TYPE wikantik_search_hybrid_bootstrap_state gauge
+wikantik_search_hybrid_bootstrap_state 4.0
+# HELP wikantik_search_hybrid_embedder_breaker_rejected_total Query embedder calls short-circuited by an OPEN breaker
+# TYPE wikantik_search_hybrid_embedder_breaker_rejected_total counter
+wikantik_search_hybrid_embedder_breaker_rejected_total 0.0
+# HELP wikantik_search_hybrid_embedder_breaker_transitions_total Circuit breaker state transitions by destination state
+# TYPE wikantik_search_hybrid_embedder_breaker_transitions_total counter
+wikantik_search_hybrid_embedder_breaker_transitions_total{to="close"} 0.0
+wikantik_search_hybrid_embedder_breaker_transitions_total{to="half_open"} 0.0
+wikantik_search_hybrid_embedder_breaker_transitions_total{to="open"} 0.0
+# HELP wikantik_search_hybrid_embedder_cache_total Query embedder cache outcome
+# TYPE wikantik_search_hybrid_embedder_cache_total counter
+wikantik_search_hybrid_embedder_cache_total{result="hit"} 59.0
+wikantik_search_hybrid_embedder_cache_total{result="miss"} 14.0
+# HELP wikantik_search_hybrid_embedder_calls_total Query embedder calls by terminal outcome
+# TYPE wikantik_search_hybrid_embedder_calls_total counter
+wikantik_search_hybrid_embedder_calls_total{result="failure"} 0.0
+wikantik_search_hybrid_embedder_calls_total{result="shed"} 0.0
+wikantik_search_hybrid_embedder_calls_total{result="success"} 14.0
+wikantik_search_hybrid_embedder_calls_total{result="timeout"} 0.0
+# HELP wikantik_search_hybrid_embedder_circuit_state Current circuit breaker state (0=CLOSED, 1=HALF_OPEN, 2=OPEN)
+# TYPE wikantik_search_hybrid_embedder_circuit_state gauge
+wikantik_search_hybrid_embedder_circuit_state 0.0
+# HELP wikantik_search_hybrid_embedder_concurrency_in_flight Query embeddings in flight now
+# TYPE wikantik_search_hybrid_embedder_concurrency_in_flight gauge
+wikantik_search_hybrid_embedder_concurrency_in_flight 0.0
+# HELP wikantik_search_hybrid_embedder_concurrency_limit Query embeddings allowed in flight at once (learned from the embedder, or a fixed cap)
+# TYPE wikantik_search_hybrid_embedder_concurrency_limit gauge
+wikantik_search_hybrid_embedder_concurrency_limit 4.0
+# HELP wikantik_search_hybrid_embedder_latency_seconds Query embedder client-call latency
+# TYPE wikantik_search_hybrid_embedder_latency_seconds histogram
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.001"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.001048576"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.001398101"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.001747626"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.002097151"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.002446676"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.002796201"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.003145726"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.003495251"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.003844776"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.004194304"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.005592405"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.006990506"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.008388607"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.009786708"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.011184809"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.01258291"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.013981011"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.015379112"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.016777216"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.022369621"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.027962026"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.033554431"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.039146836"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.044739241"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.050331646"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.055924051"} 0
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.061516456"} 1
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.067108864"} 1
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.089478485"} 5
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.111848106"} 8
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.134217727"} 10
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.156587348"} 10
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.178956969"} 11
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.20132659"} 11
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.223696211"} 11
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.246065832"} 12
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.268435456"} 12
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.357913941"} 13
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.447392426"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.536870911"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.626349396"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.715827881"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.805306366"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.894784851"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="0.984263336"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="1.073741824"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="1.431655765"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="1.789569706"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="2.147483647"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="2.505397588"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="2.863311529"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="3.22122547"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="3.579139411"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="3.937053352"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="4.294967296"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="5.726623061"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="7.158278826"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="8.589934591"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="10.021590356"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="11.453246121"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="12.884901886"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="14.316557651"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="15.748213416"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="17.179869184"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="22.906492245"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="28.633115306"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="30.0"} 14
+wikantik_search_hybrid_embedder_latency_seconds_bucket{le="+Inf"} 14
+wikantik_search_hybrid_embedder_latency_seconds_count 14
+wikantik_search_hybrid_embedder_latency_seconds_sum 1.992703353
+# HELP wikantik_search_hybrid_embedder_latency_seconds_max Query embedder client-call latency
+# TYPE wikantik_search_hybrid_embedder_latency_seconds_max gauge
+wikantik_search_hybrid_embedder_latency_seconds_max 0.0
+# HELP wikantik_search_hybrid_vector_index_last_rebuild_millis Epoch millis of the last Lucene HNSW index commit/refresh
+# TYPE wikantik_search_hybrid_vector_index_last_rebuild_millis gauge
+wikantik_search_hybrid_vector_index_last_rebuild_millis 1.796456983488E12
+# HELP wikantik_search_hybrid_vector_index_size Chunk vectors held by the in-process Lucene HNSW index
+# TYPE wikantik_search_hybrid_vector_index_size gauge
+wikantik_search_hybrid_vector_index_size 25254.0
+# HELP wikantik_structural_index_clusters  
+# TYPE wikantik_structural_index_clusters gauge
+wikantik_structural_index_clusters 69.0
+# HELP wikantik_structural_index_lag_seconds  
+# TYPE wikantik_structural_index_lag_seconds gauge
+wikantik_structural_index_lag_seconds 0.0
+# HELP wikantik_structural_index_pages  
+# TYPE wikantik_structural_index_pages gauge
+wikantik_structural_index_pages 1235.0
+# HELP wikantik_structural_index_rebuild_duration_seconds  
+# TYPE wikantik_structural_index_rebuild_duration_seconds summary
+wikantik_structural_index_rebuild_duration_seconds_count 2
+wikantik_structural_index_rebuild_duration_seconds_sum 6.49
+# HELP wikantik_structural_index_rebuild_duration_seconds_max  
+# TYPE wikantik_structural_index_rebuild_duration_seconds_max gauge
+wikantik_structural_index_rebuild_duration_seconds_max 0.0
+# HELP wikantik_structural_index_tags  
+# TYPE wikantik_structural_index_tags gauge
+wikantik_structural_index_tags 2842.0
+# HELP wikantik_structural_index_unclaimed  
+# TYPE wikantik_structural_index_unclaimed gauge
+wikantik_structural_index_unclaimed 0.0
+# HELP wikantik_tools_get_page_truncated_total get_page responses whose body hit the truncation cap
+# TYPE wikantik_tools_get_page_truncated_total counter
+wikantik_tools_get_page_truncated_total 0.0
+# HELP wikantik_tools_requests_total Tool server requests by endpoint and outcome
+# TYPE wikantik_tools_requests_total counter
+wikantik_tools_requests_total{endpoint="get_page",status="error"} 0.0
+wikantik_tools_requests_total{endpoint="get_page",status="forbidden"} 0.0
+wikantik_tools_requests_total{endpoint="get_page",status="not_found"} 0.0
+wikantik_tools_requests_total{endpoint="get_page",status="success"} 0.0
+wikantik_tools_requests_total{endpoint="openapi",status="success"} 0.0
+wikantik_tools_requests_total{endpoint="search_wiki",status="error"} 0.0
+wikantik_tools_requests_total{endpoint="search_wiki",status="success"} 2.0
+# HELP wikantik_tools_search_results_returned_total Total search result rows returned across all search_wiki calls
+# TYPE wikantik_tools_search_results_returned_total counter
+wikantik_tools_search_results_returned_total 20.0
+# HELP wikantik_work_claims_active Work item claims currently held by agents
+# TYPE wikantik_work_claims_active gauge
+wikantik_work_claims_active 0.0
+# HELP wikantik_work_dispatcher_alive 1 while the work notification dispatcher runs, 0 when it never started or has stopped
+# TYPE wikantik_work_dispatcher_alive gauge
+wikantik_work_dispatcher_alive 1.0
+# HELP wikantik_work_items Work items by status, level and kind
+# TYPE wikantik_work_items gauge
+wikantik_work_items{kind="admin",level="epic",status="cancelled"} 0.0
+wikantik_work_items{kind="admin",level="epic",status="done"} 0.0
+wikantik_work_items{kind="admin",level="epic",status="draft"} 0.0
+wikantik_work_items{kind="admin",level="epic",status="in_progress"} 0.0
+wikantik_work_items{kind="admin",level="epic",status="ready"} 0.0
+wikantik_work_items{kind="admin",level="epic",status="refining"} 0.0
+wikantik_work_items{kind="admin",level="epic",status="review"} 0.0
+wikantik_work_items{kind="admin",level="story",status="cancelled"} 0.0
+wikantik_work_items{kind="admin",level="story",status="done"} 0.0
+wikantik_work_items{kind="admin",level="story",status="draft"} 0.0
+wikantik_work_items{kind="admin",level="story",status="in_progress"} 0.0
+wikantik_work_items{kind="admin",level="story",status="ready"} 0.0
+wikantik_work_items{kind="admin",level="story",status="refining"} 0.0
+wikantik_work_items{kind="admin",level="story",status="review"} 0.0
+wikantik_work_items{kind="admin",level="task",status="cancelled"} 0.0
+wikantik_work_items{kind="admin",level="task",status="done"} 0.0
+wikantik_work_items{kind="admin",level="task",status="draft"} 0.0
+wikantik_work_items{kind="admin",level="task",status="in_progress"} 0.0
+wikantik_work_items{kind="admin",level="task",status="ready"} 0.0
+wikantik_work_items{kind="admin",level="task",status="refining"} 0.0
+wikantik_work_items{kind="admin",level="task",status="review"} 0.0
+wikantik_work_items{kind="docs",level="epic",status="cancelled"} 0.0
+wikantik_work_items{kind="docs",level="epic",status="done"} 0.0
+wikantik_work_items{kind="docs",level="epic",status="draft"} 1.0
+wikantik_work_items{kind="docs",level="epic",status="in_progress"} 0.0
+wikantik_work_items{kind="docs",level="epic",status="ready"} 0.0
+wikantik_work_items{kind="docs",level="epic",status="refining"} 0.0
+wikantik_work_items{kind="docs",level="epic",status="review"} 0.0
+wikantik_work_items{kind="docs",level="story",status="cancelled"} 0.0
+wikantik_work_items{kind="docs",level="story",status="done"} 0.0
+wikantik_work_items{kind="docs",level="story",status="draft"} 0.0
+wikantik_work_items{kind="docs",level="story",status="in_progress"} 0.0
+wikantik_work_items{kind="docs",level="story",status="ready"} 3.0
+wikantik_work_items{kind="docs",level="story",status="refining"} 0.0
+wikantik_work_items{kind="docs",level="story",status="review"} 0.0
+wikantik_work_items{kind="docs",level="task",status="cancelled"} 0.0
+wikantik_work_items{kind="docs",level="task",status="done"} 0.0
+wikantik_work_items{kind="docs",level="task",status="draft"} 0.0
+wikantik_work_items{kind="docs",level="task",status="in_progress"} 0.0
+wikantik_work_items{kind="docs",level="task",status="ready"} 0.0
+wikantik_work_items{kind="docs",level="task",status="refining"} 0.0
+wikantik_work_items{kind="docs",level="task",status="review"} 0.0
+wikantik_work_items{kind="software",level="epic",status="cancelled"} 0.0
+wikantik_work_items{kind="software",level="epic",status="done"} 0.0
+wikantik_work_items{kind="software",level="epic",status="draft"} 2.0
+wikantik_work_items{kind="software",level="epic",status="in_progress"} 0.0
+wikantik_work_items{kind="software",level="epic",status="ready"} 0.0
+wikantik_work_items{kind="software",level="epic",status="refining"} 0.0
+wikantik_work_items{kind="software",level="epic",status="review"} 0.0
+wikantik_work_items{kind="software",level="story",status="cancelled"} 0.0
+wikantik_work_items{kind="software",level="story",status="done"} 0.0
+wikantik_work_items{kind="software",level="story",status="draft"} 0.0
+wikantik_work_items{kind="software",level="story",status="in_progress"} 0.0
+wikantik_work_items{kind="software",level="story",status="ready"} 12.0
+wikantik_work_items{kind="software",level="story",status="refining"} 0.0
+wikantik_work_items{kind="software",level="story",status="review"} 1.0
+wikantik_work_items{kind="software",level="task",status="cancelled"} 0.0
+wikantik_work_items{kind="software",level="task",status="done"} 0.0
+wikantik_work_items{kind="software",level="task",status="draft"} 0.0
+wikantik_work_items{kind="software",level="task",status="in_progress"} 0.0
+wikantik_work_items{kind="software",level="task",status="ready"} 0.0
+wikantik_work_items{kind="software",level="task",status="refining"} 0.0
+wikantik_work_items{kind="software",level="task",status="review"} 0.0
+# HELP wikantik_work_sweeper_alive 1 while the work claim-expiry sweeper runs, 0 when it never started or has stopped
+# TYPE wikantik_work_sweeper_alive gauge
+wikantik_work_sweeper_alive 1.0

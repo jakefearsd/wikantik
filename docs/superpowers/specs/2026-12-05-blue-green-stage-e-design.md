@@ -110,12 +110,12 @@ The owner runs it on docker1 (`!`); the agent runs it on docker2.
 
 | Drill | Action | Pass |
 |---|---|---|
-| release | `bluegreen.sh release` to a second image | no failed read; write pause ≤ 10 s; the new version active; the old one the warm spare |
+| release | `bluegreen.sh release` to a second image | no failed read; write pause ≤ 12 s (was 10 s; raised after the drills: the 2 s drain readiness grace that stops refused saves costs about 1.5 s of held requests); the new version active; the old one the warm spare |
 | rollback | `bluegreen.sh rollback` | the same, back to the old version |
 | kill | SIGKILL the active JVM | the spare active within lease + poll + 10 s; failed reads counted against the proxy's 30 s hold; the killed slot back as standby |
 | pause | `docker pause` the active for 2 × lease, then unpause | the spare takes over after a lease; the unpaused one exits with code 3 and returns as standby; never two writers |
 | dbrestart | restart the db container | no failover (same holder, same epoch); reads recover within 30 s of the database answering |
-| hold | set the hold, kill the active, wait 2 × lease, `clear-hold` | no takeover while held; takeover within a lease of the clear |
+| hold | set the hold, kill the active, wait 2 × lease, `clear-hold` | no takeover while held; takeover within a poll + 20 s of the clear (tightened after the first drill: the standby now tracks the lease window during the hold) |
 | stackrestart | stop-all/start-all, then kill-all/start-all twice | the last active version back each time; `last_unplanned_takeover` unchanged |
 | reboot | the owner reboots the host; the runner's `--after-reboot` checks against state it saved before | the last active version back; time from boot recorded |
 
@@ -124,7 +124,7 @@ The owner runs it on docker1 (`!`); the agent runs it on docker2.
 
 ### E4. Parameters from the measurements
 
-- The proxy's `lb_try_duration` (30 s) must exceed the worst measured kill takeover on the replica plus 5 s, or it is
+- The proxy's `lb_try_duration` (60 s since Task 4; it was 30 s) must exceed the worst measured kill takeover on the replica plus 5 s, or it is
   raised. The same check against the docker1 probe's boot-to-first-read.
 - `BootPreference.YOUNG` (5 min) must exceed the measured boot-to-first-read by a wide margin.
 - Each change goes through the normal gate, with a test.
@@ -192,3 +192,22 @@ The owner runs it on docker1 (`!`); the agent runs it on docker2.
 In parallel lanes: (A) the replica on docker2 with its overlay, and the probe run there; (B) the drill runner with
 stub tests; (C) the probe with stub tests. Then the drills on the replica, one fix wave, the release, and the
 activation.
+
+## Appendix: evidence (replica on docker2, production data)
+
+Numbers only; the summaries are in `stage-e-evidence/`.
+
+| Drill | Round A (main2) | Round B (main3: drain grace, poll 1 s) | Confirmation (main3, runner round 3) |
+|---|---|---|---|
+| release | PASS, write pause 8.0 s, 0 failed | PASS, 8.4 s, 0 failed | PASS, 7.5 s, 0 failed |
+| rollback | PASS, 8.3 s, **1 refused save (503)** | 10.3 s, **0 failed** (limit then 10 s; raised to 12 s) | PASS, 10.6 s, 0 failed |
+| kill | PASS, takeover 36.4 s | PASS, 37.4 s, 0 failed | — |
+| pause | PASS, 26.7 s, 1 failed write (502) | takeover 27.1 s; exit 3 happened but was not observed (event history evicted; runner fixed) | PASS, 35.2 s, exit 3 observed live; 1 in-flight save refused on resume |
+| dbrestart | PASS, same holder and epoch | PASS | — |
+| hold | PASS, 3.8 s after the clear (was 34.5 s) | PASS, 3.6 s | — |
+| stackrestart | PASS, about 57 s per cycle | PASS, 55.4 / 56.2 / 56.5 s | — |
+| real host reboot | — | PASS: the last active version (drill-b) came back, failover window untouched, steady 98 s from boot, 0 failed reads | — |
+
+Probes: docker2 PASS; docker1 PASS (live-restore on, TimeoutStopSec infinity, shutdown-timeout WARN, boot-to-health 14.3 s).
+
+Before stage E's promotion work (round 0) a planned release paused writes 10.7-12.6 s.

@@ -143,7 +143,7 @@ Defaults: `wikantik.ha.lease.seconds = 30`, `wikantik.ha.lease.renewSeconds = 10
   remaining boot steps (today most steps abort the rest on failure). The plan includes an audit of every boot step
   and every `POST_SAVE_BEGIN` listener for shared writes; each one found is either made active-only or deferred
   to promotion (C7).
-- **Watching the lease.** Every `wikantik.ha.standby.pollSeconds = 5` it reads the lease row. It keeps a window,
+- **Watching the lease.** Every `wikantik.ha.standby.pollSeconds = 5` *(1 since stage E)* it reads the lease row. It keeps a window,
   measured on its own monotonic clock, during which every read succeeded and the row's `(epoch, renewed)` did not
   change. Any failed read resets the window. It acquires when either:
   - the lease is **released** or **never held** (epoch 0): at once; or

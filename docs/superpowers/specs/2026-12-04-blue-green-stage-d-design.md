@@ -113,14 +113,16 @@ Container names follow from the project (`repo` on docker1): `repo-wikantik-blue
   `X-Forwarded-Proto` that the Cloudflare tunnel connector sends from the LAN (Tomcat's `RemoteIpValve` reads it to
   decide `isSecure()`). `CF-Connecting-IP` and `Host` pass through unchanged (Caddy's default).
 - One site on `:8080`: `reverse_proxy wikantik-blue:8080 wikantik-green:8080` with `lb_policy first`,
-  `health_uri /api/health/ready`, `health_interval 2s`, `health_timeout 2s`, `health_status 200`,
-  `lb_try_duration 30s`, `lb_try_interval 250ms`, `flush_interval -1`. No passive health checks *(call: a 503 from
+  `health_uri /api/health/ready`, `health_interval 500ms`, `health_timeout 1s`, `health_fails 2` *(revised in stage E; were
+  2 s / 2 s / 1: the new active is seen within half a second of its readiness turning 200, and one slow reply never
+  takes the active out)*, `health_status 200`,
+  `lb_try_duration 60s` *(revised in stage E; was 30 s: a crash takeover takes about 25–45 s)*, `lb_try_interval 250ms`, `flush_interval -1`. No passive health checks *(call: a 503 from
   the active container's own back-pressure must not take it out of rotation)*.
 - Caddy's health checks reach the containers from the compose network (172.16/12), which `InternalNetworkFilter`
   allows, and `HaRoleFilter` passes `/api/health/ready` on every role.
 
 Effects: traffic goes only to the container whose readiness is 200; while none is (promotion, a few seconds),
-requests wait up to 30 s; requests that reach a draining container's write path get its `503` with `Retry-After`
+requests wait up to 60 s *(revised in stage E; was 30 s)*; requests that reach a draining container's write path get its `503` with `Retry-After`
 (the accepted write pause).
 
 ## D3. App changes (Wikantik)

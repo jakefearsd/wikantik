@@ -339,6 +339,65 @@ class ReadPageToolTest {
         assertEquals( "## Sub\r\nmore\r\n", sec.get( "content" ).getAsString() );
     }
 
+    private com.google.gson.JsonObject readSection( final String page, final String section ) {
+        final Page stub = pageStub( 1 );
+        when( pageManager.getPageWithoutMetadata( eq( "P" ), anyInt() ) ).thenReturn( stub );
+        when( pageManager.getPureText( eq( "P" ), anyInt() ) ).thenReturn( page );
+        final var result = tool.execute( Map.of( "slug", "P", "section", section ) );
+        return com.google.gson.JsonParser.parseString( text( result ) ).getAsJsonObject();
+    }
+
+    private static final String LOG = "# Log\n## SA-3: three\nt\n## SA-39: Blue/green: topology\nb\n## Setup\ns\n## Setup on Linux\nl\n";
+
+    @Test
+    void sectionResolvesByUniquePrefixAndReportsTheFullHeading() {
+        final var json = readSection( LOG, "SA-39" );
+        assertEquals( "## SA-39: Blue/green: topology\nb\n", json.get( "content" ).getAsString() );
+        assertEquals( "SA-39: Blue/green: topology", json.get( "heading" ).getAsString() );
+        assertEquals( "SA-39: Blue/green: topology", readSection( LOG, "## sa-39 " ).get( "heading" ).getAsString() );
+    }
+
+    @Test
+    void prefixMatchesWhenTheNextCharacterIsPunctuation() {
+        assertEquals( "SA-3: three", readSection( LOG, "SA-3" ).get( "heading" ).getAsString() );
+    }
+
+    @Test
+    void prefixBoundaryRefusesSa3AgainstOnlySa39() {
+        final Page stub = pageStub( 1 );
+        when( pageManager.getPageWithoutMetadata( eq( "P" ), anyInt() ) ).thenReturn( stub );
+        when( pageManager.getPureText( eq( "P" ), anyInt() ) ).thenReturn( "## SA-39: x\nb\n" );
+        final var result = tool.execute( Map.of( "slug", "P", "section", "SA-3" ) );
+        assertTrue( Boolean.TRUE.equals( result.isError() ) );
+        assertTrue( text( result ).contains( "no heading" ) && text( result ).contains( "SA-3" ), text( result ) );
+    }
+
+    @Test
+    void anAmbiguousPrefixIsRefusedListingTheCandidates() {
+        final Page stub = pageStub( 1 );
+        when( pageManager.getPageWithoutMetadata( eq( "P" ), anyInt() ) ).thenReturn( stub );
+        when( pageManager.getPureText( eq( "P" ), anyInt() ) ).thenReturn( "## Setup a\nx\n## Setup b\ny\n## Other\n" );
+        final var result = tool.execute( Map.of( "slug", "P", "section", "Setup" ) );
+        assertTrue( Boolean.TRUE.equals( result.isError() ) );
+        final String t = text( result );
+        assertTrue( t.contains( "start of 2 headings" ) && t.contains( "Setup a" ) && t.contains( "Setup b" )
+            && !t.contains( "Other" ), t );
+    }
+
+    @Test
+    void anExactHeadingBeatsAPrefixMatch() {
+        final var json = readSection( LOG, "Setup" );
+        assertEquals( "Setup", json.get( "heading" ).getAsString() );
+        assertEquals( "## Setup\ns\n", json.get( "content" ).getAsString() );
+    }
+
+    @Test
+    void prefixResolvesOnACrlfPage() {
+        final var json = readSection( "# T\r\n## SA-39: x\r\nb\r\n## Z\r\n", "SA-39" );
+        assertEquals( "SA-39: x", json.get( "heading" ).getAsString() );
+        assertEquals( "## SA-39: x\r\nb\r\n", json.get( "content" ).getAsString() );
+    }
+
     @Test
     void anUnterminatedFrontmatterBlockIsAllBodyAsThePageParserTreatsIt() {
         assertEquals( 0, PageWindow.bodyStart( "---\ntitle: T\n# not closed\n" ) );

@@ -125,6 +125,24 @@ public class McpEditsIT {
         assertEquals( "hash mismatch", r.get( "error" ).getAsString() );
     }
 
+    @Test
+    @Order( 6 )
+    void insertAfterHeadingResolvesAUniquePrefixAndKeepsCrlf() {
+        final String page = PAGE + "Prefix";
+        tool( "write_pages", Map.of( "pages", List.of( Map.of( "slug", page, "content",
+                "---\r\ntype: article\r\nsummary: Fixture page for the heading prefix edit round trip test\r\n---\r\n"
+                + "# Log\r\n\r\n## SA-39: Blue/green: topology\r\n\r\nbody\r\n" ) ) ) );
+        final JsonObject r = call( Map.of( "slug", page,
+                "edits", List.of( Map.of( "insertAfterHeading", "SA-39", "text", "added" ) ) ) );
+        assertTrue( r.get( "updated" ).getAsBoolean(), "prefix resolved: " + r );
+        final String after = JsonParser.parseString( tool( "read_page", Map.of( "slug", page ) ) )
+                .getAsJsonObject().get( "content" ).getAsString();
+        assertTrue( after.endsWith( "body\r\n\r\nadded\r\n" ), after.replace( "\r", "\\r" ) );
+        final JsonObject miss = call( Map.of( "slug", page,
+                "edits", List.of( Map.of( "insertAfterHeading", "SA-3", "text", "no" ) ) ) );
+        assertFalse( miss.get( "updated" ).getAsBoolean(), "SA-3 must not match SA-39: " + miss );
+    }
+
     private static String raw() {
         final JsonObject read = JsonParser.parseString( tool( "read_page", Map.of( "slug", PAGE ) ) ).getAsJsonObject();
         return read.get( "content" ).getAsString();

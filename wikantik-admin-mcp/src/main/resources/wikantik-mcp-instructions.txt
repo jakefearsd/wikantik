@@ -214,7 +214,8 @@ read_page         Read the raw Markdown body and YAML frontmatter of a page.
                   queries (token-budgeted projection rather than raw body),
                   use the agent-grade projection on the knowledge MCP endpoint.
                   Large pages: outline:true returns the headings [{level, text,
-                  offset}] and no body; section:"<heading>" returns that
+                  offset}] and no body; section:"<heading>" (exact text, else a
+                  unique heading starting with it) returns that
                   section only (subsections included); offset/limit window the
                   raw text in characters. Those answers add totalChars and
                   truncated, and contentHash is always the hash of the WHOLE
@@ -266,7 +267,7 @@ update_page       Edit an existing page. PREFER the edits argument for any
                   unless replaceAll:true), {append} (text added at the end,
                   as its own paragraph) or {insertAfterHeading, text} (text
                   added at the end of the section under the heading whose text
-                  matches exactly once, any level). CRLF and LF match as equal
+                  matches exactly once or is the one heading starting with it, any level). CRLF and LF match as equal
                   and the page keeps its line endings. If any edit matches
                   zero or several places NOTHING is saved and the answer is
                   {updated:false, error:"edit not applied", index, matches,

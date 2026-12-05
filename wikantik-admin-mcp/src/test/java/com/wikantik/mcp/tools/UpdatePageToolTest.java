@@ -975,6 +975,44 @@ class UpdatePageToolTest {
     }
 
     @Test
+    void edits_insertAfterHeading_resolvesByUniquePrefix() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        run( helper, pageHolding( "## SA-3: a\n\nx\n\n## SA-39: Long, odd: title\n\ny\n" ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "SA-39", "text", "added" ) ) ) );
+        assertEquals( "## SA-3: a\n\nx\n\n## SA-39: Long, odd: title\n\ny\n\nadded\n", savedBody( helper ) );
+    }
+
+    @Test
+    void edits_insertAfterHeading_prefixBoundaryAndExactWins() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "## SA-39: x\n\ny\n" ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "SA-3", "text", "z" ) ) ) );
+        assertTrue( text.contains( "edit not applied" ) && text.contains( "\"matches\":0" ), text );
+
+        final PageSaveHelper helper2 = helperMock();
+        run( helper2, pageHolding( "## Setup\n\na\n\n## Setup on Linux\n\nb\n" ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "Setup", "text", "n" ) ) ) );
+        assertEquals( "## Setup\n\na\n\nn\n\n## Setup on Linux\n\nb\n", savedBody( helper2 ) );
+    }
+
+    @Test
+    void edits_insertAfterHeading_ambiguousPrefixRefusedListingHeadings() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        final String text = run( helper, pageHolding( "## Setup a\n\nx\n\n## Setup b\n\ny\n" ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "Setup", "text", "z" ) ) ) );
+        assertTrue( text.contains( "\"matches\":2" ) && text.contains( "Setup a" ) && text.contains( "Setup b" ), text );
+        verify( helper, never() ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+    }
+
+    @Test
+    void edits_insertAfterHeading_prefixOnACrlfPage() throws Exception {
+        final PageSaveHelper helper = helperMock();
+        run( helper, pageHolding( "## SA-39: x\r\n\r\ny\r\n" ), args( "edits", List.of(
+            Map.of( "insertAfterHeading", "SA-39", "text", "z" ) ) ) );
+        assertEquals( "## SA-39: x\r\n\r\ny\r\n\r\nz\r\n", savedBody( helper ) );
+    }
+
+    @Test
     void edits_insertAfterHeading_ambiguousHeadingRefused() throws Exception {
         final PageSaveHelper helper = helperMock();
         final String text = run( helper, pageHolding( "## Notes\n\na\n\n### Notes\n\nb\n" ), args( "edits", List.of(

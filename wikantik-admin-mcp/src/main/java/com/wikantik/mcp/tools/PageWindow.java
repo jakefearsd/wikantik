@@ -111,18 +111,11 @@ final class PageWindow {
         final String text = page.substring( shift );
         final List< MarkdownHeadings.Heading > headings = MarkdownHeadings.scan( text );
         final String wanted = wantedHeading( section );
-        MarkdownHeadings.Heading hit = null;
-        for ( final MarkdownHeadings.Heading hd : headings ) {
-            if ( hd.text( text ).equals( wanted ) ) {
-                if ( hit != null ) {
-                    return null;
-                }
-                hit = hd;
-            }
-        }
-        if ( hit == null ) {
+        final List< MarkdownHeadings.Heading > hits = HeadingLookup.find( text, headings, wanted );
+        if ( hits.size() != 1 ) {
             return null;
         }
+        final MarkdownHeadings.Heading hit = hits.get( 0 );
         int end = text.length();
         for ( final MarkdownHeadings.Heading hd : headings ) {
             if ( hd.lineStart() > hit.lineStart() && hd.level() <= hit.level() ) {
@@ -137,20 +130,36 @@ final class PageWindow {
     static String sectionRefusal( final String page, final String section ) {
         final String text = page.substring( bodyStart( page ) );
         final String wanted = wantedHeading( section );
+        final List< MarkdownHeadings.Heading > headings = MarkdownHeadings.scan( text );
+        final List< MarkdownHeadings.Heading > hits = HeadingLookup.find( text, headings, wanted );
+        if ( hits.size() > 1 ) {
+            final boolean exact = hits.stream().allMatch( hd -> hd.text( text ).equals( wanted.strip() ) );
+            final String why = exact
+                ? "section '" + wanted + "' matches " + hits.size() + " headings; read it with offset/limit (see outline)"
+                : "section '" + wanted + "' is the start of " + hits.size() + " headings; give more of the text";
+            return why + ". Matching headings (up to " + MAX_LISTED_HEADINGS + "): " + listed( text, hits );
+        }
+        return "no heading '" + wanted + "' in the page. Available headings (up to " + MAX_LISTED_HEADINGS + "): "
+            + listed( text, headings );
+    }
+
+    /** Full text of the heading that {@code section} resolves to, or null when it resolves to none or several. */
+    static String sectionHeading( final String page, final String section ) {
+        final String text = page.substring( bodyStart( page ) );
+        final List< MarkdownHeadings.Heading > hits =
+            HeadingLookup.find( text, MarkdownHeadings.scan( text ), wantedHeading( section ) );
+        return hits.size() == 1 ? hits.get( 0 ).text( text ) : null;
+    }
+
+    /** Up to {@link #MAX_LISTED_HEADINGS} headings as {@code ## Text}, joined by {@code |}. */
+    static String listed( final String text, final List< MarkdownHeadings.Heading > headings ) {
         final List< String > names = new ArrayList<>();
-        int matches = 0;
-        for ( final MarkdownHeadings.Heading hd : MarkdownHeadings.scan( text ) ) {
-            if ( hd.text( text ).equals( wanted ) ) {
-                matches++;
-            }
+        for ( final MarkdownHeadings.Heading hd : headings ) {
             if ( names.size() < MAX_LISTED_HEADINGS ) {
                 names.add( "#".repeat( hd.level() ) + " " + hd.text( text ) );
             }
         }
-        final String why = matches > 1
-            ? "section '" + wanted + "' matches " + matches + " headings; read it with offset/limit (see outline)"
-            : "no heading '" + wanted + "' in the page";
-        return why + ". Available headings (up to " + MAX_LISTED_HEADINGS + "): " + String.join( " | ", names );
+        return String.join( " | ", names );
     }
 
     /** A window of {@code base} (clamped to its bounds); {@code limit} null means to the end. */

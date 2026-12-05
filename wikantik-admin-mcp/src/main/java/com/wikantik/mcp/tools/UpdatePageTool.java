@@ -98,7 +98,7 @@ public class UpdatePageTool extends DefaultAuthorTool {
                         + "Each item is one of: {old, new, replaceAll?} (old must occur exactly once unless "
                         + "replaceAll:true); {append} (text added at the end of the body, on its own "
                         + "paragraph); {insertAfterHeading, text} (text added at the end of the section "
-                        + "under the heading whose text matches exactly once, any level, ignoring #'s). "
+                        + "under the heading whose text matches exactly once, or failing an exact match starts with the given text and is the only such heading, e.g. 'SA-39'; any level, ignoring #'s). "
                         + "CRLF and LF match as equal and the page keeps its line endings. If any edit "
                         + "matches zero or several places, NOTHING is saved and the answer is {updated:false, "
                         + "error:'edit not applied', index, matches, reason}. Cannot be combined with content; "

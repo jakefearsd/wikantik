@@ -64,6 +64,28 @@ links back to the hub in a "See Also" section).
 
 ### Update an existing page
 
+**Small body edit — use `edits` (2.9.1+):** one call, bytes proportional to the change, no full-body
+resend and no read needed for an append. The page keeps its line endings (CRLF prod pages included).
+
+```
+update_page(slug, edits=[{old:"exact old text", new:"replacement"}])         # must match exactly once
+update_page(slug, edits=[{old:"x", new:"y", replaceAll:true}])               # every occurrence
+update_page(slug, edits=[{append:"- new log line"}])                         # end of the body
+update_page(slug, edits=[{insertAfterHeading:"Exact heading text", text:"…"}])  # end of that section
+```
+Edits apply in order; if any anchor misses (or matches twice) nothing is saved and the answer names the
+edit index and the match count. `expectedContentHash` is optional for an edits-only call (the anchors are
+the lock; a concurrent save is retried against the new text), still enforced when supplied, and still
+required for a `content` or metadata-only call. `edits` cannot be combined with `content`; it can with
+`metadata`/`removeKeys`. An unchanged result answers `{updated:false, unchanged:true}`.
+
+**Large page — read only what you need:** `read_page(slug, outline=true)` lists headings with level and
+character offset; `read_page(slug, section="Exact heading text")` returns that section only (a miss lists
+the available headings); `offset`/`limit` window by characters. Every answer carries `totalChars`,
+`truncated`, and the **whole page's** `contentHash`, so a windowed read still gives a valid lock.
+
+**Full rewrite / metadata:**
+
 ```
 read_page(slug)                          # → { content, contentHash, version }
 # metadata-only edit (most common) — no body needed; existing frontmatter is preserved:
@@ -75,14 +97,15 @@ update_page(slug, content="<new body>", expectedContentHash=<hash>)
 body (omit to keep it). Provide content and/or metadata. The merge only ever **adds** fields — to
 **delete** one, pass `removeKeys=["fieldName"]` (applied after the merge; `canonical_id` is refused). Optimistic locking: a stale
 `expectedContentHash` returns `{updated:false, error:"hash mismatch", latestContent, currentHash}` —
-rebase against `latestContent` and retry (no extra `read_page` needed).
+rebase against `latestContent` and retry (no extra `read_page` needed). Above 20,000 characters the
+mismatch answer omits `latestContent` (`latestContentOmitted: true`); refetch the section you need.
 
 ### Bulk edits (a corpus-wide search/SEO pass)
 
 - **Pace your calls.** The MCP endpoint rate-limits to ~50 req/sec per client (1-sec sliding window;
   raised 5x from 10/s on 2026-08-08, global cap 500/s) —
-  a tight loop fails with `429` past ~50 calls. Back off ~1s on a `429` (the
-  window refills in ~1s).
+  a tight loop fails with `429` past ~50 calls. On a `429` wait the `Retry-After` header (seconds; the
+  JSON body also carries `retryAfterMs`), taken from the limiter's live window, then retry.
 - **Re-indexing is async.** Each save re-chunks + re-embeds off-thread; retrieval reflects the change
   only after the embed queue drains. Don't measure recall immediately after a big batch — and on the
   dev `inmemory` backend a restart drops still-pending re-embeds, so let the queue drain first. (Prod
@@ -242,7 +265,7 @@ Frontmatter drives search-engine, social, feed, and news outputs:
 | Tool | Purpose |
 |------|---------|
 | `write_pages` | Batch-create new pages (fails existing); inline frontmatter validation |
-| `update_page` | Edit an existing page (full-content + optimistic `expectedContentHash`; `metadata` merges) |
+| `update_page` | Edit an existing page: `edits` (find/replace, append, insert after heading) for small changes; full `content` + `expectedContentHash`; `metadata` merges |
 | `rename_page` | Rename + optionally rewrite referrers (`confirm=true`) |
 | `rename_cluster` | Bulk-rewrite a cluster path across all members (plan by default; `confirm=true` applies) |
 | `mark_page_verified` | Stamp `verified_at`/`verified_by` |
@@ -254,7 +277,7 @@ Frontmatter drives search-engine, social, feed, and news outputs:
 ### Inspect / verify — admin-mcp
 | Tool | Purpose |
 |------|---------|
-| `read_page` | Full raw text + `contentHash` + version (read before every `update_page`) |
+| `read_page` | Raw text + whole-page `contentHash` + version; `outline` / `section` / `offset`+`limit` for large pages |
 | `verify_pages` | Existence, links, backlinks, metadata, **`seo_readiness`**, **`retrieval_readiness`** |
 | `preview_structured_data` | Real meta tags / JSON-LD / feed / News-Sitemap output for a page |
 | `list_retrieval_queries` | Real query-log traffic (deduped, ranked); `max_avg_results` → under-served queries |
@@ -281,7 +304,7 @@ Frontmatter drives search-engine, social, feed, and news outputs:
 |-------|----------------|
 | DISCOVER | `list_pages`/`retrieve_context`/`list_clusters` (knowledge) |
 | CREATE | `write_pages` (admin) → `verify_pages` (admin) |
-| UPDATE | `read_page` → edit full text → `update_page` (admin) |
+| UPDATE | small change: `update_page` `edits` (admin); large page: `read_page` `outline`/`section` first; rewrite: `read_page` → `update_page` `content` |
 | LINT | `verify_pages` `retrieval_readiness`+`seo_readiness` (admin) |
 | LIVE CHECK | `assemble_bundle` (knowledge) — the real gate |
 | SWEEP | `list_retrieval_queries max_avg_results=1` (admin) → `assemble_bundle` |

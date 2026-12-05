@@ -103,6 +103,22 @@ public class McpReadWindowIT {
 
     @Test
     @Order( 2 )
+    void aUniqueHeadingPrefixResolvesAndNamesTheHeading() {
+        final String page = PAGE + "Prefix";
+        tool( "write_pages", Map.of( "pages", List.of( Map.of( "slug", page, "content",
+                "---\ntype: article\nsummary: Fixture page for the heading prefix lookup round trip test\n---\n"
+                + "# Log\n\n## SA-39: Blue/green: topology\n\nbody 39\n\n## SA-4: other\n\nbody 4\n" ) ) ) );
+        final JsonObject section = read( Map.of( "slug", page, "section", "SA-39" ) );
+        assertEquals( "SA-39: Blue/green: topology", section.get( "heading" ).getAsString(), section.toString() );
+        assertTrue( section.get( "content" ).getAsString().contains( "body 39" ), section.toString() );
+        assertFalse( section.get( "content" ).getAsString().contains( "body 4" ), section.toString() );
+        final McpSchema.CallToolResult refused = adminMcp.callTool(
+                new McpSchema.CallToolRequest( "read_page", Map.of( "slug", page, "section", "SA-3" ) ) );
+        assertTrue( Boolean.TRUE.equals( refused.isError() ), "SA-3 must not match SA-39" );
+    }
+
+    @Test
+    @Order( 2 )
     void anUnknownSectionIsRefusedListingTheHeadings() {
         final McpSchema.CallToolResult r = adminMcp.callTool(
                 new McpSchema.CallToolRequest( "read_page", Map.of( "slug", PAGE, "section", "Nope" ) ) );

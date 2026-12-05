@@ -72,8 +72,9 @@ public class ReadPageTool extends AbstractMcpTool {
         ) );
         properties.put( "section", Map.of(
                 "type", "string",
-                "description", "Optional heading text (with or without the leading #'s, matched exactly as update_page's " +
-                        "insertAfterHeading does). Returns only that section, its subsections included. Refused when no " +
+                "description", "Optional heading text (with or without the leading #'s, matched as update_page's " +
+                        "insertAfterHeading does: exact text wins, else a unique heading starting with it, e.g. 'SA-39'). " +
+                        "Returns only that section, its subsections included, and the full heading as 'heading'. Refused when no " +
                         "heading, or more than one, matches; the refusal lists up to 20 headings.",
                 "examples", List.of( "Configuration" )
         ) );
@@ -180,6 +181,9 @@ public class ReadPageTool extends AbstractMcpTool {
             final PageWindow.Slice slice = slice( arguments, body );
             if ( slice == null ) {
                 return PageWindow.sectionRefusal( body, String.valueOf( arguments.get( "section" ) ) );
+            }
+            if ( arguments.get( "section" ) != null ) {
+                result.put( "heading", PageWindow.sectionHeading( body, String.valueOf( arguments.get( "section" ) ) ) );
             }
             result.put( "content", slice.content() );
             result.put( "offset", slice.offset() );

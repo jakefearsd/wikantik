@@ -18,7 +18,6 @@
  */
 package com.wikantik.mcp.tools;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -132,16 +131,12 @@ final class BodyEdits {
         }
         final String wanted = h.replaceFirst( "^\\s*#+", "" ).strip();
         final List< MarkdownHeadings.Heading > headings = MarkdownHeadings.scan( body );
-        final List< MarkdownHeadings.Heading > hits = new ArrayList<>();
-        for ( final MarkdownHeadings.Heading hd : headings ) {
-            if ( hd.text( body ).equals( wanted ) ) {
-                hits.add( hd );
-            }
-        }
+        final List< MarkdownHeadings.Heading > hits = HeadingLookup.find( body, headings, wanted );
         if ( hits.size() != 1 ) {
             return Result.failure( index, hits.size(), hits.isEmpty()
                 ? "no heading with that text (headings inside code fences do not count)"
-                : "the heading text matches " + hits.size() + " headings; it must be unique" );
+                : "the heading text matches " + hits.size() + " headings (" + PageWindow.listed( body, hits )
+                    + "); it must be unique, so give more of the text" );
         }
         final int pos = MarkdownHeadings.sectionInsertPoint( body, headings, hits.get( 0 ) );
         final String before = body.substring( 0, pos );

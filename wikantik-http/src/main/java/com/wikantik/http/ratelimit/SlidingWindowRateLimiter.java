@@ -91,6 +91,32 @@ public class SlidingWindowRateLimiter {
         return true;
     }
 
+    /**
+     * Milliseconds until a request from {@code clientId} would be admitted, read from the live window:
+     * for each bucket at its limit, when its oldest stamp leaves the 1-second window; the later of the
+     * global and per-client answers. {@code 0} when a slot is free now (or the limiter is disabled).
+     */
+    public long retryAfterMs( final String clientId ) {
+        if ( disabled ) return 0L;
+        final long now = ticker.read();
+        long waitNs = 0L;
+        if ( globalBucket != null ) {
+            waitNs = Math.max( waitNs, waitNs( globalBucket, globalLimit, now ) );
+        }
+        if ( perClientLimit > 0 ) {
+            final ConcurrentLinkedDeque< Long > d = clientBuckets.getIfPresent( clientId );
+            if ( d != null ) waitNs = Math.max( waitNs, waitNs( d, perClientLimit, now ) );
+        }
+        return waitNs <= 0 ? 0L : ( waitNs + 999_999L ) / 1_000_000L;
+    }
+
+    private static long waitNs( final ConcurrentLinkedDeque< Long > deque, final int limit, final long now ) {
+        evictOld( deque, now );
+        if ( deque.size() < limit ) return 0L;
+        final Long head = deque.peekFirst();
+        return head == null ? 0L : head + WINDOW_NS - now;
+    }
+
     private static void evictOld( final ConcurrentLinkedDeque< Long > deque, final long now ) {
         while ( true ) {
             final Long head = deque.peekFirst();

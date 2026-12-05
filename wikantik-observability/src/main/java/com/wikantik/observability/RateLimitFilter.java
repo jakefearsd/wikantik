@@ -105,7 +105,7 @@ import java.util.List;
  *       whole API onto the session bucket.</li>
  * </ul>
  *
- * <p>On limit: {@code 429} + {@code Retry-After: 1}, a SecurityLog line, and a
+ * <p>On limit: {@code 429} + {@code Retry-After} (whole seconds, from the limiter's window) + {@code retryAfterMs}, a SecurityLog line, and a
  * {@code wikantik_ratelimit.rejected_total{tier=default|expensive|session}} counter.</p>
  *
  * <p>Filter ordering: after {@code RequestMetricsFilter} (429s get measured),
@@ -338,7 +338,7 @@ public class RateLimitFilter implements Filter {
         if ( counter != null ) {
             counter.increment();
         }
-        sendRateLimited( httpRes );
+        sendRateLimited( httpRes, limiterFor( tier ).retryAfterMs( "ip:" + ip ) );
     }
 
     /**
@@ -429,13 +429,13 @@ public class RateLimitFilter implements Filter {
         return false;
     }
 
-    private static void sendRateLimited( final HttpServletResponse res ) throws IOException {
+    private static void sendRateLimited( final HttpServletResponse res, final long retryAfterMs ) throws IOException {
+        final long waitMs = Math.max( 1L, retryAfterMs );
         res.setStatus( 429 );
-        res.setHeader( "Retry-After", "1" );
+        res.setHeader( "Retry-After", Long.toString( Math.max( 1L, ( waitMs + 999L ) / 1000L ) ) );
         res.setContentType( "application/json;charset=UTF-8" );
-        final byte[] body =
-                "{\"error\":\"rate_limited\",\"message\":\"Too many requests; please retry in 1 second\"}"
-                        .getBytes( StandardCharsets.UTF_8 );
+        final byte[] body = ( "{\"error\":\"rate_limited\",\"message\":\"Too many requests; retry in "
+                + waitMs + " ms\",\"retryAfterMs\":" + waitMs + "}" ).getBytes( StandardCharsets.UTF_8 );
         res.setContentLength( body.length );
         res.getOutputStream().write( body );
     }

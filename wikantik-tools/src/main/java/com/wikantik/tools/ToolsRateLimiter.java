@@ -81,6 +81,30 @@ public class ToolsRateLimiter {
         return true;
     }
 
+    /** Milliseconds until {@code clientId} would be admitted, from the live window; 0 when a slot is free. */
+    public long retryAfterMs( final String clientId ) {
+        if ( disabled ) {
+            return 0L;
+        }
+        final long now = clock();
+        long waitNs = 0L;
+        if ( globalLimit > 0 ) {
+            waitNs = Math.max( waitNs, waitNs( getAndEvict( GLOBAL_KEY, now ), globalLimit, now ) );
+        }
+        if ( perClientLimit > 0 ) {
+            waitNs = Math.max( waitNs, waitNs( getAndEvict( clientId, now ), perClientLimit, now ) );
+        }
+        return waitNs <= 0 ? 0L : ( waitNs + 999_999L ) / 1_000_000L;
+    }
+
+    private static long waitNs( final ConcurrentLinkedDeque< Long > deque, final int limit, final long now ) {
+        if ( deque.size() < limit ) {
+            return 0L;
+        }
+        final Long head = deque.peekFirst();
+        return head == null ? 0L : head + WINDOW_NS - now;
+    }
+
     private ConcurrentLinkedDeque< Long > getAndEvict( final String key, final long now ) {
         final ConcurrentLinkedDeque< Long > deque =
                 buckets.computeIfAbsent( key, k -> new ConcurrentLinkedDeque<>() );

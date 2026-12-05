@@ -82,6 +82,6 @@ public class McpAccessFilter extends AbstractApiAccessFilter {
     public McpAccessFilter( final String allowedCidrs, final boolean allowUnrestricted,
                             final SlidingWindowRateLimiter rateLimiter, final ApiKeyService apiKeyService,
                             final ApiKeyService.Scope requiredScope ) {
-        super( surfaceFor( requiredScope ), allowedCidrs, allowUnrestricted, rateLimiter::tryAcquire, apiKeyService );
+        super( surfaceFor( requiredScope ), allowedCidrs, allowUnrestricted, rateLimiter::tryAcquire, rateLimiter::retryAfterMs, apiKeyService );
     }
 }

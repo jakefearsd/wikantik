@@ -76,6 +76,8 @@ public abstract class AbstractApiAccessFilter implements Filter {
     private final boolean unrestricted;
     private final boolean failClosed;
     private final Predicate< String > rateLimiter;
+    /** Milliseconds until the limiter would admit the client again; read when it has just refused. */
+    private final java.util.function.ToLongFunction< String > retryAfterMs;
     private final ApiKeyService apiKeyService;
     /** Verifies work agents' own tokens; null where the work module is not running. */
     private volatile AgentTokenAuth.Verifier agentTokens;
@@ -123,6 +125,14 @@ public abstract class AbstractApiAccessFilter implements Filter {
     protected AbstractApiAccessFilter( final Surface surface, final String allowedCidrs,
                                        final boolean allowUnrestricted, final Predicate< String > rateLimiter,
                                        final ApiKeyService apiKeyService ) {
+        this( surface, allowedCidrs, allowUnrestricted, rateLimiter, id -> 1000L, apiKeyService );
+    }
+
+    protected AbstractApiAccessFilter( final Surface surface, final String allowedCidrs,
+                                       final boolean allowUnrestricted, final Predicate< String > rateLimiter,
+                                       final java.util.function.ToLongFunction< String > retryAfterMs,
+                                       final ApiKeyService apiKeyService ) {
+        this.retryAfterMs = retryAfterMs;
         this.surface = surface;
         this.cidrEntries = parseCidrs( allowedCidrs, log );
         final boolean hasDbKeys = apiKeyService != null;
@@ -165,9 +175,10 @@ public abstract class AbstractApiAccessFilter implements Filter {
         final Outcome.Allowed allowed = ( Outcome.Allowed ) outcome;
         if ( !rateLimiter.test( allowed.clientId() ) ) {
             SECURITY.warn( "{} rate limit exceeded: client={}, ip={}", surface.name(), allowed.clientId(), remoteAddr );
+            final long waitMs = Math.max( 1L, retryAfterMs.applyAsLong( allowed.clientId() ) );
             writeDenied( httpResp, Outcome.Denied.of( SC_TOO_MANY_REQUESTS,
-                    "{\"error\":\"Rate limit exceeded\"}",
-                    new Outcome.Header( "Retry-After", "1" ) ) );
+                    "{\"error\":\"Rate limit exceeded\",\"retryAfterMs\":" + waitMs + "}",
+                    new Outcome.Header( "Retry-After", Long.toString( Math.max( 1L, ( waitMs + 999L ) / 1000L ) ) ) ) );
             return;
         }
 

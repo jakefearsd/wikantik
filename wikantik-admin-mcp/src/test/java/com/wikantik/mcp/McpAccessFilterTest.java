@@ -135,6 +135,7 @@ class McpAccessFilterTest {
     void testRateLimitExceededReturns429() throws Exception {
         final SlidingWindowRateLimiter mockLimiter = mock( SlidingWindowRateLimiter.class );
         when( mockLimiter.tryAcquire( anyString() ) ).thenReturn( false );
+        when( mockLimiter.retryAfterMs( anyString() ) ).thenReturn( 1500L );
 
         // Use CIDR allowlist so the filter is not fail-closed
         final Properties props = new Properties();
@@ -148,9 +149,9 @@ class McpAccessFilterTest {
 
         verify( chain, never() ).doFilter( request, response );
         verify( response ).setStatus( 429 );
-        verify( response ).setHeader( "Retry-After", "1" );
+        verify( response ).setHeader( "Retry-After", "2" );
         verify( response ).setContentType( "application/json" );
-        assertEquals( "{\"error\":\"Rate limit exceeded\"}", body.toString() );
+        assertEquals( "{\"error\":\"Rate limit exceeded\",\"retryAfterMs\":1500}", body.toString() );
     }
 
     @Test

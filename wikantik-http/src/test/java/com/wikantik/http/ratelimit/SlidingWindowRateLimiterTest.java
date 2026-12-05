@@ -295,4 +295,33 @@ class SlidingWindowRateLimiterTest {
         assertTrue( limiter.tryAcquire( "client-b" ) );
         assertFalse( limiter.tryAcquire( "client-b" ) );
     }
+
+    @Test
+    void retryAfterMsReportsWhenOldestSlotFrees() {
+        final AtomicLong clock = new AtomicLong( 0 );
+        final SlidingWindowRateLimiter limiter = createWithClock( 0, 2, clock );
+        assertEquals( 0L, limiter.retryAfterMs( "c" ), "no hint while under the limit" );
+        assertTrue( limiter.tryAcquire( "c" ) );
+        clock.set( 300_000_000L );
+        assertTrue( limiter.tryAcquire( "c" ) );
+        clock.set( 400_000_000L );
+        assertFalse( limiter.tryAcquire( "c" ) );
+        // oldest stamp at t=0 leaves the 1 s window at t=1000 ms; now is 400 ms
+        assertEquals( 600L, limiter.retryAfterMs( "c" ) );
+        clock.set( 1_000_000_000L );
+        assertEquals( 0L, limiter.retryAfterMs( "c" ), "slot has freed" );
+        assertTrue( limiter.tryAcquire( "c" ) );
+    }
+
+    @Test
+    void retryAfterMsTakesTheLaterOfGlobalAndClientLimits() {
+        final AtomicLong clock = new AtomicLong( 0 );
+        final SlidingWindowRateLimiter limiter = createWithClock( 2, 5, clock );
+        assertTrue( limiter.tryAcquire( "a" ) );
+        clock.set( 500_000_000L );
+        assertTrue( limiter.tryAcquire( "b" ) );
+        clock.set( 600_000_000L );
+        assertFalse( limiter.tryAcquire( "c" ) );
+        assertEquals( 400L, limiter.retryAfterMs( "c" ) );
+    }
 }

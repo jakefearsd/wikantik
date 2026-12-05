@@ -70,6 +70,11 @@ class AbstractApiAccessFilterTest {
                           final ApiKeyService.Scope requiredScope ) {
             super( surface( requiredScope ), allowedCidrs, allowUnrestricted, rateLimiter, apiKeyService );
         }
+
+        TestAccessFilter( final String allowedCidrs, final Predicate< String > rateLimiter,
+                          final java.util.function.ToLongFunction< String > retryAfterMs ) {
+            super( surface( ApiKeyService.Scope.MCP_ADMIN ), allowedCidrs, false, rateLimiter, retryAfterMs, null );
+        }
     }
 
     private static final Predicate< String > ALWAYS_ALLOW = s -> true;
@@ -300,7 +305,24 @@ class AbstractApiAccessFilterTest {
         verify( chain, never() ).doFilter( any(), any() );
         verify( resp ).setStatus( 429 );
         verify( resp ).setHeader( "Retry-After", "1" );
-        assertEquals( "{\"error\":\"Rate limit exceeded\"}", body.toString() );
+        assertEquals( "{\"error\":\"Rate limit exceeded\",\"retryAfterMs\":1000}", body.toString() );
+    }
+
+    @Test
+    void rateLimitExceededCarriesTheLimitersOwnRetryHint() throws Exception {
+        final TestAccessFilter filter = new TestAccessFilter( "10.0.0.0/8", s -> false, s -> 2500L );
+        final HttpServletRequest req = mock( HttpServletRequest.class );
+        final HttpServletResponse resp = mock( HttpServletResponse.class );
+        final FilterChain chain = mock( FilterChain.class );
+        when( req.getRemoteAddr() ).thenReturn( "10.0.0.1" );
+        final StringWriter body = new StringWriter();
+        when( resp.getWriter() ).thenReturn( new PrintWriter( body ) );
+
+        filter.doFilter( req, resp, chain );
+
+        verify( resp ).setStatus( 429 );
+        verify( resp ).setHeader( "Retry-After", "3" );
+        assertEquals( "{\"error\":\"Rate limit exceeded\",\"retryAfterMs\":2500}", body.toString() );
     }
 
     @Test

@@ -589,3 +589,5 @@ server suggests matching pages.
   consumers treat confidence: stale as untrusted.
 - Keep summaries between 50-160 characters for optimal meta descriptions.
   Pages without tags never appear in the Google News Sitemap.
+- On HTTP 429 (per-client rate limit), wait the Retry-After seconds (the body's
+  retryAfterMs, when present, is the same wait in ms) and retry the request.

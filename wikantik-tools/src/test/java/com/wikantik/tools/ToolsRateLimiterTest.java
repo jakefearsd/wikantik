@@ -204,4 +204,17 @@ class ToolsRateLimiterTest {
         Thread.sleep( 1_100 );
         assertTrue( limiter.tryAcquire( "a" ), "a second later the single slot is free again" );
     }
+
+    @Test
+    void retryAfterMsReportsWhenOldestSlotFrees() {
+        final AtomicLong clock = new AtomicLong( 0 );
+        final ToolsRateLimiter limiter = createWithClock( 0, 1, clock );
+        assertEquals( 0L, limiter.retryAfterMs( "c" ) );
+        assertTrue( limiter.tryAcquire( "c" ) );
+        clock.set( 250_000_000L );
+        assertFalse( limiter.tryAcquire( "c" ) );
+        assertEquals( 750L, limiter.retryAfterMs( "c" ) );
+        clock.set( 1_000_000_000L );
+        assertEquals( 0L, limiter.retryAfterMs( "c" ) );
+    }
 }

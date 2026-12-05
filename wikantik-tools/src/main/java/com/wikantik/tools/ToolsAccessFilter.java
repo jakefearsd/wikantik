@@ -56,6 +56,6 @@ public class ToolsAccessFilter extends AbstractApiAccessFilter {
     public ToolsAccessFilter( final ToolsConfig config, final ToolsRateLimiter rateLimiter,
                               final ApiKeyService apiKeyService ) {
         super( SURFACE, config.allowedCidrs(), config.allowUnrestricted(),
-                rateLimiter::tryAcquire, apiKeyService );
+                rateLimiter::tryAcquire, rateLimiter::retryAfterMs, apiKeyService );
     }
 }

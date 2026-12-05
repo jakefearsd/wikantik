@@ -109,6 +109,7 @@ class ToolsAccessFilterTest {
     void rateLimitExceededReturns429() throws Exception {
         final ToolsRateLimiter mockLimiter = mock( ToolsRateLimiter.class );
         when( mockLimiter.tryAcquire( anyString() ) ).thenReturn( false );
+        when( mockLimiter.retryAfterMs( anyString() ) ).thenReturn( 1500L );
 
         // Use CIDR so the filter is not fail-closed
         final Properties props = new Properties();
@@ -122,8 +123,8 @@ class ToolsAccessFilterTest {
 
         verify( chain, never() ).doFilter( request, response );
         verify( response ).setStatus( 429 );
-        verify( response ).setHeader( "Retry-After", "1" );
-        assertEquals( "{\"error\":\"Rate limit exceeded\"}", body.toString() );
+        verify( response ).setHeader( "Retry-After", "2" );
+        assertEquals( "{\"error\":\"Rate limit exceeded\",\"retryAfterMs\":1500}", body.toString() );
     }
 
     // ----- DB-backed key path -----

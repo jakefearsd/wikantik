@@ -129,6 +129,29 @@ class RateLimitFilterTest {
         verify( blocked ).setHeader( "Retry-After", "1" );
     }
 
+    @Test
+    void rejectionCarriesRetryAfterFromTheLimitersWindow() throws Exception {
+        final RateLimitFilter f = new RateLimitFilter( config( 100, 1, 0, List.of(), ticker ) );
+        f.init( null );
+        final long start = clock.get();
+        f.doFilter( request( "/api/bundle", "8.8.8.8" ), response(), mock( FilterChain.class ) );
+        clock.set( start + 250_000_000L );
+
+        final HttpServletResponse blocked = response();
+        final java.io.ByteArrayOutputStream sink = new java.io.ByteArrayOutputStream();
+        when( blocked.getOutputStream() ).thenReturn( new ServletOutputStream() {
+            @Override public void write( final int b ) { sink.write( b ); }
+            @Override public boolean isReady() { return true; }
+            @Override public void setWriteListener( final jakarta.servlet.WriteListener l ) { }
+        } );
+        f.doFilter( request( "/api/bundle", "8.8.8.8" ), blocked, mock( FilterChain.class ) );
+
+        verify( blocked ).setStatus( 429 );
+        verify( blocked ).setHeader( "Retry-After", "1" );
+        assertTrue( sink.toString( java.nio.charset.StandardCharsets.UTF_8 ).contains( "\"retryAfterMs\":750" ),
+                sink.toString( java.nio.charset.StandardCharsets.UTF_8 ) );
+    }
+
     /**
      * SECURITY REGRESSION: the expensive tier keyed on the raw request URI, which
      * Tomcat leaves percent-encoded, while servlet mapping runs on the decoded path.

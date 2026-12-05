@@ -13,10 +13,17 @@
 	reverse_proxy wikantik-blue:8080 wikantik-green:8080 {
 		lb_policy first
 		health_uri /api/health/ready
-		health_interval 2s
-		health_timeout 2s
+		# Checked every 500 ms so a handover reaches the new active within half a second of its readiness
+		# turning 200 (stage E). Two failed checks in a row take a slot out, and a check waits up to 1 s, so
+		# one slow reply (a GC pause) never takes the active out of rotation; a draining slot's 503 is out
+		# within about a second. Two passing checks in a row (at least 0.5 s) bring a slot back, so an active
+		# that was frozen and resumes is not routed to before its overdue lease renew has run and exited it.
+		health_interval 500ms
+		health_timeout 1s
+		health_fails 2
+		health_passes 2
 		health_status 200
-		lb_try_duration 30s
+		lb_try_duration 60s
 		lb_try_interval 250ms
 		flush_interval -1
 	}

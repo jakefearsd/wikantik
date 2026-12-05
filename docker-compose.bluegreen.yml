@@ -5,6 +5,12 @@
 # service's keys; bin/tests/test-compose-bluegreen.sh fails if they drift apart.
 # Allowed differences: image/build, ports/expose, profiles, the per-slot work, logs
 # and profiling volumes, and JAVA_OPTS / WIKANTIK_MIGRATIONS. The pages bind mount is shared.
+# JAVA_OPTS: a service `environment:` value beats the same key from env_file, so each slot restates
+# it as the project's .env JAVA_OPTS (read by Compose interpolation, which needs the project directory's
+# .env; bin/bluegreen.sh and bin/remote.sh run from there) followed by its lease options. Production's
+# -Dwikantik.access.privateClusters, seo.* and work/collab flags therefore survive; with no JAVA_OPTS
+# in .env the slot gets the lease options alone. A JAVA_OPTS exported in the operator's shell
+# would win over .env for interpolation, as it does for any Compose variable.
 
 x-logging: &default-logging
   driver: json-file
@@ -30,7 +36,7 @@ services:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
       WIKANTIK_JVM_MAX_RAM_PERCENTAGE: "50"
-      JAVA_OPTS: "-Dwikantik.ha.mode=lease -Dwikantik.ha.holderId=blue"
+      JAVA_OPTS: "${JAVA_OPTS:+${JAVA_OPTS} }-Dwikantik.ha.mode=lease -Dwikantik.ha.holderId=blue"
       WIKANTIK_MIGRATIONS: check
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -65,7 +71,7 @@ services:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
       WIKANTIK_JVM_MAX_RAM_PERCENTAGE: "50"
-      JAVA_OPTS: "-Dwikantik.ha.mode=lease -Dwikantik.ha.holderId=green"
+      JAVA_OPTS: "${JAVA_OPTS:+${JAVA_OPTS} }-Dwikantik.ha.mode=lease -Dwikantik.ha.holderId=green"
       WIKANTIK_MIGRATIONS: check
     extra_hosts:
       - "host.docker.internal:host-gateway"

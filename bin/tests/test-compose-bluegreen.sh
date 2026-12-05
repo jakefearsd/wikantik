@@ -79,6 +79,20 @@ done
     || fail "slots must share one pages mount"
 ok "slots share the pages bind mount"
 
+# (b2) production's JAVA_OPTS (private clusters, noindex, work flags...) survives in both slots, ahead of the
+# slot's lease options; a shell-exported JAVA_OPTS is irrelevant to env_file but must not break the empty case.
+JO_TMP="$(mktemp -d)"
+trap 'rm -rf "${COMPOSE_TMP}" "${JO_TMP}"' EXIT
+printf '%s\n' 'JAVA_OPTS=-Dwikantik.access.privateClusters=secretcl -Xmx1g' > "${JO_TMP}/.env"
+jo_json="$(docker compose --project-directory "${JO_TMP}" "${BG[@]}" config --format json 2>&1)" \
+    || fail "docker compose config rejected the JAVA_OPTS fixture"
+for slot in blue green; do
+    got="$(jq -r --arg s "wikantik-${slot}" '.services[$s].environment.JAVA_OPTS' <<<"${jo_json}")"
+    want="-Dwikantik.access.privateClusters=secretcl -Xmx1g -Dwikantik.ha.mode=lease -Dwikantik.ha.holderId=${slot}"
+    [[ "${got}" == "${want}" ]] || fail "wikantik-${slot} JAVA_OPTS with a .env JAVA_OPTS is '${got}', want '${want}'"
+done
+ok "slots keep the .env JAVA_OPTS and append their lease options"
+
 # (c) only proxy publishes a host port.
 published="$(jq -r '.services | to_entries[] | select(.value.ports != null) | .key' <<<"${bg_json}" | grep -v -e '^db$' -e '^proxy$' || true)"
 [[ -z "${published}" ]] || fail "only proxy (and db) may publish ports, also: ${published}"
@@ -102,7 +116,7 @@ CF=docker/proxy/Caddyfile
 [[ -f "${CF}" ]] || fail "${CF} missing"
 for d in 'admin off' 'auto_https off' 'trusted_proxies static private_ranges' ':8080 {' \
          'reverse_proxy wikantik-blue:8080 wikantik-green:8080' 'lb_policy first' 'health_uri /api/health/ready' \
-         'health_interval 2s' 'health_timeout 2s' 'health_status 200' 'lb_try_duration 30s' \
+         'health_interval 500ms' 'health_timeout 1s' 'health_fails 2' 'health_passes 2' 'health_status 200' 'lb_try_duration 60s' \
          'lb_try_interval 250ms' 'flush_interval -1'; do
     grep -qF "${d}" "${CF}" || fail "Caddyfile lacks: ${d}"
 done

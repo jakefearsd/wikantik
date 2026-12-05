@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.2] - 2026-12-05
+
 - MCP `read_page` `section` and `update_page` `insertAfterHeading` accept a unique heading prefix at a word boundary (`SA-39` finds `SA-39: …`); an ambiguous prefix is refused with the candidates, and a section read names the heading it resolved to.
 - A database connection lend no longer sends `SET default_transaction_read_only` when the server already reports the wanted state, halving database transactions per second under load (found by the 2026-12-05 soak).
 - A login or profile event reaches only the session it names instead of every live session, so CPU per request no longer grows with the number of live sessions (cookieless Basic-auth traffic grew it from 3% to 33% of samples in an hour).

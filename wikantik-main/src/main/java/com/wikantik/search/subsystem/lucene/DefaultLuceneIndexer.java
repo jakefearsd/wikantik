@@ -73,9 +73,9 @@ public class DefaultLuceneIndexer implements LuceneIndexer {
 
     /** Attachment file suffixes eligible for full-text indexing. */
     public static final List<String> SEARCHABLE_FILE_SUFFIXES = List.of(
-            ".txt", ".ini", ".xml", ".html", "htm", ".mm", ".htm",
+            ".txt", ".ini", ".xml", ".html", ".mm", ".htm",
             ".xhtml", ".java", ".c", ".cpp", ".php", ".asm", ".sh",
-            ".properties", ".kml", ".gpx", ".loc", ".md", ".xml" );
+            ".properties", ".kml", ".gpx", ".loc", ".md" );
 
     private final LuceneIndexStore store;
     private final LuceneIndexLifecycle lifecycle;

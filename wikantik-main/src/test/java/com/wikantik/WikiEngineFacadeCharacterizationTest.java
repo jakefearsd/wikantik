@@ -101,11 +101,14 @@ class WikiEngineFacadeCharacterizationTest {
     // ---------------------------------------------------------------------------------------------------------------
 
     @Test
-    void thePropertiesConstructorCannotStartWithoutAServletContainer() {
-        // The test-only constructor binds no servlet context, and manager start-up asks for the base URL.
+    void thePropertiesConstructorNoLongerFailsOnTheBaseUrlWithoutAServletContainer() throws Exception {
+        // No servlet context: the base URL is the empty (ROOT) context path, not an NPE.
+        assertEquals( "", new WikiEngine( ( ServletContext ) null, "no-container" ).getBaseURL() );
+
+        // Start-up now gets past the base URL. Without a container it still stops later, because the file-based
+        // security policy is found only through WEB-INF under the root path or the servlet context.
         final WikiException ex = assertThrows( WikiException.class, () -> new WikiEngine( isolatedProps( "props-ctor" ) ) );
-        assertTrue( ex.getMessage().startsWith( "Failed to start managers: " ), ex.getMessage() );
-        assertInstanceOf( NullPointerException.class, ex.getCause() );
+        assertTrue( ex.getMessage().contains( "security policy" ), ex.getMessage() );
     }
 
     @Test

@@ -278,8 +278,8 @@ final class EngineSettings {
         return servletContext;
     }
 
-    /** See {@link Engine#getBaseURL()}: the servlet context path. */
+    /** See {@link Engine#getBaseURL()}: the servlet context path, or empty (the ROOT path) with no servlet context. */
     String baseURL() {
-        return servletContext.getContextPath();
+        return servletContext == null ? "" : servletContext.getContextPath();
     }
 }

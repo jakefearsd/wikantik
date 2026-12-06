@@ -117,36 +117,46 @@ public class DefaultCommandResolver implements CommandResolver {
             return CommandResolver.findCommand( defaultContext );
         }
 
-        Command command = null;
-
         // Determine the name of the page (which may be null)
         String pageName = extractPageFromParameter( defaultContext, request );
 
-        // Can we find a special-page command matching the extracted page?
-        if ( pageName != null ) {
-            command = specialPages.get( pageName );
-        }
-
-        // If we haven't found a matching command yet, extract the route path and compare to our list of special pages
-        if ( command == null ) {
-            command = extractCommandFromPath( request );
-
-            // Otherwise: use the default context
-            if ( command == null ) {
-                command = CONTEXTS.get( defaultContext );
-                if ( command == null ) {
-                    throw new IllegalArgumentException( "Wiki context " + defaultContext + " is illegal." );
-                }
-            }
-        }
+        final Command command = selectCommand( request, defaultContext, pageName );
 
         // For PageCommand.VIEW, default to front page if a page wasn't supplied
         if( GenericCommand.PAGE_VIEW.equals( command ) && pageName == null ) {
             pageName = engine.getFrontPage();
         }
 
-        // These next blocks handle targeting requirements
+        return targetCommand( command, request, pageName );
+    }
 
+    /**
+     * Picks the untargeted command, first match wins: a special page named by the page parameter, then the
+     * request's route path, then the default context. The order matters because a special-page name must beat
+     * the path, and the default context is the only fallback that can fail (an unknown context is a caller bug).
+     *
+     * @throws IllegalArgumentException if nothing matches and {@code defaultContext} is not a known context
+     */
+    private Command selectCommand( final HttpServletRequest request, final String defaultContext, final String pageName ) {
+        Command command = ( pageName != null ) ? specialPages.get( pageName ) : null;
+        if ( command == null ) {
+            command = extractCommandFromPath( request );
+        }
+        if ( command == null ) {
+            command = CONTEXTS.get( defaultContext );
+            if ( command == null ) {
+                throw new IllegalArgumentException( "Wiki context " + defaultContext + " is illegal." );
+            }
+        }
+        return command;
+    }
+
+    /**
+     * Binds the selected command to its target, if it needs one: a page command to the resolved page, the
+     * create-group command to this wiki, a group command to the named group. The first applicable target wins;
+     * otherwise the command is returned untargeted.
+     */
+    private Command targetCommand( final Command command, final HttpServletRequest request, final String pageName ) {
         // If we were passed a page parameter, try to resolve it
         if ( command instanceof GenericCommand gc && gc.isPageCommand() && pageName != null ) {
             // If there's a matching WikiPage, "wrap" the command

@@ -355,15 +355,7 @@ public class EmbeddingIndexService {
             int cursorIndex = CURSOR_START_INDEX;
 
             while ( true ) {
-                final String page = cursorPage;
-                final int index = cursorIndex;
-                final List< ChunkRow > rows = jdbc.query( selectSql, ps -> {
-                    int i = 1;
-                    if ( modelBound ) ps.setString( i++, modelCode );
-                    ps.setString( i++, page );
-                    ps.setInt( i++, index );
-                    ps.setInt( i, readPageSize );
-                }, EmbeddingIndexService::mapChunkRow );
+                final List< ChunkRow > rows = readChunkPage( modelCode, selectSql, modelBound, cursorPage, cursorIndex );
                 if ( rows.isEmpty() ) {
                     break;
                 }
@@ -405,6 +397,21 @@ public class EmbeddingIndexService {
         }
         LOG.info( "Embedding {} complete: model={} upserted={}", opName, modelCode, upserted[ 0 ] );
         return upserted[ 0 ];
+    }
+
+    /**
+     * One short keyset-paged read strictly after {@code (page, index)}; the connection is released before
+     * the caller embeds anything. {@code modelBound} statements take the model code as the first parameter.
+     */
+    private List< ChunkRow > readChunkPage( final String modelCode, final String selectSql, final boolean modelBound,
+                                            final String page, final int index ) throws SQLException {
+        return jdbc.query( selectSql, ps -> {
+            int i = 1;
+            if ( modelBound ) ps.setString( i++, modelCode );
+            ps.setString( i++, page );
+            ps.setInt( i++, index );
+            ps.setInt( i, readPageSize );
+        }, EmbeddingIndexService::mapChunkRow );
     }
 
     private static void fireProgress( final IntConsumer cb, final int upserted ) {
@@ -619,7 +626,18 @@ public class EmbeddingIndexService {
      */
     private List< float[] > embedBatchSkippingPoisoned( final List< UUID > ids,
                                                         final List< String > texts ) {
-        // Batch call with transient-retry loop.
+        final List< float[] > whole = embedWholeBatchWithRetry( texts );
+        return whole != null ? whole : embedPerItemSkippingPoisoned( ids, texts );
+    }
+
+    /**
+     * Whole-batch attempt with the transient-retry loop. Returns the vectors on success, or
+     * {@code null} to signal "fall through to per-item isolation" (a non-transient or non-embedding
+     * failure, or {@code maxTransientRetries < 0} so the loop never ran). Transient failures retry
+     * with backoff and, once retries are exhausted, throw a transient {@link EmbeddingException} so
+     * the reconcile aborts and the chunks stay un-embedded rather than poisoned.
+     */
+    private List< float[] > embedWholeBatchWithRetry( final List< String > texts ) {
         for( int attempt = 0; attempt <= maxTransientRetries; attempt++ ) {
             try {
                 return new ArrayList<>( client.embed( texts, EmbeddingKind.DOCUMENT ) );
@@ -628,20 +646,13 @@ public class EmbeddingIndexService {
                     // Non-transient batch failure: fall through to per-item retry.
                     LOG.warn( "Embedding batch of {} failed (non-transient), retrying per-item: {}",
                         texts.size(), batchFailed.getMessage() );
-                    break;
+                    return null;
                 }
                 // Transient: retry if we have attempts left.
                 if( attempt < maxTransientRetries ) {
                     LOG.warn( "Embedding batch of {} failed (transient attempt {}/{}): {}",
                         texts.size(), attempt + 1, maxTransientRetries, batchFailed.getMessage() );
-                    try {
-                        sleeper.sleep( 500L << attempt );   // 500 ms, 1000 ms, 2000 ms, …
-                    } catch( final InterruptedException ie ) {
-                        Thread.currentThread().interrupt();
-                        throw new EmbeddingException(
-                            "Embedding backend retry interrupted — aborting reconcile, will retry next cycle",
-                            ie, true );
-                    }
+                    backoffBeforeRetry( attempt );
                 } else {
                     // All retries exhausted — abort; chunks remain stale for next reconcile.
                     throw new EmbeddingException(
@@ -654,40 +665,67 @@ public class EmbeddingIndexService {
                 // fall through to per-item retry (preserves existing behaviour for bge-m3 NaN cases).
                 LOG.warn( "Embedding batch of {} failed, retrying per-item: {}",
                     texts.size(), batchFailed.getMessage() );
-                break;
+                return null;
             }
         }
+        return null;
+    }
 
-        // Per-item fallback (reached only for non-transient batch failures).
+    /** Sleeps 500 ms, 1000 ms, 2000 ms, ... before retry {@code attempt}; an interrupt aborts as a transient failure. */
+    private void backoffBeforeRetry( final int attempt ) {
+        try {
+            sleeper.sleep( 500L << attempt );
+        } catch( final InterruptedException ie ) {
+            Thread.currentThread().interrupt();
+            throw new EmbeddingException(
+                "Embedding backend retry interrupted — aborting reconcile, will retry next cycle",
+                ie, true );
+        }
+    }
+
+    /**
+     * Per-item fallback (reached only for non-transient batch failures): embeds each text on its own so
+     * one poisoned input cannot sink the batch. A failing item yields {@code null} in its slot; a
+     * transient failure is rethrown at once because the backend is down, not the chunk.
+     */
+    private List< float[] > embedPerItemSkippingPoisoned( final List< UUID > ids, final List< String > texts ) {
         final List< float[] > out = new ArrayList<>( texts.size() );
         int poisoned = 0;
         for( int i = 0; i < texts.size(); i++ ) {
-            try {
-                out.add( client.embed( List.of( texts.get( i ) ), EmbeddingKind.DOCUMENT ).get( 0 ) );
-            } catch( final EmbeddingException perItem ) {
-                if( perItem.isTransient() ) {
-                    // Backend went down mid-fallback — propagate immediately; do NOT poison the chunk.
-                    throw perItem;
-                }
+            final float[] v = embedOneOrNull( ids.get( i ), texts.get( i ) );
+            if( v == null ) {
                 poisoned++;
-                LOG.warn( "Skipping chunk id={} len={} — embedding failed: {}",
-                    ids.get( i ), texts.get( i ) == null ? 0 : texts.get( i ).length(),
-                    perItem.getMessage() );
-                out.add( null );
-            } catch( final RuntimeException perItem ) {
-                // Non-EmbeddingException per-item failure: mark poisoned (existing behaviour).
-                poisoned++;
-                LOG.warn( "Skipping chunk id={} len={} — embedding failed: {}",
-                    ids.get( i ), texts.get( i ) == null ? 0 : texts.get( i ).length(),
-                    perItem.getMessage() );
-                out.add( null );
             }
+            out.add( v );
         }
         if ( poisoned > 0 ) {
             LOG.info( "Per-item fallback: {} succeeded, {} poisoned/skipped",
                 texts.size() - poisoned, poisoned );
         }
         return out;
+    }
+
+    /** Embeds one text; returns {@code null} (after logging) if it is poisoned, rethrows transient failures. */
+    private float[] embedOneOrNull( final UUID id, final String text ) {
+        try {
+            return client.embed( List.of( text ), EmbeddingKind.DOCUMENT ).get( 0 );
+        } catch( final EmbeddingException perItem ) {
+            if( perItem.isTransient() ) {
+                // Backend went down mid-fallback — propagate immediately; do NOT poison the chunk.
+                throw perItem;
+            }
+            logSkippedChunk( id, text, perItem );
+            return null;
+        } catch( final RuntimeException perItem ) {
+            // Non-EmbeddingException per-item failure: mark poisoned (existing behaviour).
+            logSkippedChunk( id, text, perItem );
+            return null;
+        }
+    }
+
+    private static void logSkippedChunk( final UUID id, final String text, final RuntimeException cause ) {
+        LOG.warn( "Skipping chunk id={} len={} — embedding failed: {}",
+            id, text == null ? 0 : text.length(), cause.getMessage() );
     }
 
     /**

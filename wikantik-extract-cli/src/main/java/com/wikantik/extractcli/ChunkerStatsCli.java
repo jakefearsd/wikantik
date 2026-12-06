@@ -211,45 +211,51 @@ public final class ChunkerStatsCli {
         int     chunkerOverlapTokens      = 40;
         boolean showHelp                  = false;
 
+        /** One table per CLI: flag name to the mutation it performs on {@link Args}. */
+        private static final OptionTable< Args > OPTIONS = new OptionTable< Args >()
+            .flag( "-h", a -> a.showHelp = true )
+            .flag( "--help", a -> a.showHelp = true )
+            .value( "--pages-dir", ( a, v ) -> a.pagesDir = v )
+            .value( "--chunker-max-tokens", ( a, v ) -> a.chunkerMaxTokens = parseInt( v, "--chunker-max-tokens" ) )
+            .value( "--chunker-merge-forward-tokens",
+                ( a, v ) -> a.chunkerMergeForwardTokens = parseInt( v, "--chunker-merge-forward-tokens" ) )
+            .value( "--chunker-fragment-floor-tokens",
+                ( a, v ) -> a.chunkerFragmentFloorTokens = parseInt( v, "--chunker-fragment-floor-tokens" ) )
+            .value( "--chunker-overlap-tokens",
+                ( a, v ) -> a.chunkerOverlapTokens = parseInt( v, "--chunker-overlap-tokens" ) );
+
         static Args parse( final String[] argv ) {
             final Args a = new Args();
-            for( int i = 0; i < argv.length; i++ ) {
-                final String k = argv[ i ];
-                switch( k ) {
-                    case "-h", "--help"                   -> a.showHelp = true;
-                    case "--pages-dir"                    -> a.pagesDir = req( argv, ++i, k );
-                    case "--chunker-max-tokens"           -> a.chunkerMaxTokens = parseInt( req( argv, ++i, k ), k );
-                    case "--chunker-merge-forward-tokens" -> a.chunkerMergeForwardTokens = parseInt( req( argv, ++i, k ), k );
-                    case "--chunker-fragment-floor-tokens" -> a.chunkerFragmentFloorTokens = parseInt( req( argv, ++i, k ), k );
-                    case "--chunker-overlap-tokens" -> a.chunkerOverlapTokens = parseInt( req( argv, ++i, k ), k );
-                    default -> throw new IllegalArgumentException( "unknown argument: " + k );
-                }
-            }
+            OPTIONS.apply( argv, a );
             if( !a.showHelp ) {
-                if( a.pagesDir.isBlank() ) throw new IllegalArgumentException( "--pages-dir must not be blank" );
-                if( a.chunkerMaxTokens < 1 ) throw new IllegalArgumentException( "--chunker-max-tokens must be >= 1" );
-                if( a.chunkerMergeForwardTokens < 0 ) {
-                    throw new IllegalArgumentException( "--chunker-merge-forward-tokens must be >= 0" );
-                }
-                if( a.chunkerMergeForwardTokens > a.chunkerMaxTokens ) {
-                    throw new IllegalArgumentException(
-                        "--chunker-merge-forward-tokens must be <= --chunker-max-tokens "
-                      + "(floor cannot exceed ceiling)" );
-                }
-                if( a.chunkerFragmentFloorTokens < 0 ) {
-                    throw new IllegalArgumentException( "--chunker-fragment-floor-tokens must be >= 0" );
-                }
-                if( a.chunkerFragmentFloorTokens > a.chunkerMergeForwardTokens ) {
-                    throw new IllegalArgumentException(
-                        "--chunker-fragment-floor-tokens must be <= --chunker-merge-forward-tokens" );
-                }
+                a.validate();
             }
             return a;
         }
 
-        private static String req( final String[] argv, final int i, final String flag ) {
-            if( i >= argv.length ) throw new IllegalArgumentException( flag + " requires a value" );
-            return argv[ i ];
+        /**
+         * Enforces the token-budget invariant: fragment floor <= merge-forward <= max tokens.
+         * Checks run in a fixed order because the first failure's message is what the user sees.
+         * Skipped for {@code --help}, which must work with otherwise invalid arguments.
+         */
+        private void validate() {
+            if( pagesDir.isBlank() ) throw new IllegalArgumentException( "--pages-dir must not be blank" );
+            if( chunkerMaxTokens < 1 ) throw new IllegalArgumentException( "--chunker-max-tokens must be >= 1" );
+            if( chunkerMergeForwardTokens < 0 ) {
+                throw new IllegalArgumentException( "--chunker-merge-forward-tokens must be >= 0" );
+            }
+            if( chunkerMergeForwardTokens > chunkerMaxTokens ) {
+                throw new IllegalArgumentException(
+                    "--chunker-merge-forward-tokens must be <= --chunker-max-tokens "
+                  + "(floor cannot exceed ceiling)" );
+            }
+            if( chunkerFragmentFloorTokens < 0 ) {
+                throw new IllegalArgumentException( "--chunker-fragment-floor-tokens must be >= 0" );
+            }
+            if( chunkerFragmentFloorTokens > chunkerMergeForwardTokens ) {
+                throw new IllegalArgumentException(
+                    "--chunker-fragment-floor-tokens must be <= --chunker-merge-forward-tokens" );
+            }
         }
 
         private static int parseInt( final String s, final String flag ) {

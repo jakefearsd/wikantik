@@ -207,20 +207,31 @@ public class CommentThreadResource extends RestServletBase {
         final String owner = pageOwnerService().getOwner( canonical );
         final Optional< String > ownerForMention =
                 owner.equals( user ) ? Optional.empty() : Optional.of( owner );
-        final boolean agentAvailable;
-        if ( !body.has( "agentAvailable" ) || body.get( "agentAvailable" ).isJsonNull() ) {
-            agentAvailable = true;
-        } else if ( body.get( "agentAvailable" ).isJsonPrimitive()
-                && body.get( "agentAvailable" ).getAsJsonPrimitive().isBoolean() ) {
-            agentAvailable = body.get( "agentAvailable" ).getAsBoolean();
-        } else {
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "agentAvailable must be true or false" );
+        final Boolean agentAvailable = parseAgentAvailable( body, response );
+        if ( agentAvailable == null ) {
             return;
         }
         final CommentThread t = commentStore().createThread(
                 canonical, anchor, user, text, mentionService(), ownerForMention,
                 agentAvailable, authorCouldEdit( request, pageName ) );
         sendJson( response, threadToMap( t, publicIdentity() ) );
+    }
+
+    /**
+     * The optional {@code agentAvailable} flag: absent or JSON null means {@code true}; anything but a JSON boolean is
+     * a 400 and yields {@code null} (the response is already written, so the caller must just return).
+     */
+    private Boolean parseAgentAvailable( final JsonObject body, final HttpServletResponse response )
+            throws IOException {
+        if ( !body.has( "agentAvailable" ) || body.get( "agentAvailable" ).isJsonNull() ) {
+            return Boolean.TRUE;
+        }
+        if ( body.get( "agentAvailable" ).isJsonPrimitive()
+                && body.get( "agentAvailable" ).getAsJsonPrimitive().isBoolean() ) {
+            return body.get( "agentAvailable" ).getAsBoolean();
+        }
+        sendError( response, HttpServletResponse.SC_BAD_REQUEST, "agentAvailable must be true or false" );
+        return null;
     }
 
     private void addReply( final HttpServletRequest request, final HttpServletResponse response,

@@ -22,6 +22,7 @@ import com.wikantik.insights.Backlog;
 import com.wikantik.insights.CalibrationSample;
 import com.wikantik.insights.CtrCurveSnapshot;
 import com.wikantik.insights.DemandRow;
+import com.wikantik.insights.EvaluationInput;
 import com.wikantik.insights.ExpectedCtrCurve;
 import com.wikantik.insights.InsightsStore;
 import com.wikantik.insights.Opportunity;
@@ -196,9 +197,19 @@ public final class ContentOpportunityService {
                 .map( s -> "imported:" + s.asOf() )
                 .orElse( "builtin" );
 
-        final Backlog raw = engine.evaluateGated( demandRows, visibilityRows, importedOpportunities, pageFacts,
-                snoozes, lastChangeByTarget, siteImpressions28d, calibration.calibratedTypes(),
-                ctrCurve, today, engineConfig );
+        final Backlog raw = engine.evaluateGated( EvaluationInput.builder()
+                .demandRows( demandRows )
+                .visibilityRows( visibilityRows )
+                .imported( importedOpportunities )
+                .pageFacts( pageFacts )
+                .snoozes( snoozes )
+                .lastChangeByTarget( lastChangeByTarget )
+                .siteImpressions28d( siteImpressions28d )
+                .calibratedTypes( calibration.calibratedTypes() )
+                .curve( ctrCurve )
+                .today( today )
+                .config( engineConfig )
+                .build() );
 
         final List<Opportunity> withProvenance = applyFirstSeenLedger( raw.opportunities(), today );
 

@@ -23,7 +23,6 @@ import org.junit.jupiter.api.Test;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -54,9 +53,15 @@ class OpportunityRuleGateTest {
     }
 
     private Backlog run( final int siteImpressions28d, final List<Opportunity> imported ) {
-        return engine.evaluateGated( List.of( new DemandRow( "some query", null, 0, 5, 5 ) ), divergentRows(),
-                imported, new MapPageFacts( Map.of() ), List.of(), Map.of(), siteImpressions28d, Set.of(),
-                ExpectedCtrCurve.defaultCurve(), TODAY, defaults );
+        return engine.evaluateGated( EvaluationInput.builder()
+                .demandRows( List.of( new DemandRow( "some query", null, 0, 5, 5 ) ) )
+                .visibilityRows( divergentRows() )
+                .imported( imported )
+                .pageFacts( new MapPageFacts( Map.of() ) )
+                .siteImpressions28d( siteImpressions28d )
+                .today( TODAY )
+                .config( defaults )
+                .build() );
     }
 
     /** The merge in evaluateGated names these four types; a fifth rule would be evaluated, then silently dropped. */

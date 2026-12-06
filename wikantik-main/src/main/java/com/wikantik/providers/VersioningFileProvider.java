@@ -115,7 +115,8 @@ public class VersioningFileProvider extends AbstractFileProvider {
     /** Default property cache size. */
     public static final int DEFAULT_CACHE_SIZE = 100;
 
-    private PropertyCacheStrategy propertyCache;
+    /** Version-property files and their cache; created in {@link #initialize}. */
+    private PageVersionProperties versions;
 
     /**
      * Read-write lock guarding the page-text / page-metadata read &amp; write paths.
@@ -153,42 +154,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
 
         // Initialize property cache strategy based on configuration
         final int cacheSize = Integer.parseInt( properties.getProperty( PROP_CACHE_SIZE, String.valueOf( DEFAULT_CACHE_SIZE ) ) );
-        if ( cacheSize < 0 ) {
-            propertyCache = new NoOpPropertyCache();
-            LOG.info( "Property caching disabled" );
-        } else if ( cacheSize == 0 ) {
-            propertyCache = new SingleEntryPropertyCache();
-            LOG.info( "Using single-entry property cache" );
-        } else {
-            final LruPropertyCache lruCache = new LruPropertyCache( cacheSize );
-            propertyCache = lruCache;
-            LOG.info( "Using LRU property cache with size {}", cacheSize );
-            // Publish Caffeine cache size/hits/misses/evictions. Same pattern as
-            // FrontmatterMetadataCache (registered at its construction site in
-            // WikiEngine). Best-effort — wrapped to swallow any classloader /
-            // observability hiccup so a metrics failure can't block the provider.
-            try {
-                final io.micrometer.core.instrument.MeterRegistry meterReg =
-                    com.wikantik.api.observability.MeterRegistryHolder.get();
-                if ( meterReg != null ) {
-                    com.wikantik.observability.CaffeineCacheMetricsBridge
-                        .register( meterReg, "page_properties", lruCache.cache() );
-                }
-            } catch ( final Throwable t ) {
-                LOG.warn( "LruPropertyCache metric registration failed: {}", t.getMessage(), t );
-            }
-        }
-    }
-
-    /**
-     *  Returns the directory where the old versions of the pages
-     *  are being kept.
-     */
-    private File findOldPageDir( final String page ) {
-        if( page == null ) {
-            throw new InternalWikiException( "Page may NOT be null in the provider!" );
-        }
-        return new File( new File( getPageDirectory(), PAGEDIR ), mangleName( page ) );
+        versions = new PageVersionProperties( getPageDirectory(), this::mangleName, PageVersionProperties.createCache( cacheSize ) );
     }
 
     /**
@@ -203,80 +169,14 @@ public class VersioningFileProvider extends AbstractFileProvider {
         try {
             final File file = findPage( pageName );
             if( file != null && file.exists() ) {
-                final Properties props = getPageProperties( pageName );
-                final int latest = latestVersionIn( props );
+                final Properties props = versions.read( pageName );
+                final int latest = PageVersionProperties.latestVersionIn( props );
                 if( latest > 0 ) {
                     StaleWriteDetector.check( pageName, latest, props, file.lastModified() );
                 }
             }
         } catch( final IOException | RuntimeException e ) {
             LOG.warn( "Could not check {} for a stale write: {}", pageName, e.getMessage(), e );
-        }
-    }
-
-    /**
-     *  Goes through the repository and decides which version is the newest one in that directory.
-     *
-     *  @return Latest version number in the repository, or -1, if there is no page in the repository.
-     */
-
-    private int findLatestVersion( final String page ) {
-        try {
-            return latestVersionIn( getPageProperties( page ) );
-        } catch( final IOException e ) {
-            LOG.error( "Unable to figure out latest version - dying...", e );
-        }
-        return -1;
-    }
-
-    /** The highest version number that has an author entry in {@code props}, or -1. */
-    private static int latestVersionIn( final Properties props ) {
-        int version = -1;
-        for( final Object propertyKey : props.keySet() ) {
-            final String key = ( String )propertyKey;
-            if( key.endsWith( ".author" ) ) {
-                final int cutpoint = key.indexOf( '.' );
-                if( cutpoint > 0 ) {
-                    final String pageNum = key.substring( 0, cutpoint );
-                    try {
-                        final int res = Integer.parseInt( pageNum );
-                        if( res > version ) {
-                            version = res;
-                        }
-                    } catch( final NumberFormatException e ) {
-                        LOG.debug( "skipping non-numeric version key '{}' while computing latest version", pageNum );
-                    }
-                }
-            }
-        }
-
-        return version;
-    }
-
-    /**
-     *  Reads page properties from the file system.
-     */
-    private Properties getPageProperties( final String page ) throws IOException {
-        final File propertyFile = new File( findOldPageDir(page), PROPERTYFILE );
-        if( propertyFile.exists() ) {
-            final long lastModified = propertyFile.lastModified();
-            return propertyCache.get( page, lastModified, () -> loadPropertiesFromFile( propertyFile ) );
-        }
-
-        return new Properties(); // Returns an empty object
-    }
-
-    /**
-     * Loads properties from a file. Used as a supplier for the cache strategy.
-     */
-    private Properties loadPropertiesFromFile( final File propertyFile ) {
-        try( InputStream in = new BufferedInputStream( Files.newInputStream( propertyFile.toPath() ) ) ) {
-            final Properties props = new Properties();
-            props.load( in );
-            return props;
-        } catch( final IOException e ) {
-            LOG.error( "Failed to load properties from {}", propertyFile.getAbsolutePath(), e );
-            return new Properties();
         }
     }
 
@@ -296,19 +196,6 @@ public class VersioningFileProvider extends AbstractFileProvider {
     }
 
     /**
-     *  Writes the page properties back to the file system.
-     *  Note that it WILL overwrite any previous properties.
-     */
-    private void putPageProperties( final String page, final Properties properties ) throws IOException {
-        final File propertyFile = new File( findOldPageDir(page), PROPERTYFILE );
-        AtomicFileWriter.write( propertyFile.toPath(),
-                                out -> properties.store( out, " JSPWiki page properties for "+page+". DO NOT MODIFY!" ) );
-
-        // Update cache with the new properties
-        propertyCache.put( page, properties, propertyFile.lastModified() );
-    }
-
-    /**
      *  Figures out the real version number of the page and also checks for its existence.
      *
      *  @throws NoSuchVersionException if there is no such version.
@@ -319,7 +206,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
             return -1;
         }
 
-        final int latest = findLatestVersion(page);
+        final int latest = versions.latestVersion(page);
 
         if( requestedVersion == latest || (requestedVersion == 1 && latest == -1 ) ) {
             return -1;
@@ -338,7 +225,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
         final java.util.concurrent.locks.Lock readLock = rwLock.readLock();
         readLock.lock();
         try {
-            final File dir = findOldPageDir( page );
+            final File dir = versions.oldPageDir( page );
 
             version = realVersion( page, version );
             if( version == -1 ) {
@@ -402,9 +289,21 @@ public class VersioningFileProvider extends AbstractFileProvider {
         final java.util.concurrent.locks.Lock writeLock = rwLock.writeLock();
         writeLock.lock();
         try {
+            savePage( page, text );
+        } finally {
+            writeLock.unlock();
+        }
+    }
+
+    /**
+     *  The save sequence behind {@link #putPageText}; the caller holds the write lock. The steps are ordered so
+     *  that a failure part-way leaves a recoverable state: validate, archive the live file into OLD/, write the
+     *  new live text, and only then record the version's properties.
+     */
+    private void savePage( final Page page, final String text ) throws ProviderException {
         // This is a bit complicated.  We'll first need to copy the old file to be the newest file.
-        final int  latest  = findLatestVersion( page.getName() );
-        final File pageDir = findOldPageDir( page.getName() );
+        final int  latest  = versions.latestVersion( page.getName() );
+        final File pageDir = versions.oldPageDir( page.getName() );
         if( !pageDir.exists() && !pageDir.mkdirs() ) {
             LOG.warn( "Failed to create old version directory: {}", pageDir.getAbsolutePath() );
         }
@@ -414,7 +313,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
             // after the text is written left the new text in place with no version recorded for it, and the
             // next save then archived it over the genuine previous version.
             final Properties preflight = new Properties();
-            preflight.putAll( getPageProperties( page.getName() ) );
+            preflight.putAll( versions.read( page.getName() ) );
             getCustomProperties( page, preflight );
 
             // Copy old data to safety, if one exists.
@@ -427,22 +326,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
             final boolean firstUpdate = (versionNumber == 1);
 
             if( oldFile != null && oldFile.exists() ) {
-                // Advisory only: a latest version written under an older epoch after this container was promoted
-                // is a frozen former active that wrote late. The save goes on either way.
-                StaleWriteDetector.check( page.getName(), latest, preflight, oldFile.lastModified() );
-                final File pageFile = new File( pageDir, versionNumber + FILE_EXT );
-                if( pageFile.exists() ) {
-                    // A crash between the archive copy and the live write leaves exactly this file behind; identical
-                    // bytes mean the copy is already done. Different bytes mean another writer saved this version.
-                    if( !Arrays.equals( Files.readAllBytes( pageFile.toPath() ), Files.readAllBytes( oldFile.toPath() ) ) ) {
-                        throw new ProviderException( "version " + versionNumber + " of " + page.getName()
-                                + " is already archived with different content; another writer saved this page" );
-                    }
-                } else {
-                    ProviderWriteGuard.check( "archive version " + versionNumber + " of " + page.getName() );
-                    copyAtomically( oldFile, pageFile );
-                }
-
+                archiveLiveVersion( page, oldFile, pageDir, versionNumber, latest, preflight );
                 // Kludge to make the property code to work properly.
                 versionNumber++;
             }
@@ -451,54 +335,69 @@ public class VersioningFileProvider extends AbstractFileProvider {
             super.putPageText( page, text );
 
             //  Finally, write page version data.
-            final Properties props = getPageProperties( page.getName() );
-
-            String authorFirst = null;
-            // if the following file exists, we are NOT migrating from FileSystemProvider
-            final File pagePropFile = new File( findOldPageDir( page.getName() ), "page" + FileSystemProvider.PROP_EXT );
-            if( firstUpdate && ! pagePropFile.exists() ) {
-                // we might not yet have a versioned author because the old page was last maintained by FileSystemProvider
-                final Properties props2 = getHeritagePageProperties( page.getName() );
-
-                // remember the simulated original author (or something) in the new properties
-                authorFirst = props2.getProperty( "1.author", "unknown" );
-                props.setProperty( "1.author", authorFirst );
-            }
-
-            String newAuthor = page.getAuthor();
-            if ( newAuthor == null ) {
-                newAuthor = ( authorFirst != null ) ? authorFirst : "unknown";
-            }
-            page.setAuthor(newAuthor);
-            props.setProperty( versionNumber + ".author", newAuthor );
-
-            final String changeNote = page.getAttribute( Page.CHANGENOTE );
-            if( changeNote != null ) {
-                props.setProperty( versionNumber + ".changenote", changeNote );
-            }
-
-            // Store markup syntax for this version
-            final String markupSyntax = page.getAttribute( Page.MARKUP_SYNTAX );
-            if( markupSyntax != null ) {
-                props.setProperty( versionNumber + ".markup.syntax", markupSyntax );
-            }
-
-            // Get additional custom properties from page and add to props
-            getCustomProperties( page, props );
-            final HaRuntime ha = HaRuntime.current();
-            if( ha.leaseMode() ) {
-                props.setProperty( versionNumber + "." + StaleWriteDetector.EPOCH_KEY, Long.toString( ha.machine().epoch() ) );
-            }
-            // The version.ha.epoch property is written by this same guarded call, never separately.
-            ProviderWriteGuard.check( "write version properties of " + page.getName() );
-            putPageProperties( page.getName(), props );
+            recordVersionProperties( page, versionNumber, firstUpdate );
         } catch( final IOException e ) {
             LOG.error( "Saving failed", e );
             throw new ProviderException("Could not save page text: "+e.getMessage(), e);
         }
-        } finally {
-            writeLock.unlock();
+    }
+
+    /**
+     *  Copies the live page file to {@code OLD/<version>.txt} before it is overwritten.
+     *
+     *  <p>The archive file may already exist: a crash between the archive copy and the live write leaves exactly
+     *  that file behind. Identical bytes mean the copy is already done and nothing is rewritten; different bytes
+     *  mean another writer saved this version, which is refused rather than overwritten.
+     */
+    private static void archiveLiveVersion( final Page page, final File oldFile, final File pageDir, final int versionNumber,
+                                     final int latest, final Properties preflight ) throws IOException, ProviderException {
+        // Advisory only: a latest version written under an older epoch after this container was promoted
+        // is a frozen former active that wrote late. The save goes on either way.
+        StaleWriteDetector.check( page.getName(), latest, preflight, oldFile.lastModified() );
+        final File pageFile = new File( pageDir, versionNumber + FILE_EXT );
+        if( !pageFile.exists() ) {
+            ProviderWriteGuard.check( "archive version " + versionNumber + " of " + page.getName() );
+            copyAtomically( oldFile, pageFile );
+        } else if( !Arrays.equals( Files.readAllBytes( pageFile.toPath() ), Files.readAllBytes( oldFile.toPath() ) ) ) {
+            throw new ProviderException( "version " + versionNumber + " of " + page.getName()
+                    + " is already archived with different content; another writer saved this page" );
         }
+    }
+
+    /**
+     *  Writes the property entries ({@code N.author}, {@code N.changenote}, {@code N.markup.syntax}, custom
+     *  properties and, under HA lease mode, the epoch) for the version just saved.
+     *
+     *  <p>For the very first update of a page that predates versioning (no {@code page.properties} yet) the
+     *  original author is carried over from the heritage {@code FileSystemProvider} properties as version 1.
+     */
+    private void recordVersionProperties( final Page page, final int versionNumber, final boolean firstUpdate )
+            throws IOException, ProviderException {
+        final Properties props = versions.read( page.getName() );
+
+        String authorFirst = null;
+        // if the following file exists, we are NOT migrating from FileSystemProvider
+        final File pagePropFile = new File( versions.oldPageDir( page.getName() ), "page" + FileSystemProvider.PROP_EXT );
+        if( firstUpdate && ! pagePropFile.exists() ) {
+            // we might not yet have a versioned author because the old page was last maintained by FileSystemProvider
+            final Properties props2 = versions.readHeritage( page.getName() );
+
+            // remember the simulated original author (or something) in the new properties
+            authorFirst = props2.getProperty( "1.author", "unknown" );
+            props.setProperty( "1.author", authorFirst );
+        }
+
+        VersionMetadata.record( page, props, versionNumber, authorFirst );
+
+        // Get additional custom properties from page and add to props
+        getCustomProperties( page, props );
+        final HaRuntime ha = HaRuntime.current();
+        if( ha.leaseMode() ) {
+            props.setProperty( versionNumber + "." + StaleWriteDetector.EPOCH_KEY, Long.toString( ha.machine().epoch() ) );
+        }
+        // The version.ha.epoch property is written by this same guarded call, never separately.
+        ProviderWriteGuard.check( "write version properties of " + page.getName() );
+        versions.write( page.getName(), props );
     }
 
     /**
@@ -506,76 +405,34 @@ public class VersioningFileProvider extends AbstractFileProvider {
      */
     @Override
     public Page getPageInfo( final String page, final int version ) throws ProviderException {
-        final int latest = findLatestVersion( page );
+        final int latest = versions.latestVersion( page );
+        final boolean isLatest = version == PageProvider.LATEST_VERSION || version == latest || (version == 1 && latest == -1);
         final int realVersion;
+        final Page p;
 
-        Page p = null;
-
-        if( version == PageProvider.LATEST_VERSION || version == latest || (version == 1 && latest == -1) ) {
-            //
+        if( isLatest ) {
             // Yes, we need to talk to the top level directory to get this version.
-            //
-            // I am listening to Press Play On Tape's guitar version of the good old C64 "Wizardry" -tune at this moment.
-            // Oh, the memories...
-            //
             realVersion = (latest >= 0) ? latest : 1;
-
             p = super.getPageInfo( page, PageProvider.LATEST_VERSION );
-
             if( p != null ) {
                 p.setVersion( realVersion );
             }
         } else {
-            // The file is not the most recent, so we'll need to find it from the deep trenches of the "OLD" directory structure.
             realVersion = version;
-            final File dir = findOldPageDir( page );
-            if( !dir.exists() || !dir.isDirectory() ) {
-                return null;
-            }
-
-            final File file = new File( dir, version + FILE_EXT );
-            if( file.exists() ) {
+            final File archived = archivedVersionFile( page, version );
+            if( archived != null ) {
                 p = Wiki.contents().page( engine, page );
-
-                p.setLastModified( new Date( file.lastModified() ) );
+                p.setLastModified( new Date( archived.lastModified() ) );
                 p.setVersion( version );
+            } else {
+                p = null;
             }
         }
 
         //  Get author and other metadata information (Modification date has already been set.)
         if( p != null ) {
             try {
-                final Properties props = getPageProperties( page );
-                String author = props.getProperty( realVersion + ".author" );
-                if( author == null ) {
-                    // we might not have a versioned author because the old page was last maintained by FileSystemProvider
-                    final Properties props2 = getHeritagePageProperties( page );
-                    author = props2.getProperty( Page.AUTHOR );
-                }
-                if( author != null ) {
-                    p.setAuthor( author );
-                }
-
-                final String changenote = props.getProperty( realVersion + ".changenote" );
-                if( changenote != null ) {
-                    p.setAttribute( Page.CHANGENOTE, changenote );
-                }
-
-                // Get markup syntax for this version, or infer from file extension
-                String markupSyntax = props.getProperty( realVersion + ".markup.syntax" );
-                if( markupSyntax == null ) {
-                    // Infer from file extension of the current version
-                    final String extension = getPageFileExtension( page );
-                    if( MARKDOWN_EXT.equals( extension ) ) {
-                        markupSyntax = "markdown";
-                    } else {
-                        markupSyntax = "wiki";
-                    }
-                }
-                p.setAttribute( Page.MARKUP_SYNTAX, markupSyntax );
-
-                // Set the props values to the page attributes
-                setCustomProperties( p, props );
+                applyVersionMetadata( p, page, realVersion );
             } catch( final IOException e ) {
                 LOG.error( "Cannot get author for page {}: ", page, e );
             }
@@ -585,15 +442,49 @@ public class VersioningFileProvider extends AbstractFileProvider {
     }
 
     /**
+     *  Finds the file holding a non-latest version in the OLD/ directory, or {@code null} if the directory or the
+     *  version file is missing.
+     */
+    private File archivedVersionFile( final String page, final int version ) {
+        // The file is not the most recent, so we'll need to find it from the deep trenches of the "OLD" directory structure.
+        final File dir = versions.oldPageDir( page );
+        if( !dir.exists() || !dir.isDirectory() ) {
+            return null;
+        }
+
+        final File file = new File( dir, version + FILE_EXT );
+        return file.exists() ? file : null;
+    }
+
+    /**
+     *  Copies author, change note, markup syntax and custom properties for {@code realVersion} onto {@code p}.
+     *  The author falls back to the heritage properties for pages last written by FileSystemProvider; the markup
+     *  syntax falls back to the live file's extension when the version recorded none.
+     */
+    private void applyVersionMetadata( final Page p, final String page, final int realVersion ) throws IOException {
+        final Properties props = versions.read( page );
+        // we might not have a versioned author because the old page was last maintained by FileSystemProvider
+        final String heritageAuthor = props.getProperty( realVersion + ".author" ) == null
+                ? versions.readHeritage( page ).getProperty( Page.AUTHOR )
+                : null;
+        // Infer the markup syntax from the file extension of the current version when none was recorded
+        VersionMetadata.apply( p, props, realVersion, heritageAuthor,
+                               () -> MARKDOWN_EXT.equals( getPageFileExtension( page ) ) ? "markdown" : "wiki" );
+
+        // Set the props values to the page attributes
+        setCustomProperties( p, props );
+    }
+
+    /**
      *  {@inheritDoc}
      */
     @Override
     public boolean pageExists( final String pageName, final int version ) {
-        if (version == PageProvider.LATEST_VERSION || version == findLatestVersion( pageName ) ) {
+        if (version == PageProvider.LATEST_VERSION || version == versions.latestVersion( pageName ) ) {
             return pageExists(pageName);
         }
 
-        final File dir = findOldPageDir( pageName );
+        final File dir = versions.oldPageDir( pageName );
         if( !dir.exists() || !dir.isDirectory() ) {
             return false;
         }
@@ -610,7 +501,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
         readLock.lock();
         try {
             final var list = new ArrayList< Page >();
-            final int latest = findLatestVersion( page );
+            final int latest = versions.latestVersion( page );
             for( int i = latest; i > 0; i-- ) {
                 final Page info = getPageInfo( page, i );
                 if( info != null ) {
@@ -621,43 +512,6 @@ public class VersioningFileProvider extends AbstractFileProvider {
             return list;
         } finally {
             readLock.unlock();
-        }
-    }
-
-    /*
-     * Support for migration of simple properties created by the FileSystemProvider when coming under Versioning management.
-     * Simulate an initial version.
-     */
-    private Properties getHeritagePageProperties( final String page ) throws IOException {
-        final File propertyFile = new File( getPageDirectory(), mangleName( page ) + FileSystemProvider.PROP_EXT );
-        if ( propertyFile.exists() ) {
-            final long lastModified = propertyFile.lastModified();
-            // Use a special cache key prefix to distinguish heritage properties from regular versioned properties
-            final String cacheKey = "heritage:" + page;
-            return propertyCache.get( cacheKey, lastModified, () -> loadHeritageProperties( propertyFile, cacheKey, lastModified ) );
-        }
-
-        return new Properties(); // Returns an empty object
-    }
-
-    /**
-     * Loads heritage properties from a file and transforms them for versioning compatibility.
-     */
-    private Properties loadHeritageProperties( final File propertyFile, final String cacheKey, final long lastModified ) {
-        try( InputStream in = new BufferedInputStream( Files.newInputStream( propertyFile.toPath() ) ) ) {
-            final Properties props = new Properties();
-            props.load( in );
-
-            final String originalAuthor = props.getProperty( Page.AUTHOR );
-            if ( originalAuthor != null && !originalAuthor.isEmpty() ) {
-                // simulate original author as if already versioned
-                props.setProperty( "1.author", originalAuthor );
-            }
-
-            return props;
-        } catch( final IOException e ) {
-            LOG.error( "Failed to load heritage properties from {}", propertyFile.getAbsolutePath(), e );
-            return new Properties();
         }
     }
 
@@ -674,7 +528,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
         writeLock.lock();
         try {
             super.deletePage( page );
-            final File dir = findOldPageDir( page );
+            final File dir = versions.oldPageDir( page );
             if( dir.exists() && dir.isDirectory() ) {
                 ProviderWriteGuard.check( "delete version history of " + page );
             }
@@ -715,18 +569,18 @@ public class VersioningFileProvider extends AbstractFileProvider {
         final java.util.concurrent.locks.Lock writeLock = rwLock.writeLock();
         writeLock.lock();
         try {
-            final File dir = findOldPageDir( page );
-            int latest = findLatestVersion( page );
+            final File dir = versions.oldPageDir( page );
+            int latest = versions.latestVersion( page );
             if( version == PageProvider.LATEST_VERSION ||
                 version == latest ||
                 (version == 1 && latest == -1) ) {
                 //  Delete the properties
                 ProviderWriteGuard.check( "delete version properties of " + page );
                 try {
-                    final Properties props = getPageProperties( page );
+                    final Properties props = versions.read( page );
                     props.remove( ((latest > 0) ? latest : 1)+".author" );
                     props.remove( ((latest > 0) ? latest : 1)+"." + StaleWriteDetector.EPOCH_KEY );
-                    putPageProperties( page, props );
+                    versions.write( page, props );
                 } catch( final IOException e ) {
                     LOG.error("Unable to modify page properties",e);
                     throw new ProviderException("Could not modify page properties: " + e.getMessage(), e);
@@ -736,9 +590,9 @@ public class VersioningFileProvider extends AbstractFileProvider {
                 super.deleteVersion( page, PageProvider.LATEST_VERSION );
 
                 //  Copy the old file to the new location
-                latest = findLatestVersion( page );
+                latest = versions.latestVersion( page );
 
-                final File pageDir = findOldPageDir( page );
+                final File pageDir = versions.oldPageDir( page );
                 final File previousFile = new File( pageDir, latest + FILE_EXT );
                 final File pageFile = findPage(page);
                 ProviderWriteGuard.check( "restore previous version of " + page );
@@ -809,9 +663,9 @@ public class VersioningFileProvider extends AbstractFileProvider {
             // Move any old versions, but only if the source actually has a versions
             // directory — pages with no prior history have nothing to move and we
             // shouldn't log a spurious WARN for that case.
-            final File fromOldDir = findOldPageDir( from );
+            final File fromOldDir = versions.oldPageDir( from );
             if( fromOldDir.isDirectory() ) {
-                final File toOldDir = findOldPageDir( to );
+                final File toOldDir = versions.oldPageDir( to );
                 if( !fromOldDir.renameTo( toOldDir ) ) {
                     LOG.warn( "Failed to rename versions directory {} to {}", fromOldDir, toOldDir );
                 }
@@ -822,8 +676,8 @@ public class VersioningFileProvider extends AbstractFileProvider {
             invalidateFileExtensionCache( to );
 
             // Invalidate property cache for both pages
-            propertyCache.invalidate( from );
-            propertyCache.invalidate( to );
+            versions.invalidate( from );
+            versions.invalidate( to );
         } finally {
             writeLock.unlock();
         }

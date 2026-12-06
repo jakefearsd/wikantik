@@ -194,6 +194,46 @@ class SSOLoginModuleBindingTest {
         assertEquals( "no-engine-user", subject.getPrincipals( WikiPrincipal.class ).iterator().next().getName() );
     }
 
+    @Test
+    void aHandlerThatSuppliesNoRequestIsRefused() throws Exception {
+        final SSOLoginModule m = new SSOLoginModule();
+        m.initialize( new Subject(), callbacks -> { }, new HashMap<>(), new HashMap<>() );
+
+        final FailedLoginException e = assertThrows( FailedLoginException.class, m::login );
+        assertEquals( "No HTTP request available.", e.getMessage() );
+    }
+
+    @Test
+    void aCallbackHandlerIoFailureMakesTheModuleDeclineRatherThanThrow() throws Exception {
+        final SSOLoginModule m = new SSOLoginModule();
+        final Subject subject = new Subject();
+        m.initialize( subject, callbacks -> { throw new java.io.IOException( "boom" ); }, new HashMap<>(), new HashMap<>() );
+
+        assertFalse( m.login() );
+        assertTrue( subject.getPrincipals( WikiPrincipal.class ).isEmpty() );
+    }
+
+    @Test
+    void anUnsupportedCallbackMakesTheModuleDeclineRatherThanThrow() throws Exception {
+        final SSOLoginModule m = new SSOLoginModule();
+        m.initialize( new Subject(), callbacks -> {
+            throw new javax.security.auth.callback.UnsupportedCallbackException( callbacks[ 0 ] );
+        }, new HashMap<>(), new HashMap<>() );
+
+        assertFalse( m.login() );
+    }
+
+    @Test
+    void aMissingProfileInTheSessionIsRefusedWithItsOwnMessage() throws Exception {
+        final TestEngine engine = new TestEngine( TestEngine.getTestProperties() );
+        final SSOLoginModule m = new SSOLoginModule();
+        m.initialize( new Subject(), new WebContainerCallbackHandler( engine, requestWith( null ) ),
+                new HashMap<>(), new HashMap<>() );
+
+        final FailedLoginException e = assertThrows( FailedLoginException.class, m::login );
+        assertEquals( "No SSO user profile found in session.", e.getMessage() );
+    }
+
     // ---- request / session / profile presence -----------------------------------------------------------------------
 
     @Test

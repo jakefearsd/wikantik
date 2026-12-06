@@ -19,6 +19,8 @@
 
 package com.wikantik.event;
 
+import java.util.Map;
+
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -226,40 +228,59 @@ public non-sealed class WikiPageEvent extends WikiEvent {
     }
 
     /**
+     * Event type to name. PAGE_REINDEX is deliberately absent: it has always fallen through to
+     * {@link WikiEvent#eventName()}, and unknown types must keep doing so.
+     */
+    private static final Map<Integer, String> NAMES = Map.ofEntries(
+        Map.entry( PAGE_LOCK, "PAGE_LOCK" ),
+        Map.entry( PAGE_UNLOCK, "PAGE_UNLOCK" ),
+        Map.entry( PRE_TRANSLATE_BEGIN, "PRE_TRANSLATE_BEGIN" ),
+        Map.entry( PRE_TRANSLATE, "PRE_TRANSLATE" ),
+        Map.entry( PRE_TRANSLATE_END, "PRE_TRANSLATE_END" ),
+        Map.entry( POST_TRANSLATE_BEGIN, "POST_TRANSLATE_BEGIN" ),
+        Map.entry( POST_TRANSLATE, "POST_TRANSLATE" ),
+        Map.entry( POST_TRANSLATE_END, "POST_TRANSLATE_END" ),
+        Map.entry( PRE_SAVE_BEGIN, "PRE_SAVE_BEGIN" ),
+        Map.entry( PRE_SAVE, "PRE_SAVE" ),
+        Map.entry( PRE_SAVE_END, "PRE_SAVE_END" ),
+        Map.entry( POST_SAVE_BEGIN, "POST_SAVE_BEGIN" ),
+        Map.entry( POST_SAVE, "POST_SAVE" ),
+        Map.entry( POST_SAVE_END, "POST_SAVE_END" ),
+        Map.entry( PAGE_REQUESTED, "PAGE_REQUESTED" ),
+        Map.entry( PAGE_DELIVERED, "PAGE_DELIVERED" ),
+        Map.entry( PAGE_DELETE_REQUEST, "PAGE_DELETE_REQUEST" ),
+        Map.entry( PAGE_DELETED, "PAGE_DELETED" ) );
+
+    /** Event type to description; same deliberate gaps as {@link #NAMES}. */
+    private static final Map<Integer, String> DESCRIPTIONS = Map.ofEntries(
+        Map.entry( PAGE_LOCK, "page lock event" ),
+        Map.entry( PAGE_UNLOCK, "page unlock event" ),
+        Map.entry( PRE_TRANSLATE_BEGIN, "begin page pre-translate events" ),
+        Map.entry( PRE_TRANSLATE, "page pre-translate event" ),
+        Map.entry( PRE_TRANSLATE_END, "end of page pre-translate events" ),
+        Map.entry( POST_TRANSLATE_BEGIN, "begin page post-translate events" ),
+        Map.entry( POST_TRANSLATE, "page post-translate event" ),
+        Map.entry( POST_TRANSLATE_END, "end of page post-translate events" ),
+        Map.entry( PRE_SAVE_BEGIN, "begin page pre-save events" ),
+        Map.entry( PRE_SAVE, "page pre-save event" ),
+        Map.entry( PRE_SAVE_END, "end of page pre-save events" ),
+        Map.entry( POST_SAVE_BEGIN, "begin page post-save events" ),
+        Map.entry( POST_SAVE, "page post-save event" ),
+        Map.entry( POST_SAVE_END, "end of page post-save events" ),
+        Map.entry( PAGE_REQUESTED, "page requested event" ),
+        Map.entry( PAGE_DELIVERED, "page delivered event" ),
+        Map.entry( PAGE_DELETE_REQUEST, "page delete request event" ),
+        Map.entry( PAGE_DELETED, "page deleted event" ) );
+
+    /**
      * Returns a textual representation of the event type.
      *
      * @return a String representation of the type
      */
     @Override
     public String eventName() {
-        return switch ( getType() ) {
-            case PAGE_LOCK            -> "PAGE_LOCK";
-            case PAGE_UNLOCK          -> "PAGE_UNLOCK";
-
-            case PRE_TRANSLATE_BEGIN  -> "PRE_TRANSLATE_BEGIN";
-            case PRE_TRANSLATE        -> "PRE_TRANSLATE";
-            case PRE_TRANSLATE_END    -> "PRE_TRANSLATE_END";
-
-            case POST_TRANSLATE_BEGIN -> "POST_TRANSLATE_BEGIN";
-            case POST_TRANSLATE       -> "POST_TRANSLATE";
-            case POST_TRANSLATE_END   -> "POST_TRANSLATE_END";
-
-            case PRE_SAVE_BEGIN       -> "PRE_SAVE_BEGIN";
-            case PRE_SAVE             -> "PRE_SAVE";
-            case PRE_SAVE_END         -> "PRE_SAVE_END";
-
-            case POST_SAVE_BEGIN      -> "POST_SAVE_BEGIN";
-            case POST_SAVE            -> "POST_SAVE";
-            case POST_SAVE_END        -> "POST_SAVE_END";
-
-            case PAGE_REQUESTED       -> "PAGE_REQUESTED";
-            case PAGE_DELIVERED       -> "PAGE_DELIVERED";
-
-            case PAGE_DELETE_REQUEST  -> "PAGE_DELETE_REQUEST";
-            case PAGE_DELETED         -> "PAGE_DELETED";
-
-            default                   -> super.eventName();
-        };
+        final String name = NAMES.get( getType() );
+        return name != null ? name : super.eventName();
     }
 
     /**
@@ -269,34 +290,8 @@ public non-sealed class WikiPageEvent extends WikiEvent {
      */
     @Override
     public String getTypeDescription() {
-        return switch ( getType() ) {
-            case PAGE_LOCK            -> "page lock event";
-            case PAGE_UNLOCK          -> "page unlock event";
-
-            case PRE_TRANSLATE_BEGIN  -> "begin page pre-translate events";
-            case PRE_TRANSLATE        -> "page pre-translate event";
-            case PRE_TRANSLATE_END    -> "end of page pre-translate events";
-
-            case POST_TRANSLATE_BEGIN -> "begin page post-translate events";
-            case POST_TRANSLATE       -> "page post-translate event";
-            case POST_TRANSLATE_END   -> "end of page post-translate events";
-
-            case PRE_SAVE_BEGIN       -> "begin page pre-save events";
-            case PRE_SAVE             -> "page pre-save event";
-            case PRE_SAVE_END         -> "end of page pre-save events";
-
-            case POST_SAVE_BEGIN      -> "begin page post-save events";
-            case POST_SAVE            -> "page post-save event";
-            case POST_SAVE_END        -> "end of page post-save events";
-
-            case PAGE_REQUESTED       -> "page requested event";
-            case PAGE_DELIVERED       -> "page delivered event";
-
-            case PAGE_DELETE_REQUEST  -> "page delete request event";
-            case PAGE_DELETED         -> "page deleted event";
-
-            default                   -> super.getTypeDescription();
-        };
+        final String description = DESCRIPTIONS.get( getType() );
+        return description != null ? description : super.getTypeDescription();
     }
 
 }

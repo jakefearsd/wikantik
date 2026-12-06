@@ -18,13 +18,10 @@
  */
 package com.wikantik.search.subsystem;
 
-import com.wikantik.WikiContext;
 import com.wikantik.WikiEngine;
-import com.wikantik.api.core.Page;
 import com.wikantik.api.eval.RetrievalQualityRunner;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.pagegraph.StructuralIndexService;
-import com.wikantik.api.search.SearchResult;
 import com.wikantik.search.SearchManager;
 import com.wikantik.search.embedding.AsyncEmbeddingIndexListener;
 import com.wikantik.search.embedding.BootstrapEmbeddingIndexer;
@@ -48,9 +45,6 @@ import com.wikantik.util.TextUtil;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
 
@@ -133,30 +127,7 @@ public final class SearchWiringHelper {
         }
         final Optional< TextEmbeddingClient > clientOpt = EmbeddingClientFactory.create( cfg );
         if ( clientOpt.isEmpty() ) {
-            // No embedding client (master flag off, or the wikantik.genai.mode
-            // ceiling). The BM25 chunk index needs no LLM — wire the bundle's
-            // HYBRID/LEXICAL sources with a disabled embedder so /api/bundle
-            // keeps serving (BM25-only ranking) with the inference host gone.
-            // DENSE remains present but returns empty candidates (logged per
-            // query) — an honest answer to an explicitly-dense request.
-            final com.wikantik.search.hybrid.LuceneBm25ChunkIndex lexicalOnlyIndex =
-                buildBm25Index( props, ds );
-            registerBm25Index( engine, lexicalOnlyIndex );
-            engine.setBundleSectionSources( buildBundleSourceMap(
-                props, QueryEmbedder.disabled(), null, chunkRepo, lexicalOnlyIndex ) );
-            // Keep it current directly off the projector: this branch never builds an
-            // AsyncEmbeddingIndexListener, so without this the one ranker still standing
-            // would freeze at its startup snapshot — worst of all in exactly the
-            // degraded mode where it is the ONLY ranker.
-            if ( lexicalOnlyIndex != null && chunkProjector != null ) {
-                chunkProjector.addPostChunkSink(
-                    ids -> BM25_REFRESH.execute( () -> lexicalOnlyIndex.upsertChunks( ids ) ) );
-                // Removed / re-keyed chunk ids (page delete, rename, a save that drops chunks):
-                // the upsert re-reads them, evicting a missing row and re-keying a moved one.
-                chunkProjector.addIndexRefreshSink(
-                    ids -> BM25_REFRESH.execute( () -> lexicalOnlyIndex.upsertChunks( ids ) ) );
-            }
-            LOG.info( "Embedding client absent — bundle sources wired BM25-only (LEXICAL/HYBRID)" );
+            wireLexicalOnly( props, ds, chunkProjector, chunkRepo, engine );
             return;
         }
         final String modelCode = cfg.model().code();
@@ -171,21 +142,7 @@ public final class SearchWiringHelper {
         // prepend each chunk's frontmatter context (title | cluster | section | summary) before
         // embedding. Resolved per page from the frontmatter cache; the indexer memoises per run.
         final java.util.function.Function< String, com.wikantik.search.embedding.EmbeddingTextBuilder.PageContext >
-            ctxResolver = pageName -> {
-                if ( fmCache == null ) {
-                    return com.wikantik.search.embedding.EmbeddingTextBuilder.PageContext.EMPTY;
-                }
-                final java.util.Map< String, Object > meta = fmCache.get( pageName, null );
-                final Object title   = meta.get( "title" );
-                final Object cluster = meta.get( "cluster" );
-                final Object summary = meta.get( "summary" );
-                String t = title == null ? null : title.toString();
-                if ( t == null || t.isBlank() ) t = pageName;   // fall back to slug, like the spike
-                return new com.wikantik.search.embedding.EmbeddingTextBuilder.PageContext(
-                    t,
-                    cluster == null ? null : cluster.toString(),
-                    summary == null ? null : summary.toString() );
-            };
+            ctxResolver = pageContextResolver( fmCache );
         final EmbeddingIndexService indexService =
             new EmbeddingIndexService( ds, client, cfg.batchSize(), ctxResolver, cfg.commitBatchSize() );
         indexService.setLiveValuesSource( () -> com.wikantik.livevalues.LiveValuesLookup.of( engine ) );
@@ -200,37 +157,11 @@ public final class SearchWiringHelper {
         // incremental upserts — matches prod. 'inmemory' remains for dev corpora.
         final String denseBackend = resolveDenseBackend( props );
 
-        final com.wikantik.search.hybrid.ChunkVectorIndex vectorIndex;
-        final Runnable indexReloadHook;
-        // True when the in-memory dense index holds nothing (e.g. its boot-time load failed), so the
-        // bootstrap's stale pass reloads it even when it upserted nothing.
-        final java.util.function.BooleanSupplier denseIndexEmpty;
-        // Must match AsyncEmbeddingIndexListener.setPostIndexCallback's param type
-        // (Consumer<List<UUID>>). upsertChunks(Collection<UUID>) method refs satisfy it.
-        final java.util.function.Consumer< java.util.List< java.util.UUID > > upsertCallback;
-        try {
-            final DenseBackend backend = DenseBackend.parse( denseBackend );
-            vectorIndex = backend.build( ds, modelCode, props );
-            if ( vectorIndex instanceof com.wikantik.search.hybrid.RefreshableChunkVectorIndex refreshable ) {
-                upsertCallback = refreshable::upsertChunks;
-                indexReloadHook = refreshable::reload;
-                denseIndexEmpty = () -> refreshable.size() == 0;
-            } else {
-                // pgvector keeps its HNSW index in sync via the dual-write INSERT
-                // in EmbeddingIndexService.UPSERT_SQL (Task 7) — no in-memory
-                // snapshot to refresh, so the bootstrap reload hook is a no-op.
-                upsertCallback = null;
-                indexReloadHook = () -> {};
-                denseIndexEmpty = () -> false;
-            }
-            if ( vectorIndex instanceof InMemoryChunkVectorIndex memIndex ) {
-                engine.setManager( InMemoryChunkVectorIndex.class, memIndex );
-            }
-        } catch ( final RuntimeException e ) {
-            LOG.warn( "Failed to initialize {} ChunkVectorIndex (model={}); "
-                + "hybrid retrieval disabled: {}", denseBackend, modelCode, e.getMessage(), e );
+        final DenseWiring dense = buildDenseWiring( denseBackend, ds, modelCode, props, engine );
+        if ( dense == null ) {
             return;
         }
+        final com.wikantik.search.hybrid.ChunkVectorIndex vectorIndex = dense.vectorIndex();
 
         // Register the single canonical ChunkVectorIndex instance for EVERY backend
         // (not just inmemory, as before this fix) so SearchSubsystemFactory — which
@@ -255,29 +186,7 @@ public final class SearchWiringHelper {
         final com.wikantik.search.hybrid.LuceneBm25ChunkIndex bm25Index = buildBm25Index( props, ds );
         registerBm25Index( engine, bm25Index );
 
-        final AsyncEmbeddingIndexListener listener =
-            new AsyncEmbeddingIndexListener( indexService, modelCode );
-        listener.setMayRun( com.wikantik.ha.Ha::isActive );
-        // Backends with an in-process index (inmemory, lucene-hnsw) refresh it
-        // incrementally after each embedding write. pgvector dual-writes the embedding
-        // column in EmbeddingIndexService, so it needs no listener-side callback.
-        if ( upsertCallback != null ) {
-            listener.setPostIndexCallback( upsertCallback );
-        }
-        // The lexical half refreshes off the chunk text alone, so it hangs off the
-        // unconditional callback rather than the post-embedding one: BM25 is what
-        // retrieval degrades TO when the embedding backend is down, and it would be
-        // self-defeating for that outage to freeze it as well.
-        if ( bm25Index != null ) {
-            listener.setChunkChangeCallback( bm25Index::upsertChunks );
-        }
-        chunkProjector.addPostChunkSink( listener );
-        // Chunk ids removed (page delete, a save that drops chunks) or re-keyed (rename) carry no
-        // content to embed: the listener runs only its index callbacks for them, on its own
-        // thread, so every write to the in-process indexes stays on one thread. Their upsert
-        // re-reads the ids — a missing row is evicted, a moved one picks up its new page name.
-        chunkProjector.addIndexRefreshSink( listener::refreshWithoutEmbedding );
-        engine.setManager( AsyncEmbeddingIndexListener.class, listener );
+        wireEmbeddingListener( indexService, modelCode, dense, bm25Index, chunkProjector, engine );
 
         if ( rebuildService != null ) {
             rebuildService.setEmbeddingHook( indexService, modelCode );
@@ -314,8 +223,193 @@ public final class SearchWiringHelper {
         engine.setBundleSectionSources( buildBundleSourceMap( props, embedder, vectorIndex, chunkRepo, bm25Index ) );
 
         final BootstrapEmbeddingIndexer bootstrap =
-            new BootstrapEmbeddingIndexer( ds, indexService, modelCode, indexReloadHook );
-        bootstrap.setReloadWhen( denseIndexEmpty );
+            startBootstrap( ds, indexService, modelCode, dense, engine );
+
+        final io.micrometer.core.instrument.MeterRegistry meterRegistry =
+            com.wikantik.api.observability.MeterRegistryHolder.get();
+        HybridMetricsBridge.register( meterRegistry, embedder, bootstrap, vectorIndex );
+
+        registerCaffeineMetrics( meterRegistry, chunkRepo, fmCache );
+
+        // Lucene HNSW size + last-rebuild gauges are published by HybridMetricsBridge
+        // (above) under the standard wikantik.search.hybrid.vector_index.* names, so
+        // dashboards watching the inmemory/pgvector backends cover lucene-hnsw too.
+
+        LOG.info( "Hybrid retrieval wired (model={}, embed_backend={}, dense_backend={})",
+            modelCode, cfg.backend(), denseBackend );
+    }
+
+    /**
+     * The no-embedding-client path (master flag off, or the {@code wikantik.genai.mode} ceiling).
+     *
+     * <p>The BM25 chunk index needs no LLM, so the bundle's HYBRID/LEXICAL sources are wired with a
+     * disabled embedder and {@code /api/bundle} keeps serving (BM25-only ranking) with the inference host
+     * gone. DENSE remains present but returns empty candidates (logged per query), an honest answer to an
+     * explicitly-dense request.</p>
+     */
+    private static void wireLexicalOnly( final Properties props, final javax.sql.DataSource ds,
+                                         final com.wikantik.knowledge.chunking.ChunkProjector chunkProjector,
+                                         final com.wikantik.knowledge.chunking.ContentChunkRepository chunkRepo,
+                                         final WikiEngine engine ) {
+        final com.wikantik.search.hybrid.LuceneBm25ChunkIndex lexicalOnlyIndex =
+            buildBm25Index( props, ds );
+        registerBm25Index( engine, lexicalOnlyIndex );
+        engine.setBundleSectionSources( buildBundleSourceMap(
+            props, QueryEmbedder.disabled(), null, chunkRepo, lexicalOnlyIndex ) );
+        // Keep it current directly off the projector: this branch never builds an
+        // AsyncEmbeddingIndexListener, so without this the one ranker still standing
+        // would freeze at its startup snapshot — worst of all in exactly the
+        // degraded mode where it is the ONLY ranker.
+        if ( lexicalOnlyIndex != null && chunkProjector != null ) {
+            chunkProjector.addPostChunkSink(
+                ids -> BM25_REFRESH.execute( () -> lexicalOnlyIndex.upsertChunks( ids ) ) );
+            // Removed / re-keyed chunk ids (page delete, rename, a save that drops chunks):
+            // the upsert re-reads them, evicting a missing row and re-keying a moved one.
+            chunkProjector.addIndexRefreshSink(
+                ids -> BM25_REFRESH.execute( () -> lexicalOnlyIndex.upsertChunks( ids ) ) );
+        }
+        LOG.info( "Embedding client absent — bundle sources wired BM25-only (LEXICAL/HYBRID)" );
+    }
+
+    /**
+     * Resolves a page's frontmatter into the {@code PageContext} that is prepended to its chunks before
+     * embedding. A missing cache yields {@code EMPTY}; a blank title falls back to the page slug (as the
+     * 2026-06-14 spike did), cluster and summary pass through as their string form or null.
+     */
+    private static java.util.function.Function< String, com.wikantik.search.embedding.EmbeddingTextBuilder.PageContext >
+            pageContextResolver( final com.wikantik.search.FrontmatterMetadataCache fmCache ) {
+        return pageName -> {
+            if ( fmCache == null ) {
+                return com.wikantik.search.embedding.EmbeddingTextBuilder.PageContext.EMPTY;
+            }
+            final java.util.Map< String, Object > meta = fmCache.get( pageName, null );
+            final Object title   = meta.get( "title" );
+            final Object cluster = meta.get( "cluster" );
+            final Object summary = meta.get( "summary" );
+            String t = title == null ? null : title.toString();
+            if ( t == null || t.isBlank() ) t = pageName;   // fall back to slug, like the spike
+            return new com.wikantik.search.embedding.EmbeddingTextBuilder.PageContext(
+                t,
+                cluster == null ? null : cluster.toString(),
+                summary == null ? null : summary.toString() );
+        };
+    }
+
+    /**
+     * What the configured dense backend contributes to the wiring.
+     *
+     * @param vectorIndex      the single canonical index instance
+     * @param indexReloadHook  bootstrap reload after a bulk re-embed (a no-op for pgvector)
+     * @param denseIndexEmpty  true when the in-memory dense index holds nothing (e.g. its boot-time load
+     *                         failed), so the bootstrap's stale pass reloads it even when it upserted nothing
+     * @param upsertCallback   incremental refresh for {@code AsyncEmbeddingIndexListener.setPostIndexCallback}
+     *                         (a {@code Consumer<List<UUID>>}); null for pgvector, which needs none
+     */
+    private record DenseWiring( com.wikantik.search.hybrid.ChunkVectorIndex vectorIndex,
+                                Runnable indexReloadHook,
+                                java.util.function.BooleanSupplier denseIndexEmpty,
+                                java.util.function.Consumer< java.util.List< java.util.UUID > > upsertCallback ) {}
+
+    /**
+     * Builds the configured dense backend (inmemory | pgvector | lucene-hnsw, via {@link DenseBackend}) and
+     * classifies it. Fail-closed: any {@link RuntimeException} (unknown backend name, index build failure)
+     * is logged and yields {@code null}, which makes the caller abandon hybrid wiring and leave search on
+     * BM25. An in-memory index is also registered as a manager so other consumers can reuse it.
+     */
+    private static DenseWiring buildDenseWiring( final String denseBackend, final javax.sql.DataSource ds,
+                                                 final String modelCode, final Properties props,
+                                                 final WikiEngine engine ) {
+        try {
+            final DenseBackend backend = DenseBackend.parse( denseBackend );
+            final com.wikantik.search.hybrid.ChunkVectorIndex vectorIndex = backend.build( ds, modelCode, props );
+            final DenseWiring wiring;
+            if ( vectorIndex instanceof com.wikantik.search.hybrid.RefreshableChunkVectorIndex refreshable ) {
+                wiring = new DenseWiring( vectorIndex, refreshable::reload,
+                    () -> refreshable.size() == 0, refreshable::upsertChunks );
+            } else {
+                // pgvector keeps its HNSW index in sync via the dual-write INSERT
+                // in EmbeddingIndexService.UPSERT_SQL (Task 7) — no in-memory
+                // snapshot to refresh, so the bootstrap reload hook is a no-op.
+                wiring = new DenseWiring( vectorIndex, () -> {}, () -> false, null );
+            }
+            if ( vectorIndex instanceof InMemoryChunkVectorIndex memIndex ) {
+                engine.setManager( InMemoryChunkVectorIndex.class, memIndex );
+            }
+            return wiring;
+        } catch ( final RuntimeException e ) {
+            LOG.warn( "Failed to initialize {} ChunkVectorIndex (model={}); "
+                + "hybrid retrieval disabled: {}", denseBackend, modelCode, e.getMessage(), e );
+            return null;
+        }
+    }
+
+    /**
+     * Per-cache Caffeine metrics (size + hits + misses + evictions). One call per Caffeine cache the
+     * application owns; tagged by short name so Prometheus / Grafana can break out hit-rate by cache.
+     */
+    private static void registerCaffeineMetrics( final io.micrometer.core.instrument.MeterRegistry meterRegistry,
+                                                 final com.wikantik.knowledge.chunking.ContentChunkRepository chunkRepo,
+                                                 final com.wikantik.search.FrontmatterMetadataCache fmCache ) {
+        if ( meterRegistry == null ) {
+            return;
+        }
+        if ( chunkRepo != null ) {
+            com.wikantik.observability.CaffeineCacheMetricsBridge
+                .register( meterRegistry, "chunk_text", chunkRepo.cache() );
+        }
+        if ( fmCache != null ) {
+            com.wikantik.observability.CaffeineCacheMetricsBridge
+                .register( meterRegistry, "frontmatter_metadata", fmCache.cache() );
+        }
+    }
+
+    /**
+     * Builds the {@link AsyncEmbeddingIndexListener} and hangs it off the chunk projector. Ordering matters:
+     * the BM25 index must already be built so the same object is kept current on every save and also feeds
+     * the bundle sources later.
+     */
+    private static void wireEmbeddingListener( final EmbeddingIndexService indexService, final String modelCode,
+                                               final DenseWiring dense,
+                                               final com.wikantik.search.hybrid.LuceneBm25ChunkIndex bm25Index,
+                                               final com.wikantik.knowledge.chunking.ChunkProjector chunkProjector,
+                                               final WikiEngine engine ) {
+        final AsyncEmbeddingIndexListener listener =
+            new AsyncEmbeddingIndexListener( indexService, modelCode );
+        listener.setMayRun( com.wikantik.ha.Ha::isActive );
+        // Backends with an in-process index (inmemory, lucene-hnsw) refresh it
+        // incrementally after each embedding write. pgvector dual-writes the embedding
+        // column in EmbeddingIndexService, so it needs no listener-side callback.
+        if ( dense.upsertCallback() != null ) {
+            listener.setPostIndexCallback( dense.upsertCallback() );
+        }
+        // The lexical half refreshes off the chunk text alone, so it hangs off the
+        // unconditional callback rather than the post-embedding one: BM25 is what
+        // retrieval degrades TO when the embedding backend is down, and it would be
+        // self-defeating for that outage to freeze it as well.
+        if ( bm25Index != null ) {
+            listener.setChunkChangeCallback( bm25Index::upsertChunks );
+        }
+        chunkProjector.addPostChunkSink( listener );
+        // Chunk ids removed (page delete, a save that drops chunks) or re-keyed (rename) carry no
+        // content to embed: the listener runs only its index callbacks for them, on its own
+        // thread, so every write to the in-process indexes stays on one thread. Their upsert
+        // re-reads the ids — a missing row is evicted, a moved one picks up its new page name.
+        chunkProjector.addIndexRefreshSink( listener::refreshWithoutEmbedding );
+        engine.setManager( AsyncEmbeddingIndexListener.class, listener );
+    }
+
+    /**
+     * Registers the bootstrap reconcile and starts it unless this node is a standby. The reconcile writes
+     * embeddings and calls the embedding server, so a standby leaves it for promotion (boot-write audit
+     * row B2). A start failure is logged, never propagated: hybrid retrieval stays wired.
+     */
+    private static BootstrapEmbeddingIndexer startBootstrap( final javax.sql.DataSource ds,
+                                                             final EmbeddingIndexService indexService,
+                                                             final String modelCode, final DenseWiring dense,
+                                                             final WikiEngine engine ) {
+        final BootstrapEmbeddingIndexer bootstrap =
+            new BootstrapEmbeddingIndexer( ds, indexService, modelCode, dense.indexReloadHook() );
+        bootstrap.setReloadWhen( dense.denseIndexEmpty() );
         engine.setManager( BootstrapEmbeddingIndexer.class, bootstrap );
         // The reconcile writes embeddings and calls the embedding server: a standby leaves it for promotion
         // (boot-write audit row B2).
@@ -326,31 +420,7 @@ public final class SearchWiringHelper {
                 LOG.warn( "Embedding bootstrap start failed (model={}): {}", modelCode, e.getMessage(), e );
             }
         }
-
-        final io.micrometer.core.instrument.MeterRegistry meterRegistry =
-            com.wikantik.api.observability.MeterRegistryHolder.get();
-        HybridMetricsBridge.register( meterRegistry, embedder, bootstrap, vectorIndex );
-
-        // Per-cache Caffeine metrics (size + hits + misses + evictions). One
-        // call per Caffeine cache the application owns; tagged by short name
-        // so Prometheus / Grafana can break out hit-rate by cache.
-        if ( meterRegistry != null ) {
-            if ( chunkRepo != null ) {
-                com.wikantik.observability.CaffeineCacheMetricsBridge
-                    .register( meterRegistry, "chunk_text", chunkRepo.cache() );
-            }
-            if ( fmCache != null ) {
-                com.wikantik.observability.CaffeineCacheMetricsBridge
-                    .register( meterRegistry, "frontmatter_metadata", fmCache.cache() );
-            }
-        }
-
-        // Lucene HNSW size + last-rebuild gauges are published by HybridMetricsBridge
-        // (above) under the standard wikantik.search.hybrid.vector_index.* names, so
-        // dashboards watching the inmemory/pgvector backends cover lucene-hnsw too.
-
-        LOG.info( "Hybrid retrieval wired (model={}, embed_backend={}, dense_backend={})",
-            modelCode, cfg.backend(), denseBackend );
+        return bootstrap;
     }
 
     /** Registers the BM25 chunk index (when built) so a lease-mode standby's catch-up can reload it. */
@@ -498,63 +568,12 @@ public final class SearchWiringHelper {
     }
 
     /**
-     * Bridges the live search stack to the
-     * {@link DefaultRetrievalQualityRunner.Retriever} functional interface.
-     *
-     * <p>All three service parameters may be {@code null} when the corresponding
-     * feature is disabled; the lambda degrades gracefully (falls back to BM25
-     * or returns an empty list).</p>
+     * Bridges the live search stack to the retrieval-quality runner; see {@link RetrievalQualityRetriever}.
+     * Package-private so the branch-heavy retriever can be unit tested directly.
      */
-    // Package-private (not private) purely so the branch-heavy retriever lambda can be unit
-    // tested directly, without standing up the DAO/DefaultRetrievalQualityRunner.runNow()
-    // machinery just to invoke it. No behavior change.
     static DefaultRetrievalQualityRunner.Retriever buildRetriever(
-            final WikiEngine engine,
-            final SearchManager searchManager,
-            final PageManager pageManager,
-            final HybridSearchService hybridSearch ) {
-        return ( mode, query ) -> {
-            if ( searchManager == null ) return List.of();
-            final com.wikantik.api.core.Context ctx;
-            try {
-                final Page front = pageManager == null ? null : pageManager.getPage( engine.getFrontPage() );
-                ctx = front == null ? null : new WikiContext( engine, front );
-            } catch ( final RuntimeException e ) {
-                LOG.warn( "Could not build evaluation Context; aborting query: {}", e.getMessage() );
-                return List.of();
-            }
-            if ( ctx == null ) return List.of();
-            final List< String > bm25Names;
-            try {
-                final Collection< SearchResult > raw = searchManager.findPages( query, ctx );
-                bm25Names = new ArrayList<>( raw.size() );
-                for ( final SearchResult sr : raw ) {
-                    if ( sr.getPage() != null ) bm25Names.add( sr.getPage().getName() );
-                }
-            } catch ( final Exception e ) {
-                LOG.warn( "BM25 findPages failed for '{}': {}", query, e.getMessage(), e );
-                return List.of();
-            }
-            switch ( mode ) {
-                case BM25:
-                    return bm25Names;
-                case HYBRID:
-                    return hybridSearch == null ? bm25Names
-                        : hybridSearch.rerankWithChunks( query, bm25Names ).fusedPageNames();
-                case HYBRID_GRAPH:
-                case HYBRID_GRAPH_WEIGHTED:
-                    // Retired modes: the KG page-level graph rerank was deleted after the
-                    // Phase-4 Track-A ceiling spike measured zero lift even with a
-                    // Claude-quality KG (eval/kg-spike/A1-findings.md). The enum constants
-                    // survive so historical retrieval_runs.mode rows still parse; a fresh
-                    // run degrades to plain HYBRID rather than silently measuring BM25.
-                    LOG.warn( "Retrieval mode {} is retired (graph rerank removed); running HYBRID instead",
-                        mode );
-                    return hybridSearch == null ? bm25Names
-                        : hybridSearch.rerankWithChunks( query, bm25Names ).fusedPageNames();
-                default:
-                    return bm25Names;
-            }
-        };
+            final WikiEngine engine, final SearchManager searchManager,
+            final PageManager pageManager, final HybridSearchService hybridSearch ) {
+        return RetrievalQualityRetriever.build( engine, searchManager, pageManager, hybridSearch );
     }
 }

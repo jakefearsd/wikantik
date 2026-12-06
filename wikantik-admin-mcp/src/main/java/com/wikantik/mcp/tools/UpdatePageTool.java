@@ -193,108 +193,39 @@ public class UpdatePageTool extends DefaultAuthorTool {
             .build();
     }
 
+    /**
+     * Validates the call in a fixed order (argument shape, target, change set) and then saves. The order of the
+     * refusals is part of the tool's contract: an agent that sends several mistakes at once always sees the
+     * same one first. Each {@code refuse*} helper returns {@code null} when the call passes its checks.
+     */
     @Override
     protected McpSchema.CallToolResult doExecute( final Map< String, Object > arguments ) throws Exception {
         try {
             final String pageName = McpToolUtils.pageSlug( arguments );
-            final String unknown = UpdatePageAnswers.unknownArguments( arguments, definition().inputSchema() );
-            if ( unknown != null ) {
-                LOG.warn( "update_page refused: {}", unknown );
-                return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON, unknown );
+            McpSchema.CallToolResult refusal = UpdatePageIntake.refuseMalformedArguments( arguments, pageName, definition().inputSchema() );
+            if ( refusal != null ) {
+                return refusal;
             }
             final String content = McpToolUtils.getString( arguments, "content" );
             final String expectedHash = UpdatePageAnswers.bareHash( McpToolUtils.getString( arguments, "expectedContentHash" ) );
-            final boolean hasEdits = arguments.get( "edits" ) != null;
-            if ( hasEdits && content != null ) {
-                LOG.warn( "update_page refused for {}: edits together with content", pageName );
-                return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON,
-                    "send either edits or content, not both",
-                    "edits change the current body in place; content replaces it. Use edits for a small change, "
-                        + "content for a full rewrite." );
+            final List< ? > edits = arguments.get( "edits" ) != null ? (List< ? >) arguments.get( "edits" ) : null;
+            refusal = refuseBadTarget( pageName, edits, expectedHash );
+            if ( refusal != null ) {
+                return refusal;
             }
-            List< ? > edits = null;
-            if ( hasEdits ) {
-                if ( !( arguments.get( "edits" ) instanceof List< ? > l ) || l.isEmpty() ) {
-                    LOG.warn( "update_page refused for {}: edits is not a non-empty list", pageName );
-                    return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON,
-                        "edits must be a non-empty list of {old,new} / {append} / {insertAfterHeading,text} objects" );
-                }
-                edits = l;
-            }
-            try {
-                WikiPageNameValidator.requireValid( pageName, "slug" );
-            } catch ( final IllegalArgumentException iae ) {
-                McpAudit.logWrite( TOOL_NAME, "rejected-invalid-name", String.valueOf( pageName ), defaultAuthor );
-                return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON, iae.getMessage() );
-            }
-            if ( edits == null && ( expectedHash == null || expectedHash.isBlank() ) ) {
-                return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON,
-                    "expectedContentHash required" );
-            }
-
-            // System pages are write-protected against MCP, except editorial
-            // default-content pages (e.g. About) that opt in via isMcpEditable.
-            // Destructive ops (delete/rename) stay blocked for all system pages.
-            if ( systemPageRegistry != null && systemPageRegistry.isSystemPage( pageName )
-                    && !systemPageRegistry.isMcpEditable( pageName ) ) {
-                final Map< String, Object > refused = new LinkedHashMap<>();
-                refused.put( "pageName", pageName );
-                refused.put( "updated", false );
-                refused.put( "error", "system page — refusing to edit via MCP" );
-                refused.put( "hint", UpdatePageAnswers.SYSTEM_PAGE_HINT );
-                McpAudit.logWrite( TOOL_NAME, "refused-system-page", pageName, defaultAuthor );
-                return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, refused );
-            }
-
-            final Page existing = pageManager.getPage( pageName );
-            if ( existing == null ) {
+            if ( pageManager.getPage( pageName ) == null ) {
                 return UpdatePageAnswers.notFound( pageName );
             }
 
             @SuppressWarnings( "unchecked" )
             final Map< String, Object > metadata = arguments.get( "metadata" ) instanceof Map< ?, ? >
                 ? (Map< String, Object > ) arguments.get( "metadata" ) : null;
-
-            final List< String > removeKeys = new ArrayList<>();
-            if ( arguments.get( "removeKeys" ) instanceof Iterable< ? > raw ) {
-                for ( final Object key : raw ) {
-                    if ( key != null && !key.toString().isBlank() ) {
-                        removeKeys.add( key.toString().trim() );
-                    }
-                }
+            final List< String > removeKeys = UpdatePageIntake.parseRemoveKeys( arguments.get( "removeKeys" ) );
+            refusal = UpdatePageIntake.refuseEmptyOrForbiddenChange( content, edits, metadata, removeKeys );
+            if ( refusal != null ) {
+                return refusal;
             }
-            // canonical_id is the page's rename-stable identity. Removing it would make the
-            // save-time filter mint a fresh one, orphaning the page's history and every citation
-            // pinned to it — so refuse rather than let an agent do that by accident.
-            if ( removeKeys.contains( "canonical_id" ) ) {
-                return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON,
-                    "removeKeys cannot remove 'canonical_id'",
-                    "canonical_id is the page's stable identity across renames; dropping it would "
-                        + "orphan the page's history. Remove the other keys and leave it in place." );
-            }
-            if ( content == null && edits == null && metadata == null && removeKeys.isEmpty() ) {
-                return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON,
-                    "provide edits (anchored changes), content (the new body), metadata (frontmatter fields to merge), "
-                        + "and/or removeKeys (frontmatter fields to delete) — nothing to update" );
-            }
-
-            final Request request = new Request( pageName, content, expectedHash, edits, metadata, removeKeys );
-            // Edits with no supplied hash are built against whatever is current, so a save that loses
-            // a race for the page (the save guard sees a different text) is rebuilt on the new text.
-            final boolean rebuildable = edits != null && ( expectedHash == null || expectedHash.isBlank() );
-            for ( int attempt = 1; ; attempt++ ) {
-                try {
-                    return attemptUpdate( request );
-                } catch ( final VersionConflictException conflict ) {
-                    if ( rebuildable && attempt < MAX_SAVE_ATTEMPTS ) {
-                        LOG.info( "update_page {}: page changed during the save, rebuilding the edits (attempt {})",
-                            pageName, attempt + 1 );
-                        continue;
-                    }
-                    LOG.warn( "update_page {}: page changed during the save; answering hash mismatch", pageName );
-                    return mismatchAnswer( pageName );
-                }
-            }
+            return saveWithRetry( new Request( pageName, content, expectedHash, edits, metadata, removeKeys ) );
         } catch ( final ContentValidationException | AccessRuleShapeException | FrontmatterValidationException e ) {
             // A save refusal: cite the violations (with excerpt/caret or shape/line) so the agent can fix and retry.
             final String rejectedPage = McpToolUtils.pageSlug( arguments );
@@ -303,6 +234,61 @@ public class UpdatePageTool extends DefaultAuthorTool {
             refused.put( "pageName", rejectedPage );
             refused.putAll( SaveRefusals.refusalFor( e, "updated" ) );
             return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, refused );
+        }
+    }
+
+    /** Refuses an invalid slug, a missing optimistic-lock hash, and write-protected system pages. */
+    private McpSchema.CallToolResult refuseBadTarget( final String pageName, final List< ? > edits,
+                                                       final String expectedHash ) {
+        try {
+            WikiPageNameValidator.requireValid( pageName, "slug" );
+        } catch ( final IllegalArgumentException iae ) {
+            McpAudit.logWrite( TOOL_NAME, "rejected-invalid-name", String.valueOf( pageName ), defaultAuthor );
+            return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON, iae.getMessage() );
+        }
+        if ( edits == null && ( expectedHash == null || expectedHash.isBlank() ) ) {
+            return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON,
+                "expectedContentHash required" );
+        }
+
+        // System pages are write-protected against MCP, except editorial
+        // default-content pages (e.g. About) that opt in via isMcpEditable.
+        // Destructive ops (delete/rename) stay blocked for all system pages.
+        if ( systemPageRegistry != null && systemPageRegistry.isSystemPage( pageName )
+                && !systemPageRegistry.isMcpEditable( pageName ) ) {
+            final Map< String, Object > refused = new LinkedHashMap<>();
+            refused.put( "pageName", pageName );
+            refused.put( "updated", false );
+            refused.put( "error", "system page — refusing to edit via MCP" );
+            refused.put( "hint", UpdatePageAnswers.SYSTEM_PAGE_HINT );
+            McpAudit.logWrite( TOOL_NAME, "refused-system-page", pageName, defaultAuthor );
+            return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, refused );
+        }
+        return null;
+    }
+
+    /**
+     * Runs {@link #attemptUpdate}, rebuilding edits-only calls when the page moves under the save.
+     * Edits with no supplied hash are built against whatever is current, so a save that loses
+     * a race for the page (the save guard sees a different text) is rebuilt on the new text.
+     * A call that did supply a hash, or sends content, never retries: a conflict is a real hash mismatch.
+     */
+    private McpSchema.CallToolResult saveWithRetry( final Request request ) throws Exception {
+        final String pageName = request.pageName();
+        final boolean rebuildable = request.edits() != null
+            && ( request.expectedHash() == null || request.expectedHash().isBlank() );
+        for ( int attempt = 1; ; attempt++ ) {
+            try {
+                return attemptUpdate( request );
+            } catch ( final VersionConflictException conflict ) {
+                if ( rebuildable && attempt < MAX_SAVE_ATTEMPTS ) {
+                    LOG.info( "update_page {}: page changed during the save, rebuilding the edits (attempt {})",
+                        pageName, attempt + 1 );
+                    continue;
+                }
+                LOG.warn( "update_page {}: page changed during the save; answering hash mismatch", pageName );
+                return mismatchAnswer( pageName );
+            }
         }
     }
 
@@ -324,7 +310,7 @@ public class UpdatePageTool extends DefaultAuthorTool {
         final String currentText = pageManager.getPureText( pageName, PageProvider.LATEST_VERSION );
         final String currentHash = McpToolUtils.computeContentHash( currentText == null ? "" : currentText );
         final String expectedHash = req.expectedHash();
-        if ( expectedHash != null && !expectedHash.isBlank() && !expectedHash.equals( currentHash ) ) {
+        if ( UpdatePageIntake.hashMismatch( expectedHash, currentHash ) ) {
             // Background mutations (link-update sweeps, structural-spine enforcement, etc.) move the
             // hash out from under an in-flight edit. Hand the agent the current page state in the same
             // response so it can rebase immediately. Per McpServerCritique2026 #3.
@@ -368,15 +354,11 @@ public class UpdatePageTool extends DefaultAuthorTool {
         // Merge: existing frontmatter is the base; content-frontmatter + the explicit metadata arg
         // override field-by-field. Removal runs AFTER the merge so one call can set one field and
         // retire another.
-        final Map< String, Object > mergedMetadata = new LinkedHashMap<>( existingParsed.metadata() );
-        mergedMetadata.putAll( normalized.metadata() );
-        for ( final String key : req.removeKeys() ) {
-            mergedMetadata.remove( key );
-        }
+        final Map< String, Object > mergedMetadata =
+            UpdatePageIntake.mergeMetadata( existingParsed.metadata(), normalized.metadata(), req.removeKeys() );
         final boolean hasMetadata = !mergedMetadata.isEmpty();
 
-        if ( req.edits() != null && req.metadata() == null && req.removeKeys().isEmpty()
-                && normalized.body().equals( existingParsed.body() ) ) {
+        if ( UpdatePageIntake.editsLeftBodyUnchanged( req.edits(), req.metadata(), req.removeKeys(), normalized.body(), existingParsed.body() ) ) {
             LOG.info( "update_page {}: edits left the body unchanged, nothing saved", pageName );
             return UpdatePageAnswers.unchanged( pageName, currentHash );
         }
@@ -403,14 +385,7 @@ public class UpdatePageTool extends DefaultAuthorTool {
         // filters can rewrite the stored bytes after saveText returns, so newContentHash must come
         // from the same source read_page reports.
         final String savedText = pageManager.getPureText( pageName, PageProvider.LATEST_VERSION );
-        final Map< String, Object > ok = new LinkedHashMap<>();
-        ok.put( "pageName", pageName );
-        ok.put( "updated", true );
-        ok.put( "newContentHash", McpToolUtils.computeContentHash( savedText == null ? "" : savedText ) );
-        ok.put( "newVersion", McpToolUtils.normalizeVersion( outcome != null && outcome.version() > 0 ? outcome.version() : versionBefore + 1 ) );
-        // Reader surfaces show values; an edit that started from one of them drops the tokens: say so.
-        SaveWarnings.attach( ok, pageName, com.wikantik.livevalues.LiveValueLoss.warnings( currentText, savedText ) );
-        return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, ok );
+        return UpdatePageIntake.successAnswer( pageName, currentText, savedText, outcome, versionBefore );
     }
 
     private McpSchema.CallToolResult mismatchAnswer( final String pageName ) {

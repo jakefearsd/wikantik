@@ -173,7 +173,7 @@ Set it to `preferred_username` **only** to deliberately trust a mutable claim.
   OIDC uses the standard authorization-code flow.
 - **Failure handling.** SSO failures redirect to the `/login` SPA route with an
   `?error=<code>` parameter that `LoginPage` surfaces. `/login` is dual-registered
-  (in `web.xml` and `SpaRoutingFilter.SPA_EXACT`) so it renders rather than 404s.
+  (in `web.xml` and `SpaRoutes.SPA_EXACT`) so it renders rather than 404s.
 
 ## Container / Docker configuration
 

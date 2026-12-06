@@ -474,38 +474,21 @@ public class AttachmentServlet extends HttpServlet {
      * @throws ProviderException If there is a problem in the backend.
      */
     protected boolean executeUpload( final Context context, final InputStream data,
-                                     String filename, final String errorPage,
+                                     final String filename, final String errorPage,
                                      final String parentPage, final String changenote,
                                      final long contentLength )
             throws RedirectException, IOException, ProviderException {
-        boolean created = false;
-
-        try {
-            filename = AttachmentManager.validateFileName( filename );
-        } catch( final WikiException e ) {
-            // this is a kludge, the exception that is caught here contains the i18n key
-            // here we have the context available, so we can internationalize it properly :
-            throw new RedirectException( Preferences.getBundle( context, InternationalizationManager.CORE_BUNDLE )
-                    .getString( e.getMessage() ), errorPage, e );
-        }
+        // Order matters: name validation, then the size/type policy, then the stream check, then the permission
+        // check, so that the first failing check decides which redirect message the user sees.
+        final String validName = validateUploadFileName( context, filename, errorPage );
 
         // The upload has already been received by the time these checks run: the redirect target
         // is only known once the multipart form has been parsed.
-
-        if( !context.hasAdminPermissions() ) {
-            if( !uploadPolicy.isSizeAllowed( contentLength ) ) {
-                throw new RedirectException( "File exceeds maximum size (" + uploadPolicy.maxSize() + " bytes)", errorPage );
-            }
-
-            if( !uploadPolicy.isTypeAllowed( filename ) ) {
-                throw new RedirectException( "Files of this type may not be uploaded to this wiki", errorPage );
-            }
-        }
+        enforceUploadPolicy( context, validName, contentLength, errorPage );
 
         final String author = AuthorKeys.authorKeyFor( context.getWikiSession() );
-        final AttachmentManager mgr = attachmentManager;
 
-        LOG.debug("file={}", filename);
+        LOG.debug("file={}", validName);
 
         if( data == null ) {
             LOG.error("File could not be opened.");
@@ -516,38 +499,68 @@ public class AttachmentServlet extends HttpServlet {
         //  name for an update, then we just use that file. Otherwise, we create a new attachment, and use the
         //  filename given.  Incidentally, this will also mean that if the user uploads a file with the exact
         //  same name than some other previous attachment, then that attachment gains a new version.
-        Attachment att = mgr.getAttachmentInfo( context.getPage().getName() );
-        if( att == null ) {
-            att = new com.wikantik.attachment.Attachment( engine, parentPage, filename );
-            created = true;
+        Attachment att = attachmentManager.getAttachmentInfo( context.getPage().getName() );
+        final boolean created = ( att == null );
+        if( created ) {
+            att = new com.wikantik.attachment.Attachment( engine, parentPage, validName );
         }
         att.setSize( contentLength );
 
         //  Check if we're allowed to do this?
         final Permission permission = PermissionFactory.getPagePermission( att, "upload" );
-        if( authorizationManager.checkPermission( context.getWikiSession(), permission ) ) {
-            if( author != null ) {
-                att.setAuthor( author );
-            }
-
-            if( changenote != null && !changenote.isEmpty() ) {
-                att.setAttribute( Page.CHANGENOTE, changenote );
-            }
-
-            try {
-                attachmentManager.storeAttachment( att, data );
-            } catch( final ProviderException pe ) {
-                // this is a kludge, the exception that is caught here contains the i18n key
-                // here we have the context available, so we can internationalize it properly :
-                throw new ProviderException( Preferences.getBundle( context, InternationalizationManager.CORE_BUNDLE ).getString( pe.getMessage() ), pe );
-            }
-
-            LOG.info( "User {} uploaded attachment to {} called {}, size {}", author, parentPage, filename, att.getSize() );
-        } else {
+        if( !authorizationManager.checkPermission( context.getWikiSession(), permission ) ) {
             throw new RedirectException( "No permission to upload a file", errorPage );
         }
 
+        if( author != null ) {
+            att.setAuthor( author );
+        }
+        if( changenote != null && !changenote.isEmpty() ) {
+            att.setAttribute( Page.CHANGENOTE, changenote );
+        }
+
+        try {
+            attachmentManager.storeAttachment( att, data );
+        } catch( final ProviderException pe ) {
+            // this is a kludge, the exception that is caught here contains the i18n key
+            // here we have the context available, so we can internationalize it properly :
+            throw new ProviderException( Preferences.getBundle( context, InternationalizationManager.CORE_BUNDLE ).getString( pe.getMessage() ), pe );
+        }
+
+        LOG.info( "User {} uploaded attachment to {} called {}, size {}", author, parentPage, validName, att.getSize() );
+
         return created;
+    }
+
+    /**
+     * Validates the uploaded file name, translating the validator's i18n key into a localized redirect message.
+     */
+    private static String validateUploadFileName( final Context context, final String filename, final String errorPage )
+            throws RedirectException {
+        try {
+            return AttachmentManager.validateFileName( filename );
+        } catch( final WikiException e ) {
+            // this is a kludge, the exception that is caught here contains the i18n key
+            // here we have the context available, so we can internationalize it properly :
+            throw new RedirectException( Preferences.getBundle( context, InternationalizationManager.CORE_BUNDLE )
+                    .getString( e.getMessage() ), errorPage, e );
+        }
+    }
+
+    /**
+     * Applies the size and file-type policy to non-admin uploaders; admins are exempt from both.
+     */
+    private void enforceUploadPolicy( final Context context, final String filename, final long contentLength,
+                                      final String errorPage ) throws RedirectException {
+        if( context.hasAdminPermissions() ) {
+            return;
+        }
+        if( !uploadPolicy.isSizeAllowed( contentLength ) ) {
+            throw new RedirectException( "File exceeds maximum size (" + uploadPolicy.maxSize() + " bytes)", errorPage );
+        }
+        if( !uploadPolicy.isTypeAllowed( filename ) ) {
+            throw new RedirectException( "Files of this type may not be uploaded to this wiki", errorPage );
+        }
     }
 
     /**

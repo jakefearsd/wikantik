@@ -185,43 +185,50 @@ public class MarkdownParser extends MarkupParser {
         }
         final Node root = LINK_SCANNER.parse( body );
 
-        new NodeVisitor( new VisitHandler<>( Link.class, link -> {
-            String url = link.getUrl().toString();
-            if( url.isEmpty() ) {
-                // Empty URL means wiki-style link: [PageName]() — text IS the page name
-                final String text = link.getText().toString();
-                if( !text.isEmpty() && !text.startsWith( "{" ) ) {
-                    final int hash = text.indexOf( '#' );
-                    final String pageName = hash >= 0 ? text.substring( 0, hash ) : text;
-                    if( !pageName.isEmpty() ) {
-                        callMutatorChain( localLinkMutatorChain, pageName );
-                    }
-                }
-                return;
-            }
-
-            if( linkParsingOperations.isExternalLink( url ) ) {
-                callMutatorChain( externalLinkMutatorChain, url );
-            } else if( !url.startsWith( "#" ) ) { // skip anchors/footnotes — not page references
-                final String attachment = PageSubsystemBridge.fromLegacyEngine( context.getEngine() )
-                        .attachments()
-                        .getAttachmentInfoName( context, url );
-                if( attachment != null ) {
-                    callMutatorChain( attachmentLinkMutatorChain, attachment );
-                } else {
-                    // Local wiki link — strip optional #section
-                    final int hash = url.indexOf( '#' );
-                    final String pageName = hash >= 0 ? url.substring( 0, hash ) : url;
-                    if( !pageName.isEmpty() ) {
-                        callMutatorChain( localLinkMutatorChain, pageName );
-                    }
-                }
-            }
-        } ) ).visit( root );
+        new NodeVisitor( new VisitHandler<>( Link.class, this::reportLink ) ).visit( root );
 
         // Diagram click targets inside rendered fences are page references too (the bare parser sees only code)
         for ( final String page : RenderedFenceScanner.pageLinks( body, RenderedFenceRegistry.defaults() ) ) {
             callMutatorChain( localLinkMutatorChain, page );
+        }
+    }
+
+    /**
+     * Routes one scanned link to the matching mutator chain. An empty URL is a wiki-style {@code [PageName]()} whose
+     * text is the page name (plugin calls, which start with {@code {}, are not pages). Otherwise external URLs, then
+     * attachments, then local page names are tried in that order; anchors ({@code #...}) are skipped as they are not
+     * page references.
+     */
+    private void reportLink( final Link link ) {
+        final String url = link.getUrl().toString();
+        if( url.isEmpty() ) {
+            final String text = link.getText().toString();
+            if( !text.isEmpty() && !text.startsWith( "{" ) ) {
+                reportLocalPage( text );
+            }
+            return;
+        }
+
+        if( linkParsingOperations.isExternalLink( url ) ) {
+            callMutatorChain( externalLinkMutatorChain, url );
+        } else if( !url.startsWith( "#" ) ) { // skip anchors/footnotes — not page references
+            final String attachment = PageSubsystemBridge.fromLegacyEngine( context.getEngine() )
+                    .attachments()
+                    .getAttachmentInfoName( context, url );
+            if( attachment != null ) {
+                callMutatorChain( attachmentLinkMutatorChain, attachment );
+            } else {
+                reportLocalPage( url );
+            }
+        }
+    }
+
+    /** Reports a local wiki page, dropping an optional {@code #section} suffix; a bare anchor yields nothing. */
+    private void reportLocalPage( final String target ) {
+        final int hash = target.indexOf( '#' );
+        final String pageName = hash >= 0 ? target.substring( 0, hash ) : target;
+        if( !pageName.isEmpty() ) {
+            callMutatorChain( localLinkMutatorChain, pageName );
         }
     }
 

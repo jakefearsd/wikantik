@@ -18,6 +18,8 @@
  */
 package com.wikantik.util;
 
+import java.util.List;
+
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -49,28 +51,52 @@ public final class WikiPageNameValidator {
             throw new IllegalArgumentException( label + " is required" );
         }
         final String trimmed = name.trim();
-        if ( trimmed.isEmpty() ) {
-            throw new IllegalArgumentException( label + " must not be blank" );
+        for ( final Rule rule : RULES ) {
+            final String problem = rule.check( label, trimmed );
+            if ( problem != null ) {
+                throw new IllegalArgumentException( problem );
+            }
         }
-        if ( trimmed.length() > MAX_LENGTH ) {
-            throw new IllegalArgumentException(
-                label + " exceeds maximum length (" + MAX_LENGTH + " characters)" );
-        }
+    }
+
+    /**
+     * One validation rule: returns the error message for a violation, or {@code null} when the
+     * (already trimmed) name passes. Rules form an ordered chain; the first violation wins.
+     */
+    @FunctionalInterface
+    private interface Rule {
+        String check( String label, String trimmed );
+    }
+
+    /**
+     * Ordered so the cheapest, most general complaint is reported first (blank, then length, then
+     * the per-character scan, then the whole-string {@code ..} test). The order is observable
+     * through the message a caller sees for a name that breaks several rules, so do not reorder.
+     */
+    private static final List< Rule > RULES = List.of(
+        ( label, t ) -> t.isEmpty() ? label + " must not be blank" : null,
+        ( label, t ) -> t.length() > MAX_LENGTH
+            ? label + " exceeds maximum length (" + MAX_LENGTH + " characters)" : null,
+        WikiPageNameValidator::firstBadCharacter,
+        ( label, t ) -> t.contains( ".." )
+            ? label + " must not contain path-traversal sequence '..'" : null );
+
+    /**
+     * Scans left to right and reports the first offending character. Control characters and path
+     * separators are checked per character (not as two separate passes) so that whichever bad
+     * character appears first decides the message.
+     */
+    private static String firstBadCharacter( final String label, final String trimmed ) {
         for ( int i = 0; i < trimmed.length(); i++ ) {
             final char c = trimmed.charAt( i );
             if ( c == 0 || Character.isISOControl( c ) ) {
-                throw new IllegalArgumentException(
-                    label + " contains a control character (0x" + Integer.toHexString( c ) + ")" );
+                return label + " contains a control character (0x" + Integer.toHexString( c ) + ")";
             }
             if ( c == '/' || c == '\\' ) {
-                throw new IllegalArgumentException(
-                    label + " must not contain path separators ('/' or '\\\\')" );
+                return label + " must not contain path separators ('/' or '\\\\')";
             }
         }
-        if ( trimmed.contains( ".." ) ) {
-            throw new IllegalArgumentException(
-                label + " must not contain path-traversal sequence '..'" );
-        }
+        return null;
     }
 
     /** Convenience: returns true iff {@link #requireValid} would accept {@code name}. */

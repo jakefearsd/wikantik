@@ -127,94 +127,20 @@ public class WritePagesTool extends DefaultAuthorTool {
         final java.util.Set< String > createdSlugs = new java.util.HashSet<>();
         final List< Map< String, Object > > results = new ArrayList<>();
         int createdCount = 0;
-        int failedCount = 0;
         for ( final Map< String, Object > p : pages ) {
             // 'slug' only — the legacy 'pageName' alias is retired; the declared schema
             // marks slug required and mcp-sdk 2.0.0 enforces that before execute() runs.
             final String pageName = asString( p.get( "slug" ) );
-            final String content = asString( p.get( "content" ) );
-            final Map< String, Object > metadata = asMap( p.get( "metadata" ) );
-
-            final Map< String, Object > entry = new LinkedHashMap<>();
-            entry.put( "pageName", pageName );
-            try {
-                WikiPageNameValidator.requireValid( pageName, "slug" );
-            } catch ( final IllegalArgumentException iae ) {
-                entry.put( "created", false );
-                entry.put( "error", iae.getMessage() );
-                McpAudit.logWrite( TOOL_NAME, "rejected-invalid-name", String.valueOf( pageName ), defaultAuthor );
-                results.add( entry );
-                failedCount++;
-                continue;
-            }
-            if ( content == null ) {
-                entry.put( "created", false );
-                entry.put( "error", "content must not be null" );
-                results.add( entry );
-                failedCount++;
-                continue;
-            }
-            if ( systemPageRegistry != null && systemPageRegistry.isSystemPage( pageName ) ) {
-                entry.put( "created", false );
-                entry.put( "error", "system page — refusing to write via MCP" );
-                McpAudit.logWrite( TOOL_NAME, "refused-system-page", pageName, defaultAuthor );
-                results.add( entry );
-                failedCount++;
-                continue;
-            }
-            final Page existing = pageManager.getPage( pageName );
-            if ( existing != null ) {
-                entry.put( "created", false );
-                entry.put( "error", "already exists" );
-                results.add( entry );
-                failedCount++;
-                continue;
-            }
-            // Normalize agent input: if content embeds a frontmatter block (the common
-            // case where an agent hand-crafts a markdown file), parse it strictly,
-            // merge with the explicit metadata arg (explicit wins), and pass the body
-            // alone to saveHelper which re-emits YAML via FrontmatterWriter — so values
-            // like 'title: Woodworking Joinery: Structural Mechanics' get quoted
-            // correctly without the agent having to know YAML rules.
-            final FrontmatterNormalizer.Normalized normalized;
-            try {
-                normalized = FrontmatterNormalizer.normalize( content, metadata );
-            } catch ( final FrontmatterParseException fpe ) {
-                entry.putAll( SaveRefusals.parseError( fpe, "created" ) );
-                results.add( entry );
-                failedCount++;
-                continue;
-            }
-            final Map< String, Object > mergedMetadata = normalized.metadata();
-            SaveWarnings.clear();
-            try {
-                saveHelper.saveText( pageName, normalized.body(),
-                    SaveOptions.builder()
-                        .author( defaultAuthor )
-                        .changeNote( "write_pages" )
-                        .markupSyntax( "markdown" )
-                        .metadata( mergedMetadata.isEmpty() ? null : mergedMetadata )
-                        .replaceMetadata( true )
-                        .build() );
-                McpAudit.logWrite( TOOL_NAME, "created", pageName, defaultAuthor );
-                entry.put( "created", true );
-                SaveWarnings.attach( entry, pageName );
+            final Map< String, Object > entry = writeOne( pageName, asString( p.get( "content" ) ),
+                asMap( p.get( "metadata" ) ) );
+            results.add( entry );
+            if ( Boolean.TRUE.equals( entry.get( "created" ) ) ) {
                 createdSlugs.add( pageName );
-                results.add( entry );
                 createdCount++;
-            } catch ( final ContentValidationException | AccessRuleShapeException | FrontmatterValidationException e ) {
-                // The page was refused (math, unreadable access rule #104, or frontmatter schema, ERROR-severity).
-                entry.putAll( SaveRefusals.refusalFor( e, "created" ) );
-                results.add( entry );
-                failedCount++;
-            } catch ( final Exception e ) {
-                LOG.error( "write_pages failed for '{}': {}", pageName, e.getMessage(), e );
-                entry.put( "created", false );
-                entry.put( "error", e.getMessage() );
-                results.add( entry );
-                failedCount++;
             }
         }
+        // Counts failures as everything not created: every path puts a boolean "created" in the entry.
+        final int failedCount = results.size() - createdCount;
 
         results.forEach( r -> SaveWarnings.dropResolvedByBatch( r, createdSlugs ) );
         final Map< String, Object > payload = new LinkedHashMap<>();
@@ -225,6 +151,76 @@ public class WritePagesTool extends DefaultAuthorTool {
         summary.put( "failedCount", failedCount );
         payload.put( "summary", summary );
         return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, payload );
+    }
+
+    /**
+     * Creates one page of the batch and returns its result entry ({@code created:true}, or {@code created:false}
+     * plus the reason). Best-effort by design: nothing here throws, so one bad page never stops the rest.
+     * Refusals run cheapest first (name, content, system page, existing page) before any parsing or saving.
+     */
+    private Map< String, Object > writeOne( final String pageName, final String content,
+                                            final Map< String, Object > metadata ) {
+        final Map< String, Object > entry = new LinkedHashMap<>();
+        entry.put( "pageName", pageName );
+        try {
+            WikiPageNameValidator.requireValid( pageName, "slug" );
+        } catch ( final IllegalArgumentException iae ) {
+            McpAudit.logWrite( TOOL_NAME, "rejected-invalid-name", String.valueOf( pageName ), defaultAuthor );
+            return refused( entry, iae.getMessage() );
+        }
+        if ( content == null ) {
+            return refused( entry, "content must not be null" );
+        }
+        if ( systemPageRegistry != null && systemPageRegistry.isSystemPage( pageName ) ) {
+            McpAudit.logWrite( TOOL_NAME, "refused-system-page", pageName, defaultAuthor );
+            return refused( entry, "system page — refusing to write via MCP" );
+        }
+        final Page existing = pageManager.getPage( pageName );
+        if ( existing != null ) {
+            return refused( entry, "already exists" );
+        }
+        // Normalize agent input: if content embeds a frontmatter block (the common
+        // case where an agent hand-crafts a markdown file), parse it strictly,
+        // merge with the explicit metadata arg (explicit wins), and pass the body
+        // alone to saveHelper which re-emits YAML via FrontmatterWriter — so values
+        // like 'title: Woodworking Joinery: Structural Mechanics' get quoted
+        // correctly without the agent having to know YAML rules.
+        final FrontmatterNormalizer.Normalized normalized;
+        try {
+            normalized = FrontmatterNormalizer.normalize( content, metadata );
+        } catch ( final FrontmatterParseException fpe ) {
+            entry.putAll( SaveRefusals.parseError( fpe, "created" ) );
+            return entry;
+        }
+        final Map< String, Object > mergedMetadata = normalized.metadata();
+        SaveWarnings.clear();
+        try {
+            saveHelper.saveText( pageName, normalized.body(),
+                SaveOptions.builder()
+                    .author( defaultAuthor )
+                    .changeNote( "write_pages" )
+                    .markupSyntax( "markdown" )
+                    .metadata( mergedMetadata.isEmpty() ? null : mergedMetadata )
+                    .replaceMetadata( true )
+                    .build() );
+            McpAudit.logWrite( TOOL_NAME, "created", pageName, defaultAuthor );
+            entry.put( "created", true );
+            SaveWarnings.attach( entry, pageName );
+        } catch ( final ContentValidationException | AccessRuleShapeException | FrontmatterValidationException e ) {
+            // The page was refused (math, unreadable access rule #104, or frontmatter schema, ERROR-severity).
+            entry.putAll( SaveRefusals.refusalFor( e, "created" ) );
+        } catch ( final Exception e ) {
+            LOG.error( "write_pages failed for '{}': {}", pageName, e.getMessage(), e );
+            refused( entry, e.getMessage() );
+        }
+        return entry;
+    }
+
+    /** Marks {@code entry} as not created, with the reason, and returns it. */
+    private static Map< String, Object > refused( final Map< String, Object > entry, final String reason ) {
+        entry.put( "created", false );
+        entry.put( "error", reason );
+        return entry;
     }
 
     private static String asString( final Object o ) {

@@ -91,6 +91,7 @@ public class LogLevelEnforcementTest {
             // Provider layer — storage failures are unrecoverable
             "AbstractFileProvider.java",
             "VersioningFileProvider.java",
+            "PageVersionProperties.java",   // VersioningFileProvider's property-file half, split out 2026-12-05
             "FileSystemProvider.java",
             "CachingProvider.java",
             "CachingAttachmentProvider.java",

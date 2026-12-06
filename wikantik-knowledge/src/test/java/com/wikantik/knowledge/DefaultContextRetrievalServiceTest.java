@@ -282,9 +282,7 @@ class DefaultContextRetrievalServiceTest {
                     .stream().filter( sp -> accept.test( sp.name() ) ).toList();
             } );
 
-        final DefaultContextRetrievalService svc = new DefaultContextRetrievalService(
-            com.wikantik.knowledge.testfakes.FakeEngine.create(),
-            sm, null, null, null, pageSimilarity, pm, null, "", null );
+        final DefaultContextRetrievalService svc = DefaultContextRetrievalService.builder().engine( com.wikantik.knowledge.testfakes.FakeEngine.create() ).searchManager( sm ).hybridSearch( null ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( pageSimilarity ).pageManager( pm ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build();
 
         final var result = svc.retrieve( new com.wikantik.api.knowledge.ContextQuery(
             "q", 5, 3, null ) );
@@ -316,9 +314,7 @@ class DefaultContextRetrievalServiceTest {
                 org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any() ) )
             .thenReturn( java.util.List.of() );
 
-        final DefaultContextRetrievalService svc = new DefaultContextRetrievalService(
-            com.wikantik.knowledge.testfakes.FakeEngine.create(),
-            sm, null, null, null, pageSimilarity, pm, null, "", null );
+        final DefaultContextRetrievalService svc = DefaultContextRetrievalService.builder().engine( com.wikantik.knowledge.testfakes.FakeEngine.create() ).searchManager( sm ).hybridSearch( null ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( pageSimilarity ).pageManager( pm ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build();
         final var result = svc.retrieve( new com.wikantik.api.knowledge.ContextQuery( "q", 3, 3, null ) );
 
         assertEquals( 3, result.pages().size() );
@@ -334,9 +330,7 @@ class DefaultContextRetrievalServiceTest {
         final FakeSearchManager sm = new FakeSearchManager();
         sm.setResults( java.util.List.of( com.wikantik.knowledge.testfakes.FakeSearchResult.of( "PA", 5 ) ) );
 
-        final DefaultContextRetrievalService svc = new DefaultContextRetrievalService(
-            com.wikantik.knowledge.testfakes.FakeEngine.create(),
-            sm, null, null, null, null, pm, null, "", null );
+        final DefaultContextRetrievalService svc = DefaultContextRetrievalService.builder().engine( com.wikantik.knowledge.testfakes.FakeEngine.create() ).searchManager( sm ).hybridSearch( null ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( pm ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build();
         final var result = svc.retrieve( new com.wikantik.api.knowledge.ContextQuery( "q", 5, 3, null ) );
 
         assertEquals( 1, result.pages().size() );
@@ -374,9 +368,7 @@ class DefaultContextRetrievalServiceTest {
         final var hybrid = com.wikantik.knowledge.testfakes.FakeHybridSearch.enabledReturning(
             java.util.List.of( "Alpha", "Beta" ) );
 
-        final DefaultContextRetrievalService svc = new DefaultContextRetrievalService(
-            com.wikantik.knowledge.testfakes.FakeEngine.create(),
-            sm, hybrid, chunkIndex, chunkRepo, null, pm, null, "https://wiki.example", null );
+        final DefaultContextRetrievalService svc = DefaultContextRetrievalService.builder().engine( com.wikantik.knowledge.testfakes.FakeEngine.create() ).searchManager( sm ).hybridSearch( hybrid ).chunkIndex( chunkIndex ).chunkRepo( chunkRepo ).pageSimilarity( null ).pageManager( pm ).fmCache( null ).publicBaseUrl( "https://wiki.example" ).ontologyQuery( null ).build();
 
         final var result = svc.retrieve( new com.wikantik.api.knowledge.ContextQuery(
             "alpha query", 5, 2, null ) );
@@ -442,9 +434,7 @@ class DefaultContextRetrievalServiceTest {
         chunkRepo.addChunk( beta1,  "Beta",  0, java.util.List.of( "Beta"           ), "beta first"  );
         chunkRepo.addChunk( beta2,  "Beta",  1, java.util.List.of( "Beta"           ), "beta second" );
 
-        final DefaultContextRetrievalService svc = new DefaultContextRetrievalService(
-            com.wikantik.knowledge.testfakes.FakeEngine.create(),
-            sm, hybrid, chunkIndex, chunkRepo, null, pm, null, "", null );
+        final DefaultContextRetrievalService svc = DefaultContextRetrievalService.builder().engine( com.wikantik.knowledge.testfakes.FakeEngine.create() ).searchManager( sm ).hybridSearch( hybrid ).chunkIndex( chunkIndex ).chunkRepo( chunkRepo ).pageSimilarity( null ).pageManager( pm ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build();
 
         final var result = svc.retrieve( new com.wikantik.api.knowledge.ContextQuery(
             "q", 5, /*chunksPerPage*/ 2, null ) );

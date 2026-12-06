@@ -629,14 +629,12 @@ public final class TextUtil {
             next = ( nextPos < s.length() ) ? s.charAt( nextPos++ ) : -1;
             nextKind = getCharKind( next );
 
-            if( ( prevKind == UPPER ) && ( curKind == UPPER ) && ( nextKind == LOWER ) ) {
+            if( endsAcronym( prevKind, curKind, nextKind ) ) {
                 result.append( space );
                 result.append( ( char ) cur );
             } else {
-                result.append((char) cur );
-                if( ( ( curKind == UPPER ) && (nextKind == DIGIT) )
-                    || ( ( curKind == LOWER ) && ( ( nextKind == DIGIT ) || ( nextKind == UPPER ) ) )
-                    || ( ( curKind == DIGIT ) && ( ( nextKind == UPPER ) || ( nextKind == LOWER ) ) ) ) {
+                result.append( ( char ) cur );
+                if( isWordBoundary( curKind, nextKind ) ) {
                     result.append( space );
                 }
             }
@@ -646,6 +644,28 @@ public final class TextUtil {
         }
 
         return result.toString();
+    }
+
+    /**
+     * True when the current upper-case letter starts a new word after an acronym, e.g. the "P" in
+     * "HTMLParser": previous and current are upper case and the next is lower case. The space goes
+     * BEFORE the current character, unlike {@link #isWordBoundary}.
+     */
+    private static boolean endsAcronym( final int prevKind, final int curKind, final int nextKind ) {
+        return prevKind == UPPER && curKind == UPPER && nextKind == LOWER;
+    }
+
+    /**
+     * True when a space belongs AFTER the current character: a letter/digit class change other
+     * than upper-to-lower (which is the normal inside of a CamelCase word).
+     */
+    private static boolean isWordBoundary( final int curKind, final int nextKind ) {
+        return switch( curKind ) {
+            case UPPER -> nextKind == DIGIT;
+            case LOWER -> nextKind == DIGIT || nextKind == UPPER;
+            case DIGIT -> nextKind == UPPER || nextKind == LOWER;
+            default -> false;
+        };
     }
 
     /**

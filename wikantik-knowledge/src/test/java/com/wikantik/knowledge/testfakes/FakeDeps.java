@@ -50,8 +50,6 @@ public final class FakeDeps {
     }
 
     public DefaultContextRetrievalService build() {
-        return new DefaultContextRetrievalService(
-            engine, search, null, null, null, null, pageManager, fmCache, baseUrl, ontologyQuery,
-            publicIdentity );
+        return DefaultContextRetrievalService.builder().engine( engine ).searchManager( search ).hybridSearch( null ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( pageManager ).fmCache( fmCache ).publicBaseUrl( baseUrl ).ontologyQuery( ontologyQuery ).publicIdentity( publicIdentity ).build();
     }
 }

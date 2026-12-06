@@ -176,6 +176,39 @@ public final class AgentHintsDeriver {
 
     /* ------------------------------------------------------------ prefer_pages */
 
+    /** A cluster-mate candidate with its centrality score; {@code authoritative} picks the reported reason. */
+    private record Scored( PageDescriptor page, double score, boolean authoritative ) {}
+
+    /**
+     * Inbound wikilinks to {@code cand} from other pages of the same cluster. A lookup failure is logged and
+     * counts as zero so one bad page cannot sink the whole block.
+     */
+    private int countClusterInbound( final PageDescriptor cand, final java.util.Set< String > clusterSlugs ) {
+        int inbound = 0;
+        try {
+            final java.util.Set< String > referrers = refs.findReferrers( cand.slug() );
+            if ( referrers != null ) {
+                for ( final String r : referrers ) {
+                    if ( clusterSlugs.contains( r ) ) inbound++;
+                }
+            }
+        } catch ( final Exception e ) {
+            LOG.warn( "agent-hints: findReferrers({}) failed: {}", cand.slug(), e.getMessage() );
+        }
+        return inbound;
+    }
+
+    /** Whether the page is verified AUTHORITATIVE; a lookup failure is logged and treated as not authoritative. */
+    private boolean isAuthoritative( final PageDescriptor cand ) {
+        try {
+            final Optional< Verification > v = index.verificationOf( cand.canonicalId() );
+            return v.isPresent() && v.get().confidence() == Confidence.AUTHORITATIVE;
+        } catch ( final Exception e ) {
+            LOG.warn( "agent-hints: verificationOf({}) failed: {}", cand.canonicalId(), e.getMessage() );
+            return false;
+        }
+    }
+
     private List< PreferredPage > derivePreferPages( final PageDescriptor self, final ClusterDetails cluster ) {
         if ( cluster == null ) return List.of();
 
@@ -184,8 +217,6 @@ public final class AgentHintsDeriver {
         if ( hub != null && !hub.slug().equals( self.slug() ) ) {
             out.add( new PreferredPage( hub.canonicalId(), hub.title(), "cluster_hub" ) );
         }
-
-        record Scored( PageDescriptor page, double score, boolean authoritative ) {}
 
         final java.util.Set< String > clusterSlugs = cluster.articles().stream()
                 .map( PageDescriptor::slug )
@@ -196,25 +227,9 @@ public final class AgentHintsDeriver {
             if ( cand.slug().equals( self.slug() ) ) continue;
             if ( hub != null && cand.slug().equals( hub.slug() ) ) continue;
 
-            int inbound = 0;
-            try {
-                final java.util.Set< String > referrers = refs.findReferrers( cand.slug() );
-                if ( referrers != null ) {
-                    for ( final String r : referrers ) {
-                        if ( clusterSlugs.contains( r ) ) inbound++;
-                    }
-                }
-            } catch ( final Exception e ) {
-                LOG.warn( "agent-hints: findReferrers({}) failed: {}", cand.slug(), e.getMessage() );
-            }
-
-            boolean authoritative = false;
-            try {
-                final Optional< Verification > v = index.verificationOf( cand.canonicalId() );
-                authoritative = v.isPresent() && v.get().confidence() == Confidence.AUTHORITATIVE;
-            } catch ( final Exception e ) {
-                LOG.warn( "agent-hints: verificationOf({}) failed: {}", cand.canonicalId(), e.getMessage() );
-            }
+            // Order matters: referrers are looked up before verification, as before.
+            final int inbound = countClusterInbound( cand, clusterSlugs );
+            final boolean authoritative = isAuthoritative( cand );
             final double score = inbound * ( authoritative ? VERIFIED_AUTHORITATIVE_BONUS : 1.0 );
             scored.add( new Scored( cand, score, authoritative ) );
         }

@@ -145,7 +145,12 @@ public final class ImportedOpportunityParser {
         }
     }
 
-    /** @return the parsed row, or {@code null} if this row fails a rejection rule -- never throws
+    /**
+     * The rejection rules run in a fixed order -- type, then engine/site presence, then allowlist,
+     * then uplift, then target -- and each logs its own distinct warning, so the first failing
+     * rule is the one an operator sees. Reordering changes which message a multiply-bad row logs.
+     *
+     * @return the parsed row, or {@code null} if this row fails a rejection rule -- never throws
      *          for a reason logged here; a genuinely malformed field (e.g. {@code confidence} not
      *          a number) propagates and is caught, and counted, by the caller's loop. */
     private static ImportedOpportunityRow parseRow( final JsonObject r, final LocalDate asOf,
@@ -157,6 +162,36 @@ public final class ImportedOpportunityParser {
             return null;
         }
 
+        final EngineSite origin = readAllowedOrigin( r, type, allowedEngines, allowedSites );
+        if ( origin == null ) {
+            return null;
+        }
+
+        final Double expectedUplift = parseExpectedUplift( r, type );
+        if ( expectedUplift == null ) {
+            return null;
+        }
+
+        final String target = resolveTarget( r, type );
+        if ( target == null ) {
+            return null;
+        }
+
+        final Double confidence = ( r.has( "confidence" ) && !r.get( "confidence" ).isJsonNull() )
+                ? r.get( "confidence" ).getAsDouble() : null;
+
+        return new ImportedOpportunityRow( asOf, origin.engine(), origin.site(), type, target, expectedUplift,
+                confidence, evidenceOf( r ).toString() );
+    }
+
+    /** The search engine and site a row claims to come from, once both are present and allowlisted. */
+    private record EngineSite( String engine, String site ) {}
+
+    /** @return the row's engine/site, or {@code null} (after logging why) if either is blank or
+     *          not on its allowlist. */
+    private static EngineSite readAllowedOrigin( final JsonObject r, final String type,
+                                                 final Set< String > allowedEngines,
+                                                 final Set< String > allowedSites ) {
         final String engine = optString( r, "engine" );
         final String site = optString( r, "site" );
         if ( engine == null || engine.isBlank() || site == null || site.isBlank() ) {
@@ -168,12 +203,12 @@ public final class ImportedOpportunityParser {
                     type, engine, site );
             return null;
         }
+        return new EngineSite( engine, site );
+    }
 
-        final Double expectedUplift = parseExpectedUplift( r, type );
-        if ( expectedUplift == null ) {
-            return null;
-        }
-
+    /** @return {@code query} if non-blank, else {@code target_page} if non-blank, else {@code null}
+     *          after logging -- the query wins because it is the more specific identifier. */
+    private static String resolveTarget( final JsonObject r, final String type ) {
         final String query = optString( r, "query" );
         final String targetPage = optString( r, "target_page" );
         final String target = ( query != null && !query.isBlank() ) ? query
@@ -181,21 +216,19 @@ public final class ImportedOpportunityParser {
         if ( target == null ) {
             LOG.warn( "rejecting imported opportunity type={}: neither query nor target_page identifies anything",
                     type );
-            return null;
         }
+        return target;
+    }
 
-        final Double confidence = ( r.has( "confidence" ) && !r.get( "confidence" ).isJsonNull() )
-                ? r.get( "confidence" ).getAsDouble() : null;
-
+    /** Every key not consumed into a typed column, passed through unchanged (see {@link #CONSUMED_KEYS}). */
+    private static JsonObject evidenceOf( final JsonObject r ) {
         final JsonObject evidence = new JsonObject();
         for ( final String key : r.keySet() ) {
             if ( !CONSUMED_KEYS.contains( key ) ) {
                 evidence.add( key, r.get( key ) );
             }
         }
-
-        return new ImportedOpportunityRow( asOf, engine, site, type, target, expectedUplift,
-                confidence, evidence.toString() );
+        return evidence;
     }
 
     /** @return the row's {@code expected_uplift} as a boxed double, or {@code null} if it is

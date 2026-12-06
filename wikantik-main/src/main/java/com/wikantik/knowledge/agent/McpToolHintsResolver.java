@@ -37,34 +37,50 @@ public final class McpToolHintsResolver {
 
     public static final int MAX_HINTS = 5;
 
+    /**
+     * Authored hints win outright; synthesised hints are used only when the frontmatter yields no
+     * well-formed entry (absent key, non-list value, or every entry malformed).
+     */
     public List< McpToolHint > resolve(
             final Map< String, Object > frontmatter,
             final List< String > tags,
             final String cluster ) {
-
-        // 1. Frontmatter authored.
-        if ( frontmatter != null ) {
-            final Object raw = frontmatter.get( "mcp_tool_hints" );
-            if ( raw instanceof List< ? > list ) {
-                final List< McpToolHint > out = new ArrayList<>();
-                for ( final Object o : list ) {
-                    if ( !( o instanceof Map< ?, ? > m ) ) continue;
-                    final Object tool = m.get( "tool" );
-                    final Object when = m.get( "when" );
-                    if ( tool == null || when == null ) continue;
-                    final String t = tool.toString().trim();
-                    final String w = when.toString().trim();
-                    if ( t.isEmpty() || w.isEmpty() ) continue;
-                    out.add( new McpToolHint( t, w ) );
-                    if ( out.size() >= MAX_HINTS ) break;
-                }
-                if ( !out.isEmpty() ) {
-                    return List.copyOf( out );
-                }
-            }
+        final List< McpToolHint > authored = fromFrontmatter( frontmatter );
+        if ( !authored.isEmpty() ) {
+            return authored;
         }
+        return synthesise( tags, cluster );
+    }
 
-        // 2. Synthesise from tags + cluster.
+    /** Well-formed {@code mcp_tool_hints} entries (both {@code tool} and {@code when} non-blank), capped at {@link #MAX_HINTS}. */
+    private static List< McpToolHint > fromFrontmatter( final Map< String, Object > frontmatter ) {
+        if ( frontmatter == null || !( frontmatter.get( "mcp_tool_hints" ) instanceof List< ? > list ) ) {
+            return List.of();
+        }
+        final List< McpToolHint > out = new ArrayList<>();
+        for ( final Object o : list ) {
+            final McpToolHint hint = parseEntry( o );
+            if ( hint == null ) continue;
+            out.add( hint );
+            if ( out.size() >= MAX_HINTS ) break;
+        }
+        return List.copyOf( out );
+    }
+
+    /** One authored entry as a hint, or {@code null} if it is not a map with non-blank {@code tool} and {@code when}. */
+    private static McpToolHint parseEntry( final Object entry ) {
+        if ( !( entry instanceof Map< ?, ? > m ) ) return null;
+        final Object tool = m.get( "tool" );
+        final Object when = m.get( "when" );
+        if ( tool == null || when == null ) return null;
+        final String t = tool.toString().trim();
+        final String w = when.toString().trim();
+        if ( t.isEmpty() || w.isEmpty() ) return null;
+        return new McpToolHint( t, w );
+    }
+
+    /** Fallback hints: a retrieval pointer from the tags, then a cluster enumeration, in that order. */
+    private static List< McpToolHint > synthesise( final List< String > tags, final String cluster ) {
         final List< McpToolHint > out = new ArrayList<>();
         if ( tags != null && !tags.isEmpty() ) {
             out.add( new McpToolHint(

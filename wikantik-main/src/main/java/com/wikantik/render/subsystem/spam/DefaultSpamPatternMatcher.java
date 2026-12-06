@@ -98,51 +98,56 @@ public class DefaultSpamPatternMatcher extends AbstractSpamStrategy implements S
         this.blacklist          = props.getProperty( "blacklist",       "SpamFilterWordList/blacklist.txt" );
     }
 
+    /**
+     * Reloads the word, IP and blacklist-attachment patterns when any source is new, changed since the last
+     * rebuild, or has never produced patterns. All three sources are always consulted (the attachment lookup
+     * included) and a change in any one rebuilds all of them, so the pattern sets never come from different
+     * generations. I/O and provider failures are logged and swallowed: the filter keeps whatever it had.
+     */
     @Override
     public void refreshBlacklists( final Context context ) {
         try {
-            boolean rebuild = false;
-
             final Page sourceSpam = pageManager.getPage( forbiddenWordsPage );
-            if( sourceSpam != null
-                    && ( spamPatterns == null || spamPatterns.isEmpty() || sourceSpam.getLastModified().after( lastRebuild ) ) ) {
-                rebuild = true;
-            }
-
             final Attachment att = attachmentManager.getAttachmentInfo( context, blacklist );
-            if( att != null
-                    && ( spamPatterns == null || spamPatterns.isEmpty() || att.getLastModified().after( lastRebuild ) ) ) {
-                rebuild = true;
-            }
-
             final Page sourceIPs = pageManager.getPage( forbiddenIPsPage );
-            if( sourceIPs != null
-                    && ( IPPatterns == null || IPPatterns.isEmpty() || sourceIPs.getLastModified().after( lastRebuild ) ) ) {
-                rebuild = true;
-            }
 
+            final boolean rebuild = needsRebuild( sourceSpam, spamPatterns )
+                                  | needsRebuild( att, spamPatterns )
+                                  | needsRebuild( sourceIPs, IPPatterns );
             if( rebuild ) {
-                lastRebuild  = new Date();
-                spamPatterns = parseWordList( sourceSpam, ( sourceSpam != null ) ? sourceSpam.getAttribute( LISTVAR ) : null );
-                LOG.info( "Spam filter reloaded - recognizing {} patterns from page {}", spamPatterns.size(), forbiddenWordsPage );
-
-                IPPatterns = parseWordList( sourceIPs, ( sourceIPs != null ) ? sourceIPs.getAttribute( LISTIPVAR ) : null );
-                LOG.info( "IP filter reloaded - recognizing {} patterns from page {}", IPPatterns.size(), forbiddenIPsPage );
-
-                if( att != null ) {
-                    try ( InputStream in = attachmentManager.getAttachmentStream( att ) ) {
-                        final StringWriter out = new StringWriter();
-                        FileUtil.copyContents( new InputStreamReader( in, StandardCharsets.UTF_8 ), out );
-                        final Collection<Pattern> blackList = parseBlacklist( out.toString() );
-                        LOG.info( "...recognizing additional {} patterns from blacklist {}", blackList.size(), blacklist );
-                        spamPatterns.addAll( blackList );
-                    }
-                }
+                rebuildPatterns( sourceSpam, sourceIPs, att );
             }
         } catch( final IOException ex ) {
             LOG.info( "Unable to read attachment data, continuing...", ex );
         } catch( final ProviderException ex ) {
             LOG.info( "Failed to read spam filter attachment, continuing...", ex );
+        }
+    }
+
+    /** A source that exists forces a rebuild if its pattern set is missing/empty or it changed after the last rebuild. */
+    private boolean needsRebuild( final Page source, final Collection<Pattern> patterns ) {
+        return source != null
+            && ( patterns == null || patterns.isEmpty() || source.getLastModified().after( lastRebuild ) );
+    }
+
+    /** Re-parses the word list, the IP list and, when present, the blacklist attachment (appended to the word patterns). */
+    private void rebuildPatterns( final Page sourceSpam, final Page sourceIPs, final Attachment att )
+            throws IOException, ProviderException {
+        lastRebuild  = new Date();
+        spamPatterns = parseWordList( sourceSpam, ( sourceSpam != null ) ? sourceSpam.getAttribute( LISTVAR ) : null );
+        LOG.info( "Spam filter reloaded - recognizing {} patterns from page {}", spamPatterns.size(), forbiddenWordsPage );
+
+        IPPatterns = parseWordList( sourceIPs, ( sourceIPs != null ) ? sourceIPs.getAttribute( LISTIPVAR ) : null );
+        LOG.info( "IP filter reloaded - recognizing {} patterns from page {}", IPPatterns.size(), forbiddenIPsPage );
+
+        if( att != null ) {
+            try ( InputStream in = attachmentManager.getAttachmentStream( att ) ) {
+                final StringWriter out = new StringWriter();
+                FileUtil.copyContents( new InputStreamReader( in, StandardCharsets.UTF_8 ), out );
+                final Collection<Pattern> blackList = parseBlacklist( out.toString() );
+                LOG.info( "...recognizing additional {} patterns from blacklist {}", blackList.size(), blacklist );
+                spamPatterns.addAll( blackList );
+            }
         }
     }
 

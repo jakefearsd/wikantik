@@ -114,28 +114,8 @@ public class WikiPageFormatFilter implements Filter {
         final HttpServletRequest req = ( HttpServletRequest ) request;
         final HttpServletResponse resp = ( HttpServletResponse ) response;
 
-        final String format = req.getParameter( "format" );
-        if ( format == null || format.isEmpty() ) {
-            chain.doFilter( request, response );
-            return;
-        }
-        if ( !"md".equalsIgnoreCase( format ) && !"json".equalsIgnoreCase( format ) ) {
-            chain.doFilter( request, response );
-            return;
-        }
-
-        final String contextPath = req.getContextPath() != null ? req.getContextPath() : "";
-        final String rawUri = req.getRequestURI();
-        final String path = rawUri != null && rawUri.startsWith( contextPath )
-                ? rawUri.substring( contextPath.length() )
-                : rawUri;
-        if ( path == null || !path.startsWith( "/wiki/" ) ) {
-            chain.doFilter( request, response );
-            return;
-        }
-
-        final String pageName = SpaRoutingFilter.extractPageName( path );
-        if ( pageName == null || pageName.isEmpty() ) {
+        final String pageName = rawFormatPageName( req );
+        if ( pageName == null ) {
             chain.doFilter( request, response );
             return;
         }
@@ -154,7 +134,38 @@ public class WikiPageFormatFilter implements Filter {
             chain.doFilter( request, response );
             return;
         }
+        serveRawPage( req, resp, eng, pm, pageName );
+    }
 
+    /**
+     * The page name when this request is a raw-content read ({@code /wiki/{slug}?format=md|json}), else {@code null}
+     * meaning "not ours, pass it down the chain". Every non-match is a pass-through, never an error: the same URL
+     * space is the SPA's, and an unrecognised format is the SPA's business.
+     */
+    private static String rawFormatPageName( final HttpServletRequest req ) {
+        final String format = req.getParameter( "format" );
+        if ( !"md".equalsIgnoreCase( format ) && !"json".equalsIgnoreCase( format ) ) {
+            return null;
+        }
+        final String contextPath = req.getContextPath() != null ? req.getContextPath() : "";
+        final String rawUri = req.getRequestURI();
+        final String path = rawUri != null && rawUri.startsWith( contextPath )
+                ? rawUri.substring( contextPath.length() )
+                : rawUri;
+        if ( path == null || !path.startsWith( "/wiki/" ) ) {
+            return null;
+        }
+        final String pageName = SpaRoutingFilter.extractPageName( path );
+        return pageName == null || pageName.isEmpty() ? null : pageName;
+    }
+
+    /**
+     * Writes the raw representation, or a 404 when the page does not exist or the caller may not view it. The
+     * denied case is deliberately the same 404 as a missing page, hiding ACL-restricted pages from crawlers.
+     */
+    private void serveRawPage( final HttpServletRequest req, final HttpServletResponse resp, final Engine eng,
+                               final PageManager pm, final String pageName ) throws IOException {
+        final String format = req.getParameter( "format" );
         if ( !pm.wikiPageExists( pageName ) ) {
             resp.sendError( HttpServletResponse.SC_NOT_FOUND, "Page not found: " + pageName );
             return;

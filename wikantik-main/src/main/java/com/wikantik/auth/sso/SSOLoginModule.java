@@ -21,13 +21,10 @@ package com.wikantik.auth.sso;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.wikantik.api.core.Engine;
-import com.wikantik.auth.NoSuchPrincipalException;
 import com.wikantik.auth.WikiPrincipal;
 import com.wikantik.auth.login.AbstractLoginModule;
 import com.wikantik.auth.login.HttpRequestCallback;
 import com.wikantik.auth.login.WikiEngineCallback;
-import com.wikantik.auth.subsystem.AuthSubsystemBridge;
-import com.wikantik.auth.user.UserDatabase;
 import org.pac4j.core.profile.UserProfile;
 import org.pac4j.core.util.Pac4jConstants;
 
@@ -105,21 +102,7 @@ public class SSOLoginModule extends AbstractLoginModule {
 
         try {
             handler.handle( callbacks );
-            final HttpServletRequest request = rcb.getRequest();
-            if( request == null ) {
-                throw new FailedLoginException( "No HTTP request available." );
-            }
-
-            final HttpSession session = request.getSession( false );
-            if( session == null ) {
-                throw new FailedLoginException( "No HTTP session available." );
-            }
-
-            // Look for pac4j user profiles in the session
-            final UserProfile profile = extractProfile( session );
-            if( profile == null ) {
-                throw new FailedLoginException( "No SSO user profile found in session." );
-            }
+            final UserProfile profile = requireSessionProfile( rcb.getRequest() );
 
             // Extract the login name from the profile using configured claim mappings
             final String loginName = resolveLoginName( profile );
@@ -132,42 +115,17 @@ public class SSOLoginModule extends AbstractLoginModule {
             // SSO-linked to this same subject — never silently adopt a local account.
             final Engine engine = ecb.getEngine();
             final String subject = resolveSubject( profile );
-            if( !isLinkAllowed( engine, loginName, subject ) ) {
+            if( !SSOAccountRules.isLinkAllowed( engine, loginName, subject ) ) {
                 throw new FailedLoginException(
                     "SSO identity '" + loginName + "' collides with an existing non-SSO account." );
             }
 
-            // Reject authentication for a locally-known locked/deactivated account.
-            // A missing local profile (not-yet-provisioned SSO identity) is not
-            // rejected — proceed on the IdP assertion alone.
-            if( engine != null ) {
-                final UserDatabase userDb =
-                    AuthSubsystemBridge.fromLegacyEngine( engine ).users().getUserDatabase();
-                if( userDb != null ) {
-                    try {
-                        final com.wikantik.auth.user.UserProfile wikiProfile =
-                            userDb.findByLoginName( loginName );
-                        if( wikiProfile.isLocked() ) {
-                            LOG.warn( "SSO login rejected: account is locked for user '{}'", loginName );
-                            throw new FailedLoginException( "Account is locked." );
-                        }
-                    } catch( final NoSuchPrincipalException e ) {
-                        LOG.debug( "SSO lock check: no local profile for '{}'; proceeding on IdP assertion", loginName );
-                    }
-                }
-            }
+            SSOAccountRules.rejectLockedAccount( engine, loginName );
 
             LOG.debug( "SSO login succeeded for user: {}", loginName );
             principals.add( new WikiPrincipal( loginName, WikiPrincipal.LOGIN_NAME ) );
 
-            // Auto-provision a local user profile if needed
-            if( engine != null ) {
-                final SSOConfig ssoConfig = SSOConfigHolder.getConfig( engine );
-                if( ssoConfig != null ) {
-                    new SSOAutoProvisionService( engine, ssoConfig )
-                        .provisionIfNeeded( loginName, subject, profile );
-                }
-            }
+            SSOAccountRules.provisionLocalProfile( engine, loginName, subject, profile );
 
             return true;
 
@@ -180,6 +138,29 @@ public class SSOLoginModule extends AbstractLoginModule {
         }
     }
 
+    /**
+     * Step 1 of {@link #login()}: the assertion must come from the caller's own HTTP session, never from
+     * request parameters. Fails closed (never returns {@code null}) when there is no request, no existing
+     * session (a session is never created here, so a stranger cannot mint one) or no pac4j profile in it.
+     */
+    private UserProfile requireSessionProfile( final HttpServletRequest request ) throws FailedLoginException {
+        if( request == null ) {
+            throw new FailedLoginException( "No HTTP request available." );
+        }
+
+        final HttpSession session = request.getSession( false );
+        if( session == null ) {
+            throw new FailedLoginException( "No HTTP session available." );
+        }
+
+        // Look for pac4j user profiles in the session
+        final UserProfile profile = extractProfile( session );
+        if( profile == null ) {
+            throw new FailedLoginException( "No SSO user profile found in session." );
+        }
+        return profile;
+    }
+
     /** Resolves the immutable subject claim used to verify account ownership. */
     private String resolveSubject( final UserProfile profile ) {
         final String subject = firstScalar( profile.getAttribute( getOption( OPTION_IDENTITY_CLAIM, "sub" ) ) );
@@ -187,31 +168,6 @@ public class SSOLoginModule extends AbstractLoginModule {
         // guard still holds because an SSO-linked account stores its real subject
         // in ATTR_SSO_SUBJECT, which a subject-less assertion cannot match.
         return subject != null ? subject : resolveLoginName( profile );
-    }
-
-    /**
-     * A login may bind to {@code loginName} only when no local profile exists
-     * yet, or the existing profile is SSO-linked to the same {@code subject}.
-     * This stops a hostile IdP from asserting a name that matches a local
-     * account and inheriting its identity.
-     */
-    private boolean isLinkAllowed( final Engine engine, final String loginName, final String subject ) {
-        if( engine == null ) {
-            return true; // unit contexts with no engine: nothing to collide with
-        }
-        final UserDatabase userDb = AuthSubsystemBridge.fromLegacyEngine( engine ).users().getUserDatabase();
-        if( userDb == null ) {
-            LOG.warn( "SSO collision check skipped: UserDatabase unavailable for login '{}'.", loginName );
-            return true;
-        }
-        try {
-            final com.wikantik.auth.user.UserProfile existing = userDb.findByLoginName( loginName );
-            final Object linked = existing.getAttributes().get( SSOAutoProvisionService.ATTR_SSO_SUBJECT );
-            return subject != null && subject.equals( linked );
-        } catch( final NoSuchPrincipalException e ) {
-            LOG.debug( "No user profile for login '{}'; no SSO identity collision: {}", loginName, e.getMessage() );
-            return true; // no collision — fresh SSO identity
-        }
     }
 
     /**

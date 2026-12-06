@@ -101,9 +101,6 @@ public class SpaRoutingFilter implements Filter {
 
     private static final Logger LOG = LogManager.getLogger( SpaRoutingFilter.class );
 
-    private static final String[] SPA_PREFIXES = { "/wiki/", "/edit/", "/diff/", "/admin/", "/work/" };
-    private static final String[] SPA_EXACT = { "/admin", "/admin/insights", "/search", "/page-graph", "/preferences", "/reset-password", "/login", "/me/mentions", "/change-password", "/work" };
-
     private volatile Engine engine;
     private ServletContext servletContext;
     private volatile String shellFingerprint;
@@ -225,14 +222,40 @@ public class SpaRoutingFilter implements Filter {
         return a;
     }
 
+    /** The site root and its welcome-file alias, which serve the front page in place. */
+    static boolean isReaderRoot( final String path ) {
+        return "".equals( path ) || "/".equals( path ) || "/index.html".equals( path );
+    }
+
     /**
      * Whether the SPA shell served for {@code path} is a reader page that carries the analytics tracker. Admin,
      * editor, diff, work and account routes never do.
      */
     static boolean isReaderRoute( final String path ) {
-        return "".equals( path ) || "/".equals( path ) || "/index.html".equals( path )
+        return isReaderRoot( path )
                 || path.startsWith( "/wiki/" ) || "/search".equals( path ) || "/page-graph".equals( path );
     }
+
+    /** The ordered routing decision; this filter supplies the shell-serving actions via {@link SpaRoutes.Host}. */
+    private final SpaRoutes routes = new SpaRoutes( new SpaRoutes.Host() {
+        @Override
+        public void serveShell( final HttpServletRequest req, final HttpServletResponse resp,
+                                final String contextPath, final String pageName,
+                                final String frontPageName ) throws IOException {
+            serveIndexHtml( req, resp, contextPath, pageName, frontPageName );
+        }
+
+        @Override
+        public void serveSiteRoot( final HttpServletRequest req, final HttpServletResponse resp,
+                                   final String contextPath ) throws IOException {
+            SpaRoutingFilter.this.serveSiteRoot( req, resp, contextPath );
+        }
+
+        @Override
+        public String frontPageName() {
+            return SpaRoutingFilter.this.frontPageName();
+        }
+    } );
 
     @Override
     public void doFilter( final ServletRequest request, final ServletResponse response,
@@ -251,72 +274,23 @@ public class SpaRoutingFilter implements Filter {
             ? rawUri.substring( contextPath.length() )
             : rawUri;
 
-        // 301 redirects for renamed SPA routes.
-        if ( "/graph".equals( path ) ) {
-            final String qs = req.getQueryString();
-            final String target = contextPath + "/page-graph" + ( qs != null ? "?" + qs : "" );
-            sendMovedPermanently( resp, target );
-            return;
-        }
-
-        // /wiki and /wiki/ have no page of their own; the front page lives at the site root.
-        if ( "/wiki/".equals( path ) || "/wiki".equals( path ) ) {
-            sendMovedPermanently( resp, contextPath + "/" );
-            return;
-        }
-
-        // The site root (and /index.html, which the container's welcome-file handling resolves it to)
-        // serves the front page in place, so the root URL carries real content and is canonical.
-        if ( "".equals( path ) || "/".equals( path ) || "/index.html".equals( path ) ) {
-            final Engine eng = resolveEngine();
-            final String front = eng != null ? eng.getFrontPage() : null;
-            // A missing front page still gets the plain shell with a 200 (never a 404 at the site root).
-            final boolean frontExists = front != null && !front.isEmpty() && resolvePageForCaching( front ) != null;
-            serveIndexHtml( req, resp, contextPath, frontExists ? front : null, front );
-            return;
-        }
-
-        // Let static assets through (JS, CSS, images, fonts, favicon).
-        // Cache headers are set by CacheHeaderFilter.
-        if ( path.contains( "." ) && !path.endsWith( ".html" ) ) {
+        if ( !routes.route( req, resp, chain, contextPath, path ) ) {
+            // Everything else passes through
             chain.doFilter( request, response );
-            return;
         }
+    }
 
-        // /wiki/* is always a browser navigation target — nothing else is
-        // mapped to that URL space. Always forward, regardless of Accept
-        // header, so crawlers (which send Accept: */* or omit the header)
-        // still receive the server-rendered semantic head + body fallback.
-        if ( path.startsWith( "/wiki/" ) ) {
-            final String pageName = extractPageName( path );
-            serveIndexHtml( req, resp, contextPath, pageName, frontPageName() );
-            return;
-        }
-
-        // Other SPA prefixes (/edit/, /diff/, /admin/) and exact
-        // routes (/search etc.) share URL space with JSON APIs, so we gate
-        // forwarding on Accept: text/html to let fetch() calls reach their
-        // servlets.
-        final String accept = req.getHeader( "Accept" );
-        final boolean isBrowserNavigation = accept != null && accept.contains( "text/html" );
-
-        if ( isBrowserNavigation ) {
-            for ( final String prefix : SPA_PREFIXES ) {
-                if ( path.startsWith( prefix ) ) {
-                    serveIndexHtml( req, resp, contextPath, null, null );
-                    return;
-                }
-            }
-            for ( final String exact : SPA_EXACT ) {
-                if ( path.equals( exact ) || path.startsWith( exact + "?" ) ) {
-                    serveIndexHtml( req, resp, contextPath, null, null );
-                    return;
-                }
-            }
-        }
-
-        // Everything else passes through
-        chain.doFilter( request, response );
+    /**
+     * The site root (and {@code /index.html}, which the container's welcome-file handling resolves it to) serves the
+     * front page in place, so the root URL carries real content and is canonical.
+     */
+    private void serveSiteRoot( final HttpServletRequest req, final HttpServletResponse resp,
+                                final String contextPath ) throws IOException {
+        final Engine eng = resolveEngine();
+        final String front = eng != null ? eng.getFrontPage() : null;
+        // A missing front page still gets the plain shell with a 200 (never a 404 at the site root).
+        final boolean frontExists = front != null && !front.isEmpty() && resolvePageForCaching( front ) != null;
+        serveIndexHtml( req, resp, contextPath, frontExists ? front : null, front );
     }
 
     /** The engine's front page name, or {@code null} when the engine is not available. */
@@ -361,6 +335,23 @@ public class SpaRoutingFilter implements Filter {
     }
 
     /**
+     * What is known about the caller's right to the page, resolved ONCE per request and threaded into both the ETag
+     * and the injection step: a denied caller must neither be server-rendered nor share a validator with a
+     * permitted one. {@code cacheablePage} is {@code null} for non-page routes (then the rest is neutral).
+     */
+    private record ViewState( Page cacheablePage, Session viewer, boolean viewAllowed, boolean viewerDependent ) { }
+
+    private ViewState resolveViewState( final HttpServletRequest req, final String pageName ) {
+        final Page cacheablePage = pageName != null && !pageName.isEmpty()
+                ? resolvePageForCaching( pageName ) : null;
+        if ( cacheablePage == null ) {
+            return new ViewState( null, null, true, false );
+        }
+        final Session viewer = viewerSession( req );
+        return new ViewState( cacheablePage, viewer, mayView( viewer, pageName ), isViewerDependent( pageName ) );
+    }
+
+    /**
      * Read {@code /index.html} from the servlet context, rewrite asset URLs to
      * include the current context path, inject semantic head/body for the
      * requested wiki page (if any), and write the result to the response.
@@ -372,76 +363,94 @@ public class SpaRoutingFilter implements Filter {
     private void serveIndexHtml( final HttpServletRequest req, final HttpServletResponse resp,
                                   final String contextPath, final String pageName,
                                   final String frontPageName ) throws IOException {
-        final Page cacheablePage = pageName != null && !pageName.isEmpty()
-                ? resolvePageForCaching( pageName ) : null;
         // The tracker tag is part of the shell this caller gets, so it is part of the validator: a copy cached with
         // the tag must not 304 once analytics is switched off, and vice versa.
+        final ViewState view = resolveViewState( req, pageName );
         final String trackerTag = readerRoute( req, contextPath ) ? analyticsSettings().trackerTag( contextPath ) : "";
-        final String trackerFp = trackerTag.isEmpty() ? "" : "-t" + Integer.toHexString( trackerTag.hashCode() );
-        // The caller and their view permission are resolved ONCE per request and threaded into both the ETag
-        // and the injection step: a denied caller must neither be server-rendered nor
-        // share a validator with a permitted one.
-        final Session viewer = cacheablePage == null ? null : viewerSession( req );
-        final boolean viewAllowed = cacheablePage == null || mayView( viewer, pageName );
-        final boolean viewerDependent = cacheablePage != null && isViewerDependent( pageName );
-        if ( viewerDependent && !isAnonymous( viewer ) ) {
-            // A transclusion, a plugin or a hub's hasPart renders per viewer: whatever the caller may not view is
-            // omitted, so a signed-in caller's body must never be replayed to anyone else via a 304 on the same
-            // browser. Anonymous visitors all see the same thing, so their copy stays revalidatable (below).
-            resp.setHeader( "Cache-Control", "private, no-store" );
-        } else if ( cacheablePage != null ) {
-            // The SSR output for a page is a pure function of (shell build, page
-            // version, mtime, viewer-allowed, and — for a per-viewer page — the anonymous audience) — the underlying
-            // render cache is already shared across users by content hash. private+no-cache forces revalidation
-            // on every navigation; matching validators short-circuit to a 304
-            // before any body read, render, or injection work.
-            final long lm = cacheablePage.getLastModified() == null
-                    ? 0L : cacheablePage.getLastModified().getTime();
-            final Engine policyEngine = resolveEngine();
-            final String policyFp = policyEngine == null ? "" : seoPolicy( policyEngine ).noindexFingerprint();
-            final String etag = etagFor( shellFingerprint( req.getServletContext() ) + policyFp + trackerFp,
-                    Math.max( cacheablePage.getVersion(), 1 ), lm, viewAllowed, viewerDependent );
-            resp.setHeader( "ETag", etag );
-            resp.setHeader( "Cache-Control", "private, no-cache" );
-            if ( etag.equals( req.getHeader( "If-None-Match" ) ) ) {
-                resp.setStatus( HttpServletResponse.SC_NOT_MODIFIED );
-                return;
-            }
-        } else {
-            setNoCacheHeaders( resp );
+        if ( applyCacheValidators( req, resp, view, trackerTag ) ) {
+            return;
         }
         final ServletContext ctx = req.getServletContext();
-        try ( InputStream in = ctx != null ? ctx.getResourceAsStream( "/index.html" ) : null ) {
-            if ( in == null ) {
-                resp.sendError( HttpServletResponse.SC_NOT_FOUND, "index.html not found" );
-                return;
-            }
-            final String html = new String( in.readAllBytes(), StandardCharsets.UTF_8 );
-            String rewritten = rewriteIndexHtml( html, contextPath );
-            if ( pageName != null && !pageName.isEmpty() ) {
-                if ( viewAllowed ) {
-                    rewritten = injectSemantic( rewritten, req, resp, pageName, frontPageName, viewer );
-                } else {
-                    // Denied: serve the bare SPA shell with a 404, exactly as for a page
-                    // that does not exist, so the restricted page's existence — and its
-                    // body, title, summary and JSON data island — stay hidden. The SPA
-                    // then renders its own not-found/permission view client-side.
-                    LOG.info( "SpaRoutingFilter: denying unauthorized server-side render of '{}'", pageName );
-                    resp.setStatus( HttpServletResponse.SC_NOT_FOUND );
-                }
-            }
-            if ( !trackerTag.isEmpty() ) {
-                final int headClose = rewritten.indexOf( "</head>" );
-                if ( headClose >= 0 ) {
-                    rewritten = rewritten.substring( 0, headClose ) + trackerTag + rewritten.substring( headClose );
-                }
-            }
-            final byte[] bytes = rewritten.getBytes( StandardCharsets.UTF_8 );
-            resp.setContentType( "text/html;charset=UTF-8" );
-            resp.setCharacterEncoding( "UTF-8" );
-            resp.setContentLength( bytes.length );
-            resp.getOutputStream().write( bytes );
+        final String html = readIndexHtml( ctx );
+        if ( html == null ) {
+            resp.sendError( HttpServletResponse.SC_NOT_FOUND, "index.html not found" );
+            return;
         }
+        String rewritten = rewriteIndexHtml( html, contextPath );
+        if ( pageName != null && !pageName.isEmpty() ) {
+            if ( view.viewAllowed() ) {
+                rewritten = injectSemantic( rewritten, req, resp, pageName, frontPageName, view.viewer() );
+            } else {
+                // Denied: serve the bare SPA shell with a 404, exactly as for a page
+                // that does not exist, so the restricted page's existence — and its
+                // body, title, summary and JSON data island — stay hidden. The SPA
+                // then renders its own not-found/permission view client-side.
+                LOG.info( "SpaRoutingFilter: denying unauthorized server-side render of '{}'", pageName );
+                resp.setStatus( HttpServletResponse.SC_NOT_FOUND );
+            }
+        }
+        rewritten = insertBefore( rewritten, rewritten.indexOf( "</head>" ), trackerTag );
+        final byte[] bytes = rewritten.getBytes( StandardCharsets.UTF_8 );
+        resp.setContentType( "text/html;charset=UTF-8" );
+        resp.setCharacterEncoding( "UTF-8" );
+        resp.setContentLength( bytes.length );
+        resp.getOutputStream().write( bytes );
+    }
+
+    /** The deployed shell, or {@code null} when the context or its {@code /index.html} is missing. */
+    private static String readIndexHtml( final ServletContext ctx ) throws IOException {
+        try ( InputStream in = ctx != null ? ctx.getResourceAsStream( "/index.html" ) : null ) {
+            return in == null ? null : new String( in.readAllBytes(), StandardCharsets.UTF_8 );
+        }
+    }
+
+    /** Splice {@code fragment} in at {@code index}; a negative index (marker absent) or empty fragment is a no-op. */
+    private static String insertBefore( final String doc, final int index, final String fragment ) {
+        if ( index < 0 || fragment.isEmpty() ) {
+            return doc;
+        }
+        return doc.substring( 0, index ) + fragment + doc.substring( index );
+    }
+
+    /**
+     * Set the caching headers for this response and short-circuit conditional requests.
+     *
+     * <p>Three cases, in this order: a per-viewer page for a signed-in caller is {@code private, no-store} (whatever
+     * the caller may not view is omitted, so their body must never be replayed to anyone else via a 304 on the same
+     * browser; anonymous visitors all see the same thing and stay revalidatable); any other page is
+     * {@code private, no-cache} with a validator, so matching validators short-circuit to a 304 before any body read,
+     * render or injection work; non-page routes get the plain no-cache headers.
+     *
+     * @return {@code true} when a 304 was sent and the response is complete
+     */
+    private boolean applyCacheValidators( final HttpServletRequest req, final HttpServletResponse resp,
+                                          final ViewState view, final String trackerTag ) {
+        final Page cacheablePage = view.cacheablePage();
+        if ( view.viewerDependent() && !isAnonymous( view.viewer() ) ) {
+            resp.setHeader( "Cache-Control", "private, no-store" );
+            return false;
+        }
+        if ( cacheablePage == null ) {
+            setNoCacheHeaders( resp );
+            return false;
+        }
+        // The SSR output for a page is a pure function of (shell build, page version, mtime, viewer-allowed, and —
+        // for a per-viewer page — the anonymous audience); the underlying render cache is already shared across
+        // users by content hash.
+        final String trackerFp = trackerTag.isEmpty() ? "" : "-t" + Integer.toHexString( trackerTag.hashCode() );
+        final long lm = cacheablePage.getLastModified() == null
+                ? 0L : cacheablePage.getLastModified().getTime();
+        final Engine policyEngine = resolveEngine();
+        final String policyFp = policyEngine == null ? "" : seoPolicy( policyEngine ).noindexFingerprint();
+        final String etag = etagFor( shellFingerprint( req.getServletContext() ) + policyFp + trackerFp,
+                Math.max( cacheablePage.getVersion(), 1 ), lm, view.viewAllowed(), view.viewerDependent() );
+        resp.setHeader( "ETag", etag );
+        resp.setHeader( "Cache-Control", "private, no-cache" );
+        if ( etag.equals( req.getHeader( "If-None-Match" ) ) ) {
+            resp.setStatus( HttpServletResponse.SC_NOT_MODIFIED );
+            return true;
+        }
+        return false;
     }
 
     private static boolean readerRoute( final HttpServletRequest req, final String contextPath ) {
@@ -643,14 +652,7 @@ public class SpaRoutingFilter implements Filter {
         if ( eng == null ) {
             return indexHtml;
         }
-        final PageManager pm;
-        try {
-            pm = PageSubsystemBridge.fromLegacyEngine( eng ).pages();
-        } catch ( final RuntimeException ex ) {
-            LOG.warn( "SpaRoutingFilter: PageManager lookup failed for '{}': {}",
-                    pageName, ex.getMessage() );
-            return indexHtml;
-        }
+        final PageManager pm = pageManagerOrNull( eng, pageName );
         if ( pm == null ) {
             return indexHtml;
         }
@@ -663,20 +665,13 @@ public class SpaRoutingFilter implements Filter {
                     ? HttpServletResponse.SC_GONE : HttpServletResponse.SC_NOT_FOUND );
             return indexHtml;
         }
-        final Page page;
-        final String rawText;
-        final java.util.Date modified;
-        try {
-            page = pm.getPage( pageName );
-            if ( page == null ) {
-                return indexHtml;
-            }
-            rawText = pm.getPureText( page );
-            modified = contentChangedDate( eng, page );
-        } catch ( final RuntimeException ex ) {
-            LOG.warn( "SpaRoutingFilter: failed to load page '{}': {}", pageName, ex.getMessage() );
+        final LoadedPage loaded = loadPage( eng, pm, pageName );
+        if ( loaded == null ) {
             return indexHtml;
         }
+        final Page page = loaded.page();
+        final String rawText = loaded.rawText();
+        final java.util.Date modified = loaded.modified();
         // Parsed once and threaded through the head, body-fallback, and data-island
         // derivations below — those used to each re-parse the same frontmatter.
         final String visibleText = ReaderText.withoutComments( AclDirectiveText.strip( rawText == null ? "" : rawText ) );
@@ -708,15 +703,57 @@ public class SpaRoutingFilter implements Filter {
                 ? contentHtml
                 : SemanticHeadRenderer.renderBodyFragment( pageName, parsed );
 
+        // Inject a JSON data island so the React reader renders immediately from
+        // the SSR data instead of refetching /api/pages on mount. A crawler's JS
+        // renderer may skip that fetch (or it may be slow), leaving an empty
+        // "Loading…" DOM that Google classifies as Soft 404. Seeding from the
+        // island keeps content on screen for the first paint and for crawlers.
+        // See PageView.jsx + useApi.js (initialData).
+        final String island = buildPageIsland( pageName, parsed, contentHtml, PublicIdentities.forEngine( eng ) );
+        return assembleDocument( indexHtml, head, rootBody, island );
+    }
+
+    /** The page as read for server-side rendering; see {@link #loadPage}. */
+    private record LoadedPage( Page page, String rawText, java.util.Date modified ) { }
+
+    /** The page manager, or {@code null} when it (or its lookup) is unavailable — callers then serve the plain shell. */
+    private static PageManager pageManagerOrNull( final Engine eng, final String pageName ) {
+        try {
+            return PageSubsystemBridge.fromLegacyEngine( eng ).pages();
+        } catch ( final RuntimeException ex ) {
+            LOG.warn( "SpaRoutingFilter: PageManager lookup failed for '{}': {}",
+                    pageName, ex.getMessage() );
+            return null;
+        }
+    }
+
+    /** Load the page, its raw text and its content-changed date; {@code null} when it vanished or any read failed. */
+    private static LoadedPage loadPage( final Engine eng, final PageManager pm, final String pageName ) {
+        try {
+            final Page page = pm.getPage( pageName );
+            if ( page == null ) {
+                return null;
+            }
+            final String rawText = pm.getPureText( page );
+            return new LoadedPage( page, rawText, contentChangedDate( eng, page ) );
+        } catch ( final RuntimeException ex ) {
+            LOG.warn( "SpaRoutingFilter: failed to load page '{}': {}", pageName, ex.getMessage() );
+            return null;
+        }
+    }
+
+    /**
+     * Splice the per-page head, body and data island into the shell. Each marker is optional: a shell missing one is
+     * left without that fragment rather than failing, because the SPA still renders client-side.
+     */
+    private static String assembleDocument( final String indexHtml, final String head, final String rootBody,
+                                            final String island ) {
         // Drop the static shell <title>; renderHead emits a per-page <title>,
         // so stripping the shell one leaves exactly one (correct) title element.
         // Likewise drop the "JavaScript is required" notice: this page carries real content, and crawlers
         // that read <noscript> would otherwise index the notice as part of it.
         String out = stripNoscriptNotice( stripShellTitle( indexHtml ) );
-        final int headClose = out.indexOf( "</head>" );
-        if ( headClose >= 0 ) {
-            out = out.substring( 0, headClose ) + head + out.substring( headClose );
-        }
+        out = insertBefore( out, out.indexOf( "</head>" ), head );
         // Replace the SPA loading fallback inside <div id="root"> with the
         // server-rendered body fragment. React will overwrite this when it
         // mounts on the root element.
@@ -728,18 +765,8 @@ public class SpaRoutingFilter implements Filter {
                 out = out.substring( 0, rootInner ) + rootBody + out.substring( rootClose );
             }
         }
-        // Inject a JSON data island so the React reader renders immediately from
-        // the SSR data instead of refetching /api/pages on mount. A crawler's JS
-        // renderer may skip that fetch (or it may be slow), leaving an empty
-        // "Loading…" DOM that Google classifies as Soft 404. Seeding from the
-        // island keeps content on screen for the first paint and for crawlers.
-        // See PageView.jsx + useApi.js (initialData).
-        final String island = buildPageIsland( pageName, parsed, contentHtml, PublicIdentities.forEngine( eng ) );
         if ( island != null ) {
-            final int bodyClose = out.lastIndexOf( "</body>" );
-            if ( bodyClose >= 0 ) {
-                out = out.substring( 0, bodyClose ) + island + out.substring( bodyClose );
-            }
+            out = insertBefore( out, out.lastIndexOf( "</body>" ), island );
         }
         return out;
     }
@@ -911,22 +938,6 @@ public class SpaRoutingFilter implements Filter {
         resp.setHeader( "Pragma", "no-cache" );
         resp.setHeader( "Expires", "0" );
         resp.setHeader( "Vary", "*" );
-    }
-
-    /**
-     * Emits a 301 with the given {@code Location} only when the target is free
-     * of CR/LF — guarding against HTTP response-splitting, since the redirect
-     * target is built from request-derived path/query fragments. A tainted
-     * target yields a 400 instead.
-     */
-    private static void sendMovedPermanently( final HttpServletResponse resp, final String target )
-            throws IOException {
-        if ( target.indexOf( '\r' ) >= 0 || target.indexOf( '\n' ) >= 0 ) {
-            resp.sendError( HttpServletResponse.SC_BAD_REQUEST );
-            return;
-        }
-        resp.setStatus( HttpServletResponse.SC_MOVED_PERMANENTLY );
-        resp.setHeader( "Location", target );
     }
 
     @Override

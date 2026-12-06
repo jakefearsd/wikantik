@@ -341,42 +341,37 @@ public final class IngestDocumentsCli {
         public boolean force    = false;
         public boolean showHelp = false;
 
+        /** Flag name to the mutation it performs on {@link Args}. */
+        private static final OptionTable< Args > OPTIONS = new OptionTable< Args >()
+            .flag( "-h", a -> a.showHelp = true )
+            .flag( "--help", a -> a.showHelp = true )
+            .value( "--base-url", ( a, v ) -> a.baseUrl = v )
+            .value( "--dir", ( a, v ) -> a.dir = v )
+            .value( "--user", ( a, v ) -> a.user = v )
+            .value( "--password", ( a, v ) -> a.password = v )
+            .flag( "--force", a -> a.force = true );
+
         public static Args parse( final String[] argv ) {
             final Args a = new Args();
-            for ( int i = 0; i < argv.length; i++ ) {
-                final String k = argv[ i ];
-                switch ( k ) {
-                    case "-h", "--help"  -> a.showHelp  = true;
-                    case "--base-url"    -> a.baseUrl   = req( argv, ++i, k );
-                    case "--dir"         -> a.dir       = req( argv, ++i, k );
-                    case "--user"        -> a.user      = req( argv, ++i, k );
-                    case "--password"    -> a.password  = req( argv, ++i, k );
-                    case "--force"       -> a.force     = true;
-                    default -> throw new IllegalArgumentException( "unknown argument: " + k );
-                }
-            }
+            OPTIONS.apply( argv, a );
             if ( !a.showHelp ) {
-                if ( a.baseUrl == null || a.baseUrl.isBlank() ) {
-                    throw new IllegalArgumentException( "--base-url is required" );
-                }
-                if ( a.dir == null || a.dir.isBlank() ) {
-                    throw new IllegalArgumentException( "--dir is required" );
-                }
-                if ( a.user == null || a.user.isBlank() ) {
-                    throw new IllegalArgumentException( "--user is required" );
-                }
-                if ( a.password == null || a.password.isBlank() ) {
-                    throw new IllegalArgumentException( "--password is required" );
-                }
+                a.validate();
             }
             return a;
         }
 
-        private static String req( final String[] argv, final int i, final String flag ) {
-            if ( i >= argv.length ) {
-                throw new IllegalArgumentException( flag + " requires a value" );
+        /** Every connection option is mandatory except under {@code --help}; checked in a fixed order. */
+        private void validate() {
+            requirePresent( baseUrl, "--base-url" );
+            requirePresent( dir, "--dir" );
+            requirePresent( user, "--user" );
+            requirePresent( password, "--password" );
+        }
+
+        private static void requirePresent( final String value, final String flag ) {
+            if ( value == null || value.isBlank() ) {
+                throw new IllegalArgumentException( flag + " is required" );
             }
-            return argv[ i ];
         }
     }
 }

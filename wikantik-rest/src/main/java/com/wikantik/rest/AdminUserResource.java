@@ -461,6 +461,31 @@ public class AdminUserResource extends RestServletBase {
         }
     }
 
+    /**
+     * The checks that run before any database access on create: login name present, password present, password meets
+     * the policy. Checked in that order so the first failing field is the one reported.
+     *
+     * @return {@code true} when valid; otherwise a 400 has been written and the caller must return
+     */
+    private boolean validateCreateCredentials( final HttpServletResponse response, final String loginName,
+                                               final String password ) throws IOException {
+        if ( loginName == null || loginName.isBlank() ) {
+            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "loginName is required" );
+            return false;
+        }
+        if ( password == null || password.isBlank() ) {
+            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "password is required" );
+            return false;
+        }
+        final List<String> passwordErrors = PasswordValidator.validate( password, getSubsystems().core().properties().asProperties() );
+        if ( !passwordErrors.isEmpty() ) {
+            sendError( response, HttpServletResponse.SC_BAD_REQUEST,
+                    passwordErrors.stream().map( PasswordValidator::describeError ).collect( java.util.stream.Collectors.joining( "; " ) ) );
+            return false;
+        }
+        return true;
+    }
+
     private void handleCreateUser( final HttpServletRequest request, final HttpServletResponse response )
             throws IOException {
         final JsonObject body = parseJsonBody( request, response );
@@ -472,18 +497,7 @@ public class AdminUserResource extends RestServletBase {
         final String bio = getJsonString( body, "bio" );
         final String password = getJsonString( body, "password" );
 
-        if ( loginName == null || loginName.isBlank() ) {
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "loginName is required" );
-            return;
-        }
-        if ( password == null || password.isBlank() ) {
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "password is required" );
-            return;
-        }
-        final List<String> passwordErrors = PasswordValidator.validate( password, getSubsystems().core().properties().asProperties() );
-        if ( !passwordErrors.isEmpty() ) {
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                    passwordErrors.stream().map( PasswordValidator::describeError ).collect( java.util.stream.Collectors.joining( "; " ) ) );
+        if ( !validateCreateCredentials( response, loginName, password ) ) {
             return;
         }
 

@@ -60,22 +60,32 @@ public final class EmbeddingTextBuilder {
      */
     public static String forDocument(final PageContext ctx, final List<String> headingPath,
                                      final String body) {
-        final List<String> inline = new ArrayList<>();
-        if (ctx != null && notBlank(ctx.title()))   inline.add("Page: " + ctx.title().strip());
-        if (ctx != null && notBlank(ctx.cluster())) inline.add("Cluster: " + ctx.cluster().strip());
-        final String section = joinHeadings(headingPath);
-        if (!section.isEmpty())                      inline.add("Section: " + section);
-
-        final StringBuilder header = new StringBuilder(String.join(" | ", inline));
-        if (ctx != null && notBlank(ctx.summary())) {
-            if (header.length() > 0) header.append('\n');
-            header.append("Summary: ").append(ctx.summary().strip());
-        }
-        if (header.length() == 0) {
+        final PageContext c = ctx == null ? PageContext.EMPTY : ctx;
+        final String header = header( c, joinHeadings( headingPath ) );
+        if (header.isEmpty()) {
             return body == null ? "" : body;
         }
-        header.append("\n\n");
-        if (body != null) header.append(body);
+        return body == null ? header + "\n\n" : header + "\n\n" + body;
+    }
+
+    /**
+     * The context header without the trailing blank line: {@code "Page: t | Cluster: c | Section: s"} (any
+     * subset, in that order, joined by {@code " | "}) followed, on its own line, by {@code "Summary: ..."}.
+     * The summary line only gets a leading newline when an inline part precedes it, so a summary-only header
+     * has none. Returns {@code ""} when every piece is absent. Every value is stripped; this exact shape is
+     * embedded into each chunk vector, so do not reorder or re-delimit.
+     */
+    private static String header(final PageContext c, final String section) {
+        final List<String> inline = new ArrayList<>();
+        if (notBlank(c.title()))   inline.add("Page: " + c.title().strip());
+        if (notBlank(c.cluster())) inline.add("Cluster: " + c.cluster().strip());
+        if (!section.isEmpty())    inline.add("Section: " + section);
+
+        final StringBuilder header = new StringBuilder(String.join(" | ", inline));
+        if (notBlank(c.summary())) {
+            if (header.length() > 0) header.append('\n');
+            header.append("Summary: ").append(c.summary().strip());
+        }
         return header.toString();
     }
 

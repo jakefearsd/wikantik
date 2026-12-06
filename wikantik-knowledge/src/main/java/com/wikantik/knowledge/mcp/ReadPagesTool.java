@@ -140,13 +140,7 @@ public class ReadPagesTool extends AbstractMcpTool {
                     "slugs exceeds cap of " + MAX_SLUGS + " entries" );
         }
 
-        // Dedupe preserving input order
-        final LinkedHashSet< String > slugs = new LinkedHashSet<>();
-        for ( final Object o : rawList ) {
-            if ( o == null ) continue;
-            final String s = o.toString().trim();
-            if ( !s.isEmpty() ) slugs.add( s );
-        }
+        final LinkedHashSet< String > slugs = dedupeSlugs( rawList );
         if ( slugs.isEmpty() ) {
             return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON,
                     "slugs is required and must contain at least one entry" );
@@ -154,45 +148,64 @@ public class ReadPagesTool extends AbstractMcpTool {
 
         final List< Map< String, Object > > out = new ArrayList<>( slugs.size() );
         for ( final String slug : slugs ) {
-            final Map< String, Object > entry = new LinkedHashMap<>();
-            entry.put( "slug", slug );
-            // Guest view-ACL: a restricted page is hidden as not_found — indistinguishable from a
-            // missing page — and its body is never read. The MCP surface has no caller identity, so
-            // it can only return publicly-viewable content (see PageViewGate).
-            if ( !viewGate.canView( slug ) ) {
-                entry.put( "content", null );
-                entry.put( "error", "not_found" );
-                if ( metrics != null ) metrics.recordPartialFailure( "not_found" );
-                out.add( entry );
-                continue;
-            }
-            try {
-                // getPageWithoutMetadata, not getPage: this is an existence check only — the body
-                // comes from getPureText below. getPage() would additionally run the provider's
-                // refreshMetadata(), parsing each page through the markup pipeline to populate
-                // variables nothing here reads — up to 20 wasted parses per call.
-                final Page page = pageManager.getPageWithoutMetadata( slug, PageProvider.LATEST_VERSION );
-                if ( page == null ) {
-                    entry.put( "content", null );
-                    entry.put( "error", "not_found" );
-                    if ( metrics != null ) metrics.recordPartialFailure( "not_found" );
-                } else {
-                    // Every caller here is a guest (see PageViewGate), so access-rule directives — which name people
-                    // by login — are never returned, nor are comments (read-only keys never write the text back).
-                    final String text = LiveFrontmatter.expandRawText( ReaderText.withoutComments(
-                            AclDirectiveText.strip( pageManager.getPureText( slug, PageProvider.LATEST_VERSION ) ) ),
-                            liveValues.get() );
-                    entry.put( "content", text == null ? "" : text );
-                }
-            } catch ( final Exception e ) {
-                LOG.warn( "read_pages: lookup failed for {}: {}", slug, e.getMessage() );
-                entry.put( "content", null );
-                entry.put( "error", "internal_error" );
-                if ( metrics != null ) metrics.recordPartialFailure( "internal_error" );
-            }
-            out.add( entry );
+            out.add( readOne( slug ) );
         }
 
         return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, Map.of( "pages", out ) );
+    }
+
+    /** Trims, drops nulls and blanks, and removes duplicates while keeping the caller's order. */
+    private static LinkedHashSet< String > dedupeSlugs( final List< ? > rawList ) {
+        final LinkedHashSet< String > slugs = new LinkedHashSet<>();
+        for ( final Object o : rawList ) {
+            if ( o == null ) continue;
+            final String s = o.toString().trim();
+            if ( !s.isEmpty() ) slugs.add( s );
+        }
+        return slugs;
+    }
+
+    /**
+     * Reads one page into its result entry. A failure for one slug is data, never an exception: the
+     * batch must still return the other pages. The entry key order (slug, content, error) is the
+     * wire order clients see.
+     */
+    private Map< String, Object > readOne( final String slug ) {
+        final Map< String, Object > entry = new LinkedHashMap<>();
+        entry.put( "slug", slug );
+        // Guest view-ACL: a restricted page is hidden as not_found — indistinguishable from a
+        // missing page — and its body is never read. The MCP surface has no caller identity, so
+        // it can only return publicly-viewable content (see PageViewGate).
+        if ( !viewGate.canView( slug ) ) {
+            return failed( entry, "not_found" );
+        }
+        try {
+            // getPageWithoutMetadata, not getPage: this is an existence check only — the body
+            // comes from getPureText below. getPage() would additionally run the provider's
+            // refreshMetadata(), parsing each page through the markup pipeline to populate
+            // variables nothing here reads — up to 20 wasted parses per call.
+            final Page page = pageManager.getPageWithoutMetadata( slug, PageProvider.LATEST_VERSION );
+            if ( page == null ) {
+                return failed( entry, "not_found" );
+            }
+            // Every caller here is a guest (see PageViewGate), so access-rule directives — which name people
+            // by login — are never returned, nor are comments (read-only keys never write the text back).
+            final String text = LiveFrontmatter.expandRawText( ReaderText.withoutComments(
+                    AclDirectiveText.strip( pageManager.getPureText( slug, PageProvider.LATEST_VERSION ) ) ),
+                    liveValues.get() );
+            entry.put( "content", text == null ? "" : text );
+        } catch ( final Exception e ) {
+            LOG.warn( "read_pages: lookup failed for {}: {}", slug, e.getMessage() );
+            return failed( entry, "internal_error" );
+        }
+        return entry;
+    }
+
+    /** Marks {@code entry} as a per-page failure (null content plus the error code) and counts it. */
+    private Map< String, Object > failed( final Map< String, Object > entry, final String error ) {
+        entry.put( "content", null );
+        entry.put( "error", error );
+        if ( metrics != null ) metrics.recordPartialFailure( error );
+        return entry;
     }
 }

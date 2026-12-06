@@ -67,49 +67,87 @@ public final class ScimPatchApplier {
         return value.getAsBoolean();
     }
 
-    public static Result apply( final JsonObject patchOp ) {
-        Boolean activeChange = null;
+    /**
+     * Accumulates the effect of the operations in order. {@code activeChange} is last-writer-wins
+     * across operations, and {@code attrs} keeps insertion order, so the order operations are
+     * applied in is observable and must follow the request.
+     */
+    private static final class Accumulator {
+        Boolean activeChange;
         final JsonObject attrs = new JsonObject();
+    }
+
+    /**
+     * Applies each operation of a PatchOp in request order.
+     *
+     * @throws UnsupportedPatchException for a missing Operations array, a complex path, an unknown
+     *         op, or an unremovable attribute (each carries the RFC 7644 section 3.12 scimType)
+     */
+    public static Result apply( final JsonObject patchOp ) {
         if ( !patchOp.has( "Operations" ) || !patchOp.get( "Operations" ).isJsonArray() ) {
             throw new UnsupportedPatchException( "PatchOp missing Operations array" );
         }
+        final Accumulator acc = new Accumulator();
         for ( final JsonElement opEl : patchOp.getAsJsonArray( "Operations" ) ) {
-            final JsonObject op = opEl.getAsJsonObject();
-            final String operation = op.has( "op" ) ? op.get( "op" ).getAsString().toLowerCase( Locale.ROOT ) : "";
-            final String path = op.has( "path" ) && !op.get( "path" ).isJsonNull()
-                    ? op.get( "path" ).getAsString() : null;
-            if ( path != null && ( path.contains( "[" ) || path.contains( "." ) && path.contains( " " ) ) ) {
-                throw new UnsupportedPatchException( "Complex PATCH path not supported: " + path );
-            }
-            switch ( operation ) {
-                case "replace", "add" -> {
-                    if ( "active".equals( path ) ) {
-                        activeChange = activeValue( op.get( "value" ) );
-                    } else if ( path == null && op.has( "value" ) && op.get( "value" ).isJsonObject() ) {
-                        // No path: the value object carries the attributes (Entra style).
-                        final JsonObject v = op.getAsJsonObject( "value" );
-                        if ( v.has( "active" ) ) activeChange = activeValue( v.get( "active" ) );
-                        v.entrySet().forEach( e -> { if ( !"active".equals( e.getKey() ) ) attrs.add( e.getKey(), e.getValue() ); } );
-                    } else if ( path != null ) {
-                        attrs.add( path, op.get( "value" ) );
-                    }
-                }
-                case "remove" -> {
-                    // Removing a simple attribute → represent as JSON null. Only attributes that may be
-                    // empty can be removed; the rest are required or read-only (RFC 7644 section 3.5.2.3).
-                    if ( path != null ) {
-                        if ( REMOVABLE.contains( path ) ) {
-                            attrs.add( path, com.google.gson.JsonNull.INSTANCE );
-                        } else if ( PROTECTED.contains( path ) ) {
-                            throw new UnsupportedPatchException( "mutability", "Cannot remove '" + path + "'" );
-                        } else {
-                            throw new UnsupportedPatchException( "noTarget", "No such attribute to remove: " + path );
-                        }
-                    }
-                }
-                default -> throw new UnsupportedPatchException( "Unsupported op: " + operation );
-            }
+            applyOperation( opEl.getAsJsonObject(), acc );
         }
-        return new Result( activeChange, attrs );
+        return new Result( acc.activeChange, acc.attrs );
+    }
+
+    /** Validates the path, then dispatches on the (case-insensitive) op name. */
+    private static void applyOperation( final JsonObject op, final Accumulator acc ) {
+        final String operation = op.has( "op" ) ? op.get( "op" ).getAsString().toLowerCase( Locale.ROOT ) : "";
+        final String path = op.has( "path" ) && !op.get( "path" ).isJsonNull()
+                ? op.get( "path" ).getAsString() : null;
+        // Value filters ("emails[type eq ...]") and dotted paths with embedded filters are out of scope.
+        if ( path != null && ( path.contains( "[" ) || path.contains( "." ) && path.contains( " " ) ) ) {
+            throw new UnsupportedPatchException( "Complex PATCH path not supported: " + path );
+        }
+        switch ( operation ) {
+            case "replace", "add" -> applySet( op, path, acc );
+            case "remove" -> applyRemove( path, acc );
+            default -> throw new UnsupportedPatchException( "Unsupported op: " + operation );
+        }
+    }
+
+    /**
+     * add/replace. Three shapes, checked in this order: {@code path=active} toggles active; no path
+     * with an object value carries the attributes (Entra style, where {@code active} may ride along);
+     * any other path sets that attribute. A no-path op with a non-object value is silently ignored.
+     */
+    private static void applySet( final JsonObject op, final String path, final Accumulator acc ) {
+        if ( "active".equals( path ) ) {
+            acc.activeChange = activeValue( op.get( "value" ) );
+        } else if ( path == null && op.has( "value" ) && op.get( "value" ).isJsonObject() ) {
+            final JsonObject v = op.getAsJsonObject( "value" );
+            if ( v.has( "active" ) ) {
+                acc.activeChange = activeValue( v.get( "active" ) );
+            }
+            v.entrySet().forEach( e -> {
+                if ( !"active".equals( e.getKey() ) ) {
+                    acc.attrs.add( e.getKey(), e.getValue() );
+                }
+            } );
+        } else if ( path != null ) {
+            acc.attrs.add( path, op.get( "value" ) );
+        }
+    }
+
+    /**
+     * remove. A removed simple attribute is represented as JSON null. Only attributes that may be
+     * empty can be removed; the rest are required or read-only (RFC 7644 section 3.5.2.3). A remove
+     * without a path is ignored.
+     */
+    private static void applyRemove( final String path, final Accumulator acc ) {
+        if ( path == null ) {
+            return;
+        }
+        if ( REMOVABLE.contains( path ) ) {
+            acc.attrs.add( path, com.google.gson.JsonNull.INSTANCE );
+        } else if ( PROTECTED.contains( path ) ) {
+            throw new UnsupportedPatchException( "mutability", "Cannot remove '" + path + "'" );
+        } else {
+            throw new UnsupportedPatchException( "noTarget", "No such attribute to remove: " + path );
+        }
     }
 }

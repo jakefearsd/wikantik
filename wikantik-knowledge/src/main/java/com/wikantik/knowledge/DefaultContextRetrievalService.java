@@ -88,38 +88,73 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
     private final ContributingChunkAssembler contributingChunkAssembler;
     private final Supplier< PublicIdentity > publicIdentity;
 
-    public DefaultContextRetrievalService(
-            final Engine engine,
-            final SearchManager searchManager,
-            final HybridSearchService hybridSearch,
-            final ChunkVectorIndex chunkIndex,
-            final ContentChunkRepository chunkRepo,
-            final com.wikantik.search.embedding.PageEmbeddingSimilarity pageSimilarity,
-            final PageManager pageManager,
-            final FrontmatterMetadataCache fmCache,
-            final String publicBaseUrl,
-            final com.wikantik.api.ontology.OntologyQueryService ontologyQuery ) {
-        this( engine, searchManager, hybridSearch, chunkIndex, chunkRepo, pageSimilarity,
-              pageManager, fmCache, publicBaseUrl, ontologyQuery, () -> null );
+    /**
+     * Starts a {@link Builder}; every collaborator except {@code engine}, {@code searchManager} and
+     * {@code pageManager} is optional and may be left unset or {@code null}.
+     */
+    public static Builder builder() {
+        return new Builder();
     }
 
     /**
-     * @param publicIdentity resolves a page's stored author to its display name at call time (a supplier because
-     *        the Auth subsystem is built after this service's collaborators); {@code () -> null} leaves authors
-     *        exactly as stored and is meant only for tests that do not exercise names
+     * Collects the service's ten-odd collaborators by name instead of by position -- most are
+     * optional {@code null}s, and a positional list of that many same-looking references is easy to
+     * transpose silently. {@link #build()} applies the same required-dependency checks the
+     * constructor always did.
      */
-    public DefaultContextRetrievalService(
-            final Engine engine,
-            final SearchManager searchManager,
-            final HybridSearchService hybridSearch,
-            final ChunkVectorIndex chunkIndex,
-            final ContentChunkRepository chunkRepo,
-            final com.wikantik.search.embedding.PageEmbeddingSimilarity pageSimilarity,
-            final PageManager pageManager,
-            final FrontmatterMetadataCache fmCache,
-            final String publicBaseUrl,
-            final com.wikantik.api.ontology.OntologyQueryService ontologyQuery,
-            final Supplier< PublicIdentity > publicIdentity ) {
+    public static final class Builder {
+        private Engine engine;
+        private SearchManager searchManager;
+        private HybridSearchService hybridSearch;
+        private ChunkVectorIndex chunkIndex;
+        private ContentChunkRepository chunkRepo;
+        private com.wikantik.search.embedding.PageEmbeddingSimilarity pageSimilarity;
+        private PageManager pageManager;
+        private FrontmatterMetadataCache fmCache;
+        private String publicBaseUrl;
+        private com.wikantik.api.ontology.OntologyQueryService ontologyQuery;
+        private Supplier< PublicIdentity > publicIdentity;
+
+        private Builder() { }
+
+        public Builder engine( final Engine engine ) { this.engine = engine; return this; }
+        public Builder searchManager( final SearchManager searchManager ) { this.searchManager = searchManager; return this; }
+        public Builder hybridSearch( final HybridSearchService hybridSearch ) { this.hybridSearch = hybridSearch; return this; }
+        public Builder chunkIndex( final ChunkVectorIndex chunkIndex ) { this.chunkIndex = chunkIndex; return this; }
+        public Builder chunkRepo( final ContentChunkRepository chunkRepo ) { this.chunkRepo = chunkRepo; return this; }
+        public Builder pageSimilarity( final com.wikantik.search.embedding.PageEmbeddingSimilarity pageSimilarity ) {
+            this.pageSimilarity = pageSimilarity; return this;
+        }
+        public Builder pageManager( final PageManager pageManager ) { this.pageManager = pageManager; return this; }
+        public Builder fmCache( final FrontmatterMetadataCache fmCache ) { this.fmCache = fmCache; return this; }
+        public Builder publicBaseUrl( final String publicBaseUrl ) { this.publicBaseUrl = publicBaseUrl; return this; }
+        public Builder ontologyQuery( final com.wikantik.api.ontology.OntologyQueryService ontologyQuery ) {
+            this.ontologyQuery = ontologyQuery; return this;
+        }
+
+        /**
+         * @param publicIdentity resolves a page's stored author to its display name at call time (a supplier because
+         *        the Auth subsystem is built after this service's collaborators); unset or {@code null} leaves authors
+         *        exactly as stored and is meant only for tests that do not exercise names
+         */
+        public Builder publicIdentity( final Supplier< PublicIdentity > publicIdentity ) {
+            this.publicIdentity = publicIdentity; return this;
+        }
+
+        /** @throws IllegalArgumentException if engine, searchManager or pageManager is unset */
+        public DefaultContextRetrievalService build() {
+            return new DefaultContextRetrievalService( this );
+        }
+    }
+
+    private DefaultContextRetrievalService( final Builder b ) {
+        final Engine engine = b.engine;
+        final SearchManager searchManager = b.searchManager;
+        final HybridSearchService hybridSearch = b.hybridSearch;
+        final PageManager pageManager = b.pageManager;
+        final String publicBaseUrl = b.publicBaseUrl;
+        final com.wikantik.api.ontology.OntologyQueryService ontologyQuery = b.ontologyQuery;
+        final Supplier< PublicIdentity > publicIdentity = b.publicIdentity;
         if ( engine == null ) throw new IllegalArgumentException( "engine required" );
         if ( searchManager == null ) throw new IllegalArgumentException( "searchManager required" );
         if ( pageManager == null ) throw new IllegalArgumentException( "pageManager required" );
@@ -134,11 +169,11 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
         // expanded with ontology-derived terms before search. Null = no expansion.
         this.ontologyQuery = ontologyQuery;
         this.publicIdentity = publicIdentity == null ? () -> null : publicIdentity;
-        this.relatedPagesFinder = new RelatedPagesFinder( pageSimilarity, name -> pageStillExists( pageManager, name ) );
-        this.pageListEngine = new PageListEngine( pageManager, fmCache,
+        this.relatedPagesFinder = new RelatedPagesFinder( b.pageSimilarity, name -> pageStillExists( pageManager, name ) );
+        this.pageListEngine = new PageListEngine( pageManager, b.fmCache,
             ( page, meta ) -> buildRetrievedPage( page, meta, 0.0, List.of(), List.of() ), this.publicIdentity,
             indexedInlineTags( engine ) );
-        this.contributingChunkAssembler = new ContributingChunkAssembler( chunkIndex, chunkRepo, hybridSearch,
+        this.contributingChunkAssembler = new ContributingChunkAssembler( b.chunkIndex, b.chunkRepo, hybridSearch,
             () -> com.wikantik.livevalues.LiveValuesLookup.of( engine ) );
     }
 
@@ -199,17 +234,19 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
             com.wikantik.knowledge.subsystem.KnowledgeSubsystemBridge.fromLegacyEngine( engine );
         final com.wikantik.search.subsystem.SearchSubsystem.Services search =
             com.wikantik.search.subsystem.SearchSubsystemBridge.fromLegacyEngine( engine );
-        return new DefaultContextRetrievalService(
-            engine, sm,
-            search.hybridSearch(),
-            search.chunkVectorIndex(),
-            kg.contentChunkRepository(),
-            search.pageSimilarity(),
-            pm,
-            search.frontmatterMetadataCache(),
-            publicBaseUrl( engine ),
-            ontologyQueryFor( engine ),
-            () -> AuthSubsystemBridge.fromLegacyEngine( engine ).publicIdentity() );
+        return builder()
+            .engine( engine )
+            .searchManager( sm )
+            .hybridSearch( search.hybridSearch() )
+            .chunkIndex( search.chunkVectorIndex() )
+            .chunkRepo( kg.contentChunkRepository() )
+            .pageSimilarity( search.pageSimilarity() )
+            .pageManager( pm )
+            .fmCache( search.frontmatterMetadataCache() )
+            .publicBaseUrl( publicBaseUrl( engine ) )
+            .ontologyQuery( ontologyQueryFor( engine ) )
+            .publicIdentity( () -> AuthSubsystemBridge.fromLegacyEngine( engine ).publicIdentity() )
+            .build();
     }
 
     /**

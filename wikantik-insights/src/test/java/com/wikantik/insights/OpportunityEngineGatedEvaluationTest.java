@@ -87,9 +87,16 @@ class OpportunityEngineGatedEvaluationTest {
                 "jakemon-supplied action", TODAY, false );
 
         final int siteImpressions28d = 2000; // below the default gate of 5000
-        final Backlog backlog = engine.evaluateGated( agentGapDemandRow(), visibilityRowsForAllThreeRules(),
-                List.of( imported ), pageFactsForAllThreeRules(), List.of(), Map.of(),
-                siteImpressions28d, Set.of(), curve, TODAY, defaults );
+        final Backlog backlog = engine.evaluateGated( EvaluationInput.builder()
+                .demandRows( agentGapDemandRow() )
+                .visibilityRows( visibilityRowsForAllThreeRules() )
+                .imported( List.of( imported ) )
+                .pageFacts( pageFactsForAllThreeRules() )
+                .siteImpressions28d( siteImpressions28d )
+                .curve( curve )
+                .today( TODAY )
+                .config( defaults )
+                .build() );
 
         final List<String> firedTypes = backlog.opportunities().stream().map( Opportunity::type ).toList();
         assertTrue( firedTypes.contains( OpportunityEngine.AGENT_GAP ), "AGENT_GAP is never gated" );
@@ -119,9 +126,15 @@ class OpportunityEngineGatedEvaluationTest {
     @Test
     void gateOpenRunsAllRulesAndReportsNothingSuppressed() {
         final int siteImpressions28d = 5000; // exactly at the default gate -- open (>=)
-        final Backlog backlog = engine.evaluateGated( agentGapDemandRow(), visibilityRowsForAllThreeRules(),
-                List.of(), pageFactsForAllThreeRules(), List.of(), Map.of(),
-                siteImpressions28d, Set.of(), curve, TODAY, defaults );
+        final Backlog backlog = engine.evaluateGated( EvaluationInput.builder()
+                .demandRows( agentGapDemandRow() )
+                .visibilityRows( visibilityRowsForAllThreeRules() )
+                .pageFacts( pageFactsForAllThreeRules() )
+                .siteImpressions28d( siteImpressions28d )
+                .curve( curve )
+                .today( TODAY )
+                .config( defaults )
+                .build() );
 
         final List<String> firedTypes = backlog.opportunities().stream().map( Opportunity::type ).toList();
         assertTrue( firedTypes.contains( OpportunityEngine.AGENT_GAP ) );
@@ -133,9 +146,15 @@ class OpportunityEngineGatedEvaluationTest {
 
     @Test
     void wellAboveTheGateAlsoRunsAllRules() {
-        final Backlog backlog = engine.evaluateGated( agentGapDemandRow(), visibilityRowsForAllThreeRules(),
-                List.of(), pageFactsForAllThreeRules(), List.of(), Map.of(),
-                50_000, Set.of(), curve, TODAY, defaults );
+        final Backlog backlog = engine.evaluateGated( EvaluationInput.builder()
+                .demandRows( agentGapDemandRow() )
+                .visibilityRows( visibilityRowsForAllThreeRules() )
+                .pageFacts( pageFactsForAllThreeRules() )
+                .siteImpressions28d( 50_000 )
+                .curve( curve )
+                .today( TODAY )
+                .config( defaults )
+                .build() );
         assertEquals( 4, backlog.opportunities().stream().map( Opportunity::type ).distinct().count() );
         assertTrue( backlog.suppressed().isEmpty() );
     }
@@ -149,9 +168,16 @@ class OpportunityEngineGatedEvaluationTest {
         final Opportunity contentGap = new Opportunity( "content_gap", "/wiki/OtherImportedPage", 8.0,
                 Map.of(), "jakemon-supplied action", TODAY, false );
 
-        final Backlog backlog = engine.evaluateGated( agentGapDemandRow(), List.of(),
-                List.of( ctrGap, contentGap ), new MapPageFacts( Map.of() ), List.of(), Map.of(),
-                50_000, Set.of( OpportunityEngine.AGENT_GAP, "ctr_gap" ), curve, TODAY, defaults );
+        final Backlog backlog = engine.evaluateGated( EvaluationInput.builder()
+                .demandRows( agentGapDemandRow() )
+                .imported( List.of( ctrGap, contentGap ) )
+                .pageFacts( new MapPageFacts( Map.of() ) )
+                .siteImpressions28d( 50_000 )
+                .calibratedTypes( Set.of( OpportunityEngine.AGENT_GAP, "ctr_gap" ) )
+                .curve( curve )
+                .today( TODAY )
+                .config( defaults )
+                .build() );
 
         final Map<String, Boolean> calibratedByType = new LinkedHashMap<>();
         for ( final Opportunity opportunity : backlog.opportunities() ) {
@@ -168,8 +194,14 @@ class OpportunityEngineGatedEvaluationTest {
 
     @Test
     void emptyCalibratedTypesLeavesEveryOpportunityUncalibrated() {
-        final Backlog backlog = engine.evaluateGated( agentGapDemandRow(), List.of(), List.of(),
-                new MapPageFacts( Map.of() ), List.of(), Map.of(), 50_000, Set.of(), curve, TODAY, defaults );
+        final Backlog backlog = engine.evaluateGated( EvaluationInput.builder()
+                .demandRows( agentGapDemandRow() )
+                .pageFacts( new MapPageFacts( Map.of() ) )
+                .siteImpressions28d( 50_000 )
+                .curve( curve )
+                .today( TODAY )
+                .config( defaults )
+                .build() );
 
         assertFalse( backlog.opportunities().isEmpty() );
         assertTrue( backlog.opportunities().stream().noneMatch( Opportunity::calibrated ) );

@@ -58,47 +58,60 @@ public final class KeyFactsExtractor {
     private static final Pattern HAS_NUMBER = Pattern.compile( "\\b\\d+(?:[.,]\\d+)?\\b" );
     private static final Pattern HAS_CAPITAL_WORD = Pattern.compile( "\\b[A-Z][A-Za-z0-9]+\\b" );
 
+    /**
+     * Frontmatter-authored facts win outright; the body heuristic runs only when the frontmatter
+     * yields nothing (absent key, non-list value, or a list of blank/null entries).
+     */
     public List< KeyFact > extract( final Map< String, Object > frontmatter, final String body ) {
-        // 1. Frontmatter-authored.
-        if ( frontmatter != null ) {
-            final Object raw = frontmatter.get( "key_facts" );
-            if ( raw instanceof List< ? > list ) {
-                final List< KeyFact > out = new ArrayList<>();
-                for ( final Object o : list ) {
-                    if ( o == null ) continue;
-                    final String s = o.toString().trim();
-                    if ( s.isEmpty() ) continue;
-                    out.add( new KeyFact( truncate( s ), "frontmatter" ) );
-                    if ( out.size() >= MAX_FACTS ) break;
-                }
-                if ( !out.isEmpty() ) {
-                    return List.copyOf( out );
-                }
-            }
+        final List< KeyFact > authored = fromFrontmatter( frontmatter );
+        if ( !authored.isEmpty() ) {
+            return authored;
         }
+        return fromBody( body );
+    }
 
-        // 2. Heuristic over body paragraphs.
+    /** Verbatim {@code key_facts} entries (trimmed, blanks skipped), capped at {@link #MAX_FACTS}; empty if none. */
+    private static List< KeyFact > fromFrontmatter( final Map< String, Object > frontmatter ) {
+        if ( frontmatter == null || !( frontmatter.get( "key_facts" ) instanceof List< ? > list ) ) {
+            return List.of();
+        }
+        final List< KeyFact > out = new ArrayList<>();
+        for ( final Object o : list ) {
+            if ( o == null ) continue;
+            final String s = o.toString().trim();
+            if ( s.isEmpty() ) continue;
+            out.add( new KeyFact( truncate( s ), "frontmatter" ) );
+            if ( out.size() >= MAX_FACTS ) break;
+        }
+        return List.copyOf( out );
+    }
+
+    /** Heuristic pass over the first {@link #MAX_PARAGRAPHS} paragraphs; stops at {@link #MAX_FACTS} facts. */
+    private static List< KeyFact > fromBody( final String body ) {
         if ( body == null || body.isEmpty() ) {
             return List.of();
         }
         final String[] paragraphs = PARAGRAPH_SPLIT.split( body, -1 );
         final List< KeyFact > out = new ArrayList<>();
         final int paragraphLimit = Math.min( paragraphs.length, MAX_PARAGRAPHS );
-        for ( int i = 0; i < paragraphLimit; i++ ) {
+        for ( int i = 0; i < paragraphLimit && out.size() < MAX_FACTS; i++ ) {
             final String para = paragraphs[ i ].strip();
             if ( para.isEmpty() ) continue;
             for ( final String sentence : SENTENCE_SPLIT.split( para ) ) {
                 final String s = sentence.trim();
-                if ( s.length() < 20 ) continue;
-                if ( !HAS_VERB.matcher( s ).find() ) continue;
-                if ( !HAS_NUMBER.matcher( s ).find() && !HAS_CAPITAL_WORD.matcher( s ).find() ) continue;
+                if ( !isFactSentence( s ) ) continue;
                 out.add( new KeyFact( truncate( s ), "body" ) );
-                if ( out.size() >= MAX_FACTS ) {
-                    return List.copyOf( out );
-                }
+                if ( out.size() >= MAX_FACTS ) break;
             }
         }
         return List.copyOf( out );
+    }
+
+    /** A "definite-sounding" sentence: long enough, verb-shaped, and carrying a number or capitalised word. */
+    private static boolean isFactSentence( final String s ) {
+        return s.length() >= 20
+                && HAS_VERB.matcher( s ).find()
+                && ( HAS_NUMBER.matcher( s ).find() || HAS_CAPITAL_WORD.matcher( s ).find() );
     }
 
     private static String truncate( final String s ) {

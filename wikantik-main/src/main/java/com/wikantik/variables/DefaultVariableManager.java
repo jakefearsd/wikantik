@@ -21,7 +21,6 @@ package com.wikantik.variables;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.wikantik.api.Release;
-import com.wikantik.core.subsystem.CoreSubsystemBridge;
 import com.wikantik.api.core.Context;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.core.Session;
@@ -34,11 +33,8 @@ import com.wikantik.api.modules.InternalModule;
 import com.wikantik.page.subsystem.PageSubsystemBridge;
 import com.wikantik.preferences.Preferences;
 
-import java.lang.reflect.Method;
 import java.security.Principal;
 import java.util.Locale;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Properties;
@@ -130,98 +126,13 @@ public class DefaultVariableManager implements VariableManager {
         this.attachmentManager = attachmentManager;
         this.filterManager = filterManager;
 
-        final List<VariableResolver> chain = new ArrayList<>();
-
-        // 1. System variables — reflection on SystemVariables (getXxx methods).
-        //    Uses the lower-cased name for method lookup (variables are case-insensitive).
-        chain.add( ( lowerName, originalName, context ) -> {
-            try {
-                final SystemVariables sysvars = new SystemVariables( context, this.pageManager, this.attachmentManager, this.filterManager );
-                final String methodName = "get" + Character.toUpperCase( lowerName.charAt( 0 ) ) + lowerName.substring( 1 );
-                final Method method = sysvars.getClass().getMethod( methodName );
-                return ( String ) method.invoke( sysvars );
-            } catch( final NoSuchMethodException e ) {
-                // An unknown variable name is the normal not-a-system-variable path.
-                LOG.debug( "No system variable getter for '{}': {}", lowerName, e.getMessage() );
-                return null;
-            } catch( final Exception e ) {
-                LOG.info( "Interesting exception: cannot fetch variable value", e );
-                return "";
-            }
-        } );
-
-        // 2. Context variables — context.getVariable(varName).
-        //    Uses the original name for case-sensitive context lookup.
-        chain.add( ( lowerName, originalName, context ) -> {
-            final Object val = context.getVariable( originalName );
-            return val != null ? val.toString() : null;
-        } );
-
+        // Order is the resolution order (see resolverChain); the first non-null result wins.
+        //
         // Session attributes and HTTP request parameters are deliberately NOT resolvers. Variables are expanded into
         // page content at parse time, the result is cached for every viewer, and the value is inserted as HTML: a
         // request parameter ([{$msg}] with ?msg=<script>…) injected content for everyone, and a session attribute
         // leaked one viewer's state into the shared render.
-
-        // 5. Page attributes — context.getPage().getAttribute(varName).
-        //    Uses the original name for case-sensitive attribute lookup.
-        chain.add( ( lowerName, originalName, context ) -> {
-            final Page pg = context.getPage();
-            if( pg != null ) {
-                final Object metadata = pg.getAttribute( originalName );
-                if( metadata != null ) {
-                    return metadataToString( metadata );
-                }
-            }
-            return null;
-        } );
-
-        // 6. Real page attributes — context.getRealPage().getAttribute(varName).
-        //    Uses the original name for case-sensitive attribute lookup.
-        chain.add( ( lowerName, originalName, context ) -> {
-            final Page rpg = context.getRealPage();
-            if( rpg != null ) {
-                final Object metadata = rpg.getAttribute( originalName );
-                if( metadata != null ) {
-                    return metadataToString( metadata );
-                }
-            }
-            return null;
-        } );
-
-        // 7. Wiki properties — engine.getWikiProperties() (only for "wikantik." prefix).
-        //    Uses the original name for property lookup (preserves original casing behavior).
-        //
-        //    SECURITY: page markup like [{$wikantik.connectors.crypto.key}] is authored
-        //    by any editor and rendered for any viewer, so a blanket "wikantik.*" open
-        //    door exposes the OIDC client secret, the connector-credential AES key, the
-        //    SCIM token, the SAML keystore passwords and the DB password to anyone who
-        //    can save or read a page. Deny any secret-bearing property name; everything
-        //    else (base URL, app name, feature flags) still resolves.
-        chain.add( ( lowerName, originalName, context ) -> {
-            if( originalName.startsWith( "wikantik." ) ) {
-                if ( isSecretProperty( originalName ) ) {
-                    LOG.warn( "Refused to expand a secret-bearing property through wiki markup: {}", originalName );
-                    return null;
-                }
-                final Properties wikiProps = CoreSubsystemBridge.fromLegacyEngine( context.getEngine() ).properties().asProperties();
-                final String propertyValue = wikiProps.getProperty( originalName );
-                if( propertyValue != null ) {
-                    return propertyValue;
-                }
-            }
-            return null;
-        } );
-
-        // 8. Default empty values for well-known variables ("error", "msg").
-        //    Uses the original name to preserve the original case-sensitive comparison.
-        chain.add( ( lowerName, originalName, context ) -> {
-            if( VAR_ERROR.equals( originalName ) || VAR_MSG.equals( originalName ) ) {
-                return "";
-            }
-            return null;
-        } );
-
-        this.resolverChain = Collections.unmodifiableList( chain );
+        this.resolverChain = VariableResolvers.chain( pageManager, attachmentManager, filterManager );
     }
 
     /**
@@ -372,7 +283,7 @@ public class DefaultVariableManager implements VariableManager {
      * Handles Date (ISO format) and List (comma-separated) values that
      * SnakeYAML produces when parsing YAML frontmatter.
      */
-    private static String metadataToString( final Object value ) {
+    static String metadataToString( final Object value ) {
         if ( value instanceof Date date ) {
             return new java.text.SimpleDateFormat( "yyyy-MM-dd", Locale.ROOT ).format( date );
         }
@@ -400,7 +311,7 @@ public class DefaultVariableManager implements VariableManager {
      *  @since 2.7.0
      */
     @SuppressWarnings( "unused" )
-    private static class SystemVariables {
+    static class SystemVariables {
 
         private final Context context;
         private final com.wikantik.api.managers.PageManager pageManager;

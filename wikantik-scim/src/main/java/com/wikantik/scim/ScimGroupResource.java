@@ -127,10 +127,10 @@ public class ScimGroupResource extends AbstractScimServlet {
         }
         if ( refuseAdminGroupWrite( "POST", EVENT_CREATE, displayName, resp ) ) return;
 
-        final GroupManager gm = getGroupManager();
-        if ( gm == null ) { sendError( resp, 503, null, "group manager unavailable" ); return; }
-        final UserDatabase db = getUserDatabase();
-        if ( db == null ) { sendError( resp, 503, null, "user database unavailable" ); return; }
+        final Backends be = requireBackends( resp );
+        if ( be == null ) return;
+        final GroupManager gm = be.gm();
+        final UserDatabase db = be.db();
 
         // 409 if group already exists
         try {
@@ -149,13 +149,8 @@ public class ScimGroupResource extends AbstractScimServlet {
             return;
         }
 
-        final List<String> memberUids;
-        try {
-            memberUids = ScimGroupMapper.readMemberUids( body );
-        } catch ( final ScimGroupMapper.NestedGroupUnsupportedException e ) {
-            sendError( resp, 400, "invalidValue", e.getMessage() );
-            return;
-        }
+        final List<String> memberUids = readMemberUidsOrReject( body, resp );
+        if ( memberUids == null ) return;
 
         try {
             saveGroupWithMembers( displayName, memberUids, gm, db );
@@ -183,10 +178,10 @@ public class ScimGroupResource extends AbstractScimServlet {
     @Override
     protected void handleGet( final String name, final HttpServletRequest req,
                               final HttpServletResponse resp ) throws IOException {
-        final GroupManager gm = getGroupManager();
-        if ( gm == null ) { sendError( resp, 503, null, "group manager unavailable" ); return; }
-        final UserDatabase db = getUserDatabase();
-        if ( db == null ) { sendError( resp, 503, null, "user database unavailable" ); return; }
+        final Backends be = requireBackends( resp );
+        if ( be == null ) return;
+        final GroupManager gm = be.gm();
+        final UserDatabase db = be.db();
 
         try {
             final Group group = gm.getGroup( name );
@@ -203,10 +198,10 @@ public class ScimGroupResource extends AbstractScimServlet {
     @Override
     protected void handleList( final HttpServletRequest req, final HttpServletResponse resp )
             throws IOException {
-        final GroupManager gm = getGroupManager();
-        if ( gm == null ) { sendError( resp, 503, null, "group manager unavailable" ); return; }
-        final UserDatabase db = getUserDatabase();
-        if ( db == null ) { sendError( resp, 503, null, "user database unavailable" ); return; }
+        final Backends be = requireBackends( resp );
+        if ( be == null ) return;
+        final GroupManager gm = be.gm();
+        final UserDatabase db = be.db();
 
         final String filter = req.getParameter( "filter" );
         final int startIndex = parseIntParam( req, "startIndex", 1 );
@@ -215,31 +210,7 @@ public class ScimGroupResource extends AbstractScimServlet {
         final String groupsBase = groupsBaseUrl( req );
 
         try {
-            final List<Group> matched;
-            if ( filter != null && !filter.isBlank() ) {
-                final var eq = ScimFilterParser.parse( filter );
-                if ( eq.isEmpty() ) {
-                    matched = listAllGroups( gm );
-                } else {
-                    final ScimFilterParser.Eq eq0 = eq.get();
-                    if ( "displayName".equals( eq0.attribute() ) ) {
-                        List<Group> byName = new ArrayList<>();
-                        try {
-                            byName.add( gm.getGroup( eq0.value() ) );
-                        } catch ( final NoSuchPrincipalException e ) {
-                            LOG.debug( "No group named '{}'; filter matches nothing: {}", eq0.value(), e.getMessage() );
-                            // no match — empty result
-                        }
-                        matched = byName;
-                    } else {
-                        sendError( resp, 400, "invalidFilter",
-                                "Filtering on '" + eq0.attribute() + "' is not supported for Groups" );
-                        return;
-                    }
-                }
-            } else {
-                matched = listAllGroups( gm );
-            }
+            final List<Group> matched = matchGroups( filter, gm );
 
             final JsonObject listResp = ScimIo.buildListResponse( matched, startIndex, count,
                     g -> ScimGroupMapper.toScim( g, usersBase, groupsBase, login -> loginToUid( login, db ) ) );
@@ -257,10 +228,10 @@ public class ScimGroupResource extends AbstractScimServlet {
     protected void handleReplace( final String name, final HttpServletRequest req,
                                   final HttpServletResponse resp ) throws IOException {
         if ( refuseAdminGroupWrite( "PUT", EVENT_UPDATE, name, resp ) ) return;
-        final GroupManager gm = getGroupManager();
-        if ( gm == null ) { sendError( resp, 503, null, "group manager unavailable" ); return; }
-        final UserDatabase db = getUserDatabase();
-        if ( db == null ) { sendError( resp, 503, null, "user database unavailable" ); return; }
+        final Backends be = requireBackends( resp );
+        if ( be == null ) return;
+        final GroupManager gm = be.gm();
+        final UserDatabase db = be.db();
 
         // RFC 7644 section 3.5.1: PUT replaces an existing resource; it never creates one.
         try {
@@ -273,13 +244,8 @@ public class ScimGroupResource extends AbstractScimServlet {
         final JsonObject body = parseBody( req, resp );
         if ( body == null ) return;
 
-        final List<String> memberUids;
-        try {
-            memberUids = ScimGroupMapper.readMemberUids( body );
-        } catch ( final ScimGroupMapper.NestedGroupUnsupportedException e ) {
-            sendError( resp, 400, "invalidValue", e.getMessage() );
-            return;
-        }
+        final List<String> memberUids = readMemberUidsOrReject( body, resp );
+        if ( memberUids == null ) return;
 
         try {
             saveGroupWithMembers( name, memberUids, gm, db );
@@ -305,10 +271,10 @@ public class ScimGroupResource extends AbstractScimServlet {
     protected void handlePatch( final String name, final HttpServletRequest req,
                                 final HttpServletResponse resp ) throws IOException {
         if ( refuseAdminGroupWrite( "PATCH", EVENT_UPDATE, name, resp ) ) return;
-        final GroupManager gm = getGroupManager();
-        if ( gm == null ) { sendError( resp, 503, null, "group manager unavailable" ); return; }
-        final UserDatabase db = getUserDatabase();
-        if ( db == null ) { sendError( resp, 503, null, "user database unavailable" ); return; }
+        final Backends be = requireBackends( resp );
+        if ( be == null ) return;
+        final GroupManager gm = be.gm();
+        final UserDatabase db = be.db();
 
         // Load current members as uids
         final Group current;
@@ -410,6 +376,68 @@ public class ScimGroupResource extends AbstractScimServlet {
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    /** The managers every group operation needs; resolved together so a missing one is one 503. */
+    private record Backends( GroupManager gm, UserDatabase db ) {}
+
+    /**
+     * Resolves the group manager and user database, answering 503 for the first one that is
+     * unavailable (group manager is checked first).
+     *
+     * @return the pair, or {@code null} if a 503 has been written and the caller must return
+     */
+    private Backends requireBackends( final HttpServletResponse resp ) throws IOException {
+        final GroupManager gm = getGroupManager();
+        if ( gm == null ) { sendError( resp, 503, null, "group manager unavailable" ); return null; }
+        final UserDatabase db = getUserDatabase();
+        if ( db == null ) { sendError( resp, 503, null, "user database unavailable" ); return null; }
+        return new Backends( gm, db );
+    }
+
+    /**
+     * Reads the {@code members} uids, answering 400 {@code invalidValue} for nested groups.
+     *
+     * @return the uids, or {@code null} if a 400 has been written and the caller must return
+     */
+    private List<String> readMemberUidsOrReject( final JsonObject body, final HttpServletResponse resp )
+            throws IOException {
+        try {
+            return ScimGroupMapper.readMemberUids( body );
+        } catch ( final ScimGroupMapper.NestedGroupUnsupportedException e ) {
+            sendError( resp, 400, "invalidValue", e.getMessage() );
+            return null;
+        }
+    }
+
+    /**
+     * Resolves a list request's {@code filter}: absent, blank or unparseable-as-eq-empty means every
+     * group; {@code displayName eq} means at most one.
+     *
+     * @throws ScimFilterParser.UnsupportedFilterException for any other attribute; the caller maps it
+     *         to 400 {@code invalidFilter}
+     */
+    private static List<Group> matchGroups( final String filter, final GroupManager gm ) {
+        if ( filter == null || filter.isBlank() ) {
+            return listAllGroups( gm );
+        }
+        final var eq = ScimFilterParser.parse( filter );
+        if ( eq.isEmpty() ) {
+            return listAllGroups( gm );
+        }
+        final ScimFilterParser.Eq eq0 = eq.get();
+        if ( !"displayName".equals( eq0.attribute() ) ) {
+            throw new ScimFilterParser.UnsupportedFilterException(
+                    "Filtering on '" + eq0.attribute() + "' is not supported for Groups" );
+        }
+        final List<Group> byName = new ArrayList<>();
+        try {
+            byName.add( gm.getGroup( eq0.value() ) );
+        } catch ( final NoSuchPrincipalException e ) {
+            LOG.debug( "No group named '{}'; filter matches nothing: {}", eq0.value(), e.getMessage() );
+            // no match -- empty result
+        }
+        return byName;
+    }
 
     /** Resolves a loginName to its uid; returns {@code null} if not found (mapper skips nulls). */
     private static String loginToUid( final String login, final UserDatabase db ) {

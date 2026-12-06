@@ -62,6 +62,9 @@ public class SearchResource extends RestServletBase {
     private static final int DEFAULT_LIMIT = 20;
     private static final int MAX_LIMIT = 1_000;
 
+    /** Characters Lucene's query parser treats as syntax and that are escaped unconditionally; {@code &} and {@code |} are handled separately because only the doubled form is an operator. */
+    private static final String LUCENE_ESCAPED_CHARS = "\\+-!(){}[]^\"~*?:/";
+
     /** Resolves the retrieval service from the knowledge subsystem. Test-overridable. */
     protected ContextRetrievalService retrievalService() {
         return getSubsystems().knowledge().contextRetrievalService();
@@ -145,31 +148,7 @@ public class SearchResource extends RestServletBase {
         final java.util.Set< String > viewable = filterViewable( request,
                 retrieval.pages().stream().map( RetrievedPage::name ).toList() );
 
-        final List< Map< String, Object > > resultList = new ArrayList<>();
-        for ( final RetrievedPage p : retrieval.pages() ) {
-            if ( !viewable.contains( p.name() ) ) {
-                continue;
-            }
-            final Map< String, Object > entry = new LinkedHashMap<>();
-            entry.put( "name", p.name() );
-            entry.put( "score", p.score() );
-            if ( !p.summary().isEmpty() ) entry.put( "summary", p.summary() );
-            if ( !p.tags().isEmpty() ) entry.put( "tags", p.tags() );
-            if ( p.cluster() != null ) entry.put( "cluster", p.cluster() );
-            if ( p.author() != null ) entry.put( "author", p.author() );
-            if ( p.lastModified() != null ) entry.put( "lastModified", p.lastModified() );
-            if ( p.derived() ) entry.put( "derived", true );
-            // contexts: previously Lucene highlight fragments; now chunk text.
-            // Intentional change — chunks carry heading-path context and are
-            // higher-signal than Lucene snippets.
-            if ( !p.contributingChunks().isEmpty() ) {
-                entry.put( "contexts", p.contributingChunks().stream()
-                    .map( com.wikantik.api.knowledge.RetrievedChunk::text ).toList() );
-            }
-            if ( resultList.size() < limit ) {
-                resultList.add( entry );
-            }
-        }
+        final List< Map< String, Object > > resultList = viewableEntries( retrieval, viewable, limit );
 
         final Map< String, Object > result = new LinkedHashMap<>();
         result.put( "query", query );
@@ -192,6 +171,43 @@ public class SearchResource extends RestServletBase {
         }
     }
 
+    /**
+     * The JSON entries for the pages the caller may view, in retrieval order, capped at {@code limit}. Pages the
+     * caller cannot view are dropped here, before serialization, so neither their name nor their chunk text leaks.
+     */
+    private static List< Map< String, Object > > viewableEntries( final RetrievalResult retrieval,
+                                                                   final java.util.Set< String > viewable,
+                                                                   final int limit ) {
+        final List< Map< String, Object > > resultList = new ArrayList<>();
+        for ( final RetrievedPage p : retrieval.pages() ) {
+            if ( viewable.contains( p.name() ) && resultList.size() < limit ) {
+                resultList.add( entryFor( p ) );
+            }
+        }
+        return resultList;
+    }
+
+    /** One result's JSON shape; optional fields are omitted when empty so the field order and presence stay stable. */
+    private static Map< String, Object > entryFor( final RetrievedPage p ) {
+        final Map< String, Object > entry = new LinkedHashMap<>();
+        entry.put( "name", p.name() );
+        entry.put( "score", p.score() );
+        if ( !p.summary().isEmpty() ) entry.put( "summary", p.summary() );
+        if ( !p.tags().isEmpty() ) entry.put( "tags", p.tags() );
+        if ( p.cluster() != null ) entry.put( "cluster", p.cluster() );
+        if ( p.author() != null ) entry.put( "author", p.author() );
+        if ( p.lastModified() != null ) entry.put( "lastModified", p.lastModified() );
+        if ( p.derived() ) entry.put( "derived", true );
+        // contexts: previously Lucene highlight fragments; now chunk text.
+        // Intentional change — chunks carry heading-path context and are
+        // higher-signal than Lucene snippets.
+        if ( !p.contributingChunks().isEmpty() ) {
+            entry.put( "contexts", p.contributingChunks().stream()
+                .map( com.wikantik.api.knowledge.RetrievedChunk::text ).toList() );
+        }
+        return entry;
+    }
+
     /** True when the caller marked this request as incremental search-as-you-type, not a
      *  submitted search. Absent/blank/anything-but-"true" defaults to "submitted" so existing
      *  non-SPA callers (curl, MCP, `tools_search_wiki`) keep being logged unchanged. */
@@ -212,25 +228,15 @@ public class SearchResource extends RestServletBase {
         final StringBuilder sb = new StringBuilder( query.length() + 8 );
         for ( int i = 0; i < query.length(); i++ ) {
             final char c = query.charAt( i );
-            switch ( c ) {
-                case '\\': case '+': case '-': case '!': case '(': case ')':
-                case '{': case '}': case '[': case ']': case '^': case '"':
-                case '~': case '*': case '?': case ':': case '/':
-                    sb.append( '\\' ).append( c );
-                    break;
-                case '&': case '|':
-                    // Escape & and | only if doubled (the actual Lucene operators).
-                    // Escape both characters of the pair so the escaping is symmetric.
-                    if ( i + 1 < query.length() && query.charAt( i + 1 ) == c ) {
-                        sb.append( '\\' ).append( c );
-                        sb.append( '\\' ).append( c );
-                        i++; // consume the second char of the pair
-                    } else {
-                        sb.append( c );
-                    }
-                    break;
-                default:
-                    sb.append( c );
+            if ( LUCENE_ESCAPED_CHARS.indexOf( c ) >= 0 ) {
+                sb.append( '\\' ).append( c );
+            } else if ( ( c == '&' || c == '|' ) && i + 1 < query.length() && query.charAt( i + 1 ) == c ) {
+                // Escape & and | only if doubled (the actual Lucene operators).
+                // Escape both characters of the pair so the escaping is symmetric.
+                sb.append( '\\' ).append( c ).append( '\\' ).append( c );
+                i++; // consume the second char of the pair
+            } else {
+                sb.append( c );
             }
         }
         // Neutralize the boolean keywords by lower-casing them; Lucene matches them

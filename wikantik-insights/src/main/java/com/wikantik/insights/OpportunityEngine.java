@@ -190,7 +190,7 @@ public final class OpportunityEngine {
     }
 
     private static String pairKey( final String target, final String engine ) {
-        return target + ' ' + engine;
+        return target + '\0' + engine;
     }
 
     /**
@@ -324,9 +324,16 @@ public final class OpportunityEngine {
                                        final Map<String, LocalDate> lastChangeByTarget,
                                        final LocalDate today,
                                        final OpportunityEngineConfig config ) {
-        return evaluateGated( demandRows, visibilityRows, importedOpportunities, pageFacts, snoozes,
-                lastChangeByTarget, Integer.MAX_VALUE, Set.of(), ExpectedCtrCurve.defaultCurve(),
-                today, config ).opportunities();
+        return evaluateGated( EvaluationInput.builder()
+                .demandRows( demandRows )
+                .visibilityRows( visibilityRows )
+                .imported( importedOpportunities )
+                .pageFacts( pageFacts )
+                .snoozes( snoozes )
+                .lastChangeByTarget( lastChangeByTarget )
+                .today( today )
+                .config( config )
+                .build() ).opportunities();
     }
 
     /**
@@ -344,41 +351,25 @@ public final class OpportunityEngine {
      * descending-priority sort. Finally, every returned {@link Opportunity#calibrated()} is set
      * to {@code calibratedTypes.contains(opportunity.type())} -- see design §7.4.4.</p>
      *
-     * @param demandRows            input for {@link #evaluateAgentGap}
-     * @param visibilityRows        input for {@link #evaluateEngineDivergence},
-     *                              {@link #evaluateVocabularyGap}, and
-     *                              {@link #evaluateStaleHighTraffic}
-     * @param importedOpportunities opportunities imported unchanged from jakemon; never gated
-     * @param pageFacts             page-state port for {@link #evaluateVocabularyGap} and
-     *                              {@link #evaluateStaleHighTraffic}
-     * @param snoozes               active/inactive snooze rows; expiry is checked against {@code today}
-     * @param lastChangeByTarget    most recent change date per target, for the cooldown
-     * @param siteImpressions28d    total site-wide search-visibility impressions in the last 28
-     *                              days, compared against {@code config.gateImpressions28d()}
-     * @param calibratedTypes       opportunity types whose priority weight has been calibrated
-     *                              against realized effect (design §7.4.4); drives
-     *                              {@link Opportunity#calibrated()} on every returned opportunity
-     * @param curve                 the expected click-through-rate-by-position model for
-     *                              {@link #evaluateEngineDivergence}
-     * @param today                 the date this evaluation runs
-     * @param config                thresholds
+     * @param in everything the run reads; fields are documented on {@link EvaluationInput}.
+     *           In particular: {@code demandRows} feed {@link #evaluateAgentGap};
+     *           {@code visibilityRows} feed {@link #evaluateEngineDivergence},
+     *           {@link #evaluateVocabularyGap} and {@link #evaluateStaleHighTraffic};
+     *           {@code imported} opportunities come from jakemon and are never gated;
+     *           {@code snoozes} expiry is checked against {@code today};
+     *           {@code siteImpressions28d} is compared against {@code config.gateImpressions28d()};
+     *           {@code calibratedTypes} drives {@link Opportunity#calibrated()} (design §7.4.4)
      * @return the merged, filtered, priority-sorted backlog, plus any rules the traffic gate
      *         suppressed
      */
-    public Backlog evaluateGated( final List<DemandRow> demandRows,
-                                  final List<VisibilityRow> visibilityRows,
-                                  final List<Opportunity> importedOpportunities,
-                                  final PageFacts pageFacts,
-                                  final List<OpportunitySnooze> snoozes,
-                                  final Map<String, LocalDate> lastChangeByTarget,
-                                  final int siteImpressions28d,
-                                  final Set<String> calibratedTypes,
-                                  final ExpectedCtrCurve curve,
-                                  final LocalDate today,
-                                  final OpportunityEngineConfig config ) {
-        final EvaluationInput in = new EvaluationInput( demandRows, visibilityRows, importedOpportunities,
-                pageFacts, snoozes, lastChangeByTarget, siteImpressions28d, calibratedTypes, curve, today,
-                config );
+    public Backlog evaluateGated( final EvaluationInput in ) {
+        final int siteImpressions28d = in.siteImpressions28d();
+        final OpportunityEngineConfig config = in.config();
+        final List<Opportunity> importedOpportunities = in.imported();
+        final Map<String, LocalDate> lastChangeByTarget = in.lastChangeByTarget();
+        final LocalDate today = in.today();
+        final List<OpportunitySnooze> snoozes = in.snoozes();
+        final Set<String> calibratedTypes = in.calibratedTypes();
 
         final Map<String, List<Opportunity>> byRule = new LinkedHashMap<>();
         final List<SuppressedRule> suppressed = new ArrayList<>();

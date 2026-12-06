@@ -22,6 +22,7 @@ import com.wikantik.api.frontmatter.schema.Severity;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -38,48 +39,50 @@ public class LatexSyntaxLinter {
 
     private static final Pattern COMMAND = Pattern.compile("\\\\([a-zA-Z]+)");
 
+    /** One independent check: a predicate over the expression plus the violation it reports. */
+    private record Rule(Predicate<String> fails, String code, Severity severity, String message) {}
+
+    /**
+     * Rules in report order: ERRORs first, then WARNINGs. The order is the order violations are listed in, so
+     * append rather than reorder. The checks are independent; each can fire on the same expression.
+     */
+    private static final List<Rule> RULES = List.of(
+            // --- ERROR rules ---
+            new Rule(LatexRules::unbalancedBraces, "math.syntax.unbalancedBraces", Severity.ERROR,
+                    "Unbalanced { } braces — add or remove a brace to fix."),
+            new Rule(LatexRules::leftRightMismatch, "math.syntax.leftRight", Severity.ERROR,
+                    "\\left without a matching \\right (or vice versa) — every \\left delimiter needs a paired \\right."),
+            new Rule(LatexRules::beginEndMismatch, "math.syntax.beginEnd", Severity.ERROR,
+                    "\\begin{…} / \\end{…} environments do not match — check environment names and nesting."),
+            new Rule(LatexRules::emptyScript, "math.syntax.emptyScript", Severity.ERROR,
+                    "^ or _ with no argument — use ^ {} for an empty superscript or supply the argument."),
+            new Rule(LatexRules::doubleScript, "math.syntax.doubleScript", Severity.ERROR,
+                    "Double superscript or subscript (e.g. x^a^b) — wrap the first script in braces: x^{a^b}."),
+            // --- WARNING rules ---
+            new Rule(LatexRules::ampOutsideEnv, "math.syntax.ampOutsideEnv", Severity.WARNING,
+                    "& used outside a \\begin{…}…\\end{…} environment — wrap in align, matrix, etc."),
+            new Rule(LatexRules::sqrtBadOptional, "math.syntax.sqrtBadOptional", Severity.WARNING,
+                    "\\sqrt[ without a matching ] — close the optional degree argument before the radicand."),
+            new Rule(LatexRules::fracArity, "math.syntax.fracArity", Severity.WARNING,
+                    "\\frac requires exactly two brace arguments {numerator}{denominator}."));
+
     public List<MathViolation> lint(final String latex) {
         final List<MathViolation> out = new ArrayList<>();
         if (latex == null || latex.isBlank()) { return out; }
         final MathSourceRange whole = new MathSourceRange(0, latex.length(), 1, 1, 1, latex.length() + 1);
 
-        // --- ERROR rules ---
-        if (LatexRules.unbalancedBraces(latex)) {
-            out.add(new MathViolation("math.syntax.unbalancedBraces", Severity.ERROR,
-                    "Unbalanced { } braces — add or remove a brace to fix.", whole));
+        for (final Rule rule : RULES) {
+            if (rule.fails().test(latex)) {
+                out.add(new MathViolation(rule.code(), rule.severity(), rule.message(), whole));
+            }
         }
-        if (LatexRules.leftRightMismatch(latex)) {
-            out.add(new MathViolation("math.syntax.leftRight", Severity.ERROR,
-                    "\\left without a matching \\right (or vice versa) — every \\left delimiter needs a paired \\right.", whole));
-        }
-        if (LatexRules.beginEndMismatch(latex)) {
-            out.add(new MathViolation("math.syntax.beginEnd", Severity.ERROR,
-                    "\\begin{…} / \\end{…} environments do not match — check environment names and nesting.", whole));
-        }
-        if (LatexRules.emptyScript(latex)) {
-            out.add(new MathViolation("math.syntax.emptyScript", Severity.ERROR,
-                    "^ or _ with no argument — use ^ {} for an empty superscript or supply the argument.", whole));
-        }
-        if (LatexRules.doubleScript(latex)) {
-            out.add(new MathViolation("math.syntax.doubleScript", Severity.ERROR,
-                    "Double superscript or subscript (e.g. x^a^b) — wrap the first script in braces: x^{a^b}.", whole));
-        }
+        lintUnknownCommand(latex, whole, out);
+        return out;
+    }
 
-        // --- WARNING rules ---
-        if (LatexRules.ampOutsideEnv(latex)) {
-            out.add(new MathViolation("math.syntax.ampOutsideEnv", Severity.WARNING,
-                    "& used outside a \\begin{…}…\\end{…} environment — wrap in align, matrix, etc.", whole));
-        }
-        if (LatexRules.sqrtBadOptional(latex)) {
-            out.add(new MathViolation("math.syntax.sqrtBadOptional", Severity.WARNING,
-                    "\\sqrt[ without a matching ] — close the optional degree argument before the radicand.", whole));
-        }
-        if (LatexRules.fracArity(latex)) {
-            out.add(new MathViolation("math.syntax.fracArity", Severity.WARNING,
-                    "\\frac requires exactly two brace arguments {numerator}{denominator}.", whole));
-        }
-
-        // unknownCommand — one warning per expression is enough
+    /** Last, and at most once per expression: the first command outside {@link LatexRules#KNOWN_COMMANDS}. */
+    private static void lintUnknownCommand(final String latex, final MathSourceRange whole,
+                                           final List<MathViolation> out) {
         final Matcher m = COMMAND.matcher(latex);
         while (m.find()) {
             if (!LatexRules.KNOWN_COMMANDS.contains(m.group(1))) {
@@ -88,7 +91,5 @@ public class LatexSyntaxLinter {
                 break;
             }
         }
-
-        return out;
     }
 }

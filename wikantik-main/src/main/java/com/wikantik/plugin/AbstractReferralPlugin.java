@@ -293,8 +293,12 @@ public abstract class AbstractReferralPlugin implements Plugin {
         }
     }
 
+    /** Regex metacharacters (other than the glob wildcards) that must be backslash-escaped to match literally. */
+    private static final String REGEX_LITERALS = ".\\()[]{}^$+|";
+
     /**
-     * Converts a glob pattern to a regex pattern.
+     * Converts a glob pattern to a regex pattern. Only {@code *} (any run) and {@code ?} (any one character)
+     * are wildcards; every other regex metacharacter is escaped so it matches literally.
      * @param glob The glob pattern
      * @return The equivalent regex pattern
      */
@@ -302,22 +306,15 @@ public abstract class AbstractReferralPlugin implements Plugin {
         final StringBuilder regex = new StringBuilder();
         for( int i = 0; i < glob.length(); i++ ) {
             final char c = glob.charAt( i );
-            switch( c ) {
-                case '*': regex.append( ".*" ); break;
-                case '?': regex.append('.'); break;
-                case '.': regex.append( "\\." ); break;
-                case '\\': regex.append( "\\\\" ); break;
-                case '(': regex.append( "\\(" ); break;
-                case ')': regex.append( "\\)" ); break;
-                case '[': regex.append( "\\[" ); break;
-                case ']': regex.append( "\\]" ); break;
-                case '{': regex.append( "\\{" ); break;
-                case '}': regex.append( "\\}" ); break;
-                case '^': regex.append( "\\^" ); break;
-                case '$': regex.append( "\\$" ); break;
-                case '+': regex.append( "\\+" ); break;
-                case '|': regex.append( "\\|" ); break;
-                default: regex.append( c );
+            if( c == '*' ) {
+                regex.append( ".*" );
+            } else if( c == '?' ) {
+                regex.append( '.' );
+            } else {
+                if( REGEX_LITERALS.indexOf( c ) >= 0 ) {
+                    regex.append( '\\' );
+                }
+                regex.append( c );
             }
         }
         return regex.toString();

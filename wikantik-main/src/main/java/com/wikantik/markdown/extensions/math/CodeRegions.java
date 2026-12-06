@@ -37,35 +37,61 @@ public final class CodeRegions {
         return offset >= 0 && offset < masked.length && masked[offset];
     }
 
+    /**
+     * Scans line by line with a two-state machine (outside / inside a fence), see {@link FenceScanner}. Offsets
+     * advance by line length + 1 for the {@code '\n'} consumed by {@code split}.
+     */
     public static CodeRegions scan(final String body) {
         final boolean[] masked = new boolean[body.length()];
-        final String[] lines = body.split("\n", -1);
+        final FenceScanner scanner = new FenceScanner(masked);
         int offset = 0;
-        boolean inFence = false;
-        String fenceMarker = null;   // "```" or "~~~"
-        boolean fenceIsMath = false;
+        for (final String line : body.split("\n", -1)) {
+            scanner.accept(line, offset);
+            offset += line.length() + 1;
+        }
+        return new CodeRegions(masked);
+    }
 
-        for (final String line : lines) {
+    /**
+     * The scanner's state: either outside a fence (inline code spans are masked) or inside one, remembering the
+     * opening marker and whether it is {@code ```math} (display math, which must stay unmasked). A closing fence
+     * must start with the same marker as the opener, so a {@code ~~~} line inside a backtick fence is just content.
+     */
+    private static final class FenceScanner {
+        private final boolean[] masked;
+        private boolean inFence;
+        private String fenceMarker;   // "```" or "~~~"
+        private boolean fenceIsMath;
+
+        FenceScanner(final boolean[] masked) { this.masked = masked; }
+
+        void accept(final String line, final int offset) {
             final String trimmed = line.strip();
             final boolean isFence = trimmed.startsWith("```") || trimmed.startsWith("~~~");
 
             if (!inFence && isFence) {
-                inFence = true;
-                fenceMarker = trimmed.startsWith("```") ? "```" : "~~~";
-                final String info = trimmed.substring(3).strip().toLowerCase( Locale.ROOT );
-                fenceIsMath = info.equals("math");
-                if (!fenceIsMath) { maskLine(masked, offset, line.length()); }
+                open(trimmed);
+                maskUnlessMath(line, offset);
             } else if (inFence && isFence && trimmed.startsWith(fenceMarker)) {
-                if (!fenceIsMath) { maskLine(masked, offset, line.length()); }
+                maskUnlessMath(line, offset);
                 inFence = false; fenceMarker = null; fenceIsMath = false;
             } else if (inFence) {
-                if (!fenceIsMath) { maskLine(masked, offset, line.length()); }
+                maskUnlessMath(line, offset);
             } else {
                 maskInlineCode(masked, line, offset);
             }
-            offset += line.length() + 1;   // +1 for the '\n' consumed by split
         }
-        return new CodeRegions(masked);
+
+        private void open(final String trimmedFenceLine) {
+            inFence = true;
+            fenceMarker = trimmedFenceLine.startsWith("```") ? "```" : "~~~";
+            final String info = trimmedFenceLine.substring(3).strip().toLowerCase( Locale.ROOT );
+            fenceIsMath = info.equals("math");
+        }
+
+        private void maskUnlessMath(final String line, final int offset) {
+            if (!fenceIsMath) { maskLine(masked, offset, line.length()); }
+        }
     }
 
     private static void maskLine(final boolean[] masked, final int start, final int len) {

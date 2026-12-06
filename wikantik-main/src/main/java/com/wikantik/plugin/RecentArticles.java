@@ -126,7 +126,18 @@ public class RecentArticles implements Plugin {
     }
 
     /**
-     * Builds a query from plugin parameters.
+     * Parses a numeric plugin parameter, falling back to {@code defaultValue} when it is unparseable or not
+     * positive. A zero or negative count/day/length is never meaningful for a query, so it is treated the same
+     * as a malformed value rather than rejected.
+     */
+    private static int positiveIntOrDefault( final String raw, final int defaultValue ) {
+        final int value = TextUtil.parseIntParameter( raw, defaultValue );
+        return value <= 0 ? defaultValue : value;
+    }
+
+    /**
+     * Builds a query from plugin parameters. Only parameters that are present override the query's own
+     * defaults; empty include/exclude patterns are treated as absent.
      */
     private RecentArticlesQuery buildQuery( final Map<String, String> params ) {
         final RecentArticlesQuery query = new RecentArticlesQuery();
@@ -134,24 +145,13 @@ public class RecentArticles implements Plugin {
         // Parse count
         final String countParam = params.get( PARAM_COUNT );
         if ( countParam != null ) {
-            int count = TextUtil.parseIntParameter( countParam, RecentArticlesQuery.DEFAULT_COUNT );
-            if ( count <= 0 ) {
-                count = RecentArticlesQuery.DEFAULT_COUNT;
-            }
-            if ( count > MAX_COUNT ) {
-                count = MAX_COUNT;
-            }
-            query.count( count );
+            query.count( Math.min( positiveIntOrDefault( countParam, RecentArticlesQuery.DEFAULT_COUNT ), MAX_COUNT ) );
         }
 
         // Parse since days
         final String sinceParam = params.get( PARAM_SINCE );
         if ( sinceParam != null ) {
-            int since = TextUtil.parseIntParameter( sinceParam, RecentArticlesQuery.DEFAULT_SINCE_DAYS );
-            if ( since <= 0 ) {
-                since = RecentArticlesQuery.DEFAULT_SINCE_DAYS;
-            }
-            query.sinceDays( since );
+            query.sinceDays( positiveIntOrDefault( sinceParam, RecentArticlesQuery.DEFAULT_SINCE_DAYS ) );
         }
 
         // Parse excerpt flag
@@ -163,11 +163,7 @@ public class RecentArticles implements Plugin {
         // Parse excerpt length
         final String excerptLengthParam = params.get( PARAM_EXCERPT_LENGTH );
         if ( excerptLengthParam != null ) {
-            int length = TextUtil.parseIntParameter( excerptLengthParam, RecentArticlesQuery.DEFAULT_EXCERPT_LENGTH );
-            if ( length <= 0 ) {
-                length = RecentArticlesQuery.DEFAULT_EXCERPT_LENGTH;
-            }
-            query.excerptLength( length );
+            query.excerptLength( positiveIntOrDefault( excerptLengthParam, RecentArticlesQuery.DEFAULT_EXCERPT_LENGTH ) );
         }
 
         // Parse exclude pattern

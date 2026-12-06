@@ -72,13 +72,13 @@ class DefaultContextRetrievalServiceBehaviourTest {
         final SearchManager sm = new FakeSearchManager();
         final PageManager pm = new FakePageManager();
         final var noEngine = assertThrows( IllegalArgumentException.class,
-                () -> new DefaultContextRetrievalService( null, sm, null, null, null, null, pm, null, "", null ) );
+                () -> DefaultContextRetrievalService.builder().engine( null ).searchManager( sm ).hybridSearch( null ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( pm ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build() );
         assertTrue( noEngine.getMessage().contains( "engine" ), noEngine.getMessage() );
         final var noSearch = assertThrows( IllegalArgumentException.class,
-                () -> new DefaultContextRetrievalService( engine, null, null, null, null, null, pm, null, "", null ) );
+                () -> DefaultContextRetrievalService.builder().engine( engine ).searchManager( null ).hybridSearch( null ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( pm ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build() );
         assertTrue( noSearch.getMessage().contains( "searchManager" ), noSearch.getMessage() );
         final var noPages = assertThrows( IllegalArgumentException.class,
-                () -> new DefaultContextRetrievalService( engine, sm, null, null, null, null, null, null, "", null ) );
+                () -> DefaultContextRetrievalService.builder().engine( engine ).searchManager( sm ).hybridSearch( null ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( null ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build() );
         assertTrue( noPages.getMessage().contains( "pageManager" ), noPages.getMessage() );
     }
 
@@ -86,8 +86,7 @@ class DefaultContextRetrievalServiceBehaviourTest {
     void aNullPublicBaseUrlLinksSiteRelative() {
         final FakePageManager pm = new FakePageManager();
         pm.addPage( "Hub", "body", "alice", new Date() );
-        final var svc = new DefaultContextRetrievalService( FakeEngine.create(), new FakeSearchManager(), null, null, null,
-                null, pm, null, null, null );
+        final var svc = DefaultContextRetrievalService.builder().engine( FakeEngine.create() ).searchManager( new FakeSearchManager() ).hybridSearch( null ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( pm ).fmCache( null ).publicBaseUrl( null ).ontologyQuery( null ).build();
         assertEquals( "/wiki/Hub", svc.getPage( "Hub" ).url() );
     }
 
@@ -103,8 +102,7 @@ class DefaultContextRetrievalServiceBehaviourTest {
     void aNullPublicIdentityLeavesTheStoredAuthorAsIs() {
         final FakePageManager pm = new FakePageManager();
         pm.addPage( "Hub", "body", "alice", new Date() );
-        final var svc = new DefaultContextRetrievalService( FakeEngine.create(), new FakeSearchManager(), null, null, null,
-                null, pm, null, "", null, null );
+        final var svc = DefaultContextRetrievalService.builder().engine( FakeEngine.create() ).searchManager( new FakeSearchManager() ).hybridSearch( null ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( pm ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).publicIdentity( null ).build();
         assertEquals( "alice", svc.getPage( "Hub" ).author() );
     }
 
@@ -160,8 +158,7 @@ class DefaultContextRetrievalServiceBehaviourTest {
     void aSearchFailureYieldsAnEmptyResultThatStillEchoesTheQuery() throws Exception {
         final SearchManager sm = mock( SearchManager.class );
         when( sm.findPages( anyString(), any() ) ).thenThrow( new IllegalStateException( "index closed" ) );
-        final var svc = new DefaultContextRetrievalService( FakeEngine.create(), sm, null, null, null, null,
-                new FakePageManager(), null, "", null );
+        final var svc = DefaultContextRetrievalService.builder().engine( FakeEngine.create() ).searchManager( sm ).hybridSearch( null ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( new FakePageManager() ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build();
 
         final RetrievalResult result = svc.retrieve( query( "needle", 5, null ) );
 
@@ -175,8 +172,7 @@ class DefaultContextRetrievalServiceBehaviourTest {
         final SearchManager sm = mock( SearchManager.class );
         when( sm.findPages( anyString(), any() ) ).thenThrow( new RuntimeException( "wrapped",
                 new org.apache.lucene.queryparser.classic.ParseException( "Cannot parse 'a AND'" ) ) );
-        final var svc = new DefaultContextRetrievalService( FakeEngine.create(), sm, null, null, null, null,
-                new FakePageManager(), null, "", null );
+        final var svc = DefaultContextRetrievalService.builder().engine( FakeEngine.create() ).searchManager( sm ).hybridSearch( null ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( new FakePageManager() ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build();
 
         final RetrievalResult result = svc.retrieve( query( "a AND", 5, null ) );
 
@@ -195,8 +191,7 @@ class DefaultContextRetrievalServiceBehaviourTest {
     void aNullLexicalResultCollectionIsTreatedAsNoMatches() throws Exception {
         final SearchManager sm = mock( SearchManager.class );
         when( sm.findPages( anyString(), any() ) ).thenReturn( null );
-        final var svc = new DefaultContextRetrievalService( FakeEngine.create(), sm, null, null, null, null,
-                new FakePageManager(), null, "", null );
+        final var svc = DefaultContextRetrievalService.builder().engine( FakeEngine.create() ).searchManager( sm ).hybridSearch( null ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( new FakePageManager() ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build();
         final RetrievalResult result = svc.retrieve( query( "q", 5, null ) );
         assertTrue( result.pages().isEmpty() );
         assertEquals( 0, result.totalMatched() );
@@ -225,7 +220,7 @@ class DefaultContextRetrievalServiceBehaviourTest {
         final FakeSearchManager sm = new FakeSearchManager();
         sm.setResults( List.of( FakeSearchResult.of( "Alpha", 7 ) ) );
         final var hybrid = FakeHybridSearch.enabledReturning( List.of( "Gamma", "Alpha" ) );
-        final var svc = new DefaultContextRetrievalService( FakeEngine.create(), sm, hybrid, null, null, null, pm, null, "", null );
+        final var svc = DefaultContextRetrievalService.builder().engine( FakeEngine.create() ).searchManager( sm ).hybridSearch( hybrid ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( pm ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build();
 
         final RetrievalResult result = svc.retrieve( query( "q", 10, null ) );
 
@@ -242,7 +237,7 @@ class DefaultContextRetrievalServiceBehaviourTest {
         final FakeSearchManager sm = new FakeSearchManager();
         sm.setResults( List.of( FakeSearchResult.of( "Alpha", 7 ) ) );
         final var hybrid = FakeHybridSearch.enabledReturning( List.of( "Ghost", "Alpha" ) );
-        final var svc = new DefaultContextRetrievalService( FakeEngine.create(), sm, hybrid, null, null, null, pm, null, "", null );
+        final var svc = DefaultContextRetrievalService.builder().engine( FakeEngine.create() ).searchManager( sm ).hybridSearch( hybrid ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( pm ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build();
 
         final RetrievalResult result = svc.retrieve( query( "q", 10, null ) );
 
@@ -256,7 +251,7 @@ class DefaultContextRetrievalServiceBehaviourTest {
         final FakeSearchManager sm = new FakeSearchManager();
         sm.setResults( List.of( FakeSearchResult.of( "Alpha", 7 ), FakeSearchResult.of( "Beta", 5 ) ) );
         final var hybrid = FakeHybridSearch.enabledReturning( List.of( "Alpha", "Beta" ) );
-        final var svc = new DefaultContextRetrievalService( FakeEngine.create(), sm, hybrid, null, null, null, pm, null, "", null );
+        final var svc = DefaultContextRetrievalService.builder().engine( FakeEngine.create() ).searchManager( sm ).hybridSearch( hybrid ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( pm ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build();
 
         final RetrievalResult result = svc.retrieve( query( "q", 10, null ) );
 
@@ -271,7 +266,7 @@ class DefaultContextRetrievalServiceBehaviourTest {
         final FakeSearchManager sm = new FakeSearchManager();
         sm.setResults( List.of( orphan, FakeSearchResult.of( "Alpha", 7 ) ) );
         final var hybrid = FakeHybridSearch.enabledReturning( List.of( "Alpha" ) );
-        final var svc = new DefaultContextRetrievalService( FakeEngine.create(), sm, hybrid, null, null, null, pm, null, "", null );
+        final var svc = DefaultContextRetrievalService.builder().engine( FakeEngine.create() ).searchManager( sm ).hybridSearch( hybrid ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( pm ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build();
 
         final RetrievalResult result = svc.retrieve( query( "q", 10, null ) );
 
@@ -283,8 +278,7 @@ class DefaultContextRetrievalServiceBehaviourTest {
     @Test
     void getPageOfANullOrBlankNameIsNullWithoutTouchingTheStore() {
         final PageManager pm = mock( PageManager.class );
-        final var svc = new DefaultContextRetrievalService( FakeEngine.create(), new FakeSearchManager(), null, null, null,
-                null, pm, null, "", null );
+        final var svc = DefaultContextRetrievalService.builder().engine( FakeEngine.create() ).searchManager( new FakeSearchManager() ).hybridSearch( null ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( pm ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build();
         assertNull( svc.getPage( null ) );
         assertNull( svc.getPage( "" ) );
         assertNull( svc.getPage( "   " ) );
@@ -294,8 +288,7 @@ class DefaultContextRetrievalServiceBehaviourTest {
     @Test
     void listMetadataValuesOfANullOrBlankFieldIsEmptyWithoutScanningPages() throws Exception {
         final PageManager pm = mock( PageManager.class );
-        final var svc = new DefaultContextRetrievalService( FakeEngine.create(), new FakeSearchManager(), null, null, null,
-                null, pm, null, "", null );
+        final var svc = DefaultContextRetrievalService.builder().engine( FakeEngine.create() ).searchManager( new FakeSearchManager() ).hybridSearch( null ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( pm ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build();
         assertEquals( List.of(), svc.listMetadataValues( null, s -> true ) );
         assertEquals( List.of(), svc.listMetadataValues( " ", s -> true ) );
         org.mockito.Mockito.verify( pm, org.mockito.Mockito.never() ).getAllPages();
@@ -305,8 +298,7 @@ class DefaultContextRetrievalServiceBehaviourTest {
     void listMetadataValuesDegradesToEmptyWhenThePageStoreFails() throws Exception {
         final PageManager pm = mock( PageManager.class );
         when( pm.getAllPages() ).thenThrow( new ProviderException( "disk gone" ) );
-        final var svc = new DefaultContextRetrievalService( FakeEngine.create(), new FakeSearchManager(), null, null, null,
-                null, pm, null, "", null );
+        final var svc = DefaultContextRetrievalService.builder().engine( FakeEngine.create() ).searchManager( new FakeSearchManager() ).hybridSearch( null ).chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( pm ).fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build();
         assertEquals( List.of(), svc.listMetadataValues( "cluster", s -> true ) );
     }
 

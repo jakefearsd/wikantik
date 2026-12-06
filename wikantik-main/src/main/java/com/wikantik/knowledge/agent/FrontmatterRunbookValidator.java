@@ -73,6 +73,11 @@ public final class FrontmatterRunbookValidator {
 
     private FrontmatterRunbookValidator() {}
 
+    /**
+     * Gate first (non-runbook pages yield an empty result, a missing or non-map block yields a single
+     * issue), then {@link #validateBlock}. The gate returns early because per-field rules are meaningless
+     * without a map to read them from.
+     */
     public static Result validate(
             final Map< String, Object > metadata,
             final Predicate< String > canonicalIdResolves,
@@ -97,7 +102,17 @@ public final class FrontmatterRunbookValidator {
                     new Issue( IssueKind.MALFORMED_BLOCK,
                             "runbook: must be a map, not " + blockRaw.getClass().getSimpleName() ) ) );
         }
+        return validateBlock( rawBlock, canonicalIdResolves, pageTitleResolves );
+    }
 
+    /**
+     * Runs the per-field rules in a fixed order (when_to_use, steps, pitfalls, related_tools, references);
+     * the order is the order issues are reported in. Any issue discards the parsed block.
+     */
+    private static Result validateBlock(
+            final Map< ?, ? > rawBlock,
+            final Predicate< String > canonicalIdResolves,
+            final Predicate< String > pageTitleResolves ) {
         final List< Issue > issues = new ArrayList<>();
 
         final List< String > whenToUse = nonBlankStrings( rawBlock.get( "when_to_use" ) );
@@ -121,6 +136,21 @@ public final class FrontmatterRunbookValidator {
         }
 
         final List< String > relatedTools = nonBlankStrings( rawBlock.get( "related_tools" ) );
+        checkRelatedTools( relatedTools, issues );
+
+        final List< String > references = nonBlankStrings( rawBlock.get( "references" ) );
+        checkReferences( references, canonicalIdResolves, pageTitleResolves, issues );
+
+        if ( !issues.isEmpty() ) {
+            return new Result( Optional.empty(), issues );
+        }
+        return new Result( Optional.of( new RunbookBlock(
+                whenToUse, inputs, steps, pitfalls, relatedTools, references ) ),
+                List.of() );
+    }
+
+    /** A related tool must be a prefixed endpoint path or a bare snake/kebab-case name. */
+    private static void checkRelatedTools( final List< String > relatedTools, final List< Issue > issues ) {
         for ( final String t : relatedTools ) {
             if ( !PREFIXED_TOOL.matcher( t ).matches()
               && !BARE_TOOL_NAME.matcher( t ).matches() ) {
@@ -129,21 +159,19 @@ public final class FrontmatterRunbookValidator {
                           + "or a bare snake_case/kebab-case tool name: " + t ) );
             }
         }
+    }
 
-        final List< String > references = nonBlankStrings( rawBlock.get( "references" ) );
+    /** A reference is acceptable if it resolves as a canonical_id OR a page title. */
+    private static void checkReferences( final List< String > references,
+                                         final Predicate< String > canonicalIdResolves,
+                                         final Predicate< String > pageTitleResolves,
+                                         final List< Issue > issues ) {
         for ( final String ref : references ) {
             if ( !canonicalIdResolves.test( ref ) && !pageTitleResolves.test( ref ) ) {
                 issues.add( new Issue( IssueKind.REFERENCE_UNRESOLVABLE,
                         "references entry resolves to neither a canonical_id nor a page title: " + ref ) );
             }
         }
-
-        if ( !issues.isEmpty() ) {
-            return new Result( Optional.empty(), issues );
-        }
-        return new Result( Optional.of( new RunbookBlock(
-                whenToUse, inputs, steps, pitfalls, relatedTools, references ) ),
-                List.of() );
     }
 
     private static List< String > nonBlankStrings( final Object raw ) {

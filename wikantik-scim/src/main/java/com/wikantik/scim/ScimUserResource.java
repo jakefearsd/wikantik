@@ -120,25 +120,7 @@ public class ScimUserResource extends AbstractScimServlet {
             return;
         }
 
-        // SSO fail-closed: if a profile exists for this userName AND it lacks sso.subject → 409
-        try {
-            final UserProfile existing = db.findByLoginName( requested.userName() );
-            final Object linked = existing.getAttributes() == null ? null
-                    : existing.getAttributes().get( SSOAutoProvisionService.ATTR_SSO_SUBJECT );
-            if ( linked == null ) {
-                sendError( resp, 409, "uniqueness",
-                        "A local account with userName '" + requested.userName()
-                                + "' already exists and is not SSO-linked; SCIM cannot claim it." );
-                return;
-            }
-            // Already exists and is SSO-linked — treat as idempotent conflict too (caller should PUT/PATCH)
-            sendError( resp, 409, "uniqueness",
-                    "User '" + requested.userName() + "' already exists." );
-            return;
-        } catch ( final NoSuchPrincipalException ignored ) {
-            LOG.debug( "No existing account for '{}'; proceeding to create it: {}", requested.userName(), ignored.getMessage() );
-            // Expected — no existing account; proceed to create
-        }
+        if ( rejectIfAccountExists( db, requested.userName(), resp ) ) return;
 
         // An absent/blank name gets the "Member N" placeholder; a supplied one is validated below.
         final ScimUserMapper.CreateFields f = ScimUserFields.withProvisionedName( engine, db, requested.userName(), requested );
@@ -149,6 +131,44 @@ public class ScimUserResource extends AbstractScimServlet {
             return;
         }
 
+        createAccount( req, resp, db, f );
+    }
+
+    /**
+     * SSO fail-closed duplicate check for create: any existing account with this login is a 409
+     * {@code uniqueness}. The message differs so the IdP can tell a local, non-SSO-linked account
+     * (which SCIM must never claim) from an already-provisioned SSO user (caller should PUT/PATCH).
+     *
+     * @return true if a response was sent and the create must stop
+     */
+    private boolean rejectIfAccountExists( final UserDatabase db, final String userName,
+                                           final HttpServletResponse resp ) throws IOException {
+        try {
+            final UserProfile existing = db.findByLoginName( userName );
+            final Object linked = existing.getAttributes() == null ? null
+                    : existing.getAttributes().get( SSOAutoProvisionService.ATTR_SSO_SUBJECT );
+            if ( linked == null ) {
+                sendError( resp, 409, "uniqueness",
+                        "A local account with userName '" + userName
+                                + "' already exists and is not SSO-linked; SCIM cannot claim it." );
+            } else {
+                sendError( resp, 409, "uniqueness", "User '" + userName + "' already exists." );
+            }
+            return true;
+        } catch ( final NoSuchPrincipalException ignored ) {
+            LOG.debug( "No existing account for '{}'; proceeding to create it: {}", userName, ignored.getMessage() );
+            // Expected -- no existing account; proceed to create
+            return false;
+        }
+    }
+
+    /**
+     * Persists the new profile and answers 201, mapping store failures to the SCIM errors the IdP
+     * expects. The store's own messages can carry SQL detail, so they are logged, never echoed.
+     */
+    private void createAccount( final HttpServletRequest req, final HttpServletResponse resp,
+                                final UserDatabase db, final ScimUserMapper.CreateFields f )
+            throws IOException {
         try {
             final UserProfile p = db.newProfile();
             p.setLoginName( f.userName() );

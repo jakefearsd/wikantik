@@ -92,10 +92,7 @@ class ContextRetrievalServiceIT {
 
         final var hybrid = FakeHybridSearch.enabledReturning( List.of( "Alpha", "Beta" ) );
 
-        final DefaultContextRetrievalService svc = new DefaultContextRetrievalService(
-            FakeEngine.create(),
-            searchManager, hybrid, chunkIndex, chunkRepo, null,
-            pageManager, null, "https://wiki.example", null );
+        final DefaultContextRetrievalService svc = DefaultContextRetrievalService.builder().engine( FakeEngine.create() ).searchManager( searchManager ).hybridSearch( hybrid ).chunkIndex( chunkIndex ).chunkRepo( chunkRepo ).pageSimilarity( null ).pageManager( pageManager ).fmCache( null ).publicBaseUrl( "https://wiki.example" ).ontologyQuery( null ).build();
 
         final var result = svc.retrieve( new ContextQuery( "alpha body", 5, 3, null ) );
 

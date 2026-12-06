@@ -184,8 +184,8 @@ public class PreviewStructuredDataTool extends AbstractMcpTool {
         result.put( "openGraph", buildOpenGraph( pageName, appName, summary, tags ) );
 
         // JSON-LD
-        final Map< String, Object > jsonLd = buildJsonLd( pageName, appName, normalizedBaseUrl, summary, tags, date,
-                cluster, related, isHub );
+        final Map< String, Object > jsonLd = buildJsonLd(
+                new JsonLdFacts( pageName, summary, tags, date, cluster, related, isHub ), normalizedBaseUrl );
         final Instant changed = changedAt( page );
         if ( changed != null ) {
             jsonLd.put( "dateModified", DATE_MODIFIED.format( changed ) );
@@ -237,11 +237,22 @@ public class PreviewStructuredDataTool extends AbstractMcpTool {
         return og;
     }
 
-    private Map< String, Object > buildJsonLd( final String pageName, final String appName,
-                                                 final String baseUrl, final String summary,
-                                                 final List< String > tags, final String date,
-                                                 final String cluster, final List< String > related,
-                                                 final boolean isHub ) {
+    /**
+     * The frontmatter-derived facts the JSON-LD block is computed from; grouped so {@code buildJsonLd} takes
+     * one value rather than seven loose parameters whose order is easy to transpose (several are Strings).
+     * A null {@code summary}, {@code date} or {@code cluster} means the field is absent; the lists are never null.
+     */
+    private record JsonLdFacts( String pageName, String summary, List< String > tags, String date,
+                                String cluster, List< String > related, boolean isHub ) {
+    }
+
+    private Map< String, Object > buildJsonLd( final JsonLdFacts f, final String baseUrl ) {
+        final String pageName = f.pageName();
+        final String summary = f.summary();
+        final List< String > tags = f.tags();
+        final String date = f.date();
+        final String cluster = f.cluster();
+        final boolean isHub = f.isHub();
         final Map< String, Object > ld = new LinkedHashMap<>();
         ld.put( "@type", isHub ? "CollectionPage" : "Article" );
         ld.put( "headline", pageName );
@@ -259,28 +270,39 @@ public class PreviewStructuredDataTool extends AbstractMcpTool {
             ld.put( "articleSection", cluster );
         }
 
-        if ( isHub && !related.isEmpty() ) {
-            final List< Map< String, String > > parts = new ArrayList<>();
-            for ( final String rel : related ) {
-                parts.add( Map.of( "@type", "Article", "name", rel,
-                        "url", baseUrl + "/wiki/" + rel ) );
+        addRelations( ld, f, baseUrl );
+
+        return ld;
+    }
+
+    /**
+     * Adds the relation properties, which differ by page kind: a hub lists its related pages as {@code hasPart},
+     * while a non-hub page names its cluster in {@code isPartOf} and links its related pages as {@code relatedLink}.
+     * Mirrors what the published JSON-LD emitter does for the same page.
+     */
+    private static void addRelations( final Map< String, Object > ld, final JsonLdFacts f, final String baseUrl ) {
+        final List< String > related = f.related();
+        if ( f.isHub() ) {
+            if ( !related.isEmpty() ) {
+                final List< Map< String, String > > parts = new ArrayList<>();
+                for ( final String rel : related ) {
+                    parts.add( Map.of( "@type", "Article", "name", rel,
+                            "url", baseUrl + "/wiki/" + rel ) );
+                }
+                ld.put( "hasPart", parts );
             }
-            ld.put( "hasPart", parts );
+            return;
         }
-
-        if ( !isHub && cluster != null ) {
-            ld.put( "isPartOf", Map.of( "@type", "CollectionPage", "name", cluster ) );
+        if ( f.cluster() != null ) {
+            ld.put( "isPartOf", Map.of( "@type", "CollectionPage", "name", f.cluster() ) );
         }
-
-        if ( !isHub && !related.isEmpty() ) {
+        if ( !related.isEmpty() ) {
             final List< String > links = new ArrayList<>();
             for ( final String rel : related ) {
                 links.add( baseUrl + "/wiki/" + rel );
             }
             ld.put( "relatedLink", links );
         }
-
-        return ld;
     }
 
     private Map< String, Object > buildAtomFeed( final String summary, final List< String > tags ) {

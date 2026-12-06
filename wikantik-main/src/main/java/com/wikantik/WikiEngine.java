@@ -478,12 +478,7 @@ public class WikiEngine implements Engine {
                 // Audit subsystem is initialized independently of Knowledge init so a
                 // Knowledge failure cannot silently disable auditing. initDataSourceSubsystems swallows
                 // its own exceptions, so this runs on both the happy and the failed path.
-                try {
-                    initAuditSubsystem( props );
-                } catch ( final RuntimeException e ) {
-                    // Never break engine startup because of auditing; never swallow silently.
-                    LOG.warn( "Audit subsystem initialization failed; continuing without audit.", e );
-                }
+                initAuditSubsystemNonFatal( props );
 
                 buildSearchSubsystem();
             } catch( final RuntimeException e ) {
@@ -514,9 +509,7 @@ public class WikiEngine implements Engine {
             // KnowledgeSubsystemFactory.create() returned. ContextRetrievalService is wired
             // even later by ContextRetrievalServiceInitializer (a servlet listener) and stays
             // null here; patchContextRetrievalService() will fill it in once the servlet listener fires.
-            if ( knowledgeSubsystem != null ) {
-                knowledgeSubsystem = rebuildKnowledgeSubsystemWithPostConstructionServices( knowledgeSubsystem );
-            }
+            refreshKnowledgeSubsystemWithPostConstructionServices();
 
             buildPageGraphSubsystem();
             stashSubsystemsOnServletContext();
@@ -529,13 +522,7 @@ public class WikiEngine implements Engine {
                     getManager( com.wikantik.search.hybrid.LuceneBm25ChunkIndex.class ) ) );
             }
 
-            // The planned handover behind /api/health/drain and /admin/ha/step-down; single mode answers SINGLE_MODE.
-            haRuntime.setDrain( com.wikantik.ha.Drain.forRuntime( haRuntime, this::closeCollabForHandover,
-                this::drainAuditQueue ) );
-
-            fireEvent( WikiEngineEvent.INITIALIZED ); // initialization complete
-            // Exactly once: a second call would swap the promotion listener under the running ticker.
-            haRuntime.startWatching( haRuntime.leaseMode() ? com.wikantik.ha.Promotion.forRuntime( haRuntime ) : null );
+            completeStartup();
 
             LOG.info( "WikiEngine configured." );
             started = true;
@@ -545,6 +532,48 @@ public class WikiEngine implements Engine {
             }
         }
         isConfigured = true;
+    }
+
+    /**
+     *  Audit phase of {@link #initialize(Properties)}. Runs after the data-source subsystems (their own
+     *  failures are swallowed, so this still runs on the failed path) and before the search subsystem is
+     *  built. A failure is logged and startup continues: auditing must never stop the engine from starting.
+     */
+    private void initAuditSubsystemNonFatal( final Properties props ) {
+        try {
+            initAuditSubsystem( props );
+        } catch ( final RuntimeException e ) {
+            // Never break engine startup because of auditing; never swallow silently.
+            LOG.warn( "Audit subsystem initialization failed; continuing without audit.", e );
+        }
+    }
+
+    /**
+     *  Post-construction phase of {@link #initialize(Properties)}: rebuilds the knowledge subsystem record, if one
+     *  was built, with the services wired into the manager registry after its factory returned. Depends on
+     *  {@code initDataSourceSubsystems} and {@code initExtraComponents} having run; the page-graph subsystem
+     *  and the servlet-context stash that follow read the refreshed record.
+     */
+    private void refreshKnowledgeSubsystemWithPostConstructionServices() {
+        if ( knowledgeSubsystem != null ) {
+            knowledgeSubsystem = rebuildKnowledgeSubsystemWithPostConstructionServices( knowledgeSubsystem );
+        }
+    }
+
+    /**
+     *  Final phase of {@link #initialize(Properties)}, order-sensitive: installs the drain (needs the HA runtime
+     *  and the audit subsystem from earlier phases), then fires {@code INITIALIZED} so listeners see a fully
+     *  wired engine, and only then starts the HA watcher, because the watcher may promote this node and promotion
+     *  presumes listeners have run.
+     */
+    private void completeStartup() {
+        // The planned handover behind /api/health/drain and /admin/ha/step-down; single mode answers SINGLE_MODE.
+        haRuntime.setDrain( com.wikantik.ha.Drain.forRuntime( haRuntime, this::closeCollabForHandover,
+            this::drainAuditQueue ) );
+
+        fireEvent( WikiEngineEvent.INITIALIZED ); // initialization complete
+        // Exactly once: a second call would swap the promotion listener under the running ticker.
+        haRuntime.startWatching( haRuntime.leaseMode() ? com.wikantik.ha.Promotion.forRuntime( haRuntime ) : null );
     }
 
     /**

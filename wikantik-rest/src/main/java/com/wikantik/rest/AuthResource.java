@@ -409,6 +409,46 @@ public class AuthResource extends RestServletBase {
     }
 
     /**
+     * A changed display name must satisfy the display-name rules (length, characters, not reserved, not another
+     * account's login, unique ignoring case) and the wiki name derived from it must not be reserved or another
+     * login; an unchanged name is not re-checked. 409 = collision, 400 = malformed.
+     *
+     * @return {@code true} when applied; {@code false} when a violation response has been written
+     */
+    private boolean applyFullNameChange( final HttpServletResponse response, final Engine engine,
+                                         final UserDatabase db, final UserProfile profile, final String fullName )
+            throws IOException, WikiSecurityException {
+        final java.util.Optional< ProfileNameRules.NameViolation > nameViolation =
+                ProfileNameRules.fullNameChangeViolation( engine, db, profile, fullName );
+        if ( nameViolation.isPresent() ) {
+            RestJson.sendNameViolation( response, nameViolation.get() );
+            return false;
+        }
+        ProfileNameRules.applyFullName( engine, db, profile, fullName );
+        return true;
+    }
+
+    /** Applies whichever of email and bio were supplied; {@code false} means a 400 was written for an over-long bio. */
+    private boolean applyEmailAndBio( final HttpServletResponse response, final UserProfile profile,
+                                      final String email, final String bio ) throws IOException {
+        if ( email != null ) {
+            profile.setEmail( email );
+        }
+        return bio == null || applyBio( response, profile, bio );
+    }
+
+    /** Sets the bio unless it exceeds 1000 characters, in which case a 400 is written and {@code false} returned. */
+    private boolean applyBio( final HttpServletResponse response, final UserProfile profile, final String bio )
+            throws IOException {
+        if ( bio.length() > 1000 ) {
+            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "Bio must be 1000 characters or fewer" );
+            return false;
+        }
+        profile.setBio( bio );
+        return true;
+    }
+
+    /**
      * Updates the authenticated user's own profile (self-service).
      */
     private void handleUpdateProfile( final HttpServletRequest request, final HttpServletResponse response )
@@ -438,34 +478,12 @@ public class AuthResource extends RestServletBase {
 
             // Update fullName (the display name) if provided
             final String fullName = getJsonString( body, "fullName" );
-            if ( fullName != null ) {
-                // A changed display name must satisfy the display-name rules (length, characters, not reserved, not another
-                // account's login, unique ignoring case) and the wiki name derived from it must not be reserved or another
-                // login; an unchanged name is not re-checked. 409 = collision, 400 = malformed.
-                final java.util.Optional< ProfileNameRules.NameViolation > nameViolation =
-                        ProfileNameRules.fullNameChangeViolation( engine, db, profile, fullName );
-                if ( nameViolation.isPresent() ) {
-                    RestJson.sendNameViolation( response, nameViolation.get() );
-                    return;
-                }
-                ProfileNameRules.applyFullName( engine, db, profile, fullName );
+            if ( fullName != null && !applyFullNameChange( response, engine, db, profile, fullName ) ) {
+                return;
             }
 
-            // Update email if provided
-            final String email = getJsonString( body, "email" );
-            if ( email != null ) {
-                profile.setEmail( email );
-            }
-
-            // Update bio if provided
-            final String bio = getJsonString( body, "bio" );
-            if ( bio != null ) {
-                if ( bio.length() > 1000 ) {
-                    sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                            "Bio must be 1000 characters or fewer" );
-                    return;
-                }
-                profile.setBio( bio );
+            if ( !applyEmailAndBio( response, profile, getJsonString( body, "email" ), getJsonString( body, "bio" ) ) ) {
+                return;
             }
 
             // Handle password change if requested

@@ -1255,7 +1255,9 @@ is a separate one-line change to `ini/wikantik.properties` (and the regenerated 
   accepted (a lost ack), inviting a paste-back duplicate; `confirmAcceptedBeforeResync` closes it for the 409 path.
 - **Decision 4's same-`canonical_id` recreate** outside collaboration keeps stale contributor rows (§10).
 - **Ambiguous merges in general.** External writes arrive as before/after snapshots, so a diff must guess where an
-  edit sat. The close-out fix places an ambiguous *deletion* off the draft's own edits; an ambiguous replacement, or a
+  edit sat. The close-out fix places an ambiguous *deletion* off the draft's own edits, and one that swallows a draft
+  insertion wherever it slides lands it at the clearest break rather than inside a word the page kept (fuzz seed CALM
+  384696393395053656); an ambiguous replacement, or a
   publish's save-filter rewrite (N mapped over the edits made during the save), can still land shifted along a repeat.
   Rare (it needs a repeated run at the edit's edge and a concurrent edit inside it), but the result can cut the text
   beside the concurrent edit by up to the repeat's length.

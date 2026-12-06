@@ -475,4 +475,37 @@ class TextDiffTest {
         final ChangeSet local = ChangeSet.replace( from.length(), 8, 10, "" );
         assertEquals( "q<KIUFD><ENNGH>\n", slid.map( local ).apply( local.apply( from ) ) );
     }
+
+    // ---- a deletion that swallows a concurrent insertion wherever it slides (fuzz seed CALM 384696393395053656) -------
+
+    @Test
+    void aDeletionThatSwallowsAnInsertionWhereverItSlidesLandsItOffAWord() {
+        // the page loses "bet\nbravo " (or any slide of it along the repeated " be"); the draft typed "!!" after "bet",
+        // inside every reading. Mapped over a deletion, the insertion lands at its start: prefix trimming deletes
+        // "t\nbravo be", which lands it inside "beach", a word the page kept
+        final String from = "alpha bet\nbravo beach\n";
+        final String to = "alpha beach\n";
+        assertArrayEquals( new int[] { 8, 18 }, TextDiff.changeSet( from, to ).touchedRanges().get( 0 ), "the baseline trims right" );
+
+        final ChangeSet slid = TextDiff.changeSet( from, to, List.of( new int[] { 9, 9 } ) );
+
+        assertEquals( to, slid.apply( from ) );
+        final ChangeSet local = ChangeSet.replace( from.length(), 9, 9, "!!" );
+        assertEquals( "alpha !!beach\n", slid.map( local ).apply( local.apply( from ) ) );
+    }
+
+    @Test
+    void aSwallowedInsertionLandsBetweenTokensNotInsideTheOneThePageKept() {
+        // the fuzz shape: the page loses "⟦IKIBT⟧\n協 f"; the draft's insertion after "⟦IKIBT⟧" is inside every reading.
+        // Prefix trimming (the repeated "⟦I") deletes "KIBT⟧\n協 f⟦I" and lands the insertion inside "⟦ISBTP⟧"
+        final String from = "r⟦ALWPW⟧⟦IKIBT⟧\n協 f⟦ISBTP⟧\n";
+        final String to = "r⟦ALWPW⟧⟦ISBTP⟧\n";
+
+        final ChangeSet slid = TextDiff.changeSet( from, to, List.of( new int[] { 15, 15 } ) );
+
+        assertEquals( to, slid.apply( from ) );
+        assertArrayEquals( new int[] { 8, 19 }, slid.touchedRanges().get( 0 ) );
+        final ChangeSet local = ChangeSet.replace( from.length(), 15, 15, " 中⟦HMAYG⟧" );
+        assertEquals( "r⟦ALWPW⟧ 中⟦HMAYG⟧⟦ISBTP⟧\n", slid.map( local ).apply( local.apply( from ) ) );
+    }
 }

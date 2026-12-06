@@ -39,6 +39,9 @@ public final class TextDiff {
     /** Line-level Myers gives up beyond this many edited lines; the differing span is then replaced coarsely. */
     static final int MAX_EDITS = 2000;
 
+    /** Weight of a line break (or the text's edge) beside the point a swallowed edit lands at: the clearest break. */
+    private static final int LINE_BREAK = 3;
+
     private TextDiff() {
     }
 
@@ -56,8 +59,12 @@ public final class TextDiff {
      * where a shifted one would take out text beside it that the new text kept (fuzz seed CALM 2457288260633022016).
      * Then to the position that puts the fewest of their boundaries strictly inside it: a deletion mapped over an edit
      * inside it is split around that edit, so the slid deletion takes out exactly the text that was deleted instead of a
-     * shifted run that cuts the neighbouring text (fuzz seed PUBLISH_STORM 19005). Ties keep the position closest to the
-     * one the plain diff chose. A slide never crosses a neighbouring change and never splits a surrogate pair.
+     * shifted run that cuts the neighbouring text (fuzz seed PUBLISH_STORM 19005). When an edit is inside every reading,
+     * mapped over the deletion it lands at the deletion's start, between the two characters the deletion brings together:
+     * then to the position whose landing is the clearest break (a line break, whitespace, punctuation, before a letter or
+     * digit), so the draft's insertion is not put inside a word or token the new text kept, as prefix trimming alone does
+     * when the repeat ends mid-word (fuzz seed CALM 384696393395053656). Ties keep the position closest to the one the
+     * plain diff chose. A slide never crosses a neighbouring change and never splits a surrogate pair.
      */
     public static ChangeSet changeSet( final String from, final String to, final List< int[] > avoid ) {
         final List< int[] > hunks = hunks( from, to, MAX_EDITS );
@@ -81,8 +88,9 @@ public final class TextDiff {
 
     /**
      * The shift (negative left, positive right) of the deletion {@code [a0, a1)} of {@code a} within {@code [lo, hi]}
-     * that overlaps the most of {@code avoid}'s ranges and then puts the fewest of their boundaries strictly inside it;
-     * the smallest such shift, so 0 on a tie with the original position.
+     * that overlaps the most of {@code avoid}'s ranges, then puts the fewest of their boundaries strictly inside it, then
+     * (with any inside) lands it at the clearest break ({@link #landing}); the smallest such shift, so 0 on a tie with
+     * the original position.
      */
     private static int bestSlide( final String a, final int a0, final int a1, final int lo, final int hi,
                                   final List< int[] > avoid ) {
@@ -95,22 +103,63 @@ public final class TextDiff {
             right++;
         }
         int best = 0;
-        int bestOverlap = overlap( a0, a1, avoid );
-        int bestInside = inside( a0, a1, avoid );
+        Slide bestSlide = Slide.of( a, a0, a1, avoid );
         for ( int shift = left; shift <= right; shift++ ) {
             if ( shift == 0 || splitsPair( a, a0 + shift ) || splitsPair( a, a1 + shift ) ) {
                 continue;
             }
-            final int o = overlap( a0 + shift, a1 + shift, avoid );
-            final int n = inside( a0 + shift, a1 + shift, avoid );
-            if ( o > bestOverlap || o == bestOverlap && ( n < bestInside
-                    || n == bestInside && Math.abs( shift ) < Math.abs( best ) ) ) {
+            final Slide slide = Slide.of( a, a0 + shift, a1 + shift, avoid );
+            final int cmp = slide.compareTo( bestSlide );
+            if ( cmp > 0 || cmp == 0 && Math.abs( shift ) < Math.abs( best ) ) {
                 best = shift;
-                bestOverlap = o;
-                bestInside = n;
+                bestSlide = slide;
             }
         }
         return best;
+    }
+
+    /**
+     * One reading of a deletion, ranked: more of {@code avoid}'s text overlapped is better, then fewer of its boundaries
+     * inside, then (only with any inside, where the landing decides where that edit goes) a clearer landing.
+     */
+    private record Slide( int overlap, int inside, int landing ) implements Comparable< Slide > {
+
+        static Slide of( final String a, final int x, final int y, final List< int[] > avoid ) {
+            final int n = TextDiff.inside( x, y, avoid );
+            return new Slide( TextDiff.overlap( x, y, avoid ), n, n == 0 ? 0 : TextDiff.landing( a, x, y ) );
+        }
+
+        @Override
+        public int compareTo( final Slide o ) {
+            if ( overlap != o.overlap ) {
+                return Integer.compare( overlap, o.overlap );
+            }
+            if ( inside != o.inside ) {
+                return Integer.compare( o.inside, inside );
+            }
+            return Integer.compare( landing, o.landing );
+        }
+    }
+
+    /**
+     * How clear a break the deletion {@code [x, y)} of {@code a} leaves where it closes up, the point an edit inside it
+     * lands at: the weight of the character before {@code x} plus that of the character at {@code y}
+     * ({@link #breakWeight}; the text's edge weighs as a line break).
+     */
+    private static int landing( final String a, final int x, final int y ) {
+        return ( x == 0 ? LINE_BREAK : breakWeight( a.codePointBefore( x ) ) )
+            + ( y == a.length() ? LINE_BREAK : breakWeight( a.codePointAt( y ) ) );
+    }
+
+    /** A line break 3, other whitespace 2, any other character that is not a letter or digit 1, a letter or digit 0. */
+    private static int breakWeight( final int cp ) {
+        if ( cp == '\n' ) {
+            return LINE_BREAK;
+        }
+        if ( Character.isWhitespace( cp ) ) {
+            return 2;
+        }
+        return Character.isLetterOrDigit( cp ) ? 0 : 1;
     }
 
     /** How many characters of {@code [x, y)} the ranges of {@code avoid} cover (an insertion covers none). */

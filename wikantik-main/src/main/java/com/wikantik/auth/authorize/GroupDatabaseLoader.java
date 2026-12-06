@@ -36,9 +36,9 @@ import static com.wikantik.auth.authorize.GroupManager.PROP_GROUPDATABASE;
  * {@link JDBCGroupDatabase}) for {@link DefaultGroupManager#getGroupDatabase()}.
  *
  * <p>Why it exists: building the back end by reflection, with its two distinct failure messages, is a step of its
- * own, apart from the manager's group cache. The invariant, kept from the original code: the new instance is handed
- * to {@code publish} <em>before</em> its {@code initialize} runs, so a database whose initialization fails stays
- * published to the manager exactly as before. Logs go to the manager's logger.</p>
+ * own, apart from the manager's group cache. The invariant: the new instance is handed to {@code publish} only
+ * <em>after</em> its {@code initialize} succeeded, so a database whose initialization fails is never published and
+ * the manager keeps having no database. Logs go to the manager's logger.</p>
  */
 final class GroupDatabaseLoader {
 
@@ -48,7 +48,7 @@ final class GroupDatabaseLoader {
     }
 
     /**
-     * Builds the configured group database, passes it to {@code publish}, then initializes it.
+     * Builds the configured group database, initializes it, then passes it to {@code publish}.
      *
      * @throws WikiSecurityException if the class cannot be instantiated or a required property is missing
      */
@@ -64,12 +64,12 @@ final class GroupDatabaseLoader {
             }
             LOG.info( "Attempting to load group database class {}", dbClassName );
             final GroupDatabase groupDatabase = ClassUtil.buildInstance( "com.wikantik.auth.authorize", dbClassName );
-            publish.accept( groupDatabase );
             groupDatabase.initialize( engine, CoreSubsystemBridge.fromLegacyEngine( engine ).properties().asProperties() );
+            publish.accept( groupDatabase );
             LOG.info( "Group database initialized." );
         } catch( final ReflectiveOperationException e ) {
             // LOG.error justified: without its group database the wiki cannot resolve groups and does not start
-            LOG.error( "UserDatabase {} cannot be instantiated", dbClassName, e );
+            LOG.error( "GroupDatabase {} cannot be instantiated", dbClassName, e );
             dbInstantiationError = "Access GroupDatabase class " + dbClassName + " denied";
             cause = e;
         } catch( final NoRequiredPropertyException e ) {

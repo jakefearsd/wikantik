@@ -136,6 +136,23 @@ class DefaultGroupManagerUnitTest {
     }
 
     @Test
+    void getGroupDatabase_whenInitializeFails_neverPublishesTheUninitializedInstance() throws Exception {
+        final DefaultGroupManager mgr = new DefaultGroupManager();
+        final WikiEngine engine = mock( WikiEngine.class );
+        final Properties props = new Properties();
+        // default JDBCGroupDatabase fails its initialize() here (no JNDI datasource)
+        when( engine.getWikiProperties() ).thenReturn( props );
+
+        assertThrows( WikiSecurityException.class, () -> mgr.initialize( engine, props ) );
+
+        final Field f = DefaultGroupManager.class.getDeclaredField( "groupDatabase" );
+        f.setAccessible( true );
+        org.junit.jupiter.api.Assertions.assertNull( f.get( mgr ), "a database whose initialize failed must not be published" );
+        // behaves as with no database: the next caller tries a fresh load rather than receiving the broken instance
+        assertThrows( WikiSecurityException.class, mgr::getGroupDatabase );
+    }
+
+    @Test
     void initialize_withUnknownGroupDatabaseClass_wrapsReflectiveFailure() {
         final DefaultGroupManager mgr = new DefaultGroupManager();
         final WikiEngine engine = mock( WikiEngine.class );

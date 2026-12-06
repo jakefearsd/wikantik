@@ -48,8 +48,6 @@ import com.wikantik.search.subsystem.lucene.LuceneIndexStore;
 import com.wikantik.search.subsystem.lucene.LuceneIndexer;
 import com.wikantik.search.subsystem.lucene.LuceneIndexLifecycle;
 import com.wikantik.search.subsystem.lucene.LuceneSearcher;
-import com.wikantik.util.ClassUtil;
-import com.wikantik.util.TextUtil;
 
 import java.io.File;
 import java.io.IOException;
@@ -95,16 +93,6 @@ public class LuceneSearchProvider implements SearchProvider {
 
     /** Which analyzer to use. Default is {@link ClassicAnalyzer}. */
     public static final String PROP_LUCENE_ANALYZER      = "wikantik.lucene.analyzer";
-    private static final String PROP_LUCENE_INDEXDELAY   = "wikantik.lucene.indexdelay";
-    private static final String PROP_LUCENE_INITIALDELAY = "wikantik.lucene.initialdelay";
-
-    /**
-     * How often (in seconds) to check for pages that exist on disk but are not in the Lucene index.
-     * Default is 300 seconds (5 minutes). Set to 0 to disable periodic checks.
-     */
-    private static final String PROP_LUCENE_MISSINGPAGECHECK_INTERVAL = "wikantik.lucene.missingPageCheckInterval";
-    private static final int DEFAULT_MISSING_PAGE_CHECK_INTERVAL = 300;
-
     private String analyzerClass = ClassicAnalyzer.class.getName();
 
     private static final String LUCENE_DIR = "lucene";
@@ -169,10 +157,10 @@ public class LuceneSearchProvider implements SearchProvider {
     // Lazily-constructed helpers
     // -------------------------------------------------------------------------
 
-    private volatile DefaultLuceneIndexLifecycle lifecycle;
-    private volatile LuceneIndexStore store;
-    private volatile DefaultLuceneIndexer indexer;
-    private volatile DefaultLuceneSearcher searcher;
+    private final LazyValue<DefaultLuceneIndexLifecycle> lifecycle = new LazyValue<>();
+    private final LazyValue<LuceneIndexStore> store = new LazyValue<>();
+    private final LazyValue<DefaultLuceneIndexer> indexer = new LazyValue<>();
+    private final LazyValue<DefaultLuceneSearcher> searcher = new LazyValue<>();
 
     /**
      * Stats returned from a single invocation of {@link #drainUpdateQueue()}.
@@ -228,16 +216,8 @@ public class LuceneSearchProvider implements SearchProvider {
      * reflection by a test fixture.
      */
     private DefaultLuceneIndexLifecycle lifecycle() {
-        if ( lifecycle == null ) {
-            synchronized ( this ) {
-                if ( lifecycle == null ) {
-                    @SuppressWarnings( "PMD.CloseResource" ) // ownership transferred to DefaultLuceneIndexLifecycle
-                    final Analyzer a = this.analyzer != null ? this.analyzer : new ClassicAnalyzer();
-                    lifecycle = new DefaultLuceneIndexLifecycle( a );
-                }
-            }
-        }
-        return lifecycle;
+        return lifecycle.get( this, () -> new DefaultLuceneIndexLifecycle(
+                this.analyzer != null ? this.analyzer : new ClassicAnalyzer() ) );
     }
 
     /**
@@ -245,14 +225,7 @@ public class LuceneSearchProvider implements SearchProvider {
      * the indexer and searcher both use, so every commit refreshes what searches see.
      */
     private LuceneIndexStore store() {
-        if ( store == null ) {
-            synchronized ( this ) {
-                if ( store == null ) {
-                    store = new LuceneIndexStore( () -> luceneDirectory, lifecycle(), useMMap );
-                }
-            }
-        }
-        return store;
+        return store.get( this, () -> new LuceneIndexStore( () -> luceneDirectory, lifecycle(), useMMap ) );
     }
 
     /**
@@ -261,23 +234,18 @@ public class LuceneSearchProvider implements SearchProvider {
      * reflection-based queue injection in tests targets the correct list.
      */
     private DefaultLuceneIndexer indexer() {
-        if ( indexer == null ) {
-            synchronized ( this ) {
-                if ( indexer == null ) {
-                    final DefaultLuceneIndexer created = new DefaultLuceneIndexer(
-                            store(),
-                            lifecycle(),
-                            pageManager,
-                            attachmentManager,
-                            systemPageRegistry,
-                            updates ); // share the facade's updates list
-                    created.setPublicIdentitySource( this::publicIdentity );
-                    created.setLiveValuesSource( () -> com.wikantik.livevalues.LiveValuesLookup.of( engine ) );
-                    indexer = created;
-                }
-            }
-        }
-        return indexer;
+        return indexer.get( this, () -> {
+            final DefaultLuceneIndexer created = new DefaultLuceneIndexer(
+                    store(),
+                    lifecycle(),
+                    pageManager,
+                    attachmentManager,
+                    systemPageRegistry,
+                    updates ); // share the facade's updates list
+            created.setPublicIdentitySource( this::publicIdentity );
+            created.setLiveValuesSource( () -> com.wikantik.livevalues.LiveValuesLookup.of( engine ) );
+            return created;
+        } );
     }
 
     /**
@@ -315,22 +283,13 @@ public class LuceneSearchProvider implements SearchProvider {
     }
 
     private DefaultLuceneSearcher searcher() {
-        if ( searcher == null ) {
-            synchronized ( this ) {
-                if ( searcher == null ) {
-                    final Executor exec = searchExecutor != null
-                            ? searchExecutor : newSearchExecutor();
-                    searcher = new DefaultLuceneSearcher(
-                            store(),
-                            lifecycle(),
-                            indexer(),
-                            pageManager,
-                            engine,
-                            exec );
-                }
-            }
-        }
-        return searcher;
+        return searcher.get( this, () -> new DefaultLuceneSearcher(
+                store(),
+                lifecycle(),
+                indexer(),
+                pageManager,
+                engine,
+                searchExecutor != null ? searchExecutor : newSearchExecutor() ) );
     }
 
     // -------------------------------------------------------------------------
@@ -372,55 +331,19 @@ public class LuceneSearchProvider implements SearchProvider {
 
         luceneDirectory = engine.getWorkDir() + File.separator + LUCENE_DIR;
 
-        final int initialDelay = TextUtil.getIntegerProperty( props, PROP_LUCENE_INITIALDELAY, LuceneUpdater.INITIAL_DELAY );
-        final int indexDelay   = TextUtil.getIntegerProperty( props, PROP_LUCENE_INDEXDELAY, LuceneUpdater.INDEX_DELAY );
-        final int missingPageCheckInterval = TextUtil.getIntegerProperty( props, PROP_LUCENE_MISSINGPAGECHECK_INTERVAL, DEFAULT_MISSING_PAGE_CHECK_INTERVAL );
-
-        analyzerClass = TextUtil.getStringProperty( props, PROP_LUCENE_ANALYZER, analyzerClass );
-
-        // Resolve the Directory backend once at init time so both the searcher
-        // and indexer agree. Default 'nio' (current behaviour); 'mmap' selects
-        // MMapDirectory (Lucene's recommended default on 64-bit Linux).
-        final String dirKind = TextUtil.getStringProperty( props,
-            com.wikantik.search.subsystem.lucene.LuceneDirectoryFactory.PROP_KIND,
-            com.wikantik.search.subsystem.lucene.LuceneDirectoryFactory.DEFAULT_KIND );
-        this.useMMap = com.wikantik.search.subsystem.lucene.LuceneDirectoryFactory.parseKind( dirKind );
-        LOG.info( "Lucene directory backend: {} ({})",
-            this.useMMap ? "MMapDirectory" : "NIOFSDirectory",
-            com.wikantik.search.subsystem.lucene.LuceneDirectoryFactory.PROP_KIND + "=" + dirKind );
-
-        try {
-            analyzer = ClassUtil.buildInstance( analyzerClass );
-            LOG.info( "Lucene analyzer initialized: {}", analyzerClass );
-        } catch ( final Exception e ) {
-            LOG.error( "Could not initialize LuceneAnalyzer class {}, using default ClassicAnalyzer", analyzerClass, e );
-            analyzer = new ClassicAnalyzer();
-        }
-
-        final File dir = new File( luceneDirectory );
-        LOG.info( "Lucene enabled, cache will be in: {}", dir.getAbsolutePath() );
-        try {
-            if ( !dir.exists() && !dir.mkdirs() ) {
-                LOG.warn( "Failed to create Lucene directory: {}", dir.getAbsolutePath() );
-            }
-            if ( !dir.exists() || !dir.canWrite() || !dir.canRead() ) {
-                LOG.error( "Cannot write to Lucene directory, disabling Lucene: {}", dir.getAbsolutePath() );
-                throw new IOException( "Invalid Lucene directory." );
-            }
-            final String[] filelist = dir.list();
-            if ( filelist == null ) {
-                throw new IOException( "Invalid Lucene directory: cannot produce listing: " + dir.getAbsolutePath() );
-            }
-        } catch ( final IOException e ) {
-            LOG.error( "Problem while creating Lucene index - not using Lucene.", e );
-        }
+        final LuceneProviderSettings settings = LuceneProviderSettings.read( props, analyzerClass );
+        analyzerClass = settings.analyzerClass();
+        this.useMMap = settings.useMMap();
+        analyzer = settings.buildAnalyzer();
+        LuceneProviderSettings.prepareDirectory( new File( luceneDirectory ) );
 
         // Force eager construction of helpers so the background thread can use them.
         lifecycle();
         indexer();
         searcher();
 
-        final LuceneUpdater updater = new LuceneUpdater( this.engine, this, initialDelay, indexDelay, missingPageCheckInterval );
+        final LuceneUpdater updater = new LuceneUpdater( this.engine, this, settings.initialDelay(), settings.indexDelay(),
+                settings.missingPageCheckInterval() );
         updater.start();
     }
 
@@ -540,7 +463,7 @@ public class LuceneSearchProvider implements SearchProvider {
      * the shared reader. Called when the engine shuts down; the index cannot be used afterwards.
      */
     public void close() {
-        final LuceneIndexStore s = store;
+        final LuceneIndexStore s = store.peek();
         if ( s != null ) {
             s.close();
         }
@@ -684,8 +607,6 @@ public class LuceneSearchProvider implements SearchProvider {
      * Updater thread that updates Lucene indexes.
      */
     private static final class LuceneUpdater extends WikiBackgroundThread {
-        static final int INDEX_DELAY    = 5;
-        static final int INITIAL_DELAY = 60;
         private final LuceneSearchProvider provider;
 
         private final int initialDelay;

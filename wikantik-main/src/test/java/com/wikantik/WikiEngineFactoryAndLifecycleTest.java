@@ -157,9 +157,9 @@ class WikiEngineFactoryAndLifecycleTest {
     void testCheckWorkingDirectory_trueConditionThrows_falseConditionIsNoOp() throws Exception {
         final TestEngine engine = TestEngine.build();
         try {
-            Assertions.assertDoesNotThrow( () -> engine.checkWorkingDirectory( false, "unused" ) );
+            Assertions.assertDoesNotThrow( () -> EngineSettings.checkWorkingDirectory( false, "unused" ) );
             final WikiException ex = Assertions.assertThrows( WikiException.class,
-                () -> engine.checkWorkingDirectory( true, "boom message" ) );
+                () -> EngineSettings.checkWorkingDirectory( true, "boom message" ) );
             Assertions.assertEquals( "boom message", ex.getMessage() );
         } finally {
             engine.stop();
@@ -177,7 +177,7 @@ class WikiEngineFactoryAndLifecycleTest {
             extraComponents.put( "java.lang.Object", "java.lang.Object" );
             extraComponents.put( "totally.bogus.ClassName.DoesNotExist", "java.lang.String" );
 
-            Assertions.assertDoesNotThrow( () -> engine.initExtraComponents( extraComponents ) );
+            Assertions.assertDoesNotThrow( () -> new ComponentInstaller( engine ).initExtraComponents( extraComponents ) );
             Assertions.assertNotNull( engine.getManager( Object.class ) );
         } finally {
             engine.stop();

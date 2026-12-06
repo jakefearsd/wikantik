@@ -363,8 +363,8 @@ class WikiEngineTest {
 
     @Test
     void testCheckWorkingDirectory() {
-        Assertions.assertDoesNotThrow( () -> m_engine.checkWorkingDirectory( false, "boo" ) );
-        final WikiException we = Assertions.assertThrows( WikiException.class, () -> m_engine.checkWorkingDirectory( true, "boo" ) );
+        Assertions.assertDoesNotThrow( () -> EngineSettings.checkWorkingDirectory( false, "boo" ) );
+        final WikiException we = Assertions.assertThrows( WikiException.class, () -> EngineSettings.checkWorkingDirectory( true, "boo" ) );
         Assertions.assertEquals( "boo", we.getMessage() );
     }
 

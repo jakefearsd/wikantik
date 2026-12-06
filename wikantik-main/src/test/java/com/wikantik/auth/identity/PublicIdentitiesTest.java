@@ -66,10 +66,14 @@ class PublicIdentitiesTest {
 
     /** Puts the engine back into its mid-initialisation state: managers registered, typed auth snapshot not yet built. */
     private static AuthSubsystem.Services clearAuthSnapshot( final WikiEngine engine ) throws ReflectiveOperationException {
-        final Field field = WikiEngine.class.getDeclaredField( "authSubsystem" );
+        // The engine keeps its typed snapshots in its EngineSubsystems collaborator.
+        final Field holderField = WikiEngine.class.getDeclaredField( "subsystems" );
+        holderField.setAccessible( true );
+        final Object holder = holderField.get( engine );
+        final Field field = holder.getClass().getDeclaredField( "authSubsystem" );
         field.setAccessible( true );
-        final AuthSubsystem.Services wired = ( AuthSubsystem.Services ) field.get( engine );
-        field.set( engine, null );
+        final AuthSubsystem.Services wired = ( AuthSubsystem.Services ) field.get( holder );
+        field.set( holder, null );
         return wired;
     }
 

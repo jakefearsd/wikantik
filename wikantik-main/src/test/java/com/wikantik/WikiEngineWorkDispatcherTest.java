@@ -91,7 +91,7 @@ class WikiEngineWorkDispatcherTest {
         Mockito.when( notifications.settings() ).thenReturn( new NotifySettings( java.time.Duration.ofHours( 1 ), false,
             com.wikantik.work.EmailDetail.SUMMARY, java.time.Duration.ofHours( 1 ), 8, "", false ) );
         engine.setWorkService( service );
-        engine.startWorkNotifyDispatcher();
+        new EngineServiceLifecycle( engine ).startWorkNotifyDispatcher();
     }
 
     @Test
@@ -130,7 +130,7 @@ class WikiEngineWorkDispatcherTest {
     @Test
     void aStartFailureDoesNotStopTheWiki() {
         engine.setWorkService( Mockito.mock( WorkService.class ) );
-        engine.startWorkNotifyDispatcher( service -> {
+        new EngineServiceLifecycle( engine ).startWorkNotifyDispatcher( service -> {
             throw new IllegalStateException( "test: no threads left" );
         } );
         assertNull( engine.getManager( WorkNotifyDispatcher.class ) );

@@ -91,7 +91,7 @@ class WikiEngineWorkSweeperTest {
         Mockito.when( service.claims() ).thenReturn( claims );
         Mockito.when( claims.claimExpiry() ).thenReturn( java.time.Duration.ofMinutes( 240 ) );
         engine.setWorkService( service );
-        engine.startWorkClaimSweeper();
+        new EngineServiceLifecycle( engine ).startWorkClaimSweeper();
     }
 
     @Test
@@ -134,7 +134,7 @@ class WikiEngineWorkSweeperTest {
     @Test
     void aSweeperThatFailedToStartReadsZeroRatherThanMissing() {
         engine.setWorkService( Mockito.mock( WorkService.class ) );
-        engine.startWorkClaimSweeper( service -> {
+        new EngineServiceLifecycle( engine ).startWorkClaimSweeper( service -> {
             throw new IllegalStateException( "test: no threads left" );
         } );
         assertNull( engine.getManager( WorkClaimSweeper.class ) );

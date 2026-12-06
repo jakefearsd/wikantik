@@ -16,7 +16,6 @@ Method <com.wikantik.WikiEngine.initDataSourceSubsystems(java.util.Properties)> 
 Method <com.wikantik.WikiEngine.initReferenceManager()> calls method <com.wikantik.WikiEngine.getManager(java.lang.Class)> in (WikiEngine.java:1393)
 Method <com.wikantik.WikiEngine.initReferenceManager()> calls method <com.wikantik.WikiEngine.getManager(java.lang.Class)> in (WikiEngine.java:1395)
 Method <com.wikantik.WikiEngine.initReferenceManager()> calls method <com.wikantik.WikiEngine.getManager(java.lang.Class)> in (WikiEngine.java:1396)
-Method <com.wikantik.WikiEngine.initReferenceManager()> calls method <com.wikantik.WikiEngine.getManager(java.lang.Class)> in (WikiEngine.java:1401)
 Method <com.wikantik.WikiEngine.initialize(java.util.Properties)> calls method <com.wikantik.WikiEngine.getManager(java.lang.Class)> in (WikiEngine.java:756)
 Method <com.wikantik.WikiEngine.initialize(java.util.Properties)> calls method <com.wikantik.WikiEngine.getManager(java.lang.Class)> in (WikiEngine.java:757)
 Method <com.wikantik.WikiEngine.initialize(java.util.Properties)> calls method <com.wikantik.WikiEngine.getManager(java.lang.Class)> in (WikiEngine.java:758)

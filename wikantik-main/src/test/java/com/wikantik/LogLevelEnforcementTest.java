@@ -63,6 +63,11 @@ public class LogLevelEnforcementTest {
     private static final Set< String > ALLOWLISTED = Set.of(
             // Core engine initialization — if these fail, the wiki cannot start
             "WikiEngine.java",
+            // WikiEngine's collaborators (the engine decomposition moved these LOG.error calls out of WikiEngine.java)
+            "WikiEngineInstances.java",
+            "ComponentInstaller.java",
+            "EngineServiceLifecycle.java",
+            "DataSourceSubsystemsBoot.java",
             // Rendering pipeline — parser/renderer failures are unrecoverable for the request
             "DefaultRenderingManager.java",
             // Security subsystem — auth/login failures must be visible
@@ -92,6 +97,9 @@ public class LogLevelEnforcementTest {
             "AbstractFileProvider.java",
             "VersioningFileProvider.java",
             "PageVersionProperties.java",   // VersioningFileProvider's property-file half, split out 2026-12-05
+            "PageVersionArchive.java",      // VersioningFileProvider's OLD/ file half, split out 2026-12-06
+            "PageDirectoryScanner.java",    // AbstractFileProvider's directory listings, split out 2026-12-06
+            "PageTextFile.java",            // AbstractFileProvider's page-file read/write, split out 2026-12-06
             "FileSystemProvider.java",
             "CachingProvider.java",
             "CachingAttachmentProvider.java",
@@ -100,6 +108,7 @@ public class LogLevelEnforcementTest {
             "PageDirectoryWatcher.java",
             // Search index — Lucene failures must be visible
             "LuceneSearchProvider.java",
+            "LuceneProviderSettings.java", // start-up config moved out of LuceneSearchProvider; same errors
             // Content operations — rename/system page failures
             "DefaultPageRenamer.java",
             "DefaultSystemPageRegistry.java",

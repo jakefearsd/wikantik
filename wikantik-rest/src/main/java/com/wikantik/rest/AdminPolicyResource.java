@@ -23,7 +23,6 @@ import com.google.gson.JsonObject;
 import com.wikantik.auth.AuthorizationManager;
 import com.wikantik.auth.DatabasePolicy;
 import com.wikantik.auth.DefaultAuthorizationManager;
-import com.wikantik.auth.permissions.AdminPermission;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,7 +37,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * REST servlet for admin policy grant management.
@@ -56,29 +54,6 @@ public class AdminPolicyResource extends RestServletBase {
 
     private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminPolicyResource.class );
-
-    /** Valid page permission actions. */
-    private static final Set< String > PAGE_ACTIONS = Set.of(
-            "view", "comment", "edit", "modify", "upload", "rename", "delete" );
-
-    /** Valid wiki permission actions. */
-    private static final Set< String > WIKI_ACTIONS = Set.of(
-            "createPages", "createGroups", "editPreferences", "editProfile", "login", "export" );
-
-    /** Valid group permission actions. */
-    private static final Set< String > GROUP_ACTIONS = Set.of( "view", "edit" );
-
-    /** The only verb an admin-area grant carries today: may reach this area of /admin/* at all. */
-    private static final Set< String > ADMIN_ACTIONS = Set.of( AdminPermission.ACCESS_ACTION );
-
-    /** Valid principal types. */
-    private static final Set< String > PRINCIPAL_TYPES = Set.of( "role", "user", "group" );
-
-    /** Valid permission types. */
-    private static final Set< String > PERMISSION_TYPES = Set.of( "page", "wiki", "group", "admin" );
-
-    /** Built-in broad roles that must never be granted AllPermission (would make the whole population admin). */
-    private static final Set< String > BROAD_ROLES = Set.of( "All", "Anonymous", "Asserted", "Authenticated" );
 
     @Override
     protected boolean isCrossOriginAllowed() {
@@ -184,7 +159,7 @@ public class AdminPolicyResource extends RestServletBase {
         final String target = getJsonString( body, "target" );
         final String actions = getJsonString( body, "actions" );
 
-        final String validationError = validateGrantFields( principalType, principalName, permissionType, target, actions );
+        final String validationError = GrantValidator.validateGrantFields( principalType, principalName, permissionType, target, actions );
         if ( validationError != null ) {
             sendError( response, HttpServletResponse.SC_BAD_REQUEST, validationError );
             return null;
@@ -352,123 +327,16 @@ public class AdminPolicyResource extends RestServletBase {
         }
     }
 
-    /**
-     * Validates all grant fields. Returns an error message if validation fails, or null if valid.
-     */
+    /** Validates all grant fields. Returns an error message if validation fails, or null if valid. */
     String validateGrantFields( final String principalType, final String principalName,
-                                         final String permissionType, final String target,
-                                         final String actions ) {
-        final String requiredError = validateRequiredGrantFields( principalType, principalName, permissionType, target, actions );
-        if ( requiredError != null ) return requiredError;
-
-        // Validate principal type
-        if ( !PRINCIPAL_TYPES.contains( principalType ) ) {
-            return "Invalid principalType: " + principalType + ". Must be one of: " + PRINCIPAL_TYPES;
-        }
-
-        // 'all' is the canonical AllPermission type (omnipotent). It is accepted in addition to the
-        // scoped types, but under strict restrictions.
-        if ( "all".equals( permissionType ) ) {
-            return validateAllPermissionGrant( principalType, principalName, target, actions );
-        }
-
-        // 'admin' scopes access to ONE /admin/* functional area. It is far narrower than
-        // AllPermission, but it is still administrative, so it inherits AllPermission's broad-role
-        // guard (R3): granting it to All / Anonymous / Asserted / Authenticated would hand the
-        // whole population an admin surface — and with target '*', every surface.
-        if ( "admin".equals( permissionType )
-                && "role".equals( principalType )
-                && BROAD_ROLES.stream().anyMatch( r -> r.equalsIgnoreCase( principalName ) ) ) {
-            return "An 'admin' area grant cannot be given to the built-in role '" + principalName + "'.";
-        }
-
-        // Validate permission type
-        if ( !PERMISSION_TYPES.contains( permissionType ) ) {
-            return "Invalid permissionType: " + permissionType + ". Must be one of: " + PERMISSION_TYPES + " or 'all'";
-        }
-
-        // R2: AllPermission may only be expressed with the 'all' type. A wildcard '*' action on a
-        // scoped permission silently resolves to AllPermission at runtime (a footgun), so reject it
-        // and point the caller at the explicit 'all' type.
-        if ( "*".equals( actions.trim() ) ) {
-            return "Wildcard '*' actions are not allowed on a '" + permissionType
-                    + "' permission; use the 'all' permission type to grant AllPermission.";
-        }
-
-        // Validate actions
-        return validateActions( permissionType, actions );
+                                final String permissionType, final String target,
+                                final String actions ) {
+        return GrantValidator.validateGrantFields( principalType, principalName, permissionType, target, actions );
     }
 
-    /** Checks the five grant fields are all present and non-blank. Returns an error message, or null. */
-    private String validateRequiredGrantFields( final String principalType, final String principalName,
-                                                final String permissionType, final String target,
-                                                final String actions ) {
-        if ( principalType == null || principalType.isBlank() ) {
-            return "principalType is required";
-        }
-        if ( principalName == null || principalName.isBlank() ) {
-            return "principalName is required";
-        }
-        if ( permissionType == null || permissionType.isBlank() ) {
-            return "permissionType is required";
-        }
-        if ( target == null || target.isBlank() ) {
-            return "target is required";
-        }
-        if ( actions == null || actions.isBlank() ) {
-            return "actions is required";
-        }
-        return null;
-    }
-
-    /** Validates the 'all' (AllPermission) permission type's strict target/actions/broad-role rules. */
-    private String validateAllPermissionGrant( final String principalType, final String principalName,
-                                               final String target, final String actions ) {
-        // R1: AllPermission must pin target='*' and actions='*'. A scoped target would be a
-        // silently-partial "AllPermission" (its target is the wiki scope), and a specific
-        // action is meaningless for an omnipotent grant.
-        if ( !"*".equals( target ) ) {
-            return "The 'all' permission type (AllPermission) requires target '*'.";
-        }
-        if ( !"*".equals( actions ) ) {
-            return "The 'all' permission type (AllPermission) requires actions '*'.";
-        }
-        // R3: AllPermission must never be granted to the built-in broad roles — that would make
-        // the whole population (or every anonymous visitor) an administrator.
-        if ( "role".equals( principalType )
-                && BROAD_ROLES.stream().anyMatch( r -> r.equalsIgnoreCase( principalName ) ) ) {
-            return "AllPermission cannot be granted to the built-in role '" + principalName + "'.";
-        }
-        return null;
-    }
-
-    /**
-     * Validates that each comma-separated action is valid for the given permission type.
-     * Returns an error message if invalid, or null if valid.
-     */
+    /** Validates that each comma-separated action is valid for the permission type; error message or null. */
     String validateActions( final String permissionType, final String actions ) {
-        // Special case: "*" means AllPermission
-        if ( "*".equals( actions.trim() ) ) {
-            return null;
-        }
-
-        final Set< String > validActions = switch ( permissionType ) {
-            case "page" -> PAGE_ACTIONS;
-            case "wiki" -> WIKI_ACTIONS;
-            case "group" -> GROUP_ACTIONS;
-            case "admin" -> ADMIN_ACTIONS;
-            default -> Set.of();
-        };
-
-        final String[] actionList = actions.split( "," );
-        for ( final String action : actionList ) {
-            final String trimmed = action.trim();
-            if ( trimmed.isEmpty() || !validActions.contains( trimmed ) ) {
-                return "Invalid action '" + trimmed + "' for permission type '" + permissionType
-                        + "'. Valid actions: " + validActions;
-            }
-        }
-        return null;
+        return GrantValidator.validateActions( permissionType, actions );
     }
 
 }

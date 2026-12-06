@@ -59,9 +59,6 @@ public class AdminPageOwnershipResource extends RestServletBase {
     /** Sentinel value representing the {@code NULL} owner. */
     static final String ORPHANED = "<orphaned>";
 
-    private static final int DEFAULT_LIMIT = 50;
-    private static final int MAX_LIMIT     = 500;
-
     @Override
     protected boolean isCrossOriginAllowed() {
         return false;
@@ -125,8 +122,8 @@ public class AdminPageOwnershipResource extends RestServletBase {
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         final String filter = request.getParameter( "filter" );
         final String owner  = request.getParameter( "owner" );
-        final int limit  = clampLimit( request.getParameter( "limit" ) );
-        final int offset = clampNonNeg( request.getParameter( "offset" ) );
+        final int limit  = OwnershipQueryParams.clampLimit( request.getParameter( "limit" ) );
+        final int offset = OwnershipQueryParams.clampNonNeg( request.getParameter( "offset" ) );
 
         final boolean orphanedMode =
                 "orphaned".equals( filter )
@@ -153,7 +150,7 @@ public class AdminPageOwnershipResource extends RestServletBase {
 
     @Override
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
-        final String[] seg = segments( request );
+        final String[] seg = OwnershipQueryParams.segments( request );
         if ( seg.length == 1 && "reassign".equals( seg[ 0 ] ) ) {
             reassign( request, response );
         } else if ( seg.length == 1 && "reassign-by-user".equals( seg[ 0 ] ) ) {
@@ -189,12 +186,7 @@ public class AdminPageOwnershipResource extends RestServletBase {
             }
             storedOwner = newOwner;
         }
-        int updated = 0;
-        for ( int i = 0; i < pages.size(); i++ ) {
-            final String cid = pages.get( i ).getAsString();
-            pageOwners().setOwner( cid, storedOwner, me );
-            updated++;
-        }
+        final int updated = new OwnershipReassigner( pageOwners() ).reassignPages( pages, storedOwner, me );
         final Map< String, Object > result = new LinkedHashMap<>();
         result.put( "updated", updated );
         sendJson( response, result );
@@ -215,16 +207,7 @@ public class AdminPageOwnershipResource extends RestServletBase {
             return;
         }
         final String me = currentUser( request );
-        final int updated;
-        if ( ORPHANED.equals( fromOwner ) && ORPHANED.equals( toOwner ) ) {
-            updated = 0;  // no-op
-        } else if ( ORPHANED.equals( fromOwner ) ) {
-            updated = pageOwners().reassignFromOrphaned( toOwner, me );
-        } else if ( ORPHANED.equals( toOwner ) ) {
-            updated = pageOwners().orphanByOwner( fromOwner, me );
-        } else {
-            updated = pageOwners().bulkReassign( fromOwner, toOwner, me );
-        }
+        final int updated = new OwnershipReassigner( pageOwners() ).reassignByUser( fromOwner, toOwner, me );
         final Map< String, Object > result = new LinkedHashMap<>();
         result.put( "updated", updated );
         sendJson( response, result );
@@ -240,37 +223,5 @@ public class AdminPageOwnershipResource extends RestServletBase {
         m.put( "assignedBy",  p.assignedBy() );
         m.put( "assignedAt",  p.assignedAt() == null ? null : p.assignedAt().toString() );
         return m;
-    }
-
-    private static String[] segments( final HttpServletRequest request ) {
-        final String pathInfo = request.getPathInfo();
-        if ( pathInfo == null || pathInfo.isBlank() || "/".equals( pathInfo ) ) return new String[ 0 ];
-        final String trimmed = pathInfo.startsWith( "/" ) ? pathInfo.substring( 1 ) : pathInfo;
-        return trimmed.split( "/" );
-    }
-
-    private static int clampLimit( final String raw ) {
-        if ( raw == null || raw.isBlank() ) return DEFAULT_LIMIT;
-        try {
-            final int v = Integer.parseInt( raw );
-            if ( v <= 0 ) return DEFAULT_LIMIT;
-            return Math.min( v, MAX_LIMIT );
-        } catch ( final NumberFormatException e ) {
-            // Client-supplied parameter; falling back to the default is the documented behaviour.
-            LOG.debug( "Limit '{}' is not an integer; using default {}: {}", raw, DEFAULT_LIMIT, e.getMessage() );
-            return DEFAULT_LIMIT;
-        }
-    }
-
-    private static int clampNonNeg( final String raw ) {
-        if ( raw == null || raw.isBlank() ) return 0;
-        try {
-            final int v = Integer.parseInt( raw );
-            return Math.max( v, 0 );
-        } catch ( final NumberFormatException e ) {
-            // Client-supplied parameter; falling back to the default is the documented behaviour.
-            LOG.debug( "Offset '{}' is not an integer; using 0: {}", raw, e.getMessage() );
-            return 0;
-        }
     }
 }

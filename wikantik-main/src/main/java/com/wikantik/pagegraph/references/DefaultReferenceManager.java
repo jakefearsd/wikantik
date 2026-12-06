@@ -21,14 +21,11 @@ package com.wikantik.pagegraph.references;
 import org.apache.commons.lang3.time.StopWatch;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import com.wikantik.InternalWikiException;
-import com.wikantik.api.core.Attachment;
 import com.wikantik.api.core.Context;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.exceptions.ProviderException;
 import com.wikantik.api.filters.PageFilter;
-import com.wikantik.api.providers.PageProvider;
 import com.wikantik.api.providers.WikiProvider;
 import com.wikantik.api.managers.AttachmentManager;
 import com.wikantik.event.WikiEvent;
@@ -36,28 +33,12 @@ import com.wikantik.event.WikiEventManager;
 import com.wikantik.event.WikiPageEvent;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.page.subsystem.PageSubsystemBridge;
-import com.wikantik.api.frontmatter.FrontmatterParser;
-import com.wikantik.parser.markdown.ReaderComments;
-import com.wikantik.api.frontmatter.ParsedPage;
-import com.wikantik.api.parser.MarkdownLinkScanner;
-import com.wikantik.api.parser.WikiLinkSyntax;
-import com.wikantik.markdown.extensions.fences.RenderedFenceRegistry;
-import com.wikantik.markdown.extensions.fences.RenderedFenceScanner;
 import com.wikantik.wikilink.WikiLinkResolver;
-import com.wikantik.util.AtomicFileWriter;
 import com.wikantik.util.TextUtil;
 
 import java.io.*;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Collectors;
 
 /*
   BUGS
@@ -119,44 +100,22 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
 
     protected transient Engine engine;
 
-    private transient volatile WikiLinkResolver wikiLinkResolver;
-    private transient volatile boolean nativeRescanPending;
-    /** The debounced on-disk snapshot of the two maps below; see {@link ReferenceSnapshotStore}. */
-    private transient volatile ReferenceSnapshotStore snapshotStore;
-    private transient volatile long serializeIntervalNanos = TimeUnit.MILLISECONDS.toNanos( DEFAULT_SERIALIZE_INTERVAL_MS );
-
-    /** Set by {@link #destroy(Engine)}: later updates still change the index but no longer write it to disk. */
-    private transient volatile boolean destroyed;
+    /** The debounced on-disk snapshot of the index; see {@link ReferenceSnapshotStore}. */
+    private final transient SnapshotHolder snapshots;
 
     /** Created on first use, so the engine's work directory is read when a snapshot is first needed, not at construction. */
-    private ReferenceSnapshotStore snapshotStore() {
-        ReferenceSnapshotStore store = snapshotStore;
-        if ( store == null ) {
-            synchronized ( this ) {
-                store = snapshotStore;
-                if ( store == null ) {
-                    store = new ReferenceSnapshotStore( Path.of( engine.getWorkDir() ), serializeIntervalNanos, this::currentSnapshot );
-                    if ( destroyed ) { // created after shutdown (a rebuild still running): it still loads, never writes
-                        store.close(); // nothing pending and no other thread has it: returns at once without writing
-                    }
-                    snapshotStore = store;
-                }
-            }
-        }
-        return store;
+    ReferenceSnapshotStore snapshotStore() {
+        return snapshots.store();
     }
 
     /** Test seam: writes of the whole database so far (0 before the snapshot store exists). */
     int serializationCount() {
-        final ReferenceSnapshotStore store = snapshotStore;
-        return store == null ? 0 : store.writeCount();
+        return snapshots.writeCount();
     }
 
     /** Asks for a debounced write of the database; called without this manager's monitor held. */
     private void requestSnapshotSave() {
-        if ( !destroyed ) {
-            snapshotStore().requestSave();
-        }
+        snapshots.requestSave();
     }
 
     /**
@@ -170,38 +129,25 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
 
     /** Test seam: the minimum spacing between runtime writes (0 writes on every update). */
     void setSerializeIntervalMillis( final long millis ) {
-        serializeIntervalNanos = TimeUnit.MILLISECONDS.toNanos( millis );
-        final ReferenceSnapshotStore store = snapshotStore;
-        if ( store != null ) { // otherwise the store picks the interval up when it is created
-            store.setIntervalNanos( serializeIntervalNanos );
-        }
+        snapshots.setIntervalMillis( millis );
     }
 
-    /**
-     *  Maps page wikiname to a Collection of pages it refers to. The Collection must contain Strings. The Collection may contain
-     *  names of non-existing pages.
-     */
-    private Map< String, Collection< String > > refersTo;
-    /** Reassigned only in the constructor and under the lock in {@link #adopt}, but
-     *  read from {@link #findRefersTo} without a lock; volatile so a reassignment (e.g. a deserialize-reload)
-     *  is visible to unsynchronized readers rather than risking a stale reference. */
-    private volatile Map< String, Collection< String > > unmutableRefersTo;
+    /** The refersTo / referredBy maps; every call into it is made under this manager's monitor, as before the split. */
+    private final transient ReferenceIndex index;
 
-    /**
-     *  Maps page wikiname to a Set of referring pages. The Set must contain Strings. Non-existing pages (a reference exists, but
-     *  not a file for the page contents) may have an empty Set in referredBy.
-     */
-    private Map< String, Set< String > > referredBy;
-    /** See {@link #unmutableRefersTo} — same reassign-under-lock / read-without-lock shape. */
-    private volatile Map< String, Set< String > > unmutableReferredBy;
+    /** Reads, writes and deletes the per-page attribute files. */
+    private final transient PageAttributeStore attributeStore;
 
-    private final boolean matchEnglishPlurals;
+    /** Extracts the page names a page's text links to. */
+    private final transient WikiLinkScanner linkScanner;
+
+    /** The startup load and the native-link rescan. */
+    private final transient ReferenceScan scan;
 
     /** Tracks whether the ReferenceManager has completed its initial page scan. */
     private final AtomicBoolean initialized = new AtomicBoolean( false );
 
     private static final Logger LOG = LogManager.getLogger( DefaultReferenceManager.class);
-    private static final String SERIALIZATION_DIR  = "refmgr-attr";
 
     /**
      * We use this also a generic serialization id: the per-page attribute files carry it as their format version
@@ -225,18 +171,15 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     public DefaultReferenceManager( final Engine newEngine,
                                     final PageManager pageManager,
                                     final AttachmentManager attachmentManager ) {
-        refersTo = new ConcurrentHashMap<>();
-        referredBy = new ConcurrentHashMap<>();
         this.engine = newEngine;
         this.pageManager = pageManager;
         this.attachmentManager = attachmentManager;
-        matchEnglishPlurals = TextUtil.getBooleanProperty( newEngine.getWikiProperties(), Engine.PROP_MATCHPLURALS, false );
-
-        //
-        //  Create two maps that contain unmutable versions of the two basic maps.
-        //
-        unmutableReferredBy = Collections.unmodifiableMap( referredBy );
-        unmutableRefersTo   = Collections.unmodifiableMap( refersTo );
+        final boolean matchEnglishPlurals = TextUtil.getBooleanProperty( newEngine.getWikiProperties(), Engine.PROP_MATCHPLURALS, false );
+        index = new ReferenceIndex( pageManager, this::getFinalPageName, matchEnglishPlurals );
+        attributeStore = new PageAttributeStore( () -> engine.getWorkDir() );
+        linkScanner = new WikiLinkScanner( newEngine, attachmentManager );
+        scan = new ReferenceScan( this, pageManager, attachmentManager, index );
+        snapshots = new SnapshotHolder( this, () -> engine.getWorkDir(), this::currentSnapshot, DEFAULT_SERIALIZE_INTERVAL_MS );
     }
 
     /**
@@ -246,11 +189,7 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
      * {@code TreeSet} per page), so the file's bytes are what serialising the live maps produced.
      */
     synchronized ReferenceSnapshotStore.Snapshot currentSnapshot() {
-        final Map< String, Collection< String > > refersToCopy = new HashMap<>( refersTo );
-        refersToCopy.replaceAll( ( page, targets ) -> new TreeSet<>( targets ) );
-        final Map< String, Set< String > > referredByCopy = new HashMap<>( referredBy );
-        referredByCopy.replaceAll( ( page, referrers ) -> new TreeSet<>( referrers ) );
-        return new ReferenceSnapshotStore.Snapshot( refersToCopy, referredByCopy, System.currentTimeMillis() );
+        return index.snapshot();
     }
 
     /**
@@ -262,21 +201,6 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
         this( newEngine,
               PageSubsystemBridge.fromLegacyEngine( newEngine ).pages(),
               PageSubsystemBridge.fromLegacyEngine( newEngine ).attachments() );
-    }
-
-    /**
-     *  Does a full reference update.  Does not sync; assumes that you do it afterwards.
-     */
-    private void updatePageReferences( final Page page ) throws ProviderException {
-        final String content = pageManager.getPageText( page.getName(), PageProvider.LATEST_VERSION );
-        final Collection< String > links = scanWikiLinks( page, content );
-        final var res = new TreeSet<>( links );
-        final List< Attachment > attachments = attachmentManager.listAttachments( page );
-        for( final Attachment att : attachments ) {
-            res.add( att.getName() );
-        }
-
-        internalUpdateReferences( page.getName(), res );
     }
 
     /**
@@ -293,90 +217,19 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
         sw.start();
         LOG.info( "Starting cross reference scan of WikiPages" );
 
-        //  First, try to serialize old data from disk.  If that fails, we'll go and update the entire reference lists (which'll take time)
-        try {
-            //  Unserialize things.  The loop below cannot be combined with the other loop below, simply because
-            //  engine.getPage() has side effects such as loading initializing the user databases, which in turn want all
-            //  the pages to be read already...
-            //
-            //  Yes, this is a kludge.  We know.  Will be fixed.
-            final ReferenceSnapshotStore.Snapshot snapshot = snapshotStore().load()
-                    .orElseThrow( () -> new IOException( "no usable reference snapshot" ) );
-            adopt( snapshot );
-            final long saved = snapshot.savedAt();
-
-            for( final Page page : pages ) {
-                unserializeAttrsFromDisk( page );
-            }
-
-            //  Runtime writes of the database are coalesced, so the snapshot may predate the deletion of a page.
-            //  Changed pages are refreshed below by their modification time; pages that are gone are dropped here.
-            dropVanishedReferrers( pages );
-
-            //  Now we must check if any of the pages have been changed while we were in the electronic la-la-land,
-            //  and update the references for them. Also add any new pages that weren't in the serialized data.
-            for( final Page page : pages ) {
-                if( !( page instanceof Attachment ) ) {
-                    // Refresh with the latest copy
-                    final Page wp = pageManager.getPage( page.getName() );
-
-                    if( wp.getLastModified() == null ) {
-                        LOG.fatal( "Provider returns null lastModified.  Please submit a bug report." );
-                    } else if( wp.getLastModified().getTime() > saved ) {
-                        updatePageReferences( wp );
-                    }
-
-                    // Ensure page exists in referredBy even if it has no inbound references
-                    // This is needed for findUnreferenced() to work correctly for new pages
-                    if( !referredBy.containsKey( page.getName() ) ) {
-                        referredBy.put( page.getName(), new TreeSet<>() );
-                        updatePageReferences( wp );
-                    }
-                }
-            }
-
-        } catch( final Exception e ) {
-            LOG.info( "Unable to unserialize old refmgr information, rebuilding database: {}", e.getMessage() );
-            buildKeyLists( pages );
-
-            // Scan the existing pages from disk and update references in the manager.
-            for( final Page page : pages ) {
-                // We cannot build a reference list from the contents of attachments, so we skip them.
-                if( !( page instanceof Attachment ) ) {
-                    updatePageReferences( page );
-                    serializeAttrsToDisk( page );
-                }
-            }
-
-            snapshotStore().saveNow();
-        }
+        scan.load( pages );
 
         initialized.set( true );
         sw.stop();
         LOG.info( "Cross reference scan done in {} - ReferenceManager is now ready", sw );
 
         WikiEventManager.addWikiEventListener( pageManager, this );
-        if ( nativeRescanPending ) {
-            rescanNativeWikiLinks();
-        }
+        scan.rescanIfPending( initialized );
     }
 
     /** Removes the outbound references of every snapshot page that is not among {@code pages} (deleted meanwhile). */
-    private synchronized void dropVanishedReferrers( final Collection< Page > pages ) {
-        final Set< String > existing = new HashSet<>();
-        for( final Page page : pages ) {
-            existing.add( page.getName() );
-        }
-        for( final String referrer : new ArrayList<>( refersTo.keySet() ) ) {
-            if( !existing.contains( referrer ) ) {
-                LOG.info( "Dropping references of '{}': it no longer exists (deleted after the reference snapshot)", referrer );
-                cleanReferredBy( referrer, refersTo.remove( referrer ) );
-                final Set< String > refBy = referredBy.get( referrer );
-                if( refBy == null || refBy.isEmpty() ) {
-                    referredBy.remove( referrer );
-                }
-            }
-        }
+    synchronized void dropVanishedReferrers( final Collection< Page > pages ) {
+        index.dropVanishedReferrers( pages );
     }
 
     /**
@@ -403,147 +256,32 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     }
 
     /** Replaces the index with a snapshot read from disk. */
-    private synchronized void adopt( final ReferenceSnapshotStore.Snapshot snapshot ) {
-        refersTo   = new ConcurrentHashMap<>( snapshot.refersTo() );
-        referredBy = new ConcurrentHashMap<>( snapshot.referredBy() );
-        unmutableReferredBy = Collections.unmodifiableMap( referredBy );
-        unmutableRefersTo   = Collections.unmodifiableMap( refersTo );
+    synchronized void adopt( final ReferenceSnapshotStore.Snapshot snapshot ) {
+        index.adopt( snapshot );
     }
 
     /** Flushes a pending write of the reference database when the filter chain is torn down (engine shutdown). */
     @Override
     public void destroy( final Engine engine ) {
-        final ReferenceSnapshotStore store;
-        synchronized ( this ) { // with snapshotStore(): a store created after this is created closed
-            destroyed = true;
-            store = snapshotStore;
-        }
-        if ( store != null ) { // never written to: nothing pending
-            store.close();
-        }
+        snapshots.destroy();
     }
 
     private String getHashFileName( final String pageName ) {
-        if( pageName == null ) {
-            return null;
-        }
-		try {
-            final MessageDigest digest = MessageDigest.getInstance( "MD5" );
-            final byte[] dig = digest.digest( pageName.getBytes( StandardCharsets.UTF_8 ) );
-
-	        return TextUtil.toHexString( dig ) + ".cache";
-		} catch( final NoSuchAlgorithmException e ) {
-			LOG.fatal( "What do you mean - no such algorithm?", e );
-			return null;
-		}
+        return attributeStore.hashFileName( pageName );
     }
 
     /**
      *  Reads the serialized data from the disk back to memory. Returns the date when the data was last written on disk
      */
-    private synchronized long unserializeAttrsFromDisk( final Page p ) throws IOException, ClassNotFoundException {
-        long saved = 0L;
-
-        //  Find attribute cache, and check if it exists
-        final String hashName = getHashFileName( p.getName() );
-        if( hashName != null ) {
-        	File f = new File( engine.getWorkDir(), SERIALIZATION_DIR );
-            f = new File( f, hashName );
-            if( !f.exists() ) {
-                return 0L;
-            }
-
-            try( ObjectInputStream in = new ObjectInputStream( new BufferedInputStream( Files.newInputStream( f.toPath() ) ) ) ) {
-                in.setObjectInputFilter( ReferenceSnapshotStore.SAFE_DESERIALIZE_FILTER );
-                final StopWatch sw = new StopWatch();
-                sw.start();
-                LOG.debug( "Deserializing attributes for {}", p.getName() );
-
-                final long ver = in.readLong();
-                if( ver != serialVersionUID ) {
-                    LOG.debug( "File format has changed; cannot deserialize." );
-                    return 0L;
-                }
-
-                saved = in.readLong();
-                final String name  = in.readUTF();
-                if( !name.equals( p.getName() ) ) {
-                    LOG.debug( "File name does not match ({}), skipping...", name );
-                    return 0L; // Not here
-                }
-
-                final long entries = in.readLong();
-                for( int i = 0; i < entries; i++ ) {
-                    final String key   = in.readUTF();
-                    final Object value = in.readObject();
-                    p.setAttribute( key, value );
-                    LOG.debug( "   attr: {}={}", key, value );
-                }
-
-                sw.stop();
-                LOG.debug( "Read serialized data for {} successfully in {}", name, sw );
-                p.setHasMetadata();
-            }
-        }
-
-        return saved;
+    synchronized long unserializeAttrsFromDisk( final Page p ) throws IOException, ClassNotFoundException {
+        return attributeStore.read( p );
     }
 
     /**
      *  Writes the page's attributes to its attribute file.  The format is private, don't touch it.
      */
-    private synchronized void serializeAttrsToDisk( final Page p ) {
-        final StopWatch sw = new StopWatch();
-        sw.start();
-
-        final String hashName = getHashFileName( p.getName() );
-        if( hashName != null ) {
-        	File f = new File( engine.getWorkDir(), SERIALIZATION_DIR );
-            if( !f.exists() && !f.mkdirs() ) {
-                LOG.warn( "Failed to create reference serialization directory: {}", f.getAbsolutePath() );
-            }
-
-            //  Create a digest for the name
-            f = new File( f, hashName );
-
-            try {
-                // snapshot the attributes map to avoid ConcurrentModificationException
-                final Map< String, Object > attrSnapshot = new java.util.LinkedHashMap<>( p.getAttributes() );
-                final Set< Map.Entry < String, Object > > entries = attrSnapshot.entrySet();
-
-                if(entries.isEmpty()) {
-                    //  Nothing to serialize, therefore we will just simply remove the serialization file so that the
-                    //  next time we boot, we don't deserialize old data.
-                    if( f.exists() && !f.delete() ) {
-                        LOG.warn( "Failed to delete stale reference serialization file: {}", f.getAbsolutePath() );
-                    }
-                    return;
-                }
-
-                AtomicFileWriter.write( f.toPath(), raw -> {
-                    try( ObjectOutputStream out = new ObjectOutputStream( raw ) ) {
-                        out.writeLong( serialVersionUID );
-                        out.writeLong( System.currentTimeMillis() ); // Timestamp
-                        out.writeUTF( p.getName() );
-                        out.writeLong( entries.size() );
-
-                        for( final Map.Entry< String, Object > e : entries ) {
-                            if( e.getValue() instanceof Serializable serializableValue ) {
-                                out.writeUTF( e.getKey() );
-                                out.writeObject( serializableValue );
-                            }
-                        }
-                    }
-                } );
-
-            } catch( final IOException e ) {
-                LOG.error( "Unable to serialize!", e );
-            } finally {
-                sw.stop();
-                LOG.debug( "serialization for {} done - took {}", p.getName(), sw );
-            }
-        }
-
+    synchronized void serializeAttrsToDisk( final Page p ) {
+        attributeStore.write( p );
     }
 
     /**
@@ -560,80 +298,16 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     }
 
     /**
-     * Extracts all internal wiki links from a page's raw text using lightweight
-     * regex scanning instead of the full Markdown rendering pipeline.
+     * Extracts all internal wiki links from a page's raw text using lightweight regex scanning instead of the full
+     * Markdown rendering pipeline; see {@link WikiLinkScanner#scan}.
      *
-     * <p>This is a critical performance optimization: the old implementation
-     * invoked {@code textToHTML()} (full Flexmark parse + AST + post-processors)
-     * just to collect links.  The regex approach is 10-50x faster and produces
-     * the same result for explicit Markdown links.  It also picks up semantic
-     * links from the frontmatter {@code related} field.
-     *
-     * @param page     the WikiPage to scan (unused but required by interface)
+     * @param page     the WikiPage to scan
      * @param pagedata the raw page contents (may include YAML frontmatter)
      * @return a Collection of local wiki page names referenced in the text
      */
     @Override
     public Collection< String > scanWikiLinks( final Page page, final String pagedata ) {
-        final ParsedPage parsed = FrontmatterParser.parse( pagedata );
-        // A link inside a %%comment%% is not on the page the reader sees: no edge, no backlink.
-        final String body = ReaderComments.strip( parsed.body() );
-
-        // Extract explicit Markdown links from body via regex (microseconds, not milliseconds)
-        final Set< String > links = new LinkedHashSet<>( MarkdownLinkScanner.findMarkdownLinks( body ) );
-        addNativeWikiLinks( links, page, body );
-        // Click targets of rendered fences (Mermaid diagrams); the scanner returns at once when no fence marker exists
-        links.addAll( RenderedFenceScanner.pageLinks( body, RenderedFenceRegistry.defaults() ) );
-
-        // Also extract "related" links from frontmatter metadata
-        final Object related = parsed.metadata().get( "related" );
-        if ( related instanceof List< ? > relatedList ) {
-            for ( final Object r : relatedList ) {
-                final String name = r.toString();
-                if ( !name.isBlank() ) {
-                    links.add( name );
-                }
-            }
-        }
-
-        return links;
-    }
-
-    /** Adds the resolved targets of {@code [[ ]]} links and {@code ![[ ]]} embeds found in {@code body}. */
-    private void addNativeWikiLinks( final Set< String > links, final Page page, final String body ) {
-        Set< String > ownAttachments = null;
-        for ( final WikiLinkSyntax.WikiLinkRef ref : WikiLinkSyntax.findAll( body ) ) {
-            if ( ref.isSamePage() ) {
-                continue;
-            }
-            if ( ref.isAttachment() ) {
-                links.add( resolver().resolve( ref.pageName() ).pageName() + "/" + ref.fileName() );
-                continue;
-            }
-            if ( ownAttachments == null ) {
-                ownAttachments = attachmentNamesOf( page );
-            }
-            final String own = page.getName() + "/" + ref.target();
-            if ( ownAttachments.contains( own ) ) {
-                links.add( own );
-            } else {
-                links.add( resolver().resolve( ref.target() ).pageName() );
-            }
-        }
-    }
-
-    /** Full names ({@code Owner/file}) of the attachments of {@code page}; empty when they cannot be listed. */
-    private Set< String > attachmentNamesOf( final Page page ) {
-        try {
-            final Set< String > names = new HashSet<>();
-            for ( final Attachment att : attachmentManager.listAttachments( page ) ) {
-                names.add( att.getName() );
-            }
-            return names;
-        } catch ( final ProviderException | RuntimeException e ) {
-            LOG.warn( "Could not list attachments of '{}' while scanning wikilinks: {}", page.getName(), e.getMessage(), e );
-            return Set.of();
-        }
+        return linkScanner.scan( page, pagedata );
     }
 
     /**
@@ -643,63 +317,12 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
      * end of {@link #initialize} when the manager is not yet initialised.
      */
     public void rescanNativeWikiLinks() {
-        if ( !initialized.get() ) {
-            nativeRescanPending = true;
-            if ( !initialized.get() ) {
-                return; // initialize() will see the flag
-            }
-            // initialize() finished between the two checks and may have missed the flag: run now
-        }
-        nativeRescanPending = false;
-        int rescanned = 0;
-        try {
-            for ( final Page page : pageManager.getAllPages() ) {
-                if ( rescanPage( page ) ) {
-                    rescanned++;
-                }
-            }
-        } catch ( final ProviderException | RuntimeException e ) {
-            LOG.warn( "Native wikilink rescan stopped after {} pages: {}", rescanned, e.getMessage(), e );
-        }
-        if ( rescanned > 0 ) {
-            snapshotStore().saveNow(); // once for the whole pass, not per page
-        }
-        LOG.info( "Native wikilink rescan refreshed references for {} pages", rescanned );
-    }
-
-    /**
-     * Refreshes one page's references from its current text. A page saved while the pass was running is skipped
-     * (its save already recorded newer references, which an older scan must not overwrite).
-     */
-    private boolean rescanPage( final Page page ) {
-        final String text = pageManager.getPureText( page.getName(), PageProvider.LATEST_VERSION );
-        if ( text == null || !text.contains( "[[" ) ) {
-            return false;
-        }
-        final Collection< String > links = scanWikiLinks( page, text );
-        // Check and write atomically: a save's post-save update landing between them would be overwritten.
-        synchronized( this ) {
-            final Page current = pageManager.getPage( page.getName() );
-            if ( current == null || !Objects.equals( current.getLastModified(), page.getLastModified() ) ) {
-                return false;
-            }
-            internalUpdateReferences( page.getName(), links );
-            return true;
-        }
-    }
-
-    private WikiLinkResolver resolver() {
-        WikiLinkResolver r = wikiLinkResolver;
-        if ( r == null ) {
-            r = WikiLinkResolver.forEngine( engine );
-            wikiLinkResolver = r;
-        }
-        return r;
+        scan.rescanWhenReady( initialized );
     }
 
     /** Test seam: replaces the resolver used to canonicalise native link targets. */
     void setWikiLinkResolver( final WikiLinkResolver resolver ) {
-        this.wikiLinkResolver = resolver;
+        linkScanner.setWikiLinkResolver( resolver );
     }
 
     /**
@@ -723,43 +346,10 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
 
     /** The index and attribute-cache half of {@link #pageRemoved(String)}. */
     private synchronized void removeFromIndex( final String pageName ) {
-        final Collection< String > refTo = refersTo.get( pageName );
-        if( refTo != null ) {
-            for( final String referredPageName : refTo ) {
-                final Set< String > refBy = referredBy.get( referredPageName );
-                if( refBy == null ) {
-                    throw new InternalWikiException( "Refmgr out of sync: page " + pageName +
-                                                     " refers to " + referredPageName + ", which has null referrers." );
-                }
-
-                refBy.remove( pageName );
-                referredBy.remove( referredPageName );
-
-                // We won't put it back again if it becomes empty and does not exist.  It will be added
-                // later on anyway, if it becomes referenced again.
-                if( !( refBy.isEmpty() && !pageManager.wikiPageExists( referredPageName ) ) ) {
-                    referredBy.put( referredPageName, refBy );
-                }
-            }
-
-            LOG.debug( "Removing from refersTo HashMap key:value {}:{}", pageName, refersTo.get( pageName ) );
-            refersTo.remove( pageName );
-        }
-
-        final Set< String > refBy = referredBy.get( pageName );
-        if( refBy == null || refBy.isEmpty() ) {
-            referredBy.remove( pageName );
-        }
+        index.remove( pageName );
 
         //  Remove any traces from the disk, too
-        final String hashName = getHashFileName( pageName );
-        if( hashName != null ) {
-        	File f = new File( engine.getWorkDir(), SERIALIZATION_DIR );
-            f = new File( f, getHashFileName( pageName ) );
-            if( f.exists() && !f.delete() ) {
-                LOG.warn( "Failed to delete reference serialization file: {}", f.getAbsolutePath() );
-            }
-        }
+        attributeStore.delete( pageName );
     }
 
     /**
@@ -798,31 +388,8 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
      *  @param page Name of the page to update.
      *  @param references A Collection of Strings, each one pointing to a page this page references.
      */
-    private synchronized void internalUpdateReferences( String page, final Collection< String > references) {
-        page = getFinalPageName( page );
-
-        // Create a new entry in refersTo.
-        final Collection< String > oldRefTo = refersTo.get( page );
-        refersTo.remove( page );
-
-        final TreeSet< String > cleanedRefs = references.stream().map(this::getFinalPageName).collect(Collectors.toCollection(TreeSet::new));
-
-        refersTo.put( page, cleanedRefs );
-
-        //  We know the page exists, since it's making references somewhere. If an entry for it didn't exist previously
-        //  in referredBy, make sure one is added now.
-        if( !referredBy.containsKey( page ) ) {
-            referredBy.put( page, new TreeSet<>() );
-        }
-
-        //  Get all pages that used to be referred to by 'page' and remove that reference. (We don't want to try to figure out
-        //  which particular references were removed...)
-        cleanReferredBy( page, oldRefTo);
-
-        //  Notify all referred pages of their referinesshoodicity.
-        for( final String referredPageName : cleanedRefs ) {
-            updateReferredBy( getFinalPageName( referredPageName ), page );
-        }
+    synchronized void internalUpdateReferences( final String page, final Collection< String > references) {
+        index.update( page, references );
     }
 
     /**
@@ -831,7 +398,7 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
      * @return The refers-to list.
      */
     protected Map< String, Collection< String > > getRefersTo() {
-        return refersTo;
+        return index.refersToMap();
     }
 
     /**
@@ -840,38 +407,7 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
      * @return Referred-by lists.
      */
     protected Map< String, Set< String > > getReferredBy() {
-        return referredBy;
-    }
-
-    /**
-     * Cleans the 'referred by' list, removing references by 'referrer' to any other page. Called after 'referrer' is removed.
-     *
-     * Two ways to go about this. One is to look up all pages previously referred by referrer and remove referrer
-     * from their lists, and let the update put them back in (except possibly removed ones).
-     *
-     * The other is to get the old referred-to list, compare to the new, and tell the ones missing in the latter to remove referrer from
-     * their list.
-     *
-     * We'll just try the first for now. Need to come back and optimize this a bit.
-     */
-    private void cleanReferredBy( final String referrer,
-                                  final Collection< String > oldReferred ) {
-        if( oldReferred == null ) {
-            return;
-        }
-
-        for( final String referredPage : oldReferred ) {
-            final Set< String > oldRefBy = referredBy.get( referredPage );
-            if( oldRefBy != null ) {
-                oldRefBy.remove( referrer );
-            }
-
-            // If the page is referred to by no one AND it doesn't even exist, we might just as well forget about this
-            // entry. It will be added again elsewhere if new references appear.
-            if( ( oldRefBy == null || oldRefBy.isEmpty() ) && !pageManager.wikiPageExists( referredPage ) ) {
-                referredBy.remove( referredPage );
-            }
-        }
+        return index.referredByMap();
     }
 
     /**
@@ -883,52 +419,9 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
      *
      * @param pages a Collection containing WikiPage objects.
      */
-    private void buildKeyLists( final Collection< Page > pages ) {
-        refersTo.clear();
-        referredBy.clear();
-        if( pages == null ) {
-            return;
-        }
-
-        try {
-            for( final Page page : pages ) {
-                // We add a non-null entry to referredBy to indicate the referred page exists
-                referredBy.put( page.getName(), new TreeSet<>() );
-                // Just add a key to refersTo; the keys need to be in sync with referredBy.
-                refersTo.put( page.getName(), new TreeSet<>() );
-            }
-        } catch( final ClassCastException e ) {
-            LOG.fatal( "Invalid collection entry in ReferenceManager.buildKeyLists().", e );
-        }
+    void buildKeyLists( final Collection< Page > pages ) {
+        index.buildKeyLists( pages );
     }
-
-
-    /**
-     * Marks the page as referred to by the referrer. If the page does not exist previously, nothing is done. (This means
-     * that some page, somewhere, has a link to a page that does not exist.)
-     */
-    private void updateReferredBy( final String page, final String referrer ) {
-        // We're not really interested in first level self-references.
-        /*
-        if( page.equals( referrer ) )
-        {
-            return;
-        }
-        */
-        // Neither are we interested if plural forms refer to each other.
-        if( matchEnglishPlurals ) {
-            final String p2 = page.endsWith( "s" ) ? page.substring( 0, page.length() - 1 ) : page + "s";
-            if( referrer.equals( p2 ) ) {
-                return;
-            }
-        }
-
-        // Even if 'page' has not been created yet, it can still be referenced. This requires we don't use referredBy
-        // keys when looking up missing pages, of course.
-        final Set< String > referrers = referredBy.computeIfAbsent( page, k -> new TreeSet<>() );
-        referrers.add( referrer );
-    }
-
 
     /**
      * Clears the references to a certain page, so it's no longer in the map.
@@ -936,30 +429,9 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
      * @param pagename  Name of the page to clear references for.
      */
     @Override
-    public synchronized void clearPageEntries( String pagename ) {
-        pagename = getFinalPageName( pagename );
-
-        //  Remove this item from the referredBy list of any page which this item refers to.
-        final Collection< String > c = refersTo.get( pagename );
-        if( c != null ) {
-            for( final String key : c ) {
-                final Collection< ? > dref = referredBy.get( key );
-                if( dref != null ) {
-                    dref.remove( pagename );
-                } else {
-                    // Same invariant pageRemoved() defends: every page named in a refersTo
-                    // value set should have a referredBy key. Tolerate the gap here — it
-                    // occurs legitimately when the referred-to page was cleared first.
-                    LOG.warn( "clearPageEntries: no referredBy entry for '{}' while clearing '{}'", key, pagename );
-                }
-            }
-        }
-
-        //  Finally, remove direct references.
-        referredBy.remove( pagename );
-        refersTo.remove( pagename );
+    public synchronized void clearPageEntries( final String pagename ) {
+        index.clearPageEntries( pagename );
     }
-
 
     /**
      *  Finds all unreferenced pages. This requires a linear scan through referredBy to locate keys with null or empty values.
@@ -969,17 +441,8 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     @Override
     public synchronized Collection< String > findUnreferenced() {
         warnIfNotInitialized();
-        final var unref = new ArrayList< String >();
-        for( final String key : referredBy.keySet() ) {
-            final Set< ? > refs = getReferenceList( referredBy, key );
-            if( refs == null || refs.isEmpty() ) {
-                unref.add( key );
-            }
-        }
-
-        return unref;
+        return index.findUnreferenced();
     }
-
 
     /**
      * Finds all references to non-existant pages. This requires a linear scan through refersTo values; each value
@@ -993,47 +456,7 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     @Override
     public synchronized Collection< String > findUncreated() {
         warnIfNotInitialized();
-        final TreeSet< String > uncreated;
-
-        // Go through refersTo values and check that refersTo has the corresponding keys.
-        // We want to reread the code to make sure our HashMaps are in sync...
-        final Collection< Collection< String > > allReferences = refersTo.values();
-        uncreated = allReferences.stream().filter(Objects::nonNull).flatMap(Collection::stream).filter(aReference -> !pageManager.wikiPageExists(aReference)).collect(Collectors.toCollection(TreeSet::new));
-
-        return uncreated;
-    }
-
-    /**
-     *  Searches for the given page in the given Map, and returns the set of references. This method also takes care of
-     *  English plural matching.
-     *
-     *  @param coll The Map to search in
-     *  @param pagename The name to find.
-     *  @return The references list.
-     */
-    private < T > Set< T > getReferenceList( final Map< String, Set< T > > coll, final String pagename ) {
-        Set< T > refs = coll.get( pagename );
-
-        if( matchEnglishPlurals ) {
-            //  We'll add also matches from the "other" page.
-            final Set< T > refs2;
-
-            if( pagename.endsWith( "s" ) ) {
-                refs2 = coll.get( pagename.substring( 0, pagename.length() - 1 ) );
-            } else {
-                refs2 = coll.get( pagename + "s" );
-            }
-
-            if( refs2 != null ) {
-                if( refs != null ) {
-                    refs = new TreeSet<>( refs ); // merge into a copy: never grow the live set from a read
-                    refs.addAll( refs2 );
-                } else {
-                    refs = refs2;
-                }
-            }
-        }
-        return refs;
+        return index.findUncreated();
     }
 
     /**
@@ -1049,11 +472,7 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
         warnIfNotInitialized();
         // A snapshot taken under the update lock: the live TreeSets are mutated by saves and the native rescan.
         synchronized( this ) {
-            final Set< String > refs = getReferenceList( referredBy, pagename );
-            if( refs == null || refs.isEmpty() ) {
-                return Collections.emptySet();
-            }
-            return new TreeSet<>( refs );
+            return index.findReferrers( pagename );
         }
     }
 
@@ -1075,17 +494,13 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
         warnIfNotInitialized();
         final String finalName = getFinalPageName( pageName );
         synchronized( this ) {
-            final Set< String > refs = unmutableReferredBy.get( finalName );
-            return refs == null ? null : new TreeSet<>( refs );
+            return index.findReferredBy( finalName );
         }
     }
 
     /**
      *  Returns all pages that this page refers to.  You can use this as a quick way of getting the links from a page, but note
      *  that it does not link any InterWiki, image, or external links.  It does contain attachments, though.
-     *  <p>
-     *  The Collection returned is unmutable, so you cannot change it.  It does reflect the current status and thus is a live
-     *  object.  So, if you are using any kind of an iterator on it, be prepared for ConcurrentModificationExceptions.
      *  <p>
      *  The returned value is a Collection, because a page may refer to another page multiple times.
      *
@@ -1100,40 +515,20 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
         warnIfNotInitialized();
         final String finalName = getFinalPageName( pageName );
         synchronized( this ) {
-            final Collection< String > result = unmutableRefersTo.get( finalName );
-            return result != null ? new TreeSet<>( result ) : Collections.emptyList();
+            return index.findRefersTo( finalName );
         }
     }
 
     /**
      * This 'deepHashCode' can be used to determine if there were any modifications made to the underlying to and by maps of the
      * ReferenceManager. The maps of the ReferenceManager are not synchronized, so someone could add/remove entries in them while the
-     * hashCode is being computed.
-     *
-     * This method traps and retries if a concurrent modification occurs.
+     * hashCode is being computed. The hash is recomputed on every call and retried if a concurrent modification occurs.
      *
      * @return Sum of the hashCodes for the to and by maps of the ReferenceManager
      * @since 2.3.24
      */
-    //
-    //   The hash code is recomputed on every call rather than cached when the maps change.
-    //
     public int deepHashCode() {
-        boolean failed = true;
-        int signature = 0;
-
-        while( failed ) {
-            signature = 0;
-            try {
-                signature ^= referredBy.hashCode();
-                signature ^= refersTo.hashCode();
-                failed = false;
-            } catch ( final ConcurrentModificationException e) {
-                Thread.yield();
-            }
-        }
-
-        return signature;
+        return index.deepHashCode();
     }
 
     /**
@@ -1147,7 +542,7 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     @Override
     public Set< String > findCreated() {
         warnIfNotInitialized();
-        return new HashSet<>( refersTo.keySet() );
+        return index.findCreated();
     }
 
     private String getFinalPageName( final String orig ) {

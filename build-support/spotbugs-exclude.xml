@@ -182,6 +182,7 @@
     <Match>
         <Or>
             <Class name="com.wikantik.pagegraph.references.DefaultReferenceManager"/>
+            <Class name="com.wikantik.pagegraph.references.PageAttributeStore"/>
             <Class name="com.wikantik.util.Serializer"/>
         </Or>
         <Bug pattern="OBJECT_DESERIALIZATION"/>
@@ -203,7 +204,10 @@
          collision cost = a cache filename clash); not used for integrity or
          authentication. -->
     <Match>
-        <Class name="com.wikantik.pagegraph.references.DefaultReferenceManager"/>
+        <Or>
+            <Class name="com.wikantik.pagegraph.references.DefaultReferenceManager"/>
+            <Class name="com.wikantik.pagegraph.references.PageAttributeStore"/>
+        </Or>
         <Bug pattern="WEAK_MESSAGE_DIGEST_MD5"/>
     </Match>
 

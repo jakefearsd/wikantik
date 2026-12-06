@@ -32,14 +32,12 @@ import com.wikantik.api.core.Page;
 import com.wikantik.api.exceptions.FilterException;
 import com.wikantik.api.exceptions.ProviderException;
 import com.wikantik.api.exceptions.WikiException;
-import com.wikantik.api.providers.PageProvider;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.api.managers.AttachmentManager;
 import com.wikantik.cache.CachingManager;
 import com.wikantik.event.WikiEvent;
 import com.wikantik.event.WikiEventListener;
 import com.wikantik.event.WikiEventManager;
-import com.wikantik.event.WikiPageEvent;
 import com.wikantik.filters.FilterManager;
 import com.wikantik.markdown.extensions.fences.PlantUmlFenceDrawer;
 import com.wikantik.markdown.extensions.fences.ServerFenceDrawer;
@@ -58,7 +56,6 @@ import java.io.IOException;
 import java.io.Serializable;
 import java.io.StringReader;
 import java.lang.reflect.Constructor;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -103,6 +100,8 @@ public class DefaultRenderingManager implements RenderingManager {
     private FilterManager filterManager;
     private PageManager pageManager;
     private AttachmentManager attachmentManager;
+    /** Cache keys, cache-use decisions and eviction; rebuilt whenever the collaborators above are (re)assigned. */
+    private RenderCacheLayer renderCache;
 
     /** If true, all titles will be cleaned. Written during {@code initialize()} on one thread and
      *  read from request-handling threads thereafter; volatile ensures the write is visible without
@@ -163,6 +162,11 @@ public class DefaultRenderingManager implements RenderingManager {
         this.filterManager = filterManager;
         this.pageManager = pageManager;
         this.attachmentManager = attachmentManager;
+        this.renderCache = newRenderCache();
+    }
+
+    private RenderCacheLayer newRenderCache() {
+        return new RenderCacheLayer( cachingManager, pageManager, this::getReferenceManager );
     }
 
     /** Legacy no-arg constructor used by the SPI loader; delegates to the full constructor. */
@@ -190,6 +194,7 @@ public class DefaultRenderingManager implements RenderingManager {
         this.filterManager = com.wikantik.render.subsystem.RenderingSubsystemBridge.fromLegacyEngine( engine ).filterManager();
         this.pageManager = PageSubsystemBridge.fromLegacyEngine( engine ).pages();
         this.attachmentManager = PageSubsystemBridge.fromLegacyEngine( engine ).attachments();
+        this.renderCache = newRenderCache();
 
         markupParserClass = properties.getProperty( PROP_PARSER, DEFAULT_PARSER );
         if( !ClassUtil.assignable( markupParserClass, MarkupParser.class.getName() ) ) {
@@ -203,8 +208,8 @@ public class DefaultRenderingManager implements RenderingManager {
         final String renderWysiwygImplName = properties.getProperty( PROP_WYSIWYG_RENDERER, DEFAULT_WYSIWYG_RENDERER );
 
         final Class< ? >[] rendererParams = { Context.class, WikiDocument.class };
-        rendererStrategies.put( MODE_STANDARD, initRenderer( renderImplName, rendererParams ) );
-        rendererStrategies.put( MODE_WYSIWYG, initRenderer( renderWysiwygImplName, rendererParams ) );
+        rendererStrategies.put( MODE_STANDARD, RendererStrategies.resolve( renderImplName, rendererParams ) );
+        rendererStrategies.put( MODE_WYSIWYG, RendererStrategies.resolve( renderWysiwygImplName, rendererParams ) );
 
         LOG.info( "Rendering content with {}.", renderImplName );
 
@@ -225,24 +230,6 @@ public class DefaultRenderingManager implements RenderingManager {
     @Override
     public Optional< ServerFenceDrawer > serverFenceDrawer( final String language ) {
         return serverFences.drawer( language );
-    }
-
-    private Constructor< ? > initRenderer( final String renderImplName, final Class< ? >[] rendererParams ) throws WikiException {
-        Constructor< ? > c = null;
-        try {
-            final Class< ? > clazz = Class.forName( renderImplName );
-            c = clazz.getConstructor( rendererParams );
-        } catch( final ClassNotFoundException e ) {
-            LOG.error( "Unable to find WikiRenderer implementation {}", renderImplName );
-        } catch( final SecurityException e ) {
-            LOG.error( "Unable to access the WikiRenderer(WikiContext,WikiDocument) constructor for {}", renderImplName );
-        } catch( final NoSuchMethodException e ) {
-            LOG.error( "Unable to locate the WikiRenderer(WikiContext,WikiDocument) constructor for {}", renderImplName );
-        }
-        if( c == null ) {
-            throw new WikiException( "Failed to get WikiRenderer '" + renderImplName + "'." );
-        }
-        return c;
     }
 
     /**
@@ -298,14 +285,12 @@ public class DefaultRenderingManager implements RenderingManager {
      */
     @Override
     public WikiDocument getRenderedDocument( final Context context, final String pagedata ) {
-        final String pageid = context.getRealPage().getName() + VERSION_DELIMITER +
-                              context.getRealPage().getVersion() + VERSION_DELIMITER +
-                              context.getVariable( Context.VAR_EXECUTE_PLUGINS ) + DisplayText.cacheKeySuffix( context );
+        final String pageid = renderCache.documentCacheId( context );
 
         // Entries are validated against the display text: a displayed live value that moved makes the entry stale.
         final String validation = DisplayText.validationText( context, pagedata, liveValues() );
-        if( useCache( context ) ) {
-            final WikiDocument doc = cachingManager.get( CachingManager.CACHE_DOCUMENTS, pageid, () -> null );
+        if( renderCache.useDocumentCache( context ) ) {
+            final WikiDocument doc = renderCache.cachedDocument( pageid );
             if ( doc != null ) {
                 //  This check is needed in case the different filters have actually changed the page data.
                 //  Use hash-based comparison for efficiency instead of full string equality.
@@ -323,13 +308,8 @@ public class DefaultRenderingManager implements RenderingManager {
             final String display = DisplayText.of( context, pagedata, liveValues() );
             final WikiDocument doc = getParser( context, display ).parse();
             doc.setPageData( validation );
-            // Skip the SHARED document cache when this render depended on the viewer
-            // (a plugin executed or a session-dependent variable resolved) — plugin
-            // output is baked into the parsed AST here, so caching it would serve one
-            // user's ACL-filtered view to another. The cache is keyed without a principal.
-            if( useCache( context ) && !HtmlViewCache.isViewerSensitive( context ) ) {
-                cachingManager.put( CachingManager.CACHE_DOCUMENTS, pageid, doc );
-            }
+            // Skipped for a viewer-dependent render: the shared document cache is keyed without a principal.
+            renderCache.storeDocument( context, pageid, doc );
             return doc;
         } catch( final IOException ex ) {
             LOG.error( "Unable to parse page {}: {}", context.getRealPage().getName(), ex.getMessage(), ex );
@@ -346,19 +326,7 @@ public class DefaultRenderingManager implements RenderingManager {
     }
 
     boolean useCache( final Context context ) {
-        return cachingManager.enabled( CachingManager.CACHE_DOCUMENTS )
-               && ContextEnum.PAGE_VIEW.getRequestContext().equals( context.getRequestContext() );
-    }
-
-    private boolean useHtmlCache( final Context context ) {
-        return cachingManager.enabled( CachingManager.CACHE_HTML )
-               && ContextEnum.PAGE_VIEW.getRequestContext().equals( context.getRequestContext() );
-    }
-
-    private String htmlCacheId( final Context context ) {
-        return context.getRealPage().getName() + VERSION_DELIMITER +
-               context.getRealPage().getVersion() + VERSION_DELIMITER +
-               context.getVariable( Context.VAR_EXECUTE_PLUGINS );
+        return renderCache.useDocumentCache( context );
     }
 
     /**
@@ -394,8 +362,8 @@ public class DefaultRenderingManager implements RenderingManager {
      */
     @Override
     public String renderEmbedBody( final Context context, final String markdown ) throws IOException {
-        return RenderDepth.nested( () -> EmbedBodyCache.render( cachingManager, useHtmlCache( context ),
-                htmlCacheId( context ), context,
+        return RenderDepth.nested( () -> EmbedBodyCache.render( cachingManager, renderCache.useHtmlCache( context ),
+                renderCache.htmlCacheId( context ), context,
                 DisplayText.validationText( context, markdown, liveValues() ),
                 () -> getHTML( context, getParser( context, DisplayText.of( context, markdown, liveValues() ) ).parse() ) ) );
     }
@@ -436,14 +404,10 @@ public class DefaultRenderingManager implements RenderingManager {
 
     /** The page view's final HTML with server-fence placeholders still unresolved, from the HTML cache when valid. */
     private String cachedOrRenderedHtml( final Context context, final String pagedata ) {
-        // The entry is validated against the page data BEFORE the pre-translate filters (they may rewrite it), with
-        // live values expanded, so it is re-rendered exactly when a displayed value changes.
-        final String rawHash = useHtmlCache( context )
-                ? WikiDocument.hashPageData( DisplayText.validationText( context, pagedata, liveValues() ) ) : null;
-        final String locale = rawHash != null ? HtmlViewCache.viewerLocale( context ) : null;
-        final String cached = rawHash == null ? null : HtmlViewCache.lookup( cachingManager, htmlCacheId( context ), rawHash, locale );
-        if( cached != null ) {
-            return cached;
+        final RenderCacheLayer.HtmlProbe probe = renderCache.probeHtml( context,
+                () -> DisplayText.validationText( context, pagedata, liveValues() ) );
+        if( probe.cached() != null ) {
+            return probe.cached();
         }
 
         final boolean runFilters = HtmlViewCache.runFilters( context, engine );
@@ -464,9 +428,7 @@ public class DefaultRenderingManager implements RenderingManager {
         LOG.debug( "Page {} rendered, took {}", context.getRealPage().getName(), sw );
 
         // Store in HTML cache (never a viewer-dependent or filter-less render)
-        if( rawHash != null && !HtmlViewCache.isViewerSensitive( context ) ) {
-            HtmlViewCache.store( cachingManager, htmlCacheId( context ), new HtmlCacheEntry( result, rawHash, locale ) );
-        }
+        renderCache.storeHtml( context, probe, result );
         return result;
     }
 
@@ -475,63 +437,14 @@ public class DefaultRenderingManager implements RenderingManager {
      */
     @Override
     public String textToHTML( final Context context,
-                              String pagedata,
+                              final String pagedata,
                               final StringTransmutator localLinkHook,
                               final StringTransmutator extLinkHook,
                               final StringTransmutator attLinkHook,
                               final boolean parseAccessRules,
                               final boolean justParse ) {
-        String result = "";
-
-        if( pagedata == null ) {
-            LOG.error( "NULL pagedata to textToHTML()" );
-            return null;
-        }
-
-        final boolean runFilters = HtmlViewCache.runFilters( context, engine );
-
-        // Counted as a render level (never resolved here): only textToHTML(Context, String) splices drawings in.
-        RenderDepth.enter();
-        try {
-            final StopWatch sw = new StopWatch();
-            sw.start();
-
-            if( runFilters && filterManager != null ) {
-                pagedata = filterManager.doPreTranslateFiltering( context, pagedata );
-            }
-
-            final String parsed = DisplayText.forParse( context, pagedata, justParse, liveValues() );
-            final MarkupParser mp = getParser( context, parsed );
-            mp.addLocalLinkHook( localLinkHook );
-            mp.addExternalLinkHook( extLinkHook );
-            mp.addAttachmentLinkHook( attLinkHook );
-
-            if( !parseAccessRules ) {
-                mp.disableAccessRules();
-            }
-
-            final WikiDocument doc = mp.parse();
-            //  In some cases it's better just to parse, not to render
-            if( !justParse ) {
-                result = getHTML( context, doc );
-                if( runFilters && filterManager != null ) {
-                    result = filterManager.doPostTranslateFiltering( context, result );
-                }
-            }
-
-            sw.stop();
-
-            LOG.debug( "Page {} rendered, took {}", context.getRealPage().getName(), sw );
-        } catch( final IOException e ) {
-            LOG.error( "Failed to scan page data: ", e );
-        } catch( final FilterException e ) {
-            LOG.error( "page filter threw exception: ", e );
-            // Filter failure is logged; the result computed so far is returned.
-        } finally {
-            RenderDepth.leave();
-        }
-
-        return result;
+        return new LinkHookRender( engine, filterManager, this::liveValues, this::getParser, this::getHTML )
+                .render( context, pagedata, localLinkHook, extLinkHook, attLinkHook, parseAccessRules, justParse );
     }
 
     /**
@@ -550,27 +463,8 @@ public class DefaultRenderingManager implements RenderingManager {
         return createRenderer( MODE_WYSIWYG, context, doc );
     }
 
-    /**
-     * Creates a renderer for the given mode using the registered strategy (GoF: Strategy).
-     *
-     * @param mode the rendering mode ({@link #MODE_STANDARD} or {@link #MODE_WYSIWYG})
-     * @param context the wiki context
-     * @param doc the parsed document
-     * @return a new WikiRenderer instance, or null if instantiation fails
-     */
-    @SuppressWarnings("unchecked")
     private < T extends WikiRenderer > T createRenderer( final String mode, final Context context, final WikiDocument doc ) {
-        final Constructor< ? > ctor = rendererStrategies.get( mode );
-        if ( ctor == null ) {
-            LOG.error( "No renderer registered for mode: {}", mode );
-            return null;
-        }
-        try {
-            return ( T ) ctor.newInstance( context, doc );
-        } catch( final Exception e ) {
-            LOG.error( "Unable to create WikiRenderer for mode {}", mode, e );
-        }
-        return null;
+        return RendererStrategies.create( rendererStrategies, mode, context, doc );
     }
 
     /**
@@ -583,57 +477,23 @@ public class DefaultRenderingManager implements RenderingManager {
     @Override
     public void actionPerformed( final WikiEvent event ) {
         LOG.debug( "event received: {}", event.toString() );
-        if( event instanceof WikiPageEvent pageEvent && pageEvent.getType() == WikiPageEvent.PAGE_DELETED
-                && pageEvent.getPageName() != null ) {
-            evictRenderCacheAndReferrers( pageEvent.getPageName() );
-            return;
-        }
-        if( isBeginningAWikiPagePostSaveEventAndCacheIsEnabled( event ) ) {
-            final String pageName = ( ( WikiPageEvent ) event ).getPageName();
-            // Evict the saved page itself (text changed, so hash check would catch it,
-            // but explicit eviction is cleaner)
-            evictRenderCache( pageName );
-
-            final Collection< String > referringPages = getReferenceManager().findReferrers( pageName );
-
-            // Flush also those pages that refer to this page (if a nonexistent page
-            // appears, we need to flush the HTML that refers to the now-existent page)
-            for( final String page : referringPages ) {
-                LOG.debug( "Flushing cache for referring page {}", page );
-                evictRenderCache( page );
-            }
-        }
+        renderCache.onPageEvent( event );
     }
 
     /** {@inheritDoc} */
     @Override
     public void evictRenderCacheAndReferrers( final String name ) {
-        evictRenderCache( name );
-        final ReferenceManager refs = getReferenceManager();
-        if( refs != null ) {
-            for( final String referrer : refs.findReferrers( name ) ) {
-                evictRenderCache( referrer );
-            }
-        }
+        renderCache.evictWithReferrers( name );
     }
 
     /** {@inheritDoc} */
     @Override
     public void evictRenderCache( final String pageName ) {
-        final Page page = pageManager.getPage( pageName );
-        final int version = ( page != null ) ? page.getVersion() : PageProvider.LATEST_VERSION;
-        HtmlViewCache.evictVersion( cachingManager, pageName, version );
-        // Defensive: also try LATEST_VERSION sentinel in case cached under -1
-        if ( version != PageProvider.LATEST_VERSION ) {
-            HtmlViewCache.evictVersion( cachingManager, pageName, PageProvider.LATEST_VERSION );
-        }
-        LOG.debug( "Evicted render cache for {} (version={})", pageName, version );
+        renderCache.evict( pageName );
     }
 
     boolean isBeginningAWikiPagePostSaveEventAndCacheIsEnabled( final WikiEvent event ) {
-        return event instanceof WikiPageEvent
-               && event.getType() == WikiPageEvent.POST_SAVE_BEGIN
-               && ( cachingManager.enabled( CachingManager.CACHE_DOCUMENTS ) || cachingManager.enabled( CachingManager.CACHE_HTML ) );
+        return renderCache.isPostSaveBeginWithCacheEnabled( event );
     }
 
 }

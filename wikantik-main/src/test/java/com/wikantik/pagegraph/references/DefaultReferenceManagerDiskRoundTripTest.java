@@ -31,7 +31,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.ObjectInputFilter;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -418,11 +417,8 @@ class DefaultReferenceManagerDiskRoundTripTest {
 
         // The live maps are mutated by concurrent page saves, so what comes back from disk
         // must be restored into concurrent maps, not left as the plain on-disk HashMaps.
-        for( final String field : List.of( "refersTo", "referredBy" ) ) {
-            final Field f = DefaultReferenceManager.class.getDeclaredField( field );
-            f.setAccessible( true );
-            assertInstanceOf( java.util.concurrent.ConcurrentHashMap.class, f.get( mgr2 ), field );
-        }
+        assertInstanceOf( java.util.concurrent.ConcurrentHashMap.class, mgr2.getRefersTo(), "refersTo" );
+        assertInstanceOf( java.util.concurrent.ConcurrentHashMap.class, mgr2.getReferredBy(), "referredBy" );
     }
 
     // -----------------------------------------------------------------------

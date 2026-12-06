@@ -365,6 +365,56 @@ public class WikiToMarkdownConverterTest {
         return WikiToMarkdownConverter.convert( wiki ).markdown();
     }
 
+    // ==================== Exact-output characterization ====================
+
+    @Test
+    void headerTableExactOutput() {
+        assertEquals( "| H1 | H2 | \n| --- | --- |\n| C1 | C2 | ",
+                      convert( "|| H1 || H2 ||\n| C1 | C2 |" ) );
+    }
+
+    @Test
+    void headerlessTableGetsEmptyHeaderRow() {
+        assertEquals( "|   |   |\n| --- | --- |\n| a | b | ",
+                      convert( "| a | b |" ) );
+    }
+
+    @Test
+    void raggedRowsArePaddedToWidestRow() {
+        assertEquals( "| H1 | H2 | H3 | \n| --- | --- | --- |\n| a |  |  | \n| a | b | c | ",
+                      convert( "|| H1 || H2 || H3\n| a\n| a | b | c" ) );
+    }
+
+    @Test
+    void tableFlushedBeforeFollowingTextAndInlineConvertedInCells() {
+        assertEquals( "|   |\n| --- |\n| **x** | \nafter *it*\n\n",
+                      convert( "| __x__\nafter ''it''\n" ) );
+    }
+
+    @Test
+    void tableThenCodeBlockThenHeading() {
+        assertEquals( "|   |\n| --- |\n| a | \n```\nx\n```\n## Head",
+                      convert( "| a\n{{{\nx\n}}}\n!! Head" ) );
+    }
+
+    @Test
+    void codeBlockOpenWithTrailingTextAndUnclosedWarning() {
+        final ConversionResult r = WikiToMarkdownConverter.convert( "{{{ java\nfoo" );
+        assertEquals( "```\njava\nfoo\n```", r.markdown() );
+        assertEquals( 1, r.warnings().size() );
+    }
+
+    @Test
+    void trailingNewlineIsKeptWhenInputHasOne() {
+        assertEquals( "* a\n\n", convert( "* a\n" ) );
+    }
+
+    @Test
+    void definitionAndListsExactOutput() {
+        assertEquals( "**T**: d\n: only\n  * deep\n   1. num",
+                      convert( ";T:d\n;:only\n** deep\n## num" ) );
+    }
+
     @Test
     void escapedBracketsNeverEmitNativeWikilinkSyntax() {
         assertFalse( convert( "[[[[x]" ).contains( "[[" ) );

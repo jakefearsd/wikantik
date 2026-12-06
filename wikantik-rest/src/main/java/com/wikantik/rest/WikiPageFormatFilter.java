@@ -23,9 +23,6 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
-import com.wikantik.api.exceptions.ProviderException;
-import com.wikantik.api.parser.WikiLinkSyntax;
-import com.wikantik.wikilink.WikiLinkFragments;
 import com.wikantik.wikilink.WikiLinkResolver;
 import com.wikantik.event.WikiPageEvent;
 import com.wikantik.api.frontmatter.FrontmatterParser;
@@ -53,17 +50,12 @@ import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
-import java.net.URLEncoder;
 
 /**
  * Serves page content directly for <code>/wiki/{slug}?format=md</code> and
@@ -82,8 +74,6 @@ public class WikiPageFormatFilter implements Filter {
     private static final Gson GSON = new GsonBuilder()
             .registerTypeAdapter( java.util.Date.class, RestServletBase.UTC_ISO_DATE_SERIALIZER )
             .create();
-
-    private static final int SUMMARY_MAX_CHARS = 300;
 
     private volatile Engine engine;
     private ServletContext servletContext;
@@ -257,7 +247,7 @@ public class WikiPageFormatFilter implements Filter {
         body = stripLeadingH1( body, title );
         final WikiLinkResolver resolver = WikiLinkResolver.forEngine( eng );
         body = rewriteWikiLinks( body, baseUrl, page.getName(), t -> resolver.resolve( t ).pageName(),
-                f -> hasAttachment( eng, page.getName(), f ) );
+                f -> RawMarkdownLinks.hasAttachment( eng, page.getName(), f ) );
         body = rewriteInternalLinks( body, baseUrl );
         final String md = "# " + title + "\n\n" + body;
         final byte[] bytes = md.getBytes( StandardCharsets.UTF_8 );
@@ -288,232 +278,37 @@ public class WikiPageFormatFilter implements Filter {
     }
 
     static String extractTitle( final Page page, final ParsedPage parsed ) {
-        final Object t = parsed.metadata().get( "title" );
-        if ( t != null && !t.toString().isBlank() ) {
-            return t.toString();
-        }
-        return page.getName();
+        return RawPageMetadata.extractTitle( page, parsed );
     }
 
     static String extractSummary( final ParsedPage parsed ) {
-        final Object summary = parsed.metadata().get( "summary" );
-        if ( summary != null && !summary.toString().isBlank() ) {
-            return truncate( summary.toString(), SUMMARY_MAX_CHARS );
-        }
-        final Object description = parsed.metadata().get( "description" );
-        if ( description != null && !description.toString().isBlank() ) {
-            return truncate( description.toString(), SUMMARY_MAX_CHARS );
-        }
-        final String body = parsed.body() == null ? "" : parsed.body();
-        final StringBuilder firstPara = new StringBuilder();
-        for ( final String line : body.split( "\r?\n" ) ) {
-            final String stripped = line.trim();
-            if ( stripped.isEmpty() ) {
-                if ( firstPara.length() > 0 ) {
-                    break;
-                }
-                continue;
-            }
-            if ( stripped.startsWith( "#" ) ) {
-                continue;
-            }
-            if ( firstPara.length() > 0 ) {
-                firstPara.append( ' ' );
-            }
-            firstPara.append( stripped );
-        }
-        return truncate( firstPara.toString(), SUMMARY_MAX_CHARS );
-    }
-
-    private static String truncate( final String s, final int max ) {
-        if ( s.length() <= max ) {
-            return s;
-        }
-        return s.substring( 0, max - 1 ) + "\u2026";
+        return RawPageMetadata.extractSummary( parsed );
     }
 
     static List< String > extractTags( final Map< String, Object > meta ) {
-        final Object tags = meta.get( "tags" );
-        if ( tags == null ) {
-            return List.of();
-        }
-        if ( tags instanceof List< ? > list ) {
-            final List< String > out = new ArrayList<>( list.size() );
-            for ( final Object o : list ) {
-                if ( o != null ) {
-                    out.add( o.toString().trim() );
-                }
-            }
-            return out;
-        }
-        final String csv = tags.toString();
-        if ( csv.isBlank() ) {
-            return List.of();
-        }
-        final List< String > out = new ArrayList<>();
-        for ( final String p : csv.split( "," ) ) {
-            final String trimmed = p.trim();
-            if ( !trimmed.isEmpty() ) {
-                out.add( trimmed );
-            }
-        }
-        return out;
+        return RawPageMetadata.extractTags( meta );
     }
 
     static Date extractCreated( final Map< String, Object > meta, final Page page ) {
-        final Object created = meta.get( "created" );
-        if ( created instanceof Date d ) {
-            return d;
-        }
-        if ( created != null && !created.toString().isBlank() ) {
-            try {
-                final LocalDate ld = LocalDate.parse( created.toString() );
-                return Date.from( ld.atStartOfDay( ZoneOffset.UTC ).toInstant() );
-            } catch ( final DateTimeParseException ex ) {
-                LOG.warn( "WikiPageFormatFilter: unparseable 'created' frontmatter '{}': {}",
-                        created, ex.getMessage() );
-            }
-        }
-        final Object date = meta.get( "date" );
-        if ( date instanceof Date d ) {
-            return d;
-        }
-        return page.getLastModified();
+        return RawPageMetadata.extractCreated( meta, page );
     }
 
     static String stripLeadingH1( final String body, final String title ) {
-        final String trimmed = body.stripLeading();
-        if ( !trimmed.startsWith( "# " ) ) {
-            return body;
-        }
-        final int nl = trimmed.indexOf( '\n' );
-        final String firstLine = ( nl < 0 ? trimmed : trimmed.substring( 0, nl ) ).substring( 2 ).trim();
-        if ( !firstLine.equals( title ) ) {
-            return body;
-        }
-        if ( nl < 0 ) {
-            return "";
-        }
-        return trimmed.substring( nl + 1 ).stripLeading();
-    }
-
-    private static boolean hasAttachment( final Engine eng, final String owner, final String file ) {
-        try {
-            return PageSubsystemBridge.fromLegacyEngine( eng ).attachments()
-                    .getAttachmentInfo( owner + "/" + file ) != null;
-        } catch ( final ProviderException | RuntimeException e ) {
-            LOG.warn( "WikiPageFormatFilter: attachment lookup failed for '{}/{}': {}", owner, file, e.getMessage() );
-            return false;
-        }
+        return RawPageMetadata.stripLeadingH1( body, title );
     }
 
     /**
      * Rewrites native {@code [[ ]]} wikilinks and {@code ![[ ]]} embeds into standard markdown links with
-     * absolute URLs. Page embeds are not expanded: they become a link labelled {@code Embedded: ...}.
-     * Code spans and fences are left untouched.
+     * absolute URLs; see {@link RawMarkdownLinks#rewriteWikiLinks}.
      */
     static String rewriteWikiLinks( final String body, final String baseUrl, final String currentPage,
                                     final UnaryOperator< String > resolvePage,
                                     final Predicate< String > isCurrentPageAttachment ) {
-        final String base = baseUrl == null ? ""
-                : ( baseUrl.endsWith( "/" ) ? baseUrl.substring( 0, baseUrl.length() - 1 ) : baseUrl );
-        return WikiLinkSyntax.replaceAll( body, ref -> {
-            if ( !ref.isSamePage() && ( ref.isAttachment() || isCurrentPageAttachment.test( ref.target() ) ) ) {
-                return attachmentMarkdown( ref, base, currentPage );
-            }
-            final String page = ref.isSamePage() ? currentPage : resolvedPage( resolvePage, ref.target() );
-            final String url = base + "/wiki/" + encodeSegment( page )
-                    + ( ref.heading() == null ? "" : "#" + WikiLinkFragments.of( ref.heading() ) );
-            final String label = ref.embed() ? "Embedded: " + ref.displayText()
-                    : ref.isSamePage() && ref.alias() == null ? ref.heading() : ref.displayText();
-            return "[" + escapeLabel( label ) + "](" + url + ")";
-        } );
-    }
-
-    private static String resolvedPage( final UnaryOperator< String > resolvePage, final String target ) {
-        final String resolved = resolvePage.apply( target );
-        return resolved == null || resolved.isEmpty() ? target : resolved;
-    }
-
-    private static String attachmentMarkdown( final WikiLinkSyntax.WikiLinkRef ref, final String base,
-                                              final String currentPage ) {
-        final String owner = ref.isAttachment() ? ref.pageName() : currentPage;
-        final String url = base + "/attach/" + encodeSegment( owner ) + "/" + encodeSegment( ref.fileName() );
-        final String shown = ref.isAttachment() ? ref.target() : ref.fileName();
-        return ref.embed() ? "![](" + url + ")" : "[" + escapeLabel( ref.alias() != null ? ref.alias() : shown ) + "](" + url + ")";
-    }
-
-    /** Escapes backslash and square brackets so a label can never end or escape the markdown link it sits in. */
-    private static String escapeLabel( final String label ) {
-        return label.replace( "\\", "\\\\" ).replace( "[", "\\[" ).replace( "]", "\\]" );
-    }
-
-    private static String encodeSegment( final String name ) {
-        final String[] parts = name.split( "/", -1 );
-        final StringBuilder sb = new StringBuilder();
-        for ( int i = 0; i < parts.length; i++ ) {
-            if ( i > 0 ) {
-                sb.append( '/' );
-            }
-            sb.append( URLEncoder.encode( parts[ i ], StandardCharsets.UTF_8 ).replace( "+", "%20" ) );
-        }
-        return sb.toString();
+        return RawMarkdownLinks.rewriteWikiLinks( body, baseUrl, currentPage, resolvePage, isCurrentPageAttachment );
     }
 
     static String rewriteInternalLinks( final String body, final String baseUrl ) {
-        final String base = baseUrl == null ? ""
-                : ( baseUrl.endsWith( "/" ) ? baseUrl.substring( 0, baseUrl.length() - 1 ) : baseUrl );
-        final StringBuilder out = new StringBuilder( body.length() + 64 );
-        int i = 0;
-        while ( i < body.length() ) {
-            final int open = body.indexOf( "](", i );
-            if ( open < 0 ) {
-                out.append( body, i, body.length() );
-                break;
-            }
-            final int close = body.indexOf( ')', open + 2 );
-            if ( close < 0 ) {
-                out.append( body, i, body.length() );
-                break;
-            }
-            out.append( body, i, open + 2 );
-            final String target = body.substring( open + 2, close );
-            final boolean isImage = isImageLink( body, open );
-            if ( !isImage && isInternalTarget( target ) ) {
-                out.append( base ).append( "/wiki/" ).append( target );
-            } else {
-                out.append( target );
-            }
-            out.append( ')' );
-            i = close + 1;
-        }
-        return out.toString();
-    }
-
-    /**
-     * Returns true when the <code>](</code> at position <code>close</code>
-     * belongs to an image link (<code>![alt](target)</code>). Walks backward
-     * from <code>close</code> looking for the opening <code>[</code> and
-     * checks whether it is preceded by a <code>!</code>.
-     */
-    private static boolean isImageLink( final String body, final int close ) {
-        for ( int k = close - 1; k >= 0; k-- ) {
-            final char c = body.charAt( k );
-            if ( c == '[' ) {
-                return k > 0 && body.charAt( k - 1 ) == '!';
-            }
-            if ( c == ']' ) {
-                return false;
-            }
-        }
-        return false;
-    }
-
-    private static boolean isInternalTarget( final String t ) {
-        return t != null && !t.isEmpty()
-                && !t.contains( "/" )
-                && !t.contains( ":" )
-                && !t.startsWith( "#" );
+        return RawMarkdownLinks.rewriteInternalLinks( body, baseUrl );
     }
 
     @Override

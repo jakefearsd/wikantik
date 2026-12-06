@@ -177,47 +177,7 @@ public abstract class RestServletBase extends HttpServlet {
         // Tolerates both real WikiEngine instances and plain Engine mocks
         // (some unit tests use Mockito.mock(Engine.class) rather than
         // TestEngine; both expose getManager(Class)).
-        final com.wikantik.api.core.Engine engine = getEngine();
-        if ( engine == null ) {
-            return null;
-        }
-        // Prefer the engine's own typed accessor when it has one (i.e. a
-        // real WikiEngine that went through initialize() and the subsystem
-        // services exist).
-        final com.wikantik.core.subsystem.CoreSubsystem.Services coreServices =
-            com.wikantik.core.subsystem.CoreSubsystemBridge.fromLegacyEngine( engine );
-        final com.wikantik.auth.subsystem.AuthSubsystem.Services authServices =
-            com.wikantik.auth.subsystem.AuthSubsystemBridge.fromLegacyEngine( engine );
-        final com.wikantik.page.subsystem.PageSubsystem.Services pageServices =
-            com.wikantik.page.subsystem.PageSubsystemBridge.fromLegacyEngine( engine );
-        final com.wikantik.render.subsystem.RenderingSubsystem.Services renderingServices =
-            com.wikantik.render.subsystem.RenderingSubsystemBridge.fromLegacyEngine( engine );
-        final com.wikantik.search.subsystem.SearchSubsystem.Services searchServices =
-            com.wikantik.search.subsystem.SearchSubsystemBridge.fromLegacyEngine( engine );
-        com.wikantik.persistence.subsystem.PersistenceSubsystem.Services persistenceServices = null;
-        if ( engine instanceof com.wikantik.WikiEngine wikiEngine ) {
-            persistenceServices = wikiEngine.getPersistenceSubsystem();
-            final com.wikantik.knowledge.subsystem.KnowledgeSubsystem.Services kgServices =
-                wikiEngine.getKnowledgeSubsystem();
-            final com.wikantik.pagegraph.subsystem.PageGraphSubsystem.Services pgServices =
-                com.wikantik.pagegraph.subsystem.PageGraphSubsystemBridge.fromLegacyEngine( engine );
-            if ( kgServices != null ) {
-                return new com.wikantik.WikiSubsystems(
-                    coreServices, persistenceServices, authServices, pageServices,
-                    renderingServices, searchServices, kgServices, pgServices );
-            }
-        }
-        final com.wikantik.pagegraph.subsystem.PageGraphSubsystem.Services pgServices =
-            com.wikantik.pagegraph.subsystem.PageGraphSubsystemBridge.fromLegacyEngine( engine );
-        return new com.wikantik.WikiSubsystems(
-            coreServices,
-            persistenceServices,
-            authServices,
-            pageServices,
-            renderingServices,
-            searchServices,
-            com.wikantik.knowledge.subsystem.KnowledgeSubsystemBridge.fromLegacyEngine( engine ),
-            pgServices );
+        return RestSubsystemsFallback.fromEngine( getEngine() );
     }
 
     /**
@@ -246,26 +206,7 @@ public abstract class RestServletBase extends HttpServlet {
      * @param response the HTTP response
      */
     protected void setCorsHeaders( final HttpServletRequest request, final HttpServletResponse response ) {
-        if ( !isCrossOriginAllowed() ) {
-            return;
-        }
-        response.setHeader( "Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS" );
-        response.setHeader( "Access-Control-Allow-Headers", "Content-Type, Authorization" );
-        final String origin = request.getHeader( "Origin" );
-        if ( origin == null || origin.isEmpty() || !isSafeHeaderValue( origin ) ) {
-            return;
-        }
-        response.setHeader( "Vary", "Origin" );
-        final Engine eng = getEngine();
-        final String allowed = ( eng != null )
-                ? eng.getWikiProperties().getProperty( PROP_ALLOWED_ORIGINS, "" )
-                : "";
-        for ( final String candidate : allowed.split( "," ) ) {
-            if ( originMatches( origin, candidate.trim() ) ) {
-                response.setHeader( "Access-Control-Allow-Origin", origin );
-                return;
-            }
-        }
+        RestCors.apply( request, response, isCrossOriginAllowed(), this::getEngine );
     }
 
     /**
@@ -274,13 +215,7 @@ public abstract class RestServletBase extends HttpServlet {
      * response headers (HRS) via a malicious {@code Origin} request header.
      */
     static boolean isSafeHeaderValue( final String value ) {
-        for ( int i = 0; i < value.length(); i++ ) {
-            final char c = value.charAt( i );
-            if ( c < 0x20 || c == 0x7F ) {
-                return false;
-            }
-        }
-        return true;
+        return RestCors.isSafeHeaderValue( value );
     }
 
     /**
@@ -293,22 +228,7 @@ public abstract class RestServletBase extends HttpServlet {
      * URL with path-injection trickery.
      */
     static boolean originMatches( final String origin, final String candidate ) {
-        if ( candidate.isEmpty() ) {
-            return false;
-        }
-        if ( candidate.indexOf( '*' ) < 0 ) {
-            return origin.equalsIgnoreCase( candidate );
-        }
-        final StringBuilder regex = new StringBuilder();
-        int from = 0;
-        for ( int star = candidate.indexOf( '*' ); star >= 0; star = candidate.indexOf( '*', from ) ) {
-            regex.append( java.util.regex.Pattern.quote( candidate.substring( from, star ) ) );
-            regex.append( "[^/]+" );
-            from = star + 1;
-        }
-        regex.append( java.util.regex.Pattern.quote( candidate.substring( from ) ) );
-        return java.util.regex.Pattern.compile( regex.toString(),
-                java.util.regex.Pattern.CASE_INSENSITIVE ).matcher( origin ).matches();
+        return RestCors.originMatches( origin, candidate );
     }
 
     /**

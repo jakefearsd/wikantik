@@ -30,9 +30,6 @@ import com.wikantik.api.core.Engine;
 import com.wikantik.api.exceptions.PluginException;
 import com.wikantik.api.plugin.Plugin;
 import com.wikantik.util.TextUtil;
-import com.wikantik.util.XHTML;
-import com.wikantik.util.XhtmlUtil;
-import org.jdom2.Element;
 
 import javax.naming.InitialContext;
 import javax.naming.NamingException;
@@ -41,7 +38,6 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.Locale;
 import java.util.Map;
@@ -212,20 +208,12 @@ public class JDBCPlugin implements Plugin {
     public static final String PARAM_CLASS = "class";
 
     // Default values
-    private static final String DEFAULT_SQL = "select 1";
     private static final String DEFAULT_CLASS = "jdbc-results";
     private static final int DEFAULT_MAXRESULTS = 50;
     private static final boolean DEFAULT_HEADER = true;
 
     /** JNDI source names must be simple identifiers (alphanumeric, hyphens, underscores). */
     private static final Pattern SAFE_SOURCE_NAME = Pattern.compile( "^[a-zA-Z0-9_-]{1,64}$" );
-
-    /** SQL keywords that are forbidden in user-supplied queries to prevent data modification or information leakage. */
-    private static final Set< String > FORBIDDEN_SQL_KEYWORDS = Set.of(
-            "insert", "update", "delete", "drop", "alter", "create", "truncate",
-            "grant", "revoke", "exec", "execute", "call", "merge", "into",
-            "union", "information_schema", "pg_catalog", "sys.", "sysobjects"
-    );
 
     /**
      * {@inheritDoc}
@@ -276,32 +264,7 @@ public class JDBCPlugin implements Plugin {
      * Rejects queries containing DML/DDL keywords and multiple statements.
      */
     String validateAndGetSql( final String sqlParam ) throws PluginException {
-        final String sql = StringUtils.defaultIfBlank( sqlParam, DEFAULT_SQL ).trim();
-        final String lowerSql = sql.toLowerCase( Locale.ROOT );
-
-        if ( !lowerSql.startsWith( "select" ) ) {
-            throw new PluginException( "Only SELECT queries are allowed. Query must start with 'SELECT'." );
-        }
-
-        // Reject multiple statements (semicolons anywhere except trailing)
-        final String trimmed = sql.endsWith( ";" ) ? sql.substring( 0, sql.length() - 1 ) : sql;
-        if ( trimmed.contains( ";" ) ) {
-            throw new PluginException( "Multiple SQL statements are not allowed." );
-        }
-
-        // Reject queries containing dangerous SQL keywords
-        for ( final String keyword : FORBIDDEN_SQL_KEYWORDS ) {
-            if ( lowerSql.contains( keyword ) ) {
-                throw new PluginException( "Query contains forbidden keyword: " + keyword );
-            }
-        }
-
-        // Reject comment sequences that could hide injected SQL
-        if ( lowerSql.contains( "--" ) || lowerSql.contains( "/*" ) ) {
-            throw new PluginException( "SQL comments are not allowed in queries." );
-        }
-
-        return sql;
+        return JdbcQueryGuard.validate( sqlParam );
     }
 
     /**
@@ -403,7 +366,7 @@ public class JDBCPlugin implements Plugin {
               PreparedStatement ps = conn.prepareStatement( limitedSql );
               ResultSet rs = ps.executeQuery() ) {
 
-            return buildHtmlTable( rs, showHeader );
+            return JdbcResultTable.render( rs, showHeader );
         }
     }
 
@@ -449,65 +412,6 @@ public class JDBCPlugin implements Plugin {
         }
 
         return normalizedSql;
-    }
-
-    /**
-     * Builds an HTML table from a ResultSet using JDOM.
-     */
-    private String buildHtmlTable( final ResultSet rs, final boolean showHeader ) throws SQLException {
-        final ResultSetMetaData metaData = rs.getMetaData();
-        final int columnCount = metaData.getColumnCount();
-
-        final Element table = XhtmlUtil.element( XHTML.table );
-        table.setAttribute( XHTML.ATTR_class, "wikitable jdbc-table" );
-
-        // Add header row
-        if ( showHeader ) {
-            final Element thead = XhtmlUtil.element( XHTML.thead );
-            final Element headerRow = XhtmlUtil.element( XHTML.tr );
-
-            for ( int i = 1; i <= columnCount; i++ ) {
-                final Element th = XhtmlUtil.element( XHTML.th, metaData.getColumnLabel( i ) );
-                headerRow.addContent( th );
-            }
-
-            thead.addContent( headerRow );
-            table.addContent( thead );
-        }
-
-        // Add data rows
-        final Element tbody = XhtmlUtil.element( XHTML.tbody );
-        int rowCount = 0;
-
-        while ( rs.next() ) {
-            final Element row = XhtmlUtil.element( XHTML.tr );
-
-            for ( int i = 1; i <= columnCount; i++ ) {
-                String value = rs.getString( i );
-                if ( value == null ) {
-                    value = "";
-                }
-                final Element td = XhtmlUtil.element( XHTML.td, value );
-                row.addContent( td );
-            }
-
-            tbody.addContent( row );
-            rowCount++;
-        }
-
-        table.addContent( tbody );
-
-        // Add "no results" message if empty
-        if ( rowCount == 0 ) {
-            final Element row = XhtmlUtil.element( XHTML.tr );
-            final Element td = XhtmlUtil.element( XHTML.td, "No results" );
-            td.setAttribute( XHTML.ATTR_colspan, String.valueOf( columnCount > 0 ? columnCount : 1 ) );
-            td.setAttribute( XHTML.ATTR_class, "jdbc-no-results" );
-            row.addContent( td );
-            tbody.addContent( row );
-        }
-
-        return XhtmlUtil.serialize( table );
     }
 
     /**

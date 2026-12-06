@@ -32,22 +32,15 @@ import com.wikantik.modules.BaseModuleManager;
 import com.wikantik.modules.WikiModuleInfo;
 import com.wikantik.preferences.Preferences;
 import com.wikantik.util.ClassUtil;
-import com.wikantik.util.FileUtil;
 import com.wikantik.util.TextUtil;
-import com.wikantik.util.XHTML;
-import com.wikantik.util.XhtmlUtil;
 import com.wikantik.util.XmlUtil;
 import org.jdom2.Element;
 
 import java.io.IOException;
-import java.io.PrintWriter;
-import java.io.StreamTokenizer;
-import java.io.StringReader;
-import java.io.StringWriter;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
+import java.util.function.Consumer;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -173,21 +166,8 @@ public class DefaultPluginManager extends BaseModuleManager implements PluginMan
      */
     public DefaultPluginManager( final Engine engine, final Properties props ) {
         super( engine );
-        final String packageNames = props.getProperty( Engine.PROP_SEARCHPATH );
-        if ( packageNames != null ) {
-            final StringTokenizer tok = new StringTokenizer( packageNames, "," );
-            while( tok.hasMoreTokens() ) {
-                searchPath.add( tok.nextToken().trim() );
-            }
-        }
-
-        final String externalJarsStr = props.getProperty( PROP_EXTERNALJARS );
-        if( externalJarsStr != null ) {
-            final StringTokenizer tok = new StringTokenizer( externalJarsStr, "," );
-            while( tok.hasMoreTokens() ) {
-                externalJars.add( tok.nextToken().trim() );
-            }
-        }
+        searchPath.addAll( commaSeparated( props.getProperty( Engine.PROP_SEARCHPATH ) ) );
+        externalJars.addAll( commaSeparated( props.getProperty( PROP_EXTERNALJARS ) ) );
 
         registerPlugins();
 
@@ -196,6 +176,18 @@ public class DefaultPluginManager extends BaseModuleManager implements PluginMan
         searchPath.add( DEFAULT_FORMS_PACKAGE );
 
         pluginPattern = Pattern.compile( PLUGIN_INSERT_PATTERN );
+    }
+
+    /** The trimmed, non-empty-token entries of a comma-separated property value; empty for {@code null}. */
+    private static List< String > commaSeparated( final String value ) {
+        final List< String > entries = new ArrayList<>();
+        if( value != null ) {
+            final StringTokenizer tok = new StringTokenizer( value, "," );
+            while( tok.hasMoreTokens() ) {
+                entries.add( tok.nextToken().trim() );
+            }
+        }
+        return entries;
     }
 
     /** {@inheritDoc} */
@@ -227,25 +219,6 @@ public class DefaultPluginManager extends BaseModuleManager implements PluginMan
         return ClassUtil.findClass( searchPath, externalJars, classname );
     }
 
-    /** Outputs an HTML-formatted version of a stack trace. */
-    private String stackTrace( final Map<String,String> params, final Throwable t ) {
-        final Element div = XhtmlUtil.element( XHTML.div, "Plugin execution failed, stack trace follows:" );
-        div.setAttribute( XHTML.ATTR_class, "debug" );
-
-        final StringWriter out = new StringWriter();
-        t.printStackTrace( new PrintWriter( out ) );
-        div.addContent( XhtmlUtil.element( XHTML.pre, out.toString() ) );
-        div.addContent( XhtmlUtil.element( XHTML.b, "Parameters to the plugin" ) );
-
-        final Element list = XhtmlUtil.element( XHTML.ul );
-        for( final Map.Entry< String, String > e : params.entrySet() ) {
-            final String key = e.getKey();
-            list.addContent( XhtmlUtil.element( XHTML.li, key + "'='" + e.getValue() ) );
-        }
-        div.addContent( list );
-        return XhtmlUtil.serialize( div );
-    }
-
     /** {@inheritDoc} */
     @Override
     @SuppressWarnings( "PMD.AvoidCatchingThrowable" ) // Plugins are third-party code; we must not let Errors propagate and tear down the wiki.
@@ -274,7 +247,7 @@ public class DefaultPluginManager extends BaseModuleManager implements PluginMan
                 return BlockIdAttributeProvider.withoutOrdinals( plugin.execute( context, params ) );
             } catch( final PluginException e ) {
                 if( debug ) {
-                    return stackTrace( params, e );
+                    return PluginFailureHtml.render( params, e );
                 }
 
                 // Just pass this exception onward.
@@ -283,7 +256,7 @@ public class DefaultPluginManager extends BaseModuleManager implements PluginMan
                 // But all others get captured here.
                 LOG.info( "Plugin failed while executing:", t );
                 if( debug ) {
-                    return stackTrace( params, t );
+                    return PluginFailureHtml.render( params, t );
                 }
 
                 throw new PluginException( rb.getString( "plugin.error.failed" ), t );
@@ -308,80 +281,8 @@ public class DefaultPluginManager extends BaseModuleManager implements PluginMan
      * @return the parsed parameters
      * @throws IOException if the argument text cannot be read
      */
-    @SuppressWarnings( "PMD.CloseResource" ) // StringReader wraps an in-memory string; no resource to release.
     public static Map< String, String > parseArgString( final String argstring ) throws IOException {
-        final Map< String, String > arglist = new HashMap<>();
-        //  Protection against funny users.
-        if( argstring == null ) {
-            return arglist;
-        }
-
-        arglist.put( PARAM_CMDLINE, argstring );
-        final StringReader in = new StringReader( argstring );
-        final StreamTokenizer tok = new StreamTokenizer( in );
-        tok.eolIsSignificant( true );
-
-        String param = null;
-        String value;
-        boolean potentialEmptyLine = false;
-        boolean quit = false;
-        while( !quit ) {
-            final String s;
-            final int type = tok.nextToken();
-
-            switch( type ) {
-            case StreamTokenizer.TT_EOF:
-                quit = true;
-                s = null;
-                break;
-
-            case StreamTokenizer.TT_WORD:
-                s = tok.sval;
-                potentialEmptyLine = false;
-                break;
-
-            case StreamTokenizer.TT_EOL:
-                quit = potentialEmptyLine;
-                potentialEmptyLine = true;
-                s = null;
-                break;
-
-            case StreamTokenizer.TT_NUMBER:
-                s = Integer.toString( ( int )tok.nval );
-                potentialEmptyLine = false;
-                break;
-
-            case '\'':
-                s = tok.sval;
-                break;
-
-            default:
-                s = null;
-            }
-
-            //  Assume that alternate words on the line are parameter and value, respectively.
-            if( s != null ) {
-                if( param == null ) {
-                    param = s;
-                } else {
-                    value = s;
-                    arglist.put( param, value );
-                    param = null;
-                }
-            }
-        }
-
-        //  Now, we'll check the body.
-        if( potentialEmptyLine ) {
-            final StringWriter out = new StringWriter();
-            FileUtil.copyContents( in, out );
-            final String bodyContent = out.toString();
-            if( bodyContent != null ) {
-                arglist.put( PARAM_BODY, bodyContent );
-            }
-        }
-
-        return arglist;
+        return PluginArguments.parse( argstring );
     }
 
     /** {@inheritDoc} */
@@ -418,30 +319,19 @@ public class DefaultPluginManager extends BaseModuleManager implements PluginMan
 
     /** Register a plugin. */
     private void registerPlugin( final WikiPluginInfo pluginClass ) {
-        String name;
-
-        // Register the plugin with the className without the package-part
-        name = pluginClass.getName();
-        if( name != null ) {
-            LOG.debug( "Registering plugin [name]: {}", name );
-            pluginClassMap.put( name, pluginClass );
-        }
-
-        // Register the plugin with a short convenient name.
-        name = pluginClass.getAlias();
-        if( name != null ) {
-            LOG.debug( "Registering plugin [shortName]: {}", name );
-            pluginClassMap.put( name, pluginClass );
-        }
-
-        // Register the plugin with the className with the package-part
-        name = pluginClass.getClassName();
-        if( name != null ) {
-            LOG.debug( "Registering plugin [className]: {}", name );
-            pluginClassMap.put( name, pluginClass );
-        }
+        // Register the plugin under its short name, its convenient alias and its fully qualified class name.
+        registerUnder( "name", pluginClass.getName(), pluginClass );
+        registerUnder( "shortName", pluginClass.getAlias(), pluginClass );
+        registerUnder( "className", pluginClass.getClassName(), pluginClass );
 
         pluginClass.initializePlugin( pluginClass, engine, searchPath, externalJars );
+    }
+
+    private void registerUnder( final String kind, final String name, final WikiPluginInfo pluginClass ) {
+        if( name != null ) {
+            LOG.debug( "Registering plugin [{}]: {}", kind, name );
+            pluginClassMap.put( name, pluginClass );
+        }
     }
 
     private void registerPlugins() {
@@ -609,43 +499,32 @@ public class DefaultPluginManager extends BaseModuleManager implements PluginMan
         }
 
         private String getScriptText() throws IOException {
-            if( scriptText != null ) {
-                return scriptText;
-            }
-
-            if( scriptLocation == null ) {
-                return "";
-            }
-
-            try {
-                scriptText = getTextResource(scriptLocation);
-            } catch( final IOException ex ) {
-                // Only throw this exception once!
-                scriptText = "";
-                throw ex;
-            }
-
-            return scriptText;
+            return cachedText( scriptText, scriptLocation, text -> scriptText = text );
         }
 
         private String getStylesheetText() throws IOException {
-            if( stylesheetText != null ) {
-                return stylesheetText;
+            return cachedText( stylesheetText, stylesheetLocation, text -> stylesheetText = text );
+        }
+
+        /** Loads a text resource once; a failed load is reported once and then cached as empty. */
+        private String cachedText( final String cached, final String location, final Consumer< String > remember ) throws IOException {
+            if( cached != null ) {
+                return cached;
             }
 
-            if( stylesheetLocation == null ) {
+            if( location == null ) {
                 return "";
             }
 
             try {
-                stylesheetText = getTextResource(stylesheetLocation);
+                final String text = getTextResource( location );
+                remember.accept( text );
+                return text;
             } catch( final IOException ex ) {
                 // Only throw this exception once!
-                stylesheetText = "";
+                remember.accept( "" );
                 throw ex;
             }
-
-            return stylesheetText;
         }
 
         /**
@@ -713,14 +592,8 @@ public class DefaultPluginManager extends BaseModuleManager implements PluginMan
             } else {
                 plugin = pluginInfo.newPluginInstance(searchPath, externalJars);
             }
-        } catch( final ClassNotFoundException e ) {
-            throw new PluginException( MessageFormat.format( rb.getString( "plugin.error.couldnotfind" ), pluginName ), e );
-        } catch( final InstantiationException e ) {
-            throw new PluginException( MessageFormat.format( rb.getString( "plugin.error.cannotinstantiate" ), pluginName ), e );
-        } catch( final IllegalAccessException e ) {
-            throw new PluginException( MessageFormat.format( rb.getString( "plugin.error.notallowed" ), pluginName ), e );
         } catch( final Exception e ) {
-            throw new PluginException( MessageFormat.format( rb.getString( "plugin.error.instantationfailed" ), pluginName ), e );
+            throw PluginLoadFailure.translate( e, pluginName, rb );
         }
         return plugin;
     }

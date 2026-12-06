@@ -18,7 +18,6 @@
  */
 package com.wikantik.plugin;
 
-import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.wikantik.StringTransmutator;
@@ -40,27 +39,17 @@ import com.wikantik.preferences.Preferences;
 import com.wikantik.preferences.Preferences.TimeFormat;
 import com.wikantik.render.RenderingManager;
 import com.wikantik.util.TextUtil;
-import com.wikantik.util.comparators.CollatorComparator;
-import com.wikantik.util.comparators.HumanComparator;
-import com.wikantik.util.comparators.JavaNaturalComparator;
-import com.wikantik.util.comparators.LocaleComparator;
 
 import java.io.IOException;
-import java.text.Collator;
-import java.text.ParseException;
-import java.text.RuleBasedCollator;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Date;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 
 /**
  *  This is a base class for all plugins using referral things.
@@ -200,8 +189,8 @@ public abstract class AbstractReferralPlugin implements Plugin {
             items = TextUtil.parseIntParameter( s, 0 );
         }
 
-        exclude = compileGlobPatterns( params.get( PARAM_EXCLUDE ), PARAM_EXCLUDE );
-        include = compileGlobPatterns( params.get( PARAM_INCLUDE ), PARAM_INCLUDE );
+        exclude = ReferralPatterns.compile( params.get( PARAM_EXCLUDE ), PARAM_EXCLUDE );
+        include = ReferralPatterns.compile( params.get( PARAM_INCLUDE ), PARAM_INCLUDE );
         includeSystemPages = TextUtil.isPositive( params.get( PARAM_INCLUDE_SYSTEM_PAGES ) );
 
         // LOG.debug( "Requested maximum width is "+maxwidth );
@@ -271,14 +260,7 @@ public abstract class AbstractReferralPlugin implements Plugin {
      *  include='*' means the same as no include.
      */
     private boolean shouldInclude( final String pageName ) {
-        boolean includeThis = include.length == 0
-                || Arrays.stream( include ).anyMatch( pattern -> pattern.matcher( pageName ).matches() );
-
-        if( exclude.length > 0
-                && Arrays.stream( exclude ).anyMatch( pattern -> pattern.matcher( pageName ).matches() ) ) {
-            includeThis = false;
-        }
-        return includeThis;
+        return ReferralPatterns.shouldInclude( include, exclude, pageName );
     }
 
     /** Advances the "high watermark" most-recently-modified date across included pages. */
@@ -293,9 +275,6 @@ public abstract class AbstractReferralPlugin implements Plugin {
         }
     }
 
-    /** Regex metacharacters (other than the glob wildcards) that must be backslash-escaped to match literally. */
-    private static final String REGEX_LITERALS = ".\\()[]{}^$+|";
-
     /**
      * Converts a glob pattern to a regex pattern. Only {@code *} (any run) and {@code ?} (any one character)
      * are wildcards; every other regex metacharacter is escaped so it matches literally.
@@ -303,45 +282,7 @@ public abstract class AbstractReferralPlugin implements Plugin {
      * @return The equivalent regex pattern
      */
     protected static String globToRegex( final String glob ) {
-        final StringBuilder regex = new StringBuilder();
-        for( int i = 0; i < glob.length(); i++ ) {
-            final char c = glob.charAt( i );
-            if( c == '*' ) {
-                regex.append( ".*" );
-            } else if( c == '?' ) {
-                regex.append( '.' );
-            } else {
-                if( REGEX_LITERALS.indexOf( c ) >= 0 ) {
-                    regex.append( '\\' );
-                }
-                regex.append( c );
-            }
-        }
-        return regex.toString();
-    }
-
-    /**
-     * Compiles a comma-separated list of glob patterns into an array of {@link Pattern}s.
-     *
-     * @param csv       the comma-separated glob patterns, or {@code null}
-     * @param paramName the parameter name (for error messages)
-     * @return compiled patterns; empty array if {@code csv} is {@code null}
-     * @throws PluginException if any pattern has invalid syntax
-     */
-    private Pattern[] compileGlobPatterns( final String csv, final String paramName ) throws PluginException {
-        if ( csv == null ) {
-            return new Pattern[0];
-        }
-        try {
-            final String[] ptrns = StringUtils.split( csv, "," );
-            final Pattern[] compiled = new Pattern[ ptrns.length ];
-            for ( int i = 0; i < ptrns.length; i++ ) {
-                compiled[ i ] = Pattern.compile( globToRegex( ptrns[ i ] ) );
-            }
-            return compiled;
-        } catch ( final PatternSyntaxException e ) {
-            throw new PluginException( paramName + "-parameter has a malformed pattern: " + e.getMessage(), e );
-        }
+        return ReferralPatterns.globToRegex( glob );
     }
 
     /**
@@ -411,56 +352,7 @@ public abstract class AbstractReferralPlugin implements Plugin {
      *  @return The WikiText
      */
     protected String wikitizeCollection( final Collection< String > links, final String separator, final int numItems ) {
-        if( links == null || links.isEmpty() ) {
-            return "";
-        }
-
-        final StringBuilder output = new StringBuilder();
-        final boolean useMarkdownLinks = !useWikiSyntax;
-
-        // In Markdown mode the default JSPWiki line-break separator ("\\") renders as a literal
-        // backslash.  When the caller has not overridden before/after, switch to Markdown bullet
-        // list syntax so items appear as a proper <ul> list.
-        final String effectiveBefore;
-        final String effectiveAfter;
-        if( useMarkdownLinks && "".equals( before ) && "\\\\".equals( after ) ) {
-            effectiveBefore = "* ";
-            effectiveAfter  = "\n";
-        } else {
-            effectiveBefore = before;
-            effectiveAfter  = after;
-        }
-
-        final Iterator< String > it = links.iterator();
-        int count = 0;
-
-        //  The output will be B Item[1] A S B Item[2] A S B Item[3] A
-        while( it.hasNext() && ( (count < numItems) || ( numItems == ALL_ITEMS ) ) ) {
-            final String value = it.next();
-            if( count > 0 ) {
-                output.append( effectiveAfter );
-                output.append( separator );
-            }
-
-            output.append( effectiveBefore );
-
-            final String title = com.wikantik.render.subsystem.RenderingSubsystemBridge.fromLegacyEngine( engine ).renderingManager().beautifyTitle( value );
-            if( useMarkdownLinks ) {
-                // Markdown link: [title](pageName)
-                output.append('[').append( title ).append( "](" ).append( value ).append(')');
-            } else {
-                // Legacy wiki link: [title|pageName]
-                output.append('[').append( title ).append('|').append( value ).append(']');
-            }
-            count++;
-        }
-
-        //  Output final item - if there have been none, no "after" is printed
-        if( count > 0 ) {
-            output.append( effectiveAfter );
-        }
-
-        return output.toString();
+        return ReferralLinkList.wikitize( engine, links, separator, numItems, before, after, useWikiSyntax );
     }
 
     /**
@@ -546,29 +438,7 @@ public abstract class AbstractReferralPlugin implements Plugin {
      * Helper method to initialize the comparator for this page.
      */
     private void initSorter( final Context context, final Map< String, String > params ) {
-        final String order = params.get( PARAM_SORTORDER );
-        if( order == null || order.isEmpty() ) {
-            // Use the configured comparator
-            sorter = PageSubsystemBridge.fromLegacyEngine( context.getEngine() ).pages().getPageSorter();
-        } else if( PARAM_SORTORDER_JAVA.equalsIgnoreCase( order ) ) {
-            // use Java "natural" ordering
-            sorter = new PageSorter( JavaNaturalComparator.DEFAULT_JAVA_COMPARATOR );
-        } else if( PARAM_SORTORDER_LOCALE.equalsIgnoreCase( order ) ) {
-            // use this locale's ordering
-            sorter = new PageSorter( LocaleComparator.DEFAULT_LOCALE_COMPARATOR );
-        } else if( PARAM_SORTORDER_HUMAN.equalsIgnoreCase( order ) ) {
-            // use human ordering
-            sorter = new PageSorter( HumanComparator.DEFAULT_HUMAN_COMPARATOR );
-        } else {
-            try {
-                final Collator collator = new RuleBasedCollator( order );
-                collator.setStrength( Collator.PRIMARY );
-                sorter = new PageSorter( new CollatorComparator( collator ) );
-            } catch( final ParseException pe ) {
-                LOG.info( "Failed to parse requested collator - using default ordering", pe );
-                sorter = PageSubsystemBridge.fromLegacyEngine( context.getEngine() ).pages().getPageSorter();
-            }
-        }
+        sorter = ReferralSorters.forOrder( context, params.get( PARAM_SORTORDER ) );
     }
 
 }

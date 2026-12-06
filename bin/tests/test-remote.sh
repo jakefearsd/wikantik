@@ -1080,12 +1080,23 @@ test_schema_check
 #    captured BEFORE this feature (bin/tests/remote-single-traces/), apart from the rsync lines that ship the
 #    blue/green tooling. @SANDBOX@ stands for the throwaway directory the script runs from.
 _trace() { # _trace ARGS...  -> dry-run output, sandbox path normalised, shipping lines removed
-    "${FAKE_ENV}/bin/remote.sh" --dry-run "$@" 2>&1 | sed "s#${FAKE_ENV}#@SANDBOX@#g" \
+    PATH="${FAKE_ENV}/trace-shim:${PATH}" "${FAKE_ENV}/bin/remote.sh" --dry-run "$@" 2>&1 | sed "s#${FAKE_ENV}#@SANDBOX@#g" \
         | grep -v -e 'bin/bluegreen.sh' -e 'docker-compose.bluegreen.yml' || true
 }
 _body_single_trace_unchanged() {
     local name args want got
     local TRACES="${REPO_ROOT}/bin/tests/remote-single-traces"
+    # A dry run still asks the real docker one thing: whether wikantik:latest exists here (_prune_local).
+    # The traces were recorded on a machine that had it; answer that way, so a CI runner without the
+    # image gets the same trace. Any other docker call fails the trace loudly.
+    mkdir -p "${FAKE_ENV}/trace-shim"
+    cat > "${FAKE_ENV}/trace-shim/docker" <<'SHIM'
+#!/usr/bin/env bash
+if [[ "$*" == "image inspect wikantik:latest" ]]; then exit 0; fi
+echo "trace-shim docker: unexpected call: $*" >&2
+exit 1
+SHIM
+    chmod +x "${FAKE_ENV}/trace-shim/docker"
     for name in deploy deploy-pull rollback rollback-to status restore; do
         case "${name}" in
             deploy) args=(deploy --skip-build) ;;

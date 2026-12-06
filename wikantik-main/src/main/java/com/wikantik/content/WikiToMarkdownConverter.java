@@ -56,15 +56,6 @@ public final class WikiToMarkdownConverter {
     private static final Pattern HR = Pattern.compile( "^-{4,}\\s*$" );
     private static final Pattern UNORDERED_LIST = Pattern.compile( "^(\\*{1,})\\s+(.*)" );
     private static final Pattern ORDERED_LIST = Pattern.compile( "^(#{1,})\\s+(.*)" );
-    private static final Pattern TABLE_HEADER = Pattern.compile( "^\\|\\|(.*)$" );
-    private static final Pattern TABLE_ROW = Pattern.compile( "^\\|(.*)$" );
-    private static final Pattern PLUGIN_SYNTAX = Pattern.compile( "\\[\\{([^}]*)\\}\\]" );
-    private static final Pattern WIKI_LINK_WITH_TEXT = Pattern.compile( "\\[([^\\]|]+)\\|([^\\]]+)\\]" );
-    private static final Pattern WIKI_BARE_LINK = Pattern.compile( "\\[([^\\]\\[|]+?)\\](?!\\()" );
-    private static final Pattern BOLD_SYNTAX = Pattern.compile( "__([^_]+?)__" );
-    private static final Pattern ITALIC_SYNTAX = Pattern.compile( "''([^']+?)''" );
-    private static final Pattern INLINE_CODE = Pattern.compile( "\\{\\{([^}]+?)\\}\\}" );
-    private static final Pattern LINE_BREAK = Pattern.compile( "\\\\\\\\" );
     private static final Pattern DEFINITION_LIST = Pattern.compile( "^;([^:]*):(.*)$" );
 
     private WikiToMarkdownConverter() {}
@@ -181,8 +172,8 @@ public final class WikiToMarkdownConverter {
         }
 
         // --- Table row handling ---
-        if( tryAccumulateTable( line, cs.tableBuffer ) ) {
-            cs.hasHeaderRow = cs.hasHeaderRow || TABLE_HEADER.matcher( line ).matches();
+        if( WikiTableConverter.tryAccumulate( line, cs.tableBuffer ) ) {
+            cs.hasHeaderRow = cs.hasHeaderRow || WikiTableConverter.isHeaderRow( line );
             return;
         }
 
@@ -198,7 +189,7 @@ public final class WikiToMarkdownConverter {
 
         // Flush any remaining table
         if( !cs.tableBuffer.isEmpty() ) {
-            flushTable( cs.result, cs.tableBuffer, cs.hasHeaderRow );
+            WikiTableConverter.flush( cs.result, cs.tableBuffer, cs.hasHeaderRow );
         }
 
         // Flush any unclosed code block
@@ -217,39 +208,13 @@ public final class WikiToMarkdownConverter {
     }
 
     /**
-     * Tries to accumulate the line into the table buffer. Returns true if the line
-     * was consumed as a table row (header or data).
-     */
-    private static boolean tryAccumulateTable( final String line, final List<String[]> tableBuffer ) {
-        final Matcher headerMatch = TABLE_HEADER.matcher( line );
-        if( headerMatch.matches() ) {
-            tableBuffer.add( splitTableCells( headerMatch.group( 1 ), true ) );
-            return true;
-        }
-
-        final Matcher rowMatch = TABLE_ROW.matcher( line );
-        if( !tableBuffer.isEmpty() && rowMatch.matches() ) {
-            tableBuffer.add( splitTableCells( rowMatch.group( 1 ), false ) );
-            return true;
-        }
-
-        // Start of a new table with a data row (no header)
-        if( rowMatch.matches() && line.startsWith( "|" ) && !line.startsWith( "||" ) ) {
-            tableBuffer.add( splitTableCells( rowMatch.group( 1 ), false ) );
-            return true;
-        }
-
-        return false;
-    }
-
-    /**
      * Flushes the table buffer if non-empty. Returns the reset value for hasHeaderRow (always false).
      */
     private static boolean flushTableIfNeeded( final StringBuilder result,
                                                 final List<String[]> tableBuffer,
                                                 final boolean hasHeaderRow ) {
         if( !tableBuffer.isEmpty() ) {
-            flushTable( result, tableBuffer, hasHeaderRow );
+            WikiTableConverter.flush( result, tableBuffer, hasHeaderRow );
             tableBuffer.clear();
         }
         return false;
@@ -293,127 +258,8 @@ public final class WikiToMarkdownConverter {
         return convertInline( line );
     }
 
-    /**
-     * Applies inline syntax conversions (plugins, links, bold, italic, code, line breaks).
-     */
+    /** Applies inline syntax conversions (plugins, links, bold, italic, code, line breaks). */
     static String convertInline( final String line ) {
-        String result = line;
-
-        // 0. Escape sequences: [[ → placeholder (restored at end)
-        final String ESCAPED_BRACKET = "\u0000ESC_BRACKET\u0000";
-        result = result.replace( "[[", ESCAPED_BRACKET );
-
-        // 1. Plugin/ACL/variable syntax: [{...}] → [{...}]()
-        //    Must run BEFORE link conversion to avoid false matches
-        result = PLUGIN_SYNTAX.matcher( result ).replaceAll( "[{$1}]()" );
-
-        // 2. Wiki links with text: [text|url] → [text](url)
-        result = WIKI_LINK_WITH_TEXT.matcher( result ).replaceAll( "[$1]($2)" );
-
-        // 3. Bare wiki links: [PageName] → [PageName]()
-        //    Negative lookahead (?!\() prevents matching already-converted links
-        result = WIKI_BARE_LINK.matcher( result ).replaceAll( "[$1]()" );
-
-        // 4. Bold: __text__ → **text**
-        result = BOLD_SYNTAX.matcher( result ).replaceAll( "**$1**" );
-
-        // 5. Italic: ''text'' → *text*
-        result = ITALIC_SYNTAX.matcher( result ).replaceAll( "*$1*" );
-
-        // 6. Inline code: {{text}} → `text`
-        //    Pattern already excludes {{{ via the [^}] character class
-        result = INLINE_CODE.matcher( result ).replaceAll( "`$1`" );
-
-        // 7. Line breaks: \\ → two trailing spaces
-        result = LINE_BREAK.matcher( result ).replaceAll( "  " );
-
-        // 8. Restore escaped brackets: [[ → \\[ (never emit native wikilink syntax)
-        result = result.replace( ESCAPED_BRACKET, "\\[" );
-
-        return result;
-    }
-
-    /**
-     * Splits a wiki table row into individual cell values.
-     */
-    private static String[] splitTableCells( final String rowContent, final boolean isHeader ) {
-        // For header rows, cells are separated by ||
-        // For data rows, cells are separated by |
-        String content = rowContent;
-
-        // Remove trailing separator if present
-        if( isHeader && content.endsWith( "||" ) ) {
-            content = content.substring( 0, content.length() - 2 );
-        } else if( !isHeader && content.endsWith( "|" ) ) {
-            content = content.substring( 0, content.length() - 1 );
-        }
-
-        final String[] cells;
-        if( isHeader ) {
-            cells = content.split( "\\|\\|" );
-        } else {
-            cells = content.split( "\\|" );
-        }
-
-        // Trim and apply inline conversions to each cell
-        for( int i = 0; i < cells.length; i++ ) {
-            cells[i] = convertInline( cells[i].trim() );
-        }
-        return cells;
-    }
-
-    /**
-     * Flushes the accumulated table buffer as a Markdown table.
-     */
-    private static void flushTable( final StringBuilder result, final List<String[]> rows,
-                                    final boolean hasHeaderRow ) {
-        if( rows.isEmpty() ) return;
-
-        // Determine maximum column count
-        int maxCols = 0;
-        for( final String[] row : rows ) {
-            maxCols = Math.max( maxCols, row.length );
-        }
-
-        if( hasHeaderRow ) {
-            // First row is the header
-            appendTableRow( result, rows.get( 0 ), maxCols );
-            // Separator row
-            result.append('|');
-            for( int c = 0; c < maxCols; c++ ) {
-                result.append( " --- |" );
-            }
-            result.append( '\n' );
-            // Data rows
-            for( int r = 1; r < rows.size(); r++ ) {
-                appendTableRow( result, rows.get( r ), maxCols );
-            }
-        } else {
-            // No header — create an empty header row
-            result.append('|');
-            for( int c = 0; c < maxCols; c++ ) {
-                result.append( "   |" );
-            }
-            result.append( '\n' );
-            result.append('|');
-            for( int c = 0; c < maxCols; c++ ) {
-                result.append( " --- |" );
-            }
-            result.append( '\n' );
-            for( final String[] row : rows ) {
-                appendTableRow( result, row, maxCols );
-            }
-        }
-    }
-
-    private static void appendTableRow( final StringBuilder sb, final String[] cells, final int maxCols ) {
-        sb.append( "| " );
-        for( int c = 0; c < maxCols; c++ ) {
-            if( c < cells.length ) {
-                sb.append( cells[c] );
-            }
-            sb.append( " | " );
-        }
-        sb.append( '\n' );
+        return WikiInlineConverter.convert( line );
     }
 }

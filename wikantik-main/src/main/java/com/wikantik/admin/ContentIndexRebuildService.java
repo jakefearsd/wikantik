@@ -20,12 +20,8 @@ package com.wikantik.admin;
 
 import com.wikantik.api.core.Page;
 import com.wikantik.api.exceptions.ProviderException;
-import com.wikantik.api.frontmatter.ParsedPage;
-import com.wikantik.auth.acl.AclDirectiveText;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.managers.SystemPageRegistry;
-import com.wikantik.knowledge.chunking.Chunk;
-import com.wikantik.knowledge.chunking.ChunkDiff;
 import com.wikantik.knowledge.chunking.ContentChunkRepository;
 import com.wikantik.knowledge.chunking.ContentChunker;
 import com.wikantik.search.embedding.EmbeddingIndexService;
@@ -124,8 +120,8 @@ public class ContentIndexRebuildService {
     // before DRAINING_LUCENE exits. Left null in tests and in deployments that
     // haven't enabled hybrid retrieval yet — embedding errors are isolated
     // from the rebuild outcome counter.
-    private volatile EmbeddingIndexService embeddingIndex;
-    private volatile String embeddingModelCode;
+    private final EmbeddingHookState embeddingHook = new EmbeddingHookState();
+    private final ChunkProjectionStep chunkProjection;
     /**
      * Live embedding-upsert counter for the current run. Driven by the
      * {@link EmbeddingIndexService#indexAll(String, java.util.function.IntConsumer)}
@@ -166,6 +162,8 @@ public class ContentIndexRebuildService {
         this.chunker = chunker;
         this.rebuildEnabled = rebuildEnabled;
         this.luceneDrainPollMs = luceneDrainPollMs;
+        this.chunkProjection = new ChunkProjectionStep( pages, systemPages, chunkRepo, chunker,
+            pagesChunked, chunksWritten, this::recordError );
         this.meterRegistry = meterRegistry != null ? meterRegistry : new SimpleMeterRegistry();
 
         Gauge.builder( "wikantik_rebuild_state", stateMetric, AtomicInteger::get )
@@ -202,13 +200,7 @@ public class ContentIndexRebuildService {
      *                  see {@code EmbeddingConfig.PROP_MODEL}
      */
     public void setEmbeddingHook( final EmbeddingIndexService service, final String modelCode ) {
-        if ( service == null || modelCode == null || modelCode.isBlank() ) {
-            this.embeddingIndex = null;
-            this.embeddingModelCode = null;
-            return;
-        }
-        this.embeddingIndex = service;
-        this.embeddingModelCode = modelCode;
+        embeddingHook.set( service, modelCode );
     }
 
     // Micrometer gauge callbacks — kept package-private so the registry can
@@ -270,7 +262,7 @@ public class ContentIndexRebuildService {
                 agg.avgTokens(),
                 agg.minTokens(),
                 agg.maxTokens() ),
-            embeddingSnapshot(),
+            embeddingHook.snapshot(),
             new IndexStatusSnapshot.Rebuild(
                 state.get().name(),
                 startedAt,
@@ -352,7 +344,7 @@ public class ContentIndexRebuildService {
                     systemPagesSkipped.incrementAndGet();
                 } else {
                     chunkedPageNames.add( name );
-                    rechunkPage( page, name );
+                    chunkProjection.rechunkPage( page, name );
                 }
                 try {
                     lucene.reindexPage( page );
@@ -363,7 +355,7 @@ public class ContentIndexRebuildService {
                 }
             }
 
-            sweepRemovedPages( chunkedPageNames );
+            chunkProjection.sweepRemovedPages( chunkedPageNames );
 
             // Post-chunk hook: refresh dense-vector embeddings now that the
             // chunk rows are in their final state. This runs synchronously on
@@ -390,98 +382,14 @@ public class ContentIndexRebuildService {
     }
 
     /**
-     * Builds the embeddings section of the snapshot by querying
-     * {@link EmbeddingIndexService#status(String)} when the hook is wired.
-     * Snapshot reads are diagnostic — a transient failure degrades the
-     * snapshot to empty rather than propagating up the servlet stack.
-     */
-    private IndexStatusSnapshot.Embeddings embeddingSnapshot() {
-        final EmbeddingIndexService svc = embeddingIndex;
-        final String model = embeddingModelCode;
-        if ( svc == null || model == null ) {
-            return IndexStatusSnapshot.Embeddings.empty();
-        }
-        try {
-            final EmbeddingIndexService.Status s = svc.status( model );
-            return new IndexStatusSnapshot.Embeddings(
-                s.modelCode(), s.dim(), s.rowCount(), s.lastUpdated() );
-        } catch( final RuntimeException e ) {
-            LOG.warn( "Embedding status lookup failed for model={}: {}",
-                model, e.getMessage(), e );
-            return new IndexStatusSnapshot.Embeddings( model, 0, 0, null );
-        }
-    }
-
-    /** Diff-applies one page's chunks: unchanged chunks keep their ids and embeddings. */
-    private void rechunkPage( final Page page, final String name ) {
-        try {
-            final String content = pages.getPureText( page );
-            // Full text stripped first, then parsed: see AclDirectiveText.parseStripped
-            final ParsedPage parsed = AclDirectiveText.parseStripped( content );
-            final List< Chunk > produced = chunker.chunk( name, parsed );
-            final List< ChunkDiff.Stored > existing = chunkRepo.findByPage( name );
-            final ChunkDiff.Diff diff = ChunkDiff.compute( existing, produced );
-            chunkRepo.apply( name, diff );
-            pagesChunked.incrementAndGet();
-            chunksWritten.addAndGet( produced.size() );
-        } catch ( final Exception e ) {
-            LOG.warn( "Chunker failed for page '{}': {}", name, e.getMessage(), e );
-            recordError( name, e );
-        }
-    }
-
-    /**
-     * The listed pages plus any chunked page that exists now but was created or renamed after the rebuild
-     * took its listing (the save-time projector already chunked it): those chunks must not be swept.
-     */
-    private Set< String > keepSetFor( final Set< String > chunkedPageNames ) {
-        final Set< String > keep = new HashSet<>( chunkedPageNames );
-        for ( final String name : chunkRepo.listDistinctPageNames() ) {
-            if ( !keep.contains( name ) && !systemPages.isSystemPage( name ) && existsNow( name ) ) {
-                keep.add( name );
-            }
-        }
-        return keep;
-    }
-
-    private boolean existsNow( final String name ) {
-        try {
-            return pages.pageExists( name );
-        } catch ( final ProviderException e ) {
-            LOG.warn( "Could not check whether '{}' exists; keeping its chunks: {}", name, e.getMessage(), e );
-            return true;
-        }
-    }
-
-    /**
-     * Removes the chunks of pages that no longer exist (and of system pages, which are never chunked).
-     * Kept pages' chunks were diff-applied, so their ids -- and the embeddings that
-     * cascade from them -- survive. An empty listing is a provider fault, not an empty wiki: sweeping
-     * on it would cascade away every embedding.
-     */
-    private void sweepRemovedPages( final Set< String > chunkedPageNames ) {
-        try {
-            if ( chunkedPageNames.isEmpty() ) {
-                LOG.warn( "Rebuild listed no content pages; skipping the removed-page chunk sweep" );
-            } else {
-                final int swept = chunkRepo.deleteChunksOfPagesNotIn( keepSetFor( chunkedPageNames ) );
-                LOG.info( "Rebuild swept {} chunk(s) of removed/system pages", swept );
-            }
-        } catch ( final RuntimeException e ) {
-            LOG.warn( "Sweep of removed pages' chunks failed: {}", e.getMessage(), e );
-            recordError( "<chunk-sweep>", e );
-        }
-    }
-
-    /**
      * Embeds the chunks that are missing an embedding or whose text changed since. Called after the per-page loop completes so chunk IDs are
      * already committed. Errors are recorded in {@link #errors} and logged
      * at {@code warn}, but never thrown — a broken embedding backend must
      * not mark the whole rebuild as failed when Lucene+chunks succeeded.
      */
     private void runEmbeddingIndex() {
-        final EmbeddingIndexService svc = embeddingIndex;
-        final String model = embeddingModelCode;
+        final EmbeddingIndexService svc = embeddingHook.service();
+        final String model = embeddingHook.modelCode();
         if ( svc == null || model == null ) {
             return;
         }

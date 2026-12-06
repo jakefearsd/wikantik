@@ -31,13 +31,9 @@ import com.wikantik.auth.acl.AclDirectiveText;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
-import java.util.HexFormat;
 import java.util.List;
 
 public class ContentChunker {
@@ -161,35 +157,7 @@ public class ContentChunker {
             state.pending.setLength(0);
             state.pendingHeadingPath = null;
         }
-        return applyOverlap(out);
-    }
-
-    /**
-     * Prepends the tail of each chunk to the next chunk under the SAME heading_path, so a
-     * fact that straddles a chunk boundary appears whole in at least one chunk. Each chunk's
-     * tail is taken from the ORIGINAL (un-overlapped) text, so overlap does not compound.
-     * Off when {@code overlapTokens <= 0}. The 2026-06-14 probe showed a small @5/@20 gain.
-     */
-    private List<Chunk> applyOverlap(List<Chunk> chunks) {
-        final int overlapChars = config.overlapTokens() * 4;
-        if (overlapChars <= 0 || chunks.size() < 2) {
-            return chunks;
-        }
-        final List<Chunk> out = new ArrayList<>(chunks.size());
-        out.add(chunks.get(0));
-        for (int i = 1; i < chunks.size(); i++) {
-            final Chunk prev = chunks.get(i - 1);
-            final Chunk cur = chunks.get(i);
-            if (!prev.headingPath().equals(cur.headingPath())) {
-                out.add(cur);
-                continue;
-            }
-            final String pt = prev.text();
-            final String tail = pt.length() <= overlapChars ? pt : pt.substring(pt.length() - overlapChars);
-            out.add(buildChunk(cur.pageName(), cur.chunkIndex(), cur.headingPath(),
-                               tail + "\n\n" + cur.text()));
-        }
-        return out;
+        return ChunkOverlap.apply(out, config.overlapTokens());
     }
 
     /**
@@ -251,7 +219,7 @@ public class ContentChunker {
 
             if (blockTokens > config.maxTokens()) {
                 emitPending(pageName, idx, headingPath, state, out);
-                for (String sentenceChunk : splitOnSentences(blockText, config.maxTokens())) {
+                for (String sentenceChunk : SentenceSplitter.split(blockText, config.maxTokens())) {
                     out.add(buildChunk(pageName, idx[0]++, headingPath, sentenceChunk.strip()));
                 }
                 continue;
@@ -325,51 +293,8 @@ public class ContentChunker {
         state.pendingHeadingPath = null;
     }
 
-    private List<String> splitOnSentences(String text, int maxTokens) {
-        List<String> chunks = new ArrayList<>();
-        String[] sentences = text.split("(?<=[.!?])\\s+(?=[A-Z]|\\n)");
-        StringBuilder cur = new StringBuilder();
-        for (String s : sentences) {
-            if (estimateTokens(cur.toString()) + estimateTokens(s) > maxTokens
-                && cur.length() > 0) {
-                chunks.add(cur.toString());
-                cur.setLength(0);
-            }
-            if (estimateTokens(s) > maxTokens) {
-                for (String token : s.split("\\s+")) {
-                    if (estimateTokens(cur.toString()) + estimateTokens(token) > maxTokens
-                        && cur.length() > 0) {
-                        chunks.add(cur.toString());
-                        cur.setLength(0);
-                        LOG.warn("Single sentence exceeded max tokens ({}); falling back to whitespace split", maxTokens);
-                    }
-                    cur.append(token).append(' ');
-                }
-            } else {
-                cur.append(s).append(' ');
-            }
-        }
-        if (cur.length() > 0) {
-            chunks.add(cur.toString());
-        }
-        return chunks;
-    }
 
     Chunk buildChunk(String pageName, int index, List<String> headingPath, String text) {
-        int charCount = text.length();
-        int tokenCountEstimate = (int) Math.ceil(charCount / 4.0);
-        String hash = sha256Hex16(String.join("\u0000", headingPath) + "\n" + text);
-        return new Chunk(pageName, index, headingPath, text,
-                         charCount, tokenCountEstimate, hash);
-    }
-
-    private static String sha256Hex16(String input) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] digest = md.digest(input.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest).substring(0, 16);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not available", e);
-        }
+        return ChunkFactory.build(pageName, index, headingPath, text);
     }
 }

@@ -65,6 +65,11 @@ public final class Fuzz {
 
     private static long runSeed() {
         final String given = System.getProperty( SEED );
-        return given == null || given.isBlank() ? PICKED : Long.decode( given.trim() );
+        if ( given == null || given.isBlank() ) {
+            return PICKED;
+        }
+        final String g = given.trim();
+        // 0x is read unsigned: reproduce() prints Long.toHexString, which Long.decode refuses once the top bit is set.
+        return g.startsWith( "0x" ) || g.startsWith( "0X" ) ? Long.parseUnsignedLong( g.substring( 2 ), 16 ) : Long.decode( g );
     }
 }

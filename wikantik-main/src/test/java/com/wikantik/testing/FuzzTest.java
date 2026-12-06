@@ -75,6 +75,17 @@ class FuzzTest {
     }
 
     @Test
+    void theRerunCommandWorksForARunSeedWithItsTopBitSet() {
+        // Half of all random run seeds are negative as a long; their hex has the top bit set, which Long.decode refuses.
+        System.setProperty( Fuzz.MODE, "deep" );
+        System.setProperty( Fuzz.SEED, "0x" + Long.toHexString( 0x8000_0000_0000_1234L ) );
+        assertEquals( 0x8000_0000_0000_1234L, Fuzz.seed( 0L ), "the printed seed reads back as the same run seed" );
+        final String printed = Fuzz.reproduce().replaceAll( ".*-Dtests\\.fuzz\\.seed=(\\S+).*", "$1" );
+        System.setProperty( Fuzz.SEED, printed );
+        assertEquals( 0x8000_0000_0000_1234L, Fuzz.seed( 0L ), "the rerun command names the same run: " + Fuzz.reproduce() );
+    }
+
+    @Test
     void deepModeWithoutASeedPicksOneAndKeepsItForTheWholeRun() {
         System.setProperty( Fuzz.MODE, "deep" );
         System.clearProperty( Fuzz.SEED );

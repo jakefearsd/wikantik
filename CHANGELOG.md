@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.4] - 2026-12-06
+
 - Fixed: deleting a page's latest version now fails with an error when the previous version cannot be copied back over the live page; it used to log and report success, possibly leaving the page missing or stale. Deleting a page's only version no longer attempts that copy (and no longer logs a spurious FATAL line).
 - Fixed: a failed attachment version delete keeps the underlying I/O error as the cause.
 - Fixed: Lucene indexed the text of any attachment whose name merely ended in "htm" (the suffix list had `htm` without its dot); only `.htm` and the other listed extensions are indexed now. The duplicate `.xml` entry is gone.

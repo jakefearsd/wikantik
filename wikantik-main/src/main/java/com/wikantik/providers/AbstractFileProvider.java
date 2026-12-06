@@ -18,7 +18,6 @@
  */
 package com.wikantik.providers;
 
-import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.wikantik.api.core.Engine;
@@ -30,29 +29,18 @@ import com.wikantik.api.providers.WikiProvider;
 import com.wikantik.api.search.QueryItem;
 import com.wikantik.api.search.SearchResult;
 import com.wikantik.api.spi.Wiki;
-import com.wikantik.search.SearchMatcher;
-import com.wikantik.search.SearchResultComparator;
-import com.wikantik.util.AtomicFileWriter;
-import com.wikantik.util.FileUtil;
 import com.wikantik.util.TextUtil;
 
-import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FilenameFilter;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
-import java.util.Enumeration;
 import java.util.List;
-import java.util.Map;
 import java.util.Properties;
-import java.util.TreeSet;
-import java.util.concurrent.ConcurrentHashMap;
 
 
 /**
@@ -162,18 +150,8 @@ public abstract class AbstractFileProvider implements PageProvider {
     // A static here would let the last-initialized instance's limit silently win for
     // every other instance (SpotBugs ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD).
 
-    /** This parameter limits the number of custom page properties allowed on a page */
-    private int maxPropLimit = DEFAULT_MAX_PROPLIMIT;
-
-    /**
-     * This number limits the length of a custom page property key length. The default value here designed with future JDBC providers in mind.
-     */
-    private int maxPropKeyLength = DEFAULT_MAX_PROPKEYLENGTH;
-
-    /**
-     * This number limits the length of a custom page property value length. The default value here designed with future JDBC providers in mind.
-     */
-    private int maxPropValueLength = DEFAULT_MAX_PROPVALUELENGTH;
+    /** The limits on custom page properties (count, key length, value length) and their validation. */
+    private final CustomPageProperties customPropertyPolicy = new CustomPageProperties();
 
     /** Name of the property that defines where page directories are. */
     public static final String PROP_PAGEDIR = "wikantik.fileSystemProvider.pageDir";
@@ -196,7 +174,7 @@ public abstract class AbstractFileProvider implements PageProvider {
      * Maps page name to file extension (".md" or ".txt").
      * This significantly reduces disk I/O as findPage() is called frequently.
      */
-    private final ConcurrentHashMap<String, String> fileExtensionCache = new ConcurrentHashMap<>();
+    private final PageFileExtensions fileExtensionCache = new PageFileExtensions( this::mangleName );
 
     /**
      *  {@inheritDoc}
@@ -213,26 +191,11 @@ public abstract class AbstractFileProvider implements PageProvider {
         pageDirectory = TextUtil.getCanonicalFilePathProperty( properties, PROP_PAGEDIR,
                                                           System.getProperty( "user.home" ) + File.separator + "wikantik-files" );
 
-        final File f = new File( pageDirectory );
-
-        if( !f.exists() ) {
-            if( !f.mkdirs() ) {
-                throw new IOException( "Failed to create page directory " + f.getAbsolutePath() + " , please check property " + PROP_PAGEDIR );
-            }
-        } else {
-            if( !f.isDirectory() ) {
-                throw new IOException( "Page directory is not a directory: " + f.getAbsolutePath() );
-            }
-            if( !f.canWrite() ) {
-                throw new IOException( "Page directory is not writable: " + f.getAbsolutePath() );
-            }
-        }
+        PageDirectoryScanner.ensureUsableDirectory( new File( pageDirectory ) );
 
         this.engine = engine;
         encoding = properties.getProperty( Engine.PROP_ENCODING, DEFAULT_ENCODING );
-        maxPropLimit = TextUtil.getIntegerProperty( properties, PROP_CUSTOMPROP_MAXLIMIT, DEFAULT_MAX_PROPLIMIT );
-        maxPropKeyLength = TextUtil.getIntegerProperty( properties, PROP_CUSTOMPROP_MAXKEYLENGTH, DEFAULT_MAX_PROPKEYLENGTH );
-        maxPropValueLength = TextUtil.getIntegerProperty( properties, PROP_CUSTOMPROP_MAXVALUELENGTH, DEFAULT_MAX_PROPVALUELENGTH );
+        customPropertyPolicy.configure( properties );
 
         LOG.info( "Wikipages are read from '{}'", pageDirectory );
     }
@@ -293,29 +256,7 @@ public abstract class AbstractFileProvider implements PageProvider {
      *  @return A File to the page. Returns the file even if it doesn't exist (for creation purposes).
      */
     protected File findPage( final String page ) {
-        final String mangledName = mangleName( page );
-
-        // Check cache first to avoid filesystem calls
-        final String cachedExtension = fileExtensionCache.get( page );
-        if( cachedExtension != null ) {
-            return new File( pageDirectory, mangledName + cachedExtension );
-        }
-
-        // Cache miss - check filesystem and cache result
-        final File mdFile = new File( pageDirectory, mangledName + MARKDOWN_EXT );
-        if( mdFile.exists() ) {
-            fileExtensionCache.put( page, MARKDOWN_EXT );
-            return mdFile;
-        }
-
-        // Check if .txt file exists - only cache if it does
-        final File txtFile = new File( pageDirectory, mangledName + FILE_EXT );
-        if( txtFile.exists() ) {
-            fileExtensionCache.put( page, FILE_EXT );
-        }
-
-        // Fall back to .txt extension (traditional wiki syntax)
-        return txtFile;
+        return fileExtensionCache.find( pageDirectory, page );
     }
 
     /**
@@ -328,30 +269,7 @@ public abstract class AbstractFileProvider implements PageProvider {
      *  @return The file extension (".md" or ".txt"), or ".md" if neither exists (default for new pages).
      */
     protected String getPageFileExtension( final String page ) {
-        // Check cache first
-        final String cachedExtension = fileExtensionCache.get( page );
-        if( cachedExtension != null ) {
-            return cachedExtension;
-        }
-
-        // Cache miss - check filesystem
-        final String mangledName = mangleName( page );
-        final File mdFile = new File( pageDirectory, mangledName + MARKDOWN_EXT );
-
-        if( mdFile.exists() ) {
-            fileExtensionCache.put( page, MARKDOWN_EXT );
-            return MARKDOWN_EXT;
-        }
-
-        // Check if .txt file exists - only cache if it does
-        final File txtFile = new File( pageDirectory, mangledName + FILE_EXT );
-        if( txtFile.exists() ) {
-            fileExtensionCache.put( page, FILE_EXT );
-            return FILE_EXT;
-        }
-
-        // Default to Markdown for new pages
-        return MARKDOWN_EXT;
+        return fileExtensionCache.extensionOf( pageDirectory, page );
     }
 
     /**
@@ -395,24 +313,7 @@ public abstract class AbstractFileProvider implements PageProvider {
      *  Uses BufferedInputStream for improved I/O performance.
      */
     private String getPageText( final String page ) {
-        String result  = null;
-        final File pagedata = findPage( page );
-        if( pagedata.exists() ) {
-            if( pagedata.canRead() ) {
-                try( InputStream in = new BufferedInputStream( Files.newInputStream( pagedata.toPath() ) ) ) {
-                    result = FileUtil.readContents( in, encoding );
-                } catch( final IOException e ) {
-                    LOG.error( "Failed to read", e );
-                }
-            } else {
-                LOG.warn( "Failed to read page '{}' from '{}', possibly a permissions problem", page, pagedata.getAbsolutePath() );
-            }
-        } else {
-            // This is okay.
-            LOG.info( "New page '{}'", page );
-        }
-
-        return result;
+        return PageTextFile.read( findPage( page ), page, encoding );
     }
 
     /**
@@ -433,31 +334,19 @@ public abstract class AbstractFileProvider implements PageProvider {
             file = new File( pageDirectory, mangleName( page.getName() ) + MARKDOWN_EXT );
         } else {
             // If markup syntax indicates markdown but file is .txt, migrate to .md
-            final String syntax = page.getAttribute( Page.MARKUP_SYNTAX );
-            if( "markdown".equals( syntax ) && file.getName().endsWith( FILE_EXT ) ) {
-                ProviderWriteGuard.check( "migrate page file " + page.getName() );
-                final File mdFile = new File( pageDirectory, mangleName( page.getName() ) + MARKDOWN_EXT );
-                if( file.renameTo( mdFile ) ) {
-                    LOG.info( "Migrated page '{}' from {} to {}", page.getName(), FILE_EXT, MARKDOWN_EXT );
-                    file = mdFile;
-                    fileExtensionCache.put( page.getName(), MARKDOWN_EXT );
-                } else {
-                    LOG.warn( "Failed to migrate page '{}' from {} to {}", page.getName(), FILE_EXT, MARKDOWN_EXT );
-                }
+            final File mdFile = new File( pageDirectory, mangleName( page.getName() ) + MARKDOWN_EXT );
+            if( PageTextFile.migrateToMarkdown( file, mdFile, page ) ) {
+                file = mdFile;
+                fileExtensionCache.remember( page.getName(), MARKDOWN_EXT );
             }
         }
 
         ProviderWriteGuard.check( "write page file " + page.getName() );
-        try {
-            AtomicFileWriter.write( file.toPath(), text.getBytes( encoding ) );
-        } catch( final IOException e ) {
-            LOG.error( "Saving page '{}' to '{}' failed: {}", page.getName(), file.getAbsolutePath(), e.getMessage(), e );
-            throw new ProviderException( "Could not save page text for '" + page.getName() + "': " + e.getMessage(), e );
-        }
+        PageTextFile.write( file, page.getName(), text, encoding );
 
         // Update cache with the extension used for this page
         final String actualExtension = file.getName().endsWith( MARKDOWN_EXT ) ? MARKDOWN_EXT : FILE_EXT;
-        fileExtensionCache.put( page.getName(), actualExtension );
+        fileExtensionCache.remember( page.getName(), actualExtension );
     }
 
     /**
@@ -471,38 +360,7 @@ public abstract class AbstractFileProvider implements PageProvider {
     @Override
     public Collection< Page > getAllPages()  throws ProviderException {
         LOG.debug("Getting all pages...");
-        final var set = new ArrayList< Page >();
-        final File wikipagedir = new File( pageDirectory );
-        final File[] wikipages = wikipagedir.listFiles( new WikiFileFilter() );
-
-        if( wikipages == null ) {
-            LOG.error("Wikipages directory '{}' does not exist! Please check {} in wikantik.properties.", pageDirectory, PROP_PAGEDIR);
-            throw new ProviderException( "Page directory does not exist" );
-        }
-
-        for( final File wikipage : wikipages ) {
-            final String wikiname = wikipage.getName();
-
-            // Determine the extension and extract the base name
-            int cutpoint;
-            if( wikiname.endsWith( MARKDOWN_EXT ) ) {
-                cutpoint = wikiname.lastIndexOf( MARKDOWN_EXT );
-            } else {
-                cutpoint = wikiname.lastIndexOf( FILE_EXT );
-            }
-
-            final Page page = getPageInfo( unmangleName( wikiname.substring( 0, cutpoint ) ), PageProvider.LATEST_VERSION );
-            if( page == null ) {
-                // This should not really happen.
-                // Skipped rather than failing the whole listing.
-                LOG.error( "Page {} was found in directory listing, but could not be located individually.", wikiname );
-                continue;
-            }
-
-            set.add( page );
-        }
-
-        return set;
+        return scanner().all( PageDirectoryScanner.latestVersionOf( this ) );
     }
 
     /**
@@ -516,47 +374,7 @@ public abstract class AbstractFileProvider implements PageProvider {
     @Override
     public Collection< Page > getAllChangedSince( final Date date ) {
         LOG.debug( "Getting all pages changed since {}", date );
-        final var set = new ArrayList< Page >();
-        final File wikipagedir = new File( pageDirectory );
-        final File[] wikipages = wikipagedir.listFiles( new WikiFileFilter() );
-
-        if( wikipages == null ) {
-            LOG.error( "Wikipages directory '{}' does not exist! Please check {} in wikantik.properties.", pageDirectory, PROP_PAGEDIR );
-            return set;
-        }
-
-        final long sinceMillis = ( date == null ) ? 0L : date.getTime();
-
-        for( final File wikipage : wikipages ) {
-            // Skip files not modified since the cutoff date
-            if( sinceMillis > 0L && wikipage.lastModified() < sinceMillis ) {
-                continue;
-            }
-
-            final String wikiname = wikipage.getName();
-
-            // Determine the extension and extract the base name
-            int cutpoint;
-            if( wikiname.endsWith( MARKDOWN_EXT ) ) {
-                cutpoint = wikiname.lastIndexOf( MARKDOWN_EXT );
-            } else {
-                cutpoint = wikiname.lastIndexOf( FILE_EXT );
-            }
-
-            try {
-                final Page page = getPageInfo( unmangleName( wikiname.substring( 0, cutpoint ) ), PageProvider.LATEST_VERSION );
-                if( page == null ) {
-                    LOG.error( "Page {} was found in directory listing, but could not be located individually.", wikiname );
-                    continue;
-                }
-
-                set.add( page );
-            } catch( final ProviderException e ) {
-                LOG.error( "Error getting page info for {}", wikiname, e );
-            }
-        }
-
-        return set;
+        return scanner().changedSince( date, PageDirectoryScanner.latestVersionOf( this ) );
     }
 
     /**
@@ -564,9 +382,7 @@ public abstract class AbstractFileProvider implements PageProvider {
      */
     @Override
     public int getPageCount() {
-        final File wikipagedir = new File( pageDirectory );
-        final File[] wikipages = wikipagedir.listFiles( new WikiFileFilter() );
-        return wikipages != null ? wikipages.length : 0;
+        return scanner().count();
     }
 
     /**
@@ -579,37 +395,12 @@ public abstract class AbstractFileProvider implements PageProvider {
      */
     @Override
     public Collection< SearchResult > findPages( final QueryItem[] query ) {
-        final File wikipagedir = new File( pageDirectory );
-        final var res = new TreeSet<>( new SearchResultComparator() );
-        final SearchMatcher matcher = new SearchMatcher( engine, query );
-        final File[] wikipages = wikipagedir.listFiles( new WikiFileFilter() );
+        return scanner().search( query, engine, encoding );
+    }
 
-        if( wikipages != null ) {
-            for( final File wikipage : wikipages ) {
-                final String filename = wikipage.getName();
-
-                // Determine the extension and extract the base name
-                int cutpoint;
-                if( filename.endsWith( MARKDOWN_EXT ) ) {
-                    cutpoint = filename.lastIndexOf( MARKDOWN_EXT );
-                } else {
-                    cutpoint = filename.lastIndexOf( FILE_EXT );
-                }
-
-                final String wikiname = unmangleName( filename.substring( 0, cutpoint ) );
-                try( InputStream input = new BufferedInputStream( Files.newInputStream( wikipage.toPath() ) ) ) {
-                    final String pagetext = FileUtil.readContents( input, encoding );
-                    final SearchResult comparison = matcher.matchPageContent( wikiname, pagetext );
-                    if( comparison != null ) {
-                        res.add( comparison );
-                    }
-                } catch( final IOException e ) {
-                    LOG.error( "Failed to read {}", filename, e );
-                }
-            }
-        }
-
-        return res;
+    /** The scanner over the current page directory; cheap, so built per call (the directory is set in initialize). */
+    private PageDirectoryScanner scanner() {
+        return new PageDirectoryScanner( pageDirectory, this::unmangleName );
     }
 
     /**
@@ -682,7 +473,7 @@ public abstract class AbstractFileProvider implements PageProvider {
                 LOG.warn( "Failed to delete page file: {}", f.getAbsolutePath() );
             }
             // Invalidate cache since the page file no longer exists
-            fileExtensionCache.remove( pageName );
+            fileExtensionCache.forget( pageName );
         }
     }
 
@@ -706,7 +497,7 @@ public abstract class AbstractFileProvider implements PageProvider {
             throw new ProviderException( "Failed to delete page file: " + f.getAbsolutePath() );
         }
         // Invalidate cache since the page file no longer exists
-        fileExtensionCache.remove( pageName );
+        fileExtensionCache.forget( pageName );
     }
 
     /**
@@ -715,13 +506,7 @@ public abstract class AbstractFileProvider implements PageProvider {
      * @since 2.10.2
      */
     protected void setCustomProperties( final Page page, final Properties properties ) {
-        final Enumeration< ? > propertyNames = properties.propertyNames();
-    	while( propertyNames.hasMoreElements() ) {
-            final String key = ( String )propertyNames.nextElement();
-            if( !Page.AUTHOR.equals( key ) && !Page.CHANGENOTE.equals( key ) && !Page.VIEWCOUNT.equals( key ) ) {
-                page.setAttribute( key, properties.get( key ) );
-            }
-    	}
+        CustomPageProperties.applyTo( page, properties );
     }
 
     /**
@@ -747,19 +532,7 @@ public abstract class AbstractFileProvider implements PageProvider {
      * @return default implementation returns empty Properties.
      */
     protected Properties addCustomProperties( final Page page, final Properties props ) {
-        final Properties customProperties = new Properties();
-        if( page != null ) {
-            final Map< String, Object > atts = page.getAttributes();
-            for( final Map.Entry< String, Object > entry : atts.entrySet() ) {
-                final String key = entry.getKey();
-                final Object value = entry.getValue();
-                if( key.startsWith( "@" ) && value != null ) {
-                    customProperties.put( key, value.toString() );
-                }
-            }
-
-        }
-        return customProperties;
+        return CustomPageProperties.collectFrom( page );
     }
 
     /**
@@ -770,43 +543,7 @@ public abstract class AbstractFileProvider implements PageProvider {
      * @param customProperties the custom page properties being added
      */
     protected void validateCustomPageProperties( final Properties customProperties ) throws IOException {
-    	// Default validation rules
-        if( customProperties == null || customProperties.isEmpty() ) {
-            return;
-        }
-        if( customProperties.size() > maxPropLimit ) {
-            throw new IOException( "Too many custom properties. You are adding " + customProperties.size() + ", but max limit is " + maxPropLimit );
-        }
-        final Enumeration< ? > propertyNames = customProperties.propertyNames();
-        while( propertyNames.hasMoreElements() ) {
-            final String key = ( String )propertyNames.nextElement();
-            final String value = ( String )customProperties.get( key );
-            validateCustomProperty( key, value );
-        }
-    }
-
-    /**
-     * Validates a single custom-property key/value pair: ASCII-printable and within the
-     * configured length limits. Split out of {@link #validateCustomPageProperties(Properties)}
-     * (2026-09, complexity burn-down) so the per-entry checks don't add nesting to the
-     * loop that drives that method's cognitive complexity.
-     */
-    private void validateCustomProperty( final String key, final String value ) throws IOException {
-        if( key.length() > maxPropKeyLength ) {
-            throw new IOException( "Custom property key " + key + " is too long. Max allowed length is " + maxPropKeyLength );
-        }
-        if( !StringUtils.isAsciiPrintable( key ) ) {
-            throw new IOException( "Custom property key " + key + " is not simple ASCII!" );
-        }
-        if( value == null ) {
-            return;
-        }
-        if( value.length() > maxPropValueLength ) {
-            throw new IOException( "Custom property key " + key + " has value that is too long. Value=" + value + ". Max allowed length is " + maxPropValueLength );
-        }
-        if( !StringUtils.isAsciiPrintable( value ) ) {
-            throw new IOException( "Custom property key " + key + " has value that is not simple ASCII! Value=" + value );
-        }
+        customPropertyPolicy.validate( customProperties );
     }
 
     /**
@@ -815,9 +552,7 @@ public abstract class AbstractFileProvider implements PageProvider {
      * only to {@code com.wikantik.providers} tests exercising {@link #validateCustomPageProperties}.
      */
     void setCustomPropertyLimitsForTesting( final int maxPropLimit, final int maxPropKeyLength, final int maxPropValueLength ) {
-        this.maxPropLimit = maxPropLimit;
-        this.maxPropKeyLength = maxPropKeyLength;
-        this.maxPropValueLength = maxPropValueLength;
+        customPropertyPolicy.setLimits( maxPropLimit, maxPropKeyLength, maxPropValueLength );
     }
 
     /**
@@ -828,7 +563,7 @@ public abstract class AbstractFileProvider implements PageProvider {
      * @param pageName The name of the page to invalidate from the cache.
      */
     void invalidateFileExtensionCache( final String pageName ) {
-        fileExtensionCache.remove( pageName );
+        fileExtensionCache.forget( pageName );
     }
 
     /**

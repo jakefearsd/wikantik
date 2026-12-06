@@ -31,7 +31,6 @@ import com.wikantik.api.spi.Wiki;
 import com.wikantik.ha.HaRole;
 import com.wikantik.ha.HaRuntime;
 import com.wikantik.ha.StaleWriteDetector;
-import com.wikantik.util.AtomicFileWriter;
 import com.wikantik.util.FileUtil;
 
 import java.io.BufferedInputStream;
@@ -40,7 +39,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
@@ -118,6 +116,9 @@ public class VersioningFileProvider extends AbstractFileProvider {
     /** Version-property files and their cache; created in {@link #initialize}. */
     private PageVersionProperties versions;
 
+    /** The archived {@code OLD/<page>/N.txt} files; created in {@link #initialize}. */
+    private PageVersionArchive archive;
+
     /**
      * Read-write lock guarding the page-text / page-metadata read &amp; write paths.
      * Replaces the previous method-level {@code synchronized} so concurrent
@@ -155,6 +156,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
         // Initialize property cache strategy based on configuration
         final int cacheSize = Integer.parseInt( properties.getProperty( PROP_CACHE_SIZE, String.valueOf( DEFAULT_CACHE_SIZE ) ) );
         versions = new PageVersionProperties( getPageDirectory(), this::mangleName, PageVersionProperties.createCache( cacheSize ) );
+        archive = new PageVersionArchive( versions );
     }
 
     /**
@@ -177,21 +179,6 @@ public class VersioningFileProvider extends AbstractFileProvider {
             }
         } catch( final IOException | RuntimeException e ) {
             LOG.warn( "Could not check {} for a stale write: {}", pageName, e.getMessage(), e );
-        }
-    }
-
-    /**
-     *  Atomically replaces {@code to} with the content of {@code from}, preserving its last-modified time
-     *  (the version history relies on it).
-     */
-    private static void copyAtomically( final File from, final File to ) throws IOException {
-        AtomicFileWriter.write( to.toPath(), out -> {
-            try( InputStream in = new BufferedInputStream( Files.newInputStream( from.toPath() ) ) ) {
-                FileUtil.copyContents( in, out );
-            }
-        } );
-        if( !to.setLastModified( from.lastModified() ) ) {
-            LOG.warn( "Failed to preserve last-modified timestamp on {}", to.getAbsolutePath() );
         }
     }
 
@@ -326,7 +313,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
             final boolean firstUpdate = (versionNumber == 1);
 
             if( oldFile != null && oldFile.exists() ) {
-                archiveLiveVersion( page, oldFile, pageDir, versionNumber, latest, preflight );
+                PageVersionArchive.archiveLiveVersion( page, oldFile, pageDir, versionNumber, latest, preflight );
                 // Kludge to make the property code to work properly.
                 versionNumber++;
             }
@@ -339,28 +326,6 @@ public class VersioningFileProvider extends AbstractFileProvider {
         } catch( final IOException e ) {
             LOG.error( "Saving failed", e );
             throw new ProviderException("Could not save page text: "+e.getMessage(), e);
-        }
-    }
-
-    /**
-     *  Copies the live page file to {@code OLD/<version>.txt} before it is overwritten.
-     *
-     *  <p>The archive file may already exist: a crash between the archive copy and the live write leaves exactly
-     *  that file behind. Identical bytes mean the copy is already done and nothing is rewritten; different bytes
-     *  mean another writer saved this version, which is refused rather than overwritten.
-     */
-    private static void archiveLiveVersion( final Page page, final File oldFile, final File pageDir, final int versionNumber,
-                                     final int latest, final Properties preflight ) throws IOException, ProviderException {
-        // Advisory only: a latest version written under an older epoch after this container was promoted
-        // is a frozen former active that wrote late. The save goes on either way.
-        StaleWriteDetector.check( page.getName(), latest, preflight, oldFile.lastModified() );
-        final File pageFile = new File( pageDir, versionNumber + FILE_EXT );
-        if( !pageFile.exists() ) {
-            ProviderWriteGuard.check( "archive version " + versionNumber + " of " + page.getName() );
-            copyAtomically( oldFile, pageFile );
-        } else if( !Arrays.equals( Files.readAllBytes( pageFile.toPath() ), Files.readAllBytes( oldFile.toPath() ) ) ) {
-            throw new ProviderException( "version " + versionNumber + " of " + page.getName()
-                    + " is already archived with different content; another writer saved this page" );
         }
     }
 
@@ -419,7 +384,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
             }
         } else {
             realVersion = version;
-            final File archived = archivedVersionFile( page, version );
+            final File archived = archive.archivedVersionFile( page, version );
             if( archived != null ) {
                 p = Wiki.contents().page( engine, page );
                 p.setLastModified( new Date( archived.lastModified() ) );
@@ -439,21 +404,6 @@ public class VersioningFileProvider extends AbstractFileProvider {
         }
 
         return p;
-    }
-
-    /**
-     *  Finds the file holding a non-latest version in the OLD/ directory, or {@code null} if the directory or the
-     *  version file is missing.
-     */
-    private File archivedVersionFile( final String page, final int version ) {
-        // The file is not the most recent, so we'll need to find it from the deep trenches of the "OLD" directory structure.
-        final File dir = versions.oldPageDir( page );
-        if( !dir.exists() || !dir.isDirectory() ) {
-            return null;
-        }
-
-        final File file = new File( dir, version + FILE_EXT );
-        return file.exists() ? file : null;
     }
 
     /**
@@ -484,12 +434,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
             return pageExists(pageName);
         }
 
-        final File dir = versions.oldPageDir( pageName );
-        if( !dir.exists() || !dir.isDirectory() ) {
-            return false;
-        }
-
-        return new File( dir, version + FILE_EXT ).exists();
+        return archive.hasArchivedVersion( pageName, version );
     }
 
     /**
@@ -528,31 +473,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
         writeLock.lock();
         try {
             super.deletePage( page );
-            final File dir = versions.oldPageDir( page );
-            if( dir.exists() && dir.isDirectory() ) {
-                ProviderWriteGuard.check( "delete version history of " + page );
-            }
-            if( dir.exists() && dir.isDirectory() ) {
-                final File[] files = dir.listFiles( new WikiFileFilter() );
-                if( files == null ) {
-                    LOG.warn( "Could not list old version files for deleted page '{}' in {}", page, dir.getAbsolutePath() );
-                    return;
-                }
-                for( final File file : files ) {
-                    if( !file.delete() ) {
-                        LOG.warn( "Failed to delete old version file: {}", file.getAbsolutePath() );
-                    }
-                }
-
-                final File propfile = new File( dir, PROPERTYFILE );
-                if( propfile.exists() && !propfile.delete() ) {
-                    LOG.warn( "Failed to delete properties file: {}", propfile.getAbsolutePath() );
-                }
-
-                if( !dir.delete() ) {
-                    LOG.warn( "Failed to delete versions directory: {}", dir.getAbsolutePath() );
-                }
-            }
+            archive.deleteHistory( page );
         } finally {
             writeLock.unlock();
         }
@@ -569,51 +490,22 @@ public class VersioningFileProvider extends AbstractFileProvider {
         final java.util.concurrent.locks.Lock writeLock = rwLock.writeLock();
         writeLock.lock();
         try {
-            final File dir = versions.oldPageDir( page );
-            int latest = versions.latestVersion( page );
+            final int latest = versions.latestVersion( page );
             if( version == PageProvider.LATEST_VERSION ||
                 version == latest ||
                 (version == 1 && latest == -1) ) {
                 //  Delete the properties
-                ProviderWriteGuard.check( "delete version properties of " + page );
-                try {
-                    final Properties props = versions.read( page );
-                    props.remove( ((latest > 0) ? latest : 1)+".author" );
-                    props.remove( ((latest > 0) ? latest : 1)+"." + StaleWriteDetector.EPOCH_KEY );
-                    versions.write( page, props );
-                } catch( final IOException e ) {
-                    LOG.error("Unable to modify page properties",e);
-                    throw new ProviderException("Could not modify page properties: " + e.getMessage(), e);
-                }
+                archive.removeLatestVersionProperties( page, latest );
 
                 // We can let the FileSystemProvider take care of the actual deletion
                 super.deleteVersion( page, PageProvider.LATEST_VERSION );
 
                 //  Copy the old file to the new location
-                latest = versions.latestVersion( page );
-
-                final File pageDir = versions.oldPageDir( page );
-                final File previousFile = new File( pageDir, latest + FILE_EXT );
-                final File pageFile = findPage(page);
-                ProviderWriteGuard.check( "restore previous version of " + page );
-                try {
-                    copyAtomically( previousFile, pageFile );
-                } catch( final IOException e ) {
-                    LOG.fatal("Something wrong with the page directory - you may have just lost data!",e);
-                }
-
+                archive.restorePreviousVersion( page, findPage( page ) );
                 return;
             }
 
-            final File pageFile = new File( dir, ""+version+FILE_EXT );
-            if( pageFile.exists() ) {
-                ProviderWriteGuard.check( "delete version " + version + " of " + page );
-                if( !pageFile.delete() ) {
-                    LOG.error("Unable to delete page. {}", pageFile.getPath() );
-                }
-            } else {
-                throw new NoSuchVersionException("Page "+page+", version="+version);
-            }
+            archive.deleteArchivedVersion( page, version );
         } finally {
             writeLock.unlock();
         }
@@ -663,13 +555,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
             // Move any old versions, but only if the source actually has a versions
             // directory — pages with no prior history have nothing to move and we
             // shouldn't log a spurious WARN for that case.
-            final File fromOldDir = versions.oldPageDir( from );
-            if( fromOldDir.isDirectory() ) {
-                final File toOldDir = versions.oldPageDir( to );
-                if( !fromOldDir.renameTo( toOldDir ) ) {
-                    LOG.warn( "Failed to rename versions directory {} to {}", fromOldDir, toOldDir );
-                }
-            }
+            archive.moveHistory( from, to );
 
             // Invalidate file extension cache for both old and new page names
             invalidateFileExtensionCache( from );

@@ -468,4 +468,69 @@ class DefaultLuceneIndexerTest {
             assertFalse( contents.contains( "secretprobe" ), contents );
         }
     }
+
+    @Test
+    void luceneIndexPage_liveValueTokenIsStoredRawAndAnalysedExpanded() throws Exception {
+        final Page page = mockPage( "LivePage" );
+        final com.wikantik.api.livevalues.LiveValues live = mock( com.wikantik.api.livevalues.LiveValues.class );
+        when( live.expandBody( any() ) ).thenReturn( "round 1,100" );
+        when( live.expandText( any() ) ).thenReturn( "summary 1,100" );
+
+        try ( Directory dir = LuceneDirectoryFactory.open( tmp, false );
+              IndexWriter writer = new IndexWriter( dir, new IndexWriterConfig( new StandardAnalyzer() ) ) ) {
+            final DefaultLuceneIndexer indexer = newIndexer();
+            indexer.setLiveValuesSource( () -> live );
+
+            final Document doc = indexer.luceneIndexPage( page, "---\nsummary: raw token\n---\nround TOKEN", writer );
+
+            assertEquals( 2, doc.getFields( DefaultLuceneIndexer.LUCENE_PAGE_CONTENTS ).length,
+                "one stored raw field and one analysed expanded field" );
+            assertEquals( 2, doc.getFields( DefaultLuceneIndexer.LUCENE_PAGE_SUMMARY ).length );
+            assertTrue( doc.get( DefaultLuceneIndexer.LUCENE_PAGE_CONTENTS ).contains( "TOKEN" ) );
+            assertEquals( "raw token", doc.get( DefaultLuceneIndexer.LUCENE_PAGE_SUMMARY ) );
+        }
+    }
+
+    @Test
+    void drainUpdateQueue_keepsEveryPageQueuedWhenTheWriterCannotBeOpened() throws Exception {
+        when( lifecycle.getIndexWriter( any() ) ).thenThrow( new IOException( "locked" ) );
+        final DefaultLuceneIndexer indexer = newIndexer();
+        when( pageManager.getPureText( any( Page.class ) ) ).thenReturn( "page text" );
+        indexer.reindexPage( mockPage( "One" ) );
+        indexer.reindexPage( mockPage( "Two" ) );
+
+        final LuceneIndexer.DrainStats stats = indexer.drainUpdateQueue();
+
+        assertEquals( 2, stats.totalQueued() );
+        assertEquals( 0, stats.indexed() );
+        assertEquals( 2, stats.failed() );
+        assertEquals( 2, indexer.getReindexQueueDepth(), "both pages stay queued for the next drain" );
+    }
+
+    @Test
+    void drainUpdateQueue_dropsAPageThatFailsOnItsOwnAfterThreeDrains() {
+        final DefaultLuceneIndexer indexer = newIndexer();
+        when( pageManager.getPureText( any( Page.class ) ) ).thenReturn( "page text" );
+        final Page bad = mockPage( "Poison" );
+        when( bad.getAttribute( "keywords" ) ).thenThrow( new IllegalStateException( "bad page" ) );
+        indexer.reindexPage( bad );
+        indexer.reindexPage( mockPage( "Good" ) );
+
+        final LuceneIndexer.DrainStats first = indexer.drainUpdateQueue();
+        assertEquals( 1, first.indexed() );
+        assertEquals( 1, first.failed() );
+        assertEquals( 1, indexer.getReindexQueueDepth(), "first failure stays queued" );
+        indexer.drainUpdateQueue();
+        assertEquals( 1, indexer.getReindexQueueDepth(), "second failure stays queued" );
+        indexer.drainUpdateQueue();
+        assertEquals( 0, indexer.getReindexQueueDepth(), "third failure drops the update" );
+        assertEquals( 1, indexer.documentCount() );
+    }
+
+    @Test
+    void updateLuceneIndex_returnsFalseOnUnexpectedRuntimeFailure() {
+        final Page bad = mockPage( "Poison" );
+        when( bad.getAttribute( "keywords" ) ).thenThrow( new IllegalStateException( "bad page" ) );
+        assertFalse( newIndexer().updateLuceneIndex( bad, "text" ) );
+    }
 }

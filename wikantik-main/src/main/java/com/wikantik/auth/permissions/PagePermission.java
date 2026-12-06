@@ -357,33 +357,9 @@ public final class PagePermission extends Permission implements Serializable
      * @param mask binary mask for actions
      * @return binary mask for implied actions
      */
-    static int impliedMask( int mask )
+    static int impliedMask( final int mask )
     {
-        if ( ( mask & DELETE_MASK ) > 0 )
-        {
-            mask |= MODIFY_MASK;
-        }
-        if ( ( mask & RENAME_MASK ) > 0 )
-        {
-            mask |= EDIT_MASK;
-        }
-        if ( ( mask & MODIFY_MASK ) > 0 )
-        {
-            mask |= EDIT_MASK | UPLOAD_MASK;
-        }
-        if ( ( mask & EDIT_MASK ) > 0 )
-        {
-            mask |= COMMENT_MASK;
-        }
-        if ( ( mask & COMMENT_MASK ) > 0 )
-        {
-            mask |= VIEW_MASK;
-        }
-        if ( ( mask & UPLOAD_MASK ) > 0 )
-        {
-            mask |= VIEW_MASK;
-        }
-        return mask;
+        return PagePermissionRules.impliedMask( mask );
     }
 
     /**
@@ -395,39 +371,7 @@ public final class PagePermission extends Permission implements Serializable
      */
     static boolean isSubset( final String superSet, final String subSet )
     {
-        // If either is null, return false
-        if ( superSet == null || subSet == null )
-        {
-            return false;
-        }
-
-        // If targets are identical, it's a subset
-        if ( superSet.equals( subSet ) )
-        {
-            return true;
-        }
-
-        // If super is "*", it's a subset
-        if ( WILDCARD.equals( superSet ) )
-        {
-            return true;
-        }
-
-        // If super starts with "*", sub must end with everything after the *
-        if ( superSet.startsWith( WILDCARD ) )
-        {
-            final String suffix = superSet.substring( 1 );
-            return subSet.endsWith( suffix );
-        }
-
-        // If super ends with "*", sub must start with everything before *
-        if ( superSet.endsWith( WILDCARD ) )
-        {
-            final String prefix = superSet.substring( 0, superSet.length() - 1 );
-            return subSet.startsWith( prefix );
-        }
-
-        return false;
+        return PagePermissionRules.isSubset( superSet, subSet );
     }
 
     /**
@@ -438,47 +382,6 @@ public final class PagePermission extends Permission implements Serializable
      */
     static int createMask( final String actions )
     {
-        if ( actions == null || actions.isEmpty() )
-        {
-            throw new IllegalArgumentException( "Actions cannot be blank or null" );
-        }
-        int mask = 0;
-        final String[] actionList = StringUtils.split( actions, ACTION_SEPARATOR );
-        for( final String action : actionList )
-        {
-            if ( VIEW_ACTION.equalsIgnoreCase( action ) )
-            {
-                mask |= VIEW_MASK;
-            }
-            else if ( EDIT_ACTION.equalsIgnoreCase( action ) )
-            {
-                mask |= EDIT_MASK;
-            }
-            else if ( COMMENT_ACTION.equalsIgnoreCase( action ) )
-            {
-                mask |= COMMENT_MASK;
-            }
-            else if ( MODIFY_ACTION.equalsIgnoreCase( action ) )
-            {
-                mask |= MODIFY_MASK;
-            }
-            else if ( UPLOAD_ACTION.equalsIgnoreCase( action ) )
-            {
-                mask |= UPLOAD_MASK;
-            }
-            else if ( DELETE_ACTION.equalsIgnoreCase( action ) )
-            {
-                mask |= DELETE_MASK;
-            }
-            else if ( RENAME_ACTION.equalsIgnoreCase( action ) )
-            {
-                mask |= RENAME_MASK;
-            }
-            else
-            {
-                throw new IllegalArgumentException( "Unrecognized action: " + action );
-            }
-        }
-        return mask;
+        return PagePermissionRules.createMask( actions );
     }
 }

@@ -63,28 +63,7 @@ public final class DefaultUserProfile implements UserProfile {
      * Dates are copied defensively; the attributes map is duplicated.
      */
     public static DefaultUserProfile copyOf( final UserProfile src ) {
-        final DefaultUserProfile c = new DefaultUserProfile();
-        c.setUid( src.getUid() );
-        c.setLoginName( src.getLoginName() );
-        // setFullname derives the wiki name; copy the stored one over it, because a shared
-        // full name carries a numbered wiki name (JohnSmith2) that re-deriving would lose.
-        c.setFullname( src.getFullname() );
-        if ( src.getWikiName() != null && !src.getWikiName().isBlank() ) {
-            c.setWikiName( src.getWikiName() );
-        }
-        c.setEmail( src.getEmail() );
-        c.setPassword( src.getPassword() );
-        c.setBio( src.getBio() );
-        c.setCreated( src.getCreated() == null ? null : new java.util.Date( src.getCreated().getTime() ) );
-        c.setLastModified( src.getLastModified() == null ? null : new java.util.Date( src.getLastModified().getTime() ) );
-        c.setLastLogin( src.getLastLogin() == null ? null : new java.util.Date( src.getLastLogin().getTime() ) );
-        c.setLockExpiry( src.getLockExpiry() == null ? null : new java.util.Date( src.getLockExpiry().getTime() ) );
-        c.setPasswordMustChange( src.isPasswordMustChange() );
-        final java.util.Map< String, java.io.Serializable > attrs = src.getAttributes();
-        if ( attrs != null ) {
-            c.getAttributes().putAll( attrs );
-        }
-        return c;
+        return UserProfileCopies.copyInto( src, new DefaultUserProfile() );
     }
 
     /**

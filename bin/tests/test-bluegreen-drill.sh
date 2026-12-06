@@ -85,6 +85,9 @@ bg_world() {
 }
 
 # run_drill ARGS… — sets RC, OUT (stdout+stderr) and RUN (the run's evidence folder, if one was made).
+# Reads every 0.5 s (the runner's default) and host samples every 1 s: every stub call takes one lock, and
+# reads at 0.2 s with samples at 0.5 s queued more calls than the lock serves, so samples fell seconds
+# behind and takeover limits failed on a loaded machine. Writes stay at 0.5 s for the write-pause limits.
 # DL: the lease seconds the runner assumes; SLACK: its takeover slack.
 run_drill() {
     local outarg=(--out "${OUTD}")
@@ -96,7 +99,7 @@ run_drill() {
         DRILL_LEASE_SECONDS="${DL:-3}" DRILL_RENEW_SECONDS=1 DRILL_POLL_SECONDS="${DP:-1}" DRILL_TAKEOVER_SLACK="${SLACK:-4}" \
         DRILL_PROXY_HOLD_SECONDS=3 DRILL_HOLD_MINUTES=30 DRILL_RECOVER_TIMEOUT="${RECOVER:-25}" DRILL_HANDOVER_TIMEOUT=25 \
         DRILL_STACK_TIMEOUT=30 DRILL_REBOOT_TIMEOUT=30 DRILL_DB_RECOVER_SECONDS="${DBR:-5}" \
-        DRILL_READ_INTERVAL=0.2 DRILL_WRITE_INTERVAL=0.5 DRILL_SAMPLE_INTERVAL=0.5 DRILL_SETTLE_SECONDS=1 \
+        DRILL_READ_INTERVAL=0.5 DRILL_WRITE_INTERVAL=0.5 DRILL_SAMPLE_INTERVAL=1 DRILL_SETTLE_SECONDS=1 \
         DRILL_SSH_TIMEOUT=60 DRILL_BASE_URL="${BASE_URL:-}" DRILL_READER_STALL_SECONDS="${STALL:-}" \
         HEALTH_TIMEOUT=3 READY_TIMEOUT=3 LEASE_SECONDS=1 PROMOTE_TIMEOUT=3 BLUEGREEN_LOCK_WAIT=3 \
         BLUEGREEN_POLL=0.1 BGSTUB_LEASE_US=1500000 BGSTUB_PROMOTE_POLLS=0 DRILLSTUB_PROXY_HOLD=3 \
@@ -825,7 +828,7 @@ t_poll_defaults_to_one_second() {
 start_bg() {
     ( cd "${CDIR}" && PATH="${DSTUBS}:${PATH}" REMOTE_ENV_FILE="${ENVF}" DRILL_PROD_ENV_FILE="${PRODENV}" \
         DRILL_LEASE_SECONDS=8 DRILL_RENEW_SECONDS=1 DRILL_POLL_SECONDS=1 DRILL_TAKEOVER_SLACK=4 \
-        DRILL_PROXY_HOLD_SECONDS=3 DRILL_RECOVER_TIMEOUT=25 DRILL_READ_INTERVAL=0.2 DRILL_SAMPLE_INTERVAL=0.5 \
+        DRILL_PROXY_HOLD_SECONDS=3 DRILL_RECOVER_TIMEOUT=25 DRILL_READ_INTERVAL=0.5 DRILL_SAMPLE_INTERVAL=1 \
         DRILL_SETTLE_SECONDS=1 BLUEGREEN_POLL=0.1 BGSTUB_LEASE_US=1500000 DRILLSTUB_PROXY_HOLD=3 \
         HEALTH_TIMEOUT=3 READY_TIMEOUT=3 LEASE_SECONDS=1 \
         exec "${SCRIPT}" --out "${OUTD}" "$@" > "${CDIR}/bg.out" 2>&1 ) &

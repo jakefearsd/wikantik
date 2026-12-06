@@ -129,6 +129,8 @@ jobs:
         run: |
           set -e
           for suite in $(ls bin/tests/test-*.sh | sort); do
+            # The drill suite has its own job (drill-tests): it alone takes ~9 min on a runner.
+            if [[ "${suite}" == */test-bluegreen-drill.sh ]]; then continue; fi
             echo "::group::$(basename "${suite}")"
             bash "${suite}"
             echo "::endgroup::"
@@ -147,6 +149,20 @@ jobs:
       - name: Markdown relative links
         # Docs moved into docs/{user,admin,developer,archive} on 2026-10-05; this keeps them linked.
         run: python3 bin/check-md-links.py
+
+  drill-tests:
+    # bin/tests/test-bluegreen-drill.sh (bin/bluegreen-drill.sh against stubs). Its own runner: it is
+    # timing-bound (lease expiry, takeover windows) and ran ~9 min, which pushed shell-tests past its
+    # 10-minute timeout and got that job cancelled on every push from 2026-12-05.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Seed .env from the tracked template
+        run: cp .env.example .env
+      - name: Blue/green drill runner tests
+        run: bash bin/tests/test-bluegreen-drill.sh
 
   osv-scan:
     # Dependency vulnerability scan: Maven tree via a CycloneDX SBOM (Maven has
@@ -223,7 +239,7 @@ jobs:
     # job stays red, and closes it the next time that job passes. A job skipped by this
     # event (unit-tests on push, the static gates on the weekly schedule) leaves its issue
     # untouched, so a green weekly run can never close a push-gate failure.
-    needs: [ static-gates, shell-tests, osv-scan, unit-tests ]
+    needs: [ static-gates, shell-tests, drill-tests, osv-scan, unit-tests ]
     if: always() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -318,7 +318,7 @@ class DefaultContextRetrievalServiceBehaviourTest {
         when( index.resolveCanonicalIdFromSlug( anyString() ) ).thenReturn( Optional.empty() );
         final AtomicInteger resolutions = new AtomicInteger();
         final Function< String, Optional< List< String > > > lookup =
-                DefaultContextRetrievalService.indexedInlineTags( () -> { resolutions.incrementAndGet(); return index; } );
+                EngineWiring.indexedInlineTags( () -> { resolutions.incrementAndGet(); return index; } );
 
         lookup.apply( "A" );
         lookup.apply( "B" );

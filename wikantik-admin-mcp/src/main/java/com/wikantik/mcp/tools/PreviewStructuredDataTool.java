@@ -46,9 +46,6 @@ public class PreviewStructuredDataTool extends AbstractMcpTool {
 
     public static final String TOOL_NAME = "preview_structured_data";
 
-    // Keep in sync with NEWS_CUTOFF_DAYS
-    private static final int NEWS_CUTOFF_DAYS = 2;
-
     private final PageManager pageManager;
     private final String applicationName;
     private final String baseUrl;
@@ -160,12 +157,12 @@ public class PreviewStructuredDataTool extends AbstractMcpTool {
         final String appName = applicationName;
         final String normalizedBaseUrl = normalizeBaseUrl( baseUrl );
 
-        final String summary = getStringField( metadata, "summary" );
-        final String pageType = getStringField( metadata, "type" );
-        final String cluster = getStringField( metadata, "cluster" );
-        final String date = getStringField( metadata, "date" );
-        final List< String > tags = getListField( metadata, "tags" );
-        final List< String > related = getListField( metadata, "related" );
+        final String summary = StructuredDataBuilders.stringField( metadata, "summary" );
+        final String pageType = StructuredDataBuilders.stringField( metadata, "type" );
+        final String cluster = StructuredDataBuilders.stringField( metadata, "cluster" );
+        final String date = StructuredDataBuilders.stringField( metadata, "date" );
+        final List< String > tags = StructuredDataBuilders.listField( metadata, "tags" );
+        final List< String > related = StructuredDataBuilders.listField( metadata, "related" );
         final boolean isHub = PageType.fromFrontmatter( pageType ) == PageType.HUB;
 
         final Map< String, Object > result = new LinkedHashMap<>();
@@ -173,7 +170,7 @@ public class PreviewStructuredDataTool extends AbstractMcpTool {
         result.put( "exists", true );
 
         // Meta description
-        result.put( "metaDescription", buildMetaDescription( pageName, appName, summary ) );
+        result.put( "metaDescription", StructuredDataBuilders.metaDescription( pageName, appName, summary ) );
 
         // Meta keywords
         if ( !tags.isEmpty() ) {
@@ -181,14 +178,14 @@ public class PreviewStructuredDataTool extends AbstractMcpTool {
         }
 
         // Open Graph
-        result.put( "openGraph", buildOpenGraph( pageName, appName, summary, tags ) );
+        result.put( "openGraph", StructuredDataBuilders.openGraph( pageName, appName, summary, tags ) );
 
         // JSON-LD
-        final Map< String, Object > jsonLd = buildJsonLd(
-                new JsonLdFacts( pageName, summary, tags, date, cluster, related, isHub ), normalizedBaseUrl );
+        final Map< String, Object > jsonLd = StructuredDataBuilders.jsonLd(
+                new StructuredDataBuilders.JsonLdFacts( pageName, summary, tags, date, cluster, related, isHub ), normalizedBaseUrl );
         final Instant changed = changedAt( page );
         if ( changed != null ) {
-            jsonLd.put( "dateModified", DATE_MODIFIED.format( changed ) );
+            jsonLd.put( "dateModified", StructuredDataBuilders.DATE_MODIFIED.format( changed ) );
         }
         result.put( "jsonLd", jsonLd );
 
@@ -198,150 +195,15 @@ public class PreviewStructuredDataTool extends AbstractMcpTool {
         }
 
         // Atom feed
-        result.put( "atomFeed", buildAtomFeed( summary, tags ) );
+        result.put( "atomFeed", StructuredDataBuilders.atomFeed( summary, tags ) );
 
         // News sitemap eligibility
-        result.put( "newsSitemap", buildNewsSitemap( changed, tags, metadata ) );
+        result.put( "newsSitemap", StructuredDataBuilders.newsSitemap( changed, tags, metadata ) );
 
         // Warnings — literally the same checks as seo_readiness, not a copy of them.
         result.put( "warnings", buildWarnings( pageName, metadata, page, summary ) );
 
         return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, result );
-    }
-
-    private Map< String, Object > buildMetaDescription( final String pageName, final String appName,
-                                                          final String summary ) {
-        final Map< String, Object > desc = new LinkedHashMap<>();
-        if ( summary != null ) {
-            desc.put( "text", summary );
-            desc.put( "source", "frontmatter_summary" );
-            desc.put( "length", summary.length() );
-        } else {
-            final String fallback = pageName + " - " + appName + " wiki page.";
-            desc.put( "text", fallback );
-            desc.put( "source", "generic_fallback" );
-            desc.put( "length", fallback.length() );
-        }
-        return desc;
-    }
-
-    private Map< String, Object > buildOpenGraph( final String pageName, final String appName,
-                                                    final String summary, final List< String > tags ) {
-        final Map< String, Object > og = new LinkedHashMap<>();
-        og.put( "title", pageName + " - " + appName );
-        og.put( "type", "article" );
-        og.put( "description", summary != null ? summary : pageName + " - A page on " + appName + "." );
-        if ( !tags.isEmpty() ) {
-            og.put( "articleTags", tags );
-        }
-        return og;
-    }
-
-    /**
-     * The frontmatter-derived facts the JSON-LD block is computed from; grouped so {@code buildJsonLd} takes
-     * one value rather than seven loose parameters whose order is easy to transpose (several are Strings).
-     * A null {@code summary}, {@code date} or {@code cluster} means the field is absent; the lists are never null.
-     */
-    private record JsonLdFacts( String pageName, String summary, List< String > tags, String date,
-                                String cluster, List< String > related, boolean isHub ) {
-    }
-
-    private Map< String, Object > buildJsonLd( final JsonLdFacts f, final String baseUrl ) {
-        final String pageName = f.pageName();
-        final String summary = f.summary();
-        final List< String > tags = f.tags();
-        final String date = f.date();
-        final String cluster = f.cluster();
-        final boolean isHub = f.isHub();
-        final Map< String, Object > ld = new LinkedHashMap<>();
-        ld.put( "@type", isHub ? "CollectionPage" : "Article" );
-        ld.put( "headline", pageName );
-
-        if ( summary != null ) {
-            ld.put( "description", summary );
-        }
-        if ( !tags.isEmpty() ) {
-            ld.put( "keywords", String.join( ", ", tags ) );
-        }
-        if ( date != null ) {
-            ld.put( "datePublished", date );
-        }
-        if ( cluster != null ) {
-            ld.put( "articleSection", cluster );
-        }
-
-        addRelations( ld, f, baseUrl );
-
-        return ld;
-    }
-
-    /**
-     * Adds the relation properties, which differ by page kind: a hub lists its related pages as {@code hasPart},
-     * while a non-hub page names its cluster in {@code isPartOf} and links its related pages as {@code relatedLink}.
-     * Mirrors what the published JSON-LD emitter does for the same page.
-     */
-    private static void addRelations( final Map< String, Object > ld, final JsonLdFacts f, final String baseUrl ) {
-        final List< String > related = f.related();
-        if ( f.isHub() ) {
-            if ( !related.isEmpty() ) {
-                final List< Map< String, String > > parts = new ArrayList<>();
-                for ( final String rel : related ) {
-                    parts.add( Map.of( "@type", "Article", "name", rel,
-                            "url", baseUrl + "/wiki/" + rel ) );
-                }
-                ld.put( "hasPart", parts );
-            }
-            return;
-        }
-        if ( f.cluster() != null ) {
-            ld.put( "isPartOf", Map.of( "@type", "CollectionPage", "name", f.cluster() ) );
-        }
-        if ( !related.isEmpty() ) {
-            final List< String > links = new ArrayList<>();
-            for ( final String rel : related ) {
-                links.add( baseUrl + "/wiki/" + rel );
-            }
-            ld.put( "relatedLink", links );
-        }
-    }
-
-    private Map< String, Object > buildAtomFeed( final String summary, final List< String > tags ) {
-        final Map< String, Object > atom = new LinkedHashMap<>();
-        atom.put( "included", true );
-        atom.put( "hasSummary", summary != null );
-        if ( !tags.isEmpty() ) {
-            atom.put( "categoryTags", tags );
-        }
-        return atom;
-    }
-
-    private Map< String, Object > buildNewsSitemap( final Instant changed, final List< String > tags,
-                                                      final Map< String, Object > metadata ) {
-        final Map< String, Object > news = new LinkedHashMap<>();
-
-        if ( tags.isEmpty() ) {
-            news.put( "eligible", false );
-            news.put( "reason", "No tags — pages without frontmatter tags never appear in News Sitemap" );
-            return news;
-        }
-
-        if ( metadata.isEmpty() ) {
-            news.put( "eligible", false );
-            news.put( "reason", "No frontmatter metadata" );
-            return news;
-        }
-
-        final long cutoffMillis = System.currentTimeMillis()
-                - ( ( long ) NEWS_CUTOFF_DAYS * 24 * 60 * 60 * 1000 );
-        if ( changed != null && changed.toEpochMilli() >= cutoffMillis ) {
-            news.put( "eligible", true );
-            news.put( "reason", "Has tags and modified within " + NEWS_CUTOFF_DAYS + " days" );
-        } else {
-            news.put( "eligible", false );
-            news.put( "reason", "Page not modified within the last " + NEWS_CUTOFF_DAYS + " days" );
-        }
-
-        return news;
     }
 
     /**
@@ -377,41 +239,6 @@ public class PreviewStructuredDataTool extends AbstractMcpTool {
         }
 
         return warnings;
-    }
-
-    // Same shape JsonLdEmitter publishes for dateModified.
-    private static final DateTimeFormatter DATE_MODIFIED =
-            DateTimeFormatter.ofPattern( "yyyy-MM-dd'T'HH:mm:ss'Z'" ).withZone( ZoneOffset.UTC );
-
-    private static final DateTimeFormatter ISO_DATE = DateTimeFormatter.ofPattern( "yyyy-MM-dd" );
-
-    private static String getStringField( final Map< String, Object > metadata, final String key ) {
-        final Object val = metadata.get( key );
-        if ( val == null ) {
-            return null;
-        }
-        // SnakeYAML parses ISO dates as java.util.Date — convert back to string.
-        // ZoneOffset.UTC, not systemDefault(): SnakeYAML anchors a bare `date: 2026-03-15`
-        // at UTC midnight, so reading it back in a zone west of Greenwich reports the
-        // previous day. This preview is what a curator checks their structured data
-        // against, so it must show the same date PageSeoModel will publish.
-        if ( val instanceof java.util.Date dateVal ) {
-            return ISO_DATE.format( dateVal.toInstant().atZone( ZoneOffset.UTC ).toLocalDate() );
-        }
-        return val.toString();
-    }
-
-    @SuppressWarnings( "unchecked" )
-    private static List< String > getListField( final Map< String, Object > metadata, final String key ) {
-        final Object val = metadata.get( key );
-        if ( val instanceof List< ? > list && !list.isEmpty() ) {
-            final List< String > result = new ArrayList<>();
-            for ( final Object item : list ) {
-                result.add( item.toString() );
-            }
-            return result;
-        }
-        return List.of();
     }
 
     private static String normalizeBaseUrl( final String baseUrl ) {

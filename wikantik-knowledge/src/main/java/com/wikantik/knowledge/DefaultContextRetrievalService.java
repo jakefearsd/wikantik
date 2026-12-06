@@ -79,7 +79,8 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
 
     private final Engine engine;
     private final SearchManager searchManager;
-    private final HybridSearchService hybridSearch;
+    private final HybridReranker hybridReranker;
+    private final Bm25Search bm25Search;
     private final PageManager pageManager;
     private final String publicBaseUrl;
     private final com.wikantik.api.ontology.OntologyQueryService ontologyQuery;
@@ -162,7 +163,8 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
         // all nullable: the service degrades rather than failing when optional deps are absent.
         this.engine = engine;
         this.searchManager = searchManager;
-        this.hybridSearch = hybridSearch;
+        this.bm25Search = new Bm25Search( searchManager );
+        this.hybridReranker = new HybridReranker( hybridSearch, pageManager );
         this.pageManager = pageManager;
         this.publicBaseUrl = publicBaseUrl == null ? "" : publicBaseUrl;
         // Optional: when present (and the flag enabled at the wiring site), the query is
@@ -172,7 +174,7 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
         this.relatedPagesFinder = new RelatedPagesFinder( b.pageSimilarity, name -> pageStillExists( pageManager, name ) );
         this.pageListEngine = new PageListEngine( pageManager, b.fmCache,
             ( page, meta ) -> buildRetrievedPage( page, meta, 0.0, List.of(), List.of() ), this.publicIdentity,
-            indexedInlineTags( engine ) );
+            EngineWiring.indexedInlineTags( engine ) );
         this.contributingChunkAssembler = new ContributingChunkAssembler( b.chunkIndex, b.chunkRepo, hybridSearch,
             () -> com.wikantik.livevalues.LiveValuesLookup.of( engine ) );
     }
@@ -184,37 +186,6 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
             LOG.warn( "pageExists failed for related page '{}' — dropping it: {}", name, e.getMessage() );
             return false;
         }
-    }
-
-    /**
-     * Page name to the structural index's inline tags; empty when the index is absent, does not hold the page, or holds a
-     * different page under the same canonical id. The first non-null index is memoised (a null is never cached: the index
-     * can wire after this service is built), so the bridge is not re-resolved per page.
-     */
-    static Function< String, Optional< List< String > > > indexedInlineTags(
-            final Supplier< StructuralIndexService > indexSupplier ) {
-        final AtomicReference< StructuralIndexService > memo = new AtomicReference<>();
-        return name -> {
-            StructuralIndexService index = memo.get();
-            if ( index == null ) {
-                index = indexSupplier.get();
-                if ( index == null ) {
-                    return Optional.empty();
-                }
-                memo.set( index );
-            }
-            final StructuralIndexService idx = index;
-            return idx.resolveCanonicalIdFromSlug( name ).flatMap( idx::getByCanonicalId )
-                    .filter( d -> name.equals( d.slug() ) )
-                    .map( PageDescriptor::inlineTags );
-        };
-    }
-
-    private static Function< String, Optional< List< String > > > indexedInlineTags( final Engine engine ) {
-        if ( engine == null ) {
-            return name -> Optional.empty();
-        }
-        return indexedInlineTags( () -> PageGraphSubsystemBridge.fromLegacyEngine( engine ).structuralIndexService() );
     }
 
     /**
@@ -244,43 +215,9 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
             .pageManager( pm )
             .fmCache( search.frontmatterMetadataCache() )
             .publicBaseUrl( publicBaseUrl( engine ) )
-            .ontologyQuery( ontologyQueryFor( engine ) )
+            .ontologyQuery( EngineWiring.ontologyQueryFor( engine ) )
             .publicIdentity( () -> AuthSubsystemBridge.fromLegacyEngine( engine ).publicIdentity() )
             .build();
-    }
-
-    /**
-     * Builds the ontology query-expansion service, but only when
-     * {@code wikantik.search.ontologyExpansion.enabled=true} and the materialized
-     * ontology is available. Returns {@code null} otherwise (the default — no expansion).
-     */
-    private static com.wikantik.api.ontology.OntologyQueryService ontologyQueryFor( final Engine engine ) {
-        final java.util.Properties props = engine.getWikiProperties();
-        final boolean enabled = props != null && Boolean.parseBoolean(
-            props.getProperty( "wikantik.search.ontologyExpansion.enabled", "false" ) );
-        if ( !enabled ) {
-            return null;
-        }
-        final com.wikantik.ontology.runtime.OntologyRebuildCoordinator coord =
-            com.wikantik.pagegraph.subsystem.PageGraphSubsystemBridge
-                .fromLegacyEngine( engine ).ontologyRebuildCoordinator();
-        if ( coord == null || coord.modelManager() == null ) {
-            return null;
-        }
-        return new com.wikantik.ontology.JenaOntologyQueryService( coord.modelManager() );
-    }
-
-    /** Appends ontology-derived expansion terms to the query when the service is present. */
-    private String expandWithOntology( final String q ) {
-        if ( ontologyQuery == null || q == null ) {
-            return q;
-        }
-        final java.util.List< String > extra = ontologyQuery.expandQuery( q );
-        if ( extra.isEmpty() ) {
-            return q;
-        }
-        LOG.debug( "ontology expansion added {} term(s) to the query", extra.size() );
-        return q + " " + String.join( " ", extra );
     }
 
     @Override
@@ -294,22 +231,13 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
 
         // BM25 filters by this context's session: the caller's when given, else a session-less (guest) context.
         final Context ctx = caller != null ? caller : buildContext();
-        final String effectiveQuery = expandWithOntology( query.query() );
-        final Collection< SearchResult > bm25;
-        try {
-            bm25 = searchManager.findPages( effectiveQuery, ctx );
-        } catch ( final Exception e ) {
-            // ParseException-rooted failures are client-class (malformed query
-            // from the caller). Log without a stack trace to keep operator logs
-            // clean. Anything else is server-class — keep the trace.
-            if ( isQueryParseFailure( e ) ) {
-                LOG.warn( "BM25 search rejected malformed query: {}", e.getMessage() );
-            } else {
-                LOG.warn( "BM25 search failed: {}", e.getMessage(), e );
-            }
+        final String effectiveQuery = EngineWiring.expandWithOntology( ontologyQuery, query.query() );
+        final Optional< Collection< SearchResult > > found = bm25Search.search( effectiveQuery, ctx );
+        if ( found.isEmpty() ) {
             return new RetrievalResult( query.query(), List.of(), 0 );
         }
-        final RerankPipelineResult pipeline = applyHybridRerank( query.query(), bm25 );
+        final Collection< SearchResult > bm25 = found.get();
+        final HybridReranker.Result pipeline = hybridReranker.rerank( query.query(), bm25 );
         final List< SearchResult > ordered = pipeline.ordered();
         // Plumb the first dense scan's chunks down so fetchContributingChunks
         // can skip its second full-corpus scan when the first one already
@@ -361,60 +289,6 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
             LOG.info( "WikiContext build failed for retrieval — returning null context: {}", e.getMessage() );
             return null;
         }
-    }
-
-    /**
-     * Holds the rerank-pipeline outputs that {@link #retrieve} needs: the
-     * reordered {@link SearchResult} list plus the raw dense chunks the
-     * hybrid pass produced (so {@link #fetchContributingChunks} can reuse
-     * them and skip its second full-corpus scan).
-     */
-    private record RerankPipelineResult(
-        List< SearchResult > ordered,
-        Optional< List< ScoredChunk > > reusableChunks
-    ) {}
-
-    private RerankPipelineResult applyHybridRerank( final String query,
-                                                    final Collection< SearchResult > bm25 ) {
-        final List< SearchResult > asList = new ArrayList<>( bm25 == null ? List.of() : bm25 );
-        if ( hybridSearch == null || !hybridSearch.isEnabled() ) {
-            return new RerankPipelineResult( asList, Optional.empty() );
-        }
-        final List< String > names = new ArrayList<>();
-        final Map< String, SearchResult > byName = new LinkedHashMap<>();
-        for ( final SearchResult sr : asList ) {
-            if ( sr.getPage() == null ) continue;
-            names.add( sr.getPage().getName() );
-            byName.putIfAbsent( sr.getPage().getName(), sr );
-        }
-        final com.wikantik.search.hybrid.RerankOutcome rerankOut =
-            hybridSearch.rerankWithChunks( query, names );
-        final List< String > fused = rerankOut.fusedPageNames();
-        if ( fused.equals( names ) ) {
-            return new RerankPipelineResult( asList, rerankOut.denseChunks() );
-        }
-        final List< SearchResult > out = new ArrayList<>( fused.size() );
-        for ( final String name : fused ) {
-            final SearchResult existing = byName.get( name );
-            if ( existing != null ) { out.add( existing ); continue; }
-            // Metadata-free: the page is wrapped in DenseOnlySearchResult, which exposes only
-            // getPage()/getScore()/getContexts(), and consumers read getPage().getName().
-            // 2.9% of the refreshMetadata cost in the 2026-09-25 JFR.
-            final Page p = pageManager.getPageWithoutMetadata(
-                name, com.wikantik.api.providers.PageProvider.LATEST_VERSION );
-            if ( p == null ) continue;
-            out.add( new DenseOnlySearchResult( p ) );
-        }
-        return new RerankPipelineResult( out, rerankOut.denseChunks() );
-    }
-
-    /** Mirrors the DenseOnlySearchResult in SearchResource. */
-    private static final class DenseOnlySearchResult implements SearchResult {
-        private final Page page;
-        DenseOnlySearchResult( final Page p ) { this.page = p; }
-        @Override public Page getPage() { return page; }
-        @Override public int getScore() { return 0; }
-        @Override public String[] getContexts() { return new String[ 0 ]; }
     }
 
     @Override
@@ -479,30 +353,6 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
             LOG.warn( "getAllPages failed: {}", e.getMessage(), e );
             return List.of();
         }
-        final Map< String, Integer > counts = new LinkedHashMap<>();
-        for ( final Page page : allPages ) {
-            if ( !viewable.test( page.getName() ) ) continue; // its frontmatter is not the caller's to see
-            final Object raw = pageListEngine.metadataFor( page ).get( field );
-            if ( raw == null ) continue;
-            if ( raw instanceof List< ? > listVal ) {
-                for ( final Object v : listVal ) {
-                    if ( v != null ) counts.merge( v.toString(), 1, Integer::sum );
-                }
-            } else {
-                counts.merge( raw.toString(), 1, Integer::sum );
-            }
-        }
-        return counts.entrySet().stream()
-            .map( e -> new MetadataValue( e.getKey(), e.getValue() ) )
-            .sorted( ( a, b ) -> Integer.compare( b.count(), a.count() ) )
-            .toList();
-    }
-
-    /** True iff this exception (or any cause) is a Lucene query-parse failure. */
-    private static boolean isQueryParseFailure( final Throwable t ) {
-        for ( Throwable c = t; c != null; c = c.getCause() ) {
-            if ( c instanceof org.apache.lucene.queryparser.classic.ParseException ) return true;
-        }
-        return false;
+        return MetadataValueCounter.count( allPages, viewable, p -> pageListEngine.metadataFor( p ), field );
     }
 }

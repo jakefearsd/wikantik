@@ -50,20 +50,20 @@ class IndexedInlineTagsTest {
     @Test
     void indexedPageYieldsOnlyItsInlineTags() {
         final StructuralIndexService index = indexWith( "Page", "Page" );
-        final Function< String, Optional< List< String > > > f = DefaultContextRetrievalService.indexedInlineTags( () -> index );
+        final Function< String, Optional< List< String > > > f = EngineWiring.indexedInlineTags( () -> index );
         assertEquals( Optional.of( List.of( "inline" ) ), f.apply( "Page" ) );
     }
 
     @Test
     void unknownSlugIsEmpty() {
         final StructuralIndexService index = indexWith( "Page", "Page" );
-        assertEquals( Optional.empty(), DefaultContextRetrievalService.indexedInlineTags( () -> index ).apply( "Unknown" ) );
+        assertEquals( Optional.empty(), EngineWiring.indexedInlineTags( () -> index ).apply( "Unknown" ) );
     }
 
     @Test
     void nullIndexIsNotCachedAndALaterIndexIsUsed() {
         final AtomicReference< StructuralIndexService > ref = new AtomicReference<>();
-        final Function< String, Optional< List< String > > > f = DefaultContextRetrievalService.indexedInlineTags( ref::get );
+        final Function< String, Optional< List< String > > > f = EngineWiring.indexedInlineTags( ref::get );
         assertEquals( Optional.empty(), f.apply( "Page" ) );
         ref.set( indexWith( "Page", "Page" ) );
         assertEquals( Optional.of( List.of( "inline" ) ), f.apply( "Page" ) );
@@ -72,6 +72,6 @@ class IndexedInlineTagsTest {
     @Test
     void descriptorOfADifferentSlugIsRejected() {
         final StructuralIndexService index = indexWith( "Alias", "Original" );
-        assertEquals( Optional.empty(), DefaultContextRetrievalService.indexedInlineTags( () -> index ).apply( "Alias" ) );
+        assertEquals( Optional.empty(), EngineWiring.indexedInlineTags( () -> index ).apply( "Alias" ) );
     }
 }

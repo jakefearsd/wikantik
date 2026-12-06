@@ -539,4 +539,91 @@ class SelfApiKeysResourceTest {
         verify( response ).setStatus( HttpServletResponse.SC_CREATED );
     }
 
+    private HttpServletResponse doPostWith( final String pathInfo, final String body, final StringWriter out )
+            throws Exception {
+        final HttpServletResponse response = mockResponse( out );
+        newServlet().doPost( postRequest( pathInfo, body ), response );
+        return response;
+    }
+
+    @Test
+    void generateRefusedByTheServiceAs400CarriesItsMessage() throws Exception {
+        when( mockService.generate( anyString(), any(), any(), anyString() ) )
+                .thenThrow( new IllegalArgumentException( "label too long" ) );
+        final StringWriter out = new StringWriter();
+
+        final HttpServletResponse response = doPostWith( null, "{\"label\":\"x\",\"scope\":\"tools\"}", out );
+
+        verify( response ).setStatus( HttpServletResponse.SC_BAD_REQUEST );
+        assertTrue( out.toString().contains( "label too long" ), out.toString() );
+    }
+
+    @Test
+    void generateFailingInTheStoreIs500WithAGenericMessage() throws Exception {
+        when( mockService.generate( anyString(), any(), any(), anyString() ) )
+                .thenThrow( new IllegalStateException( "jdbc detail" ) );
+        final StringWriter out = new StringWriter();
+
+        final HttpServletResponse response = doPostWith( null, "{\"label\":\"x\",\"scope\":\"tools\"}", out );
+
+        verify( response ).setStatus( HttpServletResponse.SC_INTERNAL_SERVER_ERROR );
+        assertTrue( out.toString().contains( "Key generation failed" ) );
+        assertFalse( out.toString().contains( "jdbc detail" ), "store detail must not leak" );
+    }
+
+    @Test
+    void rotateLosingTheRevokeRaceIs404AndIssuesNothing() throws Exception {
+        when( mockService.findById( 7 ) ).thenReturn( Optional.of( rec( 7, "alice", "ci", ApiKeyService.Scope.TOOLS ) ) );
+        when( mockService.revoke( 7, "alice" ) ).thenReturn( false );
+        final StringWriter out = new StringWriter();
+
+        final HttpServletResponse response = doPostWith( "/7/rotate", null, out );
+
+        verify( response ).setStatus( HttpServletResponse.SC_NOT_FOUND );
+        assertTrue( out.toString().contains( "Key not found or already revoked: 7" ), out.toString() );
+        verify( mockService, never() ).generate( anyString(), any(), any(), anyString() );
+    }
+
+    @Test
+    void rotateWhoseReissueFailsIs500AfterTheOldKeyWasRevoked() throws Exception {
+        when( mockService.findById( 7 ) ).thenReturn( Optional.of( rec( 7, "alice", "ci", ApiKeyService.Scope.TOOLS ) ) );
+        when( mockService.revoke( 7, "alice" ) ).thenReturn( true );
+        when( mockService.generate( "alice", "ci", ApiKeyService.Scope.TOOLS, "alice" ) )
+                .thenThrow( new IllegalStateException( "db down" ) );
+        final StringWriter out = new StringWriter();
+
+        final HttpServletResponse response = doPostWith( "/7/rotate", null, out );
+
+        verify( response ).setStatus( HttpServletResponse.SC_INTERNAL_SERVER_ERROR );
+        assertTrue( out.toString().contains( "Key rotation failed" ) );
+        verify( mockService ).revoke( 7, "alice" );
+    }
+
+    @Test
+    void rotateWithANonNumericIdIs404() throws Exception {
+        final StringWriter out = new StringWriter();
+        final HttpServletResponse response = doPostWith( "/abc/rotate", null, out );
+        verify( response ).setStatus( HttpServletResponse.SC_NOT_FOUND );
+        verify( mockService, never() ).revoke( anyInt(), anyString() );
+    }
+
+    @Test
+    void deleteLosingTheRevokeRaceIs404() throws Exception {
+        when( mockService.findById( 7 ) ).thenReturn( Optional.of( rec( 7, "alice", "ci", ApiKeyService.Scope.TOOLS ) ) );
+        when( mockService.revoke( 7, "alice" ) ).thenReturn( false );
+        final StringWriter out = new StringWriter();
+        final HttpServletRequest request = mock( HttpServletRequest.class );
+        when( request.getPathInfo() ).thenReturn( "/7" );
+        final HttpServletResponse response = mockResponse( out );
+
+        newServlet().doDelete( request, response );
+
+        verify( response ).setStatus( HttpServletResponse.SC_NOT_FOUND );
+        assertTrue( out.toString().contains( "Key not found or already revoked: 7" ), out.toString() );
+    }
+
+    @Test
+    void crossOriginIsNeverAllowed() throws Exception {
+        assertFalse( newServlet().isCrossOriginAllowed() );
+    }
 }

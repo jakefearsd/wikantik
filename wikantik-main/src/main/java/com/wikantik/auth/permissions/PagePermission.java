@@ -26,6 +26,7 @@ import java.security.Permission;
 import java.security.PermissionCollection;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Objects;
 
 /**
  * <p>
@@ -227,7 +228,7 @@ public final class PagePermission extends Permission implements Serializable
         }
         final PagePermission other = ( PagePermission )obj;
         return  other.mask == mask && other.page.equals( page )
-             && other.wiki != null && other.wiki.equals( wiki );
+             && Objects.equals( other.wiki, wiki );
     }
 
     /**

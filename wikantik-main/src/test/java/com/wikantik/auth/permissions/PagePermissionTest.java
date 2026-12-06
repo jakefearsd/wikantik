@@ -42,6 +42,27 @@ public class PagePermissionTest
     }
 
     @Test
+    public final void testEqualsIsReflexiveSymmetricAndHashConsistentForNullWiki()
+    {
+        final PagePermission p1 = new PagePermission( "Main", "view,edit" );
+        final PagePermission p2 = new PagePermission( "Main", "edit,view" );
+        final PagePermission other = new PagePermission( "Other", "view,edit" );
+        final PagePermission wider = new PagePermission( "Main", "view" );
+        Assertions.assertNull( p1.getWiki() );
+        Assertions.assertEquals( p1, p1, "equals must be reflexive" );
+        Assertions.assertEquals( p1, p2 );
+        Assertions.assertEquals( p2, p1, "equals must be symmetric" );
+        Assertions.assertEquals( p1.hashCode(), p2.hashCode() );
+        Assertions.assertNotEquals( p1, other );
+        Assertions.assertNotEquals( p1, wider );
+        // a null-wiki permission is not equal to one with a wiki
+        Assertions.assertNotEquals( p1, new PagePermission( "mywiki:Main", "view,edit" ) );
+        Assertions.assertNotEquals( new PagePermission( "mywiki:Main", "view,edit" ), p1 );
+        // still never implies anything
+        Assertions.assertFalse( p1.implies( p1 ) );
+    }
+
+    @Test
     public final void testCreateMask()
     {
         Assertions.assertEquals( 1, PagePermission.createMask( "view" ) );

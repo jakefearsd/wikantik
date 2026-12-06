@@ -452,12 +452,12 @@ public class WikiContext implements Context, Command {
      */
     @Override
     public boolean getBooleanWikiProperty( final String key, final boolean defValue ) {
-        final String bool = getVariable( key );
+        final String bool = requestScope.getVariable( key );
         if( bool != null ) {
             return TextUtil.isPositive( bool );
         }
 
-        return TextUtil.getBooleanProperty( CoreSubsystemBridge.fromLegacyEngine( getEngine() ).properties().asProperties(), key, defValue );
+        return TextUtil.getBooleanProperty( CoreSubsystemBridge.fromLegacyEngine( engine ).properties().asProperties(), key, defValue );
     }
 
     /**
@@ -558,7 +558,7 @@ public class WikiContext implements Context, Command {
      */
     @Override
     public String getViewURL( final String page ) {
-        return getURL( ContextEnum.PAGE_VIEW.getRequestContext(), page, null );
+        return engine.getURL( ContextEnum.PAGE_VIEW.getRequestContext(), page, null );
     }
 
     /**
@@ -570,7 +570,7 @@ public class WikiContext implements Context, Command {
      */
     @Override
     public String getURL( final String context, final String page ) {
-        return getURL( context, page, null );
+        return engine.getURL( context, page, null );
     }
 
     /**
@@ -716,7 +716,7 @@ public class WikiContext implements Context, Command {
      */
     @Override
     public boolean hasAdminPermissions() {
-        return AuthSubsystemBridge.fromLegacyEngine( engine ).authorization().isPermitted( getWikiSession(), new AllPermission( engine.getApplicationName() ) );
+        return AuthSubsystemBridge.fromLegacyEngine( engine ).authorization().isPermitted( requestScope.getSession(), new AllPermission( engine.getApplicationName() ) );
     }
 
     /**
@@ -730,8 +730,7 @@ public class WikiContext implements Context, Command {
         String template = null;
         if ( request != null ) {
             final String skin = request.getParameter( "skin" );
-            if( skin != null )
-            {
+            if( skin != null ) {
                 template = skin.replaceAll("\\p{Punct}", "");
             }
 
@@ -739,7 +738,7 @@ public class WikiContext implements Context, Command {
 
         // If request doesn't supply the value, extract from wiki page
         if( template == null ) {
-            final WikiPage page = getPage();
+            final WikiPage page = pageScope.getPage();
             if ( page != null ) {
                 template = page.getAttribute( Engine.PROP_TEMPLATEDIR );
             }

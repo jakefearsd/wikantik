@@ -18,15 +18,12 @@
  */
 package com.wikantik;
 
-import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
 import com.wikantik.auth.AuthenticationManager;
-import com.wikantik.auth.apikeys.ApiKeyPrincipalRequest;
 import com.wikantik.auth.GroupPrincipal;
-import com.wikantik.auth.NoSuchPrincipalException;
 import com.wikantik.auth.SessionMonitor;
 import com.wikantik.auth.UserManager;
 import com.wikantik.auth.subsystem.AuthSubsystemBridge;
@@ -34,10 +31,7 @@ import com.wikantik.auth.WikiPrincipal;
 import com.wikantik.auth.authorize.Group;
 import com.wikantik.auth.authorize.GroupManager;
 import com.wikantik.auth.authorize.Role;
-import com.wikantik.auth.user.UserDatabase;
-import com.wikantik.auth.user.UserProfile;
 import com.wikantik.event.WikiEvent;
-import com.wikantik.event.WikiSecurityEvent;
 import com.wikantik.util.HttpUtil;
 
 import javax.security.auth.Subject;
@@ -46,12 +40,9 @@ import jakarta.servlet.http.HttpSession;
 import java.security.Principal;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 
 /**
@@ -64,13 +55,11 @@ public final class WikiSession implements Session {
 
     private static final Logger LOG = LogManager.getLogger( WikiSession.class );
 
-    private static final String ALL = "*";
-
     private static final ThreadLocal< Session > guestSession = new ThreadLocal<>();
 
     private final Subject subject = new Subject();
 
-    private final Map< String, Set< String > > messages  = new ConcurrentHashMap<>();
+    private final SessionMessages messages = new SessionMessages();
 
     /** The Engine that created this session. */
     private Engine engine;
@@ -99,7 +88,7 @@ public final class WikiSession implements Session {
      * @return the result
      */
     protected boolean isInGroup( final Group group ) {
-        return isAuthenticated() && loginPrincipal != null && group.isMember( loginPrincipal );
+        return SessionProfilePrincipals.isLoginMember( isAuthenticated(), loginPrincipal, group );
     }
 
     /**
@@ -132,18 +121,9 @@ public final class WikiSession implements Session {
     /** {@inheritDoc} */
     @Override
     public boolean isAuthenticated() {
-        // If Role.AUTHENTICATED is in principals set, always return true.
-        if ( subject.getPrincipals().contains( Role.AUTHENTICATED ) ) {
-            return true;
-        }
-
-        // With non-JSPWiki LoginModules, the role may not be there, so we need to add it if the user really is authenticated.
-        if ( !isAnonymous() && !isAsserted() ) {
-            subject.getPrincipals().add( Role.AUTHENTICATED );
-            return true;
-        }
-
-        return false;
+        // If Role.AUTHENTICATED is in principals set, always return true; otherwise promote a user who really is authenticated.
+        return subject.getPrincipals().contains( Role.AUTHENTICATED )
+                || SessionProfilePrincipals.promoteToAuthenticated( subject, this );
     }
 
     /** {@inheritDoc} */
@@ -182,17 +162,13 @@ public final class WikiSession implements Session {
     /** {@inheritDoc} */
     @Override
     public void addMessage( final String message ) {
-        addMessage( ALL, message );
+        messages.add( SessionMessages.ALL, message );
     }
 
     /** {@inheritDoc} */
     @Override
     public void addMessage( final String topic, final String message ) {
-        if ( topic == null ) {
-            throw new IllegalArgumentException( "addMessage: topic cannot be null." );
-        }
-        final Set< String > topicMessages = messages.computeIfAbsent( topic, k -> new LinkedHashSet<>() );
-        topicMessages.add( StringUtils.defaultString( message ) );
+        messages.add( topic, message );
     }
 
     /** {@inheritDoc} */
@@ -204,26 +180,19 @@ public final class WikiSession implements Session {
     /** {@inheritDoc} */
     @Override
     public void clearMessages( final String topic ) {
-        final Set< String > topicMessages = messages.get( topic );
-        if ( topicMessages != null ) {
-            topicMessages.clear();
-        }
+        messages.clear( topic );
     }
 
     /** {@inheritDoc} */
     @Override
     public String[] getMessages() {
-        return getMessages( ALL );
+        return messages.get( SessionMessages.ALL );
     }
 
     /** {@inheritDoc} */
     @Override
     public String[] getMessages( final String topic ) {
-        final Set< String > topicMessages = messages.get( topic );
-        if( topicMessages == null || topicMessages.isEmpty()) {
-            return new String[ 0 ];
-        }
-        return topicMessages.toArray( new String[0] );
+        return messages.get( topic );
     }
 
     /** {@inheritDoc} */
@@ -270,114 +239,35 @@ public final class WikiSession implements Session {
      */
     @Override
     public void actionPerformed( final WikiEvent event ) {
-        if ( event instanceof WikiSecurityEvent e && e.getTarget() != null ) {
-            switch( e.getType() ) {
-                case WikiSecurityEvent.GROUP_ADD          -> handleGroupAdd( e );
-                case WikiSecurityEvent.GROUP_REMOVE       -> handleGroupRemove( e );
-                case WikiSecurityEvent.GROUP_CLEAR_GROUPS -> handleGroupClear();
-                case WikiSecurityEvent.LOGIN_INITIATED    -> { /* no-op */ }
-                case WikiSecurityEvent.PRINCIPAL_ADD      -> handlePrincipalAdd( e );
-                case WikiSecurityEvent.LOGIN_ANONYMOUS    -> handleLoginAnonymous( e );
-                case WikiSecurityEvent.LOGIN_ASSERTED     -> handleLoginAsserted( e );
-                case WikiSecurityEvent.LOGIN_AUTHENTICATED -> handleLoginAuthenticated( e );
-                case WikiSecurityEvent.PROFILE_SAVE       -> handleProfileSave( e );
-                case WikiSecurityEvent.PROFILE_NAME_CHANGED -> handleProfileNameChanged( e );
-                default -> { /* unrecognized event — no action */ }
-            }
-        }
-    }
-
-    private void handleGroupAdd( final WikiSecurityEvent e ) {
-        final Group groupAdd = ( Group )e.getTarget();
-        if( isInGroup( groupAdd ) ) {
-            subject.getPrincipals().add( groupAdd.getPrincipal() );
-        }
-    }
-
-    private void handleGroupRemove( final WikiSecurityEvent e ) {
-        final Group group = ( Group )e.getTarget();
-        subject.getPrincipals().remove( group.getPrincipal() );
-    }
-
-    private void handleGroupClear() {
-        subject.getPrincipals().removeAll( subject.getPrincipals( GroupPrincipal.class ) );
-    }
-
-    private void handlePrincipalAdd( final WikiSecurityEvent e ) {
-        final WikiSession targetPA = ( WikiSession )e.getTarget();
-        if( this.equals( targetPA ) && AUTHENTICATED.equals( status ) ) {
-            subject.getPrincipals().add( ( Principal )e.getPrincipal() );
-        }
-    }
-
-    private void handleLoginAnonymous( final WikiSecurityEvent e ) {
-        applyLogin( e, ANONYMOUS, Role.ANONYMOUS );
-    }
-
-    private void handleLoginAsserted( final WikiSecurityEvent e ) {
-        applyLogin( e, ASSERTED, Role.ASSERTED );
-    }
-
-    private void handleLoginAuthenticated( final WikiSecurityEvent e ) {
-        applyLogin( e, AUTHENTICATED, Role.AUTHENTICATED );
-        if( this.equals( ( WikiSession )e.getTarget() ) ) {
-            injectUserProfilePrincipals();  // Add principals for the user profile
-            injectGroupPrincipals();        // Inject group principals
-        }
+        SessionEventHandler.handle( this, event );
     }
 
     /**
-     * Shared helper for the three login transitions (anonymous, asserted, authenticated). Sets the session status, clears all
-     * existing principals, then populates with the login principal plus {@link Role#ALL} and the given status role.
-     *
-     * @param e          the security event carrying the target session and login principal
-     * @param newStatus  one of {@link Session#ANONYMOUS}, {@link Session#ASSERTED}, {@link Session#AUTHENTICATED}
-     * @param statusRole the Role constant matching {@code newStatus}
+     * Moves this session into a login state: sets the status, adopts the login principal as both login and user principal,
+     * and replaces all principals with the login principal plus {@link Role#ALL} and the given status role.
      */
-    private void applyLogin( final WikiSecurityEvent e, final String newStatus, final Role statusRole ) {
-        final WikiSession target = ( WikiSession )e.getTarget();
-        if( this.equals( target ) ) {
-            status = newStatus;
-            loginPrincipal = ( Principal )e.getPrincipal();
-            userPrincipal = loginPrincipal;
-            final Set< Principal > principals = subject.getPrincipals();
-            principals.clear();
-            principals.add( loginPrincipal );
-            principals.add( Role.ALL );
-            principals.add( statusRole );
-        }
+    void establishLogin( final String newStatus, final Principal login, final Role statusRole ) {
+        status = newStatus;
+        loginPrincipal = login;
+        userPrincipal = loginPrincipal;
+        final Set< Principal > principals = subject.getPrincipals();
+        principals.clear();
+        principals.add( loginPrincipal );
+        principals.add( Role.ALL );
+        principals.add( statusRole );
     }
 
-    private void handleProfileSave( final WikiSecurityEvent e ) {
-        final WikiSession sourcePS = e.getSrc();
-        if( this.equals( sourcePS ) ) {
-            injectUserProfilePrincipals();  // Add principals for the user profile
-            injectGroupPrincipals();        // Inject group principals
-        }
-    }
-
-    private void handleProfileNameChanged( final WikiSecurityEvent e ) {
-        // Refresh user principals based on new user profile
-        final WikiSession sourcePNC = e.getSrc();
-        if( this.equals( sourcePNC ) && AUTHENTICATED.equals( status ) ) {
-            // To prepare for refresh, set the new full name as the primary principal
-            final UserProfile[] profiles = ( UserProfile[] )e.getTarget();
-            final UserProfile newProfile = profiles[ 1 ];
-            if( newProfile.getFullname() == null ) {
-                throw new IllegalStateException( "User profile FullName cannot be null." );
-            }
-
-            loginPrincipal = new WikiPrincipal( newProfile.getLoginName() );
-            final Set< Principal > principals = subject.getPrincipals();
-            principals.clear();
-            principals.add( loginPrincipal );
-            principals.add( Role.ALL );
-            principals.add( Role.AUTHENTICATED );
-
-            // Add the user and group principals
-            injectUserProfilePrincipals();  // Add principals for the user profile
-            injectGroupPrincipals();        // Inject group principals
-        }
+    /**
+     * Replaces the login principal after a profile rename: all principals are cleared and rebuilt as the new login principal
+     * plus {@link Role#ALL} and {@link Role#AUTHENTICATED}. Status and user principal are left for the profile re-injection.
+     */
+    void replaceLoginPrincipal( final Principal login ) {
+        loginPrincipal = login;
+        final Set< Principal > principals = subject.getPrincipals();
+        principals.clear();
+        principals.add( loginPrincipal );
+        principals.add( Role.ALL );
+        principals.add( Role.AUTHENTICATED );
     }
 
     /** {@inheritDoc} */
@@ -400,16 +290,8 @@ public final class WikiSession implements Session {
      * is null, or there is no matching user profile, the method returns silently.
      */
     protected void injectGroupPrincipals() {
-        // Flush the existing GroupPrincipals
-        subject.getPrincipals().removeAll( subject.getPrincipals(GroupPrincipal.class) );
-
-        // Get the GroupManager and test for each Group
-        final GroupManager manager = groupManager != null ? groupManager : AuthSubsystemBridge.fromLegacyEngine( engine ).groups();
-        for( final Principal group : manager.getRoles() ) {
-            if ( manager.isUserInRole( this, group ) ) {
-                subject.getPrincipals().add( group );
-            }
-        }
+        SessionProfilePrincipals.injectGroups( subject,
+                () -> groupManager != null ? groupManager : AuthSubsystemBridge.fromLegacyEngine( engine ).groups(), this );
     }
 
     /**
@@ -428,33 +310,7 @@ public final class WikiSession implements Session {
 
         // Look up the user and go get the new Principals
         final UserManager um = userManager != null ? userManager : AuthSubsystemBridge.fromLegacyEngine( engine ).users();
-        final UserDatabase database = um.getUserDatabase();
-        if( database == null ) {
-            throw new IllegalStateException( "User database cannot be null." );
-        }
-        try {
-            // The login principal carries the login name; look it up as such so another account
-            // whose full or wiki name happens to equal it is never loaded instead.
-            final UserProfile profile = database.findByLoginName( searchId );
-            final Principal[] principals = database.getPrincipals( profile.getLoginName() );
-            for( final Principal principal : principals ) {
-                // Add the Principal to the Subject
-                subject.getPrincipals().add( principal );
-
-                // Set the user principal if needed; we prefer FullName, but the WikiName will also work
-                final boolean isFullNamePrincipal = ( principal instanceof WikiPrincipal &&
-                                                      WikiPrincipal.FULL_NAME.equals( ( ( WikiPrincipal )principal ).getType() ) );
-                if ( isFullNamePrincipal ) {
-                   userPrincipal = principal;
-                } else if ( !( userPrincipal instanceof WikiPrincipal ) ) {
-                    userPrincipal = principal;
-                }
-            }
-        } catch ( final NoSuchPrincipalException e ) {
-            // We will get here if the user has a principal but not a profile
-            // For example, it's a container-managed user who hasn't set up a profile yet
-            LOG.warn("User profile '{}' not found. This is normal for container-auth users who haven't set up a profile yet.", searchId);
-        }
+        userPrincipal = SessionProfilePrincipals.inject( subject, searchId, userPrincipal, um.getUserDatabase() );
     }
 
     /**
@@ -467,14 +323,9 @@ public final class WikiSession implements Session {
         if ( !isAuthenticated() || loginPrincipal == null ) {
             return;
         }
-        subject.getPrincipals().removeIf( WikiSession::isProfileNamePrincipal );
+        subject.getPrincipals().removeIf( SessionProfilePrincipals::isProfileName );
         userPrincipal = loginPrincipal;
         injectUserProfilePrincipals();
-    }
-
-    private static boolean isProfileNamePrincipal( final Principal principal ) {
-        return principal instanceof WikiPrincipal wp
-                && ( WikiPrincipal.FULL_NAME.equals( wp.getType() ) || WikiPrincipal.WIKI_NAME.equals( wp.getType() ) );
     }
 
     /** {@inheritDoc} */
@@ -539,7 +390,7 @@ public final class WikiSession implements Session {
         // confirmed root cause of the ~560K-session accumulation seen under sustained load.
         // Return the per-thread transient guest instead — no HttpSession is created and nothing
         // is registered in SessionMonitor.
-        if ( !needsPersistentSession( request ) ) {
+        if ( !SessionRequestClassifier.needsPersistentSession( request ) ) {
             final WikiSession guest = ( WikiSession )staticGuestSession( engine );
             guest.cachedLocale = request.getLocale();
             return guest;
@@ -554,67 +405,6 @@ public final class WikiSession implements Session {
         wikiSession.engine = engine;
         wikiSession.cachedLocale = request.getLocale();
         return wikiSession;
-    }
-
-    /**
-     * Returns {@code true} if this request carries any signal that requires a persistent
-     * (HttpSession-backed, SessionMonitor-registered) wiki session.  The signals are:
-     * <ul>
-     *   <li>An existing {@link HttpSession} is already associated with the request.</li>
-     *   <li>The servlet container or an upstream filter has already bound a user principal.</li>
-     *   <li>The asserted-name cookie is present ({@code WikantikAssertedName} or legacy
-     *       {@code JSPWikiAssertedName}).</li>
-     *   <li>The remember-me / cookie-auth UID is present ({@code WikantikUID} or legacy
-     *       {@code JSPWikiUID}).</li>
-     * </ul>
-     * When uncertain, returns {@code true} so the old session-creating path is followed —
-     * a false positive costs one extra session; a false negative would silently drop identity.
-     *
-     * @param request the incoming HTTP request
-     * @return {@code true} if a persistent session is required; {@code false} for provably
-     *         anonymous requests that can share the transient thread-local guest
-     */
-    private static boolean needsPersistentSession( final HttpServletRequest request ) {
-        // 0. A verified API-key or agent-token request is stateless whatever else it carries: an identity cookie or another
-        //    user's JSESSIONID is not the key's credential and must neither join nor create a session.
-        if ( com.wikantik.auth.apikeys.AgentTokenAuth.isCredentialRequest( request )
-                && ApiKeyPrincipalRequest.AUTH_TYPE.equals( request.getAuthType() ) ) {
-            return false;
-        }
-        // 1. Already has an HttpSession — keep current behavior.
-        if ( request.getSession( false ) != null ) {
-            return true;
-        }
-        // 2. A bound principal requires a persistent session UNLESS it came from a
-        //    stateless API-key/bearer token. Token auth (MCP, tool server) is
-        //    re-verified per request and authorized at the access filter — the
-        //    WikiSession is an incidental guest either way, so creating + retaining
-        //    an HttpSession per call only leaks. Session-based schemes (container,
-        //    SSO, form/basic login) still get a persistent session.
-        if ( request.getUserPrincipal() != null
-                && !ApiKeyPrincipalRequest.AUTH_TYPE.equals( request.getAuthType() ) ) {
-            return true;
-        }
-        // 2b. A Basic-auth request authenticates this request (BasicAuthFilter does
-        //     find()-then-login on the returned session), so it must resolve to a
-        //     persistent session — never the shared transient guest. Bearer/API-key
-        //     is handled above via the API_KEY auth-type and stays stateless.
-        final String authz = request.getHeader( "Authorization" );
-        if ( authz != null && authz.regionMatches( true, 0, "Basic ", 0, 6 ) ) {
-            return true;
-        }
-        // 3. Scan cookies for any identity-bearing name.
-        final jakarta.servlet.http.Cookie[] cookies = request.getCookies();
-        if ( cookies != null ) {
-            for ( final jakarta.servlet.http.Cookie cookie : cookies ) {
-                final String name = cookie.getName();
-                if ( "WikantikAssertedName".equals( name ) || "JSPWikiAssertedName".equals( name )
-                        || "WikantikUID".equals( name ) || "JSPWikiUID".equals( name ) ) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     /**

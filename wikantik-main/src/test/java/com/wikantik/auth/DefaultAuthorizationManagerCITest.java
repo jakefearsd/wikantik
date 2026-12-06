@@ -688,19 +688,17 @@ class DefaultAuthorizationManagerCITest {
         verify( response ).sendRedirect( "/Login.jsp" );
     }
 
-    // ==================== initialize()'s private helpers, exercised via reflection ====================
+    // ==================== initialize()'s collaborators, exercised directly ====================
     // (Reaching these through the full initialize() chain would also require a working JAAS
-    // Authorizer and either a real JNDI DataSource or a real security-policy file — reflection
-    // targets exactly the branch under test without that unrelated setup.)
+    // Authorizer and either a real JNDI DataSource or a real security-policy file — the
+    // package-private collaborators target exactly the branch under test without that setup.)
 
     @Test
     void initializeSecurityPolicyWithDatasourceConfiguredButNoJndiBoundThrowsWikiException() throws Exception {
         final Properties props = new Properties();
         props.setProperty( AbstractJDBCDatabase.PROP_DATASOURCE, "jdbc/DefinitelyNotBound" + System.nanoTime() );
 
-        final InvocationTargetException ite = assertThrows( InvocationTargetException.class,
-                () -> invokePrivate( "initializeSecurityPolicy", new Class<?>[]{ Properties.class }, props ) );
-        assertInstanceOf( WikiException.class, ite.getCause() );
+        assertThrows( WikiException.class, () -> new StaticSecurityPolicy().initialize( engine, props ) );
     }
 
     @Test
@@ -708,9 +706,7 @@ class DefaultAuthorizationManagerCITest {
         when( engine.findConfigFile( anyString() ) ).thenReturn( null );
         final Properties props = new Properties();
 
-        final InvocationTargetException ite = assertThrows( InvocationTargetException.class,
-                () -> invokePrivate( "initializeFilePolicy", new Class<?>[]{ Properties.class }, props ) );
-        assertInstanceOf( WikiException.class, ite.getCause() );
+        assertThrows( WikiException.class, () -> new StaticSecurityPolicy().initializeFilePolicy( engine, props ) );
     }
 
     @Test
@@ -718,10 +714,9 @@ class DefaultAuthorizationManagerCITest {
         when( engine.findConfigFile( anyString() ) ).thenThrow( new RuntimeException( "disk error" ) );
         final Properties props = new Properties();
 
-        final InvocationTargetException ite = assertThrows( InvocationTargetException.class,
-                () -> invokePrivate( "initializeFilePolicy", new Class<?>[]{ Properties.class }, props ) );
-        assertInstanceOf( WikiException.class, ite.getCause() );
-        assertTrue( ite.getCause().getMessage().contains( "disk error" ) );
+        final WikiException e = assertThrows( WikiException.class,
+                () -> new StaticSecurityPolicy().initializeFilePolicy( engine, props ) );
+        assertTrue( e.getMessage().contains( "disk error" ) );
     }
 
     @Test
@@ -730,7 +725,7 @@ class DefaultAuthorizationManagerCITest {
         props.setProperty( DefaultAuthorizationManager.PROP_BOOTSTRAP_ADMIN, "bootstrapuser2" );
         props.setProperty( DefaultAuthorizationManager.PROP_BOOTSTRAP_MAX_AGE, "120" );
 
-        invokePrivate( "initializeBootstrapAdmin", new Class<?>[]{ Properties.class }, props );
+        mgr.bootstrapOverride().configureFrom( props );
 
         final Session session = mockSession( true, new WikiPrincipal( "bootstrapuser2" ) );
         assertTrue( mgr.checkPermission( session, new PagePermission( "test:AnyPage", "view" ) ) );
@@ -742,7 +737,7 @@ class DefaultAuthorizationManagerCITest {
         props.setProperty( DefaultAuthorizationManager.PROP_BOOTSTRAP_ADMIN, "bootstrapuser" );
         props.setProperty( DefaultAuthorizationManager.PROP_BOOTSTRAP_MAX_AGE, "not-a-number" );
 
-        invokePrivate( "initializeBootstrapAdmin", new Class<?>[]{ Properties.class }, props );
+        mgr.bootstrapOverride().configureFrom( props );
 
         // The malformed max-age must not prevent the override from activating (using the default).
         final Session session = mockSession( true, new WikiPrincipal( "bootstrapuser" ) );
@@ -774,7 +769,7 @@ class DefaultAuthorizationManagerCITest {
         final Principal alice = new WikiPrincipal( "alice" );
         final PagePermission perm = new PagePermission( "test:SomePage", "view" );
         when( dbPolicy.implies( alice, perm ) ).thenReturn( true );
-        setField( "databasePolicy", dbPolicy );
+        mgr.staticPolicy().setDatabasePolicy( dbPolicy );
 
         assertTrue( mgr.allowedByLocalPolicy( new Principal[]{ alice }, perm ) );
     }
@@ -785,7 +780,7 @@ class DefaultAuthorizationManagerCITest {
         final Principal alice = new WikiPrincipal( "alice" );
         final PagePermission perm = new PagePermission( "test:SomePage", "view" );
         when( dbPolicy.implies( any(), any() ) ).thenReturn( false );
-        setField( "databasePolicy", dbPolicy );
+        mgr.staticPolicy().setDatabasePolicy( dbPolicy );
 
         assertFalse( mgr.allowedByLocalPolicy( new Principal[]{ alice }, perm ) );
     }
@@ -808,7 +803,7 @@ class DefaultAuthorizationManagerCITest {
     @Test
     void getDatabasePolicyReturnsConfiguredInstance() throws Exception {
         final DatabasePolicy dbPolicy = mock( DatabasePolicy.class );
-        setField( "databasePolicy", dbPolicy );
+        mgr.staticPolicy().setDatabasePolicy( dbPolicy );
         assertSame( dbPolicy, mgr.getDatabasePolicy() );
     }
 

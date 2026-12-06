@@ -139,6 +139,30 @@ class DefaultAuthorizationManagerDecisionTest {
     // ---- decisions fire the matching security event --------------------------------------------------------------
 
     @Test
+    void aMissingSessionOrPermissionIsDeniedAsNoSession() {
+        mgr.addWikiEventListener( listener );
+
+        assertFalse( mgr.checkPermission( null, new PagePermission( "test:P", "view" ) ) );
+        final WikiSecurityEvent noSession = ( WikiSecurityEvent ) seen.get( 0 );
+        assertEquals( WikiSecurityEvent.ACCESS_DENIED, noSession.getType() );
+        assertEquals( 3, noSession.getAttributes().size() );
+        assertEquals( "no-session", noSession.getAttributes().get( "reason" ) );
+        assertEquals( "none", noSession.getAttributes().get( "authStatus" ) );
+        assertEquals( "", noSession.getAttributes().get( "roles" ) );
+
+        seen.clear();
+        final Session bob = session( false, new WikiPrincipal( "bob" ), Role.ANONYMOUS, Role.ALL );
+        assertFalse( mgr.checkPermission( bob, null ) );
+        final WikiSecurityEvent noPermission = ( WikiSecurityEvent ) seen.get( 0 );
+        assertEquals( "no-session", noPermission.getAttributes().get( "reason" ) );
+        assertEquals( "anonymous", noPermission.getAttributes().get( "authStatus" ) );
+        assertEquals( "Anonymous,All", noPermission.getAttributes().get( "roles" ) );
+        assertFalse( mgr.isPermitted( bob, null ) );
+        assertEquals( 1, seen.size(), "isPermitted fires nothing" );
+    }
+
+
+    @Test
     void anAllowedDecisionFiresAccessAllowedAndADeniedOneFiresAccessDeniedWithTheReason() {
         final DefaultAuthorizationManager m = spy( mgr );
         m.addWikiEventListener( listener );

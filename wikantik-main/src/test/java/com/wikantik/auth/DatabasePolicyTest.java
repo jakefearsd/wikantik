@@ -500,8 +500,8 @@ class DatabasePolicyTest
     /**
      * Verifies that when {@code wikantik.admin.bootstrap} is set in properties,
      * the DefaultAuthorizationManager stores the configured bootstrap admin name.
-     * Uses reflection to verify the field since JAAS authentication is not available
-     * in the test module.
+     * Reads the configured name from the override directly, since JAAS authentication is
+     * not available in the test module.
      */
     @Test
     void testBootstrapPropertyIsReadDuringInitialization() throws Exception
@@ -511,11 +511,7 @@ class DatabasePolicyTest
         final TestEngine engine = new TestEngine( props );
         final AuthorizationManager authMgr = engine.getManager( AuthorizationManager.class );
 
-        // Use reflection to verify the private field
-        final java.lang.reflect.Field field =
-                DefaultAuthorizationManager.class.getDeclaredField( "bootstrapAdmin" );
-        field.setAccessible( true );
-        final String bootstrapAdmin = (String) field.get( authMgr );
+        final String bootstrapAdmin = ( ( DefaultAuthorizationManager ) authMgr ).bootstrapOverride().admin();
 
         assertEquals( "testadmin", bootstrapAdmin,
                 "bootstrapAdmin field should equal the configured property value" );
@@ -561,10 +557,7 @@ class DatabasePolicyTest
         final TestEngine engine = new TestEngine( props );
         final AuthorizationManager authMgr = engine.getManager( AuthorizationManager.class );
 
-        final java.lang.reflect.Field field =
-                DefaultAuthorizationManager.class.getDeclaredField( "bootstrapAdmin" );
-        field.setAccessible( true );
-        final String bootstrapAdmin = (String) field.get( authMgr );
+        final String bootstrapAdmin = ( ( DefaultAuthorizationManager ) authMgr ).bootstrapOverride().admin();
 
         assertNull( bootstrapAdmin,
                 "Blank bootstrap admin property should be normalized to null" );

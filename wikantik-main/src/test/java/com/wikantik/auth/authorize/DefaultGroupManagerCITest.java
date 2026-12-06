@@ -286,4 +286,68 @@ public class DefaultGroupManagerCITest {
         final GroupDatabase second = m_groupMgr.getGroupDatabase();
         assertSame( first, second, "getGroupDatabase() should return the same cached instance" );
     }
+
+    // ---- parseGroup: name and member-line normalization (characterization) ----
+
+    @Test
+    public void testParseGroupNullNameInCreateModeIsMyGroup() throws Exception {
+        final Group group = m_groupMgr.parseGroup( null, null, true );
+        assertEquals( "MyGroup", group.getName() );
+        assertEquals( 0, group.members().length );
+    }
+
+    @Test
+    public void testParseGroupNullNameOutsideCreateModeIsRejected() {
+        final WikiSecurityException e = assertThrows( WikiSecurityException.class,
+                () -> m_groupMgr.parseGroup( null, "Alice", false ) );
+        assertEquals( "Group name cannot be blank.", e.getMessage() );
+    }
+
+    @Test
+    public void testParseGroupRestrictedNameIsRejected() {
+        final WikiSecurityException e = assertThrows( WikiSecurityException.class,
+                () -> m_groupMgr.parseGroup( "Authenticated", "Alice", true ) );
+        assertEquals( "Illegal group name: Authenticated", e.getMessage() );
+    }
+
+    @Test
+    public void testParseGroupTrimsNameAndMembers() throws Exception {
+        final Group group = m_groupMgr.parseGroup( "  CITest2  ", "  Alice \n\n Bob  \n", true );
+        assertEquals( "CITest2", group.getName() );
+        assertEquals( 2, group.members().length );
+        assertTrue( group.isMember( new WikiPrincipal( "Alice" ) ) );
+        assertTrue( group.isMember( new WikiPrincipal( "Bob" ) ) );
+    }
+
+    @Test
+    public void testParseGroupNonEmptyMemberLineReplacesExistingMembersAndKeepsAuditFields() throws Exception {
+        m_groupMgr.setGroup( m_session, m_groupMgr.parseGroup( "CITest", "Alice\nBob", true ) );
+        final Group saved = m_groupMgr.getGroup( "CITest" );
+
+        final Group reparsed = m_groupMgr.parseGroup( "CITest", "Charlie", false );
+        assertEquals( 1, reparsed.members().length );
+        assertTrue( reparsed.isMember( new WikiPrincipal( "Charlie" ) ) );
+        assertFalse( reparsed.isMember( new WikiPrincipal( "Alice" ) ) );
+        assertEquals( saved.getCreator(), reparsed.getCreator() );
+        assertEquals( saved.getCreated(), reparsed.getCreated() );
+        assertEquals( saved.getModifier(), reparsed.getModifier() );
+        assertEquals( saved.getLastModified(), reparsed.getLastModified() );
+    }
+
+    @Test
+    public void testParseGroupBlankMemberLineKeepsExistingMembers() throws Exception {
+        m_groupMgr.setGroup( m_session, m_groupMgr.parseGroup( "CITest", "Alice\nBob", true ) );
+        final Group reparsed = m_groupMgr.parseGroup( "CITest", "   ", true );
+        assertEquals( 2, reparsed.members().length );
+    }
+
+    @Test
+    public void testActionPerformedIgnoresOtherSecurityEvents() throws Exception {
+        m_groupMgr.setGroup( m_session, m_groupMgr.parseGroup( "CITest", "Alice", true ) );
+        m_trap.clearEvents();
+        final WikiSecurityEvent other = new WikiSecurityEvent( m_session, WikiSecurityEvent.LOGIN_AUTHENTICATED, null, null );
+        m_groupMgr.actionPerformed( other );
+        assertEquals( 0, m_trap.events().length );
+        assertTrue( m_groupMgr.getGroup( "CITest" ).isMember( new WikiPrincipal( "Alice" ) ) );
+    }
 }

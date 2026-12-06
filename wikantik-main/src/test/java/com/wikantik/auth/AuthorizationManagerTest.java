@@ -43,7 +43,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
-import java.lang.reflect.Field;
 import java.security.Permission;
 import java.security.Principal;
 import java.util.Properties;
@@ -744,14 +743,13 @@ public class AuthorizationManagerTest {
      */
     @Test
     public void testAllowedByLocalPolicyWithNullPolicy() throws Exception {
-        // Use reflection to temporarily set localPolicy to null to simulate startup race condition
-        final Field localPolicyField = DefaultAuthorizationManager.class.getDeclaredField( "localPolicy" );
-        localPolicyField.setAccessible( true );
-        final Object originalPolicy = localPolicyField.get( m_auth );
+        // Temporarily clear the file policy to simulate the startup race condition
+        final StaticSecurityPolicy policy = ( ( DefaultAuthorizationManager ) m_auth ).staticPolicy();
+        final org.freshcookies.security.policy.LocalPolicy originalPolicy = policy.localPolicy();
 
         try {
             // Set local policy to null to simulate the startup window
-            localPolicyField.set( m_auth, null );
+            policy.setLocalPolicy( null );
 
             // Create an anonymous session
             final Session session = WikiSessionTest.anonymousSession( m_engine );
@@ -766,7 +764,7 @@ public class AuthorizationManagerTest {
 
         } finally {
             // Restore the original policy
-            localPolicyField.set( m_auth, originalPolicy );
+            policy.setLocalPolicy( originalPolicy );
         }
     }
 

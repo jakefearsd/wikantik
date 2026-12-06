@@ -31,7 +31,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
-import java.lang.reflect.Field;
 import java.sql.Connection;
 import java.sql.Statement;
 
@@ -65,9 +64,7 @@ class ProfileNamePolicyGrantTest {
         }
         engine = new TestEngine( TestEngine.getTestProperties() );
         authz = ( DefaultAuthorizationManager ) engine.getManager( AuthorizationManager.class );
-        final Field f = DefaultAuthorizationManager.class.getDeclaredField( "databasePolicy" );
-        f.setAccessible( true );
-        f.set( authz, new DatabasePolicy( ds, "policy_grants" ) );
+        authz.staticPolicy().setDatabasePolicy( new DatabasePolicy( ds, "policy_grants" ) );
     }
 
     @AfterEach

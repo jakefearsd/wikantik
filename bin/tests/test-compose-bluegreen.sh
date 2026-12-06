@@ -106,6 +106,9 @@ img="$(jq -r '.services.proxy.image' <<<"${bg_json}")"
 [[ "${img}" =~ ^caddy:2\.[0-9]+\.[0-9]+-alpine@sha256:[0-9a-f]{64}$ ]] || fail "proxy image not pinned by tag and digest: ${img}"
 [[ "$(jq -r '.services.proxy.restart' <<<"${bg_json}")" == always ]] || fail "proxy restart must be always"
 ok "proxy image pinned: ${img}"
+jq -e '.services.proxy.volumes | map(select(.target == "/var/log/caddy" and (.source == "wikantik-proxy-logs" or (.source // "" | endswith("_wikantik-proxy-logs"))))) | length == 1' \
+    <<<"${bg_json}" >/dev/null || fail "proxy must keep its access log on the wikantik-proxy-logs volume at /var/log/caddy"
+ok "proxy access log is on its own volume"
 
 # (f) Dockerfile label.
 grep -q '^LABEL com.wikantik.ha.lease-supported="true"' Dockerfile || fail "Dockerfile lacks the lease-supported label"
@@ -117,7 +120,7 @@ CF=docker/proxy/Caddyfile
 for d in 'admin off' 'auto_https off' 'trusted_proxies static private_ranges' ':8080 {' \
          'reverse_proxy wikantik-blue:8080 wikantik-green:8080' 'lb_policy first' 'health_uri /api/health/ready' \
          'health_interval 500ms' 'health_timeout 1s' 'health_fails 2' 'health_passes 2' 'health_status 200' 'lb_try_duration 60s' \
-         'lb_try_interval 250ms' 'flush_interval -1'; do
+         'lb_try_interval 250ms' 'flush_interval -1' 'output file /var/log/caddy/access.log' 'format json'; do
     grep -qF "${d}" "${CF}" || fail "Caddyfile lacks: ${d}"
 done
 ok "Caddyfile has every required directive"

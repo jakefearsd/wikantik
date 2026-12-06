@@ -104,6 +104,7 @@ services:
       - "${WIKANTIK_HOST_PORT:-8080}:8080"
     volumes:
       - ./docker/proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - wikantik-proxy-logs:/var/log/caddy
     deploy:
       resources:
         limits:
@@ -116,3 +117,4 @@ volumes:
   wikantik-work-green:
   wikantik-logs-green:
   wikantik-profiling-green:
+  wikantik-proxy-logs:

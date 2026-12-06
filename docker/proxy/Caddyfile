@@ -10,6 +10,20 @@
 }
 
 :8080 {
+	# Access log: one JSON line per request, for both slots, on the wikantik-proxy-logs volume so it outlives
+	# slot recreation (Tomcat's own access log lives in each slot's container layer and does not). Caddy
+	# redacts Cookie, Set-Cookie, Authorization and Proxy-Authorization. Rolled at 100 MiB, gzipped, kept
+	# 30 days. Tail it with: docker exec <proxy container> tail -F /var/log/caddy/access.log
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 100MiB
+			roll_keep 20
+			roll_keep_for 720h
+		}
+		format json
+	}
+	# Which slot answered, so a log line can be tied to blue or green.
+	log_append upstream {http.reverse_proxy.upstream.hostport}
 	reverse_proxy wikantik-blue:8080 wikantik-green:8080 {
 		lb_policy first
 		health_uri /api/health/ready

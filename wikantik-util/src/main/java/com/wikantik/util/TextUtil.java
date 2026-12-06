@@ -18,17 +18,10 @@
  */
 package com.wikantik.util;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-
-import java.io.File;
-import java.io.IOException;
-import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
-import java.util.Locale;
 import java.util.NoSuchElementException;
 import java.util.Properties;
+import java.util.Locale;
 import java.util.Random;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -39,7 +32,7 @@ import java.util.stream.IntStream;
  */
 public final class TextUtil {
 
-    private static final Logger LOG = LogManager.getLogger( TextUtil.class );
+    private static final Random RANDOM = new SecureRandom();
 
     static final String HEX_DIGITS = "0123456789ABCDEF";
 
@@ -59,85 +52,14 @@ public final class TextUtil {
     /** Private constructor prevents instantiation. */
     private TextUtil() {}
 
-    /**
-     *  java.net.URLEncoder.encode() method in JDK < 1.4 is buggy.  This duplicates its functionality.
-     *
-     *  @param rs the string to encode
-     *  @return the URL-encoded string
-     */
+    /** @see UrlCodec#encode(byte[]) */
     static String urlEncode( final byte[] rs ) {
-    	final StringBuilder result = new StringBuilder( rs.length * 2 );
-
-        // Does the URLEncoding.  We could use the java.net one, but it does not eat byte[]s.
-        for( final byte r : rs ) {
-            final char c = ( char )r;
-            switch( c ) {
-            case '_':
-            case '.':
-            case '*':
-            case '-':
-            case '/':
-                result.append( c );
-                break;
-            case ' ':
-                result.append( '+' );
-                break;
-            default:
-                if( ( c >= 'a' && c <= 'z' ) || ( c >= 'A' && c <= 'Z' ) || ( c >= '0' && c <= '9' ) ) {
-                    result.append( c );
-                } else {
-                    result.append( '%' );
-                    result.append( HEX_DIGITS.charAt( ( c & 0xF0 ) >> 4 ) );
-                    result.append( HEX_DIGITS.charAt( c & 0x0F ) );
-                }
-            }
-        }
-
-        return result.toString();
+        return UrlCodec.encode( rs );
     }
 
-    /**
-     *  URL encoder does not handle all characters correctly. See <A HREF="http://developer.java.sun.com/developer/bugParade/bugs/4257115.html">
-     *  Bug parade, bug #4257115</A> for more information.
-     *  <P>
-     *  Thanks to CJB for this fix.
-     *
-     *  @param bytes The byte array containing the bytes of the string
-     *  @param encoding The encoding in which the string should be interpreted
-     *  @return A decoded String
-     *
-     *  @throws IllegalArgumentException If the byte array is not a valid string.
-     */
-    static String urlDecode( final byte[] bytes, final String encoding ) throws  IllegalArgumentException {
-        if( bytes == null ) {
-            return null;
-        }
-
-        final byte[] decodeBytes = new byte[ bytes.length ];
-        int decodedByteCount = 0;
-
-        try {
-            for( int count = 0; count < bytes.length; count++ ) {
-                switch( bytes[count] ) {
-                  case '+':
-                    decodeBytes[decodedByteCount++] = ( byte ) ' ';
-                    break ;
-
-                  case '%':
-                    decodeBytes[decodedByteCount++] = ( byte )( ( HEX_DIGITS.indexOf( bytes[++count] ) << 4 ) +
-                                                                ( HEX_DIGITS.indexOf( bytes[++count] ) ) );
-                    break ;
-
-                  default:
-                    decodeBytes[decodedByteCount++] = bytes[count] ;
-                }
-            }
-
-        } catch( final IndexOutOfBoundsException ae ) {
-            throw new IllegalArgumentException( "Malformed UTF-8 string?", ae );
-        }
-
-        return new String(decodeBytes, 0, decodedByteCount, Charset.forName( encoding ) );
+    /** @see UrlCodec#decode(byte[], String) */
+    static String urlDecode( final byte[] bytes, final String encoding ) throws IllegalArgumentException {
+        return UrlCodec.decode( bytes, encoding );
     }
 
     /**
@@ -147,12 +69,7 @@ public final class TextUtil {
      *  @return An URLEncoded string.
      */
     public static String urlEncodeUTF8( final String text ) {
-        // If text is null, just return an empty string
-        if ( text == null ) {
-            return "";
-        }
-
-        return urlEncode( text.getBytes( StandardCharsets.UTF_8 ) );
+        return UrlCodec.encodeUtf8( text );
     }
 
     /**
@@ -162,11 +79,7 @@ public final class TextUtil {
      *  @return A plain, normal string.
      */
     public static String urlDecodeUTF8( final String utf8 ) {
-        if( utf8 == null ) {
-            return null;
-        }
-
-        return urlDecode( utf8.getBytes( StandardCharsets.ISO_8859_1 ), StandardCharsets.UTF_8.toString() );
+        return UrlCodec.decodeUtf8( utf8 );
     }
 
     /**
@@ -179,12 +92,7 @@ public final class TextUtil {
      * @return A URL encoded string.
      */
     public static String urlEncode( final String data, final String encoding ) {
-        // Presumably, the same caveats apply as in FileSystemProvider. Don't see why it would be horribly kludgy, though.
-        if( StandardCharsets.UTF_8.toString().equals( encoding ) ) {
-            return urlEncodeUTF8( data );
-        }
-
-        return urlEncode( data.getBytes( Charset.forName( encoding ) ) );
+        return UrlCodec.encode( data, encoding );
     }
 
     /**
@@ -198,12 +106,7 @@ public final class TextUtil {
      * @throws IllegalArgumentException If the data cannot be decoded.
      */
     public static String urlDecode( final String data, final String encoding ) throws IllegalArgumentException {
-        // Presumably, the same caveats apply as in FileSystemProvider. Don't see why it would be horribly kludgy, though.
-        if( StandardCharsets.UTF_8.name().equals( encoding ) ) {
-            return urlDecodeUTF8( data );
-        }
-
-        return urlDecode( data.getBytes( Charset.forName( encoding ) ), encoding );
+        return UrlCodec.decode( data, encoding );
     }
 
     /**
@@ -315,13 +218,58 @@ public final class TextUtil {
      *  @return The parsed value (or defvalue).
      */
     public static int parseIntParameter( final String value, final int defvalue ) {
-        try {
-            return Integer.parseInt( value.trim() );
-        } catch( final Exception e ) {
-            LOG.debug( "parseIntParameter: cannot parse '{}' — returning default {}", value, defvalue );
-        }
+        return ValueParsing.parseIntParameter( value, defvalue );
+    }
 
-        return defvalue;
+    /**
+     *  Parses a double from a string, returning the default on null/blank/non-numeric input.
+     *  Sibling of {@link #parseIntParameter(String, int)}.
+     *
+     *  @param value    The string to parse (may be null).
+     *  @param defvalue The value to return when {@code value} is not a finite double.
+     *  @return The parsed double, or {@code defvalue}.
+     */
+    public static double parseDoubleParameter( final String value, final double defvalue ) {
+        return ValueParsing.parseDoubleParameter( value, defvalue );
+    }
+
+    /**
+     *  Parses a string as a positive integer, returning the default if the value is
+     *  {@code null}, empty, non-positive, or not a valid integer.
+     *
+     *  @param value        the string to parse
+     *  @param defaultValue the value to return when parsing fails or the result is not positive
+     *  @return the parsed positive integer, or {@code defaultValue}
+     *  @since 3.0.8
+     */
+    public static int parsePositiveInt( final String value, final int defaultValue ) {
+        return ValueParsing.parsePositiveInt( value, defaultValue );
+    }
+
+    /**
+     *  Returns true, if the argument contains a number, otherwise false. In a quick test this is roughly the same
+     *  speed as Integer.parseInt() if the argument is a number, and roughly ten times the speed, if the argument
+     *  is NOT a number.
+     *
+     *  @since 2.4
+     *  @param s String to check
+     *  @return True, if s represents a number.  False otherwise.
+     */
+    public static boolean isNumber( String s ) {
+        return ValueParsing.isNumber( s );
+    }
+
+    /**
+     *  Returns true, if the string "val" denotes a positive string.  Allowed values are "yes", "on", and "true".
+     *  Comparison is case-insignificant. Null values are safe.
+     *
+     *  @param val Value to check.
+     *  @return True, if val is "true", "on", or "yes"; otherwise false.
+     *
+     *  @since 2.0.26
+     */
+    public static boolean isPositive( String val ) {
+        return ValueParsing.isPositive( val );
     }
 
     /**
@@ -339,28 +287,7 @@ public final class TextUtil {
      *  @return The property value as an integer (or defVal).
      */
     public static int getIntegerProperty( final Properties props, final String key, final int defVal ) {
-        String val = System.getProperties().getProperty( key, System.getenv( key.replace( ".", "_" ) ) );
-        if( val == null ) {
-            val = props.getProperty( key );
-        }
-        return parseIntParameter( val, defVal );
-    }
-
-    /**
-     *  Parses a double from a string, returning the default on null/blank/non-numeric input.
-     *  Sibling of {@link #parseIntParameter(String, int)}.
-     *
-     *  @param value    The string to parse (may be null).
-     *  @param defvalue The value to return when {@code value} is not a finite double.
-     *  @return The parsed double, or {@code defvalue}.
-     */
-    public static double parseDoubleParameter( final String value, final double defvalue ) {
-        try {
-            return Double.parseDouble( value.trim() );
-        } catch( final Exception e ) {
-            LOG.debug( "parseDoubleParameter: cannot parse '{}' — returning default {}", value, defvalue );
-        }
-        return defvalue;
+        return PropertyLookup.getIntegerProperty( props, key, defVal );
     }
 
     /**
@@ -375,11 +302,7 @@ public final class TextUtil {
      *  @return The property value as a double (or {@code defVal}).
      */
     public static double getDoubleProperty( final Properties props, final String key, final double defVal ) {
-        String val = System.getProperties().getProperty( key, System.getenv( key.replace( ".", "_" ) ) );
-        if( val == null ) {
-            val = props == null ? null : props.getProperty( key );
-        }
-        return parseDoubleParameter( val, defVal );
+        return PropertyLookup.getDoubleProperty( props, key, defVal );
     }
 
     /**
@@ -400,15 +323,7 @@ public final class TextUtil {
      *  @since 2.0.11
      */
     public static boolean getBooleanProperty( final Properties props, final String key, final boolean defval ) {
-        String val = System.getProperties().getProperty( key, System.getenv( key.replace( ".", "_" ) ) );
-        if( val == null ) {
-            val = props.getProperty( key );
-        }
-        if( val == null ) {
-            return defval;
-        }
-
-        return isPositive( val );
+        return PropertyLookup.getBooleanProperty( props, key, defval );
     }
 
     /**
@@ -426,14 +341,7 @@ public final class TextUtil {
      * @since 2.1.151
      */
     public static String getStringProperty( final Properties props, final String key, final String defval ) {
-        String val = System.getProperties().getProperty( key, System.getenv( key.replace( ".", "_" ) ) );
-        if( val == null ) {
-            val = props.getProperty( key );
-        }
-        if( val == null ) {
-            return defval;
-        }
-        return val.trim();
+        return PropertyLookup.getStringProperty( props, key, defval );
     }
 
     /**
@@ -447,11 +355,7 @@ public final class TextUtil {
      *  @since 2.0.26 (on TextUtils, moved To WikiEngine on 2.11.0-M1 and back to TextUtils on 2.11.0-M6)
      */
     public static String getRequiredProperty( final Properties props, final String key ) throws NoSuchElementException {
-        final String value = getStringProperty( props, key, null );
-        if( value == null ) {
-            throw new NoSuchElementException( "Required property not found: " + key );
-        }
-        return value;
+        return PropertyLookup.getRequiredProperty( props, key );
     }
 
     /**
@@ -464,13 +368,7 @@ public final class TextUtil {
      * @return The property value.
      */
     public static String getRequiredProperty( final Properties props, final String key, final String deprecatedKey ) throws NoSuchElementException {
-        final String value = getStringProperty( props, deprecatedKey, null );
-        if( value == null || value.isBlank() ) {
-            return getRequiredProperty( props, key );
-        }
-        LOG.warn( "{} is being deprecated and will be removed on a future version, please consider using {} instead " +
-                  "in your wikantik[-custom].properties file", deprecatedKey, key );
-        return value;
+        return PropertyLookup.getRequiredProperty( props, key, deprecatedKey );
     }
 
     /**
@@ -488,41 +386,7 @@ public final class TextUtil {
      *  @since 2.10.1
      */
     public static String getCanonicalFilePathProperty( final Properties props, final String key, final String defval ) {
-        String val = System.getProperties().getProperty( key, System.getenv( key.replace( ".", "_" ) ) );
-        if( val == null ) {
-            val = props.getProperty( key );
-        }
-
-        if( val == null || val.isBlank() ) {
-            val = defval;
-        }
-
-        String result;
-        try {
-            result = new File( new File( val.trim() ).getCanonicalPath() ).getAbsolutePath();
-        } catch( final IOException e ) {
-            result = val.trim();
-        }
-        return result;
-    }
-
-    /**
-     *  Returns true, if the string "val" denotes a positive string.  Allowed values are "yes", "on", and "true".
-     *  Comparison is case-insignificant. Null values are safe.
-     *
-     *  @param val Value to check.
-     *  @return True, if val is "true", "on", or "yes"; otherwise false.
-     *
-     *  @since 2.0.26
-     */
-    public static boolean isPositive( String val ) {
-        if( val == null ) {
-        	return false;
-        }
-        val = val.trim();
-        return "true".equalsIgnoreCase( val )
-               || "on".equalsIgnoreCase( val )
-               || "yes".equalsIgnoreCase( val );
+        return PropertyLookup.getCanonicalFilePathProperty( props, key, defval );
     }
 
     /**
@@ -567,31 +431,6 @@ public final class TextUtil {
         return sb.toString();
     }
 
-    private static final int EOI   = 0;
-    private static final int LOWER = 1;
-    private static final int UPPER = 2;
-    private static final int DIGIT = 3;
-    private static final int OTHER = 4;
-    private static final Random RANDOM = new SecureRandom();
-
-    private static int getCharKind( final int c ) {
-        if( c == -1 ) {
-            return EOI;
-        }
-
-        final char ch = ( char )c;
-
-        if( Character.isLowerCase( ch ) ) {
-            return LOWER;
-        } else if( Character.isUpperCase( ch ) ) {
-            return UPPER;
-        } else if( Character.isDigit( ch ) ) {
-            return DIGIT;
-        } else {
-            return OTHER;
-        }
-    }
-
     /**
      *  Adds spaces in suitable locations of the input string.  This is used to transform a WikiName into a more readable format.
      *
@@ -599,7 +438,7 @@ public final class TextUtil {
      *  @return A beautified string.
      */
     public static String beautifyString( final String s ) {
-        return beautifyString( s, " " );
+        return WikiNames.beautifyString( s );
     }
 
     /**
@@ -611,61 +450,7 @@ public final class TextUtil {
      *  @since 2.1.127
      */
     public static String beautifyString( final String s, final String space ) {
-        if( s == null || s.isEmpty() ) {
-        	return "";
-        }
-
-        final StringBuilder result = new StringBuilder();
-
-        int cur = s.charAt( 0 );
-        int curKind = getCharKind( cur );
-
-        int prevKind = LOWER;
-        int nextKind;
-        int next;
-        int nextPos = 1;
-
-        while( curKind != EOI ) {
-            next = ( nextPos < s.length() ) ? s.charAt( nextPos++ ) : -1;
-            nextKind = getCharKind( next );
-
-            if( endsAcronym( prevKind, curKind, nextKind ) ) {
-                result.append( space );
-                result.append( ( char ) cur );
-            } else {
-                result.append( ( char ) cur );
-                if( isWordBoundary( curKind, nextKind ) ) {
-                    result.append( space );
-                }
-            }
-            prevKind = curKind;
-            cur      = next;
-            curKind  = nextKind;
-        }
-
-        return result.toString();
-    }
-
-    /**
-     * True when the current upper-case letter starts a new word after an acronym, e.g. the "P" in
-     * "HTMLParser": previous and current are upper case and the next is lower case. The space goes
-     * BEFORE the current character, unlike {@link #isWordBoundary}.
-     */
-    private static boolean endsAcronym( final int prevKind, final int curKind, final int nextKind ) {
-        return prevKind == UPPER && curKind == UPPER && nextKind == LOWER;
-    }
-
-    /**
-     * True when a space belongs AFTER the current character: a letter/digit class change other
-     * than upper-to-lower (which is the normal inside of a CamelCase word).
-     */
-    private static boolean isWordBoundary( final int curKind, final int nextKind ) {
-        return switch( curKind ) {
-            case UPPER -> nextKind == DIGIT;
-            case LOWER -> nextKind == DIGIT || nextKind == UPPER;
-            case DIGIT -> nextKind == UPPER || nextKind == LOWER;
-            default -> false;
-        };
+        return WikiNames.beautifyString( s, space );
     }
 
     /**
@@ -679,48 +464,17 @@ public final class TextUtil {
      *  @since 2.6
      */
     public static String cleanString( String text, final String allowedChars ) {
-        if( text == null ) {
-            return null;
-        }
+        return WikiNames.cleanString( text, allowedChars );
+    }
 
-        text = text.trim();
-        final StringBuilder clean = new StringBuilder( text.length() );
-
-        //  Remove non-alphanumeric characters that should not be put inside WikiNames.  Note that all valid Unicode letters are
-        //  considered okay for WikiNames. It is the problem of the WikiPageProvider to take care of actually storing that information.
-        //
-        //  Also capitalize things, if necessary.
-
-        boolean isWord = true;  // If true, we've just crossed a word boundary
-        boolean wasSpace = false;
-        for( int i = 0; i < text.length(); i++ ) {
-            char ch = text.charAt( i );
-
-            //  Cleans away repetitive whitespace and only uses the first one.
-            if( Character.isWhitespace( ch ) ) {
-                if( wasSpace ) {
-                    continue;
-                }
-
-                wasSpace = true;
-            } else {
-                wasSpace = false;
-            }
-
-            //  Check if it is allowed to use this char, and capitalize, if necessary.
-            if( Character.isLetterOrDigit( ch ) || allowedChars.indexOf( ch ) != -1 ) {
-                // Is a letter
-                if( isWord ) {
-                    ch = Character.toUpperCase( ch );
-                }
-                clean.append( ch );
-                isWord = false;
-            } else {
-                isWord = true;
-            }
-        }
-
-        return clean.toString();
+    /**
+     *  Escapes XML entities in an HTML-compatible way (i.e. does not escape entities that are already escaped).
+     *
+     *  @param buf String to be escaped.
+     *  @return An escaped string.
+     */
+    public static String escapeHTMLEntities( final String buf ) {
+        return HtmlEscaper.escapeHTMLEntities( buf );
     }
 
     /**
@@ -735,14 +489,7 @@ public final class TextUtil {
      *  @since 3.0.8
      */
     public static String escapeHtml( final String text ) {
-        if ( text == null || text.isEmpty() ) {
-            return "";
-        }
-        return text
-            .replace( "&", "&amp;" )
-            .replace( "<", "&lt;" )
-            .replace( ">", "&gt;" )
-            .replace( "\"", "&quot;" );
+        return HtmlEscaper.escapeHtml( text );
     }
 
     /**
@@ -761,91 +508,6 @@ public final class TextUtil {
     }
 
     /**
-     *  Parses a string as a positive integer, returning the default if the value is
-     *  {@code null}, empty, non-positive, or not a valid integer.
-     *
-     *  @param value        the string to parse
-     *  @param defaultValue the value to return when parsing fails or the result is not positive
-     *  @return the parsed positive integer, or {@code defaultValue}
-     *  @since 3.0.8
-     */
-    public static int parsePositiveInt( final String value, final int defaultValue ) {
-        if ( value == null || value.isEmpty() ) {
-            return defaultValue;
-        }
-        try {
-            final int parsed = Integer.parseInt( value );
-            return parsed > 0 ? parsed : defaultValue;
-        } catch ( final NumberFormatException e ) {
-            // Callers pass request parameters or properties; the documented result of bad input is the default.
-            LOG.debug( "'{}' is not an integer; using default {}: {}", value, defaultValue, e.getMessage() );
-            return defaultValue;
-        }
-    }
-
-    /**
-     *  Escapes XML entities in an HTML-compatible way (i.e. does not escape entities that are already escaped).
-     *
-     *  @param buf String to be escaped.
-     *  @return An escaped string.
-     */
-    public static String escapeHTMLEntities( final String buf ) {
-        final StringBuilder out = new StringBuilder( buf.length() + 20 );
-        for( int i = 0; i < buf.length(); i++ ) {
-            final char ch = buf.charAt( i );
-            switch( ch ) {
-                case '<'  -> out.append( "&lt;" );
-                case '>'  -> out.append( "&gt;" );
-                case '\"' -> out.append( "&quot;" );
-                case '&'  -> i = escapeAmpersand( buf, i, out );
-                default   -> out.append( ch );
-            }
-        }
-        return out.toString();
-    }
-
-    /**
-     * Handles a {@code &} at position {@code start}. If the characters immediately
-     * following form an existing entity reference (e.g. {@code &amp;}, {@code &#39;}),
-     * the entity is copied verbatim and the index of its terminating {@code ;} is
-     * returned so the outer loop advances past it. Otherwise {@code &amp;} is appended
-     * and the original index is returned.
-     */
-    private static int escapeAmpersand( final String buf, final int start, final StringBuilder out ) {
-        final int entityEnd = findExistingEntityEnd( buf, start );
-        if( entityEnd < 0 ) {
-            out.append( "&amp;" );
-            return start;
-        }
-        out.append( buf, start, entityEnd + 1 );
-        return entityEnd;
-    }
-
-    /**
-     * Scans forward from an {@code &} at {@code ampIdx} looking for a well-formed
-     * entity reference. Returns the index of the terminating {@code ;} if one is
-     * found before any disallowed character, or {@code -1} if the ampersand is bare.
-     */
-    private static int findExistingEntityEnd( final String buf, final int ampIdx ) {
-        if( ampIdx >= buf.length() - 1 ) {
-            return -1;
-        }
-        for( int j = ampIdx; j < buf.length(); j++ ) {
-            final char c = buf.charAt( j );
-            if( c == ';' ) {
-                return j;
-            }
-            final boolean isEntityChar = Character.isLetterOrDigit( c )
-                    || ( c == '#' && j == ampIdx + 1 )
-                    || c == '&';
-            if( !isEntityChar ) {
-                return -1;
-            }
-        }
-        return -1;
-    }
-
-    /**
      *  Counts the number of sections (separated with "----") from the page.
      *
      *  @param pagedata The WikiText to parse.
@@ -853,16 +515,7 @@ public final class TextUtil {
      *  @since 2.1.86.
      */
     public static int countSections( final String pagedata ) {
-        int tags  = 0;
-        int start = 0;
-
-        while( ( start = pagedata.indexOf( "----", start ) ) != -1 ) {
-            tags++;
-            start += 4; // Skip this "----"
-        }
-
-        // The first section does not get the "----"
-        return !pagedata.isEmpty() ? tags + 1 : 0;
+        return PageSections.countSections( pagedata );
     }
 
     /**
@@ -876,29 +529,7 @@ public final class TextUtil {
      *  @since 2.1.86.
      */
     public static String getSection( final String pagedata, final int section ) throws IllegalArgumentException {
-        int tags  = 0;
-        int start = 0;
-        int previous = 0;
-
-        while( ( start = pagedata.indexOf( "----", start ) ) != -1 ) {
-            if( ++tags == section ) {
-                return pagedata.substring( previous, start );
-            }
-
-            start += 4; // Skip this "----"
-            // allow additional dashes, treat it as if it was a correct 4-dash
-            while (start < pagedata.length() && pagedata.charAt( start ) == '-') {
-                start++;
-            }
-
-            previous = start;
-        }
-
-        if( ++tags == section ) {
-            return pagedata.substring( previous );
-        }
-
-        throw new IllegalArgumentException( "There is no section no. " + section + " on the page." );
+        return PageSections.getSection( pagedata, section );
     }
 
     /**
@@ -949,33 +580,6 @@ public final class TextUtil {
         }
 
         return sb.toString();
-    }
-
-    /**
-     *  Returns true, if the argument contains a number, otherwise false. In a quick test this is roughly the same
-     *  speed as Integer.parseInt() if the argument is a number, and roughly ten times the speed, if the argument
-     *  is NOT a number.
-     *
-     *  @since 2.4
-     *  @param s String to check
-     *  @return True, if s represents a number.  False otherwise.
-     */
-    public static boolean isNumber( String s ) {
-        if( s == null ) {
-        	return false;
-        }
-
-        if( s.length() > 1 && s.charAt(0) == '-' ) {
-        	s = s.substring( 1 );
-        }
-
-        for( int i = 0; i < s.length(); i++ ) {
-            if( !Character.isDigit( s.charAt( i ) ) ) {
-            	return false;
-            }
-        }
-
-        return true;
     }
 
     /**

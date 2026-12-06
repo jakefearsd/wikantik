@@ -111,7 +111,7 @@ public final class HumanComparator implements Comparator< String > {
 
             // If case makes a difference, note the difference the first time
             // it's encountered
-            caseComparison = updateCaseComparison( caseComparison, c1, c2, lc1, lc2 );
+            caseComparison = CharRules.updateCaseComparison( caseComparison, c1, c2, lc1, lc2 );
             // Do the rest of the tests in lower case
             c1 = lc1;
             c2 = lc2;
@@ -139,24 +139,6 @@ public final class HumanComparator implements Comparator< String > {
         return len1 - len2;
     }
 
-    /**
-     * Notes the first case-only difference encountered between two otherwise
-     * equal characters, deferring it as the final tie-breaker (see
-     * {@link #compare(String, String)}).
-     */
-    private int updateCaseComparison( final int caseComparison, final char c1, final char c2,
-                                       final char lc1, final char lc2 )
-    {
-        if( caseComparison == 0 && c1 != c2 && lc1 == lc2 )
-        {
-            if( Character.isLowerCase( c1 ) )
-                return 1;
-            else if( Character.isLowerCase( c2 ) )
-                return -1;
-        }
-        return caseComparison;
-    }
-
     /** Terminal comparison result (non-null) and the updated scan index. */
     private record CharCompareOutcome( Integer result, int idx ) { }
 
@@ -171,8 +153,8 @@ public final class HumanComparator implements Comparator< String > {
                                            final int idx, final char c1, final char c2 )
     {
         // They might be different, now we can do a comparison
-        final CharType type1 = mapCharTypes( c1 );
-        final CharType type2 = mapCharTypes( c2 );
+        final CharType type1 = CharRules.mapCharTypes( c1 );
+        final CharType type2 = CharRules.mapCharTypes( c2 );
 
         // Do the character class check
         int result = compareCharTypes( type1, type2 );
@@ -192,7 +174,7 @@ public final class HumanComparator implements Comparator< String > {
 
         // The only way to get here is both characters are digits
         assert( type1 == CharType.TYPE_DIGIT && type2 == CharType.TYPE_DIGIT );
-        result = compareDigits( s1, s2, idx - 1 );
+        result = CharRules.compareDigits( s1, s2, idx - 1 );
         if( result != 0 )
         {
             // Got a result so return it
@@ -200,11 +182,7 @@ public final class HumanComparator implements Comparator< String > {
         }
 
         // No result yet, spin through the digits and continue trying
-        int newIdx = idx;
-        while ( newIdx < len1 && newIdx < len2 && Character.isDigit( s1[newIdx] ) ) {
-            newIdx++;
-        }
-        return new CharCompareOutcome( null, newIdx );
+        return new CharCompareOutcome( null, CharRules.skipDigits( s1, idx, Math.min( len1, len2 ) ) );
     }
 
     /**
@@ -242,56 +220,6 @@ public final class HumanComparator implements Comparator< String > {
             // Can't possibly get here as that would mean they're both sortOrder[2]
             assert( type1 != type2 );
             return 0;
-        }
-    }
-
-    /**
-     * Do a numeric comparison on two otherwise identical char arrays.
-     * 
-     * @param left the left hand character array.
-     * @param offset the index of the first digit of the number in both char
-     *            arrays.
-     * @return negative, zero or positive depending on the numeric comparison of
-     *         left and right.
-     */
-    private int compareDigits(final char[] left, final char[] right, final int offset )
-    {
-        // Calculate the integer value of the left hand side
-        int idx = offset;
-        while ( idx < left.length && Character.isDigit( left[idx] ) ) {
-        	idx++;
-        }
-        final int leftLen = idx - offset;
-        final int leftValue = Integer.parseInt( new String( left, offset, leftLen ) );
-
-        // Calculate the integer value of the right hand side
-        idx = offset;
-        while ( idx < right.length && Character.isDigit( right[idx] ) ) {
-        	idx++;
-        }
-        final int rightLen = idx - offset;
-        final int rightValue = Integer.parseInt( new String( right, offset, rightLen ) );
-
-        if( leftValue == rightValue ) {
-            return leftLen - rightLen; // Same value so use the lengths
-        }
-        return leftValue - rightValue; // Otherwise compare the values
-    }
-
-    /**
-     * Very broadly characterises a character as a digit, a letter or a punctuation character.
-     * 
-     * @param c <code>char</code> to be characterised
-     * @return <code>IS_DIGIT</code> if it's a digit, <code>IS_LETTER</code> if
-     *         it's a letter, <code>IS_PUNC</code> otherwise.
-     */
-    private CharType mapCharTypes(final char c ) {
-        if( Character.isDigit( c ) ) {
-            return CharType.TYPE_DIGIT;
-        } else if( Character.isLetter( c ) ) {
-            return CharType.TYPE_LETTER;
-        } else {
-            return CharType.TYPE_OTHER;
         }
     }
 

@@ -19,19 +19,13 @@
 package com.wikantik.util;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.Date;
-import java.util.Locale;
 import org.apache.commons.net.util.SubnetUtils;
 
 
@@ -42,11 +36,6 @@ import org.apache.commons.net.util.SubnetUtils;
  */
 public final class HttpUtil {
 
-    private static final Logger LOG = LogManager.getLogger( HttpUtil.class );
-    private static final int    ONE                   = 48;
-    private static final int    NINE                  = 57;
-    private static final int    DOT                   = 46;
-    
     /** Private constructor to prevent direct instantiation. */
     private HttpUtil() {
     }
@@ -122,15 +111,15 @@ public final class HttpUtil {
     /**
      *  Creates an ETag based on page information. An ETag is unique to each page and version, so it can be used to check if the page has
      *  changed. Do not assume that the ETag is in any particular format.
-     *  
+     *
      *  @param pageName  The page name for which the ETag should be created.
      *  @param lastModified  The page last modified date for which the ETag should be created.
      *  @return A String depiction of an ETag.
      */
     public static String createETag( final String pageName, final Date lastModified ) {
-        return Long.toString( pageName.hashCode() ^ lastModified.getTime() );
+        return ConditionalGet.createETag( pageName, lastModified );
     }
-    
+
     /**
      *  If returns true, then should return a 304 (HTTP_NOT_MODIFIED)
      *
@@ -140,63 +129,7 @@ public final class HttpUtil {
      *  @return the result of the check
      */
     public static boolean checkFor304( final HttpServletRequest req, final String pageName, final Date lastModified ) {
-        // We'll do some handling for CONDITIONAL GET (and return a 304). If the client has set the following headers, do not try
-        // for a 304 — they want specifically a fresh copy.
-        //    pragma: no-cache
-        //    cache-control: no-cache
-        if( "no-cache".equalsIgnoreCase( req.getHeader( "Pragma" ) )
-            || "no-cache".equalsIgnoreCase( req.getHeader( "cache-control" ) ) ) {
-            return false;
-        }
-
-        //  HTTP 1.1 ETags go first
-        if( matchesETag( req, pageName, lastModified ) ) {
-            return true;
-        }
-
-        //  Next, try if-modified-since
-        return matchesIfModifiedSince( req, lastModified );
-    }
-
-    private static boolean matchesETag( final HttpServletRequest req, final String pageName, final Date lastModified ) {
-        final String thisTag = createETag( pageName, lastModified );
-        final String eTag = req.getHeader( "If-None-Match" );
-        return eTag != null && eTag.equals( thisTag );
-    }
-
-    private static boolean matchesIfModifiedSince( final HttpServletRequest req, final Date lastModified ) {
-        final long ifModifiedSince;
-        try {
-            ifModifiedSince = req.getDateHeader( "If-Modified-Since" );
-        } catch( final IllegalArgumentException e ) {
-            LOG.debug( "Ignoring malformed If-Modified-Since header: {}", e.getMessage() );
-            // Illegal date/time header format.  We fail quietly, and return false.
-            return false;
-        }
-
-        if( ifModifiedSince != -1 ) {
-            return lastModified.getTime() <= ifModifiedSince;
-        }
-
-        // Use thread-safe DateTimeFormatter instead of SimpleDateFormat
-        final DateTimeFormatter rfcDateFormat = DateTimeFormatter.ofPattern( "EEE, dd MMM yyyy HH:mm:ss z", Locale.US );
-        return matchesIfModifiedSinceHeader( req, lastModified, rfcDateFormat );
-    }
-
-    private static boolean matchesIfModifiedSinceHeader( final HttpServletRequest req, final Date lastModified,
-                                                           final DateTimeFormatter rfcDateFormat ) {
-        final String ifModifiedSinceHeader = req.getHeader( "If-Modified-Since" );
-        if( ifModifiedSinceHeader == null ) {
-            return false;
-        }
-        try {
-            final ZonedDateTime ifModifiedSinceDateTime = ZonedDateTime.parse( ifModifiedSinceHeader, rfcDateFormat );
-            final Date ifModifiedSinceDate = Date.from( ifModifiedSinceDateTime.toInstant() );
-            return lastModified.before( ifModifiedSinceDate );
-        } catch( final DateTimeParseException e ) {
-            LOG.warn( e.getLocalizedMessage(), e );
-            return false;
-        }
+        return ConditionalGet.checkFor304( req, pageName, lastModified );
     }
 
     /**
@@ -265,34 +198,7 @@ public final class HttpUtil {
      * @return the result
      */
     public static boolean isIPV4Address( final String name ) {
-        if( StringUtils.isEmpty( name ) || name.charAt( 0 ) == DOT || name.charAt( name.length() - 1 ) == DOT ) {
-            return false;
-        }
-
-        final int[] addr = { 0, 0, 0, 0 };
-        int currentOctet = 0;
-        for( int i = 0; i < name.length(); i++ ) {
-            if( currentOctet > 3 ) {
-                return false;
-            }
-            final int ch = name.charAt( i );
-            final boolean isDigit = ch >= ONE && ch <= NINE;
-            final boolean isDot = ch == DOT;
-            if( !isDigit && !isDot ) {
-                return false;
-            }
-            if( isDigit ) {
-                addr[ currentOctet ] = 10 * addr[ currentOctet ] + ( ch - ONE );
-                if( addr[ currentOctet ] > 255 ) {
-                    return false;
-                }
-            } else if( name.charAt( i - 1 ) == DOT ) {
-                return false;
-            } else {
-                currentOctet++;
-            }
-        }
-        return currentOctet == 3;
+        return Ipv4Address.isIPV4Address( name );
     }
 
     public static void clearCookie( final HttpServletResponse response, final String cookieName ) {
@@ -315,40 +221,8 @@ public final class HttpUtil {
      * @since 2.12.2
      */
     public static String getAbsoluteUrl(final HttpServletRequest request, final String relativeUrl) {
-        StringBuilder baseUrl = new StringBuilder();
-
-        // Check for proxy headers
-        final String forwardedHost = request.getHeader("X-Forwarded-Host");
-        final String forwardedProto = request.getHeader("X-Forwarded-Proto");
-        final String forwardedServer = request.getHeader("X-Forwarded-Server");
-
-        if (forwardedHost != null && forwardedProto != null) {
-            baseUrl.append(forwardedProto).append("://").append(forwardedHost);
-        } else if (forwardedServer != null && forwardedProto != null) {
-            baseUrl.append(forwardedProto).append("://").append(forwardedServer);
-        } else {
-            // Fallback to HttpServletRequest
-            final String scheme = request.getScheme();
-            final String serverName = request.getServerName();
-            final int port = request.getServerPort();
-
-            baseUrl.append(scheme).append("://").append(serverName);
-
-            // Include port only if it's not the default port for the scheme
-            if ((URIScheme.HTTP.same(scheme) && port != 80)
-                    || (URIScheme.HTTPS.same(scheme) && port != 443)) {
-                baseUrl.append(':');
-                baseUrl.append(port);
-            }
-        }
-
-        if (relativeUrl != null) {
-            baseUrl.append(relativeUrl);
-        }
-
-        return baseUrl.toString();
+        return AbsoluteUrl.getAbsoluteUrl( request, relativeUrl );
     }
-
 
     /**
      * Generate an absolute URL based solely on the given HttpServletRequest.

@@ -61,7 +61,8 @@
 #              that remove them are printed)
 #   -h, --help this text
 #
-# Needs: Docker with compose, curl, flock, the image wikantik:latest (bin/container.sh build), and the
+# Needs: Docker with compose, curl, flock, the image wikantik:latest (bin/container.sh build) or the image named by
+# BGE2E_IMAGE (bin/run-tests.sh --all sets it to the image it built from HEAD's WAR), and the
 # pgvector and caddy images of the compose files (pulled when missing). Run through
 # `bin/run-tests.sh --module bluegreen` (also run by --all). Takes about 5 minutes.
 # Evidence of each run (step timings, read logs, bluegreen.sh output, container logs on failure) is
@@ -405,21 +406,29 @@ for tool in docker curl flock awk; do
     command -v "${tool}" >/dev/null 2>&1 || abort "${tool} is required"
 done
 docker compose version >/dev/null 2>&1 || abort "docker compose (v2) is required"
-IMG="$(docker image inspect -f '{{.Id}}' wikantik:latest 2>/dev/null)" \
-    || abort "there is no image wikantik:latest; build it first: bin/container.sh build"
+# BGE2E_IMAGE: test that image (bin/run-tests.sh --all passes the one it built from HEAD's WAR) instead of
+# whatever wikantik:latest is. The scripts under test release wikantik:latest, so it is pointed at that image
+# for the run and put back by the teardown, like the slot tags.
+SRC_IMAGE="${BGE2E_IMAGE:-wikantik:latest}"
+IMG="$(docker image inspect -f '{{.Id}}' "${SRC_IMAGE}" 2>/dev/null)" \
+    || abort "there is no image ${SRC_IMAGE}; build it first: bin/container.sh build"
 [[ "$(docker image inspect -f '{{index .Config.Labels "com.wikantik.ha.lease-supported"}}' "${IMG}" 2>/dev/null)" == true ]] \
-    || abort "wikantik:latest has no com.wikantik.ha.lease-supported=true label (an image from before stage D); rebuild it: bin/container.sh build"
+    || abort "${SRC_IMAGE} has no com.wikantik.ha.lease-supported=true label (an image from before stage D); rebuild it: bin/container.sh build"
 CLEANUP_IMG="${IMG}"
 # The image is what the e2e tests: one built before the last commit does not carry it.
 IMG_CREATED="$(docker image inspect -f '{{.Created}}' "${IMG}" 2>/dev/null)"
 IMG_EPOCH="$(date -d "${IMG_CREATED}" +%s 2>/dev/null || echo 0)"
 HEAD_EPOCH="$(git -C "${REPO}" log -1 --format=%ct 2>/dev/null || echo 0)"
-say "wikantik:latest ${IMG:7:12} was built ${IMG_CREATED}"
+say "${SRC_IMAGE} ${IMG:7:12} was built ${IMG_CREATED}"
 if (( IMG_EPOCH < HEAD_EPOCH )); then
-    say "WARN wikantik:latest is older than HEAD's commit ($(date -d "@${HEAD_EPOCH}" -u +%Y-%m-%dT%H:%M:%SZ)): it may not contain the code under test; rebuild with bin/container.sh build"
+    say "WARN ${SRC_IMAGE} is older than HEAD's commit ($(date -d "@${HEAD_EPOCH}" -u +%Y-%m-%dT%H:%M:%SZ)): it may not contain the code under test; rebuild with bin/container.sh build"
 fi
 for t in "${TAGS[@]}"; do ORIG_TAG[${t}]="$(docker image inspect -f '{{.Id}}' "${t}" 2>/dev/null || true)"; done
 STARTED=1
+if [[ "${SRC_IMAGE}" != wikantik:latest ]]; then
+    docker tag "${IMG}" wikantik:latest >/dev/null || abort "could not point wikantik:latest at ${SRC_IMAGE}"
+    say "wikantik:latest points at ${SRC_IMAGE} for this run (put back by the teardown)"
+fi
 project_down
 remove_work
 if [[ -n "$(leftovers)" ]]; then abort "resources of ${PROJECT} are left from an earlier run and could not be removed"; fi

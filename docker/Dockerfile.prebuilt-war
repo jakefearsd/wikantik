@@ -1,0 +1,15 @@
+# The Wikantik image from a WAR built outside Docker: the Dockerfile's `runtime` stage plus the exploded
+# WAR and the stop listener, exactly as the Dockerfile's last stage adds them (keep the COPY lines in step).
+#
+# Used by bin/run-tests.sh --all, which has already built and tested the WAR in its unit phase:
+#   docker build --target runtime -t wikantik:gate-base .
+#   docker build -f docker/Dockerfile.prebuilt-war --build-arg BASE=wikantik:gate-base -t <tag> <context>
+# where <context> holds ROOT/ (the exploded wikantik-war/target/Wikantik.war) and wikantik-tomcat-listener.jar.
+ARG BASE
+FROM ${BASE}
+
+# Deploy WAR (exploded, as the Dockerfile's build stage does)
+COPY ROOT ${CATALINA_HOME}/webapps/ROOT/
+
+# Stop listener: on SIGTERM Tomcat asks the webapp to drain before it stops (blue/green lease mode)
+COPY wikantik-tomcat-listener.jar ${CATALINA_HOME}/lib/

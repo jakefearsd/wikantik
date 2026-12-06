@@ -85,11 +85,15 @@ There are two "everything" levels:
 
 MODES (default, no args: the default gate = unit, then default-gate IT modules)
   --all                  EVERYTHING: unit + default-gate IT modules + scim-fullloop + ha
-                         + bluegreen (bin/e2e/bluegreen-e2e.sh, after ha, sequentially)
+                         + bluegreen (bin/e2e/bluegreen-e2e.sh)
                          + bin/compat-check.sh (the previous release must still run on the
                          database and pages this build leaves; needs Docker and ghcr.io,
-                         builds the image, reported as "Compat: previous version"; its
-                         exit 1 and exit 2 (could not run) both fail the run)
+                         reported as "Compat: previous version"; its exit 1 and exit 2
+                         (could not run) both fail the run)
+                         After Phase 1 it builds ONE image from Phase 1's WAR ("Gate image")
+                         that compat and bluegreen both test. The opt-in suites run in two
+                         lanes: Maven (scim-fullloop, collab pass, ha) beside Docker
+                         (compat, bluegreen; output in .test-suite-logs/lane-docker.log)
                          (and npm audit findings FAIL the run instead of warning;
                          seeded generator tests run every case on fresh seeds)
   --deep                 Seeded generator tests run every case on fresh seeds
@@ -347,10 +351,10 @@ handle_embed_signal() {
 RUN_UNIT=1
 RUN_IT=1
 RUN_FULLLOOP=0
-RUN_HA=0         # --all: the opt-in lease-mode two-node IT (-Pha), sequential, never in --parallel
-RUN_BLUEGREEN=0  # --all: the blue/green end-to-end (bin/e2e/bluegreen-e2e.sh), after ha, sequential
+RUN_HA=0         # --all: the opt-in lease-mode two-node IT (-Pha), lane A (Maven), never in --parallel
+RUN_BLUEGREEN=0  # --all: the blue/green end-to-end (bin/e2e/bluegreen-e2e.sh), lane B (Docker), gate image
 COLLAB=0         # --collab: IT modules run with collaborative editing on
-RUN_COMPAT=0     # --all: bin/compat-check.sh (previous-version check) after the IT phases
+RUN_COMPAT=0     # --all: bin/compat-check.sh (previous-version check), lane B (Docker), gate image
 STRICT_AUDIT=0   # --all: npm audit findings fail the run instead of warning
 FUZZ_MVN=()      # --all/--deep: -Dtests.fuzz=deep (see com.wikantik.testing.Fuzz)
 ONE_MODULE=""
@@ -537,10 +541,12 @@ run_bluegreen_e2e() {
   echo ">>> E2E: blue/green (bin/e2e/bluegreen-e2e.sh)"
   local log="${LOG_DIR}/e2e-bluegreen.log" t0 rc=0 dur
   t0="$(date +%s)"
+  local img_env=()
+  [ -n "${GATE_IMAGE:-}" ] && img_env=("BGE2E_IMAGE=${GATE_IMAGE}")
   case "$OUTPUT_MODE" in
-    console) bin/e2e/bluegreen-e2e.sh 2>&1 </dev/null || rc=$? ;;
-    both)    bin/e2e/bluegreen-e2e.sh 2>&1 </dev/null | tee "$log"; rc=${PIPESTATUS[0]} ;;
-    *)       bin/e2e/bluegreen-e2e.sh > "$log" 2>&1 </dev/null || rc=$? ;;
+    console) env "${img_env[@]}" bin/e2e/bluegreen-e2e.sh 2>&1 </dev/null || rc=$? ;;
+    both)    env "${img_env[@]}" bin/e2e/bluegreen-e2e.sh 2>&1 </dev/null | tee "$log"; rc=${PIPESTATUS[0]} ;;
+    *)       env "${img_env[@]}" bin/e2e/bluegreen-e2e.sh > "$log" 2>&1 </dev/null || rc=$? ;;
   esac
   dur="$(fmt_dur $(( $(date +%s) - t0 )) )"
   if [ "$rc" -eq 0 ]; then
@@ -675,6 +681,46 @@ if [ "$RUN_IT" = 1 ]; then
   fi
 fi
 
+# --all: build ONE image of this checkout for the Docker suites (compat, blue/green) from the WAR Phase 1 just
+# built and tested: the Dockerfile's runtime stage plus that WAR (docker/Dockerfile.prebuilt-war), not a second
+# Maven build inside Docker. Before this, compat compiled the tree again (twice) and blue/green tested whatever
+# wikantik:latest happened to be, which on a release gate was the previous release. Tags are per checkout and
+# overwritten by the next run (the base is kept as the layer cache). No image (Phase 1 failed, or the build
+# failed): compat builds from source as before and blue/green uses wikantik:latest, warning when it is stale.
+GATE_IMAGE=""
+build_gate_image() {
+  local id base img log ctx t0 rc=0 dur
+  id="$(printf '%s' "$REPO_DIR" | cksum | cut -d' ' -f1)"
+  base="wikantik:gate-base-${id}"; img="wikantik:gate-${id}"
+  log="${LOG_DIR}/gate-image.log"
+  local war="${REPO_DIR}/wikantik-war/target/Wikantik.war"
+  local listener="${REPO_DIR}/wikantik-tomcat-listener/target/wikantik-tomcat-listener.jar"
+  echo ">>> Gate image ${img} (Phase 1's WAR on the runtime stage; for compat and blue/green)"
+  t0="$(date +%s)"
+  ctx="$(mktemp -d)"
+  (
+    [ -f "$war" ] && [ -f "$listener" ] || { echo "missing ${war} or ${listener}"; exit 1; }
+    # chmod: files the image's own build stage would make 644/755, whatever this checkout's umask is
+    mkdir "${ctx}/ROOT" && unzip -q "$war" -d "${ctx}/ROOT" && cp "$listener" "${ctx}/" && chmod -R u=rwX,go=rX "$ctx" \
+      && docker build --rm --force-rm --target runtime -t "$base" "$REPO_DIR" \
+      && docker build --rm --force-rm -f "${REPO_DIR}/docker/Dockerfile.prebuilt-war" --build-arg BASE="$base" -t "$img" "$ctx"
+  ) > "$log" 2>&1 || rc=$?
+  rm -rf "$ctx"
+  dur="$(fmt_dur $(( $(date +%s) - t0 )) )"
+  if [ "$rc" -eq 0 ]; then
+    GATE_IMAGE="$img"
+    echo "PASS  Gate image  [${dur}]   ${img}" | tee -a "$REPORT"
+  else
+    overall_rc=1
+    echo "FAIL  Gate image  [${dur}]   (compat builds from source; blue/green uses wikantik:latest)" | tee -a "$REPORT"
+    tail -5 "$log" | sed 's/^/        /' | tee -a "$REPORT"
+    echo "        (log: ${log})" | tee -a "$REPORT"
+  fi
+}
+if { [ "$RUN_COMPAT" = 1 ] || [ "$RUN_BLUEGREEN" = 1 ]; } && [ "$RUN_UNIT" = 1 ] && [ "$unit_phase_rc" -eq 0 ]; then
+  build_gate_image
+fi
+
 # Only start the shared embedder for a run that actually needs it: the full
 # IT phase, or a single-module run of the dense module specifically. Other
 # --module runs (rest, sso, custom-jdbc, scim-fullloop, ha)
@@ -725,58 +771,56 @@ elif [ -n "$ONE_MODULE" ]; then
   fi
 fi
 
-# Opt-in Authentik full-loop, additive after the default gate. Set by --all (which
-# also runs unit + default IT). The heavy multi-container stack runs sequentially
-# (never folded into --parallel). --fullloop alone runs ONLY this, via ONE_MODULE above.
-if [ "$RUN_FULLLOOP" = 1 ]; then
-  fl_mod="wikantik-it-tests/wikantik-it-test-scim-fullloop"
+# ---- --all: the opt-in suites, in two lanes ------------------------------------------------------------
+# Lane A (Maven, one after another: two Maven runs on one checkout corrupt each other, and run_step's zombie
+# sweep kills this checkout's Maven JVMs): the Authentik full-loop, the collab pass of the browser suite, then
+# the lease-mode HA module LAST, so its real lease waits overlap lane B as little as possible.
+# Lane B (Docker scripts, no Maven): compat, then the blue/green end-to-end. Each Docker suite owns its names
+# and ports (compat: run-unique suffixes and random ports; blue/green: project wikantik-bge2e on 18090).
+# Lane B runs in the background with its output in ${LOG_DIR}/lane-docker.log; both lanes write the report.
+
+run_fullloop() {
+  # The heavy multi-container Authentik stack, never folded into --parallel. --fullloop alone runs ONLY
+  # this, via ONE_MODULE above.
+  local fl_mod="wikantik-it-tests/wikantik-it-test-scim-fullloop"
   if [ -d "$fl_mod" ]; then
     run_step "IT: ${fl_mod} (full-loop)" "${LOG_DIR}/it-scim-fullloop.log" \
       clean install -Pintegration-tests,scim-fullloop -fae -pl "$fl_mod"
   else
     echo "no such IT module: $fl_mod" >&2; overall_rc=1
   fi
-fi
+}
 
-# Opt-in lease-mode two-node IT, additive after the default gate. Set by --all. It starts and kills its own two
-# Tomcats and waits out real lease expiries (~5 min), so it runs alone, sequentially, never folded into --parallel.
-# --module ha alone runs ONLY this, via ONE_MODULE above.
-if [ "$RUN_HA" = 1 ]; then
-  ha_mod="wikantik-it-tests/wikantik-it-test-ha"
+run_collab_pass() {
+  # One extra collab-mode pass of the browser suite (R9), unless the whole run is already --collab.
+  local cj_mod="wikantik-it-tests/wikantik-it-test-custom-jdbc"
+  run_step "IT: ${cj_mod} (collab)" "${LOG_DIR}/it-custom-jdbc-collab.log" \
+    clean install -Pintegration-tests -fae "${EMBED_MVN_OPT}" "-Dit.collab.jvmargs=${COLLAB_FLAGS}" "-Dit.collab=true" -pl "$cj_mod"
+}
+
+run_ha() {
+  # Starts and kills its own two Tomcats and waits out real lease expiries (~5 min). --module ha alone runs
+  # ONLY this, via ONE_MODULE above.
+  local ha_mod="wikantik-it-tests/wikantik-it-test-ha"
   if [ -d "$ha_mod" ]; then
     run_step "IT: ${ha_mod} (lease mode)" "${LOG_DIR}/it-ha.log" \
       clean install -Pintegration-tests,ha -fae -pl "$ha_mod"
   else
     echo "no such IT module: $ha_mod" >&2; overall_rc=1
   fi
-fi
+}
 
-# Blue/green end-to-end, additive after the ha module. Set by --all. It starts its own Docker stack (compose
-# project wikantik-bge2e, port 18090) and drives the real bin/bluegreen.sh, so it runs alone, sequentially.
-# --module bluegreen alone runs ONLY this, via ONE_MODULE above.
-if [ "$RUN_BLUEGREEN" = 1 ]; then
-  run_bluegreen_e2e
-fi
-
-# --all: one extra collab-mode pass of the browser suite (R9) — unless the whole run is already --collab.
-if [ "$RUN_FULLLOOP" = 1 ] && [ "$COLLAB" = 0 ]; then
-  cj_mod="wikantik-it-tests/wikantik-it-test-custom-jdbc"
-  run_step "IT: ${cj_mod} (collab)" "${LOG_DIR}/it-custom-jdbc-collab.log" \
-    clean install -Pintegration-tests -fae "${EMBED_MVN_OPT}" "-Dit.collab.jvmargs=${COLLAB_FLAGS}" "-Dit.collab=true" -pl "$cj_mod"
-fi
-
-# --all: the previous release must still run on what this build leaves in the database and
-# the page folder (A4). Docker-heavy, so it is part of the release gate only. Exit 2 (could not
-# run: no image, no Docker, build failed) is a failure: a release must not pass by skipping it.
-if [ "$RUN_COMPAT" = 1 ]; then
+# The previous release must still run on what this build leaves in the database and the page folder (A4).
+# Exit 2 (could not run: no image, no Docker, build failed) is a failure: a release must not pass by skipping it.
+run_compat() {
   echo ">>> Compat: previous version (bin/compat-check.sh)"
-  compat_log="${LOG_DIR}/compat-check.log"
+  local compat_log="${LOG_DIR}/compat-check.log" compat_t0 compat_rc=0 compat_dur compat_why img_env=()
+  [ -n "${GATE_IMAGE:-}" ] && img_env=("COMPAT_NEW_IMAGE=${GATE_IMAGE}")
   compat_t0="$(date +%s)"
-  compat_rc=0
   case "$OUTPUT_MODE" in
-    console) bin/compat-check.sh 2>&1 || compat_rc=$? ;;
-    both)    bin/compat-check.sh 2>&1 | tee "$compat_log"; compat_rc=${PIPESTATUS[0]} ;;
-    *)       bin/compat-check.sh > "$compat_log" 2>&1 || compat_rc=$? ;;
+    console) env "${img_env[@]}" bin/compat-check.sh 2>&1 || compat_rc=$? ;;
+    both)    env "${img_env[@]}" bin/compat-check.sh 2>&1 | tee "$compat_log"; compat_rc=${PIPESTATUS[0]} ;;
+    *)       env "${img_env[@]}" bin/compat-check.sh > "$compat_log" 2>&1 || compat_rc=$? ;;
   esac
   compat_dur="$(fmt_dur $(( $(date +%s) - compat_t0 )) )"
   if [ "$compat_rc" -eq 0 ]; then
@@ -788,6 +832,39 @@ if [ "$RUN_COMPAT" = 1 ]; then
     [ -f "$compat_log" ] && tail -5 "$compat_log" | sed 's/^/        /' | tee -a "$REPORT"
     echo "        (log: ${compat_log})" | tee -a "$REPORT"
   fi
+}
+
+lane_maven() {
+  [ "$RUN_FULLLOOP" = 1 ] && run_fullloop
+  [ "$RUN_FULLLOOP" = 1 ] && [ "$COLLAB" = 0 ] && run_collab_pass
+  [ "$RUN_HA" = 1 ] && run_ha
+  return 0
+}
+lane_docker() {
+  [ "$RUN_COMPAT" = 1 ] && run_compat
+  [ "$RUN_BLUEGREEN" = 1 ] && run_bluegreen_e2e
+  return 0
+}
+
+lane_a_work=0; lane_b_work=0
+{ [ "$RUN_FULLLOOP" = 1 ] || [ "$RUN_HA" = 1 ]; } && lane_a_work=1
+{ [ "$RUN_COMPAT" = 1 ] || [ "$RUN_BLUEGREEN" = 1 ]; } && lane_b_work=1
+# Same reason as the IT phase's skip above: after a failed Phase 1 the Maven suites resolve the PREVIOUS
+# build's jars from ~/.m2 and the Docker suites would test a tree that did not pass its own unit tests.
+if [ "$RUN_UNIT" = 1 ] && [ "$unit_phase_rc" -ne 0 ] && { [ "$lane_a_work" = 1 ] || [ "$lane_b_work" = 1 ]; }; then
+  echo "SKIP  opt-in suites (full-loop, collab pass, ha, compat, blue/green) — Phase 1 failed." | tee -a "$REPORT"
+  lane_a_work=0; lane_b_work=0
+fi
+if [ "$lane_a_work" = 1 ] && [ "$lane_b_work" = 1 ]; then
+  lane_b_log="${LOG_DIR}/lane-docker.log"
+  echo ">>> Lane B (compat, blue/green) runs alongside lane A; its output: ${lane_b_log}"
+  ( overall_rc=0; lane_docker; exit "$overall_rc" ) > "$lane_b_log" 2>&1 </dev/null &
+  lane_b_pid=$!
+  lane_maven
+  wait "$lane_b_pid" || overall_rc=1
+else
+  [ "$lane_a_work" = 1 ] && lane_maven
+  [ "$lane_b_work" = 1 ] && lane_docker
 fi
 
 total_dur="$(fmt_dur $(( $(date +%s) - run_start_epoch )) )"

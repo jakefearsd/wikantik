@@ -1,40 +1,12 @@
-# Stage 1: Build WAR with Maven
+# Stage 1: Tomcat 11 / JDK 25 runtime: everything but the WAR
 #
-# We deliberately use a single `COPY . .` rather than the older per-module
-# pom-copy + dependency:go-offline trick. The reactor module list churns
-# (modules added/renamed several times in the last few months) — keeping a
-# hard-coded list in this Dockerfile bit-rots silently. Tradeoff: every
-# source change invalidates the dependency cache. Still under a minute on
-# warm builds.
-FROM maven:3.9-eclipse-temurin-25 AS build
-# Same label as the runtime stage below: Docker's legacy builder leaves this stage
-# behind as an untagged image after every build, and the label lets it be pruned.
-LABEL org.opencontainers.image.source="https://github.com/jakefearsd/wikantik"
-
-# wikantik-war's reactor build invokes npm + vite to bundle the React
-# frontend into the WAR. The Maven base image has no Node — pull in
-# Node 20 LTS (matches CLAUDE.md's "Node.js + npm | 18+" requirement).
-RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
-    && apt-get install -y --no-install-recommends nodejs \
-    && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /src
-COPY . .
-RUN mvn -B clean package -pl wikantik-war,wikantik-tomcat-listener -am -DskipTests
-
-# Explode the WAR here, in the build stage, so the runtime stage can COPY the
-# exploded tree directly. Copying the ~150 MB WAR into the runtime stage and
-# deleting it in a later RUN would leave it in its own image layer forever.
-# `jar xf` ships with the JDK, so this needs no extra package in the build image.
-RUN mkdir -p /out/ROOT \
-    && cd /out/ROOT \
-    && jar xf /src/wikantik-war/target/Wikantik.war
-
-# Stage 2: Tomcat 11 / JDK 25 runtime
+# First in the file on purpose: the legacy builder (no buildx) builds every stage before the target, so
+# `--target runtime` builds only this one. bin/run-tests.sh --all does that and adds the WAR its unit
+# phase already installed (docker/Dockerfile.prebuilt-war) instead of compiling it again in the build stage.
 # Pinned to the same version as bin/deploy-local.sh's TOMCAT_VERSION so the
 # bare-metal and container install paths run on the identical Tomcat patch.
 # Bumping this means bumping deploy-local.sh in lockstep.
-FROM tomcat:11.0.29-jdk25-temurin
+FROM tomcat:11.0.29-jdk25-temurin AS runtime
 
 RUN apt-get update && apt-get install -y --no-install-recommends curl unzip postgresql-client \
     && rm -rf /var/lib/apt/lists/*
@@ -108,12 +80,6 @@ COPY docker/config/replica.properties /opt/wikantik/replica.properties
 COPY bin/db/ /opt/wikantik/db/
 RUN chmod +x /opt/wikantik/db/migrate.sh
 
-# Deploy WAR (exploded in the build stage for faster startup and so no WAR layer is kept)
-COPY --from=build /out/ROOT ${CATALINA_HOME}/webapps/ROOT/
-
-# Stop listener: on SIGTERM Tomcat asks the webapp to drain before it stops (blue/green lease mode)
-COPY --from=build /src/wikantik-tomcat-listener/target/wikantik-tomcat-listener.jar ${CATALINA_HOME}/lib/
-
 # Copy default page content
 COPY docs/wikantik-pages/ /var/wikantik/pages/
 
@@ -124,3 +90,47 @@ EXPOSE 8080
 
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["catalina.sh", "run"]
+
+# Stage 2: Build WAR with Maven
+#
+# We deliberately use a single `COPY . .` rather than the older per-module
+# pom-copy + dependency:go-offline trick. The reactor module list churns
+# (modules added/renamed several times in the last few months) — keeping a
+# hard-coded list in this Dockerfile bit-rots silently. Tradeoff: every
+# source change invalidates the dependency cache. Still under a minute on
+# warm builds.
+FROM maven:3.9-eclipse-temurin-25 AS build
+# Same label as the runtime stage above: Docker's legacy builder leaves this stage
+# behind as an untagged image after every build, and the label lets it be pruned.
+LABEL org.opencontainers.image.source="https://github.com/jakefearsd/wikantik"
+
+# wikantik-war's reactor build invokes npm + vite to bundle the React
+# frontend into the WAR. The Maven base image has no Node — pull in
+# Node 20 LTS (matches CLAUDE.md's "Node.js + npm | 18+" requirement).
+RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+COPY . .
+RUN mvn -B clean package -pl wikantik-war,wikantik-tomcat-listener -am -DskipTests
+
+# Explode the WAR here, in the build stage, so the runtime stage can COPY the
+# exploded tree directly. Copying the ~150 MB WAR into the runtime stage and
+# deleting it in a later RUN would leave it in its own image layer forever.
+# `jar xf` ships with the JDK, so this needs no extra package in the build image.
+RUN mkdir -p /out/ROOT \
+    && cd /out/ROOT \
+    && jar xf /src/wikantik-war/target/Wikantik.war
+
+# Stage 3: the image: the runtime plus the WAR. docker/Dockerfile.prebuilt-war adds the same two things to
+# `--target runtime` from a WAR built outside Docker; keep its two COPY lines in step with these.
+FROM runtime
+# Inherited from runtime already; stated per stage so every stage carries it (bin/tests/test-prune-releases.sh).
+LABEL org.opencontainers.image.source="https://github.com/jakefearsd/wikantik"
+
+# Deploy WAR (exploded in the build stage for faster startup and so no WAR layer is kept)
+COPY --from=build /out/ROOT ${CATALINA_HOME}/webapps/ROOT/
+
+# Stop listener: on SIGTERM Tomcat asks the webapp to drain before it stops (blue/green lease mode)
+COPY --from=build /src/wikantik-tomcat-listener/target/wikantik-tomcat-listener.jar ${CATALINA_HOME}/lib/

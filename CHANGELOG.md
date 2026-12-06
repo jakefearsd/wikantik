@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Fixed: collaborative editing could splice a co-author's unpublished text into the middle of a word when an outside save (another editor or an agent) deleted a run that reads the same at several positions; the text now lands at the clearest break (line break, space, punctuation) the deletion leaves. Found by the deep convergence fuzz (seed CALM 384696393395053656), kept as a regression trace.
+- Fixed: the "rerun with -Dtests.fuzz.seed=0x…" line of a failed deep fuzz run threw NumberFormatException for about half of all run seeds.
+- Build: `bin/run-tests.sh --all` builds one image from Phase 1's WAR (Dockerfile `runtime` stage + `docker/Dockerfile.prebuilt-war`) that the compat check and the blue/green end-to-end both test, instead of compat compiling the tree twice more and blue/green testing whatever `wikantik:latest` was; the opt-in suites run in two lanes (Maven beside Docker) and are skipped when Phase 1 fails. The default Dockerfile build (releases) produces the same image as before.
+
 ## [2.9.4] - 2026-12-06
 
 - Fixed: deleting a page's latest version now fails with an error when the previous version cannot be copied back over the live page; it used to log and report success, possibly leaving the page missing or stale. Deleting a page's only version no longer attempts that copy (and no longer logs a spurious FATAL line).

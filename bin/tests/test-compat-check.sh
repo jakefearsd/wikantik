@@ -140,7 +140,7 @@ case "${cmd}" in
         case "${n}:${STUB_RUN_FAIL:-}" in *-db-*:db|*-new-*:new|*-old-*:old) echo "cannot start" >&2; exit 1 ;; esac
         case "$*" in
             *pgvector*)         echo "up:db" >> "${STATE}/order" ;;
-            *wikantik:compat-new*) echo "up:new" >> "${STATE}/order" ;;
+            *wikantik:compat-new*|*wikantik:gate-*) echo "up:new" >> "${STATE}/order" ;;
             *ghcr.io*)          echo "up:old" >> "${STATE}/order"; echo old > "${STATE}/phase" ;;
         esac
         echo "container-id" ;;
@@ -368,6 +368,15 @@ expect_rc 2 "new build does not start"
 grep -q "^curl:\(PUT\|POST\):/api/\(pages\|attachments\|comment-threads\)" "${STATE}/order" && fail "a write happened although the new build never came up"
 grep -q "^up:old$" "${STATE}/order" && fail "the previous image must not start after a failed new start"
 ok "a new build that never starts exits 2 before any write"
+
+# ---- 7b. a ready-made new image (bin/run-tests.sh --all builds it once from the installed WAR) --------
+run COMPAT_NEW_IMAGE=wikantik:gate-test -- --from 2.8.13
+expect_rc 0 "a given new image"
+no_call "^docker build" || fail "COMPAT_NEW_IMAGE: the script must not build"
+grep -qE "^docker run .*wikantik:gate-test" "${STATE}/calls" || fail "COMPAT_NEW_IMAGE: the given image was not started"
+grep -qE "^docker rmi .*wikantik:gate-test" "${STATE}/calls" && fail "COMPAT_NEW_IMAGE: the given image belongs to the caller and must not be removed"
+in_order '^up:new$' '^up:old$' || fail "COMPAT_NEW_IMAGE: the new image must start before the previous one"
+ok "COMPAT_NEW_IMAGE: the given image is used as the new build, never built and never removed"
 
 # ---- 8. cleanup ----------------------------------------------------------------------------------
 check_cleanup() {

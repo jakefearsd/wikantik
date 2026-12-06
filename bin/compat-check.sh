@@ -50,6 +50,9 @@
 # are removed in reverse order. No layer cache is kept, so every run builds from scratch (about
 # 5 minutes). With --keep both tags are kept and printed. With BuildKit there are no such layers.
 #
+# COMPAT_NEW_IMAGE=<local image>: use that image as the new build instead of building this checkout (the
+# caller vouches it is this checkout; bin/run-tests.sh --all passes the image it built from its own WAR).
+#
 # Environment (tests and slow machines): COMPAT_HEALTH_TIMEOUT seconds to wait for an
 # app to report UP (default 420); COMPAT_POLL_INTERVAL seconds between polls (default 3);
 # COMPAT_PULL_TIMEOUT (default 900) and COMPAT_BUILD_TIMEOUT (default 3600) seconds for
@@ -141,7 +144,9 @@ DB="wikantik-compat-db-${SFX}"
 NEW="wikantik-compat-new-${SFX}"
 OLD="wikantik-compat-old-${SFX}"
 SEEDER="wikantik-compat-seed-${SFX}"
-NEW_IMAGE="wikantik:compat-new-${SFX}"
+# COMPAT_NEW_IMAGE: an image of this checkout built by the caller (bin/run-tests.sh --all builds one from the
+# WAR its unit phase installed). Used as the new build as it is: not built here and never removed.
+NEW_IMAGE="${COMPAT_NEW_IMAGE:-wikantik:compat-new-${SFX}}"
 BUILD_IMAGE="wikantik:compat-build-${SFX}"
 V_PG="wikantik-compat-pgdata-${SFX}"
 V_PAGES="wikantik-compat-pages-${SFX}"
@@ -310,6 +315,10 @@ if ! docker image inspect "${PG_IMAGE}" >/dev/null 2>&1; then
         || { tail -5 "${WORK}/pull-pg.log" >&2; cannot_run "cannot pull ${PG_IMAGE}"; }
 fi
 
+if [[ -n "${COMPAT_NEW_IMAGE:-}" ]]; then
+    docker image inspect "${NEW_IMAGE}" >/dev/null 2>&1 || cannot_run "COMPAT_NEW_IMAGE ${NEW_IMAGE} is not a local image"
+    say "using ${NEW_IMAGE} as the new build (COMPAT_NEW_IMAGE; not built here, not removed)"
+else
 say "building ${NEW_IMAGE} from ${ROOT} (this takes several minutes)"
 bounded "${BUILD_TIMEOUT}" docker build --rm --force-rm --target build -t "${BUILD_IMAGE}" "${ROOT}" >"${WORK}/build-stage.log" 2>&1 \
     || { tail -30 "${WORK}/build-stage.log" >&2; cannot_run "the build stage failed or timed out (log: ${WORK}/build-stage.log)"; }
@@ -317,6 +326,7 @@ IMAGES+=("${BUILD_IMAGE}")
 bounded "${BUILD_TIMEOUT}" docker build --rm --force-rm -t "${NEW_IMAGE}" "${ROOT}" >"${WORK}/build.log" 2>&1 \
     || { tail -30 "${WORK}/build.log" >&2; cannot_run "the image build failed or timed out (log: ${WORK}/build.log)"; }
 IMAGES+=("${NEW_IMAGE}")
+fi
 
 # ---- 1. database, pages -----------------------------------------------------------------------
 DBPW="$(secret)"

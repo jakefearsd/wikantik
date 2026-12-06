@@ -1770,6 +1770,10 @@
                    via excludeFromFailureFile (build-support/pmd-complexity-baseline.properties) —
                    see that file's header for the burn-down rule. -->
       <id>complexity-gate</id>
+      <properties>
+        <!-- Override with -Dpmd.complexity.baseline=<empty file> for a fresh, unsuppressed report. -->
+        <pmd.complexity.baseline>${maven.multiModuleProjectDirectory}/build-support/pmd-complexity-baseline.properties</pmd.complexity.baseline>
+      </properties>
       <build>
         <plugins>
           <plugin>
@@ -1782,7 +1786,7 @@
               <printFailingErrors>true</printFailingErrors>
               <includeTests>false</includeTests>
               <aggregate>false</aggregate>
-              <excludeFromFailureFile>${maven.multiModuleProjectDirectory}/build-support/pmd-complexity-baseline.properties</excludeFromFailureFile>
+              <excludeFromFailureFile>${pmd.complexity.baseline}</excludeFromFailureFile>
               <rulesets combine.self="override">
                 <ruleset>${maven.multiModuleProjectDirectory}/build-support/pmd-complexity-ruleset.xml</ruleset>
               </rulesets>

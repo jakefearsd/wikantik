@@ -153,6 +153,7 @@ mvn apache-rat:check
 
 # CI ratchet: fails on any NEW PMD design-rule violation not in build-support/pmd-complexity-baseline.properties (entries only ever come out)
 mvn pmd:check -Pcomplexity-gate
+bin/pmd-complexity-report.sh [module…]   # fresh, unsuppressed findings worst-first + baseline entries now stale
 
 # Per-module line-coverage ratchet (JaCoCo): floors pinned per pom, only ever raised, capped at 0.90.
 mvn clean install -Pcoverage -DskipITs

@@ -306,6 +306,23 @@ class VersioningFileProviderErrorPathsTest {
         }
     }
 
+    @Test
+    void testDeleteVersion_latestRestoreCopyFails_throwsProviderExceptionWithCause( @TempDir final File pageDir ) throws Exception {
+        final VersioningFileProvider provider = buildProvider( pageDir );
+        final Page page = Wiki.contents().page( engine, "RestoreCopyFails" );
+        provider.putPageText( page, "v1" );
+        provider.putPageText( page, "v2" );
+
+        // The archived previous version is the copy source; with it gone the restore copy throws an IOException.
+        final File archived = new File( oldDirFor( pageDir, "RestoreCopyFails" ), "1.txt" );
+        Assertions.assertTrue( archived.delete() );
+
+        final ProviderException e = Assertions.assertThrows( ProviderException.class,
+                () -> provider.deleteVersion( "RestoreCopyFails", PageProvider.LATEST_VERSION ) );
+        Assertions.assertInstanceOf( java.io.IOException.class, e.getCause() );
+        Assertions.assertTrue( e.getMessage().contains( "RestoreCopyFails" ), e.getMessage() );
+    }
+
     // ============== getAllPages / getProviderInfo ==============
 
     @Test

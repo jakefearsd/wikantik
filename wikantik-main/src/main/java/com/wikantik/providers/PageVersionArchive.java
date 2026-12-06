@@ -168,6 +168,9 @@ final class PageVersionArchive {
     /** Copies the archived previous version (now the latest) back over the live file {@code pageFile}. */
     void restorePreviousVersion( final String page, final File pageFile ) throws ProviderException {
         final int latest = versions.latestVersion( page );
+        if( latest < 1 ) {
+            return; // the deleted version was the only one: there is nothing to restore
+        }
 
         final File pageDir = versions.oldPageDir( page );
         final File previousFile = new File( pageDir, latest + AbstractFileProvider.FILE_EXT );
@@ -176,6 +179,8 @@ final class PageVersionArchive {
             copyAtomically( previousFile, pageFile );
         } catch( final IOException e ) {
             LOG.fatal("Something wrong with the page directory - you may have just lost data!",e);
+            throw new ProviderException( "Could not restore version " + latest + " of " + page
+                    + " over the live page file: " + e.getMessage(), e );
         }
     }
 

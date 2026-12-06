@@ -202,6 +202,22 @@ class BasicAttachmentProviderCharacterizationTest {
     }
 
     @Test
+    void deleteVersionPropertyWriteFailureKeepsTheCause( @TempDir final File storage ) throws Exception {
+        final BasicAttachmentProvider p = buildProvider( storage );
+        p.putAttachmentData( att( "DelCause", "f.txt" ), content( "1" ) );
+        p.putAttachmentData( att( "DelCause", "f.txt" ), content( "2" ) );
+        // A non-empty directory where the property file belongs makes the atomic property write fail.
+        final File propFile = new File( attDir( storage, "DelCause", "f.txt" ), BasicAttachmentProvider.PROPERTY_FILE );
+        Assertions.assertTrue( propFile.delete() );
+        Assertions.assertTrue( propFile.mkdir() );
+        Files.writeString( new File( propFile, "blocker" ).toPath(), "x" );
+
+        final ProviderException e = Assertions.assertThrows( ProviderException.class,
+                () -> p.deleteVersion( att( "DelCause", "f.txt" ) ) );
+        Assertions.assertInstanceOf( IOException.class, e.getCause() );
+    }
+
+    @Test
     void deleteVersionOfSpecificVersionAndOfMissingVersion( @TempDir final File storage ) throws Exception {
         final BasicAttachmentProvider p = buildProvider( storage );
         p.putAttachmentData( att( "DelS", "f.txt" ), content( "1" ) );

@@ -415,7 +415,7 @@ public class BasicAttachmentProvider implements AttachmentProvider {
             LOG.warn( "deleteVersion: no stored file for {} version {}: {}", att.getName(), version, e.getMessage() );
         } catch( final IOException e ) {
             throw new ProviderException( "Could not update attachment properties after deleting version "
-                    + version + " of " + att.getName() + ": " + e.getMessage() );
+                    + version + " of " + att.getName() + ": " + e.getMessage(), e );
         }
     }
 

@@ -19,19 +19,14 @@
 package com.wikantik.scim;
 
 import com.google.gson.JsonObject;
-import com.wikantik.WikiEngine;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.spi.Wiki;
-import com.wikantik.audit.AuditCategory;
-import com.wikantik.audit.AuditEntry;
 import com.wikantik.audit.AuditOutcome;
-import com.wikantik.audit.AuditService;
 import com.wikantik.auth.NoSuchPrincipalException;
 import com.wikantik.auth.ProfileChangeNotifier;
 import com.wikantik.auth.ProfileNameRules;
 import com.wikantik.auth.UserLifecycleService;
 import com.wikantik.auth.WikiSecurityException;
-import com.wikantik.auth.UserManager;
 import com.wikantik.auth.sso.SSOAutoProvisionService;
 import com.wikantik.auth.user.DeletedLoginException;
 import com.wikantik.auth.user.ProfileConflictException;
@@ -45,9 +40,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
-import java.security.Principal;
-import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -248,34 +240,7 @@ public class ScimUserResource extends AbstractScimServlet {
         final String usersBaseUrl = usersBaseUrl( req );
 
         try {
-            final List<UserProfile> matched;
-            if ( filter != null && !filter.isBlank() ) {
-                // May throw UnsupportedFilterException → 400
-                final var eq = ScimFilterParser.parse( filter );
-                if ( eq.isEmpty() ) {
-                    // blank filter — list all
-                    matched = listAll( db );
-                } else {
-                    final ScimFilterParser.Eq eq0 = eq.get();
-                    if ( "userName".equals( eq0.attribute() ) ) {
-                        List<UserProfile> byName;
-                        try {
-                            byName = List.of( db.findByLoginName( eq0.value() ) );
-                        } catch ( final NoSuchPrincipalException e ) {
-                            byName = List.of();
-                        }
-                        matched = byName;
-                    } else if ( "externalId".equals( eq0.attribute() ) ) {
-                        matched = findByExternalId( db, eq0.value() );
-                    } else {
-                        sendError( resp, 400, "invalidFilter",
-                                "Filtering on '" + eq0.attribute() + "' is not supported" );
-                        return;
-                    }
-                }
-            } else {
-                matched = listAll( db );
-            }
+            final List<UserProfile> matched = ScimUserQueries.match( filter, db );
 
             final JsonObject listResp = ScimIo.buildListResponse( matched, startIndex, count,
                     p -> ScimUserMapper.toScim( p, usersBaseUrl ) );
@@ -476,74 +441,16 @@ public class ScimUserResource extends AbstractScimServlet {
     }
 
     private UserDatabase getUserDatabase() {
-        if ( engine == null ) return null;
-        try {
-            if ( engine instanceof WikiEngine we ) {
-                return we.getManager( UserManager.class ).getUserDatabase();
-            }
-            LOG.warn( "ScimUserResource: engine is not a WikiEngine; cannot obtain UserDatabase" );
-            return null;
-        } catch ( final Exception e ) {
-            LOG.warn( "ScimUserResource: could not obtain UserDatabase: {}", e.getMessage(), e );
-            return null;
-        }
-    }
-
-    private AuditService getAuditService() {
-        return ( engine instanceof WikiEngine we ) ? we.getAuditService() : null;
+        return ScimBackends.userDatabase( engine, LOG, "ScimUserResource" );
     }
 
     private UserLifecycleService lifecycle( final UserDatabase db ) {
         // UserLifecycleService guards audit calls in try/catch with LOG.warn — safe to pass null
-        return new UserLifecycleService( db, getAuditService() );
+        return new UserLifecycleService( db, ScimBackends.auditService( engine ) );
     }
 
     private void auditRecord( final String eventType, final String login ) {
-        final AuditService audit = getAuditService();
-        if ( audit == null ) return;
-        try {
-            audit.record( AuditEntry.builder()
-                    .eventTime( Instant.now() )
-                    .category( AuditCategory.ADMIN )
-                    .eventType( eventType )
-                    .outcome( AuditOutcome.SUCCESS )
-                    .actorPrincipal( SCIM_ACTOR )
-                    .actorType( "system" )
-                    .targetType( "user" )
-                    .targetId( login )
-                    .targetLabel( login )
-                    .build() );
-        } catch ( final Exception e ) {
-            LOG.warn( "SCIM audit record failed for event={} user={}: {}", eventType, login, e.getMessage(), e );
-        }
-    }
-
-    private List<UserProfile> listAll( final UserDatabase db ) throws WikiSecurityException {
-        final Principal[] wikiNames = db.getWikiNames();
-        final List<UserProfile> profiles = new ArrayList<>( wikiNames.length );
-        for ( final Principal p : wikiNames ) {
-            try {
-                profiles.add( db.findByWikiName( p.getName() ) );
-            } catch ( final NoSuchPrincipalException e ) {
-                LOG.warn( "ScimUserResource: could not load profile for wikiName={}: {}",
-                        p.getName(), e.getMessage() );
-            }
-        }
-        return profiles;
-    }
-
-    private List<UserProfile> findByExternalId( final UserDatabase db, final String externalId )
-            throws WikiSecurityException {
-        final List<UserProfile> all = listAll( db );
-        final List<UserProfile> matched = new ArrayList<>();
-        for ( final UserProfile p : all ) {
-            final Object linked = p.getAttributes() == null ? null
-                    : p.getAttributes().get( SSOAutoProvisionService.ATTR_SSO_SUBJECT );
-            if ( externalId.equals( linked ) ) {
-                matched.add( p );
-            }
-        }
-        return matched;
+        ScimBackends.auditRecord( engine, LOG, eventType, AuditOutcome.SUCCESS, "user", login );
     }
 
 }

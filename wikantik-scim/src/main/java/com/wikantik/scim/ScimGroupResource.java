@@ -19,18 +19,13 @@
 package com.wikantik.scim;
 
 import com.google.gson.JsonObject;
-import com.wikantik.WikiEngine;
 import com.wikantik.WikiSession;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.spi.Wiki;
-import com.wikantik.audit.AuditCategory;
-import com.wikantik.audit.AuditEntry;
 import com.wikantik.audit.AuditOutcome;
-import com.wikantik.audit.AuditService;
 import com.wikantik.auth.ProfileNameRules;
 import com.wikantik.auth.NoSuchPrincipalException;
-import com.wikantik.auth.UserManager;
 import com.wikantik.api.exceptions.WikiException;
 import com.wikantik.auth.WikiSecurityException;
 import com.wikantik.auth.authorize.Group;
@@ -45,7 +40,6 @@ import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
 import java.security.Principal;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -79,7 +73,6 @@ public class ScimGroupResource extends AbstractScimServlet {
 
     private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( ScimGroupResource.class );
-    private static final String SCIM_ACTOR = "scim";
     /** The wiki group whose membership carries AllPermission; never written over SCIM. */
     private static final String ADMIN_GROUP = "Admin";
     private static final String EVENT_CREATE = "scim.group.create";
@@ -157,11 +150,11 @@ public class ScimGroupResource extends AbstractScimServlet {
             auditRecord( EVENT_CREATE, displayName );
 
             final Group saved = gm.getGroup( displayName );
-            final String usersBase = usersBaseUrl( req );
-            final String groupsBase = groupsBaseUrl( req );
+            final String usersBase = ScimGroupQueries.usersBaseUrl( req );
+            final String groupsBase = ScimGroupQueries.groupsBaseUrl( req );
             resp.setStatus( 201 );
             resp.setHeader( "Location", groupsBase + "/" + displayName );
-            sendScim( resp, ScimGroupMapper.toScim( saved, usersBase, groupsBase, login -> loginToUid( login, db ) ) );
+            sendScim( resp, ScimGroupMapper.toScim( saved, usersBase, groupsBase, login -> ScimGroupQueries.loginToUid( login, db ) ) );
         } catch ( final InvalidMemberException e ) {
             sendError( resp, 400, "invalidValue", e.getMessage() );
         } catch ( final NoSuchPrincipalException e ) {
@@ -185,8 +178,8 @@ public class ScimGroupResource extends AbstractScimServlet {
 
         try {
             final Group group = gm.getGroup( name );
-            sendScim( resp, ScimGroupMapper.toScim( group, usersBaseUrl( req ), groupsBaseUrl( req ),
-                    login -> loginToUid( login, db ) ) );
+            sendScim( resp, ScimGroupMapper.toScim( group, ScimGroupQueries.usersBaseUrl( req ), ScimGroupQueries.groupsBaseUrl( req ),
+                    login -> ScimGroupQueries.loginToUid( login, db ) ) );
         } catch ( final NoSuchPrincipalException e ) {
             sendError( resp, 404, null, "Group not found: " + name );
         } catch ( final Exception e ) {
@@ -206,14 +199,14 @@ public class ScimGroupResource extends AbstractScimServlet {
         final String filter = req.getParameter( "filter" );
         final int startIndex = parseIntParam( req, "startIndex", 1 );
         final int count = parseIntParam( req, "count", 100 );
-        final String usersBase = usersBaseUrl( req );
-        final String groupsBase = groupsBaseUrl( req );
+        final String usersBase = ScimGroupQueries.usersBaseUrl( req );
+        final String groupsBase = ScimGroupQueries.groupsBaseUrl( req );
 
         try {
-            final List<Group> matched = matchGroups( filter, gm );
+            final List<Group> matched = ScimGroupQueries.matchGroups( filter, gm );
 
             final JsonObject listResp = ScimIo.buildListResponse( matched, startIndex, count,
-                    g -> ScimGroupMapper.toScim( g, usersBase, groupsBase, login -> loginToUid( login, db ) ) );
+                    g -> ScimGroupMapper.toScim( g, usersBase, groupsBase, login -> ScimGroupQueries.loginToUid( login, db ) ) );
             sendScim( resp, listResp );
 
         } catch ( final ScimFilterParser.UnsupportedFilterException e ) {
@@ -252,8 +245,8 @@ public class ScimGroupResource extends AbstractScimServlet {
             auditRecord( EVENT_UPDATE, name );
 
             final Group saved = gm.getGroup( name );
-            sendScim( resp, ScimGroupMapper.toScim( saved, usersBaseUrl( req ), groupsBaseUrl( req ),
-                    login -> loginToUid( login, db ) ) );
+            sendScim( resp, ScimGroupMapper.toScim( saved, ScimGroupQueries.usersBaseUrl( req ), ScimGroupQueries.groupsBaseUrl( req ),
+                    login -> ScimGroupQueries.loginToUid( login, db ) ) );
         } catch ( final InvalidMemberException e ) {
             sendError( resp, 400, "invalidValue", e.getMessage() );
         } catch ( final NoSuchPrincipalException e ) {
@@ -287,7 +280,7 @@ public class ScimGroupResource extends AbstractScimServlet {
 
         final LinkedHashSet<String> currentUids = new LinkedHashSet<>();
         for ( final Principal p : current.members() ) {
-            final String uid = loginToUid( p.getName(), db );
+            final String uid = ScimGroupQueries.loginToUid( p.getName(), db );
             if ( uid != null ) currentUids.add( uid );
         }
 
@@ -300,8 +293,8 @@ public class ScimGroupResource extends AbstractScimServlet {
             auditRecord( EVENT_UPDATE, name );
 
             final Group saved = gm.getGroup( name );
-            sendScim( resp, ScimGroupMapper.toScim( saved, usersBaseUrl( req ), groupsBaseUrl( req ),
-                    login -> loginToUid( login, db ) ) );
+            sendScim( resp, ScimGroupMapper.toScim( saved, ScimGroupQueries.usersBaseUrl( req ), ScimGroupQueries.groupsBaseUrl( req ),
+                    login -> ScimGroupQueries.loginToUid( login, db ) ) );
         } catch ( final ScimGroupPatchApplier.UnsupportedGroupPatchException e ) {
             sendError( resp, 400, "invalidPath", e.getMessage() );
         } catch ( final InvalidMemberException e ) {
@@ -409,108 +402,12 @@ public class ScimGroupResource extends AbstractScimServlet {
         }
     }
 
-    /**
-     * Resolves a list request's {@code filter}: absent, blank or unparseable-as-eq-empty means every
-     * group; {@code displayName eq} means at most one.
-     *
-     * @throws ScimFilterParser.UnsupportedFilterException for any other attribute; the caller maps it
-     *         to 400 {@code invalidFilter}
-     */
-    private static List<Group> matchGroups( final String filter, final GroupManager gm ) {
-        if ( filter == null || filter.isBlank() ) {
-            return listAllGroups( gm );
-        }
-        final var eq = ScimFilterParser.parse( filter );
-        if ( eq.isEmpty() ) {
-            return listAllGroups( gm );
-        }
-        final ScimFilterParser.Eq eq0 = eq.get();
-        if ( !"displayName".equals( eq0.attribute() ) ) {
-            throw new ScimFilterParser.UnsupportedFilterException(
-                    "Filtering on '" + eq0.attribute() + "' is not supported for Groups" );
-        }
-        final List<Group> byName = new ArrayList<>();
-        try {
-            byName.add( gm.getGroup( eq0.value() ) );
-        } catch ( final NoSuchPrincipalException e ) {
-            LOG.debug( "No group named '{}'; filter matches nothing: {}", eq0.value(), e.getMessage() );
-            // no match -- empty result
-        }
-        return byName;
-    }
-
-    /** Resolves a loginName to its uid; returns {@code null} if not found (mapper skips nulls). */
-    private static String loginToUid( final String login, final UserDatabase db ) {
-        try {
-            return db.findByLoginName( login ).getUid();
-        } catch ( final NoSuchPrincipalException e ) {
-            // The mapper skips nulls by contract.
-            LOG.debug( "No user with login '{}'; no uid: {}", login, e.getMessage() );
-            return null;
-        }
-    }
-
-    /** Lists all groups via {@code getRoles()} — exactly as {@code AdminGroupResource.handleListGroups} does. */
-    private static List<Group> listAllGroups( final GroupManager gm ) {
-        final Principal[] principals = gm.getRoles();
-        final List<Group> groups = new ArrayList<>( principals.length );
-        for ( final Principal p : principals ) {
-            try {
-                groups.add( gm.getGroup( p.getName() ) );
-            } catch ( final NoSuchPrincipalException e ) {
-                LOG.warn( "ScimGroupResource: could not load group '{}': {}", p.getName(), e.getMessage() );
-            }
-        }
-        return groups;
-    }
-
-    /** Derives the Users base URL, e.g. {@code https://host/scim/v2/Users}. */
-    private static String usersBaseUrl( final HttpServletRequest req ) {
-        final String url = req.getRequestURL().toString();
-        final int idx = url.indexOf( "/Groups" );
-        if ( idx >= 0 ) {
-            return url.substring( 0, idx ) + "/Users";
-        }
-        return url.replaceAll( "/Groups.*$", "/Users" );
-    }
-
-    /** Derives the Groups base URL, e.g. {@code https://host/scim/v2/Groups}. */
-    private static String groupsBaseUrl( final HttpServletRequest req ) {
-        final String url = req.getRequestURL().toString();
-        final int idx = url.indexOf( "/Groups" );
-        return idx >= 0 ? url.substring( 0, idx + "/Groups".length() ) : url;
-    }
-
     private GroupManager getGroupManager() {
-        if ( engine == null ) return null;
-        try {
-            if ( engine instanceof WikiEngine we ) {
-                return we.getManager( GroupManager.class );
-            }
-            LOG.warn( "ScimGroupResource: engine is not a WikiEngine; cannot obtain GroupManager" );
-            return null;
-        } catch ( final Exception e ) {
-            LOG.warn( "ScimGroupResource: could not obtain GroupManager: {}", e.getMessage(), e );
-            return null;
-        }
+        return ScimBackends.groupManager( engine, LOG, "ScimGroupResource" );
     }
 
     private UserDatabase getUserDatabase() {
-        if ( engine == null ) return null;
-        try {
-            if ( engine instanceof WikiEngine we ) {
-                return we.getManager( UserManager.class ).getUserDatabase();
-            }
-            LOG.warn( "ScimGroupResource: engine is not a WikiEngine; cannot obtain UserDatabase" );
-            return null;
-        } catch ( final Exception e ) {
-            LOG.warn( "ScimGroupResource: could not obtain UserDatabase: {}", e.getMessage(), e );
-            return null;
-        }
-    }
-
-    private AuditService getAuditService() {
-        return ( engine instanceof WikiEngine we ) ? we.getAuditService() : null;
+        return ScimBackends.userDatabase( engine, LOG, "ScimGroupResource" );
     }
 
     /**
@@ -535,23 +432,7 @@ public class ScimGroupResource extends AbstractScimServlet {
     }
 
     private void auditRecord( final String eventType, final String name, final AuditOutcome outcome ) {
-        final AuditService audit = getAuditService();
-        if ( audit == null ) return;
-        try {
-            audit.record( AuditEntry.builder()
-                    .eventTime( Instant.now() )
-                    .category( AuditCategory.ADMIN )
-                    .eventType( eventType )
-                    .outcome( outcome )
-                    .actorPrincipal( SCIM_ACTOR )
-                    .actorType( "system" )
-                    .targetType( "group" )
-                    .targetId( name )
-                    .targetLabel( name )
-                    .build() );
-        } catch ( final Exception e ) {
-            LOG.warn( "SCIM audit record failed for event={} group={}: {}", eventType, name, e.getMessage(), e );
-        }
+        ScimBackends.auditRecord( engine, LOG, eventType, outcome, "group", name );
     }
 
 }

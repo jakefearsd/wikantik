@@ -18,21 +18,14 @@
  */
 package com.wikantik.rest;
 
-import com.google.gson.JsonObject;
 import java.util.Optional;
 
 import com.wikantik.api.core.Session;
 import com.wikantik.api.spi.Wiki;
-import com.wikantik.audit.AuditService;
-import com.wikantik.auth.ProfileChangeNotifier;
-import com.wikantik.auth.ProfileNameRules;
 import com.wikantik.auth.NoSuchPrincipalException;
 import com.wikantik.auth.WikiSecurityException;
 import com.wikantik.auth.authorize.Group;
 import com.wikantik.auth.authorize.GroupManager;
-import com.wikantik.auth.validate.PasswordValidator;
-import com.wikantik.auth.user.DeletedLoginException;
-import com.wikantik.auth.user.ProfileConflictException;
 import com.wikantik.auth.user.UserDatabase;
 import com.wikantik.auth.user.UserProfile;
 
@@ -44,7 +37,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
-import java.security.Principal;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Comparator;
@@ -52,7 +44,6 @@ import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 
 /**
  * REST servlet for admin user management.
@@ -139,15 +130,15 @@ public class AdminUserResource extends RestServletBase {
                         .build(),
                 "POST", PathRouteTable.< Route >builder()
                         .exact( "bulk-action", ( self, req, resp, p ) -> self.doBulkAction( req, resp ) )
-                        .exact( NO_PATH, ( self, req, resp, p ) -> self.handleCreateUser( req, resp ) )
+                        .exact( NO_PATH, ( self, req, resp, p ) -> new AdminUserWrites( self ).create( req, resp ) )
                         .when( p -> p.endsWith( LOCK ),
-                                ( self, req, resp, p ) -> self.handleLockUser( req, resp, withoutSuffix( p, LOCK ) ) )
+                                ( self, req, resp, p ) -> new AdminUserLocks( self ).handleLock( req, resp, withoutSuffix( p, LOCK ) ) )
                         .when( p -> p.endsWith( UNLOCK ),
-                                ( self, req, resp, p ) -> self.handleUnlockUser( req, resp, withoutSuffix( p, UNLOCK ) ) )
+                                ( self, req, resp, p ) -> new AdminUserLocks( self ).handleUnlock( req, resp, withoutSuffix( p, UNLOCK ) ) )
                         .build(),
                 "PUT", PathRouteTable.< Route >builder()
                         .exact( NO_PATH, loginRequired )
-                        .when( p -> true, ( self, req, resp, p ) -> self.handleUpdateUser( req, resp, p ) )
+                        .when( p -> true, ( self, req, resp, p ) -> new AdminUserWrites( self ).update( req, resp, p ) )
                         .build(),
                 "DELETE", PathRouteTable.< Route >builder()
                         .exact( NO_PATH, loginRequired )
@@ -202,228 +193,32 @@ public class AdminUserResource extends RestServletBase {
         dispatch( "DELETE", request, response );
     }
 
-    /**
-     * Handles {@code POST /admin/users/bulk-action}.
-     *
-     * <p>Request body:
-     * {@code { "action": "lock"|"unlock"|"delete"|"add-to-group",
-     *           "ids": ["bob","alice"],
-     *           "group": "editors"   // only for add-to-group
-     * }}
-     *
-     * <p>Loops over {@code ids} without aborting on first failure. Returns the
-     * standard bulk-result envelope:
-     * {@code { "succeeded": [...], "failed": [...], "status": "completed",
-     * "message": "N of M users locked" }}.
-     *
-     * <p>For {@code add-to-group}: {@code group} must be non-empty and the named
-     * group must already exist — if not, the whole call returns 400 (not a per-id
-     * failure) because this is not a per-id condition.
-     *
-     * <p>For {@code delete}: the actor's own login is rejected as a per-id
-     * failure (operators cannot bulk-delete themselves).
-     *
-     * <p>Emits one audit log entry per call.
-     */
-    private void doBulkAction( final HttpServletRequest request,
-            final HttpServletResponse response )
+    private void doBulkAction( final HttpServletRequest request, final HttpServletResponse response )
             throws IOException {
-        final String actor = currentLogin( request );
-        final BulkTarget target = new BulkTarget();
-        BulkActions.handle( request, response, "users", List.of(
-                userAction( "lock", "users locked", id -> tryLockUser( id, actor ) ),
-                userAction( "unlock", "users unlocked", id -> tryUnlockUser( id, actor ) ),
-                userAction( "delete", "users deleted", id -> tryDeleteUser( id, actor, target.session ) ),
-                new BulkActions.Action( "add-to-group", "users added to group",
-                        perUser( id -> tryAddToGroup( id, target.group, target.session, actor ) ),
-                        "id must be a non-blank string",
-                        body -> " group=" + getJsonString( body, "group" ) ) ),
-                ( action, body, resp ) -> prepareBulk( action, request, body, resp, target ) );
+        new AdminUserBulk( this ).handle( request, response );
     }
 
-    private static BulkActions.Action userAction( final String name, final String pastTense,
-            final Function< String, Optional< String > > perUser ) {
-        return new BulkActions.Action( name, pastTense, perUser( perUser ) );
-    }
+    // ---- per-id operations, shared by the single-item and bulk paths ----
 
-    /** Adapts a per-login attempt (empty on success, a message on failure) to the template's per-id handler. */
-    private static BulkActions.IdHandler perUser( final Function< String, Optional< String > > attempt ) {
-        return ( id, result ) -> {
-            final Optional< String > err = attempt.apply( id );
-            if ( err.isEmpty() ) {
-                result.succeed( id );
-            } else {
-                result.fail( id, err.get() );
-            }
-        };
-    }
-
-    /** What the pre-step resolved for one bulk request: the add-to-group target and the acting session. */
-    private static final class BulkTarget {
-        private Group group;
-        private Session session;
-    }
-
-    /**
-     * The pre-step of the bulk template: {@code add-to-group} resolves its group once (a 400 when absent) and
-     * {@code delete} looks up the acting session. Returns {@code false} when it has sent the error response.
-     */
-    private boolean prepareBulk( final String action, final HttpServletRequest request, final JsonObject body,
-            final HttpServletResponse response, final BulkTarget target ) throws IOException {
-        if ( "add-to-group".equals( action ) ) {
-            return resolveGroupForBulkAdd( request, body, response, target );
-        }
-        if ( "delete".equals( action ) ) {
-            target.session = Wiki.session().find( getEngine(), request );
-        }
-        return true;
-    }
-
-    /**
-     * Resolves the target group (and acting session) for a bulk {@code add-to-group} request.
-     * On failure, sends the appropriate error response itself and returns {@code false}.
-     */
-    private boolean resolveGroupForBulkAdd( final HttpServletRequest request, final JsonObject body,
-            final HttpServletResponse response, final BulkTarget target ) throws IOException {
-        final String groupName = getJsonString( body, "group" );
-        if ( groupName == null || groupName.isBlank() ) {
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                    "group is required for action 'add-to-group'" );
-            return false;
-        }
-        try {
-            target.group = getSubsystems().auth().groups().getGroup( groupName );
-            target.session = Wiki.session().find( getEngine(), request );
-            return true;
-        } catch ( final NoSuchPrincipalException e ) {
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                    "Group not found: " + groupName );
-            return false;
-        } catch ( final Exception e ) {
-            LOG.warn( "bulk add-to-group: could not resolve group actor={}: {}",
-                    currentLogin( request ), e.getMessage(), e );
-            sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Failed to resolve group" );
-            return false;
-        }
-    }
-
-    // ---- per-id helpers shared with single-item path ----
-
-    /**
-     * Locks {@code loginName} indefinitely via {@link com.wikantik.auth.UserLifecycleService}
-     * (when an audit service is available) or falls back to the inline mechanism.
-     * Returns empty on success, an error message on failure.
-     */
+    /** Locks {@code loginName} indefinitely; empty on success, an error message on failure. */
     Optional< String > tryLockUser( final String loginName, final String actor ) {
-        final AuditService audit = getEngine() instanceof com.wikantik.WikiEngine we
-                ? we.getAuditService() : null;
-        if ( audit != null ) {
-            try {
-                final com.wikantik.auth.UserLifecycleService lifecycle =
-                        new com.wikantik.auth.UserLifecycleService( getUserDatabase(), audit );
-                lifecycle.deactivate( loginName, actor, "admin-ui" );
-                return Optional.empty();
-            } catch ( final WikiSecurityException e ) {
-                LOG.warn( "tryLockUser: failed to deactivate user={}: {}", loginName, e.getMessage(), e );
-                return Optional.of( e.getMessage() != null ? e.getMessage() : "Failed to lock user" );
-            } catch ( final Exception e ) {
-                LOG.warn( "tryLockUser: failed to deactivate user={}: {}", loginName, e.getMessage(), e );
-                return Optional.of( e.getMessage() != null ? e.getMessage() : "Failed to lock user" );
-            }
-        }
-        // Fallback: no audit subsystem — inline mechanism
-        try {
-            final UserDatabase db = getUserDatabase();
-            final UserProfile profile = db.findByLoginName( loginName );
-            profile.setLockExpiry( INDEFINITE_LOCK_EXPIRY );
-            db.save( profile );
-            return Optional.empty();
-        } catch ( final Exception e ) {
-            LOG.warn( "tryLockUser: failed to lock user={}: {}", loginName, e.getMessage(), e );
-            return Optional.of( e.getMessage() != null ? e.getMessage() : "Failed to lock user" );
-        }
+        return new AdminUserLocks( this ).tryLock( loginName, actor );
     }
 
-    /**
-     * Unlocks {@code loginName} via {@link com.wikantik.auth.UserLifecycleService}
-     * (when an audit service is available) or falls back to the inline mechanism.
-     * Returns empty on success, error message on failure.
-     */
+    /** Unlocks {@code loginName}; empty on success, an error message on failure. */
     Optional< String > tryUnlockUser( final String loginName, final String actor ) {
-        final AuditService audit = getEngine() instanceof com.wikantik.WikiEngine we
-                ? we.getAuditService() : null;
-        if ( audit != null ) {
-            try {
-                final com.wikantik.auth.UserLifecycleService lifecycle =
-                        new com.wikantik.auth.UserLifecycleService( getUserDatabase(), audit );
-                lifecycle.reactivate( loginName, actor, "admin-ui" );
-                return Optional.empty();
-            } catch ( final WikiSecurityException e ) {
-                LOG.warn( "tryUnlockUser: failed to reactivate user={}: {}", loginName, e.getMessage(), e );
-                return Optional.of( e.getMessage() != null ? e.getMessage() : "Failed to unlock user" );
-            } catch ( final Exception e ) {
-                LOG.warn( "tryUnlockUser: failed to reactivate user={}: {}", loginName, e.getMessage(), e );
-                return Optional.of( e.getMessage() != null ? e.getMessage() : "Failed to unlock user" );
-            }
-        }
-        // Fallback: no audit subsystem — inline mechanism
-        try {
-            final UserDatabase db = getUserDatabase();
-            final UserProfile profile = db.findByLoginName( loginName );
-            profile.setLockExpiry( null );
-            db.save( profile );
-            return Optional.empty();
-        } catch ( final Exception e ) {
-            LOG.warn( "tryUnlockUser: failed to unlock user={}: {}", loginName, e.getMessage(), e );
-            return Optional.of( e.getMessage() != null ? e.getMessage() : "Failed to unlock user" );
-        }
+        return new AdminUserLocks( this ).tryUnlock( loginName, actor );
     }
 
-    /**
-     * Deletes {@code loginName}. Rejects the actor's own login as a per-id
-     * failure. Returns empty on success, error message on failure.
-     */
+    /** Deletes {@code loginName}, refusing the actor's own login; empty on success, an error message on failure. */
     Optional< String > tryDeleteUser( final String loginName, final String actor, final Session session ) {
-        if ( loginName.equals( actor ) ) {
-            return Optional.of( "Cannot delete yourself" );
-        }
-        try {
-            userDeletionService().delete( session, loginName );
-            return Optional.empty();
-        } catch ( final Exception e ) {
-            LOG.warn( "bulk-delete: failed to delete user={}: {}", loginName, e.getMessage(), e );
-            return Optional.of( e.getMessage() != null ? e.getMessage() : "User not found" );
-        }
+        return new AdminUserBulk( this ).tryDelete( loginName, actor, session );
     }
 
-    /**
-     * Adds {@code loginName} as a member of {@code group}. Returns empty on
-     * success, error message on failure. Verifies the login exists before
-     * adding.
-     */
+    /** Adds {@code loginName} to {@code group}; empty on success, an error message on failure. */
     Optional< String > tryAddToGroup( final String loginName, final Group group,
             final Session session, final String actor ) {
-        try {
-            // Verify the user exists before adding to group
-            getUserDatabase().findByLoginName( loginName );
-            // Add using a login-name principal so the GroupDatabase persists it
-            // in the standard way that matches how members are resolved.
-            final Principal userPrincipal = new com.wikantik.auth.WikiPrincipal(
-                    loginName, com.wikantik.auth.WikiPrincipal.LOGIN_NAME );
-            group.add( userPrincipal );
-            getGroupManager().setGroup( session, group );
-            return Optional.empty();
-        } catch ( final Exception e ) {
-            LOG.warn( "bulk-add-to-group: failed to add user={} actor={}: {}",
-                    loginName, actor, e.getMessage(), e );
-            return Optional.of( e.getMessage() != null ? e.getMessage() : "Failed to add user to group" );
-        }
-    }
-
-    private static String currentLogin( final HttpServletRequest request ) {
-        final Principal p = request.getUserPrincipal();
-        return p != null ? p.getName() : null;
+        return new AdminUserBulk( this ).tryAddToGroup( loginName, group, session, actor );
     }
 
     private void handleListUsers( final HttpServletResponse response ) throws IOException {
@@ -461,147 +256,6 @@ public class AdminUserResource extends RestServletBase {
         }
     }
 
-    /**
-     * The checks that run before any database access on create: login name present, password present, password meets
-     * the policy. Checked in that order so the first failing field is the one reported.
-     *
-     * @return {@code true} when valid; otherwise a 400 has been written and the caller must return
-     */
-    private boolean validateCreateCredentials( final HttpServletResponse response, final String loginName,
-                                               final String password ) throws IOException {
-        if ( loginName == null || loginName.isBlank() ) {
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "loginName is required" );
-            return false;
-        }
-        if ( password == null || password.isBlank() ) {
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "password is required" );
-            return false;
-        }
-        final List<String> passwordErrors = PasswordValidator.validate( password, getSubsystems().core().properties().asProperties() );
-        if ( !passwordErrors.isEmpty() ) {
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                    passwordErrors.stream().map( PasswordValidator::describeError ).collect( java.util.stream.Collectors.joining( "; " ) ) );
-            return false;
-        }
-        return true;
-    }
-
-    private void handleCreateUser( final HttpServletRequest request, final HttpServletResponse response )
-            throws IOException {
-        final JsonObject body = parseJsonBody( request, response );
-        if ( body == null ) return;
-
-        final String loginName = getJsonString( body, "loginName" );
-        final String fullName = getJsonString( body, "fullName" );
-        final String email = getJsonString( body, "email" );
-        final String bio = getJsonString( body, "bio" );
-        final String password = getJsonString( body, "password" );
-
-        if ( !validateCreateCredentials( response, loginName, password ) ) {
-            return;
-        }
-
-        try {
-            final UserDatabase db = getUserDatabase();
-            // The display name is required on create: a missing/blank one is a 400, a taken one a 409 (a null name used to
-            // count as "unchanged" and slipped through). The rules also cover the wiki name derived from it.
-            final java.util.Optional< ProfileNameRules.NameViolation > nameViolation =
-                    ProfileNameRules.displayNameViolation( getEngine(), db, loginName, fullName );
-            if ( nameViolation.isPresent() ) {
-                RestJson.sendNameViolation( response, nameViolation.get() );
-                return;
-            }
-            final UserProfile profile = db.newProfile();
-            profile.setLoginName( loginName );
-            ProfileNameRules.applyFullName( getEngine(), db, profile, fullName );
-            if ( email != null ) profile.setEmail( email );
-            if ( bio != null ) {
-                if ( bio.length() > 1000 ) {
-                    sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                            "Bio must be 1000 characters or fewer" );
-                    return;
-                }
-                profile.setBio( bio );
-            }
-            profile.setPassword( password );
-            profile.setPasswordMustChange( true );
-            db.save( profile );
-            ProfileChangeNotifier.profileSaved( getEngine(), loginName );
-
-            LOG.info( "Created user: {}", loginName );
-            response.setStatus( HttpServletResponse.SC_CREATED );
-            sendJson( response, profileToMap( db.findByLoginName( loginName ) ) );
-        } catch ( final ProfileConflictException e ) {
-            LOG.warn( "Creation of user {} conflicts with an existing account", loginName, e );
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST, ProfileConflictException.MESSAGE );
-        } catch ( final DeletedLoginException e ) {
-            LOG.warn( "Creation of user {} refused: the login belonged to a deleted account", loginName );
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST, DeletedLoginException.MESSAGE );
-        } catch ( final WikiSecurityException e ) {
-            LOG.error( "Failed to create user {}: {}", loginName, e.getMessage() );
-            sendError( response, HttpServletResponse.SC_CONFLICT, "Failed to create user" );
-        } catch ( final Exception e ) {
-            LOG.error( "Failed to create user {}", loginName, e );
-            sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to create user" );
-        }
-    }
-
-    private void handleUpdateUser( final HttpServletRequest request, final HttpServletResponse response,
-                                    final String loginName ) throws IOException {
-        final JsonObject body = parseJsonBody( request, response );
-        if ( body == null ) return;
-
-        try {
-            final UserDatabase db = getUserDatabase();
-            final UserProfile profile = db.findByLoginName( loginName );
-
-            final String fullName = getJsonString( body, "fullName" );
-            final String email = getJsonString( body, "email" );
-            final String password = getJsonString( body, "password" );
-            final String bio = getJsonString( body, "bio" );
-
-            if ( fullName != null ) {
-                final java.util.Optional< ProfileNameRules.NameViolation > nameViolation =
-                        ProfileNameRules.fullNameChangeViolation( getEngine(), db, profile, fullName );
-                if ( nameViolation.isPresent() ) {
-                    RestJson.sendNameViolation( response, nameViolation.get() );
-                    return;
-                }
-                ProfileNameRules.applyFullName( getEngine(), db, profile, fullName );
-            }
-            if ( email != null ) profile.setEmail( email );
-            if ( bio != null ) {
-                if ( bio.length() > 1000 ) {
-                    sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                            "Bio must be 1000 characters or fewer" );
-                    return;
-                }
-                profile.setBio( bio );
-            }
-            if ( password != null && !password.isBlank() ) {
-                final List<String> passwordErrors = PasswordValidator.validate( password, getSubsystems().core().properties().asProperties() );
-                if ( !passwordErrors.isEmpty() ) {
-                    sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                            passwordErrors.stream().map( PasswordValidator::describeError ).collect( java.util.stream.Collectors.joining( "; " ) ) );
-                    return;
-                }
-                profile.setPassword( password );
-                profile.setPasswordMustChange( true );
-            }
-
-            db.save( profile );
-            ProfileChangeNotifier.profileSaved( getEngine(), loginName );
-            LOG.info( "Updated user: {}", loginName );
-            sendJson( response, profileToMap( db.findByLoginName( loginName ) ) );
-        } catch ( final ProfileConflictException e ) {
-            LOG.warn( "Update of user {} conflicts with an existing account", loginName, e );
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST, ProfileConflictException.MESSAGE );
-        } catch ( final Exception e ) {
-            LOG.error( "Failed to update user {}: {}", loginName, e.getMessage() );
-            sendError( response, HttpServletResponse.SC_NOT_FOUND, "User not found: " + loginName );
-        }
-    }
-
     private void handleDeleteUser( final HttpServletRequest request, final HttpServletResponse response,
                                    final String loginName ) throws IOException {
         try {
@@ -619,77 +273,11 @@ public class AdminUserResource extends RestServletBase {
         }
     }
 
-    private void handleLockUser( final HttpServletRequest request, final HttpServletResponse response,
-                                  final String loginName ) throws IOException {
-        final JsonObject body = parseJsonBody( request, response );
-        if ( body == null ) return;
-
-        final String actor = currentLogin( request );
-        final String expiryStr = getJsonString( body, "expiry" );
-
-        if ( expiryStr != null && !expiryStr.isBlank() ) {
-            // Timed lock with a specific expiry date — route through lifecycle service for audit.
-            final Date expiry;
-            try {
-                // strict ISO date: the lenient SimpleDateFormat rolled 2030-02-31 into March and ignored trailing text
-                expiry = java.util.Date.from( java.time.LocalDate.parse( expiryStr.trim() )
-                        .atStartOfDay( java.time.ZoneId.systemDefault() ).toInstant() );
-            } catch ( final java.time.format.DateTimeParseException e ) {
-                sendError( response, HttpServletResponse.SC_BAD_REQUEST, "Invalid date format. Use yyyy-MM-dd" );
-                return;
-            }
-            final AuditService audit = getEngine() instanceof com.wikantik.WikiEngine we
-                    ? we.getAuditService() : null;
-            try {
-                if ( audit != null ) {
-                    final com.wikantik.auth.UserLifecycleService lifecycle =
-                            new com.wikantik.auth.UserLifecycleService( getUserDatabase(), audit );
-                    lifecycle.deactivate( loginName, expiry, actor, "admin-ui" );
-                } else {
-                    // Fallback: no audit subsystem — inline mechanism
-                    final UserDatabase db = getUserDatabase();
-                    final UserProfile profile = db.findByLoginName( loginName );
-                    profile.setLockExpiry( expiry );
-                    db.save( profile );
-                }
-                LOG.info( "Locked user: {} until {}", loginName, expiry );
-                sendJson( response, Map.of( "locked", true, "lockExpiry", formatDate( expiry ) ) );
-            } catch ( final Exception e ) {
-                LOG.error( "Failed to lock user {}: {}", loginName, e.getMessage() );
-                sendNotFound( response, "User not found: " + loginName );
-            }
-        } else {
-            // Indefinite lock — delegate to tryLockUser so the lifecycle service handles audit.
-            final Optional< String > err = tryLockUser( loginName, actor );
-            if ( err.isEmpty() ) {
-                LOG.info( "Locked user: {} indefinitely", loginName );
-                sendJson( response, Map.of( "locked", true,
-                        "lockExpiry", formatDate( INDEFINITE_LOCK_EXPIRY ) ) );
-            } else {
-                LOG.error( "Failed to lock user {}: {}", loginName, err.get() );
-                sendNotFound( response, "User not found: " + loginName );
-            }
-        }
-    }
-
-    private void handleUnlockUser( final HttpServletRequest request, final HttpServletResponse response,
-                                    final String loginName ) throws IOException {
-        final String actor = currentLogin( request );
-        final Optional< String > err = tryUnlockUser( loginName, actor );
-        if ( err.isEmpty() ) {
-            LOG.info( "Unlocked user: {}", loginName );
-            sendJson( response, Map.of( "locked", false ) );
-        } else {
-            LOG.error( "Failed to unlock user {}: {}", loginName, err.get() );
-            sendNotFound( response, "User not found: " + loginName );
-        }
-    }
-
     private GroupManager getGroupManager() {
         return getSubsystems().auth().groups();
     }
 
-    private Map< String, Object > profileToMap( final UserProfile profile ) {
+    Map< String, Object > profileToMap( final UserProfile profile ) {
         final Map< String, Object > map = UserProfileMapping.coreFields( profile, this::formatDate );
         map.put( "lastLogin", formatDate( profile.getLastLogin() ) );
 

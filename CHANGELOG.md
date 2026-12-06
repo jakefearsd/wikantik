@@ -6,6 +6,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Complexity pass (no behaviour change): a fresh PMD complexity run went from 129 findings to 54. Every method over the cyclomatic, cognitive, NPath, size or parameter-count limits was decomposed, so only class-level totals and God Class findings remain. Highlights: the SPA routing decision is now an ordered chain of route rules (`SpaRoutes`); SCIM PATCH dispatches by operation; MCP `update_page` validates through a parsed request (`UpdatePageIntake`); variable resolvers, LaTeX lint rules, page-name rules, event names and the CLI option parsers are tables; versioned-page property files have their own class (`PageVersionProperties`); the SSO account rules (adoption guard, lock check, provisioning) have theirs (`SSOAccountRules`); search wiring is split per concern; `DefaultContextRetrievalService` and the insights engine's `EvaluationInput` are built through Builders. 58 of the 114 rules in `build-support/pmd-complexity-baseline.properties` came out (70 classes to 42), and none were added. Characterization tests pin the SCIM PATCH outcomes and the embedding text (about 17,000 input combinations), so stored embeddings do not change.
+- `bin/pmd-complexity-report.sh [module…]` prints a fresh, unsuppressed complexity report worst-first and lists the baseline entries that no longer trip. The `complexity-gate` profile's baseline path can be overridden with `-Dpmd.complexity.baseline`.
+
 ## [2.9.2] - 2026-12-05
 
 - MCP `read_page` `section` and `update_page` `insertAfterHeading` accept a unique heading prefix at a word boundary (`SA-39` finds `SA-39: …`); an ambiguous prefix is refused with the candidates, and a section read names the heading it resolved to.

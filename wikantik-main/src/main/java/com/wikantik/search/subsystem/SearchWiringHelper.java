@@ -328,7 +328,7 @@ public final class SearchWiringHelper {
                     () -> refreshable.size() == 0, refreshable::upsertChunks );
             } else {
                 // pgvector keeps its HNSW index in sync via the dual-write INSERT
-                // in EmbeddingIndexService.UPSERT_SQL (Task 7) — no in-memory
+                // in EmbeddingRowStore.UPSERT_SQL (Task 7) — no in-memory
                 // snapshot to refresh, so the bootstrap reload hook is a no-op.
                 wiring = new DenseWiring( vectorIndex, () -> {}, () -> false, null );
             }

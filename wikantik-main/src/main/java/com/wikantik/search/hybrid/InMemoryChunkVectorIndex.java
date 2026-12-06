@@ -157,37 +157,9 @@ public final class InMemoryChunkVectorIndex implements RefreshableChunkVectorInd
             return;
         }
 
-        // Build the new snapshot with exactly one corpus-sized allocation: bulk-copy
-        // retained rows straight from the previous flat buffer, then append the
-        // freshly loaded rows. (The old path boxed every retained row into a
-        // List<float[]>, re-flattened, and then cloned all three arrays again in
-        // the Snapshot constructor — ~3 full corpus copies per page save.)
-        final int prevSize = prev.size();
-        final boolean[] keep = new boolean[ prevSize ];
-        int retained = 0;
-        for( int i = 0; i < prevSize; i++ ) {
-            keep[ i ] = !targetIds.contains( prev.chunkIds[ i ] );
-            if ( keep[ i ] ) retained++;
-        }
-        final int n = retained + loadedVecs.size();
-        final UUID[] idArr = new UUID[ n ];
-        final String[] pageArr = new String[ n ];
-        final float[] flat = new float[ n * dim ];
-        int w = 0;
-        for( int i = 0; i < prevSize; i++ ) {
-            if ( !keep[ i ] ) continue;
-            idArr[ w ] = prev.chunkIds[ i ];
-            pageArr[ w ] = prev.pageNames[ i ];
-            System.arraycopy( prev.flatVectors, i * prevDim, flat, w * dim, dim );
-            w++;
-        }
-        for( final Map.Entry< UUID, float[] > e : loadedVecs.entrySet() ) {
-            idArr[ w ] = e.getKey();
-            pageArr[ w ] = loadedPages.get( e.getKey() );
-            System.arraycopy( e.getValue(), 0, flat, w * dim, dim );
-            w++;
-        }
-        this.snapshot = new Snapshot( idArr, pageArr, flat, dim );
+        final Snapshot merged = prev.replacing( targetIds, loadedVecs, loadedPages, dim );
+        final int n = merged.size();
+        this.snapshot = merged;
         this.lastRefreshMillis = System.currentTimeMillis();
         LOG.debug( "ChunkVectorIndex upserted: model={} touched={} rows={} dim={}",
             modelCode, targetIds.size(), n, dim );
@@ -205,81 +177,7 @@ public final class InMemoryChunkVectorIndex implements RefreshableChunkVectorInd
                 + " does not match index dimension " + s.dim );
         }
 
-        final int n = s.size();
-        final int dim = s.dim;
-        final float[] flat = s.flatVectors;
-        final int effectiveK = Math.min( k, n );
-
-        // Manual k-sized binary min-heap with parallel score/idx arrays. We compute
-        // the dot product once per row inline and only retain the top-k entries —
-        // no per-query double[N] allocation, no boxing.
-        final double[] heapScore = new double[ effectiveK ];
-        final int[] heapIdx = new int[ effectiveK ];
-        int heapSize = 0;
-
-        for( int i = 0; i < n; i++ ) {
-            final double score = dotAt( flat, i * dim, queryVec, dim );
-            if ( heapSize < effectiveK ) {
-                heapScore[ heapSize ] = score;
-                heapIdx[ heapSize ] = i;
-                heapSize++;
-                siftUp( heapScore, heapIdx, heapSize - 1 );
-            } else if ( score > heapScore[ 0 ] ) {
-                heapScore[ 0 ] = score;
-                heapIdx[ 0 ] = i;
-                siftDown( heapScore, heapIdx, heapSize );
-            }
-        }
-
-        // Pop smallest-first into a buffer, then reverse so callers see best-first.
-        final ScoredChunk[] buf = new ScoredChunk[ heapSize ];
-        for( int popped = 0; heapSize > 0; popped++ ) {
-            final int rowIdx = heapIdx[ 0 ];
-            buf[ popped ] = new ScoredChunk( s.chunkIds[ rowIdx ], s.pageNames[ rowIdx ], heapScore[ 0 ] );
-            heapSize--;
-            if ( heapSize > 0 ) {
-                heapScore[ 0 ] = heapScore[ heapSize ];
-                heapIdx[ 0 ] = heapIdx[ heapSize ];
-                siftDown( heapScore, heapIdx, heapSize );
-            }
-        }
-        final List< ScoredChunk > out = new ArrayList<>( buf.length );
-        for( int j = buf.length - 1; j >= 0; j-- ) {
-            out.add( buf[ j ] );
-        }
-        return out;
-    }
-
-    private static void siftUp( final double[] score, final int[] idx, final int from ) {
-        int i = from;
-        while( i > 0 ) {
-            final int parent = ( i - 1 ) >>> 1;
-            if ( score[ i ] < score[ parent ] ) {
-                swap( score, idx, i, parent );
-                i = parent;
-            } else {
-                break;
-            }
-        }
-    }
-
-    private static void siftDown( final double[] score, final int[] idx, final int size ) {
-        int i = 0;
-        while( true ) {
-            final int left = ( i << 1 ) + 1;
-            final int right = left + 1;
-            int smallest = i;
-            if ( left < size && score[ left ] < score[ smallest ] ) smallest = left;
-            if ( right < size && score[ right ] < score[ smallest ] ) smallest = right;
-            if ( smallest == i ) break;
-            swap( score, idx, i, smallest );
-            i = smallest;
-        }
-    }
-
-    private static void swap( final double[] score, final int[] idx, final int a, final int b ) {
-        final double sTmp = score[ a ]; score[ a ] = score[ b ]; score[ b ] = sTmp;
-        final int iTmp = idx[ a ]; idx[ a ] = idx[ b ]; idx[ b ] = iTmp;
+        return FlatVectorTopK.topK( s.chunkIds, s.pageNames, s.flatVectors, s.dim, queryVec, k );
     }
 
     @Override
@@ -385,10 +283,6 @@ public final class InMemoryChunkVectorIndex implements RefreshableChunkVectorInd
         }
     }
 
-    private static float[] decodeVector( final UUID id, final byte[] raw, final int dim ) {
-        return ChunkVectorBytes.decode( id, raw, dim );
-    }
-
     /**
      * Decodes one row's vector, folding its dimension into {@code dimHolder}
      * (a single-element mutable holder shared across the whole result-set walk)
@@ -404,7 +298,7 @@ public final class InMemoryChunkVectorIndex implements RefreshableChunkVectorInd
     private static float[] decodeAndCheckDim( final UUID id, final byte[] raw, final int rowDim,
                                                final int[] dimHolder, final String warnPrefix,
                                                final String dimLabel ) {
-        final float[] v = decodeVector( id, raw, rowDim );
+        final float[] v = ChunkVectorBytes.decode( id, raw, rowDim );
         if ( v == null ) return null;
         if ( dimHolder[ 0 ] == 0 ) {
             dimHolder[ 0 ] = rowDim;
@@ -425,48 +319,9 @@ public final class InMemoryChunkVectorIndex implements RefreshableChunkVectorInd
         for( int i = 0; i < v.length; i++ ) v[ i ] = (float) ( v[ i ] * inv );
     }
 
-    /**
-     * Vector species used for the dot product. {@code SPECIES_PREFERRED} picks the
-     * widest float vector the JVM can map to native SIMD on this host (AVX-512 → 16,
-     * AVX2 → 8, NEON → 4). Captured once as a static so the JIT can constant-fold it.
-     */
-    private static final jdk.incubator.vector.VectorSpecies< Float > SPECIES =
-        jdk.incubator.vector.FloatVector.SPECIES_PREFERRED;
-
-    /**
-     * Dot product of {@code dim} consecutive floats in the flat storage starting at
-     * {@code offset}, against {@code queryVec}. Uses {@link jdk.incubator.vector.FloatVector}
-     * fused multiply-add (FMA) lanes so the inner loop maps to native SIMD; the JIT
-     * collapses each iteration to a single FMA instruction on modern x86 / NEON. The
-     * tail loop handles any leftover when {@code dim} is not a multiple of the
-     * species length — for the 1024-dim embeddings we ship, the tail is zero
-     * iterations on every common architecture.
-     *
-     * <p>The accumulator is a {@code FloatVector} rather than a {@code double},
-     * which is the only behavioural difference from the previous scalar path:
-     * precision drops from double to float. Cosine-similarity ranking against
-     * other floats (and pgvector itself, which is float-native) does not care
-     * about the lost sub-{@code 1e-7} bits; ordering is stable.</p>
-     */
-    // package-private for direct unit-test parity coverage; no other call site.
+    // package-private for direct unit-test parity coverage; delegates to the shared scan kernel.
     static double dotAt( final float[] flat, final int offset, final float[] queryVec, final int dim ) {
-        final int upperBound = SPECIES.loopBound( dim );
-        jdk.incubator.vector.FloatVector accum = jdk.incubator.vector.FloatVector.zero( SPECIES );
-        int j = 0;
-        for( ; j < upperBound; j += SPECIES.length() ) {
-            final jdk.incubator.vector.FloatVector a =
-                jdk.incubator.vector.FloatVector.fromArray( SPECIES, flat, offset + j );
-            final jdk.incubator.vector.FloatVector b =
-                jdk.incubator.vector.FloatVector.fromArray( SPECIES, queryVec, j );
-            accum = a.fma( b, accum );
-        }
-        float sum = accum.reduceLanes( jdk.incubator.vector.VectorOperators.ADD );
-        // Tail (almost never runs for the 1024-dim embeddings we ship — kept so
-        // dim values that aren't a multiple of SPECIES.length() are still correct).
-        for( ; j < dim; j++ ) {
-            sum += flat[ offset + j ] * queryVec[ j ];
-        }
-        return sum;
+        return FlatVectorTopK.dotAt( flat, offset, queryVec, dim );
     }
 
     /**
@@ -501,5 +356,41 @@ public final class InMemoryChunkVectorIndex implements RefreshableChunkVectorInd
         }
 
         int size() { return chunkIds.length; }
+
+        /**
+         * New snapshot with every row in {@code targetIds} dropped and the freshly loaded rows appended,
+         * built with exactly one corpus-sized allocation: retained rows are bulk-copied straight from
+         * this flat buffer. {@code newDim} is the dimension of the result (this snapshot's own, or the
+         * loaded rows' when this one is empty).
+         */
+        Snapshot replacing( final Set< UUID > targetIds, final Map< UUID, float[] > loadedVecs,
+                            final Map< UUID, String > loadedPages, final int newDim ) {
+            final int prevSize = size();
+            final boolean[] keep = new boolean[ prevSize ];
+            int retained = 0;
+            for( int i = 0; i < prevSize; i++ ) {
+                keep[ i ] = !targetIds.contains( chunkIds[ i ] );
+                if ( keep[ i ] ) retained++;
+            }
+            final int n = retained + loadedVecs.size();
+            final UUID[] idArr = new UUID[ n ];
+            final String[] pageArr = new String[ n ];
+            final float[] flat = new float[ n * newDim ];
+            int w = 0;
+            for( int i = 0; i < prevSize; i++ ) {
+                if ( !keep[ i ] ) continue;
+                idArr[ w ] = chunkIds[ i ];
+                pageArr[ w ] = pageNames[ i ];
+                System.arraycopy( flatVectors, i * dim, flat, w * newDim, newDim );
+                w++;
+            }
+            for( final Map.Entry< UUID, float[] > e : loadedVecs.entrySet() ) {
+                idArr[ w ] = e.getKey();
+                pageArr[ w ] = loadedPages.get( e.getKey() );
+                System.arraycopy( e.getValue(), 0, flat, w * newDim, newDim );
+                w++;
+            }
+            return new Snapshot( idArr, pageArr, flat, newDim );
+        }
     }
 }

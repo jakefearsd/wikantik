@@ -759,11 +759,15 @@ EOF
 t_release_unreleased_stop_waits_for_expiry() {
     bg_world
     st_put norelease-on-stop/wikantik-blue 1   # the stop timed out: the row expires, no release
+    # The row must agree with LS=4: the script sizes its waits from the row's period (check_lease_period),
+    # and the stub's default 1 s row would shrink the allowance below to 2 s (a CI flake).
+    st_put lease/period 4
     # READY_TIMEOUT 0: only the 2 x LEASE_SECONDS allowance (8 s; at least 7 s of wall time, as
     # SECONDS ticks on whole seconds) covers the stub's 1.5 s wall-clock expiry. The margin is wide on
     # purpose: each poll spawns stub processes, and a loaded machine stretched a 3 s allowance past it.
     RT=0 LS=4 run_bg release wikantik:latest
     expect_rc 0
+    expect_out 'waiting up to 8s for wikantik-green to become active'
     expect_events <<'EOF'
 tag v3 wikantik:green
 migrate wikantik-green v3

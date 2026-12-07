@@ -6,15 +6,17 @@
 	servers {
 		# Keep X-Forwarded-Proto from the Cloudflare tunnel connector on the LAN.
 		trusted_proxies static private_ranges
+		# The reader's address for the access log (request.client_ip), from the Cloudflare tunnel (SA-41 W1).
+		client_ip_headers CF-Connecting-IP
 	}
-}
-
-:8080 {
-	# Access log: one JSON line per request, for both slots, on the wikantik-proxy-logs volume so it outlives
-	# slot recreation (Tomcat's own access log lives in each slot's container layer and does not). Caddy
-	# redacts Cookie, Set-Cookie, Authorization and Proxy-Authorization. Rolled at 100 MiB, gzipped, kept
-	# 30 days. Tail it with: docker exec <proxy container> tail -F /var/log/caddy/access.log
-	log {
+	# Access log, shape fixed by SA-41 W1: one JSON line per request (but /api/health*), logger
+	# http.log.access.wiki, to stdout for jakemon's Loki AND to /var/log/caddy/access.log on the
+	# wikantik-proxy-logs volume, so it outlives slot recreation (each slot's Tomcat access log lives in its
+	# container layer and does not). A site takes one log block, so the file is a second sink for the same
+	# logger. Caddy redacts Cookie, Set-Cookie, Authorization and Proxy-Authorization. The file rolls at
+	# 100 MiB, gzipped, kept 30 days. Tail it with: docker exec <proxy container> tail -F /var/log/caddy/access.log
+	log accessfile {
+		include http.log.access.wiki
 		output file /var/log/caddy/access.log {
 			roll_size 100MiB
 			roll_keep 20
@@ -22,6 +24,22 @@
 		}
 		format json
 	}
+	# The health checker runs every 500 ms per slot: only its warnings and errors are logged (SA-41 W1).
+	log default {
+		exclude http.handlers.reverse_proxy.health_checker.active
+	}
+	log health {
+		include http.handlers.reverse_proxy.health_checker.active
+		level WARN
+	}
+}
+
+:8080 {
+	log wiki {
+		output stdout
+		format json
+	}
+	log_skip /api/health*
 	# Which slot answered, so a log line can be tied to blue or green.
 	log_append upstream {http.reverse_proxy.upstream.hostport}
 	reverse_proxy wikantik-blue:8080 wikantik-green:8080 {

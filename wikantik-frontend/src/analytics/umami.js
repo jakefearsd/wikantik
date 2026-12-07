@@ -31,8 +31,56 @@ export function isTrackedRoute(pathname) {
   return p === '/' || p === '/index.html' || p.startsWith('/wiki/') || p === '/search' || p === '/page-graph';
 }
 
+// ---- staff device switch ----
+// A browser that has signed in is a staff device: it sets `umami.disabled`, which the Umami tracker honours (it then
+// sends nothing), and this wrapper honours it too, so no call reaches the tracker whatever its version does. The key
+// stays set after sign-out. "Count my visits" (preferences) clears it and records the choice, so the next sign-in
+// does not set it again.
+const STAFF_KEY = 'umami.disabled';
+const COUNT_ME_KEY = 'wikantik.analytics.countMe';
+
+function storageGet(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch (e) {
+    console.debug('[analytics] localStorage unreadable', e?.message || e);
+    return null;
+  }
+}
+
+function storageSet(key, value) {
+  try {
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+  } catch (e) {
+    console.debug('[analytics] localStorage unwritable', e?.message || e);
+  }
+}
+
+/** True when this browser chose to be counted ("count my visits"). */
+export function countsMyVisits() {
+  return storageGet(COUNT_ME_KEY) === '1';
+}
+
+/** True when this browser sends no analytics. */
+export function isStaffDevice() {
+  return storageGet(STAFF_KEY) !== null;
+}
+
+/** Called on every signed-in session: marks the browser as staff unless it chose to be counted. */
+export function markStaffDevice() {
+  if (!countsMyVisits()) storageSet(STAFF_KEY, '1');
+}
+
+/** The preferences toggle: true counts this browser's visits again, false marks it as staff. */
+export function setCountMyVisits(count) {
+  storageSet(COUNT_ME_KEY, count ? '1' : null);
+  storageSet(STAFF_KEY, count ? null : '1');
+}
+
 function umami() {
-  const u = typeof window !== 'undefined' ? window.umami : undefined;
+  if (typeof window === 'undefined' || isStaffDevice()) return null;
+  const u = window.umami;
   return u && typeof u.track === 'function' ? u : null;
 }
 

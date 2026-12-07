@@ -6,6 +6,7 @@ import MyApiKeys from './MyApiKeys';
 import { displayNameChanged, displayNameError, isDisplayNameRejection } from '../utils/displayName';
 import { readStoredEditorMode, rememberEditorMode } from '../hooks/useEditorMode';
 import { HOME_PATH } from '../utils/homePage';
+import { isStaffDevice, setCountMyVisits } from '../analytics/umami';
 
 
 export default function UserPreferencesPage() {
@@ -24,6 +25,7 @@ export default function UserPreferencesPage() {
   const [saving, setSaving] = useState(false);
   const [editorMode, setEditorMode] = useState('live');
   const [savingEditorMode, setSavingEditorMode] = useState(false);
+  const [countMe, setCountMe] = useState(() => !isStaffDevice());
   const [message, setMessage] = useState(null);
   const [error, setError] = useState(null);
   // Display name feedback: the server's 400/409 message, and whether the field has been left once
@@ -452,6 +454,38 @@ export default function UserPreferencesPage() {
           </select>
           <p style={helpStyle}>
             Which editor opens when you edit a page. Saved as soon as you change it.
+          </p>
+        </div>
+      </fieldset>
+
+      <fieldset style={{
+        border: '1px solid var(--border)',
+        borderRadius: 'var(--radius-lg)',
+        padding: 'var(--space-lg)',
+        marginTop: 'var(--space-lg)',
+      }}>
+        <legend style={{
+          fontFamily: 'var(--font-display)',
+          fontSize: '1.1rem',
+          fontWeight: 600,
+          padding: '0 var(--space-sm)',
+          color: 'var(--text)',
+        }}>
+          Reader analytics
+        </legend>
+        <div style={fieldStyle}>
+          <label htmlFor="pref-count-my-visits" style={{ ...labelStyle, display: 'flex', gap: 'var(--space-sm)', alignItems: 'center' }}>
+            <input
+              id="pref-count-my-visits"
+              type="checkbox"
+              checked={countMe}
+              onChange={(e) => { setCountMyVisits(e.target.checked); setCountMe(e.target.checked); }}
+            />
+            Count my visits from this browser
+          </label>
+          <p style={helpStyle}>
+            A browser that has signed in is left out of the wiki's reader numbers, even after you sign out. Tick this
+            to count your own visits from this browser again.
           </p>
         </div>
       </fieldset>

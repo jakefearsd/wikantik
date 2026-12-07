@@ -1,6 +1,7 @@
 import { useState, useEffect, createContext, useContext } from 'react';
 import { api } from '../api/client';
 import { clearPreviewCache } from './usePagePreview';
+import { markStaffDevice } from '../analytics/umami';
 
 const AuthContext = createContext(null);
 
@@ -60,6 +61,10 @@ export function AuthProvider({ children }) {
   // that fetched it (a restricted page's preview would otherwise reach the next anonymous hover).
   const identity = user ? `${user.authenticated ? 'auth' : 'anon'}:${user.username ?? ''}` : null;
   useEffect(() => { clearPreviewCache(); }, [identity]);
+
+  // A browser that has signed in stops counting itself in reader analytics (it stays marked after sign-out).
+  const signedIn = user?.authenticated === true;
+  useEffect(() => { if (signedIn) markStaffDevice(); }, [signedIn]);
 
   // When a request returns 401/403, /api/auth/user gets re-queried so
   // RequireAuth can route to login. Debounced via `pending` so a burst of

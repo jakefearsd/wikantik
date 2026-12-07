@@ -1394,10 +1394,14 @@ describe('PageView reader analytics events', () => {
   let sent;
   beforeEach(() => {
     sent = [];
+    // The suite signs in as alice, and a signed-in browser counts as staff and sends nothing (SA-42): this browser
+    // has opted back in ("Count my visits"), so the events below are the ones any reader sends.
+    localStorage.setItem('wikantik.analytics.countMe', '1');
+    localStorage.removeItem('umami.disabled');
     window.umami = { track: vi.fn((arg) => { sent.push(typeof arg === 'function' ? arg({}) : arg); return Promise.resolve(); }) };
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: vi.fn(() => Promise.resolve()) } });
   });
-  afterEach(() => { delete window.umami; vi.unstubAllGlobals(); });
+  afterEach(() => { delete window.umami; vi.unstubAllGlobals(); localStorage.removeItem('wikantik.analytics.countMe'); localStorage.removeItem('umami.disabled'); });
 
   const events = (name) => sent.filter((p) => p.name === name);
 
@@ -1410,6 +1414,16 @@ describe('PageView reader analytics events', () => {
     const { container } = await mountWith('<p><a href="/wiki/Other%20Page?x=1#h">o</a></p>');
     fireEvent.click(container.querySelector('article a'));
     expect(events('wikilink-click')[0].data).toEqual({ canonical_id: 'cid-1', target: 'Other Page' });
+  }, TEST_TIMEOUT);
+
+  it('a signed-in browser that has not opted back in sends nothing (SA-42 staff device)', async () => {
+    localStorage.removeItem('wikantik.analytics.countMe');
+    const { container } = await mountWith('<p><a href="/wiki/Other">o</a> <a href="https://example.com/">x</a></p>');
+    const links = container.querySelectorAll('article a');
+    fireEvent.click(links[0]);
+    fireEvent.click(links[1]);
+    expect(localStorage.getItem('umami.disabled')).toBe('1');
+    expect(window.umami.track).not.toHaveBeenCalled();
   }, TEST_TIMEOUT);
 
   it('outbound-click carries the destination host only', async () => {

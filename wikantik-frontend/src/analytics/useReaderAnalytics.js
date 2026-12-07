@@ -5,6 +5,9 @@ import { hasTracker, isTrackedRoute, currentPageUrl, track, trackPageview, strip
 // After this long without a click/key/scroll/pointer move the reader counts as idle: time stops accruing.
 const IDLE_GRACE_MS = 30000;
 const INTERACTION_EVENTS = ['scroll', 'click', 'keydown', 'mousemove', 'touchstart'];
+// Inputs that prove a person is there (SA-entry `engaged`, same name and shape as Pressroom). Scroll is not one:
+// scripted browsers scroll. Only events the browser marks isTrusted count, so a script's dispatchEvent never does.
+const TRUSTED_INPUTS = { pointerdown: 'pointer', keydown: 'key', touchstart: 'touch', wheel: 'wheel' };
 
 function scrollPct() {
   const el = document.documentElement;
@@ -16,7 +19,8 @@ function scrollPct() {
 
 /**
  * Sends a pageview on every tracked route entry (the tracker's own auto-tracking is off) and one `page-exit` per
- * view with active seconds and max scroll depth. Routes outside the reader list send nothing.
+ * view with active seconds, max scroll depth and `interacted`, and one `engaged` event per view on the first trusted
+ * pointer, key, touch or wheel input. Routes outside the reader list send nothing.
  *
  * The exit is sent from the route change, `visibilitychange`(hidden) and `pagehide`, whichever comes first, once.
  * The pinned tracker posts with fetch `keepalive: true`, which survives unload, so no sendBeacon fallback is needed.
@@ -29,6 +33,7 @@ export function useReaderAnalytics() {
 
     const view = {
       path: pathname, url: currentPageUrl(), activeMs: 0, lastTs: Date.now(), lastInteraction: Date.now(), maxScroll: 0, sent: false,
+      interacted: false,
       visible: document.visibilityState !== 'hidden',
     };
 
@@ -45,6 +50,11 @@ export function useReaderAnalytics() {
       view.lastInteraction = view.lastTs;
       view.maxScroll = Math.max(view.maxScroll, scrollPct());
     };
+    const onTrustedInput = (e) => {
+      if (view.interacted || !e || e.isTrusted !== true) return;
+      view.interacted = true;
+      track('engaged', { trigger: TRUSTED_INPUTS[e.type] }, view.url);
+    };
     // `sample` is false for a route-change exit: by then the DOM is already the next page's, so the scroll
     // depth recorded by scroll events is all that is trustworthy.
     const sendExit = (sample) => {
@@ -58,6 +68,7 @@ export function useReaderAnalytics() {
         cluster: ctx.cluster,
         active_s: Math.round(view.activeMs / 1000),
         max_scroll_pct: view.maxScroll,
+        interacted: view.interacted,
       }, view.url);
     };
     const onVisibility = () => {
@@ -67,6 +78,7 @@ export function useReaderAnalytics() {
     };
 
     INTERACTION_EVENTS.forEach((ev) => window.addEventListener(ev, onInteraction, { passive: true, capture: true }));
+    Object.keys(TRUSTED_INPUTS).forEach((ev) => window.addEventListener(ev, onTrustedInput, { passive: true, capture: true }));
     document.addEventListener('visibilitychange', onVisibility);
     const onPageHide = () => sendExit(true);
     window.addEventListener('pagehide', onPageHide);
@@ -77,6 +89,7 @@ export function useReaderAnalytics() {
 
     return () => {
       INTERACTION_EVENTS.forEach((ev) => window.removeEventListener(ev, onInteraction, { capture: true }));
+      Object.keys(TRUSTED_INPUTS).forEach((ev) => window.removeEventListener(ev, onTrustedInput, { capture: true }));
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
       sendExit(false);

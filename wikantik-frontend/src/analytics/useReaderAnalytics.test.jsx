@@ -193,3 +193,61 @@ describe('useReaderAnalytics', () => {
     expect(exits()[0].url).toBe('/search');
   });
 });
+
+// jsdom marks every dispatched event isTrusted=false (and the property cannot be redefined), so a trusted input is
+// simulated by calling the hook's own window listeners with an event-shaped object.
+describe('engaged event (SA: one per view, on the first trusted input)', () => {
+  let addSpy;
+  beforeEach(() => { addSpy = vi.spyOn(window, 'addEventListener'); });
+  afterEach(() => { addSpy.mockRestore(); });
+
+  const engaged = () => sent.filter((p) => p.name === 'engaged');
+  function fireTrusted(type) {
+    const handlers = addSpy.mock.calls.filter(([t]) => t === type).map(([, h]) => h);
+    expect(handlers.length).toBeGreaterThan(0);
+    handlers.forEach((h) => h({ type, isTrusted: true }));
+  }
+
+  it.each([
+    ['pointerdown', 'pointer'], ['keydown', 'key'], ['touchstart', 'touch'], ['wheel', 'wheel'],
+  ])('a trusted %s sends engaged {trigger: %s} with the page url', async (type, trigger) => {
+    window.history.replaceState(null, '', '/wiki/A?x=1');
+    mount('/wiki/A');
+    await act(async () => { fireTrusted(type); });
+    expect(engaged()).toHaveLength(1);
+    expect(engaged()[0]).toMatchObject({ name: 'engaged', data: { trigger }, url: '/wiki/A?x=1' });
+  });
+
+  it('sends engaged once per view, and again on the next view', async () => {
+    mount('/wiki/A');
+    await act(async () => { fireTrusted('pointerdown'); fireTrusted('keydown'); fireTrusted('wheel'); });
+    expect(engaged()).toHaveLength(1);
+    await act(async () => { nav('/wiki/B'); });
+    await act(async () => { fireTrusted('keydown'); });
+    expect(engaged()).toHaveLength(2);
+    expect(engaged()[1].data).toEqual({ trigger: 'key' });
+  });
+
+  it('untrusted (scripted) input, scroll alone and time alone send no engaged', async () => {
+    mount('/wiki/A');
+    await act(async () => {
+      ['pointerdown', 'keydown', 'touchstart', 'wheel', 'scroll', 'click'].forEach((t) => window.dispatchEvent(new Event(t)));
+      fireTrusted('scroll');
+      vi.advanceTimersByTime(120000);
+    });
+    expect(engaged()).toHaveLength(0);
+  });
+
+  it('page-exit carries interacted: true after a trusted input and false without one', async () => {
+    mount('/wiki/A');
+    await act(async () => { window.dispatchEvent(new Event('scroll')); nav('/wiki/B'); });
+    expect(exits()[0].data.interacted).toBe(false);
+    await act(async () => { fireTrusted('touchstart'); nav('/search'); });
+    expect(exits()[1].data.interacted).toBe(true);
+  });
+
+  it('an untracked route listens for nothing', async () => {
+    mount('/admin');
+    expect(addSpy.mock.calls.filter(([t]) => t === 'pointerdown')).toHaveLength(0);
+  });
+});

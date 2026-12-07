@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Reader analytics: a browser that has signed in stops counting itself (it sets `umami.disabled`, which the Umami tracker honours, and the wrapper sends nothing); it stays marked after sign-out. Preferences gains "Count my visits from this browser" to undo that per browser.
+- Reader analytics: a new `engaged` event, `{trigger: "pointer"|"key"|"touch"|"wheel"}`, sent once per page view on the first trusted (`isTrusted`) pointer, key, touch or wheel input, never on scroll or a timer; `page-exit` gains `interacted: true|false`. Same name and shape as Pressroom (SA-entry in `SimpleAgilityDecisionLog`).
+- Ops: the blue/green proxy logs every request but `/api/health*` as JSON, logger `http.log.access.wiki`, reader address from `CF-Connecting-IP` (SA-41 W1), to stdout and to `/var/log/caddy/access.log` on the `wikantik-proxy-logs` volume (30 days), with the slot that answered; the health checker logs only warnings. Applied by recreating the proxy.
+
 ## [2.9.5] - 2026-12-06
 
 - Fixed: collaborative editing could splice a co-author's unpublished text into the middle of a word when an outside save (another editor or an agent) deleted a run that reads the same at several positions; the text now lands at the clearest break (line break, space, punctuation) the deletion leaves. Found by the deep convergence fuzz (seed CALM 384696393395053656), kept as a regression trace.

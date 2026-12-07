@@ -85,3 +85,23 @@ describe('useAuth identity change drops cached link previews', () => {
     expect(api.getPagePreview).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('useAuth staff device (reader analytics)', () => {
+  beforeEach(() => { localStorage.clear(); });
+
+  it('a signed-in session marks the browser as a staff device, and sign-out leaves it marked', async () => {
+    api.getUser.mockResolvedValueOnce({ authenticated: true, username: 'janne' });
+    api.logout.mockResolvedValueOnce({ success: true });
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(localStorage.getItem('umami.disabled')).toBe('1'));
+    await act(async () => { await result.current.logout(); });
+    expect(localStorage.getItem('umami.disabled')).toBe('1');
+  });
+
+  it('an anonymous session does not mark the browser', async () => {
+    api.getUser.mockResolvedValueOnce({ authenticated: false, username: 'anonymous' });
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(localStorage.getItem('umami.disabled')).toBeNull();
+  });
+});

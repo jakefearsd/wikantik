@@ -554,3 +554,20 @@ describe('UserPreferencesPage — default editing mode', () => {
     warn.mockRestore();
   });
 });
+
+describe('UserPreferencesPage — count my visits (reader analytics)', () => {
+  beforeEach(() => { localStorage.clear(); });
+
+  it('a staff browser shows the box unchecked; checking it clears umami.disabled, unchecking sets it again', async () => {
+    localStorage.setItem('umami.disabled', '1');
+    renderPage();
+    const box = await screen.findByLabelText('Count my visits from this browser');
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    expect(box.checked).toBe(true);
+    expect(localStorage.getItem('umami.disabled')).toBeNull();
+    fireEvent.click(box);
+    expect(box.checked).toBe(false);
+    expect(localStorage.getItem('umami.disabled')).toBe('1');
+  });
+});

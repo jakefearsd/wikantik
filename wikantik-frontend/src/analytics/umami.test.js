@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   track, trackPageview, stripCampaignParams, isTrackedRoute, routePath, resetAnalyticsState,
   setReaderPageContext, getReaderPageContext, primaryCluster,
+  markStaffDevice, setCountMyVisits, isStaffDevice, countsMyVisits,
 } from './umami';
 
 // Runs the function form of umami.track() against a fake default payload so tests see the final payload.
@@ -134,5 +135,59 @@ describe('umami wrapper', () => {
       expect(sent[0].url).toBe('/search');
       expect(sent[1].url).toBe('/search');
     });
+  });
+});
+
+describe('staff device switch (umami.disabled)', () => {
+  beforeEach(() => { localStorage.clear(); resetAnalyticsState(); window.history.replaceState(null, '', '/wiki/A'); });
+  afterEach(() => { localStorage.clear(); delete window.umami; });
+
+  it('markStaffDevice sets the key the Umami tracker honours', () => {
+    markStaffDevice();
+    expect(localStorage.getItem('umami.disabled')).toBe('1');
+    expect(isStaffDevice()).toBe(true);
+  });
+
+  it('a staff device sends no event and no pageview even with a tracker present', async () => {
+    const { fn } = fakeUmami();
+    markStaffDevice();
+    track('toc-click', {});
+    await expect(trackPageview()).resolves.toBe(false);
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('count my visits clears the key and survives the next sign-in', () => {
+    markStaffDevice();
+    setCountMyVisits(true);
+    expect(localStorage.getItem('umami.disabled')).toBeNull();
+    expect(countsMyVisits()).toBe(true);
+    markStaffDevice();
+    expect(isStaffDevice()).toBe(false);
+    const { fn } = fakeUmami();
+    track('toc-click', {});
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('turning count my visits off marks the device as staff again', () => {
+    setCountMyVisits(true);
+    setCountMyVisits(false);
+    expect(localStorage.getItem('umami.disabled')).toBe('1');
+    expect(countsMyVisits()).toBe(false);
+  });
+
+  it('never throws when localStorage is unavailable', () => {
+    // Storage disabled by the browser: touching window.localStorage itself throws.
+    const real = Object.getOwnPropertyDescriptor(window, 'localStorage');
+    Object.defineProperty(window, 'localStorage', { configurable: true, get: () => { throw new Error('denied'); } });
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    try {
+      expect(() => markStaffDevice()).not.toThrow();
+      expect(() => setCountMyVisits(true)).not.toThrow();
+      expect(isStaffDevice()).toBe(false);
+      expect(debug).toHaveBeenCalled();
+    } finally {
+      if (real) Object.defineProperty(window, 'localStorage', real); else delete window.localStorage;
+      debug.mockRestore();
+    }
   });
 });

@@ -2,6 +2,16 @@ import { describe, it, expect } from 'vitest';
 import { linearCost, LINEAR_COST_TIMEOUT_MS } from './linearCost';
 
 const linear = (n) => { let s = 0; for (let i = 0; i < n * 200; i += 1) s += i % 7; return s; };
+const busy = (ms) => { const end = performance.now() + ms; while (performance.now() < end) { /* spin */ } };
+// Linear work (4x at 4x the input) whose large input stalls 10x through the warm-up and the first pass's five rounds.
+const stalledOnce = () => {
+  let largeCalls = 0;
+  return (input) => {
+    if (!input.big) { busy(1); return; }
+    largeCalls += 1;
+    busy(largeCalls <= 6 ? 40 : 4);
+  };
+};
 const quadratic = (n) => { let s = 0; for (let i = 0; i < n; i += 1) for (let j = 0; j < n; j += 1) s += (i ^ j) & 1; return s; };
 
 describe('linearCost', () => {
@@ -12,6 +22,12 @@ describe('linearCost', () => {
   it('fails quadratic work, so a guard built on it is not vacuous', () => {
     const { ratio, bound } = linearCost((n) => n, quadratic, { small: 1500 });
     expect(ratio).toBeGreaterThan(bound);
+  }, LINEAR_COST_TIMEOUT_MS);
+  it('measures again when a stall lands on the large input, keeping the minimums', () => {
+    const make = (n) => ({ big: n > 10 });
+    expect(linearCost(make, stalledOnce(), { small: 10, retries: 0 }).ratio).toBeGreaterThan(8);
+    const { ratio, bound } = linearCost(make, stalledOnce(), { small: 10 });
+    expect(ratio).toBeLessThan(bound);
   }, LINEAR_COST_TIMEOUT_MS);
   it('bounds at the geometric midpoint between linear and quadratic', () => {
     expect(linearCost((n) => n, () => 0, { factor: 5, rounds: 1 }).bound).toBeCloseTo(5 ** 1.5);

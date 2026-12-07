@@ -33,6 +33,13 @@ bg_json="$(render "${BG[@]}")"
     || fail "base+prod: wikantik must publish 8080"
 ok "base+prod has no proxy/slots and wikantik publishes 8080"
 
+# (d2) the backup sidecar never creates its host folder: when BACKUP_DIR sits on a disk that failed to mount
+# (an fstab nofail entry leaves an empty mount point), Docker must refuse to start the sidecar rather than back up
+# onto the system disk unseen; the stale-backup alert then reports it.
+jq -e '[.services.backup.volumes[] | select(.target == "/backups")] | length == 1 and .[0].type == "bind" and .[0].bind.create_host_path == false' \
+    <<<"${base_json}" >/dev/null || fail "backup's /backups bind must set create_host_path: false"
+ok "backup sidecar refuses a missing BACKUP_DIR (create_host_path: false)"
+
 # (d) with the overlay wikantik is single-profile only.
 # Without --profile single compose leaves it out of the rendered config entirely.
 [[ "$(jq -r '.services | has("wikantik")' <<<"${bg_json}")" == false ]] \

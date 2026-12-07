@@ -25,6 +25,12 @@ Three independent copies of Wikantik's data exist at all times:
   `docker-compose.prod.yml` default is `/srv/wikantik/backups`; set `BACKUP_DIR` in `.env` to change it) with a full PostgreSQL dump, a page-tree tarball, a SHA-256
   checksum manifest, and a JSON status manifest. Retention pruning runs at the end of each run:
   30 days daily, 12 weeks weekly, 12 months monthly.
+  Put `BACKUP_DIR` on a **different disk** from the database volume and the pages folder, so one failed
+  disk never takes the live data and its nearest copy together. Docker **never creates** `BACKUP_DIR`
+  (the bind sets `create_host_path: false`): create it once when setting up a host. When it is
+  missing (for example a second disk mounted with `nofail` that failed to mount, leaving an empty
+  mount point on the system disk), the sidecar refuses to start instead of backing up onto the wrong
+  disk unseen, and `WikantikBackupStale` reports the stopped backups (§7).
 
 - **Copy 3 — off-box archive on a separate pull host.** The pull host runs
   `bin/backup/nas-pull.sh` daily (systemd timer), pulling every snapshot via rsync over
@@ -119,6 +125,30 @@ logs a warning and completes normally — metrics are best-effort and never bloc
 
 ---
 
+### 2.3 Moving `BACKUP_DIR` (for example to another disk)
+
+The snapshots, the sidecar's bind, the pull host's `rrsync` lock and the operator's settings all name
+the folder, so move them together, between two scheduled runs (the sidecar's crontab is in UTC):
+
+1. Stop the `backup` sidecar and check no `backup.sh` is running.
+2. Create the new folder (the sidecar will not), copy every tier as root with `rsync -aHAX`, the
+   `LATEST` pointers included (they hold a snapshot name, not a path, so they stay valid), and check
+   the copy: a dry-run `rsync` lists nothing, and `sha256sum -c checksums.sha256` passes in the
+   latest daily snapshot.
+3. Set `BACKUP_DIR` in the host's `.env` **and in the operator's `.env.prod`**: every deploy copies
+   `.env.prod` over the host's `.env`, so a host-only change is undone at the next release. Set
+   `REMOTE_BACKUP_DIR` in `remote.env` too (`remote.sh backup-pull` and `status` read it).
+4. Recreate the sidecar (`up -d --no-deps --force-recreate backup`) and confirm its `/backups` mount.
+5. As root, change the `rrsync -ro <backup-dir>` path in the pull key's `authorized_keys` line (§3),
+   and check the backup user can read the new `daily/LATEST`.
+6. On the pull host, set `DOCKER1_BACKUP_DIR` in `nas-pull.env` and run `nas-pull.sh` once; do not wait
+   for `WikantikOffsiteBackupStale`.
+7. Remove the old folder only after that pull and the next scheduled backup have both succeeded into
+   the new one.
+
+A replica written by `bin/replica-env.sh` copies `BACKUP_DIR` from `.env.prod`: create the same folder
+on the replica host before starting a replica from a freshly written env file.
+
 ## 3. App host: read-only SSH key for the pull host
 
 Performed once. Creates a restricted account on the app host whose key can only read-rsync the backup
@@ -175,8 +205,9 @@ rsync -e "ssh -i $KEY" /etc/hostname <backup-user>@<backup-host>:evil   # -> "se
 All three behaviours above are the expected, correct result.
 
 > **Example: the wikantik.com deployment.** `<backup-user>` = `backup-reader`, `<backup-host>` =
-> `docker1.lan`, `<backup-dir>` = `/home/jakefear/wikantik/backups` (so `<app-user-home>` =
-> `/home/jakefear`, which is mode 0750 and needs the `setfacl` line).
+> `docker1.lan`, `<backup-dir>` = `/data/wikantik/backups`, on docker1's second disk (`/data`, mounted
+> by UUID with `nofail`; its root is mode 0777, so no `setfacl` line is needed). Until 2026-12-07 it
+> was `/home/jakefear/wikantik/backups` on the system disk, beside the database (§2.3).
 
 ---
 
@@ -248,7 +279,7 @@ PUSHGATEWAY_URL=
 Verify before scheduling: `./nas-pull.sh --env nas-pull.env --dry-run`, then a real run.
 
 > **Example: the wikantik.com deployment.** `DOCKER1_HOST=docker1.lan`, `DOCKER1_USER=backup-reader`,
-> `DOCKER1_BACKUP_DIR=/home/jakefear/wikantik/backups`,
+> `DOCKER1_BACKUP_DIR=/data/wikantik/backups`,
 > `SSH_KEY=/home/jakefear/.ssh/wikantik_backup_pull`,
 > `NAS_DEST=/volume1/@home/jakefear/GoogleDrive/wikantik-backups`.
 

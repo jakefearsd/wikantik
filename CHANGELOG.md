@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Ops: the backup sidecar's `/backups` bind no longer creates `BACKUP_DIR` (`create_host_path: false`): when the folder is missing, such as a second disk that failed to mount, the sidecar refuses to start instead of backing up onto the system disk unseen, and `WikantikBackupStale` reports it. Create the folder once when setting up a host. `docs/admin/BackupAndRecovery.md` §2.3 covers moving `BACKUP_DIR` to another disk.
+
 ## [2.9.6] - 2026-12-07
 
 - Reader analytics: a browser that has signed in stops counting itself (it sets `umami.disabled`, which the Umami tracker honours, and the wrapper sends nothing); it stays marked after sign-out. Preferences gains "Count my visits from this browser" to undo that per browser.

@@ -127,15 +127,33 @@ paths and the rate limiter exempts `/api/health`, so monitoring never sees a fal
 curl http://localhost:8080/metrics | grep '^wikantik_'
 ```
 
-**Request correlation: `X-Request-Id`.** `RequestCorrelationFilter` reads an incoming
-`X-Request-Id` header (for example from a reverse proxy) or generates a UUID, returns it
-as a response header, and puts `requestId`, `method`, `uri`, `remoteAddr` and `userAgent`
-into the Log4j2 `ThreadContext`, so every log line for the request carries the same key.
-In the container, the console appender (`docker/config/log4j2-docker.xml`) writes
-structured JSON using the ECS template with an added `application=wikantik` field, which
-is what the jakemon agent collects. The cross-product telemetry contract (metric prefix,
-log envelope, `correlation_id`) is documented on the live wiki page `SimpleAgilityTelemetryContract`;
-check a running instance against it with:
+**Latency histograms.** `http_server_requests_seconds` (tags `method`, `uri`, `status`) and
+`wikantik_mcp_tool_duration_seconds` (tags `server`, `tool`, `outcome`; one series per MCP tool,
+since the request timer sees one route per MCP endpoint) both publish fixed buckets at 10 ms, 25 ms,
+50 ms, 100 ms, 250 ms, 500 ms, 1 s, 2.5 s, 5 s and 10 s (`LatencyBuckets.slo()`), so percentiles come
+from Prometheus, for example
+`histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{service_instance="wiki-prod"}[5m])))`.
+`uri` is a template (`/wiki/{page}`, `/api/pages/{id}`); a path no template matches is tagged
+`NOT_FOUND` when it answers 404, and after 100 distinct such paths further ones are tagged `OTHER`, so
+scanner traffic cannot mint series.
+
+**Request correlation: `trace.id`.** `RequestCorrelationFilter` puts ECS keys into the Log4j2
+`ThreadContext`, so every log line for the request carries them: `trace.id` (from an inbound W3C
+`traceparent`, else `X-Correlation-Id`, else 32 freshly minted hex characters; returned as the
+`X-Correlation-Id` response header), `transaction.id` (an incoming `X-Request-Id` or a generated UUID;
+returned as `X-Request-Id`), `http.request.method`, `url.path`, `client.ip` and `user_agent.original`.
+Calls to Umami carry `traceparent` and `X-Correlation-Id` onward. In the container, the console
+appender (`docker/config/log4j2-docker.xml`) writes ECS JSON with `service.name=wikantik`, which is
+what the jakemon agent collects. Find one request's lines in Loki with
+`{service_instance="wiki-prod"} | json | trace_id="<id>"`.
+
+**Reader events** (logger `com.wikantik.events.reader`, shapes fixed by SA-41): `search_performed`
+(`search.query`, `search.results`, `search.surface` = `spa` or `api`; submitted searches only, not
+search-as-you-type) and `page_not_found` (`wiki.page`, `url.path`, `http.request.referrer`; a page that
+does not exist, not one the reader may not see).
+
+The cross-product telemetry contract (metric prefix, ECS log fields, `trace.id`) is documented on the
+live wiki page `SimpleAgilityTelemetryContract`; check a running instance against it with:
 
 ```bash
 bin/simple-agility-conformance.sh --base-url http://localhost:8080 --prefix wikantik

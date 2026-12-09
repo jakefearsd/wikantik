@@ -257,7 +257,7 @@ automatically.
 | `%L` | Line number |
 | `%m` or `%msg` | Log message |
 | `%n` | Newline |
-| `%X{key}` | Thread context map (MDC) value — used by RequestCorrelationFilter for `X-Request-Id` |
+| `%X{key}` | Thread context map (MDC) value — used by RequestCorrelationFilter for `trace.id`, `transaction.id` and the other ECS request keys |
 | `%highlight{pattern}` | ANSI color highlighting |
 
 ### Useful Wikantik Logger Names

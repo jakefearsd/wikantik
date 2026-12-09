@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Metrics: `http_server_requests_seconds` publishes latency histogram buckets (10 ms, 25 ms, 50 ms, 100 ms, 250 ms, 500 ms, 1 s, 2.5 s, 5 s, 10 s), so p95/p99 per route come from Prometheus. A path no `uri` template matches is tagged `NOT_FOUND` on a 404, and after 100 such distinct paths `OTHER`, so scanners cannot mint series.
+- Metrics: `wikantik_mcp_tool_duration_seconds{server,tool,outcome}`, the latency of each MCP tool call (admin, knowledge and work endpoints) with the same buckets; the request timer sees only one route per MCP endpoint.
+- Logs: ECS field names (SA-6). `service.name=wikantik` replaces `application`; the request keys are `transaction.id`, `http.request.method`, `url.path`, `client.ip` and `user_agent.original` (were `requestId`, `method`, `uri`, `remoteAddr`, `userAgent`); a new `trace.id` comes from an inbound W3C `traceparent`, else `X-Correlation-Id`, else is minted, is returned as the `X-Correlation-Id` response header, and travels onward to Umami as `traceparent` and `X-Correlation-Id`. jakemon's human-access dashboard reads both the old and new names.
+- Logs: reader events on logger `com.wikantik.events.reader` (SA-41 W2, W3): `search_performed` (`search.query`, `search.results`, `search.surface` `spa` or `api`; submitted searches only) and `page_not_found` (`wiki.page`, `url.path`, `http.request.referrer`; a page that does not exist, not one the reader may not see). The SPA marks its searches `surface=spa`.
+- Ops: `bin/simple-agility-conformance.sh` checks the ECS keys (`@timestamp`, `log.level`, `message`, `service.name`, flat or nested) and reports `logs-trace-id` in place of `logs-correlation-id`; histogram `_bucket` families count label sets without `le`.
+
 - Ops: the backup sidecar's `/backups` bind no longer creates `BACKUP_DIR` (`create_host_path: false`): when the folder is missing, such as a second disk that failed to mount, the sidecar refuses to start instead of backing up onto the system disk unseen, and `WikantikBackupStale` reports it. Create the folder once when setting up a host. `docs/admin/BackupAndRecovery.md` §2.3 covers moving `BACKUP_DIR` to another disk.
 
 ## [2.9.6] - 2026-12-07

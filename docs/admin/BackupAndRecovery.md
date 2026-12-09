@@ -138,7 +138,11 @@ the folder, so move them together, between two scheduled runs (the sidecar's cro
 3. Set `BACKUP_DIR` in the host's `.env` **and in the operator's `.env.prod`**: every deploy copies
    `.env.prod` over the host's `.env`, so a host-only change is undone at the next release. Set
    `REMOTE_BACKUP_DIR` in `remote.env` too (`remote.sh backup-pull` and `status` read it).
-4. Recreate the sidecar (`up -d --no-deps --force-recreate backup`) and confirm its `/backups` mount.
+4. Recreate the sidecar and confirm its `/backups` mount. On a single-topology host:
+   `bin/remote.sh up -d --no-deps --force-recreate backup`. On a blue/green host `container.sh` refuses
+   `--force-recreate` and turns every `up` into `up --no-recreate`, so remove the container first:
+   `ssh <host> docker rm -f repo-backup-1`, then `bin/remote.sh up -d --no-deps backup` (its data volume
+   is kept).
 5. As root, change the `rrsync -ro <backup-dir>` path in the pull key's `authorized_keys` line (§3),
    and check the backup user can read the new `daily/LATEST`.
 6. On the pull host, set `DOCKER1_BACKUP_DIR` in `nas-pull.env` and run `nas-pull.sh` once; do not wait
@@ -206,7 +210,7 @@ All three behaviours above are the expected, correct result.
 
 > **Example: the wikantik.com deployment.** `<backup-user>` = `backup-reader`, `<backup-host>` =
 > `docker1.lan`, `<backup-dir>` = `/data/wikantik/backups`, on docker1's second disk (`/data`, mounted
-> by UUID with `nofail`; its root is mode 0777, so no `setfacl` line is needed). Until 2026-12-07 it
+> by UUID with `nofail`; its root is mode 0777, so no `setfacl` line is needed). Until 2026-12-09 it
 > was `/home/jakefear/wikantik/backups` on the system disk, beside the database (§2.3).
 
 ---

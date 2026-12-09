@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.7] - 2026-12-08
+
 - Metrics: `http_server_requests_seconds` publishes latency histogram buckets (10 ms, 25 ms, 50 ms, 100 ms, 250 ms, 500 ms, 1 s, 2.5 s, 5 s, 10 s), so p95/p99 per route come from Prometheus. A path no `uri` template matches is tagged `NOT_FOUND` on a 404, and after 100 such distinct paths `OTHER`, so scanners cannot mint series.
 - Metrics: `wikantik_mcp_tool_duration_seconds{server,tool,outcome}`, the latency of each MCP tool call (admin, knowledge and work endpoints) with the same buckets; the request timer sees only one route per MCP endpoint.
 - Logs: ECS field names (SA-6). `service.name=wikantik` replaces `application`; the request keys are `transaction.id`, `http.request.method`, `url.path`, `client.ip` and `user_agent.original` (were `requestId`, `method`, `uri`, `remoteAddr`, `userAgent`); a new `trace.id` comes from an inbound W3C `traceparent`, else `X-Correlation-Id`, else is minted, is returned as the `X-Correlation-Id` response header, and travels onward to Umami as `traceparent` and `X-Correlation-Id`. jakemon's human-access dashboard reads both the old and new names.

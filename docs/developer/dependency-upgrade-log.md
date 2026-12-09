@@ -592,3 +592,54 @@ Three days after the last sweep, so almost everything newer is under the 14-day 
 - `@codemirror/view` 6.43.15: still held at 6.43.13. `@testing-library/jest-dom` 8.0.0: major.
 - `commons-lang3` 3.22.0 under pluginManagement: Apache parent's RAT dependency, not ours.
 - libthrift (0.23.0, jena-arq) and Bouncy Castle (1.87 shared property): unchanged holds. Jena 6.3.0 would need the libthrift check anyway.
+
+---
+
+# Security and Patch Sweep — 2026-12-09 (main after 2.9.7)
+
+Rule for this sweep (owner, 2026-12-09): upgrade only for a security fix in something we ship or build with, or for a
+patch release carrying defect repairs. No feature minors or majors. Frontend versions at least 2 weeks old.
+
+Scans: `versions:display-{dependency,plugin,property}-updates` (recursive, `build-support/versions-stable-rules.xml`);
+CycloneDX aggregate BOM, then OSV querybatch over 388 Maven components (positive control log4j-core 2.14.1: 8 hits;
+result 0); `npm audit` and OSV over 543 lockfile entries (control vite 8.0.0: 10 hits; result 0); Trivy (container)
+HIGH/CRITICAL on the runtime and compose images; jakemon's `vuln_*` series for docker1. **OSV did not yet index
+pgjdbc 42.7.15's advisories or Tomcat's CVE-2026-133325**: both were found by reading release notes.
+
+## Applied
+
+| What | From | To | Class | Why |
+|---|---|---|---|---|
+| PostgreSQL JDBC (`postgresql-jdbc.version`, `Dockerfile`, `Dockerfile.dev`, `bin/deploy-local.sh`) | 42.7.14 | 42.7.15 | security | "fixes multiple security vulnerabilities", all versions through 42.7.14: JDBC-escape and dollar-quote parsing that let quoted text run as SQL (CVE-2026-134841, GHSA-4743-5rfh-f7mp), backslash handling with `standard_conforming_strings` off, `search_path` hijack in metadata queries, `ssl` silently falling back to `sslmode=prefer`, and more. Behaviour change: an `ssl` value other than true/false/empty with no `sslmode` now fails with 08001 (none of our configs set `ssl`). |
+| Tomcat (`tomcat.version`, `Dockerfile` base, `bin/deploy-local.sh`) | 11.0.29 | 11.0.30 | security + patch | CVE-2026-133325 (Critical, cluster TLS-PSK on TLS 1.3 does not validate the peer; we run no Cluster, so not exposed) plus hardening: Basic/Digest `Authorization` parsing, `RequestFilterValve`, rewrite-valve loop limit, HTTP/2 cleanup, forbidden headers as trailers. Released 2026-12-08 (Central and the Docker tag); young, so watch the first deploy. |
+| Backup sidecar `postgres:18.7-alpine` digest (`docker-compose.prod.yml`, `docker-compose.cloud.yml`) | `sha256:0115267a…` | `sha256:4239b4ee…` | security | Same tag rebuilt 2026-12-08: Trivy HIGH drops from 14 OS findings to 0 (busybox CVE-2026-140044, openssl CVE-2026-107494/-124709, libxml2 CVE-2026-11979 and CVE-2026-86138…-86144). The 26 `gosu` Go-stdlib findings (incl. CRIT CVE-2025-68121) are upstream's and no 18.x tag fixes them. |
+| Test pgvector image (`pgvector.image`, `PostgresTestDb`, `bin/backup/verify-restore.sh`) | `pgvector/pgvector:pg18` (floating) | `pgvector/pgvector:0.8.7-pg18` | defect | The floating `pg18` tag moved to pgvector **1.0.0** on 2026-12-08 while prod runs the pinned 0.8.7: unit tests, ITs and the restore drill would have tested a different extension than production. `bin/docker-cleanup.sh` (and its test) now read the PG major from `-pg18` as well as `:pg18`. |
+| `@codemirror/commands` | 6.11.1 | 6.11.2 | patch | `canUndoSelection`/`canRedoSelection` returned wrong values |
+| `@codemirror/search` | 6.7.2 | 6.7.3 | patch | by-word search matched past the range end; `RegExpCursor` missed results with a filter |
+| `@lezer/markdown` | 1.8.1 | 1.8.2 | patch | link refs of 999 chars, over-eager block reuse, missing quote marks, nested-list incremental reparse |
+| `react-router-dom` (+ `react-router`) | 7.18.5 | 7.18.7 | patch / hardening | stricter path generation and URL validation in `href()`, `generatePath()`, links, forms, redirects; HEAD handling; bounded optional-route combinations in `matchPath` |
+| `vite` (dev, builds the shipped bundle) | 8.3.6 | 8.3.8 | patch | Rolldown 1.2.18; CSS entrypoint and inline-worker fixes |
+| `vitest`, `@vitest/coverage-v8` (dev) | 5.1.0 | 5.1.2 | patch | mocker, snapshot retry, coverage duplicate metrics, global-setup errors |
+| `eslint-plugin-testing-library` (dev) | 7.16.2 | 7.16.3 | patch | type declaration emit with ESLint 10 |
+
+## Deferred (next sweep)
+
+- Lucene 10.6.1 (patch: MMapDirectory arena grouping, SpanQuery NPE, DocValues overflow) and jakarta.xml.bind-api
+  4.0.6 (parser input handling, NPE): both released 2026-12-07/08, under a week old, no CVE.
+- google-api-client 2.9.3 (endpoint regex fixes; low value), `@lezer/markdown` 1.8.3 and `@codemirror/lang-markdown`
+  6.5.3 (under 2 weeks old; 1.8.3 fixes an exponential table regex).
+- Caddy: 2.11.9 is the newest 2.11 and the pin equals the registry digest; Trivy shows 9 HIGH (7 alpine, go-jose
+  CVE-2026-116587 with no fix, x/net CVE-2026-78661). Re-check for 2.11.10 or a rebuild.
+- pgvector 0.8.7-pg18 (prod DB): 3 CRIT + 98 HIGH in its Debian 12 base, none with a Debian fix; 1.0.0 is a new major.
+
+## Skipped by the rule
+
+Feature minors: Jena 6.3.0 (also moves libthrift to 0.25.0, untested with TDB2), Tika 4.3.0 (breaking: JSON output,
+XML-limit failures, multi-volume RAR), pac4j 6.7.0, mockito 5.25.0 (drops Objenesis), selenium 4.54.0/selenide
+7.19.3, exec/build-helper/versions/properties plugins, eslint 10.15.0, cytoscape 3.34.5 (no notes),
+@uiw/react-codemirror 4.25.13 (README only). GitHub Actions: only majors available for checkout/setup-java/setup-node.
+
+## Verification
+
+`bin/run-tests.sh --all`, `bin/tests/test-entrypoint.sh` (Tomcat and JDBC pins agree), `test-compose-bluegreen.sh`,
+`test-backup.sh`, `test-dr-restore.sh`, `test-docker-cleanup.sh`; `npm audit` 0. Not deployed: for the owner's review.

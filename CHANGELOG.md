@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Security: PostgreSQL JDBC driver 42.7.15 (fixes several advisories in 42.7.14 and earlier, including JDBC-escape and dollar-quote parsing that let quoted text run as SQL), Tomcat 11.0.30 (CVE-2026-133325 for clustering, which Wikantik does not use, plus header-parsing hardening), and the backup sidecar's `postgres:18.7-alpine` rebuilt image (14 HIGH OS findings cleared). Frontend patch fixes: CodeMirror commands and search, the Markdown parser, React Router 7.18.7, Vite 8.3.8. Tests now pin pgvector 0.8.7, as production does, instead of the `pg18` tag that moved to pgvector 1.0.0. Details: `docs/developer/dependency-upgrade-log.md`.
+
 ## [2.9.7] - 2026-12-08
 
 - Metrics: `http_server_requests_seconds` publishes latency histogram buckets (10 ms, 25 ms, 50 ms, 100 ms, 250 ms, 500 ms, 1 s, 2.5 s, 5 s, 10 s), so p95/p99 per route come from Prometheus. A path no `uri` template matches is tagged `NOT_FOUND` on a 404, and after 100 such distinct paths `OTHER`, so scanners cannot mint series.

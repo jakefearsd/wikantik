@@ -54,7 +54,7 @@ The three built-in profiles and when to use each — copied from
 
 When `K6_PROMETHEUS_RW_SERVER_URL` is set in `loadtest/loadtest.env` (the
 `loadtest.env.example` template points it at jakemon's Prometheus on host
-`docker2`, `192.168.0.5:9090`), all three profiles remote-write k6's own metrics
+`docker2:9090`), all three profiles remote-write k6's own metrics
 there, so offered load and host response share a timeline in Grafana.
 
 ## Reading the k6 output
@@ -159,7 +159,7 @@ out and the next-biggest one move up.
 ## Pairing with Prometheus
 
 The Wikantik container publishes `/metrics`, which jakemon's Alloy agent
-scrapes into Prometheus at `192.168.0.5:9090`. During a load test you can
+scrapes into Prometheus at `docker2:9090`. During a load test you can
 query Prometheus directly for time-series data the k6 aggregate doesn't
 break down:
 
@@ -170,13 +170,13 @@ curl -s -G --data-urlencode \
     --data-urlencode 'start=2026-05-21T13:50:00Z' \
     --data-urlencode 'end=2026-05-21T14:01:00Z' \
     --data-urlencode 'step=60s' \
-    http://192.168.0.5:9090/api/v1/query_range
+    http://docker2:9090/api/v1/query_range
 
 # Container CPU split (which containers are running hot):
 curl -s -G --data-urlencode \
     'query=topk(5, sum by (id)(rate(container_cpu_usage_seconds_total{job="integrations/cadvisor",host="docker1"}[2m])) * 100)' \
     --data-urlencode 'time=2026-05-21T13:55:00Z' \
-    http://192.168.0.5:9090/api/v1/query
+    http://docker2:9090/api/v1/query
 
 # Cache hit-rate per cache (the wikantik scrape job):
 curl -s http://docker1:8080/metrics | grep -E 'wikantik_cache_(hits|misses|size)'

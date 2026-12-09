@@ -13,7 +13,7 @@ set -uo pipefail
 
 DUR="${1:?duration seconds required}"
 OUT="${2:?output prefix required (path without .log)}"
-BASE="${BASE_URL:-http://192.168.0.4:8080}"
+BASE="${BASE_URL:-http://docker1:8080}"
 
 mkdir -p "$(dirname "${OUT}")"
 LOG="${OUT}.log"

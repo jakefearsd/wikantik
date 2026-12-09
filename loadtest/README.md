@@ -1,9 +1,8 @@
 # Wikantik load-test harness
 
 A k6 harness that drives the **instrumented** Wikantik endpoints. k6 remote-writes
-its own metrics into jakemon's central Prometheus on host `docker2`
-(`192.168.0.5:9090`) so offered load and host response share a timeline in
-Grafana.
+its own metrics into jakemon's central Prometheus at `docker2:9090` so offered
+load and host response share a timeline in Grafana.
 
 > **This document is the tactical reference** — install, configure, run.
 > For the methodology — when to run a load test, how to isolate variables,

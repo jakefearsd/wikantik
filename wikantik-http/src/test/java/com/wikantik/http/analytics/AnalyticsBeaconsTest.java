@@ -101,4 +101,18 @@ class AnalyticsBeaconsTest {
         assertTrue( build( req( "application/json", null, "" ) ).headers().firstValue( "x-umami-cache" ).isEmpty() );
         assertTrue( build( req( "application/json", null, null ) ).headers().firstValue( "x-umami-cache" ).isEmpty() );
     }
+
+    @Test
+    void upstreamRequestCarriesTraceHeadersWhenATraceIdIsInScope() {
+        final String id = "4bf92f3577b34da6a3ce929d0e0e4736";
+        org.apache.logging.log4j.ThreadContext.put( "trace.id", id );
+        try {
+            final HttpRequest r = build( req( "application/json", "UA/1", null ) );
+            assertEquals( id, r.headers().firstValue( "X-Correlation-Id" ).orElseThrow() );
+            assertTrue( r.headers().firstValue( "traceparent" ).orElseThrow().startsWith( "00-" + id + "-" ) );
+        } finally {
+            org.apache.logging.log4j.ThreadContext.remove( "trace.id" );
+        }
+        assertTrue( build( req( "application/json", "UA/1", null ) ).headers().firstValue( "X-Correlation-Id" ).isEmpty() );
+    }
 }

@@ -206,8 +206,10 @@ public class AnalyticsProxyServlet extends HttpServlet {
             return null;
         }
         try {
-            final HttpRequest request = HttpRequest.newBuilder( upstreamUri( cfg, path ) )
-                    .timeout( cfg.timeout() ).GET().build();
+            final HttpRequest.Builder requestBuilder = HttpRequest.newBuilder( upstreamUri( cfg, path ) )
+                    .timeout( cfg.timeout() ).GET();
+            com.wikantik.api.observability.TraceHeaders.outbound().forEach( requestBuilder::header );
+            final HttpRequest request = requestBuilder.build();
             final HttpResponse< byte[] > r = client( cfg ).send( request, HttpResponse.BodyHandlers.ofByteArray() );
             if( r.statusCode() != 200 ) {
                 warnLimited( path, "upstream answered " + r.statusCode() );

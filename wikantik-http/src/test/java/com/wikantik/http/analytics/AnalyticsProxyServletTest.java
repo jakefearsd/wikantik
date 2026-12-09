@@ -62,6 +62,8 @@ class AnalyticsProxyServletTest {
     private final AtomicReference< String > seenUserAgent = new AtomicReference<>();
     private final AtomicReference< String > seenBody = new AtomicReference<>();
     private final AtomicReference< String > seenCache = new AtomicReference<>();
+    private final AtomicReference< String > seenScriptCorrelation = new AtomicReference<>();
+    private final AtomicReference< String > seenScriptTraceparent = new AtomicReference<>();
     private volatile long sendDelayMs;
     private volatile boolean scriptFails;
     private volatile long scriptDelayMs;
@@ -73,6 +75,8 @@ class AnalyticsProxyServletTest {
         upstream.setExecutor( Executors.newCachedThreadPool() );
         upstream.createContext( "/script.js", ex -> {
             scriptHits.incrementAndGet();
+            seenScriptCorrelation.set( ex.getRequestHeaders().getFirst( "X-Correlation-Id" ) );
+            seenScriptTraceparent.set( ex.getRequestHeaders().getFirst( "traceparent" ) );
             if( scriptDelayMs > 0 ) {
                 try {
                     Thread.sleep( scriptDelayMs );
@@ -206,6 +210,19 @@ class AnalyticsProxyServletTest {
         final Resp r = new Resp();
         s.doPost( request( pathInfo, body ), r.mock );
         return r;
+    }
+
+    @Test
+    void scriptFetchCarriesTraceHeadersWhenATraceIdIsInScope() throws Exception {
+        final String id = "4bf92f3577b34da6a3ce929d0e0e4736";
+        org.apache.logging.log4j.ThreadContext.put( "trace.id", id );
+        try {
+            get( servlet(), "/script.js" );
+        } finally {
+            org.apache.logging.log4j.ThreadContext.remove( "trace.id" );
+        }
+        assertEquals( id, seenScriptCorrelation.get() );
+        assertTrue( seenScriptTraceparent.get().startsWith( "00-" + id + "-" ), seenScriptTraceparent.get() );
     }
 
     @Test

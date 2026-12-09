@@ -238,9 +238,9 @@ class AuditEventListenerTest {
 
     @Test
     void securityEntryStampsRequestContextFromMdc() {
-        ThreadContext.put( "remoteAddr", "203.0.113.7" );
-        ThreadContext.put( "userAgent",  "curl/8.4.0" );
-        ThreadContext.put( "requestId",  "req-xyz" );
+        ThreadContext.put( "client.ip", "203.0.113.7" );
+        ThreadContext.put( "user_agent.original",  "curl/8.4.0" );
+        ThreadContext.put( "transaction.id",  "req-xyz" );
 
         listener.actionPerformed(
             new WikiSecurityEvent( this, WikiSecurityEvent.LOGIN_FAILED, named( "mallory" ) ) );

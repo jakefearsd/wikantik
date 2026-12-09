@@ -9,7 +9,7 @@
         <!-- Console for docker logs: structured JSON for log aggregation (Loki/Promtail) -->
         <Console name="Console" target="SYSTEM_OUT">
             <JsonTemplateLayout eventTemplateUri="classpath:EcsLayout.json">
-                <EventTemplateAdditionalField key="application" value="wikantik"/>
+                <EventTemplateAdditionalField key="service.name" value="wikantik"/>
             </JsonTemplateLayout>
         </Console>
 

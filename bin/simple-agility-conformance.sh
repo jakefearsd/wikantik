@@ -10,9 +10,12 @@
 #                 cardinality per metric family is bounded (WARN, not FAIL,
 #                 above the threshold).
 #   3. Logs     — one JSON object per line on stdout, with required keys
-#                 ts, level, service, msg (optional: event, request_id,
-#                 correlation_id, instance).
-#   4. (informational) whether correlation_id appears at all in the sample.
+#                 @timestamp, log.level, message, service.name (ECS; a dotted
+#                 key counts whether written flat, "log.level": ..., or nested,
+#                 {"log": {"level": ...}}). Optional: event.*, transaction.id,
+#                 trace.id.
+#   4. (informational) whether trace.id appears at all in the sample (result
+#                 name: logs-trace-id).
 #
 # Full contract text and rationale live on the wiki:
 #   - SimpleAgilityTelemetryContract  (the contract itself)
@@ -267,6 +270,7 @@ with open(body_file, "r", errors="replace") as f:
 # separate families, matching how they literally appear in the text).
 metric_line_re = re.compile(r'^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{.*\})?\s+\S+')
 family_counts = defaultdict(int)
+bucket_sets = defaultdict(set)
 total_series = 0
 
 for raw in text.splitlines():
@@ -276,8 +280,19 @@ for raw in text.splitlines():
     m = metric_line_re.match(line)
     if not m:
         continue
-    family_counts[m.group(1)] += 1
     total_series += 1
+    # A histogram's _bucket family multiplies every label set by its bucket
+    # count (le); that is bounded by construction (http_server_requests_seconds
+    # is ~40 label sets x 11 buckets), so count a bucket family by distinct
+    # label sets with `le` removed, i.e. the cardinality of the underlying timer.
+    if m.group(1).endswith("_bucket"):
+        labels = re.sub(r'(^|,)\s*le="[^"]*"', '', (m.group(2) or "")[1:-1])
+        bucket_sets[m.group(1)].add(labels.strip(","))
+        continue
+    family_counts[m.group(1)] += 1
+
+for name, sets in bucket_sets.items():
+    family_counts[name] = len(sets)
 
 parsed = total_series > 0
 prefix_found = any(name.startswith(prefix + "_") for name in family_counts)
@@ -329,7 +344,7 @@ PYEOF
 check_logs() {
   if [[ "$LOG_SOURCE_COUNT" -eq 0 ]]; then
     add_result "logs-format" "SKIP" "no log source given (--log-file, --log-cmd, or --log-stdin)"
-    add_result "logs-correlation-id" "SKIP" "no log source given (--log-file, --log-cmd, or --log-stdin)"
+    add_result "logs-trace-id" "SKIP" "no log source given (--log-file, --log-cmd, or --log-stdin)"
     return
   fi
 
@@ -339,7 +354,7 @@ check_logs() {
   if [[ -n "$LOG_FILE" ]]; then
     if [[ ! -r "$LOG_FILE" ]]; then
       add_result "logs-format" "FAIL" "cannot read log file '${LOG_FILE}'"
-      add_result "logs-correlation-id" "SKIP" "log file unreadable"
+      add_result "logs-trace-id" "SKIP" "log file unreadable"
       return
     fi
     head -n "$SAMPLE" "$LOG_FILE" > "$log_sample_file"
@@ -352,7 +367,7 @@ check_logs() {
     cmd_exit=$?
     if [[ $cmd_exit -ne 0 ]]; then
       add_result "logs-format" "FAIL" "log command failed (exit ${cmd_exit}): $(cat "$log_cmd_err_file")"
-      add_result "logs-correlation-id" "SKIP" "log command failed"
+      add_result "logs-trace-id" "SKIP" "log command failed"
       return
     fi
     head -n "$SAMPLE" "$log_cmd_out_file" > "$log_sample_file"
@@ -368,11 +383,24 @@ check_logs() {
   local key value
   while IFS='=' read -r key value; do
     [[ -n "$key" ]] && LOG_INFO["$key"]="$value"
-  done < <(python3 - "$log_sample_file" "ts,level,service,msg" <<'PYEOF'
+  done < <(python3 - "$log_sample_file" "@timestamp,log.level,message,service.name" <<'PYEOF'
 import sys, json
 
 path, required_csv = sys.argv[1], sys.argv[2]
 required = required_csv.split(",")
+
+
+def has_key(obj, dotted):
+    """True if a dotted ECS key is present flat ("log.level") or nested ({"log": {"level": ..}})."""
+    if dotted in obj:
+        return True
+    parts = dotted.split(".")
+    for i in range(1, len(parts)):
+        child = obj.get(".".join(parts[:i]))
+        if isinstance(child, dict) and has_key(child, ".".join(parts[i:])):
+            return True
+    return False
+
 
 with open(path, "r", errors="replace") as f:
     lines = [ln.rstrip("\n") for ln in f if ln.strip() != ""]
@@ -392,12 +420,12 @@ for ln in lines:
     if not isinstance(obj, dict):
         continue
     json_parsed += 1
-    missing = [k for k in required if k not in obj]
+    missing = [k for k in required if not has_key(obj, k)]
     if missing:
         all_have_required = False
         lines_missing += 1
         missing_union.update(missing)
-    if "correlation_id" in obj:
+    if has_key(obj, "trace.id"):
         correlation_found = True
 
 percent = (json_parsed / total * 100.0) if total else 0.0
@@ -422,13 +450,13 @@ PYEOF
 
   if [[ "$total_sampled" -eq 0 ]]; then
     add_result "logs-format" "FAIL" "no log lines available from source"
-    add_result "logs-correlation-id" "SKIP" "no log lines available from source"
+    add_result "logs-trace-id" "SKIP" "no log lines available from source"
     return
   fi
 
   if [[ "$json_parsed" -eq 0 ]]; then
     add_result "logs-format" "FAIL" "plain-text logs; contract requires JSON per line (log4j2 JsonTemplateLayout is the migration path) — 0/${total_sampled} lines parsed as JSON (${json_percent}%)"
-    add_result "logs-correlation-id" "SKIP" "no JSON log lines to inspect"
+    add_result "logs-trace-id" "SKIP" "no JSON log lines to inspect"
     return
   fi
 
@@ -441,7 +469,7 @@ PYEOF
   # above JSON_COVERAGE_PASS, WARN in the band above JSON_COVERAGE_WARN (visible,
   # not exit-code-breaking), FAIL below it. Integer math: no float compare in sh.
   elif (( json_parsed * 100 >= total_sampled * JSON_COVERAGE_PASS )); then
-    add_result "logs-format" "PASS" "${json_parsed}/${total_sampled} lines parsed as JSON (${json_percent}%); all sampled JSON lines carry ts, level, service, msg"
+    add_result "logs-format" "PASS" "${json_parsed}/${total_sampled} lines parsed as JSON (${json_percent}%); all sampled JSON lines carry @timestamp, log.level, message, service.name"
   elif (( json_parsed * 100 >= total_sampled * JSON_COVERAGE_WARN )); then
     add_result "logs-format" "WARN" "mixed stream: only ${json_parsed}/${total_sampled} lines parsed as JSON (${json_percent}%, want >=${JSON_COVERAGE_PASS}%); the JSON lines all carry the required keys, so check what else is writing to stdout"
   else
@@ -449,9 +477,9 @@ PYEOF
   fi
 
   if [[ "$correlation_found" -eq 1 ]]; then
-    add_result "logs-correlation-id" "PASS" "correlation_id present in at least one sampled line (informational, optional key)"
+    add_result "logs-trace-id" "PASS" "trace.id present in at least one sampled line (informational, optional key)"
   else
-    add_result "logs-correlation-id" "WARN" "correlation_id not found in sampled lines (informational, optional key)"
+    add_result "logs-trace-id" "WARN" "trace.id not found in sampled lines (informational, optional key)"
   fi
 }
 

@@ -61,7 +61,7 @@ class RequestCorrelationFilterTest {
 
         final AtomicReference<String> capturedId = new AtomicReference<>();
         doAnswer( inv -> {
-            capturedId.set( ThreadContext.get( "requestId" ) );
+            capturedId.set( ThreadContext.get( "transaction.id" ) );
             return null;
         } ).when( chain ).doFilter( request, response );
 
@@ -82,7 +82,7 @@ class RequestCorrelationFilterTest {
 
         final AtomicReference<String> capturedId = new AtomicReference<>();
         doAnswer( inv -> {
-            capturedId.set( ThreadContext.get( "requestId" ) );
+            capturedId.set( ThreadContext.get( "transaction.id" ) );
             return null;
         } ).when( chain ).doFilter( request, response );
 
@@ -104,9 +104,9 @@ class RequestCorrelationFilterTest {
         final AtomicReference<String> capturedAddr = new AtomicReference<>();
 
         doAnswer( inv -> {
-            capturedMethod.set( ThreadContext.get( "method" ) );
-            capturedUri.set( ThreadContext.get( "uri" ) );
-            capturedAddr.set( ThreadContext.get( "remoteAddr" ) );
+            capturedMethod.set( ThreadContext.get( "http.request.method" ) );
+            capturedUri.set( ThreadContext.get( "url.path" ) );
+            capturedAddr.set( ThreadContext.get( "client.ip" ) );
             return null;
         } ).when( chain ).doFilter( request, response );
 
@@ -126,10 +126,10 @@ class RequestCorrelationFilterTest {
 
         filter.doFilter( request, response, chain );
 
-        assertNull( ThreadContext.get( "requestId" ), "requestId should be cleared after filter completes" );
-        assertNull( ThreadContext.get( "method" ) );
-        assertNull( ThreadContext.get( "uri" ) );
-        assertNull( ThreadContext.get( "remoteAddr" ) );
+        assertNull( ThreadContext.get( "transaction.id" ), "requestId should be cleared after filter completes" );
+        assertNull( ThreadContext.get( "http.request.method" ) );
+        assertNull( ThreadContext.get( "url.path" ) );
+        assertNull( ThreadContext.get( "client.ip" ) );
     }
 
     @Test
@@ -142,8 +142,8 @@ class RequestCorrelationFilterTest {
 
         assertThrows( RuntimeException.class, () -> filter.doFilter( request, response, chain ) );
 
-        assertNull( ThreadContext.get( "requestId" ), "requestId should be cleared even after exception" );
-        assertNull( ThreadContext.get( "method" ) );
+        assertNull( ThreadContext.get( "transaction.id" ), "requestId should be cleared even after exception" );
+        assertNull( ThreadContext.get( "http.request.method" ) );
     }
 
     @Test
@@ -155,7 +155,7 @@ class RequestCorrelationFilterTest {
 
         final AtomicReference<String> capturedId = new AtomicReference<>();
         doAnswer( inv -> {
-            capturedId.set( ThreadContext.get( "requestId" ) );
+            capturedId.set( ThreadContext.get( "transaction.id" ) );
             return null;
         } ).when( chain ).doFilter( request, response );
 
@@ -173,7 +173,7 @@ class RequestCorrelationFilterTest {
 
         final AtomicReference<String> capturedId = new AtomicReference<>();
         doAnswer( inv -> {
-            capturedId.set( ThreadContext.get( "requestId" ) );
+            capturedId.set( ThreadContext.get( "transaction.id" ) );
             return null;
         } ).when( chain ).doFilter( request, response );
 
@@ -198,14 +198,14 @@ class RequestCorrelationFilterTest {
 
         final AtomicReference<String> capturedUa = new AtomicReference<>();
         doAnswer( inv -> {
-            capturedUa.set( ThreadContext.get( "userAgent" ) );
+            capturedUa.set( ThreadContext.get( "user_agent.original" ) );
             return null;
         } ).when( chain ).doFilter( request, response );
 
         filter.doFilter( request, response, chain );
 
         assertEquals( "JUnit-Agent/1.0", capturedUa.get() );
-        assertNull( ThreadContext.get( "userAgent" ), "userAgent should be cleared after filter completes" );
+        assertNull( ThreadContext.get( "user_agent.original" ), "userAgent should be cleared after filter completes" );
     }
 
 
@@ -219,7 +219,7 @@ class RequestCorrelationFilterTest {
 
         filter.doFilter( request, response, chain );
 
-        assertNull( ThreadContext.get( "requestId" ), "original thread must not keep the id" );
+        assertNull( ThreadContext.get( "transaction.id" ), "original thread must not keep the id" );
     }
 
     @Test
@@ -232,6 +232,6 @@ class RequestCorrelationFilterTest {
 
         assertThrows( StackOverflowError.class, () -> filter.doFilter( request, response, chain ) );
 
-        assertNull( ThreadContext.get( "requestId" ) );
+        assertNull( ThreadContext.get( "transaction.id" ) );
     }
 }

@@ -1,0 +1,69 @@
+/*
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements.  See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership.  The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License.  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+ */
+package com.wikantik.api.observability;
+
+import org.apache.logging.log4j.ThreadContext;
+
+import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
+
+/**
+ * Outbound trace propagation headers for calls to other Simple Agility stack members (SA-6).
+ * Reads the {@code trace.id} set per request by the correlation filter.
+ */
+public final class TraceHeaders {
+
+    /** ThreadContext key carrying the request's trace id. */
+    public static final String TRACE_ID_KEY = "trace.id";
+    public static final String HEADER_CORRELATION_ID = "X-Correlation-Id";
+    public static final String HEADER_TRACEPARENT = "traceparent";
+
+    private TraceHeaders() {}
+
+    /** Headers to add to an outbound call; empty when no trace id is in scope. */
+    public static Map< String, String > outbound() {
+        final String id = ThreadContext.get( TRACE_ID_KEY );
+        if ( id == null || id.isEmpty() ) {
+            return Map.of();
+        }
+        if ( id.length() == 32 && isLowerHex( id ) ) {
+            return Map.of( HEADER_CORRELATION_ID, id,
+                    HEADER_TRACEPARENT, "00-" + id + "-" + randomSpanId() + "-01" );
+        }
+        return Map.of( HEADER_CORRELATION_ID, id );
+    }
+
+    private static boolean isLowerHex( final String s ) {
+        for ( int i = 0; i < s.length(); i++ ) {
+            final char c = s.charAt( i );
+            if ( !( c >= '0' && c <= '9' || c >= 'a' && c <= 'f' ) ) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String randomSpanId() {
+        long v;
+        do {
+            v = ThreadLocalRandom.current().nextLong();
+        } while ( v == 0L );
+        return String.format( "%016x", v );
+    }
+}

@@ -20,7 +20,10 @@ package com.wikantik.audit;
 
 /**
  * Canonical Log4j2 {@code ThreadContext} (MDC) key names for per-request
- * metadata. Single source of truth shared by the writer
+ * metadata. The values are ECS field names (SA-6), so JsonTemplateLayout
+ * emits them as the matching ECS fields ({@code transaction.id}, {@code http.request.method},
+ * {@code url.path}, {@code client.ip}, {@code user_agent.original}, {@code trace.id}).
+ * Single source of truth shared by the writer
  * ({@code com.wikantik.observability.RequestCorrelationFilter}) and the reader
  * ({@link AuditRequestContext}) so the two cannot drift on a key rename.
  */
@@ -29,13 +32,15 @@ public final class RequestContextKeys {
     private RequestContextKeys() {}
 
     /** Unique per-request correlation id (also surfaced as the {@code X-Request-Id} header). */
-    public static final String REQUEST_ID  = "requestId";
+    public static final String REQUEST_ID  = "transaction.id";
     /** HTTP method of the current request. */
-    public static final String METHOD      = "method";
+    public static final String METHOD      = "http.request.method";
     /** Request URI of the current request. */
-    public static final String URI         = "uri";
+    public static final String URI         = "url.path";
     /** Client IP address of the current request. */
-    public static final String REMOTE_ADDR = "remoteAddr";
+    public static final String REMOTE_ADDR = "client.ip";
     /** {@code User-Agent} header of the current request. */
-    public static final String USER_AGENT  = "userAgent";
+    public static final String USER_AGENT  = "user_agent.original";
+    /** Trace id of the current request (W3C traceparent, X-Correlation-Id, or minted); SA-6. */
+    public static final String TRACE_ID    = com.wikantik.api.observability.TraceHeaders.TRACE_ID_KEY;
 }

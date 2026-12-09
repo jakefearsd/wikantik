@@ -78,6 +78,7 @@ final class AnalyticsBeacons {
         if( umamiCache != null && !umamiCache.isEmpty() && umamiCache.length() <= MAX_CACHE_TOKEN_CHARS ) {
             builder.header( "x-umami-cache", umamiCache );
         }
+        com.wikantik.api.observability.TraceHeaders.outbound().forEach( builder::header );
         return builder.build();
     }
 }

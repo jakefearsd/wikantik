@@ -82,7 +82,7 @@ The full step-by-step guide is
    later as an under-privileged role; see [DatabaseMigrations.md](DatabaseMigrations.md).
 2. **Build** — `mvn clean install -DskipTests -T 1C`.
 3. **Deploy** — `bin/deploy-local.sh` downloads Tomcat and the PostgreSQL JDBC driver
-   (42.7.14, from Maven Central) on the first run, materialises config from the
+   (42.7.15, from Maven Central) on the first run, materialises config from the
    templates, deploys the WAR, runs migrations, starts Tomcat.
 4. **Iterate** — `bin/redeploy.sh` is the fast path (swap WAR + restart only).
 

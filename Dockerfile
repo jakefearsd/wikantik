@@ -6,7 +6,7 @@
 # Pinned to the same version as bin/deploy-local.sh's TOMCAT_VERSION so the
 # bare-metal and container install paths run on the identical Tomcat patch.
 # Bumping this means bumping deploy-local.sh in lockstep.
-FROM tomcat:11.0.29-jdk25-temurin AS runtime
+FROM tomcat:11.0.30-jdk25-temurin AS runtime
 
 RUN apt-get update && apt-get install -y --no-install-recommends curl unzip postgresql-client \
     && rm -rf /var/lib/apt/lists/*
@@ -35,7 +35,7 @@ RUN mkdir -p /var/wikantik/pages /var/wikantik/work /var/wikantik/logs
 # pom (the version every unit and IT test runs against) and deploy-local.sh's
 # JDBC_VERSION; bin/tests/test-entrypoint.sh fails on drift. Fetched from Maven
 # Central so it is byte-identical to the artifact the test suites resolve.
-ARG POSTGRES_JDBC_VERSION=42.7.14
+ARG POSTGRES_JDBC_VERSION=42.7.15
 RUN curl -fsSL -o ${CATALINA_HOME}/lib/postgresql-${POSTGRES_JDBC_VERSION}.jar \
     https://repo1.maven.org/maven2/org/postgresql/postgresql/${POSTGRES_JDBC_VERSION}/postgresql-${POSTGRES_JDBC_VERSION}.jar
 

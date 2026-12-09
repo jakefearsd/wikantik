@@ -136,7 +136,7 @@ EMBEDDER_TORN_DOWN=0
 # ---------------------------------------------------------------------------
 
 PGVECTOR_MAJOR="$(grep -oE '<pgvector\.image>[^<]+</pgvector\.image>' pom.xml \
-    | sed -E 's#.*:pg([0-9]+)</pgvector\.image>#\1#' || true)"
+    | sed -E 's#.*[:-]pg([0-9]+)</pgvector\.image>#\1#' || true)"
 if [[ -z "${PGVECTOR_MAJOR}" ]]; then
     echo "docker-cleanup.sh: WARNING: could not read <pgvector.image> from pom.xml; skipping the anonymous-volume PG_VERSION check." >&2
 fi

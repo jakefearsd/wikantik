@@ -15,7 +15,7 @@ RUN mkdir -p /var/wikantik/pages /var/wikantik/work /var/wikantik/logs
 # pom (the version every unit and IT test runs against) and deploy-local.sh's
 # JDBC_VERSION; bin/tests/test-entrypoint.sh fails on drift. Fetched from Maven
 # Central so it is byte-identical to the artifact the test suites resolve.
-ARG POSTGRES_JDBC_VERSION=42.7.14
+ARG POSTGRES_JDBC_VERSION=42.7.15
 RUN curl -fsSL -o ${CATALINA_HOME}/lib/postgresql-${POSTGRES_JDBC_VERSION}.jar \
     https://repo1.maven.org/maven2/org/postgresql/postgresql/${POSTGRES_JDBC_VERSION}/postgresql-${POSTGRES_JDBC_VERSION}.jar
 

@@ -26,7 +26,7 @@ case "${1:-}" in
 esac
 
 ARG="${1:?Usage: verify-restore.sh /path/to/snapshot-or-tier-dir}"
-PG_IMAGE="${VERIFY_PG_IMAGE:-pgvector/pgvector:pg18}"
+PG_IMAGE="${VERIFY_PG_IMAGE:-pgvector/pgvector:0.8.7-pg18}"
 CONTAINER="wikantik-verify-restore-$$"
 WORKDIR="$(mktemp -d)"
 

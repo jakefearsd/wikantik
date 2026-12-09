@@ -39,7 +39,7 @@ JDBC_DRIVER="${TOMCAT_DIR}/lib/postgresql.jar"
 # Must equal <postgresql-jdbc.version> in the root pom and the Dockerfiles'
 # POSTGRES_JDBC_VERSION (bin/tests/test-entrypoint.sh fails on drift): the WAR
 # declares the driver `provided`, so this jar is the driver the app runs.
-JDBC_VERSION="42.7.14"
+JDBC_VERSION="42.7.15"
 JDBC_URL="https://repo1.maven.org/maven2/org/postgresql/postgresql/${JDBC_VERSION}/postgresql-${JDBC_VERSION}.jar"
 
 # Files preserved across an --upgrade-tomcat run. The list is the contract
@@ -258,7 +258,7 @@ print_status "WAR file found: ${WAR_SOURCE}"
 
 # Tomcat target version. Bump this and re-run with --upgrade-tomcat to
 # pick up a new release. Fresh-clone installs always pin to this version.
-TOMCAT_VERSION="11.0.29"
+TOMCAT_VERSION="11.0.30"
 
 # Downloads + extracts the requested Tomcat version into ${TOMCAT_DIR}.
 # Tries the live Apache mirror first; falls back to archive.apache.org for

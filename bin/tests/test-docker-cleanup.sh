@@ -26,7 +26,7 @@ trap 'rm -rf "${TMP}"' EXIT
 # The real pgvector major version, read the same way the script itself must
 # read it — keeps the fixtures correct if the pinned image tag ever changes.
 PGVECTOR_MAJOR="$(grep -oE '<pgvector\.image>[^<]+</pgvector\.image>' pom.xml \
-    | sed -E 's#.*:pg([0-9]+)</pgvector\.image>#\1#')"
+    | sed -E 's#.*[:-]pg([0-9]+)</pgvector\.image>#\1#')"
 [[ -n "${PGVECTOR_MAJOR}" ]] || fail "test setup: could not read pgvector major version from pom.xml"
 MISMATCH_MAJOR=$(( PGVECTOR_MAJOR + 1 ))
 

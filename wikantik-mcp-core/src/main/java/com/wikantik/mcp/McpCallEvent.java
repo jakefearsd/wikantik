@@ -20,6 +20,10 @@ package com.wikantik.mcp;
 
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
+import com.wikantik.api.observability.LatencyBuckets;
+import com.wikantik.api.observability.MeterRegistryHolder;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.apache.logging.log4j.CloseableThreadContext;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -27,6 +31,7 @@ import org.apache.logging.log4j.Logger;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The one structured event every MCP {@code tools/call} emits, for the observability plane. Fields ride the
@@ -38,6 +43,13 @@ public final class McpCallEvent {
     /** Logger name the plane filters on. */
     public static final String LOGGER_NAME = "com.wikantik.mcp.events";
 
+    /**
+     * Latency of each tool call, tagged {@code server}, {@code tool} and {@code outcome}, with the shared
+     * {@link LatencyBuckets#slo()} histogram buckets; scraped as {@code wikantik_mcp_tool_duration_seconds}.
+     * The HTTP request timer sees one route per MCP endpoint, so this is the only per-tool latency there is.
+     */
+    public static final String TOOL_TIMER = "wikantik.mcp.tool.duration";
+
     private static final Logger EVENTS = LogManager.getLogger( LOGGER_NAME );
     private static final Logger LOG = LogManager.getLogger( McpCallEvent.class );
     private static final int MAX_CLIENT_NAME = 64;
@@ -45,7 +57,7 @@ public final class McpCallEvent {
     private McpCallEvent() {
     }
 
-    /** Emits one {@code mcp_tool_called} event; never throws. */
+    /** Emits one {@code mcp_tool_called} event and records the call on {@link #TOOL_TIMER}; never throws. */
     public static void emit( final String server, final String tool, final String clientName,
                              final String sessionHash, final boolean success, final long durationNanos,
                              final long responseBytes, final String errorTypeOrNull ) {
@@ -65,6 +77,27 @@ public final class McpCallEvent {
             EVENTS.info( "mcp tool called" );
         } catch ( final RuntimeException e ) {
             LOG.warn( "Could not emit mcp_tool_called for {}: {}", tool, e.getClass().getSimpleName(), e );
+        }
+        recordLatency( server, tool, success, durationNanos );
+    }
+
+    private static void recordLatency( final String server, final String tool, final boolean success,
+                                       final long durationNanos ) {
+        final MeterRegistry registry = MeterRegistryHolder.get();
+        if ( registry == null ) {
+            return;
+        }
+        try {
+            Timer.builder( TOOL_TIMER )
+                    .description( "MCP tool call latency" )
+                    .tag( "server", server == null ? "?" : server )
+                    .tag( "tool", tool == null ? "?" : tool )
+                    .tag( "outcome", success ? "success" : "failure" )
+                    .serviceLevelObjectives( LatencyBuckets.slo() )
+                    .register( registry )
+                    .record( durationNanos, TimeUnit.NANOSECONDS );
+        } catch ( final RuntimeException e ) {
+            LOG.warn( "Could not record the latency of MCP tool {}: {}", tool, e.getClass().getSimpleName(), e );
         }
     }
 

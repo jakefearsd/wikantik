@@ -35,7 +35,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.wikantik.api.observability.LatencyBuckets;
+
 import java.io.IOException;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
@@ -53,6 +57,14 @@ public class RequestMetricsFilter implements Filter {
     private static final Pattern WIKI_PAGE = Pattern.compile( "^/wiki/.+" );
     private static final Pattern API_RESOURCE = Pattern.compile( "^/api/[^/]+/.+" );
     private static final Pattern ADMIN_RESOURCE = Pattern.compile( "^/admin/[^/]+/.+" );
+
+    /** Most distinct untemplated URI tag values admitted before the rest collapse to {@code OTHER}. */
+    static final int MAX_UNTEMPLATED_URIS = 100;
+    static final String URI_NOT_FOUND = "NOT_FOUND";
+    static final String URI_OTHER = "OTHER";
+
+    /** Untemplated URI values admitted so far; bounds series cardinality against scanners. */
+    private final Set< String > admittedUris = ConcurrentHashMap.newKeySet();
 
     @Override
     public void init( final FilterConfig filterConfig ) throws ServletException {
@@ -93,7 +105,7 @@ public class RequestMetricsFilter implements Filter {
      * Returns {@code false} — the caller then records synchronously — when the container
      * refuses the listener (IllegalStateException: the async cycle already completed).
      */
-    private static boolean recordOnAsyncCompletion( final ServletRequest request, final MeterRegistry registry,
+    private boolean recordOnAsyncCompletion( final ServletRequest request, final MeterRegistry registry,
                                                     final HttpServletRequest httpRequest,
                                                     final HttpServletResponse httpResponse, final long startNanos ) {
         try {
@@ -120,16 +132,43 @@ public class RequestMetricsFilter implements Filter {
         }
     }
 
-    private static void record( final MeterRegistry registry, final HttpServletRequest httpRequest,
+    private void record( final MeterRegistry registry, final HttpServletRequest httpRequest,
                                 final HttpServletResponse httpResponse, final long startNanos ) {
         final long durationNanos = System.nanoTime() - startNanos;
-        final String uri = normalizeUri( httpRequest.getRequestURI() );
+        final String raw = httpRequest.getRequestURI();
+        final String normalized = normalizeUri( raw );
+        final String uri = boundUri( raw, normalized, httpResponse.getStatus() );
         Timer.builder( "http.server.requests" )
                 .tag( "method", httpRequest.getMethod() )
                 .tag( "uri", uri )
                 .tag( "status", String.valueOf( httpResponse.getStatus() ) )
+                .serviceLevelObjectives( LatencyBuckets.slo() )
                 .register( registry )
                 .record( durationNanos, TimeUnit.NANOSECONDS );
+    }
+
+    /**
+     * Bounds the {@code uri} tag: a templated value passes through; an untemplated one becomes
+     * {@code NOT_FOUND} on a 404, and otherwise is admitted only while fewer than
+     * {@link #MAX_UNTEMPLATED_URIS} distinct values exist, then {@code OTHER}.
+     */
+    private String boundUri( final String raw, final String normalized, final int status ) {
+        if ( raw == null || !normalized.equals( raw ) ) {
+            return normalized;
+        }
+        if ( status == HttpServletResponse.SC_NOT_FOUND ) {
+            return URI_NOT_FOUND;
+        }
+        if ( admittedUris.contains( normalized ) ) {
+            return normalized;
+        }
+        synchronized ( admittedUris ) {
+            if ( admittedUris.contains( normalized ) || admittedUris.size() < MAX_UNTEMPLATED_URIS ) {
+                admittedUris.add( normalized );
+                return normalized;
+            }
+        }
+        return URI_OTHER;
     }
 
     @Override

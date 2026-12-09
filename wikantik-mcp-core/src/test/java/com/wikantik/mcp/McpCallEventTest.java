@@ -20,6 +20,9 @@ package com.wikantik.mcp;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.wikantik.api.observability.MeterRegistryHolder;
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.apache.logging.log4j.Level;
@@ -33,10 +36,12 @@ import org.apache.logging.log4j.layout.template.json.JsonTemplateLayout;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -157,5 +162,32 @@ class McpCallEventTest {
     @Test
     void aNullClientNameIsRecordedAsQuestionMark() {
         assertEquals( "?", clientNameEmittedFor( null ) );
+    }
+
+    @Test
+    void eachCallIsTimedPerServerToolAndOutcomeWithLatencyBuckets() {
+        final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        MeterRegistryHolder.set( registry );
+        try {
+            McpCallEvent.emit( "knowledge", "get_page", "c", "none", true, 18_400_000L, 1L, null );
+            McpCallEvent.emit( "knowledge", "get_page", "c", "none", false, 2_000_000L, 0L, "IllegalStateException" );
+            final Timer ok = registry.find( McpCallEvent.TOOL_TIMER ).tags( "server", "knowledge", "tool", "get_page",
+                    "outcome", "success" ).timer();
+            assertNotNull( ok, registry.getMetersAsString() );
+            assertEquals( 1, ok.count() );
+            assertEquals( 18.4, ok.totalTime( TimeUnit.MILLISECONDS ), 0.001 );
+            assertEquals( 10, ok.takeSnapshot().histogramCounts().length, "one count per latency bucket" );
+            final Timer failed = registry.find( McpCallEvent.TOOL_TIMER ).tags( "outcome", "failure" ).timer();
+            assertNotNull( failed );
+            assertEquals( 1, failed.count() );
+        } finally {
+            MeterRegistryHolder.clear();
+        }
+    }
+
+    @Test
+    void noRegistryMeansTheEventStillLogs() {
+        MeterRegistryHolder.clear();
+        assertEquals( 1, rendered( () -> McpCallEvent.emit( "work", "get_item", "c", "none", true, 1L, 0L, null ) ).size() );
     }
 }

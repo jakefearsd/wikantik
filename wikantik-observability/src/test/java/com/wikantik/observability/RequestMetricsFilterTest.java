@@ -237,4 +237,61 @@ class RequestMetricsFilterTest {
         assertNotNull( timer, "recorded synchronously when the listener could not be registered" );
         assertEquals( 1, timer.count() );
     }
+
+    // --- latency histogram buckets and cardinality bounds ---
+
+    private void serve( final io.micrometer.core.instrument.MeterRegistry reg, final String uri, final int status ) throws Exception {
+        final HttpServletRequest rq = mock( HttpServletRequest.class );
+        final HttpServletResponse rs = mock( HttpServletResponse.class );
+        final ServletContext sc = mock( ServletContext.class );
+        when( rq.getServletContext() ).thenReturn( sc );
+        when( sc.getAttribute( MetricsServlet.REGISTRY_ATTR ) ).thenReturn( reg );
+        when( rq.getMethod() ).thenReturn( "GET" );
+        when( rq.getRequestURI() ).thenReturn( uri );
+        when( rs.getStatus() ).thenReturn( status );
+        filter.doFilter( rq, rs, mock( FilterChain.class ) );
+    }
+
+    @Test
+    void publishesLatencyBucketsToPrometheus() throws Exception {
+        final io.micrometer.prometheusmetrics.PrometheusMeterRegistry prom =
+                new io.micrometer.prometheusmetrics.PrometheusMeterRegistry(
+                        io.micrometer.prometheusmetrics.PrometheusConfig.DEFAULT );
+        serve( prom, "/api/search", 200 );
+        final String scrape = prom.scrape();
+        assertTrue( scrape.contains( "http_server_requests_seconds_bucket{" ), scrape );
+        assertTrue( scrape.contains( "le=\"0.1\"" ), scrape );
+        assertTrue( scrape.contains( "le=\"10.0\"" ), scrape );
+    }
+
+    @Test
+    void untemplated404UrisCollapseToNotFound() throws Exception {
+        serve( registry, "/api/.env", 404 );
+        serve( registry, "/admin/whatever", 404 );
+        assertNotNull( registry.find( "http.server.requests" ).tag( "uri", "NOT_FOUND" ).tag( "status", "404" ).timer() );
+        assertNull( registry.find( "http.server.requests" ).tag( "uri", "/api/.env" ).timer() );
+        assertEquals( 2, registry.find( "http.server.requests" ).tag( "uri", "NOT_FOUND" ).timer().count() );
+    }
+
+    @Test
+    void templated404KeepsItsTemplate() throws Exception {
+        serve( registry, "/wiki/Missing", 404 );
+        assertNotNull( registry.find( "http.server.requests" ).tag( "uri", "/wiki/{page}" ).tag( "status", "404" ).timer() );
+    }
+
+    @Test
+    void untemplatedUrisAreCappedAtOneHundredDistinctValues() throws Exception {
+        for ( int i = 0; i < 150; i++ ) {
+            serve( registry, "/scan" + i, 200 );
+        }
+        final long distinct = registry.find( "http.server.requests" ).timers().stream()
+                .map( t -> t.getId().getTag( "uri" ) ).filter( u -> u.startsWith( "/scan" ) ).distinct().count();
+        assertEquals( 100, distinct );
+        assertEquals( 50, registry.find( "http.server.requests" ).tag( "uri", "OTHER" ).timer().count() );
+        // an admitted value keeps being recorded under its own name, templated ones are unaffected
+        serve( registry, "/scan0", 200 );
+        serve( registry, "/wiki/Foo", 200 );
+        assertEquals( 2, registry.find( "http.server.requests" ).tag( "uri", "/scan0" ).timer().count() );
+        assertNotNull( registry.find( "http.server.requests" ).tag( "uri", "/wiki/{page}" ).timer() );
+    }
 }

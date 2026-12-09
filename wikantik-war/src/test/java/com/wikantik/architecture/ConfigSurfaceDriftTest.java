@@ -46,6 +46,7 @@ class ConfigSurfaceDriftTest {
         Map.entry( "wikantik.page.edits", "metric" ),
         Map.entry( "wikantik.page.deletes", "metric" ),
         Map.entry( "wikantik.auth.logins", "metric" ),
+        Map.entry( "wikantik.mcp.tool.duration", "metric (McpCallEvent.TOOL_TIMER)" ),
         // Fix round 1 (Task 10 pre-review): .sites/.engines were mislabelled here — they are
         // real config (InsightsIngestResource.PROP_SITES/PROP_ENGINES), now declared in
         // ini/wikantik.properties. .rows/.last_success_timestamp really are Micrometer metric

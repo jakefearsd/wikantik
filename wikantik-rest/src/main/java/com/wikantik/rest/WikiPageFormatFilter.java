@@ -157,6 +157,7 @@ public class WikiPageFormatFilter implements Filter {
                                final PageManager pm, final String pageName ) throws IOException {
         final String format = req.getParameter( "format" );
         if ( !pm.wikiPageExists( pageName ) ) {
+            ReaderEvents.pageNotFound( pageName, req.getRequestURI(), req.getHeader( "Referer" ) );
             resp.sendError( HttpServletResponse.SC_NOT_FOUND, "Page not found: " + pageName );
             return;
         }
@@ -169,6 +170,7 @@ public class WikiPageFormatFilter implements Filter {
         final Page page = pm.getPageWithoutMetadata(
                 pageName, com.wikantik.api.providers.PageProvider.LATEST_VERSION );
         if ( page == null ) {
+            ReaderEvents.pageNotFound( pageName, req.getRequestURI(), req.getHeader( "Referer" ) );
             resp.sendError( HttpServletResponse.SC_NOT_FOUND, "Page not found: " + pageName );
             return;
         }

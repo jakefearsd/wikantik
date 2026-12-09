@@ -350,20 +350,20 @@ describe('api.search typeahead marking', () => {
   it('a plain call (submitted search) omits the typeahead param', async () => {
     await api.search('deploy', 50);
     const [url] = lastCall();
-    expect(url).toBe('/api/search?q=deploy&limit=50');
+    expect(url).toBe('/api/search?q=deploy&limit=50&surface=spa');
     expect(url).not.toContain('typeahead');
   });
 
   it('typeahead: true appends &typeahead=true to the request URL', async () => {
     await api.search('deploy', 20, { typeahead: true });
     const [url] = lastCall();
-    expect(url).toBe('/api/search?q=deploy&limit=20&typeahead=true');
+    expect(url).toBe('/api/search?q=deploy&limit=20&surface=spa&typeahead=true');
   });
 
   it('typeahead: false behaves exactly like the default (omitted)', async () => {
     await api.search('deploy', 20, { typeahead: false });
     const [url] = lastCall();
-    expect(url).toBe('/api/search?q=deploy&limit=20');
+    expect(url).toBe('/api/search?q=deploy&limit=20&surface=spa');
   });
 });
 

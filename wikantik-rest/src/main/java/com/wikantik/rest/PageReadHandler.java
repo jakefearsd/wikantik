@@ -173,6 +173,7 @@ final class PageReadHandler {
             final Page page = render ? pm.getPage( pageName )
                                      : pm.getPageWithoutMetadata( pageName, PageProvider.LATEST_VERSION );
             if ( page == null ) {
+                ReaderEvents.pageNotFound( pageName, request.getRequestURI(), request.getHeader( "Referer" ) );
                 servlet.sendNotFound( response, "Page not found: " + pageName );
                 return null;
             }

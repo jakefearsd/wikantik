@@ -164,6 +164,8 @@ public class SearchResource extends RestServletBase {
         // (design §6.2). Requests with no `typeahead` param (the SPA's real submit, curl, MCP/
         // tools callers) are treated as submitted, matching prior behavior exactly.
         if ( !isTypeahead( request ) ) {
+            ReaderEvents.searchPerformed( query, resultList.size(),
+                    "spa".equals( request.getParameter( "surface" ) ) ? "spa" : "api" );
             final QueryLogService qlog = queryLogService();
             if ( qlog != null ) {
                 qlog.log( query, actorType( request ), SourceSurface.API_SEARCH, retrieval.pages().size() );

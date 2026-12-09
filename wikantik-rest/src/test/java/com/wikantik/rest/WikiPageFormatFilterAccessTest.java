@@ -131,6 +131,25 @@ class WikiPageFormatFilterAccessTest {
         assertFalse( out.all().contains( "LOCKEDPROBE" ), out.all() );
     }
 
+    @Test
+    void aMissingPageEmitsPageNotFoundButADeniedOneDoesNot() throws Exception {
+        final java.util.List< java.util.Map< String, String > > missing = ReaderEventCapture.capture( () -> {
+            final HttpServletRequest req = request( false, "/wiki/NoSuchFormatPage", "", "md" );
+            when( req.getHeader( "Referer" ) ).thenReturn( "https://example.com/r" );
+            filter.doFilter( req, new Capture().resp, mock( FilterChain.class ) );
+        } );
+        assertEquals( 1, missing.size(), missing.toString() );
+        assertEquals( "page_not_found", missing.get( 0 ).get( "event.action" ) );
+        assertEquals( "NoSuchFormatPage", missing.get( 0 ).get( "wiki.page" ) );
+        assertEquals( "/wiki/NoSuchFormatPage", missing.get( 0 ).get( "url.path" ) );
+        assertEquals( "https://example.com/r", missing.get( 0 ).get( "http.request.referrer" ) );
+
+        final java.util.List< java.util.Map< String, String > > denied = ReaderEventCapture.capture(
+                () -> filter.doFilter( request( false, "/wiki/LockedFormatPage", "", "md" ), new Capture().resp,
+                        mock( FilterChain.class ) ) );
+        assertTrue( denied.isEmpty(), denied.toString() );
+    }
+
     @ParameterizedTest
     @CsvSource( { "md", "json" } )
     void anAdminMayReadTheSameLockedPage( final String format ) throws Exception {

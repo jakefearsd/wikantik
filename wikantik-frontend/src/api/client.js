@@ -325,7 +325,7 @@ export const api = {
   // Enter/click/deep-link) omit it and are logged normally.
   search: (query, limit = 20, { signal, typeahead = false } = {}) =>
     request(
-      `/api/search?q=${encodeURIComponent(query)}&limit=${limit}${typeahead ? '&typeahead=true' : ''}`,
+      `/api/search?q=${encodeURIComponent(query)}&limit=${limit}&surface=spa${typeahead ? '&typeahead=true' : ''}`,
       { signal }
     ),
 

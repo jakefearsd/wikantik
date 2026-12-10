@@ -34,6 +34,11 @@ describe('centred modal sizing (P22)', () => {
     expect(rule).toMatch(/overflow-y:\s*auto/);
   });
 
+  it('the dialog re-asserts margin:auto, which the global * { margin: 0 } reset would otherwise strip (it then sits top-left)', () => {
+    const rule = block(globals, 'dialog.modal-dialog');
+    expect(rule).toMatch(/margin:\s*auto/);
+  });
+
   it('the ::backdrop is the dimmed overlay', () => {
     const rule = block(globals, 'dialog.modal-dialog::backdrop');
     expect(rule).not.toBeNull();

@@ -571,6 +571,8 @@ html:has(dialog.modal-dialog[open]) {
 }
 
 dialog.modal-dialog {
+  /* the UA centres a modal dialog with margin:auto; the global margin reset above strips it */
+  margin: auto;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);

@@ -29,6 +29,14 @@ describe('linearCost', () => {
     const { ratio, bound } = linearCost(make, stalledOnce(), { small: 10 });
     expect(ratio).toBeLessThan(bound);
   }, LINEAR_COST_TIMEOUT_MS);
+  it('bills only the CPU the worker spends, so time it waits off the CPU (preempted on a loaded machine) is not cost', () => {
+    const offCpu = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    const make = (n) => ({ big: n > 10 });
+    // linear CPU work (4x at 4x the input); the large input also sits off the CPU for 30 ms, as a descheduled worker does
+    const run = (input) => { busy(input.big ? 4 : 1); if (input.big) offCpu(30); };
+    const { ratio, bound } = linearCost(make, run, { small: 10, retries: 0 });
+    expect(ratio).toBeLessThan(bound);
+  }, LINEAR_COST_TIMEOUT_MS);
   it('bounds at the geometric midpoint between linear and quadratic', () => {
     expect(linearCost((n) => n, () => 0, { factor: 5, rounds: 1 }).bound).toBeCloseTo(5 ** 1.5);
   }, LINEAR_COST_TIMEOUT_MS);

@@ -2,6 +2,7 @@
  * The one linear-time guard for parser and scanner tests: whether `run(n)` costs about `factor`x more at `factor`x the
  * input (linear) rather than about `factor`²x (quadratic). It compares ratios, never absolute milliseconds, and is built
  * to hold on a loaded machine (the full suite runs ~300 files in parallel):
+ * - it times the worker's CPU, not the wall clock, so time spent preempted by other workers is not counted;
  * - a warm-up run of each input first, so JIT compilation and first-touch allocation are billed to neither;
  * - the small and large inputs are timed alternately, so a slow stretch of the machine slows both;
  * - each size keeps its best (minimum) of `rounds`, which discards transient stalls;
@@ -17,10 +18,15 @@
  * itself is fine.
  */
 export const LINEAR_COST_TIMEOUT_MS = 60_000;
+/**
+ * CPU milliseconds (user + system) this worker spends in `fn`, not wall-clock time: vitest's default `forks` pool runs
+ * each worker as its own process, so the time a loaded machine keeps it descheduled is not billed as cost.
+ */
 function msOf(fn) {
-  const t = process.hrtime.bigint();
+  const t = process.cpuUsage();
   fn();
-  return Number(process.hrtime.bigint() - t) / 1e6;
+  const d = process.cpuUsage(t);
+  return (d.user + d.system) / 1e3;
 }
 
 /**

@@ -330,7 +330,9 @@ public class TestEngine extends WikiEngine {
      */
     private void awaitBackgroundThreadsStopped() {
         try {
-            await().atMost( Duration.ofSeconds( 10 ) ).pollDelay( Duration.ZERO ).pollInterval( Duration.ofMillis( 5 ) )
+            // same thread, and blind to other threads' uncaught exceptions: this only waits, it judges nothing
+            await().atMost( Duration.ofSeconds( 10 ) ).pollInSameThread().dontCatchUncaughtExceptions()
+                   .pollDelay( Duration.ZERO ).pollInterval( Duration.ofMillis( 5 ) )
                    .until( () -> liveBackgroundThreads().isEmpty() );
             return;
         } catch( final org.awaitility.core.ConditionTimeoutException e ) {

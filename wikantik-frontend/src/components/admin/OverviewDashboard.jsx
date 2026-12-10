@@ -1,6 +1,6 @@
 // OverviewDashboard.jsx
-import { useState, useEffect, useRef } from 'react';
 import { api } from '../../api/client';
+import { useAdminResource } from '../../queries/admin';
 import PageHeader from './PageHeader';
 import MetricCard from './MetricCard';
 import '../../styles/admin.css';
@@ -32,26 +32,13 @@ function metricCards(_d) {
 }
 
 export default function OverviewDashboard() {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
-  const pollRef = useRef(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const res = await api.admin.getOverview();
-        if (!cancelled) { setData(res || {}); setError(null); }
-      } catch (e) {
-        if (!cancelled) setError(e.message || 'Failed to load overview');
-      }
-    };
-    load();
-    pollRef.current = setInterval(load, POLL_MS);
-    return () => { cancelled = true; clearInterval(pollRef.current); };
-  }, []);
-
-  if (error) return <div className="error-banner">{error}</div>;
+  // Polled every POLL_MS; an error replaces the page until the next poll succeeds.
+  const { data, error } = useAdminResource(
+    ['admin', 'overview'],
+    async () => (await api.admin.getOverview()) || {},
+    { refetchInterval: POLL_MS },
+  );
+  if (error !== null) return <div className="error-banner">{error || 'Failed to load overview'}</div>;
   const d = data || {};
   // Honor both degradation signals: a card is degraded if its key is absent OR
   // listed in the server's `degraded` array (even when a partial object came back).

@@ -1,5 +1,6 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { renderWithQueryClient } from '../../test/queryClient';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import EmbeddingActivityTab from './EmbeddingActivityTab';
 
 vi.mock('../../api/client', () => ({
@@ -37,7 +38,7 @@ describe('EmbeddingActivityTab', () => {
 
   it('renders a row per recorded call', async () => {
     api.admin.embeddings.getEmbeddingActivity.mockResolvedValue(payload([call(), call({ seq: 2, model: 'nomic' })]));
-    render(<EmbeddingActivityTab />);
+    renderWithQueryClient(<EmbeddingActivityTab />);
     expect(await screen.findByText('gemma4-assist')).toBeInTheDocument();
     expect(screen.getByText('nomic')).toBeInTheDocument();
   });
@@ -46,19 +47,19 @@ describe('EmbeddingActivityTab', () => {
     api.admin.embeddings.getEmbeddingActivity.mockResolvedValue(
       payload([call({ status: 'ERROR', errorMessage: 'timeout after 30s', responsePreview: null })]),
     );
-    render(<EmbeddingActivityTab />);
+    renderWithQueryClient(<EmbeddingActivityTab />);
     expect(await screen.findByText(/timeout after 30s/)).toBeInTheDocument();
   });
 
   it('shows a disabled notice when the log is disabled', async () => {
     api.admin.embeddings.getEmbeddingActivity.mockResolvedValue(payload([], { enabled: false }));
-    render(<EmbeddingActivityTab />);
+    renderWithQueryClient(<EmbeddingActivityTab />);
     expect(await screen.findByText(/wikantik\.embedding_activity\.enabled/)).toBeInTheDocument();
   });
 
   it('shows an empty state when there are no calls', async () => {
     api.admin.embeddings.getEmbeddingActivity.mockResolvedValue(payload([]));
-    render(<EmbeddingActivityTab />);
+    renderWithQueryClient(<EmbeddingActivityTab />);
     expect(await screen.findByText(/No embedding calls/i)).toBeInTheDocument();
   });
 
@@ -69,7 +70,7 @@ describe('EmbeddingActivityTab', () => {
         call({ seq: 2, status: 'ERROR', model: 'nomic', errorMessage: 'boom' }),
       ]),
     );
-    render(<EmbeddingActivityTab />);
+    renderWithQueryClient(<EmbeddingActivityTab />);
     expect(await screen.findByText('gemma4-assist')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Error' }));
@@ -85,7 +86,7 @@ describe('EmbeddingActivityTab', () => {
         call({ seq: 2, status: 'ERROR', model: 'nomic' }),
       ]),
     );
-    render(<EmbeddingActivityTab />);
+    renderWithQueryClient(<EmbeddingActivityTab />);
     expect(await screen.findByText('gemma4-assist')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Error' }));
@@ -98,8 +99,47 @@ describe('EmbeddingActivityTab', () => {
     api.admin.embeddings.getEmbeddingActivity.mockResolvedValue(
       payload([call(), call({ seq: 2, status: 'ERROR', errorMessage: 'x' })], { inFlight: 3 }),
     );
-    render(<EmbeddingActivityTab />);
+    renderWithQueryClient(<EmbeddingActivityTab />);
     expect(await screen.findByText(/3 in-flight/)).toBeInTheDocument();
     expect(screen.getByText(/1 error/)).toBeInTheDocument();
+  });
+
+  describe('polling', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+    const tick = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+    it('polls at the fast interval while active and the slow one when idle', async () => {
+      const fn = api.admin.embeddings.getEmbeddingActivity;
+      fn.mockResolvedValueOnce(payload([call()], { inFlight: 2 }))
+        .mockResolvedValueOnce(payload([call()], { inFlight: 2 }))
+        .mockResolvedValue(payload([call()], { inFlight: 0 }));
+      renderWithQueryClient(<EmbeddingActivityTab />);
+      await tick(0);
+      expect(fn).toHaveBeenCalledTimes(1);
+      await tick(2000);
+      expect(fn).toHaveBeenCalledTimes(2); // active: 2 s
+      await tick(2000);
+      expect(fn).toHaveBeenCalledTimes(3); // that one came back idle
+      await tick(9000);
+      expect(fn).toHaveBeenCalledTimes(3); // idle: 10 s, not 2 s
+      await tick(1000);
+      expect(fn).toHaveBeenCalledTimes(4);
+    });
+
+    it('an error replaces the page and a later success clears it', async () => {
+      const fn = api.admin.embeddings.getEmbeddingActivity;
+      fn.mockResolvedValueOnce(payload([call()]))
+        .mockRejectedValueOnce(new Error('down'))
+        .mockResolvedValue(payload([call()]));
+      renderWithQueryClient(<EmbeddingActivityTab />);
+      await tick(0);
+      await tick(10000);
+      await tick(50);
+      expect(screen.getByRole('alert')).toHaveTextContent('down');
+      await tick(10000);
+      await tick(50);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
   });
 });

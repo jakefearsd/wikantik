@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { api } from '../../api/client';
+import { useAdminResource } from '../../queries/admin';
 
 const FAST_POLL_MS = 2000;
 const SLOW_POLL_MS = 10000;
@@ -33,47 +34,20 @@ function fmtDuration(ms, status) {
 }
 
 export default function EmbeddingActivityTab() {
-  const [snapshot, setSnapshot] = useState(null);
-  const [error, setError] = useState(null);
   const [expanded, setExpanded] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all');
-  const pollRef = useRef(null);
-  const activeRef = useRef(false);
 
-  // setState sits inside the async .then/.catch callbacks (not directly in
-  // this function's own body), so calling fetchActivity() synchronously from
-  // the effect is the shape react-hooks/set-state-in-effect allows.
-  const fetchActivity = () => api.admin.embeddings.getEmbeddingActivity({ limit: 200 })
-    .then(res => {
-      const data = res || {};
-      setSnapshot(data);
-      setError(null);
-      activeRef.current = (data.inFlight || 0) > 0;
-    })
-    .catch(e => setError(e.message || 'Failed to load Embedding activity'));
+  // Fast while a call is in flight, slow otherwise; an error replaces the tab until the next poll succeeds.
+  const { data: snapshot, error } = useAdminResource(
+    ['admin', 'embeddings', 'activity'],
+    async () => (await api.admin.embeddings.getEmbeddingActivity({ limit: 200 })) || {},
+    { refetchInterval: (query) => ((query.state.data?.inFlight || 0) > 0 ? FAST_POLL_MS : SLOW_POLL_MS) },
+  );
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchActivity();
-    const tick = async () => {
-      if (cancelled) return;
-      await fetchActivity();
-      if (cancelled) return;
-      clearInterval(pollRef.current);
-      pollRef.current = setInterval(tick, activeRef.current ? FAST_POLL_MS : SLOW_POLL_MS);
-    };
-    pollRef.current = setInterval(tick, FAST_POLL_MS);
-    return () => {
-      cancelled = true;
-      if (pollRef.current) clearInterval(pollRef.current);
-    };
-     
-  }, []);
-
-  if (error) {
+  if (error !== null) {
     return (
       <div className="admin-message error" role="alert">
-        {error}
+        {error || 'Failed to load Embedding activity'}
       </div>
     );
   }

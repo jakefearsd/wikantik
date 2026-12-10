@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client';
 import { useAdminResource } from '../../queries/admin';
 import PageEditLink from './PageEditLink';
@@ -6,6 +7,7 @@ import EmptyState from '../ui/EmptyState';
 import ConfirmDialog from '../ui/ConfirmDialog';
 
 const NO_FM_LIMIT = 50;
+const BACKFILL_POLL_MS = 2000;
 
 export default function ContentEmbeddingsTab() {
   // The status and the first page of the no-frontmatter list load together; reload() (after a backfill) is silent.
@@ -19,8 +21,10 @@ export default function ContentEmbeddingsTab() {
   const [noFmOffset, setNoFmOffset] = useState(0);
   // A later page of the list; the first page lives in `data`.
   const [laterPage, setLaterPage] = useState(null);
-  const [backfilling, setBackfilling] = useState(false);
-  const [backfillStatus, setBackfillStatus] = useState(null);
+  // Which back-fill this mount started (0: none). It keys the status query, which is enabled only once one was
+  // started and polls every 2 s while the run is going; unmounting stops it.
+  const [backfillRun, setBackfillRun] = useState(0);
+  const [triggering, setTriggering] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [confirmingBackfill, setConfirmingBackfill] = useState(false);
 
@@ -50,30 +54,37 @@ export default function ContentEmbeddingsTab() {
     await reload();
   };
 
+  const { data: backfillStatus, isError: backfillPollFailed } = useQuery({
+    queryKey: ['admin', 'embeddings', 'backfill-status', backfillRun],
+    enabled: backfillRun > 0,
+    queryFn: async ({ signal }) => {
+      let st;
+      try {
+        st = await api.admin.embeddings.getBackfillStatus();
+      } catch (err) {
+        if (!signal.aborted) setActionError(err.message);
+        throw err;
+      }
+      // A finished run reloads the content status, unless the tab is gone.
+      if (!st.running && !signal.aborted) await refreshAfterBackfill();
+      return st;
+    },
+    refetchInterval: (query) => (query.state.status !== 'error' && query.state.data?.running ? BACKFILL_POLL_MS : false),
+    gcTime: 0,
+  });
+  const backfilling = triggering || (backfillRun > 0 && !backfillPollFailed && backfillStatus?.running !== false);
+
   const handleBackfill = async () => {
     setConfirmingBackfill(false);
-    setBackfilling(true);
+    setTriggering(true);
     setActionError(null);
     try {
       await api.admin.embeddings.backfillFrontmatter();
-      const poll = setInterval(async () => {
-        try {
-          const st = await api.admin.embeddings.getBackfillStatus();
-          setBackfillStatus(st);
-          if (!st.running) {
-            clearInterval(poll);
-            setBackfilling(false);
-            await refreshAfterBackfill();
-          }
-        } catch (err) {
-          clearInterval(poll);
-          setBackfilling(false);
-          setActionError(err.message);
-        }
-      }, 2000);
+      setBackfillRun((n) => n + 1);
     } catch (err) {
-      setBackfilling(false);
       setActionError(err.message);
+    } finally {
+      setTriggering(false);
     }
   };
 

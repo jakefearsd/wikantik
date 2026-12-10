@@ -1,5 +1,6 @@
 // OverviewDashboard.test.jsx
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { screen, waitFor, act } from '@testing-library/react';
+import { renderWithQueryClient } from '../../test/queryClient';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { api } from '../../api/client';
@@ -22,55 +23,55 @@ beforeEach(() => { api.admin.getOverview.mockResolvedValue(payload); });
 
 describe('OverviewDashboard', () => {
   it('renders the status band cards from the payload', async () => {
-    render(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+    renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
     expect(await screen.findByText('3 keys · 1 locked')).toBeInTheDocument();
     expect(screen.getByText('Status & action')).toBeInTheDocument();
     expect(screen.getByText('System metrics')).toBeInTheDocument();
   });
 
   it('renders a degraded card in its unavailable state', async () => {
-    render(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+    renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
     await waitFor(() => expect(screen.getAllByText(/unavailable/i).length).toBeGreaterThan(0));
   });
 
   it('enriched users card shows api keys and locked count', async () => {
-    render(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+    renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
     expect(await screen.findByText('3 keys · 1 locked')).toBeInTheDocument();
   });
 
   it('enriched auth card shows failed count in meta', async () => {
-    render(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+    renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
     expect(await screen.findByText('3 failed')).toBeInTheDocument();
   });
 
   it('enriched agentSurface card shows forAgentBytes and hintFailures in meta', async () => {
-    render(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+    renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
     expect(await screen.findByText('hub overlays · 1024B avg · 0 hint fails')).toBeInTheDocument();
   });
 
   it('new contentQuality card renders authoritative value and breakdown meta', async () => {
-    render(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+    renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
     expect(await screen.findByText('15 prov · 5 stale · 10 none')).toBeInTheDocument();
   });
 
   it('new retrievalModes card renders hybrid value and bm25/hybrid/graph meta', async () => {
-    render(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+    renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
     expect(await screen.findByText('bm25 100 · hybrid 250 · graph 30')).toBeInTheDocument();
   });
 
   it('new attachments card renders provider value and maxSize/allowedCount meta', async () => {
-    render(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+    renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
     expect(await screen.findByText('10MB · 200 allowed')).toBeInTheDocument();
   });
 
   it('testid: admin-overview root and metric-card-users wrapper exist', async () => {
-    render(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+    renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
     expect(await screen.findByTestId('admin-overview')).toBeInTheDocument();
     expect(screen.getByTestId('metric-card-users')).toBeInTheDocument();
   });
 
   it('testid: metric-card-contentQuality, metric-card-retrievalModes, metric-card-attachments exist', async () => {
-    render(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+    renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
     expect(await screen.findByTestId('admin-overview')).toBeInTheDocument();
     expect(screen.getByTestId('metric-card-contentQuality')).toBeInTheDocument();
     expect(screen.getByTestId('metric-card-retrievalModes')).toBeInTheDocument();
@@ -78,7 +79,7 @@ describe('OverviewDashboard', () => {
   });
 
   it('has no Knowledge Graph cards', async () => {
-    render(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+    renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
     expect(await screen.findByTestId('admin-overview')).toBeInTheDocument();
     for (const k of ['kgProposals', 'kgSize', 'extractor', 'judge']) {
       expect(screen.queryByTestId(`metric-card-${k}`)).toBeNull();
@@ -86,7 +87,7 @@ describe('OverviewDashboard', () => {
   });
 
   it('link card: users renders an anchor to /admin/users', async () => {
-    render(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+    renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
     expect(await screen.findByText('5')).toBeInTheDocument();
     const link = screen.getByRole('link', { name: /users/i });
     expect(link).toHaveAttribute('href', '/admin/users');
@@ -94,7 +95,7 @@ describe('OverviewDashboard', () => {
 
   it('error state: renders error banner when API rejects', async () => {
     api.admin.getOverview.mockRejectedValueOnce(new Error('boom'));
-    render(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+    renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
     expect(await screen.findByText('boom')).toBeInTheDocument();
     expect(document.querySelector('.error-banner')).not.toBeNull();
   });
@@ -103,7 +104,7 @@ describe('OverviewDashboard', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     api.admin.getOverview.mockResolvedValue(payload);
 
-    render(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+    renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
 
     // Drain microtasks so the initial async load resolves
     await act(async () => {
@@ -121,5 +122,47 @@ describe('OverviewDashboard', () => {
     expect(api.admin.getOverview.mock.calls.length).toBeGreaterThanOrEqual(2);
 
     vi.useRealTimers();
+  });
+
+  it('polls every 20 s and the error replaces the page until the next success', async () => {
+    vi.useFakeTimers();
+    try {
+      api.admin.getOverview.mockReset();
+      api.admin.getOverview
+        .mockResolvedValueOnce(payload)
+        .mockRejectedValueOnce(new Error('boom'))
+        .mockResolvedValue(payload);
+      renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(api.admin.getOverview).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(19000); });
+      expect(api.admin.getOverview).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(api.admin.getOverview).toHaveBeenCalledTimes(2);
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.getByText('boom')).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(20000); });
+      expect(api.admin.getOverview).toHaveBeenCalledTimes(3);
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.queryByText('boom')).not.toBeInTheDocument();
+      expect(screen.getByTestId('admin-overview')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops polling on unmount', async () => {
+    vi.useFakeTimers();
+    try {
+      api.admin.getOverview.mockReset();
+      api.admin.getOverview.mockResolvedValue(payload);
+      const { unmount } = renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      unmount();
+      await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+      expect(api.admin.getOverview).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

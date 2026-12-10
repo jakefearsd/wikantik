@@ -137,6 +137,68 @@ describe('ContentEmbeddingsTab — backfill trigger and polling', () => {
     await waitFor(() => expect(api.admin.embeddings.getStatus).toHaveBeenCalledTimes(2));
   });
 
+  describe('back-fill poll timing', () => {
+    const start = async () => {
+      api.admin.embeddings.getPagesWithoutFrontmatter.mockResolvedValue({
+        pages: [{ name: 'Alpha', lastModified: null }], total: 1,
+      });
+      const view = renderWithQueryClient(<ContentEmbeddingsTab />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      fireEvent.click(screen.getByText('Backfill Frontmatter'));
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Continue/i }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      return view;
+    };
+    const tick = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+    it('does not poll until a back-fill was started', async () => {
+      vi.useFakeTimers();
+      api.admin.embeddings.getPagesWithoutFrontmatter.mockResolvedValue({ pages: [], total: 0 });
+      renderWithQueryClient(<ContentEmbeddingsTab />);
+      await tick(0);
+      await tick(30000);
+      expect(api.admin.embeddings.getBackfillStatus).not.toHaveBeenCalled();
+    });
+
+    it('polls every 2 s while running and stops once done', async () => {
+      vi.useFakeTimers();
+      api.admin.embeddings.getBackfillStatus
+        .mockResolvedValueOnce({ running: true, processed: 1, total: 3 })
+        .mockResolvedValueOnce({ running: true, processed: 2, total: 3 })
+        .mockResolvedValue({ running: false, processed: 3, total: 3 });
+      await start();
+      expect(api.admin.embeddings.getBackfillStatus).toHaveBeenCalledTimes(1);
+      await tick(1900);
+      expect(api.admin.embeddings.getBackfillStatus).toHaveBeenCalledTimes(1);
+      await tick(100);
+      expect(api.admin.embeddings.getBackfillStatus).toHaveBeenCalledTimes(2);
+      await tick(2000);
+      expect(api.admin.embeddings.getBackfillStatus).toHaveBeenCalledTimes(3);
+      expect(api.admin.embeddings.getStatus).toHaveBeenCalledTimes(2); // reload on completion
+      await tick(20000);
+      expect(api.admin.embeddings.getBackfillStatus).toHaveBeenCalledTimes(3);
+    });
+
+    it('the back-fill poll stops on unmount', async () => {
+      vi.useFakeTimers();
+      api.admin.embeddings.getBackfillStatus.mockResolvedValue({ running: true, processed: 1, total: 3 });
+      const { unmount } = await start();
+      const before = api.admin.embeddings.getBackfillStatus.mock.calls.length;
+      unmount();
+      await tick(20000);
+      expect(api.admin.embeddings.getBackfillStatus).toHaveBeenCalledTimes(before);
+    });
+
+    it('a poll error stops the poll and shows the message', async () => {
+      vi.useFakeTimers();
+      api.admin.embeddings.getBackfillStatus.mockRejectedValue(new Error('status broke'));
+      await start();
+      expect(screen.getByText('status broke')).toBeInTheDocument();
+      await tick(20000);
+      expect(api.admin.embeddings.getBackfillStatus).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('surfaces an error if backfill trigger rejects', async () => {
     api.admin.embeddings.getPagesWithoutFrontmatter.mockResolvedValue({
       pages: [{ name: 'Alpha', lastModified: null }],

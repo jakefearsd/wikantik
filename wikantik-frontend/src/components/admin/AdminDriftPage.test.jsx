@@ -1,6 +1,6 @@
 import { screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { renderWithQueryClient } from '../../test/queryClient';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import AdminDriftPage from './AdminDriftPage';
 
 vi.mock('../../api/client', () => ({
@@ -149,5 +149,50 @@ describe('AdminDriftPage', () => {
     expect(await screen.findByText(/Sweep failed: drift sweep persistence failed/)).toBeInTheDocument();
     expect(screen.getByTestId('drift-run-now')).toBeEnabled();
     expect(screen.queryByTestId('drift-progress')).not.toBeInTheDocument();
+  });
+
+  describe('status poll timing', () => {
+    const tick = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    afterEach(() => { vi.useRealTimers(); });
+    const startSweep = async () => {
+      api.admin.runDriftSweep.mockResolvedValue({ state: 'RUNNING' });
+      const view = renderWithQueryClient(<AdminDriftPage />);
+      await tick(0);
+      fireEvent.click(screen.getByTestId('drift-run-now'));
+      await tick(0);
+      return view;
+    };
+
+    it('polls every second, ignores a transient error and gives up after 120 polls', async () => {
+      vi.useFakeTimers();
+      // mount: idle; then every poll: idle with no new sweep (startup window) except one error
+      api.admin.getDriftStatus
+        .mockResolvedValueOnce({ running: false })
+        .mockRejectedValueOnce(new Error('blip'))
+        .mockResolvedValue({ running: false });
+      await startSweep();
+      const polls = () => api.admin.getDriftStatus.mock.calls.length - 1;
+      expect(polls()).toBe(1);
+      await tick(1000);
+      expect(polls()).toBe(2);
+      await tick(10000);
+      expect(polls()).toBe(12);
+      await tick(120000);
+      expect(polls()).toBe(120);
+      expect(screen.getByText(/did not complete within 2 minutes/)).toBeInTheDocument();
+      expect(screen.getByTestId('drift-run-now')).toBeEnabled();
+    });
+
+    it('stops polling on unmount', async () => {
+      vi.useFakeTimers();
+      api.admin.getDriftStatus
+        .mockResolvedValueOnce({ running: false })
+        .mockResolvedValue({ running: true, phase: 'frontmatter', pagesScanned: 1, totalPages: 9 });
+      const { unmount } = await startSweep();
+      const before = api.admin.getDriftStatus.mock.calls.length;
+      unmount();
+      await tick(10000);
+      expect(api.admin.getDriftStatus).toHaveBeenCalledTimes(before);
+    });
   });
 });

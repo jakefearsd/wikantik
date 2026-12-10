@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client';
 import { useAdminResource } from '../../queries/admin';
 import AdminPage from './AdminPage';
@@ -24,64 +25,74 @@ export default function AdminDriftPage() {
   const [pagesLoadingKey, setPagesLoadingKey] = useState(null);
 
   const mounted = useRef(true);
-  const pollTimer = useRef(null);
+  // The sweep being watched: `{ id, before }` (before = the sweptAt it must advance past), or null.
+  const [watch, setWatch] = useState(null);
+  const watchSeq = useRef(0);
+  const polls = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
-    return () => {
-      mounted.current = false;
-      if (pollTimer.current) clearTimeout(pollTimer.current);
-    };
+    return () => { mounted.current = false; };
   }, []);
 
   // Poll /status every second while a sweep runs; when it stops, confirm a NEW
   // sweep landed (sweptAt advanced) before declaring done — triggerAsync returns
   // 202 before the worker flips `running`, and a fast sweep can finish before the
   // first poll, so `running=false` alone is not a completion signal.
-  const startStatusPolling = useCallback((before) => {
-    let tries = 0;
-    const poll = async () => {
-      tries += 1;
-      try {
-        const st = await api.admin.getDriftStatus();
-        if (!mounted.current) return;
-        if (st?.running) {
-          setProgress(st);
-        } else {
-          const s = await api.admin.getDriftSummary();
-          if (!mounted.current) return;
-          if (s?.sweptAt && s.sweptAt !== before) {
-            const t = await api.admin.getDriftTrend(30);
-            if (!mounted.current) return;
-            setSwept({ summary: s, trend: t });
-            setPagesByKey({});
-            setExpandedKey(null);
-            setProgress(null);
-            setSweeping(false);
-            return;
-          }
-          if (st?.lastError) {
-            // The sweep failed (sweptAt never advanced) — surface it instead of polling forever.
-            setActionError(`Sweep failed: ${st.lastError}`);
-            setProgress(null);
-            setSweeping(false);
-            return;
-          }
-          // running=false, no new sweep, no error yet → brief startup window; keep polling.
+  // Each poll is one run of this query's fetcher; it answers `{ done: true }` when the watch is over
+  // (finished, failed, gave up or abandoned on unmount) and the interval stops.
+  const pollSweepStatus = async (before, signal) => {
+    polls.current += 1;
+    try {
+      const st = await api.admin.getDriftStatus();
+      if (signal.aborted) return { done: true };
+      if (st?.running) {
+        setProgress(st);
+      } else {
+        const s = await api.admin.getDriftSummary();
+        if (signal.aborted) return { done: true };
+        if (s?.sweptAt && s.sweptAt !== before) {
+          const t = await api.admin.getDriftTrend(30);
+          if (signal.aborted) return { done: true };
+          setSwept({ summary: s, trend: t });
+          setPagesByKey({});
+          setExpandedKey(null);
+          setProgress(null);
+          setSweeping(false);
+          return { done: true };
         }
-      } catch {
-        if (!mounted.current) return;
-        // transient poll error — ignore and retry next tick
+        if (st?.lastError) {
+          // The sweep failed (sweptAt never advanced) — surface it instead of polling forever.
+          setActionError(`Sweep failed: ${st.lastError}`);
+          setProgress(null);
+          setSweeping(false);
+          return { done: true };
+        }
+        // running=false, no new sweep, no error yet → brief startup window; keep polling.
       }
-      if (tries >= MAX_POLLS) {
-        setActionError('Sweep did not complete within 2 minutes — reload to check its status.');
-        setProgress(null);
-        setSweeping(false);
-        return;
-      }
-      pollTimer.current = setTimeout(poll, STATUS_POLL_INTERVAL_MS);
-    };
-    poll();
+    } catch {
+      if (signal.aborted) return { done: true };
+      // transient poll error — ignore and retry next tick
+    }
+    if (polls.current >= MAX_POLLS) {
+      setActionError('Sweep did not complete within 2 minutes — reload to check its status.');
+      setProgress(null);
+      setSweeping(false);
+      return { done: true };
+    }
+    return { done: false };
+  };
+  useQuery({
+    queryKey: ['admin', 'drift', 'sweep-watch', watch?.id ?? 0],
+    enabled: watch !== null,
+    queryFn: ({ signal }) => pollSweepStatus(watch.before, signal),
+    refetchInterval: (query) => (query.state.data?.done ? false : STATUS_POLL_INTERVAL_MS),
+    gcTime: 0,
+  });
+  const startStatusPolling = useCallback((before) => {
+    watchSeq.current += 1;
+    polls.current = 0;
+    setWatch({ id: watchSeq.current, before });
   }, []);
 
   // The summary and trend load once; a finished sweep replaces them (`swept`). A sweep already running

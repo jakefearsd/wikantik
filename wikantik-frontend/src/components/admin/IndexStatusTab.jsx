@@ -1,63 +1,42 @@
-import { useEffect, useState, useRef } from 'react';
+import { useState } from 'react';
 import { api } from '../../api/client';
+import { useAdminResource } from '../../queries/admin';
 import ConfirmDialog from '../ui/ConfirmDialog';
 
 const FAST_POLL_MS = 2000;
 const SLOW_POLL_MS = 10000;
 
+// A rebuild in progress, rebuild errors still listed, or an embedding bootstrap running: poll fast.
+function isActive(s) {
+  if (!s) return false;
+  return (s.rebuild?.state || 'IDLE') !== 'IDLE'
+    || (s.rebuild?.errors?.length || 0) > 0
+    || (s.embeddings?.bootstrap?.state || 'IDLE') === 'RUNNING';
+}
+
 export default function IndexStatusTab() {
-  const [status, setStatus] = useState(null);
+  // A failed poll sets `error` here and a successful poll does not clear it (only the write handlers do), so it
+  // lives in component state rather than in the query's own `error`.
   const [error, setError] = useState(null);
   const [confirming, setConfirming] = useState(false);
   const [reindexMessage, setReindexMessage] = useState(null);
   const [luceneMessage, setLuceneMessage] = useState(null);
-  const pollRef = useRef(null);
-  const stateRef = useRef('IDLE');
-  const hasErrorsRef = useRef(false);
-  const bootstrapStateRef = useRef('IDLE');
 
-  // setState sits inside the async .then/.catch callbacks (not directly in
-  // this function's own body), so calling fetchStatus() synchronously from
-  // the effect is the shape react-hooks/set-state-in-effect allows.
-  const fetchStatus = () => api.admin.getIndexStatus()
-    .then(s => {
-      setStatus(s);
-      stateRef.current = s.rebuild?.state || 'IDLE';
-      hasErrorsRef.current = (s.rebuild?.errors?.length || 0) > 0;
-      bootstrapStateRef.current = s.embeddings?.bootstrap?.state || 'IDLE';
-    })
-    .catch(e => setError(e.message || 'Failed to fetch status'));
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchStatus();
-    const tick = async () => {
-      if (cancelled) return;
-      await fetchStatus();
-      if (cancelled) return;
-      const active = stateRef.current !== 'IDLE'
-        || hasErrorsRef.current
-        || bootstrapStateRef.current === 'RUNNING';
-      clearInterval(pollRef.current);
-      pollRef.current = setInterval(tick, active ? FAST_POLL_MS : SLOW_POLL_MS);
-    };
-    pollRef.current = setInterval(tick, FAST_POLL_MS);
-    return () => {
-      cancelled = true;
-      if (pollRef.current) clearInterval(pollRef.current);
-    };
-     
-  }, []);
+  const { data: status, setData: setStatus, reload } = useAdminResource(
+    ['admin', 'index-status'],
+    () => api.admin.getIndexStatus().catch((e) => {
+      setError(e.message || 'Failed to fetch status');
+      throw e;
+    }),
+    { refetchInterval: (query) => (isActive(query.state.data) ? FAST_POLL_MS : SLOW_POLL_MS) },
+  );
 
   const doRebuild = async () => {
     setConfirming(false);
     setError(null);
     try {
       const next = await api.admin.rebuildIndexes();
-      if (next) {
-        setStatus(next);
-        stateRef.current = next.rebuild?.state || 'STARTING';
-      }
+      if (next) setStatus(next);
     } catch (e) {
       if (e.code === 'rebuild_in_flight' || e.status === 409) {
         setError('A rebuild is already in flight');
@@ -75,8 +54,7 @@ export default function IndexStatusTab() {
     try {
       const r = await api.admin.reindexEmbeddings();
       setReindexMessage(`Embedding reindex dispatched (state: ${r?.state || 'RUNNING'})`);
-      bootstrapStateRef.current = 'RUNNING';
-      fetchStatus();
+      reload();
     } catch (e) {
       if (e.code === 'embedding_bootstrap_running' || e.status === 409) {
         setError('An embedding bootstrap is already running');
@@ -97,7 +75,7 @@ export default function IndexStatusTab() {
       setLuceneMessage(
         `Lucene reindex queued${n != null ? ` (${n} pages)` : ''}. `
         + 'Search stays available; documents refresh as the queue drains.');
-      fetchStatus();
+      reload();
     } catch (e) {
       setError(e.message || 'Lucene reindex failed');
     }

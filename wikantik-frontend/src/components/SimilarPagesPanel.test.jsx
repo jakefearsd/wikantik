@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 vi.mock('../api/client', () => ({
@@ -8,9 +8,10 @@ vi.mock('../api/client', () => ({
 
 import SimilarPagesPanel from './SimilarPagesPanel';
 import { api } from '../api/client';
+import { renderWithQueryClient } from '../test/queryClient';
 
 const renderPanel = (pageName = 'SourcePage') =>
-  render(
+  renderWithQueryClient(
     <MemoryRouter>
       <SimilarPagesPanel pageName={pageName} />
     </MemoryRouter>
@@ -46,11 +47,26 @@ describe('SimilarPagesPanel', () => {
   });
 
   it('does not call the API without a page name', () => {
-    render(
+    renderWithQueryClient(
       <MemoryRouter>
         <SimilarPagesPanel />
       </MemoryRouter>
     );
     expect(api.getSimilarPages).not.toHaveBeenCalled();
+  });
+
+  it('keeps the previous page list until the new page list arrives', async () => {
+    let resolveB;
+    api.getSimilarPages.mockImplementation((n) =>
+      n === 'A' ? Promise.resolve({ similar: [{ name: 'SimA' }] }) : new Promise((r) => { resolveB = r; }));
+    const ui = (p) => <MemoryRouter><SimilarPagesPanel pageName={p} /></MemoryRouter>;
+    const { rerender } = renderWithQueryClient(ui('A'));
+    expect(await screen.findByRole('link', { name: 'SimA' })).toBeInTheDocument();
+    rerender(ui('B'));
+    await waitFor(() => expect(api.getSimilarPages).toHaveBeenCalledWith('B', 5));
+    expect(screen.getByRole('link', { name: 'SimA' })).toBeInTheDocument();
+    resolveB({ similar: [{ name: 'SimB' }] });
+    expect(await screen.findByRole('link', { name: 'SimB' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'SimA' })).toBeNull();
   });
 });

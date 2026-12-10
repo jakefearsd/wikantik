@@ -1,8 +1,9 @@
 import { describe, it, vi, beforeEach, expect } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { api } from '../api/client';
 import DiffViewer from './DiffViewer';
+import { renderWithQueryClient } from '../test/queryClient';
 
 vi.mock('../api/client', () => ({
   api: {
@@ -18,7 +19,7 @@ function EditProbe() {
 }
 
 function renderDiffViewer(name = 'TestPage') {
-  return render(
+  return renderWithQueryClient(
     <MemoryRouter initialEntries={[`/diff/${name}`]}>
       <Routes>
         <Route path="/diff/:name" element={<DiffViewer />} />

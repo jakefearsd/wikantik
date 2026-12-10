@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api/client';
+import { usePageHistory } from '../queries/pages';
 import { contributorText } from '../collab/ContributorList';
 
 /** The contributors other than the author; display names, rendered as plain text. */
@@ -10,22 +10,15 @@ function othersOf(v) {
 
 export default function ChangeNotesPanel({ pageName, canEdit = false }) {
   const [expanded, setExpanded] = useState(false);
-  const [versions, setVersions] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  // Fetched on first expand and kept: `enabled` never goes back to false, so collapsing/re-expanding refetches nothing.
+  const [requested, setRequested] = useState(false);
+  const history = usePageHistory(pageName, { enabled: requested });
+  const versions = history.data ? history.data.versions || [] : null;
+  const loading = history.isLoading;
+  const error = history.isError ? history.error?.message || 'Failed to load history' : null;
 
-  const toggle = async () => {
-    if (!expanded && versions === null) {
-      setLoading(true);
-      try {
-        const data = await api.getHistory(pageName);
-        setVersions(data.versions || []);
-      } catch (err) {
-        setError(err.message || 'Failed to load history');
-      } finally {
-        setLoading(false);
-      }
-    }
+  const toggle = () => {
+    setRequested(true);
     setExpanded(v => !v);
   };
 

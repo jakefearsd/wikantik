@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { api } from '../../api/client';
+import { usePageGraphSnapshot } from '../../queries/pages';
 import { formatTime } from '../../utils/datetime';
 import { toCytoscapeElements } from './graph-data.js';
 import { applyFilters } from './filter-engine.js';
@@ -18,6 +18,19 @@ import { setEdgeTypeHidden, setShowOrphansStubs } from './filter-state.js';
 import { colorForCluster } from './filter-engine.js';
 import './graph.css';
 
+// Loading / error / ready and the error variant, derived from the query.
+function interpretQuery(query) {
+  if (query.isPending || query.isFetching) return { fetchState: 'loading', errorVariant: null };
+  if (query.isError) {
+    const status = query.error?.status;
+    return { fetchState: 'error', errorVariant: status === 401 ? 'unauthorized' : status === 403 ? 'forbidden' : 'server' };
+  }
+  const data = query.data;
+  if (data.nodeCount === 0) return { fetchState: 'error', errorVariant: 'empty' };
+  if (data.nodes.every(n => n.restricted)) return { fetchState: 'error', errorVariant: 'empty-for-you' };
+  return { fetchState: 'ready', errorVariant: null };
+}
+
 export default function PageGraphView() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -25,9 +38,8 @@ export default function PageGraphView() {
   // the URL is later rewritten (filters, tier) by this component itself.
   const [focusParam] = useState(() => searchParams.get('focus'));
 
-  const [fetchState, setFetchState] = useState('loading');
-  const [errorVariant, setErrorVariant] = useState(null);
-  const [snapshot, setSnapshot] = useState(null);
+  const query = usePageGraphSnapshot();
+  const snapshot = query.data ?? null;
   const [selectedId, setSelectedId] = useState(null);
   const [filterState, setFilterState] = useState(() => paramsToFilterState(searchParams));
   const [layoutDone, setLayoutDone] = useState(false);
@@ -39,57 +51,9 @@ export default function PageGraphView() {
     window.history.replaceState(null, '', url);
   }, [filterState]);
 
-  // Shared, pure interpretation of a snapshot response/error — used by both
-  // the manual Retry path (fetchSnapshot, an event-handler-only async
-  // function below) and the mount effect's promise chain, so the branching
-  // logic isn't duplicated between them.
-  const interpretSnapshot = (data) => {
-    if (data.nodeCount === 0) return { fetchState: 'error', errorVariant: 'empty' };
-    if (data.nodes.every(n => n.restricted)) return { fetchState: 'error', errorVariant: 'empty-for-you' };
-    return { fetchState: 'ready', errorVariant: null };
-  };
-  const interpretFetchError = (err) => {
-    if (err.status === 401) return 'unauthorized';
-    if (err.status === 403) return 'forbidden';
-    return 'server';
-  };
-
-  // Manual Retry path — only ever called from the error-state Retry button,
-  // so a synchronous setState at the top is fine.
-  const fetchSnapshot = useCallback(async () => {
-    setFetchState('loading');
-    setErrorVariant(null);
-    try {
-      const data = await api.pageGraph.getSnapshot();
-      setSnapshot(data);
-      const { fetchState: fs, errorVariant: ev } = interpretSnapshot(data);
-      setFetchState(fs);
-      setErrorVariant(ev);
-    } catch (err) {
-      setFetchState('error');
-      setErrorVariant(interpretFetchError(err));
-    }
-  }, []);
-
-  // Mount-only fetch. `fetchState` already starts 'loading', so only the
-  // async continuation (.then/.catch) touches state.
-  useEffect(() => {
-    let ignore = false;
-    api.pageGraph.getSnapshot()
-      .then((data) => {
-        if (ignore) return;
-        setSnapshot(data);
-        const { fetchState: fs, errorVariant: ev } = interpretSnapshot(data);
-        setFetchState(fs);
-        setErrorVariant(ev);
-      })
-      .catch((err) => {
-        if (ignore) return;
-        setFetchState('error');
-        setErrorVariant(interpretFetchError(err));
-      });
-    return () => { ignore = true; };
-  }, []);
+  // Loading / error / ready, derived from the query. Refresh and Retry are both refetch(), which goes back to
+  // loading (the previous snapshot is kept in the query, but the view shows the loading fallback as it always did).
+  const { fetchState, errorVariant } = interpretQuery(query);
 
   const focusNodeId = useMemo(() => {
     if (!focusParam || !snapshot) return null;
@@ -165,26 +129,15 @@ export default function PageGraphView() {
     setFilterState(prev => setShowOrphansStubs(prev, !prev.showOrphansStubs));
   }, []);
 
+  // Refresh keeps the selected node by name: the refetched snapshot has new ids, so the selection is re-pointed.
   const handleRefresh = useCallback(async () => {
     const prevSelectedName = selectedNode?.name;
-    setFetchState('loading'); setErrorVariant(null);
-    try {
-      const data = await api.pageGraph.getSnapshot();
-      setSnapshot(data);
-      if (data.nodeCount === 0) { setFetchState('error'); setErrorVariant('empty'); return; }
-      if (data.nodes.every(n => n.restricted)) { setFetchState('error'); setErrorVariant('empty-for-you'); return; }
-      setFetchState('ready');
-      if (prevSelectedName) {
-        const match = data.nodes.find(n => n.name === prevSelectedName);
-        setSelectedId(match ? match.id : null);
-      }
-    } catch (err) {
-      setFetchState('error');
-      if (err.status === 401) setErrorVariant('unauthorized');
-      else if (err.status === 403) setErrorVariant('forbidden');
-      else setErrorVariant('server');
+    const { data } = await query.refetch();
+    if (prevSelectedName && data) {
+      const match = data.nodes.find(n => n.name === prevSelectedName);
+      setSelectedId(match ? match.id : null);
     }
-  }, [selectedNode]);
+  }, [selectedNode, query]);
 
   useEffect(() => {
     const handler = (e) => { if (e.key === 'Escape') setSelectedId(null); };
@@ -193,7 +146,7 @@ export default function PageGraphView() {
   }, []);
 
   if (fetchState === 'loading') return <GraphLoadingFallback />;
-  if (fetchState === 'error') return <GraphErrorState variant={errorVariant} onRetry={fetchSnapshot} />;
+  if (fetchState === 'error') return <GraphErrorState variant={errorVariant} onRetry={() => { query.refetch(); }} />;
 
   const noVisibleNodes = filterResult && filterResult.visibleNodeIds.size === 0;
 

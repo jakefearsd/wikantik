@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
 vi.mock('../api/client', () => ({
@@ -8,9 +8,10 @@ vi.mock('../api/client', () => ({
 
 import ChangeNotesPanel from './ChangeNotesPanel';
 import { api } from '../api/client';
+import { renderWithQueryClient } from '../test/queryClient';
 
 const renderPanel = (pageName = 'SomePage') =>
-  render(
+  renderWithQueryClient(
     <MemoryRouter>
       <ChangeNotesPanel pageName={pageName} />
     </MemoryRouter>
@@ -117,7 +118,7 @@ describe('ChangeNotesPanel restore links', () => {
   }
 
   function renderWith(canEdit) {
-    return render(
+    return renderWithQueryClient(
       <MemoryRouter initialEntries={['/wiki/SomePage']}>
         <Routes>
           <Route path="/wiki/:name" element={<ChangeNotesPanel pageName="SomePage" canEdit={canEdit} />} />
@@ -181,5 +182,21 @@ describe('ChangeNotesPanel restore links', () => {
     expect(screen.getByText('Ben')).toBeInTheDocument();
     expect(screen.getByText('Cy')).toBeInTheDocument();
     expect(screen.queryByText(/ with /)).toBeNull();
+  });
+
+  it('change notes fetch history only on first expand', async () => {
+    api.getHistory.mockResolvedValue({ versions: [{ version: 1, author: 'a' }] });
+    const ui = <MemoryRouter><ChangeNotesPanel pageName="SomePage" /></MemoryRouter>;
+    const { rerender } = renderWithQueryClient(ui);
+    rerender(ui);
+    expect(api.getHistory).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText(/Change Notes/));
+    await screen.findByText('v1');
+    expect(api.getHistory).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText(/Change Notes/)); // collapse
+    rerender(ui);
+    fireEvent.click(screen.getByText(/Change Notes/)); // expand again
+    await screen.findByText('v1');
+    expect(api.getHistory).toHaveBeenCalledTimes(1);
   });
 });

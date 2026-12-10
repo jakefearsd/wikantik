@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
-import { pageKeys, usePageView, resetIslandForTests, afterPageWrite, useRenamePage, useDeletePage } from './pages';
+import { pageKeys, useBacklinks, useSimilarPages, usePageHistory, usePageSource, usePageDiff, usePageGraphSnapshot, usePageView, resetIslandForTests, afterPageWrite, useRenamePage, useDeletePage } from './pages';
 import { createTestQueryClient, queryClientWrapper } from '../test/queryClient';
 import { api } from '../api/client';
 
-vi.mock('../api/client', () => ({ api: { getPage: vi.fn(), renamePage: vi.fn(), deletePage: vi.fn(), assignBlockId: vi.fn() } }));
+vi.mock('../api/client', () => ({ api: { getBacklinks: vi.fn(), getSimilarPages: vi.fn(), getHistory: vi.fn(), getDiff: vi.fn(), pageGraph: { getSnapshot: vi.fn() }, getPage: vi.fn(), renamePage: vi.fn(), deletePage: vi.fn(), assignBlockId: vi.fn() } }));
 
 const perPage = (n) => [
   pageKeys.view(n), pageKeys.previews(n), pageKeys.preview(n, 's'), pageKeys.backlinks(n),
@@ -112,5 +112,61 @@ describe('page writes', () => {
     const { result } = renderHook(() => useDeletePage(), { wrapper: queryClientWrapper(client) });
     await act(async () => { await result.current.mutateAsync('Old').catch(() => {}); });
     expect(client.getQueryData(pageKeys.view('Old'))).toBeDefined();
+  });
+});
+
+describe('page panel hooks', () => {
+  const wrap = () => queryClientWrapper(createTestQueryClient());
+
+  it('useBacklinks fetches per page and is disabled without a name', async () => {
+    api.getBacklinks.mockResolvedValue({ backlinks: ['X'] });
+    const { result } = renderHook(() => useBacklinks('A'), { wrapper: wrap() });
+    await waitFor(() => expect(result.current.data).toEqual({ backlinks: ['X'] }));
+    expect(api.getBacklinks).toHaveBeenCalledWith('A');
+    renderHook(() => useBacklinks(''), { wrapper: wrap() });
+    expect(api.getBacklinks).toHaveBeenCalledTimes(1);
+  });
+
+  it('useSimilarPages defaults the limit to 5 and keys per limit', async () => {
+    api.getSimilarPages.mockResolvedValue({ similar: [] });
+    const { result } = renderHook(() => useSimilarPages('A'), { wrapper: wrap() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(api.getSimilarPages).toHaveBeenCalledWith('A', 5);
+  });
+
+  it('usePageHistory waits for enabled', async () => {
+    api.getHistory.mockResolvedValue({ versions: [] });
+    const client = createTestQueryClient();
+    const W = queryClientWrapper(client);
+    const { result, rerender } = renderHook(({ on }) => usePageHistory('A', { enabled: on }), { wrapper: W, initialProps: { on: false } });
+    expect(api.getHistory).not.toHaveBeenCalled();
+    rerender({ on: true });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(api.getHistory).toHaveBeenCalledWith('A');
+  });
+
+  it('usePageSource reads the unrendered page', async () => {
+    api.getPage.mockResolvedValue({ permissions: { edit: true } });
+    const { result } = renderHook(() => usePageSource('A'), { wrapper: wrap() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(api.getPage).toHaveBeenCalledWith('A', expect.objectContaining({ signal: expect.anything() }));
+  });
+
+  it('usePageDiff fetches only when enabled, for the given pair', async () => {
+    api.getDiff.mockResolvedValue({ diff: '<p/>' });
+    const { result, rerender } = renderHook(({ on }) => usePageDiff('A', 1, 2, { enabled: on }), { wrapper: wrap(), initialProps: { on: false } });
+    expect(api.getDiff).not.toHaveBeenCalled();
+    rerender({ on: true });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(api.getDiff).toHaveBeenCalledWith('A', 1, 2);
+  });
+
+  it('usePageGraphSnapshot uses the pages/graph key and passes the signal', async () => {
+    api.pageGraph.getSnapshot.mockResolvedValue({ nodes: [] });
+    const client = createTestQueryClient();
+    const { result } = renderHook(() => usePageGraphSnapshot(), { wrapper: queryClientWrapper(client) });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(client.getQueryData(['pages', 'graph'])).toEqual({ nodes: [] });
+    expect(api.pageGraph.getSnapshot).toHaveBeenCalledWith({ signal: expect.anything() });
   });
 });

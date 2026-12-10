@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { api } from '../api/client';
+import { usePageDiff, usePageHistory, usePageSource } from '../queries/pages';
 import Spinner from './ui/Spinner';
 import '../styles/article.css';
 
@@ -35,75 +35,42 @@ function versionTitle(v) {
 
 export default function DiffViewer() {
   const { name } = useParams();
-  const [versions, setVersions] = useState(null);
-  const [fromVer, setFromVer] = useState(null);
-  const [toVer, setToVer] = useState(null);
-  const [diffHtml, setDiffHtml] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [diffLoading, setDiffLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const history = usePageHistory(name);
+  const versions = history.data ? history.data.versions || [] : null;
+  const loading = history.isPending;
+  const historyError = history.isError ? history.error?.message || 'Failed to load version history' : null;
 
-  // Reset loading/error when `name` changes — derived during render (the
-  // mount case is already covered by loading's initial value above).
-  const [prevName, setPrevName] = useState(name);
-  if (name !== prevName) {
-    setPrevName(name);
-    setLoading(true);
-    setError(null);
+  // The user's picks, remembered with the page they were made on; until then the selection is derived from the
+  // history (from = oldest, to = newest), so a page change starts from that default again.
+  const [picked, setPicked] = useState({ name: null, from: null, to: null });
+  const mine = picked.name === name ? picked : null;
+  let defaultFrom = null;
+  let defaultTo = null;
+  if (versions && versions.length >= 2) {
+    defaultFrom = versions[versions.length - 1].version;
+    defaultTo = versions[0].version;
+  } else if (versions && versions.length === 1) {
+    defaultFrom = versions[0].version;
+    defaultTo = versions[0].version;
   }
+  const fromVer = mine?.from ?? defaultFrom;
+  const toVer = mine?.to ?? defaultTo;
+  const setFromVer = (v) => setPicked({ name, from: v, to: toVer });
+  const setToVer = (v) => setPicked({ name, from: fromVer, to: v });
 
+  const source = usePageSource(name);
+  const canEdit = !!source.data?.permissions?.edit;
   useEffect(() => {
-    let ignore = false;
-    api.getHistory(name)
-      .then((data) => {
-        if (ignore) return;
-        const vers = data.versions || [];
-        setVersions(vers);
-        if (vers.length >= 2) {
-          setFromVer(vers[vers.length - 1].version);
-          setToVer(vers[0].version);
-        } else if (vers.length === 1) {
-          setFromVer(vers[0].version);
-          setToVer(vers[0].version);
-        }
-      })
-      .catch((err) => { if (!ignore) setError(err.message || 'Failed to load version history'); })
-      .finally(() => { if (!ignore) setLoading(false); });
-    return () => { ignore = true; };
-  }, [name]);
-
-  const [canEdit, setCanEdit] = useState(false);
-  useEffect(() => {
-    let ignore = false;
-    api.getPage(name)
-      .then((p) => { if (!ignore) setCanEdit(!!p?.permissions?.edit); })
-      .catch((err) => console.warn('[diff] could not load page permissions', err?.message || err));
-    return () => { ignore = true; };
-  }, [name]);
+    if (source.isError) console.warn('[diff] could not load page permissions', source.error?.message || source.error);
+  }, [source.isError, source.error]);
   const currentVersion = versions && versions.length ? versions[0].version : null;
 
   // A valid, distinct version pair to diff — null while unselected/equal.
-  const diffTarget = (fromVer != null && toVer != null && fromVer !== toVer)
-    ? `${name}:${fromVer}:${toVer}`
-    : null;
-  const [prevDiffTarget, setPrevDiffTarget] = useState(diffTarget);
-  if (diffTarget !== prevDiffTarget) {
-    setPrevDiffTarget(diffTarget);
-    if (diffTarget) {
-      setDiffLoading(true);
-      setError(null);
-    }
-  }
-
-  useEffect(() => {
-    if (!diffTarget) return;
-    let ignore = false;
-    api.getDiff(name, fromVer, toVer)
-      .then((data) => { if (!ignore) setDiffHtml(data?.diff || ''); })
-      .catch((err) => { if (!ignore) setError(err.message || 'Failed to load diff'); })
-      .finally(() => { if (!ignore) setDiffLoading(false); });
-    return () => { ignore = true; };
-  }, [diffTarget, name, fromVer, toVer]);
+  const hasPair = fromVer != null && toVer != null && fromVer !== toVer;
+  const diff = usePageDiff(name, fromVer, toVer, { enabled: hasPair });
+  const diffLoading = hasPair && diff.isLoading;
+  const diffHtml = hasPair && diff.data ? diff.data.diff || '' : null;
+  const error = hasPair && diff.isError ? diff.error?.message || 'Failed to load diff' : historyError;
 
   if (loading) {
     return (
@@ -113,10 +80,10 @@ export default function DiffViewer() {
     );
   }
 
-  if (error && !versions) {
+  if (historyError && !versions) {
     return (
       <div className="page-enter">
-        <div className="error-banner">{error}</div>
+        <div className="error-banner">{historyError}</div>
       </div>
     );
   }

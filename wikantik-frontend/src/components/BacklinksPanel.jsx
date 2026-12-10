@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api/client';
+import { useBacklinks } from '../queries/pages';
 
 /**
  * "Referenced by" panel — lists pages that link to the current page.
@@ -9,23 +9,14 @@ import { api } from '../api/client';
  * (the editor rail) it shows Loading / the empty text / "Backlinks unavailable". Failures are logged.
  */
 export default function BacklinksPanel({ pageName, emptyText }) {
-  // The result is keyed by page so a page change reads as loading without a setState in the effect.
-  const [result, setResult] = useState({ page: null, backlinks: [], failed: false });
-  const current = result.page === pageName;
-  const backlinks = current ? result.backlinks : [];
-  const status = !current ? 'loading' : result.failed ? 'failed' : 'ready';
+  // Query keys are per page, so a page change reads as loading rather than showing the previous page's rows.
+  const { data, isPending, isError, error } = useBacklinks(pageName);
+  const backlinks = data?.backlinks || [];
+  const status = isError ? 'failed' : isPending ? 'loading' : 'ready';
 
   useEffect(() => {
-    if (!pageName) return;
-    let cancelled = false;
-    api.getBacklinks(pageName)
-      .then(data => { if (!cancelled) setResult({ page: pageName, backlinks: data.backlinks || [], failed: false }); })
-      .catch(err => {
-        console.warn('[backlinks] could not load backlinks for', pageName, err?.message || err);
-        if (!cancelled) setResult({ page: pageName, backlinks: [], failed: true });
-      });
-    return () => { cancelled = true; };
-  }, [pageName]);
+    if (isError) console.warn('[backlinks] could not load backlinks for', pageName, error?.message || error);
+  }, [isError, error, pageName]);
 
   if (backlinks.length === 0) {
     if (!emptyText) return null;

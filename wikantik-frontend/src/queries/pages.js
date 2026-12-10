@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 
 /**
@@ -26,6 +26,7 @@ export const pageKeys = {
   myPages: () => ['pages', 'mine'],
   resolve: (names) => ['pages', 'resolve', names],
   missing: (names) => ['pages', 'missing', names],
+  graph: () => ['pages', 'graph'],
 };
 
 // The server-rendered data island (window.__WIKANTIK_PAGE__) seeds the first page view of a page load, once.
@@ -61,6 +62,60 @@ export function usePageView(name, { initialData } = {}) {
   return useQuery({
     queryKey: pageKeys.view(name),
     queryFn: ({ signal }) => api.getPage(name, { render: true, signal }),
+  });
+}
+
+/** Pages linking to `name` (`{ backlinks }`); idle without a name. */
+export function useBacklinks(name) {
+  return useQuery({
+    queryKey: pageKeys.backlinks(name),
+    queryFn: () => api.getBacklinks(name),
+    enabled: !!name,
+  });
+}
+
+/** Pages similar to `name` (`{ similar }`). Keeps the previous page's list showing until the new one arrives. */
+export function useSimilarPages(name, limit = 5) {
+  return useQuery({
+    queryKey: pageKeys.similar(name, limit),
+    queryFn: () => api.getSimilarPages(name, limit),
+    enabled: !!name,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Version history of `name` (`{ versions }`), newest first; `enabled` defers the fetch (default on). */
+export function usePageHistory(name, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: pageKeys.history(name),
+    queryFn: () => api.getHistory(name),
+    enabled: enabled && !!name,
+  });
+}
+
+/** The unrendered page `name` (permissions, source); DiffViewer reads `permissions.edit` from it. */
+export function usePageSource(name) {
+  return useQuery({
+    queryKey: pageKeys.source(name),
+    queryFn: ({ signal }) => api.getPage(name, { signal }),
+    enabled: !!name,
+  });
+}
+
+/** The rendered HTML diff of `name` between two versions (`{ diff }`); `enabled` gates it on a valid pair. */
+export function usePageDiff(name, from, to, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: pageKeys.diff(name, from, to),
+    queryFn: () => api.getDiff(name, from, to),
+    enabled: enabled && !!name,
+  });
+}
+
+/** The Page Graph snapshot behind `/page-graph`. */
+export function usePageGraphSnapshot() {
+  return useQuery({
+    queryKey: pageKeys.graph(),
+    queryFn: ({ signal }) => api.pageGraph.getSnapshot({ signal }),
   });
 }
 

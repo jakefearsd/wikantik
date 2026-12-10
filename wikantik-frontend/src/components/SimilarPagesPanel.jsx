@@ -1,18 +1,10 @@
-import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api/client';
+import { useSimilarPages } from '../queries/pages';
 
 export default function SimilarPagesPanel({ pageName }) {
-  const [similar, setSimilar] = useState([]);
-
-  useEffect(() => {
-    if (!pageName) return;
-    let cancelled = false;
-    api.getSimilarPages(pageName, 5)
-      .then(data => { if (!cancelled) setSimilar(data.similar || []); })
-      .catch(() => { /* silently degrade */ });
-    return () => { cancelled = true; };
-  }, [pageName]);
+  // A failure degrades silently (empty list); the previous page's list stays until the new one arrives.
+  const { data } = useSimilarPages(pageName, 5);
+  const similar = data?.similar || [];
 
   if (similar.length === 0) return null;
 

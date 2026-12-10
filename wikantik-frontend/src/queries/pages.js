@@ -130,6 +130,15 @@ export function useRecentChanges(limit, { enabled = true } = {}) {
   });
 }
 
+/** The viewer's recently edited pages (`{ pages }`); `enabled` defers the fetch. */
+export function useMyPagesQuery({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: pageKeys.myPages(),
+    queryFn: () => api.getMyPages(), // the api function takes no signal
+    enabled,
+  });
+}
+
 const toTitleMap = (d) => Object.fromEntries((d?.pages || []).map((p) => [p.name, p.title]));
 
 /** `{ name: title }` for the given page names. Dependent: idle while the list of names is empty. */

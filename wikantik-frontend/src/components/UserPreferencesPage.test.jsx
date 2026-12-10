@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { renderWithQueryClient } from '../test/queryClient';
 
 // vi.mock is hoisted — the factory must be self-contained (no top-level
 // variable refs). Use vi.fn() inline; grab the spy refs via import after.
@@ -53,7 +54,7 @@ beforeEach(() => {
 });
 
 function renderPage() {
-  return render(
+  return renderWithQueryClient(
     <MemoryRouter initialEntries={['/preferences']}>
       <UserPreferencesPage />
     </MemoryRouter>,
@@ -129,7 +130,7 @@ function getPasswordInputs() {
 }
 
 function renderWithRoutes(initialPath = '/preferences') {
-  return render(
+  return renderWithQueryClient(
     <MemoryRouter initialEntries={[initialPath]}>
       <Routes>
         <Route path="/preferences" element={<UserPreferencesPage />} />
@@ -150,6 +151,37 @@ describe('UserPreferencesPage — auth gating', () => {
     useAuth.mockReturnValue({ user: { authenticated: false }, logout: mockLogout });
     renderWithRoutes();
     expect(await screen.findByText('MAIN PAGE MARKER')).toBeInTheDocument();
+  });
+});
+
+describe('UserPreferencesPage — profile requests', () => {
+  it('an unauthenticated user is redirected before any profile request', async () => {
+    useAuth.mockReturnValue({ user: { authenticated: false }, logout: mockLogout });
+    renderWithRoutes();
+    expect(await screen.findByText('MAIN PAGE MARKER')).toBeInTheDocument();
+    expect(api.getProfile).not.toHaveBeenCalled();
+  });
+
+  it('a new user object for the same account does not refetch the profile', async () => {
+    const view = renderPage();
+    await screen.findByText('Preferences');
+    useAuth.mockReturnValue({ user: { ...FAKE_USER }, logout: mockLogout, refresh: mockRefresh });
+    view.rerender(
+      <MemoryRouter initialEntries={['/preferences']}>
+        <UserPreferencesPage />
+      </MemoryRouter>,
+    );
+    await screen.findByText('Preferences');
+    expect(api.getProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares the profile cache with the editor: a save lands in the cache', async () => {
+    api.updateProfile.mockResolvedValue({ ...FAKE_PROFILE, fullName: 'Saved Name' });
+    const view = renderPage();
+    const input = await screen.findByDisplayValue('Test User');
+    fireEvent.change(input, { target: { value: 'Saved Name' } });
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await waitFor(() => expect(view.queryClient.getQueryData(['profile'])?.fullName).toBe('Saved Name'));
   });
 });
 

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api/client';
+import { useMarkAllMentionsRead, useMarkMentionRead, useMyMentions } from '../queries/mentions';
 import { useToast } from '../hooks/useToast';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { formatRelative } from '../utils/datetime';
@@ -11,75 +11,27 @@ import Badge from './ui/Badge';
 
 export default function MentionsPage() {
   const [status, setStatus] = useState('unread');
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const query = useMyMentions(status);
+  const markRead = useMarkMentionRead();
+  const markAllRead = useMarkAllMentionsRead();
   const toast = useToast();
   useDocumentTitle('My mentions');
 
-  // Refetching function for manual reload after an action (markOne below) —
-  // synchronously setting `loading` here is fine since it's only ever called
-  // from event handlers, never from the effect below.
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await api.listMyMentions({ status, limit: 50 });
-      setItems(res.mentions || []);
-    } catch (e) {
-      setError(e.message || String(e));
-      setItems([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [status]);
+  // Today's states: loading while any fetch runs (first load, a filter change, the reload after a write); an error
+  // shows no rows. A failed write restores the rows (the mutation rolls back) and toasts.
+  const loading = query.isFetching;
+  const error = query.isError ? (query.error?.message || String(query.error)) : null;
+  const items = query.isError ? [] : query.data?.mentions || [];
 
-  // Reset `loading` when the status filter changes — derived during render
-  // rather than a setState call in the effect below (mount case is already
-  // covered by the `loading` initial value).
-  const [prevStatus, setPrevStatus] = useState(status);
-  if (status !== prevStatus) {
-    setPrevStatus(status);
-    setLoading(true);
-  }
+  const markOne = (id) => markRead.mutateAsync(id).catch((err) => {
+    console.warn('Failed to mark mention as read', err);
+    toast.error('Failed to mark mention as read');
+  });
 
-  useEffect(() => {
-    let ignore = false;
-    api.listMyMentions({ status, limit: 50 })
-      .then((res) => { if (!ignore) { setItems(res.mentions || []); setError(null); } })
-      .catch((e) => { if (!ignore) { setError(e.message || String(e)); setItems([]); } })
-      .finally(() => { if (!ignore) setLoading(false); });
-    return () => { ignore = true; };
-  }, [status]);
-
-  const markOne = async (id) => {
-    // Optimistic update: immediately mark item as read in local state
-    const prev = items;
-    setItems(current => current.map(m => m.id === id ? { ...m, readAt: new Date().toISOString() } : m));
-    try {
-      await api.markMentionRead(id);
-      await load();
-    } catch {
-      // Revert on failure
-      setItems(prev);
-      toast.error('Failed to mark mention as read');
-    }
-  };
-
-  const markAll = async () => {
-    // Optimistic update: immediately mark all items as read
-    const prev = items;
-    const now = new Date().toISOString();
-    setItems(current => current.map(m => ({ ...m, readAt: m.readAt || now })));
-    try {
-      await api.markAllMentionsRead();
-      await load();
-    } catch {
-      // Revert on failure
-      setItems(prev);
-      toast.error('Failed to mark all mentions as read');
-    }
-  };
+  const markAll = () => markAllRead.mutateAsync().catch((err) => {
+    console.warn('Failed to mark all mentions as read', err);
+    toast.error('Failed to mark all mentions as read');
+  });
 
   return (
     <div className="mentions-page page-enter">

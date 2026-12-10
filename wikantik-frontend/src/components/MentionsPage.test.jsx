@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { renderWithQueryClient } from '../test/queryClient';
 
 vi.mock('../hooks/useToast', () => ({
   useToast: vi.fn(),
@@ -40,7 +41,7 @@ const SAMPLE = [
 ];
 
 function renderPage() {
-  return render(
+  return renderWithQueryClient(
     <MemoryRouter>
       <MentionsPage />
     </MemoryRouter>
@@ -204,6 +205,18 @@ describe('MentionsPage', () => {
       // Item should be reverted (dismiss button visible again)
       expect(screen.getAllByTitle('Mark read').length).toBe(initialCount);
     });
+  });
+
+  it('a failed mark-all restores the unread rows and shows the error toast', async () => {
+    const errorToast = vi.fn();
+    useToast.mockReturnValue({ success: vi.fn(), error: errorToast, info: vi.fn() });
+    api.markAllMentionsRead.mockRejectedValue(new Error('nope'));
+    renderPage();
+    expect(await screen.findByText(/hi @Alice A please/)).toBeTruthy();
+    const before = screen.getAllByTitle('Mark read').length;
+    fireEvent.click(screen.getByText('Mark all read'));
+    await waitFor(() => expect(errorToast).toHaveBeenCalledWith('Failed to mark all mentions as read'));
+    await waitFor(() => expect(screen.getAllByTitle('Mark read').length).toBe(before));
   });
 
   it('labels a mention from an agent with the agent badge in the mentions list', async () => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../api/client';
+import { useProfile, useUpdateProfile } from '../queries/profile';
 
 const KEY = 'wikantik.editor.mode';
 // Where the stored mode came from: 'server' (a signed-in account's value, mirrored or just saved to it) or 'local'
@@ -72,29 +72,40 @@ export function useEditorMode({ authenticated = false, persist = true } = {}) {
     rememberEditorMode(mode, toggledSource.current);
   }, [mode, persist]);
 
+  const updateProfile = useUpdateProfile();
+  const saveProfile = updateProfile.mutateAsync;
+  const profileQuery = useProfile({ enabled: authenticated && persist });
+  const { data: profile, isFetching: profileFetching, error: profileError } = profileQuery;
+
+  // Adopt the account's answer once. A profile cached from earlier is not the answer (it may be another
+  // account's): wait for the fetch to land; `fetched` keeps a later refetch from adopting or migrating again.
   useEffect(() => {
-    if (!authenticated || !persist || fetched.current) return undefined;
+    if (!authenticated || !persist || fetched.current || profileFetching) return;
+    if (profileError) {
+      fetched.current = true;
+      console.warn('[editor-mode] could not load the editor mode preference', profileError?.message || profileError);
+      return;
+    }
+    if (profile === undefined) return;
     fetched.current = true;
-    Promise.resolve().then(() => api.getProfile()).then((profile) => {
-      if (!mounted.current || dirty.current || !persistRef.current) return; // a toggle made meanwhile is newer than the server's answer
-      const server = profile?.editorMode;
-      if (isMode(server)) {
+    if (!mounted.current || dirty.current || !persistRef.current) return; // a toggle made meanwhile is newer than the server's answer
+    const server = profile?.editorMode;
+    if (isMode(server)) {
+      // Deferred a tick, as the fetch's own continuation was: not a state write inside the effect body.
+      Promise.resolve().then(() => {
         setMode(server);
         rememberEditorMode(server, 'server');
-        return;
-      }
-      const local = readStoredEditorMode();
-      if (local && !storedIsServerValue()) {
-        // One-time migration of this browser's explicit choice to the account.
-        Promise.resolve(api.updateProfile({ editorMode: local })).catch((err) => {
-          console.warn('[editor-mode] could not migrate the editor mode to the profile', err?.message || err);
-        });
-      }
-    }).catch((err) => {
-      console.warn('[editor-mode] could not load the editor mode preference', err?.message || err);
-    });
-    return undefined;
-  }, [authenticated, persist]);
+      });
+      return;
+    }
+    const local = readStoredEditorMode();
+    if (local && !storedIsServerValue()) {
+      // One-time migration of this browser's explicit choice to the account.
+      saveProfile({ editorMode: local }).catch((err) => {
+        console.warn('[editor-mode] could not migrate the editor mode to the profile', err?.message || err);
+      });
+    }
+  }, [authenticated, persist, profile, profileFetching, profileError, saveProfile]);
 
   const toggle = useCallback(() => {
     dirty.current = true;
@@ -103,11 +114,11 @@ export function useEditorMode({ authenticated = false, persist = true } = {}) {
     toggledSource.current = authenticated ? 'server' : 'local';
     setMode(next);
     if (authenticated && persist) {
-      Promise.resolve(api.updateProfile({ editorMode: next })).catch((err) => {
+      saveProfile({ editorMode: next }).catch((err) => {
         console.warn('[editor-mode] could not save the editor mode to the profile', err?.message || err);
       });
     }
-  }, [authenticated, persist]);
+  }, [authenticated, persist, saveProfile]);
 
   return [mode, toggle];
 }

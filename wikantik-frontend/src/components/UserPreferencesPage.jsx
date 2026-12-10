@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
-import { api } from '../api/client';
+import { useDeleteAccount, useProfile, useUpdateProfile } from '../queries/profile';
 import { useNavigate } from 'react-router-dom';
 import MyApiKeys from './MyApiKeys';
 import { displayNameChanged, displayNameError, isDisplayNameRejection } from '../utils/displayName';
@@ -13,7 +13,6 @@ export default function UserPreferencesPage() {
   const { user, logout, refresh } = useAuth();
   const navigate = useNavigate();
 
-  const [profile, setProfile] = useState(null);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [bio, setBio] = useState('');
@@ -21,7 +20,6 @@ export default function UserPreferencesPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editorMode, setEditorMode] = useState('live');
   const [savingEditorMode, setSavingEditorMode] = useState(false);
@@ -39,30 +37,36 @@ export default function UserPreferencesPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
 
-  // Mount-only fetch (redirect instead, if the session turns out to be
-  // unauthenticated). `loading` already starts true, so only the async
-  // continuation (.then/.catch/.finally) touches state.
+  // An unauthenticated session is sent home before any profile request is made.
+  const authenticated = user?.authenticated === true;
   useEffect(() => {
-    if (user && !user.authenticated) {
-      navigate(HOME_PATH);
-      return;
-    }
-    let ignore = false;
-    api.getProfile()
-      .then((data) => {
-        if (ignore) return;
-        setProfile(data);
-        setFullName(data.fullName || '');
-        setEmail(data.email || '');
-        setBio(data.bio || '');
-        // The same resolution the editor uses: the account's value, else this browser's remembered choice, else live.
-        const accountMode = data.editorMode === 'live' || data.editorMode === 'source' ? data.editorMode : null;
-        setEditorMode(accountMode ?? readStoredEditorMode() ?? 'live');
-      })
-      .catch((err) => { if (!ignore) setError(err.message || 'Failed to load profile'); })
-      .finally(() => { if (!ignore) setLoading(false); });
-    return () => { ignore = true; };
+    if (user && !user.authenticated) navigate(HOME_PATH);
   }, [user, navigate]);
+
+  const profileQuery = useProfile({ enabled: authenticated });
+  const updateProfile = useUpdateProfile();
+  const deleteAccount = useDeleteAccount();
+  const profile = profileQuery.data ?? null;
+
+  // The form takes the profile once, when a fetch has landed (a profile cached from earlier is not enough: the
+  // page still shows its loading text until the fresh answer arrives). Later cache writes, such as a save's
+  // response, never overwrite what is being typed.
+  const [hydrated, setHydrated] = useState(false);
+  if (!hydrated && authenticated && !profileQuery.isFetching && (profileQuery.data || profileQuery.error)) {
+    setHydrated(true);
+    const data = profileQuery.data;
+    if (data) {
+      setFullName(data.fullName || '');
+      setEmail(data.email || '');
+      setBio(data.bio || '');
+      // The same resolution the editor uses: the account's value, else this browser's remembered choice, else live.
+      const accountMode = data.editorMode === 'live' || data.editorMode === 'source' ? data.editorMode : null;
+      setEditorMode(accountMode ?? readStoredEditorMode() ?? 'live');
+    } else {
+      setError(profileQuery.error.message || 'Failed to load profile');
+    }
+  }
+  const loading = !hydrated;
 
   // The server re-checks a display name only when it changes, so the browser does the same: a
   // legacy name that no longer satisfies the rules never blocks saving the bio or the email.
@@ -93,8 +97,7 @@ export default function UserPreferencesPage() {
         data.currentPassword = currentPassword;
         data.newPassword = newPassword;
       }
-      const updated = await api.updateProfile(data);
-      setProfile(updated);
+      const updated = await updateProfile.mutateAsync(data);
       setFullName(updated.fullName ?? data.fullName);
       setCurrentPassword('');
       setNewPassword('');
@@ -123,7 +126,7 @@ export default function UserPreferencesPage() {
     setEditorMode(next);
     setSavingEditorMode(true);
     try {
-      await api.updateProfile({ editorMode: next });
+      await updateProfile.mutateAsync({ editorMode: next });
       rememberEditorMode(next, 'server'); // just saved to the account: this browser mirrors the account's value
       setMessage('Default editing mode saved');
     } catch (err) {
@@ -139,7 +142,7 @@ export default function UserPreferencesPage() {
     setDeleteError(null);
     setDeleting(true);
     try {
-      await api.deleteAccount(confirmName);
+      await deleteAccount.mutateAsync(confirmName);
       await logout();
       navigate(HOME_PATH);
     } catch (err) {

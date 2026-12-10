@@ -1,5 +1,5 @@
-import { useState, useEffect, createContext, useContext } from 'react';
-import { api } from '../api/client';
+import { createContext, useContext } from 'react';
+import { useCapabilitiesQuery } from '../queries/capabilities';
 
 const CapabilitiesContext = createContext(null);
 
@@ -15,24 +15,10 @@ const DEFAULT_CAPABILITIES = {
 };
 
 export function CapabilitiesProvider({ children }) {
-  const [capabilities, setCapabilities] = useState(DEFAULT_CAPABILITIES);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    api.getCapabilities()
-      .then((data) => {
-        if (!cancelled && data) setCapabilities({ ...DEFAULT_CAPABILITIES, ...data });
-      })
-      .catch((e) => {
-        // Fail open — keep the all-enabled defaults already in state.
-        console.warn('Failed to load /api/capabilities; defaulting to all-enabled', e);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => { cancelled = true; };
-  }, []);
+  const { data, isPending } = useCapabilitiesQuery();
+  // Fail open: no (or a falsy) response keeps the all-enabled defaults; a response is merged over them.
+  const capabilities = data ? { ...DEFAULT_CAPABILITIES, ...data } : DEFAULT_CAPABILITIES;
+  const loading = isPending;
 
   return (
     <CapabilitiesContext.Provider value={{ capabilities, loading }}>

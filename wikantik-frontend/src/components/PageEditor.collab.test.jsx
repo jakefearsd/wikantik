@@ -1062,8 +1062,9 @@ describe('PageEditor collaborative mode', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue editing' }));
     await until(() => currentView() !== null && currentView() !== view);
     // The panel appears only after a resync round-trip on real timers (a 2 s long-poll among them); under the
-    // release gate's `vitest --coverage` load that overran even the 3 s budget once, so this wait gets its own.
-    const panel = await screen.findByTestId('collab-recovery-meta', {}, { timeout: 10000 });
+    // release gate's `vitest --coverage` load that overran even the 3 s budget once, and 10 s once more (2.9.10's gate),
+    // so this wait gets its own. It returns as soon as the panel shows.
+    const panel = await screen.findByTestId('collab-recovery-meta', {}, { timeout: 25000 });
     expect(panel).toHaveTextContent('summary: Mine');
     await wait(600);
     expect(server.metadata.summary).toBe('Bobs'); // never auto-sent over the newer value
@@ -1075,7 +1076,7 @@ describe('PageEditor collaborative mode', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Apply' }));
     await until(() => server.metadata.summary === 'Mine');
     expect(screen.queryByTestId('collab-recovery-meta')).toBeNull();
-  }, 30000);
+  }, 50000);
 
   it('a field edit whose debounce runs out while the recovery panel waits is still carried across the resync', async () => {
     server = createFakeCollabServer({ initialText: 'Hello', maxPageBytes: 8, initialMeta: { summary: 'Original' }, pollTimeoutMs: 2000 });
@@ -1088,9 +1089,9 @@ describe('PageEditor collaborative mode', () => {
     await pushMeta(bob, [{ field: 'summary', value: 'Bobs' }]);
     fireEvent.click(screen.getByRole('button', { name: 'Continue editing' }));
     await until(() => currentView() !== null && currentView() !== view);
-    expect(await screen.findByTestId('collab-recovery-meta', {}, { timeout: 10000 })).toHaveTextContent('summary: Mine');
+    expect(await screen.findByTestId('collab-recovery-meta', {}, { timeout: 25000 })).toHaveTextContent('summary: Mine');
     expect(server.metadata.summary).toBe('Bobs');
-  }, 30000);
+  }, 50000);
 
   it('a refused-publish violation clears when the field changes by another route (a remote edit)', async () => {
     server.config.publishInvalid = true;

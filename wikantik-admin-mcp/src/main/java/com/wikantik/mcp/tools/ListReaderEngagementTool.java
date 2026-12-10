@@ -86,6 +86,7 @@ public class ListReaderEngagementTool extends AbstractMcpTool {
         examplePage.put( "lcp_p75_ms", 1800.0 );
         examplePage.put( "inp_p75_ms", null );
         examplePage.put( "cls_p75", 0.02 );
+        examplePage.put( "vitals_samples", 42 );
         final Map< String, Object > example = new LinkedHashMap<>();
         example.put( "pages", List.of( examplePage ) );
         example.put( "count", 1 );
@@ -97,7 +98,7 @@ public class ListReaderEngagementTool extends AbstractMcpTool {
                 .name( TOOL_NAME )
                 .description( "List per-page reader engagement from the analytics rollups, most-viewed first: "
                         + "views, visitors (visitor-days: sum of daily visitors, not unique), typical_active_s (exit-weighted median of daily medians), scroll "
-                        + "depth, landings by channel, continuation and returning-this-month rates, web vitals lcp_p75_ms/inp_p75_ms/cls_p75 (views-weighted mean of daily p75 values, not a true 75th percentile). "
+                        + "depth, landings by channel, continuation and returning-this-month rates, web vitals lcp_p75_ms/inp_p75_ms/cls_p75 (vitals-sample-weighted mean of daily p75 values, not a true 75th percentile; vitals_samples is the page views they rest on. True percentiles: jakemon's 'Site — wiki.wikantik.com' dashboard, Web Vitals section). "
                         + "A null value means no data, not zero. An empty list with refreshedAt null means "
                         + "analytics is off or has not been read back yet, not that nobody read the wiki." )
                 .inputSchema( new McpSchema.JsonSchema( "object", properties, List.of(), null, null, null ) )

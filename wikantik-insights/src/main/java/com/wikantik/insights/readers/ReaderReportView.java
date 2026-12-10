@@ -46,6 +46,7 @@ public final class ReaderReportView {
             m.put( "lcp_p75_ms", p.lcpP75Ms() );
             m.put( "inp_p75_ms", p.inpP75Ms() );
             m.put( "cls_p75", p.clsP75() );
+            m.put( "vitals_samples", p.vitalsSamples() );
             out.add( m );
         }
         return out;

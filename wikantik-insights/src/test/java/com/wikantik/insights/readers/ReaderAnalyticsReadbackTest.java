@@ -185,7 +185,7 @@ class ReaderAnalyticsReadbackTest {
         final List< EngagementDay > rows = capturedEngagement();
         assertEquals( 1, rows.size() );
         assertEquals( new EngagementDay( TODAY, "01A", 0, 0, 5, 20.0, 50.0, 11, 22, 33, 44, 55, 66, 77,
-                null, null, null ), rows.get( 0 ) );
+                null, null, null, 0 ), rows.get( 0 ) );
     }
 
     @Test
@@ -244,6 +244,29 @@ class ReaderAnalyticsReadbackTest {
         assertEquals( 1000.0, rows.get( 0 ).lcpP75Ms() );
         assertEquals( 10.0, rows.get( 0 ).inpP75Ms() );
         assertEquals( 0.1, rows.get( 0 ).clsP75() );
+    }
+
+    @Test
+    void foldedVitalsPathsKeepTheSampleCountBehindTheStoredPercentilesNeverASum() {
+        when( views.vitals( any(), any() ) ).thenReturn( List.of(
+            new VitalsRow( TODAY, "/wiki/A", 7, 1000.0, null, null ),
+            new VitalsRow( TODAY, "/wiki/A?x=1", 3, 9000.0, null, null ) ) );
+
+        readback().runOnce();
+
+        final List< EngagementDay > rows = capturedEngagement();
+        assertEquals( 1, rows.size() );
+        assertEquals( 1000.0, rows.get( 0 ).lcpP75Ms() );
+        assertEquals( 7, rows.get( 0 ).vitalsSamples() );
+    }
+
+    @Test
+    void aPageWithoutVitalsRowsHasZeroVitalsSamples() {
+        when( views.traffic( any(), any() ) ).thenReturn( List.of( new TrafficRow( TODAY, "/wiki/A", 1, 1 ) ) );
+
+        readback().runOnce();
+
+        assertEquals( 0, capturedEngagement().get( 0 ).vitalsSamples() );
     }
 
     @Test

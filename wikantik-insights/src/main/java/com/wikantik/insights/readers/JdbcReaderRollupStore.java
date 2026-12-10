@@ -41,8 +41,8 @@ public final class JdbcReaderRollupStore implements ReaderRollupStore {
         INSERT INTO reader_engagement_daily
             (day, site_host, canonical_id, views, visitors, exits, active_median_s, active_p90_s,
              exits_scroll75, code_copies, wikilink_clicks, outbound_clicks, diagram_interacts,
-             toc_clicks, sign_in_clicks, lcp_p75_ms, inp_p75_ms, cls_p75)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+             toc_clicks, sign_in_clicks, lcp_p75_ms, inp_p75_ms, cls_p75, vitals_samples)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """;
 
     private static final String INSERT_ACQUISITION = """
@@ -87,6 +87,7 @@ public final class JdbcReaderRollupStore implements ReaderRollupStore {
                 setNullableDouble( ps, 16, e.lcpP75Ms() );
                 setNullableDouble( ps, 17, e.inpP75Ms() );
                 setNullableDouble( ps, 18, e.clsP75() );
+                ps.setInt( 19, e.vitalsSamples() );
             } );
         }
         final List< SqlBinder > acquisitionBinders = new ArrayList<>( acquisition.size() );

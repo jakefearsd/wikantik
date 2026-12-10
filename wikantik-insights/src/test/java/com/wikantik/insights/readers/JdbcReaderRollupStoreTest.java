@@ -54,7 +54,7 @@ class JdbcReaderRollupStoreTest {
     }
 
     private static EngagementDay eng( final LocalDate day, final String id, final int views ) {
-        return new EngagementDay( day, id, views, 2, 1, 12.5, 40.0, 1, 2, 3, 4, 5, 6, 7, null, 90.0, 0.1 );
+        return new EngagementDay( day, id, views, 2, 1, 12.5, 40.0, 1, 2, 3, 4, 5, 6, 7, null, 90.0, 0.1, 12 );
     }
 
     private static AcquisitionDay acq( final LocalDate day, final String id, final int landings ) {
@@ -79,7 +79,7 @@ class JdbcReaderRollupStoreTest {
 
     private static final String ENG_DUMP = "SELECT day, site_host, canonical_id, views, visitors, exits, "
         + "active_median_s, active_p90_s, exits_scroll75, code_copies, wikilink_clicks, outbound_clicks, "
-        + "diagram_interacts, toc_clicks, sign_in_clicks, lcp_p75_ms, inp_p75_ms, cls_p75 "
+        + "diagram_interacts, toc_clicks, sign_in_clicks, lcp_p75_ms, inp_p75_ms, cls_p75, vitals_samples "
         + "FROM reader_engagement_daily ORDER BY day, canonical_id";
     private static final String ACQ_DUMP = "SELECT day, site_host, canonical_id, channel, source, landings, "
         + "continued, returning_landings FROM reader_acquisition_daily ORDER BY day, canonical_id";
@@ -98,6 +98,12 @@ class JdbcReaderRollupStoreTest {
         assertEquals( 2, firstE.size() );
         assertEquals( firstE, dump( ENG_DUMP ) );
         assertEquals( firstA, dump( ACQ_DUMP ) );
+    }
+
+    @Test
+    void theVitalsSampleCountIsStoredAndReadBack() throws Exception {
+        new JdbcReaderRollupStore( new Jdbc( ds ) ).replace( HOST, D1, D1, List.of( eng( D1, "A", 3 ) ), List.of() );
+        assertEquals( 1, dump( "SELECT 1 FROM reader_engagement_daily WHERE canonical_id='A' AND vitals_samples=12" ).size() );
     }
 
     @Test

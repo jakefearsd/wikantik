@@ -191,7 +191,7 @@ public final class ReaderAnalyticsReadback {
         merged.forEach( ( k, a ) -> out.add( new EngagementDay( k.day(), k.id(), toInt( a.views ),
             toInt( a.visitors ), toInt( a.exits ), a.median, a.p90, toInt( a.scroll75 ),
             toInt( a.copies ), toInt( a.wikilinks ), toInt( a.outbound ), toInt( a.diagrams ),
-            toInt( a.toc ), toInt( a.signIn ), a.lcp, a.inp, a.cls ) ) );
+            toInt( a.toc ), toInt( a.signIn ), a.lcp, a.inp, a.cls, toInt( Math.max( a.vitalsSamples, 0 ) ) ) ) );
         return out;
     }
 

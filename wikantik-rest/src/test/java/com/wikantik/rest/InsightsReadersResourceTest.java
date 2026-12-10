@@ -97,7 +97,7 @@ class InsightsReadersResourceTest {
     void servesPagesCoverageAndRefreshedAt() throws Exception {
         when( report.pages( anyString(), anyInt(), anyInt() ) ).thenReturn( List.of(
                 new PageReaderStats( "ID1", "Alpha", 10, 7, 30.0, null, 0.5, Map.of( "direct", 4 ),
-                        0.25, null, 2100.0, null, null ) ) );
+                        0.25, null, 2100.0, null, null, 0 ) ) );
         when( report.refreshedAt( "wiki.example.com" ) ).thenReturn( Instant.parse( "2026-11-20T05:00:00Z" ) );
         resource( report ).doGet( req, resp );
         final JsonObject b = JsonParser.parseString( buf.toString() ).getAsJsonObject();

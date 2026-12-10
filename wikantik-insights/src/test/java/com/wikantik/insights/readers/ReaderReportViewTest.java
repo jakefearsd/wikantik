@@ -32,7 +32,7 @@ class ReaderReportViewTest {
     @Test
     void pagesAreRenderedWithSnakeCaseKeysInOrderAndNullsKept() {
         final PageReaderStats stats = new PageReaderStats( "01A", "Alpha", 10, 7, 30.0, 0.25, 0.5,
-                Map.of( "direct", 4 ), 0.75, null, 2000.0, null, 0.05 );
+                Map.of( "direct", 4 ), 0.75, null, 2000.0, null, 0.05, 42 );
 
         final List< Map< String, Object > > out = ReaderReportView.pages( List.of( stats ) );
 
@@ -52,6 +52,7 @@ class ReaderReportViewTest {
         expected.put( "lcp_p75_ms", 2000.0 );
         expected.put( "inp_p75_ms", null );
         expected.put( "cls_p75", 0.05 );
+        expected.put( "vitals_samples", 42 );
         assertEquals( expected, m );
         assertEquals( List.copyOf( expected.keySet() ), List.copyOf( m.keySet() ) );
     }

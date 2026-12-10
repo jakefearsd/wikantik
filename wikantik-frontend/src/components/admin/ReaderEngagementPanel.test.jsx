@@ -13,6 +13,7 @@ const PAGE = {
   typical_active_s: 38, scroll75_rate: 0.42, actions_per_view: 0.3,
   landings: { 'organic-search': 60, direct: 20 }, continuation_rate: 0.35,
   returning_this_month_rate: 0.1, lcp_p75_ms: 1800, inp_p75_ms: null, cls_p75: 0.02,
+  vitals_samples: 777,
 };
 
 beforeEach(() => vi.clearAllMocks());
@@ -32,6 +33,20 @@ describe('ReaderEngagementPanel', () => {
     expect(row).toHaveTextContent('organic-search 60');
     expect(screen.getByTestId('reader-coverage')).toHaveTextContent('google 30%');
     expect(api.admin.getInsightsReaders).toHaveBeenCalledWith(28);
+  });
+
+  it('labels the vitals as means of daily p75 and shows the sample count', async () => {
+    api.admin.getInsightsReaders.mockResolvedValue({
+      pages: [PAGE], coverage: { site: {}, pages: [] }, refreshedAt: null,
+    });
+    render(<ReaderEngagementPanel />);
+    const lcp = await screen.findByText('LCP p75*');
+    expect(screen.getByText('INP p75*')).toBeInTheDocument();
+    expect(screen.getByText('CLS p75*')).toBeInTheDocument();
+    expect(screen.getByText('Vitals samples')).toBeInTheDocument();
+    expect(lcp.getAttribute('title').toLowerCase()).toContain('mean of daily p75');
+    expect(lcp.getAttribute('title')).toContain('Site — wiki.wikantik.com');
+    expect(screen.getByTestId('reader-row-ID1')).toHaveTextContent('777');
   });
 
   it('shows a dash for null measures, never zero', async () => {

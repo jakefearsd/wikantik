@@ -67,7 +67,7 @@ class ReaderReportTest {
     private static EngagementDay eng( final LocalDate day, final String id, final int views, final int exits,
                                       final Double median, final int scroll75 ) {
         return new EngagementDay( day, id, views, views, exits, median, null, scroll75, 1, 1, 0, 0, 0, 0,
-                2000.0, null, 0.05 );
+                2000.0, null, 0.05, views );
     }
 
     private void store( final List< EngagementDay > e, final List< AcquisitionDay > a ) {
@@ -105,18 +105,42 @@ class ReaderReportTest {
 
     @Test
     void vitalsAreTheViewsWeightedMeanOfDailyP75Values() {
-        // day 1: 10 views; day 2: 30 views; day 3: 100 views but no INP sample (excluded from INP only).
+        // samples equal views here; day 3: 100 views but no vitals sample (excluded from all three).
         store( List.of(
                 new EngagementDay( LocalDate.of( 2026, 11, 17 ), "ID_A", 10, 10, 1, 10.0, null, 0, 0, 0, 0, 0, 0, 0,
-                        1000.0, 100.0, 0.10 ),
+                        1000.0, 100.0, 0.10, 10 ),
                 new EngagementDay( LocalDate.of( 2026, 11, 18 ), "ID_A", 30, 30, 1, 10.0, null, 0, 0, 0, 0, 0, 0, 0,
-                        2000.0, 300.0, 0.20 ),
+                        2000.0, 300.0, 0.20, 30 ),
                 new EngagementDay( LocalDate.of( 2026, 11, 19 ), "ID_A", 100, 100, 1, 10.0, null, 0, 0, 0, 0, 0, 0, 0,
-                        null, null, null ) ), List.of() );
+                        null, null, null, 0 ) ), List.of() );
         final PageReaderStats a = report.pages( HOST, 28, 10 ).get( 0 );
         assertEquals( ( 1000.0 * 10 + 2000.0 * 30 ) / 40.0, a.lcpP75Ms(), 1e-9 );
         assertEquals( ( 100.0 * 10 + 300.0 * 30 ) / 40.0, a.inpP75Ms(), 1e-9 );
         assertEquals( ( 0.10 * 10 + 0.20 * 30 ) / 40.0, a.clsP75(), 1e-9 );
+    }
+
+    @Test
+    void vitalsAreWeightedByVitalsSamplesAndTheirTotalIsReported() {
+        store( List.of(
+                new EngagementDay( LocalDate.of( 2026, 11, 17 ), "ID_A", 500, 500, 1, 10.0, null, 0, 0, 0, 0, 0, 0, 0,
+                        1000.0, 100.0, 0.10, 1 ),
+                new EngagementDay( LocalDate.of( 2026, 11, 18 ), "ID_A", 5, 5, 1, 10.0, null, 0, 0, 0, 0, 0, 0, 0,
+                        4000.0, 300.0, 0.30, 3 ) ), List.of() );
+        final PageReaderStats a = report.pages( HOST, 28, 10 ).get( 0 );
+        assertEquals( 4, a.vitalsSamples() );
+        assertEquals( 3250.0, a.lcpP75Ms(), 1e-9 );
+    }
+
+    @Test
+    void legacyRowsWithoutVitalsGiveZeroSamplesAndNullPercentiles() {
+        store( List.of(
+                new EngagementDay( LocalDate.of( 2026, 11, 17 ), "ID_A", 20, 20, 1, 10.0, null, 0, 0, 0, 0, 0, 0, 0,
+                        null, null, null, 0 ) ), List.of() );
+        final PageReaderStats a = report.pages( HOST, 28, 10 ).get( 0 );
+        assertEquals( 0, a.vitalsSamples() );
+        assertNull( a.lcpP75Ms() );
+        assertNull( a.inpP75Ms() );
+        assertNull( a.clsP75() );
     }
 
     @Test
@@ -175,7 +199,7 @@ class ReaderReportTest {
     private static EngagementDay full( final LocalDate day, final String id, final int views, final int visitors,
                                        final int exits, final Double median, final int scroll75 ) {
         return new EngagementDay( day, id, views, visitors, exits, median, null, scroll75,
-                1, 2, 3, 4, 5, 6, null, null, null );
+                1, 2, 3, 4, 5, 6, null, null, null, 0 );
     }
 
     @Test

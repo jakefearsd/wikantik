@@ -80,7 +80,7 @@ class ListReaderEngagementToolTest {
     void passesClusterAndRendersPagesWithRefreshedAt() {
         when( report.pages( "wiki.example.com", 28, 25, "agent-cookbook" ) ).thenReturn( List.of(
                 new PageReaderStats( "ID1", "Alpha", 10, 7, 30.0, null, 0.5, Map.of( "direct", 4 ),
-                        0.25, 0.1, 2100.0, null, null ) ) );
+                        0.25, 0.1, 2100.0, null, null, 42 ) ) );
         when( report.refreshedAt( "wiki.example.com" ) ).thenReturn( Instant.parse( "2026-11-20T05:00:00Z" ) );
         final McpSchema.CallToolResult r = tool.execute( Map.of( "cluster", "agent-cookbook" ) );
         assertTrue( !Boolean.TRUE.equals( r.isError() ) );

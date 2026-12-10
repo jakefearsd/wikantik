@@ -66,7 +66,7 @@ public final class ReaderReport {
     private static final String ENGAGEMENT_SQL = """
         SELECT canonical_id, views, visitors, exits, active_median_s, exits_scroll75, code_copies,
                wikilink_clicks, outbound_clicks, diagram_interacts, toc_clicks, sign_in_clicks,
-               lcp_p75_ms, inp_p75_ms, cls_p75
+               lcp_p75_ms, inp_p75_ms, cls_p75, vitals_samples
           FROM reader_engagement_daily
          WHERE site_host = ? AND canonical_id <> '' AND day BETWEEN ? AND ?
         """;
@@ -256,6 +256,7 @@ public final class ReaderReport {
         long actions;
         // daily (median, exits) pairs for the weighted median
         final List< double[] > medians = new ArrayList<>();
+        int vitalsSamples;
         final Vital lcp = new Vital();
         final Vital inp = new Vital();
         final Vital cls = new Vital();
@@ -279,9 +280,11 @@ public final class ReaderReport {
             if ( median != null && ex > 0 ) {
                 medians.add( new double[] { median, ex } );
             }
-            lcp.add( getNullableDouble( rs, "lcp_p75_ms" ), v );
-            inp.add( getNullableDouble( rs, "inp_p75_ms" ), v );
-            cls.add( getNullableDouble( rs, "cls_p75" ), v );
+            final int samples = rs.getInt( "vitals_samples" );
+            vitalsSamples += samples;
+            lcp.add( getNullableDouble( rs, "lcp_p75_ms" ), samples );
+            inp.add( getNullableDouble( rs, "inp_p75_ms" ), samples );
+            cls.add( getNullableDouble( rs, "cls_p75" ), samples );
         }
 
         void acquisition( final String channel, final LocalDate day, final int l, final int cont, final int ret ) {
@@ -300,7 +303,7 @@ public final class ReaderReport {
                     views == 0 ? null : actions / (double) views,
                     landingsByChannel, landings == 0 ? null : continued / (double) landings,
                     lateLandings == 0 ? null : lateReturning / (double) lateLandings,
-                    lcp.mean(), inp.mean(), cls.mean() );
+                    lcp.mean(), inp.mean(), cls.mean(), vitalsSamples );
         }
     }
 
@@ -325,15 +328,15 @@ public final class ReaderReport {
         return sorted.get( sorted.size() - 1 )[ 0 ];
     }
 
-    /** Views-weighted mean of the days that had a sample. */
+    /** Vitals-sample-weighted mean of the days that had a sample. */
     private static final class Vital {
         double sum;
         double weight;
 
-        void add( final Double value, final int views ) {
-            if ( value != null && views > 0 ) {
-                sum += value * views;
-                weight += views;
+        void add( final Double value, final int samples ) {
+            if ( value != null && samples > 0 ) {
+                sum += value * samples;
+                weight += samples;
             }
         }
 

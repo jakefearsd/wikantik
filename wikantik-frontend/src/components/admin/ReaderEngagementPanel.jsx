@@ -75,9 +75,10 @@ export default function ReaderEngagementPanel() {
                 <th title="Share of landings by returning readers, counted on days 8+ of each month">
                   Returning this month
                 </th>
-                <th title="Views-weighted mean of daily p75">LCP</th>
-                <th title="Views-weighted mean of daily p75">INP</th>
-                <th title="Views-weighted mean of daily p75">CLS</th>
+                <th title="Mean of daily p75, weighted by vitals samples. True percentiles and per-page drilldown: Grafana 'Site — wiki.wikantik.com' › Web Vitals">LCP p75*</th>
+                <th title="Mean of daily p75, weighted by vitals samples. True percentiles and per-page drilldown: Grafana 'Site — wiki.wikantik.com' › Web Vitals">INP p75*</th>
+                <th title="Mean of daily p75, weighted by vitals samples. True percentiles and per-page drilldown: Grafana 'Site — wiki.wikantik.com' › Web Vitals">CLS p75*</th>
+                <th title="Page views with a web-vitals sample behind the p75 means">Vitals samples</th>
               </tr>
             </thead>
             <tbody>
@@ -95,6 +96,7 @@ export default function ReaderEngagementPanel() {
                   <td>{millis(p.lcp_p75_ms)}</td>
                   <td>{millis(p.inp_p75_ms)}</td>
                   <td>{fixed(p.cls_p75, 3)}</td>
+                  <td>{p.vitals_samples ?? 0}</td>
                 </tr>
               ))}
             </tbody>

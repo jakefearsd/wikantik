@@ -29,11 +29,12 @@ import java.util.Map;
  * @param landings landings by acquisition channel
  * @param continuationRate share of landings that went on to a second page
  * @param returningThisMonthRate share of landings by returning readers, over days 8+ of each month only
- * @param lcpP75Ms views-weighted mean of the daily p75 values (likewise the next two)
+ * @param lcpP75Ms vitals-sample-weighted mean of the daily p75 values (likewise the next two)
+ * @param vitalsSamples total web-vitals samples behind those means (0 = none; the percentiles are then null)
  */
 public record PageReaderStats(
         String canonicalId, String slug, int views, int visitors,
         Double typicalActiveS, Double scroll75Rate, Double actionsPerView,
         Map< String, Integer > landings, Double continuationRate, Double returningThisMonthRate,
-        Double lcpP75Ms, Double inpP75Ms, Double clsP75 ) {
+        Double lcpP75Ms, Double inpP75Ms, Double clsP75, int vitalsSamples ) {
 }

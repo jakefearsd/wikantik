@@ -25,4 +25,5 @@ public record EngagementDay( LocalDate day, String canonicalId, int views, int v
                              Double activeMedianS, Double activeP90S, int exitsScroll75,
                              int codeCopies, int wikilinkClicks, int outboundClicks,
                              int diagramInteracts, int tocClicks, int signInClicks,
-                             Double lcpP75Ms, Double inpP75Ms, Double clsP75 ) { }
+                             Double lcpP75Ms, Double inpP75Ms, Double clsP75,
+                             int vitalsSamples ) { }

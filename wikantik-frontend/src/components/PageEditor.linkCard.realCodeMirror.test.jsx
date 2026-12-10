@@ -75,6 +75,9 @@ async function mountRich(text = INITIAL) {
   api.getPage.mockResolvedValue({ content: text, metadata: {}, version: 1, markupSyntax: 'markdown' });
   const view = await mountRealEditor(PageEditor, NavigationGuardProvider, text);
   await until(isLive);
+  // The first parse gets about 20 ms; under the gate's load it can stop short, and a link it has not reached is
+  // shown as raw `[[…]]` (see test/fullParse.js). Finish it, so every test starts from a fully decorated editor.
+  act(() => { parseFully(view); });
   return view;
 }
 const shownText = (view) => view.contentDOM.textContent;

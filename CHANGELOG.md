@@ -6,7 +6,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-- PostgreSQL 19.0 (published 2026-11-19; pgvector held at 0.8.7, so the db image is `pgvector/pgvector:0.8.7-pg19`; backup sidecar `postgres:19.0-alpine`; data volume key `pgdata19`). The restore drill is strict about what it restores. New `bin/remote.sh pg-upgrade` (dump and restore onto a new volume, counts and roles verified, old volume kept) and `pg-rollback REF`. A host with data does not start on the new image by itself: follow `docs/admin/WikantikOperations.md` section 1.27.
+- PostgreSQL 19.0 (published 2026-11-19; pgvector held at 0.8.7, so the db image is `pgvector/pgvector:0.8.7-pg19`; backup sidecar `postgres:19.0-alpine`; data volume key `pgdata19`). The restore drill is strict about what it restores. New `bin/remote.sh pg-upgrade` (dump and restore onto a new volume, counts and roles verified, old volume kept) and `pg-rollback REF`. Both are for blue/green hosts and refuse a single-topology one. WARNING: on a single-topology host holding data, run no plain `up -d` between deploying this release and the cutover: it recreates `db` on the new, empty `pgdata19` volume. Switch such a host to blue/green first and follow `docs/admin/WikantikOperations.md` section 1.27.
 
 ## [2.9.11] - 2026-12-10
 

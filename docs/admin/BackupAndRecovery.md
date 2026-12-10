@@ -16,8 +16,11 @@ are the source of truth for defaults. For the container stack itself see
 Three independent copies of Wikantik's data exist at all times:
 
 - **Copy 1 — live production data on the app host.** The running PostgreSQL database (named volume
-  `pgdata`, which compose prefixes with the project name, for example `repo_pgdata`) and the page tree (bind-mounted from `WIKANTIK_PAGES_DIR`). What the
-  application reads and writes every second.
+  `pgdata19`, which compose prefixes with the project name, for example `repo_pgdata19`) and the page tree (bind-mounted from `WIKANTIK_PAGES_DIR`). What the
+  application reads and writes every second. The volume key is `pgdata<major>`: it changes with every PostgreSQL
+  major, because a major cannot open an older major's data directory, so the new key starts on an empty volume and
+  the old one stays as the rollback (the upgrade is a dump and restore:
+  [WikantikOperations §1.27](WikantikOperations.md#127-major-postgresql-upgrade)).
 
 - **Copy 2 — tiered local snapshots on the app host.** The `backup` sidecar (a `postgres:19-alpine`
   container running `crond`) fires `docker/backup/backup.sh` on a three-tier schedule. Each run
@@ -60,9 +63,9 @@ archive, encrypt it, or delete it — the trust runs one way only. This read-onl
 
 ### 2.1 App host — the `backup` sidecar
 
-**Schedule** (`docker/backup/crontab`):
+**Schedule** (`docker/backup/crontab`; the sidecar's clock is **UTC**):
 
-| Tier | Time | Retention on the app host |
+| Tier | Time (UTC) | Retention on the app host |
 |------|------|----------------------|
 | Daily | 02:00 every day | 30 days |
 | Weekly | 03:00 every Sunday | 12 weeks |
@@ -104,7 +107,7 @@ logs a warning and completes normally — metrics are best-effort and never bloc
 ### 2.2 Pull host — `nas-pull.sh`
 
 `bin/backup/nas-pull.sh` runs daily via a systemd timer (§4; default `ON_CALENDAR` is
-`*-*-* 05:00:00`, a few hours after the 02:00 daily snapshot). Per run:
+`*-*-* 05:00:00` in the pull host's local time; the sidecar's daily snapshot is at 02:00 UTC). Per run:
 
 1. `rsync -rlptD --partial` over SSH from `${DOCKER1_USER}@${DOCKER1_HOST}:${REMOTE_SRC_PATH}` into
    `${NAS_DEST}/`, using the read-only key (`SSH_KEY`). (The `DOCKER1_*` variable names are historical;

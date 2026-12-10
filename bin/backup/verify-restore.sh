@@ -85,7 +85,7 @@ if [ "${DB_DUMP}" = "db.sql.gz" ]; then
 else
     DUMP_CMD=(cat "${SNAP}/db.sql")
 fi
-if ! "${DUMP_CMD[@]}" | docker exec -i "${CONTAINER}" psql -U verify -d wikantik_verify -q \
+if ! "${DUMP_CMD[@]}" | docker exec -i "${CONTAINER}" psql -U verify -d wikantik_verify -q -v ON_ERROR_STOP=1 \
         > "${WORKDIR}/load.log" 2>&1; then
     echo "ERROR: ${DB_DUMP} failed to load — last lines:"; tail -20 "${WORKDIR}/load.log"; exit 1
 fi

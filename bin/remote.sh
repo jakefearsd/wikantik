@@ -1384,6 +1384,34 @@ where r.rolname !~ '^pg_';
 SQL
 }
 
+# _pgu_setup TOPOLOGY — sets PGU_COMPOSE, PGU_DC and PGU_APPS for the host's topology (the compose files
+# its running stack was started with, and the app services to stop and start).
+_pgu_setup() {
+    local compose_files="-f docker-compose.yml -f docker-compose.prod.yml"
+    PGU_APPS="wikantik"
+    if [[ "$1" == "bluegreen" ]]; then
+        compose_files="${compose_files} -f docker-compose.bluegreen.yml"
+        PGU_APPS="wikantik-blue wikantik-green"
+    fi
+    PGU_COMPOSE="docker compose ${compose_files}"
+    PGU_DC="cd $(printf '%q' "${REMOTE_REPO_DIR}") && ${PGU_COMPOSE}"
+}
+
+# _pgu_wait_db_healthy — the db container reports healthy within 120 s (fails otherwise).
+_pgu_wait_db_healthy() {
+    _ssh "${PGU_DC} ps -q db | { read -r cid; i=0; while [ \$i -lt 24 ]; do [ \"\$(docker inspect -f '{{.State.Health.Status}}' \"\$cid\")\" = healthy ] && exit 0; i=\$((i+1)); sleep 5; done; exit 1; }"
+}
+
+# _pgu_server_major — print the running db server's major version; fails when unreadable.
+# Under --dry-run it prints nothing (the would-be query goes to stderr).
+_pgu_server_major() {
+    local num
+    num="$(_pgu_psql <<<"show server_version_num;" | tr -d '[:space:]')" || return 1
+    [[ "${DRY_RUN}" -eq 1 ]] && return 0
+    [[ "${num}" =~ ^[0-9]+$ ]] || return 1
+    echo $(( num / 10000 ))
+}
+
 # _pgu_after_swap_failure WHAT — the new server is in place but not proven: apps stay down.
 _pgu_after_swap_failure() {
     {
@@ -1423,17 +1451,11 @@ State file REMOTE_REPO_DIR/.pg-upgrade-state: old_image, old_volume, new_volume,
 Downtime is the dump and restore time, minutes for a database of a few GB.
 EOF
     if [[ $# -gt 0 ]]; then echo "pg-upgrade: takes no arguments, got: $*" >&2; exit 2; fi
-    local repo; repo="$(printf '%q' "${REMOTE_REPO_DIR}")"
     local topology
     topology="$(_remote_topology)" || exit 1
-    local compose_files="-f docker-compose.yml -f docker-compose.prod.yml" apps="wikantik"
-    if [[ "${topology}" == "bluegreen" ]]; then
-        compose_files="${compose_files} -f docker-compose.bluegreen.yml"
-        apps="wikantik-blue wikantik-green"
-    fi
+    _pgu_setup "${topology}"
+    local apps="${PGU_APPS}"
     PGU_ART_DIR="${REMOTE_REPO_DIR}/.pg-upgrade"
-    PGU_COMPOSE="docker compose ${compose_files}"
-    PGU_DC="cd ${repo} && ${PGU_COMPOSE}"
 
     # ---- 1/9 preflight: changes nothing ----
     echo "pg-upgrade 1/9: preflight (nothing is changed)"
@@ -1626,9 +1648,10 @@ EOF
     if ! _ssh "${PGU_DC} rm -s -f db" || ! _remote_container up -d --no-deps db; then
         _pgu_after_swap_failure "the new db container did not start"
     fi
-    if ! _ssh "${PGU_DC} ps -q db | { read -r cid; i=0; while [ \$i -lt 24 ]; do [ \"\$(docker inspect -f '{{.State.Health.Status}}' \"\$cid\")\" = healthy ] && exit 0; i=\$((i+1)); sleep 5; done; exit 1; }"; then
+    if ! _pgu_wait_db_healthy; then
         _pgu_after_swap_failure "the new db was not healthy within 120 s"
     fi
+
     if [[ "${DRY_RUN}" -eq 0 ]]; then
         local new_num
         new_num="$(_pgu_psql <<<"show server_version_num;" | tr -d '[:space:]')" || new_num=""
@@ -1678,6 +1701,108 @@ EOF
     echo "pg-upgrade: done. The old data is kept on volume ${PGU_OLD_VOLUME} (image ${PGU_OLD_IMAGE}) for rollback; state in ${state}."
 }
 
+# _pgr_db_major — read a compose file on stdin, print the PostgreSQL major of its db service image
+# (the -pgNN tag suffix, or postgres:NN); prints nothing when there is none.
+_pgr_db_major() {
+    local image
+    image="$(awk '/^  db:[[:space:]]*$/ {in_db=1; next} in_db && /^  [A-Za-z0-9_-]+:/ {in_db=0} in_db && /^[[:space:]]+image:/ {print $2; exit}')"
+    if [[ "${image}" =~ -pg([0-9]+) ]]; then echo "${BASH_REMATCH[1]}"
+    elif [[ "${image}" =~ postgres:([0-9]+) ]]; then echo "${BASH_REMATCH[1]}"; fi
+}
+
+cmd_pg_rollback() {
+    _subcommand_help "${1:-}" <<'EOF' || return 0
+pg-rollback — put the prod database back on the volume and image it ran on before pg-upgrade.
+
+Usage: bin/remote.sh [--dry-run] pg-rollback REF
+  REF: a git ref in the LOCAL checkout (for example v2.9.11) whose docker-compose.yml names the
+       previous PostgreSQL major. Only that file is shipped; docker-compose.prod.yml stays.
+
+Preflight (changes nothing; exit 2 on refusal): REF's db image major must be lower than this
+checkout's; REMOTE_REPO_DIR/.pg-upgrade-state must exist and its old_volume must exist on the host.
+Then: deploy lock; app containers and db removed; the host's docker-compose.yml saved as
+docker-compose.yml.pg-upgrade and replaced by REF's; the old db started (healthy, server major
+checked); apps started (blue/green: lease reset first); rolled_back=<UTC time> appended to the
+state file.
+
+Writes made since the cutover are NOT in the old volume. The new volume is left in place.
+Revert the pin commit before the next deploy, or the next deploy ships the new compose again.
+EOF
+    local ref="${1:-}"
+    [[ -n "${ref}" ]] || { echo "pg-rollback: missing REF (a git ref whose docker-compose.yml names the previous PostgreSQL major)" >&2; exit 2; }
+    if [[ $# -gt 1 ]]; then echo "pg-rollback: expected one REF, got: $*" >&2; exit 2; fi
+
+    # ---- preflight: changes nothing ----
+    local ref_compose cur_major ref_major
+    ref_compose="$(git show "${ref}:docker-compose.yml" 2>/dev/null)" \
+        || { echo "pg-rollback: git show ${ref}:docker-compose.yml failed; REF must be a ref of this checkout with a docker-compose.yml. Nothing was changed." >&2; exit 2; }
+    cur_major="$(_pgr_db_major < docker-compose.yml)"
+    ref_major="$(_pgr_db_major <<<"${ref_compose}")"
+    if [[ -z "${cur_major}" || -z "${ref_major}" ]]; then
+        echo "pg-rollback: cannot read the db image major (current '${cur_major}', ${ref} '${ref_major}'). Nothing was changed." >&2; exit 2
+    fi
+    if (( ref_major >= cur_major )); then
+        echo "pg-rollback: REFUSED: ${ref} names PostgreSQL ${ref_major}, which is not older than this checkout's ${cur_major}. Nothing was changed." >&2; exit 2
+    fi
+    local state="${REMOTE_REPO_DIR}/.pg-upgrade-state" old_volume="<old volume>" new_volume="<new volume>"
+    if [[ "${DRY_RUN}" -eq 1 ]]; then
+        echo "pg-rollback: dry run: preflight queries are not sent; the plan below uses placeholders." >&2
+    else
+        local st exists
+        st="$(_ssh "cat $(printf '%q' "${state}") 2>/dev/null || true")" \
+            || { echo "pg-rollback: could not read the state file on ${REMOTE_HOST}." >&2; exit 1; }
+        old_volume="$(sed -n 's/^old_volume=//p' <<<"${st}" | tail -n1)"
+        new_volume="$(sed -n 's/^new_volume=//p' <<<"${st}" | tail -n1)"
+        if [[ -z "${old_volume}" ]]; then
+            echo "pg-rollback: REFUSED: ${state} is missing or has no old_volume (pg-upgrade writes it). Nothing was changed." >&2; exit 2
+        fi
+        exists="$(_ssh "docker volume inspect $(printf '%q' "${old_volume}") >/dev/null 2>&1 && echo yes || echo no")" \
+            || { echo "pg-rollback: REFUSED: could not confirm volume ${old_volume} exists on ${REMOTE_HOST}. Nothing was changed." >&2; exit 2; }
+        if [[ "$(tr -d '[:space:]' <<<"${exists}")" != "yes" ]]; then
+            echo "pg-rollback: REFUSED: the old volume ${old_volume} does not exist on ${REMOTE_HOST}. Nothing was changed." >&2; exit 2
+        fi
+    fi
+    echo "pg-rollback: PostgreSQL ${cur_major} -> ${ref_major} on volume ${old_volume}, compose file from ${ref}."
+
+    _acquire_deploy_lock
+    local topology
+    topology="$(_remote_topology)" || exit 1
+    _pgu_setup "${topology}"
+    local repo; repo="$(printf '%q' "${REMOTE_REPO_DIR}")"
+
+    echo "pg-rollback: stopping the app containers and the db"
+    if ! _ssh "${PGU_DC} rm -s -f ${PGU_APPS}" || ! _ssh "${PGU_DC} rm -s -f db"; then
+        echo "pg-rollback: could not stop the apps and db; nothing else was changed. Start them again: bin/container.sh -e prod up -d" >&2; exit 1
+    fi
+    echo "pg-rollback: shipping ${ref}'s docker-compose.yml (the current one is kept as docker-compose.yml.pg-upgrade)"
+    if ! printf '%s\n' "${ref_compose}" \
+        | _ssh "cd ${repo} && cp -p docker-compose.yml docker-compose.yml.pg-upgrade && cat > docker-compose.yml.new && mv docker-compose.yml.new docker-compose.yml"; then
+        echo "pg-rollback: could not ship the compose file; apps and db are DOWN, the host's docker-compose.yml is unchanged. Fix, then rerun pg-rollback ${ref}." >&2; exit 1
+    fi
+    echo "pg-rollback: starting the old db"
+    if ! _remote_container up -d --no-deps db; then
+        echo "pg-rollback: the old db did not start; apps are DOWN. Fix, then bin/container.sh -e prod up -d" >&2; exit 1
+    fi
+    if ! _pgu_wait_db_healthy; then
+        echo "pg-rollback: the old db was not healthy within 120 s; apps are DOWN." >&2; exit 1
+    fi
+    local run_major
+    run_major="$(_pgu_server_major)" || { echo "pg-rollback: could not read the old server's version; apps are DOWN." >&2; exit 1; }
+    if [[ "${DRY_RUN}" -eq 0 && "${run_major}" != "${ref_major}" ]]; then
+        echo "pg-rollback: the server reports major '${run_major}', expected ${ref_major}; apps are DOWN." >&2; exit 1
+    fi
+    echo "pg-rollback: starting the app containers"
+    _start_apps_after_restore "${topology}"
+    printf 'rolled_back=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" | _ssh "cat >> $(printf '%q' "${state}")" \
+        || echo "pg-rollback: WARN could not append rolled_back= to ${state}." >&2
+    {
+        echo "pg-rollback: done. The database is back on PostgreSQL ${ref_major} (volume ${old_volume})."
+        echo "  WARNING: writes made since the cutover are not in this database."
+        echo "  WARNING: revert the pin commit before the next deploy, or the next deploy ships the new compose again."
+        echo "  The new volume ${new_volume} is left in place (inspect it, then remove it by hand when no longer needed)."
+    }
+}
+
 # ---------- Subcommand dispatch ----------
 
 case "${SUBCOMMAND}" in
@@ -1699,6 +1824,7 @@ case "${SUBCOMMAND}" in
     backup-pull)    cmd_backup_pull "$@" ;;
     restore)        cmd_restore "$@" ;;
     pg-upgrade)     cmd_pg_upgrade "$@" ;;
+    pg-rollback)    cmd_pg_rollback "$@" ;;
     topology)       cmd_topology "$@" ;;
     *) echo "remote.sh: unknown subcommand: ${SUBCOMMAND}" >&2
        echo "           run: bin/remote.sh --help" >&2

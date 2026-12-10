@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for `bin/remote.sh pg-upgrade`. The ssh stub logs every remote command (and its stdin) to a
+# Tests for `bin/remote.sh pg-upgrade` and `pg-rollback`. The ssh stub logs every remote command (and its stdin) to a
 # trace and answers the queries pg-upgrade asks from canned FAKE_* knobs; nothing touches a real host.
 #
 # Knobs (environment of the run): FAKE_BG=1 (blue/green host), FAKE_VERSION (server_version_num
@@ -53,7 +53,7 @@ case "${cmd}" in
     *"config --format json"*) cat "${FAKE_CONFIG}"; exit 0 ;;
     *"volume inspect"*) if [ "${FAKE_VOLUME_EXISTS:-0}" = 1 ]; then echo yes; else echo no; fi; exit 0 ;;
     *"Config.Image"*) echo "pgvector/pgvector:0.8.6-pg18"; echo "${FAKE_RUN_VOLUME:-repo_pgdata}"; exit 0 ;;
-    *"cat /tmp/repo/.pg-upgrade-state"*) [ -z "${FAKE_STATE:-}" ] || printf '%b\n' "${FAKE_STATE}"; exit 0 ;;
+    *"cat "*"/.pg-upgrade-state 2>/dev/null"*) [ -z "${FAKE_STATE:-}" ] || printf '%b\n' "${FAKE_STATE}"; exit 0 ;;
     *"volume ls"*) printf '%b\n' "${FAKE_VOLUMES:-repo_pgdata}"; exit 0 ;;
     *pg_dumpall*) echo "ALTER ROLE wikantik WITH LOGIN;"; echo "CREATE ROLE wikantik_exporter;"; exit 0 ;;
     *DockerRootDir*) echo "${FAKE_AVAIL:-100000000000}"; exit 0 ;;
@@ -354,4 +354,178 @@ test_artifacts_stay_on_host
 test_remote_commands_execute_correctly
 test_role_mismatch_keeps_apps_down
 test_globals_apply_failure_keeps_apps_down
+# ---------- pg-rollback ----------
+
+ROLLBACK_STATE='old_image=pgvector/pgvector:0.8.6-pg18\nold_volume=repo_pgdata\nnew_volume=repo_pgdata19\nsnapshot=/backups/daily/2026-12-10\nfinished=2026-12-10T10:00:00Z'
+
+# git_sandbox — turns the sandbox into a git checkout: tag v-old has a pg18 compose file, HEAD a pg19 one.
+git_sandbox() {
+    ( cd "${SB}" && git init -q . \
+      && git config user.email t@example.invalid && git config user.name t \
+      && printf 'services:\n  db:\n    image: pgvector/pgvector:0.8.6-pg18@sha256:old\n' > docker-compose.yml \
+      && git add docker-compose.yml && git commit -q -m old && git tag v-old \
+      && printf 'services:\n  db:\n    image: pgvector/pgvector:0.8.7-pg19@sha256:new\n' > docker-compose.yml \
+      && git commit -q -am new )
+}
+
+# run_pgr ARGS... — runs pg-rollback in the sandbox; sets OUT, RC, TRACE. Env knobs pass through.
+run_pgr() {
+    RC=0
+    : > "${SB}/trace"; rm -f "${SB}/trace.swapped"
+    OUT="$(PATH="${SB}/stub:${PATH}" FAKE_TRACE="${SB}/trace" FAKE_CONFIG="${SB}/config.json" \
+           "${SB}/bin/remote.sh" pg-rollback "$@" 2>&1 </dev/null)" || RC=$?
+    TRACE="$(cat "${SB}/trace")"
+}
+
+# rb_ok — a rollback that must have succeeded.
+rb_ok() { [[ "${RC}" -eq 0 ]] || fail "rc=${RC}: ${OUT}"$'\n'"${TRACE}"; }
+
+test_pg_rollback_steps_in_order() {
+    setup; git_sandbox
+    FAKE_BG=1 FAKE_VOLUME_EXISTS=1 FAKE_STATE="${ROLLBACK_STATE}" FAKE_VERSION=180007 FAKE_NEW_VERSION=180007 run_pgr v-old
+    rb_ok
+    local l a b c d e f g h
+    l="$(need 'flock')"
+    a="$(need 'rm -s -f wikantik-blue wikantik-green' "${l}")"
+    b="$(need 'rm -s -f db' "${a}")"
+    c="$(need 'cp -p docker-compose.yml docker-compose.yml.pg-upgrade && cat > docker-compose.yml.new && mv docker-compose.yml.new docker-compose.yml' "${b}")"
+    d="${c}"
+    e="$(need 'up -d --no-deps db' "${d}")"
+    f="$(need 'ps -q db' "${e}")"
+    g="$(need 'reset-lease' "${f}")"
+    h="$(need 'up -d --no-recreate' "${g}")"
+    [[ "${h}" -gt "${g}" ]] || fail "order"
+    printf '%s\n' "${TRACE}" | grep -q 'STDIN: services: *db: *image: pgvector/pgvector:0.8.6-pg18' || fail "REF compose not shipped on stdin"
+    ! cmds | grep -q 'docker-compose.prod.yml.*cat >' || fail "prod compose file was shipped"
+    need 'cat >> .*pg-upgrade-state' "${h}" >/dev/null
+    printf '%s\n' "${TRACE}" | grep -q 'STDIN: rolled_back=20' || fail "state file lacks rolled_back="
+    for w in 'writes made since the cutover are not in this database' 'revert the pin commit before the next deploy' 'repo_pgdata19'; do
+        echo "${OUT}" | grep -q -- "${w}" || fail "warning lacks: ${w}"$'\n'"${OUT}"
+    done
+    ok "pg_rollback_steps_in_order"
+}
+
+test_pg_rollback_single_topology() {
+    setup; git_sandbox
+    FAKE_VOLUME_EXISTS=1 FAKE_STATE="${ROLLBACK_STATE}" FAKE_VERSION=180007 FAKE_NEW_VERSION=180007 run_pgr v-old
+    rb_ok
+    local g; g="$(need 'up -d --no-deps db')"
+    need 'up -d$' "${g}" >/dev/null
+    ! cmds | grep -q reset-lease || fail "single host must not reset a lease"
+    ok "pg_rollback single topology"
+}
+
+test_pg_rollback_refuses_without_old_volume() {
+    setup; git_sandbox
+    FAKE_STATE="${ROLLBACK_STATE}" FAKE_SSH_FAIL_ON='volume inspect' run_pgr v-old
+    [[ "${RC}" -eq 2 ]] || fail "expected exit 2, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -qw repo_pgdata || fail "does not name the volume: ${OUT}"
+    ! cmds | grep -q 'rm -' || fail "refusal ran rm"
+    ! cmds | grep -q 'flock' || fail "refusal took the lock"
+    # volume reported absent (inspect answers "no")
+    setup; git_sandbox
+    FAKE_STATE="${ROLLBACK_STATE}" run_pgr v-old
+    [[ "${RC}" -eq 2 ]] || fail "absent volume: expected exit 2, got ${RC}: ${OUT}"
+    ! cmds | grep -q 'rm -' || fail "refusal ran rm"
+    ok "pg_rollback_refuses_without_old_volume"
+}
+
+test_pg_rollback_refuses_without_state() {
+    setup; git_sandbox
+    FAKE_VOLUME_EXISTS=1 run_pgr v-old
+    [[ "${RC}" -eq 2 ]] || fail "expected exit 2, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -q 'pg-upgrade-state' || fail "does not name the state file: ${OUT}"
+    ! cmds | grep -q 'rm -' || fail "refusal ran rm"
+    ok "pg_rollback refuses without a state file"
+}
+
+test_pg_rollback_refuses_ref_without_older_major() {
+    setup; git_sandbox
+    FAKE_VOLUME_EXISTS=1 FAKE_STATE="${ROLLBACK_STATE}" run_pgr HEAD
+    [[ "${RC}" -eq 2 ]] || fail "expected exit 2, got ${RC}: ${OUT}"
+    ! cmds | grep -q 'rm -' || fail "refusal ran rm"
+    ! cmds | grep -q 'flock' || fail "refusal took the lock"
+    setup; git_sandbox
+    FAKE_VOLUME_EXISTS=1 FAKE_STATE="${ROLLBACK_STATE}" run_pgr no-such-ref
+    [[ "${RC}" -eq 2 ]] || fail "unknown ref: expected exit 2, got ${RC}: ${OUT}"
+    ! cmds | grep -q 'rm -' || fail "refusal ran rm"
+    ok "pg_rollback_refuses_ref_without_older_major"
+}
+
+test_pg_rollback_requires_ref() {
+    setup; git_sandbox
+    run_pgr
+    [[ "${RC}" -eq 2 ]] || fail "expected exit 2, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -q 'missing REF' || fail "no 'missing REF': ${OUT}"
+    [[ -z "${TRACE}" ]] || fail "contacted the host without a REF"
+    ok "pg_rollback_requires_ref"
+}
+
+test_pg_rollback_wrong_server_major_leaves_apps_down() {
+    setup; git_sandbox
+    FAKE_VOLUME_EXISTS=1 FAKE_STATE="${ROLLBACK_STATE}" FAKE_NEW_VERSION=190000 FAKE_VERSION=190000 run_pgr v-old
+    [[ "${RC}" -eq 1 ]] || fail "expected exit 1, got ${RC}: ${OUT}"
+    local u; u="$(need 'up -d --no-deps db')"
+    [[ -z "$(line_of 'up -d$' "${u}")" ]] || fail "apps started on the wrong server major"
+    ! printf '%s\n' "${TRACE}" | grep -q 'STDIN: rolled_back=' || fail "rolled_back recorded on failure"
+    ok "pg_rollback wrong server major leaves apps down"
+}
+
+test_pg_rollback_dry_run() {
+    setup; git_sandbox
+    out="$(cd "${SB}" && DRY_RUN_TOPOLOGY=bluegreen PATH="${SB}/stub:${PATH}" "${SB}/bin/remote.sh" --dry-run pg-rollback v-old 2>&1 </dev/null)" \
+        || fail "dry run failed: ${out}"
+    for p in 'rm -s -f wikantik-blue' 'rm -s -f db' 'docker-compose.yml.pg-upgrade' 'no-deps db' 'reset-lease'; do
+        echo "${out}" | grep -q -- "${p}" || fail "dry run lacks ${p}"$'\n'"${out}"
+    done
+    ok "pg_rollback dry run prints the plan"
+}
+
+# Executes the generated remote commands for the compose shipping and the db start, away from the repo dir.
+test_pg_rollback_remote_commands_execute() {
+    setup; git_sandbox
+    local repo="${SB}/repo" home="${SB}/home" log="${SB}/docker.log"
+    sed -i "s#/tmp/repo#${repo}#" "${SB}/remote.env"
+    mkdir -p "${repo}/bin" "${home}"
+    printf 'CURRENT\n' > "${repo}/docker-compose.yml"
+    cat > "${repo}/bin/container.sh" <<'FAKE'
+#!/usr/bin/env bash
+{ echo "PWD=${PWD}"; echo "ARGS=$*"; } >> "${FAKE_DOCKER_LOG}"
+FAKE
+    chmod +x "${repo}/bin/container.sh"
+    FAKE_VOLUME_EXISTS=1 FAKE_STATE="${ROLLBACK_STATE}" FAKE_VERSION=180007 FAKE_NEW_VERSION=180007 run_pgr v-old
+    rb_ok
+    local c
+    c="$(cmds | grep -E -m1 'mv docker-compose.yml.new docker-compose.yml' | sed 's/^CMD: //')"
+    [[ -n "${c}" ]] || fail "no ship command traced"
+    ( cd "${home}" && bash -c "${c}" < <(git -C "${SB}" show v-old:docker-compose.yml) ) || fail "ship command failed: ${c}"
+    [[ "$(cat "${repo}/docker-compose.yml.pg-upgrade")" == CURRENT ]] || fail "current file not backed up"
+    cmp -s "${repo}/docker-compose.yml" <(git -C "${SB}" show v-old:docker-compose.yml) || fail "REF file not in place"
+    [[ ! -e "${repo}/docker-compose.yml.new" ]] || fail "temp file left behind"
+    c="$(cmds | grep -E -m1 'up -d --no-deps db' | sed 's/^CMD: //')"
+    : > "${log}"
+    ( cd "${home}" && FAKE_DOCKER_LOG="${log}" bash -c "${c}" </dev/null ) || fail "db start failed: ${c}"
+    grep -qx "PWD=${repo}" "${log}" || fail "db start ran outside the repo dir: $(cat "${log}")"
+    grep -q 'ARGS=-e prod up -d --no-deps db' "${log}" || fail "db start args: $(cat "${log}")"
+    ok "pg_rollback remote commands execute correctly"
+}
+
+test_pg_rollback_help() {
+    setup
+    out="$(PATH="${SB}/stub:${PATH}" "${SB}/bin/remote.sh" pg-rollback --help 2>&1)" || fail "--help failed"
+    echo "${out}" | grep -q 'pg-rollback' || fail "no help text"
+    echo "${out}" | grep -q 'REF' || fail "help does not define REF"
+    ok "pg-rollback --help"
+}
+
+test_pg_rollback_requires_ref
+test_pg_rollback_help
+test_pg_rollback_steps_in_order
+test_pg_rollback_single_topology
+test_pg_rollback_refuses_without_old_volume
+test_pg_rollback_refuses_without_state
+test_pg_rollback_refuses_ref_without_older_major
+test_pg_rollback_wrong_server_major_leaves_apps_down
+test_pg_rollback_dry_run
+test_pg_rollback_remote_commands_execute
 echo "all pg-upgrade tests passed"

@@ -814,3 +814,56 @@ test_pg_rollback_mount_mismatch_leaves_apps_down
 test_pg_rollback_dry_run
 test_pg_rollback_remote_commands_execute
 echo "all pg-upgrade tests passed"
+
+# Hints written for the operator who runs them by hand must match what pg-upgrade does itself.
+test_restore_next_step_hint_overridden() {
+    setup; FAKE_BG=1 run_pgu
+    [[ "${RC}" -eq 0 ]] || fail "rc=${RC}: ${OUT}"
+    local hint='pg-upgrade: ignore restore.sh'"'"'s "next step" above; pg-upgrade starts the apps itself after the checks.'
+    echo "${OUT}" | grep -qF -- "${hint}" || fail "no override of restore.sh's next-step hint: ${OUT}"
+    local h r
+    h="$(echo "${OUT}" | grep -nF -- "${hint}" | head -n1 | cut -d: -f1)"
+    r="$(echo "${OUT}" | grep -n 'pg-upgrade 8/9' | head -n1 | cut -d: -f1)"
+    [[ -n "${r}" && "${h}" -gt "${r}" ]] || fail "hint is not after the step 8 banner"
+    ok "pg_upgrade overrides restore.sh's next-step hint"
+}
+
+test_step9_hint_retags() {
+    setup; FAKE_SSH_FAIL_ON='reset-lease' run_pgu
+    echo "${OUT}" | grep -q 'retag wikantik:latest' || fail "step-9 hint lacks the retag: ${OUT}"
+    echo "${OUT}" | grep -qF "docker tag \"\$(docker inspect -f '{{.Image}}' \"\$(bin/container.sh -e prod ps -q wikantik)\")\" wikantik:latest" || fail "no retag command: ${OUT}"
+    ok "pg_upgrade step-9 failure hint includes the retag"
+}
+
+test_rolled_back_same_major_is_nothing_to_do() {
+    setup; FAKE_VERSION=190000 FAKE_RUN_VOLUME=repo_pgdata FAKE_VOLUMES='repo_pgdata19\nrepo_pgdata' \
+        FAKE_STATE='old_volume=repo_pgdata\nnew_volume=repo_pgdata19\nfinished=2026-12-10T10:00:00Z\nrolled_back=2026-12-10T11:00:00Z' run_pgu
+    [[ "${RC}" -eq 0 ]] || fail "expected exit 0, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -qF 'pg-upgrade: the last pg-upgrade was rolled back and the database runs on repo_pgdata; nothing to do.' || fail "message: ${OUT}"
+    ! cmds | grep -q 'rm -' || fail "ran rm"
+    ! cmds | grep -q 'flock' || fail "took the lock"
+    ! cmds | grep -q 'up -d' || fail "started something"
+    # rolled back, but the running volume is the new one: still refused
+    setup; FAKE_VERSION=190000 FAKE_RUN_VOLUME=repo_pgdata19 FAKE_VOLUMES='repo_pgdata19\nrepo_pgdata' \
+        FAKE_STATE='old_volume=repo_pgdata\nnew_volume=repo_pgdata19\nfinished=2026-12-10T10:00:00Z\nrolled_back=2026-12-10T11:00:00Z' run_pgu
+    [[ "${RC}" -eq 2 ]] || fail "new volume running: expected exit 2, got ${RC}: ${OUT}"
+    # a later verified= after the rollback on the old volume is not "last line rolled_back": still refused
+    setup; FAKE_VERSION=190000 FAKE_RUN_VOLUME=repo_pgdata FAKE_VOLUMES='repo_pgdata19\nrepo_pgdata' \
+        FAKE_STATE='old_volume=repo_pgdata\nnew_volume=repo_pgdata19\nrolled_back=2026-12-10T11:00:00Z\nverified=2026-12-10T12:00:00Z' run_pgu
+    [[ "${RC}" -eq 2 ]] || fail "verified after rollback: expected exit 2, got ${RC}: ${OUT}"
+    ok "pg_upgrade after a completed rollback says nothing to do"
+}
+
+test_stale_compose_redeploy_hint() {
+    setup; FAKE_SSH_FAIL_ON='restore /backups/' run_pgu
+    echo "${OUT}" | grep -q 'remove docker-compose.yml.pg-upgrade' || fail "swap-failure hint lacks the stale-file warning: ${OUT}"
+    setup; git_sandbox
+    FAKE_BG=1 FAKE_VOLUME_EXISTS=1 FAKE_STATE="${ROLLBACK_STATE}" FAKE_VERSION=180007 FAKE_NEW_VERSION=180007 run_pgr v-old
+    rb_ok
+    echo "${OUT}" | grep -q 'remove docker-compose.yml.pg-upgrade' || fail "pg-rollback text lacks the stale-file warning: ${OUT}"
+    ok "redeploy hints say to remove docker-compose.yml.pg-upgrade first"
+}
+test_restore_next_step_hint_overridden
+test_step9_hint_retags
+test_rolled_back_same_major_is_nothing_to_do
+test_stale_compose_redeploy_hint

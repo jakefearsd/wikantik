@@ -1462,7 +1462,8 @@ _pgu_after_swap_failure() {
         echo "    2. Inspect or dump the new volume ${PGU_NEW_VOLUME}, then remove it on the host: docker volume rm ${PGU_NEW_VOLUME}"
         echo "       (no app has written to it: it holds only the unverified restore)."
         echo "    3. On the host, put the new compose file back: mv docker-compose.yml.pg-upgrade docker-compose.yml"
-        echo "       (or redeploy the release), after fixing the cause."
+        echo "       (or redeploy the release: first remove docker-compose.yml.pg-upgrade on the host, or the cp guard keeps"
+        echo "       the stale file and a later rollback restores it), after fixing the cause."
         echo "    4. bin/remote.sh pg-upgrade"
         echo "  State file ${REMOTE_REPO_DIR}/.pg-upgrade-state: old_image, old_volume, new_volume, snapshot (${PGU_SNAPSHOT})."
     } >&2
@@ -1476,6 +1477,8 @@ _pgu_after_verify_failure() {
         echo "  The database on ${PGU_NEW_VOLUME} is restored and VERIFIED (counts, roles, indexes, vector). No rollback is needed."
         echo "  The app containers are DOWN. Start them on the host, in ${REMOTE_REPO_DIR}:"
         echo "      bin/bluegreen.sh reset-lease && bin/container.sh -e prod up -d --no-recreate"
+        echo "  then retag wikantik:latest to the active slot's image, as pg-upgrade step 9 does:"
+        echo "      docker tag \"\$(docker inspect -f '{{.Image}}' \"\$(bin/container.sh -e prod ps -q wikantik)\")\" wikantik:latest"
         if [[ "${PGU_VERIFIED_RECORDED}" -eq 1 ]]; then
             echo "  The state file records verified=; re-running bin/remote.sh pg-upgrade now reports \"already on\" and starts nothing."
         else
@@ -1585,6 +1588,13 @@ EOF
                 st_new="$(sed -n 's/^new_volume=//p' <<<"${st}" | tail -n1)"
                 if [[ -n "${last_ok}" ]] && (( last_ok > ${last_rb:-0} )) && [[ "${st_new}" == "${old_volume}" ]]; then
                     echo "pg-upgrade: already on PostgreSQL ${run_major} (target image ${image}; volume ${old_volume} filled by a verified pg-upgrade); nothing to do, and it starts nothing."
+                    return 0
+                fi
+                local last_line
+                last_line="$(tail -n1 <<<"${st}")"
+                if [[ "${last_line}" == rolled_back=* && "${st_new}" != "${old_volume}" ]] \
+                    && [[ "$(sed -n 's/^old_volume=//p' <<<"${st}" | tail -n1)" == "${old_volume}" ]]; then
+                    echo "pg-upgrade: the last pg-upgrade was rolled back and the database runs on ${old_volume}; nothing to do."
                     return 0
                 fi
                 local why="does not show a verified upgrade onto the running volume ${old_volume}"
@@ -1796,6 +1806,7 @@ EOF
     # ---- 8/9 restore and verify ----
     echo "pg-upgrade 8/9: restoring ${PGU_SNAPSHOT} and verifying"
     _remote_container restore "${PGU_SNAPSHOT}" || _pgu_after_swap_failure "the restore failed"
+    echo "pg-upgrade: ignore restore.sh's \"next step\" above; pg-upgrade starts the apps itself after the checks."
     after="$(_pgu_counts)" || _pgu_after_swap_failure "counting the restored tables failed"
     printf '%s\n' "${after}" | _pgu_save "${PGU_ART_DIR}/${date}-after.txt" \
         || _pgu_after_swap_failure "could not save the after-counts"
@@ -2002,6 +2013,8 @@ EOF
         echo "  The new volume ${new_volume} is left in place. It holds every write made since the cutover: dump it before"
         echo "  removing it (docker volume rm ${new_volume}); removing it discards those writes for good."
         echo "  To upgrade again: docs/admin/WikantikOperations.md section 1.27, \"After a failure past the switch\"."
+        echo "  If you redeploy instead of upgrading again, first remove docker-compose.yml.pg-upgrade on the host: the cp guard"
+        echo "  keeps a stale copy and a later rollback would restore it."
     }
 }
 

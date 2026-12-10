@@ -204,7 +204,7 @@ test_remote_sh_help_lists_subcommands() {
     local out
     out="$(bin/remote.sh --help 2>&1)" || fail "remote.sh --help returned non-zero"
     for sub in bootstrap deploy rollback up down restart logs shell psql migrate \
-               status pages-push pages-pull backup-trigger backup-pull restore; do
+               status pages-push pages-pull backup-trigger backup-pull restore pg-upgrade pg-rollback; do
         echo "${out}" | grep -qw "${sub}" \
             || fail "--help did not mention subcommand ${sub}"
     done

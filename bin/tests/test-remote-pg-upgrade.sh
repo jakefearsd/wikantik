@@ -1,0 +1,219 @@
+#!/usr/bin/env bash
+# Tests for `bin/remote.sh pg-upgrade`. The ssh stub logs every remote command (and its stdin) to a
+# trace and answers the queries pg-upgrade asks from canned FAKE_* knobs; nothing touches a real host.
+#
+# Knobs (environment of the run): FAKE_BG=1 (blue/green host), FAKE_VERSION (server_version_num
+# before the swap, default 180007), FAKE_NEW_VERSION (after, default 190000), FAKE_VOLUME_EXISTS=1,
+# FAKE_AVAIL (bytes free), FAKE_DBSIZE, FAKE_BEFORE_COUNTS / FAKE_AFTER_COUNTS, FAKE_SSH_FAIL_ON=<regex>
+# (exit 1 when the remote command matches).
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "${REPO_ROOT}"
+
+TMPS=()
+cleanup() { local d; for d in "${TMPS[@]+"${TMPS[@]}"}"; do [[ -d "${d}" ]] && rm -rf "${d}"; done; return 0; }
+trap cleanup EXIT
+fail() { echo "FAIL: $*" >&2; exit 1; }
+ok()   { echo "ok: $*"; }
+
+CONFIG_JSON='{"name":"repo","services":{"db":{"image":"pgvector/pgvector:0.8.7-pg19@sha256:abc","volumes":[{"type":"volume","source":"pgdata19","target":"/var/lib/postgresql"}]}},"volumes":{"pgdata19":{"name":"repo_pgdata19"}}}'
+
+# setup — a sandbox with remote.sh, a remote.env and the stubs; sets SB.
+setup() {
+    SB="$(mktemp -d)"; TMPS+=("${SB}")
+    mkdir -p "${SB}/bin" "${SB}/stub"
+    cp bin/remote.sh "${SB}/bin/"
+    cat > "${SB}/remote.env" <<EOF
+REMOTE_HOST=test.example.invalid
+REMOTE_USER=tester
+REMOTE_REPO_DIR=/tmp/repo
+REMOTE_PAGES_DIR=/tmp/pages
+REMOTE_BACKUP_DIR=/tmp/backups
+SSH_CONTROL_DIR=${SB}/cm
+RESTORE_ACTIVE_WAIT=0
+EOF
+    printf '%s\n' "${CONFIG_JSON}" > "${SB}/config.json"
+    cat > "${SB}/stub/ssh" <<'STUB'
+#!/usr/bin/env bash
+cmd="${*: -1}"
+stdin=""
+[ -t 0 ] || stdin="$(cat)"
+echo "CMD: ${cmd}" >> "${FAKE_TRACE}"
+[ -z "${stdin}" ] || echo "STDIN: $(printf '%s' "${stdin}" | tr '\n' ' ')" >> "${FAKE_TRACE}"
+if [ -n "${FAKE_SSH_FAIL_ON:-}" ] && printf '%s' "${cmd}" | grep -Eq "${FAKE_SSH_FAIL_ON}"; then
+    echo "stub: failing on request" >&2; exit 1
+fi
+case "${cmd}" in
+    *"up -d --no-deps db"*) touch "${FAKE_TRACE}.swapped" ;;
+esac
+swapped=0; [ -e "${FAKE_TRACE}.swapped" ] && swapped=1
+case "${cmd}" in
+    *.topology*) [ "${FAKE_BG:-0}" = 1 ] && echo bluegreen; exit 0 ;;
+    *"config --format json"*) cat "${FAKE_CONFIG}"; exit 0 ;;
+    *"volume inspect"*) if [ "${FAKE_VOLUME_EXISTS:-0}" = 1 ]; then echo yes; else echo no; fi; exit 0 ;;
+    *"Config.Image"*) echo "pgvector/pgvector:0.8.6-pg18"; echo "repo_pgdata"; exit 0 ;;
+    *DockerRootDir*) echo "${FAKE_AVAIL:-100000000000}"; exit 0 ;;
+    *"pg_dump --version"*) echo "pg_dump (PostgreSQL) 19.0"; exit 0 ;;
+    *"cat /backups/daily/LATEST"*) echo 2026-12-10; exit 0 ;;
+    *Health.Status*) exit 0 ;;
+esac
+case "${stdin}" in
+    *server_version_num*) if [ "${swapped}" = 1 ]; then echo "${FAKE_NEW_VERSION:-190000}"; else echo "${FAKE_VERSION:-180007}"; fi ;;
+    *pg_database_size*) echo "${FAKE_DBSIZE:-1000000}" ;;
+    *query_to_xml*) if [ "${swapped}" = 1 ]; then printf '%b\n' "${FAKE_AFTER_COUNTS:-a 1\nb 2}"; else printf '%b\n' "${FAKE_BEFORE_COUNTS:-a 1\nb 2}"; fi ;;
+    *indisvalid*) echo "${FAKE_INVALID_INDEXES:-0}" ;;
+    *pg_extension*) echo "${FAKE_VECTOR:-1}" ;;
+esac
+exit 0
+STUB
+    chmod +x "${SB}/stub/ssh"
+}
+
+# run_pgu — runs pg-upgrade in the sandbox; sets OUT, RC, TRACE.
+run_pgu() {
+    RC=0
+    : > "${SB}/trace"; rm -f "${SB}/trace.swapped"
+    OUT="$(PATH="${SB}/stub:${PATH}" FAKE_TRACE="${SB}/trace" FAKE_CONFIG="${SB}/config.json" \
+           "${SB}/bin/remote.sh" pg-upgrade 2>&1 </dev/null)" || RC=$?
+    TRACE="$(cat "${SB}/trace")"
+}
+
+# line_of REGEX [AFTER] — number of the first trace CMD line after AFTER matching REGEX; empty if none.
+line_of() {
+    printf '%s\n' "${TRACE}" | grep -n '^CMD:' | awk -F: -v a="${2:-0}" '$1>a' \
+        | grep -E -m1 -- "$1" | cut -d: -f1 || true
+}
+need() { local n; n="$(line_of "$@")"; [[ -n "${n}" ]] || fail "trace lacks /$1/ (after ${2:-0})"$'\n'"${TRACE}"; echo "${n}"; }
+cmds() { printf '%s\n' "${TRACE}" | grep '^CMD:' || true; }
+
+test_help_names_it() {
+    setup
+    out="$(PATH="${SB}/stub:${PATH}" "${SB}/bin/remote.sh" pg-upgrade --help 2>&1)" || fail "--help failed"
+    echo "${out}" | grep -q "pg-upgrade" || fail "no help text"
+    ok "pg-upgrade --help"
+}
+
+test_steps_in_order() {
+    setup; FAKE_BG=1 run_pgu
+    [[ "${RC}" -eq 0 ]] || fail "pg-upgrade failed rc=${RC}: ${OUT}"$'\n'"${TRACE}"
+    local a b c d e f g h
+    a="$(need 'docker rm -f')"
+    b="$(need 'up -d --no-deps backup' "${a}")"
+    c="$(need 'rm -s -f wikantik-blue wikantik-green' "${b}")"
+    d="$(need 'backup daily' "${c}")"
+    e="$(need 'rm -s -f db' "${d}")"
+    f="$(need 'up -d --no-deps db' "${e}")"
+    g="$(need 'restore /backups/daily/' "${f}")"
+    h="$(need 'reset-lease' "${g}")"
+    need 'up -d --no-recreate' "${h}" >/dev/null
+    echo "${OUT}" | grep -q 'pg-upgrade 1/9' || fail "no step banner"
+    echo "${OUT}" | grep -q 'pg-upgrade 9/9' || fail "no 9/9 banner"
+    printf '%s\n' "${TRACE}" | grep -q 'old_volume=repo_pgdata' || fail "state file lacks old_volume"
+    printf '%s\n' "${TRACE}" | grep -q 'new_volume=repo_pgdata19' || fail "state file lacks new_volume"
+    printf '%s\n' "${TRACE}" | grep -q 'snapshot=/backups/daily/2026-12-10' || fail "state file lacks snapshot"
+    printf '%s\n' "${TRACE}" | grep -q 'finished=' || fail "state file lacks finished"
+    ok "pg_upgrade_steps_in_order"
+}
+
+test_single_topology_starts_apps() {
+    setup; run_pgu
+    [[ "${RC}" -eq 0 ]] || fail "rc=${RC}: ${OUT}"
+    local g
+    g="$(need 'restore /backups/daily/')"
+    need 'up -d$' "${g}" >/dev/null
+    ! cmds | grep -q reset-lease || fail "single host must not reset a lease"
+    ok "pg_upgrade single topology starts apps plainly"
+}
+
+test_dry_run_trace() {
+    setup
+    out="$(DRY_RUN_TOPOLOGY=bluegreen PATH="${SB}/stub:${PATH}" "${SB}/bin/remote.sh" --dry-run pg-upgrade 2>&1 </dev/null)" \
+        || fail "dry run failed: ${out}"
+    for p in 'rm -f' 'no-deps backup' 'rm -s -f' 'backup daily' 'rm -s -f db' 'no-deps db' 'restore /backups/daily/' 'reset-lease'; do
+        echo "${out}" | grep -q -- "${p}" || fail "dry run lacks ${p}"$'\n'"${out}"
+    done
+    ok "pg_upgrade dry run prints the full plan"
+}
+
+test_takes_deploy_lock() {
+    setup; run_pgu
+    [[ "${RC}" -eq 0 ]] || fail "rc=${RC}: ${OUT}"
+    need 'flock' >/dev/null
+    local l g; l="$(need 'flock')"; g="$(need 'rm -s -f db')"
+    [[ "${l}" -lt "${g}" ]] || fail "lock not taken before the swap"
+    ok "pg_upgrade_takes_deploy_lock"
+}
+
+test_noop_when_already_on_target() {
+    setup; FAKE_VERSION=190000 run_pgu
+    [[ "${RC}" -eq 0 ]] || fail "rc=${RC}: ${OUT}"
+    echo "${OUT}" | grep -q 'already on PostgreSQL 19' || fail "no already-on message: ${OUT}"
+    ! cmds | grep -q ' rm ' || fail "no-op ran rm"
+    ! cmds | grep -q 'rm -' || fail "no-op ran rm"
+    ! cmds | grep -q 'flock' || fail "no-op took the lock"
+    ok "pg_upgrade_noop_when_already_on_target"
+}
+
+test_refuses_older_target() {
+    setup; FAKE_VERSION=200000 run_pgu
+    [[ "${RC}" -eq 2 ]] || fail "expected exit 2, got ${RC}: ${OUT}"
+    ! cmds | grep -q 'rm -' || fail "refusal ran rm"
+    ok "pg_upgrade_refuses_older_target"
+}
+
+test_refuses_existing_target_volume() {
+    setup; FAKE_VOLUME_EXISTS=1 run_pgu
+    [[ "${RC}" -eq 2 ]] || fail "expected exit 2, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -q 'repo_pgdata19' || fail "does not name the volume: ${OUT}"
+    echo "${OUT}" | grep -q 'repo_pgdata' || fail "does not name the running volume"
+    ! cmds | grep -q 'rm -' || fail "refusal ran rm"
+    ! cmds | grep -q 'flock' || fail "refusal took the lock"
+    ok "pg_upgrade_refuses_existing_target_volume"
+}
+
+test_refuses_low_disk() {
+    setup; FAKE_AVAIL=2000000 FAKE_DBSIZE=1000000 run_pgu
+    [[ "${RC}" -eq 2 ]] || fail "expected exit 2, got ${RC}: ${OUT}"
+    ! cmds | grep -q 'rm -' || fail "refusal ran rm"
+    ok "pg_upgrade refuses low disk"
+}
+
+test_backup_failure_restarts_apps() {
+    setup; FAKE_BG=1 FAKE_SSH_FAIL_ON='backup daily' run_pgu
+    [[ "${RC}" -eq 1 ]] || fail "expected exit 1, got ${RC}: ${OUT}"
+    ! cmds | grep -q 'rm -s -f db' || fail "db was removed after a failed backup"
+    local d; d="$(need 'backup daily')"
+    need 'up -d --no-recreate' "${d}" >/dev/null
+    ok "pg_upgrade_backup_failure_restarts_apps"
+}
+
+test_count_mismatch_keeps_apps_down() {
+    setup; FAKE_AFTER_COUNTS='a 1\nb 3' run_pgu
+    [[ "${RC}" -eq 1 ]] || fail "expected exit 1, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -q 'pg-rollback' || fail "no pg-rollback hint: ${OUT}"
+    local g; g="$(need 'restore /backups/daily/')"
+    [[ -z "$(line_of 'up -d' "${g}")" ]] || fail "apps started after a count mismatch"
+    ok "pg_upgrade_count_mismatch_keeps_apps_down"
+}
+
+test_invalid_index_keeps_apps_down() {
+    setup; FAKE_INVALID_INDEXES=2 run_pgu
+    [[ "${RC}" -eq 1 ]] || fail "expected exit 1, got ${RC}"
+    echo "${OUT}" | grep -q 'pg-rollback' || fail "no pg-rollback hint"
+    ok "pg_upgrade invalid index keeps apps down"
+}
+
+test_help_names_it
+test_steps_in_order
+test_single_topology_starts_apps
+test_dry_run_trace
+test_takes_deploy_lock
+test_noop_when_already_on_target
+test_refuses_older_target
+test_refuses_existing_target_volume
+test_refuses_low_disk
+test_backup_failure_restarts_apps
+test_count_mismatch_keeps_apps_down
+test_invalid_index_keeps_apps_down
+echo "all pg-upgrade tests passed"

@@ -424,7 +424,9 @@ dispatched when it was taken are dispatched then).
 
 **A restore into a new cluster needs the step below.** §5.1 (`bin/dr-restore.sh` onto a fresh host) is this case,
 and so is any dump-and-restore into a newly created cluster (a cloud move, a dump-and-restore major-version
-upgrade, a recreated database volume). The dump copies `work_event.tx` and the cursors from the old cluster, whose
+upgrade, a recreated database volume). `bin/remote.sh pg-upgrade` (the major-version upgrade,
+[WikantikOperations §1.27](WikantikOperations.md#127-major-postgresql-upgrade)) runs this step itself: it reads the
+block below at run time, runs it before any app starts and checks the result. The dump copies `work_event.tx` and the cursors from the old cluster, whose
 transaction ids are far higher than the new cluster's. Every new event then gets a `tx` below the restored cursors
 and is never picked up: the inbox, email and every webhook stop, silently (no error, and
 `wikantik_work_dispatcher_alive` still reads 1). Moving the cursors to the newest *restored* event does not help

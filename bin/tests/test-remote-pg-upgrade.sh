@@ -6,7 +6,10 @@
 # (server_version_num before the swap, default 180007), FAKE_NEW_VERSION (after, default 190000),
 # FAKE_VOLUME_EXISTS=1, FAKE_VOLUME_ATTACHED (container ids using the target volume), FAKE_VOLUME_FILE
 # (a non-directory found in it), FAKE_AVAIL (bytes free), FAKE_DBSIZE, FAKE_BEFORE_COUNTS /
-# FAKE_AFTER_COUNTS, FAKE_SSH_FAIL_ON=<regex> (exit 1 when the remote command matches).
+# FAKE_AFTER_COUNTS, FAKE_CURSOR_BAD (rows the post-rebase cursor check reports, default 0),
+# FAKE_SSH_FAIL_ON=<regex> (exit 1 when the remote command matches). The raw stdin of the Nth remote
+# command is kept in ${FAKE_TRACE}.in.N. The sandbox holds a copy of docs/admin/BackupAndRecovery.md,
+# where pg-upgrade reads the work-cursor rebase block.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -23,8 +26,9 @@ CONFIG_JSON='{"name":"repo","services":{"db":{"image":"pgvector/pgvector:0.8.7-p
 # setup — a sandbox with remote.sh, a remote.env and the stubs; sets SB.
 setup() {
     SB="$(mktemp -d)"; TMPS+=("${SB}")
-    mkdir -p "${SB}/bin" "${SB}/stub"
+    mkdir -p "${SB}/bin" "${SB}/stub" "${SB}/docs/admin"
     cp bin/remote.sh "${SB}/bin/"
+    cp docs/admin/BackupAndRecovery.md "${SB}/docs/admin/"
     cat > "${SB}/remote.env" <<EOF
 REMOTE_HOST=test.example.invalid
 REMOTE_USER=tester
@@ -39,7 +43,8 @@ EOF
 #!/usr/bin/env bash
 cmd="${*: -1}"
 stdin=""
-[ -t 0 ] || stdin="$(cat)"
+n="$(grep -c '^CMD:' "${FAKE_TRACE}" || true)"; n=$((n + 1))
+if [ ! -t 0 ]; then cat > "${FAKE_TRACE}.in.${n}"; stdin="$(cat "${FAKE_TRACE}.in.${n}")"; fi
 echo "CMD: ${cmd}" >> "${FAKE_TRACE}"
 [ -z "${stdin}" ] || echo "STDIN: $(printf '%s' "${stdin}" | tr '\n' ' ')" >> "${FAKE_TRACE}"
 if [ -n "${FAKE_SSH_FAIL_ON:-}" ] && printf '%s' "${cmd}" | grep -Eq "${FAKE_SSH_FAIL_ON}"; then
@@ -72,6 +77,7 @@ case "${stdin}" in
     *pg_auth_members*) if [ "${swapped}" = 1 ]; then printf '%b\n' "${FAKE_ROLES_AFTER:-role wikantik login=t super=t\\nrole wikantik_exporter login=t super=f}"; else printf '%b\n' "${FAKE_ROLES_BEFORE:-role wikantik login=t super=t\\nrole wikantik_exporter login=t super=f}"; fi ;;
     *indisvalid*) echo "${FAKE_INVALID_INDEXES:-0}" ;;
     *pg_extension*) echo "${FAKE_VECTOR:-1}" ;;
+    *"e.tx > c.tx"*) echo "${FAKE_CURSOR_BAD:-0}" ;;
 esac
 exit 0
 STUB
@@ -81,7 +87,7 @@ STUB
 # run_pgu — runs pg-upgrade in the sandbox; sets OUT, RC, TRACE.
 run_pgu() {
     RC=0
-    : > "${SB}/trace"; rm -f "${SB}/trace.swapped"
+    : > "${SB}/trace"; rm -f "${SB}/trace.swapped" "${SB}"/trace.in.*
     OUT="$(PATH="${SB}/stub:${PATH}" FAKE_TRACE="${SB}/trace" FAKE_CONFIG="${SB}/config.json" \
            "${SB}/bin/remote.sh" pg-upgrade 2>&1 </dev/null)" || RC=$?
     TRACE="$(cat "${SB}/trace")"
@@ -461,8 +467,106 @@ test_globals_apply_failure_keeps_apps_down() {
     ok "pg_upgrade failed globals apply keeps apps down"
 }
 
+# ---------- work-notification cursor rebase (BackupAndRecovery section 5.3) ----------
+
+REBASE_CMD='&& test -f docker-compose.yml && cat \| docker compose .* exec -T db sh -c .psql .*ON_ERROR_STOP=1'
+
+# doc_block FILE — the lines inside the sql fence between the work-cursor-rebase markers (what psql must get).
+doc_block() {
+    awk '/<!-- work-cursor-rebase:begin -->/{b=1; next} /<!-- work-cursor-rebase:end -->/{b=0} b && /^```/{f++; next} b && f==1' "$1"
+}
+
+# line_of_stdin REGEX — number of the first trace STDIN line matching REGEX; empty if none.
+line_of_stdin() { printf '%s\n' "${TRACE}" | grep -n '^STDIN:' | grep -E -m1 -- "$1" | cut -d: -f1 || true; }
+
+test_rebase_after_checks_before_verified() {
+    setup; run_pgu
+    [[ "${RC}" -eq 0 ]] || fail "rc=${RC}: ${OUT}"
+    local vec rb chk ver rl
+    vec="$(line_of_stdin 'pg_extension')"; [[ -n "${vec}" ]] || fail "no vector check traced"
+    rb="$(need "${REBASE_CMD}" "${vec}")"
+    chk="$(line_of_stdin 'e\.tx > c\.tx')"; [[ -n "${chk}" && "${chk}" -gt "${rb}" ]] || fail "no cursor check after the rebase"
+    ver="$(need 'cat >> .*pg-upgrade-state' "${chk}")"
+    printf '%s\n' "${TRACE}" | sed -n "$((ver + 1))p" | grep -q '^STDIN: verified=' || fail "the append after the check is not verified="
+    rl="$(need 'reset-lease' "${ver}")"
+    [[ "$(line_of 'up -d --no-recreate|reset-lease' "${vec}")" -eq "${rl}" ]] || fail "an app start ran before verified="
+    echo "${OUT}" | grep -q 'work-notification cursors rebased' || fail "no rebase line in the output: ${OUT}"
+    ok "pg_upgrade rebases the work cursors after the checks, before verified= and the apps"
+}
+
+# Executes the traced rebase command with the stdin pg-upgrade sent: psql's stdin must be the doc block, byte for byte.
+test_rebase_sql_reaches_psql() {
+    setup
+    local repo="${SB}/repo" home="${SB}/home" log="${SB}/docker.log"
+    sed -i "s#/tmp/repo#${repo}#" "${SB}/remote.env"
+    mkdir -p "${repo}" "${home}" "${SB}/fakebin"
+    : > "${repo}/docker-compose.yml"
+    cat > "${SB}/fakebin/docker" <<'FAKE'
+#!/usr/bin/env bash
+{ echo "PWD=${PWD}"; echo "ARGS=$*"; } >> "${FAKE_DOCKER_LOG}"
+if [ ! -t 0 ]; then cat > "${FAKE_DOCKER_LOG}.stdin"; fi
+exit 0
+FAKE
+    chmod +x "${SB}/fakebin/docker"
+    run_pgu
+    [[ "${RC}" -eq 0 ]] || fail "rc=${RC}: ${OUT}"
+    local k c
+    k="$(cmds | grep -n -E -m1 -- "${REBASE_CMD}" | cut -d: -f1 || true)"
+    [[ -n "${k}" && -f "${SB}/trace.in.${k}" ]] || fail "no rebase command with stdin traced"$'\n'"${TRACE}"
+    c="$(cmds | sed -n "${k}p" | sed 's/^CMD: //')"
+    : > "${log}"; rm -f "${log}.stdin"
+    ( cd "${home}" && PATH="${SB}/fakebin:${PATH}" FAKE_DOCKER_LOG="${log}" bash -c "${c}" < "${SB}/trace.in.${k}" ) \
+        || fail "executing the rebase command failed: ${c}"
+    grep -qx "PWD=${repo}" "${log}" || fail "rebase: docker ran outside the repo dir: $(cat "${log}")"
+    # shellcheck disable=SC2016  # the literal text docker receives; the container expands it
+    grep -q 'ARGS=compose .* exec -T db sh -c psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' "${log}" \
+        || fail "rebase: psql args: $(cat "${log}")"
+    doc_block docs/admin/BackupAndRecovery.md > "${SB}/expected.sql"
+    if ! grep -qx 'BEGIN;' "${SB}/expected.sql" || ! grep -qx 'COMMIT;' "${SB}/expected.sql"; then fail "the doc block itself is wrong"; fi
+    cmp "${SB}/expected.sql" "${log}.stdin" || fail "psql's stdin differs from the doc block"
+    ok "pg_upgrade sends the documented rebase block to psql byte for byte, in the repo dir"
+}
+
+test_rebase_failures_keep_apps_down() {
+    local how
+    for how in rebase check; do
+        setup
+        if [[ "${how}" == rebase ]]; then FAKE_SSH_FAIL_ON='&& cat \| docker compose' run_pgu; else FAKE_CURSOR_BAD=2 run_pgu; fi
+        [[ "${RC}" -eq 1 ]] || fail "${how}: expected exit 1, got ${RC}: ${OUT}"
+        echo "${OUT}" | grep -q 'pg-rollback' || fail "${how}: no pg-rollback hint: ${OUT}"
+        echo "${OUT}" | grep -q 'FAILED after the switch' || fail "${how}: not the after-switch failure: ${OUT}"
+        ! printf '%s\n' "${TRACE}" | grep -q '^STDIN: verified=' || fail "${how}: verified= recorded"
+        [[ -z "$(line_of 'reset-lease|up -d --no-recreate' "$(need 'restore /backups/')")" ]] || fail "${how}: apps started"
+    done
+    ok "pg_upgrade rebase or cursor-check failure keeps apps down"
+}
+
+test_rebase_block_refusals() {
+    local how
+    for how in missing duplicated no-commit; do
+        setup
+        case "${how}" in
+            missing) rm "${SB}/docs/admin/BackupAndRecovery.md" ;;
+            duplicated) awk '/<!-- work-cursor-rebase:begin -->/{b=1} b{print} /<!-- work-cursor-rebase:end -->/{b=0}' \
+                            docs/admin/BackupAndRecovery.md >> "${SB}/docs/admin/BackupAndRecovery.md" ;;
+            no-commit) sed -i '/<!-- work-cursor-rebase:begin -->/,/<!-- work-cursor-rebase:end -->/{/^COMMIT;$/d}' \
+                            "${SB}/docs/admin/BackupAndRecovery.md" ;;
+        esac
+        run_pgu
+        [[ "${RC}" -eq 2 ]] || fail "${how}: expected exit 2, got ${RC}: ${OUT}"
+        echo "${OUT}" | grep -q 'work-cursor-rebase' || fail "${how}: does not name the block: ${OUT}"
+        ! cmds | grep -q 'flock' || fail "${how}: refusal took the lock"
+        ! cmds | grep -Eq 'rm -s -f|docker rm -f' || fail "${how}: refusal removed a container"
+    done
+    ok "pg_upgrade refuses a missing, duplicated or incomplete rebase block"
+}
+
 test_help_names_it
 test_steps_in_order
+test_rebase_after_checks_before_verified
+test_rebase_sql_reaches_psql
+test_rebase_failures_keep_apps_down
+test_rebase_block_refusals
 test_single_topology_refused
 test_dry_run_trace
 test_takes_deploy_lock
@@ -500,7 +604,7 @@ git_sandbox() {
 # run_pgr ARGS... — runs pg-rollback in the sandbox; sets OUT, RC, TRACE. Env knobs pass through.
 run_pgr() {
     RC=0
-    : > "${SB}/trace"; rm -f "${SB}/trace.swapped"
+    : > "${SB}/trace"; rm -f "${SB}/trace.swapped" "${SB}"/trace.in.*
     OUT="$(PATH="${SB}/stub:${PATH}" FAKE_TRACE="${SB}/trace" FAKE_CONFIG="${SB}/config.json" \
            "${SB}/bin/remote.sh" pg-rollback "$@" 2>&1 </dev/null)" || RC=$?
     TRACE="$(cat "${SB}/trace")"

@@ -1408,6 +1408,24 @@ _pgu_wait_db_tcp() {
     _ssh "${PGU_DC} exec -T backup sh -c 'i=0; while [ \$i -lt 12 ]; do pg_isready -q -h db -U \"\$POSTGRES_USER\" && exit 0; i=\$((i+1)); sleep 5; done; exit 1'"
 }
 
+# The work-notification cursor rebase (BackupAndRecovery section 5.3) is read from the doc at run time: one copy.
+PGU_REBASE_DOC="docs/admin/BackupAndRecovery.md"
+
+# _pgu_rebase_sql FILE — print the lines inside the sql fence between the work-cursor-rebase markers of FILE (the
+# block WorkRestoreCursorPostgresTest runs). Fails unless there is exactly one marker pair and one non-empty block
+# holding a BEGIN; line and a COMMIT; line.
+_pgu_rebase_sql() {
+    local sql
+    sql="$(awk '
+        index($0, "<!-- work-cursor-rebase:begin -->") { nb++; inb = 1; fence = 0; next }
+        index($0, "<!-- work-cursor-rebase:end -->") { ne++; inb = 0; next }
+        inb && /^```/ { fence++; next }
+        inb && fence == 1 { print }
+        END { if (nb != 1 || ne != 1) exit 3 }' "$1")" || return 1
+    [[ -n "${sql//[[:space:]]/}" ]] && grep -qx 'BEGIN;' <<<"${sql}" && grep -qx 'COMMIT;' <<<"${sql}" || return 1
+    printf '%s\n' "${sql}"
+}
+
 # _pgu_refuse_single WHO TOPOLOGY — exit 2 unless TOPOLOGY is bluegreen. On a single-topology host a plain
 # `up -d` (container.sh, remote.sh deploy) recreates db on the new, empty volume, so neither command runs there.
 _pgu_refuse_single() {
@@ -1488,8 +1506,10 @@ it runs from this workstation. Steps (each prints "pg-upgrade N/9: ..."):
     again, exit 1)
   6 exact row counts of every public table, saved before
   7 new db server on the new volume (healthy, then accepting TCP from the sidecar)
-  8 restore of the copy, counts compared, no invalid index, vector installed (any failure: apps
-    left down, the recovery printed, exit 1); then the state file gets verified=
+  8 restore of the copy, counts compared, no invalid index, vector installed; the work-notification
+    cursors rebased (the block in docs/admin/BackupAndRecovery.md section 5.3, read at preflight;
+    a missing or doubled block refuses) and checked (any failure: apps left down, the recovery
+    printed, exit 1); then the state file gets verified=
   9 apps started; the state file gets finished=
 
 Artifacts (before/after counts, role facts, the globals file with password hashes) go to
@@ -1630,6 +1650,12 @@ EOF
             fi
         done
         echo "pg-upgrade: PostgreSQL ${run_major} -> ${target_major}; ${old_volume} (kept) -> ${new_volume}; ${size} bytes to move."
+    fi
+    # The restore lands in a new cluster: the work-notification cursors need the section 5.3 rebase, read here.
+    local rebase_sql
+    if ! rebase_sql="$(_pgu_rebase_sql "${PGU_REBASE_DOC}")"; then
+        echo "pg-upgrade: REFUSED: ${PGU_REBASE_DOC} does not hold exactly one non-empty work-cursor-rebase block (markers, an sql fence, BEGIN; and COMMIT;). Nothing was changed." >&2
+        exit 2
     fi
 
     # ---- 2/9 deploy lock ----
@@ -1789,6 +1815,25 @@ EOF
         _pgu_psql <<<"select count(*) from pg_index where not indisvalid;"
         _pgu_psql <<<"select count(*) from pg_extension where extname = 'vector';"
     fi
+
+    # Work notifications compare transaction ids, and the restored ones come from the old cluster: rebase every
+    # restored event and cursor (one transaction, the doc's BEGIN/COMMIT block), as the database owner.
+    if ! printf '%s\n' "${rebase_sql}" \
+        | _ssh "cd $(printf '%q' "${REMOTE_REPO_DIR}") && test -f docker-compose.yml && cat | ${PGU_COMPOSE} exec -T db sh -c 'psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -v ON_ERROR_STOP=1 -q'"; then
+        _pgu_after_swap_failure "the work-notification cursor rebase (BackupAndRecovery section 5.3) failed"
+    fi
+    local cursor_sql="select (select count(*) from work_event e where exists (select 1 from work_notify_cursor c where e.tx > c.tx))
+ + (select count(*) from work_webhook w where exists (select 1 from work_event e where e.tx > w.cursor_tx))
+ + (select count(*) from work_notify_cursor c where c.event_id < coalesce((select max(id) from work_event), 0))
+ + (select count(*) from work_webhook w where w.cursor_event_id < coalesce((select max(id) from work_event), 0));"
+    if [[ "${DRY_RUN}" -eq 0 ]]; then
+        local behind
+        behind="$(_pgu_psql <<<"${cursor_sql}" | tr -d '[:space:]')" || behind=""
+        [[ "${behind}" == "0" ]] || _pgu_after_swap_failure "after the cursor rebase, '${behind}' events or cursors are out of order (want 0)"
+    else
+        _pgu_psql <<<"${cursor_sql}"
+    fi
+    echo "pg-upgrade 8/9: work-notification cursors rebased (BackupAndRecovery section 5.3)"
 
     # The database is proven: record it before anything can fail starting the apps.
     if printf 'verified=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" | _ssh "cat >> $(printf '%q' "${state}")"; then

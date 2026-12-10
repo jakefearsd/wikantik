@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.10] - 2026-12-10
+
 - Design: library leverage pass, stage 1 (spec `docs/superpowers/specs/2026-12-10-library-leverage-pass-design.md`). Hand-kept code gives way to what the JDK and existing libraries already provide; no behaviour change is intended except the fixes below.
   - The `/tools/*` rate limiter is the shared Caffeine `SlidingWindowRateLimiter` (`ToolsRateLimiter` deleted). The login throttle and the password-reset throttle share a Caffeine-backed `SlidingWindowCounter` (`TimedCounterList` deleted). `SectionAnchorCache` is a Caffeine cache, `CallerIdentity` a `ScopedValue`, and hex encoding uses `HexFormat`. `ByteUtils`, `TextUtil.replaceString(String,String,String)` and `TextUtil.toHexString` are deleted.
   - Apache Jena 6.3.0 (libthrift 0.25.0, transitive).

@@ -53,6 +53,7 @@ case "${cmd}" in
     *"config --format json"*) cat "${FAKE_CONFIG}"; exit 0 ;;
     *"volume inspect"*) if [ "${FAKE_VOLUME_EXISTS:-0}" = 1 ]; then echo yes; else echo no; fi; exit 0 ;;
     *"Config.Image"*) echo "pgvector/pgvector:0.8.6-pg18"; echo "${FAKE_RUN_VOLUME:-repo_pgdata}"; exit 0 ;;
+    *"Destination"*) echo "${FAKE_RUN_VOLUME:-repo_pgdata}"; exit 0 ;;
     *"cat "*"/.pg-upgrade-state 2>/dev/null"*) [ -z "${FAKE_STATE:-}" ] || printf '%b\n' "${FAKE_STATE}"; exit 0 ;;
     *"volume ls"*) printf '%b\n' "${FAKE_VOLUMES:-repo_pgdata}"; exit 0 ;;
     *pg_dumpall*) echo "ALTER ROLE wikantik WITH LOGIN;"; echo "CREATE ROLE wikantik_exporter;"; exit 0 ;;
@@ -362,9 +363,9 @@ ROLLBACK_STATE='old_image=pgvector/pgvector:0.8.6-pg18\nold_volume=repo_pgdata\n
 git_sandbox() {
     ( cd "${SB}" && git init -q . \
       && git config user.email t@example.invalid && git config user.name t \
-      && printf 'services:\n  db:\n    image: pgvector/pgvector:0.8.6-pg18@sha256:old\n' > docker-compose.yml \
+      && printf 'services:\n  db:\n    image: pgvector/pgvector:0.8.6-pg18@sha256:old\n    volumes:\n      - pgdata:/var/lib/postgresql\n' > docker-compose.yml \
       && git add docker-compose.yml && git commit -q -m old && git tag v-old \
-      && printf 'services:\n  db:\n    image: pgvector/pgvector:0.8.7-pg19@sha256:new\n' > docker-compose.yml \
+      && printf 'services:\n  db:\n    image: pgvector/pgvector:0.8.7-pg19@sha256:new\n    volumes:\n      - pgdata19:/var/lib/postgresql\n' > docker-compose.yml \
       && git commit -q -am new )
 }
 
@@ -518,6 +519,37 @@ test_pg_rollback_help() {
     ok "pg-rollback --help"
 }
 
+test_pg_rollback_refuses_ref_not_matching_state() {
+    local st
+    # REF major (18) differs from old_image's major (17)
+    setup; git_sandbox
+    st="${ROLLBACK_STATE//0.8.6-pg18/0.7.0-pg17}"
+    FAKE_VOLUME_EXISTS=1 FAKE_STATE="${st}" run_pgr v-old
+    [[ "${RC}" -eq 2 ]] || fail "major mismatch: expected exit 2, got ${RC}: ${OUT}"
+    ! cmds | grep -q 'rm -' || fail "refusal ran rm"
+    ! cmds | grep -q 'flock' || fail "refusal took the lock"
+    # REF's volume key (pgdata) does not give old_volume
+    setup; git_sandbox
+    st="${ROLLBACK_STATE//old_volume=repo_pgdata/old_volume=repo_pgdata17}"
+    FAKE_VOLUME_EXISTS=1 FAKE_STATE="${st}" run_pgr v-old
+    [[ "${RC}" -eq 2 ]] || fail "volume mismatch: expected exit 2, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -q 'repo_pgdata17' || fail "does not name the recorded volume: ${OUT}"
+    ! cmds | grep -q 'rm -' || fail "refusal ran rm"
+    ! cmds | grep -q 'flock' || fail "refusal took the lock"
+    ok "pg_rollback refuses a REF that does not match the recorded old image and volume"
+}
+
+test_pg_rollback_mount_mismatch_leaves_apps_down() {
+    setup; git_sandbox
+    FAKE_RUN_VOLUME=repo_empty FAKE_VOLUME_EXISTS=1 FAKE_STATE="${ROLLBACK_STATE}" FAKE_VERSION=180007 FAKE_NEW_VERSION=180007 run_pgr v-old
+    [[ "${RC}" -eq 1 ]] || fail "expected exit 1, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -q 'repo_empty' || fail "does not name the mounted volume: ${OUT}"
+    local u; u="$(need 'up -d --no-deps db')"
+    [[ -z "$(line_of 'up -d$' "${u}")" && -z "$(line_of 'reset-lease' "${u}")" ]] || fail "apps started on the wrong volume"
+    ! printf '%s\n' "${TRACE}" | grep -q 'STDIN: rolled_back=' || fail "rolled_back recorded on failure"
+    ok "pg_rollback mount mismatch leaves apps down"
+}
+
 test_pg_rollback_requires_ref
 test_pg_rollback_help
 test_pg_rollback_steps_in_order
@@ -526,6 +558,8 @@ test_pg_rollback_refuses_without_old_volume
 test_pg_rollback_refuses_without_state
 test_pg_rollback_refuses_ref_without_older_major
 test_pg_rollback_wrong_server_major_leaves_apps_down
+test_pg_rollback_refuses_ref_not_matching_state
+test_pg_rollback_mount_mismatch_leaves_apps_down
 test_pg_rollback_dry_run
 test_pg_rollback_remote_commands_execute
 echo "all pg-upgrade tests passed"

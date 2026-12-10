@@ -1710,6 +1710,14 @@ _pgr_db_major() {
     elif [[ "${image}" =~ postgres:([0-9]+) ]]; then echo "${BASH_REMATCH[1]}"; fi
 }
 
+# _pgr_db_volkey — read a compose file on stdin, print the volume key mounted at /var/lib/postgresql
+# by its db service (short syntax `key:/var/lib/postgresql`); prints nothing when there is none.
+_pgr_db_volkey() {
+    awk '/^  db:[[:space:]]*$/ {in_db=1; next} in_db && /^  [A-Za-z0-9_-]+:/ {in_db=0}
+         in_db && /^[[:space:]]+-[[:space:]]*[A-Za-z0-9_.-]+:\/var\/lib\/postgresql/ {
+             v=$0; sub(/^[[:space:]]+-[[:space:]]*/, "", v); sub(/:.*/, "", v); print v; exit }'
+}
+
 cmd_pg_rollback() {
     _subcommand_help "${1:-}" <<'EOF' || return 0
 pg-rollback — put the prod database back on the volume and image it ran on before pg-upgrade.
@@ -1756,6 +1764,24 @@ EOF
         if [[ -z "${old_volume}" ]]; then
             echo "pg-rollback: REFUSED: ${state} is missing or has no old_volume (pg-upgrade writes it). Nothing was changed." >&2; exit 2
         fi
+        # What the rollback starts comes from REF's compose file: tie it to what pg-upgrade recorded.
+        # The compose project name is not asked of the host: it is the part of new_volume before the
+        # checkout's own db volume key (new_volume = <project>_<key>), so expected = <project>_<REF key>.
+        local old_image old_major cur_key ref_key project
+        old_image="$(sed -n 's/^old_image=//p' <<<"${st}" | tail -n1)"
+        old_major="$(printf 'services:\n  db:\n    image: %s\n' "${old_image}" | _pgr_db_major)"
+        if [[ "${old_major}" != "${ref_major}" ]]; then
+            echo "pg-rollback: REFUSED: ${ref} names PostgreSQL ${ref_major}, but the state file's old_image '${old_image}' is major '${old_major}'. Use a REF that ran ${old_image}. Nothing was changed." >&2; exit 2
+        fi
+        cur_key="$(_pgr_db_volkey < docker-compose.yml)"
+        ref_key="$(_pgr_db_volkey <<<"${ref_compose}")"
+        if [[ -z "${cur_key}" || -z "${ref_key}" || "${new_volume}" != *"_${cur_key}" ]]; then
+            echo "pg-rollback: REFUSED: cannot derive the compose project from new_volume '${new_volume}' and db volume key '${cur_key}' (${ref}: '${ref_key}'). Nothing was changed." >&2; exit 2
+        fi
+        project="${new_volume%"_${cur_key}"}"
+        if [[ "${project}_${ref_key}" != "${old_volume}" ]]; then
+            echo "pg-rollback: REFUSED: ${ref}'s db volume would be '${project}_${ref_key}', not the recorded old volume '${old_volume}' (compose would start an empty database). Nothing was changed." >&2; exit 2
+        fi
         exists="$(_ssh "docker volume inspect $(printf '%q' "${old_volume}") >/dev/null 2>&1 && echo yes || echo no")" \
             || { echo "pg-rollback: REFUSED: could not confirm volume ${old_volume} exists on ${REMOTE_HOST}. Nothing was changed." >&2; exit 2; }
         if [[ "$(tr -d '[:space:]' <<<"${exists}")" != "yes" ]]; then
@@ -1790,6 +1816,15 @@ EOF
     run_major="$(_pgu_server_major)" || { echo "pg-rollback: could not read the old server's version; apps are DOWN." >&2; exit 1; }
     if [[ "${DRY_RUN}" -eq 0 && "${run_major}" != "${ref_major}" ]]; then
         echo "pg-rollback: the server reports major '${run_major}', expected ${ref_major}; apps are DOWN." >&2; exit 1
+    fi
+    if [[ "${DRY_RUN}" -eq 0 ]]; then
+        local info mounted
+        info="$(_ssh "${PGU_DC} ps -q db | xargs docker inspect -f '{{range .Mounts}}{{if eq .Destination \"/var/lib/postgresql\"}}{{.Name}}{{end}}{{end}}'")" \
+            || { echo "pg-rollback: could not inspect the db container's mounts; apps are DOWN." >&2; exit 1; }
+        mounted="$(tr -d '[:space:]' <<<"${info}")"
+        if [[ "${mounted}" != "${old_volume}" ]]; then
+            echo "pg-rollback: the db mounts volume '${mounted}' at /var/lib/postgresql, expected '${old_volume}'; apps are DOWN (not started on a wrong database)." >&2; exit 1
+        fi
     fi
     echo "pg-rollback: starting the app containers"
     _start_apps_after_restore "${topology}"

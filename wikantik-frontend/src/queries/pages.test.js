@@ -220,6 +220,17 @@ describe('navigation hooks', () => {
     await waitFor(() => expect(result.current.data).toBeNull());
   });
 
+  it('usePageCluster keeps the previous cluster when the next lookup fails', async () => {
+    api.listPages.mockImplementation(({ names }) => (names[0] === 'A'
+      ? Promise.resolve({ pages: [{ cluster: 'security' }] })
+      : Promise.reject(new Error('boom'))));
+    const { result, rerender } = renderHook(({ n }) => usePageCluster(n), { wrapper: queryClientWrapper(), initialProps: { n: 'A' } });
+    await waitFor(() => expect(result.current.data).toBe('security'));
+    rerender({ n: 'B' });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.data).toBe('security');
+  });
+
   it('usePageNameSearch asks for 8 matches, only with a term', async () => {
     api.listPages.mockResolvedValue({ pages: [{ name: 'A' }] });
     renderHook(() => usePageNameSearch(''), { wrapper: queryClientWrapper() });

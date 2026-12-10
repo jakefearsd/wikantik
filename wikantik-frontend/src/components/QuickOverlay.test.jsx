@@ -76,6 +76,27 @@ describe('QuickOverlay', () => {
     expect(api.search).toHaveBeenCalledTimes(1);
   });
 
+  it('clearing the input forgets the old term: retyping sends nothing for it', async () => {
+    api.listPages.mockResolvedValue({ pages: [] });
+    api.search.mockResolvedValue({ results: [] });
+    renderOverlay();
+    type('alp');
+    await settle();
+    api.listPages.mockClear();
+    api.search.mockClear();
+    type('');
+    await settle();
+    type('b');
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(api.listPages).not.toHaveBeenCalled();
+    expect(api.search).not.toHaveBeenCalled();
+    await settle();
+    expect(api.listPages).toHaveBeenCalledTimes(1);
+    expect(api.listPages.mock.calls[0][0].q).toBe('b');
+    expect(api.search).toHaveBeenCalledTimes(1);
+    expect(api.search.mock.calls[0][0]).toBe('b');
+  });
+
   it('keeps the previous suggestions showing while the next term loads, and cancels the superseded request', async () => {
     const signals = {};
     api.listPages.mockImplementation(({ q, signal }) => {

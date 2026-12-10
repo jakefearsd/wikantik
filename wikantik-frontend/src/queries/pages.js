@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { openDailyNote } from '../utils/dailyNote';
@@ -165,13 +165,17 @@ export function useClusterPages(cluster, { enabled = true } = {}) {
  * one arrives, so the tree does not collapse while navigating.
  */
 export function usePageCluster(name) {
-  return useQuery({
+  const query = useQuery({
     queryKey: pageKeys.pageCluster(name),
     queryFn: ({ signal }) => api.listPages({ names: [name], limit: 1, signal }),
     enabled: !!name,
     select: (d) => d?.pages?.[0]?.cluster || null,
     placeholderData: keepPreviousData,
   });
+  // A failed lookup keeps the last answer (the open section stays open) instead of collapsing the tree.
+  const [last, setLast] = useState(null);
+  if (query.data !== undefined && query.data !== last) setLast(query.data);
+  return query.isError ? { ...query, data: last } : query;
 }
 
 /** Page-name matches for `term` (`{ pages }`); keeps the previous suggestions while the next term loads. */

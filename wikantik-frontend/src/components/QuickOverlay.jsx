@@ -90,10 +90,11 @@ export default function QuickOverlay({ mode = 'pages', onClose }) {
     return () => clearTimeout(id);
   }, [term, isCommand]);
 
+  // A debounced term only queries while it is still what is typed: a stale one (cleared, then retyped) waits.
   const recentQuery = useRecentChanges(8, { enabled: !login && !isCommand });
   const recentChanges = useMemo(() => (recentQuery.data?.changes || []).map((c) => c.name), [recentQuery.data]);
-  const pageQuery = usePageNameSearch(pageTerm, { enabled: !isCommand && !!term });
-  const textQuery = useTypeaheadSearch(textTerm, { enabled: !isCommand && !!term });
+  const pageQuery = usePageNameSearch(pageTerm, { enabled: !isCommand && pageTerm === term });
+  const textQuery = useTypeaheadSearch(textTerm, { enabled: !isCommand && textTerm === term });
   const pageError = pageQuery.isError;
   const pages = useMemo(() => (pageQuery.data?.pages || []).map(toEntry), [pageQuery.data]);
   const fullText = useMemo(() => (textQuery.data?.results || []).map(toEntry), [textQuery.data]);

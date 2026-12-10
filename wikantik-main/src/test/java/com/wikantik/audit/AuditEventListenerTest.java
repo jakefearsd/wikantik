@@ -309,4 +309,20 @@ class AuditEventListenerTest {
         assertTrue( e.detail().contains( "\"authStatus\":\"authenticated\"" ), e.detail() );
         assertTrue( e.detail().contains( "\"roles\":\"Authenticated,All\"" ), e.detail() );
     }
+
+    @Test
+    void accessDeniedDetailStaysValidJsonWhenAValueHoldsControlCharacters() {
+        final PagePermission perm = new PagePermission( "*:SecretPage", "edit" );
+        listener.actionPerformed( new WikiSecurityEvent(
+            this, WikiSecurityEvent.ACCESS_DENIED, named( "alice" ), perm,
+            new java.util.LinkedHashMap<>( java.util.Map.of( "reason", "line1\nline2\ttab\u0001" ) ) ) );
+
+        // strict: the default parser is lenient and accepts a raw control character inside a string
+        final com.google.gson.stream.JsonReader reader =
+            new com.google.gson.stream.JsonReader( new java.io.StringReader( onlyEntry().detail() ) );
+        reader.setStrictness( com.google.gson.Strictness.STRICT );
+        final com.google.gson.JsonObject d = com.google.gson.JsonParser.parseReader( reader ).getAsJsonObject();
+        assertEquals( "line1\nline2\ttab\u0001", d.get( "reason" ).getAsString() );
+        assertEquals( "*:SecretPage", d.get( "permission" ).getAsString() );
+    }
 }

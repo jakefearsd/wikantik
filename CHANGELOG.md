@@ -11,7 +11,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - Apache Jena 6.3.0 (libthrift 0.25.0, transitive).
   - Frontend: `Modal` is a native `<dialog>` opened with `showModal()`: the browser supplies the top layer, inert background, focus trap and Esc. `useFocusTrap` and `useScrollLock` are deleted; scroll lock is CSS. Toasts join the top layer while a modal is open.
   - Fix: the login throttle's delay fell to a negative value (no delay) after 63 failed attempts inside the window; it now stays at the 20 s cap.
-  - Fix: the rename audit record and the IndexNow request body are built with Gson, so a page name holding a quote or backslash no longer produces invalid JSON.
+  - Fix: the rename audit record, the access-denied audit detail and the IndexNow request body are built with Gson, so a quote, backslash or control character (a newline in a denial reason) no longer produces invalid JSON.
+  - Fix: a rate limiter's per-client window expires only when the client goes idle (`expireAfterAccess`). It used to be thrown away a fixed time after creation even under load, which let a busy client through at up to twice its limit for a moment: once an hour on the API limiters, and once a minute on `/tools/*`.
+  - Known: while a modal is open, toasts show above it but cannot be clicked (the browser makes everything outside an open modal dialog inert), so an error toast stays until the modal closes.
 
 ## [2.9.9] - 2026-12-09
 

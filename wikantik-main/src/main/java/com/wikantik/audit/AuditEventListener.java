@@ -183,34 +183,18 @@ public final class AuditEventListener implements WikiEventListener {
      * nothing is available (e.g. an off-thread, attribute-less, null-permission deny).
      */
     private static String deniedDetail( final String permissionName, final Map< String, String > attributes ) {
-        final StringBuilder sb = new StringBuilder( "{" );
-        boolean first = true;
-        if ( permissionName != null ) first = appendField( sb, first, "permission", permissionName );
+        final com.google.gson.JsonObject d = new com.google.gson.JsonObject();
+        if ( permissionName != null ) d.addProperty( "permission", permissionName );
         final String uri = AuditRequestContext.uri();
         final String method = AuditRequestContext.method();
-        if ( uri != null )    first = appendField( sb, first, "uri", uri );
-        if ( method != null ) first = appendField( sb, first, "method", method );
+        if ( uri != null )    d.addProperty( "uri", uri );
+        if ( method != null ) d.addProperty( "method", method );
         if ( attributes != null ) {
             for ( final Map.Entry< String, String > en : attributes.entrySet() ) {
-                if ( en.getValue() != null ) first = appendField( sb, first, en.getKey(), en.getValue() );
+                if ( en.getValue() != null ) d.addProperty( en.getKey(), en.getValue() );
             }
         }
-        if ( first ) return null;
-        return sb.append( '}' ).toString();
-    }
-
-    /** Appends a JSON {@code "key":"value"} pair, prefixing a comma when not the first field. */
-    private static boolean appendField( final StringBuilder sb, final boolean first,
-                                        final String key, final String value ) {
-        if ( !first ) sb.append( ',' );
-        sb.append( '"' ).append( escape( key ) ).append( "\":\"" ).append( escape( value ) ).append( '"' );
-        return false;
-    }
-
-    /** Minimal JSON string escaping for page names in detail JSON. */
-    private static String escape( final String s ) {
-        if ( s == null ) return "";
-        return s.replace( "\\", "\\\\" ).replace( "\"", "\\\"" );
+        return d.isEmpty() ? null : DETAIL_GSON.toJson( d );
     }
 
     /**

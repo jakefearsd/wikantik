@@ -212,16 +212,46 @@ export function countWords(text) {
 // ---- tracker hook ----
 
 /**
- * Umami's before-send hook (data-before-send): returns the payload to send it, or null to drop it. Only
- * `performance` (Web Vitals) payloads are filtered: they are kept for reader routes, and dropped for any other route
- * or when the URL cannot be classified. Everything else passes through unchanged. Never throws.
+ * Umami's before-send hook (data-before-send): returns the payload to send it, or null to drop it. Every payload has
+ * a search query scrubbed from its title (scrubSearchTitle). `performance` (Web Vitals) payloads are then kept for
+ * reader routes and dropped for any other route or when the URL cannot be classified. Never throws.
  */
 export function beforeSend(type, payload) {
-  if (type !== 'performance') return payload;
+  const scrubbed = scrubSearchTitle(payload);
+  if (type !== 'performance') return scrubbed;
+  return keepReaderRoute(scrubbed);
+}
+
+const SEARCH_TITLE = 'Search - Wikantik';
+const SEARCH_TITLE_WITH_QUERY = /^Search: /;
+
+function payloadPath(payload) {
+  return new URL(payload.url, window.location.href).pathname;
+}
+
+/**
+ * The search page titles itself `Search: <query> - Wikantik`, and every tracker payload carries document.title, so
+ * the query would reach the analytics store through the title. Replaced for any payload sent for /search, and for
+ * any payload still carrying that title (the next route's pageview can go out before React replaces the title).
+ */
+function scrubSearchTitle(payload) {
+  if (typeof payload?.title !== 'string') return payload;
+  let onSearch = false;
+  if (typeof payload.url === 'string' && payload.url !== '') {
+    try {
+      onSearch = routePath(payloadPath(payload)) === '/search';
+    } catch (e) {
+      console.debug('[analytics] payload url unreadable for the title check', e?.message || e);
+    }
+  }
+  if (!onSearch && !SEARCH_TITLE_WITH_QUERY.test(payload.title)) return payload;
+  return { ...payload, title: SEARCH_TITLE };
+}
+
+function keepReaderRoute(payload) {
   try {
     if (typeof payload?.url !== 'string' || payload.url === '') throw new Error('performance payload has no url');
-    const pathname = new URL(payload.url, window.location.href).pathname;
-    return isTrackedRoute(pathname) ? payload : null;
+    return isTrackedRoute(payloadPath(payload)) ? payload : null;
   } catch (e) {
     console.debug('[analytics] unclassifiable performance payload dropped', e?.message || e);
     return null;

@@ -239,6 +239,34 @@ describe('tracker before-send hook', () => {
     expect(beforeSend('event', payload)).toBe(payload);
   });
 
+  it('scrubs the search query from the title of every payload type sent for /search', () => {
+    for (const type of ['event', 'performance']) {
+      const out = beforeSend(type, { url: 'https://wiki.example/search', title: 'Search: secret plans - Wikantik', lcp: 900 });
+      expect(out.title).toBe('Search - Wikantik');
+      expect(out.lcp).toBe(900);
+    }
+    expect(beforeSend('event', { url: '/search', title: 'Search: secret - Wikantik', name: 'page-exit' }).title)
+      .toBe('Search - Wikantik');
+  });
+
+  it('scrubs a search title that is still set when the next page is sent', () => {
+    // the next route's pageview can go out before React replaces document.title
+    const out = beforeSend('event', { url: '/wiki/A', title: 'Search: secret - Wikantik' });
+    expect(out.title).toBe('Search - Wikantik');
+    expect(out.url).toBe('/wiki/A');
+  });
+
+  it('leaves ordinary titles alone', () => {
+    const payload = { url: '/wiki/SearchEngines', title: 'Search Engines - Wikantik' };
+    expect(beforeSend('event', payload)).toBe(payload);
+  });
+
+  it('scrubs the title even when a performance payload for /search is otherwise kept', () => {
+    window.__WIKANTIK_BASE__ = '/ctx';
+    expect(beforeSend('performance', { url: 'https://h/ctx/search', title: 'Search: x - Wikantik' }).title)
+      .toBe('Search - Wikantik');
+  });
+
   it('installTrackerHooks sets the hook on the given window', () => {
     const fakeWin = {};
     installTrackerHooks(fakeWin);

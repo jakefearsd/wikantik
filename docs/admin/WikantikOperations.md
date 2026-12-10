@@ -838,7 +838,7 @@ What it does:
   - It also stops the campaign-parameter cleanup and table-of-contents jumps from counting as navigations.
 - **The hook** (`beforeSend` in `wikantik-frontend/src/analytics/umami.js`) drops a `performance` send whose page is not a reader route.
 - **Each page view sends one performance beacon** with `lcp`, `inp`, `cls`, `fcp` and `ttfb`. Only the page a visit lands on has LCP, FCP and TTFB; later in-app pages report CLS and INP.
-- **The admin panel and `list_reader_engagement`** show a sample-weighted mean of daily p75 values, plus `vitals_samples` (V102). True percentiles and the per-page drilldown are on jakemon's Grafana dashboard "Site — wiki.wikantik.com", Web Vitals section.
+- **The admin panel and `list_reader_engagement`** show a sample-weighted mean of daily p75 values, plus `vitals_samples` (V102): the performance beacons carrying any vital, so an upper bound for any one metric. True percentiles and the per-page drilldown are on jakemon's Grafana dashboard "Site — wiki.wikantik.com", Web Vitals section.
 
 **One-time website registration.** Log in as the `wikantik` Umami account. Its password is in `docker2:~/backoffice/secrets/umami-accounts`; read it into a shell variable and never print it:
 

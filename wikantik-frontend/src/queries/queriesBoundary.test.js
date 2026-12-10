@@ -14,6 +14,7 @@ const PERMANENT = [
 ];
 
 const TEMPORARY = [ // every entry: not yet moved; stage 3a/3b/3c
+  'collab/collabTransport.js',
   'commands/useGlobalCommands.js',
   'components/admin/AddConnectorWizard.jsx',
   'components/admin/AdminApiKeysPage.jsx',
@@ -112,7 +113,8 @@ const TEMPORARY = [ // every entry: not yet moved; stage 3a/3b/3c
 
 // vitest runs from the package root (happy-dom's URL cannot resolve import.meta.url)
 const SRC = join(process.cwd(), 'src');
-const IMPORT_RE = /from\s+['"][^'"]*\/api\/(client|work)['"]/;
+// static `from '…'`, side-effect `import '…'` and dynamic `import('…')`, with an optional .js/.jsx suffix
+const IMPORT_RE = /(?:from\s+|import\s*\(?\s*)['"][^'"]*\/api\/(?:client|work)(?:\.jsx?)?['"]/;
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -127,6 +129,21 @@ const importers = walk(SRC)
   .map((f) => relative(SRC, f).split(sep).join('/'))
   .filter((f) => !f.startsWith('queries/') && !f.startsWith('api/'))
   .sort();
+
+describe('boundary import pattern', () => {
+  it.each([
+    ["import { api } from '../api/client';", true],
+    ['import { api } from "../api/client";', true],
+    ["import { apiUrl } from '../api/client.js';", true],
+    ["import { w } from '../../api/work';", true],
+    ["import '../api/client';", true],
+    ["const m = await import('../api/client');", true],
+    ["import { x } from '../api/clientUtils';", false],
+    ["import { x } from '../api/workflow';", false],
+  ])('%s -> %s', (line, expected) => {
+    expect(IMPORT_RE.test(line)).toBe(expected);
+  });
+});
 
 describe('API client boundary', () => {
   it('no file outside src/queries imports the API clients unless allow-listed', () => {

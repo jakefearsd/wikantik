@@ -21,17 +21,18 @@ package com.wikantik.rest;
 import com.google.gson.JsonObject;
 import com.wikantik.api.core.Engine;
 import com.wikantik.auth.NoSuchPrincipalException;
+import com.wikantik.auth.SlidingWindowCounter;
 import com.wikantik.auth.user.UserDatabase;
 import com.wikantik.auth.user.UserProfile;
 import com.wikantik.util.MailUtil;
 import com.wikantik.util.TextUtil;
-import com.wikantik.util.TimedCounterList;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
 
@@ -47,13 +48,32 @@ final class PasswordResetFlow {
     private static final Logger LOG = LogManager.getLogger( AuthResource.class );
 
     /** Rate limiter for password reset requests: max 3 per email per hour. */
-    private static final TimedCounterList< String > RESET_ATTEMPTS = new TimedCounterList<>();
+    private static volatile SlidingWindowCounter resetAttempts = new SlidingWindowCounter( Duration.ofHours( 1 ) );
     private static final int MAX_RESET_PER_HOUR = 3;
-    private static final long ONE_HOUR_MS = 60 * 60 * 1000L;
 
     /** Generic response for password reset to prevent email enumeration. */
     private static final String RESET_GENERIC_MESSAGE =
             "If an account exists with that email, a new password has been sent.";
+
+    /** Test seam: replaces the process-wide attempt counter (e.g. with one on a fake clock). */
+    static void useAttemptsForTest( final SlidingWindowCounter counter ) {
+        resetAttempts = counter;
+    }
+
+    /**
+     * Counts a reset request for {@code email} (case-insensitive) and returns {@code true}, or returns {@code false}
+     * without counting when the email already has {@value #MAX_RESET_PER_HOUR} requests in the last hour.
+     */
+    static boolean admitAttempt( final String email ) {
+        final String key = email.toLowerCase( Locale.ROOT );
+        synchronized( PasswordResetFlow.class ) {
+            if( resetAttempts.count( key ) >= MAX_RESET_PER_HOUR ) {
+                return false;
+            }
+            resetAttempts.record( key );
+            return true;
+        }
+    }
 
     private final AuthResource servlet;
 
@@ -80,17 +100,13 @@ final class PasswordResetFlow {
             return;
         }
 
-        // Rate limiting: clean up old entries, then check count
-        RESET_ATTEMPTS.cleanup( ONE_HOUR_MS );
-        if ( RESET_ATTEMPTS.count( email.toLowerCase( Locale.ROOT ) ) >= MAX_RESET_PER_HOUR ) {
+        // Rate limiting: a refused request is not counted; an accepted one is counted before it is processed
+        if ( !admitAttempt( email ) ) {
             LOG.warn( "Rate limit exceeded for password reset: {}", email );
             // Still return generic success to prevent enumeration
             servlet.sendJson( response, Map.of( "success", true, "message", RESET_GENERIC_MESSAGE ) );
             return;
         }
-
-        // Record this attempt
-        RESET_ATTEMPTS.add( email.toLowerCase( Locale.ROOT ) );
 
         final Engine engine = servlet.getEngine();
         final UserDatabase db = servlet.getSubsystems().auth().users().getUserDatabase();

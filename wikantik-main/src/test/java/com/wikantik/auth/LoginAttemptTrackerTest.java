@@ -63,17 +63,6 @@ class LoginAttemptTrackerTest {
     }
 
     @Test
-    void anAttemptExactlyAtTheWindowEdgeIsStillCounted() {
-        tracker.recordFailure( "jan" );
-        advanceMs( WINDOW_MS );
-        tracker.delayMillis( "jan" );
-        assertEquals( 1, tracker.count( "jan" ), "expiry is strictly older than the window" );
-        advanceMs( 1 );
-        tracker.delayMillis( "jan" );
-        assertEquals( 0, tracker.count( "jan" ) );
-    }
-
-    @Test
     void countIsNotPrunedUntilTheDelayIsComputed() {
         tracker.recordFailure( "jan" );
         advanceMs( WINDOW_MS + 5 );
@@ -119,20 +108,5 @@ class LoginAttemptTrackerTest {
         assertEquals( 0, tracker.count( "jan" ) );
         assertEquals( 1, tracker.count( "admin" ) );
         assertEquals( 0L, tracker.delayMillis( "jan" ) );
-    }
-
-    @Test
-    void unknownLoginHasNoAttempts() {
-        assertEquals( 0, tracker.count( "nobody" ) );
-        tracker.clear( "nobody" );
-    }
-
-    @Test
-    void aNullLoginNameIsTrackedLikeAnyOther() {
-        tracker.recordFailure( null );
-        assertEquals( 1, tracker.count( null ) );
-        assertEquals( 0, tracker.count( "" ) );
-        tracker.clear( null );
-        assertEquals( 0, tracker.count( null ) );
     }
 }

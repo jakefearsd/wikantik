@@ -56,7 +56,7 @@ public class SlidingWindowRateLimiter {
     }
 
     /**
-     * @param idleExpiry how long a per-client bucket may sit without a new bucket write before Caffeine evicts it
+     * @param idleExpiry how long a per-client bucket may go unused (no request from that client) before Caffeine evicts it
      */
     public SlidingWindowRateLimiter( final int globalLimit, final int perClientLimit,
                            final int maxClients, final Ticker ticker, final Duration idleExpiry ) {
@@ -67,7 +67,7 @@ public class SlidingWindowRateLimiter {
         this.globalBucket = globalLimit > 0 ? new ConcurrentLinkedDeque<>() : null;
         this.clientBuckets = Caffeine.newBuilder()
                 .maximumSize( maxClients )
-                .expireAfterWrite( idleExpiry )
+                .expireAfterAccess( idleExpiry ) // idle = not read; adding stamps to the deque is not a cache write
                 .ticker( ticker )
                 .build();
     }

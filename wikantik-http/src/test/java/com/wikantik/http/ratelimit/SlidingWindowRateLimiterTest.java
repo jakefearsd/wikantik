@@ -400,6 +400,24 @@ class SlidingWindowRateLimiterTest {
     }
 
     @Test
+    void aBusyClientKeepsItsWindowPastTheIdleExpiry() {
+        // The expiry is for IDLE buckets: a client using its bucket all along must not get a fresh, empty one
+        // when the bucket's age passes the expiry, which would let it through at up to twice its limit.
+        final AtomicLong clock = new AtomicLong( 0 );
+        final SlidingWindowRateLimiter limiter = new SlidingWindowRateLimiter( 0, 2, 10000,
+                () -> clock.get(), Duration.ofSeconds( 60 ) );
+        for ( int s = 0; s <= 50; s += 10 ) {
+            clock.set( Duration.ofSeconds( s ).toNanos() );
+            assertTrue( limiter.tryAcquire( "busy" ), "at " + s + " s" );
+        }
+        clock.set( Duration.ofMillis( 59_900 ).toNanos() );
+        assertTrue( limiter.tryAcquire( "busy" ) );
+        assertTrue( limiter.tryAcquire( "busy" ) );
+        clock.set( Duration.ofMillis( 60_100 ).toNanos() );
+        assertFalse( limiter.tryAcquire( "busy" ), "two stamps from 59.9 s are still inside the one-second window" );
+    }
+
+    @Test
     void defaultIdleExpiryRemainsOneHour() {
         final AtomicLong clock = new AtomicLong( 0 );
         final SlidingWindowRateLimiter limiter = new SlidingWindowRateLimiter( 0, 5, 10000, () -> clock.get() );

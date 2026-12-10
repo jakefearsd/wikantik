@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Design: library leverage pass, stage 1 (spec `docs/superpowers/specs/2026-12-10-library-leverage-pass-design.md`). Hand-kept code gives way to what the JDK and existing libraries already provide; no behaviour change is intended except the fixes below.
+  - The `/tools/*` rate limiter is the shared Caffeine `SlidingWindowRateLimiter` (`ToolsRateLimiter` deleted). The login throttle and the password-reset throttle share a Caffeine-backed `SlidingWindowCounter` (`TimedCounterList` deleted). `SectionAnchorCache` is a Caffeine cache, `CallerIdentity` a `ScopedValue`, and hex encoding uses `HexFormat`. `ByteUtils`, `TextUtil.replaceString(String,String,String)` and `TextUtil.toHexString` are deleted.
+  - Apache Jena 6.3.0 (libthrift 0.25.0, transitive).
+  - Frontend: `Modal` is a native `<dialog>` opened with `showModal()`: the browser supplies the top layer, inert background, focus trap and Esc. `useFocusTrap` and `useScrollLock` are deleted; scroll lock is CSS. Toasts join the top layer while a modal is open.
+  - Fix: the login throttle's delay fell to a negative value (no delay) after 63 failed attempts inside the window; it now stays at the 20 s cap.
+  - Fix: the rename audit record and the IndexNow request body are built with Gson, so a page name holding a quote or backslash no longer produces invalid JSON.
+
 ## [2.9.9] - 2026-12-09
 
 - Reader analytics: Web Vitals are collected at last. Umami starts its vitals collector only with auto-track on, and the tag had turned that off, so no vitals were ever sent. Now auto-track is on, auto-pageview is off, the tracker's own URL drops query and hash, and a before-send hook keeps vitals to reader routes. `page-exit` carries `words`, the rendered word count (SA-41 W4). The admin reader panel and `list_reader_engagement` label vitals as sample-weighted means of daily p75 and show `vitals_samples` (migration V102); true percentiles are on jakemon's site dashboard. Privacy fix: the search page's title (`Search: <query>`) no longer reaches Umami; the hook replaces it on every payload.

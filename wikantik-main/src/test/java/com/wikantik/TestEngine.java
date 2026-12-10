@@ -19,8 +19,6 @@
 
 package com.wikantik;
 
-import java.time.Duration;
-import static org.awaitility.Awaitility.await;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -329,14 +327,19 @@ public class TestEngine extends WikiEngine {
      * better signal than the silent directory race it replaces.
      */
     private void awaitBackgroundThreadsStopped() {
-        try {
-            // same thread, and blind to other threads' uncaught exceptions: this only waits, it judges nothing
-            await().atMost( Duration.ofSeconds( 10 ) ).pollInSameThread().dontCatchUncaughtExceptions()
-                   .pollDelay( Duration.ZERO ).pollInterval( Duration.ofMillis( 5 ) )
-                   .until( () -> liveBackgroundThreads().isEmpty() );
-            return;
-        } catch( final org.awaitility.core.ConditionTimeoutException e ) {
-            LOG.debug( "background threads still alive after the wait: {}", e.getMessage() );
+        // A plain loop, not Awaitility: TestEngine ships in the test-jar, and test-scope dependencies are not
+        // transitive, so Awaitility here would have to be added to every module that consumes the jar.
+        final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos( 10 );
+        while( System.nanoTime() < deadlineNanos ) {
+            if( liveBackgroundThreads().isEmpty() ) {
+                return;
+            }
+            try {
+                Thread.sleep( 5 ); // sleep kept: test-jar fixture, see above
+            } catch( final InterruptedException e ) {
+                Thread.currentThread().interrupt();
+                return;
+            }
         }
         LOG.warn( "TestEngine.shutdown: background threads still alive after 10s, "
                   + "wiping work dir anyway (expect NoSuchFileException noise): {}",

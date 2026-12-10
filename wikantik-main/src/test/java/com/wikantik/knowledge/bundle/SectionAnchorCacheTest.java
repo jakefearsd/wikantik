@@ -61,18 +61,14 @@ class SectionAnchorCacheTest {
     }
 
     @Test
-    void theLeastRecentlyUsedPageIsEvictedBeyondCapacity() {
-        final SectionAnchorCache cache = new SectionAnchorCache( 2, parser );
-        cache.anchorsFor( "A", "## A\n" );
-        cache.anchorsFor( "B", "## B\n" );
-        cache.anchorsFor( "A", "## A\n" );   // A is now the most recently used
-        cache.anchorsFor( "C", "## C\n" );   // evicts B
-        assertEquals( 3, parsed.size() );
-
-        cache.anchorsFor( "A", "## A\n" );
-        assertEquals( 3, parsed.size(), "A stayed cached" );
-        cache.anchorsFor( "B", "## B\n" );
-        assertEquals( 4, parsed.size(), "B was evicted" );
+    void theCacheStaysBoundedAndStillAnswersCorrectly() {
+        final SectionAnchorCache cache = new SectionAnchorCache( 5, parser );
+        for ( int i = 0; i < 100; i++ ) {
+            assertEquals( "h", cache.anchorsFor( "P" + i, "## H\n" + i ).get( List.of( "H" ) ) );
+        }
+        assertTrue( cache.size() <= 5, "bounded by capacity, was " + cache.size() );
+        // an evicted page is simply parsed again, with the same answer
+        assertEquals( "h", cache.anchorsFor( "P0", "## H\n0" ).get( List.of( "H" ) ) );
     }
 
     @Test

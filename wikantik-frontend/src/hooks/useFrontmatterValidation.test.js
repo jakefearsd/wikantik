@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useFrontmatterValidation } from './useFrontmatterValidation';
+import { queryClientWrapper } from '../test/queryClient';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -12,6 +13,7 @@ describe('useFrontmatterValidation', () => {
   it('debounces: many rapid edits coalesce into one validate call', async () => {
     const validate = vi.fn().mockResolvedValue({ violations: [] });
     const { rerender } = renderHook(({ m }) => useFrontmatterValidation(m, { validate, debounceMs: 400 }), {
+      wrapper: queryClientWrapper(),
       initialProps: { m: { title: 'a' } },
     });
     rerender({ m: { title: 'ab' } });
@@ -29,6 +31,7 @@ describe('useFrontmatterValidation', () => {
       .mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }))
       .mockResolvedValueOnce(ERR);
     const { result, rerender } = renderHook(({ m }) => useFrontmatterValidation(m, { validate, debounceMs: 5 }), {
+      wrapper: queryClientWrapper(),
       initialProps: { m: { title: 'a' } },
     });
     await waitFor(() => expect(validate).toHaveBeenCalledTimes(1)); // request #1 fired, pending
@@ -44,7 +47,7 @@ describe('useFrontmatterValidation', () => {
     const validate = vi.fn().mockResolvedValueOnce(ERR);
     const { result, rerender } = renderHook(
       ({ m, enabled }) => useFrontmatterValidation(m, { validate, debounceMs: 5, enabled }),
-      { initialProps: { m: { title: 'a' }, enabled: true } },
+      { initialProps: { m: { title: 'a' }, enabled: true }, wrapper: queryClientWrapper() },
     );
     await waitFor(() => expect(result.current.violations).toEqual(ERR.violations));
 
@@ -58,6 +61,7 @@ describe('useFrontmatterValidation', () => {
     vi.useRealTimers();
     const validate = vi.fn().mockResolvedValueOnce(ERR).mockRejectedValueOnce(new Error('net'));
     const { result, rerender } = renderHook(({ m }) => useFrontmatterValidation(m, { validate, debounceMs: 5 }), {
+      wrapper: queryClientWrapper(),
       initialProps: { m: { title: 'a' } },
     });
     await waitFor(() => expect(result.current.violations).toEqual(ERR.violations));

@@ -11,6 +11,7 @@ vi.mock('../api/client', () => ({
 }));
 
 import { useAttachments } from './useAttachments';
+import { createTestQueryClient, queryClientWrapper } from '../test/queryClient';
 import { api } from '../api/client';
 
 beforeEach(() => {
@@ -20,7 +21,7 @@ beforeEach(() => {
 
 describe('useAttachments', () => {
   it('does not call the API when pageName is falsy', () => {
-    renderHook(() => useAttachments(undefined));
+    renderHook(() => useAttachments(undefined), { wrapper: queryClientWrapper() });
     expect(api.listAttachments).not.toHaveBeenCalled();
   });
 
@@ -33,7 +34,7 @@ describe('useAttachments', () => {
       ],
     });
 
-    const { result } = renderHook(() => useAttachments('MyPage'));
+    const { result } = renderHook(() => useAttachments('MyPage'), { wrapper: queryClientWrapper() });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(api.listAttachments).toHaveBeenCalledWith('MyPage');
@@ -47,7 +48,7 @@ describe('useAttachments', () => {
 
   it('sets an error message when the list fetch fails', async () => {
     api.listAttachments.mockRejectedValue(new Error('list failed'));
-    const { result } = renderHook(() => useAttachments('MyPage'));
+    const { result } = renderHook(() => useAttachments('MyPage'), { wrapper: queryClientWrapper() });
 
     await waitFor(() => expect(result.current.error).toBe('list failed'));
     expect(result.current.list).toEqual([]);
@@ -56,14 +57,14 @@ describe('useAttachments', () => {
 
   it('falls back to a default error message when the rejection has none', async () => {
     api.listAttachments.mockRejectedValue({});
-    const { result } = renderHook(() => useAttachments('MyPage'));
+    const { result } = renderHook(() => useAttachments('MyPage'), { wrapper: queryClientWrapper() });
 
     await waitFor(() => expect(result.current.error).toBe('Failed to load attachments'));
   });
 
   it('uploadAttachment calls api.uploadAttachment then reloads the list', async () => {
     api.uploadAttachment.mockResolvedValue({ fileName: 'new.png' });
-    const { result } = renderHook(() => useAttachments('MyPage'));
+    const { result } = renderHook(() => useAttachments('MyPage'), { wrapper: queryClientWrapper() });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     api.listAttachments.mockResolvedValue({ attachments: [{ fileName: 'new.png' }] });
@@ -82,7 +83,7 @@ describe('useAttachments', () => {
 
   it('renameAttachment calls api.renameAttachment, reloads, and returns old/new names', async () => {
     api.renameAttachment.mockResolvedValue({ ok: true });
-    const { result } = renderHook(() => useAttachments('MyPage'));
+    const { result } = renderHook(() => useAttachments('MyPage'), { wrapper: queryClientWrapper() });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     let renameResult;
@@ -97,7 +98,7 @@ describe('useAttachments', () => {
 
   it('deleteAttachment calls api.deleteAttachment then reloads the list', async () => {
     api.deleteAttachment.mockResolvedValue({});
-    const { result } = renderHook(() => useAttachments('MyPage'));
+    const { result } = renderHook(() => useAttachments('MyPage'), { wrapper: queryClientWrapper() });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {
@@ -109,7 +110,7 @@ describe('useAttachments', () => {
   });
 
   it('exposes reload as the same fetch function, callable directly', async () => {
-    const { result } = renderHook(() => useAttachments('MyPage'));
+    const { result } = renderHook(() => useAttachments('MyPage'), { wrapper: queryClientWrapper() });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {
@@ -121,11 +122,34 @@ describe('useAttachments', () => {
 
   it('refetches when pageName changes', async () => {
     const { rerender } = renderHook(({ page }) => useAttachments(page), {
-      initialProps: { page: 'PageA' },
+      initialProps: { page: 'PageA' }, wrapper: queryClientWrapper(),
     });
     await waitFor(() => expect(api.listAttachments).toHaveBeenCalledWith('PageA'));
 
     rerender({ page: 'PageB' });
     await waitFor(() => expect(api.listAttachments).toHaveBeenCalledWith('PageB'));
+  });
+
+  it('renaming an attachment refetches the list once', async () => {
+    api.renameAttachment.mockResolvedValue({ ok: true });
+    const { result } = renderHook(() => useAttachments('MyPage'), { wrapper: queryClientWrapper() });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => { await result.current.renameAttachment('a.png', 'b.png'); });
+    await new Promise((r) => { setTimeout(r, 30); });
+    expect(api.listAttachments).toHaveBeenCalledTimes(2);
+  });
+
+  it('a slow listAttachments for page A never overwrites page B', async () => {
+    let releaseA;
+    api.listAttachments.mockImplementation((page) => (page === 'PageA'
+      ? new Promise((r) => { releaseA = () => r({ attachments: [{ fileName: 'a-file.txt' }] }); })
+      : Promise.resolve({ attachments: [{ fileName: 'b-file.txt' }] })));
+    const { result, rerender } = renderHook(({ page }) => useAttachments(page), {
+      initialProps: { page: 'PageA' }, wrapper: queryClientWrapper(createTestQueryClient()),
+    });
+    rerender({ page: 'PageB' });
+    await waitFor(() => expect(result.current.list).toEqual([{ fileName: 'b-file.txt', isImage: false }]));
+    await act(async () => { releaseA(); await new Promise((r) => { setTimeout(r, 10); }); });
+    expect(result.current.list).toEqual([{ fileName: 'b-file.txt', isImage: false }]);
   });
 });

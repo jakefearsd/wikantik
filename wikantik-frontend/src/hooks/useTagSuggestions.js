@@ -1,33 +1,13 @@
-import { useEffect, useState } from 'react';
-import { api } from '../api/client';
+import { useEffect } from 'react';
+import { useTagList } from '../queries/pages';
 
-// One fetch per browser session, shared by every editor that mounts.
-let cached = null;
+const NONE = [];
 
-function load() {
-  if (!cached) {
-    cached = api.listTags()
-      .then((data) => (data?.tags || [])
-        .slice()
-        .sort((a, b) => (b.count - a.count) || a.tag.localeCompare(b.tag))
-        .map((t) => t.tag))
-      .catch((err) => {
-        console.warn('[tag-suggestions] could not load tags; free entry still works', err?.message || err);
-        cached = null; // allow a later editor mount to retry
-        return [];
-      });
-  }
-  return cached;
-}
-
+// One request per browser session, shared by every editor that mounts (a failure lets a later mount retry).
 export function useTagSuggestions() {
-  const [tags, setTags] = useState([]);
+  const { data, error } = useTagList();
   useEffect(() => {
-    let cancelled = false;
-    load().then((t) => { if (!cancelled) setTags(t); });
-    return () => { cancelled = true; };
-  }, []);
-  return tags;
+    if (error) console.warn('[tag-suggestions] could not load tags; free entry still works', error?.message || error);
+  }, [error]);
+  return data ?? NONE;
 }
-
-export function __resetTagSuggestionsForTest() { cached = null; }

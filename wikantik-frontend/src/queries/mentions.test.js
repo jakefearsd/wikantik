@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import {
-  mentionKeys, useMyMentions, useUnreadMentionCount, useMarkMentionRead, useMarkAllMentionsRead,
+  mentionKeys, useMyMentions, useUnreadMentionCount, useMarkMentionRead, useMarkAllMentionsRead, useUnlinkedMentionScan,
 } from './mentions';
 import { createTestQueryClient, queryClientWrapper } from '../test/queryClient';
 import { api } from '../api/client';
@@ -9,7 +9,7 @@ import { api } from '../api/client';
 vi.mock('../api/client', () => ({
   api: {
     listMyMentions: vi.fn(), getMyMentionsUnreadCount: vi.fn(),
-    markMentionRead: vi.fn(), markAllMentionsRead: vi.fn(),
+    markMentionRead: vi.fn(), markAllMentionsRead: vi.fn(), scanMentions: vi.fn(),
   },
 }));
 
@@ -103,5 +103,55 @@ describe('marking mentions read', () => {
     await act(async () => { rejectAll(new Error('no')); await p; });
     await waitFor(() => expect(result.current.list.data.mentions.map((m) => m.readAt)).toEqual([null, null]));
     await waitFor(() => expect(result.current.count.data).toBe(2));
+  });
+});
+
+describe('useUnlinkedMentionScan', () => {
+  it('is keyed by page and text and normalises line endings in the request', async () => {
+    expect(mentionKeys.unlinked('P', 'a')).toEqual(['mentions', 'unlinked', 'P', 'a']);
+    api.scanMentions.mockResolvedValue({ mentions: [{ target: 'T' }] });
+    const { result } = renderHook(() => useUnlinkedMentionScan('P', 'a\r\nb'), { wrapper: queryClientWrapper() });
+    await waitFor(() => expect(result.current.data).toEqual({ mentions: [{ target: 'T' }] }));
+    expect(api.scanMentions).toHaveBeenCalledWith({ page: 'P', text: 'a\nb', signal: expect.any(AbortSignal) });
+  });
+
+  it('is idle while disabled', () => {
+    const { result } = renderHook(() => useUnlinkedMentionScan('P', 'a', { enabled: false }), { wrapper: queryClientWrapper() });
+    expect(result.current.fetchStatus).toBe('idle');
+    expect(api.scanMentions).not.toHaveBeenCalled();
+  });
+
+  it('a 503 retries after 5 s, and any other error does not retry', async () => {
+    vi.useFakeTimers();
+    api.scanMentions
+      .mockRejectedValueOnce(Object.assign(new Error('warming'), { status: 503 }))
+      .mockResolvedValueOnce({ mentions: [] });
+    const { result } = renderHook(() => useUnlinkedMentionScan('P', 'a'), { wrapper: queryClientWrapper() });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(api.scanMentions).toHaveBeenCalledTimes(1);
+    expect(result.current.failureReason?.status).toBe(503);
+    await act(async () => { await vi.advanceTimersByTimeAsync(4980); });
+    expect(api.scanMentions).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(20); });
+    expect(api.scanMentions).toHaveBeenCalledTimes(2);
+    expect(result.current.data).toEqual({ mentions: [] });
+
+    api.scanMentions.mockReset();
+    api.scanMentions.mockRejectedValue(Object.assign(new Error('boom'), { status: 500 }));
+    const other = renderHook(() => useUnlinkedMentionScan('P', 'b'), { wrapper: queryClientWrapper() });
+    await act(async () => { await vi.advanceTimersByTimeAsync(20000); });
+    expect(api.scanMentions).toHaveBeenCalledTimes(1);
+    expect(other.result.current.isError).toBe(true);
+  });
+
+  it('an identical re-scan still delivers a new mentions array (the editor tells scans apart by identity)', async () => {
+    api.scanMentions.mockResolvedValue({ mentions: [{ target: 'T' }] });
+    const { result } = renderHook(() => useUnlinkedMentionScan('P', 'a'), { wrapper: queryClientWrapper() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const first = result.current.data.mentions;
+    await act(async () => { await result.current.refetch(); });
+    await waitFor(() => expect(api.scanMentions).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.data.mentions).not.toBe(first));
+    expect(result.current.data.mentions).toEqual(first);
   });
 });

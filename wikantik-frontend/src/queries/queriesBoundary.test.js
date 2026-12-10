@@ -82,13 +82,7 @@ const TEMPORARY = [ // every entry: not yet moved; stage 3a/3b/3c
   'components/work/WorkTimeline.jsx',
   'components/work/WorkWatchButton.jsx',
   'components/work/WorkWebhooks.jsx',
-  'hooks/useAttachments.js',
-  'hooks/useFrontmatterValidation.js',
-  'hooks/useMissingPages.js',
   'hooks/usePagePreview.js',
-  'hooks/useTagSuggestions.js',
-  'hooks/useUnlinkedMentions.js',
-  'hooks/useWikiLinkResolution.js',
   'hooks/useWorkNavVisible.js',
   'hooks/useWorkUnread.js',
 ];

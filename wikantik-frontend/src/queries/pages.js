@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { openDailyNote } from '../utils/dailyNote';
+import { MAX_NAMES } from '../utils/pageNameQuery';
 
 /**
  * Query keys for wiki pages. Everything about one page nests under `['page', name]`; lists that span pages
@@ -26,6 +27,7 @@ export const pageKeys = {
   pageCluster: (name) => ['pages', 'page-cluster', name],
   pageSearch: (term) => ['pages', 'search', term],
   myPages: () => ['pages', 'mine'],
+  tags: () => ['pages', 'tags'],
   resolve: (names) => ['pages', 'resolve', names],
   missing: (names) => ['pages', 'missing', names],
   graph: () => ['pages', 'graph'],
@@ -195,6 +197,43 @@ export function usePageNameSearch(term, { enabled = true } = {}) {
     enabled: enabled && !!term,
     placeholderData: keepPreviousData,
   });
+}
+
+const toTagNames = (d) => (d?.tags || [])
+  .slice()
+  .sort((a, b) => (b.count - a.count) || a.tag.localeCompare(b.tag))
+  .map((t) => t.tag);
+
+/**
+ * Every tag, as names ordered by usage count then name. One request serves every mount for the browser session
+ * (`staleTime` Infinity); a failure is not kept as an answer, so a later mount retries.
+ */
+export function useTagList() {
+  return useQuery({
+    queryKey: pageKeys.tags(),
+    queryFn: () => api.listTags(), // the api function takes no signal
+    staleTime: Infinity,
+    select: toTagNames,
+  });
+}
+
+/**
+ * One chunk (at most MAX_NAMES) of page-name lookups: the pages that exist among `names`, or with `resolve` the
+ * canonical name of each. The editor hooks run it through `queryClient.fetchQuery` keyed by
+ * `pageKeys.resolve(chunk)` / `pageKeys.missing(chunk)` with `staleTime: Infinity`.
+ */
+export function fetchPageNames(names, { resolve = false, signal } = {}) {
+  return api.listPages({ names, ...(resolve ? { resolve: true } : {}), limit: MAX_NAMES, signal });
+}
+
+/** Which of `names` exist (`{ pages }`), for the editor's missing-link marks. */
+export function fetchMissing(names, { signal } = {}) {
+  return fetchPageNames(names, { signal });
+}
+
+/** Live frontmatter validation of serialized YAML (`{ violations }`); the editor injects its own in tests. */
+export function validateFrontmatter(args) {
+  return api.validateFrontmatter(args);
 }
 
 /** Returns `(go) => Promise`: open today's daily note, navigating with the guarded `go`. */

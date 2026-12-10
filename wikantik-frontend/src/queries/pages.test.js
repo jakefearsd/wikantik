@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
-import { pageKeys, useBacklinks, useSimilarPages, usePageHistory, usePageSource, usePageDiff, usePageGraphSnapshot, usePageView, resetIslandForTests, afterPageWrite, useRenamePage, useDeletePage, useRecentChanges, usePageTitles, useClusters, useClusterPages, usePageCluster, usePageNameSearch, useOpenDailyNote } from './pages';
+import { pageKeys, useBacklinks, useSimilarPages, usePageHistory, usePageSource, usePageDiff, usePageGraphSnapshot, usePageView, resetIslandForTests, afterPageWrite, useRenamePage, useDeletePage, useRecentChanges, usePageTitles, useClusters, useClusterPages, usePageCluster, usePageNameSearch, useOpenDailyNote, useTagList, fetchPageNames, fetchMissing } from './pages';
 import { createTestQueryClient, queryClientWrapper } from '../test/queryClient';
 import { api } from '../api/client';
 
-vi.mock('../api/client', () => ({ api: { getBacklinks: vi.fn(), getSimilarPages: vi.fn(), getHistory: vi.fn(), getDiff: vi.fn(), pageGraph: { getSnapshot: vi.fn() }, getPage: vi.fn(), renamePage: vi.fn(), deletePage: vi.fn(), assignBlockId: vi.fn(), getRecentChanges: vi.fn(), listPages: vi.fn(), listClusters: vi.fn(), listClusterPages: vi.fn() } }));
+vi.mock('../api/client', () => ({ api: { getBacklinks: vi.fn(), getSimilarPages: vi.fn(), getHistory: vi.fn(), getDiff: vi.fn(), pageGraph: { getSnapshot: vi.fn() }, getPage: vi.fn(), renamePage: vi.fn(), deletePage: vi.fn(), assignBlockId: vi.fn(), getRecentChanges: vi.fn(), listPages: vi.fn(), listClusters: vi.fn(), listClusterPages: vi.fn(), listTags: vi.fn() } }));
 
 const perPage = (n) => [
   pageKeys.view(n), pageKeys.previews(n), pageKeys.preview(n, 's'), pageKeys.backlinks(n),
@@ -247,5 +247,41 @@ describe('navigation hooks', () => {
     const { result } = renderHook(() => useOpenDailyNote(), { wrapper: queryClientWrapper() });
     await act(async () => { await result.current(go); });
     expect(go).toHaveBeenCalledWith(expect.stringMatching(/^\/edit\/\d{4}-\d{2}-\d{2}$/), expect.anything());
+  });
+});
+
+describe('tags and chunk lookups', () => {
+  it('pageKeys.tags is under the cross-page root', () => {
+    expect(pageKeys.tags()).toEqual(['pages', 'tags']);
+  });
+
+  it('one listTags request serves every mount', async () => {
+    api.listTags.mockResolvedValue({ tags: [{ tag: 'x', count: 1 }] });
+    const client = createTestQueryClient();
+    const a = renderHook(() => useTagList(), { wrapper: queryClientWrapper(client) });
+    await waitFor(() => expect(a.result.current.data).toEqual([{ tag: 'x', count: 1 }].map((t) => t.tag)));
+    const b = renderHook(() => useTagList(), { wrapper: queryClientWrapper(client) });
+    expect(b.result.current.data).toEqual(['x']);
+    expect(api.listTags).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed listTags lets a later mount retry', async () => {
+    api.listTags.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce({ tags: [{ tag: 'y', count: 1 }] });
+    const client = createTestQueryClient();
+    const a = renderHook(() => useTagList(), { wrapper: queryClientWrapper(client) });
+    await waitFor(() => expect(a.result.current.isError).toBe(true));
+    const b = renderHook(() => useTagList(), { wrapper: queryClientWrapper(client) });
+    await waitFor(() => expect(b.result.current.data).toEqual(['y']));
+    expect(api.listTags).toHaveBeenCalledTimes(2);
+  });
+
+  it('fetchPageNames asks for names (and resolve) with the signal; fetchMissing is the plain existence check', async () => {
+    api.listPages.mockResolvedValue({ pages: [] });
+    const signal = new AbortController().signal;
+    await fetchPageNames(['A', 'B'], { resolve: true, signal });
+    expect(api.listPages).toHaveBeenLastCalledWith({ names: ['A', 'B'], resolve: true, limit: 50, signal });
+    await fetchMissing(['A']);
+    expect(api.listPages).toHaveBeenLastCalledWith(expect.objectContaining({ names: ['A'], limit: 50 }));
+    expect(api.listPages.mock.calls[1][0].resolve).toBeUndefined();
   });
 });

@@ -5,6 +5,7 @@
  */
 import { bench, describe, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import { queryClientWrapper } from '../test/queryClient';
 import { collectNativeWikiLinkTargets } from '../utils/wikiLinkSyntax';
 import { collectWikiLinkTargets } from '../utils/wikiLinkTargets';
 import { headingsFromMarkdown } from '../utils/headings';
@@ -37,7 +38,7 @@ async function measureRequests() {
   vi.useFakeTimers();
   const base = makeLinkDoc(300);
   api.listPages.mockClear();
-  const { rerender, unmount } = renderHook(({ md }) => useWikiLinkResolution(md), { initialProps: { md: base } });
+  const { rerender, unmount } = renderHook(({ md }) => useWikiLinkResolution(md), { initialProps: { md: base }, wrapper: queryClientWrapper() });
   await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
   const names = () => api.listPages.mock.calls.reduce((n, [q]) => n + q.names.length, 0);
   report('resolution: requests on load of a 300-link page', `${api.listPages.mock.calls.length} (${names()} names)`);

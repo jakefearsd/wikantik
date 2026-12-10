@@ -1,39 +1,56 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../api/client';
+import { useQueryClient } from '@tanstack/react-query';
+import { mentionKeys, useUnlinkedMentionScan } from '../queries/mentions';
 
 const DEBOUNCE_MS = 1500;
-const WARMING_RETRY_MS = 5000;
+const NONE = [];
 
+/**
+ * Unlinked-mention scan of the editor text. The text is debounced here (input handling); the scan itself is a query
+ * keyed by page and the settled text, which retries a 503 (index warming) every 5 s. `status` is one of
+ * 'idle' | 'loading' | 'ok' | 'warming' | 'error'; `rescan` asks again at once.
+ */
 export function useUnlinkedMentions({ page, text, enabled }) {
-  const [state, setState] = useState({ status: 'idle', mentions: [] });
+  const queryClient = useQueryClient();
+  const [scan, setScan] = useState(null); // the settled { page, text } the query runs on
+  const scanRef = useRef(null);
   const [nonce, setNonce] = useState(0);
   const rescan = useCallback(() => setNonce((n) => n + 1), []);
   const latest = useRef(nonce);
 
   useEffect(() => {
     if (!enabled || !text) return undefined;
-    const ctl = new AbortController();
     const immediate = nonce !== latest.current;
     latest.current = nonce;
-    let retry;
     const id = setTimeout(() => {
-      setState((s) => ({ ...s, status: 'loading' }));
-      // The editor document is LF-only; normalise so server offsets index the same text.
-      api.scanMentions({ page, text: text.replace(/\r\n?/g, '\n'), signal: ctl.signal })
-        .then((d) => setState({ status: 'ok', mentions: [...(d?.mentions || [])] }))
-        .catch((err) => {
-          if (err?.name === 'AbortError') return;
-          if (err?.status === 503) {
-            setState({ status: 'warming', mentions: [] });
-            retry = setTimeout(() => setNonce((n) => n + 1), WARMING_RETRY_MS);
-            return;
-          }
-          console.warn('[mentions] scan failed', err?.message || err);
-          setState({ status: 'error', mentions: [] });
-        });
+      const prev = scanRef.current;
+      if (prev && prev.page === page && prev.text === text) {
+        if (immediate) queryClient.refetchQueries({ queryKey: mentionKeys.unlinked(page, text), exact: true });
+        return;
+      }
+      scanRef.current = { page, text };
+      setScan({ page, text });
     }, immediate ? 0 : DEBOUNCE_MS);
-    return () => { ctl.abort(); clearTimeout(id); clearTimeout(retry); };
-  }, [page, text, enabled, nonce]);
+    return () => {
+      clearTimeout(id);
+      // A superseded scan (new text, rescan, closed rail) is abandoned: abort it, and a warming retry loop with it.
+      const live = scanRef.current;
+      if (live) queryClient.cancelQueries({ queryKey: mentionKeys.unlinked(live.page, live.text), exact: true });
+    };
+  }, [page, text, enabled, nonce, queryClient]);
 
-  return { ...state, rescan };
+  const query = useUnlinkedMentionScan(scan?.page, scan?.text, { enabled: !!scan && enabled });
+
+  const error = query.isError ? query.error : null;
+  useEffect(() => {
+    if (error) console.warn('[mentions] scan failed', error?.message || error);
+  }, [error]);
+
+  if (!scan) return { status: 'idle', mentions: NONE, rescan };
+  // A 503 while retrying: the index is warming, nothing to show yet.
+  if (query.failureReason?.status === 503 && !query.isSuccess) return { status: 'warming', mentions: NONE, rescan };
+  if (query.isError) return { status: 'error', mentions: NONE, rescan };
+  const mentions = query.data?.mentions || NONE;
+  if (query.isPlaceholderData || query.isPending) return { status: 'loading', mentions, rescan };
+  return { status: 'ok', mentions, rescan };
 }

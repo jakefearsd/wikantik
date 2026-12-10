@@ -1612,7 +1612,7 @@ describe('preview: missing-page links', () => {
       expect(a).not.toBeNull();
       expect(a).toHaveClass('createpage');
     }, { timeout: 3000 });
-    expect(api.listPages).toHaveBeenCalledWith({ names: ['Ghost'], limit: 50 });
+    expect(api.listPages).toHaveBeenCalledWith({ names: ['Ghost'], limit: 50, signal: expect.any(AbortSignal) });
   }, 10000);
 });
 

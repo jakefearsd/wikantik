@@ -1,17 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { metadataToYaml } from '../utils/frontmatterUtils';
-import { api } from '../api/client';
+import { validateFrontmatter } from '../queries/pages';
 
 // Debounced, race-safe, fail-open live frontmatter validation. Validates the SERIALIZED
 // YAML (the exact bytes the save persists) so live results cannot disagree with the save gate.
+// The query is keyed by that YAML, so a late answer for older text can never replace the current one.
 export function useFrontmatterValidation(metadata, {
   enabled = true,
   debounceMs = 400,
-  validate = api.validateFrontmatter,
+  validate = (args) => validateFrontmatter(args),
 } = {}) {
-  const [violations, setViolations] = useState([]);
-  const [validating, setValidating] = useState(false);
-  const reqIdRef = useRef(0);
+  const [settledYaml, setSettledYaml] = useState(null);
+  // The last answer that arrived: kept when a later validation fails (fail-open; the server stays the final gate).
+  const [kept, setKept] = useState({ data: null, violations: [] });
 
   // Adjust state during render (not in the effect below) the moment `enabled`
   // flips to false, by comparing against the last value reacted to.
@@ -19,8 +21,8 @@ export function useFrontmatterValidation(metadata, {
   if (enabled !== wasEnabled) {
     setWasEnabled(enabled);
     if (!enabled) {
-      setViolations([]);
-      setValidating(false);
+      setSettledYaml(null);
+      setKept({ data: null, violations: [] });
     }
   }
 
@@ -28,23 +30,19 @@ export function useFrontmatterValidation(metadata, {
 
   useEffect(() => {
     if (!enabled) return undefined;
-    const handle = setTimeout(() => {
-      const myId = ++reqIdRef.current;
-      setValidating(true);
-      Promise.resolve(validate({ frontmatter: yaml }))
-        .then((res) => {
-          if (myId !== reqIdRef.current) return; // a newer request superseded this one
-          setViolations((res && res.violations) || []);
-        })
-        .catch(() => {
-          // fail-open: keep the last violations; the server stays the final gate
-        })
-        .finally(() => {
-          if (myId === reqIdRef.current) setValidating(false);
-        });
-    }, debounceMs);
+    const handle = setTimeout(() => setSettledYaml(yaml), debounceMs);
     return () => clearTimeout(handle);
-  }, [yaml, enabled, debounceMs, validate]);
+  }, [yaml, enabled, debounceMs]);
 
-  return { violations, validating };
+  const query = useQuery({
+    queryKey: ['frontmatter-validation', settledYaml],
+    queryFn: () => Promise.resolve(validate({ frontmatter: settledYaml })).then((res) => res ?? null),
+    enabled: enabled && settledYaml !== null,
+  });
+
+  if (enabled && query.isSuccess && query.data !== kept.data) {
+    setKept({ data: query.data, violations: (query.data && query.data.violations) || [] });
+  }
+
+  return { violations: enabled ? kept.violations : [], validating: enabled && query.isFetching };
 }

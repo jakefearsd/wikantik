@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../api/client';
+import { useQueryClient } from '@tanstack/react-query';
 import { MAX_NAMES } from '../utils/pageNameQuery';
 import { collectNativeWikiLinkTargets } from '../utils/wikiLinkSyntax';
+import { fetchPageNames, pageKeys } from '../queries/pages';
 
 const RESOLVE_DELAY_MS = 500;
 const FAILURE_BACKOFF_MS = 5000;
@@ -19,6 +20,7 @@ function sameMap(a, b) {
  * within the last few seconds, are not re-requested. Each chunk's result is applied independently.
  */
 export function useWikiLinkResolution(markdown) {
+  const queryClient = useQueryClient();
   const [resolved, setResolved] = useState(() => new Map());
   const current = useRef(resolved);
   const known = useRef(new Map()); // lowercased target -> string | null
@@ -27,10 +29,16 @@ export function useWikiLinkResolution(markdown) {
   const targetsRef = useRef([]);
   const controller = useRef(null);
 
+  const chunkKeys = useRef(new Set()); // serialized keys of the chunks in flight, cancelled on unmount
+
   useEffect(() => {
     controller.current = new AbortController();
-    return () => controller.current.abort();
-  }, []);
+    const live = chunkKeys.current;
+    return () => {
+      controller.current.abort();
+      live.forEach((k) => queryClient.cancelQueries({ queryKey: JSON.parse(k), exact: true }));
+    };
+  }, [queryClient]);
 
   useEffect(() => {
     const publish = () => {
@@ -46,7 +54,14 @@ export function useWikiLinkResolution(markdown) {
 
     const resolveChunk = (names, signal) => {
       names.forEach((n) => inflight.current.add(n.toLowerCase()));
-      return api.listPages({ names, resolve: true, limit: MAX_NAMES, signal })
+      const queryKey = pageKeys.resolve(names);
+      const keyText = JSON.stringify(queryKey);
+      chunkKeys.current.add(keyText);
+      return queryClient.fetchQuery({
+        queryKey,
+        queryFn: (ctx) => fetchPageNames(names, { resolve: true, signal: ctx.signal }),
+        staleTime: Infinity,
+      })
         .then((r) => {
           Object.entries(r?.resolved || {}).forEach(([k, v]) => known.current.set(k.toLowerCase(), v ?? null));
         })
@@ -56,6 +71,7 @@ export function useWikiLinkResolution(markdown) {
           names.forEach((n) => failedUntil.current.set(n.toLowerCase(), Date.now() + FAILURE_BACKOFF_MS));
         })
         .finally(() => {
+          chunkKeys.current.delete(keyText);
           names.forEach((n) => inflight.current.delete(n.toLowerCase()));
           if (!signal.aborted) publish();
         });
@@ -77,7 +93,7 @@ export function useWikiLinkResolution(markdown) {
       for (let i = 0; i < unknown.length; i += MAX_NAMES) resolveChunk(unknown.slice(i, i + MAX_NAMES), signal);
     }, RESOLVE_DELAY_MS);
     return () => clearTimeout(id);
-  }, [markdown]);
+  }, [markdown, queryClient]);
 
   return resolved;
 }

@@ -1,14 +1,17 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import { queryClientWrapper } from '../test/queryClient';
 
 vi.mock('../api/client', () => ({ api: { scanMentions: vi.fn() } }));
 import { api } from '../api/client';
 import { useUnlinkedMentions } from './useUnlinkedMentions';
 
-const flush = async () => { await act(async () => { await Promise.resolve(); await Promise.resolve(); }); };
+const flush = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(5); }); };
+let wrapper;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  wrapper = queryClientWrapper();
   api.scanMentions.mockReset();
   api.scanMentions.mockResolvedValue({ mentions: [{ target: 'T', phrase: 'p' }] });
 });
@@ -16,14 +19,14 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('useUnlinkedMentions', () => {
   it('makes no request while disabled', () => {
-    renderHook(() => useUnlinkedMentions({ page: 'P', text: 'abc', enabled: false }));
+    renderHook(() => useUnlinkedMentions({ page: 'P', text: 'abc', enabled: false }), { wrapper });
     act(() => { vi.advanceTimersByTime(10000); });
     expect(api.scanMentions).not.toHaveBeenCalled();
   });
 
   it('requests 1500 ms after the last change, not before', async () => {
     const { result, rerender } = renderHook((p) => useUnlinkedMentions(p),
-      { initialProps: { page: 'P', text: 'a', enabled: true } });
+      { initialProps: { page: 'P', text: 'a', enabled: true }, wrapper });
     act(() => { vi.advanceTimersByTime(1000); });
     rerender({ page: 'P', text: 'ab', enabled: true });
     act(() => { vi.advanceTimersByTime(1499); });
@@ -37,7 +40,7 @@ describe('useUnlinkedMentions', () => {
   });
 
   it('sends LF-normalised text so offsets match the editor document', () => {
-    renderHook(() => useUnlinkedMentions({ page: 'P', text: 'a\r\nb\rc\nd', enabled: true }));
+    renderHook(() => useUnlinkedMentions({ page: 'P', text: 'a\r\nb\rc\nd', enabled: true }), { wrapper });
     act(() => { vi.advanceTimersByTime(1500); });
     expect(api.scanMentions.mock.calls[0][0].text).toBe('a\nb\nc\nd');
   });
@@ -45,7 +48,7 @@ describe('useUnlinkedMentions', () => {
   it('aborts a superseded in-flight scan', () => {
     api.scanMentions.mockReturnValue(new Promise(() => {}));
     const { rerender } = renderHook((p) => useUnlinkedMentions(p),
-      { initialProps: { page: 'P', text: 'a', enabled: true } });
+      { initialProps: { page: 'P', text: 'a', enabled: true }, wrapper });
     act(() => { vi.advanceTimersByTime(1500); });
     const first = api.scanMentions.mock.calls[0][0].signal;
     expect(first.aborted).toBe(false);
@@ -55,14 +58,13 @@ describe('useUnlinkedMentions', () => {
 
   it('503 means warming and retries after 5000 ms', async () => {
     api.scanMentions.mockRejectedValueOnce(Object.assign(new Error('warming'), { status: 503 }));
-    const { result } = renderHook(() => useUnlinkedMentions({ page: 'P', text: 'a', enabled: true }));
+    const { result } = renderHook(() => useUnlinkedMentions({ page: 'P', text: 'a', enabled: true }), { wrapper });
     act(() => { vi.advanceTimersByTime(1500); });
     await flush();
     expect(result.current.status).toBe('warming');
-    act(() => { vi.advanceTimersByTime(4999); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(4980); });
     expect(api.scanMentions).toHaveBeenCalledTimes(1);
-    act(() => { vi.advanceTimersByTime(1); });
-    act(() => { vi.advanceTimersByTime(0); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(40); });
     expect(api.scanMentions).toHaveBeenCalledTimes(2);
     await flush();
     expect(result.current.status).toBe('ok');
@@ -71,7 +73,7 @@ describe('useUnlinkedMentions', () => {
   it('other errors set error status and warn', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     api.scanMentions.mockRejectedValue(Object.assign(new Error('boom'), { status: 500 }));
-    const { result } = renderHook(() => useUnlinkedMentions({ page: 'P', text: 'a', enabled: true }));
+    const { result } = renderHook(() => useUnlinkedMentions({ page: 'P', text: 'a', enabled: true }), { wrapper });
     act(() => { vi.advanceTimersByTime(1500); });
     await flush();
     expect(result.current.status).toBe('error');
@@ -79,7 +81,7 @@ describe('useUnlinkedMentions', () => {
   });
 
   it('rescan() triggers an immediate request', async () => {
-    const { result } = renderHook(() => useUnlinkedMentions({ page: 'P', text: 'a', enabled: true }));
+    const { result } = renderHook(() => useUnlinkedMentions({ page: 'P', text: 'a', enabled: true }), { wrapper });
     act(() => { vi.advanceTimersByTime(1500); });
     await flush();
     expect(api.scanMentions).toHaveBeenCalledTimes(1);

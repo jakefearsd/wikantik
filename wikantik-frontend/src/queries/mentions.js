@@ -5,6 +5,7 @@ export const mentionKeys = {
   all: () => ['mentions'],
   list: (status) => ['mentions', 'list', status],
   unreadCount: () => ['mentions', 'unread-count'],
+  unlinked: (page, text) => ['mentions', 'unlinked', page, text],
 };
 
 /** The viewer's mentions for a status filter (`unread` | `all`): data is `{ mentions }`. Keeps the previous filter's rows until the new ones arrive. */
@@ -31,6 +32,32 @@ export function useUnreadMentionCount({ enabled = true } = {}) {
     refetchOnWindowFocus: true,
   });
   return { ...query, data: query.isError ? 0 : query.data };
+}
+
+/**
+ * The server scan for unlinked mentions in `text` of `page` (`{ mentions }`). The editor document is LF-only; the text
+ * is normalised so the server's offsets index the same string. Not a viewer-independent list: the key carries page
+ * and text, so a stale scan never answers for other text.
+ */
+export function scanUnlinkedMentions({ page, text, signal }) {
+  return api.scanMentions({ page, text: text.replace(/\r\n?/g, '\n'), signal })
+    .then((d) => ({ ...d, mentions: [...(d?.mentions || [])] })); // a new array per scan: the editor tells scans apart by identity
+}
+
+/** A 503 means the mention index is still warming: retry (every 5 s), nothing else. */
+const retryWarming = (_count, err) => err?.status === 503;
+
+/** `useQuery` over `scanUnlinkedMentions`; the caller debounces `text` and passes `enabled`. */
+export function useUnlinkedMentionScan(page, text, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: mentionKeys.unlinked(page, text),
+    queryFn: ({ signal }) => scanUnlinkedMentions({ page, text, signal }),
+    enabled: enabled && !!text,
+    retry: retryWarming,
+    retryDelay: 5000,
+    structuralSharing: false, // an identical re-scan must still arrive as a new `mentions` array
+    placeholderData: keepPreviousData,
+  });
 }
 
 // Marking read flips the cached rows at once, restores them when the request fails, and invalidates every mention

@@ -397,7 +397,7 @@ public final class PropertyReader {
                 //replace old property value, using the same variabe. If we don't overwrite
                 //the same one the next loop works with the original one again and
                 //multiple var expansion won't work...
-                propertyValue = TextUtil.replaceString( propertyValue, PARAM_VAR_IDENTIFIER + varName, varValue );
+                propertyValue = propertyValue.replace( PARAM_VAR_IDENTIFIER + varName, varValue );
 
                 //add the new PropertyValue to the properties
                 properties.put( propertyName, propertyValue );

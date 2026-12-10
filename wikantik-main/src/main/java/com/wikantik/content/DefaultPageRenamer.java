@@ -251,7 +251,10 @@ public class DefaultPageRenamer implements PageRenamer {
             link = replaceSingleLink( link, from, to );
 
             // Also update display text if it matches the old page name
-            text = TextUtil.replaceString( text, from, to );
+            // String.replace("", x) would insert x between every character; an empty name matches nothing
+            if( !from.isEmpty() ) {
+                text = text.replace( from, to );
+            }
 
             sb.append( sourceText, start, matcher.start() );
             sb.append('[').append( text ).append( "](" ).append( link ).append(')');

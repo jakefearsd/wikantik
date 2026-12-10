@@ -20,7 +20,6 @@ package com.wikantik.pagegraph.references;
 
 import com.wikantik.api.core.Page;
 import com.wikantik.util.AtomicFileWriter;
-import com.wikantik.util.TextUtil;
 import org.apache.commons.lang3.time.StopWatch;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -35,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -74,7 +74,7 @@ final class PageAttributeStore {
             final MessageDigest digest = MessageDigest.getInstance( "MD5" );
             final byte[] dig = digest.digest( pageName.getBytes( StandardCharsets.UTF_8 ) );
 
-            return TextUtil.toHexString( dig ) + ".cache";
+            return HexFormat.of().withUpperCase().formatHex( dig ) + ".cache";
         } catch( final NoSuchAlgorithmException e ) {
             LOG.fatal( "What do you mean - no such algorithm?", e );
             return null;

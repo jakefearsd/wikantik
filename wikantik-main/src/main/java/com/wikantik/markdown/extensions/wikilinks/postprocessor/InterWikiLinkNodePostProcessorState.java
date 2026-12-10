@@ -30,7 +30,6 @@ import com.wikantik.markdown.extensions.wikilinks.AbstractLinkState;
 import com.wikantik.markdown.nodes.WikantikLink;
 import com.wikantik.parser.MarkupParser;
 import com.wikantik.preferences.Preferences;
-import com.wikantik.util.TextUtil;
 
 import java.text.MessageFormat;
 import java.util.List;
@@ -70,7 +69,7 @@ public class InterWikiLinkNodePostProcessorState extends AbstractLinkState imple
         if( !wysiwygEditorMode ) {
             String urlReference = wikiContext().getEngine().getInterWikiURL( refAndPage[ 0 ] );
             if( urlReference != null ) {
-                urlReference = TextUtil.replaceString( urlReference, "%s", refAndPage[ 1 ] );
+                urlReference = urlReference.replace( "%s", refAndPage[ 1 ] );
                 if( linkOperations().isImageLink( urlReference, isImageInlining(), inlineImagePatterns() ) ) {
                     new ImageLinkNodePostProcessorState( wikiContext(), urlReference, link.hasRef() ).process( state, link );
                 } else {

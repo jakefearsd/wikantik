@@ -50,6 +50,12 @@ class DefaultPageRenamerWikiLinkTest {
     }
 
     @Test
+    void anEmptyFromNameLeavesTheLinkTextUntouched() {
+        final String in = "[some text](Other) [more text](Another)";
+        assertEquals( in, DefaultPageRenamer.rewriteMarkdownLinks( in, "", "NewPage" ) );
+    }
+
+    @Test
     void leavesMarkdownLinkExamplesInCodeAlone() {
         final String in = "`[OldPage]()` `[see](OldPage)`\n\n```\n[see](OldPage)\n```\n";
         assertEquals( in, DefaultPageRenamer.rewriteMarkdownLinks( in, "OldPage", "NewPage" ) );

@@ -526,7 +526,7 @@ public class TestEngine extends WikiEngine {
         final String m_encoding = properties.getProperty( WikiEngine.PROP_ENCODING, AbstractFileProvider.DEFAULT_ENCODING );
 
         pagename = TextUtil.urlEncode( pagename, m_encoding );
-        pagename = TextUtil.replaceString( pagename, "/", "%2F" );
+        pagename = pagename.replace( "/", "%2F" );
         return pagename;
     }
 

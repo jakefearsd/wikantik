@@ -575,7 +575,7 @@ class DefaultReferenceManagerDiskRoundTripTest {
         // Mirrors DefaultReferenceManager.getHashFileName(): MD5(pageName) + ".cache".
         final java.security.MessageDigest digest = java.security.MessageDigest.getInstance( "MD5" );
         final byte[] dig = digest.digest( hashForPage.getBytes( java.nio.charset.StandardCharsets.UTF_8 ) );
-        final String hashName = com.wikantik.util.TextUtil.toHexString( dig ) + ".cache";
+        final String hashName = java.util.HexFormat.of().withUpperCase().formatHex( dig ) + ".cache";
 
         final File dir = new File( workDir, "refmgr-attr" );
         assertTrue( dir.exists() || dir.mkdirs() );

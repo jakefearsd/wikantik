@@ -117,47 +117,11 @@ public final class TextUtil {
      *  @return The encoded string.
      */
     public static String replaceEntities( String src ) {
-        src = replaceString( src, "&", "&amp;" );
-        src = replaceString( src, "<", "&lt;" );
-        src = replaceString( src, ">", "&gt;" );
-        src = replaceString( src, "\"", "&quot;" );
-
-        return src;
-    }
-
-    /**
-     *  Replaces a string with another string.
-     *
-     *  @param orig Original string.  Null is safe.
-     *  @param src  The string to find.
-     *  @param dest The string to replace <I>src</I> with.
-     *  @return A string with the replacement done.
-     */
-    public static String replaceString( final String orig, final String src, final String dest ) {
-        if ( orig == null ) {
+        if( src == null ) {
             return null;
         }
-        if ( src == null || dest == null ) {
-            throw new NullPointerException();
-        }
-        if ( src.isEmpty() ) {
-            return orig;
-        }
 
-        final StringBuilder res = new StringBuilder( orig.length() + 20 ); // Pure guesswork
-        int start;
-        int end = 0;
-        int last = 0;
-
-        while ( ( start = orig.indexOf( src,end ) ) != -1 ) {
-            res.append( orig, last, start );
-            res.append( dest );
-            end  = start + src.length();
-            last = start + src.length();
-        }
-        res.append( orig.substring( end ) );
-
-        return res.toString();
+        return src.replace( "&", "&amp;" ).replace( "<", "&lt;" ).replace( ">", "&gt;" ).replace( "\"", "&quot;" );
     }
 
     /**
@@ -562,24 +526,6 @@ public final class TextUtil {
             '0','1','2','3','4','5','6','7','8','9','A','B','C','D','E','F'
         };
         return hexDigit[ nibble & 0xF ];
-    }
-
-    /**
-     *  Generates a hexadecimal string from an array of bytes.  For example, if the array contains
-     *  { 0x01, 0x02, 0x3E }, the resulting string will be "01023E".
-     *
-     * @param bytes A Byte array
-     * @return A String representation
-     * @since 2.3.87
-     */
-    public static String toHexString( final byte[] bytes ) {
-        final StringBuilder sb = new StringBuilder( bytes.length * 2 );
-        for( final byte aByte : bytes ) {
-            sb.append( toHex( aByte >> 4 ) );
-            sb.append( toHex( aByte ) );
-        }
-
-        return sb.toString();
     }
 
     /**

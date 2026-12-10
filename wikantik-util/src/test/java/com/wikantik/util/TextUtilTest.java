@@ -100,21 +100,6 @@ public class TextUtilTest {
                 Arguments.of( "\u65E5\u672C\u8A9E", "%E6%97%A5%E6%9C%AC%E8%AA%9E" ) );
     }
 
-    @ParameterizedTest( name = "replaceString({0}, {1}, {2}) -> {3}" )
-    @MethodSource( "replaceStringCases" )
-    public void testReplaceString( final String text, final String from, final String to, final String expected ) {
-        Assertions.assertEquals( expected, TextUtil.replaceString( text, from, to ) );
-    }
-
-    static Stream< Arguments > replaceStringCases() {
-        return Stream.of(
-                Arguments.of( "aabacaa", "aa", "dd", "ddbacdd" ),
-                Arguments.of( "abcde", "a", "f", "fbcde" ),
-                Arguments.of( "ababab", "b", "f", "afafaf" ),
-                Arguments.of( "aabacaafaa", "aa", "dd", "ddbacddfdd" ),
-                Arguments.of( "aaabacaaafaa", "aaa", "d", "dbacdfaa" ) );
-    }
-
     @ParameterizedTest( name = "replaceStringCaseUnsensitive({0}, {1}, {2}) -> {3}" )
     @MethodSource( "replaceStringCaseUnsensitiveCases" )
     public void testReplaceStringCaseUnsensitive( final String text, final String from, final String to, final String expected ) {
@@ -494,24 +479,6 @@ public class TextUtilTest {
         assertEquals( original, decoded );
     }
 
-    // --- toHexString tests ---
-
-    @Test
-    public void testToHexStringKnownValues() {
-        byte[] bytes = new byte[] { 0x01, 0x02, 0x3E };
-        assertEquals( "01023E", TextUtil.toHexString( bytes ) );
-    }
-
-    @Test
-    public void testToHexStringSingleByte() {
-        assertEquals( "FF", TextUtil.toHexString( new byte[] { (byte) 0xFF } ) );
-    }
-
-    @Test
-    public void testToHexStringZeroByte() {
-        assertEquals( "00", TextUtil.toHexString( new byte[] { 0x00 } ) );
-    }
-
     // --- generateRandomPassword tests ---
 
     @Test
@@ -645,28 +612,6 @@ public class TextUtilTest {
     @Test
     public void testReplaceEntitiesNull() {
         assertNull( TextUtil.replaceEntities( null ) );
-    }
-
-    // --- replaceString edge cases ---
-
-    @Test
-    public void testReplaceStringNull() {
-        assertNull( TextUtil.replaceString( null, "a", "b" ) );
-    }
-
-    @Test
-    public void testReplaceStringEmptySrc() {
-        assertEquals( "hello", TextUtil.replaceString( "hello", "", "x" ) );
-    }
-
-    @Test
-    public void testReplaceStringNullSrcThrows() {
-        assertThrows( NullPointerException.class, () -> TextUtil.replaceString( "hello", null, "x" ) );
-    }
-
-    @Test
-    public void testReplaceStringNullDestThrows() {
-        assertThrows( NullPointerException.class, () -> TextUtil.replaceString( "hello", "h", null ) );
     }
 
     @Test
@@ -949,11 +894,5 @@ public class TextUtilTest {
         assertEquals( "\\u1234", TextUtil.native2Ascii( "ሴ" ) );
         assertEquals( "\\uABCD", TextUtil.native2Ascii( "ꯍ" ) );
         assertEquals( "caf\\u00E9", TextUtil.native2Ascii( "café" ) );
-    }
-
-    @Test
-    void toHexStringUsesTwoUpperCaseDigitsPerByte() {
-        assertEquals( "01023EFF", TextUtil.toHexString( new byte[] { 0x01, 0x02, 0x3E, ( byte )0xFF } ) );
-        assertEquals( "", TextUtil.toHexString( new byte[ 0 ] ) );
     }
 }

@@ -23,7 +23,6 @@ import com.wikantik.api.exceptions.WikiException;
 import com.wikantik.api.providers.WikiProvider;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.render.RenderingManager;
-import com.wikantik.util.TextUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -77,9 +76,9 @@ public class MassiveRepositoryTest {
         int pm = numPages / tickmarks;
         for ( int i = 0; i < numPages; i++ ) {
             final String name = getName( i );
-            String text = TextUtil.replaceString( baseText, "%d", name );
+            String text = baseText.replace( "%d", name );
             for ( int r = 0; r < 10; r++ ) {
-                text = TextUtil.replaceString( text, "%" + r, getName( i + r - 5 ) );
+                text = text.replace( "%" + r, getName( i + r - 5 ) );
             }
             engine.saveText( name, text );
             if ( i % pm == 0 ) {
@@ -100,7 +99,7 @@ public class MassiveRepositoryTest {
         for( int i = 0; i < numRevisions; i++ ) {
             final String page = getName( random.nextInt( numPages ) );
             String content = engine.getManager( PageManager.class ).getPureText( page, WikiProvider.LATEST_VERSION );
-            content = TextUtil.replaceString( content, "X", "XX" );
+            content = content.replace( "X", "XX" );
             engine.saveText( page, content );
             if ( i % pm == 0 ) {
                 System.out.print( "." );

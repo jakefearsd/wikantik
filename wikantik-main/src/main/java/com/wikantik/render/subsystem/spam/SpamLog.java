@@ -21,7 +21,6 @@ package com.wikantik.render.subsystem.spam;
 import com.wikantik.InternalWikiException;
 import com.wikantik.api.core.Context;
 import com.wikantik.util.HttpUtil;
-import com.wikantik.util.TextUtil;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -54,8 +53,9 @@ public final class SpamLog {
      * @return a 6-character uppercase incident ID
      */
     public static String log( final Context ctx, final int type, final String source, String message ) {
-        message = TextUtil.replaceString( message, "\r\n", "\\r\\n" );
-        message = TextUtil.replaceString( message, "\"", "\\\"" );
+        if( message != null ) {
+            message = message.replace( "\r\n", "\\r\\n" ).replace( "\"", "\\\"" );
+        }
         final String uid  = uniqueID();
         final String page = ctx.getPage().getName();
         final String addr = ctx.getHttpRequest() != null ? HttpUtil.getRemoteAddress( ctx.getHttpRequest() ) : "-";

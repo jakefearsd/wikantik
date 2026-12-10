@@ -25,7 +25,6 @@ import com.wikantik.api.core.Context;
 import com.wikantik.markdown.extensions.wikilinks.AbstractLinkState;
 import com.wikantik.markdown.nodes.WikantikLink;
 import com.wikantik.parser.MarkupParser;
-import com.wikantik.util.TextUtil;
 
 import java.util.List;
 import java.util.regex.Pattern;
@@ -60,7 +59,7 @@ public class InterWikiLinkAttributeProviderState extends AbstractLinkState imple
         if( !wysiwygEditorMode ) {
             String urlReference = wikiContext().getEngine().getInterWikiURL( refAndPage[ 0 ] );
             if( urlReference != null ) {
-                urlReference = TextUtil.replaceString( urlReference, "%s", refAndPage[ 1 ] );
+                urlReference = urlReference.replace( "%s", refAndPage[ 1 ] );
                 if( linkOperations().isImageLink( urlReference, isImageInlining(), inlineImagePatterns() ) ) {
                     new ImageLinkAttributeProviderState( wikiContext(), urlReference, hasRef ).setAttributes( attributes, link );
                 } else {

@@ -24,7 +24,6 @@ import com.wikantik.api.core.Command;
 import com.wikantik.api.core.ContextEnum;
 import com.wikantik.api.core.Engine;
 import com.wikantik.ui.CommandResolver;
-import com.wikantik.util.TextUtil;
 
 import java.nio.charset.Charset;
 import java.util.Properties;
@@ -69,12 +68,14 @@ public class DefaultURLConstructor implements URLConstructor {
     protected final String doReplacement( String baseptrn, final String name ) {
         final String baseurl = pathPrefix;
 
-        baseptrn = TextUtil.replaceString( baseptrn, "%u", baseurl );
-        baseptrn = TextUtil.replaceString( baseptrn, "%U", engine.getBaseURL() );
-        baseptrn = TextUtil.replaceString( baseptrn, "%n", encodeURI(name) );
-        baseptrn = TextUtil.replaceString( baseptrn, "%p", pathPrefix );
+        if( baseptrn == null ) {
+            return null;
+        }
 
-        return baseptrn;
+        return baseptrn.replace( "%u", baseurl )
+                       .replace( "%U", engine.getBaseURL() )
+                       .replace( "%n", encodeURI( name ) )
+                       .replace( "%p", pathPrefix );
     }
 
     /**

@@ -38,7 +38,8 @@ export default function ReaderEngagementPanel() {
   if (error) {
     return <div className="error-banner">{error}</div>;
   }
-  const pages = data === NOT_CONFIGURED ? [] : data?.pages || [];
+  // By field, not identity: the query cache may hand back a structurally shared copy of the sentinel.
+  const pages = data?.notConfigured === true ? [] : data?.pages || [];
   const siteCoverage = Object.entries(data?.coverage?.site || {});
 
   return (

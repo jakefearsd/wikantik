@@ -59,7 +59,8 @@ export default function BacklogPanel() {
     }),
     { refetchShowsLoading: true },
   );
-  const notConfigured = !loading && data === NOT_CONFIGURED;
+  // By field, not identity: the query cache may hand back a structurally shared copy of the sentinel.
+  const notConfigured = !loading && data?.notConfigured === true;
 
   // Not-configured and hard-error states replace the whole panel, same as the acquisition
   // section above. A loading/filter-refetch failure would also land here, which is an

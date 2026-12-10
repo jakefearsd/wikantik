@@ -10,8 +10,10 @@ stage 2 right now." The waiver covers these two dependencies only, and is record
 `@tanstack/react-query` 5.108.7 (published 2026-12-08), a new runtime dependency.
 
 - One `QueryClient` for the app, provided in `main.jsx` inside `StrictMode`. Defaults chosen to keep today's
-  behaviour: `retry: false` (an admin error shows at once, as now), `refetchOnWindowFocus: false` (local `setData`
-  edits are not overwritten when the tab regains focus). `staleTime` stays 0 and `gcTime` the default 5 minutes, so
+  behaviour: `retry: false` (an admin error shows at once, as now), `refetchOnWindowFocus: false` and `refetchOnReconnect: false`
+  (local `setData` edits are not overwritten when the tab regains focus or the network returns). The cache is reset
+  (`resetQueries`, not `clear`) whenever the signed-in identity changes, so admin data never outlives the person who
+  fetched it and a page mounted in that same render still gets its data. `staleTime` stays 0 and `gcTime` the default 5 minutes, so
   returning to an admin page shows its last data at once and refreshes it in the background: the one visible gain.
 - `useAdminResource` becomes a thin adapter over `useQuery`. New signature:
   `useAdminResource(queryKey, fetcher, { refetchShowsLoading })`. `queryKey` is an array that starts with a stable

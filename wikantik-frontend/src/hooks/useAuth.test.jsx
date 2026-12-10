@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, render, screen, waitFor } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { useAdminResource } from './useAdminResource';
 import { AuthProvider, useAuth } from './useAuth';
 import { api } from '../api/client';
 import { loadPreview, __resetPreviewCacheForTest } from './usePagePreview';
@@ -80,6 +82,23 @@ describe('useAuth identity change drops cached link previews', () => {
 
     await act(async () => { await result.current.logout(); });
     expect(queryClient.getQueryData(['admin', 'users'])).toBeUndefined();
+  });
+
+  it('a page mounted when the identity changes still gets its data (the cache reset refetches, it does not strand the fetch)', async () => {
+    api.getUser.mockResolvedValueOnce({ authenticated: true, username: 'janne' });
+    // the first fetch is in flight when the identity changes and never settles; any later one answers
+    const fetcher = vi.fn().mockReturnValueOnce(new Promise(() => {})).mockResolvedValue('fresh');
+    function Probe() {
+      const { data, loading } = useAdminResource(['admin', 'probe'], fetcher);
+      return <span data-testid="probe">{loading ? 'loading' : data}</span>;
+    }
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider><Probe /></AuthProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('probe')).toHaveTextContent('fresh'));
+    queryClient.clear();
   });
 
   it('a preview cached anonymously is refetched after login', async () => {

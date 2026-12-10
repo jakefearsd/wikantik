@@ -62,7 +62,9 @@ export function AuthProvider({ children }) {
   // the identity that fetched it (a restricted page's preview would otherwise reach the next anonymous hover,
   // and an admin table the next person to open that route, while its refetch is refused).
   const identity = user ? `${user.authenticated ? 'auth' : 'anon'}:${user.username ?? ''}` : null;
-  useEffect(() => { clearPreviewCache(); queryClient.clear(); }, [identity]);
+  // resetQueries, not clear: clear() destroys a query mid-fetch and strands a page mounted in the same commit on its
+  // spinner; a reset drops every cached value and refetches the queries a mounted page is watching.
+  useEffect(() => { clearPreviewCache(); queryClient.resetQueries(); }, [identity]);
 
   // A browser that has signed in stops counting itself in reader analytics (it stays marked after sign-out).
   const signedIn = user?.authenticated === true;

@@ -1,5 +1,5 @@
 import { screen, within, fireEvent } from '@testing-library/react';
-import { renderWithQueryClient } from '../../test/queryClient';
+import { renderWithQueryClient, createTestQueryClient } from '../../test/queryClient';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import BacklogPanel from './BacklogPanel';
 
@@ -134,6 +134,18 @@ describe('BacklogPanel', () => {
 
     expect(await screen.findByTestId('backlog-not-configured')).toBeInTheDocument();
     expect(screen.queryByText('Service Unavailable')).not.toBeInTheDocument();
+  });
+
+  it('still says "not configured" when a 503 lands on a key that already held backlog data (a cached revisit)', async () => {
+    // TanStack's structural sharing hands back a copy of the sentinel, not the sentinel itself, in this case
+    const client = createTestQueryClient();
+    client.setQueryData(['admin', 'insights', 'backlog', '', false], BASE_RESPONSE);
+    api.admin.getInsightsBacklog.mockRejectedValue(
+      Object.assign(new Error('Service Unavailable'), { status: 503 }),
+    );
+    renderWithQueryClient(<BacklogPanel />, { client });
+
+    expect(await screen.findByTestId('backlog-not-configured')).toBeInTheDocument();
   });
 
   it('surfaces a non-503 fetch error via the shared AdminPage error banner', async () => {

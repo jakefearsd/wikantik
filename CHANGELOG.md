@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Design: library leverage pass, stage 2 (spec `docs/superpowers/specs/2026-12-10-library-leverage-pass-stage2-design.md`; the owner waived the two-week rule for its two dependencies).
+  - Frontend: TanStack Query 5.108.7. The admin pages' `useAdminResource` is a small adapter over `useQuery`; its hand-written abort, race and loading code is gone. Returning to an admin page within five minutes shows its last data at once and refreshes it. The query cache is reset whenever the signed-in identity changes, so one person's admin data never reaches the next.
+  - SSO: pac4j 6.7.1 (from 6.6.1; oauth2-oidc-sdk 11.39, nimbus-jose-jwt 10.11 transitive). No code change.
+
 ## [2.9.10] - 2026-12-10
 
 - Design: library leverage pass, stage 1 (spec `docs/superpowers/specs/2026-12-10-library-leverage-pass-design.md`). Hand-kept code gives way to what the JDK and existing libraries already provide; no behaviour change is intended except the fixes below.

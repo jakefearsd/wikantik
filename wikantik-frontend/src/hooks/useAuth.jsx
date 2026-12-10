@@ -1,4 +1,4 @@
-import { useState, useEffect, createContext, useContext } from 'react';
+import { useState, useEffect, useRef, createContext, useContext } from 'react';
 import { api } from '../api/client';
 import { clearPreviewCache } from './usePagePreview';
 import { queryClient } from '../queryClient';
@@ -58,13 +58,23 @@ export function AuthProvider({ children }) {
 
   useEffect(() => { refresh(); }, []);
 
-  // Link previews and query-cached admin data are filtered by what the viewer may see, so neither may outlive
-  // the identity that fetched it (a restricted page's preview would otherwise reach the next anonymous hover,
-  // and an admin table the next person to open that route, while its refetch is refused).
+  // Link previews and query-cached data are filtered by what the viewer may see, so neither may outlive the
+  // identity that fetched it (a restricted page's preview would otherwise reach the next anonymous hover, and an
+  // admin table the next person to open that route, while its refetch is refused).
   const identity = user ? `${user.authenticated ? 'auth' : 'anon'}:${user.username ?? ''}` : null;
+  const previousIdentity = useRef(null);
   // resetQueries, not clear: clear() destroys a query mid-fetch and strands a page mounted in the same commit on its
-  // spinner; a reset drops every cached value and refetches the queries a mounted page is watching.
-  useEffect(() => { clearPreviewCache(); queryClient.resetQueries(); }, [identity]);
+  // spinner; a reset drops every cached value and refetches the queries a mounted page is watching. The first
+  // resolution (null -> identity) resets nothing: whatever is cached was fetched by that same viewer. Capabilities
+  // are server configuration, the same for every viewer, so they survive.
+  useEffect(() => {
+    clearPreviewCache();
+    const previous = previousIdentity.current;
+    previousIdentity.current = identity;
+    if (previous !== null && previous !== identity) {
+      queryClient.resetQueries({ predicate: (q) => q.queryKey[0] !== 'capabilities' });
+    }
+  }, [identity]);
 
   // A browser that has signed in stops counting itself in reader analytics (it stays marked after sign-out).
   const signedIn = user?.authenticated === true;

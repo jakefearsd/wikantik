@@ -1,6 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
-import { useAdminResource } from './useAdminResource';
+import { useAdminResource } from './admin';
 import { createTestQueryClient, queryClientWrapper } from '../test/queryClient';
 
 function setup(hook, initialProps) {
@@ -129,5 +129,28 @@ describe('useAdminResource', () => {
     await act(async () => { calls[1]('old'); });
     await new Promise((r) => setTimeout(r, 20));
     expect(result.current.data).toBe('new');
+  });
+
+  describe('refetchInterval', () => {
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('refetchInterval polls', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: false });
+      const fetcher = vi.fn().mockResolvedValue('x');
+      setup(() => useAdminResource(['t', 'poll'], fetcher, { refetchInterval: 1000 }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(fetcher.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('without refetchInterval nothing polls', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: false });
+      const fetcher = vi.fn().mockResolvedValue('x');
+      setup(() => useAdminResource(['t', 'nopoll'], fetcher));
+      await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    });
   });
 });

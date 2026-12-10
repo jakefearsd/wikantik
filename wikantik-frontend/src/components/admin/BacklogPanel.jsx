@@ -8,7 +8,7 @@
 // easily mean "not enough traffic to evaluate yet". Those are different operator-facing
 // statements and this panel must never collapse them into one empty-state message.
 import { useState } from 'react';
-import { useAdminResource } from '../../hooks/useAdminResource';
+import { useAdminResource } from '../../queries/admin';
 import { api } from '../../api/client';
 import Badge from '../ui/Badge';
 import Select from '../ui/Select';

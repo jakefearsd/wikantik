@@ -5,7 +5,7 @@
 // plus a gated delete flow. Loads api.connectors.get(id) and re-fetches on
 // any mutation so the page always reflects the server's current state.
 import { useCallback, useEffect, useState } from 'react';
-import { useAdminResource } from '../../hooks/useAdminResource';
+import { useAdminResource } from '../../queries/admin';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { api } from '../../api/client';
 import AdminPage from './AdminPage';

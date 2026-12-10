@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useAdminResource } from '../../hooks/useAdminResource';
+import { useAdminResource } from '../../queries/admin';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/client';
 import IndexStatusTab from './IndexStatusTab';

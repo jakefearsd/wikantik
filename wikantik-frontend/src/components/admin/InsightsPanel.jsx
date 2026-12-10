@@ -5,7 +5,7 @@
 // recent snapshot_date plus a clicks trend series — both sourced from page-rollup rows
 // (query_text = '') only, since engines omit low-volume queries and summing them undercounts.
 import { useMemo } from 'react';
-import { useAdminResource } from '../../hooks/useAdminResource';
+import { useAdminResource } from '../../queries/admin';
 import { api } from '../../api/client';
 import AdminPage from './AdminPage';
 import PageHeader from './PageHeader';

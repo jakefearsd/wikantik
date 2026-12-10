@@ -2,7 +2,7 @@
 // What readers did on each page (views, typical active time, scroll depth, where they came from,
 // whether they stayed), read back from Umami into the reader rollups. Reads
 // GET /admin/insights/readers. A null measure means "no data" and is shown as a dash, never zero.
-import { useAdminResource } from '../../hooks/useAdminResource';
+import { useAdminResource } from '../../queries/admin';
 import { api } from '../../api/client';
 import EmptyState from '../ui/EmptyState';
 import '../../styles/admin.css';

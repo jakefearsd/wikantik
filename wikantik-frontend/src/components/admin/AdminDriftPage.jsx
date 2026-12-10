@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { api } from '../../api/client';
-import { useAdminResource } from '../../hooks/useAdminResource';
+import { useAdminResource } from '../../queries/admin';
 import AdminPage from './AdminPage';
 import PageHeader from './PageHeader';
 import Sparkline from './Sparkline';

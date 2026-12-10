@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook, render, screen, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { useAdminResource } from './useAdminResource';
+import { useAdminResource } from '../queries/admin';
 import { AuthProvider, useAuth } from './useAuth';
 import { api } from '../api/client';
 import { loadPreview, __resetPreviewCacheForTest } from './usePagePreview';
@@ -86,9 +86,12 @@ describe('useAuth identity change drops cached link previews', () => {
 
   it('a page mounted when the identity changes still gets its data (the cache reset refetches, it does not strand the fetch)', async () => {
     api.getUser.mockResolvedValueOnce({ authenticated: true, username: 'janne' });
+    api.logout.mockResolvedValueOnce({ success: true });
     // the first fetch is in flight when the identity changes and never settles; any later one answers
     const fetcher = vi.fn().mockReturnValueOnce(new Promise(() => {})).mockResolvedValue('fresh');
+    let auth;
     function Probe() {
+      auth = useAuth();
       const { data, loading } = useAdminResource(['admin', 'probe'], fetcher);
       return <span data-testid="probe">{loading ? 'loading' : data}</span>;
     }
@@ -97,6 +100,8 @@ describe('useAuth identity change drops cached link previews', () => {
         <AuthProvider><Probe /></AuthProvider>
       </QueryClientProvider>,
     );
+    await waitFor(() => expect(auth.user?.authenticated).toBe(true));
+    await act(async () => { await auth.logout(); });
     await waitFor(() => expect(screen.getByTestId('probe')).toHaveTextContent('fresh'));
     queryClient.clear();
   });
@@ -135,5 +140,36 @@ describe('useAuth staff device (reader analytics)', () => {
     const { result } = renderHook(() => useAuth(), { wrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(localStorage.getItem('umami.disabled')).toBeNull();
+  });
+});
+
+describe('useAuth identity reset rule', () => {
+  beforeEach(() => { queryClient.clear(); });
+
+  it('the first identity resolution does not reset the cache', async () => {
+    const fetcher = vi.fn().mockResolvedValue('seeded');
+    await queryClient.fetchQuery({ queryKey: ['page', 'X', 'view'], queryFn: fetcher });
+    api.getUser.mockResolvedValueOnce({ authenticated: true, username: 'janne' });
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.user?.authenticated).toBe(true));
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(queryClient.getQueryData(['page', 'X', 'view'])).toBe('seeded');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('a change from one known identity to another resets every query except capabilities', async () => {
+    api.getUser.mockResolvedValueOnce({ authenticated: true, username: 'alice' });
+    api.logout.mockResolvedValueOnce({ success: true });
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.user?.authenticated).toBe(true));
+    queryClient.setQueryData(['page', 'X', 'view'], 'alice-body');
+    queryClient.setQueryData(['capabilities'], { dense: true });
+
+    await act(async () => { await result.current.logout(); });
+
+    expect(queryClient.getQueryData(['page', 'X', 'view'])).toBeUndefined();
+    expect(queryClient.getQueryData(['capabilities'])).toEqual({ dense: true });
   });
 });

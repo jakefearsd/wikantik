@@ -11,7 +11,7 @@
 // occasionally need to mass-reassign orphaned pages onto a real user.
 import { useState } from 'react';
 import { api } from '../../api/client';
-import { useAdminResource } from '../../hooks/useAdminResource';
+import { useAdminResource } from '../../queries/admin';
 import AdminPage from './AdminPage';
 import PageHeader from './PageHeader';
 import '../../styles/admin.css';

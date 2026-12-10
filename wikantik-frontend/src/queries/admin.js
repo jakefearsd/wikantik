@@ -15,16 +15,19 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
  *
  * @param {readonly any[]} queryKey
  * @param {(signal: AbortSignal) => Promise<any>} fetcher
- * @param {{refetchShowsLoading?: boolean}} [options]
+ * `refetchInterval` (a number of ms, `false` or a function) goes straight to `useQuery`; absent means no polling.
+ *
+ * @param {{refetchShowsLoading?: boolean, refetchInterval?: number|false|Function}} [options]
  * @returns {{data: any, setData: Function, loading: boolean, error: string|null, reload: () => Promise<void>}}
  *   `error` is the thrown error's message (possibly empty) or, for a thrown non-error, its string form.
  */
-export function useAdminResource(queryKey, fetcher, { refetchShowsLoading = false } = {}) {
+export function useAdminResource(queryKey, fetcher, { refetchShowsLoading = false, refetchInterval } = {}) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => fetcher(signal),
     placeholderData: keepPreviousData,
+    refetchInterval,
   });
 
   const keyHash = JSON.stringify(queryKey);

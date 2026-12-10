@@ -7,7 +7,7 @@
 // button here just navigates, it's fine for the target route to 404 until
 // those ship.
 import { useState } from 'react';
-import { useAdminResource } from '../../hooks/useAdminResource';
+import { useAdminResource } from '../../queries/admin';
 import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../../api/client';
 import AdminPage from './AdminPage';

@@ -1,10 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import Modal from './Modal';
-import { _resetLockCount } from '../../hooks/useScrollLock';
+import Modal, { MODAL_OPENED_EVENT } from './Modal';
 
 beforeEach(() => {
-  _resetLockCount();
   // Remove any leftover portal root between tests
   const existing = document.getElementById('modal-root');
   if (existing) existing.remove();
@@ -13,9 +11,6 @@ beforeEach(() => {
 afterEach(() => {
   const existing = document.getElementById('modal-root');
   if (existing) existing.remove();
-  _resetLockCount();
-  document.body.style.overflow = '';
-  document.body.style.paddingRight = '';
 });
 
 describe('Modal', () => {
@@ -41,28 +36,69 @@ describe('Modal', () => {
     expect(dialog.getAttribute('aria-labelledby')).toBe('my-title');
   });
 
-  it('calls onClose when Escape is pressed', () => {
-    const onClose = vi.fn();
+  it('opens as a native modal dialog via showModal()', () => {
+    const spy = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
     render(
-      <Modal isOpen={true} onClose={onClose} labelledBy="dlg-title">
+      <Modal isOpen={true} onClose={() => {}} labelledBy="dlg-title">
         <span>Content</span>
       </Modal>,
     );
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledOnce();
+    // Focus trapping, the inert background and the top layer are the browser's job once showModal() ran
+    // (happy-dom does not emulate Tab cycling), so assert the contract: a real <dialog>, opened modally.
+    expect(spy).toHaveBeenCalledOnce();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.tagName).toBe('DIALOG');
+    expect(dialog.hasAttribute('open')).toBe(true);
+    spy.mockRestore();
   });
 
-  it('calls onClose when overlay/backdrop is clicked', () => {
+  it('closes the native dialog when isOpen turns false', () => {
+    const { rerender } = render(
+      <Modal isOpen={true} onClose={() => {}} labelledBy="dlg-title"><span>Content</span></Modal>,
+    );
+    const dialog = screen.getByRole('dialog');
+    const spy = vi.spyOn(dialog, 'close');
+    rerender(<Modal isOpen={false} onClose={() => {}} labelledBy="dlg-title"><span>Content</span></Modal>);
+    expect(spy).toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('routes the dialog cancel event (Esc) through onClose and keeps React in charge', () => {
     const onClose = vi.fn();
     render(
       <Modal isOpen={true} onClose={onClose} labelledBy="dlg-title">
         <span>Content</span>
       </Modal>,
     );
-    // Click the overlay (the portal root child with class modal-overlay)
-    const overlay = document.querySelector('.modal-overlay');
-    expect(overlay).toBeTruthy();
-    fireEvent.click(overlay);
+    const cancel = new Event('cancel', { cancelable: true });
+    fireEvent(screen.getByRole('dialog'), cancel);
+    expect(cancel.defaultPrevented).toBe(true); // the browser must not close it itself
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(screen.getByRole('dialog')).toBeTruthy(); // still open: only the owner's state change closes it
+  });
+
+  it('reopens and reports when the browser closes the dialog without a cancelable cancel', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal isOpen={true} onClose={onClose} labelledBy="dlg-title">
+        <span>Content</span>
+      </Modal>,
+    );
+    const dialog = screen.getByRole('dialog');
+    dialog.close(); // fires 'close'
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(dialog.hasAttribute('open')).toBe(true);
+  });
+
+  it('calls onClose when the backdrop (a click on the dialog outside its box) is clicked', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal isOpen={true} onClose={onClose} labelledBy="dlg-title">
+        <span>Content</span>
+      </Modal>,
+    );
+    // happy-dom lays nothing out (every rect is 0x0), so a point at (-1,-1) is outside the dialog box.
+    fireEvent.click(screen.getByRole('dialog'), { clientX: -1, clientY: -1 });
     expect(onClose).toHaveBeenCalledOnce();
   });
 
@@ -73,9 +109,29 @@ describe('Modal', () => {
         <button>Inner Button</button>
       </Modal>,
     );
-    const innerBtn = screen.getByText('Inner Button');
-    fireEvent.click(innerBtn);
+    fireEvent.click(screen.getByText('Inner Button'), { clientX: -1, clientY: -1 });
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('returns focus to the opener when it closes', () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const { rerender } = render(
+      <Modal isOpen={true} onClose={() => {}} labelledBy="dlg-title"><button>Inner</button></Modal>,
+    );
+    screen.getByText('Inner').focus();
+    rerender(<Modal isOpen={false} onClose={() => {}} labelledBy="dlg-title"><button>Inner</button></Modal>);
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('announces itself so top-layer toasts can restack', () => {
+    const seen = vi.fn();
+    document.addEventListener(MODAL_OPENED_EVENT, seen);
+    render(<Modal isOpen={true} onClose={() => {}} labelledBy="dlg-title"><span>x</span></Modal>);
+    document.removeEventListener(MODAL_OPENED_EVENT, seen);
+    expect(seen).toHaveBeenCalledOnce();
   });
 
   it('portals the modal into #modal-root', () => {
@@ -86,7 +142,7 @@ describe('Modal', () => {
     );
     const modalRoot = document.getElementById('modal-root');
     expect(modalRoot).toBeTruthy();
-    expect(modalRoot.querySelector('[role="dialog"]')).toBeTruthy();
+    expect(modalRoot.querySelector('dialog')).toBeTruthy();
   });
 
   it('applies optional className to the content element', () => {

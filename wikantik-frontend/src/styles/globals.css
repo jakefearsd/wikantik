@@ -544,51 +544,33 @@ button.sidebar-link {
 }
 
 /* ============================================================
-   Modal overlay — portal-based centering variant (Task 0.7)
-   Unlike .search-overlay (which uses padding-top: 15vh), this
-   variant flex-centers content both axes with max-height + scroll.
-   New modals built on Modal.jsx use this; legacy modals keep their
-   own overlay class and are migrated in a later phase.
+   Modal.jsx — native <dialog> opened with showModal().
+   The browser supplies the top layer, the inert background, focus
+   trapping and Esc; ::backdrop is the dimmed overlay. The dialog is
+   centred by the UA's margin:auto + fixed inset:0 and sized to what is
+   left of the window, so its last row is never pushed below the fold
+   (ruling P22). Legacy hand-rolled modals keep .modal-overlay (admin.css).
    ============================================================ */
 
-.modal-overlay-centered {
-  position: fixed;
-  inset: 0;
+/* :where() keeps these UA overrides at zero specificity so .modal-content / .search-dialog padding still wins. */
+:where(dialog.modal-dialog) {
+  padding: 0;
+  max-width: none;
+  color: inherit;
+}
+
+dialog.modal-dialog::backdrop {
   background: var(--overlay);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 200;
   animation: fadeIn var(--duration) var(--ease);
 }
 
-/* Modal.jsx puts both classes on one element, so admin.css's .modal-overlay (padding-top: 15vh, flex-start) also
-   applies. Override on the combined selector: even breathing room, centred, and the content below is sized to what
-   is left, so the dialog's last row is never pushed below the window (ruling P22). Non-centred overlays are untouched. */
-.modal-overlay.modal-overlay-centered {
-  padding: var(--space-md);
-  align-items: center;
-  box-sizing: border-box;
+/* Native modal dialogs do not lock page scroll: freeze the viewport scroller, keeping its gutter so nothing shifts. */
+html:has(dialog.modal-dialog[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .modal-overlay-centered {
-    animation: none;
-  }
-
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-
-  .fadeIn, .scaleIn, .slideUp, .comment-pulse {
-    animation: none !important;
-  }
-}
-
-.modal-overlay-centered .modal-content {
+dialog.modal-dialog {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -601,8 +583,20 @@ button.sidebar-link {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .modal-overlay-centered .modal-content {
+  dialog.modal-dialog,
+  dialog.modal-dialog::backdrop {
     animation: none;
+  }
+
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .fadeIn, .scaleIn, .slideUp, .comment-pulse {
+    animation: none !important;
   }
 }
 
@@ -733,7 +727,7 @@ button.sidebar-link {
 }
 
 /* Unsaved-changes guard: a compact confirm dialog that pads itself (admin.css may not be loaded). */
-.modal-overlay-centered .modal-content.guard-dialog {
+dialog.modal-dialog.guard-dialog {
   width: min(440px, 92vw);
   padding: var(--space-lg) var(--space-lg) var(--space-md);
 }
@@ -2157,10 +2151,15 @@ a[data-attachment-missing] {
    ============================================================ */
 
 .wk-toast-container {
+  /* A manual popover: top layer, so toasts stay visible above an open modal dialog. Resets the UA popover box. */
   position: fixed;
-  bottom: var(--space-lg);
-  right: var(--space-lg);
-  z-index: 9000;
+  inset: auto var(--space-lg) var(--space-lg) auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
@@ -2242,9 +2241,7 @@ a[data-attachment-missing] {
 
 @media (max-width: 600px) {
   .wk-toast-container {
-    bottom: var(--space-md);
-    right: var(--space-md);
-    left: var(--space-md);
+    inset: auto var(--space-md) var(--space-md) var(--space-md);
     max-width: none;
   }
 }

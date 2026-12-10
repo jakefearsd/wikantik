@@ -44,7 +44,7 @@ describe('NewArticleModal', () => {
 
   it('pressing Esc calls onClose', async () => {
     const { props } = renderModal();
-    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent(document.querySelector('dialog[open]'), new Event('cancel', { cancelable: true })); // native Esc on a modal dialog
     expect(props.onClose).toHaveBeenCalled();
     await screen.findByRole('button', { name: 'Hub' });
   });

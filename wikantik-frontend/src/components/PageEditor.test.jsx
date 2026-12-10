@@ -1087,8 +1087,8 @@ describe('version conflict (409) flow', () => {
     await screen.findByText('Version Conflict');
     fireEvent.click(screen.getByRole('button', { name: 'Overwrite with my version' }));
     await screen.findByText('Saving...');
-    fireEvent.keyDown(document, { key: 'Escape' });
-    fireEvent.click(document.querySelector('.modal-overlay'));
+    fireEvent(document.querySelector('dialog[open]'), new Event('cancel', { cancelable: true })); // native Esc on a modal dialog
+    fireEvent.click(document.querySelector('dialog.modal-dialog[open]'), { clientX: -1, clientY: -1 }); // outside the dialog's box = the backdrop
     expect(screen.getByText('Version Conflict')).toBeInTheDocument();
     await act(async () => { release({ version: 8 }); });
   });
@@ -1100,7 +1100,7 @@ describe('version conflict (409) flow', () => {
     fireEvent.click(screen.getByTestId('editor-save'));
     await screen.findByText('Version Conflict');
 
-    fireEvent.click(document.querySelector('.modal-overlay'));
+    fireEvent.click(document.querySelector('dialog.modal-dialog[open]'), { clientX: -1, clientY: -1 }); // outside the dialog's box = the backdrop
     await waitFor(() => expect(screen.queryByText('Version Conflict')).not.toBeInTheDocument());
   });
 });
@@ -1526,7 +1526,7 @@ describe('misc UI wiring', () => {
     fireEvent.click(screen.getByTestId('editor-cancel'));
     await screen.findByTestId('guard-dialog');
 
-    fireEvent.keyDown(document.activeElement || document.body, { key: 'Escape' });
+    fireEvent(document.querySelector('dialog[open]'), new Event('cancel', { cancelable: true })); // native Esc on a modal dialog
     await waitFor(() => expect(screen.queryByTestId('guard-dialog')).not.toBeInTheDocument());
     expect(screen.queryByTestId('wiki-view')).not.toBeInTheDocument();
   });

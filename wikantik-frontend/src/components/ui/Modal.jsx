@@ -1,7 +1,5 @@
-import { useRef, useEffect } from 'react';
+import { useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { useFocusTrap } from '../../hooks/useFocusTrap';
-import { useScrollLock } from '../../hooks/useScrollLock';
 
 /**
  * Return (or lazily create) the #modal-root node.
@@ -18,56 +16,94 @@ function getModalRoot() {
   return root;
 }
 
+/** Fired on document after a modal enters the top layer, so other top-layer surfaces (toasts) can re-stack above it. */
+export const MODAL_OPENED_EVENT = 'wikantik:modal-opened';
+
 /**
- * Portal-based modal shell.
+ * Modal shell on the native {@code <dialog>} element opened with {@code showModal()}: the browser supplies the focus
+ * trap, the inert background, Esc handling and the top layer (so nothing needs a z-index to sit above the page).
+ * React stays the source of truth: Esc ('cancel') and backdrop clicks are routed through {@code onClose}.
+ * Page scroll is locked by CSS ({@code html:has(dialog.modal-dialog[open])}), not by script.
  *
  * Props:
  *   isOpen     {boolean}        Whether the modal is visible.
  *   onClose    {() => void}     Called on Esc key or backdrop click.
  *   children   {React.ReactNode}
  *   labelledBy {string}         id of the element that labels this dialog.
- *   className  {string}         Optional extra class on the content element.
- *   style      {object}         Optional inline style on the content element.
+ *   className  {string}         Optional extra class on the dialog element.
+ *   style      {object}         Optional inline style on the dialog element.
  */
 export default function Modal({ isOpen, onClose, children, labelledBy, className, testId, style }) {
-  const contentRef = useRef(null);
+  const dialogRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  useLayoutEffect(() => { onCloseRef.current = onClose; });
 
-  // Activate focus trap and scroll lock while the modal is open.
-  useFocusTrap(contentRef, isOpen);
-  useScrollLock(isOpen);
+  // A layout effect: the dialog must be open before the browser paints (and before callers query it).
+  useLayoutEffect(() => {
+    if (!isOpen) return undefined;
+    const dialog = dialogRef.current;
+    if (!dialog) return undefined;
 
-  // Esc key closes the modal.
-  useEffect(() => {
-    if (!isOpen) return;
-    function handleKeyDown(e) {
-      if (e.key === 'Escape') onClose();
-    }
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+    const opener = document.activeElement;
+    const open = () => {
+      if (dialog.open) return;
+      try {
+        dialog.showModal();
+      } catch (e) {
+        console.warn('[Modal] showModal() failed; showing the dialog non-modally', e);
+        dialog.setAttribute('open', '');
+      }
+      document.dispatchEvent(new Event(MODAL_OPENED_EVENT));
+    };
+    open();
+
+    // Esc: keep the dialog open and let the owner decide (some callers refuse to close mid-save).
+    const onCancel = (e) => {
+      e.preventDefault();
+      onCloseRef.current?.();
+    };
+    // A browser can close a modal without a cancelable 'cancel' (a second Esc press); React still says open, so
+    // reopen it and report the close request.
+    const onNativeClose = () => {
+      open();
+      onCloseRef.current?.();
+    };
+    dialog.addEventListener('cancel', onCancel);
+    dialog.addEventListener('close', onNativeClose);
+
+    return () => {
+      dialog.removeEventListener('cancel', onCancel);
+      dialog.removeEventListener('close', onNativeClose);
+      if (dialog.open && typeof dialog.close === 'function') dialog.close();
+      if (opener && typeof opener.focus === 'function' && opener.isConnected) opener.focus();
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const contentClasses = ['modal-content', className].filter(Boolean).join(' ');
+  // The dialog is its own content box, so a click whose target is the dialog but whose point lies outside its
+  // rectangle landed on the ::backdrop.
+  const onDialogClick = (e) => {
+    if (e.target !== e.currentTarget) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    if (outside) onCloseRef.current?.();
+  };
+
+  const classes = ['modal-content', 'modal-dialog', className].filter(Boolean).join(' ');
 
   return createPortal(
-    <div
-      className="modal-overlay modal-overlay-centered"
-      onClick={onClose}
+    <dialog
+      ref={dialogRef}
+      aria-modal="true"
+      aria-labelledby={labelledBy}
+      data-testid={testId}
+      className={classes}
+      style={style}
+      onClick={onDialogClick}
     >
-      <div
-        ref={contentRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={labelledBy}
-        data-testid={testId}
-        className={contentClasses}
-        style={style}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {children}
-      </div>
-    </div>,
+      {children}
+    </dialog>,
     getModalRoot(),
   );
 }

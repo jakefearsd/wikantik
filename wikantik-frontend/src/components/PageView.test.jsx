@@ -870,7 +870,7 @@ describe('PageView comment integration', () => {
     expect(screen.getByText(/Are you sure you want to delete/)).toBeInTheDocument();
 
     // Esc closes.
-    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent(document.querySelector('dialog[open]'), new Event('cancel', { cancelable: true })); // native Esc on a modal dialog
     expect(screen.queryByRole('dialog')).toBeNull();
   }, TEST_TIMEOUT);
 
@@ -896,7 +896,7 @@ describe('PageView comment integration', () => {
     expect(screen.getByLabelText(/New name for/)).toBeInTheDocument();
 
     // Esc closes.
-    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent(document.querySelector('dialog[open]'), new Event('cancel', { cancelable: true })); // native Esc on a modal dialog
     expect(screen.queryByRole('dialog')).toBeNull();
   }, TEST_TIMEOUT);
 

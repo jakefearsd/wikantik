@@ -15,16 +15,16 @@ function block(css, selector) {
 }
 
 describe('centred modal sizing (P22)', () => {
-  it('the combined selector drops the legacy 15vh top padding that the centred dialog inherits', () => {
-    const rule = block(globals, '.modal-overlay.modal-overlay-centered');
+  it('the native dialog drops the UA padding/max-width at zero specificity, so .modal-content padding still wins', () => {
+    const rule = block(globals, ':where(dialog.modal-dialog)');
     expect(rule).not.toBeNull();
-    expect(rule).toMatch(/padding:\s*var\(--space-md\)/);
+    expect(rule).toMatch(/padding:\s*0/);
+    expect(rule).toMatch(/max-width:\s*none/);
     expect(rule).not.toMatch(/15vh/);
-    expect(rule).toMatch(/align-items:\s*center/);
   });
 
-  it('the content height is the viewport minus the overlay padding, dvh with a vh fallback, and scrolls inside', () => {
-    const rule = block(globals, '.modal-overlay-centered .modal-content');
+  it('the dialog height is the viewport minus the margin, dvh with a vh fallback, and scrolls inside', () => {
+    const rule = block(globals, 'dialog.modal-dialog');
     expect(rule).not.toBeNull();
     const vh = rule.indexOf('max-height: calc(100vh - 2 * var(--space-md))');
     const dvh = rule.indexOf('max-height: calc(100dvh - 2 * var(--space-md))');
@@ -32,6 +32,18 @@ describe('centred modal sizing (P22)', () => {
     expect(dvh).toBeGreaterThan(vh); // the later declaration wins where dvh is supported
     expect(rule).not.toMatch(/max-height:\s*90vh/);
     expect(rule).toMatch(/overflow-y:\s*auto/);
+  });
+
+  it('the ::backdrop is the dimmed overlay', () => {
+    const rule = block(globals, 'dialog.modal-dialog::backdrop');
+    expect(rule).not.toBeNull();
+    expect(rule).toMatch(/background:\s*var\(--overlay\)/);
+  });
+
+  it('page scroll is locked by CSS while a modal dialog is open (native modals do not lock it)', () => {
+    const rule = block(globals, 'html:has(dialog.modal-dialog[open])');
+    expect(rule).not.toBeNull();
+    expect(rule).toMatch(/overflow:\s*hidden/);
   });
 
   it('non-centred overlays keep their legacy top offset', () => {

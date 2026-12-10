@@ -34,7 +34,7 @@ describe('LoginForm (#30)', () => {
 
   it('pressing Esc calls onClose', () => {
     const { props } = renderForm();
-    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent(document.querySelector('dialog[open]'), new Event('cancel', { cancelable: true })); // native Esc on a modal dialog
     expect(props.onClose).toHaveBeenCalled();
   });
 

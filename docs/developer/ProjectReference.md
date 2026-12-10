@@ -486,6 +486,9 @@ CLAUDE.md is capped at 30 KB (rules and map only). The descriptive and historica
 - **wikantik-work** (work management): projects, epics/stories/tasks, comments, queues, agents (each capped by a sponsor, with its own `wka_` token), claims, change records with autonomy gates, deployments, intake for people outside a project (the `reporter` role) and an append-only event log in `work_*` tables (V074, V076–V096, V099, no V093).
 - **wikantik-frontend**: React SPA (Vite build) — reader, editor, admin panel, Page Graph viewer (the Knowledge Graph UI was removed 2026-11-08).
 - **wikantik-it-tests**: Cargo-launched Tomcat + PostgreSQL/pgvector ITs. Default gate modules: `wikantik-it-test-rest` (REST + Selenide browser, built on the `wikantik-selenide-tests` test-jar), `-work` (work management: REST, `/work-mcp`, the `/work` UI), `-sso` (Keycloak OIDC+SAML), `-custom-jdbc`, `-dense` (the only one with embeddings on). Opt-in: `-scim-fullloop` (Authentik), `-ha` (lease mode: two Tomcat nodes started by the IT itself, `-Pha`).
+- **wikantik-scim**: SCIM 2.0 at `/scim/v2/*` (rules in `wikantik-scim/CLAUDE.md`).
+- **wikantik-work-mcp**: key-only endpoint `/work-mcp`. Work management reference by area: `docs/developer/work/`.
+- Entry points: the admin MCP is set up in `com.wikantik.mcp.McpServerInitializer`, the knowledge MCP in `com.wikantik.knowledge.mcp.KnowledgeMcpInitializer` (ontology expansion behind `wikantik.search.ontologyExpansion.enabled`, default off). Every MCP call also writes one `mcp_tool_called` ECS event (`McpCallEvent`, SA-21); contract on the wiki page `SimpleAgilityAgentActivity`.
 
 ### Page Graph and the removed Knowledge Graph (history)
 
@@ -520,3 +523,52 @@ JAAS-based authentication and authorization. Fine-grained permissions: `view`, `
 - The `ClusterPath` / agent-reports / rendered-fence notes: rendered fences are validated server-side and in the frontend; unsafe sources are shown as source plus reason; Mermaid draws in the browser, PlantUML emits a signed placeholder.
 - Raw MCP script rules moved to [docs/agents/raw-mcp-calls.md](../agents/raw-mcp-calls.md).
 - Graphviz install: `apt-get install graphviz`. Local `ROOT.xml` is the Tomcat context with PostgreSQL JNDI DataSources; `wikantik-custom.properties` holds page provider, base URL, PostgreSQL JDBC.
+
+## Detail moved from CLAUDE.md (2026-12-10)
+
+CLAUDE.md was trimmed toward 23 KB. Every rule, "never", "must" and silent hazard stayed there; this is the descriptive text it dropped, verbatim.
+
+### Prerequisites
+
+| Tool | Version | Notes |
+|------|---------|-------|
+| Java (JDK) | 25+ | `java -version` |
+| Maven | 3.9+ (floor 3.5, `requireMavenVersion`) | `mvn -version` |
+| Node.js + npm | 20.19+ (or 22.12+) | Vite 8 (Rolldown). The WAR build runs `npm install` + `vite build` |
+| PostgreSQL | 15+ | Local deployment. **DB unit tests run against a real pgvector container** (`PostgresTestDb`, via Docker), migrations applied — no H2 schema. Without Docker they skip locally; CI passes `-Dtests.requireDocker=true` so an absent daemon **fails** the run |
+| Docker (+ compose) | any recent | IT phase (per-module pgvector + the shared CPU-ollama embedder on 11435, or an external one via `IT_EMBED_URL` in env or `.env`; here `http://docker2.lan:11434`; no local Ollama) and `deploy-local.sh` (dev embedder on 11434; opt out `WIKANTIK_LOCAL_EMBEDDINGS=false`). First run pulls the ~600 MB `qwen3-embedding:0.6b` model: a download, not a hang. |
+| Graphviz (`dot`) | any recent | Optional; only the `bin/site.sh` coupling SVG (else the raw `.dot` is linked). |
+
+`deploy-local.sh` starts a dev embedder on 11434; opt out with `WIKANTIK_LOCAL_EMBEDDINGS=false`.
+
+### API-key scopes
+
+- MCP API-key scopes (`ApiKeyService.Scope`): `mcp_read` (`/knowledge-mcp` only) ⊂ `mcp_admin` (the full admin MCP). Legacy `mcp` is an alias for `mcp_admin`, WARNed by `LegacyScopeUseLog`. Admin keys stay fully privileged (#62). `mcp_admin` keys also work on `/api/attachments/*`. The `work` scope (`/api/work/*` and `/work-mcp`) matches only itself and `all`: a `work` key is useless on the other MCP endpoints and `/tools/*`, and no other scope reaches work. A `work` key acts as its owner, never an agent: work agents carry their own token (`wka_…`, verified by the work module through `AgentTokenAuth`). A credential request (key or agent token) on `/api/work/*` or `/work-mcp` carries no principal and never becomes a session (`WorkApiKeyFilter`, `AgentTokenAuth.isCredentialRequest`).
+
+### Cluster declaration details
+
+- **[ClusterDeclarationDesign.md](docs/wikantik-pages/ClusterDeclarationDesign.md)** — a cluster exists iff exactly one page has `type: hub` + scalar `cluster: <path>`; sub-clusters are `parent/child`, **one level, permanently** (limit lives only in `CLUSTER_SLUG_PATTERN`; ADR-0009). Rules:
+  - Compare clusters only via `ClusterPath` — **never `startsWith`**. `ClusterPath.memberships(raw)` resolves scalar-vs-list: non-hub pages may list several clusters (`PageDescriptor.cluster()` is the primary, `clusters()` all); a list-valued hub is an ERROR.
+  - The one blocking rule (duplicate declaration → 422 in `StructuralSpinePageFilter`) ships **dark**: `wikantik.cluster_declaration.enforcement.enabled=false`. Everything else is a WARNING on `/admin/drift`. `hubs:` and `HubSyncFilter` are deleted; hub `hasPart` is derived from membership.
+  - `rename_cluster` / `POST /admin/clusters/rename` rewrites `cluster:` only; unconfirmed = plan, not error; refuses a target another hub declares. MCP tools register **unconditionally** — a new tool must be added to `wikantik-mcp-instructions.txt` **and** `McpProtocolIT.EXPECTED_TOOLS` (else `InstructionsRegistryDriftTest`/`McpInstructionsDriftIT`/`McpProtocolIT` fail).
+  - `ClusterStatus.jsx` (PageMeta) is client-side only, gated on `page.permissions.edit`; reads `hub_declared` (Gson omits a null `hub_slug`).
+  - **Corpus divergence (read before ANY corpus-wide content work):** `docs/wikantik-pages/` and the prod page store are different corpora — **prod is authoritative, the checkout is a mirror**. Plan from the live index (`list_clusters`/`list_pages_by_filter`), never the repo. Prod pages carry prod-only `**Cluster Hub:**` footers and CRLF line endings — preserve both when pushing repo text (three-way merge from the last release tag, not a blind overwrite). Measure the gap with `CorpusDivergenceCli` (exit 2 = refused, incomplete snapshot; 1 = divergence under `--check`).
+
+### Other explanation moved
+
+- `bin/agent-build.sh` detaches the build into its own session (it survives harness process-group kills), unsets `WIKANTIK_*` env vars in the child, and appends an `EXIT=<code>` sentinel to the log so completion is never ambiguous.
+- The gate's static checks: PMD ratchet, npm audit (fails only under `--all`), eslint, vitest `--coverage`, the migration contract suite. `--all` also runs `bin/compat-check.sh`. Watch the shared embedder with `docker logs -f $(docker ps -qf name=wikantik-embed-test)`.
+- `testbot` has role `Admin` in the local database; use it for browser, REST and curl checks (`curl -u testbot:<pw> -X POST http://localhost:8080/admin/content/rebuild-indexes`).
+- Private clusters: `wikantik.access.privateClusters` (+ `.viewers`) makes every page in a listed cluster (or sub-cluster) Admin/viewer-group only, for all actions. The gate, `PrivateClusterGate`, sits inside `DefaultAuthorizationManager`.
+- `EgressGuard` (`wikantik-connectors`) rejects non-http(s) schemes and hosts resolving to loopback, private, link-local, multicast or IPv6-ULA addresses, and re-validates on every redirect hop.
+- RAG-as-a-Service: logic in `com.wikantik.knowledge.bundle.*`; surfaces `GET /api/bundle` and `assemble_bundle`. `bundleAssemblyService` is wired at the `WikiEngine.patchContextRetrievalService` seam. ADRs `docs/adr/0001`–`0007`, glossary `CONTEXT.md`.
+- Wikantik, jakemon (the observability plane) and Roller are Simple Agility components; `SimpleAgilityObservabilityPlane` says what jakemon owns.
+- Model-tier examples: haiku for boilerplate, a TDD unit with the test and implementation already written out, a one-line client method, a CSS append; sonnet for pattern-matching against existing code. There is no automatic classifier.
+- Citation edges: code `com.wikantik.citation.*`; surfaces `/admin/drift/citations`, `list_stale_citations`, for-agent `stale_citations`.
+- Rendered fences: code `com.wikantik.markdown.extensions.fences`; the `example` modifier keeps either fence as code; corpus checkers `bin/check-plantuml.sh` and `check-mermaid.mjs`.
+- Config overrides: `wikantik-custom.properties` (container lib or WEB-INF), cascade files, `-D` system properties; precedence is in the generated reference.
+- Fuzz: the gate runs a twentieth of the cases on the written seeds; `--all` / `--deep` (`-Dtests.fuzz=deep`) runs every case on fresh seeds.
+- Local Tomcat serves `docs/wikantik-pages/`. Its config files are gitignored; templates in `wikantik-war/src/main/config/tomcat/`, applied by `deploy-local.sh`.
+- `bin/redeploy.sh` runs `bin/db/migrate.sh` (idempotent, pending `V*.sql` only, as the app role from `.env`).
+- `bin/deploy-marketing.sh` publishes the code-health site and the marketing site; its flags are in WikantikOperations.
+- Live KG-named leftovers: `kg_content_chunks`/`content_chunk_embeddings` serve dense retrieval; `/knowledge-mcp` serves retrieval and structure tools; `com.wikantik.knowledge.*` holds chunking, bundle, briefing, agent projection, eval and the query log.

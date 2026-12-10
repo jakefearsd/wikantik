@@ -18,6 +18,7 @@
  */
 package com.wikantik.auth;
 
+import com.github.benmanes.caffeine.cache.Ticker;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.wikantik.api.core.Engine;
@@ -40,7 +41,6 @@ import com.wikantik.event.WikiEventManager;
 import com.wikantik.event.WikiSecurityEvent;
 import com.wikantik.util.ClassUtil;
 import com.wikantik.util.TextUtil;
-import com.wikantik.util.TimedCounterList;
 
 import javax.security.auth.Subject;
 import javax.security.auth.callback.CallbackHandler;
@@ -104,7 +104,8 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
     private boolean storeIPAddress = true;
 
     /** Keeps a list of the usernames who have attempted a login recently. */
-    private final TimedCounterList< String > lastLoginAttempts = new TimedCounterList<>();
+    private final LoginAttemptTracker lastLoginAttempts =
+            new LoginAttemptTracker( LASTLOGINS_CLEANUP_TIME, MAX_LOGIN_DELAY, Ticker.systemTicker() );
 
     /**
      * Default no-arg constructor required for SPI/reflection instantiation.
@@ -367,14 +368,11 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
      */
     private void delayLogin( final String username ) {
         try {
-            lastLoginAttempts.cleanup( LASTLOGINS_CLEANUP_TIME );
-            final int count = lastLoginAttempts.count( username );
-
             // D2: no delay on the first attempt. Only repeated failed attempts (recorded
             // by registerFailedLogin) accumulate count, so legitimate logins after a
             // success-cleared bucket take 0ms.
-            if ( count > 0 ) {
-                final long delay = Math.min( 1L << count, MAX_LOGIN_DELAY );
+            final long delay = lastLoginAttempts.delayMillis( username );
+            if ( delay > 0 ) {
                 LOG.debug( "Sleeping for {} ms to allow login.", delay );
                 Thread.sleep( delay );
             }
@@ -389,7 +387,7 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
      * does not produce any principals.
      */
     private void registerFailedLogin( final String username ) {
-        lastLoginAttempts.add( username );
+        lastLoginAttempts.recordFailure( username );
     }
 
     /**
@@ -398,13 +396,7 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
      * users whose password is correct on the first try after several failures.
      */
     private void clearLoginAttempts( final String username ) {
-        // TimedCounterList exposes only add/remove(index)/count; rebuild without the
-        // matching entries by walking the list backward and dropping each match.
-        for ( int i = lastLoginAttempts.size() - 1; i >= 0; i-- ) {
-            if ( username.equals( lastLoginAttempts.get( i ) ) ) {
-                lastLoginAttempts.remove( i );
-            }
-        }
+        lastLoginAttempts.clear( username );
     }
 
     /** Visible for testing — returns the current attempt count for {@code username}. */

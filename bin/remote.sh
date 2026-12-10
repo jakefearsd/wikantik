@@ -1365,14 +1365,11 @@ order by c.relname;
 SQL
 }
 
-# _pgu_save_counts FILE — stdin to FILE inside the backup sidecar (/backups/pg-upgrade/...).
-_pgu_save_counts() {
-    _ssh "${PGU_DC} exec -T backup sh -c 'mkdir -p /backups/pg-upgrade && cat > $(printf '%q' "$1")'"
-}
-
-# _pgu_save_private FILE — stdin to FILE inside the backup sidecar, mode 600 (the globals file holds password hashes).
-_pgu_save_private() {
-    _ssh "${PGU_DC} exec -T backup sh -c 'umask 077 && mkdir -p /backups/pg-upgrade && cat > $(printf '%q' "$1") && chmod 600 $(printf '%q' "$1")'"
+# _pgu_save FILE — stdin to FILE on the HOST, in ${REMOTE_REPO_DIR}/.pg-upgrade (mode 700), file mode 600, owned by
+# the ssh user. Never under BACKUP_DIR: that is pulled off-box, and the globals file holds password hashes.
+_pgu_save() {
+    local dir; dir="$(printf '%q' "${PGU_ART_DIR}")"
+    _ssh "umask 077 && mkdir -p ${dir} && chmod 700 ${dir} && cat > $(printf '%q' "$1") && chmod 600 $(printf '%q' "$1")"
 }
 
 # _pgu_roles — the role facts that must survive the move: one line per role not named pg_*
@@ -1419,6 +1416,9 @@ bin/container.sh are already on the host. Steps (each prints "pg-upgrade N/9: ..
   8 restore, counts compared, no invalid index, vector installed (any failure: apps left down,
     pg-rollback printed, exit 1)   9 apps started; the state file gets finished=
 
+Artifacts (before/after counts, role facts, the globals file with password hashes) go to
+REMOTE_REPO_DIR/.pg-upgrade/ on the host (mode 700, files 600), never under BACKUP_DIR, which is
+pulled off-box.
 State file REMOTE_REPO_DIR/.pg-upgrade-state: old_image, old_volume, new_volume, snapshot, finished.
 Downtime is the dump and restore time, minutes for a database of a few GB.
 EOF
@@ -1431,6 +1431,7 @@ EOF
         compose_files="${compose_files} -f docker-compose.bluegreen.yml"
         apps="wikantik-blue wikantik-green"
     fi
+    PGU_ART_DIR="${REMOTE_REPO_DIR}/.pg-upgrade"
     PGU_COMPOSE="docker compose ${compose_files}"
     PGU_DC="cd ${repo} && ${PGU_COMPOSE}"
 
@@ -1588,7 +1589,7 @@ EOF
         echo "pg-upgrade: the old server reports no tables in public; refusing to continue. Starting the apps again." >&2
         _start_apps_after_restore "${topology}"; exit 1
     fi
-    printf '%s\n' "${before}" | _pgu_save_counts "/backups/pg-upgrade/${date}-before.txt" \
+    printf '%s\n' "${before}" | _pgu_save "${PGU_ART_DIR}/${date}-before.txt" \
         || { echo "pg-upgrade: could not save the counts; nothing was changed. Starting the apps again." >&2
              _start_apps_after_restore "${topology}"; exit 1; }
 
@@ -1603,14 +1604,14 @@ EOF
         echo "pg-upgrade: pg_dumpall --globals-only returned nothing; nothing was changed. Starting the apps again." >&2
         _start_apps_after_restore "${topology}"; exit 1
     fi
-    printf '%s\n' "${globals}" | _pgu_save_private "/backups/pg-upgrade/${date}-globals.sql" \
+    printf '%s\n' "${globals}" | _pgu_save "${PGU_ART_DIR}/${date}-globals.sql" \
         || { echo "pg-upgrade: could not save the globals; nothing was changed. Starting the apps again." >&2
              _start_apps_after_restore "${topology}"; exit 1; }
     if ! roles_before="$(_pgu_roles)"; then
         echo "pg-upgrade: reading the roles failed; nothing was changed. Starting the apps again." >&2
         _start_apps_after_restore "${topology}"; exit 1
     fi
-    printf '%s\n' "${roles_before}" | _pgu_save_counts "/backups/pg-upgrade/${date}-roles.txt" \
+    printf '%s\n' "${roles_before}" | _pgu_save "${PGU_ART_DIR}/${date}-roles.txt" \
         || { echo "pg-upgrade: could not save the role facts; nothing was changed. Starting the apps again." >&2
              _start_apps_after_restore "${topology}"; exit 1; }
 
@@ -1639,8 +1640,8 @@ EOF
     fi
 
     echo "pg-upgrade 7/9: applying the global roles to the new server"
-    local gfile="/backups/pg-upgrade/${date}-globals.sql"
-    if ! _ssh "${PGU_DC} exec -T backup test -s $(printf '%q' "${gfile}") && ${PGU_COMPOSE} exec -T backup cat $(printf '%q' "${gfile}") | ${PGU_COMPOSE} exec -T db sh -c 'psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -v ON_ERROR_STOP=1 -q'"; then
+    local gfile="${PGU_ART_DIR}/${date}-globals.sql"
+    if ! _ssh "test -s $(printf '%q' "${gfile}") && cat $(printf '%q' "${gfile}") | ${PGU_DC} exec -T db sh -c 'psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -v ON_ERROR_STOP=1 -q'"; then
         _pgu_after_swap_failure "applying ${gfile} (global roles) to the new server failed"
     fi
 
@@ -1648,7 +1649,7 @@ EOF
     echo "pg-upgrade 8/9: restoring ${PGU_SNAPSHOT} and verifying"
     _remote_container restore "${PGU_SNAPSHOT}" || _pgu_after_swap_failure "the restore failed"
     after="$(_pgu_counts)" || _pgu_after_swap_failure "counting the restored tables failed"
-    printf '%s\n' "${after}" | _pgu_save_counts "/backups/pg-upgrade/${date}-after.txt" \
+    printf '%s\n' "${after}" | _pgu_save "${PGU_ART_DIR}/${date}-after.txt" \
         || _pgu_after_swap_failure "could not save the after-counts"
     if [[ "${DRY_RUN}" -eq 0 ]]; then
         if ! diff <(printf '%s\n' "${before}") <(printf '%s\n' "${after}") >&2; then

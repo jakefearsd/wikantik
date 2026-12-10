@@ -91,6 +91,23 @@ line_of() {
 need() { local n; n="$(line_of "$@")"; [[ -n "${n}" ]] || fail "trace lacks /$1/ (after ${2:-0})"$'\n'"${TRACE}"; echo "${n}"; }
 cmds() { printf '%s\n' "${TRACE}" | grep '^CMD:' || true; }
 
+test_artifacts_stay_on_host() {
+    setup; FAKE_BG=1 run_pgu
+    [[ "${RC}" -eq 0 ]] || fail "rc=${RC}: ${OUT}"
+    ! cmds | grep -q '/backups/pg-upgrade' || fail "a remote command touches /backups/pg-upgrade (BACKUP_DIR is pulled off-box)"
+    local f
+    for f in before.txt after.txt roles.txt globals.sql; do
+        cmds | grep 'cat > ' | grep -q "/tmp/repo/.pg-upgrade/2026-12-10-${f}" || fail "no write of ${f} under .pg-upgrade/"
+    done
+    local w
+    while IFS= read -r w; do
+        printf '%s' "${w}" | grep -q 'umask 077' || fail "artifact write without umask 077: ${w}"
+        printf '%s' "${w}" | grep -q 'chmod 700 /tmp/repo/.pg-upgrade' || fail "directory not mode 700: ${w}"
+        printf '%s' "${w}" | grep -q 'chmod 600 ' || fail "file not mode 600: ${w}"
+    done < <(cmds | grep '\.pg-upgrade/' | grep 'cat > ')
+    ok "pg_upgrade artifacts stay on the host, private"
+}
+
 test_help_names_it() {
     setup
     out="$(PATH="${SB}/stub:${PATH}" "${SB}/bin/remote.sh" pg-upgrade --help 2>&1)" || fail "--help failed"
@@ -245,7 +262,7 @@ test_globals_carried() {
     d="$(need 'pg_dumpall .*--globals-only')"
     rm="$(need 'rm -s -f db')"
     [[ "${d}" -lt "${rm}" ]] || fail "globals dumped after the swap"
-    printf '%s\n' "${TRACE}" | grep -q 'chmod 600 /backups/pg-upgrade/2026-12-10-globals.sql' || fail "globals file not saved mode 600"
+    printf '%s\n' "${TRACE}" | grep -q 'chmod 600 /tmp/repo/.pg-upgrade/2026-12-10-globals.sql' || fail "globals file not saved mode 600"
     # shellcheck disable=SC2016  # the literal remote text
     printf '%s\n' "${TRACE}" | grep -q 'CREATE ROLE \$POSTGRES_USER;' || fail "bootstrap role line not filtered"
     sw="$(need 'up -d --no-deps db')"
@@ -286,6 +303,7 @@ test_backup_failure_restarts_apps
 test_count_mismatch_keeps_apps_down
 test_invalid_index_keeps_apps_down
 test_globals_carried
+test_artifacts_stay_on_host
 test_role_mismatch_keeps_apps_down
 test_globals_apply_failure_keeps_apps_down
 echo "all pg-upgrade tests passed"

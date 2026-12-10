@@ -90,13 +90,13 @@ describe('useMissingPages', () => {
     expect(api.listPages).toHaveBeenCalledTimes(2); // Aa+Bb after the first pause, Cc after the second
   });
 
-  it('a second hook on the same client does not ask again about a name already resolved', async () => {
+  it('a second hook instance on the same client asks again (an answer is not reused across editor sessions)', async () => {
     api.listPages.mockResolvedValue({ pages: [] });
     renderHook(() => useMissingPages('[a](Ghost)'), { wrapper });
     await flush();
     const second = renderHook(() => useMissingPages('[a](Ghost)'), { wrapper });
     await flush();
-    expect(api.listPages).toHaveBeenCalledTimes(1);
+    expect(api.listPages).toHaveBeenCalledTimes(2);
     expect([...second.result.current]).toEqual(['ghost']);
   });
 });

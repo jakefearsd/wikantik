@@ -55,6 +55,7 @@ export function useUnlinkedMentionScan(page, text, { enabled = true } = {}) {
     enabled: enabled && !!text,
     retry: retryWarming,
     retryDelay: 5000,
+    gcTime: 0, // the key holds the whole document text: drop a superseded scan at once
     structuralSharing: false, // an identical re-scan must still arrive as a new `mentions` array
     placeholderData: keepPreviousData,
   });

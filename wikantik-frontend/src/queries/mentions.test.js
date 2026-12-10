@@ -154,4 +154,16 @@ describe('useUnlinkedMentionScan', () => {
     await waitFor(() => expect(result.current.data.mentions).not.toBe(first));
     expect(result.current.data.mentions).toEqual(first);
   });
+
+  it('drops a superseded scan from the cache (the key holds the whole text)', async () => {
+    api.scanMentions.mockResolvedValue({ mentions: [] });
+    const client = createTestQueryClient();
+    const { result, rerender } = renderHook(({ t }) => useUnlinkedMentionScan('P', t), {
+      initialProps: { t: 'first text' }, wrapper: queryClientWrapper(client),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    rerender({ t: 'second text' });
+    await waitFor(() => expect(result.current.isPlaceholderData).toBe(false));
+    expect(client.getQueryCache().find({ queryKey: mentionKeys.unlinked('P', 'first text'), exact: true })).toBeUndefined();
+  });
 });

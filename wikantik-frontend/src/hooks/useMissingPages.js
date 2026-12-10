@@ -15,8 +15,9 @@ function sameSet(a, b) {
 /**
  * Lowercased names of pages linked from `markdown` that do not exist (or that the caller cannot
  * view). Checked in batches through GET /api/pages?names=, 500 ms after the last edit; results are
- * cached for the editing session so only newly typed targets hit the server. Each batch is a cached query
- * (`pageKeys.missing(chunk)`), so a page write that invalidates the page lists also drops its answer.
+ * cached for the editing session (per hook instance) so only newly typed targets hit the server. A batch runs as a
+ * query (`pageKeys.missing(chunk)`) only to share an in-flight request; its answer is never reused later, so a page
+ * created elsewhere shows up the next time an editor opens.
  */
 export function useMissingPages(markdown) {
   const queryClient = useQueryClient();
@@ -33,7 +34,6 @@ export function useMissingPages(markdown) {
       Promise.all(chunks.map((names) => queryClient.fetchQuery({
         queryKey: pageKeys.missing(names),
         queryFn: ({ signal }) => fetchMissing(names, { signal }),
-        staleTime: Infinity,
       })))
         .then((results) => {
           const existing = new Set(results.flatMap((r) => (r.pages || []).map((p) => p.name.toLowerCase())));

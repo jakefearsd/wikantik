@@ -29,16 +29,10 @@ export function useWikiLinkResolution(markdown) {
   const targetsRef = useRef([]);
   const controller = useRef(null);
 
-  const chunkKeys = useRef(new Set()); // serialized keys of the chunks in flight, cancelled on unmount
-
   useEffect(() => {
     controller.current = new AbortController();
-    const live = chunkKeys.current;
-    return () => {
-      controller.current.abort();
-      live.forEach((k) => queryClient.cancelQueries({ queryKey: JSON.parse(k), exact: true }));
-    };
-  }, [queryClient]);
+    return () => controller.current.abort();
+  }, []);
 
   useEffect(() => {
     const publish = () => {
@@ -54,13 +48,17 @@ export function useWikiLinkResolution(markdown) {
 
     const resolveChunk = (names, signal) => {
       names.forEach((n) => inflight.current.add(n.toLowerCase()));
-      const queryKey = pageKeys.resolve(names);
-      const keyText = JSON.stringify(queryKey);
-      chunkKeys.current.add(keyText);
+      // The query only shares an in-flight request (staleTime 0: an answer is never reused later, the per-instance
+      // `known` map is the session cache). The request aborts when TanStack cancels it or when this instance unmounts.
       return queryClient.fetchQuery({
-        queryKey,
-        queryFn: (ctx) => fetchPageNames(names, { resolve: true, signal: ctx.signal }),
-        staleTime: Infinity,
+        queryKey: pageKeys.resolve(names),
+        queryFn: (ctx) => {
+          const own = new AbortController();
+          const abort = () => own.abort();
+          ctx.signal.addEventListener('abort', abort, { once: true });
+          signal.addEventListener('abort', abort, { once: true });
+          return fetchPageNames(names, { resolve: true, signal: own.signal });
+        },
       })
         .then((r) => {
           Object.entries(r?.resolved || {}).forEach(([k, v]) => known.current.set(k.toLowerCase(), v ?? null));
@@ -71,7 +69,6 @@ export function useWikiLinkResolution(markdown) {
           names.forEach((n) => failedUntil.current.set(n.toLowerCase(), Date.now() + FAILURE_BACKOFF_MS));
         })
         .finally(() => {
-          chunkKeys.current.delete(keyText);
           names.forEach((n) => inflight.current.delete(n.toLowerCase()));
           if (!signal.aborted) publish();
         });

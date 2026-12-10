@@ -31,32 +31,23 @@ import java.util.function.Supplier;
  */
 public final class CallerIdentity {
 
-    private static final ThreadLocal< String > CLIENT_NAME = new ThreadLocal<>();
+    /** Bound to the client name for the duration of a call; bound to null when the client sent none. */
+    private static final ScopedValue< String > CLIENT_NAME = ScopedValue.newInstance();
 
     private CallerIdentity() {
     }
 
-    /** Runs {@code call} with {@code clientName} (null or blank means none) bound to this thread, then restores. */
+    /**
+     * Runs {@code call} with {@code clientName} bound for its duration. A null or blank name binds null, hiding any
+     * outer binding: a client that sent no name must never see the previous caller's.
+     */
     public static < T > T runAs( final String clientName, final Supplier< T > call ) {
-        final String previous = CLIENT_NAME.get();
-        if ( clientName == null || clientName.isBlank() ) {
-            CLIENT_NAME.remove();
-        } else {
-            CLIENT_NAME.set( clientName );
-        }
-        try {
-            return call.get();
-        } finally {
-            if ( previous == null ) {
-                CLIENT_NAME.remove();
-            } else {
-                CLIENT_NAME.set( previous );
-            }
-        }
+        final String bound = clientName == null || clientName.isBlank() ? null : clientName;
+        return ScopedValue.where( CLIENT_NAME, bound ).call( call::get );
     }
 
-    /** The client name bound to the current call, or null when the client sent none. */
+    /** The client name bound to the current call, or null when the client sent none (or outside any call). */
     public static String clientName() {
-        return CLIENT_NAME.get();
+        return CLIENT_NAME.isBound() ? CLIENT_NAME.get() : null;
     }
 }

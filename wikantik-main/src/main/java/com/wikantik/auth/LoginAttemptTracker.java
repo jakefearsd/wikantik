@@ -64,6 +64,8 @@ final class LoginAttemptTracker {
         } );
     }
 
+    private static final int MAX_SHIFT = 62;
+
     /** Prunes expired attempts of {@code login} and returns the delay in milliseconds to apply (0 if none). */
     long delayMillis( final String login ) {
         final long now = ticker.read();
@@ -75,7 +77,8 @@ final class LoginAttemptTracker {
             count[ 0 ] = deque.size();
             return deque.isEmpty() ? null : deque;
         } );
-        return count[ 0 ] > 0 ? Math.min( 1L << count[ 0 ], maxDelayMillis ) : 0L;
+        // Shift by at most 62: 1L << 63 is negative and the shift distance wraps at 64, which would drop the delay.
+        return count[ 0 ] > 0 ? Math.min( 1L << Math.min( count[ 0 ], MAX_SHIFT ), maxDelayMillis ) : 0L;
     }
 
     /** Forgets every recorded attempt of {@code login}. */

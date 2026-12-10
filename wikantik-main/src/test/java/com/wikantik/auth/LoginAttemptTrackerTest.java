@@ -98,6 +98,17 @@ class LoginAttemptTrackerTest {
     }
 
     @Test
+    void theDelayStaysAtTheMaximumHoweverManyAttemptsPileUp() {
+        // 1L << 63 is negative and 1L << 64 is 1: a shift on the raw count would drop the throttle for a fast guesser
+        for ( int n = 1; n <= 130; n++ ) {
+            tracker.recordFailure( "victim" );
+            if ( n >= 20 ) {
+                assertEquals( MAX_DELAY_MS, tracker.delayMillis( "victim" ), "after " + n + " attempts" );
+            }
+        }
+    }
+
+    @Test
     void clearingRemovesOnlyThatLoginsAttempts() {
         tracker.recordFailure( "jan" );
         tracker.recordFailure( "jan" );

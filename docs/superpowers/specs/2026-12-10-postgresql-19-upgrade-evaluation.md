@@ -122,8 +122,19 @@ No Java code reads the server version.
 resume, rollback means a PG 19 dump restored into PG 18. `pg_dump` output is forward-compatible only, so treat that as
 a restore of the last good backup.
 
-## Decisions for the owner
-- **19.0 now, or wait for 19.1** (the next quarterly minor, expected 2027-02-11)? Our exposure to a 19.0 bug is small:
-  a small OLTP database, a tested restore, and a retained rollback volume. Recommendation: go on 19.0.
-- **Where to rehearse:** docker2, or a throwaway host?
-- **When:** the cutover needs you at the dashboard.
+## Decisions (owner, 2026-12-10)
+- **Go on 19.0**, not 19.1.
+- **Rehearse on docker2,** as a replica (`.env.replica`, `remote-docker2.env`).
+- **When:** to be set. The cutover needs the owner at the dashboard.
+
+## Refinements made while planning
+Plan: `docs/superpowers/plans/2026-12-10-postgresql-19-upgrade.md`.
+
+- **Image tag:** `0.8.7-pg19`, not `0.8.7-pg19-bookworm`.
+  - Both have the same digest, so this is the Debian 12 build.
+  - `bin/docker-cleanup.sh` parses the major from a tag that ends in `-pgNN`, so the short tag keeps it working.
+- **`PostgresTestDb` keeps its literal image.** It does not read a surefire property, which would break IDE runs and
+  modules that override surefire's configuration. A new `bin/tests/test-pg-image-pins.sh` checks that it, the pom,
+  compose, the sidecars and the drill all agree.
+- **The cutover is one command.** `bin/remote.sh pg-upgrade` does it, and `bin/remote.sh pg-rollback REF` reverses it,
+  so the docker2 rehearsal runs exactly what production runs.

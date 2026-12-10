@@ -50,7 +50,14 @@ class SpaRoutingFilterAnalyticsTest {
     private static final String FAKE_INDEX_HTML = "<!DOCTYPE html>\n<html><head>\n<title>Wikantik</title>\n"
             + "</head><body><div id=\"root\"></div>\n</body></html>";
     private static final String TAG = "<script defer src=\"/analytics/script.js\" data-website-id=\"abc-123\""
-            + " data-host-url=\"/analytics\" data-auto-track=\"false\" data-performance=\"true\"></script>";
+            + " data-host-url=\"/analytics\" data-auto-pageview=\"false\" data-exclude-search=\"true\""
+            + " data-exclude-hash=\"true\" data-performance=\"true\""
+            + " data-before-send=\"__wikantikUmamiBeforeSend\"></script>";
+
+    @Test
+    void trackerTagNeverDisablesAutoTrack() {
+        assertFalse( enabled().trackerTag( "" ).contains( "data-auto-track" ) );
+    }
 
     private TestEngine engine;
     private SpaRoutingFilter filter;

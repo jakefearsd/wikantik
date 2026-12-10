@@ -132,7 +132,9 @@ public record AnalyticsSettings( String websiteId, String upstream, String scrip
 
     /**
      * The Umami tracker {@code <script>} tag, served through the same-origin proxy under {@code contextPath};
-     * {@code ""} when the tracker is not enabled.
+     * {@code ""} when the tracker is not enabled. Auto-track stays on (never {@code data-auto-track="false"}) because
+     * Umami starts its Web Vitals collector only from its auto-track setup; the tracker's own pageviews are switched
+     * off and its URL excludes query and hash, with the front-end hook filtering performance beacons.
      */
     public String trackerTag( final String contextPath ) {
         if( !trackerEnabled() ) {
@@ -141,7 +143,8 @@ public record AnalyticsSettings( String websiteId, String upstream, String scrip
         final String ctx = contextPath == null ? "" : contextPath;
         return "<script defer src=\"" + attr( ctx + "/analytics/" + scriptName ) + "\" data-website-id=\""
                 + attr( websiteId ) + "\" data-host-url=\"" + attr( ctx + "/analytics" )
-                + "\" data-auto-track=\"false\" data-performance=\"true\"></script>";
+                + "\" data-auto-pageview=\"false\" data-exclude-search=\"true\" data-exclude-hash=\"true\""
+                + " data-performance=\"true\" data-before-send=\"__wikantikUmamiBeforeSend\"></script>";
     }
 
     private static String attr( final String s ) {

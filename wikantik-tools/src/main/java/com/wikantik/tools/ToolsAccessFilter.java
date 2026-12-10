@@ -18,6 +18,7 @@
  */
 package com.wikantik.tools;
 
+import com.wikantik.http.ratelimit.SlidingWindowRateLimiter;
 import com.wikantik.auth.apikeys.AbstractApiAccessFilter;
 import com.wikantik.auth.apikeys.ApiKeyService;
 
@@ -49,11 +50,11 @@ public class ToolsAccessFilter extends AbstractApiAccessFilter {
                     "{\"error\":\"Tool server not configured\"}" ),
             "{\"error\":\"Key not authorized for tools\"}" );
 
-    public ToolsAccessFilter( final ToolsConfig config, final ToolsRateLimiter rateLimiter ) {
+    public ToolsAccessFilter( final ToolsConfig config, final SlidingWindowRateLimiter rateLimiter ) {
         this( config, rateLimiter, null );
     }
 
-    public ToolsAccessFilter( final ToolsConfig config, final ToolsRateLimiter rateLimiter,
+    public ToolsAccessFilter( final ToolsConfig config, final SlidingWindowRateLimiter rateLimiter,
                               final ApiKeyService apiKeyService ) {
         super( SURFACE, config.allowedCidrs(), config.allowUnrestricted(),
                 rateLimiter::tryAcquire, rateLimiter::retryAfterMs, apiKeyService );

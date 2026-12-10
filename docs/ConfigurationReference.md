@@ -1122,6 +1122,6 @@ Full descriptions (truncated above to keep the table scannable):
 
 | Key | Type | Default | Override | Description |
 |---|---|---|---|---|
-| `tools.ratelimit.global` | `int` | `100` | `tomcat/lib/wikantik-tools.properties` | Global rate limit, requests per second, across all /tools/* callers combined. ToolsRateLimiter treats <= 0 as "disabled" for this limit. |
-| `tools.ratelimit.perClient` | `int` | `10` | `tomcat/lib/wikantik-tools.properties` | Per-client rate limit, requests per second (client = resolved caller identity). ToolsRateLimiter treats <= 0 as "disabled" for this limit. |
+| `tools.ratelimit.global` | `int` | `100` | `tomcat/lib/wikantik-tools.properties` | Global rate limit, requests per second, across all /tools/* callers combined. SlidingWindowRateLimiter treats <= 0 as "disabled" for this limit. |
+| `tools.ratelimit.perClient` | `int` | `10` | `tomcat/lib/wikantik-tools.properties` | Per-client rate limit, requests per second (client = resolved caller identity). SlidingWindowRateLimiter treats <= 0 as "disabled" for this limit. |
 

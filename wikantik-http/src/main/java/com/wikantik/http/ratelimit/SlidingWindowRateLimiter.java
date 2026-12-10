@@ -29,12 +29,13 @@ import java.util.concurrent.ConcurrentLinkedDeque;
  * Sliding-window rate limiter with global and per-client limits.
  *
  * <p>Each bucket tracks request timestamps within a 1-second window. Per-client
- * buckets live in a Caffeine cache with a hard size cap and 1-hour TTL after
+ * buckets live in a Caffeine cache with a hard size cap and configurable idle TTL (default 1 hour) after
  * the last write — replacing the previous {@code ConcurrentHashMap} +
  * probabilistic-cleanup pattern with deterministic eviction.</p>
  */
 public class SlidingWindowRateLimiter {
 
+    private static final Duration DEFAULT_IDLE_EXPIRY = Duration.ofHours( 1 );
     private static final long WINDOW_NS = 1_000_000_000L;
 
     private final int globalLimit;
@@ -51,6 +52,14 @@ public class SlidingWindowRateLimiter {
 
     public SlidingWindowRateLimiter( final int globalLimit, final int perClientLimit,
                            final int maxClients, final Ticker ticker ) {
+        this( globalLimit, perClientLimit, maxClients, ticker, DEFAULT_IDLE_EXPIRY );
+    }
+
+    /**
+     * @param idleExpiry how long a per-client bucket may sit without a new bucket write before Caffeine evicts it
+     */
+    public SlidingWindowRateLimiter( final int globalLimit, final int perClientLimit,
+                           final int maxClients, final Ticker ticker, final Duration idleExpiry ) {
         this.globalLimit = globalLimit;
         this.perClientLimit = perClientLimit;
         this.disabled = globalLimit <= 0 && perClientLimit <= 0;
@@ -58,7 +67,7 @@ public class SlidingWindowRateLimiter {
         this.globalBucket = globalLimit > 0 ? new ConcurrentLinkedDeque<>() : null;
         this.clientBuckets = Caffeine.newBuilder()
                 .maximumSize( maxClients )
-                .expireAfterWrite( Duration.ofHours( 1 ) )
+                .expireAfterWrite( idleExpiry )
                 .ticker( ticker )
                 .build();
     }

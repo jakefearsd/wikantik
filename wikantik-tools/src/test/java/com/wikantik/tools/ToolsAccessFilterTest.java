@@ -18,6 +18,7 @@
  */
 package com.wikantik.tools;
 
+import com.wikantik.http.ratelimit.SlidingWindowRateLimiter;
 import com.wikantik.auth.apikeys.ApiKeyPrincipalRequest;
 import com.wikantik.auth.apikeys.ApiKeyService;
 
@@ -51,7 +52,7 @@ class ToolsAccessFilterTest {
         if ( cidrs != null ) {
             props.setProperty( "tools.access.allowedCidrs", cidrs );
         }
-        return new ToolsAccessFilter( new ToolsConfig( props ), new ToolsRateLimiter( 0, 0 ) );
+        return new ToolsAccessFilter( new ToolsConfig( props ), new SlidingWindowRateLimiter( 0, 0 ) );
     }
 
     @Test
@@ -97,7 +98,7 @@ class ToolsAccessFilterTest {
         final Properties props = new Properties();
         props.setProperty( "tools.access.allowUnrestricted", "true" );
         final ToolsAccessFilter filter = new ToolsAccessFilter(
-                new ToolsConfig( props ), new ToolsRateLimiter( 0, 0 ) );
+                new ToolsConfig( props ), new SlidingWindowRateLimiter( 0, 0 ) );
         when( request.getRemoteAddr() ).thenReturn( "1.2.3.4" );
 
         filter.doFilter( request, response, chain );
@@ -107,7 +108,7 @@ class ToolsAccessFilterTest {
 
     @Test
     void rateLimitExceededReturns429() throws Exception {
-        final ToolsRateLimiter mockLimiter = mock( ToolsRateLimiter.class );
+        final SlidingWindowRateLimiter mockLimiter = mock( SlidingWindowRateLimiter.class );
         when( mockLimiter.tryAcquire( anyString() ) ).thenReturn( false );
         when( mockLimiter.retryAfterMs( anyString() ) ).thenReturn( 1500L );
 
@@ -143,7 +144,7 @@ class ToolsAccessFilterTest {
         when( svc.verify( "wkk_good" ) ).thenReturn( Optional.of( record ) );
 
         final ToolsAccessFilter filter = new ToolsAccessFilter(
-                new ToolsConfig( new Properties() ), new ToolsRateLimiter( 0, 0 ), svc );
+                new ToolsConfig( new Properties() ), new SlidingWindowRateLimiter( 0, 0 ), svc );
         when( request.getHeader( "Authorization" ) ).thenReturn( "Bearer wkk_good" );
         when( request.getRemoteAddr() ).thenReturn( "10.0.0.1" );
 
@@ -164,7 +165,7 @@ class ToolsAccessFilterTest {
                 .thenReturn( Optional.of( dbRecord( 2, "bob", ApiKeyService.Scope.ALL ) ) );
 
         final ToolsAccessFilter filter = new ToolsAccessFilter(
-                new ToolsConfig( new Properties() ), new ToolsRateLimiter( 0, 0 ), svc );
+                new ToolsConfig( new Properties() ), new SlidingWindowRateLimiter( 0, 0 ), svc );
         when( request.getHeader( "Authorization" ) ).thenReturn( "Bearer wkk_all" );
         when( request.getRemoteAddr() ).thenReturn( "10.0.0.1" );
 
@@ -180,7 +181,7 @@ class ToolsAccessFilterTest {
                 .thenReturn( Optional.of( dbRecord( 3, "carol", ApiKeyService.Scope.MCP_ADMIN ) ) );
 
         final ToolsAccessFilter filter = new ToolsAccessFilter(
-                new ToolsConfig( new Properties() ), new ToolsRateLimiter( 0, 0 ), svc );
+                new ToolsConfig( new Properties() ), new SlidingWindowRateLimiter( 0, 0 ), svc );
         when( request.getHeader( "Authorization" ) ).thenReturn( "Bearer wkk_mcp" );
         when( request.getRemoteAddr() ).thenReturn( "10.0.0.1" );
         final StringWriter body = new StringWriter();
@@ -201,7 +202,7 @@ class ToolsAccessFilterTest {
                 .thenReturn( Optional.of( dbRecord( 4, "dave", ApiKeyService.Scope.WORK ) ) );
 
         final ToolsAccessFilter filter = new ToolsAccessFilter(
-                new ToolsConfig( new Properties() ), new ToolsRateLimiter( 0, 0 ), svc );
+                new ToolsConfig( new Properties() ), new SlidingWindowRateLimiter( 0, 0 ), svc );
         when( request.getHeader( "Authorization" ) ).thenReturn( "Bearer wkk_work" );
         when( request.getRemoteAddr() ).thenReturn( "10.0.0.1" );
         final StringWriter body = new StringWriter();
@@ -219,7 +220,7 @@ class ToolsAccessFilterTest {
         when( svc.verify( anyString() ) ).thenReturn( Optional.empty() );
 
         final ToolsAccessFilter filter = new ToolsAccessFilter(
-                new ToolsConfig( new Properties() ), new ToolsRateLimiter( 0, 0 ), svc );
+                new ToolsConfig( new Properties() ), new SlidingWindowRateLimiter( 0, 0 ), svc );
         when( request.getHeader( "Authorization" ) ).thenReturn( "Bearer wkk_wrong" );
         when( request.getRemoteAddr() ).thenReturn( "1.2.3.4" );
         final StringWriter body = new StringWriter();
@@ -240,7 +241,7 @@ class ToolsAccessFilterTest {
         final Properties props = new Properties();
         props.setProperty( "tools.access.allowUnrestricted", "true" );
         final ToolsAccessFilter filter = new ToolsAccessFilter(
-                new ToolsConfig( props ), new ToolsRateLimiter( 0, 0 ), svc );
+                new ToolsConfig( props ), new SlidingWindowRateLimiter( 0, 0 ), svc );
         when( request.getRemoteAddr() ).thenReturn( "10.0.0.1" );
 
         filter.doFilter( request, response, chain );
@@ -251,7 +252,7 @@ class ToolsAccessFilterTest {
 
     @Test
     void rateLimitNotCheckedWhenAuthFails() throws Exception {
-        final ToolsRateLimiter mockLimiter = mock( ToolsRateLimiter.class );
+        final SlidingWindowRateLimiter mockLimiter = mock( SlidingWindowRateLimiter.class );
         // Use CIDR so filter is not fail-closed; wrong IP → denied before rate limit
         final Properties props = new Properties();
         props.setProperty( "tools.access.allowedCidrs", "192.168.0.0/16" );

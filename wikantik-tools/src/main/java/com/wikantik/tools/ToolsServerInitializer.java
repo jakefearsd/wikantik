@@ -18,6 +18,9 @@
  */
 package com.wikantik.tools;
 
+import com.github.benmanes.caffeine.cache.Ticker;
+import com.wikantik.http.ratelimit.SlidingWindowRateLimiter;
+import java.time.Duration;
 import com.wikantik.api.core.Engine;
 import com.wikantik.core.subsystem.CoreSubsystemBridge;
 import com.wikantik.api.observability.MeterRegistryHolder;
@@ -63,8 +66,9 @@ public class ToolsServerInitializer implements ServletContextListener {
 
         try {
             final ToolsConfig config = new ToolsConfig();
-            final ToolsRateLimiter rateLimiter = new ToolsRateLimiter(
-                    config.rateLimitGlobal(), config.rateLimitPerClient() );
+            final SlidingWindowRateLimiter rateLimiter = new SlidingWindowRateLimiter(
+                    config.rateLimitGlobal(), config.rateLimitPerClient(), 10_000,
+                    Ticker.systemTicker(), Duration.ofSeconds( 60 ) );
             LOG.info( "Tools rate limiting: global={}/s, perClient={}/s",
                     config.rateLimitGlobal(), config.rateLimitPerClient() );
 

@@ -324,4 +324,97 @@ class SlidingWindowRateLimiterTest {
         assertFalse( limiter.tryAcquire( "c" ) );
         assertEquals( 400L, limiter.retryAfterMs( "c" ) );
     }
+
+    // ---- ported from the retired ToolsRateLimiterTest, plus the idle-expiry constructor parameter ----
+
+    @Test
+    void anEntryLeavesTheWindowAtExactlyOneSecondNotBefore() {
+        final AtomicLong clock = new AtomicLong( 5_000 );
+        final SlidingWindowRateLimiter limiter = createWithClock( 1, 0, clock );
+        assertTrue( limiter.tryAcquire( "a" ) );
+        clock.set( 5_000 + 999_999_999L );
+        assertFalse( limiter.tryAcquire( "a" ), "one nanosecond inside the window is still limited" );
+        clock.set( 5_000 + 1_000_000_000L );
+        assertTrue( limiter.tryAcquire( "a" ), "at exactly one second the entry has left the window" );
+    }
+
+    @Test
+    void perClientEntryLeavesTheWindowAtExactlyOneSecond() {
+        final AtomicLong clock = new AtomicLong( 0 );
+        final SlidingWindowRateLimiter limiter = createWithClock( 0, 1, clock );
+        assertTrue( limiter.tryAcquire( "a" ) );
+        clock.set( 999_999_999L );
+        assertFalse( limiter.tryAcquire( "a" ) );
+        clock.set( 1_000_000_000L );
+        assertTrue( limiter.tryAcquire( "a" ) );
+    }
+
+    @Test
+    void limitOfNAdmitsExactlyNPerWindow() {
+        for ( final int n : new int[] { 1, 2, 5 } ) {
+            final AtomicLong clock = new AtomicLong( 0 );
+            final SlidingWindowRateLimiter global = createWithClock( n, 0, clock );
+            final SlidingWindowRateLimiter perClient = createWithClock( 0, n, clock );
+            for ( int i = 0; i < n; i++ ) {
+                assertTrue( global.tryAcquire( "g" + i ), "global " + n + " #" + i );
+                assertTrue( perClient.tryAcquire( "c" ), "per-client " + n + " #" + i );
+            }
+            assertFalse( global.tryAcquire( "extra" ), "global " + n );
+            assertFalse( perClient.tryAcquire( "c" ), "per-client " + n );
+        }
+    }
+
+    @Test
+    void aClientNamedLikeAGlobalKeyCannotDrainTheGlobalBudget() {
+        final AtomicLong clock = new AtomicLong( 0 );
+        final SlidingWindowRateLimiter limiter = createWithClock( 2, 2, clock );
+        assertTrue( limiter.tryAcquire( "__global__" ) );
+        assertTrue( limiter.tryAcquire( "ip:2" ) );
+        assertFalse( limiter.tryAcquire( "ip:3" ) );
+    }
+
+    @Test
+    void theRealTickerIsUsedByDefaultSoTheWindowEventuallyOpens() throws Exception {
+        final SlidingWindowRateLimiter limiter = new SlidingWindowRateLimiter( 1, 0 );
+        assertTrue( limiter.tryAcquire( "a" ) );
+        assertFalse( limiter.tryAcquire( "a" ) );
+        Thread.sleep( 1_100 );
+        assertTrue( limiter.tryAcquire( "a" ), "a second later the single slot is free again" );
+    }
+
+    @Test
+    void idleClientBucketsExpireAfterTheConfiguredIdleDuration() {
+        final AtomicLong clock = new AtomicLong( 0 );
+        final SlidingWindowRateLimiter limiter = new SlidingWindowRateLimiter( 0, 1000, 10000,
+                () -> clock.get(), Duration.ofSeconds( 60 ) );
+        for ( int i = 0; i < 200; i++ ) {
+            assertTrue( limiter.tryAcquire( "stale-client-" + i ) );
+        }
+        assertEquals( 200, limiter.clientCacheSize() );
+
+        clock.set( Duration.ofSeconds( 59 ).toNanos() );
+        assertEquals( 200, limiter.clientCacheSize(), "buckets idle for less than 60 s are kept" );
+
+        clock.set( Duration.ofSeconds( 61 ).toNanos() );
+        assertEquals( 0, limiter.clientCacheSize(), "buckets idle for more than 60 s are evicted" );
+    }
+
+    @Test
+    void defaultIdleExpiryRemainsOneHour() {
+        final AtomicLong clock = new AtomicLong( 0 );
+        final SlidingWindowRateLimiter limiter = new SlidingWindowRateLimiter( 0, 5, 10000, () -> clock.get() );
+        assertTrue( limiter.tryAcquire( "a" ) );
+        clock.set( Duration.ofMinutes( 59 ).toNanos() );
+        assertEquals( 1, limiter.clientCacheSize() );
+        clock.set( Duration.ofMinutes( 61 ).toNanos() );
+        assertEquals( 0, limiter.clientCacheSize() );
+    }
+
+    @Test
+    void retryAfterMsDoesNotCreateABucket() {
+        final AtomicLong clock = new AtomicLong( 0 );
+        final SlidingWindowRateLimiter limiter = createWithClock( 0, 1, clock );
+        assertEquals( 0L, limiter.retryAfterMs( "never-seen" ) );
+        assertEquals( 0, limiter.clientCacheSize() );
+    }
 }

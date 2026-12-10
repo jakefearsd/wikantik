@@ -1,9 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { api } from '../api/client';
-import { useApi } from '../hooks/useApi';
+import { useSearch } from '../queries/search';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { highlightTerms } from '../utils/highlight';
 import { formatDate } from '../utils/datetime';
@@ -22,17 +21,6 @@ import Icon from './ui/Icon';
 
 const PAGE_SIZE = 20;
 
-/** A structural-index page descriptor in the shape a search result card reads (no score: it is a list, not a ranking). */
-function tagPageToResult(p) {
-  return {
-    name: p.slug,
-    summary: p.summary,
-    tags: p.tags,
-    cluster: p.cluster,
-    lastModified: p.updated,
-  };
-}
-
 export default function SearchResultsPage() {
   const [params] = useSearchParams();
   // `/search?tag=x` is the tag view: every page carrying the tag, inline or frontmatter. A `q` beside it is not applied
@@ -40,41 +28,25 @@ export default function SearchResultsPage() {
   const tag = normaliseTag(params.get('tag') || '');
   const ignoredQuery = tag ? params.get('q') || '' : '';
   const query = tag ? '' : params.get('q') || '';
-  const { data, loading, error } = useApi(
-    (signal) => (tag
-      ? api.listPagesByTag(tag, { signal }).then((d) => ({
-        results: (d?.pages || []).map(tagPageToResult), total: d?.total, nextCursor: d?.next_cursor,
-      }))
-      : api.search(query, 50, { signal })),
-    [query, tag],
-  );
-  // Further batches of the tag view, fetched on "Load more" after the first batch is exhausted.
-  const [more, setMore] = useState({ key: null, results: [], cursor: undefined, busy: false, failed: false });
+  const {
+    data, isPending, error, loadMoreError, fetchNextPage, hasNextPage, isFetchingNextPage,
+  } = useSearch({ query, tag });
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [selection, setSelection] = useState(EMPTY_SELECTION);
   const [sinceKey, setSinceKey] = useState(null);
 
-  // All hooks must run before any early return, so derive from the (possibly
-  // undefined while loading) response defensively. Memoized on its own so a
-  // `data?.results || []` fallback array doesn't change identity — and so
-  // re-trigger the facets/filtered memos below — on every render.
-  const firstBatch = useMemo(() => data?.results || [], [data]);
-  const results = useMemo(() => (more.results.length ? firstBatch.concat(more.results) : firstBatch), [firstBatch, more.results]);
-  const nextCursor = more.cursor !== undefined ? more.cursor : data?.nextCursor;
+  const results = useMemo(() => data?.results || [], [data]);
+  const nextCursor = hasNextPage ? data?.nextCursor : null;
   const total = tag && typeof data?.total === 'number' ? data.total : null;
+
+  useEffect(() => {
+    if (loadMoreError) console.warn('[search] could not load more tagged pages', loadMoreError.message || loadMoreError);
+  }, [loadMoreError]);
 
   const loadMore = () => {
     setVisibleCount((c) => c + PAGE_SIZE);
-    if (!nextCursor || more.busy) return;
-    setMore((m) => ({ ...m, busy: true, failed: false }));
-    api.listPagesByTag(tag, { cursor: nextCursor }).then((d) => {
-      setMore((m) => ({
-        ...m, busy: false, results: m.results.concat((d?.pages || []).map(tagPageToResult)), cursor: d?.next_cursor ?? null,
-      }));
-    }).catch((err) => {
-      console.warn('[search] could not load more tagged pages', err?.message || err);
-      setMore((m) => ({ ...m, busy: false, failed: true }));
-    });
+    if (!nextCursor || isFetchingNextPage) return;
+    fetchNextPage();
   };
   const facets = useMemo(() => deriveFacets(results), [results]);
   const filtered = useMemo(() => applyFacets(results, selection), [results, selection]);
@@ -88,7 +60,6 @@ export default function SearchResultsPage() {
     setVisibleCount(PAGE_SIZE);
     setSelection(EMPTY_SELECTION);
     setSinceKey(null);
-    setMore({ key: null, results: [], cursor: undefined, busy: false, failed: false });
   }
 
   // Set document title via hook — keeps the " - Wikantik" suffix consistent.
@@ -106,7 +77,7 @@ export default function SearchResultsPage() {
     );
   }
 
-  if (loading) return <div className="loading">{tag ? 'Loading…' : 'Searching…'}</div>;
+  if (isPending) return <div className="loading">{tag ? 'Loading…' : 'Searching…'}</div>;
   if (error) return <div className="error-banner">{tag ? 'Could not load the tag' : 'Search failed'}: {error.message}</div>;
   const heading = tag
     ? `${total ?? filtered.length} page${(total ?? filtered.length) !== 1 ? 's' : ''} tagged #${tag}`
@@ -160,7 +131,7 @@ export default function SearchResultsPage() {
             </span>
           )}
         </h1>
-        {more.failed && (
+        {loadMoreError && (
           <p role="alert" style={{ color: 'var(--danger, #b00020)', margin: 'var(--space-xs) 0 0' }}>
             Could not load more pages; try again.
           </p>
@@ -216,7 +187,7 @@ export default function SearchResultsPage() {
                     </p>
                     <button
                       data-testid="load-more-button"
-                      disabled={more.busy}
+                      disabled={isFetchingNextPage}
                       onClick={loadMore}
                       style={{
                         padding: 'var(--space-sm) var(--space-lg)',

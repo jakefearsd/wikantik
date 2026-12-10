@@ -1,10 +1,12 @@
 import { describe, it, vi, beforeEach, afterEach, expect } from 'vitest';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { renderWithQueryClient } from '../test/queryClient';
 import { MemoryRouter, Route, Routes, useNavigate, useLocation } from 'react-router-dom';
 import { AuthProvider } from '../hooks/useAuth';
 import { ToastProvider } from '../components/ui/ToastProvider';
 import { api } from '../api/client';
 import PageView from './PageView';
+import { resetIslandForTests } from '../queries/pages';
 import { renderMath } from '../utils/math';
 import { renderFences } from '../utils/fences/renderFences';
 import { loadLowlight } from '../utils/codeHighlight';
@@ -90,13 +92,13 @@ beforeEach(() => {
   // `...Once` value would leak here. reset clears the once-queue + impl; the
   // defaults below re-establish everything this suite relies on.
   vi.resetAllMocks();
+  resetIslandForTests();
 
   api.getUser.mockResolvedValue({ authenticated: true, username: 'alice', roles: [] });
   // Return a FRESH page object per call (mirrors real fetch responses). PageView
-  // double-fetches getPage (useApi deps include user?.authenticated, which flips
-  // when AuthProvider's refresh resolves), and its highlight/math effects key on
+  // refetches getPage after a cache reset, and its highlight/math effects key on
   // the `page` REFERENCE — so a shared object would skip re-anchoring after the
-  // auth-driven refetch reset the article DOM, dropping the <mark>.
+  // refetch reset the article DOM, dropping the <mark>.
   api.getPage.mockImplementation(async () => ({ ...PAGE }));
   api.listCommentThreads.mockResolvedValue({ threads: [THREAD] });
   api.createCommentThread.mockResolvedValue({});
@@ -121,7 +123,7 @@ afterEach(() => {
 });
 
 function renderPageView(initialEntry = '/wiki/Foo') {
-  return render(
+  return renderWithQueryClient(
     <MemoryRouter initialEntries={[initialEntry]}>
       <ToastProvider>
         <AuthProvider>
@@ -139,16 +141,11 @@ function renderPageView(initialEntry = '/wiki/Foo') {
 // polls on real timers but the api mocks resolve in microtasks, so this returns
 // after a couple of ticks — no wall-clock dependency, no event-loop starvation.
 // Wait for the STABLE loaded state. AuthProvider starts with user=null then
-// refresh() flips it to authenticated; PageView's useApi depends on
-// user?.authenticated, so getPage fires TWICE and the component briefly returns
-// to its "Loading…" branch between fetches. A synchronous query issued after
-// only the first fetch can latch onto — or be torn down by — that transient
-// (the prime cross-test flake we hit under the parallel worker pool). Gate on
-// BOTH fetches completing, THEN on the loaded markers, so every later
-// synchronous getBy* runs against settled DOM. Polling re-queries each tick and
+// refresh() flips it to authenticated. getPage fires once (the first identity resolution does not reset the
+// cache). Gate on the fetch, THEN on the loaded markers, so every later synchronous getBy* runs against settled DOM. Polling re-queries each tick and
 // the mocks resolve in microtasks, so this is deterministic with no wall clock.
 async function awaitStableLoaded() {
-  await waitFor(() => expect(api.getPage.mock.calls.length).toBeGreaterThanOrEqual(2));
+  await waitFor(() => expect(api.getPage.mock.calls.length).toBeGreaterThanOrEqual(1));
   await waitFor(() => {
     expect(screen.getByTestId('page-view')).toBeInTheDocument();
     expect(screen.getByTestId('comments-toggle-button')).toBeInTheDocument();
@@ -184,7 +181,7 @@ describe('PageView at the home route', () => {
     function LocationProbe() {
       return <div data-testid="loc">{useLocation().pathname}</div>;
     }
-    render(
+    renderWithQueryClient(
       <MemoryRouter initialEntries={['/']}>
         <ToastProvider>
           <AuthProvider>
@@ -450,8 +447,8 @@ describe('PageView comment integration', () => {
     api.listCommentThreads.mockResolvedValue({ threads: [] });
     renderPageView();
     // awaitStableLoaded gates on the toggle being present, which never happens
-    // in this scenario — wait for the page-view marker + the double-fetch instead.
-    await waitFor(() => expect(api.getPage.mock.calls.length).toBeGreaterThanOrEqual(2));
+    // in this scenario — wait for the page-view marker + the fetch instead.
+    await waitFor(() => expect(api.getPage.mock.calls.length).toBeGreaterThanOrEqual(1));
     expect(await screen.findByTestId('page-view')).toBeInTheDocument();
     // No threads → don't render the toggle, period.
     expect(screen.queryByTestId('comments-toggle-button')).toBeNull();
@@ -507,7 +504,7 @@ describe('PageView comment integration', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     api.listCommentThreads.mockRejectedValue(new Error('boom'));
     renderPageView();
-    await waitFor(() => expect(api.getPage.mock.calls.length).toBeGreaterThanOrEqual(2));
+    await waitFor(() => expect(api.getPage.mock.calls.length).toBeGreaterThanOrEqual(1));
     // Page renders; with zero threads (the failure left state at []), the
     // comments toggle is intentionally NOT rendered at all. Assert both in one
     // waitFor so a loading transient between queries can't trip us.
@@ -623,8 +620,8 @@ describe('PageView comment integration', () => {
     // confirm the strip call happened with the expected target URL.
     const replaceSpy = vi.spyOn(window.history, 'replaceState');
     const { container } = renderPageView('/wiki/Foo?thread=T1&comment=C1');
-    // Wait for the double-fetch + page-view marker (sibling of awaitStableLoaded).
-    await waitFor(() => expect(api.getPage.mock.calls.length).toBeGreaterThanOrEqual(2));
+    // Wait for the fetch + page-view marker (sibling of awaitStableLoaded).
+    await waitFor(() => expect(api.getPage.mock.calls.length).toBeGreaterThanOrEqual(1));
     expect(await screen.findByTestId('page-view')).toBeInTheDocument();
 
     // Drawer opened with both threads visible (filter=all → resolved body shows).
@@ -821,7 +818,7 @@ describe('PageView comment integration', () => {
 
     const { container } = renderPageView();
     // Wait for page to load fully.
-    await waitFor(() => expect(api.getPage.mock.calls.length).toBeGreaterThanOrEqual(2));
+    await waitFor(() => expect(api.getPage.mock.calls.length).toBeGreaterThanOrEqual(1));
     expect(await screen.findByTestId('page-view')).toBeInTheDocument();
 
     // addCopyButtons effect will have run; find the injected button inside the <pre>.
@@ -946,6 +943,61 @@ describe('PageView SSR data-island seeding', () => {
     // worker pool.
     resolveGet?.({ ...PAGE });
   }, TEST_TIMEOUT);
+
+  function seedIsland() {
+    window.__WIKANTIK_PAGE__ = {
+      name: 'Foo',
+      contentHtml: '<p>SEEDED island content</p>',
+      content: 'SEEDED island content',
+      permissions: {},
+      metadata: {},
+      exists: true,
+    };
+  }
+
+  it('first render shows the seeded page with no loading element and no request before paint', () => {
+    seedIsland();
+    api.getPage.mockImplementation(() => new Promise(() => {}));
+    renderPageView('/wiki/Foo');
+    // Synchronously after the first render: content is there, no spinner.
+    expect(screen.getByText('SEEDED island content')).toBeInTheDocument();
+    expect(document.querySelector('.loading')).toBeNull();
+    expect(screen.queryByText('Loading…')).toBeNull();
+    // One background refresh, not a refetch storm.
+    expect(api.getPage.mock.calls.length).toBeLessThanOrEqual(1);
+  });
+
+  it('after an identity change the seeded body is not shown again', async () => {
+    seedIsland();
+    let resolveGet;
+    api.getPage.mockImplementation(() => new Promise((res) => { resolveGet = res; }));
+    const { queryClient } = renderPageView('/wiki/Foo');
+    expect(screen.getByText('SEEDED island content')).toBeInTheDocument();
+
+    act(() => { queryClient.resetQueries(); });
+
+    await waitFor(() => expect(screen.getByText('Loading…')).toBeInTheDocument());
+    expect(screen.queryByText('SEEDED island content')).toBeNull();
+
+    await act(async () => { resolveGet({ ...PAGE, contentHtml: '<p>fresh body</p>' }); });
+    expect(await screen.findByText('fresh body')).toBeInTheDocument();
+    expect(screen.queryByText('SEEDED island content')).toBeNull();
+  });
+
+  it('a background refresh keeps the current page visible', async () => {
+    api.getPage.mockImplementation(async () => ({ ...PAGE, contentHtml: '<p>current body</p>' }));
+    const { queryClient } = renderPageView('/wiki/Foo');
+    expect(await screen.findByText('current body')).toBeInTheDocument();
+    let resolveGet;
+    api.getPage.mockImplementation(() => new Promise((res) => { resolveGet = res; }));
+    let refetching;
+    act(() => { refetching = queryClient.refetchQueries({ queryKey: ['page', 'Foo', 'view'] }); });
+    await waitFor(() => expect(resolveGet).toBeTypeOf('function'));
+    expect(screen.getByText('current body')).toBeInTheDocument();
+    expect(screen.queryByText('Loading…')).toBeNull();
+    await act(async () => { resolveGet({ ...PAGE, contentHtml: '<p>newer body</p>' }); await refetching; });
+    expect(await screen.findByText('newer body')).toBeInTheDocument();
+  });
 });
 
 describe('PageView export-cluster entry point', () => {
@@ -1131,7 +1183,7 @@ describe('PageView section deep links', () => {
 
     // Late layout work (a web-font swap) pushes the section down: the pin re-lands it.
     Element.prototype.getBoundingClientRect = vi.fn(() => ({ ...FIXED_RECT, top: 1138 }));
-    await waitFor(() => expect(headingScrolls().length).toBeGreaterThanOrEqual(2));
+    await waitFor(() => expect(headingScrolls().length).toBeGreaterThanOrEqual(1));
 
     // Unmounting stops the pin: its frame loop and reader-input listeners do not outlive the page.
     const removeSpy = vi.spyOn(window, 'removeEventListener');
@@ -1148,7 +1200,7 @@ describe('PageView section deep links', () => {
 
   it('navigating to Bar#section waits for Bar instead of pinning the previous page still on screen', async () => {
     // The first render after an in-app navigation still shows Foo's article — which carries the same
-    // heading ids — before useApi flips to loading; pinning then would scroll Foo's content.
+    // heading ids — before the query flips to loading; pinning then would scroll Foo's content.
     let resolveBar;
     api.getPage.mockImplementation((pageName) => (pageName === 'Bar'
       ? new Promise((resolve) => { resolveBar = () => resolve({ ...SECTIONED, name: 'Bar' }); })
@@ -1159,7 +1211,7 @@ describe('PageView section deep links', () => {
       return null;
     }
     window.history.replaceState(null, '', '/wiki/Foo');
-    render(
+    renderWithQueryClient(
       <MemoryRouter initialEntries={['/wiki/Foo']}>
         <ToastProvider>
           <AuthProvider>

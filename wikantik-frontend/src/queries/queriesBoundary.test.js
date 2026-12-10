@@ -52,7 +52,6 @@ const TEMPORARY = [ // every entry: not yet moved; stage 3a/3b/3c
   'components/PageView.jsx',
   'components/QuickOverlay.jsx',
   'components/ResetPasswordPage.jsx',
-  'components/SearchResultsPage.jsx',
   'components/Sidebar.jsx',
   'components/SimilarPagesPanel.jsx',
   'components/UserPreferencesPage.jsx',

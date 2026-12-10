@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { useParams, Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { api } from '../api/client';
-import { useApi } from '../hooks/useApi';
+import { usePageView } from '../queries/pages';
 import { useAuth } from '../hooks/useAuth';
 import { useLinkPreview } from '../hooks/useLinkPreview';
 import { useRecentlyViewed } from '../hooks/useRecentlyViewed';
@@ -157,25 +157,17 @@ export default function PageView() {
   const { record: recordTrail } = usePageTrail();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  // Seed initial state from the SSR data island (window.__WIKANTIK_PAGE__) when
-  // it matches the page being viewed, so the reader renders content immediately
-  // instead of showing a Loading spinner while it refetches /api/pages. This is
-  // what lets a crawler's JS render see content (avoids Soft 404). Consumed once.
-  const initialPage = (typeof window !== 'undefined'
-    && window.__WIKANTIK_PAGE__
-    && window.__WIKANTIK_PAGE__.name === name)
-    ? window.__WIKANTIK_PAGE__
-    : null;
+  // The SSR data island (window.__WIKANTIK_PAGE__) seeds the first view of the page it describes, so the reader
+  // renders content immediately instead of a Loading spinner while it refetches /api/pages. This is what lets a
+  // crawler's JS render see content (avoids Soft 404). Consumed once per page load (see usePageView).
   useEffect(() => {
     if (typeof window !== 'undefined') {
       delete window.__WIKANTIK_PAGE__;
     }
   }, []);
-  const { data: page, loading, error } = useApi(
-    (signal) => api.getPage(name, { render: true, signal }),
-    [name, user?.authenticated],
-    { initialData: initialPage },
-  );
+  const { data: page, isPending: loading, error } = usePageView(name, {
+    initialData: () => (typeof window !== 'undefined' ? window.__WIKANTIK_PAGE__ : null),
+  });
 
   const articleRef = useRef(null);
 

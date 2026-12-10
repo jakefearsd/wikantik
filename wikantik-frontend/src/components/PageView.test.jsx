@@ -1168,7 +1168,7 @@ describe('PageView section deep links', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('scrolls the fragment\'s heading into view exactly once, across the auth-driven refetch', async () => {
+  it('scrolls the fragment\'s heading into view exactly once, once the page has loaded', async () => {
     renderAt('/wiki/Foo#second-part');
     await awaitStableLoaded();
 

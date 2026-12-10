@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, createContext, useContext } from 'react';
 import { api } from '../api/client';
-import { queryClient } from '../queryClient';
+import { useQueryClient } from '@tanstack/react-query';
 import { markStaffDevice } from '../analytics/umami';
 
 const AuthContext = createContext(null);
@@ -29,6 +29,7 @@ function writeCachedSso(sso) {
 }
 
 export function AuthProvider({ children }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sso, setSso] = useState(readCachedSso);
@@ -72,7 +73,7 @@ export function AuthProvider({ children }) {
     if (previous !== null && previous !== identity) {
       queryClient.resetQueries({ predicate: (q) => q.queryKey[0] !== 'capabilities' });
     }
-  }, [identity]);
+  }, [identity, queryClient]);
 
   // A browser that has signed in stops counting itself in reader analytics (it stays marked after sign-out).
   const signedIn = user?.authenticated === true;

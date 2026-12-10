@@ -70,9 +70,10 @@ export default function AdminDriftPage() {
         }
         // running=false, no new sweep, no error yet → brief startup window; keep polling.
       }
-    } catch {
+    } catch (err) {
       if (signal.aborted) return { done: true };
-      // transient poll error — ignore and retry next tick
+      // transient poll error: keep polling (the next tick retries), but leave a trace
+      console.warn('[drift] sweep status poll failed; retrying', err?.message || err);
     }
     if (polls.current >= MAX_POLLS) {
       setActionError('Sweep did not complete within 2 minutes — reload to check its status.');

@@ -49,6 +49,28 @@ describe('useSearch', () => {
   });
 });
 
+describe('useSearch tag view revisit', () => {
+  it('a remount after load-more makes one request, not one per loaded batch', async () => {
+    api.listPagesByTag
+      .mockResolvedValueOnce({ pages: [{ slug: 'A' }], total: 2, next_cursor: 'C1' })
+      .mockResolvedValueOnce({ pages: [{ slug: 'B' }], total: 2, next_cursor: null })
+      .mockResolvedValue({ pages: [{ slug: 'A' }], total: 2, next_cursor: 'C1' });
+    const wrapper = queryClientWrapper();
+    const first = renderHook(() => useSearch({ query: '', tag: 't' }), { wrapper });
+    await waitFor(() => expect(first.result.current.data?.results).toHaveLength(1));
+    await act(async () => { await first.result.current.fetchNextPage(); });
+    await waitFor(() => expect(first.result.current.data.results).toHaveLength(2));
+    first.unmount();
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    api.listPagesByTag.mockClear();
+    const second = renderHook(() => useSearch({ query: '', tag: 't' }), { wrapper });
+    await waitFor(() => expect(api.listPagesByTag).toHaveBeenCalled());
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(api.listPagesByTag).toHaveBeenCalledTimes(1);
+    expect(second.result.current.data?.results).toHaveLength(1);
+  });
+});
+
 describe('useTypeaheadSearch', () => {
   it('asks for 8 typeahead results with the signal, only with a term', async () => {
     api.search.mockResolvedValue({ results: [{ name: 'A' }] });

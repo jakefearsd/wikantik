@@ -42,6 +42,7 @@ vi.mock('../api/client', () => ({
   },
 }));
 vi.mock('../hooks/usePagePreview', () => ({ loadPreview: vi.fn(), evictPreview: vi.fn() }));
+vi.mock('../queries/pages', async (importOriginal) => ({ ...(await importOriginal()), afterPageWrite: vi.fn() }));
 vi.mock('../hooks/useAuth', () => ({ useAuth: vi.fn() }));
 vi.mock('../hooks/useDraft', () => ({ useDraft: vi.fn() }));
 vi.mock('../hooks/useAttachments', () => ({ useAttachments: vi.fn() }));
@@ -52,6 +53,7 @@ import PageEditor from './PageEditor';
 import { NavigationGuardProvider } from '../navigation/NavigationGuardProvider';
 import { CapabilitiesProvider } from '../hooks/useCapabilities';
 import { api } from '../api/client';
+import { afterPageWrite } from '../queries/pages';
 import { useAuth } from '../hooks/useAuth';
 import { useDraft } from '../hooks/useDraft';
 import { useAttachments } from '../hooks/useAttachments';
@@ -224,6 +226,8 @@ describe('PageEditor collaborative mode', () => {
     expect(server.doc).toBe('Hello world more');
     expect(api.savePage).not.toHaveBeenCalled();
     expect(toast.success).toHaveBeenCalledWith('Published');
+    expect(afterPageWrite).toHaveBeenCalledTimes(1);
+    expect(afterPageWrite).toHaveBeenCalledWith(expect.anything(), 'Existing');
   });
 
   it('aRemoteEditDoesNotMoveMyCaret: remote edits before and after the caret keep it on the same text', async () => {
@@ -284,6 +288,7 @@ describe('PageEditor collaborative mode', () => {
     expect(document.querySelector('[data-field="tags"]')).toHaveTextContent('tags must be a list');
     await wait(600);
     expect(screen.queryByTestId('wiki-view')).toBeNull();
+    expect(afterPageWrite).not.toHaveBeenCalled(); // a refused publish wrote nothing
     // still editing together: no single-author fallback, the participant stays
     expect(screen.queryByTestId('collab-frontmatter-blocked')).toBeNull();
     expect(screen.getByTestId('editor-save')).toHaveTextContent('Publish');

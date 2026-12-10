@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
-import { pageKeys, useBacklinks, useSimilarPages, usePageHistory, usePageSource, usePageDiff, usePageGraphSnapshot, usePageView, resetIslandForTests, afterPageWrite, useRenamePage, useDeletePage, useRecentChanges, usePageTitles, useClusters, useClusterPages, usePageCluster, usePageNameSearch, useOpenDailyNote, useTagList, fetchPageNames, fetchMissing } from './pages';
+import { frontmatterKeys, pageKeys, useBacklinks, useSimilarPages, usePageHistory, usePageSource, usePageDiff, usePageGraphSnapshot, usePageView, resetIslandForTests, afterPageWrite, useRenamePage, useDeletePage, useAssignBlockId, useRecentChanges, usePageTitles, useClusters, useClusterPages, usePageCluster, usePageNameSearch, useOpenDailyNote, useTagList, fetchPageNames, fetchMissing } from './pages';
 import { createTestQueryClient, queryClientWrapper } from '../test/queryClient';
 import { api } from '../api/client';
 
@@ -17,6 +17,13 @@ const lists = [
 ];
 
 beforeEach(() => { vi.resetAllMocks(); window.__WIKANTIK_PAGE__ = undefined; resetIslandForTests(); });
+
+describe('frontmatterKeys', () => {
+  it('keys one validation answer per serialized YAML', () => {
+    expect(frontmatterKeys.validation('a: 1')).toEqual(['frontmatter', 'validation', 'a: 1']);
+    expect(frontmatterKeys.validation('a: 1')).not.toEqual(frontmatterKeys.validation('a: 2'));
+  });
+});
 
 describe('pageKeys', () => {
   it('roots are page(name) and lists()', () => {
@@ -82,6 +89,30 @@ describe('page writes', () => {
     expect(client.getQueryState(pageKeys.backlinks('Old')).isInvalidated).toBe(true);
     expect(client.getQueryState(pageKeys.recentChanges(20)).isInvalidated).toBe(true);
     expect(client.getQueryData(pageKeys.view('New'))).toBeDefined();
+  });
+
+  it('afterPageWrite marks mounted queries stale without refetching them; the next mount refetches', async () => {
+    api.getBacklinks.mockResolvedValue({ backlinks: [] });
+    const client = createTestQueryClient();
+    const wrapper = queryClientWrapper(client);
+    const a = renderHook(() => useBacklinks('Old'), { wrapper });
+    await waitFor(() => expect(a.result.current.isSuccess).toBe(true));
+    expect(api.getBacklinks).toHaveBeenCalledTimes(1);
+    act(() => { afterPageWrite(client, 'Old'); });
+    await act(async () => { await Promise.resolve(); });
+    expect(client.getQueryState(pageKeys.backlinks('Old')).isInvalidated).toBe(true);
+    expect(api.getBacklinks).toHaveBeenCalledTimes(1);
+    renderHook(() => useBacklinks('Old'), { wrapper });
+    await waitFor(() => expect(api.getBacklinks).toHaveBeenCalledTimes(2));
+  });
+
+  it('assigning a block id invalidates only the page view', async () => {
+    api.assignBlockId.mockResolvedValue({});
+    const client = seeded();
+    const { result } = renderHook(() => useAssignBlockId('Old'), { wrapper: queryClientWrapper(client) });
+    await act(async () => { await result.current.mutateAsync({}); });
+    expect(client.getQueryState(pageKeys.view('Old')).isInvalidated).toBe(true);
+    expect(client.getQueryState(pageKeys.backlinks('Old')).isInvalidated).toBe(false);
   });
 
   it('renaming invalidates the page lists', async () => {

@@ -34,6 +34,7 @@ export function useMissingPages(markdown) {
       Promise.all(chunks.map((names) => queryClient.fetchQuery({
         queryKey: pageKeys.missing(names),
         queryFn: ({ signal }) => fetchMissing(names, { signal }),
+        gcTime: 0, // never reused: it only shares an in-flight request
       })))
         .then((results) => {
           const existing = new Set(results.flatMap((r) => (r.pages || []).map((p) => p.name.toLowerCase())));

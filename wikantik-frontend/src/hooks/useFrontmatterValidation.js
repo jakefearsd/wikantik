@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { metadataToYaml } from '../utils/frontmatterUtils';
-import { validateFrontmatter } from '../queries/pages';
+import { frontmatterKeys, validateFrontmatter } from '../queries/pages';
 
 // Debounced, race-safe, fail-open live frontmatter validation. Validates the SERIALIZED
 // YAML (the exact bytes the save persists) so live results cannot disagree with the save gate.
@@ -35,7 +35,7 @@ export function useFrontmatterValidation(metadata, {
   }, [yaml, enabled, debounceMs]);
 
   const query = useQuery({
-    queryKey: ['frontmatter-validation', settledYaml],
+    queryKey: frontmatterKeys.validation(settledYaml),
     queryFn: () => Promise.resolve(validate({ frontmatter: settledYaml })).then((res) => res ?? null),
     enabled: enabled && settledYaml !== null,
   });

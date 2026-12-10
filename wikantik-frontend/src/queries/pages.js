@@ -33,6 +33,11 @@ export const pageKeys = {
   graph: () => ['pages', 'graph'],
 };
 
+/** Query keys for live frontmatter validation: one answer per serialized YAML. */
+export const frontmatterKeys = {
+  validation: (yaml) => ['frontmatter', 'validation', yaml],
+};
+
 /** One preview fetch: `{status:'ok',data}`, or `{status:'missing'}` for a 404 (absent or not viewable). */
 export async function fetchPagePreview(name, section, signal) {
   try {
@@ -130,6 +135,7 @@ export function usePageGraphSnapshot() {
   return useQuery({
     queryKey: pageKeys.graph(),
     queryFn: ({ signal }) => api.pageGraph.getSnapshot({ signal }),
+    gcTime: 0, // the page always loads afresh (a cached copy is never shown), so keep nothing
   });
 }
 
@@ -258,8 +264,11 @@ export function useOpenDailyNote() {
  */
 export function afterPageWrite(queryClient, name) {
   queryClient.removeQueries({ queryKey: pageKeys.view(name) });
-  queryClient.invalidateQueries({ queryKey: pageKeys.page(name) });
-  queryClient.invalidateQueries({ queryKey: pageKeys.lists() });
+  // Marked stale, not refetched now: the editor that just saved is still mounted, and refetching every list and
+  // panel behind it (tags, recent changes, titles, backlinks ...) on each save is wasted traffic. Each refetches
+  // when it is next mounted (invalidated queries are stale whatever their staleTime).
+  queryClient.invalidateQueries({ queryKey: pageKeys.page(name), refetchType: 'none' });
+  queryClient.invalidateQueries({ queryKey: pageKeys.lists(), refetchType: 'none' });
 }
 
 /** Delete a page: `mutate(name)`. */
@@ -291,6 +300,6 @@ export function useAssignBlockId(name) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (args) => api.assignBlockId(name, args),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: pageKeys.page(name) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: pageKeys.view(name) }),
   });
 }

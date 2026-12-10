@@ -16,7 +16,9 @@ vi.mock('../api/client', () => ({
   },
 }));
 
-const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;
+const wrapper = ({ children }) => (
+  <QueryClientProvider client={queryClient}><AuthProvider>{children}</AuthProvider></QueryClientProvider>
+);
 
 beforeEach(() => {
   vi.clearAllMocks();

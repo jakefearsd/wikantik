@@ -25,7 +25,11 @@ export function useUnlinkedMentions({ page, text, enabled }) {
     const id = setTimeout(() => {
       const prev = scanRef.current;
       if (prev && prev.page === page && prev.text === text) {
-        if (immediate) queryClient.refetchQueries({ queryKey: mentionKeys.unlinked(page, text), exact: true });
+        // A cancelled first scan reverts to pending/idle, so an unsettled entry is refetched too (never stranded).
+        const key = mentionKeys.unlinked(page, text);
+        if (immediate || queryClient.getQueryState(key)?.status !== 'success') {
+          queryClient.refetchQueries({ queryKey: key, exact: true });
+        }
         return;
       }
       scanRef.current = { page, text };

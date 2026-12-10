@@ -46,6 +46,7 @@ export function useSearch({ query, tag }) {
     },
     getNextPageParam: (last) => (tag ? last.nextCursor || undefined : undefined),
     select: selectSearch,
+    ...(tag ? { gcTime: 0 } : {}), // tag view: a revisit starts from the first batch (a cached infinite query refetches every loaded batch)
   });
   return {
     data: q.data,

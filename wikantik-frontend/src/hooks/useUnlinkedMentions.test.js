@@ -89,4 +89,32 @@ describe('useUnlinkedMentions', () => {
     act(() => { vi.advanceTimersByTime(0); });
     expect(api.scanMentions).toHaveBeenCalledTimes(2);
   });
+  it('type-then-undo during an in-flight first scan re-runs the scan instead of sticking on loading', async () => {
+    api.scanMentions.mockImplementationOnce(({ signal }) => new Promise((_res, rej) => {
+      signal?.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+    }));
+    const { result, rerender } = renderHook((p) => useUnlinkedMentions(p),
+      { initialProps: { page: 'P', text: 'abc', enabled: true }, wrapper });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+    expect(api.scanMentions).toHaveBeenCalledTimes(1);
+    rerender({ page: 'P', text: 'abcx', enabled: true });
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    rerender({ page: 'P', text: 'abc', enabled: true });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+    expect(api.scanMentions).toHaveBeenCalledTimes(2);
+    expect(result.current.status).toBe('ok');
+  });
+
+  it('keeps the previous mentions visible while a new scan runs', async () => {
+    const { result, rerender } = renderHook((p) => useUnlinkedMentions(p),
+      { initialProps: { page: 'P', text: 'a', enabled: true }, wrapper });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+    await flush();
+    expect(result.current.status).toBe('ok');
+    api.scanMentions.mockReturnValueOnce(new Promise(() => {}));
+    rerender({ page: 'P', text: 'ab', enabled: true });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.mentions).toHaveLength(1);
+  });
 });

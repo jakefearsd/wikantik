@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '../test/queryClient';
 import { AuthProvider } from '../hooks/useAuth';
 import ChangePasswordPage from './ChangePasswordPage';
 
@@ -42,13 +44,15 @@ function renderChangePasswordPage(initialEntry = '/change-password', getUserResu
   }
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
-      <AuthProvider>
+      <QueryClientProvider client={createTestQueryClient()}>
+<AuthProvider>
         <Routes>
           <Route path="/change-password" element={<ChangePasswordPage />} />
           <Route path="/" element={<div data-testid="wiki-main">Wiki Main</div>} />
           <Route path="/login" element={<div data-testid="login-page">Login</div>} />
         </Routes>
       </AuthProvider>
+</QueryClientProvider>
     </MemoryRouter>,
   );
 }

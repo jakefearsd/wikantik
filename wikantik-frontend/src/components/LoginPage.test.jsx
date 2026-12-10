@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '../test/queryClient';
 import { AuthProvider } from '../hooks/useAuth';
 import LoginPage from './LoginPage';
 
@@ -28,7 +30,8 @@ beforeEach(() => {
 function renderLoginPage(initialEntry = '/login') {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
-      <AuthProvider>
+      <QueryClientProvider client={createTestQueryClient()}>
+<AuthProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={<div data-testid="wiki-main">Wiki Main</div>} />
@@ -36,6 +39,7 @@ function renderLoginPage(initialEntry = '/login') {
           <Route path="/wiki/:name" element={<div data-testid="returned-page">Returned</div>} />
         </Routes>
       </AuthProvider>
+</QueryClientProvider>
     </MemoryRouter>,
   );
 }

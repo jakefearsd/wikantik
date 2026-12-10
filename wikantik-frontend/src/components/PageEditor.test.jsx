@@ -935,6 +935,7 @@ describe('version conflict (409) flow', () => {
 
     await waitFor(() => expect(api.savePage).toHaveBeenCalledTimes(2));
     expect(await screen.findByTestId('wiki-view')).toBeInTheDocument();
+    expect(afterPageWrite).toHaveBeenCalledTimes(1); // only the overwrite wrote; the 409 save did not
   });
 
   it('Overwrite failure shows an inline error and re-enables the modal action', async () => {
@@ -947,6 +948,7 @@ describe('version conflict (409) flow', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Overwrite with my version' }));
     expect(await screen.findByTestId('editor-error')).toHaveTextContent('still conflicting');
+    expect(afterPageWrite).not.toHaveBeenCalled();
   });
 
   it('Discard my changes loads the server version and closes the modal', async () => {

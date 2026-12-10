@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { renderWithQueryClient } from '../test/queryClient';
 
 vi.mock('../api/client', () => ({
   api: {
@@ -22,7 +23,12 @@ const PLAN = {
 };
 const notFound = () => Object.assign(new Error('none'), { status: 404 });
 const FILE = () => new File(['zip'], 'v.zip', { type: 'application/zip' });
-const open = () => render(<MemoryRouter><ImportDialog isOpen onClose={() => {}} /></MemoryRouter>);
+let client;
+const open = () => {
+  const r = renderWithQueryClient(<MemoryRouter><ImportDialog isOpen onClose={() => {}} /></MemoryRouter>);
+  client = r.queryClient;
+  return r;
+};
 const pick = async (file) => fireEvent.change(await screen.findByTestId('import-file'), { target: { files: [file] } });
 
 beforeEach(() => {
@@ -47,6 +53,27 @@ describe('ImportDialog', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
     expect(await screen.findByTestId('import-result')).toHaveTextContent('Alpha');
     expect(screen.getByTestId('import-open-hub')).toHaveAttribute('href', '/wiki/Projects');
+  });
+
+  it('a finished import invalidates the cached pages, page and search queries', async () => {
+    api.importVault.apply.mockResolvedValue({ jobId: 'j1' });
+    api.importVault.job.mockResolvedValue({ jobId: 'j1', state: 'DONE', done: 1, total: 1, results: [], summary: {} });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    open();
+    client.setQueryData(['pages', 'recent-changes', 20], {});
+    client.setQueryData(['page', 'Alpha', 'backlinks'], {});
+    client.setQueryData(['search', 'query', 'x'], {});
+    client.setQueryData(['capabilities'], {});
+    await pick(FILE());
+    await screen.findByTestId('import-totals');
+    fireEvent.click(screen.getByTestId('import-apply'));
+    await waitFor(() => expect(api.importVault.apply).toHaveBeenCalled());
+    await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+    await screen.findByTestId('import-result');
+    expect(client.getQueryState(['pages', 'recent-changes', 20]).isInvalidated).toBe(true);
+    expect(client.getQueryState(['page', 'Alpha', 'backlinks']).isInvalidated).toBe(true);
+    expect(client.getQueryState(['search', 'query', 'x']).isInvalidated).toBe(true);
+    expect(client.getQueryState(['capabilities']).isInvalidated).toBe(false);
   });
 
   it('re-plans when the cluster option changes', async () => {

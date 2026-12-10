@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { setReaderPageContext } from '../analytics/umami';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '../test/queryClient';
 import { AuthProvider } from '../hooks/useAuth';
 import SsoLoginButton from './SsoLoginButton';
 
@@ -24,9 +26,11 @@ beforeEach(() => {
 
 function renderButton(props = {}) {
   return render(
-    <AuthProvider>
+    <QueryClientProvider client={createTestQueryClient()}>
+<AuthProvider>
       <SsoLoginButton {...props} />
-    </AuthProvider>,
+    </AuthProvider>
+</QueryClientProvider>,
   );
 }
 

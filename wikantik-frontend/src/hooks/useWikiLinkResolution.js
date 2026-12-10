@@ -52,6 +52,7 @@ export function useWikiLinkResolution(markdown) {
       // `known` map is the session cache). The request aborts when TanStack cancels it or when this instance unmounts.
       return queryClient.fetchQuery({
         queryKey: pageKeys.resolve(names),
+        gcTime: 0, // never reused: it only shares an in-flight request
         queryFn: (ctx) => {
           const own = new AbortController();
           const abort = () => own.abort();

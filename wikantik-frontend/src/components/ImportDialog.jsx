@@ -1,6 +1,9 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
+import { pageKeys } from '../queries/pages';
+import { searchKeys } from '../queries/search';
 import Modal from './ui/Modal';
 import Select from './ui/Select';
 import Spinner from './ui/Spinner';
@@ -152,6 +155,7 @@ function Result({ job }) {
  * job; reopening resumes it via GET /jobs/current.
  */
 export default function ImportDialog({ isOpen, onClose }) {
+  const queryClient = useQueryClient();
   const [phase, setPhase] = useState('choose');
   const [file, setFile] = useState(null);
   const [options, setOptions] = useState({ clusterMode: 'folders', cluster: '' });
@@ -221,7 +225,15 @@ export default function ImportDialog({ isOpen, onClose }) {
           failures = 0;
           setError(null);
           setJob(data);
-          if (data.state === 'RUNNING') schedule(); else setPhase('result');
+          if (data.state === 'RUNNING') {
+            schedule();
+          } else {
+            setPhase('result');
+            // The import wrote pages the cache has never seen: every cached page, list and search answer is stale.
+            queryClient.invalidateQueries({ queryKey: ['page'] });
+            queryClient.invalidateQueries({ queryKey: pageKeys.lists() });
+            queryClient.invalidateQueries({ queryKey: searchKeys.all() });
+          }
         })
         .catch((err) => {
           if (cancelled) return;
@@ -239,7 +251,7 @@ export default function ImportDialog({ isOpen, onClose }) {
     };
     schedule();
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [isOpen, phase, jobId]);
+  }, [isOpen, phase, jobId, queryClient]);
 
   // Load cluster names once, the first time "fixed" is chosen.
   const needClusters = isOpen && options.clusterMode === 'fixed' && clusters === null;

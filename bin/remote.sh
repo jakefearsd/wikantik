@@ -1370,6 +1370,23 @@ _pgu_save_counts() {
     _ssh "${PGU_DC} exec -T backup sh -c 'mkdir -p /backups/pg-upgrade && cat > $(printf '%q' "$1")'"
 }
 
+# _pgu_save_private FILE — stdin to FILE inside the backup sidecar, mode 600 (the globals file holds password hashes).
+_pgu_save_private() {
+    _ssh "${PGU_DC} exec -T backup sh -c 'umask 077 && mkdir -p /backups/pg-upgrade && cat > $(printf '%q' "$1") && chmod 600 $(printf '%q' "$1")'"
+}
+
+# _pgu_roles — the role facts that must survive the move: one line per role not named pg_*
+# (name, rolcanlogin, rolsuper) and the memberships of those roles (role names), sorted.
+_pgu_roles() {
+    _pgu_psql <<'SQL' | LC_ALL=C sort
+select 'role ' || rolname || ' login=' || rolcanlogin || ' super=' || rolsuper from pg_roles where rolname !~ '^pg_'
+union all
+select 'member ' || r.rolname || ' of ' || g.rolname
+from pg_auth_members m join pg_roles r on r.oid = m.member join pg_roles g on g.oid = m.roleid
+where r.rolname !~ '^pg_';
+SQL
+}
+
 # _pgu_after_swap_failure WHAT — the new server is in place but not proven: apps stay down.
 _pgu_after_swap_failure() {
     {
@@ -1414,7 +1431,8 @@ EOF
         compose_files="${compose_files} -f docker-compose.bluegreen.yml"
         apps="wikantik-blue wikantik-green"
     fi
-    PGU_DC="cd ${repo} && docker compose ${compose_files}"
+    PGU_COMPOSE="docker compose ${compose_files}"
+    PGU_DC="cd ${repo} && ${PGU_COMPOSE}"
 
     # ---- 1/9 preflight: changes nothing ----
     echo "pg-upgrade 1/9: preflight (nothing is changed)"
@@ -1441,14 +1459,6 @@ EOF
             || { echo "pg-upgrade: could not ask the running server for its version." >&2; exit 1; }
         [[ "${run_num}" =~ ^[0-9]+$ ]] || { echo "pg-upgrade: unreadable server_version_num '${run_num}'." >&2; exit 1; }
         run_major=$(( run_num / 10000 ))
-        if (( run_major == target_major )); then
-            echo "pg-upgrade: already on PostgreSQL ${run_major} (target image ${image}); nothing to do."
-            return 0
-        fi
-        if (( target_major < run_major )); then
-            echo "pg-upgrade: REFUSED: the running server is PostgreSQL ${run_major} but docker-compose.yml targets ${target_major} (older). Nothing was changed." >&2
-            exit 2
-        fi
         local info
         info="$(_ssh "${PGU_DC} ps -q db | xargs docker inspect -f '{{.Config.Image}}{{\"\\n\"}}{{range .Mounts}}{{if eq .Destination \"/var/lib/postgresql\"}}{{.Name}}{{end}}{{end}}'")" \
             || { echo "pg-upgrade: could not inspect the running db container." >&2; exit 1; }
@@ -1457,6 +1467,37 @@ EOF
             echo "pg-upgrade: could not find the running db's image and data volume (got '${info}'). Nothing was changed." >&2; exit 2
         fi
         PGU_OLD_VOLUME="${old_volume}"; PGU_OLD_IMAGE="${old_image}"
+        if (( run_major == target_major )); then
+            # The version alone proves nothing: a db recreated on an empty new volume also reports the
+            # target major. A noop needs the state file to say this volume was filled by a finished
+            # pg-upgrade, or (no state file, after the old volume's cleanup) no other pgdata volume left.
+            local st others
+            st="$(_ssh "cat $(printf '%q' "${REMOTE_REPO_DIR}/.pg-upgrade-state") 2>/dev/null || true")" \
+                || { echo "pg-upgrade: could not read the state file on ${REMOTE_HOST}." >&2; exit 1; }
+            others="$(_ssh "docker volume ls -q | grep -E '^${project}_pgdata' || true")" \
+                || { echo "pg-upgrade: could not list volumes on ${REMOTE_HOST}." >&2; exit 1; }
+            others="$(grep -vxF "${old_volume}" <<<"${others}" | grep -v '^$' | tr '\n' ' ' || true)"
+            if [[ -n "${st}" ]]; then
+                if grep -q '^finished=' <<<"${st}" && [[ "$(sed -n 's/^new_volume=//p' <<<"${st}" | head -n1)" == "${old_volume}" ]]; then
+                    echo "pg-upgrade: already on PostgreSQL ${run_major} (target image ${image}; volume ${old_volume} filled by a finished pg-upgrade); nothing to do."
+                    return 0
+                fi
+                echo "pg-upgrade: REFUSED: the server is already PostgreSQL ${run_major}, but ${REMOTE_REPO_DIR}/.pg-upgrade-state does not show a finished upgrade onto the running volume ${old_volume}. Nothing was changed." >&2
+                echo "            Other pgdata volumes: ${others:-none}. If the apps are down after a failed pg-upgrade, run bin/remote.sh pg-rollback <REF>, or restore a backup." >&2
+                exit 2
+            fi
+            if [[ -z "${others}" ]]; then
+                echo "pg-upgrade: already on PostgreSQL ${run_major} (target image ${image}); nothing to do."
+                return 0
+            fi
+            echo "pg-upgrade: REFUSED: the server is already PostgreSQL ${run_major} but there is no state file, and the running volume is ${old_volume} while other pgdata volume(s) exist: ${others}. They probably hold the data and this one may be empty. Nothing was changed." >&2
+            echo "            Check the data, then bin/remote.sh pg-rollback <REF> (to the old volume) or restore a backup." >&2
+            exit 2
+        fi
+        if (( target_major < run_major )); then
+            echo "pg-upgrade: REFUSED: the running server is PostgreSQL ${run_major} but docker-compose.yml targets ${target_major} (older). Nothing was changed." >&2
+            exit 2
+        fi
         local exists
         exists="$(_ssh "docker volume inspect $(printf '%q' "${new_volume}") >/dev/null 2>&1 && echo yes || echo no")" \
             || { echo "pg-upgrade: could not ask docker about volume ${new_volume}." >&2; exit 1; }
@@ -1551,6 +1592,28 @@ EOF
         || { echo "pg-upgrade: could not save the counts; nothing was changed. Starting the apps again." >&2
              _start_apps_after_restore "${topology}"; exit 1; }
 
+    # Global objects (roles) are not in the pg_dump the restore loads: carry them across, minus the
+    # bootstrap role the new cluster already has. The globals file holds password hashes: mode 600.
+    local globals roles_before roles_after
+    if ! globals="$(_pgu_capture "${PGU_DC} exec -T db sh -c 'pg_dumpall -U \"\$POSTGRES_USER\" --globals-only | grep -vxF \"CREATE ROLE \$POSTGRES_USER;\"'")"; then
+        echo "pg-upgrade: pg_dumpall --globals-only failed; nothing was changed. Starting the apps again." >&2
+        _start_apps_after_restore "${topology}"; exit 1
+    fi
+    if [[ "${DRY_RUN}" -eq 0 && -z "${globals}" ]]; then
+        echo "pg-upgrade: pg_dumpall --globals-only returned nothing; nothing was changed. Starting the apps again." >&2
+        _start_apps_after_restore "${topology}"; exit 1
+    fi
+    printf '%s\n' "${globals}" | _pgu_save_private "/backups/pg-upgrade/${date}-globals.sql" \
+        || { echo "pg-upgrade: could not save the globals; nothing was changed. Starting the apps again." >&2
+             _start_apps_after_restore "${topology}"; exit 1; }
+    if ! roles_before="$(_pgu_roles)"; then
+        echo "pg-upgrade: reading the roles failed; nothing was changed. Starting the apps again." >&2
+        _start_apps_after_restore "${topology}"; exit 1
+    fi
+    printf '%s\n' "${roles_before}" | _pgu_save_counts "/backups/pg-upgrade/${date}-roles.txt" \
+        || { echo "pg-upgrade: could not save the role facts; nothing was changed. Starting the apps again." >&2
+             _start_apps_after_restore "${topology}"; exit 1; }
+
     # ---- 7/9 the new server ----
     echo "pg-upgrade 7/9: starting the new server on ${new_volume}"
     local state="${REMOTE_REPO_DIR}/.pg-upgrade-state"
@@ -1575,6 +1638,12 @@ EOF
         _pgu_psql <<<"show server_version_num;"
     fi
 
+    echo "pg-upgrade 7/9: applying the global roles to the new server"
+    local gfile="/backups/pg-upgrade/${date}-globals.sql"
+    if ! _ssh "${PGU_DC} exec -T backup test -s $(printf '%q' "${gfile}") && ${PGU_COMPOSE} exec -T backup cat $(printf '%q' "${gfile}") | ${PGU_COMPOSE} exec -T db sh -c 'psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -v ON_ERROR_STOP=1 -q'"; then
+        _pgu_after_swap_failure "applying ${gfile} (global roles) to the new server failed"
+    fi
+
     # ---- 8/9 restore and verify ----
     echo "pg-upgrade 8/9: restoring ${PGU_SNAPSHOT} and verifying"
     _remote_container restore "${PGU_SNAPSHOT}" || _pgu_after_swap_failure "the restore failed"
@@ -1585,12 +1654,17 @@ EOF
         if ! diff <(printf '%s\n' "${before}") <(printf '%s\n' "${after}") >&2; then
             _pgu_after_swap_failure "row counts differ before and after (diff above, < before, > after)"
         fi
+        roles_after="$(_pgu_roles)" || _pgu_after_swap_failure "reading the roles of the new server failed"
+        if ! diff <(printf '%s\n' "${roles_before}") <(printf '%s\n' "${roles_after}") >&2; then
+            _pgu_after_swap_failure "role facts differ before and after (diff above, < before, > after)"
+        fi
         local invalid vec
         invalid="$(_pgu_psql <<<"select count(*) from pg_index where not indisvalid;" | tr -d '[:space:]')" || invalid=""
         [[ "${invalid}" == "0" ]] || _pgu_after_swap_failure "invalid indexes after the restore: '${invalid}'"
         vec="$(_pgu_psql <<<"select count(*) from pg_extension where extname = 'vector';" | tr -d '[:space:]')" || vec=""
         [[ "${vec}" == "1" ]] || _pgu_after_swap_failure "the vector extension is not installed after the restore"
     else
+        _pgu_roles
         _pgu_psql <<<"select count(*) from pg_index where not indisvalid;"
         _pgu_psql <<<"select count(*) from pg_extension where extname = 'vector';"
     fi

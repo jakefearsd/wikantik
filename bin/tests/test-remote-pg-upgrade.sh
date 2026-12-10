@@ -52,7 +52,10 @@ case "${cmd}" in
     *.topology*) [ "${FAKE_BG:-0}" = 1 ] && echo bluegreen; exit 0 ;;
     *"config --format json"*) cat "${FAKE_CONFIG}"; exit 0 ;;
     *"volume inspect"*) if [ "${FAKE_VOLUME_EXISTS:-0}" = 1 ]; then echo yes; else echo no; fi; exit 0 ;;
-    *"Config.Image"*) echo "pgvector/pgvector:0.8.6-pg18"; echo "repo_pgdata"; exit 0 ;;
+    *"Config.Image"*) echo "pgvector/pgvector:0.8.6-pg18"; echo "${FAKE_RUN_VOLUME:-repo_pgdata}"; exit 0 ;;
+    *"cat /tmp/repo/.pg-upgrade-state"*) [ -z "${FAKE_STATE:-}" ] || printf '%b\n' "${FAKE_STATE}"; exit 0 ;;
+    *"volume ls"*) printf '%b\n' "${FAKE_VOLUMES:-repo_pgdata}"; exit 0 ;;
+    *pg_dumpall*) echo "ALTER ROLE wikantik WITH LOGIN;"; echo "CREATE ROLE wikantik_exporter;"; exit 0 ;;
     *DockerRootDir*) echo "${FAKE_AVAIL:-100000000000}"; exit 0 ;;
     *"pg_dump --version"*) echo "pg_dump (PostgreSQL) 19.0"; exit 0 ;;
     *"cat /backups/daily/LATEST"*) echo 2026-12-10; exit 0 ;;
@@ -62,6 +65,7 @@ case "${stdin}" in
     *server_version_num*) if [ "${swapped}" = 1 ]; then echo "${FAKE_NEW_VERSION:-190000}"; else echo "${FAKE_VERSION:-180007}"; fi ;;
     *pg_database_size*) echo "${FAKE_DBSIZE:-1000000}" ;;
     *query_to_xml*) if [ "${swapped}" = 1 ]; then printf '%b\n' "${FAKE_AFTER_COUNTS:-a 1\nb 2}"; else printf '%b\n' "${FAKE_BEFORE_COUNTS:-a 1\nb 2}"; fi ;;
+    *pg_auth_members*) if [ "${swapped}" = 1 ]; then printf '%b\n' "${FAKE_ROLES_AFTER:-role wikantik login=t super=t\\nrole wikantik_exporter login=t super=f}"; else printf '%b\n' "${FAKE_ROLES_BEFORE:-role wikantik login=t super=t\\nrole wikantik_exporter login=t super=f}"; fi ;;
     *indisvalid*) echo "${FAKE_INVALID_INDEXES:-0}" ;;
     *pg_extension*) echo "${FAKE_VECTOR:-1}" ;;
 esac
@@ -145,14 +149,44 @@ test_takes_deploy_lock() {
     ok "pg_upgrade_takes_deploy_lock"
 }
 
-test_noop_when_already_on_target() {
-    setup; FAKE_VERSION=190000 run_pgu
+# noop_ok — the server is already on 19 and the run must be a noop (exit 0, nothing changed).
+noop_ok() {
     [[ "${RC}" -eq 0 ]] || fail "rc=${RC}: ${OUT}"
     echo "${OUT}" | grep -q 'already on PostgreSQL 19' || fail "no already-on message: ${OUT}"
-    ! cmds | grep -q ' rm ' || fail "no-op ran rm"
     ! cmds | grep -q 'rm -' || fail "no-op ran rm"
     ! cmds | grep -q 'flock' || fail "no-op took the lock"
-    ok "pg_upgrade_noop_when_already_on_target"
+}
+
+test_noop_when_already_on_target() {
+    # no state file, no other pgdata volume (after the old volume's cleanup)
+    setup; FAKE_VERSION=190000 FAKE_RUN_VOLUME=repo_pgdata19 FAKE_VOLUMES=repo_pgdata19 run_pgu
+    noop_ok
+    ok "pg_upgrade_noop_when_already_on_target (no state, no other volume)"
+    # finished state naming the running volume
+    setup; FAKE_VERSION=190000 FAKE_RUN_VOLUME=repo_pgdata19 FAKE_VOLUMES='repo_pgdata19\nrepo_pgdata' \
+        FAKE_STATE='old_volume=repo_pgdata\nnew_volume=repo_pgdata19\nfinished=2026-12-10T10:00:00Z' run_pgu
+    noop_ok
+    ok "pg_upgrade noop with a finished state file"
+}
+
+test_same_major_ambiguous_refused() {
+    # no state file, the old volume still exists: the running 19 may be empty
+    setup; FAKE_VERSION=190000 FAKE_RUN_VOLUME=repo_pgdata19 FAKE_VOLUMES='repo_pgdata19\nrepo_pgdata' run_pgu
+    [[ "${RC}" -eq 2 ]] || fail "expected exit 2, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -qw 'repo_pgdata' || fail "does not name the old volume: ${OUT}"
+    ! cmds | grep -q 'rm -' || fail "refusal ran rm"
+    ! cmds | grep -q 'flock' || fail "refusal took the lock"
+    # state file without finished=
+    setup; FAKE_VERSION=190000 FAKE_RUN_VOLUME=repo_pgdata19 FAKE_VOLUMES='repo_pgdata19\nrepo_pgdata' \
+        FAKE_STATE='old_volume=repo_pgdata\nnew_volume=repo_pgdata19' run_pgu
+    [[ "${RC}" -eq 2 ]] || fail "unfinished state: expected exit 2, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -qw 'repo_pgdata' || fail "does not name the old volume: ${OUT}"
+    ! cmds | grep -q 'rm -' || fail "refusal ran rm"
+    # finished state, but for another volume
+    setup; FAKE_VERSION=190000 FAKE_RUN_VOLUME=repo_pgdata19 FAKE_VOLUMES='repo_pgdata19' \
+        FAKE_STATE='new_volume=repo_other\nfinished=2026-12-10T10:00:00Z' run_pgu
+    [[ "${RC}" -eq 2 ]] || fail "mismatched state: expected exit 2, got ${RC}: ${OUT}"
+    ok "pg_upgrade refuses an ambiguous same-major state"
 }
 
 test_refuses_older_target() {
@@ -165,8 +199,8 @@ test_refuses_older_target() {
 test_refuses_existing_target_volume() {
     setup; FAKE_VOLUME_EXISTS=1 run_pgu
     [[ "${RC}" -eq 2 ]] || fail "expected exit 2, got ${RC}: ${OUT}"
-    echo "${OUT}" | grep -q 'repo_pgdata19' || fail "does not name the volume: ${OUT}"
-    echo "${OUT}" | grep -q 'repo_pgdata' || fail "does not name the running volume"
+    echo "${OUT}" | grep -qw 'repo_pgdata19' || fail "does not name the volume: ${OUT}"
+    echo "${OUT}" | grep -qw 'repo_pgdata' || fail "does not name the running volume"
     ! cmds | grep -q 'rm -' || fail "refusal ran rm"
     ! cmds | grep -q 'flock' || fail "refusal took the lock"
     ok "pg_upgrade_refuses_existing_target_volume"
@@ -204,16 +238,54 @@ test_invalid_index_keeps_apps_down() {
     ok "pg_upgrade invalid index keeps apps down"
 }
 
+test_globals_carried() {
+    setup; FAKE_BG=1 run_pgu
+    [[ "${RC}" -eq 0 ]] || fail "rc=${RC}: ${OUT}"
+    local d rm sw ap rs
+    d="$(need 'pg_dumpall .*--globals-only')"
+    rm="$(need 'rm -s -f db')"
+    [[ "${d}" -lt "${rm}" ]] || fail "globals dumped after the swap"
+    printf '%s\n' "${TRACE}" | grep -q 'chmod 600 /backups/pg-upgrade/2026-12-10-globals.sql' || fail "globals file not saved mode 600"
+    # shellcheck disable=SC2016  # the literal remote text
+    printf '%s\n' "${TRACE}" | grep -q 'CREATE ROLE \$POSTGRES_USER;' || fail "bootstrap role line not filtered"
+    sw="$(need 'up -d --no-deps db')"
+    ap="$(need 'globals\.sql \|.*exec -T db.*ON_ERROR_STOP' "${sw}")"
+    rs="$(need 'restore /backups/daily/' "${sw}")"
+    [[ "${ap}" -lt "${rs}" ]] || fail "globals applied after the restore"
+    ok "pg_upgrade carries the global roles"
+}
+
+test_role_mismatch_keeps_apps_down() {
+    setup; FAKE_ROLES_AFTER='role wikantik login=t super=t' run_pgu
+    [[ "${RC}" -eq 1 ]] || fail "expected exit 1, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -q 'pg-rollback' || fail "no pg-rollback hint: ${OUT}"
+    local g; g="$(need 'restore /backups/daily/')"
+    [[ -z "$(line_of 'up -d' "${g}")" ]] || fail "apps started after a role mismatch"
+    ok "pg_upgrade role mismatch keeps apps down"
+}
+
+test_globals_apply_failure_keeps_apps_down() {
+    setup; FAKE_SSH_FAIL_ON='globals\.sql \|' run_pgu
+    [[ "${RC}" -eq 1 ]] || fail "expected exit 1, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -q 'pg-rollback' || fail "no pg-rollback hint"
+    [[ -z "$(line_of 'restore /backups/daily/')" ]] || fail "restore ran after a failed globals apply"
+    ok "pg_upgrade failed globals apply keeps apps down"
+}
+
 test_help_names_it
 test_steps_in_order
 test_single_topology_starts_apps
 test_dry_run_trace
 test_takes_deploy_lock
 test_noop_when_already_on_target
+test_same_major_ambiguous_refused
 test_refuses_older_target
 test_refuses_existing_target_volume
 test_refuses_low_disk
 test_backup_failure_restarts_apps
 test_count_mismatch_keeps_apps_down
 test_invalid_index_keeps_apps_down
+test_globals_carried
+test_role_mismatch_keeps_apps_down
+test_globals_apply_failure_keeps_apps_down
 echo "all pg-upgrade tests passed"

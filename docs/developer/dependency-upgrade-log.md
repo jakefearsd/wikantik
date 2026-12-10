@@ -653,3 +653,22 @@ XML-limit failures, multi-volume RAR), pac4j 6.7.0, mockito 5.25.0 (drops Objene
 - Tests (reactor, no install): wikantik-ontology full unit suite (100 tests, incl. `Tdb2SmokeTest`, `SparqlQueryGuardTest`)
   and `SparqlQueryToolTest` (20, wikantik-knowledge): all green, no "forced abort" in the log. Our `org.apache.jena`
   imports (query, rdf.model, riot, tdb2, dboe Location, sparql.syntax/expr) all compile unchanged.
+
+## pac4j 6.7.1 and @tanstack/react-query 5.108.7 — 2026-12-10
+
+Both taken under 14 days old: the owner waived the two-week rule for stage 2 of the library pass on 2026-12-10 ("In this
+case, I want to take them now, and get this work done."). Supersedes the earlier "skipped: pac4j 6.7.0" note.
+
+- `pac4j.version` 6.6.1 -> 6.7.1 (root pom). pac4j publishes no GitHub release notes for 6.7.x; read from the commit log
+  between `pac4j-parent-6.6.1` and `pac4j-parent-6.7.1`. Relevant to us: none of it changes an API we call. 6.7.0 adds a
+  DPoP client (pac4j-oidc, new, unused by us), moves oauth2-oidc-sdk 11.38.2 -> 11.39 (nimbus-jose-jwt 10.10 -> 10.11),
+  and bumps Jackson 2.23.0, Bouncy Castle 1.87, httpcore5 5.5 (all equal to our pins). 6.7.1 fixes a race in the
+  Azure AD ID-token and logout-token validators (multi-tenant issuers; we do not use `AzureAd*`) and renews an expired
+  CSRF token when token rotation is disabled (pac4j `CsrfAuthorizer`/matcher; we do not use it).
+- Resolved tree: only changes are pac4j-* 6.7.1, oauth2-oidc-sdk 11.39, nimbus-jose-jwt 10.11. Jackson 2.23.0, Guava 33.8.0,
+  Bouncy Castle 1.87, httpclient5 5.6.5, httpcore5(-h2) 5.5, opensaml 5.2.3 unchanged. No `sec.*` pin lowers anything;
+  no pin moved. No new transitive dependency.
+- Tests: wikantik-main SSO unit tests (151, `SSO*Test`/`*Saml*`/`*Oidc*`) green. The `sso` IT module and the Authentik
+  `scim-fullloop` suite run in the release gate.
+- `@tanstack/react-query` 5.108.7 (published 2026-12-08): new dependency of wikantik-frontend for the admin-resource
+  hooks (design: library-leverage-pass stage 2).

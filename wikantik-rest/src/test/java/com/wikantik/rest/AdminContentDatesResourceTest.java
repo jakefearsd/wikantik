@@ -18,6 +18,8 @@
  */
 package com.wikantik.rest;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.wikantik.seo.ContentDate;
@@ -93,16 +95,16 @@ class AdminContentDatesResourceTest {
     }
 
     private JsonObject awaitTerminal() throws Exception {
-        final long deadline = System.currentTimeMillis() + 10_000;
-        while( System.currentTimeMillis() < deadline ) {
+        final java.util.concurrent.atomic.AtomicReference< JsonObject > terminal = new java.util.concurrent.atomic.AtomicReference<>();
+        await( "backfill did not finish" ).atMost( Duration.ofSeconds( 10 ) ).pollDelay( java.time.Duration.ZERO ).pollInterval( Duration.ofMillis( 10 ) ).until( () -> {
             final JsonObject s = call( false, "/status", null ).json();
-            final String state = s.get( "state" ).getAsString();
-            if( !"running".equals( state ) ) {
-                return s;
+            if( !"running".equals( s.get( "state" ).getAsString() ) ) {
+                terminal.set( s );
+                return true;
             }
-            Thread.sleep( 10 );
-        }
-        return fail( "backfill did not finish" );
+            return false;
+        } );
+        return terminal.get();
     }
 
     @Test

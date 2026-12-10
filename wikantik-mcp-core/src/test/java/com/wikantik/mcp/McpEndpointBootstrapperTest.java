@@ -18,6 +18,8 @@
  */
 package com.wikantik.mcp;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.wikantik.api.core.Engine;
 import com.wikantik.auth.apikeys.ApiKeyService;
 import jakarta.servlet.Servlet;
@@ -135,8 +137,11 @@ class McpEndpointBootstrapperTest {
         assertFalse( liveSweeperThreads().isEmpty(), "the transport started its idle-session sweeper" );
 
         SdkSessionSweepers.disposeAll();
-        for ( int i = 0; i < 50 && !liveSweeperThreads().isEmpty(); i++ ) {
-            Thread.sleep( 100 );
+        try {
+            await().atMost( Duration.ofSeconds( 5 ) ).pollDelay( java.time.Duration.ZERO ).pollInterval( Duration.ofMillis( 50 ) )
+                    .until( () -> liveSweeperThreads().isEmpty() );
+        } catch ( final org.awaitility.core.ConditionTimeoutException e ) {
+            // fall through: the assertion below reports the surviving threads
         }
         assertEquals( java.util.List.of(), liveSweeperThreads() );
     }

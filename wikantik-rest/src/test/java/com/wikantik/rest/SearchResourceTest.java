@@ -18,6 +18,8 @@
  */
 package com.wikantik.rest;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -649,18 +651,18 @@ class SearchResourceTest {
      * these tests pass vacuously for as long as the indexer never ran at all.
      */
     private JsonArray awaitSearchResults( final String query ) throws Exception {
-        final long deadline = System.currentTimeMillis() + 10_000;
-        while ( true ) {
-            final JsonObject obj = gson.fromJson( doSearch( query, null ), JsonObject.class );
-            final JsonArray results = obj.getAsJsonArray( "results" );
-            if ( results != null && results.size() > 0 ) {
-                return results;
-            }
-            if ( System.currentTimeMillis() >= deadline ) {
-                fail( "Search for '" + query + "' returned no results within 10s — Lucene indexer never caught up" );
-            }
-            Thread.sleep( 100 );
-        }
+        final java.util.concurrent.atomic.AtomicReference< JsonArray > found = new java.util.concurrent.atomic.AtomicReference<>();
+        await( "Search for '" + query + "' returned no results within 10s — Lucene indexer never caught up" )
+                .atMost( Duration.ofSeconds( 10 ) ).pollDelay( java.time.Duration.ZERO ).pollInterval( Duration.ofMillis( 100 ) ).until( () -> {
+                    final JsonObject obj = gson.fromJson( doSearch( query, null ), JsonObject.class );
+                    final JsonArray results = obj.getAsJsonArray( "results" );
+                    if ( results != null && results.size() > 0 ) {
+                        found.set( results );
+                        return true;
+                    }
+                    return false;
+                } );
+        return found.get();
     }
 
     private String doSearch( final String query, final String limit ) throws Exception {

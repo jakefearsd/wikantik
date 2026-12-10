@@ -18,6 +18,8 @@
  */
 package com.wikantik.event;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.CountDownLatch;
@@ -127,27 +129,28 @@ class WikiEventDelegateContentionTest {
         }
     }
 
+    private static void registerTransientListener( final Object client ) {
+        final CountingListener temp = new CountingListener();
+        WikiEventManager.addWikiEventListener( client, temp );
+        assertTrue( WikiEventManager.getWikiEventListeners( client ).contains( temp ) );
+    }
+
     @Test
     void weakReferenceCleanupAfterGc() throws Exception {
         final Object client = new Object();
-        // Strong reference scoped to a block — after the block exits the listener
+        // Strong reference scoped to a helper frame — after it returns the listener
         // is only referenced by the WeakHashMap's internal weak key.
-        {
-            final CountingListener temp = new CountingListener();
-            WikiEventManager.addWikiEventListener( client, temp );
-            assertTrue( WikiEventManager.getWikiEventListeners( client ).contains( temp ) );
-        }
+        registerTransientListener( client );
 
         // Encourage GC. WeakHashMap relies on key clearing happening before
         // the next map operation observes the cleared queue. We loop a few
         // times with both gc() and a short sleep — System.gc() is advisory but
         // generally takes effect within a couple of cycles in OpenJDK.
-        boolean cleared = false;
-        for ( int attempt = 0; attempt < 40 && !cleared; attempt++ ) {
-            System.gc();
-            Thread.sleep( 50 );
-            cleared = WikiEventManager.getWikiEventListeners( client ).isEmpty();
-        }
-        assertTrue( cleared, "WeakHashMap should have cleared the listener after GC" );
+        await( "WeakHashMap should have cleared the listener after GC" ).atMost( Duration.ofSeconds( 2 ) )
+                .pollDelay( java.time.Duration.ZERO ).pollInterval( Duration.ofMillis( 50 ) )
+                .until( () -> {
+                    System.gc();
+                    return WikiEventManager.getWikiEventListeners( client ).isEmpty();
+                } );
     }
 }

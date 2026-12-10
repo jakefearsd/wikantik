@@ -18,6 +18,8 @@
  */
 package com.wikantik.ingest;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -443,9 +445,11 @@ class TikaSourceExtractorTest {
      *  is randomized by surefire, so every test that increments this static counter must drain it
      *  back to zero before finishing, rather than assuming a fresh baseline. */
     private static void awaitStuckWorkersDrained() throws InterruptedException {
-        final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos( 5 );
-        while ( TikaSourceExtractor.STUCK_WORKERS.get() != 0 && System.nanoTime() < deadlineNanos ) {
-            Thread.sleep( 10 );
+        try {
+            await().atMost( Duration.ofSeconds( 5 ) ).pollDelay( java.time.Duration.ZERO ).pollInterval( Duration.ofMillis( 10 ) )
+                    .until( () -> TikaSourceExtractor.STUCK_WORKERS.get() == 0 );
+        } catch ( final org.awaitility.core.ConditionTimeoutException e ) {
+            // fall through: the assertion below reports the residual count
         }
         assertEquals( 0, TikaSourceExtractor.STUCK_WORKERS.get(), "stuck-worker count must drain back to zero" );
     }

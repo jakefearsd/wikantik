@@ -18,6 +18,8 @@
  */
 package com.wikantik.mcp;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import io.modelcontextprotocol.server.transport.HttpServletStreamableServerTransportProvider;
 import org.junit.jupiter.api.Test;
 import reactor.core.scheduler.Schedulers;
@@ -37,8 +39,11 @@ class SdkSessionSweepersTest {
     }
 
     private static void awaitNoSweeperThreads() throws InterruptedException {
-        for ( int i = 0; i < 50 && !liveSweeperThreads().isEmpty(); i++ ) {
-            Thread.sleep( 100 );
+        try {
+            await().atMost( Duration.ofSeconds( 5 ) ).pollDelay( java.time.Duration.ZERO ).pollInterval( Duration.ofMillis( 50 ) )
+                    .until( () -> liveSweeperThreads().isEmpty() );
+        } catch ( final org.awaitility.core.ConditionTimeoutException e ) {
+            // fall through: the caller's assertion reports the surviving threads
         }
     }
 
@@ -58,7 +63,7 @@ class SdkSessionSweepersTest {
                 "the sweeper thread is non-daemon, so it keeps the JVM alive" );
 
         transport.closeGracefully().block();
-        Thread.sleep( 300 );
+        Thread.sleep( 300 );   // sleep kept: negative check, the SDK sweeper must still be alive after the grace period
         assertFalse( liveSweeperThreads().isEmpty(),
                 "the SDK still leaves its sweeper running after close; if this fails, the SDK fixed it "
                         + "and SdkSessionSweepers can be removed" );

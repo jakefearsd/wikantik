@@ -18,6 +18,7 @@
  */
 package com.wikantik.work;
 
+import static org.awaitility.Awaitility.await;
 import javax.sql.DataSource;
 import java.sql.SQLException;
 import java.util.List;
@@ -88,14 +89,9 @@ final class WorkClaimFixtures {
 
     /** Waits (bounded) until some backend is blocked by the backend {@code holderPid}; fails otherwise. */
     static void awaitBlockedBy( final DataSource ds, final long holderPid ) throws Exception {
-        final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos( 20 );
-        while ( System.nanoTime() < deadline ) {
-            if ( WorkAgentFixtures.scalar( ds, "SELECT COUNT(*) FROM pg_stat_activity WHERE " + holderPid
-                    + " = ANY( pg_blocking_pids( pid ) )" ) > 0 ) {
-                return;
-            }
-            Thread.sleep( 25 );
-        }
-        throw new AssertionError( "nothing ever waited on backend " + holderPid );
+        await( "nothing ever waited on backend " + holderPid ).atMost( java.time.Duration.ofSeconds( 20 ) )
+                .pollDelay( java.time.Duration.ZERO ).pollInterval( java.time.Duration.ofMillis( 25 ) )
+                .until( () -> WorkAgentFixtures.scalar( ds, "SELECT COUNT(*) FROM pg_stat_activity WHERE " + holderPid
+                        + " = ANY( pg_blocking_pids( pid ) )" ) > 0 );
     }
 }

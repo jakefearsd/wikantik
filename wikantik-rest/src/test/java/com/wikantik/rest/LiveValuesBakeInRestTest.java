@@ -18,6 +18,8 @@
  */
 package com.wikantik.rest;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -154,18 +156,13 @@ class LiveValuesBakeInRestTest {
     }
 
     private static void awaitBackfill( final FrontmatterBackfillAdminHandlers handlers ) throws Exception {
-        final long deadline = System.currentTimeMillis() + 30_000;
-        while ( System.currentTimeMillis() < deadline ) {
+        await( "backfill did not finish" ).atMost( Duration.ofSeconds( 30 ) ).pollDelay( java.time.Duration.ZERO ).pollInterval( Duration.ofMillis( 50 ) ).until( () -> {
             final HttpServletResponse response = HttpMockFactory.createHttpResponse();
             final StringWriter sw = new StringWriter();
             Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
             handlers.handleGetBackfillStatus( response );
             final JsonObject status = GSON.fromJson( sw.toString(), JsonObject.class );
-            if ( !status.get( "running" ).getAsBoolean() && status.get( "total" ).getAsInt() > 0 ) {
-                return;
-            }
-            Thread.sleep( 50 );
-        }
-        throw new AssertionError( "backfill did not finish" );
+            return !status.get( "running" ).getAsBoolean() && status.get( "total" ).getAsInt() > 0;
+        } );
     }
 }

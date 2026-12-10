@@ -19,6 +19,7 @@
 
 package com.wikantik.http.analytics;
 
+import static org.awaitility.Awaitility.await;
 import com.sun.net.httpserver.HttpServer;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
@@ -512,10 +513,7 @@ class AnalyticsProxyServletTest {
             }
         } );
         stuck.start();
-        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 5 );
-        while( scriptHits.get() == 0 && System.nanoTime() < deadline ) {
-            Thread.sleep( 10 );
-        }
+        await().atMost( Duration.ofSeconds( 5 ) ).pollDelay( java.time.Duration.ZERO ).pollInterval( Duration.ofMillis( 10 ) ).until( () -> scriptHits.get() != 0 );
         assertEquals( 1, scriptHits.get() );
         final Resp shed = get( s, "/script.js" );
         assertEquals( 502, shed.status, "nothing cached and the only slot is busy" );

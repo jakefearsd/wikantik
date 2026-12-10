@@ -18,6 +18,8 @@
  */
 package com.wikantik.rest;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.wikantik.HttpMockFactory;
@@ -164,16 +166,9 @@ class AdminEmbeddingsResourceTest {
 
         assertEquals( "started", call( "/backfill-frontmatter", "POST" ).get( "status" ).getAsString() );
 
-        final long deadline = System.currentTimeMillis() + 5000;
-        boolean stillListed = true;
-        while ( System.currentTimeMillis() < deadline ) {
-            stillListed = containsPage( call( "/pages-without-frontmatter", "GET" ), "NoFrontmatterPage" );
-            if ( !stillListed ) {
-                break;
-            }
-            Thread.sleep( 50 );
-        }
-        assertFalse( stillListed, "backfill completion must invalidate the pages-without-frontmatter cache" );
+        await( "backfill completion must invalidate the pages-without-frontmatter cache" )
+                .atMost( Duration.ofSeconds( 5 ) ).pollDelay( java.time.Duration.ZERO ).pollInterval( Duration.ofMillis( 50 ) )
+                .until( () -> !containsPage( call( "/pages-without-frontmatter", "GET" ), "NoFrontmatterPage" ) );
     }
 
     private static boolean containsPage( final JsonObject list, final String name ) {

@@ -18,6 +18,8 @@
  */
 package com.wikantik.jdbc;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.wikantik.jdbc.testing.PostgresTestDb;
 import com.wikantik.jdbc.testing.RequiresPostgres;
 import org.junit.jupiter.api.AfterAll;
@@ -173,13 +175,8 @@ class MigrateScriptPostgresTest {
     }
 
     private void waitFor( final String sql ) throws Exception {
-        for ( int i = 0; i < 200; i++ ) {
-            if ( "t".equals( scalar( "SELECT (" + sql + ")::text" ).substring( 0, 1 ) ) ) {
-                return;
-            }
-            Thread.sleep( 100 );
-        }
-        throw new AssertionError( "condition never held: " + sql );
+        await( "condition never held: " + sql ).atMost( Duration.ofSeconds( 20 ) ).pollDelay( java.time.Duration.ZERO ).pollInterval( Duration.ofMillis( 100 ) )
+                .until( () -> "t".equals( scalar( "SELECT (" + sql + ")::text" ).substring( 0, 1 ) ) );
     }
 
     private static final String MIGRATION_SLEEPING = "EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname='" + DB

@@ -18,6 +18,7 @@
  */
 package com.wikantik.rest;
 
+import static org.awaitility.Awaitility.await;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
@@ -1501,9 +1502,10 @@ class CollabResourceTest {
     }
 
     private static void awaitCompleted( final Resp r ) throws InterruptedException {
-        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 5 );
-        while( !r.async.isCompleted() && System.nanoTime() < deadline ) {
-            Thread.sleep( 5 );
+        try {
+            await().atMost( Duration.ofSeconds( 5 ) ).pollDelay( java.time.Duration.ZERO ).pollInterval( Duration.ofMillis( 5 ) ).until( r.async::isCompleted );
+        } catch ( final org.awaitility.core.ConditionTimeoutException e ) {
+            // fall through: assertCompletedOnce reports the failure
         }
         r.async.assertCompletedOnce();
     }

@@ -94,7 +94,7 @@ class HaDrainListenerTest {
             header.set( ex.getRequestHeaders().getFirst( "X-Wikantik-Drain-Token" ) );
             method.set( ex.getRequestMethod() );
             try {
-                Thread.sleep( 300 );
+                Thread.sleep( 300 );   // sleep kept: simulates a slow drain endpoint the listener must wait for
             } catch ( final InterruptedException e ) {
                 Thread.currentThread().interrupt();
             }

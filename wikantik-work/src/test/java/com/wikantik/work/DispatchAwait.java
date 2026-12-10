@@ -18,6 +18,7 @@
  */
 package com.wikantik.work;
 
+import static org.awaitility.Awaitility.await;
 import javax.sql.DataSource;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -63,17 +64,11 @@ final class DispatchAwait {
 
     /** Calls the step until the condition holds; fails the test when it does not within the limit. */
     static void until( final Step step, final Reached reached ) throws SQLException {
-        final long deadline = System.nanoTime() + LIMIT.toNanos();
-        while ( true ) {
-            step.run();
-            if ( reached.check() ) {
-                return;
-            }
-            if ( System.nanoTime() >= deadline ) {
-                throw new AssertionError( "the expected dispatch state was not reached within " + LIMIT );
-            }
-            pause();
-        }
+        await( "the expected dispatch state was not reached within " + LIMIT ).atMost( LIMIT )
+                .pollDelay( java.time.Duration.ZERO ).pollInterval( Duration.ofMillis( PAUSE_MILLIS ) ).until( () -> {
+                    step.run();
+                    return reached.check();
+                } );
     }
 
     /**
@@ -90,14 +85,10 @@ final class DispatchAwait {
     }
 
     private static void windowClear( final DataSource ds, final String where ) throws SQLException {
-        final long deadline = System.nanoTime() + LIMIT.toNanos();
-        while ( WorkAgentFixtures.scalar( ds, "SELECT COUNT(*) FROM work_event WHERE " + where
-                + " AND tx >= pg_snapshot_xmin(pg_current_snapshot())" ) > 0 ) {
-            if ( System.nanoTime() >= deadline ) {
-                throw new AssertionError( "the dispatch window did not pass the event within " + LIMIT );
-            }
-            pause();
-        }
+        await( "the dispatch window did not pass the event within " + LIMIT ).atMost( LIMIT )
+                .pollDelay( java.time.Duration.ZERO ).pollInterval( Duration.ofMillis( PAUSE_MILLIS ) ).until( () -> WorkAgentFixtures.scalar( ds,
+                        "SELECT COUNT(*) FROM work_event WHERE " + where
+                                + " AND tx >= pg_snapshot_xmin(pg_current_snapshot())" ) == 0 );
     }
 
     private static void pause() {

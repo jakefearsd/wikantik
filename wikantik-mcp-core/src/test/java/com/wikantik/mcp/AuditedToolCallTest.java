@@ -223,7 +223,7 @@ class AuditedToolCallTest {
         final List< String > lines = logged( () -> AuditedToolCall.run( "MCP", "admin", tool(), exchange( "c" ), null,
                 () -> {
                     try {
-                        Thread.sleep( 30 );
+                        Thread.sleep( 30 );   // sleep kept: deliberately advances wall-clock time to be measured as durationMs
                     } catch ( final InterruptedException e ) {
                         Thread.currentThread().interrupt();
                         throw new IllegalStateException( e );
@@ -239,7 +239,7 @@ class AuditedToolCallTest {
         final List< JsonObject > out = events( () -> AuditedToolCall.run( "MCP", "admin", tool(), exchange( "c" ),
                 null, () -> {
                     try {
-                        Thread.sleep( 30 );
+                        Thread.sleep( 30 );   // sleep kept: deliberately advances wall-clock time to be measured as durationMs
                     } catch ( final InterruptedException e ) {
                         Thread.currentThread().interrupt();
                         throw new IllegalStateException( e );

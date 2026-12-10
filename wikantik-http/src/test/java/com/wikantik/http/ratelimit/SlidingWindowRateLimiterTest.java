@@ -378,7 +378,7 @@ class SlidingWindowRateLimiterTest {
         final SlidingWindowRateLimiter limiter = new SlidingWindowRateLimiter( 1, 0 );
         assertTrue( limiter.tryAcquire( "a" ) );
         assertFalse( limiter.tryAcquire( "a" ) );
-        Thread.sleep( 1_100 );
+        Thread.sleep( 1_100 );   // sleep kept: real-ticker window expiry, no clock seam on this constructor
         assertTrue( limiter.tryAcquire( "a" ), "a second later the single slot is free again" );
     }
 

@@ -643,3 +643,13 @@ XML-limit failures, multi-volume RAR), pac4j 6.7.0, mockito 5.25.0 (drops Objene
 
 `bin/run-tests.sh --all`, `bin/tests/test-entrypoint.sh` (Tomcat and JDBC pins agree), `test-compose-bluegreen.sh`,
 `test-backup.sh`, `test-dr-restore.sh`, `test-docker-cleanup.sh`; `npm audit` 0. Not deployed: for the owner's review.
+
+## Jena 6.3.0 — 2026-12-10
+
+- `jena.version` 6.2.0 -> 6.3.0 (root pom). Resolved in wikantik-ontology: jena-arq/-tdb2 6.3.0, libthrift 0.24.0 -> 0.25.0
+  (transitive via jena-arq; before: jena 6.2.0 + libthrift 0.24.0).
+- Correction to the earlier "libthrift held at 0.23.0" notes above: no pom pins libthrift. 0.24.0 ran with Jena 6.2.0
+  (including production), and 0.25.0 now runs with Jena 6.3.0.
+- Tests (reactor, no install): wikantik-ontology full unit suite (100 tests, incl. `Tdb2SmokeTest`, `SparqlQueryGuardTest`)
+  and `SparqlQueryToolTest` (20, wikantik-knowledge): all green, no "forced abort" in the log. Our `org.apache.jena`
+  imports (query, rdf.model, riot, tdb2, dboe Location, sparql.syntax/expr) all compile unchanged.

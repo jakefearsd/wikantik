@@ -6,6 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Design: library leverage pass, stage 3a (spec `docs/superpowers/specs/2026-12-10-library-leverage-pass-stage3-design.md`; plan `docs/superpowers/plans/2026-12-10-library-leverage-stage3a.md`). The wiki-page side of the frontend fetches through TanStack Query modules in `src/queries/` (pages, search, comments, mentions, profile, capabilities, attachments, admin); `useApi`, `usePaginatedQuery`, the hover-preview LRU, `clearPreviewCache`, the tag-suggestion promise singleton and the admin `setInterval` pollers are deleted. A boundary test (`src/queries/queriesBoundary.test.js`) fails on any API import outside `src/queries/` beyond its allow-lists, which only shrink.
+  - The signed-in identity's first resolution no longer resets the cache (it used to refetch the page a signed-in reader had just loaded); a real sign-in or sign-out still resets it, except capabilities. The server-supplied page is shown once: after a sign-out the previous viewer's page is not put back on screen.
+  - After a save, rename or delete, the page view opens from its loading state, never from the pre-edit copy.
+  - Marking a mention read (or all read) now also updates the sidebar's unread badge.
+  - Admin pollers keep their intervals and stop conditions and pause while the tab is hidden.
+  - Fix: the content-embeddings back-fill status poll stopped only on completion; it now also stops when you leave the tab.
+  - Fix: a slow attachment list for one page could overwrite the next page's list in the editor; a slow comment-thread or backlinks answer could show under the wrong page. Each is keyed by page now.
+  - Fix: the sidebar's recent changes, the attachment list and the change-notes panel could update after their component was gone.
+
 - Fix: `bin/remote.sh deploy` and `bootstrap` ship the compose files without `rsync --update`, so a newer host copy can no longer keep the previous release's image pins. `pg-upgrade` and `pg-rollback` hints: ignore restore.sh's "next step", retag `wikantik:latest` after a by-hand start, and remove `docker-compose.yml.pg-upgrade` before redeploying; a completed rollback is "nothing to do". Rehearsal results in `docs/admin/WikantikOperations.md` section 1.27.
 
 ## [2.9.12] - 2026-12-10

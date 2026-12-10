@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Reader analytics: Web Vitals are collected at last. Umami starts its vitals collector only with auto-track on, and the tag had turned that off, so no vitals were ever sent. Now auto-track is on, auto-pageview is off, the tracker's own URL drops query and hash, and a before-send hook keeps vitals to reader routes. `page-exit` carries `words`, the rendered word count (SA-41 W4). The admin reader panel and `list_reader_engagement` label vitals as sample-weighted means of daily p75 and show `vitals_samples` (migration V102); true percentiles are on jakemon's site dashboard.
+
 ## [2.9.8] - 2026-12-09
 
 - Security: PostgreSQL JDBC driver 42.7.15 (fixes several advisories in 42.7.14 and earlier, including JDBC-escape and dollar-quote parsing that let quoted text run as SQL), Tomcat 11.0.30 (CVE-2026-133325 for clustering, which Wikantik does not use, plus header-parsing hardening), and the backup sidecar's `postgres:18.7-alpine` rebuilt image (14 HIGH OS findings cleared). Frontend patch fixes: CodeMirror commands and search, the Markdown parser, React Router 7.18.7, Vite 8.3.8. Tests now pin pgvector 0.8.7, as production does, instead of the `pg18` tag that moved to pgvector 1.0.0. Details: `docs/developer/dependency-upgrade-log.md`.

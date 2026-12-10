@@ -829,6 +829,17 @@ What it does:
 - A nightly read-back (thread `wikantik-reader-readback`) reads four suite views over a read-only login, `wikantik_ro`, on `192.168.5.52:8087`, into `reader_engagement_daily` and `reader_acquisition_daily` (V097). The first run is 5 minutes after start, then every `wikantik.analytics.readback.hours` (default 24).
 - Results appear in the reader panel at `/admin/insights`, at `GET /admin/insights/readers`, and through the admin MCP tool `list_reader_engagement`.
 
+**Web Vitals.** The tracker tag carries `data-auto-pageview="false" data-exclude-search="true" data-exclude-hash="true" data-performance="true" data-before-send="__wikantikUmamiBeforeSend"`, and no `data-auto-track="false"`.
+
+- **Why auto-track stays on:** Umami starts its Web Vitals collector only from its auto-track setup. Up to 2.9.8 the tag turned auto-track off, so no vitals were ever sent.
+- **What each setting does:**
+  - With auto-pageview off, the SPA still sends every pageview itself.
+  - Excluding search and hash keeps a `/search` query out of the tracker's own URL.
+  - It also stops the campaign-parameter cleanup and table-of-contents jumps from counting as navigations.
+- **The hook** (`beforeSend` in `wikantik-frontend/src/analytics/umami.js`) drops a `performance` send whose page is not a reader route.
+- **Each page view sends one performance beacon** with `lcp`, `inp`, `cls`, `fcp` and `ttfb`. Only the page a visit lands on has LCP, FCP and TTFB; later in-app pages report CLS and INP.
+- **The admin panel and `list_reader_engagement`** show a sample-weighted mean of daily p75 values, plus `vitals_samples` (V102). True percentiles and the per-page drilldown are on jakemon's Grafana dashboard "Site — wiki.wikantik.com", Web Vitals section.
+
 **One-time website registration.** Log in as the `wikantik` Umami account. Its password is in `docker2:~/backoffice/secrets/umami-accounts`; read it into a shell variable and never print it:
 
 ```bash
@@ -860,7 +871,8 @@ WIKANTIK_ANALYTICS_READBACK_PASSWORD=<docker2:~/backoffice/secrets/wikantik-ro>
 **Verify:**
 
 - A wiki page view appears in Umami's `wiki.wikantik.com` website.
-- Leaving a page fires `page-exit` with `active_s`, `max_scroll_pct` and `interacted` (true once a trusted pointer, key, touch or wheel input happened on that view).
+- Leaving a page fires `page-exit` with `active_s`, `max_scroll_pct`, `interacted` (true once a trusted pointer, key, touch or wheel input happened on that view) and `words` (the rendered page's word count).
+- Web Vitals: in a reader browser (not signed in), open a page, then move to another page or hide the tab. A POST to `/analytics/api/send` with `"type":"performance"` and an `lcp` value goes out for the first page. The next nightly read-back fills `lcp_p75_ms` and `vitals_samples` in `reader_engagement_daily`.
 - The first trusted pointer, key, touch or wheel input on a view fires one `engaged` event, `{trigger: "pointer"|"key"|"touch"|"wheel"}`. Scroll and time never send it. jakemon counts any custom event except `page-exit` as a sign of a person.
 - A browser that has signed in sends nothing: it sets `localStorage['umami.disabled']`, which the tracker honours, and keeps it after sign-out. To test as a reader, use a private window, or tick "Count my visits from this browser" in preferences.
 - A `?utm_source=test` parameter disappears from the address bar after load.

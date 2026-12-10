@@ -175,6 +175,10 @@ class DeferredBootWritesTest {
                 final int logged = log.events().size();
                 Jdbc.unguarded( ds ).update( "UPDATE ha_lease SET released=true WHERE name='active'", ps -> { } );
                 awaitRole( HaRole.ACTIVE );
+                // Promotion marks the role ACTIVE first and logs ha.promoted right after, on its own thread.
+                await().atMost( Duration.ofSeconds( 10 ) ).pollDelay( Duration.ZERO ).pollInterval( Duration.ofMillis( 5 ) )
+                        .until( () -> log.events().subList( logged, log.events().size() ).stream()
+                                .anyMatch( e -> "ha.promoted".equals( e.getContextData().getValue( "event.action" ) ) ) );
 
                 assertEquals( List.of( true ), writableDuring,
                         "promotion opened the write guard before the deferred writes" );

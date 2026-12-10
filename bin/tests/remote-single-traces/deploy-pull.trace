@@ -1,6 +1,6 @@
 remote.sh: --pull v1.2.3 set; skipping local build — test.example.invalid will pull ghcr.io/jakefearsd/wikantik:v1.2.3 directly.
 [dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'mkdir -p /tmp/repo && flock --nonblock --conflict-exit-code 75 /tmp/repo/.deploy.lock -c '\''true'\'''
-[dry-run] rsync -e 'ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new' -avz --update --chmod=F644 docker-compose.yml docker-compose.prod.yml tester@test.example.invalid:/tmp/repo/
+[dry-run] rsync -e 'ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new' -avz --chmod=F644 docker-compose.yml docker-compose.prod.yml tester@test.example.invalid:/tmp/repo/
 [dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'docker tag wikantik:latest wikantik:__deploy_prev 2>/dev/null || true'
 [dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'docker pull ghcr.io/jakefearsd/wikantik:v1.2.3 && docker tag ghcr.io/jakefearsd/wikantik:v1.2.3 wikantik:latest'
 [dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'cd /tmp/repo || exit 1

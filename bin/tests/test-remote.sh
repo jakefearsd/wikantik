@@ -336,6 +336,11 @@ _body_deploy_dry_run_shape() {
     # rsync .env + compose
     echo "${out}" | grep -q "docker-compose.prod.yml" \
         || fail "deploy did not rsync prod overlay: ${out}"
+    # The release's compose files always land: --update would keep a host copy whose mtime is newer
+    # (e.g. one shipped from a fresh checkout), silently leaving the previous release's image pins.
+    echo "${out}" | grep -F 'rsync' | grep -F 'docker-compose.prod.yml' | grep -q -- '--update' \
+        && fail "deploy ships the compose files with --update: ${out}"
+    return 0
 }
 test_deploy_dry_run_shape() {
     with_fake_env _body_deploy_dry_run_shape

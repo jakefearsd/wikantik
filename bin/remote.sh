@@ -726,7 +726,9 @@ EOF
     _acquire_deploy_lock
 
     # ---------- 4: rsync compose + .env ----------
-    _rsync -avz --update --chmod=F644 \
+    # No --update: the release's compose files must land even when the host's copy has a newer mtime
+    # (one shipped from a fresh checkout, e.g. by dr-restore), or the previous release's image pins stay.
+    _rsync -avz --chmod=F644 \
         docker-compose.yml docker-compose.prod.yml \
         "${REMOTE_USER}@${REMOTE_HOST}:${REMOTE_REPO_DIR}/"
     local env_src
@@ -1044,7 +1046,7 @@ EOF
     # 3. rsync compose stack + bin + docker/ + .env (if present)
     local files=(docker-compose.yml docker-compose.prod.yml)
     # bin/ and docker/ contain helper scripts the remote container.sh invokes
-    _rsync -avz --update --chmod=F644 \
+    _rsync -avz --chmod=F644 \
         "${files[@]}" \
         "${REMOTE_USER}@${REMOTE_HOST}:${REMOTE_REPO_DIR}/"
     _rsync -avz --update --chmod=F755 \

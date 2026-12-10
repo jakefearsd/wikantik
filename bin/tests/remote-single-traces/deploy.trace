@@ -1,6 +1,6 @@
 remote.sh: --skip-build set; reusing wikantik:latest from local docker daemon.
 [dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'mkdir -p /tmp/repo && flock --nonblock --conflict-exit-code 75 /tmp/repo/.deploy.lock -c '\''true'\'''
-[dry-run] rsync -e 'ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new' -avz --update --chmod=F644 docker-compose.yml docker-compose.prod.yml tester@test.example.invalid:/tmp/repo/
+[dry-run] rsync -e 'ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new' -avz --chmod=F644 docker-compose.yml docker-compose.prod.yml tester@test.example.invalid:/tmp/repo/
 [dry-run] ssh -o ControlMaster=auto -o ControlPath=/tmp/cm/%C -o ControlPersist=10m -o StrictHostKeyChecking=accept-new tester@test.example.invalid 'docker tag wikantik:latest wikantik:__deploy_prev 2>/dev/null || true'
 [dry-run] docker save wikantik:latest | ssh ... 'docker load'
 [dry-run] (remote) docker load

@@ -30,7 +30,7 @@ const TYPE_ICONS = {
 export default function AdminConnectorsPage() {
   const navigate = useNavigate();
 
-  const { data: listing, loading, error, reload: load } = useAdminResource(() => api.connectors.list());
+  const { data: listing, loading, error, reload: load } = useAdminResource(['admin', 'connectors'], () => api.connectors.list());
   const connectors = listing?.connectors || [];
   const syncingEnabled = listing?.syncingEnabled !== false;
   const credentialStoreEnabled = listing?.credentialStoreEnabled !== false;

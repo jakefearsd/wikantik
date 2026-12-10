@@ -1,4 +1,5 @@
-import { render, screen, within, fireEvent } from '@testing-library/react';
+import { screen, within, fireEvent } from '@testing-library/react';
+import { renderWithQueryClient } from '../../test/queryClient';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import BacklogPanel from './BacklogPanel';
 
@@ -45,7 +46,7 @@ beforeEach(() => {
 describe('BacklogPanel', () => {
   it('renders opportunities from a mocked fetch', async () => {
     api.admin.getInsightsBacklog.mockResolvedValue(BASE_RESPONSE);
-    render(<BacklogPanel />);
+    renderWithQueryClient(<BacklogPanel />);
 
     expect(await screen.findByText('how do I deploy locally')).toBeInTheDocument();
     expect(screen.getByText('agent_gap')).toBeInTheDocument();
@@ -65,7 +66,7 @@ describe('BacklogPanel', () => {
       opportunities: [],
       suppressed: [SUPPRESSED],
     });
-    render(<BacklogPanel />);
+    renderWithQueryClient(<BacklogPanel />);
 
     const callout = await screen.findByTestId('backlog-suppressed-callout');
     expect(within(callout).getByText(/engine_divergence/)).toBeInTheDocument();
@@ -83,7 +84,7 @@ describe('BacklogPanel', () => {
       opportunities: [],
       suppressed: [],
     });
-    render(<BacklogPanel />);
+    renderWithQueryClient(<BacklogPanel />);
 
     const emptyState = await screen.findByTestId('backlog-empty-state');
     expect(emptyState).toHaveTextContent('No opportunities found.');
@@ -98,7 +99,7 @@ describe('BacklogPanel', () => {
         { ...OPPORTUNITY, type: 'stale_high_traffic', target: 'other page', calibrated: true },
       ],
     });
-    render(<BacklogPanel />);
+    renderWithQueryClient(<BacklogPanel />);
 
     expect(await screen.findByTestId('uncalibrated-0')).toBeInTheDocument();
     expect(screen.queryByTestId('uncalibrated-1')).not.toBeInTheDocument();
@@ -114,7 +115,7 @@ describe('BacklogPanel', () => {
         },
       ],
     });
-    render(<BacklogPanel />);
+    renderWithQueryClient(<BacklogPanel />);
 
     const details = await screen.findByTestId('evidence-0');
     fireEvent.click(within(details).getByText('Evidence'));
@@ -129,7 +130,7 @@ describe('BacklogPanel', () => {
     api.admin.getInsightsBacklog.mockRejectedValue(
       Object.assign(new Error('Service Unavailable'), { status: 503 }),
     );
-    render(<BacklogPanel />);
+    renderWithQueryClient(<BacklogPanel />);
 
     expect(await screen.findByTestId('backlog-not-configured')).toBeInTheDocument();
     expect(screen.queryByText('Service Unavailable')).not.toBeInTheDocument();
@@ -137,14 +138,14 @@ describe('BacklogPanel', () => {
 
   it('surfaces a non-503 fetch error via the shared AdminPage error banner', async () => {
     api.admin.getInsightsBacklog.mockRejectedValue(new Error('boom'));
-    render(<BacklogPanel />);
+    renderWithQueryClient(<BacklogPanel />);
 
     expect(await screen.findByText('boom')).toBeInTheDocument();
   });
 
   it('wires the type filter and include-snoozed toggle to query params on refetch', async () => {
     api.admin.getInsightsBacklog.mockResolvedValue(BASE_RESPONSE);
-    render(<BacklogPanel />);
+    renderWithQueryClient(<BacklogPanel />);
     await screen.findByText('how do I deploy locally');
 
     expect(api.admin.getInsightsBacklog).toHaveBeenCalledWith(

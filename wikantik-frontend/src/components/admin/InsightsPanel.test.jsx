@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithQueryClient } from '../../test/queryClient';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import InsightsPanel from './InsightsPanel';
 
@@ -46,7 +47,7 @@ beforeEach(() => {
 describe('InsightsPanel', () => {
   it('renders per-engine clicks, impressions, CTR, and position VALUES from the response', async () => {
     api.admin.getInsightsAcquisition.mockResolvedValue(ACQUISITION);
-    render(<InsightsPanel />);
+    renderWithQueryClient(<InsightsPanel />);
 
     // Assert actual rendered VALUES, not just that the cell exists — the endpoint's numbers
     // must reach the DOM unmodified (this is what the two prior sessions' bugs both missed).
@@ -59,7 +60,7 @@ describe('InsightsPanel', () => {
 
   it('renders a NULL position as an em dash, never as 0', async () => {
     api.admin.getInsightsAcquisition.mockResolvedValue(ACQUISITION);
-    render(<InsightsPanel />);
+    renderWithQueryClient(<InsightsPanel />);
 
     const yandexPosition = await screen.findByTestId('position-yandex');
     expect(yandexPosition).toHaveTextContent('—');
@@ -71,7 +72,7 @@ describe('InsightsPanel', () => {
       ...ACQUISITION,
       engines: ACQUISITION.engines.filter((e) => e.engine !== 'yandex'),
     });
-    render(<InsightsPanel />);
+    renderWithQueryClient(<InsightsPanel />);
 
     expect(await screen.findByTestId('clicks-google')).toBeInTheDocument();
     expect(screen.queryByTestId('clicks-yandex')).not.toBeInTheDocument();
@@ -82,14 +83,14 @@ describe('InsightsPanel', () => {
     api.admin.getInsightsAcquisition.mockResolvedValue({
       site: 'wiki.wikantik.com', snapshotDate: null, engines: [], trend: [],
     });
-    render(<InsightsPanel />);
+    renderWithQueryClient(<InsightsPanel />);
 
     expect(await screen.findByTestId('insights-empty-state')).toBeInTheDocument();
   });
 
   it('surfaces a fetch error via the shared AdminPage error banner', async () => {
     api.admin.getInsightsAcquisition.mockRejectedValue(new Error('boom'));
-    render(<InsightsPanel />);
+    renderWithQueryClient(<InsightsPanel />);
 
     expect(await screen.findByText('boom')).toBeInTheDocument();
   });

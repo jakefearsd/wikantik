@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { screen, waitFor, fireEvent } from '@testing-library/react';
+import { renderWithQueryClient } from '../../test/queryClient';
 import AdminRetrievalQualityPage from './AdminRetrievalQualityPage';
 import { api } from '../../api/client';
 
@@ -42,7 +43,7 @@ describe('AdminRetrievalQualityPage', () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
   it('renders one row per (set, mode) bucket with the latest value + sparkline', async () => {
-    render(<AdminRetrievalQualityPage />);
+    renderWithQueryClient(<AdminRetrievalQualityPage />);
     await screen.findByText('core-agent-queries');
     // 'hybrid' appears twice: once in the mode <option>, once in the table cell.
     expect(screen.getAllByText('hybrid').length).toBeGreaterThanOrEqual(1);
@@ -58,7 +59,7 @@ describe('AdminRetrievalQualityPage', () => {
       }],
       count: 1,
     });
-    render(<AdminRetrievalQualityPage />);
+    renderWithQueryClient(<AdminRetrievalQualityPage />);
     // The retired mode appears as the history row's cell only, never as a filter <option>.
     expect(await screen.findByText('hybrid_graph')).toBeInTheDocument();
     expect(screen.getAllByText('hybrid_graph')).toHaveLength(1);
@@ -69,18 +70,18 @@ describe('AdminRetrievalQualityPage', () => {
 
   it('renders the empty state when no runs exist', async () => {
     listSpy.mockResolvedValueOnce({ recent_runs: [], count: 0 });
-    render(<AdminRetrievalQualityPage />);
+    renderWithQueryClient(<AdminRetrievalQualityPage />);
     await screen.findByText(/No runs yet\./);
   });
 
   it('renders the error banner when the list call rejects', async () => {
     listSpy.mockRejectedValueOnce(new Error('upstream is down'));
-    render(<AdminRetrievalQualityPage />);
+    renderWithQueryClient(<AdminRetrievalQualityPage />);
     await screen.findByText('upstream is down');
   });
 
   it('clicking Run now POSTs with the row coordinates and re-fetches', async () => {
-    render(<AdminRetrievalQualityPage />);
+    renderWithQueryClient(<AdminRetrievalQualityPage />);
     await screen.findByText('core-agent-queries');
     expect(listSpy).toHaveBeenCalledTimes(1);
 
@@ -91,7 +92,7 @@ describe('AdminRetrievalQualityPage', () => {
   });
 
   it('changing the mode filter re-issues the list call with the mode parameter', async () => {
-    render(<AdminRetrievalQualityPage />);
+    renderWithQueryClient(<AdminRetrievalQualityPage />);
     await screen.findByText('core-agent-queries');
     expect(listSpy).toHaveBeenLastCalledWith({
       querySetId: undefined, mode: undefined, limit: 30,

@@ -1,4 +1,5 @@
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { renderWithQueryClient } from '../../test/queryClient';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import AdminContentPage from './AdminContentPage';
@@ -36,7 +37,7 @@ const STATS = {
 };
 
 function renderPage() {
-  return render(<MemoryRouter><AdminContentPage /></MemoryRouter>);
+  return renderWithQueryClient(<MemoryRouter><AdminContentPage /></MemoryRouter>);
 }
 
 beforeEach(() => {

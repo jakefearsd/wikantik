@@ -1,4 +1,5 @@
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { renderWithQueryClient } from '../../test/queryClient';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import AdminConnectorsPage from './AdminConnectorsPage';
@@ -22,7 +23,7 @@ vi.mock('../../api/client', () => ({
 import { api } from '../../api/client';
 
 function renderPage() {
-  return render(
+  return renderWithQueryClient(
     <MemoryRouter>
       <AdminConnectorsPage />
     </MemoryRouter>

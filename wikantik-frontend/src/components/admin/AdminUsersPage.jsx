@@ -36,6 +36,7 @@ const COLUMNS = [
 
 export default function AdminUsersPage() {
   const { data: loadedUsers, loading, error, reload: loadUsers } = useAdminResource(
+    ['admin', 'users'],
     () => api.admin.listUsers().then(data => data.users || []),
   );
   const users = loadedUsers ?? [];

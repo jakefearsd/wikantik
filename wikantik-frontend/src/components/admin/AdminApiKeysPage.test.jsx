@@ -1,4 +1,5 @@
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { renderWithQueryClient } from '../../test/queryClient';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import AdminApiKeysPage from './AdminApiKeysPage';
 import { api } from '../../api/client';
@@ -59,7 +60,7 @@ describe('AdminApiKeysPage', () => {
     });
 
     it('hides revoked keys by default and reveals them when the toggle flips', async () => {
-        render(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
 
         expect(await screen.findByText('alice')).toBeInTheDocument();
         expect(screen.queryByText('bob')).not.toBeInTheDocument();
@@ -69,7 +70,7 @@ describe('AdminApiKeysPage', () => {
     });
 
     it('offersWorkScope', async () => {
-        render(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         fireEvent.click(await screen.findByRole('button', { name: /\+ Generate Key/i }));
         const values = Array.from(screen.getByRole('combobox').querySelectorAll('option')).map((o) => o.value);
         expect(values).toEqual(['tools', 'mcp_read', 'work', 'mcp_admin', 'all']);
@@ -77,21 +78,21 @@ describe('AdminApiKeysPage', () => {
 
     it('marks a key stored under the legacy mcp scope name', async () => {
         api.admin.listApiKeys.mockResolvedValue({ keys: [activeKey, activeKey2] });
-        render(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         const row = (await screen.findByText('charlie')).closest('tr');
         expect(row.textContent).toContain("legacy 'mcp'");
         expect(screen.getByText('alice').closest('tr').textContent).not.toContain('legacy');
     });
 
     it('renders fingerprint but never the full hash', async () => {
-        render(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         expect(await screen.findByText('alice')).toBeInTheDocument();
         expect(screen.getByText(/abcdef012345/)).toBeInTheDocument();
         expect(screen.queryByText(/abcdef0123456789/)).not.toBeInTheDocument();
     });
 
     it('shows Active/Revoked badges and hides Revoke button for revoked keys', async () => {
-        render(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         expect(await screen.findByText('alice')).toBeInTheDocument();
 
         const activeRow = screen.getByText('alice').closest('tr');
@@ -106,13 +107,13 @@ describe('AdminApiKeysPage', () => {
 
     it('shows the empty-state message when no keys are returned', async () => {
         api.admin.listApiKeys.mockResolvedValueOnce({ keys: [] });
-        render(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         expect(await screen.findByText(/No API keys found/i)).toBeInTheDocument();
     });
 
     it('surfaces a list error in the banner', async () => {
         api.admin.listApiKeys.mockRejectedValueOnce(new Error('boom'));
-        render(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         expect(await screen.findByText('boom')).toBeInTheDocument();
     });
 
@@ -128,7 +129,7 @@ describe('AdminApiKeysPage', () => {
             token: 'wkk_plaintext-once',
         });
 
-        render(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         expect(await screen.findByText('alice')).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: /\+ Generate Key/i }));
@@ -160,7 +161,7 @@ describe('AdminApiKeysPage', () => {
             Object.assign(new Error('principalLogin is required'), { status: 400 })
         );
 
-        render(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         expect(await screen.findByText('alice')).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: /\+ Generate Key/i }));
@@ -175,7 +176,7 @@ describe('AdminApiKeysPage', () => {
     it('revoke flow opens confirmation, calls API, and refreshes the list', async () => {
         const revoke = vi.spyOn(api.admin, 'revokeApiKey').mockResolvedValue({ success: true, id: 1 });
 
-        render(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         expect(await screen.findByText('alice')).toBeInTheDocument();
 
         const row = screen.getByText('alice').closest('tr');
@@ -194,7 +195,7 @@ describe('AdminApiKeysPage', () => {
     it('cancel on the revoke dialog does not call the API', async () => {
         const revoke = vi.spyOn(api.admin, 'revokeApiKey').mockResolvedValue({ success: true });
 
-        render(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         expect(await screen.findByText('alice')).toBeInTheDocument();
 
         const row = screen.getByText('alice').closest('tr');
@@ -218,7 +219,7 @@ describe('AdminApiKeysPage — bulk-revoke', () => {
     });
 
     it('selecting rows surfaces the bulk-action bar', async () => {
-        render(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         expect(await screen.findByText('alice')).toBeInTheDocument();
 
         // Select alice's row checkbox
@@ -239,7 +240,7 @@ describe('AdminApiKeysPage — bulk-revoke', () => {
             message: '1 of 1 keys revoked',
         });
 
-        render(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         expect(await screen.findByText('alice')).toBeInTheDocument();
 
         // Select alice
@@ -267,7 +268,7 @@ describe('AdminApiKeysPage — bulk-revoke', () => {
             message: '1 of 2 keys revoked',
         });
 
-        render(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         expect(await screen.findByText('alice')).toBeInTheDocument();
 
         // Select alice and charlie
@@ -295,7 +296,7 @@ describe('AdminApiKeysPage — bulk-revoke', () => {
             message: '0 of 1 keys revoked',
         });
 
-        render(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         expect(await screen.findByText('alice')).toBeInTheDocument();
 
         const aliceRow = screen.getByText('alice').closest('tr');
@@ -314,7 +315,7 @@ describe('AdminApiKeysPage — bulk-revoke', () => {
     it('per-row Revoke button still works after AdminTable adoption', async () => {
         const revoke = vi.spyOn(api.admin, 'revokeApiKey').mockResolvedValue({ success: true, id: 1 });
 
-        render(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         expect(await screen.findByText('alice')).toBeInTheDocument();
 
         const aliceRow = screen.getByText('alice').closest('tr');
@@ -344,7 +345,7 @@ describe('AdminApiKeysPage — work-scope keys are ordinary keys', () => {
     });
 
     it('shows no agent badge or Agents-page hint, and offers Revoke and selection like any key', async () => {
-        render(<AdminApiKeysPage />);
+        renderWithQueryClient(<AdminApiKeysPage />);
         const row = (await screen.findByText('my-work-key')).closest('tr');
         expect(within(row).queryByText('agent key')).toBeNull();
         expect(within(row).queryByText(/Agents page/)).toBeNull();

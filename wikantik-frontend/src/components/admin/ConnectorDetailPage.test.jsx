@@ -1,4 +1,5 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { renderWithQueryClient } from '../../test/queryClient';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ConnectorDetailPage from './ConnectorDetailPage';
@@ -78,7 +79,7 @@ const RUNS = [
 ];
 
 function renderPage(initialPath = '/admin/connectors/gh-wikantik') {
-  return render(
+  return renderWithQueryClient(
     <MemoryRouter initialEntries={[initialPath]}>
       <Routes>
         <Route path="/admin/connectors/:id" element={<ConnectorDetailPage />} />

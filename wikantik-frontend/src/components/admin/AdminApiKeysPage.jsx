@@ -89,6 +89,7 @@ const NO_KEYS = [];
 
 export default function AdminApiKeysPage() {
   const { data: loadedKeys, setData: setKeys, loading, error, reload: loadKeys } = useAdminResource(
+    ['admin', 'apikeys'],
     () => api.admin.listApiKeys().then(data => data.keys || []),
   );
   const keys = loadedKeys ?? NO_KEYS;

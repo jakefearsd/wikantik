@@ -267,6 +267,7 @@ function OrphanedPagesTab() {
 
 function BrokenLinksTab() {
   const { data: scan, loading, error } = useAdminResource(
+    ['admin', 'content', 'broken-links'],
     () => api.admin.getBrokenLinks().catch((err) => {
       throw new Error(err.message || 'Failed to scan for broken links');
     }),

@@ -1,4 +1,5 @@
-import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { renderWithQueryClient } from '../../test/queryClient';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import AdminDriftPage from './AdminDriftPage';
 
@@ -44,7 +45,7 @@ beforeEach(() => {
 
 describe('AdminDriftPage', () => {
   it('renders the latest sweep summary with counts and deltas', async () => {
-    render(<AdminDriftPage />);
+    renderWithQueryClient(<AdminDriftPage />);
     expect(await screen.findByText('status.noncanonical')).toBeInTheDocument();
     expect(screen.getByTestId('drift-pages-scanned')).toHaveTextContent('120');
     expect(screen.getByTestId('delta-status.noncanonical')).toHaveTextContent('-3');
@@ -53,7 +54,7 @@ describe('AdminDriftPage', () => {
   it('shows the empty state before the first sweep', async () => {
     api.admin.getDriftSummary.mockResolvedValue({ sweptAt: null, counts: [] });
     api.admin.getDriftTrend.mockResolvedValue({ sweeps: [] });
-    render(<AdminDriftPage />);
+    renderWithQueryClient(<AdminDriftPage />);
     expect(await screen.findByTestId('drift-empty-state')).toBeInTheDocument();
   });
 
@@ -62,7 +63,7 @@ describe('AdminDriftPage', () => {
       pages: [{ pageName: 'Drifty', field: 'status', severity: 'WARNING',
                 code: 'status.noncanonical', message: 'Non-canonical status', suggestion: 'active' }],
     });
-    render(<AdminDriftPage />);
+    renderWithQueryClient(<AdminDriftPage />);
     expect(await screen.findByText('status.noncanonical')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('expand-frontmatter|status.noncanonical'));
@@ -83,9 +84,9 @@ describe('AdminDriftPage', () => {
         .mockResolvedValueOnce(SUMMARY)                                    // mount
         .mockResolvedValue({ ...SUMMARY, sweptAt: '2026-06-10T06:00:00Z' }); // completion check
 
-      render(<AdminDriftPage />);
-      // eslint-disable-next-line testing-library/no-unnecessary-act -- required to flush state updates with fake timers
-      await act(async () => {});
+      renderWithQueryClient(<AdminDriftPage />);
+      // TanStack Query delivers results on a zero-delay timer, which the fake clock holds until advanced.
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
       fireEvent.click(screen.getByTestId('drift-run-now'));
       // eslint-disable-next-line testing-library/no-unnecessary-act -- required to flush state updates with fake timers
       await act(async () => {});
@@ -107,7 +108,7 @@ describe('AdminDriftPage', () => {
   it('detects an in-flight sweep on mount and shows the bar', async () => {
     api.admin.getDriftStatus.mockResolvedValue(
       { running: true, phase: 'frontmatter', pagesScanned: 10, totalPages: 50 });
-    render(<AdminDriftPage />);
+    renderWithQueryClient(<AdminDriftPage />);
     expect(await screen.findByTestId('drift-progress')).toBeInTheDocument();
     expect(screen.getByTestId('drift-run-now')).toBeDisabled();
     expect(screen.getByTestId('drift-progress-label'))
@@ -116,7 +117,7 @@ describe('AdminDriftPage', () => {
 
   it('shows the page-level error when the initial load fails', async () => {
     api.admin.getDriftSummary.mockRejectedValue(new Error('boom'));
-    render(<AdminDriftPage />);
+    renderWithQueryClient(<AdminDriftPage />);
     expect(await screen.findByText('boom')).toBeInTheDocument();
   });
 
@@ -124,7 +125,7 @@ describe('AdminDriftPage', () => {
     const err = new Error('conflict');
     err.status = 409;
     api.admin.runDriftSweep.mockRejectedValue(err);
-    render(<AdminDriftPage />);
+    renderWithQueryClient(<AdminDriftPage />);
     await waitFor(() => expect(screen.getByTestId('drift-run-now')).toBeEnabled());
 
     fireEvent.click(screen.getByTestId('drift-run-now'));
@@ -141,7 +142,7 @@ describe('AdminDriftPage', () => {
     api.admin.runDriftSweep.mockResolvedValue({ state: 'RUNNING' });
     api.admin.getDriftSummary.mockResolvedValue(SUMMARY); // sweptAt stays put
 
-    render(<AdminDriftPage />);
+    renderWithQueryClient(<AdminDriftPage />);
     await waitFor(() => expect(screen.getByTestId('drift-run-now')).toBeEnabled());
 
     fireEvent.click(screen.getByTestId('drift-run-now'));

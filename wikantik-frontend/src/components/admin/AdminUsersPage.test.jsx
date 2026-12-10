@@ -1,4 +1,5 @@
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { renderWithQueryClient } from '../../test/queryClient';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import AdminUsersPage from './AdminUsersPage';
 
@@ -59,7 +60,7 @@ describe('AdminUsersPage — loading state', () => {
     let resolve;
     api.admin.listUsers.mockReturnValue(new Promise((r) => { resolve = r; }));
 
-    render(<AdminUsersPage />);
+    renderWithQueryClient(<AdminUsersPage />);
     // Loading label is visible while the fetch is pending.
     expect(screen.getByText('Loading users…')).toBeInTheDocument();
     expect(screen.queryByText('alice')).toBeNull();
@@ -72,14 +73,14 @@ describe('AdminUsersPage — loading state', () => {
 
 describe('AdminUsersPage — rendering', () => {
   it('renders the user list after load', async () => {
-    render(<AdminUsersPage />);
+    renderWithQueryClient(<AdminUsersPage />);
     await screen.findByText('alice');
     expect(screen.getByText('bob')).toBeTruthy();
     expect(screen.getByText('charlie')).toBeTruthy();
   });
 
   it('shows both the login and the display name, labelled as such', async () => {
-    render(<AdminUsersPage />);
+    renderWithQueryClient(<AdminUsersPage />);
     await screen.findByText('alice');
 
     expect(screen.getByRole('columnheader', { name: /^Login/ })).toBeInTheDocument();
@@ -92,7 +93,7 @@ describe('AdminUsersPage — rendering', () => {
   it('surfaces the server message when an admin edit renames to a taken display name', async () => {
     api.admin.updateUser.mockRejectedValue(
       Object.assign(new Error('That display name is already used by another account'), { status: 409 }));
-    render(<AdminUsersPage />);
+    renderWithQueryClient(<AdminUsersPage />);
     await screen.findByText('alice');
 
     const aliceRow = screen.getByText('alice').closest('tr');
@@ -106,13 +107,13 @@ describe('AdminUsersPage — rendering', () => {
   });
 
   it('shows Create User button', async () => {
-    render(<AdminUsersPage />);
+    renderWithQueryClient(<AdminUsersPage />);
     await screen.findByText('alice');
     expect(screen.getByText('+ Create User')).toBeTruthy();
   });
 
   it('shows lock status badges', async () => {
-    render(<AdminUsersPage />);
+    renderWithQueryClient(<AdminUsersPage />);
     await screen.findByText('alice');
     const activeBadges = screen.getAllByText('Active');
     expect(activeBadges.length).toBeGreaterThanOrEqual(2);
@@ -120,7 +121,7 @@ describe('AdminUsersPage — rendering', () => {
   });
 
   it('shows a Last login column, with an em dash for never-authenticated accounts', async () => {
-    render(<AdminUsersPage />);
+    renderWithQueryClient(<AdminUsersPage />);
     await screen.findByText('alice');
 
     expect(screen.getByText('Last login')).toBeInTheDocument();
@@ -142,7 +143,7 @@ describe('AdminUsersPage — rendering', () => {
 
 describe('AdminUsersPage — bulk lock', () => {
   it('shows selection bar after selecting a row', async () => {
-    render(<AdminUsersPage />);
+    renderWithQueryClient(<AdminUsersPage />);
     await screen.findByText('alice');
 
     const checkboxes = screen.getAllByRole('checkbox');
@@ -153,7 +154,7 @@ describe('AdminUsersPage — bulk lock', () => {
   });
 
   it('dispatches bulk lock and refreshes on confirm', async () => {
-    render(<AdminUsersPage />);
+    renderWithQueryClient(<AdminUsersPage />);
     await screen.findByText('alice');
 
     const checkboxes = screen.getAllByRole('checkbox');
@@ -186,7 +187,7 @@ describe('AdminUsersPage — bulk delete self-guard', () => {
     // Current user is 'alice'
     api.getUser.mockResolvedValue({ loginName: 'alice' });
 
-    render(<AdminUsersPage />);
+    renderWithQueryClient(<AdminUsersPage />);
     await screen.findByText('alice');
 
     // Select alice's row
@@ -204,7 +205,7 @@ describe('AdminUsersPage — bulk delete self-guard', () => {
     // Current user is 'admin' — not in the list
     api.getUser.mockResolvedValue({ loginName: 'admin' });
 
-    render(<AdminUsersPage />);
+    renderWithQueryClient(<AdminUsersPage />);
     await screen.findByText('alice');
 
     const checkboxes = screen.getAllByRole('checkbox');
@@ -223,7 +224,7 @@ describe('AdminUsersPage — bulk delete self-guard', () => {
 
 describe('AdminUsersPage — add-to-group modal', () => {
   it('opens group picker modal when Add to group… is clicked', async () => {
-    render(<AdminUsersPage />);
+    renderWithQueryClient(<AdminUsersPage />);
     await screen.findByText('alice');
 
     const checkboxes = screen.getAllByRole('checkbox');
@@ -240,7 +241,7 @@ describe('AdminUsersPage — add-to-group modal', () => {
   });
 
   it('dispatches add-to-group with selected group name on confirm', async () => {
-    render(<AdminUsersPage />);
+    renderWithQueryClient(<AdminUsersPage />);
     await screen.findByText('alice');
 
     const checkboxes = screen.getAllByRole('checkbox');
@@ -269,7 +270,7 @@ describe('AdminUsersPage — add-to-group modal', () => {
   });
 
   it('cancels without dispatch when Cancel is clicked in group modal', async () => {
-    render(<AdminUsersPage />);
+    renderWithQueryClient(<AdminUsersPage />);
     await screen.findByText('alice');
 
     const checkboxes = screen.getAllByRole('checkbox');
@@ -295,7 +296,7 @@ describe('AdminUsersPage — add-to-group modal', () => {
 
 describe('AdminUsersPage — list refresh', () => {
   it('refetches user list after successful bulk action', async () => {
-    render(<AdminUsersPage />);
+    renderWithQueryClient(<AdminUsersPage />);
     await screen.findByText('alice');
 
     const checkboxes = screen.getAllByRole('checkbox');
@@ -327,7 +328,7 @@ describe('AdminUsersPage — partial failure', () => {
       message: '1 of 2 users locked',
     });
 
-    render(<AdminUsersPage />);
+    renderWithQueryClient(<AdminUsersPage />);
     await screen.findByText('alice');
 
     // Select both alice and bob

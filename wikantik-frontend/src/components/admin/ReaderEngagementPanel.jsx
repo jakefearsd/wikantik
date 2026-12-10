@@ -25,11 +25,11 @@ function landingsText(landings) {
 export default function ReaderEngagementPanel() {
   // A 503 means reader analytics is off here; that is data, not an error.
   const { data, loading, error } = useAdminResource(
+    ['admin', 'insights', 'readers', DAYS],
     () => api.admin.getInsightsReaders(DAYS).catch((err) => {
       if (err.status === 503) return NOT_CONFIGURED;
       throw err;
     }),
-    [],
   );
 
   if (loading && !data) {

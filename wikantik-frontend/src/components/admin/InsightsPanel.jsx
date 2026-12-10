@@ -30,6 +30,7 @@ function formatCtr(ctr) {
 
 export default function InsightsPanel() {
   const { data, loading, error } = useAdminResource(
+    ['admin', 'insights', 'acquisition', DEFAULT_SITE, DEFAULT_DAYS],
     () => api.admin.getInsightsAcquisition(DEFAULT_SITE, DEFAULT_DAYS),
   );
 

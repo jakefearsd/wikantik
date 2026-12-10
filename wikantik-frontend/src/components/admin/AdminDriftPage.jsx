@@ -87,6 +87,7 @@ export default function AdminDriftPage() {
   // The summary and trend load once; a finished sweep replaces them (`swept`). A sweep already running
   // when the page opens is picked up and polled.
   const { data: loaded, loading, error } = useAdminResource(
+    ['admin', 'drift', 'summary'],
     (signal) => Promise.all([api.admin.getDriftSummary(), api.admin.getDriftTrend(30), api.admin.getDriftStatus()])
       .then(([s, t, st]) => {
         if (!signal.aborted && st?.running) {

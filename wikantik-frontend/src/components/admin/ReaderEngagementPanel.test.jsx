@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithQueryClient } from '../../test/queryClient';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ReaderEngagementPanel from './ReaderEngagementPanel';
 
@@ -23,7 +24,7 @@ describe('ReaderEngagementPanel', () => {
     api.admin.getInsightsReaders.mockResolvedValue({
       pages: [PAGE], coverage: { site: { google: 0.3 }, pages: [] }, refreshedAt: '2026-11-24T05:00:00Z',
     });
-    render(<ReaderEngagementPanel />);
+    renderWithQueryClient(<ReaderEngagementPanel />);
     expect(await screen.findByText('Returning this month')).toBeInTheDocument();
     expect(screen.getByText('Typical active time')).toBeInTheDocument();
     const row = screen.getByTestId('reader-row-ID1');
@@ -39,7 +40,7 @@ describe('ReaderEngagementPanel', () => {
     api.admin.getInsightsReaders.mockResolvedValue({
       pages: [PAGE], coverage: { site: {}, pages: [] }, refreshedAt: null,
     });
-    render(<ReaderEngagementPanel />);
+    renderWithQueryClient(<ReaderEngagementPanel />);
     const lcp = await screen.findByText('LCP p75*');
     expect(screen.getByText('INP p75*')).toBeInTheDocument();
     expect(screen.getByText('CLS p75*')).toBeInTheDocument();
@@ -54,7 +55,7 @@ describe('ReaderEngagementPanel', () => {
       pages: [{ ...PAGE, typical_active_s: null, returning_this_month_rate: null }],
       coverage: { site: {}, pages: [] }, refreshedAt: null,
     });
-    render(<ReaderEngagementPanel />);
+    renderWithQueryClient(<ReaderEngagementPanel />);
     const row = await screen.findByTestId('reader-row-ID1');
     expect(row).not.toHaveTextContent('0 s');
     expect(row).toHaveTextContent('—');
@@ -62,13 +63,13 @@ describe('ReaderEngagementPanel', () => {
 
   it('shows the empty state when there are no pages', async () => {
     api.admin.getInsightsReaders.mockResolvedValue({ pages: [], coverage: { site: {}, pages: [] }, refreshedAt: null });
-    render(<ReaderEngagementPanel />);
+    renderWithQueryClient(<ReaderEngagementPanel />);
     expect(await screen.findByText('No reader data yet — analytics off or not yet read back')).toBeInTheDocument();
   });
 
   it('treats a 503 as the empty state, not an error', async () => {
     api.admin.getInsightsReaders.mockRejectedValue(Object.assign(new Error('off'), { status: 503 }));
-    render(<ReaderEngagementPanel />);
+    renderWithQueryClient(<ReaderEngagementPanel />);
     expect(await screen.findByText('No reader data yet — analytics off or not yet read back')).toBeInTheDocument();
   });
 });

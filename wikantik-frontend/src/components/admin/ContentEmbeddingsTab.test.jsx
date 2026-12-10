@@ -1,4 +1,5 @@
-import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
+import { screen, fireEvent, waitFor, act, within } from '@testing-library/react';
+import { renderWithQueryClient } from '../../test/queryClient';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import ContentEmbeddingsTab from './ContentEmbeddingsTab';
 
@@ -31,7 +32,7 @@ afterEach(() => {
 
 describe('ContentEmbeddingsTab — status render', () => {
   it('renders model, dimension, pages and chunk coverage', async () => {
-    render(<ContentEmbeddingsTab />);
+    renderWithQueryClient(<ContentEmbeddingsTab />);
     await screen.findByText('Ready');
     expect(screen.getByText('qwen3-embedding:0.6b')).toBeTruthy();
     expect(screen.getByText('dim 1024')).toBeTruthy();
@@ -42,7 +43,7 @@ describe('ContentEmbeddingsTab — status render', () => {
 
   it('renders Not populated when index is not ready and never mentions the knowledge graph', async () => {
     api.admin.embeddings.getStatus.mockResolvedValue({ ready: false, chunksTotal: 0, chunksEmbedded: 0 });
-    const { container } = render(<ContentEmbeddingsTab />);
+    const { container } = renderWithQueryClient(<ContentEmbeddingsTab />);
     await screen.findByText('Not populated');
     expect(screen.queryByText(/chunks embedded/)).toBeNull();
     expect(container.textContent).not.toMatch(/knowledge graph|nodes with mentions/i);
@@ -53,21 +54,21 @@ describe('ContentEmbeddingsTab — loading and error', () => {
   it('shows loading indicator before data resolves', () => {
     let resolve;
     api.admin.embeddings.getStatus.mockReturnValue(new Promise((r) => { resolve = r; }));
-    render(<ContentEmbeddingsTab />);
+    renderWithQueryClient(<ContentEmbeddingsTab />);
     expect(screen.getByText(/Loading content embeddings/)).toBeTruthy();
     resolve(STATUS_READY);
   });
 
   it('renders error when status load rejects', async () => {
     api.admin.embeddings.getStatus.mockRejectedValue(new Error('boom'));
-    render(<ContentEmbeddingsTab />);
+    renderWithQueryClient(<ContentEmbeddingsTab />);
     await screen.findByText('boom');
   });
 });
 
 describe('ContentEmbeddingsTab — pages-without-frontmatter list', () => {
   it('shows EmptyState when every page has frontmatter (total 0)', async () => {
-    render(<ContentEmbeddingsTab />);
+    renderWithQueryClient(<ContentEmbeddingsTab />);
     await screen.findByText('Every page has frontmatter — nothing to backfill.');
     expect(screen.queryByText('Backfill Frontmatter')).toBeNull();
   });
@@ -80,7 +81,7 @@ describe('ContentEmbeddingsTab — pages-without-frontmatter list', () => {
       ],
       total: 2,
     });
-    render(<ContentEmbeddingsTab />);
+    renderWithQueryClient(<ContentEmbeddingsTab />);
     await screen.findByText('Alpha');
     expect(screen.getByText('Beta')).toBeTruthy();
     // Header shows the total count
@@ -98,7 +99,7 @@ describe('ContentEmbeddingsTab — backfill trigger and polling', () => {
       pages: [{ name: 'Alpha', lastModified: null }],
       total: 1,
     });
-    render(<ContentEmbeddingsTab />);
+    renderWithQueryClient(<ContentEmbeddingsTab />);
     await screen.findByText('Backfill Frontmatter');
     fireEvent.click(screen.getByText('Backfill Frontmatter'));
     const dialog = await screen.findByRole('dialog');
@@ -118,7 +119,7 @@ describe('ContentEmbeddingsTab — backfill trigger and polling', () => {
       .mockResolvedValueOnce({ running: true, processed: 1, total: 3 })
       .mockResolvedValueOnce({ running: false, processed: 3, total: 3 });
 
-    render(<ContentEmbeddingsTab />);
+    renderWithQueryClient(<ContentEmbeddingsTab />);
     await screen.findByText('Backfill Frontmatter');
 
     fireEvent.click(screen.getByText('Backfill Frontmatter'));
@@ -142,7 +143,7 @@ describe('ContentEmbeddingsTab — backfill trigger and polling', () => {
       total: 1,
     });
     api.admin.embeddings.backfillFrontmatter.mockRejectedValue(new Error('backfill failed'));
-    render(<ContentEmbeddingsTab />);
+    renderWithQueryClient(<ContentEmbeddingsTab />);
     await screen.findByText('Backfill Frontmatter');
     fireEvent.click(screen.getByText('Backfill Frontmatter'));
     const dialog = await screen.findByRole('dialog');

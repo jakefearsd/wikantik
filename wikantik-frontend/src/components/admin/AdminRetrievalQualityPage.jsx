@@ -23,12 +23,12 @@ export default function AdminRetrievalQualityPage() {
   const [runningKey, setRunningKey] = useState(null);
 
   const { data: loadedRuns, loading, error: loadError, reload: loadRuns } = useAdminResource(
+    ['admin', 'retrieval-quality', 'runs', filterSet, filterMode],
     () => api.admin.listRetrievalRuns({
       querySetId: filterSet || undefined,
       mode: filterMode || undefined,
       limit: DEFAULT_LIMIT,
     }).then(resp => resp?.recent_runs || []),
-    [filterSet, filterMode],
     { refetchShowsLoading: true },
   );
   const runs = loadedRuns ?? NO_RUNS;

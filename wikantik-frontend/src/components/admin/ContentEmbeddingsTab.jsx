@@ -10,6 +10,7 @@ const NO_FM_LIMIT = 50;
 export default function ContentEmbeddingsTab() {
   // The status and the first page of the no-frontmatter list load together; reload() (after a backfill) is silent.
   const { data, loading, error: loadError, reload } = useAdminResource(
+    ['admin', 'embeddings', 'content-status'],
     () => api.admin.embeddings.getStatus().then(async (st) => {
       const fm = await api.admin.embeddings.getPagesWithoutFrontmatter(NO_FM_LIMIT, 0);
       return { status: st, pages: fm.pages || [], total: fm.total || 0 };

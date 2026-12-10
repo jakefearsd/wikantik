@@ -54,10 +54,10 @@ export default function ConnectorDetailPage() {
     oauthParam || nextParam === 'authorize' ? 'authorization' : 'overview'
   );
   const { data: detail, loading, error, reload: load } = useAdminResource(
+    ['admin', 'connectors', id],
     () => api.connectors.get(id).catch(err => {
       throw new Error(errorMessage(err, 'Failed to load connector'));
     }),
-    [id],
   );
   const [deleteOpen, setDeleteOpen] = useState(false);
 

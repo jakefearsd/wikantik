@@ -12,6 +12,7 @@ export default function ChunkInspectorTab() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const { data: outliers, error: outliersError } = useAdminResource(
+    ['admin', 'embeddings', 'chunk-outliers'],
     () => api.admin.getChunkOutliers().catch((e) => {
       throw new Error(e.message || 'Failed to load outliers');
     }),

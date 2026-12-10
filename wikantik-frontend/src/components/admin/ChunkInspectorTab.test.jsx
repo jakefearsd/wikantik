@@ -1,4 +1,5 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithQueryClient } from '../../test/queryClient';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import ChunkInspectorTab from './ChunkInspectorTab';
@@ -18,7 +19,7 @@ const outliersFixture = {
 };
 
 function renderWithRouter(ui) {
-  return render(<MemoryRouter>{ui}</MemoryRouter>);
+  return renderWithQueryClient(<MemoryRouter>{ui}</MemoryRouter>);
 }
 
 describe('ChunkInspectorTab', () => {

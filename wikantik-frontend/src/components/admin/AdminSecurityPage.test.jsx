@@ -1,4 +1,5 @@
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { renderWithQueryClient } from '../../test/queryClient';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import AdminSecurityPage from './AdminSecurityPage';
 
@@ -63,14 +64,14 @@ const switchToGrants = async () => {
 
 describe('AdminSecurityPage — sections', () => {
   it('defaults to the Groups section and loads groups', async () => {
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('editors');
     expect(api.admin.listGroups).toHaveBeenCalledTimes(1);
     expect(api.admin.listPolicyGrants).not.toHaveBeenCalled();
   });
 
   it('switches to the Grants section and loads grants', async () => {
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('editors');
     await switchToGrants();
     await screen.findByText('Authenticated');
@@ -83,7 +84,7 @@ describe('AdminSecurityPage — sections', () => {
 
 describe('AdminSecurityPage — Groups list', () => {
   it('renders groups with member lists and counts', async () => {
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('editors');
     expect(screen.getByText('alice, bob')).toBeTruthy();
     // Admin group present
@@ -92,18 +93,18 @@ describe('AdminSecurityPage — Groups list', () => {
 
   it('shows an empty state when no groups exist', async () => {
     api.admin.listGroups.mockResolvedValueOnce({ groups: [] });
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('No groups found');
   });
 
   it('shows the error banner when group load fails', async () => {
     api.admin.listGroups.mockRejectedValueOnce(new Error('groups boom'));
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('groups boom');
   });
 
   it('disables Delete for the built-in Admin group', async () => {
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('editors');
     const adminRow = screen.getByText('Admin').closest('tr');
     const delBtn = within(adminRow).getByRole('button', { name: 'Delete' });
@@ -113,7 +114,7 @@ describe('AdminSecurityPage — Groups list', () => {
 
 describe('AdminSecurityPage — create group', () => {
   it('opens the modal, submits, and calls updateGroup', async () => {
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('editors');
 
     fireEvent.click(screen.getByRole('button', { name: '+ Create Group' }));
@@ -136,7 +137,7 @@ describe('AdminSecurityPage — create group', () => {
 
 describe('AdminSecurityPage — edit group', () => {
   it('opens the modal preloaded and submits the existing members', async () => {
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('editors');
 
     const editorsRow = screen.getByText('editors').closest('tr');
@@ -156,7 +157,7 @@ describe('AdminSecurityPage — edit group', () => {
 
 describe('AdminSecurityPage — delete group', () => {
   it('confirms then calls deleteGroup and reloads', async () => {
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('editors');
 
     const editorsRow = screen.getByText('editors').closest('tr');
@@ -170,7 +171,7 @@ describe('AdminSecurityPage — delete group', () => {
   });
 
   it('cancels delete without calling the API', async () => {
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('editors');
     const editorsRow = screen.getByText('editors').closest('tr');
     fireEvent.click(within(editorsRow).getByRole('button', { name: 'Delete' }));
@@ -182,7 +183,7 @@ describe('AdminSecurityPage — delete group', () => {
 
   it('surfaces a delete error', async () => {
     api.admin.deleteGroup.mockRejectedValueOnce(new Error('cannot delete'));
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('editors');
     const editorsRow = screen.getByText('editors').closest('tr');
     fireEvent.click(within(editorsRow).getByRole('button', { name: 'Delete' }));
@@ -198,7 +199,7 @@ describe('AdminSecurityPage — delete group', () => {
 
 describe('AdminSecurityPage — Grants list', () => {
   it('renders grants including action badges and AllPermission row', async () => {
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('editors');
     await switchToGrants();
     await screen.findByText('Authenticated');
@@ -212,7 +213,7 @@ describe('AdminSecurityPage — Grants list', () => {
 
   it('shows an empty state when no grants exist', async () => {
     api.admin.listPolicyGrants.mockResolvedValueOnce({ grants: [] });
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('editors');
     await switchToGrants();
     await screen.findByText('No policy grants found');
@@ -220,7 +221,7 @@ describe('AdminSecurityPage — Grants list', () => {
 
   it('shows the error banner when grant load fails', async () => {
     api.admin.listPolicyGrants.mockRejectedValueOnce(new Error('grants boom'));
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('editors');
     await switchToGrants();
     await screen.findByText('grants boom');
@@ -229,7 +230,7 @@ describe('AdminSecurityPage — Grants list', () => {
 
 describe('AdminSecurityPage — create grant', () => {
   it('opens the modal, fills it, and calls createPolicyGrant with composed data', async () => {
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('editors');
     await switchToGrants();
     await screen.findByText('Authenticated');
@@ -260,7 +261,7 @@ describe('AdminSecurityPage — create grant', () => {
 
 describe('AdminSecurityPage — edit grant', () => {
   it('opens preloaded modal and calls updatePolicyGrant with the id', async () => {
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('editors');
     await switchToGrants();
     await screen.findByText('Authenticated');
@@ -283,7 +284,7 @@ describe('AdminSecurityPage — edit grant', () => {
 
 describe('AdminSecurityPage — delete grant', () => {
   it('confirms then calls deletePolicyGrant by id', async () => {
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('editors');
     await switchToGrants();
     await screen.findByText('Authenticated');
@@ -298,7 +299,7 @@ describe('AdminSecurityPage — delete grant', () => {
   });
 
   it('cancels delete without calling the API', async () => {
-    render(<AdminSecurityPage />);
+    renderWithQueryClient(<AdminSecurityPage />);
     await screen.findByText('editors');
     await switchToGrants();
     await screen.findByText('Authenticated');

@@ -48,6 +48,7 @@ export default function BacklogPanel() {
 
   // A 503 means the backlog subsystem is off; it is data (NOT_CONFIGURED), not an error.
   const { data, loading, error } = useAdminResource(
+    ['admin', 'insights', 'backlog', typeFilter, includeSnoozed],
     () => api.admin.getInsightsBacklog({
       site: DEFAULT_SITE,
       type: typeFilter || undefined,
@@ -56,7 +57,6 @@ export default function BacklogPanel() {
       if (err.status === 503) return NOT_CONFIGURED;
       throw err;
     }),
-    [typeFilter, includeSnoozed],
     { refetchShowsLoading: true },
   );
   const notConfigured = !loading && data === NOT_CONFIGURED;

@@ -42,6 +42,7 @@ const NO_GROUPS = [];
 
 function GroupsSection() {
   const { data: loadedGroups, loading, error, reload: loadGroups } = useAdminResource(
+    ['admin', 'security', 'groups'],
     () => api.admin.listGroups().then(data => data.groups || []),
   );
   const groups = loadedGroups ?? NO_GROUPS;
@@ -211,6 +212,7 @@ const NO_GRANTS = [];
 
 function GrantsSection() {
   const { data: loadedGrants, loading, error, reload: loadGrants } = useAdminResource(
+    ['admin', 'security', 'grants'],
     () => api.admin.listPolicyGrants().then(data => data.grants || []),
   );
   const grants = loadedGrants ?? NO_GRANTS;

@@ -38,6 +38,7 @@ export default function AdminPageOwnershipPage() {
   // on the By-Owner tab has nothing to fetch. A change of filter or submitted owner refetches with the spinner;
   // reload() after a reassign is silent.
   const { data, loading, error: loadError, reload } = useAdminResource(
+    ['admin', 'page-ownership', filter, submittedOwner],
     () => {
       if (filter === FILTER_BY_OWNER && !submittedOwner) return Promise.resolve({ pages: [], total: 0 });
       const request = filter === FILTER_ORPHANED
@@ -48,7 +49,6 @@ export default function AdminPageOwnershipPage() {
         return { pages, total: typeof res.total === 'number' ? res.total : pages.length };
       });
     },
-    [filter, submittedOwner],
     { refetchShowsLoading: true },
   );
   // Nothing is fetched (or shown) on the By-Owner tab until a login is submitted.

@@ -178,7 +178,7 @@ public final class PostgresTestDb {
             }
 
             final PostgreSQLContainer started = new PostgreSQLContainer(
-                DockerImageName.parse( "pgvector/pgvector:0.8.7-pg18" )
+                DockerImageName.parse( "pgvector/pgvector:0.8.7-pg19" )
                     .asCompatibleSubstituteFor( "postgres" ) )
                 .withDatabaseName( "wikantik_test" )
                 .withUsername( APP_USER )

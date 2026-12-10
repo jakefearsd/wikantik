@@ -1,13 +1,15 @@
 services:
   db:
-    # pgvector/pgvector:pg18 is required — the KG, hybrid retrieval, and
-    # Page Graph subsystems all use the `vector` extension. The plain
-    # postgres:18-alpine image does not ship the extension.
-    # Pinned (PostgreSQL 18.7): a floating tag is never re-pulled by a deploy, so
-    # docker1 sat on 18.6 for weeks after the 18.7 security release. To update,
-    # change the tag and digest here and deploy; stay on the Debian 12 build (a
-    # newer Debian changes glibc collation and needs text indexes rebuilt).
-    image: pgvector/pgvector:0.8.7-pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+    # pgvector/pgvector is required: the KG, hybrid retrieval, and Page Graph
+    # subsystems all use the `vector` extension. The plain postgres:19-alpine
+    # image does not ship the extension.
+    # Pinned (PostgreSQL 19.0, the Debian 12 build; pgvector 0.8.7): a floating
+    # tag is never re-pulled by a deploy. To update a minor, change the tag and
+    # digest here and deploy; stay on the Debian 12 build (a newer Debian changes
+    # glibc collation and needs text indexes rebuilt). A MAJOR bump is a dump and
+    # restore onto a new pgdata<major> volume using `bin/remote.sh pg-upgrade`,
+    # never an image swap; the old volume is the rollback.
+    image: pgvector/pgvector:0.8.7-pg19@sha256:89879f41d564f67b0c1462a491d16fcbc6de39ac10db17e7a4bba2138a5e0ba5
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-wikantik}
@@ -17,7 +19,7 @@ services:
       # pg18+ Docker images store data under a version-specific subdir and
       # expect the volume at /var/lib/postgresql (not .../data) — mounting
       # the old .../data path makes the image refuse to start.
-      - pgdata:/var/lib/postgresql
+      - pgdata19:/var/lib/postgresql
       - ./docker/db:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wikantik} -d ${POSTGRES_DB:-wikantik}"]
@@ -62,7 +64,7 @@ services:
       retries: 3
 
 volumes:
-  pgdata:
+  pgdata19:
   wikantik-pages:
   wikantik-work:
   wikantik-logs:

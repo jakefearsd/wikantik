@@ -92,7 +92,7 @@ services:
 
   backup:
     # Pinned; keep at the db service's minor version or newer.
-    image: postgres:18.7-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
+    image: postgres:19.0-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa
     restart: unless-stopped
     logging: *default-logging
     depends_on:
@@ -129,7 +129,7 @@ services:
       # root:root 0600 before exec'ing crond, so the fix is self-applying and
       # immune to host checkout permissions.
       - ./docker/backup/crontab:/opt/wikantik/crontab:ro
-      # postgres:18 declares a VOLUME here that the sidecar never uses. Left alone it
+      # postgres:19 declares a VOLUME here that the sidecar never uses. Left alone it
       # is a new anonymous volume after every `down`; a named one is reused.
       - backup-unused-pgdata:/var/lib/postgresql
     entrypoint: ["sh", "-c", "cp /opt/wikantik/crontab /etc/crontabs/root && chown root:root /etc/crontabs/root && chmod 600 /etc/crontabs/root && exec crond -f -d 8"]

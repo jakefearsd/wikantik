@@ -58,7 +58,7 @@
     <nibor-autolink.version>0.12.0</nibor-autolink.version>
     <freshcookies-security.version>0.60</freshcookies-security.version>
     <gson.version>2.15.0</gson.version>
-    <pgvector.image>pgvector/pgvector:0.8.7-pg18</pgvector.image>
+    <pgvector.image>pgvector/pgvector:0.8.7-pg19</pgvector.image>
     <postgresql-jdbc.version>42.7.15</postgresql-jdbc.version>
     <jakarta-activation.version>2.0.1</jakarta-activation.version>
     <jakarta-activation-api.version>2.1.4</jakarta-activation-api.version>

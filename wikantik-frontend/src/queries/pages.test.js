@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
-import { pageKeys, useBacklinks, useSimilarPages, usePageHistory, usePageSource, usePageDiff, usePageGraphSnapshot, usePageView, resetIslandForTests, afterPageWrite, useRenamePage, useDeletePage } from './pages';
+import { pageKeys, useBacklinks, useSimilarPages, usePageHistory, usePageSource, usePageDiff, usePageGraphSnapshot, usePageView, resetIslandForTests, afterPageWrite, useRenamePage, useDeletePage, useRecentChanges, usePageTitles, useClusters, useClusterPages, usePageCluster, usePageNameSearch, useOpenDailyNote } from './pages';
 import { createTestQueryClient, queryClientWrapper } from '../test/queryClient';
 import { api } from '../api/client';
 
-vi.mock('../api/client', () => ({ api: { getBacklinks: vi.fn(), getSimilarPages: vi.fn(), getHistory: vi.fn(), getDiff: vi.fn(), pageGraph: { getSnapshot: vi.fn() }, getPage: vi.fn(), renamePage: vi.fn(), deletePage: vi.fn(), assignBlockId: vi.fn() } }));
+vi.mock('../api/client', () => ({ api: { getBacklinks: vi.fn(), getSimilarPages: vi.fn(), getHistory: vi.fn(), getDiff: vi.fn(), pageGraph: { getSnapshot: vi.fn() }, getPage: vi.fn(), renamePage: vi.fn(), deletePage: vi.fn(), assignBlockId: vi.fn(), getRecentChanges: vi.fn(), listPages: vi.fn(), listClusters: vi.fn(), listClusterPages: vi.fn() } }));
 
 const perPage = (n) => [
   pageKeys.view(n), pageKeys.previews(n), pageKeys.preview(n, 's'), pageKeys.backlinks(n),
@@ -168,5 +168,73 @@ describe('page panel hooks', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(client.getQueryData(['pages', 'graph'])).toEqual({ nodes: [] });
     expect(api.pageGraph.getSnapshot).toHaveBeenCalledWith({ signal: expect.anything() });
+  });
+});
+
+describe('navigation hooks', () => {
+  it('useRecentChanges fetches the limit, and stays idle when disabled', async () => {
+    api.getRecentChanges.mockResolvedValue({ changes: [{ name: 'A' }] });
+    const { result } = renderHook(() => useRecentChanges(8), { wrapper: queryClientWrapper() });
+    await waitFor(() => expect(result.current.data).toEqual({ changes: [{ name: 'A' }] }));
+    expect(api.getRecentChanges).toHaveBeenCalledWith(8);
+    api.getRecentChanges.mockClear();
+    renderHook(() => useRecentChanges(8, { enabled: false }), { wrapper: queryClientWrapper() });
+    expect(api.getRecentChanges).not.toHaveBeenCalled();
+  });
+
+  it('usePageTitles maps names to titles and is idle while the names are empty', async () => {
+    api.listPages.mockResolvedValue({ pages: [{ name: 'A', title: 'Alpha' }, { name: 'B' }] });
+    const empty = renderHook(() => usePageTitles([]), { wrapper: queryClientWrapper() });
+    expect(api.listPages).not.toHaveBeenCalled();
+    expect(empty.result.current.fetchStatus).toBe('idle');
+    const { result } = renderHook(() => usePageTitles(['A', 'B']), { wrapper: queryClientWrapper() });
+    await waitFor(() => expect(result.current.data).toEqual({ A: 'Alpha', B: undefined }));
+    expect(api.listPages).toHaveBeenCalledWith({ names: ['A', 'B'], limit: 2, signal: expect.any(AbortSignal) });
+  });
+
+  it('useClusters waits for enabled', async () => {
+    api.listClusters.mockResolvedValue({ clusters: [] });
+    const { result, rerender } = renderHook(({ on }) => useClusters({ enabled: on }), { wrapper: queryClientWrapper(), initialProps: { on: false } });
+    expect(api.listClusters).not.toHaveBeenCalled();
+    rerender({ on: true });
+    await waitFor(() => expect(result.current.data).toEqual({ clusters: [] }));
+  });
+
+  it('useClusterPages passes the cluster and the signal', async () => {
+    api.listClusterPages.mockResolvedValue({ pages: [] });
+    const { result } = renderHook(() => useClusterPages('ops'), { wrapper: queryClientWrapper() });
+    await waitFor(() => expect(result.current.data).toEqual({ pages: [] }));
+    expect(api.listClusterPages).toHaveBeenCalledWith('ops', { signal: expect.any(AbortSignal) });
+  });
+
+  it('usePageCluster yields the cluster string or null, and keeps the previous answer while the next loads', async () => {
+    let resolveB;
+    api.listPages.mockImplementation(({ names }) => (names[0] === 'A'
+      ? Promise.resolve({ pages: [{ cluster: 'security' }] })
+      : new Promise((r) => { resolveB = r; })));
+    const { result, rerender } = renderHook(({ n }) => usePageCluster(n), { wrapper: queryClientWrapper(), initialProps: { n: 'A' } });
+    await waitFor(() => expect(result.current.data).toBe('security'));
+    rerender({ n: 'B' });
+    expect(result.current.data).toBe('security');
+    await act(async () => { resolveB({ pages: [] }); });
+    await waitFor(() => expect(result.current.data).toBeNull());
+  });
+
+  it('usePageNameSearch asks for 8 matches, only with a term', async () => {
+    api.listPages.mockResolvedValue({ pages: [{ name: 'A' }] });
+    renderHook(() => usePageNameSearch(''), { wrapper: queryClientWrapper() });
+    expect(api.listPages).not.toHaveBeenCalled();
+    const { result } = renderHook(() => usePageNameSearch('al'), { wrapper: queryClientWrapper() });
+    await waitFor(() => expect(result.current.data).toEqual({ pages: [{ name: 'A' }] }));
+    expect(api.listPages).toHaveBeenCalledWith({ q: 'al', limit: 8, signal: expect.any(AbortSignal) });
+  });
+
+  it('useOpenDailyNote returns a function that opens the daily note through the api', async () => {
+    api.listPages.mockResolvedValue({ pages: [] });
+    api.listClusters.mockResolvedValue({ clusters: [] });
+    const go = vi.fn();
+    const { result } = renderHook(() => useOpenDailyNote(), { wrapper: queryClientWrapper() });
+    await act(async () => { await result.current(go); });
+    expect(go).toHaveBeenCalledWith(expect.stringMatching(/^\/edit\/\d{4}-\d{2}-\d{2}$/), expect.anything());
   });
 });

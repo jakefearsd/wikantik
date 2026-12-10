@@ -3,7 +3,7 @@ import ClusterTree from './ClusterTree';
 import { BLOG_URL } from '../utils/siteLinks';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { HOME_PAGE, HOME_PATH } from '../utils/homePage';
-import { api } from '../api/client';
+import { useRecentChanges, usePageTitles } from '../queries/pages';
 import { useAuth } from '../hooks/useAuth';
 import { useDarkMode } from '../hooks/useDarkMode';
 import { useWorkUnread } from '../hooks/useWorkUnread';
@@ -21,9 +21,6 @@ export default function Sidebar({ collapsed, mobileOpen = false, onMobileClose =
   // The front page is served at "/", which carries no :name param.
   const { pathname } = useLocation();
   const activePage = routeName ?? (pathname === HOME_PATH ? HOME_PAGE : undefined);
-  const [titles, setTitles] = useState({});
-  const [recentChanges, setRecentChanges] = useState([]);
-  const [recentChangesError, setRecentChangesError] = useState(false);
   const { openNewPage } = useNewPage();
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -35,20 +32,19 @@ export default function Sidebar({ collapsed, mobileOpen = false, onMobileClose =
     ? [{ id: 'import-vault', title: 'Import Obsidian vault…', section: 'Page', run: () => setImportOpen(true) }]
     : []), [user?.canCreatePages]);
   useRegisterCommands(importCommands, [importCommands]);
+  const recent = useRecentChanges(20);
+  const recentChanges = useMemo(() => recent.data?.changes || [], [recent.data]);
+  const recentChangesError = recent.isError;
+  // The change feed carries page names only; readers are shown titles.
+  const recentNames = useMemo(() => recentChanges.map((c) => c.name), [recentChanges]);
+  const titleQuery = usePageTitles(recentNames);
+  const titles = titleQuery.data || {};
   useEffect(() => {
-    api.getRecentChanges(20).then(d => {
-      const changes = d.changes || [];
-      setRecentChanges(changes);
-      if (changes.length === 0) return undefined;
-      // The change feed carries page names only; readers are shown titles.
-      return api.listPages({ names: changes.map(c => c.name), limit: changes.length })
-        .then(t => setTitles(Object.fromEntries((t.pages || []).map(p => [p.name, p.title]))))
-        .catch((e) => console.warn('Sidebar: failed to load recent page titles', e));
-    }).catch((e) => {
-      console.warn('Sidebar: failed to load recent changes', e);
-      setRecentChangesError(true);
-    });
-  }, []);
+    if (recent.error) console.warn('Sidebar: failed to load recent changes', recent.error);
+  }, [recent.error]);
+  useEffect(() => {
+    if (titleQuery.error) console.warn('Sidebar: failed to load recent page titles', titleQuery.error);
+  }, [titleQuery.error]);
 
   const navLink = (to, label) => {
     const isActive = activePage === (to === HOME_PATH ? HOME_PAGE : to.replace('/wiki/', ''));

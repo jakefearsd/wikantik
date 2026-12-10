@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api } from '../api/client';
+import { useRecentChanges, usePageNameSearch } from '../queries/pages';
+import { useTypeaheadSearch } from '../queries/search';
 import { useAuth } from '../hooks/useAuth';
 import { useRecentlyViewed } from '../hooks/useRecentlyViewed';
 import { useCommands, useRunCommand } from '../commands/useCommands';
@@ -51,10 +52,9 @@ function queryRows({ term, pages, fullText, pageError }) {
 export default function QuickOverlay({ mode = 'pages', onClose }) {
   const seedFor = (m) => (m === 'commands' ? '>' : '');
   const [query, setQuery] = useState(seedFor(mode));
-  const [pages, setPages] = useState([]);
-  const [pageError, setPageError] = useState(false);
-  const [fullText, setFullText] = useState([]);
-  const [recentChanges, setRecentChanges] = useState([]);
+  // The typed term, delayed: page names after 80 ms of quiet, full text after 200 ms. The queries key on these.
+  const [pageTerm, setPageTerm] = useState('');
+  const [textTerm, setTextTerm] = useState('');
   const [focused, setFocused] = useState(0);
   // Re-seed when the mode changes while open (Ctrl-P over Ctrl-K): adjust during render, not in an effect.
   const [seededMode, setSeededMode] = useState(mode);
@@ -79,42 +79,34 @@ export default function QuickOverlay({ mode = 'pages', onClose }) {
   useEffect(() => { inputRef.current?.focus(); }, []);
 
   useEffect(() => {
-    if (login || isCommand) return undefined;
-    let cancelled = false;
-    api.getRecentChanges(8)
-      .then((d) => { if (!cancelled) setRecentChanges((d?.changes || []).map((c) => c.name)); })
-      .catch((err) => console.warn('[quick-overlay] recent changes unavailable', err?.message || err));
-    return () => { cancelled = true; };
-  }, [login, isCommand]);
-
-  useEffect(() => {
-    if (isCommand || !term) return undefined; // rows ignore pages when there is no term — no state reset needed
-    let cancelled = false;
-    const id = setTimeout(() => {
-      api.listPages({ q: term, limit: 8 })
-        .then((d) => { if (!cancelled) { setPages((d?.pages || []).map(toEntry)); setPageError(false); } })
-        .catch((err) => {
-          console.warn('[quick-overlay] page search failed', err?.message || err);
-          if (!cancelled) { setPages([]); setPageError(true); }
-        });
-    }, 80);
-    return () => { cancelled = true; clearTimeout(id); };
+    if (isCommand || !term) return undefined; // rows ignore the matches when there is no term
+    const id = setTimeout(() => setPageTerm(term), 80);
+    return () => clearTimeout(id);
   }, [term, isCommand]);
 
   useEffect(() => {
     if (isCommand || !term) return undefined;
-    const ctl = new AbortController();
-    const id = setTimeout(() => {
-      api.search(term, 8, { typeahead: true, signal: ctl.signal })
-        .then((d) => setFullText((d?.results || []).map(toEntry)))
-        .catch((err) => {
-          if (err?.name === 'AbortError') return;
-          console.warn('[quick-overlay] full-text search failed', err?.message || err);
-          setFullText([]);
-        });
-    }, 200);
-    return () => { ctl.abort(); clearTimeout(id); };
+    const id = setTimeout(() => setTextTerm(term), 200);
+    return () => clearTimeout(id);
   }, [term, isCommand]);
+
+  const recentQuery = useRecentChanges(8, { enabled: !login && !isCommand });
+  const recentChanges = useMemo(() => (recentQuery.data?.changes || []).map((c) => c.name), [recentQuery.data]);
+  const pageQuery = usePageNameSearch(pageTerm, { enabled: !isCommand && !!term });
+  const textQuery = useTypeaheadSearch(textTerm, { enabled: !isCommand && !!term });
+  const pageError = pageQuery.isError;
+  const pages = useMemo(() => (pageQuery.data?.pages || []).map(toEntry), [pageQuery.data]);
+  const fullText = useMemo(() => (textQuery.data?.results || []).map(toEntry), [textQuery.data]);
+
+  useEffect(() => {
+    if (recentQuery.error) console.warn('[quick-overlay] recent changes unavailable', recentQuery.error?.message || recentQuery.error);
+  }, [recentQuery.error]);
+  useEffect(() => {
+    if (pageQuery.error) console.warn('[quick-overlay] page search failed', pageQuery.error?.message || pageQuery.error);
+  }, [pageQuery.error]);
+  useEffect(() => {
+    if (textQuery.error) console.warn('[quick-overlay] full-text search failed', textQuery.error?.message || textQuery.error);
+  }, [textQuery.error]);
 
   const rows = useMemo(() => {
     if (isCommand) return commandRows(commands, term);

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
-import { searchKeys, useSearch } from './search';
+import { searchKeys, useSearch, useTypeaheadSearch } from './search';
 import { queryClientWrapper } from '../test/queryClient';
 import { api } from '../api/client';
 
@@ -46,5 +46,16 @@ describe('useSearch', () => {
     await waitFor(() => expect(result.current.data.results.map((r) => r.name)).toEqual(['A', 'B']));
     expect(result.current.data.nextCursor).toBeNull();
     expect(result.current.hasNextPage).toBe(false);
+  });
+});
+
+describe('useTypeaheadSearch', () => {
+  it('asks for 8 typeahead results with the signal, only with a term', async () => {
+    api.search.mockResolvedValue({ results: [{ name: 'A' }] });
+    renderHook(() => useTypeaheadSearch(''), { wrapper: queryClientWrapper() });
+    expect(api.search).not.toHaveBeenCalled();
+    const { result } = renderHook(() => useTypeaheadSearch('foo'), { wrapper: queryClientWrapper() });
+    await waitFor(() => expect(result.current.data).toEqual({ results: [{ name: 'A' }] }));
+    expect(api.search).toHaveBeenCalledWith('foo', 8, { typeahead: true, signal: expect.any(AbortSignal) });
   });
 });

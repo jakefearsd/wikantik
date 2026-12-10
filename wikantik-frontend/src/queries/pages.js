@@ -1,5 +1,7 @@
+import { useCallback } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
+import { openDailyNote } from '../utils/dailyNote';
 
 /**
  * Query keys for wiki pages. Everything about one page nests under `['page', name]`; lists that span pages
@@ -117,6 +119,74 @@ export function usePageGraphSnapshot() {
     queryKey: pageKeys.graph(),
     queryFn: ({ signal }) => api.pageGraph.getSnapshot({ signal }),
   });
+}
+
+/** The newest changes (`{ changes }`, viewer-filtered); `enabled` defers the fetch (default on). */
+export function useRecentChanges(limit, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: pageKeys.recentChanges(limit),
+    queryFn: () => api.getRecentChanges(limit),
+    enabled,
+  });
+}
+
+const toTitleMap = (d) => Object.fromEntries((d?.pages || []).map((p) => [p.name, p.title]));
+
+/** `{ name: title }` for the given page names. Dependent: idle while the list of names is empty. */
+export function usePageTitles(names, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: pageKeys.titles(names),
+    queryFn: ({ signal }) => api.listPages({ names, limit: names.length, signal }),
+    enabled: enabled && names.length > 0,
+    select: toTitleMap,
+  });
+}
+
+/** Every declared cluster (`{ clusters }`); `enabled` defers the fetch until the tree is opened. */
+export function useClusters({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: pageKeys.clusters(),
+    queryFn: () => api.listClusters(),
+    enabled,
+  });
+}
+
+/** The pages of one cluster (`{ pages }`). */
+export function useClusterPages(cluster, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: pageKeys.clusterPages(cluster),
+    queryFn: ({ signal }) => api.listClusterPages(cluster, { signal }),
+    enabled: enabled && !!cluster,
+  });
+}
+
+/**
+ * The cluster that holds page `name` (a string, or null). Keeps the previous page's answer showing until the new
+ * one arrives, so the tree does not collapse while navigating.
+ */
+export function usePageCluster(name) {
+  return useQuery({
+    queryKey: pageKeys.pageCluster(name),
+    queryFn: ({ signal }) => api.listPages({ names: [name], limit: 1, signal }),
+    enabled: !!name,
+    select: (d) => d?.pages?.[0]?.cluster || null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Page-name matches for `term` (`{ pages }`); keeps the previous suggestions while the next term loads. */
+export function usePageNameSearch(term, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: pageKeys.pageSearch(term),
+    queryFn: ({ signal }) => api.listPages({ q: term, limit: 8, signal }),
+    enabled: enabled && !!term,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Returns `(go) => Promise`: open today's daily note, navigating with the guarded `go`. */
+export function useOpenDailyNote() {
+  return useCallback((go) => openDailyNote({ api, go }), []);
 }
 
 /**

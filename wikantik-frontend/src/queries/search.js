@@ -1,10 +1,11 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
 
 export const searchKeys = {
   all: () => ['search'],
   query: (query) => ['search', 'query', query],
   tag: (tag) => ['search', 'tag', tag],
+  typeahead: (term) => ['search', 'typeahead', term],
 };
 
 /** A structural-index page descriptor in the shape a search result card reads (no score: it is a list, not a ranking). */
@@ -56,4 +57,14 @@ export function useSearch({ query, tag }) {
     hasNextPage: q.hasNextPage,
     isFetchingNextPage: q.isFetchingNextPage,
   };
+}
+
+/** The quick overlay's full-text suggestions (`{ results }`, 8 at most); keeps the old ones while the next term loads. */
+export function useTypeaheadSearch(term, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: searchKeys.typeahead(term),
+    queryFn: ({ signal }) => api.search(term, 8, { typeahead: true, signal }),
+    enabled: enabled && !!term,
+    placeholderData: keepPreviousData,
+  });
 }

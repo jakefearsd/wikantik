@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent, act } from '@testing-library/react';
+import { renderWithQueryClient } from '../test/queryClient';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 vi.mock('../api/client', () => ({
@@ -32,7 +33,7 @@ import { useWorkUnread } from '../hooks/useWorkUnread';
 import { useDarkMode } from '../hooks/useDarkMode';
 
 const renderSidebar = (initialEntry = '/', extraProps = {}) =>
-  render(
+  renderWithQueryClient(
     <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path="/wiki/:name" element={<Sidebar collapsed={false} onToggle={() => {}} {...extraProps} />} />
@@ -199,7 +200,7 @@ describe('Sidebar', () => {
       expect(api.listClusterPages).not.toHaveBeenCalled();
       fireEvent.click(ops);
       expect(await screen.findByRole('link', { name: 'Deploy Guide' })).toHaveAttribute('href', '/wiki/DeployGuide');
-      expect(api.listClusterPages).toHaveBeenCalledWith('operations');
+      expect(api.listClusterPages).toHaveBeenCalledWith('operations', { signal: expect.any(AbortSignal) });
     });
 
     it('shows titles, puts the hub first, and leaves a sub-cluster\'s pages to its own section', async () => {
@@ -221,6 +222,20 @@ describe('Sidebar', () => {
       expect(screen.queryByRole('link', { name: 'Deploy Guide' })).not.toBeInTheDocument();
     });
 
+    it('keeps a cluster\'s pages when its section is closed and opened again', async () => {
+      renderSidebar('/wiki/Main');
+      expandClusters();
+      const ops = await screen.findByRole('button', { name: /operations/ });
+      fireEvent.click(ops);
+      await screen.findByRole('link', { name: 'Deploy Guide' });
+      fireEvent.click(ops);
+      expect(screen.queryByRole('link', { name: 'Deploy Guide' })).not.toBeInTheDocument();
+      fireEvent.click(ops);
+      // straight from the cache: no "Loading…" in between
+      expect(screen.getByRole('link', { name: 'Deploy Guide' })).toBeInTheDocument();
+      expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    });
+
     it('says so when a cluster\'s pages cannot be loaded', async () => {
       api.listClusterPages.mockRejectedValue(new Error('boom'));
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -228,6 +243,38 @@ describe('Sidebar', () => {
       expandClusters();
       fireEvent.click(await screen.findByRole('button', { name: /operations/ }));
       expect(await screen.findByText(/couldn't load this cluster/i)).toBeInTheDocument();
+      warnSpy.mockRestore();
+    });
+  });
+
+  describe('recent changes titles', () => {
+    it('recent changes titles load after recent changes', async () => {
+      let resolveChanges;
+      api.getRecentChanges.mockReturnValue(new Promise((r) => { resolveChanges = r; }));
+      api.listPages.mockResolvedValue({ pages: [{ name: 'Alpha', title: 'The Alpha Page' }] });
+      renderSidebar('/wiki/Main');
+      expect(api.listPages).not.toHaveBeenCalled();
+      await act(async () => { resolveChanges({ changes: [{ name: 'Alpha' }] }); });
+      expect(await screen.findByRole('link', { name: 'The Alpha Page' })).toBeInTheDocument();
+      expect(api.getRecentChanges).toHaveBeenCalledTimes(1);
+      expect(api.listPages).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not look up titles when there are no recent changes', async () => {
+      renderSidebar('/wiki/Main');
+      await vi.waitFor(() => expect(api.getRecentChanges).toHaveBeenCalledWith(20));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(api.listPages).not.toHaveBeenCalled();
+    });
+
+    it('keeps the plain names and warns when only the titles fail', async () => {
+      api.getRecentChanges.mockResolvedValue({ changes: [{ name: 'Alpha' }] });
+      api.listPages.mockRejectedValue(new Error('boom'));
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      renderSidebar('/wiki/Main');
+      expect(await screen.findByRole('link', { name: 'Alpha' })).toBeInTheDocument();
+      await vi.waitFor(() => expect(warnSpy).toHaveBeenCalledWith('Sidebar: failed to load recent page titles', expect.any(Error)));
+      expect(screen.queryByText(/couldn't load/i)).not.toBeInTheDocument();
       warnSpy.mockRestore();
     });
   });
@@ -245,7 +292,7 @@ describe('Sidebar', () => {
       renderSidebar('/wiki/Main');
       expect(await screen.findByRole('link', { name: 'Large Language Models Since 2020' })).toHaveAttribute('href', '/wiki/LlmsSinceTwentyTwenty');
       expect(screen.getByRole('link', { name: 'Untitled' })).toBeInTheDocument();
-      expect(api.listPages).toHaveBeenCalledWith({ names: ['LlmsSinceTwentyTwenty', 'Untitled'], limit: 2 });
+      expect(api.listPages).toHaveBeenCalledWith({ names: ['LlmsSinceTwentyTwenty', 'Untitled'], limit: 2, signal: expect.any(AbortSignal) });
     });
   });
 

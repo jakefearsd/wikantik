@@ -5,6 +5,7 @@ import { NavigationGuardProvider } from '../navigation/NavigationGuardProvider';
 import { __resetRegistryForTest, getCommands, runCommand } from './registry';
 import { useGlobalCommands } from './useGlobalCommands';
 import { api } from '../api/client';
+import { queryClientWrapper } from '../test/queryClient';
 import { useNavigationGuard } from '../navigation/NavigationGuardProvider';
 
 vi.mock('../api/client', () => ({ api: { listPages: vi.fn(), listClusters: vi.fn() } }));
@@ -14,13 +15,14 @@ function DirtyHost(props) { useGlobalCommands(props); useNavigationGuard(true); 
 function Host(props) { useGlobalCommands(props); return null; }
 
 function mount(path, props) {
+  const Wrapper = queryClientWrapper();
   return render(
-    <MemoryRouter initialEntries={[path]}>
+    <Wrapper><MemoryRouter initialEntries={[path]}>
       <NavigationGuardProvider>
         <Host {...props} />
         <Probe />
       </NavigationGuardProvider>
-    </MemoryRouter>,
+    </MemoryRouter></Wrapper>,
   );
 }
 const ids = () => getCommands().map((c) => c.id);
@@ -81,8 +83,9 @@ describe('useGlobalCommands', () => {
 
   it('daily-note asks first when the current page has unsaved changes', async () => {
     api.listPages.mockResolvedValue({ pages: [{ name: 'x' }] });
-    render(<MemoryRouter initialEntries={['/edit/Alpha']}><NavigationGuardProvider>
-      <DirtyHost openOverlay={vi.fn()} toggleSidebar={vi.fn()} /><Probe /></NavigationGuardProvider></MemoryRouter>);
+    const Wrapper = queryClientWrapper();
+    render(<Wrapper><MemoryRouter initialEntries={['/edit/Alpha']}><NavigationGuardProvider>
+      <DirtyHost openOverlay={vi.fn()} toggleSidebar={vi.fn()} /><Probe /></NavigationGuardProvider></MemoryRouter></Wrapper>);
     await act(async () => { await runCommand('daily-note'); });
     expect(screen.getByTestId('guard-dialog')).toBeInTheDocument();
     expect(screen.getByTestId('loc')).toHaveTextContent('/edit/Alpha');

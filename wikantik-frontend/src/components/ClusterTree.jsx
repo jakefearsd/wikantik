@@ -1,24 +1,18 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api/client';
+import { useClusters, useClusterPages, usePageCluster } from '../queries/pages';
 import CollapsibleSection from './CollapsibleSection';
 
 const byTitle = (a, b) => (a.title || a.slug).localeCompare(b.title || b.slug);
 
 /** The pages of one cluster, fetched when its section is first opened. */
 function ClusterMembers({ cluster, hub, activePage, onNavigate }) {
-  // null = loading, false = failed, array = loaded.
-  const [members, setMembers] = useState(null);
+  const query = useClusterPages(cluster);
   useEffect(() => {
-    let live = true;
-    api.listClusterPages(cluster)
-      .then((d) => { if (live) setMembers(d?.pages || []); })
-      .catch((e) => {
-        console.warn(`Sidebar: failed to load cluster ${cluster}`, e);
-        if (live) setMembers(false);
-      });
-    return () => { live = false; };
-  }, [cluster]);
+    if (query.error) console.warn(`Sidebar: failed to load cluster ${cluster}`, query.error);
+  }, [cluster, query.error]);
+  // null = loading, false = failed, array = loaded.
+  const members = query.isError ? false : (query.isSuccess ? (query.data?.pages || []) : null);
 
   const link = (p, label) => (
     <Link
@@ -51,29 +45,18 @@ function ClusterMembers({ cluster, hub, activePage, onNavigate }) {
  * Mounted only while "Browse Clusters" is open, so a reader who never opens it costs no request.
  */
 export default function ClusterTree({ activePage, onNavigate = () => {} }) {
-  const [clusters, setClusters] = useState(null);
-  const [activeCluster, setActiveCluster] = useState(null);
-
+  const clusterQuery = useClusters();
+  const clusters = clusterQuery.isError ? false : (clusterQuery.isSuccess ? (clusterQuery.data?.clusters || []) : null);
   useEffect(() => {
-    let live = true;
-    api.listClusters()
-      .then((d) => { if (live) setClusters(d?.clusters || []); })
-      .catch((e) => {
-        console.warn('Sidebar: failed to load clusters', e);
-        if (live) setClusters(false);
-      });
-    return () => { live = false; };
-  }, []);
+    if (clusterQuery.error) console.warn('Sidebar: failed to load clusters', clusterQuery.error);
+  }, [clusterQuery.error]);
 
   // Which cluster holds the page being read, so its section starts open.
+  const pageClusterQuery = usePageCluster(activePage);
+  const activeCluster = pageClusterQuery.data ?? null;
   useEffect(() => {
-    if (!activePage) return undefined;
-    let live = true;
-    api.listPages({ names: [activePage], limit: 1 })
-      .then((d) => { if (live) setActiveCluster(d?.pages?.[0]?.cluster || null); })
-      .catch((e) => console.warn('Sidebar: failed to find the cluster of the current page', e));
-    return () => { live = false; };
-  }, [activePage]);
+    if (pageClusterQuery.error) console.warn('Sidebar: failed to find the cluster of the current page', pageClusterQuery.error);
+  }, [pageClusterQuery.error]);
 
   if (clusters === null) return <div className="personal-empty">Loading…</div>;
   if (clusters === false) return <div className="personal-empty">Couldn't load the clusters.</div>;

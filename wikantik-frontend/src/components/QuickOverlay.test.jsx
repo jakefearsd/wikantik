@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { renderWithQueryClient } from '../test/queryClient';
 
 vi.mock('../api/client', () => ({
   api: { listPages: vi.fn(), search: vi.fn(), getRecentChanges: vi.fn() },
@@ -19,11 +20,12 @@ import { api } from '../api/client';
 import { registerCommands, __resetRegistryForTest } from '../commands/registry';
 import QuickOverlay from './QuickOverlay';
 
-const renderOverlay = (props) => render(
+const renderOverlay = (props) => renderWithQueryClient(
   <MemoryRouter><QuickOverlay mode="pages" onClose={vi.fn()} {...props} /></MemoryRouter>);
 const input = () => screen.getByTestId('search-overlay-input');
 const type = (v) => fireEvent.change(input(), { target: { value: v } });
-const settle = () => act(() => vi.advanceTimersByTimeAsync(300));
+// Debounce timers fire inside act, which defers the re-render that starts the query: advance in rounds.
+const settle = async () => { for (let i = 0; i < 3; i += 1) await act(() => vi.advanceTimersByTimeAsync(300)); };
 
 describe('QuickOverlay', () => {
   beforeEach(() => {
@@ -48,9 +50,56 @@ describe('QuickOverlay', () => {
     const rows = screen.getAllByTestId('quick-row').map((r) => `${r.dataset.kind}:${r.dataset.pageName ?? ''}`);
     expect(rows).toEqual(['page:IndexFundsHub', 'page:LowCostIndexFundInvesting', 'fulltext:BondLadders',
                           'search:', 'create:']);
-    expect(api.listPages).toHaveBeenCalledWith({ q: 'index fund', limit: 8 });
+    expect(api.listPages).toHaveBeenCalledWith({ q: 'index fund', limit: 8, signal: expect.any(AbortSignal) });
     expect(screen.getByText('Search full text for “index fund”')).toBeInTheDocument();
     expect(screen.getByText('Create page “index fund”')).toBeInTheDocument();
+  });
+
+  it('typing debounces: one page-name request per 80 ms pause and one full-text request per 200 ms pause', async () => {
+    api.listPages.mockResolvedValue({ pages: [{ name: 'Alpha' }] });
+    api.search.mockResolvedValue({ results: [] });
+    renderOverlay();
+    type('a');
+    await act(() => vi.advanceTimersByTimeAsync(40));
+    type('al');
+    await act(() => vi.advanceTimersByTimeAsync(40));
+    type('alp');
+    await act(() => vi.advanceTimersByTimeAsync(100)); // 100 ms of quiet: past the 80 ms delay, before the 200 ms one
+    expect(api.listPages).toHaveBeenCalledTimes(1);
+    expect(api.listPages).toHaveBeenCalledWith({ q: 'alp', limit: 8, signal: expect.any(AbortSignal) });
+    expect(api.search).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(150));
+    expect(api.search).toHaveBeenCalledTimes(1);
+    expect(api.search).toHaveBeenCalledWith('alp', 8, { typeahead: true, signal: expect.any(AbortSignal) });
+    await settle();
+    expect(api.listPages).toHaveBeenCalledTimes(1);
+    expect(api.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the previous suggestions showing while the next term loads, and cancels the superseded request', async () => {
+    const signals = {};
+    api.listPages.mockImplementation(({ q, signal }) => {
+      signals[q] = signal;
+      return q === 'al' ? Promise.resolve({ pages: [{ name: 'Alpha' }] }) : new Promise(() => {});
+    });
+    api.search.mockResolvedValue({ results: [] });
+    renderOverlay();
+    type('al');
+    await settle();
+    expect(screen.getByText('Alpha')).toBeInTheDocument();
+    type('alp');
+    await settle();
+    expect(api.listPages).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Alpha')).toBeInTheDocument(); // the old suggestions, not an empty list
+    type('alph');
+    await settle();
+    expect(signals.alp.aborted).toBe(true);
+  });
+
+  it('does not ask for recent changes in command mode or for a signed-in reader', async () => {
+    renderOverlay({ mode: 'commands' });
+    await settle();
+    expect(api.getRecentChanges).not.toHaveBeenCalled();
   });
 
   it('omits the create row when a page name matches exactly', async () => {

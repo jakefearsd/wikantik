@@ -112,7 +112,7 @@
     <caffeine.version>3.3.1</caffeine.version>
     <ulid-creator.version>5.2.4</ulid-creator.version>
     <jmustache.version>1.16</jmustache.version>
-    <jena.version>6.2.0</jena.version>
+    <jena.version>6.3.0</jena.version>
     <!-- Google Drive connector stack. These move together: google-api-client 2.9.0 requires
          google-http-client 2.x, and the whole http-client family must converge on one version
          (transitives otherwise resolve at a mix via nearest-wins). -->

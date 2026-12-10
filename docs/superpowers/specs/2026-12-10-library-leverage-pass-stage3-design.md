@@ -222,3 +222,28 @@ Each is its own release with its own version string from the owner.
   `isPending`/`error` (keep what the screen shows today).
 - Whether a read used by a single screen gets its own hook or uses a generic one in its area module.
 - Narrowing the work invalidation table where a test proves the narrower set suffices.
+
+## Plan-time corrections (2026-12-10, from the 3a inventory)
+
+Found while planning 3a; each corrects a statement above, which stays as written for the record.
+
+1. **`useUnreadMentions` does not poll.** It fetches on mount and when the tab becomes visible. It becomes a query
+   with `refetchOnWindowFocus: true` (TanStack's focus event is `visibilitychange`), not a 60-second interval:
+   an interval would add requests. Only `useWorkUnread` (3b) gets the interval with back-off.
+2. **The identity reset skips the first resolution.** `useAuth`'s identity goes from `null` to its first value on
+   every page load; resetting then would refetch every mounted query at startup and double the startup requests.
+   The reset fires only when a known identity changes to a different one. (The first fetches already carry the
+   session cookie, so they are right for the real viewer.)
+3. **The page view's server-supplied page is used once.** `initialData` returns the data island only on the first
+   mount after the page loads. After an identity change the reset must not put the previous viewer's page back on
+   screen (a private page would flash after sign-out), so the view shows its loading state and refetches.
+4. **Admin pages keep their `api` imports until 3c.** Stage 2's admin callers pass fetchers that call `api`, and
+   every admin page writes through `api` directly. 3a converts the admin *pollers* (four tabs, the embeddings
+   back-fill poll, the drift page's status poll) to `refetchInterval`; moving every admin fetcher and write into
+   `src/queries/admin.js` is 3c, and the admin files stay on the temporary allow-list until then.
+5. **Hooks keep their files and export names.** `hooks/useAttachments.js`, `hooks/usePagePreview.js` and the other
+   shared hooks keep their paths and exports, so their consumers and the many test mocks of them stay valid; their
+   bodies call `src/queries/` instead of `api`. `clearPreviewCache` is deleted (the identity reset covers it).
+6. **Capabilities are not reset by identity.** They describe the server, not the viewer; their query gets
+   `staleTime: Infinity` and is excluded from the identity reset (`resetQueries({ predicate })` skips
+   `['capabilities']`).

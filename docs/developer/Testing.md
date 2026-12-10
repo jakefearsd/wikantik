@@ -9,7 +9,7 @@ This page is for developers who write or run Wikantik tests. It describes how th
 
 ## Test against a real database
 
-There is no H2 schema. Tests that touch a database run against a real `pgvector/pgvector:pg18` container started through Docker. The helpers ship in the `wikantik-jdbc` test-jar under `com.wikantik.jdbc.testing`:
+There is no H2 schema. Tests that touch a database run against a real `pgvector/pgvector:0.8.7-pg19` container started through Docker. The helpers ship in the `wikantik-jdbc` test-jar under `com.wikantik.jdbc.testing`:
 
 - `@RequiresPostgres` marks a test class that needs the database. Without Docker the test skips locally with a visible reason. Pass `-Dtests.requireDocker=true` and an absent daemon fails the run instead; CI does this.
 - `PostgresTestDb.createDataSource()` returns a data source on one container per JVM with every migration in `bin/db/migrations/` applied. Call `PostgresTestDb.truncate(tables...)` in `@BeforeEach`. The container is shared across test classes, so never `DROP` or `ALTER` shared tables.

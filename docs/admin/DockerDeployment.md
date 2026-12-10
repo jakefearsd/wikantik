@@ -53,9 +53,9 @@ project name `repo` when deployed with `bin/remote.sh`):
 
 | Service | Image | Role |
 |---------|-------|------|
-| `db` | `pgvector/pgvector`, PostgreSQL 18, pinned by digest in `docker-compose.yml` | PostgreSQL + pgvector: users, groups, policy grants, embeddings, page metadata, `schema_migrations` |
+| `db` | `pgvector/pgvector`, PostgreSQL 19 (pgvector 0.8.7), pinned by digest in `docker-compose.yml` | PostgreSQL + pgvector: users, groups, policy grants, embeddings, page metadata, `schema_migrations` |
 | `wikantik` | `wikantik:latest` (the released image) | Tomcat 11 / JDK 25, the wiki application |
-| `backup` | `postgres:18.x-alpine`, pinned by digest | Scheduled `pg_dump` and page-tree tarball |
+| `backup` | `postgres:19.x-alpine`, pinned by digest | Scheduled `pg_dump` and page-tree tarball |
 
 The production stack bundles no embedder. On docker1, embeddings come from
 `radeongpuembedder`, a separate compose project on the same host (Ollama on the iGPU,
@@ -359,7 +359,7 @@ Both the DB volume and the page bind-mount **survive container replacement**,
 which is what makes a release upgrade a plain image swap (§3).
 
 > **PostgreSQL 18+ data directory.** The `db` service uses
-> `pgvector/pgvector:pg18`. From pg18 the official Postgres Docker images
+> `pgvector/pgvector:0.8.7-pg19`. Since pg18 the official Postgres Docker images
 > store the cluster under a version-specific subdirectory and expect the data
 > volume mounted at `/var/lib/postgresql` — **not** the older
 > `/var/lib/postgresql/data`. Mounting the old path makes the image refuse to
@@ -471,11 +471,12 @@ On a host in the **blue/green topology** (opt-in, `bin/remote.sh topology bluegr
 
 `bin/remote.sh rollback` re-promotes the previous image at any time. The one
 case that is **not** a plain image swap is a Postgres major-version change
-(e.g. pg18→pg19) — that needs a dump/restore or `pg_upgrade`.
+(e.g. pg18→pg19): it needs a dump and restore onto a new volume, which
+`bin/remote.sh pg-upgrade` does. See [WikantikOperations §1.27](WikantikOperations.md#127-major-postgresql-upgrade).
 
 ### Backups
 
-The prod overlay runs a `postgres:18-alpine` backup sidecar: scheduled
+The prod overlay runs a `postgres:19-alpine` backup sidecar: scheduled
 `pg_dump` + `pages.tar.gz` into `${BACKUP_DIR}`, tiered retention (daily /
 weekly / monthly; 30-day daily default). The procedure is encoded in
 `docker/backup/backup.sh` + `docker/backup/restore.sh`.

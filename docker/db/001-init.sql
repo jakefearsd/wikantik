@@ -7,7 +7,7 @@
 -- prevents drift between the container and bare-metal install paths.
 --
 -- pgvector is required by the Knowledge Graph, hybrid retrieval, and Page
--- Graph subsystems; the base image (pgvector/pgvector:pg18) ships the
+-- Graph subsystems; the base image (pgvector/pgvector:0.8.7-pg19) ships the
 -- extension, and installing it needs superuser — which only this initdb
 -- context has.
 

@@ -115,11 +115,11 @@ compose `--profile` flags:
 |---|---|---|
 | `caddy` | `caddy:2-alpine` reverse proxy on 80/443 | Let's Encrypt for a real `WIKANTIK_DOMAIN`, or an internal cert when `WIKANTIK_DOMAIN=localhost`. Requires `PROXY_REMOTE_IP_HEADER=X-Forwarded-For` in `.env` (Caddy's `reverse_proxy` sets that header by default — see [deploy/config/Caddyfile](../../deploy/config/Caddyfile)). |
 | `cloudflared` | `cloudflare/cloudflared:latest` tunnel sidecar | No public ports needed; leave `PROXY_REMOTE_IP_HEADER` unset so it stays at the default `CF-Connecting-IP`. Requires `CLOUDFLARE_TUNNEL_TOKEN`. |
-| `bundled-db` | `pgvector/pgvector:pg18` container, named volume, no host port | The bundled database starts with `max_connections=200` (two app containers at a pool of 90, plus 20 spare). Omit for a managed database (RDS/Cloud SQL), which must itself allow `max_connections` of 200 or more — point `WIKANTIK_CLOUD_DB_HOST`/`WIKANTIK_CLOUD_DB_PORT` at the managed endpoint instead. These are **dedicated cloud vars**, not the shared `POSTGRES_HOST` (which `.env.example` sets to `localhost` for the bare-metal path). |
+| `bundled-db` | `pgvector/pgvector:0.8.7-pg19` container, named volume, no host port | The bundled database starts with `max_connections=200` (two app containers at a pool of 90, plus 20 spare). Omit for a managed database (RDS/Cloud SQL), which must itself allow `max_connections` of 200 or more — point `WIKANTIK_CLOUD_DB_HOST`/`WIKANTIK_CLOUD_DB_PORT` at the managed endpoint instead. These are **dedicated cloud vars**, not the shared `POSTGRES_HOST` (which `.env.example` sets to `localhost` for the bare-metal path). |
 | `embeddings` | `ollama-embed` — CPU-only Ollama sidecar | Pulls `WIKANTIK_EMBEDDING_MODEL_TAG` (default `qwen3-embedding:0.6b`) on start; point `WIKANTIK_EMBEDDING_BASE_URL=http://ollama-embed:11434` at it in `.env`. |
 
 Pick one ingress profile (`caddy` or `cloudflared`), not both. The `backup`
-sidecar (`postgres:18-alpine`, `pg_dump` + pages tarball) is included
+sidecar (`postgres:19-alpine`, `pg_dump` + pages tarball) is included
 unconditionally, matching docker1's posture, and writes its Prometheus
 textfile metrics to a named volume rather than a jakemon-specific host
 path (jakemon isn't part of the cloud v1 topology).

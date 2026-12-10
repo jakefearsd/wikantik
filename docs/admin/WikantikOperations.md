@@ -1116,6 +1116,40 @@ A dropped ssh session does not stop a command half-way: the script ignores `SIGH
 
 **The first release under blue/green** is the routine one: `bin/deploy-release.sh X.Y.Z` on a blue/green host releases into the spare slot and keeps the previous version warm as the spare; `bin/remote.sh rollback` hands back to it.
 
+### 1.27 Major PostgreSQL upgrade
+
+A PostgreSQL **major** change (for example 18 to 19) is not an image swap: the data directory format differs, so the server will not open the old volume. `bin/remote.sh pg-upgrade` does a dump and restore onto a **new** data volume and leaves the old volume untouched as the rollback. A minor release of the same major (19.0 to 19.1) *is* a plain image swap through the normal deploy. Design and evidence: `docs/superpowers/specs/2026-12-10-postgresql-19-upgrade-evaluation.md`.
+
+**When it applies.** The release you are deploying pins a `pgvector/pgvector` image (`docker-compose.yml`, `db` service) whose PostgreSQL major is higher than the one the host's database runs. The data volume key changes with the major (`pgdata19` for 19), which is why the new volume starts empty.
+
+**Sequence.**
+1. Release the version that carries the new pins (`bin/cut-release.sh`, push the tag) and run the full gate.
+2. **Rehearse on a replica** (the procedure in §1.26 "Rehearsing on a replica"): restore the latest production snapshot to the replica on the *old* major, then run `bin/remote.sh pg-upgrade` there and read the counts. Record the timings below.
+3. Cut over production with `REMOTE_ENV_FILE=… bin/remote.sh pg-upgrade`, from a checkout whose compose files and `bin/container.sh` are already on the host (ship them with the release deploy first). `--dry-run` prints what would run.
+
+**Expected downtime:** <measured on the docker2 rehearsal; filled in after Task 7>. The apps are down from step 4 to step 9 below; the dump, restore and verification are the bulk of it.
+
+**What `pg-upgrade` does** (each step prints `pg-upgrade N/9: ...`):
+1. **Preflight**, which changes nothing. It refuses with exit 2 when the target major is older than the running server, when the target volume already exists, when free space on the docker root is under 3 x the database size, or when the state is ambiguous (same major but the state file and volumes do not agree on what ran). When the server is already on the target major it prints "already on PostgreSQL M" and exits 0, so a finished upgrade is a no-op.
+2. The deploy lock is probed. It is a probe, not a held lock: **run nothing else against the host during the cutover** (no deploy, backup, topology change or drill).
+3. The backup sidecar is recreated on the new image (`postgres:19.0-alpine`), so `pg_dump` is at least the new server's version.
+4. The app containers are stopped. Downtime starts here.
+5. `backup daily` runs and its checksums are verified. This **replaces today's 02:00 daily** snapshot with a post-stop one; the NAS pull keeps the 02:00 copy. A failure here starts the apps again and exits 1.
+6. Exact row counts of every public table, and the global roles (`pg_dumpall --globals-only`), are saved before the switch. They live **on the host** under `${REMOTE_REPO_DIR}/.pg-upgrade/` (directory mode 700, files 600), never in `BACKUP_DIR`, which is pulled off-box: the globals file holds role password hashes.
+7. The state file `${REMOTE_REPO_DIR}/.pg-upgrade-state` is written (`old_image`, `old_volume`, `new_volume`, `snapshot`), and `db` starts on the new image and the new volume.
+8. The roles are applied, the snapshot is restored, and four things are checked: per-table counts equal the saved ones, the roles match, no index is invalid, and the `vector` extension is installed.
+9. The apps start and the state file gets `finished=`.
+
+**A failure after the switch** (step 7 or 8) leaves the apps **down** and prints the rollback hint. Nothing is retried automatically. Read the log, then either fix forward and re-run (the preflight reports the state) or roll back.
+
+**Do not run the cutover around 02:00 host time.** The sidecar's cron would write today's daily snapshot while the cutover is using it.
+
+**Rollback: `bin/remote.sh pg-rollback REF`.** REF is a git ref in the local checkout whose `docker-compose.yml` names the *previous* major, for example the previous release tag (`v2.9.11`). Only that one file is shipped; `docker-compose.prod.yml` stays. Preflight (exit 2 on refusal): REF's db major must be lower than this checkout's, the state file must exist, and its `old_volume` must still exist. Then: the apps and `db` are removed, the host's `docker-compose.yml` is saved as `docker-compose.yml.pg-upgrade` and replaced by REF's, the old `db` starts on the old image and volume (healthy, major checked), the apps start (on blue/green the lease is reset first), and `rolled_back=<UTC time>` is appended to the state file. **Writes made since the cutover are lost**: the old volume has none of them. The new volume is left in place. **Revert the pin commit before the next deploy**, or that deploy ships the new compose file again.
+
+**Cleanup, no sooner than 7 days after a good cutover.** Remove the old volume (`docker volume rm`, the name is `old_volume` in the state file), `${REMOTE_REPO_DIR}/.pg-upgrade/` (it holds role password hashes), `${REMOTE_REPO_DIR}/.pg-upgrade-state` and `${REMOTE_REPO_DIR}/docker-compose.yml.pg-upgrade`. These are writes on docker1: hand the user a `!` command. After the volume is gone there is no rollback short of a snapshot restore (`bin/dr-restore.sh`).
+
+**pgvector is separate.** The extension version is the image's `0.8.7` and a PostgreSQL major upgrade restores the extension as the dump recorded it. After a pgvector image bump (minor or major) run `ALTER EXTENSION vector UPDATE;` in the database, then re-check search, as a deliberate step in its own release; pgvector 1.0.0 is a new major and is held back (`docs/developer/dependency-upgrade-log.md`).
+
 ## 2. Backup & Disaster Recovery
 
 See **[BackupAndRecovery.md](BackupAndRecovery.md)** for the complete guide: the 3-2-1 topology
@@ -1235,10 +1269,10 @@ it starts empty. A line is added only with a reason you can defend, never to mak
   Applied to docker1 on 2026-11-09. Setting `UMASK=0022` in the image would also work but
   makes the pages readable by every account on the host.
 
-- The `db` service runs `pgvector/pgvector:pg18`. The pg18+ image stores data under a
+- The `db` service runs `pgvector/pgvector:0.8.7-pg19`. The pg18+ image stores data under a
   version-specific subdirectory and needs the volume at `/var/lib/postgresql`; mounting the
   old `/var/lib/postgresql/data` makes the image refuse to start. Re-check the mount path
-  when you bump the major version, and keep the container's major version level with your
+  when you bump the major version (a major bump on a host with data is §1.27), and keep the container's major version level with your
   local one: `pg_dump` restores forward across versions, not backward.
 - The deploying OS user must be in the `docker` group on the target.
   `bin/remote.sh bootstrap` checks the binaries and daemon reachability (`docker info`) and

@@ -19,7 +19,7 @@ Three independent copies of Wikantik's data exist at all times:
   `pgdata`, which compose prefixes with the project name, for example `repo_pgdata`) and the page tree (bind-mounted from `WIKANTIK_PAGES_DIR`). What the
   application reads and writes every second.
 
-- **Copy 2 — tiered local snapshots on the app host.** The `backup` sidecar (a `postgres:18-alpine`
+- **Copy 2 — tiered local snapshots on the app host.** The `backup` sidecar (a `postgres:19-alpine`
   container running `crond`) fires `docker/backup/backup.sh` on a three-tier schedule. Each run
   produces a self-contained timestamped directory under `${BACKUP_DIR}` on the host (`BACKUP_DIR`; the
   `docker-compose.prod.yml` default is `/srv/wikantik/backups`; set `BACKUP_DIR` in `.env` to change it) with a full PostgreSQL dump, a page-tree tarball, a SHA-256
@@ -484,10 +484,10 @@ bin/backup/verify-restore.sh <backup-dir>/daily
 # Explicit snapshot:
 bin/backup/verify-restore.sh <backup-dir>/daily/2026-05-23
 # Override the pg image (match production's major version):
-VERIFY_PG_IMAGE=pgvector/pgvector:pg18 bin/backup/verify-restore.sh /path/to/snap
+VERIFY_PG_IMAGE=pgvector/pgvector:0.8.7-pg19 bin/backup/verify-restore.sh /path/to/snap
 ```
 
-It (1) gates on `sha256sum -c`, (2) spins up `pgvector/pgvector:pg18`, installs `vector` +
+It (1) gates on `sha256sum -c`, (2) spins up `pgvector/pgvector:0.8.7-pg19`, installs `vector` +
 `pgcrypto`, loads the dump (`db.sql.gz`, or a legacy `db.sql`), (3) asserts `users`/`page_canonical_ids` exist and that
 `users` is non-empty, (4) extracts `pages.tar.gz` and compares the `.md` count to
 `backup-status.json`, (5) tears down the container + temp dir via a `trap EXIT`.

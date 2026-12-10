@@ -1,7 +1,9 @@
 import { useState, useCallback, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { useParams, Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
-import { api } from '../api/client';
-import { usePageView } from '../queries/pages';
+import { usePageView, useDeletePage, useRenamePage, useAssignBlockId } from '../queries/pages';
+import {
+  fetchMentionableUsers, useCommentThreads, useCreateThread, useReplyToThread, useDeleteThread, useResolveThread, useReopenThread,
+} from '../queries/comments';
 import { useAuth } from '../hooks/useAuth';
 import { useLinkPreview } from '../hooks/useLinkPreview';
 import { useRecentlyViewed } from '../hooks/useRecentlyViewed';
@@ -65,8 +67,7 @@ function CommentComposer({ rect, quote, onSubmit, onCancel, canMention = false }
     fetchCandidates: async (q) => {
       // The directory is for signed-in users only (the server answers 401 to anonymous callers).
       if (!canMention) return [];
-      try { const r = await api.listMentionableUsers(q); return r.users || []; }
-      catch { return []; }
+      return fetchMentionableUsers(q);
     },
   });
   const acceptCandidate = (candidate) => {
@@ -143,6 +144,8 @@ function CommentComposer({ rect, quote, onSubmit, onCancel, canMention = false }
 }
 
 const BLOCK_FLASH_MS = 2000;
+const NO_THREADS = [];
+const NO_MENTIONS = {};
 
 export default function PageView() {
   const { name = HOME_PAGE } = useParams();
@@ -172,7 +175,7 @@ export default function PageView() {
   const articleRef = useRef(null);
 
   // Analytics context: the loaded page's canonical_id and primary cluster (frontmatter keys, first entry when a
-  // list). Only the page that matches the route counts: while navigating, `page` is still the previous one.
+  // list). Only a page the server names as the route does (an alias or case variant is not counted).
   const pageIsCurrent = !!page && page.name === name;
   const canonicalId = pageIsCurrent ? page.metadata?.canonical_id : undefined;
   const analyticsCluster = pageIsCurrent ? primaryCluster(page.metadata?.cluster) : undefined;
@@ -185,41 +188,26 @@ export default function PageView() {
     }
   }, [pageIsCurrent, routerLocation.pathname, canonicalId, analyticsCluster, renderedHtml]);
 
-  const [threads, setThreads] = useState([]);
+  // Threads are keyed by page name, so a page never shows another page's threads; a stable empty value keeps
+  // the effects that depend on `threads` from re-running on every render.
+  const { data: threadData } = useCommentThreads(name);
+  const threads = threadData?.threads ?? NO_THREADS;
   // uid -> current display name for every @mention token in the loaded comments.
-  const [mentionNames, setMentionNames] = useState({});
+  const mentionNames = threadData?.mentions ?? NO_MENTIONS;
+  const createThreadMutation = useCreateThread(name);
+  const replyMutation = useReplyToThread(name);
+  const deleteThreadMutation = useDeleteThread(name);
+  const resolveMutation = useResolveThread(name);
+  const reopenMutation = useReopenThread(name);
+  const deletePageMutation = useDeletePage();
+  const renamePageMutation = useRenamePage();
+  const assignBlockId = useAssignBlockId(name).mutateAsync;
   const [detachedIds, setDetachedIds] = useState([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState('open');
   const [selection, setSelection] = useState(null); // {selector, rect} | {error} | null
   const [composerOpen, setComposerOpen] = useState(false);
   const [focusedThreadId, setFocusedThreadId] = useState(null);
-
-  const loadThreads = useCallback(async () => {
-    try {
-      const res = await api.listCommentThreads(name, 'all');
-      setThreads(res.threads || []);
-      setMentionNames(res.mentions || {});
-    } catch (e) {
-      console.warn('Failed to load comment threads', e);
-    }
-  }, [name]);
-
-  // Runs on mount and whenever `name` changes (loadThreads is memoized on
-  // it). Inlined as a promise chain rather than calling loadThreads directly
-  // — loadThreads is kept for the manual-reload call sites below (event
-  // handlers, where a direct call is fine).
-  useEffect(() => {
-    let ignore = false;
-    api.listCommentThreads(name, 'all')
-      .then((res) => {
-        if (ignore) return;
-        setThreads(res.threads || []);
-        setMentionNames(res.mentions || {});
-      })
-      .catch((e) => { if (!ignore) console.warn('Failed to load comment threads', e); });
-    return () => { ignore = true; };
-  }, [name]);
 
   // Render LaTeX math expressions via KaTeX after page content is injected.
   // Depend on the `page` object reference (not the contentHtml string) so the
@@ -344,11 +332,11 @@ export default function PageView() {
       pageName: name,
       canAssign: !!page.permissions?.edit && !page.metadata?.derived_from,
       version: page.version,
-      assign: (args) => api.assignBlockId(name, args),
+      assign: (args) => assignBlockId(args),
       onCopy: () => toast.success('Link copied'),
       onError: (message) => toast.error(message),
     });
-  }, [page, name, toast]);
+  }, [page, name, toast, assignBlockId]);
 
   // Section deep links (/wiki/Foo#section). The browser's native fragment
   // scroll ran against the server-rendered layout, which createRoot replaces
@@ -356,7 +344,7 @@ export default function PageView() {
   // after the heading pass above has assigned the ids. Keyed on the page
   // rather than the `page` object so the auth-driven refetch does not cut the
   // pin short, and so in-page hash changes (TOC clicks) keep their own scroll.
-  // `pageReady` is false while a previous route's page is still on screen.
+  // `pageReady` is false until the loaded page is the one the route names.
   const pageReady = page?.name === name;
   // Runs once per (page, fragment): `toast` is read through a ref so a toast appearing (or being dismissed) can't
   // re-land the reader, re-flash the block or raise the not-found toast again. The router's hash is authoritative
@@ -410,7 +398,7 @@ export default function PageView() {
   // and focuses the thread. Strip the params so a refresh doesn't re-focus.
   //
   // This is a genuine one-shot reaction to `threads` arriving asynchronously
-  // (from the loadThreads effect above) combined with imperative DOM work
+  // (from the comment threads query above) combined with imperative DOM work
   // (scroll retry, history.replaceState) — it doesn't decompose into a
   // derive-during-render value: gating the state writes on a `dlApplied`
   // piece of *state* instead of the ref, so the transition could be computed
@@ -451,7 +439,7 @@ export default function PageView() {
   const createThread = async (text, { agentAvailable = true } = {}) => {
     if (!selection?.selector || !text.trim()) return;
     try {
-      await api.createCommentThread(name, { ...selection.selector, text: text.trim(), agentAvailable });
+      await createThreadMutation.mutateAsync({ ...selection.selector, text: text.trim(), agentAvailable });
     } catch (e) {
       console.warn('Failed to create comment thread', e);
       toast.error(`Couldn't post comment: ${e.message || 'unknown error'}`);
@@ -460,7 +448,6 @@ export default function PageView() {
       setComposerOpen(false);
       setSelection(null);
       window.getSelection()?.removeAllRanges();
-      await loadThreads();
     }
     setDrawerOpen(true);
   };
@@ -484,8 +471,7 @@ export default function PageView() {
   // Record this page in the per-tab navigation trail (sessionStorage) the
   // breadcrumb renders. Fires for everyone (incl. anonymous) once the loaded
   // page matches the route, so the trail captures the real title. A layout
-  // effect (pre-paint) keeps the breadcrumb from briefly showing the previous
-  // page as "current" on the first frame after navigation.
+  // effect (pre-paint) records the trail before the first painted frame.
   useLayoutEffect(() => {
     if (page && page.name === name && !error) {
       recordTrail({ slug: name, title: page.title || name });
@@ -514,7 +500,7 @@ export default function PageView() {
 
   async function handleDelete() {
     try {
-      await api.deletePage(name);
+      await deletePageMutation.mutateAsync(name);
       setConfirmDelete(false);
       navigate(HOME_PATH);
     } catch (err) {
@@ -530,7 +516,7 @@ export default function PageView() {
     setRenaming(true);
     setRenameError(null);
     try {
-      const result = await api.renamePage(name, newName.trim());
+      const result = await renamePageMutation.mutateAsync({ name, newName: newName.trim() });
       setShowRename(false);
       setNewName('');
       navigate(`/wiki/${result.newName}`);
@@ -643,8 +629,8 @@ export default function PageView() {
   // background refresh (e.g. the auth-state-driven refetch) keeps the content
   // visible instead of flashing the spinner — so crawlers/first paint never see
   // an empty/loading DOM (the Soft 404 cause). A spinner still shows on initial
-  // load and when navigating to a different page (page.name !== name).
-  if (loading && (!page || page.name !== name)) {
+  // load and when navigating to a different page (the query is keyed by name, so it starts pending).
+  if (loading) {
     return <div className="loading"><Spinner label="Loading…" /></div>;
   }
   if (error?.status === 404) return <NotFound name={name} />;
@@ -780,55 +766,42 @@ export default function PageView() {
         focusedThreadId={focusedThreadId}
         onStatusFilter={setStatusFilter}
         onReply={async (threadId, text) => {
-          try { await api.addCommentReply(threadId, text); }
+          try { await replyMutation.mutateAsync({ threadId, text }); }
           catch (e) {
             console.warn('Failed to add reply', e);
             toast.error(`Couldn't post reply: ${e.message || 'unknown error'}`);
           }
-          finally { await loadThreads(); }
         }}
         onDeleteThread={async (threadId) => {
           try {
-            await api.deleteCommentThread(threadId);
+            await deleteThreadMutation.mutateAsync(threadId);
             toast.success('Thread deleted');
           }
           catch (e) {
             console.warn('Failed to delete thread', e);
             toast.error(`Couldn't delete thread: ${e.message || 'unknown error'}`);
           }
-          finally { await loadThreads(); }
         }}
         onResolve={async (threadId) => {
-          // Optimistic update: flip status immediately so the UI responds without
-          // waiting for the round-trip. Capture prior status for revert on failure.
-          const prior = threads.find((t) => t.id === threadId)?.status;
-          setThreads((prev) => prev.map((t) => t.id === threadId ? { ...t, status: 'resolved' } : t));
+          // The mutation flips the status at once and restores it if the request fails.
           try {
-            await api.resolveCommentThread(threadId);
+            await resolveMutation.mutateAsync(threadId);
             toast.success('Thread resolved');
           }
           catch (e) {
-            // Revert to prior status on failure.
-            setThreads((prev) => prev.map((t) => t.id === threadId ? { ...t, status: prior } : t));
             console.warn('Failed to resolve thread', e);
             toast.error(`Couldn't update thread: ${e.message || 'unknown error'}`);
           }
-          finally { await loadThreads(); }
         }}
         onReopen={async (threadId) => {
-          // Optimistic update: flip status immediately; revert on failure.
-          const prior = threads.find((t) => t.id === threadId)?.status;
-          setThreads((prev) => prev.map((t) => t.id === threadId ? { ...t, status: 'open' } : t));
           try {
-            await api.reopenCommentThread(threadId);
+            await reopenMutation.mutateAsync(threadId);
             toast.success('Thread reopened');
           }
           catch (e) {
-            setThreads((prev) => prev.map((t) => t.id === threadId ? { ...t, status: prior } : t));
             console.warn('Failed to reopen thread', e);
             toast.error(`Couldn't update thread: ${e.message || 'unknown error'}`);
           }
-          finally { await loadThreads(); }
         }}
         onFocusThread={focusThread}
         onClose={() => { setDrawerOpen(false); setFocusedThreadId(null); }}

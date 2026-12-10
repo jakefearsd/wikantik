@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { api } from '../api/client';
+import { fetchMentionableUsers } from '../queries/comments';
 import { useMentionPicker } from '../hooks/useMentionPicker';
 import MentionPicker from './MentionPicker';
 import CommentBody from './CommentBody';
@@ -33,8 +33,7 @@ function ThreadCard({
     fetchCandidates: async (q) => {
       // The directory is for signed-in users only (the server answers 401 to anonymous callers).
       if (!canMention) return [];
-      try { const r = await api.listMentionableUsers(q); return r.users || []; }
-      catch { return []; }
+      return fetchMentionableUsers(q);
     },
   });
   const acceptCandidate = (candidate) => {

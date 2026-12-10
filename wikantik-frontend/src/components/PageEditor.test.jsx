@@ -5,7 +5,8 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // eslint-disable-next-line testing-library/no-manual-cleanup -- see the afterEach rationale below
-import { render, screen, fireEvent, waitFor, act, cleanup, within } from '@testing-library/react';
+import { screen, fireEvent, waitFor, act, cleanup, within } from '@testing-library/react';
+import { renderWithQueryClient as render } from '../test/queryClient';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
 // ── #19 CodeMirror stub ──────────────────────────────────────────────────────
@@ -89,6 +90,7 @@ vi.mock('../api/client', () => ({
   },
 }));
 vi.mock('../hooks/usePagePreview', () => ({ loadPreview: vi.fn(), evictPreview: vi.fn() }));
+vi.mock('../queries/pages', async (importOriginal) => ({ ...(await importOriginal()), afterPageWrite: vi.fn() }));
 vi.mock('../hooks/useAuth', () => ({ useAuth: vi.fn() }));
 vi.mock('../hooks/useDraft', () => ({ useDraft: vi.fn() }));
 vi.mock('../hooks/useAttachments', () => ({ useAttachments: vi.fn() }));
@@ -104,6 +106,7 @@ import PageEditor from './PageEditor';
 import { NavigationGuardProvider } from '../navigation/NavigationGuardProvider';
 import { api } from '../api/client';
 import { evictPreview } from '../hooks/usePagePreview';
+import { afterPageWrite } from '../queries/pages';
 import { useAuth } from '../hooks/useAuth';
 import { useDraft } from '../hooks/useDraft';
 import { useAttachments } from '../hooks/useAttachments';
@@ -225,6 +228,13 @@ describe('#4 Cmd/Ctrl+S save', () => {
 
     fireEvent.keyDown(window, { key: 's', metaKey: true });
     await waitFor(() => expect(api.savePage).toHaveBeenCalledTimes(1));
+  });
+
+  it('a successful save drops the page view and invalidates its queries (afterPageWrite)', async () => {
+    renderEditor('SavedPage');
+    await waitForEditor();
+    fireEvent.keyDown(window, { key: 's', metaKey: true });
+    await waitFor(() => expect(afterPageWrite).toHaveBeenCalledWith(expect.anything(), 'SavedPage'));
   });
 
   it('a successful save evicts the page from the link-preview cache', async () => {

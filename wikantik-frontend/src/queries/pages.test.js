@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
-import { pageKeys, usePageView, resetIslandForTests } from './pages';
+import { pageKeys, usePageView, resetIslandForTests, afterPageWrite, useRenamePage, useDeletePage } from './pages';
 import { createTestQueryClient, queryClientWrapper } from '../test/queryClient';
 import { api } from '../api/client';
 
-vi.mock('../api/client', () => ({ api: { getPage: vi.fn() } }));
+vi.mock('../api/client', () => ({ api: { getPage: vi.fn(), renamePage: vi.fn(), deletePage: vi.fn(), assignBlockId: vi.fn() } }));
 
 const perPage = (n) => [
   pageKeys.view(n), pageKeys.previews(n), pageKeys.preview(n, 's'), pageKeys.backlinks(n),
@@ -61,5 +61,56 @@ describe('usePageView', () => {
     api.getPage.mockImplementation(() => new Promise(() => {}));
     const { result } = renderHook(() => usePageView('Foo', { initialData: () => window.__WIKANTIK_PAGE__ }), { wrapper: queryClientWrapper() });
     expect(result.current.data).toBeUndefined();
+  });
+});
+
+describe('page writes', () => {
+  function seeded() {
+    const client = createTestQueryClient();
+    for (const n of ['Old', 'New']) {
+      client.setQueryData(pageKeys.view(n), { name: n });
+      client.setQueryData(pageKeys.backlinks(n), { x: 1 });
+    }
+    client.setQueryData(pageKeys.recentChanges(20), { changes: [] });
+    return client;
+  }
+
+  it('afterPageWrite drops the view, invalidates the rest of the page and the lists', () => {
+    const client = seeded();
+    afterPageWrite(client, 'Old');
+    expect(client.getQueryData(pageKeys.view('Old'))).toBeUndefined();
+    expect(client.getQueryState(pageKeys.backlinks('Old')).isInvalidated).toBe(true);
+    expect(client.getQueryState(pageKeys.recentChanges(20)).isInvalidated).toBe(true);
+    expect(client.getQueryData(pageKeys.view('New'))).toBeDefined();
+  });
+
+  it('renaming invalidates the page lists', async () => {
+    api.renamePage.mockResolvedValue({ newName: 'New' });
+    const client = seeded();
+    const { result } = renderHook(() => useRenamePage(), { wrapper: queryClientWrapper(client) });
+    await act(async () => { await result.current.mutateAsync({ name: 'Old', newName: 'New' }); });
+    expect(api.renamePage).toHaveBeenCalledWith('Old', 'New');
+    expect(client.getQueryState(pageKeys.recentChanges(20)).isInvalidated).toBe(true);
+    expect(client.getQueryData(pageKeys.view('Old'))).toBeUndefined();
+    expect(client.getQueryData(pageKeys.view('New'))).toBeUndefined();
+    expect(client.getQueryState(pageKeys.backlinks('New')).isInvalidated).toBe(true);
+  });
+
+  it('deleting a page drops its view and invalidates the lists', async () => {
+    api.deletePage.mockResolvedValue({});
+    const client = seeded();
+    const { result } = renderHook(() => useDeletePage(), { wrapper: queryClientWrapper(client) });
+    await act(async () => { await result.current.mutateAsync('Old'); });
+    expect(api.deletePage).toHaveBeenCalledWith('Old');
+    expect(client.getQueryData(pageKeys.view('Old'))).toBeUndefined();
+    expect(client.getQueryState(pageKeys.recentChanges(20)).isInvalidated).toBe(true);
+  });
+
+  it('a failed delete leaves the caches alone', async () => {
+    api.deletePage.mockRejectedValue(new Error('no'));
+    const client = seeded();
+    const { result } = renderHook(() => useDeletePage(), { wrapper: queryClientWrapper(client) });
+    await act(async () => { await result.current.mutateAsync('Old').catch(() => {}); });
+    expect(client.getQueryData(pageKeys.view('Old'))).toBeDefined();
   });
 });

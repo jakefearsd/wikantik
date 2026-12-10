@@ -5,7 +5,8 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // eslint-disable-next-line testing-library/no-manual-cleanup -- flush async state between tests
-import { act, cleanup, configure, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, screen, within } from '@testing-library/react';
+import { renderWithQueryClient as render } from '../test/queryClient';
 
 // findBy* default to 1 s; the full `vitest --coverage` run is slow enough that a resync round-trip
 // overruns it (the recovery-meta panel flaked there). Match realEditorHarness.until's 3 s budget.

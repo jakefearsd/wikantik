@@ -10,6 +10,8 @@ import remarkCallouts from '../utils/remarkCallouts';
 import remarkBlockIds, { rehypeBlockIds } from '../utils/remarkBlockIds';
 import rehypeKatex from 'rehype-katex';
 import { api } from '../api/client';
+import { useQueryClient } from '@tanstack/react-query';
+import { afterPageWrite } from '../queries/pages';
 import { reconstructContent, stripFrontmatter, frontmatterOffsetLines } from '../utils/frontmatterUtils';
 import { collabView } from '../collab/collabView';
 import { useScrollSync } from '../hooks/useScrollSync';
@@ -211,6 +213,7 @@ function publishFailureMessage(res) {
 export default function PageEditor({ collabTransport } = {}) {
   const { name } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const location = useLocation();
   const toast = useToast();
   const tagSuggestions = useTagSuggestions();
@@ -1325,6 +1328,7 @@ export default function PageEditor({ collabTransport } = {}) {
       setMathViolations([]);
       if (syntax === 'markdown') setConvertPending(false);
       evictPreview(name);
+      afterPageWrite(queryClient, name);
       const warns = res.warnings || [];
       const mathWarns = res.mathWarnings || [];
       if (mathWarns.length) {
@@ -1384,6 +1388,7 @@ export default function PageEditor({ collabTransport } = {}) {
       setMathViolations([]);
       clearDraft();
       evictPreview(name);
+      afterPageWrite(queryClient, name);
       const warns = (res && res.warnings) || [];
       const mathWarns = (res && res.mathWarnings) || [];
       if (mathWarns.length) {
@@ -1614,6 +1619,7 @@ export default function PageEditor({ collabTransport } = {}) {
       });
       setConflict(null);
       clearDraft();
+      afterPageWrite(queryClient, name);
       navigate(`/wiki/${name}`);
     } catch (err) {
       if (err.status === 409) {

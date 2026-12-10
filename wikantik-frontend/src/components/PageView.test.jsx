@@ -1,12 +1,13 @@
 import { describe, it, vi, beforeEach, afterEach, expect } from 'vitest';
 import { screen, fireEvent, act, waitFor } from '@testing-library/react';
-import { renderWithQueryClient } from '../test/queryClient';
+import { renderWithQueryClient, createTestQueryClient } from '../test/queryClient';
+import { queryClient as appQueryClient } from '../queryClient';
 import { MemoryRouter, Route, Routes, useNavigate, useLocation } from 'react-router-dom';
 import { AuthProvider } from '../hooks/useAuth';
 import { ToastProvider } from '../components/ui/ToastProvider';
 import { api } from '../api/client';
 import PageView from './PageView';
-import { resetIslandForTests } from '../queries/pages';
+import { resetIslandForTests, afterPageWrite, pageKeys } from '../queries/pages';
 import { renderMath } from '../utils/math';
 import { renderFences } from '../utils/fences/renderFences';
 import { loadLowlight } from '../utils/codeHighlight';
@@ -93,6 +94,7 @@ beforeEach(() => {
   // defaults below re-establish everything this suite relies on.
   vi.resetAllMocks();
   resetIslandForTests();
+  appQueryClient.clear(); // the @-mention lookups are cached in the app client
 
   api.getUser.mockResolvedValue({ authenticated: true, username: 'alice', roles: [] });
   // Return a FRESH page object per call (mirrors real fetch responses). PageView
@@ -976,7 +978,7 @@ describe('PageView SSR data-island seeding', () => {
 
     act(() => { queryClient.resetQueries(); });
 
-    await waitFor(() => expect(screen.getByText('Loading…')).toBeInTheDocument());
+    expect(await screen.findByText('Loading…')).toBeInTheDocument();
     expect(screen.queryByText('SEEDED island content')).toBeNull();
 
     await act(async () => { resolveGet({ ...PAGE, contentHtml: '<p>fresh body</p>' }); });
@@ -1561,5 +1563,51 @@ describe('PageView YouTube thumbnails', () => {
     const srcs = [...container.querySelectorAll('iframe')].map((i) => i.getAttribute('src'));
     expect(srcs[0]).toContain(`/embed/${YT}?`);
     expect(srcs[1]).toContain(`/embed/${other}?`);
+  }, TEST_TIMEOUT);
+});
+
+describe('PageView writes and comment threads through the query cache', () => {
+  it('a page reopened after a save shows the loading state, not the pre-edit body', async () => {
+    const client = createTestQueryClient();
+    client.setQueryData(pageKeys.view('Foo'), { ...PAGE, contentHtml: '<p>pre-edit body</p>' });
+    afterPageWrite(client, 'Foo');
+    api.getPage.mockImplementation(() => new Promise(() => {}));
+    renderWithQueryClient(
+      <MemoryRouter initialEntries={['/wiki/Foo']}>
+        <ToastProvider><AuthProvider>
+          <Routes><Route path="/wiki/:name" element={<PageView />} /></Routes>
+        </AuthProvider></ToastProvider>
+      </MemoryRouter>,
+      { client },
+    );
+    expect(await screen.findByText('Loading…')).toBeInTheDocument();
+    expect(screen.queryByText('pre-edit body')).toBeNull();
+  }, TEST_TIMEOUT);
+
+  it('threads of page A are never shown under page B', async () => {
+    let resolveBThreads;
+    api.getPage.mockImplementation(async (n) => ({ ...PAGE, name: n }));
+    api.listCommentThreads.mockImplementation((n) => (n === 'Bar'
+      ? new Promise((resolve) => { resolveBThreads = () => resolve({ threads: [], mentions: {} }); })
+      : Promise.resolve({ threads: [THREAD], mentions: {} })));
+    let navigateTo;
+    function NavProbe() { navigateTo = useNavigate(); return null; }
+    renderWithQueryClient(
+      <MemoryRouter initialEntries={['/wiki/Foo']}>
+        <ToastProvider><AuthProvider>
+          <NavProbe />
+          <Routes><Route path="/wiki/:name" element={<PageView />} /></Routes>
+        </AuthProvider></ToastProvider>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByText(/Comments \(1\)/)).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('comments-toggle-button'));
+    expect(await screen.findByText('first comment')).toBeInTheDocument();
+
+    act(() => { navigateTo('/wiki/Bar'); });
+    await waitFor(() => expect(document.querySelector('[data-page-name="Bar"]')).not.toBeNull());
+    expect(screen.queryByText('first comment')).toBeNull();
+    await act(async () => { resolveBThreads(); });
+    expect(screen.queryByText('first comment')).toBeNull();
   }, TEST_TIMEOUT);
 });

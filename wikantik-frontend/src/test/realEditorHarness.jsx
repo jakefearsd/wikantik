@@ -7,7 +7,8 @@
  * test explicitly expires it — every race below is deterministic. setTimeout stays real, so React,
  * testing-library's waitFor timeout and the editor's own timers are unaffected.
  */
-import { render, act, screen, fireEvent } from '@testing-library/react';
+import { act, screen, fireEvent } from '@testing-library/react';
+import { renderWithQueryClient as render } from './queryClient';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { EditorView } from '@codemirror/view';
 import { vi, expect } from 'vitest';

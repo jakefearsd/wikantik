@@ -6,7 +6,8 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // eslint-disable-next-line testing-library/no-manual-cleanup -- flush async state between tests
-import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react';
+import { screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react';
+import { renderWithQueryClient as render } from '../test/queryClient';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { EditorView } from '@codemirror/view';
 import '../test/asyncSelectionChange';

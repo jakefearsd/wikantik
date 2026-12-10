@@ -5,7 +5,8 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // eslint-disable-next-line testing-library/no-manual-cleanup -- flush async state between tests
-import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
+import { screen, fireEvent, act, cleanup } from '@testing-library/react';
+import { renderWithQueryClient as render } from '../test/queryClient';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 // The editor: 20 px a line, a 100 px window over 300 px of content. `editor.scrollTop` and `editor.caret` are set

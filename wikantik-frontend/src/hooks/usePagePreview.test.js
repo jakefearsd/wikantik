@@ -1,16 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('../api/client', () => ({ api: { getPagePreview: vi.fn() } }));
 import { api } from '../api/client';
-import { loadPreview, evictPreview, clearPreviewCache, __resetPreviewCacheForTest } from './usePagePreview';
+import { queryClient } from '../queryClient';
+import { pageKeys } from '../queries/pages';
+import { loadPreview, evictPreview } from './usePagePreview';
 
-describe('page preview cache', () => {
-  beforeEach(() => { vi.clearAllMocks(); __resetPreviewCacheForTest(); });
+describe('page preview cache (in the query cache)', () => {
+  beforeEach(() => { vi.clearAllMocks(); queryClient.clear(); });
 
-  it('fetches once and serves the cache afterwards', async () => {
+  it('a preview is fetched once and then served from cache', async () => {
     api.getPagePreview.mockResolvedValue({ name: 'A', title: 'A', excerpt: 'x' });
     expect(await loadPreview('A', null)).toEqual({ status: 'ok', data: { name: 'A', title: 'A', excerpt: 'x' } });
     await loadPreview('A', null);
     expect(api.getPagePreview).toHaveBeenCalledTimes(1);
+    expect(queryClient.getQueryData(pageKeys.preview('A', null))).toEqual(
+      { status: 'ok', data: { name: 'A', title: 'A', excerpt: 'x' } });
   });
 
   it('caches a 404 as missing', async () => {
@@ -20,11 +24,13 @@ describe('page preview cache', () => {
     expect(api.getPagePreview).toHaveBeenCalledTimes(1);
   });
 
-  it('does not cache other failures', async () => {
+  it('a non-404 failure is not cached', async () => {
     api.getPagePreview.mockRejectedValueOnce(Object.assign(new Error('boom'), { status: 500 }))
       .mockResolvedValueOnce({ name: 'B' });
     await expect(loadPreview('B', null)).rejects.toThrow('boom');
+    expect(queryClient.getQueryData(pageKeys.preview('B', null))).toBeUndefined();
     expect((await loadPreview('B', null)).status).toBe('ok');
+    expect(api.getPagePreview).toHaveBeenCalledTimes(2);
   });
 
   it('evictPreview drops every section of a page', async () => {
@@ -36,21 +42,19 @@ describe('page preview cache', () => {
     expect(api.getPagePreview).toHaveBeenCalledTimes(3);
   });
 
+  it('evictPreview removes previews but not a mounted page view', async () => {
+    api.getPagePreview.mockResolvedValue({ name: 'F' });
+    queryClient.setQueryData(pageKeys.view('F'), { name: 'F', body: 'view' });
+    await loadPreview('F', null);
+    expect(queryClient.getQueryData(pageKeys.preview('F', null))).toBeDefined();
+    evictPreview('F');
+    expect(queryClient.getQueryData(pageKeys.preview('F', null))).toBeUndefined();
+    expect(queryClient.getQueryData(pageKeys.view('F'))).toEqual({ name: 'F', body: 'view' });
+  });
+
   it('passes the section through', async () => {
     api.getPagePreview.mockResolvedValue({ name: 'D' });
     await loadPreview('D', 'setup');
     expect(api.getPagePreview).toHaveBeenCalledWith('D', expect.objectContaining({ section: 'setup' }));
-  });
-
-  it('a fetch still in flight when the cache is cleared is not cached afterwards', async () => {
-    let resolve;
-    api.getPagePreview.mockReturnValueOnce(new Promise((r) => { resolve = r; }))
-      .mockResolvedValueOnce({ name: 'E', excerpt: 'fresh' });
-    const pending = loadPreview('E', null);
-    clearPreviewCache(); // e.g. logout while the hover fetch is in flight
-    resolve({ name: 'E', excerpt: 'stale' });
-    await pending;
-    expect((await loadPreview('E', null)).data.excerpt).toBe('fresh');
-    expect(api.getPagePreview).toHaveBeenCalledTimes(2);
   });
 });

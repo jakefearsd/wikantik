@@ -4,7 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { useAdminResource } from '../queries/admin';
 import { AuthProvider, useAuth } from './useAuth';
 import { api } from '../api/client';
-import { loadPreview, __resetPreviewCacheForTest } from './usePagePreview';
+import { loadPreview } from './usePagePreview';
 import { queryClient } from '../queryClient';
 
 vi.mock('../api/client', () => ({
@@ -20,7 +20,7 @@ const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  __resetPreviewCacheForTest();
+  queryClient.clear();
 });
 
 describe('useAuth.logout', () => {
@@ -55,8 +55,8 @@ describe('useAuth.logout', () => {
   });
 });
 
-describe('useAuth identity change drops cached link previews', () => {
-  it('a preview fetched while logged in is refetched after logout', async () => {
+describe('useAuth identity change drops cached link previews (through the query reset)', () => {
+  it('an identity change drops previews', async () => {
     api.getUser.mockResolvedValueOnce({ authenticated: true, username: 'janne' });
     api.logout.mockResolvedValueOnce({ success: true });
     api.getPagePreview.mockResolvedValue({ name: 'Secret', excerpt: 'restricted text' });

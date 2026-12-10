@@ -1,42 +1,21 @@
-import { api } from '../api/client';
+import { queryClient } from '../queryClient';
+import { fetchPagePreview, pageKeys } from '../queries/pages';
 
-const MAX = 200;
-const cache = new Map(); // key → result; insertion order = LRU order
-let generation = 0;      // bumped by clearPreviewCache so an in-flight fetch can't repopulate a cleared cache
-
-const keyOf = (name, section) => `${name}#${section || ''}`;
-
-/** Loads a page preview: `{status:'ok',data}` or `{status:'missing'}` (404 — absent or not viewable). */
-export async function loadPreview(name, section, signal) {
-  const key = keyOf(name, section);
-  if (cache.has(key)) {
-    const hit = cache.get(key);
-    cache.delete(key);
-    cache.set(key, hit);
-    return hit;
-  }
-  const startedIn = generation;
-  let result;
-  try {
-    result = { status: 'ok', data: await api.getPagePreview(name, { section, signal }) };
-  } catch (err) {
-    if (err?.status !== 404) throw err;
-    result = { status: 'missing' };
-  }
-  if (startedIn !== generation) return result;
-  cache.set(key, result);
-  if (cache.size > MAX) cache.delete(cache.keys().next().value);
-  return result;
+/**
+ * Loads a page preview: `{status:'ok',data}` or `{status:'missing'}` (404 — absent or not viewable). Previews live
+ * in the app query cache under `['page', name, 'previews', section]`, so a page write, a rename or an identity
+ * change reaches them like any other page data. A success never goes stale on its own (`staleTime: Infinity`) and
+ * is garbage-collected after the default `gcTime`; a failure other than 404 is rethrown and keeps no data.
+ */
+export function loadPreview(name, section, signal) {
+  return queryClient.fetchQuery({
+    queryKey: pageKeys.preview(name, section),
+    queryFn: ({ signal: querySignal }) => fetchPagePreview(name, section, signal ?? querySignal),
+    staleTime: Infinity,
+  });
 }
 
+/** Drops every cached preview of a page (all sections), leaving a mounted page view alone. */
 export function evictPreview(name) {
-  for (const key of [...cache.keys()]) if (key.startsWith(`${name}#`)) cache.delete(key);
+  queryClient.removeQueries({ queryKey: pageKeys.previews(name) });
 }
-
-/** Drops every cached preview — called when the viewer's identity changes (previews are per-viewer). */
-export function clearPreviewCache() {
-  generation += 1;
-  cache.clear();
-}
-
-export function __resetPreviewCacheForTest() { clearPreviewCache(); }

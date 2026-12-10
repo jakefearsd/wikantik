@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, createContext, useContext } from 'react';
 import { api } from '../api/client';
-import { clearPreviewCache } from './usePagePreview';
 import { queryClient } from '../queryClient';
 import { markStaffDevice } from '../analytics/umami';
 
@@ -58,7 +57,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => { refresh(); }, []);
 
-  // Link previews and query-cached data are filtered by what the viewer may see, so neither may outlive the
+  // Query-cached data (link previews included) is filtered by what the viewer may see, so none of it may outlive the
   // identity that fetched it (a restricted page's preview would otherwise reach the next anonymous hover, and an
   // admin table the next person to open that route, while its refetch is refused).
   const identity = user ? `${user.authenticated ? 'auth' : 'anon'}:${user.username ?? ''}` : null;
@@ -68,7 +67,6 @@ export function AuthProvider({ children }) {
   // resolution (null -> identity) resets nothing: whatever is cached was fetched by that same viewer. Capabilities
   // are server configuration, the same for every viewer, so they survive.
   useEffect(() => {
-    clearPreviewCache();
     const previous = previousIdentity.current;
     previousIdentity.current = identity;
     if (previous !== null && previous !== identity) {

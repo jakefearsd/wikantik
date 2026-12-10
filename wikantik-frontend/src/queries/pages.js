@@ -13,7 +13,7 @@ export const pageKeys = {
   page: (name) => ['page', name],
   view: (name) => ['page', name, 'view'],
   previews: (name) => ['page', name, 'previews'],
-  preview: (name, section) => ['page', name, 'previews', section],
+  preview: (name, section) => ['page', name, 'previews', section ?? ''],
   backlinks: (name) => ['page', name, 'backlinks'],
   similar: (name, limit) => ['page', name, 'similar', limit],
   history: (name) => ['page', name, 'history'],
@@ -32,6 +32,16 @@ export const pageKeys = {
   missing: (names) => ['pages', 'missing', names],
   graph: () => ['pages', 'graph'],
 };
+
+/** One preview fetch: `{status:'ok',data}`, or `{status:'missing'}` for a 404 (absent or not viewable). */
+export async function fetchPagePreview(name, section, signal) {
+  try {
+    return { status: 'ok', data: await api.getPagePreview(name, { section, signal }) };
+  } catch (err) {
+    if (err?.status !== 404) throw err;
+    return { status: 'missing' };
+  }
+}
 
 // The server-rendered data island (window.__WIKANTIK_PAGE__) seeds the first page view of a page load, once.
 // It is never restored: a cache reset (identity change) must show loading, not the previous viewer's body.

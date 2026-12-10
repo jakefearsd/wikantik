@@ -217,7 +217,7 @@ class WatchDogTest {
         wd.enterState( "should-timeout", 0 );
 
         // Give a short pause so the expiry time is passed
-        Thread.sleep( 50 );
+        Thread.sleep( 50 ); // sleep kept: lets a 0-second wall-clock expiry pass (no clock seam)
 
         // The WatchDogThread is disabled; just verify the state IS in the stack
         Assertions.assertTrue( wd.isStateStackNotEmpty() );
@@ -232,7 +232,7 @@ class WatchDogTest {
     @Test
     void testWatchDogForThread_isWatchableAlive_whileThreadAlive() throws InterruptedException {
         final Thread t = new Thread( () -> {
-            try { Thread.sleep( 2_000 ); } catch( final InterruptedException ignored ) {}
+            try { Thread.sleep( 2_000 ); } catch( final InterruptedException ignored ) {} // sleep kept: simulates a hung watched task
         } );
         t.start();
 
@@ -271,7 +271,7 @@ class WatchDogTest {
         wd.disable();
 
         wd.enterState( "slow-task", 0 ); // expires immediately
-        Thread.sleep( 20 );
+        Thread.sleep( 20 ); // sleep kept: lets the wall-clock expiry pass (no clock seam)
 
         // Debug logging is off by default, so this also exercises
         // dumpStackTraceForWatchable()'s early-return branch.
@@ -296,7 +296,7 @@ class WatchDogTest {
         final WatchDog wd = new WatchDog( engine, watchable );
         wd.disable();
         wd.enterState( "debug-dump-task", 0 );
-        Thread.sleep( 20 );
+        Thread.sleep( 20 ); // sleep kept: lets the wall-clock expiry pass (no clock seam)
 
         final Logger log4jLogger = ( Logger ) org.apache.logging.log4j.LogManager.getLogger( WatchDog.class );
         final Level originalLevel = log4jLogger.getLevel();
@@ -314,7 +314,7 @@ class WatchDogTest {
     @Test
     void testCheck_threadBackedWatchDog_timeoutExceededIsNoOp() throws InterruptedException {
         final Thread t = new Thread( () -> {
-            try { Thread.sleep( 2_000 ); } catch( final InterruptedException ignored ) {}
+            try { Thread.sleep( 2_000 ); } catch( final InterruptedException ignored ) {} // sleep kept: simulates a hung watched task
         } );
         t.setName( "check-threadwrapper-target" );
         t.start();
@@ -325,7 +325,7 @@ class WatchDogTest {
             final WatchDog wd = new WatchDog( engine, t );
             wd.disable();
             wd.enterState( "wrapped-thread-task", 0 );
-            Thread.sleep( 20 );
+            Thread.sleep( 20 ); // sleep kept: lets the wall-clock expiry pass (no clock seam)
 
             Assertions.assertDoesNotThrow( wd::check );
             // No-op timeoutExceeded() never pops the stack.

@@ -324,7 +324,7 @@ class CollabEngineWritersTest {
         registry.tick();
         final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 10 );
         while( a.session().view().basePageVersion() != 2 && System.nanoTime() < deadline ) {
-            Thread.sleep( 50 );
+            Thread.sleep( 50 ); // sleep kept: spaces out the manual registry.tick() calls (the tick is the trigger, not a background thread)
             registry.tick();
         }
         final CollabSession.View after = a.session().view();

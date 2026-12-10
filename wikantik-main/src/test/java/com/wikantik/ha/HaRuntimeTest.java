@@ -18,6 +18,8 @@
  */
 package com.wikantik.ha;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.wikantik.jdbc.guard.WriteGuard;
 import com.wikantik.jdbc.guard.WriteGuards;
 import com.wikantik.jdbc.testing.PostgresTestDb;
@@ -299,8 +301,7 @@ class HaRuntimeTest {
     }
 
     private static void awaitPasses( final List< Thread > threads, final int passes ) throws InterruptedException {
-        final long end = System.nanoTime() + java.time.Duration.ofSeconds( 5 ).toNanos();
-        while ( threads.size() < passes && System.nanoTime() < end ) Thread.sleep( 10 );
+        await().atMost( Duration.ofSeconds( 5 ) ).pollInterval( Duration.ofMillis( 5 ) ).until( () -> threads.size() >= passes );
         assertTrue( threads.size() >= passes, "runs, including after a failing one: " + threads.size() );
     }
 
@@ -326,7 +327,7 @@ class HaRuntimeTest {
         assertFalse( threads.get( 0 ).isAlive(), "stopWatching stops the catch-up thread" );
         org.mockito.Mockito.verify( catchUp ).requestStop();
         final int runs = threads.size();
-        Thread.sleep( 100 );
+        Thread.sleep( 100 ); // sleep kept: negative check, nothing may run after stopWatching
         assertEquals( runs, threads.size(), "no run after stopWatching" );
         org.mockito.Mockito.verify( catchUp, org.mockito.Mockito.never() ).runFinal( org.mockito.ArgumentMatchers.anyBoolean() );
         org.mockito.Mockito.verify( catchUp, org.mockito.Mockito.never() ).runOnce();
@@ -357,7 +358,7 @@ class HaRuntimeTest {
         final StandbyCatchUp catchUp = org.mockito.Mockito.mock( StandbyCatchUp.class );
         r.setCatchUp( catchUp );
         r.startWatching( null );
-        Thread.sleep( 100 );
+        Thread.sleep( 100 ); // sleep kept: negative check, no catch-up thread may start
         r.stopWatching();
         org.mockito.Mockito.verifyNoInteractions( catchUp );
     }
@@ -378,8 +379,7 @@ class HaRuntimeTest {
         final HaRuntime r = HaRuntime.forMachine( cfg, m );
         try {
             r.startWatching( NO_PROMOTION );
-            final long end = System.nanoTime() + java.time.Duration.ofSeconds( 5 ).toNanos();
-            while ( reads.get() < 3 && System.nanoTime() < end ) Thread.sleep( 20 );
+            await().atMost( Duration.ofSeconds( 5 ) ).pollInterval( Duration.ofMillis( 5 ) ).until( () -> reads.get() >= 3 );
             assertTrue( reads.get() >= 3, "ticks after the Error: " + reads.get() );
         } finally {
             r.close();
@@ -513,7 +513,7 @@ class HaRuntimeTest {
                 new java.net.InetSocketAddress( "127.0.0.1", 0 ), 0 );
         server.createContext( "/api/health", exchange -> {
             try {
-                Thread.sleep( 3_000 );           // slower than 2 s, inside 5 s
+                Thread.sleep( 3_000 ); // sleep kept: simulates a step slower than 2 s, inside 5 s
             } catch ( final InterruptedException e ) {
                 Thread.currentThread().interrupt();
             }
@@ -553,7 +553,7 @@ class HaRuntimeTest {
         final StandbyCatchUp catchUp = org.mockito.Mockito.mock( StandbyCatchUp.class );
         org.mockito.Mockito.when( catchUp.runFinal( org.mockito.ArgumentMatchers.anyBoolean() ) ).thenAnswer( inv -> {
             inCatchUp.countDown();
-            Thread.sleep( 300 );
+            Thread.sleep( 300 ); // sleep kept: simulates a slow in-flight promotion step
             return new StandbyCatchUp.Result( 0, 0, 0, false );
         } );
         final Promotion p = new Promotion( m, catchUp, new PromotionTasks(), r, MonotonicClock.SYSTEM );

@@ -18,6 +18,7 @@
  */
 package com.wikantik.page.subsystem.lifecycle;
 
+import static org.awaitility.Awaitility.await;
 import com.wikantik.TestEngine;
 import com.wikantik.api.core.Context;
 import com.wikantik.api.core.Page;
@@ -269,9 +270,12 @@ class GuardedSaveTest {
 
     /** Waits until a thread queues on the lock of {@code name}, or {@code task} finishes (it did not wait). */
     private void awaitQueuedOrDone( final String name, final Future< ? > task ) throws InterruptedException {
-        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 10 );
-        while( lifecycle().waitingOn( name ) == 0 && !task.isDone() && System.nanoTime() < deadline ) {
-            Thread.sleep( 5 );
+        try {
+            await().atMost( Duration.ofSeconds( 10 ) ).pollInterval( Duration.ofMillis( 2 ) )
+                    .until( () -> lifecycle().waitingOn( name ) != 0 || task.isDone() );
+        } catch ( final org.awaitility.core.ConditionTimeoutException e ) {
+            // as before, callers proceed and their own assertions report the outcome
+            return;
         }
     }
 

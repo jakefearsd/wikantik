@@ -18,6 +18,8 @@
  */
 package com.wikantik.audit;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import java.util.List;
@@ -41,10 +43,8 @@ class DefaultAuditServiceTest {
         try {
             for ( int i = 0; i < 5; i++ ) svc.record( e( "evt-" + i ) );
             // Wait for the writer to drain.
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 5 );
-            while ( repo.query( AuditQuery.all() ).size() < 5 && System.nanoTime() < deadline ) {
-                Thread.sleep( 10 );
-            }
+            await().atMost( Duration.ofSeconds( 5 ) ).pollInterval( Duration.ofMillis( 5 ) )
+                    .until( () -> repo.query( AuditQuery.all() ).size() >= 5 );
         } finally {
             writer.shutdownWriter();
             writer.join( 2000 );

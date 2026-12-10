@@ -18,6 +18,7 @@
  */
 package com.wikantik.audit;
 
+import static org.awaitility.Awaitility.await;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -46,11 +47,11 @@ class AuditWriterThreadActiveOnlyTest {
         final AuditWriterThread writer = new AuditWriterThread( service, repo, active::get, () -> true );
         writer.start();
         try {
-            Thread.sleep( 200 );
+            Thread.sleep( 200 ); // sleep kept: negative check, a standby writes nothing
             assertEquals( 0, repo.query( null ).size(), "a standby writes nothing" );
             active.set( true );
-            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 5 );
-            while ( repo.query( null ).size() < 10 && System.nanoTime() < deadline ) Thread.sleep( 20 );
+            await().atMost( Duration.ofSeconds( 5 ) ).pollInterval( Duration.ofMillis( 10 ) )
+                .until( () -> repo.query( null ).size() >= 10 );
             final List< PersistedAuditEntry > rows = repo.query( null );
             assertEquals( 10, rows.size() );
             for ( int i = 0; i < 10; i++ ) assertEquals( "e" + i, rows.get( i ).entry().eventType() );

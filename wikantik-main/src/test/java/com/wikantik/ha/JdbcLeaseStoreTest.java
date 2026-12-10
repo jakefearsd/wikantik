@@ -18,6 +18,7 @@
  */
 package com.wikantik.ha;
 
+import static org.awaitility.Awaitility.await;
 import com.wikantik.jdbc.Jdbc;
 import com.wikantik.jdbc.testing.PostgresTestDb;
 import com.wikantik.jdbc.testing.RequiresPostgres;
@@ -89,11 +90,8 @@ class JdbcLeaseStoreTest {
     @Test
     void acquireAfterExpiryIsUnplanned() throws Exception {
         store.acquire( "a", 0, "2.9.0", Duration.ofSeconds( 1 ), WINDOW );
-        final long deadline = System.nanoTime() + Duration.ofSeconds( 15 ).toNanos();
-        while ( !store.read().expired() ) {
-            assertTrue( System.nanoTime() < deadline, "lease never expired" );
-            Thread.sleep( 100 );
-        }
+        await().alias( "lease never expired" ).atMost( Duration.ofSeconds( 15 ) ).pollInterval( Duration.ofMillis( 50 ) )
+                .until( () -> store.read().expired() );
         assertEquals( new AcquireResult.Acquired( 2, TakeoverKind.UNPLANNED ), acquire( "b", 1 ) );
         final Boolean set = Jdbc.unguarded( ds ).queryOne(
                 "SELECT last_unplanned_takeover IS NOT NULL FROM ha_lease WHERE name='active'", ps -> { },
@@ -373,7 +371,7 @@ class JdbcLeaseStoreTest {
         final Duration shortWindow = Duration.ofSeconds( 1 );
         assertEquals( new AcquireResult.Acquired( 2, TakeoverKind.UNPLANNED ),
                 store.acquire( "b", 1, "v", LEASE, shortWindow ) );
-        Thread.sleep( 1100 );
+        Thread.sleep( 1100 ); // sleep kept: lets the 1 s takeover window pass (wall-clock window, no ticker seam)
         store.release( "b", 2 );
         assertEquals( new AcquireResult.Acquired( 3, TakeoverKind.PLANNED ),
                 store.acquire( "a", 2, "v", LEASE, shortWindow ) );
@@ -447,15 +445,10 @@ class JdbcLeaseStoreTest {
                 st.execute( "UPDATE ha_lease SET epoch = 1, holder = 'a' WHERE name = 'active'" );
             }
             final Future< AcquireResult > pending = pool.submit( () -> acquire( "b", 0 ) );
-            final long deadline = System.nanoTime() + Duration.ofSeconds( 10 ).toNanos();
-            boolean blocked = false;
-            while ( !blocked && System.nanoTime() < deadline ) {
-                blocked = Jdbc.unguarded( ds ).queryOne(
-                        "SELECT count(*) > 0 FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
-                        + "AND query LIKE 'WITH cur AS%'", ps -> { }, rs -> rs.getBoolean( 1 ) ).orElse( false );
-                if ( !blocked ) Thread.sleep( 50 );
-            }
-            assertTrue( blocked, "acquire never blocked on the row lock" );
+            await().alias( "acquire never blocked on the row lock" ).atMost( Duration.ofSeconds( 10 ) )
+                    .pollInterval( Duration.ofMillis( 20 ) ).until( () -> Jdbc.unguarded( ds ).queryOne(
+                            "SELECT count(*) > 0 FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+                            + "AND query LIKE 'WITH cur AS%'", ps -> { }, rs -> rs.getBoolean( 1 ) ).orElse( false ) );
             other.commit();
             assertInstanceOf( AcquireResult.Lost.class, pending.get( 10, java.util.concurrent.TimeUnit.SECONDS ) );
         } finally {

@@ -18,6 +18,8 @@
  */
 package com.wikantik.perf;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.wikantik.TestEngine;
 import com.wikantik.api.core.Attachment;
 import com.wikantik.api.core.Context;
@@ -617,13 +619,8 @@ public final class BackendPerfHarness {
     }
 
     static void awaitIndex( final TestEngine engine ) throws InterruptedException {
-        final long deadline = System.nanoTime() + 120_000_000_000L;
-        while ( !WikiLinkResolver.forEngine( engine ).indexReady() ) {
-            if ( System.nanoTime() > deadline ) {
-                throw new IllegalStateException( "title index never became ready" );
-            }
-            Thread.sleep( 20 );
-        }
+        await().alias( "title index never became ready" ).atMost( Duration.ofSeconds( 120 ) )
+            .pollInterval( Duration.ofMillis( 10 ) ).until( () -> WikiLinkResolver.forEngine( engine ).indexReady() );
     }
 
     static Context viewContext( final TestEngine engine, final Page page ) {

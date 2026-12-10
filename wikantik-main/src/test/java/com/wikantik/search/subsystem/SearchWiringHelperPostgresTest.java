@@ -18,6 +18,8 @@
  */
 package com.wikantik.search.subsystem;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -117,16 +119,10 @@ class SearchWiringHelperPostgresTest {
         // executor's lazy (once-per-JVM) daemon thread creation.
         sinkCaptor.getValue().accept( List.of( chunkId ) );
 
-        final long deadline = System.currentTimeMillis() + 5_000;
-        boolean sawRefreshThread = false;
-        while ( System.currentTimeMillis() < deadline ) {
-            sawRefreshThread = Thread.getAllStackTraces().keySet().stream()
-                .anyMatch( t -> "wikantik-bm25-refresh".equals( t.getName() ) && t.isDaemon() );
-            if ( sawRefreshThread ) break;
-            Thread.sleep( 20 );
-        }
-        assertTrue( sawRefreshThread,
-            "the BM25 refresh executor must have created its daemon worker thread by now" );
+        await().alias( "the BM25 refresh executor must have created its daemon worker thread by now" )
+            .atMost( Duration.ofSeconds( 5 ) ).pollInterval( Duration.ofMillis( 10 ) )
+            .until( () -> Thread.getAllStackTraces().keySet().stream()
+                .anyMatch( t -> "wikantik-bm25-refresh".equals( t.getName() ) && t.isDaemon() ) );
         verify( chunkProjector ).addIndexRefreshSink( org.mockito.ArgumentMatchers.any() );
     }
 
@@ -202,14 +198,11 @@ class SearchWiringHelperPostgresTest {
                 bootCaptor.capture() );
             final BootstrapEmbeddingIndexer bootstrap = bootCaptor.getValue();
 
-            final long deadline = System.currentTimeMillis() + 15_000;
-            BootstrapEmbeddingIndexer.State state = bootstrap.progress().state();
-            while ( ( state == BootstrapEmbeddingIndexer.State.IDLE
-                    || state == BootstrapEmbeddingIndexer.State.RUNNING )
-                    && System.currentTimeMillis() < deadline ) {
-                Thread.sleep( 50 );
-                state = bootstrap.progress().state();
-            }
+            await().atMost( Duration.ofSeconds( 15 ) ).pollInterval( Duration.ofMillis( 20 ) ).until( () -> {
+                final BootstrapEmbeddingIndexer.State s = bootstrap.progress().state();
+                return s != BootstrapEmbeddingIndexer.State.IDLE && s != BootstrapEmbeddingIndexer.State.RUNNING;
+            } );
+            final BootstrapEmbeddingIndexer.State state = bootstrap.progress().state();
             if ( state != BootstrapEmbeddingIndexer.State.COMPLETED ) {
                 fail( "bootstrap embedding run did not complete in time; state=" + state
                     + " error=" + bootstrap.progress().errorMessage() );
@@ -277,10 +270,8 @@ class SearchWiringHelperPostgresTest {
 
     private static void awaitSize( final InMemoryChunkVectorIndex index, final int expected, final String message )
             throws InterruptedException {
-        final long deadline = System.currentTimeMillis() + 10_000;
-        while ( index.size() != expected && System.currentTimeMillis() < deadline ) {
-            Thread.sleep( 25 );
-        }
+        await().alias( message ).atMost( Duration.ofSeconds( 10 ) ).pollInterval( Duration.ofMillis( 10 ) )
+            .until( () -> index.size() == expected );
         assertEquals( expected, index.size(), message );
     }
 }

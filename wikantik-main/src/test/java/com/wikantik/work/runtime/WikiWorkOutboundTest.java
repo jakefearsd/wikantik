@@ -186,7 +186,7 @@ class WikiWorkOutboundTest {
                 for ( int i = 0; i < 30; i++ ) {
                     o.write( 'x' );
                     o.flush();
-                    Thread.sleep( 200 );
+                    Thread.sleep( 200 ); // sleep kept: simulates a slow HTTP peer
                 }
             } catch ( final IOException | InterruptedException e ) {
                 // the client hung up, which is what the test wants

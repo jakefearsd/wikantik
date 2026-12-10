@@ -18,6 +18,8 @@
  */
 package com.wikantik.collab.adapter;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.wikantik.TestEngine;
 import com.wikantik.auth.AuthorKeys;
 import com.wikantik.collab.CollabSession;
@@ -72,9 +74,8 @@ class CollabDraftRestartTest {
             wiringB = CollabTestWiring.wire( b, new JdbcCollabStore( new Jdbc( PostgresTestDb.createDataSource() ) ) );
             final CollabSessionRegistry registry = wiringB.registry();
             // the draft index loads on the first tick (1 s)
-            final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos( 15 );
-            while ( !registry.draftActive( page ) && System.nanoTime() < deadline ) Thread.sleep( 100 );
-            assertTrue( registry.draftActive( page ), "the unpublished draft is known after the restart" );
+            await().alias( "the unpublished draft is known after the restart" ).atMost( Duration.ofSeconds( 15 ) )
+                .pollInterval( Duration.ofMillis( 50 ) ).until( () -> registry.draftActive( page ) );
 
             final com.wikantik.api.core.Session admin = b.adminSession();
             final String key = AuthorKeys.authorKeyFor( admin );

@@ -128,7 +128,7 @@ class PageVerificationDaoTest {
                 Confidence.AUTHORITATIVE, Audience.HUMANS_AND_AGENTS );
         dao.upsert( "01AAAAAAAAAAAAAAAAAAAAAAAA", v );
         final String before = rowVersion( "01AAAAAAAAAAAAAAAAAAAAAAAA" );
-        Thread.sleep( 20 );
+        Thread.sleep( 20 ); // sleep kept: advances the DB clock so a (wrongly) rewritten row would get a new updated_at
         dao.upsert( "01AAAAAAAAAAAAAAAAAAAAAAAA", v );
         assertEquals( before, rowVersion( "01AAAAAAAAAAAAAAAAAAAAAAAA" ),
                 "an identical upsert must not write a new tuple or bump updated_at" );
@@ -139,7 +139,7 @@ class PageVerificationDaoTest {
         dao.upsert( "01AAAAAAAAAAAAAAAAAAAAAAAA", new Verification( null, null,
                 Confidence.PROVISIONAL, Audience.HUMANS_AND_AGENTS ) );
         final String before = rowVersion( "01AAAAAAAAAAAAAAAAAAAAAAAA" );
-        Thread.sleep( 20 );
+        Thread.sleep( 20 ); // sleep kept: advances the DB clock so a (wrongly) rewritten row would get a new updated_at
         dao.upsert( "01AAAAAAAAAAAAAAAAAAAAAAAA", new Verification( Instant.parse( "2026-04-25T12:00:00Z" ),
                 "bob", Confidence.AUTHORITATIVE, Audience.AGENTS ) );
         assertNotEquals( before, rowVersion( "01AAAAAAAAAAAAAAAAAAAAAAAA" ) );

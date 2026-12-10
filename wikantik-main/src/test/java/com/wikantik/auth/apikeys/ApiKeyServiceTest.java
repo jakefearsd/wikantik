@@ -18,6 +18,8 @@
  */
 package com.wikantik.auth.apikeys;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.wikantik.jdbc.testing.PostgresTestDb;
 import com.wikantik.jdbc.testing.RequiresPostgres;
 import org.junit.jupiter.api.BeforeEach;
@@ -101,7 +103,7 @@ class ApiKeyServiceTest {
         final ApiKeyService.Generated older = service.generate(
                 "alice", "old", ApiKeyService.Scope.TOOLS, "admin" );
         // Small delay so created_at ordering is deterministic.
-        Thread.sleep( 10 );
+        Thread.sleep( 10 ); // sleep kept: created_at ordering
         final ApiKeyService.Generated newer = service.generate(
                 "bob", "new", ApiKeyService.Scope.MCP_ADMIN, "admin" );
 
@@ -159,17 +161,11 @@ class ApiKeyServiceTest {
         service.verify( g.plaintext() );
 
         // Touch runs async on the first (cache-miss) verify — wait briefly for the executor.
-        final long deadline = System.currentTimeMillis() + 2_000;
-        ApiKeyService.Record reread = null;
-        while ( System.currentTimeMillis() < deadline ) {
-            reread = service.list().stream()
-                    .filter( r -> r.id() == g.record().id() )
-                    .findFirst().orElseThrow();
-            if ( reread.lastUsedAt() != null ) {
-                break;
-            }
-            Thread.sleep( 50 );
-        }
+        await().atMost( Duration.ofSeconds( 2 ) ).pollInterval( Duration.ofMillis( 20 ) ).until( () ->
+                service.list().stream().filter( r -> r.id() == g.record().id() )
+                        .findFirst().orElseThrow().lastUsedAt() != null );
+        final ApiKeyService.Record reread = service.list().stream()
+                .filter( r -> r.id() == g.record().id() ).findFirst().orElseThrow();
         assertNotNull( reread.lastUsedAt(),
                 "verify() must touch last_used_at so operators can see idle keys" );
     }

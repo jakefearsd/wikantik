@@ -18,6 +18,7 @@
  */
 package com.wikantik.auth.identity;
 
+import static org.awaitility.Awaitility.await;
 import com.wikantik.api.identity.PublicIdentity;
 import com.wikantik.auth.WikiSecurityException;
 import com.wikantik.auth.user.AccountSummary;
@@ -340,12 +341,10 @@ class DefaultPublicIdentityTest {
 
     /** Waits until every thread is parked on something (a lock, a latch) rather than running. */
     private static void awaitParked( final List< Thread > threads ) throws InterruptedException {
-        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 10 );
         for ( final Thread t : threads ) {
-            while ( t.getState() == Thread.State.RUNNABLE || t.getState() == Thread.State.NEW ) {
-                assertTrue( System.nanoTime() < deadline, "thread never parked: " + t );
-                Thread.sleep( 5 );
-            }
+            await().alias( "thread never parked: " + t ).atMost( Duration.ofSeconds( 10 ) )
+                    .pollInterval( Duration.ofMillis( 2 ) )
+                    .until( () -> t.getState() != Thread.State.RUNNABLE && t.getState() != Thread.State.NEW );
         }
     }
 

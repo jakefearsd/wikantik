@@ -624,7 +624,7 @@ class QueryEmbedderTest {
         }
         @Override public List< float[] > embed( final List< String > t, final EmbeddingKind k ) {
             try {
-                Thread.sleep( sleepMs );
+                Thread.sleep( sleepMs ); // sleep kept: simulates a slow embedder
             } catch( final InterruptedException ie ) {
                 Thread.currentThread().interrupt();
             }

@@ -220,10 +220,7 @@ class WorkNotifyDispatcherTest {
     }
 
     private static void awaitCount( final AtomicInteger counter, final int target ) throws InterruptedException {
-        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 5 );
-        while ( counter.get() < target && System.nanoTime() < deadline ) {
-            TimeUnit.MILLISECONDS.sleep( 2 );   // bounded poll on a counter, not a wait for a time to pass
-        }
+        org.awaitility.Awaitility.await().dontCatchUncaughtExceptions().atMost( java.time.Duration.ofSeconds( 5 ) ).pollInterval( java.time.Duration.ofMillis( 2 ) ).until( () -> counter.get() >= target );
         assertTrue( counter.get() >= target, "expected " + target + " but saw " + counter.get() );
     }
 
@@ -254,10 +251,7 @@ class WorkNotifyDispatcherTest {
         Thread.setDefaultUncaughtExceptionHandler( ( t, e ) -> { } );
         try ( WorkNotifyDispatcher d = WorkNotifyDispatcher.start( service, clock ) ) {
             await( thrown );
-            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 5 );
-            while ( d.alive() && System.nanoTime() < deadline ) {
-                TimeUnit.MILLISECONDS.sleep( 5 );
-            }
+            org.awaitility.Awaitility.await().dontCatchUncaughtExceptions().atMost( java.time.Duration.ofSeconds( 5 ) ).pollInterval( java.time.Duration.ofMillis( 2 ) ).until( () -> !d.alive() );
             assertFalse( d.alive(), "the thread is dead and says so" );
         } finally {
             Thread.setDefaultUncaughtExceptionHandler( previous );
@@ -279,7 +273,7 @@ class WorkNotifyDispatcherTest {
         try ( WorkNotifyDispatcher d = WorkNotifyDispatcher.start( service, clock ) ) {
             await( first );
             await( second );   // the full first pass is followed by another on the next cycle
-            TimeUnit.MILLISECONDS.sleep( 200 );
+            TimeUnit.MILLISECONDS.sleep( 200 ); // sleep kept: negative check, no further prune while the clock stands still
             assertEquals( 2, prunes.get(), "then once a day: nothing more while the clock stands still" );
         }
     }

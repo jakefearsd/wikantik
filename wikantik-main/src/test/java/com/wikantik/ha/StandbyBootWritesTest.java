@@ -18,6 +18,8 @@
  */
 package com.wikantik.ha;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.wikantik.TestEngine;
 import com.wikantik.TestJNDIContext;
 import com.wikantik.auth.AbstractJDBCDatabase;
@@ -172,7 +174,7 @@ class StandbyBootWritesTest {
                 Files.writeString( pageDir.resolve( "StandbyWatcherProbe.md" ), page( "01JSTANDBYPROBE0000000000P",
                         "article", "Written by the other container while this one is standby" )
                         + "See [MemberOne](MemberOne).\n", StandardCharsets.UTF_8 );
-                Thread.sleep( 5_000 );
+                Thread.sleep( 5_000 ); // sleep kept: simulates a blocked boot step
                 awaitBootThreads();
                 assertSame( HaRole.STANDBY, HaRuntime.current().role(), "the engine must still be a standby" );
             } finally {
@@ -249,15 +251,9 @@ class StandbyBootWritesTest {
     }
 
     private static void awaitBootThreads() throws InterruptedException {
-        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 90 );
-        while ( System.nanoTime() < deadline ) {
-            final boolean busy = Thread.getAllStackTraces().keySet().stream()
-                    .anyMatch( t -> t.isAlive() && BOOT_THREADS.contains( t.getName() ) );
-            if ( !busy ) {
-                return;
-            }
-            Thread.sleep( 100 );
-        }
+        await().atMost( Duration.ofSeconds( 90 ) ).pollInterval( Duration.ofMillis( 20 ) )
+                .until( () -> Thread.getAllStackTraces().keySet().stream()
+                        .noneMatch( t -> t.isAlive() && BOOT_THREADS.contains( t.getName() ) ) );
     }
 
     private static boolean isRefusal( final LogEvent e ) {

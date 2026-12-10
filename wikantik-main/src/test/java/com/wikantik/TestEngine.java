@@ -19,6 +19,8 @@
 
 package com.wikantik;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -281,7 +283,7 @@ public class TestEngine extends WikiEngine {
             // builds per wikantik-main run).
             while ( !refMgr.isInitialized() && ( System.currentTimeMillis() - startTime ) < timeout ) {
                 try {
-                    Thread.sleep( 1 );
+                    Thread.sleep( 1 ); // sleep kept: 1 ms poll on a hot path (~1,800 engine builds per run); Awaitility's overhead would cost more
                 } catch ( final InterruptedException e ) {
                     Thread.currentThread().interrupt();
                     break;
@@ -327,17 +329,12 @@ public class TestEngine extends WikiEngine {
      * better signal than the silent directory race it replaces.
      */
     private void awaitBackgroundThreadsStopped() {
-        final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos( 10 );
-        while( System.nanoTime() < deadlineNanos ) {
-            if( liveBackgroundThreads().isEmpty() ) {
-                return;
-            }
-            try {
-                Thread.sleep( 25 );
-            } catch( final InterruptedException e ) {
-                Thread.currentThread().interrupt();
-                return;
-            }
+        try {
+            await().atMost( Duration.ofSeconds( 10 ) ).pollDelay( Duration.ZERO ).pollInterval( Duration.ofMillis( 5 ) )
+                   .until( () -> liveBackgroundThreads().isEmpty() );
+            return;
+        } catch( final org.awaitility.core.ConditionTimeoutException e ) {
+            LOG.debug( "background threads still alive after the wait: {}", e.getMessage() );
         }
         LOG.warn( "TestEngine.shutdown: background threads still alive after 10s, "
                   + "wiping work dir anyway (expect NoSuchFileException noise): {}",

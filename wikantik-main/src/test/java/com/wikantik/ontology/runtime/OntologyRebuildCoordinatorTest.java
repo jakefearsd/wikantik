@@ -71,7 +71,7 @@ class OntologyRebuildCoordinatorTest {
         final OntologyRebuildCoordinator svc = new OntologyRebuildCoordinator( mgr,
                 () -> {
                     try {
-                        Thread.sleep( 300 );
+                        Thread.sleep( 300 ); // sleep kept: simulates a slow compaction so the second trigger sees RUNNING // sleep kept: simulates a slow rebuild so the second trigger sees RUNNING
                     } catch ( final InterruptedException ignored ) {
                         Thread.currentThread().interrupt();
                     }
@@ -233,7 +233,7 @@ class OntologyRebuildCoordinatorTest {
         mgr.loadTBox();
         mgr.preCompactTestHook = () -> {
             try {
-                Thread.sleep( 300 );
+                Thread.sleep( 300 ); // sleep kept: simulates a slow compaction so the second trigger sees RUNNING
             } catch ( final InterruptedException ignored ) {
                 Thread.currentThread().interrupt();
             }
@@ -255,7 +255,7 @@ class OntologyRebuildCoordinatorTest {
         final OntologyRebuildCoordinator svc = new OntologyRebuildCoordinator( mgr,
                 () -> {
                     try {
-                        Thread.sleep( 300 );
+                        Thread.sleep( 300 ); // sleep kept: simulates a slow compaction so the second trigger sees RUNNING // sleep kept: simulates a slow rebuild so the second trigger sees RUNNING
                     } catch ( final InterruptedException ignored ) {
                         Thread.currentThread().interrupt();
                     }

@@ -198,7 +198,7 @@ class PageDirectoryWatcherTest {
                 engine.getManager( PageManager.class ).getText( "ModTestPage" ).startsWith( "Original content" ) );
 
         // Wait for the internal save guard to expire (guard TTL is 500ms in tests)
-        Thread.sleep( 700 );
+        Thread.sleep( 700 ); // sleep kept: lets the 500 ms internal-save guard expire (wall-clock TTL)
 
         // Modify the file externally (new pages are written as .md)
         final String dir = getPageDir();
@@ -233,7 +233,7 @@ class PageDirectoryWatcherTest {
         Assertions.assertNotNull( engine.getManager( PageManager.class ).getPage( "DeleteTestPage" ) );
 
         // Wait for the internal save guard to expire (guard TTL is 500ms in tests)
-        Thread.sleep( 700 );
+        Thread.sleep( 700 ); // sleep kept: lets the 500 ms internal-save guard expire (wall-clock TTL)
 
         // Delete the file externally (new pages are written as .md)
         final String dir = getPageDir();
@@ -269,7 +269,7 @@ class PageDirectoryWatcherTest {
                 engine.getManager( PageManager.class ).getText( "PrecedencePage" ).startsWith( "Original txt content" ) );
 
         // Wait for the internal save guard to expire (guard TTL is 500ms in tests)
-        Thread.sleep( 700 );
+        Thread.sleep( 700 ); // sleep kept: lets the 500 ms internal-save guard expire (wall-clock TTL)
 
         // Add a .md file externally for the same page name
         final File mdFile = new File( dir, "PrecedencePage.md" );
@@ -311,7 +311,7 @@ class PageDirectoryWatcherTest {
         }
 
         // Give the watcher time to process
-        Thread.sleep( 600 );
+        Thread.sleep( 600 ); // sleep kept: negative check, the watcher must have time to (not) act
 
         // The watcher should have skipped processing because the page was recently saved internally.
         // We can verify this indirectly: the page cache should NOT have been invalidated by the watcher
@@ -378,7 +378,7 @@ class PageDirectoryWatcherTest {
         }
 
         // Give the watcher time to process
-        Thread.sleep( 600 );
+        Thread.sleep( 600 ); // sleep kept: negative check, the watcher must have time to (not) act
 
         // The watcher should not have created a page for this .properties file
         final Page p = engine.getManager( PageManager.class ).getPage( "SomePage.properties" );
@@ -468,7 +468,7 @@ class PageDirectoryWatcherTest {
             try( final PrintWriter out = new PrintWriter( new FileWriter( f ) ) ) {
                 out.print( "Content version " + i );
             }
-            Thread.sleep( 100 ); // Small delay between writes
+            Thread.sleep( 100 ); // sleep kept: paces the writes of the rapid-write scenario
         }
 
         // The watcher should process this and the final content should be accessible

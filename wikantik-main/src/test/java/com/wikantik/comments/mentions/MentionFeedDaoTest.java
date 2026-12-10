@@ -77,7 +77,7 @@ class MentionFeedDaoTest {
     void list_returns_only_callers_mentions_newest_first() throws Exception {
         final UUID t = seedThread( "CID-1" );
         final UUID c1 = seedComment( t, "alice", "hello @bob friend" );
-        Thread.sleep( 10 );
+        Thread.sleep( 10 ); // sleep kept: timestamp ordering
         final UUID c2 = seedComment( t, "alice", "@bob still here" );
         seedMention( c1, "bob",   "alice", false );
         seedMention( c2, "bob",   "alice", false );
@@ -108,7 +108,7 @@ class MentionFeedDaoTest {
         for ( int i = 0; i < 5; i++ ) {
             final UUID c = seedComment( t, "alice", "msg " + i + " @bob" );
             seedMention( c, "bob", "alice", false );
-            Thread.sleep( 10 );
+            Thread.sleep( 10 ); // sleep kept: timestamp ordering // sleep kept: timestamp ordering
         }
         final List< MentionFeedItem > first = dao.list( "bob", MentionFeedDao.Status.ALL, 2, Optional.empty() );
         assertEquals( 2, first.size() );

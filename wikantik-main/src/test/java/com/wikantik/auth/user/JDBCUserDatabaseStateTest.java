@@ -112,7 +112,7 @@ class JDBCUserDatabaseStateTest {
         final Date created = p.getCreated();
         final UserProfile stored = db.findByLoginName( "stamp2" );
         stored.setBio( "changed" );
-        Thread.sleep( 20 );
+        Thread.sleep( 20 ); // sleep kept: timestamp ordering
         db.save( stored );
         assertNotNull( stored.getLastModified() );
         assertTrue( stored.getLastModified().getTime() > created.getTime() );
@@ -161,7 +161,7 @@ class JDBCUserDatabaseStateTest {
     void renameStampsTheModifiedTimeOnTheStoredRow() throws Exception {
         saved( "r1", "Rename One" );
         final Date before = db.findByLoginName( "r1" ).getLastModified();
-        Thread.sleep( 20 );
+        Thread.sleep( 20 ); // sleep kept: timestamp ordering
         db.rename( "r1", "r2" );
         final Date after = db.findByLoginName( "r2" ).getLastModified();
         assertNotNull( after );

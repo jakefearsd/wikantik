@@ -58,7 +58,7 @@ class DriftSweepServiceActiveOnlyTest {
         final DriftSweepService svc = service();
         svc.setMayRun( () -> false );
         svc.triggerAsync( "scheduled" );
-        Thread.sleep( 200 );
+        Thread.sleep( 200 ); // sleep kept: negative check, nothing may happen while not active
         verify( repo, never() ).insertSweep( any(), anyInt(), anyLong(), anyString(), anyList() );
         assertFalse( svc.isRunning() );
     }

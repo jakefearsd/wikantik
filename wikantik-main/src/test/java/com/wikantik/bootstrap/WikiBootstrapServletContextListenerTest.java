@@ -278,7 +278,7 @@ class WikiBootstrapServletContextListenerTest {
         final AtomicBoolean interrupted = new AtomicBoolean( false );
         final Thread responsive = new Thread( () -> {
             try {
-                Thread.sleep( 60_000 );
+                Thread.sleep( 60_000 ); // sleep kept: simulated long-lived background thread, ended by interrupt
             } catch ( final InterruptedException ie ) {
                 interrupted.set( true );
                 Thread.currentThread().interrupt();
@@ -307,7 +307,7 @@ class WikiBootstrapServletContextListenerTest {
             final long deadline = System.currentTimeMillis() + 5_000;
             while ( System.currentTimeMillis() < deadline ) {
                 try {
-                    Thread.sleep( 4_000 );
+                    Thread.sleep( 4_000 ); // sleep kept: simulates an unresponsive shutdown
                 } catch ( final InterruptedException ie ) {
                     if ( interruptCount.incrementAndGet() >= 2 ) {
                         return;

@@ -319,7 +319,7 @@ class CachingProviderCoherenceTest {
             cache.getPageText( n, PageProvider.LATEST_VERSION );
             cache.getVersionHistory( n );
         }
-        Thread.sleep( 20L );
+        Thread.sleep( 20L ); // sleep kept: timestamp ordering (out-of-band change must carry a later mtime)
         store.outOfBandPut( "Changed", "two" );
         store.outOfBandRemove( "Gone" );
         store.outOfBandPut( "Added", "added" );

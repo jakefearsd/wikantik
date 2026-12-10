@@ -38,7 +38,7 @@ class WorkDaemonActiveOnlyTest {
         try( final WorkDaemon d = new WorkDaemon( "t-standby", Duration.ofMillis( 10 ), cycles::incrementAndGet, "stopped",
                 org.apache.logging.log4j.LogManager.getLogger( WorkDaemonActiveOnlyTest.class ), () -> false ) ) {
             d.start();
-            Thread.sleep( 200 );
+            Thread.sleep( 200 ); // sleep kept: negative check, no cycle while not active
             assertEquals( 0, cycles.get() );
             assertTrue( d.alive(), "the thread keeps running on a standby" );
         }
@@ -51,7 +51,7 @@ class WorkDaemonActiveOnlyTest {
         try( final WorkDaemon d = new WorkDaemon( "t-active", Duration.ofMillis( 10 ), ran::countDown, "stopped",
                 org.apache.logging.log4j.LogManager.getLogger( WorkDaemonActiveOnlyTest.class ), active::get ) ) {
             d.start();
-            Thread.sleep( 100 );
+            Thread.sleep( 100 ); // sleep kept: negative check, no cycle before activation
             assertEquals( 1, ran.getCount(), "not yet active: no cycle" );
             active.set( true );
             assertTrue( ran.await( 5, TimeUnit.SECONDS ) );

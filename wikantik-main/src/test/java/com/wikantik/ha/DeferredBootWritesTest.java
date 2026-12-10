@@ -18,6 +18,8 @@
  */
 package com.wikantik.ha;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.sun.net.httpserver.HttpServer;
 import com.wikantik.TestEngine;
 import com.wikantik.TestJNDIContext;
@@ -292,22 +294,14 @@ class DeferredBootWritesTest {
     }
 
     private static void awaitBootThreads() throws InterruptedException {
-        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 90 );
-        while ( System.nanoTime() < deadline ) {
-            final boolean busy = Thread.getAllStackTraces().keySet().stream()
-                    .anyMatch( t -> t.isAlive() && BOOT_THREADS.contains( t.getName() ) );
-            if ( !busy ) {
-                return;
-            }
-            Thread.sleep( 100 );
-        }
+        await().atMost( Duration.ofSeconds( 90 ) ).pollInterval( Duration.ofMillis( 20 ) )
+                .until( () -> Thread.getAllStackTraces().keySet().stream()
+                        .noneMatch( t -> t.isAlive() && BOOT_THREADS.contains( t.getName() ) ) );
     }
 
     private static void awaitRole( final HaRole role ) throws InterruptedException {
-        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 60 );
-        while ( HaRuntime.current().role() != role && System.nanoTime() < deadline ) {
-            Thread.sleep( 50 );
-        }
+        await().atMost( Duration.ofSeconds( 60 ) ).pollInterval( Duration.ofMillis( 20 ) )
+                .until( () -> HaRuntime.current().role() == role );
         assertSame( role, HaRuntime.current().role(), "the standby must acquire the released lease and be promoted" );
     }
 

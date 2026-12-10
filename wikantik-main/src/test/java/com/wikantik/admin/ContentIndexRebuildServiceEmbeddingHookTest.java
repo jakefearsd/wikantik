@@ -18,6 +18,8 @@
  */
 package com.wikantik.admin;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.wikantik.search.embedding.EmbeddingIndexService;
 import org.junit.jupiter.api.Test;
 
@@ -139,9 +141,8 @@ class ContentIndexRebuildServiceEmbeddingHookTest {
 
         // After completion, the rebuild returns to IDLE and the counter holds
         // the total upserted value reported by indexStale.
-        for ( int i = 0; i < 200 && !"IDLE".equals( svc.snapshot().rebuild().state() ); i++ ) {
-            Thread.sleep( 10 );
-        }
+        await().atMost( Duration.ofSeconds( 5 ) ).pollInterval( Duration.ofMillis( 5 ) )
+                .until( () -> "IDLE".equals( svc.snapshot().rebuild().state() ) );
         final IndexStatusSnapshot end = svc.snapshot();
         assertEquals( "IDLE", end.rebuild().state() );
         assertEquals( 12, end.rebuild().embeddingsIndexed() );

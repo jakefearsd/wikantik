@@ -251,7 +251,7 @@ final class SearchSubsystemCoverageBranchTest {
             new DefaultLuceneIndexLifecycle( new StandardAnalyzer() );
         final Instant before = Instant.now();
         // Small sleep so the instant is strictly after "before" even on fast clocks.
-        Thread.sleep( 5 );
+        Thread.sleep( 5 ); // sleep kept: timestamp ordering
         lifecycle.touchLastUpdateInstant();
         assertTrue( lifecycle.lastUpdateInstant().isAfter( before ),
             "touchLastUpdateInstant must advance the timestamp beyond the pre-call instant" );

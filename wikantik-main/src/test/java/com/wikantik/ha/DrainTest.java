@@ -222,7 +222,7 @@ class DrainTest {
         } );
         final long start = System.nanoTime();
         t.start();
-        Thread.sleep( 150 );
+        Thread.sleep( 150 ); // sleep kept: lets the drain enter its grace wait before the interrupt (no observable signal)
         t.interrupt();
         t.join( 5_000 );
 
@@ -250,7 +250,7 @@ class DrainTest {
                 inFlight, collab, jobsOff, audit, () -> budget -> { }, MonotonicClock.SYSTEM ) )
                 .stepDown( "sigterm", false ) );
         t.start();
-        Thread.sleep( 200 );
+        Thread.sleep( 200 ); // sleep kept: lets the drain sit in its grace period; the assertions check the state held during it
 
         assertEquals( HaRole.ACTIVE, active.role(), "the role filter still serves writes" );
         assertTrue( active.isOpen(), "the write guard is still open" );
@@ -572,7 +572,7 @@ class DrainTest {
         try {
             final Thread t = new Thread( () -> {
                 try {
-                    Thread.sleep( 300 );
+                    Thread.sleep( 300 ); // sleep kept: simulates an in-flight write that finishes after 300 ms
                 } catch ( final InterruptedException e ) {
                     Thread.currentThread().interrupt();
                 }

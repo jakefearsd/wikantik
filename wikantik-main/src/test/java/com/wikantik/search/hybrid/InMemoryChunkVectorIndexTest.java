@@ -154,7 +154,7 @@ class InMemoryChunkVectorIndexTest {
         final long firstRefresh = idx.lastRefreshMillis();
 
         // sleep a millisecond so the second refresh timestamp is distinguishable
-        try { Thread.sleep( 2 ); } catch( final InterruptedException ignored ) {
+        try { Thread.sleep( 2 ); } catch( final InterruptedException ignored ) { // sleep kept: timestamp ordering
             Thread.currentThread().interrupt();
         }
 

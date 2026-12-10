@@ -104,7 +104,7 @@ class JDBCGroupDatabaseAuditFieldsTest {
     void anEditKeepsTheCreatorAndMovesTheModifier() throws Exception {
         db.save( groupOf( "Edited", "Alice" ), new WikiPrincipal( "carol" ) );
         final Date created = stored( "Edited" ).getCreated();
-        Thread.sleep( 20 );
+        Thread.sleep( 20 ); // sleep kept: timestamp ordering
 
         final Group edit = groupOf( "Edited", "Alice", "Bob" );
         db.save( edit, new WikiPrincipal( "dave" ) );

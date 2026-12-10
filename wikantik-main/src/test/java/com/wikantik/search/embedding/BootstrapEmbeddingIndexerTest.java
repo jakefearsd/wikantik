@@ -18,6 +18,7 @@
  */
 package com.wikantik.search.embedding;
 
+import static org.awaitility.Awaitility.await;
 import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
@@ -272,7 +273,7 @@ class BootstrapEmbeddingIndexerTest {
         final EmbeddingIndexService index = mock( EmbeddingIndexService.class );
         // Block the executor so RUNNING is observable before indexStale returns.
         when( index.indexStale( MODEL ) ).thenAnswer( inv -> {
-            Thread.sleep( 200 );
+            Thread.sleep( 200 ); // sleep kept: simulates a slow indexStale so RUNNING stays observable
             return 1;
         } );
         final DataSource ds = stubDataSourceReturningChunkCount( 1L );
@@ -499,12 +500,10 @@ class BootstrapEmbeddingIndexerTest {
                 ds, index, MODEL, null, ex, /*staleAttempts*/ 2, Duration.ofSeconds( 5 ) );
             boot.startIfNeeded();
 
-            final long deadline = System.currentTimeMillis() + 5_000;
-            while ( workerThread.get() == null && System.currentTimeMillis() < deadline ) {
-                Thread.sleep( 10 );
-            }
+            await().atMost( Duration.ofSeconds( 5 ) ).pollInterval( Duration.ofMillis( 5 ) )
+                .until( () -> workerThread.get() != null );
             assertNotNull( workerThread.get(), "the retry-backoff worker thread should have been captured" );
-            Thread.sleep( 50 ); // give the worker a moment to actually enter Thread.sleep(staleRetryDelay)
+            Thread.sleep( 50 ); // sleep kept: give the worker a moment to actually enter Thread.sleep(staleRetryDelay)
             workerThread.get().interrupt();
 
             ex.shutdown();
@@ -552,7 +551,7 @@ class BootstrapEmbeddingIndexerTest {
         try {
             boot.forceStart();
             // give the executor a moment to actually start running indexAll on its worker thread
-            Thread.sleep( 100 );
+            Thread.sleep( 100 ); // sleep kept: lets the worker enter indexAll before close() (no observable signal)
             final long t0 = System.nanoTime();
             boot.close(); // shutdown() + awaitTermination(5s) times out -> shutdownNow()
             final long elapsedMs = TimeUnit.NANOSECONDS.toMillis( System.nanoTime() - t0 );
@@ -576,13 +575,13 @@ class BootstrapEmbeddingIndexerTest {
         final AtomicBoolean closerInterruptedFlagAfterReturn = new AtomicBoolean();
         try {
             boot.forceStart();
-            Thread.sleep( 100 );
+            Thread.sleep( 100 ); // sleep kept: lets the worker enter indexAll before close() (no observable signal)
             final Thread closer = new Thread( () -> {
                 boot.close();
                 closerInterruptedFlagAfterReturn.set( Thread.currentThread().isInterrupted() );
             } );
             closer.start();
-            Thread.sleep( 150 ); // let it enter awaitTermination(5, SECONDS)
+            Thread.sleep( 150 ); // sleep kept: let it enter awaitTermination(5, SECONDS)
             closer.interrupt();
             closer.join( 2_000 );
             assertFalse( closer.isAlive(),

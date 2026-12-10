@@ -18,6 +18,8 @@
  */
 package com.wikantik.pagegraph.references;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.wikantik.MockEngineBuilder;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
@@ -137,10 +139,8 @@ class DefaultReferenceManagerSerializationCoalescingTest {
         mgr.updateReferences( "B", List.of( "T" ) ); // inside the interval: pending
         final int pending = mgr.serializationCount();
 
-        final long deadline = System.nanoTime() + 5_000_000_000L;
-        while ( mgr.serializationCount() == pending && System.nanoTime() < deadline ) {
-            Thread.sleep( 20 );
-        }
+        await().atMost( Duration.ofSeconds( 5 ) ).pollInterval( Duration.ofMillis( 10 ) )
+                .until( () -> mgr.serializationCount() != pending );
 
         assertEquals( pending + 1, mgr.serializationCount(), "no further update and no shutdown: a timer writes it" );
         // The count rises as the timer's write starts; close() waits for a write in progress, so it finishes

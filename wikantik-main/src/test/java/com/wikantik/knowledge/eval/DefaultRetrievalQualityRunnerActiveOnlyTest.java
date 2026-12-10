@@ -52,7 +52,7 @@ class DefaultRetrievalQualityRunnerActiveOnlyTest {
         final DefaultRetrievalQualityRunner r = runner();
         try {
             r.scheduleNightlyGated( () -> false );
-            Thread.sleep( 2_500 );
+            Thread.sleep( 2_500 ); // sleep kept: negative check, nothing may run while not active
             verify( dao, never() ).querySetExists( anyString() );
         } finally {
             r.close();

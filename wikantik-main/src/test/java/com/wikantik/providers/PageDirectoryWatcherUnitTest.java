@@ -284,7 +284,7 @@ class PageDirectoryWatcherUnitTest {
         // Wait past both the 50ms guard TTL and the 100ms cleanup interval (lastGuardCleanup
         // was stamped at construction time), then let a single backgroundTask() call run the
         // cleanup sweep and physically remove the now-stale map entry.
-        Thread.sleep( 150 );
+        Thread.sleep( 150 ); // sleep kept: lets the 50 ms guard TTL and 100 ms cleanup interval pass (wall clock)
         fastCleanupWatcher.backgroundTask();
 
         assertFalse( fastCleanupWatcher.isRecentInternalSave( "StaleEntry" ) );

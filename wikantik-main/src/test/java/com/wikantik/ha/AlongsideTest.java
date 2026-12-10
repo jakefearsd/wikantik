@@ -109,7 +109,7 @@ class AlongsideTest {
             flagKept.set( Thread.currentThread().isInterrupted() );
         } );
         waiter.start();
-        Thread.sleep( 100 );
+        Thread.sleep( 100 ); // sleep kept: lets the waiter block in join() before the interrupt (no observable signal)
         waiter.interrupt();
         waiter.join( 300 );
         assertTrue( waiter.isAlive(), "still waiting after the interrupt" );

@@ -362,7 +362,7 @@ class PageCanonicalIdsDaoTest {
     void upsert_identicalValues_doesNotRewriteTheRow() throws Exception {
         dao.upsert( "01H8G3Z1K6Q5W7P9X2V4R0T8MN", "HybridRetrieval", "Hybrid Retrieval", "article", "c" );
         final String before = rowVersion( "01H8G3Z1K6Q5W7P9X2V4R0T8MN" );
-        Thread.sleep( 20 );
+        Thread.sleep( 20 ); // sleep kept: advances the DB clock so a (wrongly) rewritten row would get a new updated_at
         dao.upsert( "01H8G3Z1K6Q5W7P9X2V4R0T8MN", "HybridRetrieval", "Hybrid Retrieval", "article", "c" );
         assertEquals( before, rowVersion( "01H8G3Z1K6Q5W7P9X2V4R0T8MN" ),
                 "an unchanged re-upsert must not write a new tuple or bump updated_at" );
@@ -372,7 +372,7 @@ class PageCanonicalIdsDaoTest {
     void upsert_changedTitle_stillUpdates() throws Exception {
         dao.upsert( "01H8G3Z1K6Q5W7P9X2V4R0T8MN", "HybridRetrieval", "Hybrid Retrieval", "article", null );
         final String before = rowVersion( "01H8G3Z1K6Q5W7P9X2V4R0T8MN" );
-        Thread.sleep( 20 );
+        Thread.sleep( 20 ); // sleep kept: advances the DB clock so a (wrongly) rewritten row would get a new updated_at
         dao.upsert( "01H8G3Z1K6Q5W7P9X2V4R0T8MN", "HybridRetrieval", "Hybrid Retrieval 2", "article", null );
         assertNotEquals( before, rowVersion( "01H8G3Z1K6Q5W7P9X2V4R0T8MN" ) );
         assertEquals( "Hybrid Retrieval 2",

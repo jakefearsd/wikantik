@@ -18,6 +18,8 @@
  */
 package com.wikantik.search;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.wikantik.TestEngine;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -52,17 +54,12 @@ class LuceneIndexerShutdownTest {
         engine.stop();
 
         // The polling fix bounds shutdown latency to ~1 second; allow 5 for slow CI.
-        final long deadline = System.currentTimeMillis() + 5000;
-        List< Thread > leaked;
-        do {
-            leaked = indexerThreads().stream()
-                    .filter( t -> !preExisting.contains( t ) )
-                    .collect( Collectors.toList() );
-            if ( leaked.isEmpty() ) {
-                break;
-            }
-            Thread.sleep( 100 );
-        } while ( System.currentTimeMillis() < deadline );
+        final java.util.function.Supplier< List< Thread > > leakedNow = () -> indexerThreads().stream()
+                .filter( t -> !preExisting.contains( t ) )
+                .collect( Collectors.toList() );
+        await().atMost( Duration.ofSeconds( 5 ) ).pollInterval( Duration.ofMillis( 20 ) )
+                .until( () -> leakedNow.get().isEmpty() );
+        final List< Thread > leaked = leakedNow.get();
 
         Assertions.assertTrue( leaked.isEmpty(),
                 "engine.stop() must terminate the Lucene indexer thread; still alive: " + leaked );

@@ -18,6 +18,8 @@
  */
 package com.wikantik.auth.apikeys;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.wikantik.jdbc.testing.PostgresTestDb;
 import com.wikantik.jdbc.testing.RequiresPostgres;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,7 +52,7 @@ class ApiKeyServiceActiveOnlyTest {
         service.setTouchGate( active::get );
         final ApiKeyService.Generated g = service.generate( "alice", "laptop", ApiKeyService.Scope.TOOLS, "admin" );
         service.verify( g.plaintext() );
-        Thread.sleep( 300 );
+        Thread.sleep( 300 ); // sleep kept: negative check, a standby never writes last_used_at
         assertNull( lastUsed( g.record().id() ), "a standby verifies the key but never writes last_used_at" );
     }
 
@@ -59,8 +61,8 @@ class ApiKeyServiceActiveOnlyTest {
         final ApiKeyService.Generated g = service.generate( "bob", "laptop", ApiKeyService.Scope.TOOLS, "admin" );
         service.setTouchGate( () -> true );
         service.verify( g.plaintext() );
-        final long deadline = System.nanoTime() + 5_000_000_000L;
-        while ( lastUsed( g.record().id() ) == null && System.nanoTime() < deadline ) Thread.sleep( 20 );
+        await().atMost( Duration.ofSeconds( 5 ) ).pollInterval( Duration.ofMillis( 10 ) )
+                .until( () -> lastUsed( g.record().id() ) != null );
         assertNotNull( lastUsed( g.record().id() ) );
     }
 }

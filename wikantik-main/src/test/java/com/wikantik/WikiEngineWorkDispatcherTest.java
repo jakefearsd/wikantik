@@ -18,6 +18,8 @@
  */
 package com.wikantik;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import com.wikantik.api.observability.MeterRegistryHolder;
 import com.wikantik.work.NotifySettings;
 import com.wikantik.work.WorkFeatures;
@@ -70,10 +72,7 @@ class WikiEngineWorkDispatcherTest {
     }
 
     private static boolean waitUntil( final java.util.function.BooleanSupplier condition ) throws InterruptedException {
-        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 15 );
-        while ( !condition.getAsBoolean() && System.nanoTime() < deadline ) {
-            Thread.sleep( 10 );
-        }
+        await().atMost( Duration.ofSeconds( 15 ) ).pollInterval( Duration.ofMillis( 5 ) ).until( condition::getAsBoolean );
         return condition.getAsBoolean();
     }
 

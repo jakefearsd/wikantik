@@ -1430,7 +1430,7 @@ class RoleMachineTest {
             b.stopAcquiring();
             final Thread ender = new Thread( () -> {
                 try {
-                    Thread.sleep( 200 );
+                    Thread.sleep( 200 ); // sleep kept: delays the release so the stop is observed first (ordering)
                 } catch ( final InterruptedException e ) {
                     Thread.currentThread().interrupt();
                 }

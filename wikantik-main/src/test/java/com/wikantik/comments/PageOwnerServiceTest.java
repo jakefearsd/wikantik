@@ -140,7 +140,7 @@ class PageOwnerServiceTest {
         svc.setOwner( "CID-A", "alice", "system:bootstrap" );
         final java.time.Instant first = svc.findRaw( "CID-A" ).orElseThrow().assignedAt();
         // Give Postgres/H2 timestamp resolution a millisecond.
-        try { Thread.sleep( 10 ); } catch ( InterruptedException ignored ) {}
+        try { Thread.sleep( 10 ); } catch ( InterruptedException ignored ) {} // sleep kept: timestamp ordering
         svc.setOwner( "CID-A", "bob", "admin" );
         final com.wikantik.api.comments.PageOwnership row = svc.findRaw( "CID-A" ).orElseThrow();
         assertEquals( "bob", row.ownerLogin(),

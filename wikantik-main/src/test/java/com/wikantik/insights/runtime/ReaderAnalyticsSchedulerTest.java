@@ -18,6 +18,8 @@
  */
 package com.wikantik.insights.runtime;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -38,10 +40,7 @@ class ReaderAnalyticsSchedulerTest {
 
     @AfterEach
     void awaitNoReadbackThread() throws InterruptedException {
-        final long deadline = System.currentTimeMillis() + 5000;
-        while ( threadAlive() && System.currentTimeMillis() < deadline ) {
-            Thread.sleep( 20 );
-        }
+        await().atMost( Duration.ofSeconds( 5 ) ).pollInterval( Duration.ofMillis( 10 ) ).until( () -> !threadAlive() );
     }
 
     private static long threadCount() {
@@ -88,10 +87,7 @@ class ReaderAnalyticsSchedulerTest {
         s.start();
         assertTrue( threadAlive() );
         s.stop();
-        final long deadline = System.currentTimeMillis() + 5000;
-        while ( threadAlive() && System.currentTimeMillis() < deadline ) {
-            Thread.sleep( 20 );
-        }
+        await().atMost( Duration.ofSeconds( 5 ) ).pollInterval( Duration.ofMillis( 10 ) ).until( () -> !threadAlive() );
         assertFalse( threadAlive() );
     }
 

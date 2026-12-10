@@ -18,6 +18,8 @@
  */
 package com.wikantik.insights.runtime;
 
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -37,10 +39,7 @@ class InsightsWiringReadbackTest {
 
     @AfterEach
     void awaitNoReadbackThread() throws InterruptedException {
-        final long deadline = System.currentTimeMillis() + 5000;
-        while ( threadAlive() && System.currentTimeMillis() < deadline ) {
-            Thread.sleep( 20 );
-        }
+        await().atMost( Duration.ofSeconds( 5 ) ).pollInterval( Duration.ofMillis( 10 ) ).until( () -> !threadAlive() );
     }
 
     private static InsightsWiring.ReadbackEnv env() {
@@ -99,10 +98,7 @@ class InsightsWiringReadbackTest {
         InsightsWiring.startReaderReadback( new org.postgresql.ds.PGSimpleDataSource(), p, env(), bg );
         assertTrue( threadAlive() );
         assertDoesNotThrow( bg::close );
-        final long deadline = System.currentTimeMillis() + 5000;
-        while ( threadAlive() && System.currentTimeMillis() < deadline ) {
-            Thread.sleep( 20 );
-        }
+        await().atMost( Duration.ofSeconds( 5 ) ).pollInterval( Duration.ofMillis( 10 ) ).until( () -> !threadAlive() );
         assertFalse( threadAlive() );
     }
 }

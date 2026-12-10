@@ -148,7 +148,7 @@ class VersioningFileProviderConcurrencyTest {
                     final String value = "v" + ( w + 2 );
                     validPrefixes.add( value );
                     engine.saveText( "ChurnPage", value );
-                    Thread.sleep( 2 );
+                    Thread.sleep( 2 ); // sleep kept: paces the writer so readers interleave with the churn
                 }
             } finally {
                 writerDone.set( true );

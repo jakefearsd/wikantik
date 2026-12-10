@@ -69,7 +69,7 @@ class ServerFenceResolverTest {
             budgets.add( budgetMs );
             if ( sleepMs > 0 ) {
                 try {
-                    Thread.sleep( sleepMs );
+                    Thread.sleep( sleepMs ); // sleep kept: simulates a slow renderer
                 } catch ( final InterruptedException e ) {
                     Thread.currentThread().interrupt();
                 }

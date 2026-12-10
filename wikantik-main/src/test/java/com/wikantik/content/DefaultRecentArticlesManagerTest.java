@@ -474,7 +474,7 @@ public class DefaultRecentArticlesManagerTest {
     public void testResultsAreSorted() throws Exception {
         // Create pages with different timestamps
         m_engine.saveText( "SortTestOldPage", "Old content" );
-        Thread.sleep( 100 ); // Small delay to ensure different timestamps
+        Thread.sleep( 100 ); // sleep kept: timestamp ordering // Small delay to ensure different timestamps
         m_engine.saveText( "SortTestNewPage", "New content" );
 
         m_manager.clearCache();

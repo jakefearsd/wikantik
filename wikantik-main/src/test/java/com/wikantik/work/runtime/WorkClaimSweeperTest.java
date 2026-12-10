@@ -146,7 +146,7 @@ class WorkClaimSweeperTest {
         } );
         try ( WorkClaimSweeper sweeper = WorkClaimSweeper.start( service, Duration.ofHours( 1 ) ) ) {
             await( capped );
-            Thread.sleep( 200 );
+            Thread.sleep( 200 ); // sleep kept: negative check, no extra passes within the cycle
             assertEquals( WorkClaimSweeper.MAX_PASSES_PER_CYCLE, calls.get(),
                 "an endless backlog does not monopolise the thread; the rest waits for the next cycle" );
         }
@@ -202,10 +202,7 @@ class WorkClaimSweeperTest {
         } );
         try ( WorkClaimSweeper sweeper = WorkClaimSweeper.start( service, Duration.ofMillis( 50 ) ) ) {
             await( thrown );
-            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 5 );
-            while ( uncaught.get() == 0 && System.nanoTime() < deadline ) {
-                Thread.sleep( 10 );
-            }
+            org.awaitility.Awaitility.await().dontCatchUncaughtExceptions().atMost( java.time.Duration.ofSeconds( 5 ) ).pollInterval( java.time.Duration.ofMillis( 5 ) ).until( () -> uncaught.get() != 0 );
             assertEquals( 1, uncaught.get(), "the Error reached the thread's uncaught handler" );
         } finally {
             Thread.setDefaultUncaughtExceptionHandler( previous );
@@ -259,10 +256,7 @@ class WorkClaimSweeperTest {
                 try ( WorkClaimSweeper sweeper = WorkClaimSweeper.start( service, Duration.ofMillis( 50 ) ) ) {
                     assertTrue( sweeper.alive() || thrown.getCount() == 0 );
                     await( thrown );
-                    final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 5 );
-                    while ( sweeper.alive() && System.nanoTime() < deadline ) {
-                        Thread.sleep( 10 );
-                    }
+                    org.awaitility.Awaitility.await().dontCatchUncaughtExceptions().atMost( java.time.Duration.ofSeconds( 5 ) ).pollInterval( java.time.Duration.ofMillis( 5 ) ).until( () -> !sweeper.alive() );
                     assertFalse( sweeper.alive(), "the thread is dead and says so" );
                 }
             } );
@@ -282,7 +276,7 @@ class WorkClaimSweeperTest {
         when( claims.sweepExpiredClaims() ).thenAnswer( inv -> {
             inPass.countDown();
             try {
-                Thread.sleep( 60_000 );
+                Thread.sleep( 60_000 ); // sleep kept: simulates a blocked database call until close() interrupts it
             } catch ( final InterruptedException e ) {
                 Thread.currentThread().interrupt();
                 throw new SQLException( "interrupted while waiting for the database", e );

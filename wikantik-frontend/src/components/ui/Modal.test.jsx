@@ -90,6 +90,22 @@ describe('Modal', () => {
     expect(dialog.hasAttribute('open')).toBe(true);
   });
 
+  it('ignores a stale close event that arrives after the dialog was reopened (StrictMode remount)', () => {
+    // StrictMode runs cleanup (dialog.close(), whose 'close' event browsers queue as a task) then the effect again
+    // (showModal()); the queued event then lands on an open dialog and must not report a close.
+    const onClose = vi.fn();
+    render(
+      <Modal isOpen={true} onClose={onClose} labelledBy="dlg-title">
+        <span>Content</span>
+      </Modal>,
+    );
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.open).toBe(true);
+    dialog.dispatchEvent(new Event('close'));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(dialog.open).toBe(true);
+  });
+
   it('calls onClose when the backdrop (a click on the dialog outside its box) is clicked', () => {
     const onClose = vi.fn();
     render(

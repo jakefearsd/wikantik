@@ -65,6 +65,9 @@ export default function Modal({ isOpen, onClose, children, labelledBy, className
     // A browser can close a modal without a cancelable 'cancel' (a second Esc press); React still says open, so
     // reopen it and report the close request.
     const onNativeClose = () => {
+      // A close event on an open dialog is stale: StrictMode's cleanup closed it, the event was queued, and the
+      // re-run effect reopened it before the event arrived. Only a dialog that is really closed reports a close.
+      if (dialog.open) return;
       open();
       onCloseRef.current?.();
     };

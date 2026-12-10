@@ -11,8 +11,14 @@ import { render, act, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { EditorView } from '@codemirror/view';
 import { vi, expect } from 'vitest';
+import { parseFully } from './fullParse';
 
-/** Mount PageEditor at /edit/Existing and return the live EditorView once `expectedText` is loaded. */
+/**
+ * Mount PageEditor at /edit/Existing and return the live EditorView once `expectedText` is loaded, with its syntax
+ * tree covering the whole document: the first parse gets about 20 ms and can stop short under load (see
+ * fullParse.js). A test that then changes the editor's extensions (turning live preview on) starts a new parse and
+ * must call parseFully again.
+ */
 export async function mountRealEditor(PageEditor, NavigationGuardProvider, expectedText) {
   render(
     <MemoryRouter initialEntries={['/edit/Existing']}>
@@ -24,6 +30,7 @@ export async function mountRealEditor(PageEditor, NavigationGuardProvider, expec
   await until(() => document.querySelector('.cm-editor') !== null);
   const view = EditorView.findFromDOM(document.querySelector('.cm-editor'));
   await until(() => view.state.doc.toString() === expectedText);
+  act(() => { parseFully(view, 20000); });
   return view;
 }
 

@@ -39,6 +39,7 @@ import { useAttachments } from '../hooks/useAttachments';
 import { useToast } from '../hooks/useToast';
 import { undo } from '@codemirror/commands';
 import { mountRealEditor, saveAndExpectVisibleText, placeCaret, typeAtCaret, docOf, caretOf, until, flush } from '../test/realEditorHarness';
+import { parseFully } from '../test/fullParse';
 
 const INITIAL = '# Title\n\n- [ ] task **b**\n\nend';
 
@@ -156,6 +157,7 @@ describe('rich mode: block markers stay hidden under the caret', () => {
     api.getPage.mockResolvedValue({ content: text, metadata: {}, version: 1, markupSyntax: 'markdown' });
     const view = await mountRealEditor(PageEditor, NavigationGuardProvider, text);
     await until(isLive);
+    act(() => { parseFully(view); }); // turning live preview on reconfigures the editor, which restarts the parse
     return view;
   }
   async function mountSource(text) {

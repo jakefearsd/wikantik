@@ -12,6 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // eslint-disable-next-line testing-library/no-manual-cleanup -- flush async state between tests
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { undoDepth } from '@codemirror/commands';
+import { syntaxTree } from '@codemirror/language';
 
 vi.mock('../api/client', () => ({
   api: {
@@ -370,4 +371,15 @@ describe('CRLF text from the server, a draft or the converter', () => {
     expect(docOf(view)).toBe('# Head\n\nend');
     saveAndExpectVisibleText(api, view);
   });
+});
+
+describe('the real-editor harness', () => {
+  it('mounts an editor whose syntax tree covers the whole document (the first parse alone can stop short)', async () => {
+    // ~130 KB in few lines: past the background parser's reach (~100 KB beyond the viewport), cheap to mount.
+    const doc = `${'word **x** _y_ [[Link]] '.repeat(50)}\n\n`.repeat(110);
+    api.getPage.mockResolvedValue({ content: doc, metadata: {}, version: 1, markupSyntax: 'markdown' });
+    const view = await mount(doc);
+    fakeLatchClock(); // afterEach drains the latch clock
+    expect(syntaxTree(view.state).length).toBe(doc.length);
+  }, 20000);
 });

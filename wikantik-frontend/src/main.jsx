@@ -7,6 +7,7 @@ import App from './App';
 import PageView from './components/PageView';
 import { lazyRoute } from './navigation/lazyRoute';
 import RouteErrorBoundary, { BootMarker } from './components/RouteErrorBoundary';
+import { installTrackerHooks } from './analytics/umami';
 import './styles/globals.css';
 
 // Eager: hot-path reader views are kept in the main chunk so the first
@@ -59,6 +60,8 @@ const AddConnectorWizard = lazyRoute('AddConnectorWizard', () => import('./compo
 const LoginPage = lazyRoute('LoginPage', () => import('./components/LoginPage'));
 const ChangePasswordPage = lazyRoute('ChangePasswordPage', () => import('./components/ChangePasswordPage'));
 const PageGraphView = lazyRoute('PageGraphView', () => import('./components/pagegraph/PageGraphView.jsx'));
+
+installTrackerHooks();
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

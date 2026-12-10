@@ -69,6 +69,7 @@ export function useReaderAnalytics() {
         active_s: Math.round(view.activeMs / 1000),
         max_scroll_pct: view.maxScroll,
         interacted: view.interacted,
+        words: ctx.words,
       }, view.url);
     };
     const onVisibility = () => {

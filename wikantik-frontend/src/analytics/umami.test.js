@@ -3,6 +3,7 @@ import {
   track, trackPageview, stripCampaignParams, isTrackedRoute, routePath, resetAnalyticsState,
   setReaderPageContext, getReaderPageContext, primaryCluster,
   markStaffDevice, setCountMyVisits, isStaffDevice, countsMyVisits,
+  beforeSend, installTrackerHooks, countWords,
 } from './umami';
 
 // Runs the function form of umami.track() against a fake default payload so tests see the final payload.
@@ -189,5 +190,74 @@ describe('staff device switch (umami.disabled)', () => {
       if (real) Object.defineProperty(window, 'localStorage', real); else delete window.localStorage;
       debug.mockRestore();
     }
+  });
+});
+
+describe('tracker before-send hook', () => {
+  afterEach(() => { delete window.__WIKANTIK_BASE__; });
+
+  it('passes performance payloads for reader routes', () => {
+    for (const path of ['/wiki/Main', '/', '/search', '/page-graph']) {
+      const payload = { url: `https://wiki.example${path}`, lcp: 1200 };
+      expect(beforeSend('performance', payload)).toBe(payload);
+    }
+  });
+
+  it('drops performance payloads for non-reader routes', () => {
+    for (const path of ['/edit/Main', '/admin/insights', '/preferences']) {
+      expect(beforeSend('performance', { url: `https://wiki.example${path}` })).toBeNull();
+    }
+  });
+
+  it('honours the context path', () => {
+    window.__WIKANTIK_BASE__ = '/ctx';
+    const ok = { url: 'https://h/ctx/wiki/A' };
+    expect(beforeSend('performance', ok)).toBe(ok);
+    expect(beforeSend('performance', { url: 'https://h/ctx/admin' })).toBeNull();
+  });
+
+  it('filters only performance payloads', () => {
+    const payload = { url: '/admin', name: 'x' };
+    expect(beforeSend('event', payload)).toBe(payload);
+    expect(beforeSend('identify', payload)).toBe(payload);
+  });
+
+  it('never throws on malformed or missing input', () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    try {
+      expect(beforeSend('performance', { url: 'http://[bad' })).toBeNull();
+      expect(beforeSend('performance', {})).toBeNull();
+      expect(beforeSend('performance', undefined)).toBeNull();
+      expect(beforeSend('event', undefined)).toBeUndefined();
+    } finally {
+      debug.mockRestore();
+    }
+  });
+
+  it('passes the SPA pageview that carries campaign params (hook only classifies performance)', () => {
+    const payload = { url: '/wiki/A?utm_source=x' };
+    expect(beforeSend('event', payload)).toBe(payload);
+  });
+
+  it('installTrackerHooks sets the hook on the given window', () => {
+    const fakeWin = {};
+    installTrackerHooks(fakeWin);
+    expect(fakeWin.__wikantikUmamiBeforeSend).toBe(beforeSend);
+  });
+});
+
+describe('countWords', () => {
+  it('counts whitespace-separated words', () => {
+    expect(countWords('  one two\nthree\t ')).toBe(3);
+    expect(countWords('')).toBe(0);
+    expect(countWords(null)).toBe(0);
+  });
+});
+
+describe('page context words', () => {
+  beforeEach(() => resetAnalyticsState());
+  it('stores words as the fourth argument', () => {
+    setReaderPageContext('/wiki/A', 'ID', 'c', 420);
+    expect(getReaderPageContext('/wiki/A').words).toBe(420);
   });
 });

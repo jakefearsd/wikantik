@@ -41,7 +41,7 @@ import { useMentionPicker } from '../hooks/useMentionPicker';
 import { captureSelection } from '../utils/commentAnchor';
 import { anchorThreads, clearHighlights, anchorPendingHighlight, clearPendingHighlight } from '../utils/commentHighlight';
 import { tagViewHref } from '../utils/inlineTags';
-import { track, setReaderPageContext, primaryCluster } from '../analytics/umami';
+import { track, setReaderPageContext, primaryCluster, countWords } from '../analytics/umami';
 import '../styles/article.css';
 import '../styles/admin.css';
 import '../styles/fences.css';
@@ -184,9 +184,14 @@ export default function PageView() {
   const pageIsCurrent = !!page && page.name === name;
   const canonicalId = pageIsCurrent ? page.metadata?.canonical_id : undefined;
   const analyticsCluster = pageIsCurrent ? primaryCluster(page.metadata?.cluster) : undefined;
+  // Same source as `articleHtml` below (declared later, so not referenced here): the word count follows the content.
+  const renderedHtml = page?.contentHtml || page?.content || '';
   useEffect(() => {
-    if (pageIsCurrent) setReaderPageContext(routerLocation.pathname, canonicalId, analyticsCluster);
-  }, [pageIsCurrent, routerLocation.pathname, canonicalId, analyticsCluster]);
+    if (pageIsCurrent) {
+      setReaderPageContext(routerLocation.pathname, canonicalId, analyticsCluster,
+        countWords(articleRef.current?.textContent));
+    }
+  }, [pageIsCurrent, routerLocation.pathname, canonicalId, analyticsCluster, renderedHtml]);
 
   const [threads, setThreads] = useState([]);
   // uid -> current display name for every @mention token in the loaded comments.

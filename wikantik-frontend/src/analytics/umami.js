@@ -2,10 +2,12 @@
 // (see SpaRoutingFilter). `window.umami` exists only when analytics is configured, the reader landed on a reader
 // route and no blocker removed the script, so every call here must be a no-op without it.
 //
-// The tracker is injected with data-auto-track="false": it neither sends pageviews nor follows history changes
-// (its pushState hook is never installed), so its idea of the "current url"/"referrer" is frozen at the landing
-// page. Every payload below therefore overrides url (and, for pageviews after the first, referrer) explicitly
-// through the function form of umami.track(), which v3 supports.
+// The tracker is injected with auto-track on (it follows history changes; Umami starts its Web Vitals collector only
+// from auto-track) but data-auto-pageview off, so it sends no pageviews of its own, and data-exclude-search /
+// data-exclude-hash keep its own URL free of query and hash. This wrapper still overrides url (and, for pageviews
+// after the first, referrer) explicitly on every payload it sends, through the function form of umami.track(),
+// which v3 supports. The tracker calls window.__wikantikUmamiBeforeSend (installTrackerHooks) before each send; it
+// drops performance (Web Vitals) payloads for routes outside the reader list.
 
 const CAMPAIGN_PARAMS = /^(utm_.*|gclid|msclkid|fbclid|li_fat_id|ttclid|twclid)$/i;
 
@@ -179,7 +181,7 @@ export function stripCampaignParams() {
 
 // ---- page context shared between PageView (which loads the page) and the App-level hook / small widgets ----
 
-let pageContext = { path: null, canonicalId: undefined, cluster: undefined };
+let pageContext = { path: null, canonicalId: undefined, cluster: undefined, words: undefined };
 
 /** First entry when `cluster` is a list; undefined when absent. */
 export function primaryCluster(cluster) {
@@ -187,8 +189,8 @@ export function primaryCluster(cluster) {
   return c ? String(c) : undefined;
 }
 
-export function setReaderPageContext(path, canonicalId, cluster) {
-  pageContext = { path: routePath(path), canonicalId, cluster: primaryCluster(cluster) };
+export function setReaderPageContext(path, canonicalId, cluster, words) {
+  pageContext = { path: routePath(path), canonicalId, cluster: primaryCluster(cluster), words };
 }
 
 /** Context of the page at `path` (default: the browser's current path); empty when it is not the loaded page. */
@@ -199,5 +201,34 @@ export function getReaderPageContext(path = window.location.pathname) {
 /** Test seam: forget module state. */
 export function resetAnalyticsState() {
   previousUrl = null;
-  pageContext = { path: null, canonicalId: undefined, cluster: undefined };
+  pageContext = { path: null, canonicalId: undefined, cluster: undefined, words: undefined };
+}
+
+/** Whitespace-separated word count of `text`; 0 for null/empty. */
+export function countWords(text) {
+  return (String(text ?? '').match(/\S+/g) || []).length;
+}
+
+// ---- tracker hook ----
+
+/**
+ * Umami's before-send hook (data-before-send): returns the payload to send it, or null to drop it. Only
+ * `performance` (Web Vitals) payloads are filtered: they are kept for reader routes, and dropped for any other route
+ * or when the URL cannot be classified. Everything else passes through unchanged. Never throws.
+ */
+export function beforeSend(type, payload) {
+  if (type !== 'performance') return payload;
+  try {
+    if (typeof payload?.url !== 'string' || payload.url === '') throw new Error('performance payload has no url');
+    const pathname = new URL(payload.url, window.location.href).pathname;
+    return isTrackedRoute(pathname) ? payload : null;
+  } catch (e) {
+    console.debug('[analytics] unclassifiable performance payload dropped', e?.message || e);
+    return null;
+  }
+}
+
+/** Installs the before-send hook under the name the injected tracker tag references. Call once at startup. */
+export function installTrackerHooks(win = window) {
+  win.__wikantikUmamiBeforeSend = beforeSend;
 }

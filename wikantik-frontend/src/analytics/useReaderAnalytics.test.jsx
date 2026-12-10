@@ -63,6 +63,21 @@ describe('useReaderAnalytics', () => {
     expect(exits()[0].data).toMatchObject({ canonical_id: 'id-A', cluster: 'hub' });
   });
 
+  it('page-exit carries words from the page context, and undefined when unknown', async () => {
+    mount('/wiki/A');
+    setReaderPageContext('/wiki/A', 'ID', 'c', 420);
+    await act(async () => { nav('/edit/A'); });
+    expect(exits()[0].data.words).toBe(420);
+
+    sent.length = 0;
+    resetAnalyticsState();
+    window.history.replaceState(null, '', '/wiki/B');
+    mount('/wiki/B');
+    setReaderPageContext('/wiki/B', 'ID', 'c');
+    await act(async () => { nav('/edit/B'); });
+    expect(exits()[0].data.words).toBeUndefined();
+  });
+
   it('untracked first route sends nothing at all', async () => {
     mount('/admin');
     expect(window.umami.track).not.toHaveBeenCalled();

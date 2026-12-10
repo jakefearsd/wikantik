@@ -1,6 +1,7 @@
 import { useState, useEffect, createContext, useContext } from 'react';
 import { api } from '../api/client';
 import { clearPreviewCache } from './usePagePreview';
+import { queryClient } from '../queryClient';
 import { markStaffDevice } from '../analytics/umami';
 
 const AuthContext = createContext(null);
@@ -57,10 +58,11 @@ export function AuthProvider({ children }) {
 
   useEffect(() => { refresh(); }, []);
 
-  // Link previews are filtered by what the viewer may see, so a cached one must not outlive the identity
-  // that fetched it (a restricted page's preview would otherwise reach the next anonymous hover).
+  // Link previews and query-cached admin data are filtered by what the viewer may see, so neither may outlive
+  // the identity that fetched it (a restricted page's preview would otherwise reach the next anonymous hover,
+  // and an admin table the next person to open that route, while its refetch is refused).
   const identity = user ? `${user.authenticated ? 'auth' : 'anon'}:${user.username ?? ''}` : null;
-  useEffect(() => { clearPreviewCache(); }, [identity]);
+  useEffect(() => { clearPreviewCache(); queryClient.clear(); }, [identity]);
 
   // A browser that has signed in stops counting itself in reader analytics (it stays marked after sign-out).
   const signedIn = user?.authenticated === true;

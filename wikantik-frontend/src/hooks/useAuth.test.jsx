@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { AuthProvider, useAuth } from './useAuth';
 import { api } from '../api/client';
 import { loadPreview, __resetPreviewCacheForTest } from './usePagePreview';
+import { queryClient } from '../queryClient';
 
 vi.mock('../api/client', () => ({
   api: {
@@ -67,6 +68,18 @@ describe('useAuth identity change drops cached link previews', () => {
     await act(async () => { await result.current.logout(); });
     await loadPreview('Secret', null);
     expect(api.getPagePreview).toHaveBeenCalledTimes(2);
+  });
+
+  it('admin data cached in the query client does not outlive the identity that fetched it', async () => {
+    api.getUser.mockResolvedValueOnce({ authenticated: true, username: 'janne' });
+    api.logout.mockResolvedValueOnce({ success: true });
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.user?.authenticated).toBe(true));
+    queryClient.setQueryData(['admin', 'users'], [{ login: 'janne' }]);
+
+    await act(async () => { await result.current.logout(); });
+    expect(queryClient.getQueryData(['admin', 'users'])).toBeUndefined();
   });
 
   it('a preview cached anonymously is refetched after login', async () => {

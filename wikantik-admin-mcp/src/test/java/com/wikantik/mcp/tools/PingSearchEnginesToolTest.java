@@ -283,6 +283,30 @@ class PingSearchEnginesToolTest {
                 bodyOf( client.lastRequest ) );
     }
 
+    /** A reader that rejects what strict JSON forbids (raw control characters in strings, for one). */
+    private static com.google.gson.stream.JsonReader strict( final String json ) {
+        final com.google.gson.stream.JsonReader r = new com.google.gson.stream.JsonReader( new java.io.StringReader( json ) );
+        r.setStrictness( com.google.gson.Strictness.STRICT );
+        return r;
+    }
+
+    @Test
+    void indexNowBodyIsValidJsonWhateverTheConfiguredKeyHolds() {
+        // The key is operator-configured text; a quote, a backslash or a control character must not break the body.
+        final String key = "k\"1\\2\u0001\n3";
+        final StubHttpClient client = stubClient( 200 );
+        final PingSearchEnginesTool tool = new PingSearchEnginesTool( "http://wiki.example.com", key, client );
+
+        only( tool, svc( "indexnow", "urls", List.of( "http://wiki.example.com/wiki/A?x=1&y=2" ) ) );
+
+        final com.google.gson.JsonObject body =
+                com.google.gson.JsonParser.parseReader( strict( bodyOf( client.lastRequest ) ) ).getAsJsonObject();
+        assertEquals( key, body.get( "key" ).getAsString() );
+        assertEquals( "wiki.example.com", body.get( "host" ).getAsString() );
+        assertEquals( "http://wiki.example.com/wiki/A?x=1&y=2", body.getAsJsonArray( "urlList" ).get( 0 ).getAsString() );
+        assertTrue( bodyOf( client.lastRequest ).contains( "?x=1&y=2" ), "URL characters are not needlessly escaped" );
+    }
+
     @Test
     void indexNowSubmitsTheSitemapWhenNoUrlsOrAnEmptyListAreGiven() {
         for ( final Object urls : new Object[] { null, List.of() } ) {

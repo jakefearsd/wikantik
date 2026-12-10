@@ -119,10 +119,16 @@ public final class AuditEventListener implements WikiEventListener {
         return b.build();
     }
 
+    /** No HTML escaping: detail is read by people, so {@code <} and {@code =} stay as typed. */
+    private static final com.google.gson.Gson DETAIL_GSON = new com.google.gson.GsonBuilder().disableHtmlEscaping().create();
+
     private AuditEntry mapRename( final WikiPageRenameEvent re ) {
         final String oldName = re.getOldPageName();
         final String newName = re.getNewPageName();
-        final String detail = "{\"from\":\"" + escape( oldName ) + "\",\"to\":\"" + escape( newName ) + "\"}";
+        final com.google.gson.JsonObject d = new com.google.gson.JsonObject();
+        d.addProperty( "from", oldName == null ? "" : oldName );
+        d.addProperty( "to", newName == null ? "" : newName );
+        final String detail = DETAIL_GSON.toJson( d );
         final AuditEntry.Builder b = AuditEntry.builder()
             .eventTime( Instant.now() )
             .category( AuditCategory.CONTENT )

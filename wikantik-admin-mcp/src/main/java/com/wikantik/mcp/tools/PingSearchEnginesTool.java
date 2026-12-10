@@ -216,21 +216,18 @@ public class PingSearchEnginesTool extends AbstractMcpTool {
             }
 
             // Build JSON body for IndexNow batch API
-            final StringBuilder body = new StringBuilder();
-            body.append( "{\"host\":\"" ).append( extractHost( baseUrl ) ).append( "\"," );
-            body.append( "\"key\":\"" ).append( indexNowApiKey ).append( "\"," );
-            body.append( "\"urlList\":[" );
-            for ( int i = 0; i < submitUrls.size(); i++ ) {
-                if ( i > 0 ) body.append( ',' );
-                body.append( '"' ).append( submitUrls.get( i ) ).append( '"' );
-            }
-            body.append( "]}" );
+            final com.google.gson.JsonObject body = new com.google.gson.JsonObject();
+            body.addProperty( "host", extractHost( baseUrl ) );
+            body.addProperty( "key", indexNowApiKey );
+            final com.google.gson.JsonArray urlList = new com.google.gson.JsonArray();
+            submitUrls.forEach( urlList::add );
+            body.add( "urlList", urlList );
 
             final HttpRequest request = HttpRequest.newBuilder()
                     .uri( URI.create( "https://api.indexnow.org/indexnow" ) )
                     .timeout( TIMEOUT )
                     .header( "Content-Type", "application/json" )
-                    .POST( HttpRequest.BodyPublishers.ofString( body.toString() ) )
+                    .POST( HttpRequest.BodyPublishers.ofString( BODY_GSON.toJson( body ) ) )
                     .build();
 
             final HttpResponse< String > response = httpClient.send( request,
@@ -250,6 +247,9 @@ public class PingSearchEnginesTool extends AbstractMcpTool {
 
         return entry;
     }
+
+    /** No HTML escaping: URLs carry {@code &} and {@code =}, and the endpoint reads plain JSON. */
+    private static final com.google.gson.Gson BODY_GSON = new com.google.gson.GsonBuilder().disableHtmlEscaping().create();
 
     private boolean isWithinBase( final String url ) {
         if ( baseUrl == null || url == null ) {

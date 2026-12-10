@@ -266,6 +266,26 @@ class AuditEventListenerTest {
         assertEquals( "{\"from\":\"Old\",\"to\":\"New\"}", e.detail() );
     }
 
+    /** A reader that rejects what strict JSON forbids (raw control characters in strings, for one). */
+    private static com.google.gson.stream.JsonReader strict( final String json ) {
+        final com.google.gson.stream.JsonReader r = new com.google.gson.stream.JsonReader( new java.io.StringReader( json ) );
+        r.setStrictness( com.google.gson.Strictness.STRICT );
+        return r;
+    }
+
+    @Test
+    void pageRenameDetailIsValidJsonForControlCharactersQuotesAndBackslashes() {
+        final String from = "a\"b\\c\u0001\n\td";
+        final String to = "e\u001ff\"";
+        listener.actionPerformed( new WikiPageRenameEvent( this, from, to ) );
+
+        final com.google.gson.JsonObject d =
+                com.google.gson.JsonParser.parseReader( strict( onlyEntry().detail() ) ).getAsJsonObject();
+        assertEquals( from, d.get( "from" ).getAsString() );
+        assertEquals( to, d.get( "to" ).getAsString() );
+        assertEquals( java.util.List.of( "from", "to" ), java.util.List.copyOf( d.keySet() ) );
+    }
+
     @Test
     void pageRenameEscapesQuotesAndBackslashesInDetail() {
         // old = a"b  (embedded double-quote)   new = c\d  (embedded backslash)

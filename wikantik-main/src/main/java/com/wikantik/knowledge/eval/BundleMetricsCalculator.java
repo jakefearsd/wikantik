@@ -76,9 +76,7 @@ public final class BundleMetricsCalculator {
         try {
             final byte[] d = MessageDigest.getInstance( "SHA-256" )
                 .digest( text.getBytes( StandardCharsets.UTF_8 ) );
-            final StringBuilder sb = new StringBuilder( d.length * 2 );
-            for ( final byte b : d ) sb.append( String.format( "%02x", b ) );
-            return sb.toString();
+            return java.util.HexFormat.of().formatHex( d );
         } catch ( final NoSuchAlgorithmException e ) {
             throw new IllegalStateException( "SHA-256 unavailable", e );
         }

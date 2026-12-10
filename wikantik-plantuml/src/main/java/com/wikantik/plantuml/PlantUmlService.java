@@ -364,14 +364,10 @@ public final class PlantUmlService {
         return svg == null || svg.getBytes( StandardCharsets.UTF_8 ).length > settings.maxSvgBytes();
     }
 
-    private static String sha256Hex( final String s ) {
+    static String sha256Hex( final String s ) {
         try {
             final byte[] d = MessageDigest.getInstance( "SHA-256" ).digest( s.getBytes( StandardCharsets.UTF_8 ) );
-            final StringBuilder sb = new StringBuilder( d.length * 2 );
-            for( final byte b : d ) {
-                sb.append( String.format( "%02x", b ) );
-            }
-            return sb.toString();
+            return java.util.HexFormat.of().formatHex( d );
         } catch( final NoSuchAlgorithmException e ) {
             throw new IllegalStateException( "SHA-256 unavailable", e );
         }

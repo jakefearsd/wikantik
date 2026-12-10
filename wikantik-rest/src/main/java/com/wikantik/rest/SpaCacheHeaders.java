@@ -86,6 +86,12 @@ final class SpaCacheHeaders {
         return false;
     }
 
+    /** The first six SHA-256 bytes of {@code html}, as 12 lower-case hex digits. */
+    static String fingerprintOf( final byte[] html ) throws java.security.NoSuchAlgorithmException {
+        final byte[] digest = java.security.MessageDigest.getInstance( "SHA-256" ).digest( html );
+        return java.util.HexFormat.of().formatHex( digest, 0, 6 );
+    }
+
     /** SHA-256-prefix fingerprint of the deployed index.html; stable per deployment. */
     private String shellFingerprint( final ServletContext ctx ) {
         String fp = shellFingerprint;
@@ -94,13 +100,7 @@ final class SpaCacheHeaders {
                 if ( in == null ) {
                     return "0";
                 }
-                final byte[] digest = java.security.MessageDigest.getInstance( "SHA-256" )
-                        .digest( in.readAllBytes() );
-                final StringBuilder sb = new StringBuilder( 12 );
-                for ( int i = 0; i < 6; i++ ) {
-                    sb.append( String.format( "%02x", digest[ i ] ) );
-                }
-                fp = sb.toString();
+                fp = fingerprintOf( in.readAllBytes() );
                 shellFingerprint = fp;
             } catch ( final java.io.IOException | java.security.NoSuchAlgorithmException
                       | RuntimeException e ) {

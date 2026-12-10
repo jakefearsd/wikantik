@@ -1641,7 +1641,7 @@ EOF
 
     echo "pg-upgrade 7/9: applying the global roles to the new server"
     local gfile="${PGU_ART_DIR}/${date}-globals.sql"
-    if ! _ssh "test -s $(printf '%q' "${gfile}") && cat $(printf '%q' "${gfile}") | ${PGU_DC} exec -T db sh -c 'psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -v ON_ERROR_STOP=1 -q'"; then
+    if ! _ssh "cd $(printf '%q' "${REMOTE_REPO_DIR}") && test -s $(printf '%q' "${gfile}") && cat $(printf '%q' "${gfile}") | ${PGU_COMPOSE} exec -T db sh -c 'psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -v ON_ERROR_STOP=1 -q'"; then
         _pgu_after_swap_failure "applying ${gfile} (global roles) to the new server failed"
     fi
 

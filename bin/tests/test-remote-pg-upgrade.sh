@@ -108,6 +108,53 @@ test_artifacts_stay_on_host() {
     ok "pg_upgrade artifacts stay on the host, private"
 }
 
+# The trace greps cannot tell a mis-parsed remote command from a working one, so this EXECUTES the
+# generated remote commands with bash -c, away from the repo dir, against a fake docker that records
+# its working directory and stdin.
+test_remote_commands_execute_correctly() {
+    setup
+    local repo="${SB}/repo" home="${SB}/home" log="${SB}/docker.log"
+    sed -i "s#/tmp/repo#${repo}#" "${SB}/remote.env"
+    mkdir -p "${repo}" "${home}" "${SB}/fakebin"
+    : > "${repo}/docker-compose.yml"
+    cat > "${SB}/fakebin/docker" <<'FAKE'
+#!/usr/bin/env bash
+{ echo "PWD=${PWD}"; echo "ARGS=$*"; } >> "${FAKE_DOCKER_LOG}"
+if [ ! -t 0 ]; then cat > "${FAKE_DOCKER_LOG}.stdin.$$"; fi
+exit 0
+FAKE
+    chmod +x "${SB}/fakebin/docker"
+    run_pgu
+    [[ "${RC}" -eq 0 ]] || fail "rc=${RC}: ${OUT}"
+    local gfile="${repo}/.pg-upgrade/2026-12-10-globals.sql"
+    mkdir -p "${repo}/.pg-upgrade"
+    printf 'ALTER ROLE x;\nCREATE ROLE y;\n' > "${gfile}"
+
+    # exec_cmd REGEX [STDIN-FILE] — run the first traced command matching REGEX, in $HOME-like dir, fake docker first.
+    exec_cmd() {
+        local c; c="$(cmds | grep -E -m1 -- "$1" | sed 's/^CMD: //')"
+        [[ -n "${c}" ]] || fail "no traced command matches /$1/"
+        : > "${log}"; rm -f "${log}".stdin.*
+        ( cd "${home}" && PATH="${SB}/fakebin:${PATH}" FAKE_DOCKER_LOG="${log}" bash -c "${c}" < "${2:-/dev/null}" ) \
+            || fail "executing /$1/ failed: ${c}"
+    }
+
+    exec_cmd 'globals\.sql \|.*exec -T db'
+    grep -qx "PWD=${repo}" "${log}" || fail "globals apply: docker ran outside the repo dir: $(cat "${log}")"
+    cmp -s "${gfile}" "${log}".stdin.* || fail "globals apply: docker did not receive the globals file on stdin"
+
+    exec_cmd 'pg_dumpall'
+    grep -qx "PWD=${repo}" "${log}" || fail "pg_dumpall: docker ran outside the repo dir: $(cat "${log}")"
+
+    printf 'a 1\nb 2\n' > "${SB}/counts.in"
+    rm -rf "${repo}/.pg-upgrade"
+    exec_cmd "cat > .*2026-12-10-before\\.txt" "${SB}/counts.in"
+    cmp -s "${SB}/counts.in" "${repo}/.pg-upgrade/2026-12-10-before.txt" || fail "save: content differs"
+    [[ "$(stat -c %a "${repo}/.pg-upgrade/2026-12-10-before.txt")" == 600 ]] || fail "save: file not mode 600"
+    [[ "$(stat -c %a "${repo}/.pg-upgrade")" == 700 ]] || fail "save: directory not mode 700"
+    ok "pg_upgrade remote commands execute in the repo dir with the right stdin"
+}
+
 test_help_names_it() {
     setup
     out="$(PATH="${SB}/stub:${PATH}" "${SB}/bin/remote.sh" pg-upgrade --help 2>&1)" || fail "--help failed"
@@ -304,6 +351,7 @@ test_count_mismatch_keeps_apps_down
 test_invalid_index_keeps_apps_down
 test_globals_carried
 test_artifacts_stay_on_host
+test_remote_commands_execute_correctly
 test_role_mismatch_keeps_apps_down
 test_globals_apply_failure_keeps_apps_down
 echo "all pg-upgrade tests passed"

@@ -15,9 +15,11 @@ fi
 M="${BASH_REMATCH[1]}"
 echo "pom pin ${T} (major ${M})"
 
-# docker-compose.yml db image: T@sha256:<64 hex>
-db_image="$(awk '/^  db:/{b=1;next} b&&/^  [a-z]/{b=0} b&&/^    image:/{print $2; exit}' docker-compose.yml)"
-[[ "${db_image}" =~ ^${T}@sha256:[0-9a-f]{64}$ ]] \
+# docker-compose.yml db image: T@sha256:<64 hex>. T is compared as a fixed string (its dots are not regex).
+db_block="$(awk '/^  db:/{b=1;next} b&&/^  [a-z]/{b=0} b' docker-compose.yml)"
+db_image="$(awk '/^    image:/{print $2; exit}' <<< "${db_block}")"
+db_digest="${db_image#"${T}"@sha256:}"
+[[ "${db_image}" == "${T}@sha256:${db_digest}" && "${db_digest}" =~ ^[0-9a-f]{64}$ ]] \
     || fail "docker-compose.yml: db image '${db_image}' is not ${T}@sha256:<64 hex>"
 
 grep -qF "\"${T}\"" wikantik-jdbc/src/test/java/com/wikantik/jdbc/testing/PostgresTestDb.java \
@@ -35,8 +37,8 @@ for f in docker-compose.prod.yml docker-compose.cloud.yml; do
     done <<< "${imgs}"
 done
 
-grep -qE "^[[:space:]]+- pgdata${M}:/var/lib/postgresql\$" docker-compose.yml \
-    || fail "docker-compose.yml: does not mount pgdata${M}:/var/lib/postgresql"
+grep -qE "^[[:space:]]+- pgdata${M}:/var/lib/postgresql\$" <<< "${db_block}" \
+    || fail "docker-compose.yml: the db service does not mount pgdata${M}:/var/lib/postgresql"
 grep -qE "^  pgdata${M}:" docker-compose.yml \
     || fail "docker-compose.yml: does not declare pgdata${M}: under volumes"
 

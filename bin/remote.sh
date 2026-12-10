@@ -1402,6 +1402,24 @@ _pgu_wait_db_healthy() {
     _ssh "${PGU_DC} ps -q db | { read -r cid; i=0; while [ \$i -lt 24 ]; do [ \"\$(docker inspect -f '{{.State.Health.Status}}' \"\$cid\")\" = healthy ] && exit 0; i=\$((i+1)); sleep 5; done; exit 1; }"
 }
 
+# _pgu_wait_db_tcp — the db accepts TCP connections from the backup sidecar within 60 s (fails otherwise).
+# The healthcheck's socket pg_isready also passes during the image entrypoint's socket-only init server.
+_pgu_wait_db_tcp() {
+    _ssh "${PGU_DC} exec -T backup sh -c 'i=0; while [ \$i -lt 12 ]; do pg_isready -q -h db -U \"\$POSTGRES_USER\" && exit 0; i=\$((i+1)); sleep 5; done; exit 1'"
+}
+
+# _pgu_refuse_single WHO TOPOLOGY — exit 2 unless TOPOLOGY is bluegreen. On a single-topology host a plain
+# `up -d` (container.sh, remote.sh deploy) recreates db on the new, empty volume, so neither command runs there.
+_pgu_refuse_single() {
+    [[ "$2" == "bluegreen" ]] && return 0
+    {
+        echo "$1: REFUSED: blue/green hosts only; ${REMOTE_HOST} is in the $2 topology. Nothing was changed."
+        echo "    The manual route for a single-topology host is docs/admin/WikantikOperations.md section 1.27."
+        [[ "${DRY_RUN}" -eq 1 ]] && echo "    A dry run assumes single: set DRY_RUN_TOPOLOGY=bluegreen to print the blue/green plan."
+    } >&2
+    exit 2
+}
+
 # _pgu_server_major — print the running db server's major version; fails when unreadable.
 # Under --dry-run it prints nothing (the would-be query goes to stderr).
 _pgu_server_major() {
@@ -1412,16 +1430,38 @@ _pgu_server_major() {
     echo $(( num / 10000 ))
 }
 
-# _pgu_after_swap_failure WHAT — the new server is in place but not proven: apps stay down.
+# _pgu_after_swap_failure WHAT — the new server is in place but not proven: apps stay down. The one way on is
+# pg-rollback, then the re-upgrade procedure (WikantikOperations section 1.27).
 _pgu_after_swap_failure() {
     {
-        echo "pg-upgrade: FAILED after the swap: $1"
+        echo "pg-upgrade: FAILED after the switch: $1"
         echo "  The app containers are LEFT DOWN. The old data is untouched on volume ${PGU_OLD_VOLUME}."
-        echo "  To go back to ${PGU_OLD_IMAGE} on ${PGU_OLD_VOLUME}, run:"
-        echo "      bin/remote.sh pg-rollback <REF>"
-        echo "  (REF: the release or git ref whose docker-compose.yml names the old image and volume;"
-        echo "   state file ${REMOTE_REPO_DIR}/.pg-upgrade-state holds old_image, old_volume, new_volume, snapshot.)"
-        echo "  To retry instead, fix the cause and run bin/remote.sh restore ${PGU_SNAPSHOT}."
+        echo "  Recover (docs/admin/WikantikOperations.md section 1.27, \"After a failure past the switch\"):"
+        echo "    1. bin/remote.sh pg-rollback <REF>"
+        echo "       REF: the release or git ref whose docker-compose.yml names ${PGU_OLD_IMAGE} and the old volume."
+        echo "    2. Inspect or dump the new volume ${PGU_NEW_VOLUME}, then remove it on the host: docker volume rm ${PGU_NEW_VOLUME}"
+        echo "       (no app has written to it: it holds only the unverified restore)."
+        echo "    3. On the host, put the new compose file back: mv docker-compose.yml.pg-upgrade docker-compose.yml"
+        echo "       (or redeploy the release), after fixing the cause."
+        echo "    4. bin/remote.sh pg-upgrade"
+        echo "  State file ${REMOTE_REPO_DIR}/.pg-upgrade-state: old_image, old_volume, new_volume, snapshot (${PGU_SNAPSHOT})."
+    } >&2
+    exit 1
+}
+
+# _pgu_after_verify_failure WHAT — step 8 verified the new database, but starting the apps failed.
+_pgu_after_verify_failure() {
+    {
+        echo "pg-upgrade: FAILED after the database was verified: $1"
+        echo "  The database on ${PGU_NEW_VOLUME} is restored and VERIFIED (counts, roles, indexes, vector). No rollback is needed."
+        echo "  The app containers are DOWN. Start them on the host, in ${REMOTE_REPO_DIR}:"
+        echo "      bin/bluegreen.sh reset-lease && bin/container.sh -e prod up -d --no-recreate"
+        if [[ "${PGU_VERIFIED_RECORDED}" -eq 1 ]]; then
+            echo "  The state file records verified=; re-running bin/remote.sh pg-upgrade now reports \"already on\" and starts nothing."
+        else
+            echo "  verified= could NOT be recorded in ${REMOTE_REPO_DIR}/.pg-upgrade-state: append a line verified=<UTC time> by hand,"
+            echo "  or a re-run of pg-upgrade refuses."
+        fi
     } >&2
     exit 1
 }
@@ -1433,36 +1473,47 @@ pg-upgrade — move the prod database to the PostgreSQL major named by docker-co
 Usage: bin/remote.sh [--dry-run] pg-upgrade
 
 A dump and restore onto a NEW data volume (the compose `db` volume); the old volume is left
-untouched as the rollback (see pg-rollback). Run it from a checkout whose compose files and
-bin/container.sh are already on the host. Steps (each prints "pg-upgrade N/9: ..."):
-  1 preflight (changes nothing; exit 2 on refusal): server major vs target (equal: "already on
-    PostgreSQL M", exit 0; target older: refuse), the target volume must not exist, free space on
-    the docker root must be at least 3 x the database size
+untouched as the rollback (see pg-rollback). Blue/green hosts only (a single-topology host is
+refused, exit 2; its manual route is docs/admin/WikantikOperations.md section 1.27). Run it from a
+checkout whose compose files and bin/container.sh are already on the host, inside tmux or screen:
+it runs from this workstation. Steps (each prints "pg-upgrade N/9: ..."):
+  1 preflight (changes nothing; exit 2 on refusal): server major vs target (equal and the state file
+    shows a verified upgrade onto the running volume: "already on PostgreSQL M", exit 0; target
+    older: refuse); the target volume must not exist, or be empty (directories only) and attached
+    to no container; free space on the docker root at least 3 x the database size; the target db
+    and sidecar images present (pulled if missing)
   2 deploy lock   3 backup sidecar moved to the target image   4 app containers stopped
-  5 daily backup, checksums verified (a failure starts the apps again, exit 1)
-  6 exact row counts of every public table, saved before   7 new db server on the new volume
-  8 restore, counts compared, no invalid index, vector installed (any failure: apps left down,
-    pg-rollback printed, exit 1)   9 apps started; the state file gets finished=
+  5 daily backup, checksums verified, copied inside the sidecar to
+    /backups/pg-upgrade-snapshot/<UTC stamp>/ and verified again (a failure starts the apps
+    again, exit 1)
+  6 exact row counts of every public table, saved before
+  7 new db server on the new volume (healthy, then accepting TCP from the sidecar)
+  8 restore of the copy, counts compared, no invalid index, vector installed (any failure: apps
+    left down, the recovery printed, exit 1); then the state file gets verified=
+  9 apps started; the state file gets finished=
 
 Artifacts (before/after counts, role facts, the globals file with password hashes) go to
 REMOTE_REPO_DIR/.pg-upgrade/ on the host (mode 700, files 600), never under BACKUP_DIR, which is
-pulled off-box.
-State file REMOTE_REPO_DIR/.pg-upgrade-state: old_image, old_volume, new_volume, snapshot, finished.
+pulled off-box. The snapshot copy holds no secrets and is an ordinary backup directory.
+State file REMOTE_REPO_DIR/.pg-upgrade-state: old_image, old_volume, new_volume, snapshot,
+verified, finished (pg-rollback appends rolled_back).
 Downtime is the dump and restore time, minutes for a database of a few GB.
 EOF
     if [[ $# -gt 0 ]]; then echo "pg-upgrade: takes no arguments, got: $*" >&2; exit 2; fi
     local topology
     topology="$(_remote_topology)" || exit 1
+    _pgu_refuse_single pg-upgrade "${topology}"
     _pgu_setup "${topology}"
     local apps="${PGU_APPS}"
     PGU_ART_DIR="${REMOTE_REPO_DIR}/.pg-upgrade"
+    PGU_VERIFIED_RECORDED=0
 
     # ---- 1/9 preflight: changes nothing ----
     echo "pg-upgrade 1/9: preflight (nothing is changed)"
     local cfg image volkey project new_volume target_major="" run_num="" run_major="" old_image="" old_volume=""
     if [[ "${DRY_RUN}" -eq 1 ]]; then
         echo "pg-upgrade: dry run: preflight queries are not sent; the plan below uses placeholders." >&2
-        new_volume="<new volume>"; PGU_OLD_VOLUME="<old volume>"; PGU_OLD_IMAGE="<old image>"
+        new_volume="<new volume>"; PGU_OLD_VOLUME="<old volume>"; PGU_OLD_IMAGE="<old image>"; PGU_NEW_VOLUME="${new_volume}"
     else
         command -v jq >/dev/null || { echo "pg-upgrade: jq is needed locally to read the compose config." >&2; exit 2; }
         cfg="$(_ssh "${PGU_DC} config --format json")" \
@@ -1475,6 +1526,10 @@ EOF
         fi
         new_volume="$(jq -r --arg k "${volkey}" '.volumes[$k].name // empty' <<<"${cfg}")"
         [[ -n "${new_volume}" ]] || new_volume="${project}_${volkey}"
+        PGU_NEW_VOLUME="${new_volume}"
+        local sidecar_image
+        sidecar_image="$(jq -r '.services.backup.image // empty' <<<"${cfg}")"
+        [[ -n "${sidecar_image}" ]] || { echo "pg-upgrade: the compose backup service has no image. Nothing was changed." >&2; exit 2; }
         if [[ "${image}" =~ -pg([0-9]+) ]]; then target_major="${BASH_REMATCH[1]}"
         elif [[ "${image}" =~ postgres:([0-9]+) ]]; then target_major="${BASH_REMATCH[1]}"; fi
         [[ -n "${target_major}" ]] || { echo "pg-upgrade: cannot read a PostgreSQL major from the db image '${image}'." >&2; exit 2; }
@@ -1501,12 +1556,20 @@ EOF
                 || { echo "pg-upgrade: could not list volumes on ${REMOTE_HOST}." >&2; exit 1; }
             others="$(grep -vxF "${old_volume}" <<<"${others}" | grep -v '^$' | tr '\n' ' ' || true)"
             if [[ -n "${st}" ]]; then
-                if grep -q '^finished=' <<<"${st}" && [[ "$(sed -n 's/^new_volume=//p' <<<"${st}" | head -n1)" == "${old_volume}" ]]; then
-                    echo "pg-upgrade: already on PostgreSQL ${run_major} (target image ${image}; volume ${old_volume} filled by a finished pg-upgrade); nothing to do."
+                # The latest verified= or finished= line, not followed by a later rolled_back=, onto this volume.
+                local last_ok last_rb st_new
+                last_ok="$({ grep -nE '^(verified|finished)=' <<<"${st}" || true; } | tail -n1 | cut -d: -f1)"
+                last_rb="$({ grep -n '^rolled_back=' <<<"${st}" || true; } | tail -n1 | cut -d: -f1)"
+                st_new="$(sed -n 's/^new_volume=//p' <<<"${st}" | tail -n1)"
+                if [[ -n "${last_ok}" ]] && (( last_ok > ${last_rb:-0} )) && [[ "${st_new}" == "${old_volume}" ]]; then
+                    echo "pg-upgrade: already on PostgreSQL ${run_major} (target image ${image}; volume ${old_volume} filled by a verified pg-upgrade); nothing to do, and it starts nothing."
                     return 0
                 fi
-                echo "pg-upgrade: REFUSED: the server is already PostgreSQL ${run_major}, but ${REMOTE_REPO_DIR}/.pg-upgrade-state does not show a finished upgrade onto the running volume ${old_volume}. Nothing was changed." >&2
-                echo "            Other pgdata volumes: ${others:-none}. If the apps are down after a failed pg-upgrade, run bin/remote.sh pg-rollback <REF>, or restore a backup." >&2
+                local why="does not show a verified upgrade onto the running volume ${old_volume}"
+                [[ -n "${last_rb}" && -n "${last_ok}" ]] && (( last_rb > last_ok )) && why="shows rolled_back= after the last verified upgrade"
+                echo "pg-upgrade: REFUSED: the server is already PostgreSQL ${run_major}, but ${REMOTE_REPO_DIR}/.pg-upgrade-state ${why}. Nothing was changed." >&2
+                echo "            Other pgdata volumes: ${others:-none}. The running volume may not hold the live data: run bin/remote.sh pg-rollback <REF>," >&2
+                echo "            then the re-upgrade procedure in docs/admin/WikantikOperations.md section 1.27 (\"After a failure past the switch\")." >&2
                 exit 2
             fi
             if [[ -z "${others}" ]]; then
@@ -1514,7 +1577,8 @@ EOF
                 return 0
             fi
             echo "pg-upgrade: REFUSED: the server is already PostgreSQL ${run_major} but there is no state file, and the running volume is ${old_volume} while other pgdata volume(s) exist: ${others}. They probably hold the data and this one may be empty. Nothing was changed." >&2
-            echo "            Check the data, then bin/remote.sh pg-rollback <REF> (to the old volume) or restore a backup." >&2
+            echo "            Check the data, then bin/remote.sh pg-rollback <REF> (to the old volume) and the re-upgrade procedure in" >&2
+            echo "            docs/admin/WikantikOperations.md section 1.27 (\"After a failure past the switch\")." >&2
             exit 2
         fi
         if (( target_major < run_major )); then
@@ -1525,9 +1589,26 @@ EOF
         exists="$(_ssh "docker volume inspect $(printf '%q' "${new_volume}") >/dev/null 2>&1 && echo yes || echo no")" \
             || { echo "pg-upgrade: could not ask docker about volume ${new_volume}." >&2; exit 1; }
         if [[ "$(tr -d '[:space:]' <<<"${exists}")" == "yes" ]]; then
-            echo "pg-upgrade: REFUSED: the target volume ${new_volume} already exists (the running db uses ${old_volume}). Nothing was changed." >&2
-            echo "            A leftover from an earlier attempt: remove it by hand (docker volume rm ${new_volume}) only after checking it holds nothing you need." >&2
-            exit 2
+            # Compose creates every volume of the model at any run or up, --no-deps included, so the release
+            # deploy leaves an empty target volume. Accepted only when no container uses it and it holds
+            # nothing but directories (looked at read-only, from a throwaway container of the old image).
+            local users found
+            users="$(_ssh "docker ps -aq --filter volume=$(printf '%q' "${new_volume}")")" \
+                || { echo "pg-upgrade: could not ask docker which containers use volume ${new_volume}." >&2; exit 1; }
+            users="$(tr '\n' ' ' <<<"${users}" | sed 's/ *$//')"
+            if [[ -n "${users}" ]]; then
+                echo "pg-upgrade: REFUSED: the target volume ${new_volume} already exists and container(s) ${users} use it (the running db uses ${old_volume}). Nothing was changed." >&2
+                echo "            A leftover from an earlier attempt: remove it by hand (docker volume rm ${new_volume}) only after checking it holds nothing you need." >&2
+                exit 2
+            fi
+            found="$(_ssh "docker run --rm --network none -v $(printf '%q' "${new_volume}:/v:ro") $(printf '%q' "${old_image}") sh -c 'find /v -mindepth 1 ! -type d -print -quit'")" \
+                || { echo "pg-upgrade: could not look inside volume ${new_volume}." >&2; exit 1; }
+            if [[ -n "${found}" ]]; then
+                echo "pg-upgrade: REFUSED: the target volume ${new_volume} already exists and holds files (first: ${found}) (the running db uses ${old_volume}). Nothing was changed." >&2
+                echo "            A leftover from an earlier attempt: remove it by hand (docker volume rm ${new_volume}) only after checking it holds nothing you need." >&2
+                exit 2
+            fi
+            echo "pg-upgrade: the target volume ${new_volume} exists but is empty and attached to no container (compose creates it at any run of the new model); accepting it."
         fi
         local size avail
         size="$(_pgu_psql <<<"select pg_database_size(current_database());" | tr -d '[:space:]')" \
@@ -1541,6 +1622,13 @@ EOF
             echo "pg-upgrade: REFUSED: ${avail} bytes free on the docker root, need 3 x the database size (${size}). Nothing was changed." >&2
             exit 2
         fi
+        local img
+        for img in "${image}" "${sidecar_image}"; do
+            if ! _ssh "docker image inspect $(printf '%q' "${img}") >/dev/null 2>&1 || docker pull -q $(printf '%q' "${img}")" >&2; then
+                echo "pg-upgrade: REFUSED: the image ${img} is not on ${REMOTE_HOST} and could not be pulled. Nothing was changed." >&2
+                exit 2
+            fi
+        done
         echo "pg-upgrade: PostgreSQL ${run_major} -> ${target_major}; ${old_volume} (kept) -> ${new_volume}; ${size} bytes to move."
     fi
 
@@ -1577,8 +1665,9 @@ EOF
     fi
 
     # ---- 5/9 backup ----
-    echo "pg-upgrade 5/9: taking a fresh daily backup (replaces today's snapshot; the NAS keeps the 02:00 copy)"
-    local date="<date>"
+    echo "pg-upgrade 5/9: taking a fresh daily backup (replaces today's UTC-dated daily snapshot) and copying it aside"
+    local date="<date>" snap
+    snap="/backups/pg-upgrade-snapshot/$(date -u +%Y%m%dT%H%M%SZ)"
     if ! _remote_container backup daily; then
         echo "pg-upgrade: the backup failed; nothing was changed. Starting the apps again." >&2
         _start_apps_after_restore "${topology}"
@@ -1598,7 +1687,12 @@ EOF
             _start_apps_after_restore "${topology}"; exit 1
         fi
     fi
-    PGU_SNAPSHOT="/backups/daily/${date}"
+    # A cron run of the sidecar rewrites /backups/daily/<date>; the restore reads a private copy instead.
+    if ! _ssh "${PGU_DC} exec -T backup sh -c 'mkdir -p /backups/pg-upgrade-snapshot && test ! -e ${snap} && cp -a /backups/daily/${date} ${snap} && cd ${snap} && sha256sum -c checksums.sha256'"; then
+        echo "pg-upgrade: copying /backups/daily/${date} to ${snap} (or verifying the copy) failed; the database was not changed. Starting the apps again." >&2
+        _start_apps_after_restore "${topology}"; exit 1
+    fi
+    PGU_SNAPSHOT="${snap}"
 
     # ---- 6/9 counts before ----
     echo "pg-upgrade 6/9: counting every table in the old server"
@@ -1651,6 +1745,9 @@ EOF
     if ! _pgu_wait_db_healthy; then
         _pgu_after_swap_failure "the new db was not healthy within 120 s"
     fi
+    if ! _pgu_wait_db_tcp; then
+        _pgu_after_swap_failure "the new db did not accept TCP connections from the backup sidecar within 60 s"
+    fi
 
     if [[ "${DRY_RUN}" -eq 0 ]]; then
         local new_num
@@ -1693,11 +1790,25 @@ EOF
         _pgu_psql <<<"select count(*) from pg_extension where extname = 'vector';"
     fi
 
-    # ---- 9/9 apps ----
+    # The database is proven: record it before anything can fail starting the apps.
+    if printf 'verified=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" | _ssh "cat >> $(printf '%q' "${state}")"; then
+        PGU_VERIFIED_RECORDED=1
+    else
+        echo "pg-upgrade: WARN could not append verified= to ${state}; the database is verified all the same." >&2
+    fi
+
+    # ---- 9/9 apps (blue/green: the lease is reset first, so a slot takes the restored row at once) ----
     echo "pg-upgrade 9/9: starting the app containers"
-    _start_apps_after_restore "${topology}"
-    printf 'finished=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" | _ssh "cat >> $(printf '%q' "${state}")" \
-        || echo "pg-upgrade: WARN could not append finished= to ${state}." >&2
+    _remote_bluegreen reset-lease || _pgu_after_verify_failure "the lease reset failed"
+    _remote_container up -d --no-recreate || _pgu_after_verify_failure "starting the app containers failed"
+    _retag_latest_to_active "${RESTORE_ACTIVE_WAIT}"
+    if ! printf 'finished=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" | _ssh "cat >> $(printf '%q' "${state}")"; then
+        if [[ "${PGU_VERIFIED_RECORDED}" -eq 1 ]]; then
+            echo "pg-upgrade: WARN could not append finished= to ${state} (verified= is there, so a re-run is still a no-op)." >&2
+        else
+            echo "pg-upgrade: WARN could not append verified= or finished= to ${state}: append verified=<UTC time> by hand, or a re-run refuses." >&2
+        fi
+    fi
     echo "pg-upgrade: done. The old data is kept on volume ${PGU_OLD_VOLUME} (image ${PGU_OLD_IMAGE}) for rollback; state in ${state}."
 }
 
@@ -1726,12 +1837,14 @@ Usage: bin/remote.sh [--dry-run] pg-rollback REF
   REF: a git ref in the LOCAL checkout (for example v2.9.11) whose docker-compose.yml names the
        previous PostgreSQL major. Only that file is shipped; docker-compose.prod.yml stays.
 
+Blue/green hosts only (a single-topology host is refused, exit 2).
 Preflight (changes nothing; exit 2 on refusal): REF's db image major must be lower than this
 checkout's; REMOTE_REPO_DIR/.pg-upgrade-state must exist and its old_volume must exist on the host.
 Then: deploy lock; app containers and db removed; the host's docker-compose.yml saved as
-docker-compose.yml.pg-upgrade and replaced by REF's; the old db started (healthy, server major
-checked); apps started (blue/green: lease reset first); rolled_back=<UTC time> appended to the
-state file.
+docker-compose.yml.pg-upgrade (unless that file already exists, as on a re-run) and replaced by
+REF's; the old db started (healthy, accepting TCP from the sidecar, server major and mount
+checked); lease reset and apps started; rolled_back=<UTC time> appended to the state file. After a
+failure, fix the cause and re-run pg-rollback REF.
 
 Writes made since the cutover are NOT in the old volume. The new volume is left in place.
 Revert the pin commit before the next deploy, or the next deploy ships the new compose again.
@@ -1752,6 +1865,9 @@ EOF
     if (( ref_major >= cur_major )); then
         echo "pg-rollback: REFUSED: ${ref} names PostgreSQL ${ref_major}, which is not older than this checkout's ${cur_major}. Nothing was changed." >&2; exit 2
     fi
+    local topology
+    topology="$(_remote_topology)" || exit 1
+    _pgu_refuse_single pg-rollback "${topology}"
     local state="${REMOTE_REPO_DIR}/.pg-upgrade-state" old_volume="<old volume>" new_volume="<new volume>"
     if [[ "${DRY_RUN}" -eq 1 ]]; then
         echo "pg-rollback: dry run: preflight queries are not sent; the plan below uses placeholders." >&2
@@ -1791,10 +1907,9 @@ EOF
     echo "pg-rollback: PostgreSQL ${cur_major} -> ${ref_major} on volume ${old_volume}, compose file from ${ref}."
 
     _acquire_deploy_lock
-    local topology
-    topology="$(_remote_topology)" || exit 1
     _pgu_setup "${topology}"
     local repo; repo="$(printf '%q' "${REMOTE_REPO_DIR}")"
+    local rerun="Fix the cause, then re-run bin/remote.sh pg-rollback ${ref}."
 
     echo "pg-rollback: stopping the app containers and the db"
     if ! _ssh "${PGU_DC} rm -s -f ${PGU_APPS}" || ! _ssh "${PGU_DC} rm -s -f db"; then
@@ -1802,18 +1917,21 @@ EOF
     fi
     echo "pg-rollback: shipping ${ref}'s docker-compose.yml (the current one is kept as docker-compose.yml.pg-upgrade)"
     if ! printf '%s\n' "${ref_compose}" \
-        | _ssh "cd ${repo} && cp -p docker-compose.yml docker-compose.yml.pg-upgrade && cat > docker-compose.yml.new && mv docker-compose.yml.new docker-compose.yml"; then
+        | _ssh "cd ${repo} && { [ -e docker-compose.yml.pg-upgrade ] || cp -p docker-compose.yml docker-compose.yml.pg-upgrade; } && cat > docker-compose.yml.new && mv docker-compose.yml.new docker-compose.yml"; then
         echo "pg-rollback: could not ship the compose file; apps and db are DOWN, the host's docker-compose.yml is unchanged. Fix, then rerun pg-rollback ${ref}." >&2; exit 1
     fi
     echo "pg-rollback: starting the old db"
     if ! _remote_container up -d --no-deps db; then
-        echo "pg-rollback: the old db did not start; apps are DOWN. Fix, then bin/container.sh -e prod up -d" >&2; exit 1
+        echo "pg-rollback: the old db did not start; apps are DOWN. ${rerun}" >&2; exit 1
     fi
     if ! _pgu_wait_db_healthy; then
-        echo "pg-rollback: the old db was not healthy within 120 s; apps are DOWN." >&2; exit 1
+        echo "pg-rollback: the old db was not healthy within 120 s; apps are DOWN. ${rerun}" >&2; exit 1
+    fi
+    if ! _pgu_wait_db_tcp; then
+        echo "pg-rollback: the old db did not accept TCP connections from the backup sidecar within 60 s; apps are DOWN. ${rerun}" >&2; exit 1
     fi
     local run_major
-    run_major="$(_pgu_server_major)" || { echo "pg-rollback: could not read the old server's version; apps are DOWN." >&2; exit 1; }
+    run_major="$(_pgu_server_major)" || { echo "pg-rollback: could not read the old server's version; apps are DOWN. ${rerun}" >&2; exit 1; }
     if [[ "${DRY_RUN}" -eq 0 && "${run_major}" != "${ref_major}" ]]; then
         echo "pg-rollback: the server reports major '${run_major}', expected ${ref_major}; apps are DOWN." >&2; exit 1
     fi
@@ -1834,7 +1952,9 @@ EOF
         echo "pg-rollback: done. The database is back on PostgreSQL ${ref_major} (volume ${old_volume})."
         echo "  WARNING: writes made since the cutover are not in this database."
         echo "  WARNING: revert the pin commit before the next deploy, or the next deploy ships the new compose again."
-        echo "  The new volume ${new_volume} is left in place (inspect it, then remove it by hand when no longer needed)."
+        echo "  The new volume ${new_volume} is left in place. It holds every write made since the cutover: dump it before"
+        echo "  removing it (docker volume rm ${new_volume}); removing it discards those writes for good."
+        echo "  To upgrade again: docs/admin/WikantikOperations.md section 1.27, \"After a failure past the switch\"."
     }
 }
 

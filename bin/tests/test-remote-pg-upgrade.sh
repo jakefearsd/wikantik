@@ -2,10 +2,11 @@
 # Tests for `bin/remote.sh pg-upgrade` and `pg-rollback`. The ssh stub logs every remote command (and its stdin) to a
 # trace and answers the queries pg-upgrade asks from canned FAKE_* knobs; nothing touches a real host.
 #
-# Knobs (environment of the run): FAKE_BG=1 (blue/green host), FAKE_VERSION (server_version_num
-# before the swap, default 180007), FAKE_NEW_VERSION (after, default 190000), FAKE_VOLUME_EXISTS=1,
-# FAKE_AVAIL (bytes free), FAKE_DBSIZE, FAKE_BEFORE_COUNTS / FAKE_AFTER_COUNTS, FAKE_SSH_FAIL_ON=<regex>
-# (exit 1 when the remote command matches).
+# Knobs (environment of the run): FAKE_BG (1, the default: blue/green host; 0: single), FAKE_VERSION
+# (server_version_num before the swap, default 180007), FAKE_NEW_VERSION (after, default 190000),
+# FAKE_VOLUME_EXISTS=1, FAKE_VOLUME_ATTACHED (container ids using the target volume), FAKE_VOLUME_FILE
+# (a non-directory found in it), FAKE_AVAIL (bytes free), FAKE_DBSIZE, FAKE_BEFORE_COUNTS /
+# FAKE_AFTER_COUNTS, FAKE_SSH_FAIL_ON=<regex> (exit 1 when the remote command matches).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -17,7 +18,7 @@ trap cleanup EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 ok()   { echo "ok: $*"; }
 
-CONFIG_JSON='{"name":"repo","services":{"db":{"image":"pgvector/pgvector:0.8.7-pg19@sha256:abc","volumes":[{"type":"volume","source":"pgdata19","target":"/var/lib/postgresql"}]}},"volumes":{"pgdata19":{"name":"repo_pgdata19"}}}'
+CONFIG_JSON='{"name":"repo","services":{"db":{"image":"pgvector/pgvector:0.8.7-pg19@sha256:abc","volumes":[{"type":"volume","source":"pgdata19","target":"/var/lib/postgresql"}]},"backup":{"image":"postgres:19.0-alpine@sha256:def"}},"volumes":{"pgdata19":{"name":"repo_pgdata19"}}}'
 
 # setup — a sandbox with remote.sh, a remote.env and the stubs; sets SB.
 setup() {
@@ -49,7 +50,9 @@ case "${cmd}" in
 esac
 swapped=0; [ -e "${FAKE_TRACE}.swapped" ] && swapped=1
 case "${cmd}" in
-    *.topology*) [ "${FAKE_BG:-0}" = 1 ] && echo bluegreen; exit 0 ;;
+    *.topology*) [ "${FAKE_BG:-1}" = 1 ] && echo bluegreen; exit 0 ;;
+    *"ps -aq --filter volume="*) [ -z "${FAKE_VOLUME_ATTACHED:-}" ] || echo "${FAKE_VOLUME_ATTACHED}"; exit 0 ;;
+    *"find /v "*) [ -z "${FAKE_VOLUME_FILE:-}" ] || echo "${FAKE_VOLUME_FILE}"; exit 0 ;;
     *"config --format json"*) cat "${FAKE_CONFIG}"; exit 0 ;;
     *"volume inspect"*) if [ "${FAKE_VOLUME_EXISTS:-0}" = 1 ]; then echo yes; else echo no; fi; exit 0 ;;
     *"Config.Image"*) echo "pgvector/pgvector:0.8.6-pg18"; echo "${FAKE_RUN_VOLUME:-repo_pgdata}"; exit 0 ;;
@@ -95,7 +98,8 @@ cmds() { printf '%s\n' "${TRACE}" | grep '^CMD:' || true; }
 test_artifacts_stay_on_host() {
     setup; FAKE_BG=1 run_pgu
     [[ "${RC}" -eq 0 ]] || fail "rc=${RC}: ${OUT}"
-    ! cmds | grep -q '/backups/pg-upgrade' || fail "a remote command touches /backups/pg-upgrade (BACKUP_DIR is pulled off-box)"
+    ! cmds | grep -Eq '/backups/[^ ]*(before\.txt|after\.txt|roles\.txt|globals\.sql)' \
+        || fail "an artifact is written under /backups (BACKUP_DIR is pulled off-box)"
     local f
     for f in before.txt after.txt roles.txt globals.sql; do
         cmds | grep 'cat > ' | grep -q "/tmp/repo/.pg-upgrade/2026-12-10-${f}" || fail "no write of ${f} under .pg-upgrade/"
@@ -120,12 +124,12 @@ test_remote_commands_execute_correctly() {
     : > "${repo}/docker-compose.yml"
     cat > "${SB}/fakebin/docker" <<'FAKE'
 #!/usr/bin/env bash
-{ echo "PWD=${PWD}"; echo "ARGS=$*"; } >> "${FAKE_DOCKER_LOG}"
+{ echo "PWD=${PWD}"; echo "ARGS=$*"; echo "LAST=${*: -1}"; } >> "${FAKE_DOCKER_LOG}"
 if [ ! -t 0 ]; then cat > "${FAKE_DOCKER_LOG}.stdin.$$"; fi
 exit 0
 FAKE
     chmod +x "${SB}/fakebin/docker"
-    run_pgu
+    FAKE_VOLUME_EXISTS=1 run_pgu
     [[ "${RC}" -eq 0 ]] || fail "rc=${RC}: ${OUT}"
     local gfile="${repo}/.pg-upgrade/2026-12-10-globals.sql"
     mkdir -p "${repo}/.pg-upgrade"
@@ -153,6 +157,28 @@ FAKE
     cmp -s "${SB}/counts.in" "${repo}/.pg-upgrade/2026-12-10-before.txt" || fail "save: content differs"
     [[ "$(stat -c %a "${repo}/.pg-upgrade/2026-12-10-before.txt")" == 600 ]] || fail "save: file not mode 600"
     [[ "$(stat -c %a "${repo}/.pg-upgrade")" == 700 ]] || fail "save: directory not mode 700"
+
+    # The empty-volume probe: a throwaway container of the OLD image, the volume read-only, no network.
+    exec_cmd 'find /v '
+    grep -qxF "ARGS=run --rm --network none -v repo_pgdata19:/v:ro pgvector/pgvector:0.8.6-pg18 sh -c find /v -mindepth 1 ! -type d -print -quit" "${log}" \
+        || fail "volume probe args: $(cat "${log}")"
+
+    # The TCP wait runs pg_isready in the sidecar; \$POSTGRES_USER must reach the container unexpanded.
+    exec_cmd 'pg_isready'
+    grep -qx "PWD=${repo}" "${log}" || fail "pg_isready: docker ran outside the repo dir: $(cat "${log}")"
+    local script; script="$(sed -n 's/^LAST=//p' "${log}")"
+    mkdir -p "${SB}/pgbin"
+    printf '#!/bin/sh\necho "$*" >> "%s"\n' "${SB}/isready.log" > "${SB}/pgbin/pg_isready"; chmod +x "${SB}/pgbin/pg_isready"
+    : > "${SB}/isready.log"
+    PATH="${SB}/pgbin:${PATH}" POSTGRES_USER=wkuser sh -c "${script}" || fail "the TCP wait script failed: ${script}"
+    grep -qx -- "-q -h db -U wkuser" "${SB}/isready.log" || fail "pg_isready args: $(cat "${SB}/isready.log")"
+
+    # The snapshot copy: inside the sidecar, from the daily snapshot to a private, checksum-verified directory.
+    exec_cmd 'cp -a /backups/daily/'
+    script="$(sed -n 's/^LAST=//p' "${log}")"
+    [[ "${script}" =~ ^mkdir\ -p\ /backups/pg-upgrade-snapshot\ \&\&\ test\ !\ -e\ (/backups/pg-upgrade-snapshot/[0-9]{8}T[0-9]{6}Z)\ \&\&\ cp\ -a\ /backups/daily/2026-12-10\ ([^ ]+)\ \&\&\ cd\ ([^ ]+)\ \&\&\ sha256sum\ -c\ checksums\.sha256$ ]] \
+        || fail "snapshot copy script: ${script}"
+    [[ "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" && "${BASH_REMATCH[2]}" == "${BASH_REMATCH[3]}" ]] || fail "snapshot copy paths differ: ${script}"
     ok "pg_upgrade remote commands execute in the repo dir with the right stdin"
 }
 
@@ -166,42 +192,51 @@ test_help_names_it() {
 test_steps_in_order() {
     setup; FAKE_BG=1 run_pgu
     [[ "${RC}" -eq 0 ]] || fail "pg-upgrade failed rc=${RC}: ${OUT}"$'\n'"${TRACE}"
-    local a b c d e f g h
+    local a b c d cp e f t g v h
     a="$(need 'docker rm -f')"
     b="$(need 'up -d --no-deps backup' "${a}")"
     c="$(need 'rm -s -f wikantik-blue wikantik-green' "${b}")"
     d="$(need 'backup daily' "${c}")"
-    e="$(need 'rm -s -f db' "${d}")"
+    cp="$(need 'exec -T backup .*cp -a /backups/daily/2026-12-10 /backups/pg-upgrade-snapshot/.*sha256sum -c' "${d}")"
+    e="$(need 'rm -s -f db' "${cp}")"
     f="$(need 'up -d --no-deps db' "${e}")"
-    g="$(need 'restore /backups/daily/' "${f}")"
-    h="$(need 'reset-lease' "${g}")"
+    t="$(need 'exec -T backup .*pg_isready -q -h db' "${f}")"
+    g="$(need 'restore /backups/pg-upgrade-snapshot/[0-9]{8}T[0-9]{6}Z' "${t}")"
+    v="$(need 'cat >> .*pg-upgrade-state' "${g}")"
+    h="$(need 'reset-lease' "${v}")"
     need 'up -d --no-recreate' "${h}" >/dev/null
+    printf '%s\n' "${TRACE}" | grep -A1 -m1 '^CMD: cat >> .*pg-upgrade-state' | grep -q '^STDIN: verified=20' \
+        || fail "the first state append is not verified="$'\n'"${TRACE}"
     echo "${OUT}" | grep -q 'pg-upgrade 1/9' || fail "no step banner"
     echo "${OUT}" | grep -q 'pg-upgrade 9/9' || fail "no 9/9 banner"
     printf '%s\n' "${TRACE}" | grep -q 'old_volume=repo_pgdata' || fail "state file lacks old_volume"
     printf '%s\n' "${TRACE}" | grep -q 'new_volume=repo_pgdata19' || fail "state file lacks new_volume"
-    printf '%s\n' "${TRACE}" | grep -q 'snapshot=/backups/daily/2026-12-10' || fail "state file lacks snapshot"
+    printf '%s\n' "${TRACE}" | grep -Eq 'snapshot=/backups/pg-upgrade-snapshot/[0-9]{8}T[0-9]{6}Z' || fail "state file lacks the snapshot copy"
     printf '%s\n' "${TRACE}" | grep -q 'finished=' || fail "state file lacks finished"
     ok "pg_upgrade_steps_in_order"
 }
 
-test_single_topology_starts_apps() {
-    setup; run_pgu
-    [[ "${RC}" -eq 0 ]] || fail "rc=${RC}: ${OUT}"
-    local g
-    g="$(need 'restore /backups/daily/')"
-    need 'up -d$' "${g}" >/dev/null
-    ! cmds | grep -q reset-lease || fail "single host must not reset a lease"
-    ok "pg_upgrade single topology starts apps plainly"
+# A single-topology host recreates db on the empty new volume at any plain `up -d`: refused before anything else.
+test_single_topology_refused() {
+    setup; FAKE_BG=0 run_pgu
+    [[ "${RC}" -eq 2 ]] || fail "expected exit 2, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -q 'blue/green' || fail "refusal does not say blue/green: ${OUT}"
+    echo "${OUT}" | grep -q '1.27' || fail "refusal does not point at the runbook: ${OUT}"
+    [[ "$(cmds | wc -l)" -eq 1 ]] || fail "more than the topology query ran: $(cmds)"
+    ok "pg_upgrade refuses the single topology"
 }
 
 test_dry_run_trace() {
     setup
     out="$(DRY_RUN_TOPOLOGY=bluegreen PATH="${SB}/stub:${PATH}" "${SB}/bin/remote.sh" --dry-run pg-upgrade 2>&1 </dev/null)" \
         || fail "dry run failed: ${out}"
-    for p in 'rm -f' 'no-deps backup' 'rm -s -f' 'backup daily' 'rm -s -f db' 'no-deps db' 'restore /backups/daily/' 'reset-lease'; do
+    for p in 'rm -f' 'no-deps backup' 'rm -s -f' 'backup daily' 'cp -a /backups/daily/' 'rm -s -f db' 'no-deps db' 'pg_isready' 'restore /backups/pg-upgrade-snapshot/' 'reset-lease'; do
         echo "${out}" | grep -q -- "${p}" || fail "dry run lacks ${p}"$'\n'"${out}"
     done
+    local rc=0
+    out="$(PATH="${SB}/stub:${PATH}" "${SB}/bin/remote.sh" --dry-run pg-upgrade 2>&1 </dev/null)" || rc=$?
+    [[ "${rc}" -eq 2 ]] || fail "dry run without DRY_RUN_TOPOLOGY: expected exit 2, got ${rc}: ${out}"
+    echo "${out}" | grep -q 'DRY_RUN_TOPOLOGY=bluegreen' || fail "dry-run refusal does not name DRY_RUN_TOPOLOGY: ${out}"
     ok "pg_upgrade dry run prints the full plan"
 }
 
@@ -232,6 +267,17 @@ test_noop_when_already_on_target() {
         FAKE_STATE='old_volume=repo_pgdata\nnew_volume=repo_pgdata19\nfinished=2026-12-10T10:00:00Z' run_pgu
     noop_ok
     ok "pg_upgrade noop with a finished state file"
+    # verified (step 8 passed) without finished (step 9 failed): the database is good
+    setup; FAKE_VERSION=190000 FAKE_RUN_VOLUME=repo_pgdata19 FAKE_VOLUMES='repo_pgdata19\nrepo_pgdata' \
+        FAKE_STATE='old_volume=repo_pgdata\nnew_volume=repo_pgdata19\nverified=2026-12-10T10:00:00Z' run_pgu
+    noop_ok
+    echo "${OUT}" | grep -q 'starts nothing' || fail "the no-op does not say it starts nothing: ${OUT}"
+    ok "pg_upgrade noop with a verified, unfinished state file"
+    # a rollback, then a second upgrade that verified
+    setup; FAKE_VERSION=190000 FAKE_RUN_VOLUME=repo_pgdata19 FAKE_VOLUMES='repo_pgdata19\nrepo_pgdata' \
+        FAKE_STATE='old_volume=repo_pgdata\nnew_volume=repo_pgdata19\nfinished=2026-12-10T10:00:00Z\nrolled_back=2026-12-10T11:00:00Z\nverified=2026-12-10T12:00:00Z' run_pgu
+    noop_ok
+    ok "pg_upgrade noop when a newer verified follows a rollback"
 }
 
 test_same_major_ambiguous_refused() {
@@ -251,6 +297,13 @@ test_same_major_ambiguous_refused() {
     setup; FAKE_VERSION=190000 FAKE_RUN_VOLUME=repo_pgdata19 FAKE_VOLUMES='repo_pgdata19' \
         FAKE_STATE='new_volume=repo_other\nfinished=2026-12-10T10:00:00Z' run_pgu
     [[ "${RC}" -eq 2 ]] || fail "mismatched state: expected exit 2, got ${RC}: ${OUT}"
+    # finished, then rolled back: the running volume holds the pre-rollback data, not the live data
+    setup; FAKE_VERSION=190000 FAKE_RUN_VOLUME=repo_pgdata19 FAKE_VOLUMES='repo_pgdata19\nrepo_pgdata' \
+        FAKE_STATE='old_volume=repo_pgdata\nnew_volume=repo_pgdata19\nfinished=2026-12-10T10:00:00Z\nrolled_back=2026-12-10T11:00:00Z' run_pgu
+    [[ "${RC}" -eq 2 ]] || fail "rolled back state: expected exit 2, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -q 'rolled_back' || fail "does not name the rollback: ${OUT}"
+    ! cmds | grep -q 'rm -' || fail "refusal ran rm"
+    ! cmds | grep -q 'flock' || fail "refusal took the lock"
     ok "pg_upgrade refuses an ambiguous same-major state"
 }
 
@@ -261,14 +314,78 @@ test_refuses_older_target() {
     ok "pg_upgrade_refuses_older_target"
 }
 
-test_refuses_existing_target_volume() {
+# Compose creates <project>_pgdata19 at any run or up of the new model (the release deploy does both), so an
+# existing target volume is accepted when no container uses it and it holds nothing but directories.
+test_existing_target_volume() {
     setup; FAKE_VOLUME_EXISTS=1 run_pgu
-    [[ "${RC}" -eq 2 ]] || fail "expected exit 2, got ${RC}: ${OUT}"
+    [[ "${RC}" -eq 0 ]] || fail "empty, unattached: expected exit 0, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -q 'repo_pgdata19 exists but is empty and attached to no container' || fail "no acceptance message: ${OUT}"
+    local p f; p="$(need 'ps -aq --filter volume=repo_pgdata19')"; f="$(need 'find /v ' "${p}")"
+    [[ "${f}" -lt "$(need 'flock')" ]] || fail "the volume probe ran after the lock"
+    ok "pg_upgrade accepts an empty, unattached target volume"
+
+    setup; FAKE_VOLUME_EXISTS=1 FAKE_VOLUME_ATTACHED=abc123 run_pgu
+    [[ "${RC}" -eq 2 ]] || fail "attached: expected exit 2, got ${RC}: ${OUT}"
     echo "${OUT}" | grep -qw 'repo_pgdata19' || fail "does not name the volume: ${OUT}"
-    echo "${OUT}" | grep -qw 'repo_pgdata' || fail "does not name the running volume"
+    echo "${OUT}" | grep -qw 'abc123' || fail "does not name the container: ${OUT}"
+    ! cmds | grep -Eq 'rm -s -f|docker rm -f' || fail "refusal removed a container"
+    ! cmds | grep -q 'flock' || fail "refusal took the lock"
+    ! cmds | grep -q 'find /v ' || fail "probed an attached volume"
+    ok "pg_upgrade refuses an attached target volume"
+
+    setup; FAKE_VOLUME_EXISTS=1 FAKE_VOLUME_FILE=/v/19/docker/PG_VERSION run_pgu
+    [[ "${RC}" -eq 2 ]] || fail "holds a file: expected exit 2, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -qw 'repo_pgdata19' || fail "does not name the volume: ${OUT}"
+    echo "${OUT}" | grep -q 'PG_VERSION' || fail "does not name the file: ${OUT}"
+    ! cmds | grep -Eq 'rm -s -f|docker rm -f' || fail "refusal removed a container"
+    ! cmds | grep -q 'flock' || fail "refusal took the lock"
+    ok "pg_upgrade refuses a target volume that holds a file"
+}
+
+# M1: the target db and sidecar images are on the host before the lock; a failed pull refuses.
+test_images_present_before_lock() {
+    setup; run_pgu
+    [[ "${RC}" -eq 0 ]] || fail "rc=${RC}: ${OUT}"
+    local l a b; l="$(need 'flock')"
+    a="$(need 'image inspect pgvector/pgvector:0.8.7-pg19@sha256:abc .*\|\| docker pull')"
+    b="$(need 'image inspect postgres:19.0-alpine@sha256:def .*\|\| docker pull')"
+    [[ "${a}" -lt "${l}" && "${b}" -lt "${l}" ]] || fail "images checked after the lock"
+    setup; FAKE_SSH_FAIL_ON='image inspect postgres:19' run_pgu
+    [[ "${RC}" -eq 2 ]] || fail "pull failure: expected exit 2, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -q 'postgres:19.0-alpine' || fail "does not name the image: ${OUT}"
     ! cmds | grep -q 'rm -' || fail "refusal ran rm"
     ! cmds | grep -q 'flock' || fail "refusal took the lock"
-    ok "pg_upgrade_refuses_existing_target_volume"
+    ok "pg_upgrade makes sure the target images are present before the lock"
+}
+
+test_snapshot_copy_failure_restarts_apps() {
+    setup; FAKE_SSH_FAIL_ON='cp -a /backups/daily' run_pgu
+    [[ "${RC}" -eq 1 ]] || fail "expected exit 1, got ${RC}: ${OUT}"
+    ! cmds | grep -q 'rm -s -f db' || fail "db was removed after a failed snapshot copy"
+    local d; d="$(need 'cp -a /backups/daily')"
+    need 'up -d --no-recreate' "${d}" >/dev/null
+    ok "pg_upgrade failed snapshot copy starts the apps again"
+}
+
+test_tcp_wait_failure_keeps_apps_down() {
+    setup; FAKE_SSH_FAIL_ON='pg_isready' run_pgu
+    [[ "${RC}" -eq 1 ]] || fail "expected exit 1, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -q 'pg-rollback' || fail "no pg-rollback hint: ${OUT}"
+    [[ -z "$(line_of 'globals\.sql \|')" && -z "$(line_of 'restore /backups/')" ]] || fail "went on after the TCP wait failed"
+    [[ -z "$(line_of 'reset-lease')" ]] || fail "apps started"
+    ok "pg_upgrade TCP readiness failure keeps apps down"
+}
+
+# I2: a failure after step 8 leaves a verified database; the message says so and how to start the apps.
+test_step9_failure_reports_verified() {
+    setup; FAKE_SSH_FAIL_ON='reset-lease' run_pgu
+    [[ "${RC}" -eq 1 ]] || fail "expected exit 1, got ${RC}: ${OUT}"
+    printf '%s\n' "${TRACE}" | grep -q '^STDIN: verified=20' || fail "verified= not recorded"
+    ! printf '%s\n' "${TRACE}" | grep -q '^STDIN: finished=' || fail "finished= recorded on failure"
+    echo "${OUT}" | grep -q 'VERIFIED' || fail "does not say the database is verified: ${OUT}"
+    echo "${OUT}" | grep -q 'bin/bluegreen.sh reset-lease && bin/container.sh -e prod up -d --no-recreate' || fail "no start command: ${OUT}"
+    ! echo "${OUT}" | grep -q 'pg-rollback <REF>' || fail "suggests a rollback of a verified database: ${OUT}"
+    ok "pg_upgrade step-9 failure reports a verified database"
 }
 
 test_refuses_low_disk() {
@@ -291,7 +408,14 @@ test_count_mismatch_keeps_apps_down() {
     setup; FAKE_AFTER_COUNTS='a 1\nb 3' run_pgu
     [[ "${RC}" -eq 1 ]] || fail "expected exit 1, got ${RC}: ${OUT}"
     echo "${OUT}" | grep -q 'pg-rollback' || fail "no pg-rollback hint: ${OUT}"
-    local g; g="$(need 'restore /backups/daily/')"
+    # I1: one recovery: roll back, remove the new volume, put the compose file back, re-run.
+    ! echo "${OUT}" | grep -q 'remote.sh restore' || fail "suggests a bare restore: ${OUT}"
+    echo "${OUT}" | grep -q 'docker volume rm repo_pgdata19' || fail "no volume removal step: ${OUT}"
+    echo "${OUT}" | grep -q 'docker-compose.yml.pg-upgrade' || fail "no compose restore step: ${OUT}"
+    echo "${OUT}" | grep -q 'bin/remote.sh pg-upgrade' || fail "no re-run step: ${OUT}"
+    echo "${OUT}" | grep -Eq '/backups/pg-upgrade-snapshot/[0-9]{8}T[0-9]{6}Z' || fail "does not name the snapshot copy: ${OUT}"
+    ! printf '%s\n' "${TRACE}" | grep -q '^STDIN: verified=' || fail "verified= recorded on a count mismatch"
+    local g; g="$(need 'restore /backups/pg-upgrade-snapshot/')"
     [[ -z "$(line_of 'up -d' "${g}")" ]] || fail "apps started after a count mismatch"
     ok "pg_upgrade_count_mismatch_keeps_apps_down"
 }
@@ -315,7 +439,7 @@ test_globals_carried() {
     printf '%s\n' "${TRACE}" | grep -q 'CREATE ROLE \$POSTGRES_USER;' || fail "bootstrap role line not filtered"
     sw="$(need 'up -d --no-deps db')"
     ap="$(need 'globals\.sql \|.*exec -T db.*ON_ERROR_STOP' "${sw}")"
-    rs="$(need 'restore /backups/daily/' "${sw}")"
+    rs="$(need 'restore /backups/pg-upgrade-snapshot/' "${sw}")"
     [[ "${ap}" -lt "${rs}" ]] || fail "globals applied after the restore"
     ok "pg_upgrade carries the global roles"
 }
@@ -324,7 +448,7 @@ test_role_mismatch_keeps_apps_down() {
     setup; FAKE_ROLES_AFTER='role wikantik login=t super=t' run_pgu
     [[ "${RC}" -eq 1 ]] || fail "expected exit 1, got ${RC}: ${OUT}"
     echo "${OUT}" | grep -q 'pg-rollback' || fail "no pg-rollback hint: ${OUT}"
-    local g; g="$(need 'restore /backups/daily/')"
+    local g; g="$(need 'restore /backups/pg-upgrade-snapshot/')"
     [[ -z "$(line_of 'up -d' "${g}")" ]] || fail "apps started after a role mismatch"
     ok "pg_upgrade role mismatch keeps apps down"
 }
@@ -333,19 +457,23 @@ test_globals_apply_failure_keeps_apps_down() {
     setup; FAKE_SSH_FAIL_ON='globals\.sql \|' run_pgu
     [[ "${RC}" -eq 1 ]] || fail "expected exit 1, got ${RC}: ${OUT}"
     echo "${OUT}" | grep -q 'pg-rollback' || fail "no pg-rollback hint"
-    [[ -z "$(line_of 'restore /backups/daily/')" ]] || fail "restore ran after a failed globals apply"
+    [[ -z "$(line_of 'restore /backups/')" ]] || fail "restore ran after a failed globals apply"
     ok "pg_upgrade failed globals apply keeps apps down"
 }
 
 test_help_names_it
 test_steps_in_order
-test_single_topology_starts_apps
+test_single_topology_refused
 test_dry_run_trace
 test_takes_deploy_lock
 test_noop_when_already_on_target
 test_same_major_ambiguous_refused
 test_refuses_older_target
-test_refuses_existing_target_volume
+test_existing_target_volume
+test_images_present_before_lock
+test_snapshot_copy_failure_restarts_apps
+test_tcp_wait_failure_keeps_apps_down
+test_step9_failure_reports_verified
 test_refuses_low_disk
 test_backup_failure_restarts_apps
 test_count_mismatch_keeps_apps_down
@@ -385,14 +513,16 @@ test_pg_rollback_steps_in_order() {
     setup; git_sandbox
     FAKE_BG=1 FAKE_VOLUME_EXISTS=1 FAKE_STATE="${ROLLBACK_STATE}" FAKE_VERSION=180007 FAKE_NEW_VERSION=180007 run_pgr v-old
     rb_ok
-    local l a b c d e f g h
+    local l a b c d e f t g h
     l="$(need 'flock')"
     a="$(need 'rm -s -f wikantik-blue wikantik-green' "${l}")"
     b="$(need 'rm -s -f db' "${a}")"
-    c="$(need 'cp -p docker-compose.yml docker-compose.yml.pg-upgrade && cat > docker-compose.yml.new && mv docker-compose.yml.new docker-compose.yml' "${b}")"
+    c="$(need '\[ -e docker-compose.yml.pg-upgrade \] \|\| cp -p docker-compose.yml docker-compose.yml.pg-upgrade; \} && cat > docker-compose.yml.new && mv docker-compose.yml.new docker-compose.yml' "${b}")"
     d="${c}"
     e="$(need 'up -d --no-deps db' "${d}")"
-    f="$(need 'ps -q db' "${e}")"
+    f="$(need 'Health.Status' "${e}")"
+    t="$(need 'exec -T backup .*pg_isready -q -h db' "${f}")"
+    f="$(need 'ps -q db .*Destination' "${t}")"
     g="$(need 'reset-lease' "${f}")"
     h="$(need 'up -d --no-recreate' "${g}")"
     [[ "${h}" -gt "${g}" ]] || fail "order"
@@ -406,14 +536,27 @@ test_pg_rollback_steps_in_order() {
     ok "pg_rollback_steps_in_order"
 }
 
-test_pg_rollback_single_topology() {
+test_pg_rollback_single_topology_refused() {
     setup; git_sandbox
-    FAKE_VOLUME_EXISTS=1 FAKE_STATE="${ROLLBACK_STATE}" FAKE_VERSION=180007 FAKE_NEW_VERSION=180007 run_pgr v-old
-    rb_ok
-    local g; g="$(need 'up -d --no-deps db')"
-    need 'up -d$' "${g}" >/dev/null
-    ! cmds | grep -q reset-lease || fail "single host must not reset a lease"
-    ok "pg_rollback single topology"
+    FAKE_BG=0 FAKE_VOLUME_EXISTS=1 FAKE_STATE="${ROLLBACK_STATE}" FAKE_VERSION=180007 FAKE_NEW_VERSION=180007 run_pgr v-old
+    [[ "${RC}" -eq 2 ]] || fail "expected exit 2, got ${RC}: ${OUT}"
+    echo "${OUT}" | grep -q 'blue/green' || fail "refusal does not say blue/green: ${OUT}"
+    [[ "$(cmds | wc -l)" -eq 1 ]] || fail "more than the topology query ran: $(cmds)"
+    ok "pg_rollback refuses the single topology"
+}
+
+# A failure after the db is removed names the one way on: re-run pg-rollback (it resets the lease; up -d does not).
+test_pg_rollback_failure_hints_rerun() {
+    local on
+    for on in 'up -d --no-deps db' 'Health.Status' 'pg_isready'; do
+        setup; git_sandbox
+        FAKE_SSH_FAIL_ON="${on}" FAKE_VOLUME_EXISTS=1 FAKE_STATE="${ROLLBACK_STATE}" FAKE_VERSION=180007 FAKE_NEW_VERSION=180007 run_pgr v-old
+        [[ "${RC}" -eq 1 ]] || fail "${on}: expected exit 1, got ${RC}: ${OUT}"
+        echo "${OUT}" | grep -q 're-run bin/remote.sh pg-rollback v-old' || fail "${on}: no re-run hint: ${OUT}"
+        ! echo "${OUT}" | grep -q 'container.sh -e prod up -d' || fail "${on}: suggests a bare up -d: ${OUT}"
+        [[ -z "$(line_of 'reset-lease')" ]] || fail "${on}: apps started"
+    done
+    ok "pg_rollback failures hint at re-running pg-rollback"
 }
 
 test_pg_rollback_refuses_without_old_volume() {
@@ -467,7 +610,7 @@ test_pg_rollback_wrong_server_major_leaves_apps_down() {
     FAKE_VOLUME_EXISTS=1 FAKE_STATE="${ROLLBACK_STATE}" FAKE_NEW_VERSION=190000 FAKE_VERSION=190000 run_pgr v-old
     [[ "${RC}" -eq 1 ]] || fail "expected exit 1, got ${RC}: ${OUT}"
     local u; u="$(need 'up -d --no-deps db')"
-    [[ -z "$(line_of 'up -d$' "${u}")" ]] || fail "apps started on the wrong server major"
+    [[ -z "$(line_of 'up -d --no-recreate' "${u}")" && -z "$(line_of 'reset-lease' "${u}")" ]] || fail "apps started on the wrong server major"
     ! printf '%s\n' "${TRACE}" | grep -q 'STDIN: rolled_back=' || fail "rolled_back recorded on failure"
     ok "pg_rollback wrong server major leaves apps down"
 }
@@ -503,6 +646,9 @@ FAKE
     [[ "$(cat "${repo}/docker-compose.yml.pg-upgrade")" == CURRENT ]] || fail "current file not backed up"
     cmp -s "${repo}/docker-compose.yml" <(git -C "${SB}" show v-old:docker-compose.yml) || fail "REF file not in place"
     [[ ! -e "${repo}/docker-compose.yml.new" ]] || fail "temp file left behind"
+    # A re-run (the host already has REF's file) keeps the saved new-major file.
+    ( cd "${home}" && bash -c "${c}" < <(git -C "${SB}" show v-old:docker-compose.yml) ) || fail "ship re-run failed: ${c}"
+    [[ "$(cat "${repo}/docker-compose.yml.pg-upgrade")" == CURRENT ]] || fail "a re-run clobbered docker-compose.yml.pg-upgrade"
     c="$(cmds | grep -E -m1 'up -d --no-deps db' | sed 's/^CMD: //')"
     : > "${log}"
     ( cd "${home}" && FAKE_DOCKER_LOG="${log}" bash -c "${c}" </dev/null ) || fail "db start failed: ${c}"
@@ -553,7 +699,8 @@ test_pg_rollback_mount_mismatch_leaves_apps_down() {
 test_pg_rollback_requires_ref
 test_pg_rollback_help
 test_pg_rollback_steps_in_order
-test_pg_rollback_single_topology
+test_pg_rollback_single_topology_refused
+test_pg_rollback_failure_hints_rerun
 test_pg_rollback_refuses_without_old_volume
 test_pg_rollback_refuses_without_state
 test_pg_rollback_refuses_ref_without_older_major

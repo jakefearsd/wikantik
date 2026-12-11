@@ -40,4 +40,23 @@ class NestingGuardTest {
         assertFalse( NestingGuard.tooDeep( "> ".repeat( 100 ) ) );
         assertFalse( NestingGuard.tooDeep( ( "word " + "- ".repeat( 500 ) + "\n" ).repeat( 3 ) ) );
     }
+
+    @Test
+    void codeIsNotNesting() {
+        final String deep = ">".repeat( 120 );
+        assertFalse( NestingGuard.tooDeep( "```\n" + deep + "\n```\n" ) );
+        assertFalse( NestingGuard.tooDeep( "~~~~~\r\n" + deep + "\r\n~~~~~\r\n" ) );
+        assertFalse( NestingGuard.tooDeep( "> ```\n> " + deep + "\n> ```\n" ) );
+        assertFalse( NestingGuard.tooDeep( "para\n\n    " + deep + "\n" ) );
+        assertFalse( NestingGuard.tooDeep( "$$\n" + deep + "\n$$\n" ) );
+        assertFalse( NestingGuard.tooDeep( "<!--\n" + deep + "\n-->\n" ) );
+        assertFalse( NestingGuard.tooDeep( "<!-- " + deep + " -->\n" ) );
+        assertTrue( NestingGuard.tooDeep( "```\nx\n```\n" + deep + "\n" ), "text after the fence closes still counts" );
+    }
+
+    @Test
+    void thematicBreaksAreNotNesting() {
+        assertFalse( NestingGuard.tooDeep( "- ".repeat( 101 ).trim() ) );
+        assertFalse( NestingGuard.tooDeep( "* ".repeat( 150 ) ) );
+    }
 }

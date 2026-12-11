@@ -29,6 +29,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -122,5 +123,30 @@ class DeepNestingRenderTest {
     void unclosedLinkOpeningsRenderInBoundedTime() throws Exception {
         final long t = millis( "[a](".repeat( 10_000 ) );
         assertTrue( t < 5_000, "40k chars of '[a](' took " + t + " ms" );
+    }
+
+    @Test
+    void aThematicBreakOfStackedDashesRendersAsARule() throws Exception {
+        final String html = render( "DnHr", "before\n\n" + "- ".repeat( 101 ).trim() + "\n\nafter" );
+        assertTrue( html.contains( "<hr" ), html );
+        assertFalse( html.contains( "<pre" ), html );
+    }
+
+    @Test
+    void deepQuotesInsideACodeFenceDoNotMakeThePageUnreadable() {
+        final String body = "# Help\n\nUse `[{ALLOW view Admin}]` to restrict a page.\n\n```\n" + ">".repeat( 120 ) + "\n```\n";
+        assertDoesNotThrow( () -> ReaderStructure.of( body, 0 ) );
+        assertDoesNotThrow( () -> {
+            final String html = render( "DnFenceHelp", body );
+            assertTrue( html.contains( "restrict a page" ), html );
+            assertFalse( html.contains( "<pre" ) && html.contains( "# Help" ), html );
+        } );
+    }
+
+    @Test
+    void aTooDeepBodyDoesNotChangeItsAccessRules() {
+        final String body = "[{ALLOW view Admin}]\n\n" + "> ".repeat( 150 );
+        final var structure = assertDoesNotThrow( () -> ReaderStructure.of( body, 0 ) );
+        assertFalse( structure.rules().isEmpty(), "the access rule is still read" );
     }
 }

@@ -75,4 +75,12 @@ class HeadingsOutlineExtractorTest {
         assertEquals( "Wiring", out.get( 0 ).text() );
         assertEquals( "Failure modes", out.get( 1 ).text() );
     }
+
+    @Test
+    void tildeFencesAreOpaqueAndCloseOnlyWithTheSameCharacterAndLength() {
+        final String md = "## Before\n~~~\n## inside tilde\n```\n## still inside\n~~~\n## After\n"
+                + "````\n## inside long\n```\n## still inside long\n````\n## Last\n";
+        final List< HeadingOutline > out = extractor.extract( md );
+        assertEquals( List.of( "Before", "After", "Last" ), out.stream().map( HeadingOutline::text ).toList() );
+    }
 }

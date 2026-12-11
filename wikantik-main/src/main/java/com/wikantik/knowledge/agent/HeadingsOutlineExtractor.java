@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
  * always the page title (already in
  * {@link com.wikantik.api.agent.ForAgentProjection#title()}).
  *
- * <p>Treats fenced code blocks ({@code ``` ... ```}) as opaque so a snippet
+ * <p>Treats fenced code blocks ({@code ``` ... ```} or {@code ~~~ ... ~~~}; a closer repeats the opener's character, at least as long) as opaque so a snippet
  * containing literal {@code ## foo} is not mistaken for a heading. Caps the
  * total at {@link #MAX_ENTRIES} so a pathological page cannot blow the
  * 4 KB projection budget with headings alone.</p>
@@ -42,20 +42,31 @@ public final class HeadingsOutlineExtractor {
 
     private static final Pattern HEADING = Pattern.compile( "^(#{2,6})\\s+(.+?)\\s*$" );
     private static final Pattern ANCHOR_SUFFIX = Pattern.compile( "\\s*\\[#[A-Za-z0-9_-]+]\\s*$" );
-    private static final Pattern FENCE = Pattern.compile( "^```" );
+    private static final Pattern FENCE = Pattern.compile( "^(`{3,}|~{3,})(.*)$" );
 
     public List< HeadingOutline > extract( final String body ) {
         if ( body == null || body.isEmpty() ) {
             return List.of();
         }
         final List< HeadingOutline > out = new ArrayList<>();
-        boolean inFence = false;
+        char fenceChar = 0;   // 0 = outside a fence
+        int fenceLen = 0;
         for ( final String raw : body.split( "\\r?\\n" ) ) {
-            if ( FENCE.matcher( raw ).find() ) {
-                inFence = !inFence;
+            final Matcher f = FENCE.matcher( raw );
+            if ( f.matches() ) {
+                final String run = f.group( 1 );
+                if ( fenceChar == 0 ) {
+                    // an opener; a backtick info string may not itself contain a backtick
+                    if ( run.charAt( 0 ) != '`' || f.group( 2 ).indexOf( '`' ) < 0 ) {
+                        fenceChar = run.charAt( 0 );
+                        fenceLen = run.length();
+                    }
+                } else if ( run.charAt( 0 ) == fenceChar && run.length() >= fenceLen && f.group( 2 ).isBlank() ) {
+                    fenceChar = 0;
+                }
                 continue;
             }
-            if ( inFence ) continue;
+            if ( fenceChar != 0 ) continue;
             final Matcher m = HEADING.matcher( raw );
             if ( !m.matches() ) continue;
             final int level = m.group( 1 ).length();

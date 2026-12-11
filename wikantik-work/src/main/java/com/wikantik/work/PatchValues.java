@@ -73,7 +73,10 @@ final class PatchValues {
         if ( d != Math.rint( d ) ) {
             throw new WorkValidationException( "priority", "Priority must be a whole number." );
         }
-        return d < Integer.MIN_VALUE || d > Integer.MAX_VALUE ? 0 : (int) d;
+        if ( d < Integer.MIN_VALUE || d > Integer.MAX_VALUE ) {
+            throw new WorkValidationException( "priority", "Priority is out of range." );
+        }
+        return (int) d;
     }
 
     static WorkStatus status( final Object v ) {

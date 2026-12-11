@@ -22,12 +22,10 @@ import com.wikantik.api.core.Context;
 import com.wikantik.api.exceptions.FilterException;
 import com.wikantik.api.filters.PageFilter;
 import com.wikantik.api.pagegraph.StructuralIndexService;
+import com.wikantik.export.HeadingSlugs;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -118,22 +116,13 @@ public final class CitationLinkRenderingFilter implements PageFilter {
         if ( headingPath == null || headingPath.isBlank() ) {
             return "";
         }
-        final String decoded;
-        try {
-            decoded = URLDecoder.decode( headingPath, StandardCharsets.UTF_8 );
-        } catch ( final RuntimeException e ) {
-            LOG.warn( "cite:// heading path decode failed for '{}': {}", headingPath, e.getMessage() );
-            return "";
-        }
+        final String decoded = CitationMarkupParser.decodeSegment( headingPath );
         // Take the last segment (after the last '/') as the anchor label.
-        final String lastSegment;
         final int slash = decoded.lastIndexOf( '/' );
-        lastSegment = ( slash >= 0 ) ? decoded.substring( slash + 1 ) : decoded;
+        final String lastSegment = ( slash >= 0 ) ? decoded.substring( slash + 1 ) : decoded;
 
-        // Normalise: lowercase, spaces → '-', strip non-alphanumerics (except '-').
-        final String anchor = lastSegment.toLowerCase( Locale.ROOT )
-            .replaceAll( "\\s+", "-" )
-            .replaceAll( "[^a-z0-9\\-]", "" );
+        // The page view's own heading anchor, so the link lands on the heading.
+        final String anchor = HeadingSlugs.slug( lastSegment );
         return anchor.isEmpty() ? "" : "#" + anchor;
     }
 }

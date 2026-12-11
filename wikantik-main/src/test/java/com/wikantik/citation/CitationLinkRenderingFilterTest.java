@@ -87,4 +87,15 @@ class CitationLinkRenderingFilterTest {
         f.postTranslate( ctx, "<p><a href=\"/wiki/Deploy\">plain</a></p>" );
         verify( ctx, never() ).setVariable( eq( Context.VAR_RENDER_UNCACHEABLE ), any() );
     }
+
+    @Test
+    void headingAnchorMatchesThePageViewSlug() throws Exception {
+        final StructuralIndexService idx = mock( StructuralIndexService.class );
+        when( idx.resolveSlugFromCanonicalId( "abc123" ) ).thenReturn( Optional.of( "Deploy" ) );
+        final CitationLinkRenderingFilter f = new CitationLinkRenderingFilter( idx );
+        final String out = f.postTranslate( mock( Context.class ),
+            "<a href=\"cite://abc123/Setup%20%26%20Config\">c</a><a href=\"cite://abc123/-Edge-\">d</a>" );
+        assertTrue( out.contains( "href=\"/wiki/Deploy#setup-config\"" ), out );
+        assertTrue( out.contains( "href=\"/wiki/Deploy#edge\"" ), out );
+    }
 }

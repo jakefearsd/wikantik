@@ -83,4 +83,39 @@ class HeadingsOutlineExtractorTest {
         final List< HeadingOutline > out = extractor.extract( md );
         assertEquals( List.of( "Before", "After", "Last" ), out.stream().map( HeadingOutline::text ).toList() );
     }
+
+    private List< String > texts( final String md ) {
+        return extractor.extract( md ).stream().map( HeadingOutline::text ).toList();
+    }
+
+    @Test
+    void fencesIndentedOneToThreeSpacesAreRecognisedAsFences() {
+        for ( int indent = 1; indent <= 3; indent++ ) {
+            final String pad = " ".repeat( indent );
+            final String md = "## Before\n" + pad + "````\n" + "## Not a heading\n" + pad + "````\n## After\n";
+            assertEquals( List.of( "Before", "After" ), texts( md ), "fence indented " + indent + " spaces" );
+        }
+    }
+
+    @Test
+    void fourSpaceIndentedFenceIsNotAFenceButAnIndentedCodeBlock() {
+        // Four spaces makes the fence an indented code block: its body is not a heading (indented),
+        // and a column-0 heading after it ends the block, so it is a real heading.
+        final String md = "## Before\n    ```\n    ## Not a heading\n    ```\n## Real\n";
+        assertEquals( List.of( "Before", "Real" ), texts( md ) );
+        final String md2 = "    ```\n## Real\n    ```\n";
+        assertEquals( List.of( "Real" ), texts( md2 ) );
+    }
+
+    @Test
+    void headingAfterClosedIndentedFenceIsReported() {
+        final String md = "  ```\n## Inside\n  ```\n## After the fence\n";
+        assertEquals( List.of( "After the fence" ), texts( md ) );
+    }
+
+    @Test
+    void closingFenceShorterThanOpenerDoesNotClose() {
+        final String md = "## Before\n  ````\n## inside\n  ```\n## still inside\n  ````\n## After\n";
+        assertEquals( List.of( "Before", "After" ), texts( md ) );
+    }
 }

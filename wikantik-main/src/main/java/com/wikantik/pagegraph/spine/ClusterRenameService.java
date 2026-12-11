@@ -202,7 +202,7 @@ public final class ClusterRenameService {
                 LOG.warn( "rename_cluster: '{}' was rewritten but its post-save handling failed: {}",
                           change.slug(), e.getMessage() );
                 renamed.add( change.slug() );
-                warnings.put( change.slug(), "post_save_failed: " + e.getMessage() );
+                warnings.put( change.slug(), "post_save_failed: " + SavedButPostSaveFailedException.CLIENT_WARNING );
             } catch ( final Exception e ) {
                 // Never abort the sweep: a page that cannot be written leaves the rest
                 // renameable, and the caller gets a precise list to retry.

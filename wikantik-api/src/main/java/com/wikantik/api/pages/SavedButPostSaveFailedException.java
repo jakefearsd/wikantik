@@ -33,6 +33,13 @@ public class SavedButPostSaveFailedException extends WikiException {
     private final transient SaveOutcome outcome;
 
     /**
+     * What a caller is told about such a save, on every surface (REST, MCP, cluster rename, import): the page is stored
+     * and derived data may lag. The cause stays in the server log; it is never echoed to the caller.
+     */
+    public static final String CLIENT_WARNING =
+            "Saved; post-save processing failed and some derived data (search index, references) may lag.";
+
+    /**
      * @param pageName the page that was saved
      * @param outcome  what the save wrote
      * @param cause    the exception the post-save handling threw

@@ -211,8 +211,9 @@ class ClusterRenameServiceTest {
         assertTrue( result.renamed().contains( "MLHub" ) );
         assertTrue( result.failures().isEmpty(), result.failures()::toString );
         assertTrue( result.complete() );
-        assertTrue( result.warnings().get( "MLHub" ).contains( "post_save_failed" ) );
-        assertTrue( result.warnings().get( "MLHub" ).contains( "index down" ) );
+        // The cause stays in the server log; the caller gets the same generic text as REST and MCP saves (D5).
+        assertEquals( "post_save_failed: " + com.wikantik.api.pages.SavedButPostSaveFailedException.CLIENT_WARNING,
+                result.warnings().get( "MLHub" ) );
     }
 
     // -------------------------------------------------------------------------

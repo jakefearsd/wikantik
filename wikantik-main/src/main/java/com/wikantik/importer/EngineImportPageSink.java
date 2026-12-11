@@ -96,7 +96,7 @@ public final class EngineImportPageSink implements ImportPageSink {
                 // The page IS stored; only the handling after the write failed. Counting it as a failure would make a
                 // retry hit the create-only guard ("already exists"), so report it as saved, with a warning.
                 LOG.warn( "Import of '{}' was saved but its post-save handling failed: {}", name, e.getMessage(), e );
-                warnings.add( "post_save_failed: " + e.getMessage() );
+                warnings.add( "post_save_failed: " + SavedButPostSaveFailedException.CLIENT_WARNING );
             }
             FrontmatterWarningSink.drain( name ).forEach( v -> warnings.add( "frontmatter: " + v.message() ) );
             ContentWarningSink.drain().forEach( v -> warnings.add( "content: " + v.message() ) );

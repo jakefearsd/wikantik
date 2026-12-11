@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -51,8 +52,9 @@ class EngineImportPageSinkTest {
 
         final List< String > warnings = sink.savePage( "Notes", "body", Map.of(), "tester", "import" );
 
-        assertTrue( warnings.stream().anyMatch( w -> w.startsWith( "post_save_failed" ) && w.contains( "index down" ) ),
-                warnings::toString );
+        // The cause stays in the server log; the caller gets the same generic text as REST and MCP saves (D5).
+        assertEquals( List.of( "post_save_failed: " + SavedButPostSaveFailedException.CLIENT_WARNING ), warnings );
+        assertFalse( warnings.get( 0 ).contains( "index down" ), warnings::toString );
         assertEquals( 1, warnings.size() );
     }
 }

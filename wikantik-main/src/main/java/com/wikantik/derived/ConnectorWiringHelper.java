@@ -347,7 +347,10 @@ public final class ConnectorWiringHelper {
             final String markerSuffix, final BiFunction< String, String, Optional< T > > builder ) {
         final Map< String, T > out = new LinkedHashMap<>();
         for ( final String key : props.stringPropertyNames() ) {
-            if ( key.startsWith( prefix ) && key.endsWith( markerSuffix ) ) {
+            // The length guard skips a key with no id at all ("<prefix>seeds" ends with ".seeds" by sharing the
+            // prefix's last dot); without it substring( begin > end ) aborts the whole connector wiring.
+            if ( key.startsWith( prefix ) && key.endsWith( markerSuffix )
+                    && key.length() >= prefix.length() + markerSuffix.length() ) {
                 final String id = key.substring( prefix.length(), key.length() - markerSuffix.length() );
                 if ( id.isBlank() || id.contains( "." ) ) continue;
                 builder.apply( id, prefix + id + "." ).ifPresent( cfg -> out.put( id, cfg ) );

@@ -154,8 +154,17 @@ public final class CitationMarkupParser {
         for ( final String seg : segs ) {
             if ( seg.isEmpty() ) { continue; }
             if ( sb.length() > 0 ) { sb.append( " > " ); }
-            sb.append( URLDecoder.decode( seg, StandardCharsets.UTF_8 ).trim() );
+            sb.append( decodeSegment( seg ).trim() );
         }
         return sb.toString();
+    }
+
+    /**
+     * Percent-decodes one URL path segment: a {@code +} is a literal plus (this is a path, not a form), and a
+     * {@code %} that does not start an escape is a literal percent, so one malformed citation cannot fail the
+     * whole page's citation sync.
+     */
+    static String decodeSegment( final String seg ) {
+        return URLDecoder.decode( seg.replace( "+", "%2B" ).replaceAll( "%(?![0-9a-fA-F]{2})", "%25" ), StandardCharsets.UTF_8 );
     }
 }

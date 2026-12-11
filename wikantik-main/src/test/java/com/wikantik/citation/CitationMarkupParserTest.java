@@ -71,4 +71,18 @@ class CitationMarkupParserTest {
     void ignoresOrdinaryMarkdownLinks() {
         assertTrue( parser.parse( "[home](https://example.com) [p](/wiki/Page)" ).isEmpty() );
     }
+
+    @Test
+    void aMalformedPercentEscapeInTheHeadingPathDoesNotAbortTheParse() {
+        final List< ParsedCitation > out = parser.parse( "[a](cite://t1/Growth%20100% \"s\") and [b](cite://t2 \"s2\")" );
+        assertEquals( 2, out.size() );
+        assertEquals( "Growth 100%", out.get( 0 ).targetHeadingPath() );
+        assertEquals( "t2", out.get( 1 ).targetCanonicalId() );
+    }
+
+    @Test
+    void aPlusInTheHeadingPathIsLiteralNotASpace() {
+        final List< ParsedCitation > out = parser.parse( "[a](cite://t1/C++%20Basics \"s\")" );
+        assertEquals( "C++ Basics", out.get( 0 ).targetHeadingPath() );
+    }
 }

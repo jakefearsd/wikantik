@@ -131,4 +131,29 @@ class EmailDigestTest {
         assertFalse( mail.text().contains( "otto" ) );
         assertTrue( mail.text().contains( "assigned this to Alice A" ), mail.text() );
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource( strings = { "@[", "@[a](user:" } )
+    void unclosedMentionOpenersScaleLinearly( final String unit ) {
+        final String small = unit.repeat( 20_000 );
+        final String large = unit.repeat( 40_000 );
+        renderMs( unit.repeat( 2_000 ) );
+        final long t1 = renderMs( small );
+        final long t2 = renderMs( large );
+        assertTrue( t2 < 2_000, unit + " at 40k openers took " + t2 + " ms" );
+        assertTrue( t2 < 3 * Math.max( t1, 50 ) + 100, unit + " 20k=" + t1 + " ms, 40k=" + t2 + " ms" );
+    }
+
+    private long renderMs( final String body ) {
+        final long t0 = System.nanoTime();
+        render( EmailDetail.FULL, row( 1, "PLAT-12", "Fix it", WorkEvent.COMMENTED, "7", body ) );
+        return ( System.nanoTime() - t0 ) / 1_000_000;
+    }
+
+    @Test
+    void mentionEdgeShapesBehaveAsBefore() {
+        final EmailDigest.Email mail = render( EmailDetail.FULL, row( 1, "PLAT-12", "Fix it", WorkEvent.COMMENTED, "7",
+            "@[](user:x) @[A](user:) @[B] @[C](user:y" ) );
+        assertTrue( mail.text().contains( "    > @ @A @[B] @[C](user:y\n" ), mail.text() );
+    }
 }

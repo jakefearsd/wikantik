@@ -24,8 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Renders one person's pending notices as one plain-text message. A subject never carries a title. Only
@@ -38,7 +36,6 @@ final class EmailDigest {
     }
 
     private static final int COMMENT_LIMIT = 500;
-    private static final Pattern MENTION = Pattern.compile( "@\\[([^\\]]*)\\]\\(user:[^)]*\\)" );
 
     private EmailDigest() {
     }
@@ -114,7 +111,35 @@ final class EmailDigest {
 
     /** Mention tokens become {@code @Name}. */
     private static String names( final String body ) {
-        return MENTION.matcher( body ).replaceAll( m -> Matcher.quoteReplacement( "@" + m.group( 1 ) ) );
+        // Hand-scanned: the equivalent regex rescans to the end of the body from every unclosed opener (quadratic).
+        // Both closers are the first ']' / ')' after the opener, so each is looked up once and reused until passed.
+        final StringBuilder out = new StringBuilder( body.length() );
+        int copied = 0;
+        int i = 0;
+        int bracket = -2;
+        int paren = -2;
+        while ( ( i = body.indexOf( "@[", i ) ) >= 0 ) {
+            if ( bracket != -1 && bracket < i + 2 ) {
+                bracket = body.indexOf( ']', i + 2 );
+            }
+            if ( bracket < 0 ) {
+                break;
+            }
+            if ( body.startsWith( "(user:", bracket + 1 ) ) {
+                final int from = bracket + 7;
+                if ( paren != -1 && paren < from ) {
+                    paren = body.indexOf( ')', from );
+                }
+                if ( paren < 0 ) {
+                    break;
+                }
+                out.append( body, copied, i ).append( '@' ).append( body, i + 2, bracket );
+                copied = i = paren + 1;
+            } else {
+                i++;
+            }
+        }
+        return out.append( body, copied, body.length() ).toString();
     }
 
     private static String cut( final String s ) {

@@ -405,4 +405,76 @@ class WritePagesToolTest {
             assertTrue( text.contains( "related page \\u0027SiblingB" ), text );
         }
     }
+
+    private static String writeOneText( final WritePagesTool tool, final Map< String, Object > page ) throws Exception {
+        return ( (McpSchema.TextContent) tool.execute( Map.of( "pages", List.of( page ) ) ).content().get( 0 ) ).text();
+    }
+
+    /** E3: the name that is validated is the name that is persisted; none of these may reach the save. */
+    @Test
+    void slugWithWhitespaceOrControlCharsOrTooLongIsRefusedAndNeverSaved() throws Exception {
+        final PageManager pm = mock( PageManager.class );
+        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        when( pm.getPage( anyString() ) ).thenReturn( null );
+        final WritePagesTool tool = new WritePagesTool( helper, pm, null );
+        tool.setDefaultAuthor( "bot" );
+        for ( final String bad : List.of( "Name\n", "Name\t", " Name", "Name\u0000", "Bad Name",
+                "N" + "z".repeat( 127 ) + "\n" ) ) {
+            final String text = writeOneText( tool, Map.of( "slug", bad, "content", "body" ) );
+            assertTrue( text.contains( "\"created\":false" ), bad.replace( "\n", "\\n" ) + " -> " + text );
+        }
+        verify( helper, never() ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+    }
+
+    /** E4: a null metadata value is refused with a reason naming the field, never "error: null". */
+    @Test
+    void nullMetadataValueGivesAReason() throws Exception {
+        final PageManager pm = mock( PageManager.class );
+        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        when( pm.getPage( anyString() ) ).thenReturn( null );
+        doAnswer( inv -> {
+            final SaveOptions o = inv.getArgument( 2 );
+            return null;
+        } ).when( helper ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+        final WritePagesTool tool = new WritePagesTool( helper, pm, null );
+        tool.setDefaultAuthor( "bot" );
+        final java.util.Map< String, Object > md = new java.util.HashMap<>();
+        md.put( "tags", null );
+        final String text = writeOneText( tool, Map.of( "slug", "NullMeta", "content", "body", "metadata", md ) );
+        assertTrue( text.contains( "\"created\":false" ), text );
+        assertTrue( text.contains( "tags" ) && !text.contains( "\"error\":null" ), text );
+        verify( helper, never() ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+    }
+
+    /** E5: a caller-chosen canonical_id that another page already owns is refused. */
+    @Test
+    void duplicateCanonicalIdIsRefused() throws Exception {
+        final PageManager pm = mock( PageManager.class );
+        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        when( pm.getPage( anyString() ) ).thenReturn( null );
+        final com.wikantik.api.pagegraph.StructuralIndexService idx = mock( com.wikantik.api.pagegraph.StructuralIndexService.class );
+        when( idx.resolveSlugFromCanonicalId( "01OWNEDBYOTHER" ) ).thenReturn( java.util.Optional.of( "OtherPage" ) );
+        final WritePagesTool tool = new WritePagesTool( helper, pm, null, idx );
+        tool.setDefaultAuthor( "bot" );
+        final String text = writeOneText( tool, Map.of( "slug", "Newcomer", "content", "body",
+                "metadata", Map.of( "canonical_id", "01OWNEDBYOTHER" ) ) );
+        assertTrue( text.contains( "\"created\":false" ) && text.contains( "canonical_id" ), text );
+        verify( helper, never() ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+    }
+
+    /** E5: a blank canonical_id is never stored; the server assigns one. */
+    @Test
+    void blankCanonicalIdIsNotStored() throws Exception {
+        final PageManager pm = mock( PageManager.class );
+        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        when( pm.getPage( anyString() ) ).thenReturn( null );
+        final WritePagesTool tool = new WritePagesTool( helper, pm, null );
+        tool.setDefaultAuthor( "bot" );
+        final String text = writeOneText( tool, Map.of( "slug", "BlankId", "content", "body",
+                "metadata", Map.of( "canonical_id", "  ", "type", "note" ) ) );
+        assertTrue( text.contains( "\"created\":true" ), text );
+        final org.mockito.ArgumentCaptor< SaveOptions > cap = org.mockito.ArgumentCaptor.forClass( SaveOptions.class );
+        verify( helper ).saveText( eq( "BlankId" ), anyString(), cap.capture() );
+        assertFalse( cap.getValue().metadata().containsKey( "canonical_id" ), String.valueOf( cap.getValue().metadata() ) );
+    }
 }

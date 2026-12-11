@@ -113,7 +113,12 @@ public class McpToolRegistry {
         // all refuse system pages (CSS themes, menu fragments, help pages, anything shipped with
         // the wiki) so agents cannot rewrite, rename, stamp, or shadow-create system pages.
         final RenamePageTool renamePage = new RenamePageTool( engine, pageManager, pageRenamer, systemPageRegistry );
-        final WritePagesTool writePages = new WritePagesTool( pageSaveHelper, pageManager, systemPageRegistry );
+        // write path: the raw index, never the live-values view
+        final var structuralIndex = com.wikantik.livevalues.LiveValuesStructuralIndexService.unwrap(
+                com.wikantik.pagegraph.subsystem.PageGraphSubsystemBridge
+                        .fromLegacyEngine( engine ).structuralIndexService() );
+        final WritePagesTool writePages = new WritePagesTool( pageSaveHelper, pageManager, systemPageRegistry,
+                structuralIndex );
         final UpdatePageTool updatePage = new UpdatePageTool( pageSaveHelper, pageManager, systemPageRegistry );
         final MarkPageVerifiedTool markPageVerified = new MarkPageVerifiedTool( pageSaveHelper, pageManager, systemPageRegistry );
 
@@ -126,10 +131,6 @@ public class McpToolRegistry {
         // instructions finds a tool it was told about simply missing. Without a structural index
         // there is no way to resolve a cluster's members, so the tool refuses at call time with
         // that reason instead.
-        // write path: the raw index, never the live-values view
-        final var structuralIndex = com.wikantik.livevalues.LiveValuesStructuralIndexService.unwrap(
-                com.wikantik.pagegraph.subsystem.PageGraphSubsystemBridge
-                        .fromLegacyEngine( engine ).structuralIndexService() );
         authorConfigurableList.add( new RenameClusterTool(
                 structuralIndex == null ? null
                         : new com.wikantik.pagegraph.spine.ClusterRenameService(

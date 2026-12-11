@@ -137,6 +137,17 @@ class RenamePageToolTest {
     }
 
     @Test
+    void aNewNameWithTrailingNewlineOrSpaceIsRefusedBeforeAnythingIsRenamed() throws Exception {
+        final PageRenamer renamer = org.mockito.Mockito.mock( PageRenamer.class );
+        for ( final String bad : new String[] { "New\n", "New Name", " New" } ) {
+            final McpSchema.CallToolResult result = toolWith( renamer, null ).execute( args( "Old", bad, true ) );
+            assertTrue( result.isError(), bad );
+            assertTrue( textOf( result ).contains( "newName" ), textOf( result ) );
+        }
+        org.mockito.Mockito.verifyNoInteractions( renamer );
+    }
+
+    @Test
     void anInvalidNewNameIsRefusedBeforeAnythingIsRenamed() throws Exception {
         engine.saveText( "Source", "x" );
         final PageRenamer renamer = org.mockito.Mockito.mock( PageRenamer.class );

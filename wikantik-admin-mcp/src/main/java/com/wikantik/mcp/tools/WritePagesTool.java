@@ -18,8 +18,6 @@
  */
 package com.wikantik.mcp.tools;
 
-import com.wikantik.util.WikiPageNameValidator;
-
 import com.wikantik.api.core.Page;
 import com.wikantik.api.content.ContentValidationException;
 import com.wikantik.api.exceptions.AccessRuleShapeException;
@@ -27,6 +25,7 @@ import com.wikantik.api.exceptions.FrontmatterValidationException;
 import com.wikantik.api.frontmatter.FrontmatterParseException;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.managers.SystemPageRegistry;
+import com.wikantik.api.pagegraph.StructuralIndexService;
 import com.wikantik.api.pages.PageSaveHelper;
 import com.wikantik.api.pages.SaveOptions;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -51,12 +50,20 @@ public class WritePagesTool extends DefaultAuthorTool {
     private final PageSaveHelper saveHelper;
     private final PageManager pageManager;
     private final SystemPageRegistry systemPageRegistry;
+    private final StructuralIndexService structuralIndex;
 
     public WritePagesTool( final PageSaveHelper saveHelper, final PageManager pageManager,
                            final SystemPageRegistry systemPageRegistry ) {
+        this( saveHelper, pageManager, systemPageRegistry, null );
+    }
+
+    /** @param structuralIndex resolves a caller-supplied {@code canonical_id} to its owner; may be null (no uniqueness check) */
+    public WritePagesTool( final PageSaveHelper saveHelper, final PageManager pageManager,
+                           final SystemPageRegistry systemPageRegistry, final StructuralIndexService structuralIndex ) {
         this.saveHelper = saveHelper;
         this.pageManager = pageManager;
         this.systemPageRegistry = systemPageRegistry;
+        this.structuralIndex = structuralIndex;
     }
 
     @Override
@@ -163,7 +170,7 @@ public class WritePagesTool extends DefaultAuthorTool {
         final Map< String, Object > entry = new LinkedHashMap<>();
         entry.put( "pageName", pageName );
         try {
-            WikiPageNameValidator.requireValid( pageName, "slug" );
+            NewPageName.requireCreatable( pageName, "slug" );
         } catch ( final IllegalArgumentException iae ) {
             McpAudit.logWrite( TOOL_NAME, "rejected-invalid-name", String.valueOf( pageName ), defaultAuthor );
             return refused( entry, iae.getMessage() );
@@ -193,6 +200,16 @@ public class WritePagesTool extends DefaultAuthorTool {
             return entry;
         }
         final Map< String, Object > mergedMetadata = normalized.metadata();
+        for ( final Map.Entry< String, Object > field : mergedMetadata.entrySet() ) {
+            if ( field.getValue() == null ) {
+                return refused( entry, "metadata field '" + field.getKey()
+                    + "' must not be null; omit the field instead" );
+            }
+        }
+        final String idRefusal = canonicalIdRefusal( mergedMetadata );
+        if ( idRefusal != null ) {
+            return refused( entry, idRefusal );
+        }
         SaveWarnings.clear();
         try {
             saveHelper.saveText( pageName, normalized.body(),
@@ -214,6 +231,29 @@ public class WritePagesTool extends DefaultAuthorTool {
             refused( entry, e.getMessage() );
         }
         return entry;
+    }
+
+    /**
+     * A new page's {@code canonical_id} is server-assigned. A blank one is dropped (the structural spine
+     * assigns a fresh id); one that another page already owns is refused. Returns the refusal, or null.
+     */
+    private String canonicalIdRefusal( final Map< String, Object > metadata ) {
+        if ( !metadata.containsKey( "canonical_id" ) ) {
+            return null;
+        }
+        final String id = String.valueOf( metadata.get( "canonical_id" ) ).trim();
+        if ( id.isEmpty() ) {
+            metadata.remove( "canonical_id" );
+            return null;
+        }
+        if ( structuralIndex != null ) {
+            final java.util.Optional< String > owner = structuralIndex.resolveSlugFromCanonicalId( id );
+            if ( owner != null && owner.isPresent() ) {
+                return "canonical_id '" + id + "' already belongs to page '" + owner.get()
+                    + "'; omit canonical_id and the server assigns one";
+            }
+        }
+        return null;
     }
 
     /** Marks {@code entry} as not created, with the reason, and returns it. */

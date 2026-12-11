@@ -130,6 +130,11 @@ public class ReadPageTool extends AbstractMcpTool {
         if ( badWindow != null ) {
             return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON, badWindow );
         }
+        final McpSchema.CallToolResult badVersion =
+                McpToolUtils.refuseIfNotAnInt( McpToolUtils.SHARED_GSON, arguments, "version" );
+        if ( badVersion != null ) {
+            return badVersion;
+        }
         final int version = McpToolUtils.getInt( arguments, "version", PageProvider.LATEST_VERSION );
 
         // getPageWithoutMetadata, not getPage: only getVersion()/getLastModified() are read below,

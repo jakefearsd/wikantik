@@ -240,6 +240,23 @@ public final class McpToolUtils {
     }
 
     /**
+     * An error result when {@code key} holds a number that is not a whole number inside the int range, else null.
+     * For identifiers such as page versions, where saturating {@link #getInt} would silently read a different
+     * version; the message echoes the caller's own value.
+     */
+    public static McpSchema.CallToolResult refuseIfNotAnInt( final Gson gson, final Map< String, Object > args,
+                                                              final String key ) {
+        if ( args.get( key ) instanceof Number n ) {
+            final double d = n.doubleValue();
+            if ( Double.isNaN( d ) || d < Integer.MIN_VALUE || d > Integer.MAX_VALUE ) {
+                return errorResult( gson, key + " must be a whole number between " + Integer.MIN_VALUE + " and "
+                        + Integer.MAX_VALUE + ", got " + n );
+            }
+        }
+        return null;
+    }
+
+    /**
      * Extracts a boolean argument, returning {@code false} if absent.
      */
     public static boolean getBoolean( final Map< String, Object > args, final String key ) {

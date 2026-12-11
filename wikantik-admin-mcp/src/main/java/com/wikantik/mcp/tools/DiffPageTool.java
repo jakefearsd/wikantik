@@ -107,6 +107,13 @@ public class DiffPageTool extends AbstractMcpTool {
         if ( pageName == null || pageName.isBlank() ) {
             return SlugToolSupport.blankSlugError( "slug must not be blank" );
         }
+        for ( final String key : new String[] { "version1", "version2" } ) {
+            final McpSchema.CallToolResult bad =
+                    McpToolUtils.refuseIfNotAnInt( McpToolUtils.SHARED_GSON, arguments, key );
+            if ( bad != null ) {
+                return bad;
+            }
+        }
         final int version1 = McpToolUtils.getInt( arguments, "version1", 1 );
         final int version2 = McpToolUtils.getInt( arguments, "version2", 1 );
 

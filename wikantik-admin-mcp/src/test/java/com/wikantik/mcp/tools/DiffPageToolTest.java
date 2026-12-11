@@ -164,4 +164,13 @@ class DiffPageToolTest {
         assertTrue( Boolean.TRUE.equals( result.isError() ) );
         assertTrue( ( ( McpSchema.TextContent ) result.content().get( 0 ) ).text().contains( "slug must not be blank" ) );
     }
+
+    @org.junit.jupiter.api.Test
+    void aVersionOutsideTheIntRangeIsRefusedEchoingTheCallersValue() {
+        final McpSchema.CallToolResult result = tool.execute(
+                Map.of( "slug", "P", "version1", 1, "version2", 1L << 40 ) );
+        org.junit.jupiter.api.Assertions.assertTrue( Boolean.TRUE.equals( result.isError() ) );
+        org.junit.jupiter.api.Assertions.assertTrue( ( ( McpSchema.TextContent ) result.content().get( 0 ) ).text()
+                .contains( "1099511627776" ) );
+    }
 }

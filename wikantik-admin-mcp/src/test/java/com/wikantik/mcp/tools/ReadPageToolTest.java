@@ -67,6 +67,15 @@ class ReadPageToolTest {
     }
 
     @Test
+    void aVersionOutsideTheIntRangeIsRefusedEchoingTheCallersValue() {
+        for ( final long v : new long[] { -( 1L << 40 ), 1L << 40, 4294967297L } ) {
+            final var result = tool.execute( Map.of( "slug", "PageA", "version", v ) );
+            assertTrue( Boolean.TRUE.equals( result.isError() ), "version " + v );
+            assertTrue( text( result ).contains( String.valueOf( v ) ), text( result ) );
+        }
+    }
+
+    @Test
     void missingPageReportsExistsFalse() {
         final var result = tool.execute( Map.of( "slug", "NoSuchPage" ) );
 

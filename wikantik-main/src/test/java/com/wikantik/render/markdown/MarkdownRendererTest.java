@@ -562,6 +562,14 @@ public class MarkdownRendererTest {
     }
 
     @Test
+    public void testInlineImageLinkTextCannotInjectAttributes() throws Exception {
+        final String html = translate( "[a\" class=\"zz\" id=\"yy](http://e.com/i.png) and [a & b](http://e.com/j.png)" );
+        Assertions.assertFalse( html.contains( " id=\"" ), html );
+        Assertions.assertFalse( html.contains( "class=\"zz\"" ), html );
+        Assertions.assertTrue( html.contains( "alt=\"a &amp; b\"" ), html );
+    }
+
+    @Test
     public void testInlineImages3() throws Exception {
         final String src = "Link [test](http://images.com/testi)";
 

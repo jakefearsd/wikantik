@@ -190,7 +190,7 @@ public class InsertPage implements Plugin {
         final String style = styleParam != null ? styleParam : DEFAULT_STYLE;
         final int section = TextUtil.parseIntParameter( params.get( PARAM_SECTION ), -1 );
         final int maxlenParam = TextUtil.parseIntParameter( params.get( PARAM_MAXLENGTH ), -1 );
-        final int maxlen = maxlenParam == -1 ? Integer.MAX_VALUE : maxlenParam;
+        final int maxlen = maxlenParam < 0 ? Integer.MAX_VALUE : maxlenParam;
 
         final Context includedContext = context.clone();
         // Private copy as page AND real page: ACL lines in the inserted text are applied to the real

@@ -19,13 +19,13 @@
 package com.wikantik.auth.acl;
 
 import com.wikantik.TestEngine;
+import com.wikantik.api.exceptions.AccessRuleShapeException;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -131,8 +131,11 @@ class AccessRulesDeepNestingTest {
                         throw new IllegalStateException( e );
                     }
                 } );
-                assertTrue( t == null || t instanceof IllegalStateException, "no raw Error: " + t );
-                assertFalse( t instanceof StackOverflowError );
+                assertTrue( t instanceof IllegalStateException && t.getCause() instanceof AccessRuleShapeException,
+                        "refused, not saved and no raw Error: " + t );
+                final AccessRuleShapeException refusal = ( AccessRuleShapeException ) t.getCause();
+                assertEquals( List.of( "UNREADABLE" ),
+                        refusal.violations().stream().map( AccessRuleShapeException.Violation::shape ).toList() );
             }
         } finally {
             engine.stop();

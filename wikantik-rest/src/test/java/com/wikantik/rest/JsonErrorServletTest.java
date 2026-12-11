@@ -146,6 +146,19 @@ class JsonErrorServletTest {
     }
 
     @Test
+    void a_direct_request_to_the_handler_is_a_404_not_a_server_error() throws Exception {
+        // GET /api-error is no error dispatch: nothing failed, so it must not report a 500.
+        when( request.getAttribute( RequestDispatcher.ERROR_STATUS_CODE ) ).thenReturn( null );
+        when( request.getDispatcherType() ).thenReturn( jakarta.servlet.DispatcherType.REQUEST );
+
+        servlet.service( request, response );
+
+        verify( response ).setStatus( 404 );
+        final JsonObject json = JsonParser.parseString( body.toString() ).getAsJsonObject();
+        assertEquals( 404, json.get( "status" ).getAsInt() );
+    }
+
+    @Test
     void content_type_is_application_json_with_utf8() throws Exception {
         when( request.getAttribute( RequestDispatcher.ERROR_STATUS_CODE ) ).thenReturn( 415 );
 

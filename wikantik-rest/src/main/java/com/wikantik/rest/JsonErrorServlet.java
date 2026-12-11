@@ -68,7 +68,7 @@ public class JsonErrorServlet extends HttpServlet {
     @Override
     protected void service( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
-        final int status = readStatus( request );
+        final int status = isDirectRequest( request ) ? 404 : readStatus( request );
         final String message = sanitizeMessage(
                 readMessage( request ),
                 status );
@@ -83,6 +83,12 @@ public class JsonErrorServlet extends HttpServlet {
         body.put( "status", status );
         body.put( "message", message );
         response.getWriter().write( GSON.toJson( body ) );
+    }
+
+    /** A plain request (not a container error dispatch) that carries no error status: nothing failed, the path is just unknown. */
+    private static boolean isDirectRequest( final HttpServletRequest request ) {
+        return request.getAttribute( RequestDispatcher.ERROR_STATUS_CODE ) == null
+                && request.getDispatcherType() == jakarta.servlet.DispatcherType.REQUEST;
     }
 
     private static int readStatus( final HttpServletRequest request ) {

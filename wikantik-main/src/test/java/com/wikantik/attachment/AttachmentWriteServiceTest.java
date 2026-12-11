@@ -291,6 +291,17 @@ class AttachmentWriteServiceTest {
     }
 
     @Test
+    void sessionDeleteAndRenameCannotReachAnotherPagesFileThroughAPathSeparator() throws Exception {
+        upload( SESSION, "SysPage", "logo.png", DATA, true );
+        for ( final String name : new String[] { "../SysPage/logo.png", "a\\logo.png", "SysPage/logo.png" } ) {
+            // A clean refusal with a reason (not found under this page), never a 500 and never the other page's file.
+            assertEquals( Reason.NOT_FOUND, refused( () -> service.delete( SESSION, "ContentPage", name ) ), name );
+            assertEquals( Reason.NOT_FOUND, refused( () -> service.rename( SESSION, "ContentPage", name, "x.png" ) ), name );
+        }
+        assertNotNull( attachments.getAttachmentInfo( "SysPage/logo.png" ), "another page's file must survive" );
+    }
+
+    @Test
     void refusalCarriesAHintForAgents() {
         final AttachmentRefusedException e = assertThrows( AttachmentRefusedException.class,
                 () -> upload( AGENT, "NoSuchPage", "pic.png", DATA, false ) );

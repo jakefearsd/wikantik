@@ -552,4 +552,15 @@ class McpToolUtilsTest {
                 Map.of( "offset", Integer.MAX_VALUE, "limit", Integer.MAX_VALUE ), 50 );
         assertEquals( List.of(), big.get( "x" ) );
     }
+
+    @Test
+    void sanitizeErrorMessage_truncationDoesNotLeaveAPartialInternalName() {
+        final String raw = "y".repeat( 960 ) + " at com.example.secret.Internal.method(Internal.java:12345)";
+        final String out = McpToolUtils.sanitizeErrorMessage( raw );
+        assertFalse( out.contains( "com.example" ), out );
+        assertFalse( out.contains( "Internal" ), out );
+        assertTrue( out.endsWith( "..." ), out );
+        final String raw2 = "y".repeat( 985 ) + " java.lang.IllegalStateException: x";
+        assertFalse( McpToolUtils.sanitizeErrorMessage( raw2 ).contains( "java.lang" ) );
+    }
 }

@@ -84,6 +84,23 @@ public final class McpToolUtils {
                 .build();
     }
 
+    /**
+     * Cuts {@code raw} at the cap and drops the trailing partial token, so a class name or stack frame cut in half
+     * (which the patterns below could no longer recognise) is not echoed.
+     */
+    private static String truncate( final String raw ) {
+        int end = MAX_ECHOED_ERROR_CHARS;
+        while ( end > 0 ) {
+            final char c = raw.charAt( end - 1 );
+            if ( Character.isLetterOrDigit( c ) || c == '_' || c == '$' || c == '.' || c == ':' || c == '(' ) {
+                end--;
+            } else {
+                break;
+            }
+        }
+        return raw.substring( 0, end ) + "...";
+    }
+
     /** Longest message {@link #sanitizeErrorMessage} will process; the rest is dropped. */
     static final int MAX_ECHOED_ERROR_CHARS = 1_000;
 
@@ -100,8 +117,7 @@ public final class McpToolUtils {
         }
         // Bound the work: the class-name pattern below backtracks super-linearly on long [A-Za-z0-9_.] runs
         // (a 40 KB caller-supplied id cost 29 s), and an echoed message has no need to be longer than this.
-        final String bounded = raw.length() > MAX_ECHOED_ERROR_CHARS
-                ? raw.substring( 0, MAX_ECHOED_ERROR_CHARS ) + "..." : raw;
+        final String bounded = raw.length() > MAX_ECHOED_ERROR_CHARS ? truncate( raw ) : raw;
         // Drop "at com.example.Foo.bar(Foo.java:123)" stack frame fragments
         String s = bounded.replaceAll( "\\s*at\\s+[\\w$.]+\\([\\w$.:]+\\)", "" );
         // Drop fully-qualified Exception class names

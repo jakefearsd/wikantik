@@ -42,6 +42,11 @@ public class SnoozeOpportunityTool extends DefaultAuthorTool {
     public static final String TOOL_NAME = "snooze_opportunity";
     private static final Logger LOG = LogManager.getLogger( SnoozeOpportunityTool.class );
 
+    /** Every type the backlog can emit: the four insights rules plus the five imported from jakemon. */
+    private static final java.util.Set< String > KNOWN_TYPES = java.util.Set.of(
+            "agent_gap", "engine_divergence", "vocabulary_gap", "stale_high_traffic",
+            "striking_distance", "ctr_gap", "content_gap", "cannibalization", "decay" );
+
     private static final int MIN_DAYS = 1;
     private static final int MAX_DAYS = 365;
 
@@ -104,6 +109,11 @@ public class SnoozeOpportunityTool extends DefaultAuthorTool {
             return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON,
                     "Both 'type' and 'target' are required",
                     "Pass the type and target exactly as list_content_opportunities reported them." );
+        }
+        if ( !KNOWN_TYPES.contains( type ) ) {
+            return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON,
+                    "Unknown opportunity type '" + type + "'",
+                    "Use one of: " + new java.util.TreeSet<>( KNOWN_TYPES ) + "." );
         }
         if ( reason == null ) {
             return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON,

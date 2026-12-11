@@ -196,11 +196,11 @@ class SnoozeOpportunityToolTest {
         when( service.snooze( anyString(), anyString(), anyInt(), anyString(), any() ) )
                 .thenReturn( new ContentOpportunityService.SnoozeResult( LocalDate.of( 2026, 1, 1 ), false ) );
         for ( final int ok : new int[] { 1, 365 } ) {
-            assertFalse( tool.execute( Map.of( "type", "t", "target", "x", "days", ok, "reason", "r" ) ).isError(),
+            assertFalse( tool.execute( Map.of( "type", "agent_gap", "target", "x", "days", ok, "reason", "r" ) ).isError(),
                     "days=" + ok );
         }
         for ( final int bad : new int[] { 0, -1, 366 } ) {
-            assertTrue( tool.execute( Map.of( "type", "t", "target", "x", "days", bad, "reason", "r" ) ).isError(),
+            assertTrue( tool.execute( Map.of( "type", "agent_gap", "target", "x", "days", bad, "reason", "r" ) ).isError(),
                     "days=" + bad );
         }
     }
@@ -208,13 +208,13 @@ class SnoozeOpportunityToolTest {
     @org.junit.jupiter.api.Test
     void execute_aMissingTypeOrTargetIsRefusedIndividually() {
         assertTrue( tool.execute( Map.of( "target", "x", "days", 3, "reason", "r" ) ).isError() );
-        assertTrue( tool.execute( Map.of( "type", "t", "days", 3, "reason", "r" ) ).isError() );
+        assertTrue( tool.execute( Map.of( "type", "agent_gap", "days", 3, "reason", "r" ) ).isError() );
         verifyNoInteractions( service );
     }
 
     @org.junit.jupiter.api.Test
     void execute_aMissingDaysValueIsNotAWholeNumber() {
-        final McpSchema.CallToolResult result = tool.execute( Map.of( "type", "t", "target", "x", "reason", "r" ) );
+        final McpSchema.CallToolResult result = tool.execute( Map.of( "type", "agent_gap", "target", "x", "reason", "r" ) );
         assertTrue( result.isError() );
         assertTrue( text( result ).contains( "must be a whole number" ) );
     }
@@ -224,9 +224,21 @@ class SnoozeOpportunityToolTest {
         when( service.snooze( anyString(), anyString(), anyInt(), anyString(), any() ) )
                 .thenReturn( new ContentOpportunityService.SnoozeResult( LocalDate.of( 2026, 1, 1 ), true ) );
 
-        final String json = text( tool.execute( Map.of( "type", " t ", "target", " x ", "days", 2, "reason", " r " ) ) );
+        final String json = text( tool.execute( Map.of( "type", " agent_gap ", "target", " x ", "days", 2, "reason", " r " ) ) );
 
-        verify( service ).snooze( eq( "t" ), eq( "x" ), eq( 2 ), eq( "r" ), any() );
+        verify( service ).snooze( eq( "agent_gap" ), eq( "x" ), eq( 2 ), eq( "r" ), any() );
         assertTrue( json.contains( "\"previouslySnoozed\":true" ), json );
+    }
+
+    /** E15: an unknown opportunity type is refused and never persisted. */
+    @org.junit.jupiter.api.Test
+    void execute_anUnknownTypeIsRefusedAndNotPersisted() {
+        for ( final String bad : new String[] { "bogus", "AGENT_GAP_X", "t" } ) {
+            final McpSchema.CallToolResult result = tool.execute( Map.of(
+                    "type", bad, "target", "x", "days", 5, "reason", "r" ) );
+            assertTrue( result.isError(), bad );
+            assertTrue( text( result ).contains( "agent_gap" ), "names the valid types: " + text( result ) );
+        }
+        verifyNoInteractions( service );
     }
 }

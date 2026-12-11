@@ -93,6 +93,15 @@ class AttachmentWriteServiceTest {
     // ----- upload -----
 
     @Test
+    void sessionUploadRefusesPathSeparatorsInTheFileNameAsInvalid() throws Exception {
+        // Without this rule the storage chokepoint throws a ProviderException that surfaces as a 500 carrying an i18n key.
+        for ( final String name : new String[] { "sub/evil.png", "../x.png", "..\\x.png", "a\0b.png" } ) {
+            assertEquals( Reason.INVALID, refused( () -> upload( SESSION, "ContentPage", name, DATA, true ) ), name );
+        }
+        assertNull( attachments.getAttachmentInfo( "ContentPage/sub/evil.png" ) );
+    }
+
+    @Test
     void agentUploadStoresBytesAuthorAndChangeNote() throws Exception {
         final Stored s = service.upload( AGENT, "ContentPage", "pic.png", DATA.length, "add diagram", false,
                 new ByteArrayInputStream( DATA ) );

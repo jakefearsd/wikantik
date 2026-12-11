@@ -79,6 +79,22 @@ final class AttachmentWriteRules {
         }
     }
 
+    /**
+     * A file name being stored is present and, for every caller, carries no path separator or NUL: such a name would
+     * address another page's attachments or be refused late by the storage chokepoint. Applies to session callers too,
+     * whose names are otherwise unrestricted (spaces, unicode).
+     */
+    static void requireStorableName( final String field, final String fileName ) throws AttachmentRefusedException {
+        if ( fileName == null || fileName.isBlank() ) {
+            throw new AttachmentRefusedException( Reason.INVALID, field + " is required", null );
+        }
+        if ( fileName.indexOf( '/' ) >= 0 || fileName.indexOf( '\\' ) >= 0 || fileName.indexOf( '\0' ) >= 0 ) {
+            throw new AttachmentRefusedException( Reason.INVALID,
+                    field + " must not contain '/', '\\' or NUL: '" + fileName.replace( '\0', '?' ) + "'",
+                    "Pass the bare file name; the page is named separately." );
+        }
+    }
+
     /** A new file name follows the attachment name rule. */
     static void requireValidName( final String field, final String name ) throws AttachmentRefusedException {
         if ( !AttachmentNameValidator.isValid( name ) ) {

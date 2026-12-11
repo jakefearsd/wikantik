@@ -132,6 +132,7 @@ public final class AttachmentWriteService {
                           final String changeNote, final boolean overwrite, final InputStream content )
             throws AttachmentRefusedException, ProviderException, IOException {
         writablePage( caller, pageName );
+        AttachmentWriteRules.requireStorableName( "fileName", fileName );
         if ( caller.agent() ) {
             AttachmentWriteRules.requireValidName( "fileName", fileName );
             AttachmentWriteRules.requireContent( size );

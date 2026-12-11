@@ -1061,4 +1061,16 @@ class AttachmentServletTest {
         assertEquals( "Unwanted file name.", ex.getMessage() );
     }
 
+    @Test
+    void testContentDispositionKeepsHostileFileNameInsideOneQuotedString() {
+        final Attachment att = mock( Attachment.class );
+        when( att.getFileName() ).thenReturn( "a\"; filename=\"evil.exe\r\nX-Injected: 1.png" );
+        when( attachmentManager.forceDownload( anyString() ) ).thenReturn( false );
+
+        final String disposition = servlet.getContentDisposition( att, "image/png" );
+
+        assertTrue( disposition.matches( "inline; filename=\"(?:[^\"\\\\\\r\\n]|\\\\.)*\";" ),
+                "file name must stay inside one quoted-string: " + disposition );
+    }
+
 }

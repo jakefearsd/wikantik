@@ -317,7 +317,23 @@ public class AttachmentServlet extends HttpServlet {
         final boolean inline = !attachmentManager.forceDownload( att.getFileName() )
                 && AttachmentContentTypes.isInlineSafeType( mimeType );
         final String base = inline ? "inline; filename=\"" : "attachment; filename=\"";
-        return base + att.getFileName() + "\";";
+        return base + quoteForHeader( att.getFileName() ) + "\";";
+    }
+
+    /** Makes a file name safe inside an RFC 6266 quoted-string: control characters dropped, {@code "} and {@code \} escaped. */
+    private static String quoteForHeader( final String fileName ) {
+        final StringBuilder sb = new StringBuilder( fileName.length() );
+        for( int i = 0; i < fileName.length(); i++ ) {
+            final char c = fileName.charAt( i );
+            if( Character.isISOControl( c ) ) {
+                continue;
+            }
+            if( c == '"' || c == '\\' ) {
+                sb.append( '\\' );
+            }
+            sb.append( c );
+        }
+        return sb.toString();
     }
 
     void sendError( final HttpServletResponse res, final String message ) throws IOException {

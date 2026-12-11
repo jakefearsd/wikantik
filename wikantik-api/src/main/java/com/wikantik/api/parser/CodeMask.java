@@ -143,7 +143,7 @@ public final class CodeMask {
             paraQuote = quote;
         }
         paraEnd = offset + line.length();
-        if ( table || isRule( line ) || HEADING.matcher( line ).matches() ) {
+        if ( table || ThematicRule.isRule( line ) || HEADING.matcher( line ).matches() ) {
             flushParagraph();
         }
     }
@@ -293,49 +293,5 @@ public final class CodeMask {
             i = line.indexOf( '`', i + n );
         }
         return runs;
-    }
-
-    /**
-     * Setext underline or thematic break: up to 3 spaces, then {@code =+}, {@code -+}, or three or more {@code *} / {@code _}
-     * separated by whitespace. Scanned by hand: the equivalent regex ({@code (\\*\\s*){3,}}) recurses once per
-     * {@code *} and overflows the stack on a 10 KB run of them.
-     */
-    static boolean isRule( final String line ) {
-        int i = 0;
-        while ( i < line.length() && i < 3 && line.charAt( i ) == ' ' ) {
-            i++;
-        }
-        if ( i >= line.length() ) {
-            return false;
-        }
-        final char mark = line.charAt( i );
-        if ( mark != '=' && mark != '-' && mark != '*' && mark != '_' ) {
-            return false;
-        }
-        int count = 0;
-        if ( mark == '=' || mark == '-' ) {
-            while ( i < line.length() && line.charAt( i ) == mark ) {
-                i++;
-            }
-            for ( ; i < line.length(); i++ ) {
-                if ( !isRegexSpace( line.charAt( i ) ) ) {
-                    return false;
-                }
-            }
-            return true;
-        }
-        for ( ; i < line.length(); i++ ) {
-            final char c = line.charAt( i );
-            if ( c == mark ) {
-                count++;
-            } else if ( !isRegexSpace( c ) ) {
-                return false;
-            }
-        }
-        return count >= 3;
-    }
-
-    private static boolean isRegexSpace( final char c ) {
-        return c == ' ' || c == '\t' || c == '\n' || c == '\u000B' || c == '\f' || c == '\r';
     }
 }

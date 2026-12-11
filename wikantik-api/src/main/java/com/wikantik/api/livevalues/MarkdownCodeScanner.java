@@ -88,20 +88,8 @@ final class MarkdownCodeScanner {
         }
         boolean list = false;
         while( true ) {
-            final int j = skipWhitespace( c, i );
-            int k = j;
-            if( k < n && ( c.charAt( k ) == '-' || c.charAt( k ) == '*' || c.charAt( k ) == '+' ) ) {
-                k++;
-            } else {
-                while( k < n && c.charAt( k ) >= '0' && c.charAt( k ) <= '9' ) {
-                    k++;
-                }
-                if( k == j || k >= n || ( c.charAt( k ) != '.' && c.charAt( k ) != ')' ) ) {
-                    break;
-                }
-                k++;
-            }
-            if( k >= n || !isRegexSpace( c.charAt( k ) ) ) {
+            final int k = listMarkerEnd( c, skipWhitespace( c, i ) );
+            if( k < 0 ) {
                 break;
             }
             end = k;
@@ -109,6 +97,27 @@ final class MarkdownCodeScanner {
             list = true;
         }
         return new Prefix( end, list );
+    }
+
+    /**
+     * Index of the whitespace character that follows a list marker ({@code -}, {@code *}, {@code +}, or digits then
+     * {@code .} / {@code )}) starting at {@code j}, or -1 when there is no marker there.
+     */
+    private static int listMarkerEnd( final String c, final int j ) {
+        final int n = c.length();
+        int k = j;
+        if( k < n && ( c.charAt( k ) == '-' || c.charAt( k ) == '*' || c.charAt( k ) == '+' ) ) {
+            k++;
+        } else {
+            while( k < n && c.charAt( k ) >= '0' && c.charAt( k ) <= '9' ) {
+                k++;
+            }
+            if( k == j || k >= n || ( c.charAt( k ) != '.' && c.charAt( k ) != ')' ) ) {
+                return -1;
+            }
+            k++;
+        }
+        return k >= n || !isRegexSpace( c.charAt( k ) ) ? -1 : k;
     }
 
     /** Exactly the regex {@code \\s}: [ \\t\\n\\x0B\\f\\r], not every Unicode space. */

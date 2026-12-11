@@ -71,7 +71,7 @@ class DeepEmphasisInputTest {
                     v /= alphabet.length;
                 }
                 final String line = sb.toString();
-                org.junit.jupiter.api.Assertions.assertEquals( old.matcher( line ).matches(), CodeMask.isRule( line ), "[" + line + "]" );
+                org.junit.jupiter.api.Assertions.assertEquals( old.matcher( line ).matches(), ThematicRule.isRule( line ), "[" + line + "]" );
             }
         }
     }

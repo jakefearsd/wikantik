@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import RevealedTokenModal from './RevealedTokenModal';
 
 const record = { principalLogin: 'alice', label: 'ci' };
@@ -19,6 +19,6 @@ describe('RevealedTokenModal (bughunt)', () => {
     });
     render(<RevealedTokenModal token="wk_secret" record={record} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /copy to clipboard/i }));
-    await waitFor(() => expect(screen.queryByRole('alert') || screen.queryByText(/could not copy|copy failed|select/i)).toBeTruthy());
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not copy/i);
   });
 });

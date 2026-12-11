@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.14] - 2026-12-11
+
 - Bug hunt (base 2.9.13): mutation testing (PIT over the wikantik-main packages not scored before and the whole of wikantik-rest), SpotBugs/find-sec-bugs, PMD, a browser pass over the UI, REST and MCP probing, and logic review. About 155 defect fixes, each with a test that failed first; no features. What it found and did not fix: `docs/superpowers/bughunt-2026-12-10-backlog.md`.
   - Rendering: a deeply nested page (`> > > …`, `1. 1. …`) no longer overflows the stack. On 2.9.13 one such page broke `/api/recent-articles` for everyone. Pages too deep to render show as preformatted text; access rules are read separately and stay enforced. `$$` math detection, the YouTube, plugin-link and inline-code scanners, and the wiki-to-Markdown converter are linear-time. The diagram fence scanner now agrees with Flexmark about which fences exist, so diagram links in page references are right. A long `----…` line no longer overflows the stack. Inline image link text can no longer inject HTML attributes.
   - Rename: rewrites only link targets, titled links and reference definitions, never link-text substrings. A titled Markdown link is an edge to its page. Old rename damage may still be in pages (backlog BH-D3).

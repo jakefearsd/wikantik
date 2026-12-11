@@ -80,6 +80,17 @@ export default function DiffViewer() {
     );
   }
 
+  if (history.error?.status === 404) {
+    return (
+      <div className="page-enter" style={{ textAlign: 'center', padding: 'var(--space-2xl) 0' }}>
+        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '2rem', marginBottom: 'var(--space-md)' }}>
+          Page not found
+        </h1>
+        <p style={{ color: 'var(--text-muted)' }}>"{name}" doesn't exist, so there is nothing to compare.</p>
+      </div>
+    );
+  }
+
   if (historyError && !versions) {
     return (
       <div className="page-enter">

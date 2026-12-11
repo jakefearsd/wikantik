@@ -137,6 +137,13 @@ describe('DiffViewer restore link', () => {
     warn.mockRestore();
   });
 
+  it('D9: a page that does not exist says "Page not found"', async () => {
+    api.getHistory.mockRejectedValue(Object.assign(new Error('Page not found: NoSuch'), { status: 404 }));
+    api.getPage.mockRejectedValue(Object.assign(new Error('Page not found: NoSuch'), { status: 404 }));
+    renderDiffViewer('NoSuch');
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+  });
+
   it('diffViewerOptionsCountContributors', async () => {
     api.getHistory.mockResolvedValue({ versions: [
       { version: 2, author: 'Ana', contributors: ['Ana', 'Ben', 'Cy'], changeNote: 'fix' },

@@ -175,6 +175,8 @@ public class DefaultVariableManager implements VariableManager {
 
                         result.append( value );
                         i = end;
+                    } else {
+                        result.append( '{' ); // unterminated "{$": keep the text instead of dropping the brace
                     }
                 } else {
                     result.append( '{' );

@@ -162,11 +162,10 @@ class DefaultVariableManagerCITest2 {
     @Test
     void testExpandVariablesUnclosedExpressionIsSkipped() {
         // "{$pagename" has no closing "}" so indexOf('}') returns -1.
-        // The implementation swallows the '{' and then appends the rest character-by-character.
+        // The text must pass through unchanged, brace included.
         final String result = variableManager.expandVariables( context, "{$pagename" );
-        // The '{' is consumed but not appended; remaining chars are emitted verbatim.
-        assertEquals( "$pagename", result,
-                "Unclosed {$ expression: '{' is consumed, rest is passed through as-is" );
+        assertEquals( "{$pagename", result,
+                "Unclosed {$ expression must be kept verbatim" );
     }
 
     @Test

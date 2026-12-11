@@ -148,6 +148,12 @@ public class DefaultVariableManagerTest {
         Assertions.assertEquals( "Testing {}, {{{}", res );
     }
 
+    @Test
+    public void testExpandUnterminatedVariableKeepsBrace() {
+        Assertions.assertEquals( "{$abc", m_variableManager.expandVariables( m_context, "{$abc" ) );
+        Assertions.assertEquals( "x {$abc def", m_variableManager.expandVariables( m_context, "x {$abc def" ) );
+    }
+
     // ---- SystemVariables getters (reflection-dispatched via getValue()) ----
 
     @Test

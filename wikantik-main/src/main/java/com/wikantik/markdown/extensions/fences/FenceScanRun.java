@@ -63,9 +63,17 @@ final class FenceScanRun {
 
     // open HTML block: 0 none; 1-5 end on a marker; 6-7 end on a blank line
     private int htmlType;
+    /** Content columns of the item(s) a blockquote opened inside, as last cleared (the scanner does not nest them). */
+    private int outerCols;
+    /** {@link #outerCols} when the open HTML block started inside a blockquote. */
+    private int htmlOuterCols;
     /** Blockquote depth the open HTML block started in. */
     private int htmlBq;
     private boolean prevParagraph;
+    /** Whether the open paragraph was continued lazily, after the item or blockquote it began in had closed. */
+    private boolean lazyParagraph;
+    /** Position after the blockquote markers {@link #stripBlockquoteMarkers} last consumed. */
+    private int scanPos;
     /** Whether the line being processed closed a list item. */
     private boolean poppedItem;
 
@@ -132,27 +140,45 @@ final class FenceScanRun {
         content.append( line, pos, line.length() ).append( '\n' );
     }
 
+    /** Consumes up to {@code limit} leading blockquote markers into {@link #scanPos}; returns how many. */
+    private int stripBlockquoteMarkers( final String line, final int limit ) {
+        int pos = 0;
+        int n = 0;
+        for ( int p = skipBlockquoteMarker( line, pos ); p >= 0 && n < limit; p = skipBlockquoteMarker( line, pos ) ) {
+            pos = p;
+            n++;
+        }
+        scanPos = pos;
+        return n;
+    }
+
     private void processOrdinaryLine( final String line ) {
         // ordinary line: strip blockquote markers (inside an HTML block, only those of its own blockquote: any
         // further '>' is raw HTML text)
-        int pos = 0;
-        int bq = 0;
-        for ( int p = skipBlockquoteMarker( line, pos ); p >= 0 && ( htmlType == 0 || bq < htmlBq );
-              p = skipBlockquoteMarker( line, pos ) ) {
-            pos = p;
-            bq++;
+        int bq;
+        if ( htmlType != 0 ) {
+            bq = stripBlockquoteMarkers( line, htmlBq );
+            if ( continueHtmlInContainers( line, scanPos, bq ) ) {
+                return;
+            }
         }
-        if ( htmlType != 0 && continueHtmlInContainers( line, pos, bq ) ) {
-            return;
-        }
+        bq = stripBlockquoteMarkers( line, Integer.MAX_VALUE );     // an HTML block that just ended: every marker counts again
+        int pos = scanPos;
+        final boolean wasParagraph = prevParagraph;
+        final boolean wasLazy = lazyParagraph;
+        lazyParagraph = false;
         final boolean lostBlockquote = bq < lastBq;
         if ( bq != lastBq ) {
+            outerCols = listStack.isEmpty() ? 0 : listStack.peek();
             listStack.clear();
             lastBq = bq;
         }
         // A paragraph is only interrupted by what its own containers still match: a line that closed a blockquote
         // or list item (a lazy continuation line) starts blocks as if no paragraph were open.
-        pos = enterListContainers( line, pos, isBlank( line, pos ), prevParagraph && !lostBlockquote );
+        pos = enterListContainers( line, pos, isBlank( line, pos ), prevParagraph && !lostBlockquote && !wasLazy );
+        // a text line that closed an item or blockquote the open paragraph lives in is a lazy continuation line:
+        // the paragraph stays open, and still belongs to the closed container
+        final boolean lazyNow = wasParagraph && ( lostBlockquote || poppedItem || wasLazy );
         if ( lostBlockquote || poppedItem ) {
             prevParagraph = false;
         }
@@ -165,6 +191,7 @@ final class FenceScanRun {
         if ( rel > MAX_FENCE_INDENT || blank ) {
             // indented code cannot interrupt a paragraph, so a paragraph survives an over-indented line
             prevParagraph = !blank && ( rel <= MAX_FENCE_INDENT || prevParagraph );
+            lazyParagraph = prevParagraph && lazyNow;
             return;
         }
         final char c = line.charAt( pos + rel );
@@ -175,10 +202,12 @@ final class FenceScanRun {
         }
         if ( c == '<' && startHtmlBlock( line, pos + rel ) ) {
             htmlBq = bq;
+            htmlOuterCols = bq > 0 && countSpaces( line, 0, Integer.MAX_VALUE ) > 0 ? outerCols : 0;     // indented "> ": inside an item
             return;
         }
         if ( c != '`' && c != '~' ) {
             prevParagraph = c != '#';
+            lazyParagraph = prevParagraph && lazyNow;
             return;
         }
         tryOpenFence( line, pos, rel, c, bq );
@@ -209,7 +238,7 @@ final class FenceScanRun {
                 break;
             }
             final int m = listMarkerEnd( line, pos + rel );
-            if ( m < 0 ) {
+            if ( m < 0 || THEMATIC_BREAK.matcher( line.substring( pos + rel ) ).matches() ) {     // "- - -" is a break, not items
                 break;
             }
             int sp = countSpaces( line, m, Integer.MAX_VALUE );
@@ -244,7 +273,7 @@ final class FenceScanRun {
         }
         final int ind = countSpaces( line, pos, Integer.MAX_VALUE );
         final int cols = listStack.isEmpty() ? 0 : listStack.peek();
-        if ( !isBlank( line, pos ) && ind < cols ) {
+        if ( !isBlank( line, pos ) && ( ind < cols || countSpaces( line, 0, Integer.MAX_VALUE ) < htmlOuterCols ) ) {
             htmlType = 0;
             return false;
         }

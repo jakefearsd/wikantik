@@ -76,6 +76,14 @@ class RenderedFenceScannerHtmlBlockTest {
         "<search>\n```mermaid\nA-->B\n```\n",                   // search is not a block tag, but source and meta are
         "<source>\n```mermaid\nA-->B\n```\n",
         "```mermaid\nA-->B\n~~~ x~\n```\n",
+        "1. a\nlazy\n2. ```mermaid\nA\n```\n",                 // a lazy line closes the item: 2. is a sibling, not an interruption
+        "- <div>\n> ```mermaid\nA\n```\n",                    // the item ends, and the "> " line opens a blockquote
+        "- <div>\n> > ```mermaid\nA\n```\n",
+        "> - <div>\n> > ```mermaid\n> > A\n> > ```\n",
+        "- \n- <span>\n> ```mermaid\nA-->B\n```\n",
+        "* \n   > <div>\n> > \n> ```mermaid\nA\n```\n",
+        "- - -\n  <div>\n```mermaid\nA\n```\n",                // "- - -" is a thematic break, not nested empty items
+        "* * *\n<x>\n```mermaid\nA\n```\n",
     } )
     void scannerAgreesWithFlexmark( final String md ) {
         assertEquals( flexmarkFences( md ), scanned( md ), md );

@@ -22,7 +22,12 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/** CommonMark HTML-block start/end detection for {@link RenderedFenceScanner}. */
+/**
+ * HTML-block start/end detection for {@link RenderedFenceScanner}. It tracks the Flexmark 0.64 parser that renders the
+ * page, not CommonMark 0.31 (and so not the client's remark): {@code <!doctype} in lower case and {@code textarea}
+ * do not open a block, and the block-tag list is Flexmark's. Do not "correct" these to the spec, and do not add such
+ * cases to {@code renderedFences.json}.
+ */
 final class HtmlBlockRules {
 
     private static final Pattern TAG_ONLY = Pattern.compile(

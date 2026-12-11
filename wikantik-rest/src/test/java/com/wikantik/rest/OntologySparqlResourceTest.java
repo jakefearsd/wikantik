@@ -129,6 +129,19 @@ class OntologySparqlResourceTest {
     // ------------------------------------------------------------------ rejections
 
     @Test
+    void executionFailure_doesNotEchoTheExceptionMessage() throws Exception {
+        when( req.getParameter( "query" ) ).thenReturn( "SELECT * WHERE { ?s ?p ?o }" );
+        when( resp.getOutputStream() ).thenThrow( new IllegalStateException( "secret /var/internal/tdb2 detail" ) );
+
+        resource.doGet( req, resp );
+
+        verify( resp ).setStatus( HttpServletResponse.SC_BAD_REQUEST );
+        final String message = errorJson().get( "message" ).getAsString();
+        assertFalse( message.contains( "secret" ), message );
+        assertEquals( "query execution failed", message );
+    }
+
+    @Test
     void missingQuery_returns400() throws Exception {
         when( req.getParameter( "query" ) ).thenReturn( null );
 
@@ -303,6 +316,6 @@ class OntologySparqlResourceTest {
         resource.doGet( req, resp );
 
         verify( resp ).setStatus( HttpServletResponse.SC_BAD_REQUEST );
-        assertTrue( errorJson().get( "message" ).getAsString().startsWith( "query execution failed:" ) );
+        assertEquals( "query execution failed", errorJson().get( "message" ).getAsString() );
     }
 }

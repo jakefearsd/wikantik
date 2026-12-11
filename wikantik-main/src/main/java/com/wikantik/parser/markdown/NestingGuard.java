@@ -46,6 +46,7 @@ public final class NestingGuard {
     private enum Region { NONE, FENCE, COMMENT, MATH }
 
     private static final class State {
+        final int maxMarkers;
         Region region = Region.NONE;
         char fenceChar;
         int fenceLen;
@@ -56,6 +57,10 @@ public final class NestingGuard {
         boolean listContext;
         /** Line starts of the {@code $$} lines whose math closes in their own container; found on the first one. */
         BitSet closedMath;
+
+        State( final int maxMarkers ) {
+            this.maxMarkers = maxMarkers;
+        }
     }
 
     /** What the container prefix of one line holds. */
@@ -64,8 +69,23 @@ public final class NestingGuard {
 
     /** Whether any line of {@code body} nests more than {@link #MAX_LINE_MARKERS} quotes or list items (code excepted). */
     public static boolean tooDeep( final CharSequence body ) {
+        return tooDeep( body, MAX_LINE_MARKERS );
+    }
+
+    /**
+     * Whether any line of {@code body} nests more than {@code maxLineMarkers} quotes or list items (code excepted).
+     *
+     * @param body           the Markdown text
+     * @param maxLineMarkers the most markers one line may stack, from {@link #MAX_LINE_MARKERS} to {@link #MAX_BREAK_MARKERS}
+     * @return whether some line stacks more
+     */
+    public static boolean tooDeep( final CharSequence body, final int maxLineMarkers ) {
+        if ( maxLineMarkers < MAX_LINE_MARKERS || maxLineMarkers > MAX_BREAK_MARKERS ) {
+            throw new IllegalArgumentException( "maxLineMarkers " + maxLineMarkers + " is outside " + MAX_LINE_MARKERS + ".."
+                    + MAX_BREAK_MARKERS );
+        }
         final int n = body.length();
-        final State st = new State();
+        final State st = new State( maxLineMarkers );
         int i = 0;
         while ( i < n ) {
             int end = i;
@@ -103,7 +123,7 @@ public final class NestingGuard {
             return false;
         }
         final Prefix p = prefix( s, from, end );
-        if ( p.markers() > MAX_LINE_MARKERS ) {
+        if ( p.markers() > st.maxMarkers ) {
             if ( p.markers() > MAX_BREAK_MARKERS || !isThematicBreak( s, from, end ) ) {
                 return true;
             }
@@ -147,7 +167,7 @@ public final class NestingGuard {
         }
         if ( c == '$' && isDollars( s, r, end ) ) {
             if ( st.closedMath == null ) {
-                st.closedMath = closedMath( s );
+                st.closedMath = closedMath( s, st.maxMarkers );
             }
             if ( st.closedMath.get( from ) ) {
                 begin( st, Region.MATH, p, contentCols );
@@ -316,10 +336,10 @@ public final class NestingGuard {
      * of exactly that depth; one opened in a list item lasts while non-blank lines keep its indent and closes at the
      * first unquoted {@code $$} line, as {@link #continuesRegion} and {@link #closeRegionIfEnds} read it.
      */
-    private static BitSet closedMath( final CharSequence s ) {
+    private static BitSet closedMath( final CharSequence s, final int maxMarkers ) {
         final BitSet closed = new BitSet( s.length() + 1 );
         // nearest later line closing a region of q quotes, by start offset
-        final int[] nextCloser = new int[ MAX_LINE_MARKERS + 1 ];
+        final int[] nextCloser = new int[ maxMarkers + 1 ];
         Arrays.fill( nextCloser, Integer.MAX_VALUE );
         // nearer-to-farther lines each quoted less than all lines before it (quote counts strictly increase bottom to top)
         int[] stackQuotes = new int[ 16 ];
@@ -339,7 +359,7 @@ public final class NestingGuard {
             }
             if ( end - start >= 2 && s.charAt( end - 1 ) == '$' && s.charAt( end - 2 ) == '$' ) {
                 final Prefix p = prefix( s, start, end );
-                if ( p.content() == end - 2 && p.markers() <= MAX_LINE_MARKERS ) {
+                if ( p.content() == end - 2 && p.markers() <= maxMarkers ) {
                     final int q = p.quotes();
                     final boolean closes;
                     if ( q == 0 ) {
@@ -379,7 +399,7 @@ public final class NestingGuard {
             } else if ( first < end && minIndent >= 0 ) {
                 minIndent = Math.min( minIndent, columns( s, start, first ) );
             }
-            if ( dollars && quotes >= 1 && quotes <= MAX_LINE_MARKERS ) {
+            if ( dollars && quotes >= 1 && quotes <= maxMarkers ) {
                 nextCloser[ quotes ] = start;
             }
             while ( top > 0 && stackQuotes[ top - 1 ] >= quotes ) {

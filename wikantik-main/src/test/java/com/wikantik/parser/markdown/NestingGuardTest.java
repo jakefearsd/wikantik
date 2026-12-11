@@ -21,6 +21,7 @@ package com.wikantik.parser.markdown;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NestingGuardTest {
@@ -95,6 +96,15 @@ class NestingGuardTest {
         assertTrue( NestingGuard.tooDeep( "- $$\n  " + U + "\n$$\n" ), "a $$ outside the list item does not close its math" );
         assertFalse( NestingGuard.tooDeep( "> $$\n> " + Q + "\n> $$\n" ) );
         assertFalse( NestingGuard.tooDeep( "- $$\n  " + U + "\n  $$\n" ) );
+    }
+
+    @Test
+    void aCallerMayRaiseTheBoundUpToTheBreakLimit() {
+        assertFalse( NestingGuard.tooDeep( "- ".repeat( 500 ) + "x", 500 ) );
+        assertTrue( NestingGuard.tooDeep( "- ".repeat( 501 ) + "x", 500 ) );
+        assertFalse( NestingGuard.tooDeep( "> $$\n> " + "> ".repeat( 400 ) + "\n> $$\n", 500 ) );
+        assertThrows( IllegalArgumentException.class, () -> NestingGuard.tooDeep( "", NestingGuard.MAX_LINE_MARKERS - 1 ) );
+        assertThrows( IllegalArgumentException.class, () -> NestingGuard.tooDeep( "", NestingGuard.MAX_BREAK_MARKERS + 1 ) );
     }
 
     private static long guardMillis( final String text ) {

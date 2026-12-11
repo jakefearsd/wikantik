@@ -57,6 +57,14 @@ final class EnforcedAclDirectives {
      */
     private static final Parser CODE_REGION_PARSER = FlexmarkParsers.builder().build();
 
+    /**
+     * Most markers one line may stack before its code regions are not looked for. Interpreted (before the JIT has
+     * compiled it) the vanilla parse on a 1 MB request stack overflows near 1,100 stacked list markers ({@code "- "}),
+     * 1,430 ordered ones and 2,860 quotes; compiled, deeper. Below the bound the parse succeeds with half the stack left
+     * for the request's own frames, so a page reads the same cold or warm; above it the page locks, cold or warm.
+     */
+    static final int MAX_CODE_REGION_MARKERS = 500;
+
     private EnforcedAclDirectives() {
     }
 
@@ -137,8 +145,9 @@ final class EnforcedAclDirectives {
         final List< int[] > ranges = new ArrayList<>();
         // Fail closed, never with a raw StackOverflowError: a text nested beyond what a parse and a walk can bear cannot be
         // read for its code regions, so the rules in it cannot be told from examples, and the page locks (on read) or the
-        // save is refused (on write), as for any other unreadable text.
-        if ( NestingGuard.tooDeep( text ) ) {
+        // save is refused (on write), as for any other unreadable text. The bound is what the parse bears, not the
+        // renderer's: a 150-character ">>>…" divider parses easily and its page keeps its rules.
+        if ( NestingGuard.tooDeep( text, MAX_CODE_REGION_MARKERS ) ) {
             throw RenderPathAccessRules.unreadable( "its block nesting is too deep to find the code in", null );
         }
         try {

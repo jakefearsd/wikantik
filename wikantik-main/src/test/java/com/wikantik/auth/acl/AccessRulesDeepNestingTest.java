@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -57,6 +58,62 @@ class AccessRulesDeepNestingTest {
             final AtomicReference< AccessRules.Parsed > parsed = new AtomicReference<>();
             assertNull( onRequestStack( () -> parsed.set( AccessRules.parse( text ) ) ) );
             assertNotNull( parsed.get().unreadable(), "the page must read as unreadable, so it locks" );
+        }
+    }
+
+    /** Bodies that look deep to the nesting guard but that a parse reads easily: an ASCII divider, a long marker run. */
+    private static final List< String > DEEP_LOOKING = List.of(
+            ">".repeat( 150 ) + "\n\ntext\n",
+            "text\n\n" + ">".repeat( 101 ) + " divider\n",
+            "- ".repeat( 120 ) + "x\n",
+            "1. ".repeat( 120 ) + "x\n",
+            "<div>\n" + ">".repeat( 150 ) + "\n</div>\n",
+            "%%\n" + ">".repeat( 150 ) + "\n%%\n" );
+
+    @Test
+    void aRuleOnAPageWithADeepLookingLineStillReadsAsTheRule() throws Exception {
+        for ( final String body : DEEP_LOOKING ) {
+            final String text = "[{ALLOW view Admin}]\n\n" + body;
+            final AtomicReference< AccessRules.Reading > read = new AtomicReference<>();
+            assertNull( onRequestStack( () -> read.set( AccessRules.read( text ) ) ) );
+            assertEquals( List.of( "ALLOW view Admin" ), read.get() instanceof AccessRules.Rules r ? r.ruleLines() : read.get(),
+                    body.substring( 0, 12 ) );
+        }
+    }
+
+    @Test
+    void theCodeRegionBoundIsWhereThePageLocksColdOrWarm() throws Exception {
+        final int bound = EnforcedAclDirectives.MAX_CODE_REGION_MARKERS;
+        for ( final String unit : new String[]{ "- ", "1. ", "> " } ) {
+            final AtomicReference< AccessRules.Reading > at = new AtomicReference<>();
+            final AtomicReference< AccessRules.Reading > past = new AtomicReference<>();
+            assertNull( onRequestStack( () -> {
+                at.set( AccessRules.read( "[{ALLOW view Admin}]\n\n" + unit.repeat( bound ) + "x\n" ) );
+                past.set( AccessRules.read( "[{ALLOW view Admin}]\n\n" + unit.repeat( bound + 1 ) + "x\n" ) );
+            } ) );
+            assertEquals( List.of( "ALLOW view Admin" ), at.get() instanceof AccessRules.Rules r ? r.ruleLines() : at.get(), unit );
+            assertTrue( past.get() instanceof AccessRules.Locked, unit + ": " + past.get() );
+        }
+    }
+
+    @Test
+    void aPageWithADeepLookingLineAndARuleSavesNormally() throws Exception {
+        final TestEngine engine = TestEngine.build();
+        try {
+            int i = 0;
+            for ( final String body : DEEP_LOOKING ) {
+                final String name = "DeepLooking" + i++;
+                final String text = "[{ALLOW view Admin}]\n\n" + body;
+                assertNull( onRequestStack( () -> {
+                    try {
+                        engine.saveText( name, text );
+                    } catch ( final Exception e ) {
+                        throw new IllegalStateException( e );
+                    }
+                } ), body.substring( 0, 12 ) );
+            }
+        } finally {
+            engine.stop();
         }
     }
 

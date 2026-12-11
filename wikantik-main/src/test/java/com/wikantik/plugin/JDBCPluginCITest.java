@@ -342,6 +342,27 @@ class JDBCPluginCITest {
         assertTrue( result.contains( "<table" ) );
     }
 
+    /**
+     * The configured {@code jdbc.maxresults} is a ceiling the page author cannot lift by writing a larger
+     * LIMIT of their own into the SQL.
+     */
+    @Test
+    void testAuthorLimitCannotExceedMaxResults() throws Exception {
+        final Properties engineProps = engine.getWikiProperties();
+        engineProps.setProperty( "jdbc.url",        pgUrl );
+        engineProps.setProperty( "jdbc.user",       pgUser );
+        engineProps.setProperty( "jdbc.password",   pgPass );
+        engineProps.setProperty( "jdbc.maxresults", "2" );
+
+        final Context ctx = createContext();
+        final Map<String, String> params = new HashMap<>();
+        params.put( JDBCPlugin.PARAM_SQL, "SELECT id FROM employees ORDER BY id LIMIT 1000" );
+
+        final String result = plugin.execute( ctx, params );
+        assertTrue( result.contains( "<td>2</td>" ), result );
+        assertFalse( result.contains( "<td>3</td>" ), "row beyond jdbc.maxresults rendered: " + result );
+    }
+
     // ============== maxresults == 0 disables limiting ==============
 
     /**

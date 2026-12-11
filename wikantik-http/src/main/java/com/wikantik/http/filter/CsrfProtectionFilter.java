@@ -69,7 +69,7 @@ public class CsrfProtectionFilter implements Filter {
                     // 4xx-class: caller-supplied Origin doesn't pass the whitelist.
                     LOG.warn( "Rejected state-changing request from Origin '{}' for {}",
                               httpRequest.getHeader( "Origin" ), describePath( httpRequest ) );
-                    ( ( HttpServletResponse ) response ).sendError( HttpServletResponse.SC_FORBIDDEN, "Cross-origin request refused" );
+                    refuseCrossOrigin( ( HttpServletResponse ) response );
                     return;
                 }
             } else {
@@ -85,6 +85,17 @@ public class CsrfProtectionFilter implements Filter {
             }
         }
         chain.doFilter( request, response );
+    }
+
+    /**
+     * The REST refusal is JSON like every other REST error. {@code sendError} would hand the response to the container's
+     * 403 error page, which is the static HTML Forbidden page (licence comment included) with no machine-readable body.
+     */
+    private static void refuseCrossOrigin( final HttpServletResponse response ) throws IOException {
+        response.setStatus( HttpServletResponse.SC_FORBIDDEN );
+        response.setContentType( "application/json" );
+        response.setCharacterEncoding( "UTF-8" );
+        response.getWriter().write( "{\"error\":true,\"status\":403,\"message\":\"Cross-origin request refused\"}" );
     }
 
     private static boolean requestContainsValidCsrfToken( final ServletRequest request, final Session session ) {

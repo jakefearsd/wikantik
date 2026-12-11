@@ -341,8 +341,9 @@ class CsrfProtectionFilterTest {
             Mockito.doReturn( "https" ).when( cross ).getScheme();
             final jakarta.servlet.http.HttpServletResponse crossResp = Mockito.mock( jakarta.servlet.http.HttpServletResponse.class );
             final jakarta.servlet.FilterChain crossChain = Mockito.mock( jakarta.servlet.FilterChain.class );
+            final java.io.StringWriter crossBody = capture( crossResp );
             new CsrfProtectionFilter().doFilter( cross, crossResp, crossChain );
-            Mockito.verify( crossResp ).sendError( Mockito.eq( 403 ), Mockito.anyString() );
+            assertJson403( crossResp, crossBody );
             Mockito.verify( crossChain, Mockito.never() ).doFilter( cross, crossResp );
 
             final HttpServletRequest same = Mockito.mock( HttpServletRequest.class );
@@ -462,6 +463,7 @@ class CsrfProtectionFilterTest {
 
         final HttpServletResponse response = Mockito.mock( HttpServletResponse.class );
         final jakarta.servlet.FilterChain chain = Mockito.mock( jakarta.servlet.FilterChain.class );
+        final java.io.StringWriter body = capture( response );
 
         final Engine engine = Mockito.mock( Engine.class );
         final Properties props = new Properties();
@@ -476,7 +478,7 @@ class CsrfProtectionFilterTest {
             new CsrfProtectionFilter().doFilter( request, response, chain );
         }
 
-        Mockito.verify( response ).sendError( HttpServletResponse.SC_FORBIDDEN, "Cross-origin request refused" );
+        assertJson403( response, body );
         Mockito.verify( chain, Mockito.never() ).doFilter( request, response );
     }
 
@@ -558,8 +560,9 @@ class CsrfProtectionFilterTest {
             Mockito.doReturn( "https" ).when( hook ).getScheme();
             final jakarta.servlet.http.HttpServletResponse response = Mockito.mock( jakarta.servlet.http.HttpServletResponse.class );
             final jakarta.servlet.FilterChain chain = Mockito.mock( jakarta.servlet.FilterChain.class );
+            final java.io.StringWriter body = capture( response );
             new CsrfProtectionFilter().doFilter( hook, response, chain );
-            Mockito.verify( response ).sendError( Mockito.eq( 403 ), Mockito.anyString() );
+            assertJson403( response, body );
             Mockito.verify( chain, Mockito.never() ).doFilter( hook, response );
         }
     }
@@ -749,14 +752,31 @@ class CsrfProtectionFilterTest {
                 Mockito.doReturn( "/admin/users" ).when( request ).getServletPath();
                 final HttpServletResponse response = Mockito.mock( HttpServletResponse.class );
                 final jakarta.servlet.FilterChain chain = Mockito.mock( jakarta.servlet.FilterChain.class );
+                final java.io.StringWriter body = capture( response );
                 new CsrfProtectionFilter().doFilter( request, response, chain );
                 if( allowed ) {
                     Mockito.verify( chain ).doFilter( request, response );
                 } else {
-                    Mockito.verify( response ).sendError( Mockito.eq( 403 ), Mockito.anyString() );
+                    assertJson403( response, body );
                     Mockito.verify( chain, Mockito.never() ).doFilter( Mockito.any(), Mockito.any() );
                 }
             }
         }
+    }
+
+    /** Stubs the response writer and returns what is written to it. */
+    private static java.io.StringWriter capture( final HttpServletResponse response ) throws java.io.IOException {
+        final java.io.StringWriter body = new java.io.StringWriter();
+        Mockito.doReturn( new java.io.PrintWriter( body ) ).when( response ).getWriter();
+        return body;
+    }
+
+    private static void assertJson403( final HttpServletResponse response, final java.io.StringWriter body )
+            throws java.io.IOException {
+        Mockito.verify( response ).setStatus( 403 );
+        Mockito.verify( response ).setContentType( "application/json" );
+        Mockito.verify( response, Mockito.never() ).sendError( Mockito.anyInt(), Mockito.anyString() );
+        org.junit.jupiter.api.Assertions.assertTrue( body.toString().contains( "\"status\":403" ), body.toString() );
+        org.junit.jupiter.api.Assertions.assertFalse( body.toString().contains( "Licensed" ), body.toString() );
     }
 }

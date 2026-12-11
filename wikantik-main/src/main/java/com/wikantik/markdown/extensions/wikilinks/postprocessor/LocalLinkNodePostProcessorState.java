@@ -83,7 +83,8 @@ public class LocalLinkNodePostProcessorState extends AbstractLinkState implement
             if( matchedLink != null ) {
                 String sectref = "#section-" + wikiContext().getEngine().encodeName( matchedLink + "-" + MarkupParser.wikifyLink( namedSection ) );
                 sectref = sectref.replace( '%', '_' );
-                link.setUrl( CharSubSequence.of( wikiContext().getURL( ContextEnum.PAGE_VIEW.getRequestContext(), link.getUrl().toString() + sectref ) ) );
+                // the fragment is appended after the URL is built: passed through getURL it would be percent-encoded into the path
+                link.setUrl( CharSubSequence.of( wikiContext().getURL( ContextEnum.PAGE_VIEW.getRequestContext(), link.getUrl().toString() ) + sectref ) );
             } else {
                 link.setUrl( CharSubSequence.of( wikiContext().getURL( ContextEnum.PAGE_EDIT.getRequestContext(), link.getUrl().toString() ) ) );
             }

@@ -70,17 +70,26 @@ public class LocalLinkAttributeProviderState extends AbstractLinkState implement
             }
         } else if( hashMark != -1 ) { // It's an internal Wiki link, but to a named section
             final String namedSection = link.getUrl().toString().substring( hashMark + 1 );
-            final String matchedLink = linkOperations().linkIfExists( link.getUrl().toString() );
+            // The page is what must exist: the URL (or typed link) still carries the #fragment
+            final String typed = link.getWikiLink();
+            final String pageOnly = link.getUrl().toString().substring( 0, hashMark );
+            final String matchedLink = linkOperations().linkIfExists( namedSection.startsWith( "section-" ) && typed != null && typed.indexOf( '#' ) > 0
+                    ? typed.substring( 0, typed.indexOf( '#' ) ) : pageOnly );
             if( matchedLink != null ) {
-                String sectref = "#section-" + wikiContext().getEngine().encodeName( matchedLink + "-" + MarkupParser.wikifyLink( namedSection ) );
-                sectref = sectref.replace('%', '_');
-                link.setUrl( CharSubSequence.of( link.getUrl().toString() + sectref ) );
+                if( !namedSection.startsWith( "section-" ) ) { // not yet rewritten by the post-processor
+                    String sectref = "#section-" + wikiContext().getEngine().encodeName( matchedLink + "-" + MarkupParser.wikifyLink( namedSection ) );
+                    sectref = sectref.replace('%', '_');
+                    link.setUrl( CharSubSequence.of( link.getUrl().toString() + sectref ) );
+                }
                 new LocalReadLinkAttributeProviderState( wikiContext() ).setAttributes( attributes, link );
             } else {
                 new LocalEditLinkAttributeProviderState( wikiContext(), link.getWikiLink() ).setAttributes( attributes, link );
             }
         } else {
-            if( linkOperations().linkExists( link.getWikiLink() ) ) {
+            // the page is what exists, not its #fragment: [x](Page#anchor) is a read link when Page exists
+            final String wikiLink = link.getWikiLink();
+            final int fragment = wikiLink.indexOf( '#' );
+            if( linkOperations().linkExists( fragment > 0 ? wikiLink.substring( 0, fragment ) : wikiLink ) ) {
                 new LocalReadLinkAttributeProviderState( wikiContext() ).setAttributes( attributes, link );
             } else {
                 new LocalEditLinkAttributeProviderState( wikiContext(), link.getWikiLink() ).setAttributes( attributes, link );

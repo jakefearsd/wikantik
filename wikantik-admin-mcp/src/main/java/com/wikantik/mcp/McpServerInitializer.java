@@ -123,11 +123,7 @@ public class McpServerInitializer implements ServletContextListener {
 
             final var builder = McpServer.sync( transportProvider )
                     .serverInfo( serverImpl )
-                    .capabilities( ServerCapabilities.builder()
-                            .tools( true )
-                            .resources( true, true )
-                            .prompts( true )
-                            .build() );
+                    .capabilities( serverCapabilities() );
 
             final String instructions = config.instructions();
             if ( instructions != null ) {
@@ -222,6 +218,19 @@ public class McpServerInitializer implements ServletContextListener {
      * starting with one of {@link #TOOL_NAME_PREFIXES}. Shared between the runtime drift
      * warning and the regression test that fails the build on drift.
      */
+    /**
+     * The capabilities the server advertises. Completions are registered ({@link WikiCompletions}) and the
+     * SDK only serves {@code completion/complete} when the capability is declared, so it must be listed here.
+     */
+    static ServerCapabilities serverCapabilities() {
+        return ServerCapabilities.builder()
+                .tools( true )
+                .resources( true, true )
+                .prompts( true )
+                .completions()
+                .build();
+    }
+
     static java.util.Set< String > extractToolLikeNames( final String instructions ) {
         final java.util.regex.Matcher m = java.util.regex.Pattern.compile( "\\b[a-z][a-z0-9_]{2,}\\b" )
                 .matcher( instructions );

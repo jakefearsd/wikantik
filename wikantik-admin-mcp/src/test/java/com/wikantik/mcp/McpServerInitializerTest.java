@@ -197,4 +197,14 @@ class McpServerInitializerTest {
         assertEquals( false, McpServerInitializer.computeToolNameDrift( "read_page get_ghost", java.util.Set.of( "read_page" ) )
             .isEmpty(), "mentioned-but-unregistered alone is drift" );
     }
+
+    /** E16: completions are registered, so they must be advertised; without the capability the SDK serves no completion/complete. */
+    @Test
+    void advertisedCapabilitiesIncludeCompletions() {
+        final var caps = McpServerInitializer.serverCapabilities();
+        assertNotNull( caps.completions(), "completion/complete is only served when the capability is declared" );
+        assertNotNull( caps.tools() );
+        assertNotNull( caps.resources() );
+        assertNotNull( caps.prompts() );
+    }
 }

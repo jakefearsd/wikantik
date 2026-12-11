@@ -64,6 +64,12 @@ describe('OverviewDashboard', () => {
     expect(await screen.findByText('10MB · 200 allowed')).toBeInTheDocument();
   });
 
+  it('D5: search tile says the percentage is of chunks, not pages', async () => {
+    api.admin.getOverview.mockResolvedValue({ ...payload, searchIndex: { indexable: 1181, total: 1199, embeddingsPct: 97 } });
+    renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+    expect(await screen.findByText('/1199 pages · 97% of chunks embedded')).toBeInTheDocument();
+  });
+
   it('D5: attachments card never prints "undefined" when the server omits unset fields', async () => {
     api.admin.getOverview.mockResolvedValue({ ...payload, attachments: { provider: 'BasicAttachmentProvider' } });
     renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);

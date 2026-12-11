@@ -405,8 +405,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
         revision.incrementAndGet();
         titles.onSaved( canonicalId, fm );
 
-        final List< StructuralConflict > nextConflicts = new ArrayList<>( conflicts );
-        nextConflicts.removeIf( c -> slug.equals( c.slug() ) );
+        final List< StructuralConflict > nextConflicts = withFreshTaxonomyConflicts( slug );
         if ( !authored ) {
             nextConflicts.add( new StructuralConflict(
                     slug, null, StructuralConflict.Kind.MISSING_CANONICAL_ID,
@@ -421,6 +420,24 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
                 health.lastRebuildStartedAt(), health.lastRebuildFinishedAt(),
                 health.lastRebuildDurationMillis(), health.lagSeconds() );
         metrics.update( snapshot(), health );
+    }
+
+    /**
+     * The conflict list after a single-page change: the per-page conflicts (missing canonical_id) of every other
+     * page, plus the taxonomy defects recomputed from the current projection. Taxonomy conflicts (duplicate,
+     * headless, undeclared clusters, clusterless/multi-cluster hubs) depend on the whole corpus, so a save or
+     * delete can create or clear them; only a full {@link #rebuild()} used to refresh them.
+     */
+    private List< StructuralConflict > withFreshTaxonomyConflicts( final String changedSlug ) {
+        final List< StructuralConflict > next = new ArrayList<>();
+        for ( final StructuralConflict c : conflicts ) {
+            if ( ( c.kind() == StructuralConflict.Kind.MISSING_CANONICAL_ID
+                    || c.kind() == StructuralConflict.Kind.RELATION_ISSUE ) && !changedSlug.equals( c.slug() ) ) {
+                next.add( c );
+            }
+        }
+        next.addAll( current.get().structuralConflicts() );
+        return next;
     }
 
     /**
@@ -513,9 +530,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
         revision.incrementAndGet();
         titles.onDeleted( canonicalId );
 
-        this.conflicts = conflicts.stream()
-                .filter( c -> !slug.equals( c.slug() ) )
-                .toList();
+        this.conflicts = List.copyOf( withFreshTaxonomyConflicts( slug ) );
         this.unclaimed = (int) conflicts.stream()
                 .filter( c -> c.kind() == StructuralConflict.Kind.MISSING_CANONICAL_ID ).count();
         this.health = new IndexHealth( IndexHealth.Status.UP,

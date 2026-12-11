@@ -126,6 +126,15 @@ class VaultImportServiceTest {
         assertEquals( ItemStatus.CREATED, result( job.view(), "B" ).status() );
     }
 
+    /** The job's pageExists check and the save are not atomic: the save itself must refuse an existing page. */
+    @Test
+    void sinkSaveRefusesToOverwriteAPageCreatedAfterTheExistsCheck() throws Exception {
+        engine.saveText( "Raced", "someone else's page" );
+        assertThrows( ImportSaveException.class,
+            () -> sink.savePage( "Raced", "vault text", Map.of(), "admin", "Imported" ) );
+        assertEquals( "someone else's page", pm.getPureText( "Raced", WikiProvider.LATEST_VERSION ).trim() );
+    }
+
     @Test
     void blockedAttachmentReportedAndReferenceKept() throws Exception {
         final SpooledUpload up = TestVaults.upload( TestVaults.zip( TestVaults.fixture() ), "fixture.zip" );

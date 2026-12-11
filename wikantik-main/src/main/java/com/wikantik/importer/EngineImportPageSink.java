@@ -72,10 +72,9 @@ public final class EngineImportPageSink implements ImportPageSink {
     }
 
     /**
-     * Saves a new page. Note: {@code PageSaveHelper} has no create-only guard (its {@code expectedVersion}
-     * check only fires for an existing page), so a page created by someone else between the job's
-     * {@code pageExists} check and this save would be overwritten. The window is the few milliseconds
-     * between those two calls; the job re-checks existence immediately before each save.
+     * Saves a new page, create-only ({@code expectAbsent}): a page created by someone else between the job's
+     * {@code pageExists} check and this save is refused, never overwritten (the job records it as failed).
+     * The job also re-checks existence immediately before each save, so a refusal here is only the narrow race.
      */
     @Override
     public List< String > savePage( final String name, final String body, final Map< String, Object > metadata,
@@ -85,7 +84,7 @@ public final class EngineImportPageSink implements ImportPageSink {
         try {
             saveHelper.saveText( name, frontmatterSafe( body, metadata ), SaveOptions.builder().author( author ).changeNote( changeNote )
                 .markupSyntax( "markdown" ).metadata( metadata.isEmpty() ? null : metadata )
-                .replaceMetadata( true ).build() );
+                .replaceMetadata( true ).expectAbsent( true ).build() );
             final List< String > warnings = new ArrayList<>();
             FrontmatterWarningSink.drain( name ).forEach( v -> warnings.add( "frontmatter: " + v.message() ) );
             ContentWarningSink.drain().forEach( v -> warnings.add( "content: " + v.message() ) );

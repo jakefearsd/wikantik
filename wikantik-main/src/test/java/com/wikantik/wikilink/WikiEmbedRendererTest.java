@@ -194,6 +194,13 @@ class WikiEmbedRendererTest {
         assertTrue( r.bodyHtml().contains( "Continue reading" ) );
     }
 
+    @Test void truncatesAtABlockBoundaryOnCrlfText() {
+        final String lf = "P1 text\n\nline a\nline b\nline c\n";
+        final String crlf = lf.replace( "\n", "\r\n" );
+        assertEquals( "P1 text", WikiEmbedRenderer.truncate( lf, lf.indexOf( "line c" ) + 3 ) );
+        assertEquals( "P1 text", WikiEmbedRenderer.truncate( crlf, crlf.indexOf( "line c" ) + 3 ) );
+    }
+
     @Test void truncationNeverCutsInsideAFence() throws Exception {
         engine.saveText( "EmbFence", "Intro.\n\n```\ncode line one\n\ncode line two\n```\n\nAfter.\n" );
         final var r = renderer( ( c, p ) -> true, 30 ).render( hostContext(), "EmbFence", null );

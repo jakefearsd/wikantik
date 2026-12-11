@@ -202,7 +202,8 @@ public final class WikiEmbedRenderer {
 
     /** Cuts at a block boundary at or before {@code max}, never inside an open code fence. */
     static String truncate( final String text, final int max ) {
-        int cut = text.lastIndexOf( "\n\n", max );
+        // a blank line is "\n\n" or, in CRLF text, "\n\r\n"
+        int cut = Math.max( text.lastIndexOf( "\n\n", max ), text.lastIndexOf( "\n\r\n", max ) );
         if ( cut < 0 ) {
             cut = text.lastIndexOf( '\n', max );
         }

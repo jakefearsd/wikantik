@@ -238,7 +238,7 @@ public class DefaultPageRenamer implements PageRenamer {
     }
 
     /** A trailing Markdown link title: whitespace then a quoted string. */
-    private static final Pattern LINK_TITLE = Pattern.compile( "\\s+(\"[^\"]*\"|'[^']*')\\s*$" );
+    private static final Pattern LINK_TITLE = Pattern.compile( "\\s+(\"[^\"]*\"|'[^']*'|\\(.*)\\s*$" );
 
     /** A reference definition {@code [label]: destination "title"}: group 1 is the lead-in, 2 the destination. */
     private static final Pattern REF_DEFINITION =

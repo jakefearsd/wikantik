@@ -39,6 +39,7 @@ class DefaultPageRenamerLinkTargetTest {
             Arguments.of( "prose after a bracketed label is not a definition", "[Note]: Maint failed here\n", "[Note]: Maint failed here\n" ),
             Arguments.of( "definition with single-quoted title", "[ref]: Maint 'a title'\r\n", "[ref]: New 'a title'\r\n" ),
             Arguments.of( "definition with paren title at end of text", "[ref]: Maint (a title)", "[ref]: New (a title)" ),
+            Arguments.of( "titled paren link", "[a](Maint (t)) and [b](Maint#s (u v))", "[a](New (t)) and [b](New#s (u v))" ),
             Arguments.of( "fragment kept", "[a](Maint#sec)", "[a](New#sec)" ),
             Arguments.of( "fragment and title kept", "[a](Maint#sec \"t\")", "[a](New#sec \"t\")" ),
             Arguments.of( "prefix of another page name", "[a](Maintenance) [b](Maint)", "[a](Maintenance) [b](New)" ),

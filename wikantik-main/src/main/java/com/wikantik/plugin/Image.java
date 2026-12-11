@@ -83,11 +83,11 @@ public class Image implements Plugin {
     public static final String PARAM_TITLE    = "title";
 
     /**
-     *  This method is used to clean away things like quotation marks which
-     *  a malicious user could use to stop processing and insert javascript.
+     *  Raw parameter value. Each value is HTML-escaped exactly once, where it is written into the markup
+     *  (quotation marks a malicious user could use to stop processing and insert javascript).
      */
     private static String getCleanParameter( final Map< String, String > params, final String paramId ) {
-        return TextUtil.replaceEntities( params.get( paramId ) );
+        return params.get( paramId );
     }
 
     /**
@@ -122,7 +122,7 @@ public class Image implements Plugin {
         buildTableOpen( result, title, align );
 
         if( caption != null ) {
-            result.append( "<caption>" ).append( caption ).append( "</caption>\n" );
+            result.append( "<caption>" ).append( TextUtil.replaceEntities( caption ) ).append( "</caption>\n" );
         }
 
         buildCellOpen( result, cssclass, style );
@@ -169,7 +169,7 @@ public class Image implements Plugin {
             if( "center".equals( align ) ) {
                 sb.append( " style=\"margin-left: auto; margin-right: auto; text-align:center; vertical-align:middle;\"" );
             } else {
-                sb.append( " style=\"float:" ).append( align ).append( ";\"" );
+                sb.append( " style=\"float:" ).append( TextUtil.replaceEntities( align ) ).append( ";\"" );
             }
         }
         sb.append( ">\n" );
@@ -180,7 +180,7 @@ public class Image implements Plugin {
         appendAttr( sb, "class", cssclass );
 
         if( style != null ) {
-            sb.append( " style=\"" ).append( style );
+            sb.append( " style=\"" ).append( TextUtil.replaceEntities( style ) );
             if( !style.endsWith( ";" ) ) {
                 sb.append(';');
             }

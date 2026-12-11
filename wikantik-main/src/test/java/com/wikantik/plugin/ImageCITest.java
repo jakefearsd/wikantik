@@ -241,4 +241,29 @@ public class ImageCITest {
         Assertions.assertTrue( res.contains( "<caption>My caption</caption>" ),
                 "Caption should appear in a <caption> element" );
     }
+
+    /** An ampersand in src/link is escaped exactly once, so the browser decodes it back to a plain '&'. */
+    @Test
+    public void testAmpersandInSrcAndLinkEscapedOnce() throws Exception {
+        final String res = new Image().execute( context, java.util.Map.of(
+                "src", "http://example.com/i.png?a=1&b=2", "link", "http://example.com/p?x=1&y=2" ) );
+
+        Assertions.assertTrue( res.contains( "src=\"http://example.com/i.png?a=1&amp;b=2\"" ), res );
+        Assertions.assertTrue( res.contains( "href=\"http://example.com/p?x=1&amp;y=2\"" ), res );
+        Assertions.assertFalse( res.contains( "&amp;amp;" ), res );
+    }
+
+    /** Markup characters in the parameters stay escaped (once) in every place they are written. */
+    @Test
+    public void testMarkupInParametersStillEscaped() throws Exception {
+        final String res = new Image().execute( context, java.util.Map.of(
+                "src", "http://example.com/i.png?q=\"><script>x</script>", "caption", "<b>c</b>",
+                "style", "color:red\"><i>", "align", "left\"><u>" ) );
+
+        Assertions.assertFalse( res.contains( "<script" ), res );
+        Assertions.assertFalse( res.contains( "<b>" ), res );
+        Assertions.assertFalse( res.contains( "<i>" ), res );
+        Assertions.assertFalse( res.contains( "<u>" ), res );
+        Assertions.assertTrue( res.contains( "&lt;b&gt;c&lt;/b&gt;" ), res );
+    }
 }

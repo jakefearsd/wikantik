@@ -1253,7 +1253,8 @@ class SitemapServletTest {
 
     private static Object invokePrivate( final Object target, final String name,
             final Class<?>[] paramTypes, final Object... args ) throws Exception {
-        final Method m = SitemapServlet.class.getDeclaredMethod( name, paramTypes );
+        final Class<?> owner = "isExcludedPage".equals( name ) ? SitemapServlet.class : SitemapXml.class;
+        final Method m = owner.getDeclaredMethod( name, paramTypes );
         m.setAccessible( true );
         return m.invoke( target, args );
     }

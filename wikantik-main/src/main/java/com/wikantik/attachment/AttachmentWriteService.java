@@ -132,9 +132,9 @@ public final class AttachmentWriteService {
                           final String changeNote, final boolean overwrite, final InputStream content )
             throws AttachmentRefusedException, ProviderException, IOException {
         writablePage( caller, pageName );
-        AttachmentWriteRules.requireStorableName( "fileName", fileName );
+        AttachmentFileNameRules.requireStorableName( "fileName", fileName );
         if ( caller.agent() ) {
-            AttachmentWriteRules.requireValidName( "fileName", fileName );
+            AttachmentFileNameRules.requireValidName( "fileName", fileName );
             AttachmentWriteRules.requireContent( size );
         }
         checkPolicy( caller, fileName, size );
@@ -164,7 +164,7 @@ public final class AttachmentWriteService {
     /** Renames {@code oldName} to {@code newName} on the same page: the bytes are copied, then the old file deleted. */
     public Stored rename( final Caller caller, final String pageName, final String oldName, final String newName )
             throws AttachmentRefusedException, ProviderException, IOException {
-        AttachmentWriteRules.requireRenameTarget( oldName, newName );
+        AttachmentFileNameRules.requireRenameTarget( oldName, newName );
         final Attachment oldAtt = owned( caller, pageName, "oldName", oldName );
         if ( attachments.getAttachmentInfo( pageName + "/" + newName ) != null ) {
             throw new AttachmentRefusedException( Reason.CONFLICT, "Attachment already exists: " + pageName + "/" + newName,
@@ -220,7 +220,7 @@ public final class AttachmentWriteService {
     private Attachment owned( final Caller caller, final String pageName, final String field, final String fileName )
             throws AttachmentRefusedException, ProviderException {
         writablePage( caller, pageName );
-        AttachmentWriteRules.requireExistingName( caller.agent(), field, fileName );
+        AttachmentFileNameRules.requireExistingName( caller.agent(), field, fileName );
         final Attachment att = attachments.getAttachmentInfo( pageName + "/" + fileName );
         if ( att == null || caller.agent() && !pageName.equals( att.getParentName() ) ) {
             throw new AttachmentRefusedException( Reason.NOT_FOUND, "Attachment not found: " + pageName + "/" + fileName,

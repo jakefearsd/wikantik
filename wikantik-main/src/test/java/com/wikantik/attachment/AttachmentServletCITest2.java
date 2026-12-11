@@ -355,7 +355,7 @@ class AttachmentServletCITest2 {
         servlet.doGet( request, response );
 
         // Generic IOException should result in an internal server error
-        verify( response ).sendError( eq( HttpServletResponse.SC_INTERNAL_SERVER_ERROR ), contains( "disk error" ) );
+        verify( response ).sendError( eq( HttpServletResponse.SC_INTERNAL_SERVER_ERROR ), eq( "Error; see server log" ) );
     }
 
     // ---- doPost success path ----

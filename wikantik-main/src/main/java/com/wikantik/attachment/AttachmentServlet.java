@@ -31,7 +31,6 @@ import org.apache.commons.fileupload2.core.DiskFileItemFactory;
 import org.apache.commons.fileupload2.core.FileItem;
 import org.apache.commons.fileupload2.core.FileItemFactory;
 import org.apache.commons.fileupload2.core.FileUploadException;
-import org.apache.commons.fileupload2.core.ProgressListener;
 import org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletFileUpload;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -45,7 +44,6 @@ import com.wikantik.api.core.Page;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.exceptions.ProviderException;
 import com.wikantik.api.exceptions.RedirectException;
-import com.wikantik.api.exceptions.WikiException;
 import com.wikantik.api.providers.WikiProvider;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.AuthorKeys;
@@ -55,7 +53,6 @@ import com.wikantik.auth.subsystem.AuthSubsystemBridge;
 import com.wikantik.page.subsystem.PageSubsystemBridge;
 import com.wikantik.i18n.InternationalizationManager;
 import com.wikantik.preferences.Preferences;
-import com.wikantik.ui.progress.ProgressItem;
 import com.wikantik.ui.progress.ProgressManager;
 import com.wikantik.util.HttpUtil;
 import com.wikantik.util.TextUtil;
@@ -82,7 +79,6 @@ import jakarta.servlet.http.HttpServletResponse;
 public class AttachmentServlet extends HttpServlet {
 
     private static final long serialVersionUID = 3257282552187531320L;
-    private static final int BUFFER_SIZE = 8192;
 
     private transient Engine engine;
     private transient AttachmentManager attachmentManager;
@@ -280,29 +276,11 @@ public class AttachmentServlet extends HttpServlet {
         final String mimetype = AttachmentContentTypes.mimeTypeOf( context, att.getFileName() );
         res.setContentType( mimetype );
 
-        final String contentDisposition = getContentDisposition( att, mimetype );
-        res.addHeader( "Content-Disposition", contentDisposition );
-        res.addDateHeader("Last-Modified",att.getLastModified().getTime());
-
-        if( !att.isCacheable() ) {
-            res.addHeader( "Pragma", "no-cache" );
-            res.addHeader( "Cache-control", "no-cache" );
-        }
-
-        // If a size is provided by the provider, report it.
-        if( att.getSize() > Integer.MAX_VALUE ) {
-            res.setContentLengthLong( att.getSize() ); // an (int) cast would wrap to a wrong or negative length
-        } else if( att.getSize() >= 0 ) {
-            res.setContentLength( (int)att.getSize() );
-        }
+        res.addHeader( "Content-Disposition", getContentDisposition( att, mimetype ) );
+        AttachmentResponseSupport.addCacheAndLengthHeaders( res, att );
 
         try( InputStream  in = mgr.getAttachmentStream( context, att ) ) {
-            int read;
-            final byte[] buffer = new byte[ BUFFER_SIZE ];
-
-            while( ( read = in.read( buffer ) ) > -1 ) {
-                out.write( buffer, 0, read );
-            }
+            AttachmentResponseSupport.copy( in, out );
         }
         LOG.debug( "Attachment {} sent to {} on {}", att.getFileName(), req.getRemoteUser(), HttpUtil.getRemoteAddress(req) );
         if( nextPage != null ) {
@@ -321,23 +299,7 @@ public class AttachmentServlet extends HttpServlet {
         final boolean inline = !attachmentManager.forceDownload( att.getFileName() )
                 && AttachmentContentTypes.isInlineSafeType( mimeType );
         final String base = inline ? "inline; filename=\"" : "attachment; filename=\"";
-        return base + quoteForHeader( att.getFileName() ) + "\";";
-    }
-
-    /** Makes a file name safe inside an RFC 6266 quoted-string: control characters dropped, {@code "} and {@code \} escaped. */
-    private static String quoteForHeader( final String fileName ) {
-        final StringBuilder sb = new StringBuilder( fileName.length() );
-        for( int i = 0; i < fileName.length(); i++ ) {
-            final char c = fileName.charAt( i );
-            if( Character.isISOControl( c ) ) {
-                continue;
-            }
-            if( c == '"' || c == '\\' ) {
-                sb.append( '\\' );
-            }
-            sb.append( c );
-        }
-        return sb.toString();
+        return base + AttachmentResponseSupport.quoteForHeader( att.getFileName() ) + "\";";
     }
 
     void sendError( final HttpServletResponse res, final String message ) throws IOException {
@@ -408,7 +370,7 @@ public class AttachmentServlet extends HttpServlet {
 
             // Create the context _before_ Multipart operations, otherwise strict servlet containers may fail when setting encoding.
             final Context context = createContext( req, ContextEnum.PAGE_ATTACH.getRequestContext() );
-            final UploadListener pl = new UploadListener();
+            final AttachmentUploadSupport.UploadListener pl = new AttachmentUploadSupport.UploadListener();
 
             progressManager.startProgress( pl, progressId );
 
@@ -458,24 +420,10 @@ public class AttachmentServlet extends HttpServlet {
             throw e;
         } finally {
             progressManager.stopProgress( progressId );
-            deleteSpooledItems( items );
+            AttachmentUploadSupport.deleteSpooledItems( items );
         }
 
         return nextPage;
-    }
-
-    /**
-     * Removes the temp files Commons FileUpload spooled to disk for large parts. The attachment provider keeps its own
-     * copy once stored, so the spool file is never needed after the request, whether the store succeeded or failed.
-     */
-    private static void deleteSpooledItems( final List<FileItem> items ) {
-        for( final FileItem item : items ) {
-            try {
-                item.delete();
-            } catch( final IOException e ) {
-                LOG.warn( "Could not delete spooled upload temp file for item '{}': {}", item.getFieldName(), e.getMessage(), e );
-            }
-        }
     }
 
     /**
@@ -500,11 +448,11 @@ public class AttachmentServlet extends HttpServlet {
             throws RedirectException, IOException, ProviderException {
         // Order matters: name validation, then the size/type policy, then the stream check, then the permission
         // check, so that the first failing check decides which redirect message the user sees.
-        final String validName = validateUploadFileName( context, filename, errorPage );
+        final String validName = AttachmentUploadSupport.validateUploadFileName( context, filename, errorPage );
 
         // The upload has already been received by the time these checks run: the redirect target
         // is only known once the multipart form has been parsed.
-        enforceUploadPolicy( context, validName, contentLength, errorPage );
+        AttachmentUploadSupport.enforceUploadPolicy( uploadPolicy, context, validName, contentLength, errorPage );
 
         final String author = AuthorKeys.authorKeyFor( context.getWikiSession() );
 
@@ -552,57 +500,4 @@ public class AttachmentServlet extends HttpServlet {
         return created;
     }
 
-    /**
-     * Validates the uploaded file name, translating the validator's i18n key into a localized redirect message.
-     */
-    private static String validateUploadFileName( final Context context, final String filename, final String errorPage )
-            throws RedirectException {
-        try {
-            return AttachmentManager.validateFileName( filename );
-        } catch( final WikiException e ) {
-            // this is a kludge, the exception that is caught here contains the i18n key
-            // here we have the context available, so we can internationalize it properly :
-            throw new RedirectException( Preferences.getBundle( context, InternationalizationManager.CORE_BUNDLE )
-                    .getString( e.getMessage() ), errorPage, e );
-        }
-    }
-
-    /**
-     * Applies the size and file-type policy to non-admin uploaders; admins are exempt from both.
-     */
-    private void enforceUploadPolicy( final Context context, final String filename, final long contentLength,
-                                      final String errorPage ) throws RedirectException {
-        if( context.hasAdminPermissions() ) {
-            return;
-        }
-        if( !uploadPolicy.isSizeAllowed( contentLength ) ) {
-            throw new RedirectException( "File exceeds maximum size (" + uploadPolicy.maxSize() + " bytes)", errorPage );
-        }
-        if( !uploadPolicy.isTypeAllowed( filename ) ) {
-            throw new RedirectException( "Files of this type may not be uploaded to this wiki", errorPage );
-        }
-    }
-
-    /**
-     *  Provides tracking for upload progress.
-     *
-     */
-    private static final class UploadListener extends ProgressItem implements ProgressListener {
-        public long currentBytes;
-        public long totalBytes;
-
-        @Override
-        public void update( final long recvdBytes, final long totalBytes, final int item) {
-            currentBytes = recvdBytes;
-            this.totalBytes   = totalBytes;
-        }
-
-        @Override
-        public int getProgress() {
-            return ( int )( ( ( float )currentBytes / totalBytes ) * 100 + 0.5 );
-        }
-    }
-
 }
-
-

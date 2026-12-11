@@ -115,9 +115,9 @@ public class AdminAuditResource extends RestServletBase {
     /** Parses and validates every {@code /admin/audit} query parameter. Throws {@link BadAuditQueryException}
      *  (carrying the exact 400 message) on the first invalid one. */
     private AuditQuery parseAuditQuery( final HttpServletRequest request ) {
-        final String actor     = request.getParameter( "actor" );
-        final String eventType = request.getParameter( "eventType" );
-        final String target    = request.getParameter( "target" );
+        final String actor     = noNul( "actor", request.getParameter( "actor" ) );
+        final String eventType = noNul( "eventType", request.getParameter( "eventType" ) );
+        final String target    = noNul( "target", request.getParameter( "target" ) );
 
         final AuditCategory cat = parseCategory( request.getParameter( "category" ) );
         final AuditOutcome out = parseOutcome( request.getParameter( "outcome" ) );
@@ -127,6 +127,14 @@ public class AdminAuditResource extends RestServletBase {
         final long beforeSeq = parseBeforeSeq( request.getParameter( "beforeSeq" ) );
 
         return new AuditQuery( actor, cat, eventType, target, fromInstant, toInstant, out, limit, beforeSeq );
+    }
+
+    /** PostgreSQL cannot hold 0x00 in text: a NUL in a text filter is a 400, not a 500 from the query. */
+    private static String noNul( final String label, final String value ) {
+        if ( value != null && value.indexOf( '\u0000' ) >= 0 ) {
+            throw new BadAuditQueryException( "'" + label + "' must not contain NUL characters" );
+        }
+        return value;
     }
 
     private AuditCategory parseCategory( final String category ) {

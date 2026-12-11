@@ -271,6 +271,19 @@ class AdminAuditResourceTest {
     // doList — outcome filter: valid (case-insensitive), unknown string
     // -----------------------------------------------------------------------
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource( strings = { "actor", "eventType", "target" } )
+    void listWithNulInATextFilterReturns400( final String param ) throws Exception {
+        when( req.getPathInfo() ).thenReturn( null );
+        stubAllParamsNull();
+        when( req.getParameter( param ) ).thenReturn( "a\u0000b" );
+
+        resource.doGet( req, resp );
+
+        verify( resp ).setStatus( 400 );
+        verify( auditService, never() ).query( any() );
+    }
+
     @Test
     void listWithValidOutcomePropagatesEnumToQuery() throws Exception {
         when( auditService.query( any() ) ).thenReturn( List.of() );

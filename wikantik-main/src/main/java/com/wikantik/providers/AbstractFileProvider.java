@@ -309,10 +309,11 @@ public abstract class AbstractFileProvider implements PageProvider {
     }
 
     /**
-     *  Read the text directly from the correct file.
-     *  Uses BufferedInputStream for improved I/O performance.
+     *  Read the text directly from the correct file: {@code null} when the page has no file.
+     *
+     *  @throws ProviderException the page's file exists but cannot be read
      */
-    private String getPageText( final String page ) {
+    private String getPageText( final String page ) throws ProviderException {
         return PageTextFile.read( findPage( page ), page, encoding );
     }
 

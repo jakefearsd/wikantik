@@ -54,6 +54,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -214,6 +215,37 @@ class DefaultLuceneIndexerTest {
         final DefaultLuceneIndexer indexer = newIndexer();
         assertDoesNotThrow( indexer::doFullLuceneReindex,
             "per-item write failures for both a page and an attachment must be logged, not thrown" );
+    }
+
+    @Test
+    void doFullLuceneReindex_skipsAPageWhoseTextCannotBeReadAndIndexesTheRest() throws Exception {
+        // BH-A1: an unreadable page file is a ProviderException now, not null text; one such page must not stop the
+        // index being built (a failed full reindex stops the wiki from starting).
+        final Page bad = mockPage( "Unreadable" );
+        final Page good = mockPage( "Readable" );
+        when( pageManager.getAllPages() ).thenReturn( List.of( bad, good ) );
+        when( pageManager.getPageText( eq( "Unreadable" ), anyInt() ) ).thenThrow( new ProviderException( "I cannot read page" ) );
+        when( pageManager.getPageText( eq( "Readable" ), anyInt() ) ).thenReturn( "readable body" );
+        when( attachmentManager.getAllAttachments() ).thenReturn( List.of() );
+
+        final DefaultLuceneIndexer indexer = newIndexer();
+        assertDoesNotThrow( indexer::doFullLuceneReindex );
+        verify( pageManager ).getPageText( eq( "Readable" ), anyInt() );
+    }
+
+    @Test
+    void indexMissingPages_skipsAPageWhoseTextCannotBeRead() throws Exception {
+        Files.writeString( tmp.resolve( "junk.txt" ), "not a lucene index" ); // non-empty: the sweep runs
+        when( lifecycle.getIndexWriter( any() ) ).thenReturn( mock( IndexWriter.class ) );
+        final Page bad = mockPage( "Unreadable" );
+        final Page good = mockPage( "Readable" );
+        when( pageManager.getAllPages() ).thenReturn( List.of( bad, good ) );
+        when( pageManager.getPageText( eq( "Unreadable" ), anyInt() ) ).thenThrow( new ProviderException( "I cannot read page" ) );
+        when( pageManager.getPageText( eq( "Readable" ), anyInt() ) ).thenReturn( "readable body" );
+        when( attachmentManager.getAllAttachments() ).thenReturn( List.of() );
+
+        final DefaultLuceneIndexer indexer = newIndexer();
+        assertEquals( 1, indexer.indexMissingPages(), "the readable page is indexed; the unreadable one is skipped" );
     }
 
     // ---- indexMissingPages / indexMissingPagesToDisk / indexMissingAttachmentsToDisk ----

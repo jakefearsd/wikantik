@@ -548,22 +548,25 @@ public class VersioningFileProvider extends AbstractFileProvider {
             final File fromFile = findPage( from );
             final File toFile = findPage( to );
             ProviderWriteGuard.check( "move page " + from );
-            if( !fromFile.renameTo( toFile ) ) {
-                LOG.warn( "Failed to rename page file {} to {}", fromFile, toFile );
+            try {
+                // A rename that does not happen is an error: the caller goes on to rewrite links and re-key the page.
+                if( !fromFile.renameTo( toFile ) ) {
+                    LOG.warn( "Failed to rename page file {} to {}", fromFile, toFile );
+                    throw new ProviderException( "Could not rename page '" + from + "' to '" + to + "'" );
+                }
+                // The old versions follow the page. If they cannot, the page goes back: a page split from its history
+                // would start again at version 1, and the orphaned history would pass to the next page of the old name.
+                if( !archive.moveHistory( from, to ) ) {
+                    FileSystemProvider.putBack( toFile, fromFile );
+                    throw new ProviderException( "Could not move the version history of page '" + from + "' to '" + to + "'" );
+                }
+            } finally {
+                // Invalidate file extension and property caches for both old and new page names
+                invalidateFileExtensionCache( from );
+                invalidateFileExtensionCache( to );
+                versions.invalidate( from );
+                versions.invalidate( to );
             }
-
-            // Move any old versions, but only if the source actually has a versions
-            // directory — pages with no prior history have nothing to move and we
-            // shouldn't log a spurious WARN for that case.
-            archive.moveHistory( from, to );
-
-            // Invalidate file extension cache for both old and new page names
-            invalidateFileExtensionCache( from );
-            invalidateFileExtensionCache( to );
-
-            // Invalidate property cache for both pages
-            versions.invalidate( from );
-            versions.invalidate( to );
         } finally {
             writeLock.unlock();
         }

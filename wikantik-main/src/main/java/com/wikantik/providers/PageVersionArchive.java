@@ -201,14 +201,19 @@ final class PageVersionArchive {
     /**
      *  Renames the history directory along with a page rename; a source without a versions directory has
      *  nothing to move and logs nothing.
+     *
+     *  @return whether the history is where the renamed page will look for it: false only when a rename was needed
+     *          and failed
      */
-    void moveHistory( final String from, final String to ) {
+    boolean moveHistory( final String from, final String to ) {
         final File fromOldDir = versions.oldPageDir( from );
         if( fromOldDir.isDirectory() ) {
             final File toOldDir = versions.oldPageDir( to );
             if( !fromOldDir.renameTo( toOldDir ) ) {
                 LOG.warn( "Failed to rename versions directory {} to {}", fromOldDir, toOldDir );
+                return false;
             }
         }
+        return true;
     }
 }

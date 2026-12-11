@@ -324,4 +324,57 @@ class AbstractFileProviderErrorPathsTest {
         final FileSystemProvider provider = buildProvider( pageDir );
         Assertions.assertEquals( "", provider.getProviderInfo() );
     }
+
+    // ============== getPageText(): a page that exists but cannot be read (BH-A1) ==============
+
+    @Test
+    void testGetPageText_readFailsWithIOException_throwsProviderException( @TempDir final File pageDir ) throws Exception {
+        final FileSystemProvider provider = buildProvider( pageDir );
+        // A directory where the page file should be: it exists and is readable, but reading it fails with an IOException.
+        final File asDirectory = new File( pageDir, "BrokenRead" + AbstractFileProvider.MARKDOWN_EXT );
+        Assertions.assertTrue( asDirectory.mkdirs() );
+        Assertions.assertThrows( ProviderException.class, () -> provider.getPageText( "BrokenRead", PageProvider.LATEST_VERSION ) );
+    }
+
+    @Test
+    void testGetPageText_missingPage_isStillNull( @TempDir final File pageDir ) throws Exception {
+        final FileSystemProvider provider = buildProvider( pageDir );
+        Assertions.assertNull( provider.getPageText( "NeverExisted", PageProvider.LATEST_VERSION ) );
+    }
+
+    // ============== movePage(): a failed rename is an error (BH-A1) ==============
+
+    @Test
+    void testMovePage_pageRenameFails_throwsAndLeavesTheSource( @TempDir final File pageDir ) throws Exception {
+        final FileSystemProvider provider = buildProvider( pageDir );
+        provider.putPageText( Wiki.contents().page( engine, "StuckSource" ), "body" );
+        Assertions.assertTrue( pageDir.setWritable( false ) );
+        Assumptions.assumeFalse( pageDir.canWrite(), "permission bits not enforced here (running as root?)" );
+        try {
+            Assertions.assertThrows( ProviderException.class, () -> provider.movePage( "StuckSource", "StuckTarget" ) );
+        } finally {
+            pageDir.setWritable( true );
+        }
+        Assertions.assertTrue( provider.pageExists( "StuckSource" ) );
+        Assertions.assertFalse( provider.pageExists( "StuckTarget" ) );
+    }
+
+    @Test
+    void testMovePage_propertiesRenameFails_throwsAndPutsThePageBack( @TempDir final File pageDir ) throws Exception {
+        final FileSystemProvider provider = buildProvider( pageDir );
+        final Page page = Wiki.contents().page( engine, "PropsSource" );
+        page.setAuthor( "someone" );
+        provider.putPageText( page, "body" );
+        Assertions.assertTrue( new File( pageDir, "PropsSource" + FileSystemProvider.PROP_EXT ).exists() );
+        // A non-empty directory where the target's properties file would go: that rename cannot succeed.
+        final File blocker = new File( pageDir, "PropsTarget" + FileSystemProvider.PROP_EXT );
+        Assertions.assertTrue( blocker.mkdirs() );
+        Assertions.assertTrue( new File( blocker, "occupied" ).createNewFile() );
+
+        Assertions.assertThrows( ProviderException.class, () -> provider.movePage( "PropsSource", "PropsTarget" ) );
+
+        Assertions.assertEquals( "body", provider.getPageText( "PropsSource", PageProvider.LATEST_VERSION ) );
+        Assertions.assertTrue( new File( pageDir, "PropsSource" + FileSystemProvider.PROP_EXT ).exists() );
+        Assertions.assertFalse( provider.pageExists( "PropsTarget" ) );
+    }
 }

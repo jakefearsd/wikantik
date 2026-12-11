@@ -27,6 +27,7 @@ import com.wikantik.api.pages.SaveGuard;
 import com.wikantik.api.pages.SaveOutcome;
 import com.wikantik.api.pages.SavedButPostSaveFailedException;
 import com.wikantik.api.providers.PageProvider;
+import com.wikantik.providers.NoSuchVersionException;
 import com.wikantik.auth.AuthorKeys;
 import com.wikantik.auth.acl.AccessRuleShapeCheck;
 import com.wikantik.core.subsystem.CoreSubsystemBridge;
@@ -165,7 +166,7 @@ public class DefaultPageLifecycle implements PageLifecycle {
         final int written;
         final PageLock pl = acquire( name );
         try {
-            guard.check( repository.getPage( name ), repository.getPureText( name, PageProvider.LATEST_VERSION ) );
+            guard.check( repository.getPage( name ), storedText( name, PageProvider.LATEST_VERSION ) );
 
             // Refuse a text that adds an access rule the wiki cannot read (it would lock the page, #104). Checked here, on
             // the text putPageText stores, and not as a filter in the chain: filters rewrite the text (the structural
@@ -236,6 +237,21 @@ public class DefaultPageLifecycle implements PageLifecycle {
     }
 
     /**
+     * The stored text a save compares against: empty when the page or that version does not exist, as
+     * {@code getPureText} gives it, but a page that exists and cannot be read fails the save instead of reading as empty
+     * and being replaced unseen (BH-A1).
+     */
+    private String storedText( final String name, final int version ) throws ProviderException {
+        try {
+            final String text = repository.getPageText( name, version );
+            return text == null ? "" : text;
+        } catch( final NoSuchVersionException e ) {
+            LOG.debug( "Page {} has no version {} to compare a save against: {}", name, version, e.getMessage() );
+            return "";
+        }
+    }
+
+    /**
      * Under the page lock: the unchanged outcome when the text is identical to the stored one (or an empty page would
      * be created and that is not allowed), otherwise {@code null} after a fail-fast evaluation of {@code guard}. The
      * guard is checked in both cases, so a stale strict save of identical text still conflicts.
@@ -246,8 +262,8 @@ public class DefaultPageLifecycle implements PageLifecycle {
         final PageLock pl = acquire( name );
         try {
             final Page latest = repository.getPage( name );
-            guard.check( latest, repository.getPureText( name, PageProvider.LATEST_VERSION ) );
-            final String oldText = repository.getPureText( name, page.getVersion() );
+            guard.check( latest, storedText( name, PageProvider.LATEST_VERSION ) );
+            final String oldText = storedText( name, page.getVersion() );
             final boolean identical = oldText != null && oldText.equals( proposedText );
             if ( identical || !allowEmpty() && !repository.wikiPageExists( name, page.getVersion() ) && rawText.isBlank() ) {
                 return new SaveOutcome( latest, latest == null ? 0 : latest.getVersion(), true );

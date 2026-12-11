@@ -129,7 +129,8 @@ final class LuceneIndexSweeper {
                         page.getName(), WikiProvider.LATEST_VERSION );
                 owner.luceneIndexPage( page, text, writer );
                 pagesIndexed++;
-            } catch ( final IOException e ) {
+            } catch ( final IOException | ProviderException e ) {
+                // An unreadable page file is skipped, not fatal: one bad file must not stop the index (BH-A1)
                 LOG.warn( "Unable to index page {}, continuing to next ", page.getName(), e );
             }
         }
@@ -247,7 +248,8 @@ final class LuceneIndexSweeper {
                 owner.luceneIndexPage( page, text, writer );
                 pagesIndexed++;
                 LOG.debug( "Indexed missing page: {}", page.getName() );
-            } catch ( final IOException e ) {
+            } catch ( final IOException | ProviderException e ) {
+                // An unreadable page file is skipped, not fatal: one bad file must not stop the sweep (BH-A1)
                 LOG.warn( "Unable to index missing page {}", page.getName(), e );
             }
         }

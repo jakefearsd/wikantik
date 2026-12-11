@@ -637,15 +637,19 @@ public class CachingProvider implements PageProvider {
                 pageDirectoryWatcher.notifyInternalSave( to );
             }
 
-            provider.movePage( from, to );
-            // Clear any cached version of the old page and new page
-            cachingManager.remove( CachingManager.CACHE_PAGES, from );
-            cachingManager.remove( CachingManager.CACHE_PAGES_TEXT, from );
-            cachingManager.remove( CachingManager.CACHE_PAGES_HISTORY, from );
-            LOG.debug( "Removing to page {} from cache", to );
-            cachingManager.remove( CachingManager.CACHE_PAGES, to );
-            cachingManager.remove( CachingManager.CACHE_PAGES_TEXT, to );
-            cachingManager.remove( CachingManager.CACHE_PAGES_HISTORY, to );
+            try {
+                provider.movePage( from, to );
+            } finally {
+                // Clear any cached version of the old page and new page, even when the move failed: a failed move
+                // whose undo also failed leaves the disk changed under either name
+                cachingManager.remove( CachingManager.CACHE_PAGES, from );
+                cachingManager.remove( CachingManager.CACHE_PAGES_TEXT, from );
+                cachingManager.remove( CachingManager.CACHE_PAGES_HISTORY, from );
+                LOG.debug( "Removing to page {} from cache", to );
+                cachingManager.remove( CachingManager.CACHE_PAGES, to );
+                cachingManager.remove( CachingManager.CACHE_PAGES_TEXT, to );
+                cachingManager.remove( CachingManager.CACHE_PAGES_HISTORY, to );
+            }
             listing.remove( from );
             relist( to );
         } finally {

@@ -46,25 +46,28 @@ final class PageTextFile {
     private PageTextFile() {
     }
 
-    /** The file's text, or {@code null} when the page has no file or it cannot be read. */
-    static String read( final File pagedata, final String page, final String encoding ) {
-        String result  = null;
-        if( pagedata.exists() ) {
-            if( pagedata.canRead() ) {
-                try( InputStream in = new BufferedInputStream( Files.newInputStream( pagedata.toPath() ) ) ) {
-                    result = FileUtil.readContents( in, encoding );
-                } catch( final IOException e ) {
-                    LOG.error( "Failed to read", e );
-                }
-            } else {
-                LOG.warn( "Failed to read page '{}' from '{}', possibly a permissions problem", page, pagedata.getAbsolutePath() );
-            }
-        } else {
+    /**
+     * The file's text, or {@code null} when the page has no file. A file that exists but cannot be read is an error, not
+     * a missing page: a null there would let a later save replace text nobody could read (BH-A1).
+     *
+     * @throws ProviderException the file exists but cannot be read
+     */
+    static String read( final File pagedata, final String page, final String encoding ) throws ProviderException {
+        if( !pagedata.exists() ) {
             // This is okay.
             LOG.info( "New page '{}'", page );
+            return null;
         }
-
-        return result;
+        if( !pagedata.canRead() ) {
+            LOG.warn( "Failed to read page '{}' from '{}', possibly a permissions problem", page, pagedata.getAbsolutePath() );
+            throw new ProviderException( "I cannot read page '" + page + "'." );
+        }
+        try( InputStream in = new BufferedInputStream( Files.newInputStream( pagedata.toPath() ) ) ) {
+            return FileUtil.readContents( in, encoding );
+        } catch( final IOException e ) {
+            LOG.error( "Failed to read page '{}' from '{}': {}", page, pagedata.getAbsolutePath(), e.getMessage(), e );
+            throw new ProviderException( "I/O error reading page '" + page + "': " + e.getMessage(), e );
+        }
     }
 
     /**

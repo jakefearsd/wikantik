@@ -67,6 +67,18 @@ final class ReferenceScan {
     }
 
     /**
+     *  {@link #updatePageReferences} for the start-up scan: a page whose text cannot be read is left out with a warning,
+     *  so one unreadable page file does not stop the reference manager starting (BH-A1).
+     */
+    private void updatePageReferencesOrSkip( final Page page ) {
+        try {
+            updatePageReferences( page );
+        } catch( final ProviderException e ) {
+            LOG.warn( "References of page {} were not scanned: its text cannot be read: {}", page.getName(), e.getMessage() );
+        }
+    }
+
+    /**
      *  Does a full reference update.  Does not sync; assumes that you do it afterwards.
      */
     void updatePageReferences( final Page page ) throws ProviderException {
@@ -117,14 +129,14 @@ final class ReferenceScan {
                     if( wp.getLastModified() == null ) {
                         LOG.fatal( "Provider returns null lastModified.  Please submit a bug report." );
                     } else if( wp.getLastModified().getTime() > saved ) {
-                        updatePageReferences( wp );
+                        updatePageReferencesOrSkip( wp );
                     }
 
                     // Ensure page exists in referredBy even if it has no inbound references
                     // This is needed for findUnreferenced() to work correctly for new pages
                     if( !index.hasReferredByKey( page.getName() ) ) {
                         index.putEmptyReferredBy( page.getName() );
-                        updatePageReferences( wp );
+                        updatePageReferencesOrSkip( wp );
                     }
                 }
             }
@@ -137,7 +149,7 @@ final class ReferenceScan {
             for( final Page page : pages ) {
                 // We cannot build a reference list from the contents of attachments, so we skip them.
                 if( !( page instanceof Attachment ) ) {
-                    updatePageReferences( page );
+                    updatePageReferencesOrSkip( page );
                     owner.serializeAttrsToDisk( page );
                 }
             }

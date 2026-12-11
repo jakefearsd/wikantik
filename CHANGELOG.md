@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Page store (BH-A1): a page file that exists but cannot be read (permissions, I/O error) is now an error, not "page missing". A save over such a page fails and leaves its text alone; on the non-versioning file provider it used to replace text nobody could read. Its access rules fail closed (the page locks) instead of reading as none. A page rename whose file, properties or version history cannot be moved now fails and puts the page back, instead of logging and carrying on. Start-up search indexing and the reference scan skip an unreadable page with a warning rather than failing.
+
 ## [2.9.14] - 2026-12-11
 
 - Bug hunt (base 2.9.13): mutation testing (PIT over the wikantik-main packages not scored before and the whole of wikantik-rest), SpotBugs/find-sec-bugs, PMD, a browser pass over the UI, REST and MCP probing, and logic review. About 155 defect fixes, each with a test that failed first; no features. What it found and did not fix: `docs/superpowers/bughunt-2026-12-10-backlog.md`.

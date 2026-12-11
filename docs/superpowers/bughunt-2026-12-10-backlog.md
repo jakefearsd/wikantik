@@ -8,7 +8,7 @@ likely fix. "Size" is a rough guess: S = under an hour, M = a few hours, L = des
 
 | Id | Where | What goes wrong | Likely fix | Size |
 |---|---|---|---|---|
-| BH-A1 | `providers` (`AbstractFileProvider`) | A read that fails with an `IOException` returns null, which callers take as "page missing"; a later save then **overwrites the unreadable page**. `movePage` only logs a failed `renameTo`. Carried in from an earlier ledger; never worked. | Propagate the read failure (`ProviderException`); fail the save. Make a failed rename an error. Test with a fault-injecting file. | M |
+| BH-A1 | `providers` (`AbstractFileProvider`) | **Fixed 2026-12-11 (unreleased):** an unreadable page file is a `ProviderException`, not "page missing"; the save path reads the stored text strictly, so a save over an unreadable page fails; a failed page/properties/history rename throws and puts the page back; the start-up Lucene and reference scans skip an unreadable page with a warning. | Done. | M |
 | BH-A2 | `ClusterRenameService.plan` | Member query capped at 1,000 pages: a bigger cluster is renamed partially. | Page through all members. | S |
 | BH-A3 | `DefaultAttachmentManager.deleteVersion` | Deleting an attachment version does not evict render caches or reindex. Partly addressed in P5; no failing input pinned for the rest. | Fire the same events as delete. | S |
 | BH-A4 | `AttachmentWriteService` (session-caller path) | Name rules not applied to a `fileName` containing `/` on non-agent paths (P5 added a `/`/NUL 400 for one path). | Apply `AttachmentNameRules` on every write path. | S |
@@ -28,6 +28,7 @@ likely fix. "Size" is a rough guess: S = under an hour, M = a few hours, L = des
 | BH-A19 | `DefaultContextRetrievalService` (filtered retrieval) | With a filter, the loop no longer stops at `maxPages`; it checks every lexical match to get an exact `totalMatched` (cached metadata, small cost per call). | Cap the scan, report `totalMatched` as a lower bound past the cap. | S |
 | BH-A20 | `wikantik-mcp-instructions.txt`, tool descriptions | Don't describe the validation the hunt tightened: `list_pages_by_filter` closed type list, `retrieve_context` unknown filters / non-array `tags`, `verify_pages` unknown check names, whitespace in names for `write_pages`/`rename_page`, `upload_attachment` plain link for non-images. | Document them. | S |
 | BH-A21 | MCP `sparql_query` (`SparqlQueryTool.failureMessage`) | Still echoes execution messages; the public REST endpoint no longer does. Authenticated surface, so acceptable, but inconsistent. | Same fixed text + log. | S |
+| BH-A22 | `RenameMove.moveAndRewrite` | Drops the old page's attachment references (`pageRemoved`) before `movePage`; a move that then fails leaves them dropped until the page is next saved or reindexed. Not new: before the BH-A1 fix the same failure surfaced one step later, after the references had been dropped. Found in the BH-A1 review. | Drop them after a successful move, or restore them on failure; test with a provider whose `movePage` throws. | S |
 
 ## B. Decisions only the owner can make
 

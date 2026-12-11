@@ -44,8 +44,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -100,6 +104,21 @@ class DefaultReferenceManagerBranchTest {
         when( p.getLastModified() ).thenReturn( new Date() );
         when( p.getAttributes() ).thenReturn( Collections.emptyMap() );
         return p;
+    }
+
+    // =========================================================================
+    // initialize — one unreadable page does not stop the reference manager starting (BH-A1)
+    // =========================================================================
+
+    @Test
+    void initialize_skipsAPageWhoseTextCannotBeRead() throws ProviderException {
+        final Page bad = mockPage( "UnreadablePage" );
+        final Page good = mockPage( "ReadablePage" );
+        when( pageManager.getPageText( eq( "UnreadablePage" ), anyInt() ) ).thenThrow( new ProviderException( "I cannot read page" ) );
+        when( pageManager.getPageText( eq( "ReadablePage" ), anyInt() ) ).thenReturn( "plain text" );
+
+        assertDoesNotThrow( () -> mgr.initialize( List.of( bad, good ) ) );
+        verify( pageManager, atLeastOnce() ).getPageText( eq( "ReadablePage" ), anyInt() );
     }
 
     // =========================================================================

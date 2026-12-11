@@ -25,6 +25,7 @@ import com.wikantik.api.exceptions.ProviderException;
 import com.wikantik.api.managers.PageManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -74,28 +75,19 @@ class AbstractFileProviderTest {
     // -------------------------------------------------------------------------
 
     /**
-     * When a page file exists but cannot be read (no read permission), getPageText should
-     * return null rather than throwing an exception, logging a warning instead.
+     * When a page file exists but cannot be read (no read permission), getPageText must fail: a null would mean
+     * "no such page", and a later save would then replace text nobody could read (BH-A1).
      */
     @Test
-    void testGetPageTextUnreadableFileReturnsNull() throws Exception {
-        // Create the page normally first
+    void testGetPageTextUnreadableFileThrows() throws Exception {
         provider.putPageText( new WikiPage( engine, "UnreadablePage" ), "some content" );
 
-        // Make the file unreadable
         final File pageFile = new File( PAGE_DIR, "UnreadablePage" + AbstractFileProvider.MARKDOWN_EXT );
         Assertions.assertTrue( pageFile.exists(), "page file should exist" );
-
-        final boolean madeUnreadable = pageFile.setReadable( false );
-        if ( !madeUnreadable ) {
-            // On some CI environments running as root, chmod is a no-op — skip the test gracefully
-            return;
-        }
-
+        Assertions.assertTrue( pageFile.setReadable( false ) );
+        Assumptions.assumeFalse( pageFile.canRead(), "permission bits not enforced here (running as root?)" );
         try {
-            final String result = provider.getPageText( "UnreadablePage", -1 );
-            // The provider logs a warning and returns null for unreadable files
-            Assertions.assertNull( result, "should return null for unreadable file" );
+            Assertions.assertThrows( ProviderException.class, () -> provider.getPageText( "UnreadablePage", -1 ) );
         } finally {
             pageFile.setReadable( true );
         }

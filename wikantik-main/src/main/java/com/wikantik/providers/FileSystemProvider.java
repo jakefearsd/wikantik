@@ -205,15 +205,26 @@ public class FileSystemProvider extends AbstractFileProvider {
         final File fromPage = findPage( from );
         final File toPage = findPage( to );
         ProviderWriteGuard.check( "move page " + from );
+        // A rename that does not happen is an error: the caller goes on to rewrite links and re-key the page (BH-A1).
         if( !fromPage.renameTo( toPage ) ) {
             LOG.warn( "Failed to rename page file {} to {}", fromPage, toPage );
+            throw new ProviderException( "Could not rename page '" + from + "' to '" + to + "'" );
         }
 
-        // Also move the properties file
+        // Also move the properties file; if it cannot follow, put the page back so the move fails whole.
         final File fromProps = new File( getPageDirectory(), mangleName( from ) + PROP_EXT );
         final File toProps = new File( getPageDirectory(), mangleName( to ) + PROP_EXT );
         if( fromProps.exists() && !fromProps.renameTo( toProps ) ) {
             LOG.warn( "Failed to rename properties file {} to {}", fromProps, toProps );
+            putBack( toPage, fromPage );
+            throw new ProviderException( "Could not move the properties of page '" + from + "' to '" + to + "'" );
+        }
+    }
+
+    /** Undoes a page-file rename after a later step of the move failed; logs when even that cannot be done. */
+    static void putBack( final File moved, final File original ) {
+        if( !moved.renameTo( original ) ) {
+            LOG.error( "A failed move left page file {} in place of {}; move it back by hand", moved, original );
         }
     }
 

@@ -353,14 +353,15 @@ class VersioningFileProviderErrorPathsTest {
     // ============== movePage ==============
 
     @Test
-    void testMovePage_sourceFileMissing_logsWarningButDoesNotThrow( @TempDir final File pageDir ) throws Exception {
+    void testMovePage_sourceFileMissing_throws( @TempDir final File pageDir ) throws Exception {
         final VersioningFileProvider provider = buildProvider( pageDir );
 
-        Assertions.assertDoesNotThrow( () -> provider.movePage( "NeverExistedSource", "NeverExistedTarget" ) );
+        // Nothing moved is a failed rename, not a success the caller goes on from (BH-A1).
+        Assertions.assertThrows( ProviderException.class, () -> provider.movePage( "NeverExistedSource", "NeverExistedTarget" ) );
     }
 
     @Test
-    void testMovePage_destinationOldDirNonEmpty_logsWarningButDoesNotThrow( @TempDir final File pageDir ) throws Exception {
+    void testMovePage_destinationOldDirNonEmpty_throwsAndPutsThePageBack( @TempDir final File pageDir ) throws Exception {
         final VersioningFileProvider provider = buildProvider( pageDir );
         final Page fromPage = Wiki.contents().page( engine, "MoveFromPage" );
         provider.putPageText( fromPage, "v1" );
@@ -370,10 +371,27 @@ class VersioningFileProviderErrorPathsTest {
         Assertions.assertTrue( toOldDir.mkdirs() );
         Assertions.assertTrue( new File( toOldDir, "dummy.txt" ).createNewFile() );
 
-        Assertions.assertDoesNotThrow( () -> provider.movePage( "MoveFromPage", "MoveToPage" ) );
+        // The history cannot follow the page: the move fails whole, so the page keeps its history (BH-A1).
+        Assertions.assertThrows( ProviderException.class, () -> provider.movePage( "MoveFromPage", "MoveToPage" ) );
 
-        final File fromOldDir = oldDirFor( pageDir, "MoveFromPage" );
-        Assertions.assertTrue( fromOldDir.exists(),
-                "a failed directory-level rename (destination non-empty) should leave the source versions dir in place" );
+        Assertions.assertEquals( "v2", provider.getPageText( "MoveFromPage", PageProvider.LATEST_VERSION ) );
+        Assertions.assertEquals( "v1", provider.getPageText( "MoveFromPage", 1 ) );
+        Assertions.assertFalse( provider.pageExists( "MoveToPage" ) );
+        Assertions.assertTrue( oldDirFor( pageDir, "MoveFromPage" ).exists() );
+    }
+
+    @Test
+    void testGetPageText_latestFileUnreadable_throwsProviderException( @TempDir final File pageDir ) throws Exception {
+        final VersioningFileProvider provider = buildProvider( pageDir );
+        provider.putPageText( Wiki.contents().page( engine, "UnreadableLatest" ), "v1" );
+        final File live = new File( pageDir, "UnreadableLatest" + AbstractFileProvider.MARKDOWN_EXT );
+        Assertions.assertTrue( live.setReadable( false ) );
+        Assumptions.assumeFalse( live.canRead(), "permission bits not enforced here (running as root?)" );
+        try {
+            Assertions.assertThrows( ProviderException.class,
+                    () -> provider.getPageText( "UnreadableLatest", PageProvider.LATEST_VERSION ) );
+        } finally {
+            live.setReadable( true );
+        }
     }
 }

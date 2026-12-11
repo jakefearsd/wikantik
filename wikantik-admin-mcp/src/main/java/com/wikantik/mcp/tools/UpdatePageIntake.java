@@ -121,13 +121,25 @@ final class UpdatePageIntake {
     /** The {@code updated:true} answer; the version falls back to {@code versionBefore + 1} when the outcome has none. */
     static McpSchema.CallToolResult successAnswer( final String pageName, final String currentText,
             final String savedText, final com.wikantik.api.pages.SaveOutcome outcome, final int versionBefore ) {
+        return successAnswer( pageName, currentText, savedText, outcome, versionBefore, false );
+    }
+
+    /** As above; {@code postSaveFailed} adds the {@code post_save_failed} warning (the page is stored all the same). */
+    static McpSchema.CallToolResult successAnswer( final String pageName, final String currentText,
+            final String savedText, final com.wikantik.api.pages.SaveOutcome outcome, final int versionBefore,
+            final boolean postSaveFailed ) {
         final Map< String, Object > ok = new LinkedHashMap<>();
         ok.put( "pageName", pageName );
         ok.put( "updated", true );
         ok.put( "newContentHash", McpToolUtils.computeContentHash( savedText == null ? "" : savedText ) );
         ok.put( "newVersion", McpToolUtils.normalizeVersion( outcome != null && outcome.version() > 0 ? outcome.version() : versionBefore + 1 ) );
         // Reader surfaces show values; an edit that started from one of them drops the tokens: say so.
-        SaveWarnings.attach( ok, pageName, com.wikantik.livevalues.LiveValueLoss.warnings( currentText, savedText ) );
+        final java.util.List< com.wikantik.api.frontmatter.schema.FieldViolation > extra =
+            new java.util.ArrayList<>( com.wikantik.livevalues.LiveValueLoss.warnings( currentText, savedText ) );
+        if ( postSaveFailed ) {
+            extra.add( SaveWarnings.postSaveFailed() );
+        }
+        SaveWarnings.attach( ok, pageName, extra );
         return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, ok );
     }
 

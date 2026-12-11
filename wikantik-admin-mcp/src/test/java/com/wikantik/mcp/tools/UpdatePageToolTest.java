@@ -1384,4 +1384,28 @@ class UpdatePageToolTest {
         assertTrue( text.contains( "\"updated\":false" ) && text.contains( "\"unchanged\":true" ), text );
         assertFalse( text.contains( "\"error\"" ), text );
     }
+
+    /** I-4: a save that stored the page but failed afterwards is a success carrying the stored version and a warning. */
+    @Test
+    void execute_aSavedButPostSaveFailedUpdateIsASuccessWithAWarning() throws Exception {
+        final PageManager pm = mock( PageManager.class );
+        final PageSaveHelper helper = helperMock();
+        final Page existing = mock( Page.class );
+        when( existing.getVersion() ).thenReturn( 2 );
+        when( pm.getPage( "P" ) ).thenReturn( existing );
+        when( pm.getPureText( eq( "P" ), anyInt() ) ).thenReturn( "current body" );
+        final String currentHash = McpToolUtils.computeContentHash( "current body" );
+        doThrow( new com.wikantik.api.pages.SavedButPostSaveFailedException( "P",
+                new com.wikantik.api.pages.SaveOutcome( mock( Page.class ), 3, false ), new RuntimeException( "index down" ) ) )
+            .when( helper ).saveText( eq( "P" ), any(), any( SaveOptions.class ) );
+
+        final McpSchema.CallToolResult result = new UpdatePageTool( helper, pm, null ).execute( Map.of(
+            "slug", "P", "content", "new body", "expectedContentHash", currentHash ) );
+
+        final String text = ( (McpSchema.TextContent) result.content().get( 0 ) ).text();
+        assertFalse( Boolean.TRUE.equals( result.isError() ), text );
+        assertTrue( text.contains( "\"updated\":true" ), text );
+        assertTrue( text.contains( "post_save_failed" ), text );
+        assertTrue( text.contains( "3" ), text );
+    }
 }

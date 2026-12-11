@@ -31,6 +31,7 @@ import com.wikantik.api.exceptions.AccessRuleShapeException;
 import com.wikantik.api.exceptions.FrontmatterValidationException;
 import com.wikantik.api.pages.PageSaveHelper;
 import com.wikantik.api.pages.SaveOptions;
+import com.wikantik.api.pages.SavedButPostSaveFailedException;
 import com.wikantik.api.pages.SaveOutcome;
 import com.wikantik.api.pages.VersionConflictException;
 import com.wikantik.api.providers.PageProvider;
@@ -366,15 +367,25 @@ public class UpdatePageTool extends DefaultAuthorTool {
         SaveWarnings.clear();
         // expectedContentHash makes the save itself the lock: PageSaveHelper checks it under the page's
         // save lock, so a write that landed after the read above is refused, never silently overwritten.
-        final SaveOutcome outcome = saveHelper.saveTracked( pageName, normalized.body(),
-            SaveOptions.builder()
-                .author( defaultAuthor )
-                .changeNote( "update_page" )
-                .markupSyntax( "markdown" )
-                .expectedContentHash( currentHash )
-                .metadata( hasMetadata ? mergedMetadata : null )
-                .replaceMetadata( hasMetadata )
-                .build() );
+        SaveOutcome outcome;
+        boolean postSaveFailed = false;
+        try {
+            outcome = saveHelper.saveTracked( pageName, normalized.body(),
+                SaveOptions.builder()
+                    .author( defaultAuthor )
+                    .changeNote( "update_page" )
+                    .markupSyntax( "markdown" )
+                    .expectedContentHash( currentHash )
+                    .metadata( hasMetadata ? mergedMetadata : null )
+                    .replaceMetadata( hasMetadata )
+                    .build() );
+        } catch ( final SavedButPostSaveFailedException stored ) {
+            // The page IS stored; only the handling after the write failed. Report success with the stored version.
+            LOG.warn( "update_page {}: saved as version {}, but its post-save processing failed: {}",
+                pageName, stored.outcome().version(), stored.getCause(), stored );
+            outcome = stored.outcome();
+            postSaveFailed = true;
+        }
         if ( outcome != null && outcome.unchanged() ) {
             LOG.info( "update_page {}: the save changed nothing", pageName );
             return UpdatePageAnswers.unchanged( pageName, currentHash );
@@ -385,7 +396,7 @@ public class UpdatePageTool extends DefaultAuthorTool {
         // filters can rewrite the stored bytes after saveText returns, so newContentHash must come
         // from the same source read_page reports.
         final String savedText = pageManager.getPureText( pageName, PageProvider.LATEST_VERSION );
-        return UpdatePageIntake.successAnswer( pageName, currentText, savedText, outcome, versionBefore );
+        return UpdatePageIntake.successAnswer( pageName, currentText, savedText, outcome, versionBefore, postSaveFailed );
     }
 
     private McpSchema.CallToolResult mismatchAnswer( final String pageName ) {

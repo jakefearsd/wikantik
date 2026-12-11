@@ -28,6 +28,7 @@ import com.wikantik.api.managers.SystemPageRegistry;
 import com.wikantik.api.pagegraph.StructuralIndexService;
 import com.wikantik.api.pages.PageSaveHelper;
 import com.wikantik.api.pages.SaveOptions;
+import com.wikantik.api.pages.SavedButPostSaveFailedException;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -212,17 +213,26 @@ public class WritePagesTool extends DefaultAuthorTool {
         }
         SaveWarnings.clear();
         try {
-            saveHelper.saveText( pageName, normalized.body(),
-                SaveOptions.builder()
-                    .author( defaultAuthor )
-                    .changeNote( "write_pages" )
-                    .markupSyntax( "markdown" )
-                    .metadata( mergedMetadata.isEmpty() ? null : mergedMetadata )
-                    .replaceMetadata( true )
-                    .build() );
+            java.util.List< com.wikantik.api.frontmatter.schema.FieldViolation > extra = java.util.List.of();
+            try {
+                saveHelper.saveText( pageName, normalized.body(),
+                    SaveOptions.builder()
+                        .author( defaultAuthor )
+                        .changeNote( "write_pages" )
+                        .markupSyntax( "markdown" )
+                        .metadata( mergedMetadata.isEmpty() ? null : mergedMetadata )
+                        .replaceMetadata( true )
+                        .build() );
+            } catch ( final SavedButPostSaveFailedException stored ) {
+                // The page IS stored; only the handling after the write failed. Report success, never "retry".
+                LOG.warn( "write_pages: '{}' saved as version {}, but its post-save processing failed: {}",
+                    pageName, stored.outcome().version(), stored.getCause(), stored );
+                entry.put( "version", stored.outcome().version() );
+                extra = java.util.List.of( SaveWarnings.postSaveFailed() );
+            }
             McpAudit.logWrite( TOOL_NAME, "created", pageName, defaultAuthor );
             entry.put( "created", true );
-            SaveWarnings.attach( entry, pageName );
+            SaveWarnings.attach( entry, pageName, extra );
         } catch ( final ContentValidationException | AccessRuleShapeException | FrontmatterValidationException e ) {
             // The page was refused (math, unreadable access rule #104, or frontmatter schema, ERROR-severity).
             entry.putAll( SaveRefusals.refusalFor( e, "created" ) );

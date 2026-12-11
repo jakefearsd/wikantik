@@ -272,4 +272,26 @@ class MarkPageVerifiedToolTest {
         assertEquals( "blank page name",
             json.getAsJsonArray( "results" ).get( 1 ).getAsJsonObject().get( "error" ).getAsString() );
     }
+
+    /** I-4: a save that stored the stamp but failed afterwards still verified the page; it reports the warning. */
+    @Test
+    void execute_aSavedButPostSaveFailedStampIsVerifiedWithAWarning() throws Exception {
+        final PageManager pm = mock( PageManager.class );
+        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        final Page page = mock( Page.class );
+        when( pm.getPage( "P" ) ).thenReturn( page );
+        when( pm.getPureText( page ) ).thenReturn( "---\ntitle: P\n---\nbody" );
+        doThrow( new com.wikantik.api.pages.SavedButPostSaveFailedException( "P",
+                new com.wikantik.api.pages.SaveOutcome( page, 4, false ), new RuntimeException( "index down" ) ) )
+            .when( helper ).saveText( anyString(), anyString(), any( SaveOptions.class ) );
+        final MarkPageVerifiedTool tool = new MarkPageVerifiedTool( helper, pm, null );
+        tool.setDefaultAuthor( "bot" );
+
+        final var json = json( tool.execute( Map.of( "slugs", List.of( "P" ) ) ) );
+        final var r = json.getAsJsonArray( "results" ).get( 0 ).getAsJsonObject();
+
+        assertTrue( r.get( "ok" ).getAsBoolean(), r.toString() );
+        assertEquals( 4, r.get( "version" ).getAsInt() );
+        assertTrue( r.toString().contains( "post_save_failed" ), r.toString() );
+    }
 }

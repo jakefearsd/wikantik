@@ -29,6 +29,13 @@ final class SaveWarnings {
     private SaveWarnings() {
     }
 
+    /** The warning a save that stored the page but failed its post-save handling carries (as the REST API's). */
+    static com.wikantik.api.frontmatter.schema.FieldViolation postSaveFailed() {
+        return com.wikantik.api.frontmatter.schema.FieldViolation.of( null,
+            com.wikantik.api.frontmatter.schema.Severity.WARNING, "post_save_failed",
+            "Saved; post-save processing failed and some derived data (search index, references) may lag." );
+    }
+
     /** Empties both sinks so a save starts with no warnings from an earlier one. */
     static void clear() {
         FrontmatterWarningSink.clear();

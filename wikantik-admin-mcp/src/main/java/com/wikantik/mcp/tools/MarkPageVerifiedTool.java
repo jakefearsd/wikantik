@@ -26,6 +26,7 @@ import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.managers.SystemPageRegistry;
 import com.wikantik.api.pages.PageSaveHelper;
 import com.wikantik.api.pages.SaveOptions;
+import com.wikantik.api.pages.SavedButPostSaveFailedException;
 import com.wikantik.api.pagegraph.Confidence;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.apache.logging.log4j.LogManager;
@@ -214,13 +215,21 @@ public class MarkPageVerifiedTool extends DefaultAuthorTool {
             }
             final String rewritten = FrontmatterWriter.write( metadata, parsed.body() );
 
-            saveHelper.saveText( pageName, rewritten,
-                SaveOptions.builder()
-                    .author( verifier )
-                    .changeNote( changeNote != null && !changeNote.isBlank()
-                        ? changeNote
-                        : "verified by " + verifier )
-                    .build() );
+            try {
+                saveHelper.saveText( pageName, rewritten,
+                    SaveOptions.builder()
+                        .author( verifier )
+                        .changeNote( changeNote != null && !changeNote.isBlank()
+                            ? changeNote
+                            : "verified by " + verifier )
+                        .build() );
+            } catch ( final SavedButPostSaveFailedException stored ) {
+                // The stamp IS stored; only the handling after the write failed.
+                LOG.warn( "mark_page_verified: {} saved as version {}, but its post-save processing failed: {}",
+                    pageName, stored.outcome().version(), stored.getCause(), stored );
+                result.put( "version", stored.outcome().version() );
+                result.put( "warnings", java.util.List.of( SaveWarnings.postSaveFailed() ) );
+            }
 
             result.put( "ok", true );
             result.put( "verifiedAt", now.toString() );

@@ -477,4 +477,25 @@ class WritePagesToolTest {
         verify( helper ).saveText( eq( "BlankId" ), anyString(), cap.capture() );
         assertFalse( cap.getValue().metadata().containsKey( "canonical_id" ), String.valueOf( cap.getValue().metadata() ) );
     }
+
+    /** I-4: a save that stored the page but failed afterwards is a success carrying the stored version and a warning. */
+    @Test
+    void execute_aSavedButPostSaveFailedPageIsCreatedWithAWarning() throws Exception {
+        final PageManager pm = mock( PageManager.class );
+        final PageSaveHelper helper = mock( PageSaveHelper.class );
+        when( pm.getPage( anyString() ) ).thenReturn( null );
+        doThrow( new com.wikantik.api.pages.SavedButPostSaveFailedException( "P",
+                new com.wikantik.api.pages.SaveOutcome( mock( Page.class ), 7, false ), new RuntimeException( "index down" ) ) )
+            .when( helper ).saveText( eq( "P" ), any(), any( SaveOptions.class ) );
+
+        final WritePagesTool tool = new WritePagesTool( helper, pm, null );
+        tool.setDefaultAuthor( "bot" );
+        final String text = ( (McpSchema.TextContent) tool.execute( Map.of(
+            "pages", List.of( Map.of( "slug", "P", "content", "body" ) ) ) ).content().get( 0 ) ).text();
+
+        assertTrue( text.contains( "\"created\":true" ), text );
+        assertTrue( text.contains( "\"version\":7" ), text );
+        assertTrue( text.contains( "post_save_failed" ), text );
+        assertTrue( text.contains( "\"createdCount\":1" ), text );
+    }
 }

@@ -53,9 +53,9 @@ import java.util.TimeZone;
  * <p>Query parameters:
  * <ul>
  *   <li>{@code count} - Maximum number of articles to return (default: 10, max: 100)</li>
- *   <li>{@code since} - Number of days to look back (default: 30)</li>
+ *   <li>{@code since} - Number of days to look back (default: 30, at most 3650; larger is a 400)</li>
  *   <li>{@code excerpt} - Include excerpts: true/false (default: true)</li>
- *   <li>{@code excerptLength} - Maximum excerpt length (default: 200)</li>
+ *   <li>{@code excerptLength} - Maximum excerpt length (default: 200, clamped to 2000)</li>
  *   <li>{@code exclude} - Regex pattern for pages to exclude</li>
  *   <li>{@code include} - Regex pattern for pages to include (only matching pages returned)</li>
  * </ul>

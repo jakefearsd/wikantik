@@ -23,7 +23,7 @@ import java.util.List;
 /**
  * Output of {@link ContextRetrievalService#retrieve(ContextQuery)}. Echoes
  * the query back for client convenience. {@code totalMatched} is the count
- * of pages considered before truncation to {@code maxPages}.
+ * of pages that matched (and passed the structural filter, when one is given) before truncation to {@code maxPages}.
  */
 public record RetrievalResult( String query, List< RetrievedPage > pages, int totalMatched ) {
     public RetrievalResult {

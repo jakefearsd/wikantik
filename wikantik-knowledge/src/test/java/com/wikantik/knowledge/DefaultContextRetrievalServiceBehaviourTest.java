@@ -127,7 +127,7 @@ class DefaultContextRetrievalServiceBehaviourTest {
     }
 
     @Test
-    void retrieveAppliesTheStructuralFilterButStillReportsEveryLexicalMatch() {
+    void retrieveAppliesTheStructuralFilterAndTotalMatchedCountsOnlyThePagesThatPassIt() {
         final FakePageManager pm = pagesWithCluster( "Alpha", "x", "Beta", "y", "Gamma", "x" );
         final FakeSearchManager sm = new FakeSearchManager();
         sm.setResults( List.of( FakeSearchResult.of( "Alpha", 3 ), FakeSearchResult.of( "Beta", 2 ),
@@ -138,7 +138,33 @@ class DefaultContextRetrievalServiceBehaviourTest {
                 new PageListFilter( "x", null, null, null, null, null, 50, 0 ) ) );
 
         assertEquals( List.of( "Alpha", "Gamma" ), result.pages().stream().map( p -> p.name() ).toList() );
-        assertEquals( 3, result.totalMatched(), "totalMatched counts lexical matches before the filter and the cap" );
+        assertEquals( 2, result.totalMatched(), "totalMatched counts the filtered matches, before the maxPages cap" );
+    }
+
+    /** E18 leftover: an unmatched cluster filter must not report the unfiltered lexical count. */
+    @Test
+    void retrieveWithAFilterMatchingNothingReportsZeroTotal() {
+        final FakePageManager pm = pagesWithCluster( "Alpha", "x", "Beta", "y" );
+        final FakeSearchManager sm = new FakeSearchManager();
+        sm.setResults( List.of( FakeSearchResult.of( "Alpha", 3 ), FakeSearchResult.of( "Beta", 2 ) ) );
+        final var svc = FakeDeps.minimal().search( sm ).pageManager( pm ).build();
+        final RetrievalResult result = svc.retrieve( query( "q", 10,
+                new PageListFilter( "nope", null, null, null, null, null, 50, 0 ) ) );
+        assertTrue( result.pages().isEmpty() );
+        assertEquals( 0, result.totalMatched() );
+    }
+
+    @Test
+    void retrieveTotalMatchedCountsFilteredMatchesBeyondTheMaxPagesCap() {
+        final FakePageManager pm = pagesWithCluster( "Alpha", "x", "Beta", "x", "Gamma", "x", "Delta", "y" );
+        final FakeSearchManager sm = new FakeSearchManager();
+        sm.setResults( List.of( FakeSearchResult.of( "Alpha", 4 ), FakeSearchResult.of( "Beta", 3 ),
+                FakeSearchResult.of( "Gamma", 2 ), FakeSearchResult.of( "Delta", 1 ) ) );
+        final var svc = FakeDeps.minimal().search( sm ).pageManager( pm ).build();
+        final RetrievalResult result = svc.retrieve( query( "q", 1,
+                new PageListFilter( "x", null, null, null, null, null, 50, 0 ) ) );
+        assertEquals( 1, result.pages().size() );
+        assertEquals( 3, result.totalMatched() );
     }
 
     @Test

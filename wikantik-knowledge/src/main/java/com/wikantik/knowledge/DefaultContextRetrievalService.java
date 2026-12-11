@@ -253,14 +253,19 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
         final PageListFilter f = query.filter();
         final List< SearchResult > kept = new ArrayList<>();
         final List< Map< String, Object > > keptMeta = new ArrayList<>();
+        int matched = 0;
         for ( final SearchResult sr : ordered ) {
             final Page page = sr.getPage();
             if ( page == null ) continue;
             final Map< String, Object > meta = pageListEngine.metadataFor( page );
             if ( f != null && !pageListEngine.matchesFilter( page, meta, f ) ) continue;
-            kept.add( sr );
-            keptMeta.add( meta );
-            if ( kept.size() >= query.maxPages() ) break;
+            matched++;
+            if ( kept.size() < query.maxPages() ) {
+                kept.add( sr );
+                keptMeta.add( meta );
+            } else if ( f == null ) {
+                break;   // unfiltered: the total is the lexical count, no need to scan the rest
+            }
         }
         final List< String > keptNames = new ArrayList<>( kept.size() );
         for ( final SearchResult sr : kept ) keptNames.add( sr.getPage().getName() );
@@ -277,7 +282,9 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
                 chunksByPage.getOrDefault( page.getName(), List.of() ),
                 relatedByPage.getOrDefault( page.getName(), List.of() ) ) );
         }
-        return new RetrievalResult( query.query(), pages, ordered.size() );
+        // With a filter, totalMatched is the number of lexical matches that pass it (before the maxPages cap), so it
+        // agrees with the pages returned; unfiltered it stays the lexical match count.
+        return new RetrievalResult( query.query(), pages, f == null ? ordered.size() : matched );
     }
 
     private Context buildContext() {

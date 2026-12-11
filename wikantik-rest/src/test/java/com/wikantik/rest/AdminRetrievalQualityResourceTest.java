@@ -153,6 +153,25 @@ class AdminRetrievalQualityResourceTest {
     }
 
     @Test
+    void post_run_failure_is_500_without_the_internal_message() throws Exception {
+        when( runner.runNow( any(), any() ) )
+            .thenThrow( new RuntimeException( "jdbc:postgresql://db.internal/secret failed" ) );
+
+        final HttpServletRequest req = mock( HttpServletRequest.class );
+        when( req.getPathInfo() ).thenReturn( "/run" );
+        when( req.getReader() ).thenReturn( new BufferedReader( new StringReader(
+            "{\"query_set_id\":\"core-agent-queries\",\"mode\":\"hybrid\"}" ) ) );
+        final HttpServletResponse resp = mock( HttpServletResponse.class );
+        final StringWriter out = new StringWriter();
+        when( resp.getWriter() ).thenReturn( new PrintWriter( out ) );
+
+        resource.doPost( req, resp );
+        verify( resp ).setStatus( 500 );
+        org.junit.jupiter.api.Assertions.assertFalse( out.toString().contains( "db.internal" ),
+            "an internal exception message must not reach the client: " + out );
+    }
+
+    @Test
     void post_run_with_bad_mode_returns_400() throws Exception {
         final HttpServletRequest req = mock( HttpServletRequest.class );
         when( req.getPathInfo() ).thenReturn( "/run" );

@@ -117,7 +117,7 @@ final class PageRenameHandler {
             }
             LOG.error( "Error renaming page {} to {}: {}", pageName, newName, e.getMessage() );
             servlet.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Error renaming page: " + e.getMessage() );
+                    "Error renaming page; see server log" );
         }
     }
 }

@@ -136,7 +136,7 @@ public class DiffResource extends RestServletBase {
         } catch ( final Exception e ) {
             LOG.error( "Error computing diff for {}: {}", pageName, e.getMessage() );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Error computing diff: " + e.getMessage() );
+                    "Error computing diff; see server log" );
         }
     }
 

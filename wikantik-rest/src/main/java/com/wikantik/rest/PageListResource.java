@@ -119,7 +119,7 @@ public class PageListResource extends RestServletBase {
         } catch ( final ProviderException e ) {
             LOG.error( "Error listing pages: {}", e.getMessage() );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Error listing pages: " + e.getMessage() );
+                    "Error listing pages; see server log" );
             return;
         }
 

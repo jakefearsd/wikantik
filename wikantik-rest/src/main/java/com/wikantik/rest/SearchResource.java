@@ -138,7 +138,7 @@ public class SearchResource extends RestServletBase {
             }
             LOG.error( "Retrieval failed for '{}': {}", query, e.getMessage(), e );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                "retrieval failed: " + e.getMessage() );
+                "retrieval failed; see server log" );
             return;
         }
 

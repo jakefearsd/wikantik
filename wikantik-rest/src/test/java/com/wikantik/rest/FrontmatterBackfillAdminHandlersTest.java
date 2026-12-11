@@ -171,7 +171,8 @@ class FrontmatterBackfillAdminHandlersTest {
         final Reply r = list( null, null );
 
         assertEquals( 500, r.status() );
-        assertEquals( "Failed: provider down", r.json().get( "message" ).getAsString() );
+        assertEquals( "Failed to list pages without frontmatter; see server log", r.json().get( "message" ).getAsString(),
+                "an internal exception message must not reach the client" );
     }
 
     @Test

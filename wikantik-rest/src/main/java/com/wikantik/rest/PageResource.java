@@ -158,7 +158,7 @@ public class PageResource extends RestServletBase {
             }
             LOG.error( "Error deleting page {}: {}", pageName, e.getMessage() );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Error deleting page: " + e.getMessage() );
+                    "Error deleting page; see server log" );
         }
     }
 

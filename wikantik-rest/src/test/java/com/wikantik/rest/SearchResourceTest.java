@@ -555,6 +555,8 @@ class SearchResourceTest {
 
         servlet.doGet( request, response );
         Mockito.verify( response ).setStatus( HttpServletResponse.SC_INTERNAL_SERVER_ERROR );
+        assertFalse( sw.toString().contains( "disk offline" ),
+                "an internal exception message must not reach the client: " + sw );
     }
 
     @Test

@@ -162,7 +162,7 @@ public final class FrontmatterBackfillAdminHandlers {
         } catch ( final Exception e ) {
             LOG.error( "Failed to list pages without frontmatter", e );
             RestJson.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Failed: " + e.getMessage() );
+                    "Failed to list pages without frontmatter; see server log" );
         }
     }
 

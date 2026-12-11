@@ -150,7 +150,7 @@ public class AdminRetrievalQualityResource extends RestServletBase {
         } catch ( final RuntimeException e ) {
             LOG.warn( "runNow(set={},mode={}) failed: {}", setId, mode.get().wireName(), e.getMessage(), e );
             sendError( resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                "Run failed: " + e.getMessage() );
+                "Run failed; see server log" );
             return;
         }
 

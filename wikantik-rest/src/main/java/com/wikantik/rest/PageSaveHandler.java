@@ -453,7 +453,7 @@ final class PageSaveHandler {
             }
             LOG.error( "Error patching page {}: {}", pageName, e.getMessage() );
             servlet.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Error patching page: " + e.getMessage() );
+                    "Error patching page; see server log" );
         }
     }
 }

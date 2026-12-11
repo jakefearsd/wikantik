@@ -64,6 +64,14 @@ describe('OverviewDashboard', () => {
     expect(await screen.findByText('10MB · 200 allowed')).toBeInTheDocument();
   });
 
+  it('D5: attachments card never prints "undefined" when the server omits unset fields', async () => {
+    api.admin.getOverview.mockResolvedValue({ ...payload, attachments: { provider: 'BasicAttachmentProvider' } });
+    renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
+    const card = await screen.findByTestId('metric-card-attachments');
+    await waitFor(() => expect(card).toHaveTextContent('BasicAttachmentProvider'));
+    expect(card.textContent).not.toMatch(/undefined/);
+  });
+
   it('testid: admin-overview root and metric-card-users wrapper exist', async () => {
     renderWithQueryClient(<MemoryRouter><OverviewDashboard /></MemoryRouter>);
     expect(await screen.findByTestId('admin-overview')).toBeInTheDocument();

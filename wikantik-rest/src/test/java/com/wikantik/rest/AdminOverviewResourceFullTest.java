@@ -240,7 +240,7 @@ class AdminOverviewResourceFullTest {
         assertEquals( 450, search.get( "totalChunks" ).getAsInt() );
         assertEquals( 80, search.get( "avgTokens" ).getAsInt() );
         assertEquals( 10, search.get( "missingChunks" ).getAsInt() );
-        assertEquals( 66, search.get( "embeddingsPct" ).getAsLong() ); // 80*100/120
+        assertEquals( 17, search.get( "embeddingsPct" ).getAsLong() ); // 80 embedded chunks * 100 / 450 chunks (not / 120 pages)
         assertEquals( 999, search.get( "vectorIndexSize" ).getAsLong() );
 
         final JsonObject users = data.getAsJsonObject( "users" );

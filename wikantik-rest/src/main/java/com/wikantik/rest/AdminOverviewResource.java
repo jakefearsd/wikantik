@@ -178,10 +178,21 @@ public class AdminOverviewResource extends RestServletBase {
         o.addProperty( "totalChunks", snap.chunks().totalChunks() );
         o.addProperty( "avgTokens", snap.chunks().avgTokens() );
         o.addProperty( "missingChunks", snap.chunks().pagesMissingChunks() );
-        o.addProperty( "embeddingsPct", total > 0 ? snap.embeddings().rowCount() * 100L / total : 0 );
+        o.addProperty( "embeddingsPct", embeddingsPct( snap.embeddings().rowCount(), snap.chunks().totalChunks() ) );
         o.addProperty( "vectorIndexSize",
             (long) MetricReads.gauge( reg, "wikantik.search.hybrid.vector_index.size", 0 ) );
         return o;
+    }
+
+    /**
+     * Share of chunks that have an embedding, 0..100. The embedding rows are per chunk, not per page, so the
+     * denominator is the chunk total (dividing by the page total gave values above 100).
+     */
+    static long embeddingsPct( final int embeddingRows, final int totalChunks ) {
+        if ( totalChunks <= 0 || embeddingRows <= 0 ) {
+            return 0;
+        }
+        return Math.min( 100L, embeddingRows * 100L / totalChunks );
     }
 
     /** The {@code users} overview card; may throw, the assembler degrades just this card. */

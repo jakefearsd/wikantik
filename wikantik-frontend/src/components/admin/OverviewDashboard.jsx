@@ -27,7 +27,7 @@ function metricCards(_d) {
     { key: 'agentSurface',    label: 'Agent surface',        render: (c) => <MetricCard dim label="Agent surface" value={c?.hubSummaryOverlays} meta={c ? `hub overlays · ${c.forAgentBytes}B avg · ${c.hintFailures} hint fails` : null} degraded={!c} /> },
     { key: 'contentQuality',  label: 'Content quality',      render: (c) => <MetricCard dim label="Content quality" value={c?.authoritative} meta={c ? `${c.provisional} prov · ${c.stale} stale · ${c.noVerification} none` : null} degraded={!c} /> },
     { key: 'retrievalModes',  label: 'Retrieval modes',      render: (c) => <MetricCard dim label="Retrieval modes" value={c?.hybrid ?? c?.bm25} meta={c ? `bm25 ${c.bm25 ?? '—'} · hybrid ${c.hybrid ?? '—'} · graph ${c.hybridGraph ?? '—'}` : null} degraded={!c} /> },
-    { key: 'attachments',     label: 'Attachments',          render: (c) => <MetricCard dim label="Attachments" value={c?.provider} meta={c ? `${c.maxSize} · ${c.allowedCount} allowed` : null} degraded={!c} /> },
+    { key: 'attachments',     label: 'Attachments',          render: (c) => <MetricCard dim label="Attachments" value={c?.provider} meta={c ? [c.maxSize, c.allowedCount != null ? `${c.allowedCount} allowed` : null].filter(Boolean).join(' · ') : null} degraded={!c} /> },
   ];
 }
 

@@ -150,7 +150,7 @@ final class AdminUserLocks {
                         "lockExpiry", servlet.formatDate( AdminUserResource.INDEFINITE_LOCK_EXPIRY ) ) );
             } else {
                 LOG.error( "Failed to lock user {}: {}", loginName, err.get() );
-                servlet.sendNotFound( response, "User not found: " + loginName );
+                sendLifecycleFailure( response, loginName, "Failed to lock user: " + loginName );
             }
         }
     }
@@ -181,10 +181,30 @@ final class AdminUserLocks {
             }
             LOG.info( "Locked user: {} until {}", loginName, expiry );
             servlet.sendJson( response, Map.of( "locked", true, "lockExpiry", servlet.formatDate( expiry ) ) );
-        } catch ( final Exception e ) {
-            LOG.error( "Failed to lock user {}: {}", loginName, e.getMessage() );
+        } catch ( final com.wikantik.auth.NoSuchPrincipalException e ) {
+            LOG.warn( "Failed to lock user {}: no such user", loginName, e );
             servlet.sendNotFound( response, "User not found: " + loginName );
+        } catch ( final Exception e ) {
+            LOG.error( "Failed to lock user {}: {}", loginName, e.getMessage(), e );
+            servlet.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to lock user: " + loginName );
         }
+    }
+
+    /**
+     * Reports a failed indefinite lock/unlock: 404 only when the user really does not exist, otherwise 500. The
+     * {@code tryLock}/{@code tryUnlock} contract carries only a message, so the user is looked up again to tell the two apart.
+     */
+    private void sendLifecycleFailure( final HttpServletResponse response, final String loginName, final String message )
+            throws IOException {
+        try {
+            servlet.getUserDatabase().findByLoginName( loginName );
+        } catch ( final com.wikantik.auth.NoSuchPrincipalException e ) {
+            servlet.sendNotFound( response, "User not found: " + loginName );
+            return;
+        } catch ( final Exception e ) {
+            LOG.error( "User lookup failed while reporting a lock change failure for {}: {}", loginName, e.getMessage(), e );
+        }
+        servlet.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, message );
     }
 
     /** {@code POST /admin/users/{login}/unlock}. */
@@ -197,7 +217,7 @@ final class AdminUserLocks {
             servlet.sendJson( response, Map.of( "locked", false ) );
         } else {
             LOG.error( "Failed to unlock user {}: {}", loginName, err.get() );
-            servlet.sendNotFound( response, "User not found: " + loginName );
+            sendLifecycleFailure( response, loginName, "Failed to unlock user: " + loginName );
         }
     }
 }

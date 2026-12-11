@@ -159,18 +159,18 @@ class AdminUserResourceLifecycleTest {
     }
 
     @Test
-    void unexpectedStoreFailureWhileLockingOrUnlockingIsReportedAsNotFound() throws Exception {
+    void unexpectedStoreFailureWhileLockingOrUnlockingIsReportedAsServerError() throws Exception {
         final UserDatabase db = Mockito.mock( UserDatabase.class );
         final UserProfile profile = Mockito.mock( UserProfile.class );
         Mockito.doReturn( profile ).when( db ).findByLoginName( "lcBoom" );
         Mockito.doThrow( new IllegalStateException( "disk full" ) ).when( db ).save( Mockito.any() );
         Mockito.doReturn( db ).when( servlet ).getUserDatabase();
 
-        assertEquals( 404, json( call( "POST", "lcBoom/lock", new JsonObject() ) ).get( "status" ).getAsInt() );
-        assertEquals( 404, json( call( "POST", "lcBoom/unlock", new JsonObject() ) ).get( "status" ).getAsInt() );
+        assertEquals( 500, json( call( "POST", "lcBoom/lock", new JsonObject() ) ).get( "status" ).getAsInt() );
+        assertEquals( 500, json( call( "POST", "lcBoom/unlock", new JsonObject() ) ).get( "status" ).getAsInt() );
         final JsonObject timed = new JsonObject();
         timed.addProperty( "expiry", "2031-01-15" );
-        assertEquals( 404, json( call( "POST", "lcBoom/lock", timed ) ).get( "status" ).getAsInt() );
+        assertEquals( 500, json( call( "POST", "lcBoom/lock", timed ) ).get( "status" ).getAsInt() );
 
         // the same failure surfaced through the package API names the cause
         assertEquals( "disk full", servlet.tryLockUser( "lcBoom", "a" ).orElseThrow() );

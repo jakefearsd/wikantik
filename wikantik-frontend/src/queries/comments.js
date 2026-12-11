@@ -9,9 +9,10 @@ export const commentKeys = {
 };
 
 /** The comment threads of a page, all statuses: data is `{ threads, mentions }`. */
-export function useCommentThreads(name) {
+export function useCommentThreads(name, { enabled = true } = {}) {
   const query = useQuery({
     queryKey: commentKeys.threads(name),
+    enabled,
     queryFn: () => api.listCommentThreads(name, 'all'), // the api function takes no signal
   });
   const { error } = query;

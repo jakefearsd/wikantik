@@ -190,7 +190,9 @@ export default function PageView() {
 
   // Threads are keyed by page name, so a page never shows another page's threads; a stable empty value keeps
   // the effects that depend on `threads` from re-running on every render.
-  const { data: threadData } = useCommentThreads(name);
+  // Only for a page that loaded: a missing page has no threads to ask for.
+  const pageLoaded = !!page && !error;
+  const { data: threadData } = useCommentThreads(name, { enabled: pageLoaded });
   const threads = threadData?.threads ?? NO_THREADS;
   // uid -> current display name for every @mention token in the loaded comments.
   const mentionNames = threadData?.mentions ?? NO_MENTIONS;
@@ -455,18 +457,18 @@ export default function PageView() {
   // Sync document.title with current page via hook. Integration tests assert
   // titles like "Main - Wikantik" (the server's format) so keep it stable.
   // Pass "Not Found" for 404s, the page name once loaded, or nothing while loading.
-  const titleArg = error?.status === 404 ? 'Not Found' : (page ? (page.metadata?.title || name) : null);
+  const titleArg = isMissingStatus(error?.status) ? 'Not Found' : (page ? (page.metadata?.title || name) : null);
   useDocumentTitle(titleArg);
 
   // Record this page in the per-user recently-viewed ring buffer (localStorage).
   // Only fires for authenticated users on successfully-loaded pages (not 404s).
   useEffect(() => {
-    if (user?.authenticated && name && !error) {
+    if (user?.authenticated && name && pageLoaded) {
       recent.record({ slug: name, title: name });
     }
     // record on page change only
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, user?.authenticated]);
+  }, [name, user?.authenticated, pageLoaded]);
 
   // Record this page in the per-tab navigation trail (sessionStorage) the
   // breadcrumb renders. Fires for everyone (incl. anonymous) once the loaded
@@ -633,7 +635,7 @@ export default function PageView() {
   if (loading) {
     return <div className="loading"><Spinner label="Loading…" /></div>;
   }
-  if (error?.status === 404) return <NotFound name={name} />;
+  if (isMissingStatus(error?.status)) return <NotFound name={name} invalid={error.status === 400} />;
   if (error) return <div className="error-banner">Failed to load page: {error.message}</div>;
   if (!page) return null;
 
@@ -863,18 +865,25 @@ export default function PageView() {
   );
 }
 
-function NotFound({ name }) {
+// 404, or 400 (the API refuses the name outright, e.g. an encoded slash): either way there is no such page.
+function isMissingStatus(status) {
+  return status === 404 || status === 400;
+}
+
+function NotFound({ name, invalid = false }) {
   return (
     <div className="page-enter" style={{ textAlign: 'center', padding: 'var(--space-2xl) 0' }}>
       <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '2rem', marginBottom: 'var(--space-md)' }}>
         Page not found
       </h1>
       <p style={{ color: 'var(--text-muted)', marginBottom: 'var(--space-lg)' }}>
-        "{name}" doesn't exist yet.
+        {invalid ? `"${name}" is not a valid page name.` : `"${name}" doesn't exist yet.`}
       </p>
-      <Link to={`/edit/${name}`} className="btn btn-primary">
-        Create "{name}"
-      </Link>
+      {!invalid && (
+        <Link to={`/edit/${name}`} className="btn btn-primary">
+          Create "{name}"
+        </Link>
+      )}
     </div>
   );
 }

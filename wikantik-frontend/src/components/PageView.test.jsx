@@ -513,7 +513,7 @@ describe('PageView comment integration', () => {
       expect(screen.getByTestId('page-view')).toBeInTheDocument();
       expect(screen.queryByTestId('comments-toggle-button')).toBeNull();
     });
-    expect(warn).toHaveBeenCalledWith('Failed to load comment threads', expect.any(Error));
+    await waitFor(() => expect(warn).toHaveBeenCalledWith('Failed to load comment threads', expect.any(Error)));
   }, TEST_TIMEOUT);
 
   it('createCommentThread failure is swallowed (drawer still opens)', async () => {

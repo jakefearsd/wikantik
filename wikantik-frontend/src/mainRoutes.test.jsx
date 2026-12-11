@@ -195,6 +195,22 @@ describe('main.jsx route tree', () => {
     expect(data.reload).toHaveBeenCalledTimes(1);
   });
 
+  it('D6: an unknown route renders a not-found view inside the shell, not a blank page', async () => {
+    setAddress('/no/such/route');
+    await boot();
+    await act(async () => { data.release(); });
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    expect(screen.getByTestId('app')).toContainElement(screen.getByRole('heading', { name: 'Page not found' }));
+  });
+
+  it('D6: an unknown /admin route renders not-found inside the admin shell', async () => {
+    setAddress('/admin/bogus');
+    await boot();
+    await act(async () => { data.release(); });
+    const heading = await screen.findByRole('heading', { name: 'Page not found' });
+    expect(heading.closest('.admin-content')).not.toBeNull();
+  });
+
   it('a chunk that loads clears its own marker and _rr, and no other', async () => {
     sessionStorage.setItem(MARKER, 'LoginPage');
     setAddress('/login?a=1&_rr=LoginPage');

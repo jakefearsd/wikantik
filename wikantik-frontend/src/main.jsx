@@ -8,6 +8,7 @@ import { CapabilitiesProvider } from './hooks/useCapabilities';
 import App from './App';
 import PageView from './components/PageView';
 import { lazyRoute } from './navigation/lazyRoute';
+import RouteNotFound from './components/RouteNotFound';
 import RouteErrorBoundary, { BootMarker } from './components/RouteErrorBoundary';
 import { installTrackerHooks } from './analytics/umami';
 import './styles/globals.css';
@@ -127,7 +128,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
               <Route path="connectors" element={<AdminConnectorsPage />} />
               <Route path="connectors/new" element={<AddConnectorWizard />} />
               <Route path="connectors/:id" element={<ConnectorDetailPage />} />
+              <Route path="*" element={<RouteNotFound />} />
             </Route>
+            <Route path="*" element={<RouteNotFound />} />
           </Route>
         </Routes>
         </Suspense>

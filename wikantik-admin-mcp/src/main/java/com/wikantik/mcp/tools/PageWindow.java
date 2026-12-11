@@ -43,9 +43,9 @@ final class PageWindow {
             if ( v == null ) {
                 continue;
             }
-            // Infinity and 1e30 are "whole" to rint but far past any page: refuse them like any other non-integer.
+            // Infinity is "whole" to rint but no number; finite huge values saturate (agents pass a big limit for "to the end").
             if ( !( v instanceof Number n ) || n.doubleValue() != Math.rint( n.doubleValue() )
-                    || Math.abs( n.doubleValue() ) > Integer.MAX_VALUE ) {
+                    || !Double.isFinite( n.doubleValue() ) ) {
                 return key + " must be an integer number of characters";
             }
             if ( "offset".equals( key ) && n.doubleValue() < 0 ) {

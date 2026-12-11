@@ -146,7 +146,11 @@ public final class AttachmentWriteService {
         if ( changeNote != null && !changeNote.isBlank() ) {
             att.setAttribute( Page.CHANGENOTE, changeNote );
         }
-        attachments.storeAttachment( att, content );
+        try {
+            attachments.storeAttachment( att, content );
+        } catch ( final ProviderException e ) {
+            throw refusalFor( e );
+        }
         return Stored.of( pageName, fileName, attachments.getAttachmentInfo( pageName + "/" + fileName ), size );
     }
 
@@ -195,6 +199,20 @@ public final class AttachmentWriteService {
         } else {
             AttachmentWriteRules.requirePageName( false, pageName );
         }
+    }
+
+    /**
+     * The attachment manager reports a name it will not store as a bare i18n key ({@code attach.unwanted.file});
+     * a tool caller must get the resolved text. Any other provider failure is rethrown unchanged.
+     */
+    private static AttachmentRefusedException refusalFor( final ProviderException e ) throws ProviderException {
+        final String key = e.getMessage();
+        if ( key == null || !key.startsWith( "attach." ) || !java.util.ResourceBundle.getBundle( "CoreResources" ).containsKey( key ) ) {
+            throw e;
+        }
+        final String text = java.util.ResourceBundle.getBundle( "CoreResources", java.util.Locale.ROOT ).getString( key );
+        final Reason reason = "attach.unwanted.file".equals( key ) ? Reason.UNSUPPORTED_TYPE : Reason.INVALID;
+        return new AttachmentRefusedException( reason, text, "Rename the file or use an allowed file type." );
     }
 
     /** The existing attachment {@code pageName/fileName}, which (for an agent) must belong to exactly that page. */

@@ -164,6 +164,18 @@ class AttachmentWriteServiceTest {
         assertTrue( exe.getMessage().contains( "Files of type .exe may not be uploaded" ), exe.getMessage() );
     }
 
+    /** E20: an active-content name is refused with resolved text, never the bare message key. */
+    @Test
+    void blockedActiveContentNameIsRefusedWithHumanText() {
+        for ( final String name : new String[] { "page.html", "pic.svg" } ) {
+            final AttachmentRefusedException e = assertThrows( AttachmentRefusedException.class,
+                    () -> upload( AGENT, "ContentPage", name, DATA, false ), name );
+            assertEquals( Reason.UNSUPPORTED_TYPE, e.reason() );
+            assertFalse( e.getMessage().startsWith( "attach." ), e.getMessage() );
+            assertTrue( e.getMessage().contains( "Unwanted file name" ), e.getMessage() );
+        }
+    }
+
     @Test
     void sessionAdminIsExemptFromPolicyButNotOthers() throws Exception {
         assertEquals( Reason.TOO_LARGE,

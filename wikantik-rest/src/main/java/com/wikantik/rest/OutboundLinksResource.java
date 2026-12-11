@@ -57,7 +57,7 @@ public class OutboundLinksResource extends RestServletBase {
         if ( pageName == null || pageName.isEmpty() ) {
             pageName = request.getParameter( "page" );
         }
-        if ( pageName == null || pageName.isEmpty() ) {
+        if ( pageName == null || pageName.isBlank() ) {
             sendError( response, HttpServletResponse.SC_BAD_REQUEST,
                     "Page name is required (use /api/outbound-links/{name} or ?page={name})" );
             return;

@@ -149,6 +149,13 @@ class OutboundLinksResourceTest {
         assertEquals( 400, obj.get( "status" ).getAsInt() );
     }
 
+    @Test
+    void testOutboundLinksBlankNameIs400() throws Exception {
+        final JsonObject obj = gson.fromJson( doGet( " " ), JsonObject.class );
+        assertTrue( obj.get( "error" ).getAsBoolean(), obj.toString() );
+        assertEquals( 400, obj.get( "status" ).getAsInt() );
+    }
+
     // ----- Helper methods -----
 
     private String doGet( final String pageName ) throws Exception {

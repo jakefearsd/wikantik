@@ -214,11 +214,6 @@ public class McpServerInitializer implements ServletContextListener {
     }
 
     /**
-     * Extracts tool-name candidates from a free-text instructions blob: snake_case tokens
-     * starting with one of {@link #TOOL_NAME_PREFIXES}. Shared between the runtime drift
-     * warning and the regression test that fails the build on drift.
-     */
-    /**
      * The capabilities the server advertises. Completions are registered ({@link WikiCompletions}) and the
      * SDK only serves {@code completion/complete} when the capability is declared, so it must be listed here.
      */
@@ -231,6 +226,11 @@ public class McpServerInitializer implements ServletContextListener {
                 .build();
     }
 
+    /**
+     * Extracts tool-name candidates from a free-text instructions blob: snake_case tokens
+     * starting with one of {@link #TOOL_NAME_PREFIXES}. Shared between the runtime drift
+     * warning and the regression test that fails the build on drift.
+     */
     static java.util.Set< String > extractToolLikeNames( final String instructions ) {
         final java.util.regex.Matcher m = java.util.regex.Pattern.compile( "\\b[a-z][a-z0-9_]{2,}\\b" )
                 .matcher( instructions );

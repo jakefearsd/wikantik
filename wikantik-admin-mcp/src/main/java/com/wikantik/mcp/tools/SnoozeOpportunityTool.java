@@ -44,7 +44,8 @@ public class SnoozeOpportunityTool extends DefaultAuthorTool {
 
     /** Every type the backlog can emit: the four insights rules plus the five imported from jakemon. */
     private static final java.util.Set< String > KNOWN_TYPES = java.util.Set.of(
-            "agent_gap", "engine_divergence", "vocabulary_gap", "stale_high_traffic",
+            com.wikantik.insights.OpportunityEngine.AGENT_GAP, com.wikantik.insights.OpportunityEngine.ENGINE_DIVERGENCE,
+            com.wikantik.insights.OpportunityEngine.VOCABULARY_GAP, com.wikantik.insights.OpportunityEngine.STALE_HIGH_TRAFFIC,
             "striking_distance", "ctr_gap", "content_gap", "cannibalization", "decay" );
 
     private static final int MIN_DAYS = 1;

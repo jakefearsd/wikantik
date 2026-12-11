@@ -145,35 +145,13 @@ public class ToolsOpenApiServlet extends HttpServlet {
             return;
         }
         final JsonObject body = ToolsHttp.readJsonBody( req );
-        final com.google.gson.JsonElement queryEl = body == null ? null : body.get( "query" );
-        if ( queryEl != null && !queryEl.isJsonNull()
-                && !( queryEl.isJsonPrimitive() && queryEl.getAsJsonPrimitive().isString() ) ) {
-            ToolsHttp.writeJsonError( resp, HttpServletResponse.SC_BAD_REQUEST, "Field 'query' must be a string" );
+        final String query = SearchRequestParams.queryOf( body, resp );
+        if ( query == null ) {
             return;
         }
-        final String query = queryEl == null || queryEl.isJsonNull() ? null : queryEl.getAsString();
-        if ( query == null || query.isBlank() ) {
-            ToolsHttp.writeJsonError( resp, HttpServletResponse.SC_BAD_REQUEST, "Field 'query' is required" );
+        final Integer maxResults = SearchRequestParams.maxResultsOf( body, resp );
+        if ( maxResults == null ) {
             return;
-        }
-        final com.google.gson.JsonElement maxEl = body.get( "maxResults" );
-        int maxResults = 0;
-        if ( maxEl != null && !maxEl.isJsonNull() ) {
-            // A numeric string ("5") was always accepted (Gson parses it); anything else non-numeric is a 400.
-            double d;
-            try {
-                d = maxEl.isJsonPrimitive() ? maxEl.getAsDouble() : Double.NaN;
-            } catch ( final NumberFormatException e ) {
-                d = Double.NaN;
-            }
-            if ( !maxEl.isJsonPrimitive() || maxEl.getAsJsonPrimitive().isBoolean() || Double.isNaN( d ) ) {
-                ToolsHttp.writeJsonError( resp, HttpServletResponse.SC_BAD_REQUEST,
-                        "Field 'maxResults' must be a number" );
-                return;
-            }
-            // getAsInt() wraps past 2^31 (4294967298 -> 2); saturate so an out-of-range value stays out of range.
-            maxResults = Double.isNaN( d ) ? 0 : d >= Integer.MAX_VALUE ? Integer.MAX_VALUE
-                    : d <= Integer.MIN_VALUE ? Integer.MIN_VALUE : ( int ) d;
         }
 
         try {

@@ -92,6 +92,9 @@ public class RecentArticlesServlet extends HttpServlet {
     private static final Logger LOG = LogManager.getLogger( RecentArticlesServlet.class );
 
     private static final int MAX_COUNT = 100;
+    /** Ten years: a larger {@code since} is almost certainly a date ({@code 20260101}) mistaken for a day count. */
+    private static final int MAX_SINCE_DAYS = 3650;
+    private static final int MAX_EXCERPT_LENGTH = 2000;
 
     private transient Engine engine;
     private transient Gson gson;
@@ -169,8 +172,7 @@ public class RecentArticlesServlet extends HttpServlet {
             sendError( response, HttpServletResponse.SC_BAD_REQUEST, e.getMessage() );
         } catch ( final Exception e ) {
             LOG.error( "Error processing recent articles request", e );
-            sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                       "Internal server error: " + e.getMessage() );
+            sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Internal server error" );
         }
     }
 
@@ -196,9 +198,10 @@ public class RecentArticlesServlet extends HttpServlet {
         parsePositiveInt( request, "count" ).ifPresent( v -> query.count( Math.min( v, MAX_COUNT ) ) );
         // Accept both 'since' (documented) and 'sinceDays' (matches the response JSON
         // key, which callers commonly mirror back). 'sinceDays' wins if both are set.
-        parsePositiveInt( request, "since" ).ifPresent( query::sinceDays );
-        parsePositiveInt( request, "sinceDays" ).ifPresent( query::sinceDays );
-        parsePositiveInt( request, "excerptLength" ).ifPresent( query::excerptLength );
+        parsePositiveInt( request, "since" ).ifPresent( v -> query.sinceDays( checkedDays( "since", v ) ) );
+        parsePositiveInt( request, "sinceDays" ).ifPresent( v -> query.sinceDays( checkedDays( "sinceDays", v ) ) );
+        parsePositiveInt( request, "excerptLength" )
+                .ifPresent( v -> query.excerptLength( Math.min( v, MAX_EXCERPT_LENGTH ) ) );
 
         final String excerptParam = request.getParameter( "excerpt" );
         if ( excerptParam != null ) {
@@ -216,6 +219,13 @@ public class RecentArticlesServlet extends HttpServlet {
         }
 
         return query;
+    }
+
+    private static int checkedDays( final String name, final int days ) {
+        if ( days > MAX_SINCE_DAYS ) {
+            throw new IllegalArgumentException( name + " is a number of days, at most " + MAX_SINCE_DAYS );
+        }
+        return days;
     }
 
     /**

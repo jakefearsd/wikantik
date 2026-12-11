@@ -183,6 +183,33 @@ class RecentArticlesServletTest {
     }
 
     @Test
+    void testSinceBeyondTenYearsIsRefusedNotTakenAsDays() throws Exception {
+        // ?since=20260101 looks like a date; read as days it is 55,000 years.
+        final HttpServletRequest request = HttpMockFactory.createHttpRequest();
+        Mockito.doReturn( "20260101" ).when( request ).getParameter( "since" );
+
+        final HttpServletResponse response = Mockito.mock( HttpServletResponse.class );
+        final StringWriter writer = new StringWriter();
+        Mockito.doReturn( new PrintWriter( writer ) ).when( response ).getWriter();
+
+        servlet.doGet( request, response );
+
+        Mockito.verify( response ).setStatus( HttpServletResponse.SC_BAD_REQUEST );
+    }
+
+    @Test
+    void testExcerptLengthIsClamped() throws Exception {
+        final HttpServletRequest request = HttpMockFactory.createHttpRequest();
+        Mockito.doReturn( "2147483647" ).when( request ).getParameter( "excerptLength" );
+
+        final Map< String, Object > data = doGet( request );
+
+        @SuppressWarnings( "unchecked" )
+        final Map< String, Object > query = ( Map< String, Object > ) data.get( "query" );
+        assertTrue( ( ( Number ) query.get( "excerptLength" ) ).intValue() <= 2000 );
+    }
+
+    @Test
     void testQueryInfoInResponse() throws Exception {
         final HttpServletRequest request = HttpMockFactory.createHttpRequest();
         Mockito.doReturn( "5" ).when( request ).getParameter( "count" );

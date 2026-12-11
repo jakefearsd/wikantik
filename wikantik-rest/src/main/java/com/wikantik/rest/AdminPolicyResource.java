@@ -76,6 +76,11 @@ public class AdminPolicyResource extends RestServletBase {
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 
+        // Only the collection is readable; /admin/policy/{anything} used to answer with the whole list.
+        if ( extractPathParam( request ) != null ) {
+            sendNotFound( response, "No such resource" );
+            return;
+        }
         handleListGrants( response );
     }
 

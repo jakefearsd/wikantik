@@ -621,6 +621,18 @@ class AdminApiKeysResourceTest {
 
     // ----- Helper methods -----
 
+    @Test
+    void getWithAPathSegmentIs404NotTheList() throws Exception {
+        for ( final String id : new String[] { "abc", "99999999999", "5" } ) {
+            final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+            final StringWriter sw = new StringWriter();
+            Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
+            servlet.doGet( createRequest( id, null ), response );
+            final JsonObject obj = gson.fromJson( sw.toString(), JsonObject.class );
+            assertEquals( 404, obj.get( "status" ).getAsInt(), id + " -> " + sw );
+        }
+    }
+
     private String doGet() throws Exception {
         final HttpServletResponse response = HttpMockFactory.createHttpResponse();
         final StringWriter sw = new StringWriter();

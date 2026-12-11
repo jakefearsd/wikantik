@@ -720,6 +720,12 @@ class AdminPolicyResourceTest {
 
     // ----- Helper methods -----
 
+    @Test
+    void testGetWithAPathSegmentIs404NotTheList() throws Exception {
+        final JsonObject obj = gson.fromJson( doGet( "abc" ), JsonObject.class );
+        assertEquals( 404, obj.get( "status" ).getAsInt(), obj.toString() );
+    }
+
     private String doGet( final String pathParam ) throws Exception {
         final HttpServletRequest request = createRequest( pathParam );
         final HttpServletResponse response = HttpMockFactory.createHttpResponse();

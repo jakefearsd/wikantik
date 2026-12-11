@@ -74,6 +74,11 @@ public class AdminApiKeysResource extends RestServletBase {
     @Override
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
+        // Only the collection is readable; /admin/apikeys/{anything} used to answer with the whole list.
+        if ( extractPathParam( request ) != null ) {
+            sendNotFound( response, "No such resource" );
+            return;
+        }
         final ApiKeyService svc = service();
         if ( svc == null ) {
             sendError( response, HttpServletResponse.SC_SERVICE_UNAVAILABLE,

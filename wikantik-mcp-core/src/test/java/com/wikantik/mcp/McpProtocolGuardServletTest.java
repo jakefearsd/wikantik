@@ -56,6 +56,10 @@ import static org.mockito.Mockito.when;
 class McpProtocolGuardServletTest {
 
     private HttpServlet guard;
+    private volatile String duringTool;
+    private volatile ByteArrayOutputStream currentOut;
+    private volatile int flushes;
+    private volatile String sessionOut;
     private io.modelcontextprotocol.server.transport.HttpServletStreamableServerTransportProvider provider;
 
     @BeforeEach
@@ -66,7 +70,20 @@ class McpProtocolGuardServletTest {
         provider = McpEndpointBootstrapper.builder().logTag( "T" ).endpointPath( "/test-mcp" )
                 .filterName( "f" ).servletName( "s" ).engine( mock( Engine.class ) ).build()
                 .registerTransport( context );
-        McpServer.sync( provider ).serverInfo( new McpSchema.Implementation( "t", "T", "1" ) ).build();
+        final McpSchema.Tool tool = McpSchema.Tool.builder().name( "t" )
+                .inputSchema( new McpSchema.JsonSchema( "object", java.util.Map.of(), java.util.List.of(), null, null, null ) )
+                .build();
+        McpServer.sync( provider ).serverInfo( new McpSchema.Implementation( "t", "T", "1" ) )
+                .capabilities( McpSchema.ServerCapabilities.builder().tools( true ).logging().build() )
+                .toolCall( tool, ( ex, r ) -> {
+                    ex.loggingNotification( McpSchema.LoggingMessageNotification.builder()
+                            .level( McpSchema.LoggingLevel.EMERGENCY ).data( "progress-1" ).build() );
+                    synchronized ( this ) {
+                        duringTool = "bytes=" + currentOut.size() + " flushes=" + flushes;
+                    }
+                    return McpSchema.CallToolResult.builder().content( java.util.List.of( new McpSchema.TextContent( "ok" ) ) ).build();
+                } )
+                .build();
         final ArgumentCaptor< Servlet > servlet = ArgumentCaptor.forClass( Servlet.class );
         verify( context ).addServlet( anyString(), servlet.capture() );
         guard = ( HttpServlet ) servlet.getValue();
@@ -80,14 +97,17 @@ class McpProtocolGuardServletTest {
 
     private record Reply( int status, String body ) { }
 
+    private static final String ACCEPT = "application/json, text/event-stream";
+
     private Reply post( final String body, final String sessionId ) throws Exception {
         final HttpServletRequest req = mock( HttpServletRequest.class );
         final HttpServletResponse resp = mock( HttpServletResponse.class );
         when( req.getRequestURI() ).thenReturn( "/test-mcp" );
         when( req.getMethod() ).thenReturn( "POST" );
         when( req.getContentType() ).thenReturn( "application/json" );
-        when( req.getHeader( "Accept" ) ).thenReturn( "application/json, text/event-stream" );
+        when( req.getHeader( "Accept" ) ).thenReturn( ACCEPT );
         when( req.getHeader( "mcp-session-id" ) ).thenReturn( sessionId );
+        when( req.getHeader( "Mcp-Session-Id" ) ).thenReturn( sessionId );
         final byte[] bytes = body.getBytes( StandardCharsets.UTF_8 );
         when( req.getInputStream() ).thenReturn( new jakarta.servlet.ServletInputStream() {
             private final ByteArrayInputStream in = new ByteArrayInputStream( bytes );
@@ -97,12 +117,21 @@ class McpProtocolGuardServletTest {
             @Override public int read() { return in.read(); }
         } );
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        currentOut = out;
+        flushes = 0;
+        sessionOut = null;
+        when( req.getHeaderNames() ).thenReturn( java.util.Collections.emptyEnumeration() );
+        when( req.startAsync() ).thenReturn( mock( jakarta.servlet.AsyncContext.class ) );
+        doAnswer( i -> { if ( "mcp-session-id".equalsIgnoreCase( i.getArgument( 0 ) ) ) { sessionOut = i.getArgument( 1 ); } return null; } )
+                .when( resp ).setHeader( anyString(), anyString() );
         final int[] status = { 200 };
         doAnswer( i -> { status[ 0 ] = i.getArgument( 0 ); return null; } ).when( resp ).setStatus( anyInt() );
         when( resp.getOutputStream() ).thenReturn( new ServletOutputStream() {
             @Override public boolean isReady() { return true; }
             @Override public void setWriteListener( final WriteListener l ) { }
-            @Override public void write( final int b ) { out.write( b ); }
+            @Override public void write( final int b ) { synchronized ( out ) { out.write( b ); } }
+            @Override public void write( final byte[] b, final int o, final int l ) { synchronized ( out ) { out.write( b, o, l ); } }
+            @Override public void flush() { flushes++; }
         } );
         when( resp.getWriter() ).thenReturn( new PrintWriter( new java.io.OutputStreamWriter( out, StandardCharsets.UTF_8 ), true ) );
         guard.service( req, resp );
@@ -156,5 +185,57 @@ class McpProtocolGuardServletTest {
         assertEquals( null, McpProtocolGuardServlet.paramsProblem(
                 "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\",\"params\":[]}" ) );
         assertEquals( null, McpProtocolGuardServlet.paramsProblem( "[1,2]" ) );
+    }
+
+    private String openSession() throws Exception {
+        post( "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\","
+                + "\"capabilities\":{},\"clientInfo\":{\"name\":\"c\",\"version\":\"1\"}}}", null );
+        final String sid = sessionOut;
+        assertTrue( sid != null, "initialize must issue a session id" );
+        post( "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}", sid );
+        return sid;
+    }
+
+    @Test
+    void malformedNameOrMetaOnALiveSessionIsInvalidParamsNotAnEmptyReply() throws Exception {
+        final String sid = openSession();
+        int id = 100;
+        for ( final String p : new String[] { "{\"name\":[\"t\"]}", "{\"name\":true}",
+                "{\"name\":\"t\",\"arguments\":{},\"_meta\":5}", "{\"name\":\"t\",\"arguments\":{},\"_meta\":\"x\"}" } ) {
+            final Reply r = post( "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"tools/call\",\"params\":" + p + "}", sid );
+            assertFalse( r.body().isBlank() && r.status() == 200, "empty reply for " + p );
+            assertEquals( -32602, JsonParser.parseString( r.body() ).getAsJsonObject()
+                    .getAsJsonObject( "error" ).get( "code" ).getAsInt(), r.body() );
+            assertEquals( id, JsonParser.parseString( r.body() ).getAsJsonObject().get( "id" ).getAsInt() );
+            id++;
+        }
+    }
+
+    @Test
+    void aRequestTheTransportAnswersWithAnEmptyBodyGetsAJsonRpcError() throws Exception {
+        final HttpServlet silent = new HttpServlet() {
+            @Override protected void service( final HttpServletRequest q, final HttpServletResponse p ) {
+                p.setStatus( 200 );
+            }
+        };
+        guard = new McpProtocolGuardServlet( silent );
+        final Reply r = post( "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ping\"}", "s" );
+        final JsonObject o = JsonParser.parseString( r.body() ).getAsJsonObject();
+        assertEquals( 9, o.get( "id" ).getAsInt(), r.body() );
+        assertTrue( o.has( "error" ), r.body() );
+        // a notification expects no reply: stay silent
+        assertEquals( "", post( "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}", "s" ).body() );
+    }
+
+    @Test
+    void successfulStreamsPassThroughAlreadyFlushedBeforeTheCallFinishes() throws Exception {
+        final String sid = openSession();
+        final Reply r = post( "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"t\",\"arguments\":{}}}", sid );
+        assertEquals( 200, r.status() );
+        assertTrue( r.body().contains( "progress-1" ) && r.body().contains( "\"ok\"" ), r.body() );
+        assertFalse( r.body().contains( "\"error\"" ), r.body() );
+        final String during = duringTool;
+        assertTrue( during != null && !during.startsWith( "bytes=0 " ) && !during.endsWith( "flushes=0" ),
+                "the notification must already be on the wire, flushed, while the tool runs: " + during );
     }
 }

@@ -98,14 +98,27 @@ public final class McpProtocolGuardServlet extends HttpServlet {
                 writeError( resp, 200, INVALID_PARAMS, problem, idOf( text ) );
                 return;
             }
-            request = new ReplayRequest( req, body );
+            request = new ReplayRequest( req, body, text );
         }
         final SanitizingResponse response = new SanitizingResponse( resp );
         try {
             delegate.service( request, response );
         } finally {
-            response.finish();
+            response.finish( replyId( request ), req );
         }
+    }
+
+    /** The id of a POSTed request that expects a reply (and the marker that it does), else null. */
+    private static JsonElement replyId( final HttpServletRequest request ) {
+        if ( !( request instanceof ReplayRequest replay ) ) {
+            return null;
+        }
+        final JsonObject msg = parseObject( replay.text );
+        if ( msg == null || !msg.has( "method" ) || !msg.has( "id" ) ) {
+            return null;
+        }
+        final JsonElement id = msg.get( "id" );
+        return id.isJsonPrimitive() ? id : JsonNull.INSTANCE;
     }
 
     private static Charset charsetOf( final HttpServletRequest req ) {
@@ -132,9 +145,22 @@ public final class McpProtocolGuardServlet extends HttpServlet {
         if ( !params.isJsonObject() ) {
             return "Invalid params: params must be an object";
         }
+        final JsonObject p = params.getAsJsonObject();
+        final JsonElement meta = p.get( "_meta" );
+        if ( meta != null && !meta.isJsonNull() && !meta.isJsonObject() ) {
+            return "Invalid params: _meta must be an object";
+        }
         final JsonElement method = msg.get( "method" );
-        if ( method.isJsonPrimitive() && "tools/call".equals( method.getAsString() ) ) {
-            final JsonElement args = params.getAsJsonObject().get( "arguments" );
+        final String m = method.isJsonPrimitive() ? method.getAsString() : "";
+        if ( "tools/call".equals( m ) || "prompts/get".equals( m ) ) {
+            final JsonElement name = p.get( "name" );
+            if ( name != null && !name.isJsonNull()
+                    && !( name.isJsonPrimitive() && name.getAsJsonPrimitive().isString() ) ) {
+                return "Invalid params: name must be a string";
+            }
+        }
+        if ( "tools/call".equals( m ) ) {
+            final JsonElement args = p.get( "arguments" );
             if ( args != null && !args.isJsonNull() && !args.isJsonObject() ) {
                 return "Invalid params: arguments must be an object";
             }
@@ -211,10 +237,12 @@ public final class McpProtocolGuardServlet extends HttpServlet {
     /** Replays an already-consumed request body. */
     private static final class ReplayRequest extends HttpServletRequestWrapper {
         private final byte[] body;
+        private final String text;
 
-        ReplayRequest( final HttpServletRequest request, final byte[] body ) {
+        ReplayRequest( final HttpServletRequest request, final byte[] body, final String text ) {
             super( request );
             this.body = body;
+            this.text = text;
         }
 
         @Override
@@ -325,11 +353,19 @@ public final class McpProtocolGuardServlet extends HttpServlet {
             }
         }
 
-        void finish() throws IOException {
+        void finish( final JsonElement replyId, final HttpServletRequest incoming ) throws IOException {
             if ( writer != null ) {
                 writer.flush();
             }
             if ( buffer == null ) {
+                // A request that expects a reply must never get 200 and nothing: the client would wait forever.
+                // (Skipped while an async reply is still pending, and once anything was written or committed.)
+                if ( replyId != null && !decided && status == HttpServletResponse.SC_OK && !incoming.isAsyncStarted()
+                        && !real.isCommitted() ) {
+                    LOG.warn( "MCP transport answered a request with an empty 200; replying with a JSON-RPC error" );
+                    writeError( real, HttpServletResponse.SC_OK, -32603, "Internal error: no reply produced",
+                            replyId.isJsonNull() ? null : replyId );
+                }
                 return;
             }
             final String original = buffer.toString( StandardCharsets.UTF_8 );

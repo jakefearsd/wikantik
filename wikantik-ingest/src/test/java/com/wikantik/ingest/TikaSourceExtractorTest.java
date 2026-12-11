@@ -157,8 +157,9 @@ class TikaSourceExtractorTest {
      */
     @Test
     void timeoutWiredExtractorProducesNormalResultForSmallDoc() throws Exception {
-        // 1-second timeout — more than enough for a tiny plain-text file.
-        final TikaSourceExtractor timed = new TikaSourceExtractor( TikaSourceExtractor.DEFAULT_WRITE_LIMIT_CHARS, 1 );
+        // A timeout that is wired but generous: the first parse also loads Tika's classes, which a
+        // loaded machine can stretch past a second.
+        final TikaSourceExtractor timed = new TikaSourceExtractor( TikaSourceExtractor.DEFAULT_WRITE_LIMIT_CHARS, 30 );
         try ( InputStream in = fixture( "sample.txt" ) ) {
             final ExtractionResult r = timed.extract( in, "text/plain", "sample.txt" );
             assertFalse( r.isEmpty(), "timed extractor should still parse small docs correctly" );

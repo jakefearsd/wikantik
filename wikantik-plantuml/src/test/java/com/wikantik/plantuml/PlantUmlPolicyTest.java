@@ -188,7 +188,9 @@ class PlantUmlPolicyTest {
             PlantUmlPolicy.analyse( big );
             PlantUmlPolicy.analyse( big.replace( " ", "\n" ) );
             final long ms = ( System.nanoTime() - t0 ) / 1_000_000;
-            assertTrue( ms < 200, "'" + u.strip() + "' took " + ms + " ms" );
+            // Generous wall-clock bound: a super-linear scan at MAX_SOURCE_BYTES takes many seconds, while a
+            // loaded CI box can stall a linear one past a few hundred ms.
+            assertTrue( ms < 2000, "'" + u.strip() + "' took " + ms + " ms" );
         }
     }
 

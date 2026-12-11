@@ -33,6 +33,17 @@ public class TextFailingFileSystemProvider extends FileSystemProvider {
     /** Pages whose text read throws. */
     public static final Set< String > FAILING = ConcurrentHashMap.newKeySet();
 
+    /** Pages whose move (as the source of a rename) throws. */
+    public static final Set< String > MOVE_FAILING = ConcurrentHashMap.newKeySet();
+
+    @Override
+    public void movePage( final String from, final String to ) throws ProviderException {
+        if ( MOVE_FAILING.contains( from ) ) {
+            throw new ProviderException( "simulated provider failure moving " + from );
+        }
+        super.movePage( from, to );
+    }
+
     @Override
     public String getPageText( final String page, final int version ) throws ProviderException {
         if ( FAILING.contains( page ) ) {

@@ -21,7 +21,6 @@ package com.wikantik.mcp;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
@@ -61,7 +60,7 @@ public final class McpProtocolGuardServlet extends HttpServlet {
 
     private static final Logger LOG = LogManager.getLogger( McpProtocolGuardServlet.class );
     private static final int MAX_REQUEST_BYTES = 16 * 1024 * 1024;
-    static final int INVALID_REQUEST = -32600;
+    static final int INVALID_REQUEST = McpMessageRules.INVALID_REQUEST;
     static final int INVALID_PARAMS = -32602;
 
     private final HttpServlet delegate;
@@ -103,7 +102,7 @@ public final class McpProtocolGuardServlet extends HttpServlet {
             final String problem = paramsProblem( text );
             if ( problem != null ) {
                 LOG.debug( "MCP request refused with -32602: {}", problem );
-                writeError( resp, 200, INVALID_PARAMS, problem, idOf( text ) );
+                writeError( resp, 200, INVALID_PARAMS, problem, McpMessageRules.idOf( text ) );
                 return;
             }
             request = new ReplayRequest( req, body, text );
@@ -118,15 +117,7 @@ public final class McpProtocolGuardServlet extends HttpServlet {
 
     /** The id of a POSTed request that expects a reply (and the marker that it does), else null. */
     private static JsonElement replyId( final HttpServletRequest request ) {
-        if ( !( request instanceof ReplayRequest replay ) ) {
-            return null;
-        }
-        final JsonObject msg = parseObject( replay.text );
-        if ( msg == null || !msg.has( "method" ) || !msg.has( "id" ) ) {
-            return null;
-        }
-        final JsonElement id = msg.get( "id" );
-        return id.isJsonPrimitive() ? id : JsonNull.INSTANCE;
+        return request instanceof ReplayRequest replay ? McpMessageRules.replyId( replay.text ) : null;
     }
 
     private static Charset charsetOf( final HttpServletRequest req ) {
@@ -142,104 +133,17 @@ public final class McpProtocolGuardServlet extends HttpServlet {
 
     /** A message for the first non-object {@code params}/{@code arguments} on a request, or null if none. */
     static String paramsProblem( final String body ) {
-        final JsonObject msg = parseObject( body );
-        if ( msg == null || !msg.has( "id" ) || !msg.has( "method" ) ) {
-            return null;   // not a request that expects a reply: leave it to the SDK
-        }
-        final JsonElement params = msg.get( "params" );
-        if ( params == null || params.isJsonNull() ) {
-            return null;
-        }
-        if ( !params.isJsonObject() ) {
-            return "Invalid params: params must be an object";
-        }
-        final JsonObject p = params.getAsJsonObject();
-        final JsonElement meta = p.get( "_meta" );
-        if ( meta != null && !meta.isJsonNull() && !meta.isJsonObject() ) {
-            return "Invalid params: _meta must be an object";
-        }
-        final JsonElement method = msg.get( "method" );
-        final String m = method.isJsonPrimitive() ? method.getAsString() : "";
-        if ( "tools/call".equals( m ) || "prompts/get".equals( m ) ) {
-            final JsonElement name = p.get( "name" );
-            if ( name != null && !name.isJsonNull()
-                    && !( name.isJsonPrimitive() && name.getAsJsonPrimitive().isString() ) ) {
-                return "Invalid params: name must be a string";
-            }
-        }
-        if ( "tools/call".equals( m ) ) {
-            final JsonElement args = p.get( "arguments" );
-            if ( args != null && !args.isJsonNull() && !args.isJsonObject() ) {
-                return "Invalid params: arguments must be an object";
-            }
-        }
-        return null;
-    }
-
-    private static JsonObject parseObject( final String body ) {
-        try {
-            final JsonElement root = JsonParser.parseString( body );
-            return root.isJsonObject() ? root.getAsJsonObject() : null;
-        } catch ( final RuntimeException e ) {
-            LOG.debug( "MCP request body is not parseable JSON; the transport will reject it: {}", e.getMessage() );
-            return null;
-        }
-    }
-
-    private static JsonElement idOf( final String body ) {
-        final JsonObject msg = parseObject( body );
-        final JsonElement id = msg == null ? null : msg.get( "id" );
-        return id != null && id.isJsonPrimitive() ? id : null;
-    }
-
-    private static String envelope( final int code, final String message, final JsonElement id ) {
-        final JsonObject err = new JsonObject();
-        err.addProperty( "code", code );
-        err.addProperty( "message", message );
-        final JsonObject out = new JsonObject();
-        out.addProperty( "jsonrpc", "2.0" );
-        out.add( "id", id == null ? JsonNull.INSTANCE : id );
-        out.add( "error", err );
-        return out.toString();
+        return McpMessageRules.paramsProblem( body );
     }
 
     private static void writeError( final HttpServletResponse resp, final int status, final int code,
                                     final String message, final JsonElement id ) throws IOException {
-        final byte[] bytes = envelope( code, message, id ).getBytes( StandardCharsets.UTF_8 );
+        final byte[] bytes = McpMessageRules.envelope( code, message, id ).getBytes( StandardCharsets.UTF_8 );
         resp.setStatus( status );
         resp.setContentType( "application/json" );
         resp.setCharacterEncoding( "UTF-8" );
         resp.setContentLength( bytes.length );
         resp.getOutputStream().write( bytes );
-    }
-
-    /**
-     * What to send in place of an error body from the SDK: the body itself when it is already a clean JSON-RPC
-     * envelope (or empty), otherwise a bare envelope carrying only the SDK's error code and a vetted message.
-     */
-    static String sanitizeErrorBody( final int status, final String body ) {
-        if ( body == null || body.isBlank() ) {
-            return body;
-        }
-        final JsonObject obj = parseObject( body );
-        if ( obj != null && obj.get( "error" ) instanceof JsonObject && !obj.has( "stackTrace" ) ) {
-            return body;
-        }
-        int code = INVALID_REQUEST;
-        String message = status == 404 ? "Session not found" : "Invalid request";
-        if ( obj != null && obj.get( "jsonRpcError" ) instanceof JsonObject rpc ) {
-            final JsonElement c = rpc.get( "code" );
-            if ( c != null && c.isJsonPrimitive() && c.getAsJsonPrimitive().isNumber() ) {
-                code = c.getAsInt();
-            }
-            final JsonElement m = rpc.get( "message" );
-            if ( m != null && m.isJsonPrimitive() && m.getAsString().length() < 200
-                    && !m.getAsString().contains( "Exception" ) && !m.getAsString().contains( "$" ) ) {
-                message = m.getAsString();
-            }
-        }
-        LOG.debug( "MCP transport error body (status {}) replaced by a bare JSON-RPC error", status );
-        return envelope( code, message, null );
     }
 
     /** Replays an already-consumed request body. */
@@ -392,7 +296,7 @@ public final class McpProtocolGuardServlet extends HttpServlet {
                 return;
             }
             final String original = buffer.toString( StandardCharsets.UTF_8 );
-            final String clean = sanitizeErrorBody( status, original );
+            final String clean = McpErrorBodySanitizer.sanitizeErrorBody( status, original );
             final byte[] bytes = clean.getBytes( StandardCharsets.UTF_8 );
             if ( !clean.equals( original ) ) {
                 real.setContentType( "application/json" );

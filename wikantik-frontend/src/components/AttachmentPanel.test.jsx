@@ -350,3 +350,12 @@ describe('AttachmentPanel — row rename + drag', () => {
     expect(screen.getByText('csv')).toBeInTheDocument();
   });
 });
+
+describe('AttachmentPanel — D15 file inputs have accessible names', () => {
+  it('every file input is labelled', () => {
+    const { container } = renderPanel();
+    const inputs = container.querySelectorAll('input[type="file"]');
+    expect(inputs).toHaveLength(2);
+    for (const input of inputs) expect(input).toHaveAccessibleName(/.+/);
+  });
+});

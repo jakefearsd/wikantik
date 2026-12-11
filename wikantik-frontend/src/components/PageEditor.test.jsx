@@ -220,6 +220,14 @@ afterEach(async () => {
   await act(async () => { await Promise.resolve(); });
 });
 
+describe('D15 file inputs have accessible names', () => {
+  it('the editor image picker is labelled', async () => {
+    renderEditor();
+    await waitForEditor();
+    expect(screen.getByTestId('editor-image-input')).toHaveAttribute('aria-label', 'Insert images');
+  });
+});
+
 // ── #4 Cmd/Ctrl+S keyboard save ─────────────────────────────────────────────
 describe('#4 Cmd/Ctrl+S save', () => {
   it('Cmd+S triggers savePage', async () => {

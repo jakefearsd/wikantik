@@ -47,7 +47,7 @@ function AttachmentUploadForm({ onUpload }) {
   return (
     <div className="attachment-upload-form">
       <label>Upload file</label>
-      <input type="file" ref={fileRef} onChange={handleFileChange}
+      <input type="file" aria-label="Upload file" ref={fileRef} onChange={handleFileChange}
         style={{ fontFamily: 'var(--font-ui)', fontSize: '0.8rem' }} />
       {file && (
         <>
@@ -112,7 +112,7 @@ function IngestForm() {
   return (
     <div className="attachment-upload-form" style={{ borderTop: '1px solid var(--border)', marginTop: 'var(--space-sm)', paddingTop: 'var(--space-sm)' }}>
       <label>Ingest as derived page</label>
-      <input type="file" ref={fileRef} onChange={handleFileChange}
+      <input type="file" aria-label="Ingest as derived page" ref={fileRef} onChange={handleFileChange}
         style={{ fontFamily: 'var(--font-ui)', fontSize: '0.8rem' }} />
       {error && <span className="attachment-validation-error">{error}</span>}
       {result && (

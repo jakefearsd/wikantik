@@ -2154,6 +2154,7 @@ export default function PageEditor({ collabTransport } = {}) {
           hidden
           accept="image/*"
           multiple
+          aria-label="Insert images"
           data-testid="editor-image-input"
           onChange={(e) => {
             handleFiles([...e.target.files], editorRef.current?.getSelection().selStart ?? bodyRef.current.length, { pasted: false });

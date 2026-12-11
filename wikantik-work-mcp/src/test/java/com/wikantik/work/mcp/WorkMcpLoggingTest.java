@@ -224,6 +224,7 @@ class WorkMcpLoggingTest {
             WorkMcpInitializer.dispatch( new GetItemTool( w.svc, w.directory ), w.svc, keyed(),
                 Map.of( "key", "P-1" ), "c", "none" ) );
         assertTrue( Boolean.TRUE.equals( returned[ 0 ].isError() ) );
+        assertFalse( returned[ 0 ].content().toString().contains( "unavailable" ), "a deterministic failure is not retryable" );
         assertEquals( 1, events.size(), events.toString() );
         assertEquals( "failure", events.get( 0 ).getContextData().getValue( "event.outcome" ) );
         assertEquals( "StackOverflowError", events.get( 0 ).getContextData().getValue( "error.type" ) );

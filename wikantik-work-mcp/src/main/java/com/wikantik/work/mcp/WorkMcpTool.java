@@ -60,6 +60,9 @@ public abstract class WorkMcpTool {
 
     static final String UNAVAILABLE = "Work is unavailable right now.";
 
+    /** The answer when a call died with an Error: deterministic, so unlike {@link #UNAVAILABLE} not worth retrying. */
+    static final String INTERNAL_ERROR = "Internal error: this call could not be completed. Do not retry it unchanged.";
+
     private final ToolSpec spec;
     private final WorkService versionSource;
 

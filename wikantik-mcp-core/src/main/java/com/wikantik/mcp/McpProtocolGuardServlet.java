@@ -87,14 +87,22 @@ public final class McpProtocolGuardServlet extends HttpServlet {
             throws ServletException, IOException {
         HttpServletRequest request = req;
         if ( "POST".equalsIgnoreCase( req.getMethod() ) ) {
+            if ( req.getContentLengthLong() > MAX_REQUEST_BYTES ) {
+                LOG.debug( "MCP request refused: announced body of {} bytes exceeds {}", req.getContentLengthLong(),
+                        MAX_REQUEST_BYTES );
+                writeError( resp, 413, INVALID_REQUEST, "Request too large", null );
+                return;
+            }
             final byte[] body = req.getInputStream().readNBytes( MAX_REQUEST_BYTES + 1 );
             if ( body.length > MAX_REQUEST_BYTES ) {
+                LOG.debug( "MCP request refused: body exceeds {} bytes", MAX_REQUEST_BYTES );
                 writeError( resp, 413, INVALID_REQUEST, "Request too large", null );
                 return;
             }
             final String text = new String( body, charsetOf( req ) );
             final String problem = paramsProblem( text );
             if ( problem != null ) {
+                LOG.debug( "MCP request refused with -32602: {}", problem );
                 writeError( resp, 200, INVALID_PARAMS, problem, idOf( text ) );
                 return;
             }

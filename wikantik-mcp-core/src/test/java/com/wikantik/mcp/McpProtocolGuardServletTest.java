@@ -238,4 +238,22 @@ class McpProtocolGuardServletTest {
         assertTrue( during != null && !during.startsWith( "bytes=0 " ) && !during.endsWith( "flushes=0" ),
                 "the notification must already be on the wire, flushed, while the tool runs: " + during );
     }
+
+    @Test
+    void anAnnouncedOversizeBodyIs413WithoutReadingIt() throws Exception {
+        final HttpServletRequest req = mock( HttpServletRequest.class );
+        final HttpServletResponse resp = mock( HttpServletResponse.class );
+        when( req.getMethod() ).thenReturn( "POST" );
+        when( req.getContentLengthLong() ).thenReturn( 64L * 1024 * 1024 );
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        when( resp.getOutputStream() ).thenReturn( new ServletOutputStream() {
+            @Override public boolean isReady() { return true; }
+            @Override public void setWriteListener( final WriteListener l ) { }
+            @Override public void write( final int b ) { out.write( b ); }
+        } );
+        guard.service( req, resp );
+        verify( resp ).setStatus( 413 );
+        verify( req, org.mockito.Mockito.never() ).getInputStream();
+        assertTrue( out.toString( StandardCharsets.UTF_8 ).contains( "-32600" ) );
+    }
 }

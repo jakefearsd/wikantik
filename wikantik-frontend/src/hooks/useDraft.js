@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { draftKey } from '../utils/draftKeys';
 
 /**
@@ -9,17 +9,18 @@ export function useDraft({ login, pageId, enabled }) {
   const active = enabled && !!login && !!pageId;
   const key = active ? draftKey(login, pageId) : null;
 
-  // Read once on first render (lazy useState initializer) so an open editor
-  // can offer restore; later `key` changes intentionally don't re-read.
-  const [draft] = useState(() => {
+  // Re-read whenever the key changes, so an editor instance reused across
+  // routes (/edit/A -> /edit/B) offers the draft of the page now being edited.
+  const draft = useMemo(() => {
     if (!key) return null;
     try {
       const raw = localStorage.getItem(key);
       return raw ? JSON.parse(raw) : null;
-    } catch {
+    } catch (e) {
+      console.warn('useDraft: failed to read draft', e);
       return null;
     }
-  });
+  }, [key]);
 
   const saveDraft = useCallback((fields) => {
     if (!key) return;

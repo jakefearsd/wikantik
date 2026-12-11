@@ -84,6 +84,9 @@ public final class McpToolUtils {
                 .build();
     }
 
+    /** Longest message {@link #sanitizeErrorMessage} will process; the rest is dropped. */
+    static final int MAX_ECHOED_ERROR_CHARS = 1_000;
+
     /**
      * D11: strip Java class names, package prefixes, stack-trace frames, and JDBC URLs
      * out of an error message before it is returned to the MCP caller. The method is
@@ -95,8 +98,12 @@ public final class McpToolUtils {
         if ( raw == null || raw.isEmpty() ) {
             return "internal error (see server log)";
         }
+        // Bound the work: the class-name pattern below backtracks super-linearly on long [A-Za-z0-9_.] runs
+        // (a 40 KB caller-supplied id cost 29 s), and an echoed message has no need to be longer than this.
+        final String bounded = raw.length() > MAX_ECHOED_ERROR_CHARS
+                ? raw.substring( 0, MAX_ECHOED_ERROR_CHARS ) + "..." : raw;
         // Drop "at com.example.Foo.bar(Foo.java:123)" stack frame fragments
-        String s = raw.replaceAll( "\\s*at\\s+[\\w$.]+\\([\\w$.:]+\\)", "" );
+        String s = bounded.replaceAll( "\\s*at\\s+[\\w$.]+\\([\\w$.:]+\\)", "" );
         // Drop fully-qualified Exception class names
         s = s.replaceAll( "[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_$]*)+(?:Exception|Error|Throwable)", "error" );
         // Drop JDBC URLs
@@ -202,8 +209,16 @@ public final class McpToolUtils {
      */
     public static int getInt( final Map< String, Object > args, final String key, final int defaultVal ) {
         final Object val = args.get( key );
-        if ( val instanceof Number ) {
+        if ( val instanceof Integer || val instanceof Short || val instanceof Byte ) {
             return ( ( Number ) val ).intValue();
+        }
+        if ( val instanceof Number n ) {
+            // intValue() wraps (2^40 -> 0); saturate so an out-of-range value stays out of range.
+            final double d = n.doubleValue();
+            if ( Double.isNaN( d ) ) {
+                return defaultVal;
+            }
+            return d >= Integer.MAX_VALUE ? Integer.MAX_VALUE : d <= Integer.MIN_VALUE ? Integer.MIN_VALUE : ( int ) d;
         }
         return defaultVal;
     }
@@ -227,7 +242,7 @@ public final class McpToolUtils {
         final int offset = Math.max( 0, getInt( args, "offset", 0 ) );
         final int limit = Math.max( 1, getInt( args, "limit", defaultLimit ) );
         final int from = Math.min( offset, total );
-        final int to = Math.min( from + limit, total );
+        final int to = ( int ) Math.min( ( long ) from + limit, total );
         final Map< String, Object > out = new LinkedHashMap<>();
         out.put( itemsKey, all.subList( from, to ) );
         out.put( "count", total );

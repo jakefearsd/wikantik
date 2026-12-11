@@ -499,4 +499,57 @@ class McpToolUtilsTest {
         assertEquals( 3L, structured.get( "whole" ) );
         assertEquals( 3.5, structured.get( "frac" ) );
     }
+
+    // --- bug hunt E1 / E8 / E9 ------------------------------------------------------
+
+    private static long timeSanitize( final String input ) {
+        final long t0 = System.nanoTime();
+        McpToolUtils.sanitizeErrorMessage( input );
+        return ( System.nanoTime() - t0 ) / 1_000_000L;
+    }
+
+    @Test
+    void sanitizeErrorMessage_isLinearOnLongIdentifiers() {
+        for ( final String unit : new String[] { "a", "a." } ) {
+            timeSanitize( unit.repeat( 2_000 ) ); // warm up
+            final long t20 = Math.max( 1, timeSanitize( unit.repeat( 20_000 ) ) );
+            final long t40 = timeSanitize( unit.repeat( 40_000 ) );
+            assertTrue( t40 < 2_000, "40k took " + t40 + " ms for unit '" + unit + "'" );
+            assertTrue( t40 < 3.0 * Math.max( t20, 20 ), "20k=" + t20 + " ms, 40k=" + t40 + " ms" );
+        }
+        assertTrue( timeSanitize( "a.".repeat( 50_000 ) ) < 2_000 );
+    }
+
+    @Test
+    void sanitizeErrorMessage_stillStripsInternals() {
+        assertEquals( "failed: error boom",
+                McpToolUtils.sanitizeErrorMessage( "failed: java.lang.IllegalStateException boom" ) );
+        assertEquals( "x [jdbc-url] y",
+                McpToolUtils.sanitizeErrorMessage( "x jdbc:postgresql://h/db?user=a y" ) );
+        assertEquals( "oops", McpToolUtils.sanitizeErrorMessage( "oops at com.foo.Bar.baz(Bar.java:12)" ) );
+    }
+
+    @Test
+    void getIntSaturatesOutOfRangeNumbers() {
+        assertEquals( Integer.MAX_VALUE, McpToolUtils.getInt( Map.of( "k", 1L << 40 ), "k", 0 ) );
+        assertEquals( Integer.MAX_VALUE, McpToolUtils.getInt( Map.of( "k", 4294967297L ), "k", 0 ) );
+        assertEquals( Integer.MIN_VALUE, McpToolUtils.getInt( Map.of( "k", -( 1L << 40 ) ), "k", 0 ) );
+        assertEquals( Integer.MAX_VALUE, McpToolUtils.getInt( Map.of( "k", 1e30 ), "k", 0 ) );
+        assertEquals( Integer.MAX_VALUE,
+                McpToolUtils.getInt( Map.of( "k", new java.math.BigInteger( "99999999999999999999" ) ), "k", 0 ) );
+        assertEquals( 7, McpToolUtils.getInt( Map.of( "k", Double.NaN ), "k", 7 ) );
+        assertEquals( 5, McpToolUtils.getInt( Map.of( "k", 5 ), "k", 0 ) );
+        assertEquals( 5, McpToolUtils.getInt( Map.of( "k", 5.9 ), "k", 0 ) );
+    }
+
+    @Test
+    void paginateIsOverflowSafeAtIntegerMax() {
+        final Map< String, Object > out = McpToolUtils.paginate( "x", List.of( 1, 2, 3 ),
+                Map.of( "offset", 1, "limit", Integer.MAX_VALUE ), 50 );
+        assertEquals( List.of( 2, 3 ), out.get( "x" ) );
+        assertEquals( false, out.get( "hasMore" ) );
+        final Map< String, Object > big = McpToolUtils.paginate( "x", List.of( 1, 2, 3 ),
+                Map.of( "offset", Integer.MAX_VALUE, "limit", Integer.MAX_VALUE ), 50 );
+        assertEquals( List.of(), big.get( "x" ) );
+    }
 }

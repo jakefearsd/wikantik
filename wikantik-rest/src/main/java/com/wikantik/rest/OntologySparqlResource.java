@@ -96,7 +96,8 @@ public class OntologySparqlResource extends PublicRdfServletBase {
             writeQueryResult( qe, query, req, resp );
         } catch ( final RuntimeException e ) {
             // The detail may carry internal paths/state and the endpoint is public: log it, don't echo it.
-            LOG.warn( "SPARQL execution failed: {}", e.getMessage(), e );
+            LOG.warn( "SPARQL execution failed: {}", e.getMessage() );
+            LOG.debug( "SPARQL execution failure detail", e );
             sendError( resp, HttpServletResponse.SC_BAD_REQUEST, "query execution failed" );
         }
     }

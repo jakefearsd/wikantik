@@ -540,6 +540,65 @@ class PageResourceTest {
         }
     }
 
+    private static final java.util.concurrent.atomic.AtomicReference< java.util.function.Supplier< com.wikantik.api.exceptions.FilterException > >
+            PATCH_VETO = new java.util.concurrent.atomic.AtomicReference<>();
+    private static boolean patchVetoInstalled;
+
+    private static synchronized void installPatchVeto() {
+        if( patchVetoInstalled ) {
+            return;
+        }
+        engine.getManager( com.wikantik.filters.FilterManager.class ).addPageFilter( new com.wikantik.api.filters.PageFilter() {
+            @Override
+            public String preSave( final com.wikantik.api.core.Context context, final String content )
+                    throws com.wikantik.api.exceptions.FilterException {
+                final var veto = PATCH_VETO.get();
+                if( veto != null && content.contains( "PATCHVETO" ) ) {
+                    throw veto.get();
+                }
+                return content;
+            }
+        }, 0 );
+        patchVetoInstalled = true;
+    }
+
+    private JsonObject patchWithVeto( final com.wikantik.api.exceptions.FilterException veto, final HttpServletResponse response )
+            throws Exception {
+        installPatchVeto();
+        engine.saveText( "RestPatchVetoPage", "---\ntype: article\n---\nBody." );
+        final JsonObject patchBody = new JsonObject();
+        final JsonObject meta = new JsonObject();
+        meta.addProperty( "category", "PATCHVETO" );
+        patchBody.add( "metadata", meta );
+        try {
+            PATCH_VETO.set( () -> veto );
+            return gson.fromJson( sendSaved( "RestPatchVetoPage", patchBody, true, response ), JsonObject.class );
+        } finally {
+            PATCH_VETO.set( null );
+            engine.deleteQuietly( "RestPatchVetoPage" );
+        }
+    }
+
+    @Test
+    void aPatchTrippingFrontmatterValidationAnswers422WithTheReason() throws Exception {
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        final JsonObject obj = patchWithVeto( new com.wikantik.api.exceptions.FrontmatterValidationException( java.util.List.of(
+                com.wikantik.api.frontmatter.schema.FieldViolation.of( "type", com.wikantik.api.frontmatter.schema.Severity.ERROR,
+                        "bad", "Bad type" ) ) ), response );
+        Mockito.verify( response ).setStatus( 422 );
+        assertEquals( "frontmatter_validation_failed", obj.get( "error" ).getAsString(), obj.toString() );
+    }
+
+    @Test
+    void aPatchTrippingContentValidationAnswers422WithTheReason() throws Exception {
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        final JsonObject obj = patchWithVeto( new com.wikantik.api.content.ContentValidationException( java.util.List.of(
+                new com.wikantik.api.content.ContentViolation( "body", com.wikantik.api.frontmatter.schema.Severity.ERROR,
+                        "bad", "Bad math", null ) ) ), response );
+        Mockito.verify( response ).setStatus( 422 );
+        assertEquals( "math_validation_failed", obj.get( "error" ).getAsString(), obj.toString() );
+    }
+
     @Test
     void testPutPageEmptyContentReturns400() throws Exception {
         // Empty content used to NPE (saveText returns null → getVersion() NPE → 500).

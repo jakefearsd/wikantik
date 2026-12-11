@@ -447,6 +447,16 @@ final class PageSaveHandler {
             LOG.debug( "Access-rule shape check rejected metadata patch of {}: {}", pageName, e.getMessage() );
             response.setStatus( 422 );
             servlet.sendJson( response, PageSaveErrors.accessRuleShapeErrorBody( e ) );
+        } catch ( final ContentValidationException e ) {
+            ContentWarningSink.clear();
+            LOG.debug( "Math validation rejected metadata patch of {}: {}", pageName, e.getMessage() );
+            response.setStatus( 422 );
+            servlet.sendJson( response, PageSaveErrors.mathValidationErrorBody( e ) );
+        } catch ( final FrontmatterValidationException e ) {
+            FrontmatterWarningSink.clear();
+            LOG.debug( "Frontmatter validation rejected metadata patch of {}: {}", pageName, e.getMessage() );
+            response.setStatus( 422 );
+            servlet.sendJson( response, PageSaveErrors.validationErrorBody( e ) );
         } catch ( final WikiException e ) {
             if ( HaRoleFilter.answerIfWriteRefused( response, e, "Patch of page " + pageName ) ) {
                 return;

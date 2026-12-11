@@ -124,7 +124,8 @@ public class ContextualDiffProvider implements DiffProvider {
         } catch( final NumberFormatException e ) {
             LOG.warn("Failed to parseInt {}={} Will use a huge number as limit.", PROP_UNCHANGED_CONTEXT_LIMIT, configuredLimit, e );
         }
-        unchangedContextLimit = limit;
+        // Clamp: 2*limit and firstElem+limit are computed in int, so an "unlimited" Integer.MAX_VALUE overflows.
+        unchangedContextLimit = Math.max( 0, Math.min( limit, LIMIT_MAX_VALUE ) );
     }
 
 

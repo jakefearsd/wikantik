@@ -31,6 +31,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Properties;
 
 /**
@@ -84,21 +85,41 @@ final class AttachmentStorage {
             throw new ProviderException( "Storage dir '" + f.getAbsolutePath() + "' is not a directory!" );
         }
 
+        return contained( f, wikipage );
+    }
+
+    /**
+     * Refuses any path that does not resolve strictly inside the storage root: the page name is only URL-encoded, which
+     * leaves '/' and '.' intact, so a name such as {@code Real/../../x} would otherwise leave the storage directory.
+     * Compares {@link Path}s (never strings), so a sibling sharing the root's name prefix is not mistaken for inside.
+     */
+    private File contained( final File f, final String name ) throws ProviderException {
+        final Path root = new File( storageDir ).toPath().toAbsolutePath().normalize();
+        final Path p = f.toPath().toAbsolutePath().normalize();
+        if( !p.startsWith( root ) || p.equals( root ) ) {
+            LOG.warn( "Refusing attachment path for '{}': '{}' is outside the storage directory '{}'", name, p, root );
+            throw new ProviderException( "Attachment name '" + name + "' resolves outside the attachment storage directory" );
+        }
         return f;
     }
 
     /** Finds the directory in which the attachment lives, honouring the two legacy directory namings. */
     File attachmentDir( final Attachment att ) throws ProviderException {
-        File f = new File( pageDir( att.getParentName() ), mangleName( att.getFileName() + BasicAttachmentProvider.ATTDIR_EXTENSION ) );
+        final String fileName = att.getFileName();
+        if( ".".equals( fileName ) || "..".equals( fileName ) ) {
+            LOG.warn( "Refusing attachment file name '{}' on page '{}'", fileName, att.getParentName() );
+            throw new ProviderException( "Invalid attachment file name '" + fileName + "'" );
+        }
+        File f = contained( new File( pageDir( att.getParentName() ), mangleName( att.getFileName() + BasicAttachmentProvider.ATTDIR_EXTENSION ) ), att.getName() );
 
         //  Migration code for earlier versions of JSPWiki. Originally, we used plain filename.  Then we realized we need
         //  to urlencode it.  Then we realized that we have to use a postfix to make sure illegal file names are never formed.
         if( !f.exists() ) {
-            File oldf = new File( pageDir( att.getParentName() ), mangleName( att.getFileName() ) );
+            File oldf = contained( new File( pageDir( att.getParentName() ), mangleName( att.getFileName() ) ), att.getName() );
             if( oldf.exists() ) {
                 f = oldf;
             } else {
-                oldf = new File( pageDir( att.getParentName() ), att.getFileName() );
+                oldf = contained( new File( pageDir( att.getParentName() ), att.getFileName() ), att.getName() );
                 if( oldf.exists() ) {
                     f = oldf;
                 }

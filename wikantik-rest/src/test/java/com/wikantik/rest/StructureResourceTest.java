@@ -366,7 +366,8 @@ class StructureResourceTest {
         final Reply r = reply( "/sitemap", java.util.Map.of() );
 
         assertEquals( 500, r.status() );
-        assertEquals( "index rebuilding", r.json().get( "message" ).getAsString() );
+        assertFalse( r.json().get( "message" ).getAsString().contains( "index rebuilding" ),
+                "an internal exception message must not reach the client" );
     }
 
     /** A client-supplied date that does not parse is the client's mistake: 400, not a 500 that pages an operator. */

@@ -83,7 +83,7 @@ public class StructureResource extends RestServletBase {
             }
         } catch ( final RuntimeException e ) {
             LOG.warn( "/api/structure{} failed: {}", pathInfo, e.getMessage(), e );
-            RestJson.sendError( resp, 500, e.getMessage() );
+            RestJson.sendError( resp, 500, "structure request failed" );
         }
     }
 

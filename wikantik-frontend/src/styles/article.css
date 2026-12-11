@@ -718,3 +718,13 @@ mark.comment-highlight-pulse { animation: comment-pulse 1.2s ease-out; }
   border: 0;
   border-radius: var(--radius-md);
 }
+
+/* Server-rendered diff rows (TraditionalDiffProvider): additions green, removals red, in both themes. */
+.article-prose td.diffadd {
+  background: var(--success-bg);
+  box-shadow: inset 3px 0 0 var(--success);
+}
+.article-prose td.diffrem {
+  background: var(--danger-bg);
+  box-shadow: inset 3px 0 0 var(--danger);
+}

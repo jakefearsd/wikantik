@@ -12,6 +12,7 @@ export function titleToSlug(title) {
     .filter(Boolean)
     .map(word => {
       word = word.replace(/&/g, 'And');
+      word = word.normalize('NFD').replace(/[̀-ͯ]/g, ''); // Ü -> U, ï -> i
       word = word.replace(/[^a-zA-Z0-9]/g, '');
       if (!word) return '';
       return word.charAt(0).toUpperCase() + word.slice(1);

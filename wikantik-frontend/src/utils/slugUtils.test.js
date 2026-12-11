@@ -1,6 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import { titleToSlug, isValidSlug } from './slugUtils.js';
 
+describe('titleToSlug diacritics (D11)', () => {
+  it('keeps the base letter of an accented letter', () => {
+    expect(titleToSlug('Ünï Café')).toBe('UniCafe');
+    expect(titleToSlug('BugHuntScratch Ünï/Co d%e?x')).toBe('BugHuntScratchUniCoDex');
+  });
+
+  it('an all non-Latin title yields an empty slug, which is not a valid page name', () => {
+    expect(titleToSlug('日本語')).toBe('');
+    expect(isValidSlug(titleToSlug('日本語'))).toBe(false);
+  });
+});
+
 describe('titleToSlug', () => {
   it('converts a normal title to CamelCase', () => {
     expect(titleToSlug('AI Model Training in 2026')).toBe('AIModelTrainingIn2026');

@@ -117,6 +117,9 @@ public class VerifyPagesTool extends AbstractMcpTool {
                 .build();
     }
 
+    private static final List< String > VALID_CHECKS = List.of( "existence", "broken_links", "backlinks",
+            "outbound_links", "metadata_completeness", "seo_readiness", "retrieval_readiness" );
+
     @SuppressWarnings( "unchecked" )
     @Override
     protected McpSchema.CallToolResult doExecute( final Map< String, Object > arguments ) throws Exception {
@@ -127,6 +130,15 @@ public class VerifyPagesTool extends AbstractMcpTool {
             return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON,
                     "No page names provided",
                     "Provide an array of page names in the slugs parameter." );
+        }
+
+        if ( checks != null ) {
+            final List< String > unknown = checks.stream().filter( c -> !VALID_CHECKS.contains( c ) ).toList();
+            if ( !unknown.isEmpty() ) {
+                return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON,
+                        "Unknown check name(s): " + unknown,
+                        "Valid values: " + String.join( ", ", VALID_CHECKS ) );
+            }
         }
 
         final Set< String > activeChecks = checks != null && !checks.isEmpty()

@@ -592,4 +592,17 @@ class VerifyPagesToolTest {
         assertFalse( page2.containsKey( "outboundLinks" ) );
         assertEquals( List.of( "Gone" ), page2.get( "brokenLinks" ) );
     }
+
+    /** E19: an unknown check name is refused, naming the valid ones; it must not silently run nothing. */
+    @Test
+    void anUnknownCheckNameIsRefused() {
+        pm.savePage( "VerifyUnknownCheck", "body" );
+        final Map< String, Object > args = new HashMap<>();
+        args.put( "slugs", List.of( "VerifyUnknownCheck" ) );
+        args.put( "checks", List.of( "existence", "bogus" ) );
+        final McpSchema.CallToolResult result = tool.execute( args );
+        assertTrue( Boolean.TRUE.equals( result.isError() ) );
+        final String text = ( ( McpSchema.TextContent ) result.content().get( 0 ) ).text();
+        assertTrue( text.contains( "bogus" ) && text.contains( "metadata_completeness" ), text );
+    }
 }

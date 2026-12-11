@@ -109,6 +109,16 @@ class PageApiInputValidationTest {
         assert400( send( "PATCH", "/InputValPatch", body ) );
     }
 
+    // ---- P4
+
+    @Test
+    void aSelfReferencingYamlAliasIsNotA500() throws Exception {
+        final JsonObject res = send( "PUT", "/InputValPut",
+                "{\"content\":\"---\\na: &a [*a]\\n---\\nb\"}" );
+        final int status = res.has( "status" ) ? res.get( "status" ).getAsInt() : 200;
+        assertTrue( status == 200 || status == 400 || status == 422, res.toString() );
+    }
+
     // ---- P10
 
     @ParameterizedTest

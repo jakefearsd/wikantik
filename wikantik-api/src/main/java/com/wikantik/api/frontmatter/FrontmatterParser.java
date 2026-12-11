@@ -211,6 +211,41 @@ public final class FrontmatterParser {
         return text == null ? 0 : split( text ).bodyOffset( text );
     }
 
+    /**
+     * True when the parsed YAML graph contains itself ({@code a: &a [*a]}). SnakeYAML builds such a cycle happily, and
+     * every recursive walker over frontmatter values would then overflow the stack.
+     */
+    static boolean isCyclic( final Object root ) {
+        return isCyclic( root, java.util.Collections.newSetFromMap( new java.util.IdentityHashMap<>() ),
+                java.util.Collections.newSetFromMap( new java.util.IdentityHashMap<>() ) );
+    }
+
+    private static boolean isCyclic( final Object node, final java.util.Set< Object > onPath,
+                                     final java.util.Set< Object > done ) {
+        final Iterable< ? > children;
+        if ( node instanceof Map< ?, ? > m ) {
+            children = m.values();
+        } else if ( node instanceof Iterable< ? > it ) {
+            children = it;
+        } else {
+            return false;
+        }
+        if ( done.contains( node ) ) {
+            return false;
+        }
+        if ( !onPath.add( node ) ) {
+            return true;
+        }
+        for ( final Object child : children ) {
+            if ( isCyclic( child, onPath, done ) ) {
+                return true;
+            }
+        }
+        onPath.remove( node );
+        done.add( node );
+        return false;
+    }
+
     @SuppressWarnings( "unchecked" )
     private static ParsedPage parseYaml( final String yamlBlock, final String body ) {
         if ( yamlBlock.isBlank() ) {
@@ -220,6 +255,10 @@ public final class FrontmatterParser {
         try {
             final Yaml yaml = HARDENED_YAML.get();
             final Object parsed = yaml.load( yamlBlock );
+            if ( isCyclic( parsed ) ) {
+                LOG.warn( "Ignoring YAML frontmatter with a self-referencing alias" );
+                return new ParsedPage( Map.of(), body );
+            }
             if ( parsed instanceof Map ) {
                 return new ParsedPage( Map.copyOf( ( Map< String, Object > ) parsed ), body );
             }
@@ -296,6 +335,10 @@ public final class FrontmatterParser {
         try {
             final Yaml yaml = HARDENED_YAML.get();
             final Object parsed = yaml.load( yamlBlock );
+            if ( isCyclic( parsed ) ) {
+                throw new FrontmatterParseException(
+                        "Frontmatter contains a self-referencing YAML alias (an anchor that contains itself).", -1, -1 );
+            }
             if ( parsed instanceof Map ) {
                 @SuppressWarnings( "unchecked" )
                 final Map< String, Object > map = ( Map< String, Object > ) parsed;

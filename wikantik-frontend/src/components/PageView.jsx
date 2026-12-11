@@ -457,7 +457,7 @@ export default function PageView() {
   // Sync document.title with current page via hook. Integration tests assert
   // titles like "Main - Wikantik" (the server's format) so keep it stable.
   // Pass "Not Found" for 404s, the page name once loaded, or nothing while loading.
-  const titleArg = isMissingStatus(error?.status) ? 'Not Found' : (page ? (page.metadata?.title || name) : null);
+  const titleArg = isMissing(error) ? 'Not Found' : (page ? (page.metadata?.title || name) : null);
   useDocumentTitle(titleArg);
 
   // Record this page in the per-user recently-viewed ring buffer (localStorage).
@@ -635,7 +635,7 @@ export default function PageView() {
   if (loading) {
     return <div className="loading"><Spinner label="Loading…" /></div>;
   }
-  if (isMissingStatus(error?.status)) return <NotFound name={name} invalid={error.status === 400} />;
+  if (isMissing(error)) return <NotFound name={name} invalid={error.status === 400} />;
   if (error) return <div className="error-banner">Failed to load page: {error.message}</div>;
   if (!page) return null;
 
@@ -865,9 +865,10 @@ export default function PageView() {
   );
 }
 
-// 404, or 400 (the API refuses the name outright, e.g. an encoded slash): either way there is no such page.
-function isMissingStatus(status) {
-  return status === 404 || status === 400;
+// 404, or the container's own bare 400 for a name it refuses (an encoded slash): either way there is no such page.
+// The page API's own 400s (empty name, bad version) carry its JSON envelope (`body.error`); those stay generic errors.
+function isMissing(error) {
+  return error?.status === 404 || (error?.status === 400 && !error.body?.error);
 }
 
 function NotFound({ name, invalid = false }) {

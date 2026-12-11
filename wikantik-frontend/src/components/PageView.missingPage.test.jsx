@@ -90,10 +90,18 @@ describe('PageView for a page that does not exist', () => {
   });
 
   it('D3: a 400 (encoded slash) renders the not-found state and a matching title', async () => {
-    api.getPage.mockRejectedValue(Object.assign(new Error('Bad Request'), { status: 400 }));
+    api.getPage.mockRejectedValue(Object.assign(new Error('Bad Request'), { status: 400, body: { message: 'Bad Request' } }));
     mount('/wiki/a%2Fb');
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe('Not Found - Wikantik'));
     expect(api.listCommentThreads).not.toHaveBeenCalled();
+  });
+
+  it('D3: a 400 from the page API itself stays a generic error, not "invalid page name"', async () => {
+    api.getPage.mockRejectedValue(Object.assign(new Error('Invalid version number: x'),
+      { status: 400, body: { error: true, status: 400, message: 'Invalid version number: x' } }));
+    mount('/wiki/Foo');
+    expect(await screen.findByText(/Failed to load page: Invalid version number/)).toBeInTheDocument();
+    expect(screen.queryByText('Page not found')).toBeNull();
   });
 });

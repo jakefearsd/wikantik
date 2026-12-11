@@ -32,6 +32,9 @@ import com.wikantik.parser.markdown.RenderPathAccessRules;
 import com.wikantik.util.AclDirectiveScanner;
 import com.wikantik.util.OffsetRanges;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -46,6 +49,8 @@ import java.util.List;
  * spans from readers who may not edit, and the access-rule audit reports what this reading enforced.
  */
 final class EnforcedAclDirectives {
+
+    private static final Logger LOG = LogManager.getLogger( EnforcedAclDirectives.class );
 
     /**
      * Vanilla CommonMark parser used solely to locate Markdown code spans and
@@ -126,6 +131,8 @@ final class EnforcedAclDirectives {
                     ranges = OffsetRanges.of( codeRegions( text ) );
                 } catch ( final RenderPathAccessRules.Unreadable e ) {
                     // Nothing can be told to be code: fail closed (a directive-shaped span is then not an example)
+                    LOG.debug( "The code regions of a text of {} characters cannot be found; none of it counts as code: {}",
+                            text.length(), e.getMessage() );
                     ranges = OffsetRanges.of( List.of() );
                 }
             }

@@ -106,6 +106,20 @@ public class DefaultRecentArticlesManagerTest {
     }
 
     @Test
+    public void testOnePoisonedPageDoesNotFailTheList() throws Exception {
+        m_engine.saveText( "PoisonQuote", "> ".repeat( 20_000 ) );
+        m_engine.saveText( "PoisonOl", "1. ".repeat( 6_000 ) );
+        m_engine.saveText( "PoisonGoodNeighbour", "# Good Neighbour\nA perfectly ordinary page." );
+        m_manager.clearCache();
+
+        final List<ArticleSummary> articles = Assertions.assertDoesNotThrow(
+            () -> m_manager.getRecentArticles( createContext(), new RecentArticlesQuery().count( 50 ) ) );
+
+        final List<String> names = articles.stream().map( ArticleSummary::getName ).toList();
+        Assertions.assertTrue( names.contains( "PoisonGoodNeighbour" ), names.toString() );
+    }
+
+    @Test
     public void testManagerAvailable() {
         Assertions.assertNotNull( m_manager, "RecentArticlesManager should be available" );
     }

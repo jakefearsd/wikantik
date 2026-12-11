@@ -125,19 +125,61 @@ public class MarkdownParser extends MarkupParser {
      */
     private Node parseBounded( final String body, final String readerBody ) {
         try {
-            return budgetedParse( parser, body );
+            final Node parsed = budgetedParse( parser, body );
+            if ( tooDeep( parsed ) ) {
+                return tooDeepFallback( body, readerBody );
+            }
+            return parsed;
         } catch ( final RuntimeException | StackOverflowError e ) {
             neverCacheAfter( e );
             LOG.warn( "render budget: page {} ({} chars) fell back to a parse without attributes after {}",
                     context.getPage().getName(), body.length(), e.toString() );
         }
         try {
-            return budgetedParse( noAttributesParser(), body );
+            final Node parsed = budgetedParse( noAttributesParser(), body );
+            if ( tooDeep( parsed ) ) {
+                return tooDeepFallback( body, readerBody );
+            }
+            return parsed;
         } catch ( final RuntimeException | StackOverflowError e ) {
             neverCacheAfter( e );
             LOG.warn( "render budget: page {} ({} chars) fell back to preformatted text after {}",
                     context.getPage().getName(), body.length(), e.toString() );
         }
+        return preformatted( readerBody, Boolean.TRUE.equals( context.getVariable( Context.VAR_WYSIWYG_EDITOR_MODE ) ) );
+    }
+
+    /**
+     * Deepest block nesting (block quotes, list items) the render accepts. Flexmark's renderers and visitors recurse once
+     * per level, so a crafted {@code "1. " x 6000} body would overflow a request thread's stack at render time. Real pages
+     * nest a handful of levels. A document deeper than this is shown as preformatted text, a pure function of the text.
+     */
+    static final int MAX_NESTING_DEPTH = 100;
+
+    /** Whether the AST is nested deeper than {@link #MAX_NESTING_DEPTH}; walked without recursion. */
+    static boolean tooDeep( final Node root ) {
+        Node node = root;
+        int depth = 0;
+        while ( node != null ) {
+            if ( node.getFirstChild() != null ) {
+                node = node.getFirstChild();
+                if ( ++depth > MAX_NESTING_DEPTH ) {
+                    return true;
+                }
+            } else {
+                while ( node != null && node != root && node.getNext() == null ) {
+                    node = node.getParent();
+                    depth--;
+                }
+                node = node == null || node == root ? null : node.getNext();
+            }
+        }
+        return false;
+    }
+
+    private Node tooDeepFallback( final String body, final String readerBody ) {
+        LOG.warn( "render nesting: page {} ({} chars) nests blocks deeper than {} levels; shown as preformatted text",
+                context.getPage().getName(), body.length(), MAX_NESTING_DEPTH );
         return preformatted( readerBody, Boolean.TRUE.equals( context.getVariable( Context.VAR_WYSIWYG_EDITOR_MODE ) ) );
     }
 

@@ -309,8 +309,8 @@ public class DefaultRecentArticlesManager implements RecentArticlesManager {
                 if ( summary != null ) {
                     results.add( summary );
                 }
-            } catch ( final Exception e ) {
-                LOG.warn( "Error building summary for page '{}': {}", pageName, e.getMessage() );
+            } catch ( final Exception | StackOverflowError e ) {
+                LOG.warn( "Error building summary for page '{}': {}", pageName, e.toString() );
             }
         }
 
@@ -368,8 +368,9 @@ public class DefaultRecentArticlesManager implements RecentArticlesManager {
                 // Rendered one level deep so server fences stay placeholders: the HTML only feeds the plain-text title
                 // and excerpt, and drawing every listed page's diagrams would spend a PlantUML budget per article.
                 renderedHtml = RenderDepth.nested( () -> renderingManager.getHTML( pageName, page.getVersion() ) );
-            } catch ( final Exception e ) {
-                LOG.debug( "Could not render page '{}': {}", pageName, e.getMessage() );
+            } catch ( final Exception | StackOverflowError e ) {
+                // An Error, not an Exception: a crafted deep page must cost only its own excerpt, never the whole list
+                LOG.warn( "Could not render page '{}' for its excerpt; listing it without one: {}", pageName, e.toString() );
             }
         }
 

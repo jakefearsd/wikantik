@@ -173,6 +173,21 @@ class DefaultRecentArticlesManagerCITest {
     }
 
     @Test
+    void testAPageWhoseRenderOverflowsTheStackIsSkippedNotFatal() {
+        final Page poison = mockPage( "PoisonPage" );
+        final Page fine = mockPage( "FinePage" );
+        when( pageManager.getPureText( poison ) ).thenReturn( "1. 1. 1." );
+        when( pageManager.getPureText( fine ) ).thenReturn( "# Fine\nBody." );
+        when( renderingManager.getHTML( eq( "PoisonPage" ), anyInt() ) ).thenThrow( new StackOverflowError( "deep" ) );
+        setupRecentChanges( poison, fine );
+
+        final List<ArticleSummary> articles = assertDoesNotThrow(
+                () -> mgr.getRecentArticles( context, new RecentArticlesQuery().count( 10 ) ) );
+
+        assertTrue( articles.stream().anyMatch( a -> a.getName().equals( "FinePage" ) ), articles.toString() );
+    }
+
+    @Test
     void testAuthorsAreResolvedToDisplayNames() {
         final Page page = mockPage( "AuthoredPage" );
         when( page.getAuthor() ).thenReturn( "janne" );

@@ -185,6 +185,11 @@ public final class RenderPathAccessRules {
     }
 
 
+    /** An {@link Unreadable} for callers outside this package whose own reading of a text failed (they must fail closed too). */
+    public static Unreadable unreadable( final String message, final Throwable cause ) {
+        return new Unreadable( message, cause );
+    }
+
     /** The text could not be read the way the renderer reads it; the caller must fail closed. */
     public static final class Unreadable extends RuntimeException {
         private static final long serialVersionUID = 1L;

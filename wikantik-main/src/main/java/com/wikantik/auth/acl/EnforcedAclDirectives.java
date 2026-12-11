@@ -24,8 +24,11 @@ import com.vladsch.flexmark.ast.IndentedCodeBlock;
 import com.vladsch.flexmark.parser.Parser;
 import com.wikantik.parser.markdown.FlexmarkParsers;
 import com.vladsch.flexmark.util.ast.Document;
-import com.vladsch.flexmark.util.ast.NodeVisitor;
-import com.vladsch.flexmark.util.ast.VisitHandler;
+import com.vladsch.flexmark.util.ast.Node;
+import com.vladsch.flexmark.util.sequence.BasedSequence;
+import com.wikantik.parser.markdown.BudgetedText;
+import com.wikantik.parser.markdown.NestingGuard;
+import com.wikantik.parser.markdown.RenderPathAccessRules;
 import com.wikantik.util.AclDirectiveScanner;
 import com.wikantik.util.OffsetRanges;
 
@@ -111,7 +114,12 @@ final class EnforcedAclDirectives {
         /** Whether {@code offset} is inside a code span or code block of the text. */
         boolean contains( final int offset ) {
             if ( ranges == null ) {
-                ranges = OffsetRanges.of( codeRegions( text ) );
+                try {
+                    ranges = OffsetRanges.of( codeRegions( text ) );
+                } catch ( final RenderPathAccessRules.Unreadable e ) {
+                    // Nothing can be told to be code: fail closed (a directive-shaped span is then not an example)
+                    ranges = OffsetRanges.of( List.of() );
+                }
             }
             return ranges.contains( offset );
         }
@@ -127,13 +135,25 @@ final class EnforcedAclDirectives {
      */
     private static List< int[] > codeRegions( final String text ) {
         final List< int[] > ranges = new ArrayList<>();
-        final Document doc = CODE_REGION_PARSER.parse( text );
-        final NodeVisitor visitor = new NodeVisitor(
-            new VisitHandler<>( Code.class,              n -> ranges.add( new int[]{ n.getStartOffset(), n.getEndOffset() } ) ),
-            new VisitHandler<>( FencedCodeBlock.class,   n -> ranges.add( new int[]{ n.getStartOffset(), n.getEndOffset() } ) ),
-            new VisitHandler<>( IndentedCodeBlock.class, n -> ranges.add( new int[]{ n.getStartOffset(), n.getEndOffset() } ) )
-        );
-        visitor.visit( doc );
+        // Fail closed, never with a raw StackOverflowError: a text nested beyond what a parse and a walk can bear cannot be
+        // read for its code regions, so the rules in it cannot be told from examples, and the page locks (on read) or the
+        // save is refused (on write), as for any other unreadable text.
+        if ( NestingGuard.tooDeep( text ) ) {
+            throw RenderPathAccessRules.unreadable( "its block nesting is too deep to find the code in", null );
+        }
+        try {
+            final BudgetedText budgeted = BudgetedText.of( text, BudgetedText.budgetFor( text.length() ) );
+            final Document doc = CODE_REGION_PARSER.parse( BasedSequence.of( budgeted ) );
+            budgeted.disarm();
+            // iterative: a recursive NodeVisitor would recurse once per nesting level
+            for ( final Node n : doc.getDescendants() ) {
+                if ( n instanceof Code || n instanceof FencedCodeBlock || n instanceof IndentedCodeBlock ) {
+                    ranges.add( new int[]{ n.getStartOffset(), n.getEndOffset() } );
+                }
+            }
+        } catch ( final RuntimeException | StackOverflowError e ) {
+            throw RenderPathAccessRules.unreadable( "its code regions could not be found: " + e, e );
+        }
         return ranges;
     }
 }

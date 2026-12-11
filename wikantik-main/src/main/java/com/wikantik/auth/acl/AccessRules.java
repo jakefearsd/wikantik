@@ -251,8 +251,14 @@ public final class AccessRules {
         final int bodyStart = FrontmatterParser.bodyOffset( fullText );
         final TreeMap< Integer, Integer > candidates = DirectiveCandidates.find( fullText, bodyStart );
         final Map< Integer, Integer > scanned = new HashMap<>();
-        for ( final AclDirectiveScanner.Span span : EnforcedAclDirectives.spans( fullText ) ) {
-            scanned.put( span.start(), AclDirectiveScanner.endWithEmptyParentheses( fullText, span ) );
+        try {
+            for ( final AclDirectiveScanner.Span span : EnforcedAclDirectives.spans( fullText ) ) {
+                scanned.put( span.start(), AclDirectiveScanner.endWithEmptyParentheses( fullText, span ) );
+            }
+        } catch ( final RenderPathAccessRules.Unreadable e ) {
+            LOG.warn( "The code regions of a page text of {} characters cannot be found; the page locks to administrators: {}",
+                    fullText.length(), e.getMessage() );
+            return new Parsed( unreadable( fullText, bodyStart, candidates, scanned, e.getMessage() ), List.of(), e, List.of() );
         }
         if ( !DirectiveCandidates.mayHoldDirective( fullText, bodyStart, fullText.length() ) ) {
             // Only the frontmatter holds anything directive-shaped: no body to parse.

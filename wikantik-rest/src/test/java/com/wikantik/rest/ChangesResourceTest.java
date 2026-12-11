@@ -158,7 +158,8 @@ class ChangesResourceTest {
     /** A cursor that is not wholly a date is refused; reading its date-shaped prefix would resume the feed from the wrong time. */
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource( strings = { "2026-04-11banana", "2026-04-11T99:00:00Z", "2026-04-11T12:00:00Zjunk",
-            "2026-04-11 12:00:00", "2026-04-11T12:00", "2026-13-01", "2026-02-30", "", "yesterday", "2026-04-11T12:00:00" } )
+            "2026-04-11 12:00:00", "2026-04-11T12:00", "2026-13-01", "2026-02-30", "", "yesterday", "2026-04-11T12:00:00",
+            "2026-1-1", "+2026-01-01", "2026-1-01", "2026-01-1", "26-01-01", "02026-01-01", "-2026-01-01", "2026-04-11T1:00:00Z" } )
     void parseIso8601RefusesAnythingButAWholeDate( final String text ) {
         org.junit.jupiter.api.Assertions.assertThrows( ParseException.class, () -> ChangesResource.parseIso8601( text ), text );
     }

@@ -153,12 +153,19 @@ public class ChangesResource extends RestServletBase {
         return lastMod != null && lastMod.before( since );
     }
 
+    private static final java.util.regex.Pattern STRICT_ISO = java.util.regex.Pattern.compile(
+            "\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?(?:Z|[+-]\\d{2}:\\d{2}))?" );
+
     /**
      * Parses an ISO 8601 datetime. Accepts {@code yyyy-MM-dd'T'HH:mm:ss'Z'},
      * the same with milliseconds, a timezone offset form, or a bare
      * {@code yyyy-MM-dd} date. All parse attempts run in UTC.
      */
     static Date parseIso8601( final String s ) throws ParseException {
+        // SimpleDateFormat reads "2026-1-1", "26-01-01" and "02026-01-01" happily; fix the field widths first.
+        if ( s == null || !STRICT_ISO.matcher( s ).matches() ) {
+            throw new ParseException( String.valueOf( s ), 0 );
+        }
         final String[] patterns = {
             "yyyy-MM-dd'T'HH:mm:ss'Z'",
             "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",

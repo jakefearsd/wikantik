@@ -66,8 +66,17 @@ class HaRuntimeTest {
         HaRuntime.resetForTests();
     }
 
+    /** A terminated executor's worker can still be exiting for a moment, so allow it a bounded time to finish. */
     private static boolean haThreadExists() {
-        return Thread.getAllStackTraces().keySet().stream().anyMatch( t -> t.getName().equals( "wikantik-ha" ) && t.isAlive() );
+        final long deadline = System.nanoTime() + 2_000_000_000L;
+        while ( true ) {
+            final boolean alive = Thread.getAllStackTraces().keySet().stream()
+                    .anyMatch( t -> t.getName().equals( "wikantik-ha" ) && t.isAlive() );
+            if ( !alive || System.nanoTime() > deadline ) {
+                return alive;
+            }
+            Thread.onSpinWait();
+        }
     }
 
     private static Properties lease() {

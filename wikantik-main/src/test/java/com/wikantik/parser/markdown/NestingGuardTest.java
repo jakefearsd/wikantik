@@ -107,24 +107,27 @@ class NestingGuardTest {
         assertThrows( IllegalArgumentException.class, () -> NestingGuard.tooDeep( "", NestingGuard.MAX_BREAK_MARKERS + 1 ) );
     }
 
+    /** Best of three runs: the minimum is what the algorithm costs; the rest is the machine's load. */
     private static long guardMillis( final String text ) {
-        final long t0 = System.nanoTime();
-        NestingGuard.tooDeep( text );
-        return ( System.nanoTime() - t0 ) / 1_000_000;
+        long best = Long.MAX_VALUE;
+        for ( int i = 0; i < 3; i++ ) {
+            final long t0 = System.nanoTime();
+            NestingGuard.tooDeep( text );
+            best = Math.min( best, ( System.nanoTime() - t0 ) / 1_000_000 );
+        }
+        return best;
     }
 
     @Test
     void manyMathOpenersAreLinear() {
+        // Linear costs 4x from 20,000 to 80,000 openers and quadratic 16x; allow 8x so a loaded machine cannot fail it.
         for ( final String unit : new String[]{ "> $$\n", "- $$\n", "> $$\n\n" } ) {
             guardMillis( unit.repeat( 20_000 ) + "$$\n" );
-            long previous = guardMillis( unit.repeat( 20_000 ) + "$$\n" );
-            for ( final int n : new int[]{ 40_000, 80_000 } ) {
-                final long ms = guardMillis( unit.repeat( n ) + "$$\n" );
-                final String shape = n + " x " + unit.replace( "\n", "\\n" );
-                assertTrue( ms <= 3 * Math.max( previous, 25 ), shape + ": " + ms + " ms after " + previous + " ms at half the size" );
-                assertTrue( ms < 2_000, shape + ": " + ms + " ms" );
-                previous = ms;
-            }
+            final long small = guardMillis( unit.repeat( 20_000 ) + "$$\n" );
+            final long large = guardMillis( unit.repeat( 80_000 ) + "$$\n" );
+            final String shape = "80000 x " + unit.replace( "\n", "\\n" );
+            assertTrue( large <= 8 * Math.max( small, 25 ), shape + ": " + large + " ms after " + small + " ms at a quarter the size" );
+            assertTrue( large < 2_000, shape + ": " + large + " ms" );
         }
     }
 

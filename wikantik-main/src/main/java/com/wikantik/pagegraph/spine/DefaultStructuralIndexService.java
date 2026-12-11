@@ -527,12 +527,16 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
         final StructuralProjection proj = current.get();
         final StructuralProjectionBuilder builder = new StructuralProjectionBuilder();
         for ( final PageDescriptor existing : proj.allPages() ) {
-            if ( existing.canonicalId().equals( canonicalId ) ) continue;
+            // A retirement drops every descriptor of the id; a plain slug drop (rename's stale old slug, a deleted
+            // sharer) must leave another slug that still carries the id indexed.
+            if ( retireRow ? existing.canonicalId().equals( canonicalId ) : existing.slug().equals( slug ) ) continue;
             builder.addPage( existing );
         }
         current.set( builder.build() );
         revision.incrementAndGet();
-        titles.onDeleted( canonicalId );
+        if ( current.get().slugsOf( canonicalId ).isEmpty() ) {
+            titles.onDeleted( canonicalId );
+        }
 
         this.conflicts = List.copyOf( withFreshTaxonomyConflicts( slug ) );
         this.unclaimed = (int) conflicts.stream()

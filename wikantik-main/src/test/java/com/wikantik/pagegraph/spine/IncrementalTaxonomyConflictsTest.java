@@ -94,4 +94,23 @@ class IncrementalTaxonomyConflictsTest {
         assertTrue( svc.resolveCanonicalIdFromSlug( "PageA" ).isPresent(), "PageA is live and must stay indexed" );
         assertTrue( svc.resolveCanonicalIdFromSlug( "PageB" ).isPresent() );
     }
+
+    /** A rename whose old slug still looks live (stale pageExists / cached read) must not take the renamed page with it. */
+    @Test
+    void rename_with_a_stale_old_slug_keeps_the_new_slug_indexed() throws Exception {
+        final PageManager pm = mock( PageManager.class );
+        final String id = "01H8G3Z1K6Q5W7P9X2V4R0T8M1";
+        final Page old = page( pm, "OldName", "canonical_id: " + id + "\ntype: article\ncluster: c1" );
+        when( pm.getAllPages() ).thenReturn( (Collection) List.of( old ) );
+        final DefaultStructuralIndexService svc = new DefaultStructuralIndexService( pm, mock( PageCanonicalIdsDao.class ) );
+        svc.rebuild();
+
+        page( pm, "NewName", "canonical_id: " + id + "\ntype: article\ncluster: c1" );
+        when( pm.pageExists( "OldName" ) ).thenReturn( true );   // stale: the old slug still looks live
+        when( pm.pageExists( "NewName" ) ).thenReturn( true );
+        svc.onPageRenamed( "OldName", "NewName" );
+
+        assertTrue( svc.resolveCanonicalIdFromSlug( "NewName" ).isPresent(), "the renamed page must stay indexed" );
+        assertTrue( svc.getByCanonicalId( id ).isPresent() );
+    }
 }

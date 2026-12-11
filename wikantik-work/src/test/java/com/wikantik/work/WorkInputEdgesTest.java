@@ -252,8 +252,8 @@ class WorkInputEdgesTest {
         assertEquals( 2, PatchValues.priority( 2 ) );
         assertEquals( 2, PatchValues.priority( 2.0 ) );
         assertEquals( "priority", field( () -> PatchValues.priority( 2.5 ) ) );
-        assertEquals( 0, PatchValues.priority( 1e12 ), "out of range falls back to none" );
-        assertEquals( 0, PatchValues.priority( -1e12 ) );
+        assertEquals( "priority", field( () -> PatchValues.priority( 1e12 ) ), "out of range is refused, not stored as 0" );
+        assertEquals( "priority", field( () -> PatchValues.priority( -1e12 ) ) );
     }
 
     @Test

@@ -58,6 +58,23 @@ class PageOwnerServiceTest {
     }
 
     @Test
+    void getOwner_never_overwrites_an_assigned_owner_when_the_first_read_misses() {
+        svc.setOwner( "CID-A", "bob", "admin" );
+        final java.util.concurrent.atomic.AtomicBoolean missed = new java.util.concurrent.atomic.AtomicBoolean();
+        final PageOwnerService flaky = new PageOwnerService( ds, users::contains, defaultAuthorResolver() ) {
+            @Override
+            public Optional< PageOwnership > findRaw( final String canonicalId ) {
+                // simulates findRaw swallowing a transient SQLException on the first call only
+                return missed.compareAndSet( false, true ) ? Optional.empty() : super.findRaw( canonicalId );
+            }
+        };
+        assertEquals( "bob", flaky.getOwner( "CID-A" ) );
+        final PageOwnership row = svc.findRaw( "CID-A" ).orElseThrow();
+        assertEquals( "bob", row.ownerLogin() );
+        assertEquals( "admin", row.assignedBy() );
+    }
+
+    @Test
     void getOwner_bootstraps_from_frontmatter_when_author_exists() {
         assertEquals( "alice", svc.getOwner( "CID-A" ) );
         final PageOwnership row = svc.findRaw( "CID-A" ).orElseThrow();

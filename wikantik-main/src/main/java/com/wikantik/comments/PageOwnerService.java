@@ -98,7 +98,10 @@ public class PageOwnerService {
         final Optional< String > author = authorResolver.apply( canonicalId );
         final String initial = author.filter( userExists ).orElseGet( this::defaultOwnerOrNull );
         insertRow( canonicalId, initial, BOOTSTRAP_ASSIGNER );
-        return resolveWithFallback( initial );
+        // The insert never overwrites; if a row already existed (the first read missed on a transient
+        // failure) the stored owner wins over the bootstrap guess.
+        return findRaw( canonicalId ).map( r -> resolveWithFallback( r.ownerLogin() ) )
+                .orElseGet( () -> resolveWithFallback( initial ) );
     }
 
     /** The configured default owner if it is set and a real user; else {@code null}. */
@@ -242,10 +245,14 @@ public class PageOwnerService {
 
     private void insertRow( final String canonicalId, final String ownerLogin, final String assignedBy ) {
         try {
-            jdbc.inTransaction( c -> {
-                upsert( jdbc, c, canonicalId, ownerLogin, assignedBy );
-                return null;
-            } );
+            // Insert-if-absent: a bootstrap must never overwrite an owner assigned in the meantime.
+            jdbc.update( "INSERT INTO page_owners (canonical_id, owner_login, assigned_by) VALUES (?, ?, ?) " +
+                    "ON CONFLICT (canonical_id) DO NOTHING",
+                    ps -> {
+                        ps.setString( 1, canonicalId );
+                        ps.setString( 2, ownerLogin );
+                        ps.setString( 3, assignedBy );
+                    } );
         } catch ( final SQLException e ) {
             LOG.warn( "PageOwnerService.insertRow({}) failed: {}", canonicalId, e.getMessage(), e );
             // swallow: getOwner still returns the resolved value; next call retries.

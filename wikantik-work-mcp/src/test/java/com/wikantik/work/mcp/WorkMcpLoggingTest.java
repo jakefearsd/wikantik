@@ -211,8 +211,21 @@ class WorkMcpLoggingTest {
         assertFalse( events.get( 0 ).getContextData().toMap().toString().contains( "SECRET-ARG" ) );
     }
 
+    /** An Error must not escape the handler (the client would get no reply): it becomes an error result. */
     @Test
-    void aThrownErrorEmitsOneFailureEventAndPropagates() throws Exception {
-        assertThrowsAsFailureEvent( new StackOverflowError(), StackOverflowError.class );
+    void aThrownErrorBecomesAnErrorResultAndOneFailureEvent() throws Exception {
+        final MockWork w = new MockWork();
+        when( w.registry.actorForApiKey( 9, "lena" ) ).thenReturn( w.agent );
+        when( w.svc.item( any(), any() ) ).thenAnswer( inv -> {
+            throw new StackOverflowError();
+        } );
+        final McpSchema.CallToolResult[] returned = new McpSchema.CallToolResult[ 1 ];
+        final List< LogEvent > events = logged( "com.wikantik.mcp.events", () -> returned[ 0 ] =
+            WorkMcpInitializer.dispatch( new GetItemTool( w.svc, w.directory ), w.svc, keyed(),
+                Map.of( "key", "P-1" ), "c", "none" ) );
+        assertTrue( Boolean.TRUE.equals( returned[ 0 ].isError() ) );
+        assertEquals( 1, events.size(), events.toString() );
+        assertEquals( "failure", events.get( 0 ).getContextData().getValue( "event.outcome" ) );
+        assertEquals( "StackOverflowError", events.get( 0 ).getContextData().getValue( "error.type" ) );
     }
 }

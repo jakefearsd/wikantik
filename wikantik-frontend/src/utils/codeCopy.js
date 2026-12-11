@@ -41,19 +41,25 @@ export function addCopyButtons(container, { onCopy, onError } = {}) {
       // Prefer <code> contents; fall back to all text nodes except the button itself.
       const codeEl = pre.querySelector('code');
       const text = codeEl ? codeEl.textContent : (pre.textContent || '').replace(/^Copy/, '');
+      const fail = (err) => {
+        if (typeof onError === 'function') {
+          onError(err);
+        } else {
+          console.warn('[codeCopy] clipboard write failed', err?.message || err);
+        }
+      };
+      // navigator.clipboard is undefined on non-secure origins (plain http).
+      if (!navigator.clipboard?.writeText) {
+        fail(new Error('Clipboard API unavailable (non-secure context)'));
+        return;
+      }
       navigator.clipboard.writeText(text).then(
         () => {
           btn.textContent = 'Copied';
           setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
           if (typeof onCopy === 'function') onCopy({ lang: languageOf(codeEl) });
         },
-        (err) => {
-          if (typeof onError === 'function') {
-            onError(err);
-          } else {
-            console.warn('[codeCopy] clipboard write failed', err?.message || err);
-          }
-        },
+        fail,
       );
     });
 

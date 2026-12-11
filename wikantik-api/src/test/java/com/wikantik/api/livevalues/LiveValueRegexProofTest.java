@@ -13,4 +13,12 @@ class LiveValueRegexProofTest {
         final String body = "{{wiki:articles}}\n" + "> ".repeat( 20_000 ) + "x";
         assertDoesNotThrow( () -> LiveValueExpander.expandBody( body, n -> new Resolution.Unknown() ) );
     }
+
+    /** The prefix whitespace is the regex \\s, not every Unicode space: after an NBSP-led line a 4-space line is indented code. */
+    @Test
+    void onlyRegexWhitespaceCountsInThePrefix() {
+        final String body = "\u00a0- a\n\n    {{wiki:articles}}\n";
+        final String out = LiveValueExpander.expandBody( body, n -> new Resolution.Unknown() );
+        org.junit.jupiter.api.Assertions.assertEquals( body, out, "indented code is not expanded" );
+    }
 }

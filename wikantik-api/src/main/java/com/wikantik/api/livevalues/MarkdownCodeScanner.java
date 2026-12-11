@@ -101,7 +101,7 @@ final class MarkdownCodeScanner {
                 }
                 k++;
             }
-            if( k >= n || !Character.isWhitespace( c.charAt( k ) ) ) {
+            if( k >= n || !isRegexSpace( c.charAt( k ) ) ) {
                 break;
             }
             end = k;
@@ -111,9 +111,14 @@ final class MarkdownCodeScanner {
         return new Prefix( end, list );
     }
 
+    /** Exactly the regex {@code \\s}: [ \\t\\n\\x0B\\f\\r], not every Unicode space. */
+    private static boolean isRegexSpace( final char ch ) {
+        return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\u000B' || ch == '\f' || ch == '\r';
+    }
+
     private static int skipWhitespace( final String c, final int from ) {
         int i = from;
-        while( i < c.length() && Character.isWhitespace( c.charAt( i ) ) ) {
+        while( i < c.length() && isRegexSpace( c.charAt( i ) ) ) {
             i++;
         }
         return i;

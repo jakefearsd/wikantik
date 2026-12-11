@@ -87,7 +87,7 @@ final class CanonicalIdSharers {
     }
 
     /** Whether page {@code slug}'s frontmatter names {@code canonicalId}; a read failure counts as yes. */
-    private boolean carriesCanonicalId( final String slug, final String canonicalId ) {
+    boolean carriesCanonicalId( final String slug, final String canonicalId ) {
         try {
             final Page page = pageManager.getPage( slug );
             if ( page == null ) {

@@ -397,7 +397,11 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
         final StructuralProjectionBuilder builder = new StructuralProjectionBuilder();
         for ( final PageDescriptor existing : proj.allPages() ) {
             if ( existing.slug().equals( slug ) ) continue;
-            if ( existing.canonicalId().equals( canonicalId ) ) continue;
+            // Same id under another slug: a rename's stale old-slug entry (drop it), unless that page is still
+            // live and carries the id itself (an authoring defect; rebuild() keeps both, so must we).
+            if ( existing.canonicalId().equals( canonicalId )
+                    && !( sharers.mayStillExist( existing.slug() )
+                          && sharers.carriesCanonicalId( existing.slug(), canonicalId ) ) ) continue;
             builder.addPage( existing );
         }
         builder.addPage( next );

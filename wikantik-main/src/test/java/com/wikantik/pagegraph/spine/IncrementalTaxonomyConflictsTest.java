@@ -75,4 +75,23 @@ class IncrementalTaxonomyConflictsTest {
 
         assertTrue( hasHeadless( svc ), "a member of a hub-less cluster was saved; conflicts(): " + svc.conflicts() );
     }
+
+    /** Two live pages authored with one canonical_id: saving the second must not make the first vanish from the index. */
+    @Test
+    void saving_a_page_that_shares_a_live_pages_canonical_id_does_not_drop_the_first() throws Exception {
+        final PageManager pm = mock( PageManager.class );
+        final String id = "01H8G3Z1K6Q5W7P9X2V4R0T8M1";
+        final Page a = page( pm, "PageA", "canonical_id: " + id + "\ntype: article\ncluster: c1" );
+        when( pm.getAllPages() ).thenReturn( (Collection) List.of( a ) );
+        when( pm.pageExists( "PageA" ) ).thenReturn( true );
+        final DefaultStructuralIndexService svc = new DefaultStructuralIndexService( pm, mock( PageCanonicalIdsDao.class ) );
+        svc.rebuild();
+
+        page( pm, "PageB", "canonical_id: " + id + "\ntype: article\ncluster: c1" );
+        when( pm.pageExists( "PageB" ) ).thenReturn( true );
+        svc.onPageSaved( "PageB" );
+
+        assertTrue( svc.resolveCanonicalIdFromSlug( "PageA" ).isPresent(), "PageA is live and must stay indexed" );
+        assertTrue( svc.resolveCanonicalIdFromSlug( "PageB" ).isPresent() );
+    }
 }

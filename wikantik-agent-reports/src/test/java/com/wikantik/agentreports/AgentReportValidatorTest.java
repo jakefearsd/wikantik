@@ -73,6 +73,20 @@ class AgentReportValidatorTest {
         assertRefusedNaming( d, "skills[0]" );
     }
 
+    /** E20: an unpaired surrogate would be stored as '?', so it is refused naming the field. */
+    @Test
+    void anUnpairedSurrogateIsRefusedNamingTheField() {
+        final Map< String, Object > a = minimal();
+        a.put( "task", "lone \ud800 surrogate" );
+        assertRefusedNaming( a, "task" );
+        final Map< String, Object > b = minimal();
+        b.put( "skills", List.of( "s\udc00" ) );
+        assertRefusedNaming( b, "skills[0]" );
+        final Map< String, Object > ok = minimal();
+        ok.put( "task", "pair \ud83d\ude00 fine" );
+        assertTrue( AgentReportValidator.validate( ok ).isOk() );
+    }
+
     @Test
     void requiredFieldsMissing() {
         for ( final String f : List.of( "kind_of_work", "task", "outcome" ) ) {

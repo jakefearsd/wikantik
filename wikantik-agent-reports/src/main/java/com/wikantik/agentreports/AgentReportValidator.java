@@ -60,6 +60,19 @@ public final class AgentReportValidator {
         return s.codePointCount( 0, s.length() );
     }
 
+    /** True when {@code s} holds a high or low surrogate with no partner; such text cannot be stored as UTF-8. */
+    private static boolean hasUnpairedSurrogate( final String s ) {
+        for ( int i = 0; i < s.length(); i++ ) {
+            final char c = s.charAt( i );
+            if ( Character.isHighSurrogate( c ) && i + 1 < s.length() && Character.isLowSurrogate( s.charAt( i + 1 ) ) ) {
+                i++;
+            } else if ( Character.isSurrogate( c ) ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** A string field: absent/blank is an error only when required; wrong type or too long is always one. */
     private static String text( final Map< String, Object > m, final String field, final int max,
                                 final boolean required, final List< String > errors ) {
@@ -76,6 +89,10 @@ public final class AgentReportValidator {
         }
         if ( s.indexOf( '\u0000' ) >= 0 ) {
             errors.add( field + ": must not contain NUL (U+0000) characters" );
+            return null;
+        }
+        if ( hasUnpairedSurrogate( s ) ) {
+            errors.add( field + ": must not contain an unpaired UTF-16 surrogate" );
             return null;
         }
         if ( chars( s ) > max ) {
@@ -119,6 +136,8 @@ public final class AgentReportValidator {
             final Object v = l.get( i );
             if ( v instanceof String s && s.indexOf( '\u0000' ) >= 0 ) {
                 errors.add( field + "[" + i + "]: must not contain NUL (U+0000) characters" );
+            } else if ( v instanceof String s && hasUnpairedSurrogate( s ) ) {
+                errors.add( field + "[" + i + "]: must not contain an unpaired UTF-16 surrogate" );
             } else if ( v instanceof String s && !s.isBlank() && chars( s ) <= MAX_NAME ) {
                 out.add( s );
             } else {

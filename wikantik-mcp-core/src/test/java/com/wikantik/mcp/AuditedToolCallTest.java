@@ -190,6 +190,18 @@ class AuditedToolCallTest {
     }
 
     @Test
+    void anOutOfMemoryErrorPropagatesAndStillEmitsOneFailureEvent() {
+        final List< JsonObject > out = events( () -> org.junit.jupiter.api.Assertions.assertThrows( OutOfMemoryError.class,
+                () -> AuditedToolCall.run( "MCP", "admin", tool(), exchange( "claude" ), "read",
+                        ( Supplier< McpSchema.CallToolResult > ) () -> {
+                            throw new OutOfMemoryError( "test" );
+                        } ) ) );
+        assertEquals( 1, out.size(), out.toString() );
+        assertEquals( "failure", out.get( 0 ).get( "event.outcome" ).getAsString() );
+        assertEquals( "OutOfMemoryError", out.get( 0 ).get( "error.type" ).getAsString() );
+    }
+
+    @Test
     void isErrorResultEmitsFailureEvent() {
         final List< JsonObject > out = events( () -> AuditedToolCall.run( "Knowledge MCP", "knowledge", tool(),
                 exchange( "cursor" ), null, () -> result( true ) ) );

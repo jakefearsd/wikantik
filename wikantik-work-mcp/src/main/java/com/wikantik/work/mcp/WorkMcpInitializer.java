@@ -201,11 +201,15 @@ public class WorkMcpInitializer implements ServletContextListener {
         } catch ( final RuntimeException e ) {
             thrown = e;
             throw e;
-        } catch ( final Error e ) {
-            // An Error escaping the SDK handler leaves the client with no reply at all; answer it as a tool error.
+        } catch ( final StackOverflowError e ) {
+            // A StackOverflowError escaping the SDK handler leaves the client with no reply at all; answer it as a tool error.
             thrown = e;
             LOG.error( "Work MCP tool {} failed with {}", tool.name(), e.getClass().getSimpleName(), e );
             result = WorkMcpTool.error( WorkMcpTool.INTERNAL_ERROR );
+        } catch ( final Error e ) {
+            // OutOfMemoryError, LinkageError and the other VirtualMachineErrors are not ours to answer: report and propagate.
+            thrown = e;
+            throw e;
         } finally {
             McpCallEvent.emit( "work", tool.name(), clientName, sessionHash,
                 thrown == null && !( result != null && Boolean.TRUE.equals( result.isError() ) ), System.nanoTime() - t0,

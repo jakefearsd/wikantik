@@ -229,4 +229,21 @@ class WorkMcpLoggingTest {
         assertEquals( "failure", events.get( 0 ).getContextData().getValue( "event.outcome" ) );
         assertEquals( "StackOverflowError", events.get( 0 ).getContextData().getValue( "error.type" ) );
     }
+
+    /** Only a StackOverflowError is answered as a reply; an OutOfMemoryError propagates, and is still reported as a failure event. */
+    @Test
+    void anOutOfMemoryErrorPropagatesAndStillEmitsOneFailureEvent() throws Exception {
+        final MockWork w = new MockWork();
+        when( w.registry.actorForApiKey( 9, "lena" ) ).thenReturn( w.agent );
+        when( w.svc.item( any(), any() ) ).thenAnswer( inv -> {
+            throw new OutOfMemoryError( "test" );
+        } );
+        final List< LogEvent > events = logged( "com.wikantik.mcp.events", () ->
+            org.junit.jupiter.api.Assertions.assertThrows( OutOfMemoryError.class, () ->
+                WorkMcpInitializer.dispatch( new GetItemTool( w.svc, w.directory ), w.svc, keyed(),
+                    Map.of( "key", "P-1" ), "c", "none" ) ) );
+        assertEquals( 1, events.size(), events.toString() );
+        assertEquals( "failure", events.get( 0 ).getContextData().getValue( "event.outcome" ) );
+        assertEquals( "OutOfMemoryError", events.get( 0 ).getContextData().getValue( "error.type" ) );
+    }
 }

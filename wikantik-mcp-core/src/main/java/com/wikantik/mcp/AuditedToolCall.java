@@ -50,7 +50,7 @@ public final class AuditedToolCall {
      * @param exchange       the session exchange, source of the client name; may be null
      * @param surfaceOrNull  {@code "read"}/{@code "write"} for the admin endpoint; null omits the
      *                       {@code surface=} field
-     * @param call           executes the tool; a runtime exception is logged ({@code threw=}) and rethrown; an Error is logged and answered with an
+     * @param call           executes the tool; a runtime exception or any other Error is logged ({@code threw=}) and rethrown; a StackOverflowError is logged and answered with an
      *                       {@code isError} result, so the client always gets a reply
      */
     public static McpSchema.CallToolResult run( final String logTag, final String server,
@@ -67,13 +67,17 @@ public final class AuditedToolCall {
         } catch ( final RuntimeException re ) {
             thrown = re;
             throw re;
-        } catch ( final Error err ) {
-            // An Error (StackOverflowError, ...) escaping the SDK handler leaves the client with no reply at all.
+        } catch ( final StackOverflowError err ) {
+            // A StackOverflowError escaping the SDK handler leaves the client with no reply at all; the JVM is intact.
             thrown = err;
             LOG.error( "{} tool {} failed with {}", logTag, tool.name(), err.getClass().getSimpleName(), err );
             result = McpToolUtils.errorResult( McpToolUtils.SHARED_GSON,
                     "internal error (see server log)" );
             return result;
+        } catch ( final Error err ) {
+            // OutOfMemoryError, LinkageError and the other VirtualMachineErrors are not ours to answer: report and propagate.
+            thrown = err;
+            throw err;
         } finally {
             final long ms = ( System.nanoTime() - t0 ) / 1_000_000L;
             final String client = McpCallEvent.clientName( exchange );

@@ -18,7 +18,7 @@ export function readingTime(text) {
   let cleaned = text.replace(/<[^>]+>/g, ' ');
 
   // Strip leading YAML frontmatter block: --- ... ---
-  cleaned = cleaned.replace(/^---[\s\S]*?^---\s*/m, '');
+  cleaned = cleaned.replace(/^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)\s*/, '');
 
   // Strip fenced code blocks: ``` ... ``` (with optional language tag)
   cleaned = cleaned.replace(/```[\s\S]*?```/g, ' ');

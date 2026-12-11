@@ -67,7 +67,7 @@ public class PageByIdResource extends RestServletBase {
                 || filterViewable( req, java.util.List.of( found.get().slug() ) ).isEmpty() ) {
             resp.setStatus( 404 );
             resp.setContentType( "application/json; charset=UTF-8" );
-            resp.getWriter().write( "{\"error\":\"no page for canonical_id " + canonicalId + "\"}" );
+            resp.getWriter().write( RestJson.errorBody( "no page for canonical_id " + canonicalId ) );
             return;
         }
 

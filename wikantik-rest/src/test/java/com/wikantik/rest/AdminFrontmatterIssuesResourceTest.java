@@ -92,16 +92,16 @@ class AdminFrontmatterIssuesResourceTest {
     // ------------------------------------------------------------------ 500
 
     @Test
-    void getAllPagesFailure_returns500AndSanitizesQuotes() throws Exception {
-        when( pm.getAllPages() ).thenThrow( new ProviderException( "boom \"quoted\"" ) );
+    void getAllPagesFailure_returns500AndEncodesQuotesAndBackslashes() throws Exception {
+        when( pm.getAllPages() ).thenThrow( new ProviderException( "boom \"quoted\" back\\slash" ) );
 
         resource.doGet( req, resp );
 
         org.mockito.Mockito.verify( resp ).setStatus( 500 );
         final String out = body.toString();
         assertTrue( out.contains( "page enumeration failed" ), out );
-        // Inner double quotes must be down-converted so the hand-built JSON stays valid.
-        assertEquals( "boom 'quoted'",
+        // The message must round-trip through a JSON parser unchanged.
+        assertEquals( "boom \"quoted\" back\\slash",
                 JsonParser.parseString( out ).getAsJsonObject().get( "error" ).getAsString()
                         .replace( "page enumeration failed: ", "" ) );
     }

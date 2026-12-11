@@ -206,4 +206,17 @@ class PageByIdResourceTest {
         assertFalse( bare.has( "updated" ) );
         assertEquals( 0, bare.getAsJsonArray( "tags" ).size() );
     }
+
+    @Test
+    void aCanonicalIdWithQuotesCannotInjectKeysIntoTheErrorBody() throws Exception {
+        final String hostile = "x\",\"injected\":\"y";
+        when( svc.getByCanonicalId( hostile ) ).thenReturn( Optional.empty() );
+        final HttpServletResponse resp = mock( HttpServletResponse.class );
+
+        final StringWriter sw = call( "/" + hostile, resp );
+
+        final com.google.gson.JsonObject body = com.google.gson.JsonParser.parseString( sw.toString() ).getAsJsonObject();
+        assertEquals( java.util.Set.of( "error" ), body.keySet(), sw.toString() );
+        assertEquals( "no page for canonical_id " + hostile, body.get( "error" ).getAsString() );
+    }
 }

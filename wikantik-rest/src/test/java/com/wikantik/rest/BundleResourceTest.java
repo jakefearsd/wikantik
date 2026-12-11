@@ -488,4 +488,24 @@ class BundleResourceTest {
         verify( svc ).assemble( "query", RetrievalMode.HYBRID );
         verify( resp ).setStatus( 200 );
     }
+
+    @Test
+    void a_mode_with_a_backslash_still_yields_valid_json() throws Exception {
+        final BundleAssemblyService svc = mock( BundleAssemblyService.class );
+        final BundleResource resource = new BundleResource() {
+            @Override protected BundleAssemblyService bundleService() { return svc; }
+        };
+        final HttpServletRequest req = mock( HttpServletRequest.class );
+        final HttpServletResponse resp = mock( HttpServletResponse.class );
+        when( req.getParameter( "q" ) ).thenReturn( "query" );
+        when( req.getParameter( "mode" ) ).thenReturn( "\\x" );
+        final StringWriter sw = new StringWriter();
+        when( resp.getWriter() ).thenReturn( new PrintWriter( sw ) );
+
+        resource.doGet( req, resp );
+
+        final String msg = com.google.gson.JsonParser.parseString( sw.toString() ).getAsJsonObject()
+                .get( "error" ).getAsString();
+        assertTrue( msg.contains( "\\x" ), msg );
+    }
 }

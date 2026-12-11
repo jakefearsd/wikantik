@@ -94,7 +94,7 @@ public class PageForAgentResource extends RestServletBase {
         if ( maybe.isEmpty() ) {
             resp.setStatus( 404 );
             resp.setContentType( "application/json; charset=UTF-8" );
-            resp.getWriter().write( "{\"error\":\"no page for canonical_id " + canonicalId + "\"}" );
+            resp.getWriter().write( RestJson.errorBody( "no page for canonical_id " + canonicalId ) );
             return;
         }
 

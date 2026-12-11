@@ -64,6 +64,20 @@ public final class RestJson {
         response.getWriter().write( RestServletBase.GSON.toJson( object ) );
     }
 
+    /**
+     * The legacy {@code {"error":"..."}} body with {@code message} safely JSON-encoded, for endpoints whose
+     * error shape predates {@link #sendError}. Never build this by string concatenation: the message often
+     * carries request-derived text.
+     *
+     * @param message the error text; any characters are encoded
+     * @return the JSON body
+     */
+    public static String errorBody( final String message ) {
+        final JsonObject body = new JsonObject();
+        body.addProperty( "error", message );
+        return body.toString();
+    }
+
     /** Like {@link #sendJson} but keeps explicit JSON nulls in {@code tree} (the default Gson drops them). */
     static void sendJsonKeepingNulls( final HttpServletResponse response, final com.google.gson.JsonElement tree )
             throws IOException {

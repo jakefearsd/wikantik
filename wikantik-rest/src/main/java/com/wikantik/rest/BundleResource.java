@@ -96,7 +96,7 @@ public class BundleResource extends RestServletBase {
         } catch ( final IllegalArgumentException e ) {
             resp.setStatus( 400 );
             resp.setContentType( "application/json; charset=UTF-8" );
-            resp.getWriter().write( "{\"error\":\"" + e.getMessage().replace( "\"", "'" ) + "\"}" );
+            resp.getWriter().write( RestJson.errorBody( e.getMessage() ) );
             return;
         }
 

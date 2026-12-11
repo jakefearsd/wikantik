@@ -382,4 +382,19 @@ class PageForAgentResourceTest {
         when( req.getSession( anyBoolean() ) ).thenReturn( session );
         return req;
     }
+
+    @Test
+    void a_canonical_id_with_quotes_cannot_inject_keys_into_the_404_body() throws Exception {
+        final String hostile = "x\",\"injected\":\"y";
+        when( svc.project( eq( hostile ), any() ) ).thenReturn( Optional.empty() );
+        final HttpServletRequest req = anonReq( "/" + hostile );
+        final HttpServletResponse resp = mock( HttpServletResponse.class );
+        final StringWriter sw = new StringWriter();
+        when( resp.getWriter() ).thenReturn( new PrintWriter( sw ) );
+
+        resource.doGet( req, resp );
+
+        final com.google.gson.JsonObject body = com.google.gson.JsonParser.parseString( sw.toString() ).getAsJsonObject();
+        org.junit.jupiter.api.Assertions.assertEquals( java.util.Set.of( "error" ), body.keySet(), sw.toString() );
+    }
 }

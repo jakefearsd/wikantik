@@ -194,4 +194,15 @@ class ListStaleCitationsToolTest {
                 .getAsJsonObject();
         assertEquals( 0, byPage.get( "count" ).getAsInt(), "the page query for a hidden page lists nothing: " + byPage );
     }
+
+    /** E13: a NUL byte in {@code page} is a validation error, not a failed repository lookup. */
+    @Test
+    void a_nul_byte_in_page_is_a_validation_error() {
+        final CitationRepository repo = mock( CitationRepository.class );
+        final McpSchema.CallToolResult result = new ListStaleCitationsTool( repo ).execute( Map.of( "page", "a\u0000b" ) );
+        assertTrue( result.isError() );
+        final String text = ( ( McpSchema.TextContent ) result.content().get( 0 ) ).text();
+        assertTrue( text.contains( "NUL" ), text );
+        verifyNoInteractions( repo );
+    }
 }

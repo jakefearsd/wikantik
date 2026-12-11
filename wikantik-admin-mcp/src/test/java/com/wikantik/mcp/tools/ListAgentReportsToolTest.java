@@ -119,4 +119,15 @@ class ListAgentReportsToolTest {
         when( service.list( any() ) ).thenThrow( new IllegalStateException( "db down" ) );
         assertTrue( tool.execute( Map.of() ).isError() );
     }
+
+    /** E13: PostgreSQL rejects 0x00; say so as a validation error instead of blaming the database. */
+    @Test
+    void aNulByteInATextFilterIsAValidationError() {
+        for ( final String key : List.of( "kind_of_work", "product", "client", "skill", "outcome" ) ) {
+            final McpSchema.CallToolResult r = tool.execute( Map.of( key, "a\u0000b" ) );
+            assertTrue( r.isError(), key );
+            assertTrue( text( r ).contains( key ) && text( r ).contains( "NUL" ), text( r ) );
+        }
+        org.mockito.Mockito.verifyNoInteractions( service );
+    }
 }

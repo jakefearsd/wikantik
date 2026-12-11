@@ -88,6 +88,12 @@ public class ListAgentReportsTool extends AbstractMcpTool {
             return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON, "Agent report store unavailable",
                     "report store unavailable: it needs a configured datasource." );
         }
+        for ( final Map.Entry< String, Object > arg : arguments.entrySet() ) {
+            if ( arg.getValue() != null && arg.getValue().toString().indexOf( '\u0000' ) >= 0 ) {
+                return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON, "Invalid argument",
+                        arg.getKey() + " must not contain a NUL (0x00) character" );
+            }
+        }
         final ReportQuery query;
         try {
             query = ReportQueryParser.parse( k -> {

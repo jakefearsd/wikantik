@@ -128,6 +128,9 @@ public class ListStaleCitationsTool extends AbstractMcpTool {
         final int limit = arguments.get( "limit" ) instanceof Number n ? n.intValue() : 50;
         final String page = arguments.get( "page" ) instanceof String s ? s : null;
         final String direction = arguments.get( "direction" ) instanceof String d ? d : "both";
+        if ( page != null && page.indexOf( '\u0000' ) >= 0 ) {
+            return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON, "page must not contain a NUL (0x00) character" );
+        }
 
         final List< Map< String, Object > > refs;
         if ( page != null ) {

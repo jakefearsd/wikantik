@@ -38,6 +38,8 @@ import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -134,6 +136,34 @@ class ContentIntegrityIT {
                 HttpResponse.BodyHandlers.ofString() );
     }
 
+
+    private static HttpResponse< String > uncheckedGet( final String path ) {
+        try {
+            return getString( path );
+        } catch ( final IOException | InterruptedException e ) {
+            throw new IllegalStateException( "GET " + path + " failed", e );
+        }
+    }
+
+    private static HttpResponse< String > pollUntil( final String what, final int seconds,
+            final Supplier< HttpResponse< String > > call, final Predicate< HttpResponse< String > > ok )
+            throws InterruptedException {
+        final long deadline = System.currentTimeMillis() + seconds * 1000L;
+        HttpResponse< String > last = null;
+        while ( System.currentTimeMillis() < deadline ) {
+            try {
+                last = call.get();
+                if ( ok.test( last ) ) {
+                    return last;
+                }
+            } catch ( final RuntimeException e ) {
+                System.err.println( "ContentIntegrityIT.pollUntil(" + what + "): " + e );
+            }
+            Thread.sleep( 500L );
+        }
+        throw new AssertionError( "Timed out after " + seconds + "s waiting for " + what + "; last="
+                + ( last == null ? "none" : last.statusCode() + " " + last.body() ) );
+    }
 
     private static HttpResponse< String > put( final String path, final String jsonBody )
             throws IOException, InterruptedException {
@@ -250,9 +280,11 @@ class ContentIntegrityIT {
             assertTrue( titledOnly.contains( "[a](" + MAINT_NEW + " \"t\")" ),
                     "a page whose only link is titled is a referrer and is rewritten: " + titledOnly );
 
-            final String backlinks = getString( "/api/backlinks/" + MAINT_NEW ).body();
-            assertTrue( backlinks.contains( CRLF_REFERRER ), "backlinks of the new name list the referrer: " + backlinks );
-            assertTrue( backlinks.contains( TITLED_ONLY_REFERRER ), "and the titled-only referrer: " + backlinks );
+            for ( final String referrer : List.of( CRLF_REFERRER, TITLED_ONLY_REFERRER ) ) {
+                pollUntil( "backlinks of " + MAINT_NEW + " to include " + referrer, 60,
+                        () -> uncheckedGet( "/api/backlinks/" + MAINT_NEW ),
+                        resp -> resp.statusCode() == 200 && resp.body().contains( "\"" + referrer + "\"" ) );
+            }
         } finally {
             logoutAdmin();
         }

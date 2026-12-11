@@ -52,10 +52,10 @@ public class PageTimeComparator implements Comparator< Page >, Serializable {
         // A missing date sorts as the oldest (last), keeping the order total and transitive.
         if( w1LastMod == null || w2LastMod == null ) {
             if( w1LastMod == null && w2LastMod == null ) {
-                LOG.warn( "NULL MODIFY DATE WITH {} and {}", p1.getName(), p2.getName() );
+                LOG.debug( "NULL MODIFY DATE WITH {} and {}", p1.getName(), p2.getName() );
                 return p1.compareTo( p2 );
             }
-            LOG.warn( "NULL MODIFY DATE WITH {}", w1LastMod == null ? p1.getName() : p2.getName() );
+            LOG.debug( "NULL MODIFY DATE WITH {}", w1LastMod == null ? p1.getName() : p2.getName() );
             return w1LastMod == null ? 1 : -1;
         }
 

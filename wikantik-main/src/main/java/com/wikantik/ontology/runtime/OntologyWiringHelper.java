@@ -128,14 +128,12 @@ public final class OntologyWiringHelper {
         return coordinator;
     }
 
-    /**
-     * The rebuild coordinator over the live page source. Each source projects only ACL-public
-     * resources (restricted pages are never materialized).
-     */
+    /** A boolean property, trimmed: Properties keeps trailing spaces. */
     static boolean boolProp( final Properties props, final String key, final boolean def ) {
         return Boolean.parseBoolean( props.getProperty( key, String.valueOf( def ) ).trim() );
     }
 
+    /** A number property, trimmed; a malformed value logs a warning and falls back to the default. */
     static long longProp( final Properties props, final String key, final long def ) {
         try {
             return Long.parseLong( props.getProperty( key, String.valueOf( def ) ).trim() );
@@ -146,6 +144,10 @@ public final class OntologyWiringHelper {
         }
     }
 
+    /**
+     * The rebuild coordinator over the live page source. Each source projects only ACL-public
+     * resources (restricted pages are never materialized).
+     */
     static OntologyRebuildCoordinator newCoordinator( final OntologyModelManager mgr,
                                                       final java.util.function.Supplier< java.util.List< com.wikantik.ontology.projection.PageRecord > > pages,
                                                       final java.util.function.Predicate< String > isPublic ) {

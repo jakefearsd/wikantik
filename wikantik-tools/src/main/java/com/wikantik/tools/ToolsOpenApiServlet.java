@@ -145,14 +145,30 @@ public class ToolsOpenApiServlet extends HttpServlet {
             return;
         }
         final JsonObject body = ToolsHttp.readJsonBody( req );
-        final String query = body != null && body.has( "query" ) && !body.get( "query" ).isJsonNull()
-                ? body.get( "query" ).getAsString() : null;
+        final com.google.gson.JsonElement queryEl = body == null ? null : body.get( "query" );
+        if ( queryEl != null && !queryEl.isJsonNull()
+                && !( queryEl.isJsonPrimitive() && queryEl.getAsJsonPrimitive().isString() ) ) {
+            ToolsHttp.writeJsonError( resp, HttpServletResponse.SC_BAD_REQUEST, "Field 'query' must be a string" );
+            return;
+        }
+        final String query = queryEl == null || queryEl.isJsonNull() ? null : queryEl.getAsString();
         if ( query == null || query.isBlank() ) {
             ToolsHttp.writeJsonError( resp, HttpServletResponse.SC_BAD_REQUEST, "Field 'query' is required" );
             return;
         }
-        final int maxResults = body != null && body.has( "maxResults" ) && !body.get( "maxResults" ).isJsonNull()
-                ? body.get( "maxResults" ).getAsInt() : 0;
+        final com.google.gson.JsonElement maxEl = body.get( "maxResults" );
+        int maxResults = 0;
+        if ( maxEl != null && !maxEl.isJsonNull() ) {
+            if ( !maxEl.isJsonPrimitive() || !maxEl.getAsJsonPrimitive().isNumber() ) {
+                ToolsHttp.writeJsonError( resp, HttpServletResponse.SC_BAD_REQUEST,
+                        "Field 'maxResults' must be a number" );
+                return;
+            }
+            // getAsInt() wraps past 2^31 (4294967298 -> 2); saturate so an out-of-range value stays out of range.
+            final double d = maxEl.getAsDouble();
+            maxResults = Double.isNaN( d ) ? 0 : d >= Integer.MAX_VALUE ? Integer.MAX_VALUE
+                    : d <= Integer.MIN_VALUE ? Integer.MIN_VALUE : ( int ) d;
+        }
 
         try {
             final Map< String, Object > result = searchTool.execute( query, maxResults, req );

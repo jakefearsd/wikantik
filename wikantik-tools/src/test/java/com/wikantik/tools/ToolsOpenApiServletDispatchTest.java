@@ -176,6 +176,29 @@ class ToolsOpenApiServletDispatchTest {
         assertEquals( 0, metrics.searchSuccess() + metrics.searchError() );
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource( strings = { "{\"query\":\"a\",\"maxResults\":\"x\"}",
+            "{\"query\":\"a\",\"maxResults\":[1]}", "{\"query\":\"a\",\"maxResults\":{}}",
+            "{\"query\":[\"x\"]}", "{\"query\":[\"x\",\"y\"]}", "{\"query\":{\"a\":1}}",
+            "{\"query\":\"a\",\"maxResults\":true}" } )
+    void searchWithMistypedFieldsIs400AndNeverReachesTheTool( final String json ) throws Exception {
+        final RecordingSearch tool = new RecordingSearch();
+        final Out out = new Out();
+
+        new ToolsOpenApiServlet( CONFIG, new ToolsMetrics(), tool, null ).doPost( post( "/search_wiki", json ), out.resp );
+
+        assertEquals( 400, out.status, json );
+        assertEquals( null, tool.query, json );
+    }
+
+    @Test
+    void searchMaxResultsBeyondIntRangeSaturatesInsteadOfWrapping() throws Exception {
+        final RecordingSearch tool = new RecordingSearch();
+        new ToolsOpenApiServlet( CONFIG, new ToolsMetrics(), tool, null )
+                .doPost( post( "/search_wiki", "{\"query\":\"a\",\"maxResults\":4294967298}" ), new Out().resp );
+        assertEquals( Integer.MAX_VALUE, tool.maxResults );
+    }
+
     @Test
     void searchToolFailureIs500WithTheMessageAndIsCountedAsAnError() throws Exception {
         final RecordingSearch tool = new RecordingSearch();

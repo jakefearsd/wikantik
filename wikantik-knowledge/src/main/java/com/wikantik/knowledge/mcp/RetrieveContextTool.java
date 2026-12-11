@@ -183,7 +183,19 @@ public class RetrieveContextTool extends AbstractMcpTool {
             throw new IllegalArgumentException( "filters must be an object" );
         }
         final Map< String, Object > filters = (Map< String, Object >) rawFilters;
-        // Fail closed: a filter that cannot be honoured must never be dropped into an unfiltered search.
+        validateFilters( filters );
+        return new PageListFilter(
+            KnowledgeMcpUtils.asString( filters.get( "cluster" ) ),
+            KnowledgeMcpUtils.asStringList( filters.get( "tags" ) ),
+            KnowledgeMcpUtils.asString( filters.get( "type" ) ),
+            KnowledgeMcpUtils.asString( filters.get( "author" ) ),
+            KnowledgeMcpUtils.asInstant( filters.get( "modifiedAfter" ) ),
+            KnowledgeMcpUtils.asInstant( filters.get( "modifiedBefore" ) ),
+            50, 0 );
+    }
+
+    /** Fail closed: a filter that cannot be honoured must never be dropped into an unfiltered search. */
+    private static void validateFilters( final Map< String, Object > filters ) {
         for ( final String key : filters.keySet() ) {
             if ( !FILTER_KEYS.contains( key ) ) {
                 throw new IllegalArgumentException( "unknown filter '" + key + "'; valid filters: " + FILTER_KEYS );
@@ -196,18 +208,9 @@ public class RetrieveContextTool extends AbstractMcpTool {
             }
         }
         final Object tags = filters.get( "tags" );
-        if ( tags != null ) {
-            if ( !( tags instanceof List< ? > tagList ) || tagList.stream().anyMatch( t -> !( t instanceof String ) ) ) {
-                throw new IllegalArgumentException( "filter 'tags' must be an array of strings" );
-            }
+        if ( tags != null
+                && ( !( tags instanceof List< ? > tagList ) || tagList.stream().anyMatch( t -> !( t instanceof String ) ) ) ) {
+            throw new IllegalArgumentException( "filter 'tags' must be an array of strings" );
         }
-        return new PageListFilter(
-            KnowledgeMcpUtils.asString( filters.get( "cluster" ) ),
-            KnowledgeMcpUtils.asStringList( filters.get( "tags" ) ),
-            KnowledgeMcpUtils.asString( filters.get( "type" ) ),
-            KnowledgeMcpUtils.asString( filters.get( "author" ) ),
-            KnowledgeMcpUtils.asInstant( filters.get( "modifiedAfter" ) ),
-            KnowledgeMcpUtils.asInstant( filters.get( "modifiedBefore" ) ),
-            50, 0 );
     }
 }

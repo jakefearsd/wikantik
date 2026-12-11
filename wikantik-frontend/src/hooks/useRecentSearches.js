@@ -5,8 +5,10 @@ const CAP = 8;
 
 function readFromStorage() {
   try {
-    return JSON.parse(localStorage.getItem(LS_KEY)) || [];
-  } catch {
+    const parsed = JSON.parse(localStorage.getItem(LS_KEY));
+    return Array.isArray(parsed) ? parsed.filter((s) => typeof s === 'string') : [];
+  } catch (e) {
+    console.warn('useRecentSearches: unreadable stored value', e);
     return [];
   }
 }

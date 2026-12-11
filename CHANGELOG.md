@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.13] - 2026-12-10
+
 - Design: library leverage pass, stage 3a (spec `docs/superpowers/specs/2026-12-10-library-leverage-pass-stage3-design.md`; plan `docs/superpowers/plans/2026-12-10-library-leverage-stage3a.md`). The wiki-page side of the frontend fetches through TanStack Query modules in `src/queries/` (pages, search, comments, mentions, profile, capabilities, attachments, admin); `useApi`, `usePaginatedQuery`, the hover-preview LRU, `clearPreviewCache`, the tag-suggestion promise singleton and the admin `setInterval` pollers are deleted. A boundary test (`src/queries/queriesBoundary.test.js`) fails on any API import outside `src/queries/` beyond its allow-lists, which only shrink.
   - The signed-in identity's first resolution no longer resets the cache (it used to refetch the page a signed-in reader had just loaded); a real sign-in or sign-out still resets it, except capabilities. The server-supplied page is shown once: after a sign-out the previous viewer's page is not put back on screen.
   - After a save, rename or delete, the page view opens from its loading state, never from the pre-edit copy.

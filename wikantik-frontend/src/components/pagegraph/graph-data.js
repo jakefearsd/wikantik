@@ -107,7 +107,7 @@ export function toCytoscapeElements(snapshot, filter) {
       data: {
         id: e.relationshipTypes.length > 1
           ? e.relationshipTypes.join('-') + '-' + e.source + '-' + e.target
-          : e.id + (e.bidirectional ? '-bidi' : ''),
+          : (e.bidirectional ? 'bidi:' : '') + e.id,
         source: e.source,
         target: e.target,
         relationshipType: e.relationshipTypes[0],

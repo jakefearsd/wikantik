@@ -249,3 +249,21 @@ describe('toCytoscapeElements with filter output', () => {
     expect(nodeA.classes).not.toContain('faded');
   });
 });
+
+describe('toCytoscapeElements edge id uniqueness', () => {
+  it('never lets a merged bidirectional id equal a real edge id', () => {
+    const node = id => ({ id, name: id, type: 'page', role: 'normal', restricted: false, degreeIn: 0, degreeOut: 0 });
+    const snap = {
+      nodes: [node('A'), node('B'), node('C')],
+      edges: [
+        { id: 'pl-x', source: 'A', target: 'B', relationshipType: 'page-link', provenance: 'HUMAN_AUTHORED' },
+        { id: 'pl-y', source: 'B', target: 'A', relationshipType: 'page-link', provenance: 'HUMAN_AUTHORED' },
+        { id: 'pl-x-bidi', source: 'A', target: 'C', relationshipType: 'page-link', provenance: 'HUMAN_AUTHORED' },
+      ],
+    };
+    const { edges } = toCytoscapeElements(snap);
+    expect(edges).toHaveLength(2);
+    const ids = edges.map(e => e.data.id);
+    expect(new Set(ids).size).toBe(2);
+  });
+});

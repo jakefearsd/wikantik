@@ -68,6 +68,9 @@
   padding: var(--space-sm);
   font-size: 0.8rem;
   max-width: 240px;
+  /* The cluster list grows with the corpus (40+ clusters); without a cap the box ran the full height of the canvas. */
+  max-height: 40vh;
+  overflow-y: auto;
 }
 
 .graph-legend.collapsed {

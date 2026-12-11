@@ -156,7 +156,7 @@ public final class McpEndpointBootstrapper {
         }
         final HttpServletStreamableServerTransportProvider transportProvider = transportBuilder.build();
         final ServletRegistration.Dynamic registration =
-                servletContext.addServlet( servletName, transportProvider );
+                servletContext.addServlet( servletName, new McpProtocolGuardServlet( transportProvider ) );
         registration.addMapping( endpointPath );
         registration.setAsyncSupported( true );
         registration.setLoadOnStartup( loadOnStartup );

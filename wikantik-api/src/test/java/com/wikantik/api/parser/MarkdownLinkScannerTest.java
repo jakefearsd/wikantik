@@ -43,6 +43,15 @@ class MarkdownLinkScannerTest {
     }
 
     @Test
+    void findLocalLinksStripsTheCommonMarkLinkTitle() {
+        // a titled link is an edge to the page, not to a page named `Maint "t"`
+        for ( final String link : List.of( "[a](Maint \"t\")", "[a](Maint 't')", "[a](Maint (t))", "[a](Maint#sec \"t\")" ) ) {
+            assertEquals( Set.of( "Maint" ), MarkdownLinkScanner.findLocalLinks( link ), link );
+        }
+        assertEquals( Set.of( "Maint" ), MarkdownLinkScanner.findLocalLinks( "[a](Maint  \"two words\" )" ) );
+    }
+
+    @Test
     void findLocalLinksExtractsWikantikEmptyTargetConvention() {
         assertEquals( Set.of( "PageName" ),
                 MarkdownLinkScanner.findLocalLinks( "see [PageName]()" ) );

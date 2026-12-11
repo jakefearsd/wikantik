@@ -43,6 +43,15 @@ public final class MarkdownLinkScanner {
     private MarkdownLinkScanner() {
     }
 
+    /** A CommonMark link title after the destination: whitespace, then {@code "..."}, {@code '...'} or {@code (...}. */
+    private static final java.util.regex.Pattern TITLE = java.util.regex.Pattern.compile( "^(\\S.*?)\\s+[\"'(].*$", java.util.regex.Pattern.DOTALL );
+
+    /** The destination of a link target, without a trailing title ({@code Page "t"} gives {@code Page}). */
+    private static String stripTitle( final String target ) {
+        final java.util.regex.Matcher m = TITLE.matcher( target );
+        return m.matches() ? m.group( 1 ) : target;
+    }
+
     /**
      * Finds all local wiki page targets in the given body text.
      * External URLs (http/https/ftp/mailto) and anchor links (#fragment) are excluded, and so is link syntax
@@ -66,7 +75,7 @@ public final class MarkdownLinkScanner {
         final InlineLinkMatcher matcher = InlineLinkMatcher.outsideCode( bodyText );
         while ( matcher.find() ) {
             final String linkText = matcher.text();
-            String target = matcher.target();
+            String target = stripTitle( matcher.target() );
 
             // Wikantik convention: [PageName]() — empty target means the text IS the page name
             if ( target.isEmpty() ) {

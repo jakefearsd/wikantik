@@ -294,4 +294,11 @@ class ClusterRenameServiceTest {
 
         assertEquals( 5, plan.changes().size(), "every member must be planned, not just the first index page" );
     }
+
+    @Test
+    void page_size_outside_1_to_1000_is_refused() {
+        assertThrows( IllegalArgumentException.class, () -> new ClusterRenameService( pageManager, structural, saveHelper, 0 ) );
+        assertThrows( IllegalArgumentException.class, () -> new ClusterRenameService( pageManager, structural, saveHelper, 1001 ) );
+        assertNotNull( new ClusterRenameService( pageManager, structural, saveHelper, 1000 ) );
+    }
 }

@@ -74,6 +74,9 @@ public final class ClusterRenameService {
                           final StructuralIndexService structuralIndex,
                           final PageSaveHelper saveHelper,
                           final int pageSize ) {
+        if ( pageSize < 1 || pageSize > 1000 ) {
+            throw new IllegalArgumentException( "pageSize must be between 1 and 1000: " + pageSize );
+        }
         this.pageManager = pageManager;
         this.structuralIndex = structuralIndex;
         this.saveHelper = saveHelper;

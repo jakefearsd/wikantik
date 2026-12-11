@@ -435,7 +435,26 @@ public class SitemapServlet extends HttpServlet {
      */
     private String buildAttachmentUrl( final String baseUrl, final Attachment attachment ) {
         // Attachment URLs follow the pattern: /attach/ParentPage/filename
-        return baseUrl + "/attach/" + attachment.getParentName() + "/" + attachment.getFileName();
+        return baseUrl + "/attach/" + encodePathSegment( attachment.getParentName() )
+            + "/" + encodePathSegment( attachment.getFileName() );
+    }
+
+    /**
+     * Percent-encodes one URL path segment (RFC 3986): unreserved characters and sub-delims, {@code :} and
+     * {@code @} stay, everything else (space, {@code #}, {@code ?}, {@code %}, {@code /}, non-ASCII as UTF-8) is
+     * escaped, so a file name can never end the path early or make the sitemap URL invalid.
+     */
+    private static String encodePathSegment( final String segment ) {
+        final StringBuilder out = new StringBuilder( segment.length() + 16 );
+        for ( final byte b : segment.getBytes( java.nio.charset.StandardCharsets.UTF_8 ) ) {
+            final char c = ( char ) ( b & 0xFF );
+            if ( b >= 0 && ( Character.isLetterOrDigit( c ) || "-._~!$&'()*+,;=:@".indexOf( c ) >= 0 ) ) {
+                out.append( c );
+            } else {
+                out.append( '%' ).append( String.format( "%02X", b & 0xFF ) );
+            }
+        }
+        return out.toString();
     }
 
     /**

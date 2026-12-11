@@ -889,6 +889,23 @@ class SitemapServletTest {
         m_engine.getManager( PageManager.class ).deletePage( "NewsTestPage" );
     }
 
+    @Test
+    void testSitemapImageUrlPercentEncodesSpacesAndFragmentChars() throws Exception {
+        final AttachmentManager am = m_engine.getManager( AttachmentManager.class );
+        final Attachment att = Wiki.contents().attachment( m_engine, "TestPage1", "my pic #1.png" );
+        att.setAuthor( "TestUser" );
+        final File tempFile = File.createTempFile( "test-image", ".png" );
+        tempFile.deleteOnExit();
+        try( final FileOutputStream fos = new FileOutputStream( tempFile ) ) {
+            fos.write( new byte[] { (byte)0x89, 0x50, 0x4E, 0x47 } );
+        }
+        am.storeAttachment( att, tempFile );
+
+        final String sitemap = fetchSitemap( servlet );
+        Assertions.assertTrue( sitemap.contains( "<image:loc>http://localhost:8080/attach/TestPage1/my%20pic%20%231.png</image:loc>" ),
+            "a sitemap URL must be percent-encoded (space, #); got: " + sitemap );
+    }
+
     private String fetchSitemap( final SitemapServlet s ) throws Exception {
         final HttpServletRequest request = HttpMockFactory.createHttpRequest( "/sitemap.xml" );
         Mockito.when( request.getScheme() ).thenReturn( "http" );

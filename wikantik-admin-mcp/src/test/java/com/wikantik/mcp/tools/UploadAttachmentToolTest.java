@@ -213,4 +213,13 @@ class UploadAttachmentToolTest extends AttachmentToolTestBase {
         assertTrue( textOf( r ).contains( "case-sensitive" ), textOf( r ) );
         assertArrayEquals( PNG, read( "CaseUp", "p.png" ) );
     }
+
+    /** E20: a non-image attachment gets a plain link, not an image tag. */
+    @Test
+    void aNonImageAttachmentGetsALinkNotAnImageTag() throws Exception {
+        engine.saveText( "DocPage", "hello" );
+        final McpSchema.CallToolResult r = upload( "DocPage", "notes.txt", b64( new byte[] { 'h', 'i' } ) );
+        assertFalse( Boolean.TRUE.equals( r.isError() ), textOf( r ) );
+        assertEquals( "[notes](notes.txt)", dataOf( r ).get( "markdown" ) );
+    }
 }

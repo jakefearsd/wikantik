@@ -128,7 +128,9 @@ public class UploadAttachmentTool extends AbstractMcpTool implements AuthorConfi
         result.put( "size", stored.size() );
         result.put( "version", stored.version() );
         result.put( "url", AttachmentToolSupport.url( slug, fileName ) );
-        result.put( "markdown", "![" + base + "](" + fileName + ")" );
+        final String ext = fileName.substring( fileName.lastIndexOf( '.' ) + 1 ).toLowerCase( java.util.Locale.ROOT );
+        final boolean image = java.util.Set.of( "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp" ).contains( ext );
+        result.put( "markdown", ( image ? "!" : "" ) + "[" + base + "](" + fileName + ")" );
         return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, result );
     }
 

@@ -237,27 +237,50 @@ public class DefaultPageRenamer implements PageRenamer {
         return WikiLinkRenamer.rewrite( text, from, to );
     }
 
-    /** Rewrites {@code [text](Page)} and {@code [Page]()} links naming {@code from}; link syntax shown as code is left alone. */
+    /** A trailing Markdown link title: whitespace then a quoted string. */
+    private static final Pattern LINK_TITLE = Pattern.compile( "\\s+(\"[^\"]*\"|'[^']*')\\s*$" );
+
+    /** A reference definition {@code [label]: destination "title"}: group 1 is the lead-in, 2 the destination. */
+    private static final Pattern REF_DEFINITION =
+            Pattern.compile( "^( {0,3}\\[(?!\\^)[^\\]\\r\\n]+\\]:[ \\t]*<?)([^\\s<>]+)", Pattern.MULTILINE );
+
+    /**
+     * Rewrites the targets of {@code [text](Page)}, {@code [text](Page "title")}, {@code [Page]()} and
+     * {@code [label]: Page} reference definitions naming {@code from}. Only the target is rewritten: link text,
+     * titles, fragments and all surrounding bytes are kept. Link syntax shown as code is left alone.
+     */
     static String rewriteMarkdownLinks( final String sourceText, final String from, final String to ) {
+        if( from.isEmpty() ) {
+            return sourceText;
+        }
+        return rewriteReferenceDefinitions( rewriteInlineLinks( sourceText, from, to ), from, to );
+    }
+
+    private static String rewriteInlineLinks( final String sourceText, final String from, final String to ) {
         final StringBuilder sb = new StringBuilder( sourceText.length() + 32 );
 
         final InlineLinkMatcher matcher = InlineLinkMatcher.outsideCode( sourceText );
         int start = 0;
 
         while( matcher.find( start ) ) {
-            String text = matcher.text();
-            String link = matcher.target();
-
-            link = replaceSingleLink( link, from, to );
-
-            // Also update display text if it matches the old page name
-            // String.replace("", x) would insert x between every character; an empty name matches nothing
-            if( !from.isEmpty() ) {
-                text = text.replace( from, to );
-            }
+            final String text = matcher.text();
+            final String target = matcher.target();
 
             sb.append( sourceText, start, matcher.start() );
-            sb.append('[').append( text ).append( "](" ).append( link ).append(')');
+            if( target.isEmpty() ) {
+                // [PageName]() convention: the text is the page name
+                final String newText = replaceSingleLink( text, from, to );
+                sb.append( '[' ).append( newText ).append( "]()" );
+            } else {
+                final Matcher title = LINK_TITLE.matcher( target );
+                final String dest = title.find() ? target.substring( 0, title.start() ) : target;
+                final String newDest = replaceSingleLink( dest, from, to );
+                final String newTarget = newDest + target.substring( dest.length() );
+                // A label that merely restates the old name ("Old", "Old#sec", "Old/file") follows the rename;
+                // any other text, including words that contain the name, is the author's and stays.
+                final String newText = newDest.equals( dest ) ? text : restatedLabel( text, from, to );
+                sb.append( '[' ).append( newText ).append( "](" ).append( newTarget ).append( ')' );
+            }
 
             start = matcher.end();
         }
@@ -265,6 +288,37 @@ public class DefaultPageRenamer implements PageRenamer {
         sb.append( sourceText.substring( start ) );
 
         return sb.toString();
+    }
+
+    /** {@code text} with its leading name replaced when the name is exactly {@code from} (suffix from '#' or '/' kept). */
+    private static String restatedLabel( final String text, final String from, final String to ) {
+        final int hash = text.indexOf( '#' );
+        final int slash = text.indexOf( '/' );
+        final int suffixStart = hash == -1 ? slash : slash == -1 ? hash : Math.min( hash, slash );
+        final String name = suffixStart == -1 ? text : text.substring( 0, suffixStart );
+        return name.equals( from ) ? to + text.substring( name.length() ) : text;
+    }
+
+    private static String rewriteReferenceDefinitions( final String text, final String from, final String to ) {
+        final Matcher m = REF_DEFINITION.matcher( text );
+        if( !m.find() ) {
+            return text;
+        }
+        final boolean[] code = com.wikantik.api.parser.CodeMask.of( text );
+        final StringBuilder sb = new StringBuilder( text.length() + 32 );
+        int last = 0;
+        do {
+            if( code[ m.start() ] ) {
+                continue;
+            }
+            final String dest = m.group( 2 );
+            final String newDest = replaceSingleLink( dest, from, to );
+            if( !newDest.equals( dest ) ) {
+                sb.append( text, last, m.start( 2 ) ).append( newDest );
+                last = m.end( 2 );
+            }
+        } while( m.find() );
+        return sb.append( text, last, text.length() ).toString();
     }
 
     /**

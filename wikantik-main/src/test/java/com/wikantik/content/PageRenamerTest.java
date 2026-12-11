@@ -424,7 +424,8 @@ public class PageRenamerTest {
 
         rename ("TestPage2", "Test");
 
-        Assertions.assertEquals( "[Link to Test](Test)", m_engine.getManager( PageManager.class ).getText( "TestPage" ).trim() );
+        // only the target follows the rename; words inside the link text are the author's
+        Assertions.assertEquals( "[Link to TestPage2](Test)", m_engine.getManager( PageManager.class ).getText( "TestPage" ).trim() );
     }
 
     @Test
@@ -437,7 +438,7 @@ public class PageRenamerTest {
 
         rename ("TestPage2", "Test");
 
-        Assertions.assertEquals( "[Link to Test](Test)", m_engine.getManager( PageManager.class ).getText( "TestPage" ).trim() );
+        Assertions.assertEquals( "[Link to TestPage2](Test)", m_engine.getManager( PageManager.class ).getText( "TestPage" ).trim() );
     }
 
     @Test

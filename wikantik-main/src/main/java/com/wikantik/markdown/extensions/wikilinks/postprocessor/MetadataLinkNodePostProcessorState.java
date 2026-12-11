@@ -78,6 +78,7 @@ public class MetadataLinkNodePostProcessorState implements NodePostProcessorStat
                 state.nodeRemoved( link );
             }
         } catch( final Exception e ) {
+            LOG.warn( "Invalid metadata link '{}' on page {}: {}", metadataLine, wikiContext.getRealPage().getName(), e.getMessage(), e );
             final ResourceBundle rb = Preferences.getBundle( wikiContext, InternationalizationManager.CORE_BUNDLE );
             NodePostProcessorStateCommonOperations.makeError( state, link,
                                                               MessageFormat.format( rb.getString( "markupparser.error.invalidset" ), metadataLine ) );

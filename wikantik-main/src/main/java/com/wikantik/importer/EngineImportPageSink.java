@@ -30,7 +30,10 @@ import com.wikantik.api.managers.AttachmentManager;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.pages.PageSaveHelper;
 import com.wikantik.api.pages.SaveOptions;
+import com.wikantik.api.pages.SavedButPostSaveFailedException;
 import com.wikantik.api.spi.Wiki;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -39,6 +42,8 @@ import java.util.Map;
 
 /** {@link ImportPageSink} backed by the live engine; saves go through the same pipeline as {@code write_pages}. */
 public final class EngineImportPageSink implements ImportPageSink {
+
+    private static final Logger LOG = LogManager.getLogger( EngineImportPageSink.class );
 
     private final Engine engine;
     private final PageManager pages;
@@ -82,10 +87,17 @@ public final class EngineImportPageSink implements ImportPageSink {
         FrontmatterWarningSink.clear();
         ContentWarningSink.clear();
         try {
-            saveHelper.saveText( name, frontmatterSafe( body, metadata ), SaveOptions.builder().author( author ).changeNote( changeNote )
-                .markupSyntax( "markdown" ).metadata( metadata.isEmpty() ? null : metadata )
-                .replaceMetadata( true ).expectAbsent( true ).build() );
             final List< String > warnings = new ArrayList<>();
+            try {
+                saveHelper.saveText( name, frontmatterSafe( body, metadata ), SaveOptions.builder().author( author ).changeNote( changeNote )
+                    .markupSyntax( "markdown" ).metadata( metadata.isEmpty() ? null : metadata )
+                    .replaceMetadata( true ).expectAbsent( true ).build() );
+            } catch ( final SavedButPostSaveFailedException e ) {
+                // The page IS stored; only the handling after the write failed. Counting it as a failure would make a
+                // retry hit the create-only guard ("already exists"), so report it as saved, with a warning.
+                LOG.warn( "Import of '{}' was saved but its post-save handling failed: {}", name, e.getMessage(), e );
+                warnings.add( "post_save_failed: " + e.getMessage() );
+            }
             FrontmatterWarningSink.drain( name ).forEach( v -> warnings.add( "frontmatter: " + v.message() ) );
             ContentWarningSink.drain().forEach( v -> warnings.add( "content: " + v.message() ) );
             return warnings;

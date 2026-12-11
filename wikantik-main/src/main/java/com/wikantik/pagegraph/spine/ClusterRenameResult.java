@@ -33,16 +33,26 @@ import java.util.Map;
  *  @param to       its new path
  *  @param renamed  slugs successfully rewritten
  *  @param failures slug to failure message, for pages that did not move
+ *  @param warnings slug to warning, for pages that <i>did</i> move (they are in {@code renamed}) but whose
+ *                  post-save handling failed ({@code post_save_failed: ...}); not failures
  */
 public record ClusterRenameResult(
         String from,
         String to,
         List< String > renamed,
-        Map< String, String > failures ) {
+        Map< String, String > failures,
+        Map< String, String > warnings ) {
 
     public ClusterRenameResult {
         renamed  = renamed  == null ? List.of() : List.copyOf( renamed );
         failures = failures == null ? Map.of()  : Map.copyOf( failures );
+        warnings = warnings == null ? Map.of()  : Map.copyOf( warnings );
+    }
+
+    /** A result with no warnings. */
+    public ClusterRenameResult( final String from, final String to, final List< String > renamed,
+                                final Map< String, String > failures ) {
+        this( from, to, renamed, failures, Map.of() );
     }
 
     /** Whether every page moved. */

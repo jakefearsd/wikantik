@@ -196,6 +196,25 @@ class ClusterRenameServiceTest {
         assertTrue( result.failures().get( "MLHub" ).contains( "disk full" ) );
     }
 
+    /** BH-A16: a page that was stored but whose post-save handling failed counts as renamed, with a warning. */
+    @Test
+    void apply_counts_a_post_save_failure_as_renamed_with_a_warning() throws Exception {
+        corpus( "machine-learning",
+                page( "MLHub", PageType.HUB, "machine-learning" ),
+                page( "InferenceServing", PageType.ARTICLE, "machine-learning/mlops" ) );
+        doThrow( new com.wikantik.api.pages.SavedButPostSaveFailedException( "MLHub",
+                         new com.wikantik.api.pages.SaveOutcome( null, 2, false ), new IllegalStateException( "index down" ) ) )
+                .when( saveHelper ).saveText( eq( "MLHub" ), anyString(), any() );
+
+        final ClusterRenameResult result = service.apply( "machine-learning", "ml", "tester" );
+
+        assertTrue( result.renamed().contains( "MLHub" ) );
+        assertTrue( result.failures().isEmpty(), result.failures()::toString );
+        assertTrue( result.complete() );
+        assertTrue( result.warnings().get( "MLHub" ).contains( "post_save_failed" ) );
+        assertTrue( result.warnings().get( "MLHub" ).contains( "index down" ) );
+    }
+
     // -------------------------------------------------------------------------
     // ClusterDeclarationDesign Phase 5 — multi-membership pages
     // -------------------------------------------------------------------------

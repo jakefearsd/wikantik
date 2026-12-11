@@ -158,6 +158,7 @@ public class RenameClusterTool extends DefaultAuthorTool {
         payload.put( "pageCount", plan.changes().size() );
         payload.put( "renamed", result.renamed() );
         payload.put( "failures", result.failures() );
+        payload.put( "warnings", result.warnings() );
         payload.put( "complete", result.complete() );
         return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, payload );
     }

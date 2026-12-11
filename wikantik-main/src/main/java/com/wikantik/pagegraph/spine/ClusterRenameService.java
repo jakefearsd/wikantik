@@ -30,6 +30,7 @@ import com.wikantik.api.pagegraph.StructuralFilter;
 import com.wikantik.api.pagegraph.StructuralIndexService;
 import com.wikantik.api.pages.PageSaveHelper;
 import com.wikantik.api.pages.SaveOptions;
+import com.wikantik.api.pages.SavedButPostSaveFailedException;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -190,10 +191,18 @@ public final class ClusterRenameService {
 
         final List< String > renamed = new ArrayList<>();
         final Map< String, String > failures = new LinkedHashMap<>();
+        final Map< String, String > warnings = new LinkedHashMap<>();
         for ( final ClusterRenamePlan.PageChange change : plan.changes() ) {
             try {
                 rewriteCluster( from, to, change, actor );
                 renamed.add( change.slug() );
+            } catch ( final SavedButPostSaveFailedException e ) {
+                // The page IS rewritten; only the handling after the write failed. Reporting it as a failure
+                // would send the caller to retry a page that has already moved.
+                LOG.warn( "rename_cluster: '{}' was rewritten but its post-save handling failed: {}",
+                          change.slug(), e.getMessage() );
+                renamed.add( change.slug() );
+                warnings.put( change.slug(), "post_save_failed: " + e.getMessage() );
             } catch ( final Exception e ) {
                 // Never abort the sweep: a page that cannot be written leaves the rest
                 // renameable, and the caller gets a precise list to retry.
@@ -204,7 +213,7 @@ public final class ClusterRenameService {
         }
         LOG.info( "rename_cluster: '{}' -> '{}': {} page(s) rewritten, {} failed",
                   from, to, renamed.size(), failures.size() );
-        return new ClusterRenameResult( from, to, renamed, failures );
+        return new ClusterRenameResult( from, to, renamed, failures, warnings );
     }
 
     /**

@@ -120,6 +120,7 @@ public class AdminClusterResource extends RestServletBase {
         payload.put( "pageCount", plan.changes().size() );
         payload.put( "renamed", result.renamed() );
         payload.put( "failures", result.failures() );
+        payload.put( "warnings", result.warnings() );
         payload.put( "complete", result.complete() );
         sendJson( response, payload );
     }

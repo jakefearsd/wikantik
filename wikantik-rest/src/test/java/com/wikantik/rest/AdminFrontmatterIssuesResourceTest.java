@@ -100,10 +100,10 @@ class AdminFrontmatterIssuesResourceTest {
         org.mockito.Mockito.verify( resp ).setStatus( 500 );
         final String out = body.toString();
         assertTrue( out.contains( "page enumeration failed" ), out );
-        // The message must round-trip through a JSON parser unchanged.
-        assertEquals( "boom \"quoted\" back\\slash",
-                JsonParser.parseString( out ).getAsJsonObject().get( "error" ).getAsString()
-                        .replace( "page enumeration failed: ", "" ) );
+        // The provider's message stays in the server log; the body is valid JSON with a fixed text.
+        assertTrue( !out.contains( "boom" ), out );
+        assertEquals( "page enumeration failed; see server log",
+                JsonParser.parseString( out ).getAsJsonObject().get( "error" ).getAsString() );
     }
 
     // ------------------------------------------------------------------ 200

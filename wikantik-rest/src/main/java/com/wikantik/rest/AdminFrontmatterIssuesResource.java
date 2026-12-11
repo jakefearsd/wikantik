@@ -81,7 +81,7 @@ public class AdminFrontmatterIssuesResource extends RestServletBase {
             LOG.error( "frontmatter audit: getAllPages failed: {}", e.getMessage(), e );
             resp.setStatus( 500 );
             resp.setContentType( "application/json; charset=UTF-8" );
-            resp.getWriter().write( RestJson.errorBody( "page enumeration failed: " + e.getMessage() ) );
+            resp.getWriter().write( RestJson.errorBody( "page enumeration failed; see server log" ) );
             return;
         }
         int scanned = 0;

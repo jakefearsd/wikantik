@@ -161,7 +161,7 @@ public class ScimGroupResource extends AbstractScimServlet {
             sendError( resp, 404, null, "Group not found after create: " + displayName );
         } catch ( final WikiException e ) {
             LOG.warn( "SCIM create group={} failed: {}", displayName, e.getMessage(), e );
-            sendError( resp, 500, null, "Failed to create group: " + e.getMessage() );
+            sendError( resp, 500, null, "Failed to create group" );
         } catch ( final Exception e ) {
             LOG.warn( "SCIM create group={} unexpected error: {}", displayName, e.getMessage(), e );
             sendError( resp, 500, null, "Internal error creating group" );
@@ -253,7 +253,7 @@ public class ScimGroupResource extends AbstractScimServlet {
             sendError( resp, 404, null, "Group not found: " + name );
         } catch ( final WikiException e ) {
             LOG.warn( "SCIM PUT group={} failed: {}", name, e.getMessage(), e );
-            sendError( resp, 500, null, "Failed to update group: " + e.getMessage() );
+            sendError( resp, 500, null, "Failed to update group" );
         } catch ( final Exception e ) {
             LOG.warn( "SCIM PUT group={} unexpected error: {}", name, e.getMessage(), e );
             sendError( resp, 500, null, "Internal error updating group" );
@@ -303,7 +303,7 @@ public class ScimGroupResource extends AbstractScimServlet {
             sendError( resp, 404, null, "Group not found after patch: " + name );
         } catch ( final WikiException e ) {
             LOG.warn( "SCIM PATCH group={} failed: {}", name, e.getMessage(), e );
-            sendError( resp, 500, null, "Failed to patch group: " + e.getMessage() );
+            sendError( resp, 500, null, "Failed to patch group" );
         } catch ( final Exception e ) {
             LOG.warn( "SCIM PATCH group={} unexpected error: {}", name, e.getMessage(), e );
             sendError( resp, 500, null, "Internal error patching group" );
@@ -325,7 +325,7 @@ public class ScimGroupResource extends AbstractScimServlet {
             sendError( resp, 404, null, "Group not found: " + name );
         } catch ( final WikiSecurityException e ) {
             LOG.warn( "SCIM DELETE group={} security error: {}", name, e.getMessage(), e );
-            sendError( resp, 500, null, "Failed to delete group: " + e.getMessage() );
+            sendError( resp, 500, null, "Failed to delete group" );
         } catch ( final Exception e ) {
             LOG.warn( "SCIM DELETE group={} unexpected error: {}", name, e.getMessage(), e );
             sendError( resp, 500, null, "Internal error deleting group" );

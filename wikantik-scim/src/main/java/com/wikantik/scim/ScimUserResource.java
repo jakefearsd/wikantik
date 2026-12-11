@@ -395,7 +395,7 @@ public class ScimUserResource extends AbstractScimServlet {
             sendError( resp, 404, null, "User not found: " + id );
         } catch ( final WikiSecurityException e ) {
             LOG.warn( "SCIM DELETE user uid={} security error: {}", id, e.getMessage(), e );
-            sendError( resp, 500, null, "Failed to deactivate user: " + e.getMessage() );
+            sendError( resp, 500, null, "Failed to deactivate user" );
         } catch ( final Exception e ) {
             LOG.warn( "SCIM DELETE user uid={} error: {}", id, e.getMessage(), e );
             sendError( resp, 500, null, "Internal error deactivating user" );

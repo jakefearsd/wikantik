@@ -809,6 +809,7 @@ class ScimGroupResourceTest {
 
         verify( resp ).setStatus( 500 );
         assertTrue( sw.toString().contains( "Failed to delete group" ) );
+        org.junit.jupiter.api.Assertions.assertFalse( sw.toString().contains( "cannot delete" ) );
     }
 
     @Test

@@ -201,6 +201,7 @@ class ScimGroupResourceBehaviourTest {
         resource.doPost( req, resp );
         verify( resp ).setStatus( 500 );
         assertTrue( responseJson().get( "detail" ).getAsString().startsWith( "Failed to create group" ) );
+        org.junit.jupiter.api.Assertions.assertFalse( responseJson().get( "detail" ).getAsString().contains( "store down" ) );
     }
 
     @Test
@@ -341,6 +342,7 @@ class ScimGroupResourceBehaviourTest {
         resource.service( req, resp );
         verify( resp ).setStatus( 500 );
         assertTrue( responseJson().get( "detail" ).getAsString().startsWith( "Failed to update group" ) );
+        org.junit.jupiter.api.Assertions.assertFalse( responseJson().get( "detail" ).getAsString().contains( "disk" ) );
     }
 
     // ------------------------------------------------------------------ patch
@@ -425,6 +427,7 @@ class ScimGroupResourceBehaviourTest {
         patch( "Devs", "{\"Operations\":[]}" );
         verify( resp ).setStatus( 500 );
         assertTrue( responseJson().get( "detail" ).getAsString().startsWith( "Failed to patch group" ) );
+        org.junit.jupiter.api.Assertions.assertFalse( responseJson().get( "detail" ).getAsString().contains( "disk" ) );
     }
 
     // ------------------------------------------------------------------ URL derivation

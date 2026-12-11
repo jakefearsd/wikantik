@@ -1537,6 +1537,7 @@ class ScimUserResourceTest {
 
         verify( resp ).setStatus( 500 );
         assertTrue( sw.toString().contains( "Failed to deactivate user" ) );
+        org.junit.jupiter.api.Assertions.assertFalse( sw.toString().contains( "lock denied" ) );
     }
 
     @Test

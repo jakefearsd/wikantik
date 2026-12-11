@@ -186,7 +186,7 @@ public class ToolsOpenApiServlet extends HttpServlet {
             metrics.recordSearchError();
             LOG.warn( "search_wiki failed for '{}': {}", query, e.getMessage() );
             ToolsHttp.writeJsonError( resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "search failed: " + e.getMessage() );
+                    "search failed; see server log" );
         }
     }
 
@@ -223,7 +223,7 @@ public class ToolsOpenApiServlet extends HttpServlet {
             metrics.recordGetPageError();
             LOG.warn( "get_page failed for '{}': {}", pageName, e.getMessage() );
             ToolsHttp.writeJsonError( resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "get_page failed: " + e.getMessage() );
+                    "get_page failed; see server log" );
         }
     }
 }

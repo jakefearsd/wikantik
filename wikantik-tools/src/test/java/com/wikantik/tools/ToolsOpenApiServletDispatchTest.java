@@ -219,7 +219,7 @@ class ToolsOpenApiServletDispatchTest {
         new ToolsOpenApiServlet( CONFIG, metrics, tool, null ).doPost( post( "/search_wiki", "{\"query\":\"q\"}" ), out.resp );
 
         assertEquals( 500, out.status );
-        assertJson( "{\"error\":\"search failed: permission check failed\"}", out.text() );
+        assertJson( "{\"error\":\"search failed; see server log\"}", out.text() );
         assertEquals( 1, metrics.searchError() );
         assertEquals( 0, metrics.searchSuccess() );
     }
@@ -327,7 +327,7 @@ class ToolsOpenApiServletDispatchTest {
         new ToolsOpenApiServlet( CONFIG, metrics, null, tool ).doGet( get( "/page/P", null ), out.resp );
 
         assertEquals( 500, out.status );
-        assertJson( "{\"error\":\"get_page failed: db down\"}", out.text() );
+        assertJson( "{\"error\":\"get_page failed; see server log\"}", out.text() );
         assertEquals( 1, metrics.getPageError() );
         assertEquals( 0, metrics.getPageForbidden() );
     }

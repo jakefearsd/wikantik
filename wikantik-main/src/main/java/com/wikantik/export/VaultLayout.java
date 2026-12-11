@@ -58,7 +58,7 @@ public final class VaultLayout {
         final Map< String, String > pathBySlug = new LinkedHashMap<>();
         final Map< String, String > basenameBySlug = new LinkedHashMap<>();
         final Map< String, String > aliasBySlug = new LinkedHashMap<>();
-        final Map< String, Integer > basenameCounts = new HashMap<>();
+        final java.util.Set< String > usedBasenames = new java.util.HashSet<>();
 
         pages.stream()
                 .sorted( ( a, b ) -> a.slug().compareTo( b.slug() ) )
@@ -68,14 +68,15 @@ public final class VaultLayout {
                             ? UNCLUSTERED_DIR
                             : sanitizeSegments( page.cluster() );
                     final String sanitizedBase = sanitizeBasename( slug );
-                    final String lowerKey = sanitizedBase.toLowerCase( Locale.ROOT );
-                    final int count = basenameCounts.merge( lowerKey, 1, Integer::sum );
-
-                    final String basename = count == 1 ? sanitizedBase : sanitizedBase + "~" + count;
+                    // A suffixed name may itself be a real page's name ("a", "A", "a~2"), so keep counting until unused.
+                    String basename = sanitizedBase;
+                    for ( int n = 2; !usedBasenames.add( basename.toLowerCase( Locale.ROOT ) ); n++ ) {
+                        basename = sanitizedBase + "~" + n;
+                    }
                     pathBySlug.put( slug, folder + "/" + basename + ".md" );
                     basenameBySlug.put( slug, basename );
 
-                    if ( count > 1 || !basename.equals( slug ) ) {
+                    if ( !basename.equals( slug ) ) {
                         aliasBySlug.put( slug, slug );
                     }
                 } );

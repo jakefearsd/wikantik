@@ -52,6 +52,15 @@ class VaultLayoutTest {
         assertNull( l.basename( "NotInExport" ) );
     }
 
+    /** A real page named like a generated {@code ~2} suffix must not make two pages share one file. */
+    @Test void suffixedBasenameNeverCollidesWithARealPageName() {
+        final VaultLayout l = VaultLayout.plan( List.of( p( "A", null ), p( "a", null ), p( "a~2", null ) ), List.of() );
+        final java.util.Set< String > paths = new java.util.HashSet<>();
+        for ( final String slug : List.of( "A", "a", "a~2" ) ) {
+            assertTrue( paths.add( l.pagePath( slug ).toLowerCase( java.util.Locale.ROOT ) ), "duplicate path for " + slug );
+        }
+    }
+
     /** A {@code cluster:} value is only WARNING-validated, so it can carry traversal segments. */
     @Test void traversalClusterStaysInsideVault() {
         final VaultLayout l = VaultLayout.plan( List.of( p( "Evil", "../../evil" ), p( "Dots", "./a//b/.." ),

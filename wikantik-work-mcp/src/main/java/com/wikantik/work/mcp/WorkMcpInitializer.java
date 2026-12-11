@@ -211,17 +211,35 @@ public class WorkMcpInitializer implements ServletContextListener {
             thrown = e;
             throw e;
         } finally {
-            McpCallEvent.emit( "work", tool.name(), clientName, sessionHash,
-                thrown == null && !( result != null && Boolean.TRUE.equals( result.isError() ) ), System.nanoTime() - t0,
-                McpCallEvent.responseBytes( result ), thrown != null ? thrown.getClass().getSimpleName()
-                    : result != null && Boolean.TRUE.equals( result.isError() ) ? "tool_error" : null );
+            emitCallEvent( tool, clientName, sessionHash, t0, result, thrown );
         }
+        logCall( tool, actor, t0, result );
+        return result;
+    }
+
+    private static void emitCallEvent( final WorkMcpTool tool, final String clientName, final String sessionHash,
+                                       final long t0, final McpSchema.CallToolResult result,
+                                       final Throwable thrown ) {
+        final boolean toolError = result != null && Boolean.TRUE.equals( result.isError() );
+        McpCallEvent.emit( "work", tool.name(), clientName, sessionHash,
+            thrown == null && !toolError, System.nanoTime() - t0,
+            McpCallEvent.responseBytes( result ), thrown != null ? thrown.getClass().getSimpleName()
+                : toolError ? "tool_error" : null );
+    }
+
+    private static void logCall( final WorkMcpTool tool, final Actor actor, final long t0,
+                                 final McpSchema.CallToolResult result ) {
         // Writes at INFO (they change state); reads at DEBUG, or an agent polling the board floods the log.
         LOG.log( tool.writes() ? Level.INFO : Level.DEBUG, "Work MCP tools/call name={} caller={} durationMs={} "
-                + "isError={}", tool.name(),
-                actor == null ? "none" : actor.kind() == Actor.Kind.AGENT ? "agent:" + actor.agentId() : "person",
+                + "isError={}", tool.name(), callerLabel( actor ),
                 ( System.nanoTime() - t0 ) / 1_000_000L, Boolean.TRUE.equals( result.isError() ) );
-        return result;
+    }
+
+    private static String callerLabel( final Actor actor ) {
+        if ( actor == null ) {
+            return "none";
+        }
+        return actor.kind() == Actor.Kind.AGENT ? "agent:" + actor.agentId() : "person";
     }
 
     /** The server-level instructions advertised in the MCP {@code initialize} reply. */

@@ -50,8 +50,7 @@ public final class OntologyWiringHelper {
                                      final DataSource dataSource,
                                      final PageManager pageManager,
                                      final com.wikantik.filters.FilterManager filterManager ) {
-        final boolean enabled = Boolean.parseBoolean(
-                props.getProperty( "wikantik.ontology.enabled", "true" ) );
+        final boolean enabled = boolProp( props, "wikantik.ontology.enabled", true );
         if ( !enabled ) {
             LOG.info( "ontology layer disabled (wikantik.ontology.enabled=false)" );
             return null;
@@ -94,8 +93,7 @@ public final class OntologyWiringHelper {
         // Event-incremental sync: re-project a page's graph on save/rename, remove on true delete.
         // Same ACL gate — a restricted page's save removes it from the public dataset. The TDB2
         // writes run on the queue's worker thread, coalesced per page, never on the save request.
-        final long coalesceMs = Long.parseLong(
-                props.getProperty( "wikantik.ontology.incremental.coalesce.ms", "500" ) );
+        final long coalesceMs = longProp( props, "wikantik.ontology.incremental.coalesce.ms", 500L );
         final OntologyPageSync pageSync = new OntologyPageSync( mgr, pageDao, pageManager, isPublic, publicIdentity, liveValues );
         final OntologyPageSyncQueue pageQueue = new OntologyPageSyncQueue( pageSync, coalesceMs );
         final OntologyEventListener pageListener = new OntologyEventListener( pageQueue );
@@ -116,10 +114,8 @@ public final class OntologyWiringHelper {
         // be needlessly aggressive I/O for the space it reclaims. 0 disables, matching the
         // rebuild interval's own 0=disabled convention. Compaction is due from the store's
         // persisted last-compaction time, so it survives the restart on every deploy.
-        final long rebuildIntervalHours = Long.parseLong(
-                props.getProperty( "wikantik.ontology.rebuild.interval.hours", "24" ) );
-        final long compactionIntervalHours = Long.parseLong(
-                props.getProperty( "wikantik.ontology.compaction.interval.hours", "168" ) );
+        final long rebuildIntervalHours = longProp( props, "wikantik.ontology.rebuild.interval.hours", 24L );
+        final long compactionIntervalHours = longProp( props, "wikantik.ontology.compaction.interval.hours", 168L );
         final OntologyRebuildScheduler scheduler =
                 new OntologyRebuildScheduler( coordinator, rebuildIntervalHours, compactionIntervalHours );
         scheduler.setMayRun( com.wikantik.ha.Ha::isActive );
@@ -136,6 +132,20 @@ public final class OntologyWiringHelper {
      * The rebuild coordinator over the live page source. Each source projects only ACL-public
      * resources (restricted pages are never materialized).
      */
+    static boolean boolProp( final Properties props, final String key, final boolean def ) {
+        return Boolean.parseBoolean( props.getProperty( key, String.valueOf( def ) ).trim() );
+    }
+
+    static long longProp( final Properties props, final String key, final long def ) {
+        try {
+            return Long.parseLong( props.getProperty( key, String.valueOf( def ) ).trim() );
+        } catch( final NumberFormatException e ) {
+            // A typo in the properties file must be visible; the default keeps startup alive.
+            LOG.warn( "Property '{}' value '{}' is not a number; using default {}: {}", key, props.getProperty( key ), def, e.getMessage() );
+            return def;
+        }
+    }
+
     static OntologyRebuildCoordinator newCoordinator( final OntologyModelManager mgr,
                                                       final java.util.function.Supplier< java.util.List< com.wikantik.ontology.projection.PageRecord > > pages,
                                                       final java.util.function.Predicate< String > isPublic ) {

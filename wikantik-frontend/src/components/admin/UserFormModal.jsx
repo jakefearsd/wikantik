@@ -120,12 +120,13 @@ export default function UserFormModal({ user, isOpen, onClose, onSave }) {
             )}
           </div>
           <div className="form-field">
-            <label>Email</label>
-            <input type="email" value={form.email} onChange={set('email')} />
+            <label htmlFor="user-form-email">Email</label>
+            <input id="user-form-email" type="email" value={form.email} onChange={set('email')} />
           </div>
           <div className="form-field">
-            <label>Bio</label>
+            <label htmlFor="user-form-bio">Bio</label>
             <textarea
+              id="user-form-bio"
               value={form.bio}
               onChange={set('bio')}
               maxLength={1000}
@@ -137,8 +138,8 @@ export default function UserFormModal({ user, isOpen, onClose, onSave }) {
             </small>
           </div>
           <div className="form-field">
-            <label>{isEdit ? 'New Password (leave blank to keep)' : 'Password'}</label>
-            <input type="password" value={form.password} onChange={set('password')} required={!isEdit} minLength={8} />
+            <label htmlFor="user-form-password">{isEdit ? 'New Password (leave blank to keep)' : 'Password'}</label>
+            <input id="user-form-password" type="password" value={form.password} onChange={set('password')} required={!isEdit} minLength={8} />
             {(!isEdit || form.password.length > 0) && (
               <small style={{ color: form.password.length >= 8 ? 'var(--color-success, #22c55e)' : 'var(--text-secondary)', marginTop: '0.25rem', display: 'block' }}>
                 {form.password.length} of 8 minimum characters

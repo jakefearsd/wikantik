@@ -327,6 +327,8 @@ public final class RestJson {
             new java.math.BigDecimal( e.getAsString() ).intValueExact();
             return false;
         } catch ( final ArithmeticException | NumberFormatException ex ) {
+            // Client-supplied JSON; the caller turns "malformed" into a 400.
+            LOG.debug( "JSON field '{}' is not an int that fits: {}", key, ex.getMessage() );
             return true;
         }
     }

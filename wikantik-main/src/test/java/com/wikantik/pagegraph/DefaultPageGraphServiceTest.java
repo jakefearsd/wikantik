@@ -136,6 +136,21 @@ class DefaultPageGraphServiceTest {
         assertEquals( "B", edge.target() );
     }
 
+    /** "S->Aa" and "S->BB" share a String.hashCode; two distinct edges must still get two distinct ids. */
+    @Test
+    void snapshot_edgesWhoseKeysCollideInHashStillGetDistinctIds() {
+        when( refMgr.findCreated() ).thenReturn( linkedSet( "S", "Aa", "BB" ) );
+        when( refMgr.findRefersTo( "S" ) ).thenReturn( List.of( "Aa", "BB" ) );
+        when( refMgr.findRefersTo( "Aa" ) ).thenReturn( List.of() );
+        when( refMgr.findRefersTo( "BB" ) ).thenReturn( List.of() );
+
+        final PageGraphSnapshot snap = service.snapshot( null );
+
+        assertEquals( 2, snap.edges().size() );
+        assertEquals( 2, snap.edges().stream().map( PageGraphEdge::id ).distinct().count(),
+                "edge ids must be unique: " + snap.edges() );
+    }
+
     @Test
     void snapshot_dedupesParallelEdgesBetweenSamePair() {
         // A may reference B multiple times (e.g., listed twice in the body).
@@ -317,8 +332,8 @@ class DefaultPageGraphServiceTest {
         }
         // An edge id must not be a hash of the hidden page's name, which a guessed name could confirm offline.
         for ( final String key : List.of( "SecretPage->OpenPage", "OpenPage->SecretPage" ) ) {
-            final String derivable = "pl-" + Integer.toHexString( key.hashCode() );
-            assertTrue( snap.edges().stream().noneMatch( e -> derivable.equals( e.id() ) ),
+            final String derivable = "pl-" + key;
+            assertTrue( snap.edges().stream().noneMatch( e -> derivable.equals( e.id() ) || e.id().contains( "SecretPage" ) ),
                     "edge id " + derivable + " is derivable from the hidden name: " + snap.edges() );
         }
         // And the opaque node id has a form no page name can take (".." is refused in page names, an attachment

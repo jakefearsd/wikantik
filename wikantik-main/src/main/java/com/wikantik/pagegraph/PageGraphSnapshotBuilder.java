@@ -116,7 +116,7 @@ final class PageGraphSnapshotBuilder {
                     continue;
                 }
                 edges.add( new PageGraphEdge(
-                        "pl-" + Integer.toHexString( key.hashCode() ),
+                        "pl-" + key,
                         srcId, tgtId, "page-link", "HUMAN_AUTHORED" ) );
                 degrees.computeIfAbsent( srcId, k -> new int[2] )[1]++;
                 degrees.computeIfAbsent( tgtId, k -> new int[2] )[0]++;

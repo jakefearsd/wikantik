@@ -21,6 +21,7 @@ export default function Combobox({
   const [matches, setMatches] = useState([]);
   const [open, setOpen] = useState(false);
   const debounceRef = useRef();
+  const searchSeqRef = useRef(0);
 
   // Resync the editable query from an externally-changed `value` prop without
   // an effect (which would clobber in-progress typing one render late) — the
@@ -31,7 +32,10 @@ export default function Combobox({
     setQuery(value ?? '');
   }
 
-  useEffect(() => () => clearTimeout(debounceRef.current), []);
+  useEffect(() => () => {
+    clearTimeout(debounceRef.current);
+    searchSeqRef.current += 1; // drop in-flight responses after unmount
+  }, []);
 
   const runSearch = (q) => {
     if (options) {
@@ -43,12 +47,18 @@ export default function Combobox({
       return;
     }
     if (fetchOptions) {
+      const seq = ++searchSeqRef.current;
       Promise.resolve(fetchOptions(q))
         .then((res) => {
+          if (seq !== searchSeqRef.current) return;
           setMatches(normalize(res));
           setOpen(true);
         })
-        .catch(() => setMatches([]));
+        .catch((e) => {
+          if (seq !== searchSeqRef.current) return;
+          console.warn('Combobox: fetchOptions failed', e);
+          setMatches([]);
+        });
     }
   };
 

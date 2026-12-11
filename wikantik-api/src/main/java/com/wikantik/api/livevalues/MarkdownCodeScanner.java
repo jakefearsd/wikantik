@@ -31,9 +31,6 @@ import java.util.regex.Pattern;
 final class MarkdownCodeScanner {
 
     private static final Pattern FENCE = Pattern.compile( "^\\s*(`{3,}|~{3,})(.*)$" );
-    private static final Pattern PREFIX =
-            Pattern.compile( "^(?:\\s*>)*(?:\\s*(?:[-*+]|\\d+[.)])(?=\\s))*" );
-    private static final Pattern ENDS_WITH_LIST_MARKER = Pattern.compile( ".*(?:[-*+]|\\d+[.)])" );
 
     private final Function< String, Resolution > resolve;
     private char fenceChar;
@@ -66,9 +63,64 @@ final class MarkdownCodeScanner {
         return result;
     }
 
+    /**
+     * The block-quote and list-marker prefix of a line: {@code (\\s*>)*(\\s*(marker)(?=\\s))*}, scanned by hand because
+     * the equivalent regex recurses once per repetition and overflows the stack on a long {@code > > > ...} line.
+     *
+     * @param end        index just past the last quote or marker (0 when there is none)
+     * @param listMarker whether the prefix ends with a list marker
+     */
+    private record Prefix( int end, boolean listMarker ) {
+    }
+
+    private static Prefix prefix( final String c ) {
+        final int n = c.length();
+        int end = 0;
+        int i = 0;
+        while( true ) {
+            final int j = skipWhitespace( c, i );
+            if( j < n && c.charAt( j ) == '>' ) {
+                end = j + 1;
+                i = end;
+            } else {
+                break;
+            }
+        }
+        boolean list = false;
+        while( true ) {
+            final int j = skipWhitespace( c, i );
+            int k = j;
+            if( k < n && ( c.charAt( k ) == '-' || c.charAt( k ) == '*' || c.charAt( k ) == '+' ) ) {
+                k++;
+            } else {
+                while( k < n && c.charAt( k ) >= '0' && c.charAt( k ) <= '9' ) {
+                    k++;
+                }
+                if( k == j || k >= n || ( c.charAt( k ) != '.' && c.charAt( k ) != ')' ) ) {
+                    break;
+                }
+                k++;
+            }
+            if( k >= n || !Character.isWhitespace( c.charAt( k ) ) ) {
+                break;
+            }
+            end = k;
+            i = k;
+            list = true;
+        }
+        return new Prefix( end, list );
+    }
+
+    private static int skipWhitespace( final String c, final int from ) {
+        int i = from;
+        while( i < c.length() && Character.isWhitespace( c.charAt( i ) ) ) {
+            i++;
+        }
+        return i;
+    }
+
     private static int prefixEnd( final String content ) {
-        final Matcher pm = PREFIX.matcher( content );
-        return pm.find() ? pm.end() : 0;
+        return prefix( content ).end();
     }
 
     private String insideFence( final String line, final String content ) {
@@ -85,7 +137,8 @@ final class MarkdownCodeScanner {
     }
 
     private String outsideFence( final String line, final String content, final boolean blank ) {
-        final int prefixEnd = prefixEnd( content );
+        final Prefix prefix = prefix( content );
+        final int prefixEnd = prefix.end();
         final Matcher fm = FENCE.matcher( content.substring( prefixEnd ) );
         final String result;
         if( fm.matches() && opensFence( fm.group( 1 ), fm.group( 2 ) ) ) {
@@ -100,7 +153,7 @@ final class MarkdownCodeScanner {
             result = expandOutsideInlineCode( line );
             prevIndentedCode = false;
         }
-        updateListContext( content, prefixEnd, blank );
+        updateListContext( content, prefix.listMarker(), blank );
         return result;
     }
 
@@ -113,8 +166,8 @@ final class MarkdownCodeScanner {
         return !blank && indented && !listContext && ( prevBlank || prevIndentedCode );
     }
 
-    private void updateListContext( final String content, final int prefixEnd, final boolean blank ) {
-        if( prefixEnd > 0 && ENDS_WITH_LIST_MARKER.matcher( content.substring( 0, prefixEnd ) ).matches() ) {
+    private void updateListContext( final String content, final boolean endsWithListMarker, final boolean blank ) {
+        if( endsWithListMarker ) {
             listContext = true;
         } else if( !blank && !Character.isWhitespace( content.charAt( 0 ) ) ) {
             listContext = false;

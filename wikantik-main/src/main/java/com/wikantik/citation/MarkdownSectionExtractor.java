@@ -32,7 +32,9 @@ import java.util.regex.Pattern;
  */
 public final class MarkdownSectionExtractor {
 
-    private static final Pattern ATX = Pattern.compile( "^(#{1,6})\\s+(.*?)\\s*#*\\s*$" );
+    private static final Pattern ATX = Pattern.compile( "^ {0,3}(#{1,6})\\s+(.*?)(?:\\s+#+)?\\s*$" );
+
+    private static final Pattern FENCE = Pattern.compile( "^ {0,3}(`{3,}|~{3,})" );
 
     public Optional< String > sectionText( final String rawBody, final String headingPath ) {
         final String body = FrontmatterParser.parse( rawBody == null ? "" : rawBody ).body();
@@ -45,9 +47,18 @@ public final class MarkdownSectionExtractor {
         int captureLevel = -1;
         StringBuilder capture = null;
 
+        String fence = null;   // the opening fence marker while inside a fenced code block
         for ( final String line : lines ) {
-            final Matcher m = ATX.matcher( line );
-            if ( m.matches() ) {
+            final String marker = fenceMarker( line );
+            if ( fence == null && marker != null ) {
+                fence = marker;
+            } else if ( fence != null && marker != null && marker.charAt( 0 ) == fence.charAt( 0 ) && marker.length() >= fence.length() ) {
+                fence = null;
+                if ( capture != null ) { capture.append( line ).append( '\n' ); }
+                continue;
+            }
+            final Matcher m = fence == null ? ATX.matcher( line ) : null;
+            if ( m != null && m.matches() ) {
                 final int level = m.group( 1 ).length();
                 if ( capture != null && level <= captureLevel ) {
                     return Optional.of( capture.toString() );      // section ended
@@ -64,6 +75,12 @@ public final class MarkdownSectionExtractor {
             }
         }
         return capture == null ? Optional.empty() : Optional.of( capture.toString() );
+    }
+
+    /** The leading run of three or more backticks or tildes of a fence line, or null. */
+    private static String fenceMarker( final String line ) {
+        final Matcher m = FENCE.matcher( line );
+        return m.find() ? m.group( 1 ) : null;
     }
 
     /** Splits and normalizes a " &gt; "-joined heading path into its comparable segments. */

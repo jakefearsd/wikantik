@@ -52,4 +52,31 @@ class MarkdownSectionExtractorTest {
     void unknownHeadingPathIsEmpty() {
         assertTrue( ex.sectionText( BODY, "Deploy > Nonexistent" ).isEmpty() );
     }
+
+    @Test
+    void aHashCommentInsideACodeFenceDoesNotEndTheSection() {
+        final String body = "## Setup\nInstall it:\n```bash\n# install\napt install foo\n```\n"
+            + "Then restart the service.\n## Other\nx\n";
+        final String s = ex.sectionText( body, "Setup" ).orElseThrow();
+        assertTrue( s.contains( "Then restart the service" ), s );
+    }
+
+    @Test
+    void aFencedHashLineIsNotAHeadingInThePath() {
+        final String body = "## Setup\n```\n# Fake\n```\n### Real\ntext\n";
+        assertTrue( ex.sectionText( body, "Setup > Real" ).isPresent() );
+        assertTrue( ex.sectionText( body, "Setup > Fake" ).isEmpty() );
+    }
+
+    @Test
+    void aHeadingEndingInHashKeepsItInTheTitle() {
+        final String body = "## C#\nManaged language.\n## Other\nx\n";
+        assertTrue( ex.sectionText( body, "C#" ).orElse( "" ).contains( "Managed language" ) );
+    }
+
+    @Test
+    void aClosingHashSequenceIsStillStripped() {
+        final String body = "## Closed ##\nbody text\n";
+        assertTrue( ex.sectionText( body, "Closed" ).orElse( "" ).contains( "body text" ) );
+    }
 }

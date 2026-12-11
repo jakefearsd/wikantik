@@ -242,7 +242,7 @@ public class DefaultPageRenamer implements PageRenamer {
 
     /** A reference definition {@code [label]: destination "title"}: group 1 is the lead-in, 2 the destination. */
     private static final Pattern REF_DEFINITION =
-            Pattern.compile( "^( {0,3}\\[(?!\\^)[^\\]\\r\\n]+\\]:[ \\t]*<?)([^\\s<>]+)", Pattern.MULTILINE );
+            Pattern.compile( "^( {0,3}\\[(?!\\^)[^\\]\\r\\n]+\\]:[ \\t]*<?)([^\\s<>]+)(?=>?(?:[ \\t]+[\"'(].*)?[ \\t]*(?:\\r?\\n|\\z))", Pattern.MULTILINE );
 
     /**
      * Rewrites the targets of {@code [text](Page)}, {@code [text](Page "title")}, {@code [Page]()} and

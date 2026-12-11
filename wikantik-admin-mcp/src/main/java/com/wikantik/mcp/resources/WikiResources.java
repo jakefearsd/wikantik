@@ -19,6 +19,7 @@
 package com.wikantik.mcp.resources;
 
 import io.modelcontextprotocol.server.McpServerFeatures;
+import io.modelcontextprotocol.spec.McpError;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -105,7 +106,15 @@ public class WikiResources {
             final String withoutPrefix = uri.substring( "wiki://pages/".length() );
             final int versionIdx = withoutPrefix.indexOf( "/version/" );
             final String pageName = withoutPrefix.substring( 0, versionIdx );
-            final int version = Integer.parseInt( withoutPrefix.substring( versionIdx + "/version/".length() ) );
+            final String versionText = withoutPrefix.substring( versionIdx + "/version/".length() );
+            final int version;
+            try {
+                version = Integer.parseInt( versionText );
+            } catch ( final NumberFormatException e ) {
+                LOG.warn( "resources/read refused a malformed page version in {}: {}", uri, e.getMessage() );
+                throw McpError.builder( McpSchema.ErrorCodes.INVALID_PARAMS )
+                        .message( "Invalid page version: must be a whole number" ).build();
+            }
             return readPage( pageName, version );
         } );
     }

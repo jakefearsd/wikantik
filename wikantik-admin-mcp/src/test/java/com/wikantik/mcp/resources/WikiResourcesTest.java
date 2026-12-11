@@ -166,4 +166,16 @@ class WikiResourcesTest {
         assertTrue( json.indexOf( "Alpha" ) < json.indexOf( "Beta" ), json );
         assertFalse( json.contains( "\"error\"" ), json );
     }
+
+    @org.junit.jupiter.api.Test
+    void aNonNumericOrOverflowingVersionIsInvalidParamsWithAGenericMessage() {
+        for ( final String v : new String[] { "abc", "99999999999", "" } ) {
+            final io.modelcontextprotocol.spec.McpError e = org.junit.jupiter.api.Assertions.assertThrows(
+                    io.modelcontextprotocol.spec.McpError.class,
+                    () -> readTemplate( "Wiki Page Version", "wiki://pages/P/version/" + v ), v );
+            assertEquals( -32602, e.getJsonRpcError().code(), v );
+            org.junit.jupiter.api.Assertions.assertFalse( e.getJsonRpcError().message().contains( "For input string" ),
+                    e.getJsonRpcError().message() );
+        }
+    }
 }

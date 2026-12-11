@@ -264,8 +264,9 @@ function ApiKeyFormModal({ isOpen, onClose, onSave }) {
 
         <form onSubmit={handleSubmit}>
           <div className="form-field">
-            <label>Principal (login)</label>
+            <label htmlFor="apikey-principal">Principal (login)</label>
             <input
+              id="apikey-principal"
               type="text"
               required
               value={form.principalLogin}
@@ -279,8 +280,9 @@ function ApiKeyFormModal({ isOpen, onClose, onSave }) {
           </div>
 
           <div className="form-field">
-            <label>Label</label>
+            <label htmlFor="apikey-label">Label</label>
             <input
+              id="apikey-label"
               type="text"
               value={form.label}
               onChange={set('label')}
@@ -290,8 +292,8 @@ function ApiKeyFormModal({ isOpen, onClose, onSave }) {
           </div>
 
           <div className="form-field">
-            <label>Scope</label>
-            <select value={form.scope} onChange={set('scope')}>
+            <label htmlFor="apikey-scope">Scope</label>
+            <select id="apikey-scope" value={form.scope} onChange={set('scope')}>
               {SCOPE_OPTIONS.map(opt => (
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
               ))}

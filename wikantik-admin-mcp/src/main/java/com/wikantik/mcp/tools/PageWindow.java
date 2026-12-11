@@ -43,7 +43,9 @@ final class PageWindow {
             if ( v == null ) {
                 continue;
             }
-            if ( !( v instanceof Number n ) || n.doubleValue() != Math.rint( n.doubleValue() ) ) {
+            // Infinity and 1e30 are "whole" to rint but far past any page: refuse them like any other non-integer.
+            if ( !( v instanceof Number n ) || n.doubleValue() != Math.rint( n.doubleValue() )
+                    || Math.abs( n.doubleValue() ) > Integer.MAX_VALUE ) {
                 return key + " must be an integer number of characters";
             }
             if ( "offset".equals( key ) && n.doubleValue() < 0 ) {

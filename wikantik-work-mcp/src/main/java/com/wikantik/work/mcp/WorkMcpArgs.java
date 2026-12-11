@@ -118,7 +118,9 @@ final class WorkMcpArgs {
         if ( v == null ) {
             throw new WorkValidationException( key, "is required." );
         }
-        if ( v instanceof Number n && n.doubleValue() == Math.rint( n.doubleValue() ) ) {
+        // Infinity and 1e30 are "whole" to rint but would clamp to Long.MAX_VALUE: only a double inside the long range is an id.
+        if ( v instanceof Number n && n.doubleValue() == Math.rint( n.doubleValue() )
+                && n.doubleValue() >= -0x1p63 && n.doubleValue() < 0x1p63 ) {
             return n.longValue();
         }
         throw new WorkValidationException( key, "must be a whole number." );

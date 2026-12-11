@@ -104,6 +104,10 @@ class WorkMcpArgsTest {
         refuses( "id", "is required.", () -> WorkMcpArgs.idArg( Map.of(), "id" ) );
         refuses( "id", "must be a whole number.", () -> WorkMcpArgs.idArg( Map.of( "id", 7.5 ), "id" ) );
         refuses( "id", "must be a whole number.", () -> WorkMcpArgs.idArg( Map.of( "id", "7" ), "id" ) );
+        refuses( "id", "must be a whole number.",
+                () -> WorkMcpArgs.idArg( Map.of( "id", Double.POSITIVE_INFINITY ), "id" ) );
+        refuses( "id", "must be a whole number.", () -> WorkMcpArgs.idArg( Map.of( "id", 1e30 ), "id" ) );
+        refuses( "id", "must be a whole number.", () -> WorkMcpArgs.idArg( Map.of( "id", -1e30 ), "id" ) );
     }
 
     @Test

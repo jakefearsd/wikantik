@@ -286,6 +286,8 @@ class ReadPageToolTest {
         assertTrue( refusal( Map.of( "offset", -1 ) ).contains( "offset must not be negative" ) );
         assertTrue( refusal( Map.of( "offset", "10" ) ).contains( "offset must be an integer" ) );
         assertTrue( refusal( Map.of( "limit", 2.5 ) ).contains( "limit must be an integer" ) );
+        assertTrue( refusal( Map.of( "limit", Double.POSITIVE_INFINITY ) ).contains( "limit must be an integer" ) );
+        assertTrue( refusal( Map.of( "offset", 1e30 ) ).contains( "offset must be an integer" ) );
         assertTrue( refusal( Map.of( "outline", true, "section", "Alpha" ) ).contains( "drop section" ) );
         assertTrue( refusal( Map.of( "outline", true, "offset", 3 ) ).contains( "drop offset" ) );
         assertTrue( refusal( Map.of( "outline", true, "limit", 3 ) ).contains( "drop limit" ) );

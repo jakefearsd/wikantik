@@ -117,7 +117,12 @@ public class ContentChunker {
             return out;
         }
 
-        Node root = FlexmarkParsers.parseBounded(PARSER, body);
+        Node root = FlexmarkParsers.tryParse(PARSER, body, "chunking of " + pageName);
+        if (root == null) {
+            // A degraded parse is not an empty page: fail this page's chunking so its existing chunks are kept and the
+            // failure is counted, instead of replacing them with nothing.
+            throw new IllegalStateException("page '" + pageName + "' cannot be chunked: its Markdown nests too deeply or exhausted the parse budget");
+        }
 
         // Within a section, short blocks merge forward into one chunk. Across a
         // heading boundary they MUST NOT — each chunk's heading_path has to match

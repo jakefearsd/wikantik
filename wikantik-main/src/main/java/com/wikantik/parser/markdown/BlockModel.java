@@ -205,7 +205,7 @@ final class BlockModel {
         final String text = shown.text();
         final int bodyStart = body ? 0 : FrontmatterParser.bodyOffset( text );
         final MarkdownBodySource.Prepared prepared = MarkdownBodySource.prepare( text.substring( bodyStart ) );
-        final Node document = FlexmarkParsers.parseBounded( PARSER, prepared.text() );
+        final Node document = FlexmarkParsers.parseBounded( PARSER, prepared.text(), "block model" );
         PARSES.get()[ 0 ]++;
         final BlockWalk.Result walk = BlockWalk.walk( document );
         final Coords coords = new Coords( shown.tracked(), prepared, bodyStart );

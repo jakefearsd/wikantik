@@ -65,7 +65,15 @@ class DeepInputDerivedReadsTest {
     void chunkingSurvives() throws Exception {
         final ContentChunker chunker = new ContentChunker( new ContentChunker.Config( 512, 150, 50, 0 ) );
         for ( final String body : HOSTILE ) {
-            onRequestStack( "ContentChunker", () -> chunker.chunk( "Hostile", FrontmatterParser.parse( body ) ) );
+            // a degraded parse is a failure of that page's chunking (existing chunks kept), not an empty page
+            onRequestStack( "ContentChunker", () -> {
+                try {
+                    chunker.chunk( "Hostile", FrontmatterParser.parse( body ) );
+                    throw new AssertionError( "a degraded parse must not look like an empty page" );
+                } catch ( final IllegalStateException expected ) {
+                    // reported as a failure, as intended
+                }
+            } );
             onRequestStack( "SectionAnchors", () -> SectionAnchors.byHeadingPath( body ) );
         }
     }
@@ -77,5 +85,21 @@ class DeepInputDerivedReadsTest {
             onRequestStack( "BlockModel", () -> BlockModel.read( body ) );
             onRequestStack( "MentionScanner", () -> MentionScanner.scan( body, "Self", List.of() ) );
         }
+    }
+
+    /** A staircase of nested lists (what the guard's per-line count cannot see) is cut off by the parse's read budget. */
+    @Test
+    void staircaseNestingIsBoundedInTime() throws Exception {
+        final StringBuilder b = new StringBuilder();
+        for ( int k = 0; b.length() < 250_000; k++ ) {
+            b.append( "\t".repeat( 50 * k ) ).append( "- ".repeat( 100 ) ).append( "x\n" );
+        }
+        final String body = b.toString();
+        final long t0 = System.nanoTime();
+        onRequestStack( "PageExcerpts", () -> PageExcerpts.excerpt( body, 200 ) );
+        onRequestStack( "HeadingSlugs", () -> HeadingSlugs.headingsBySlug( body ) );
+        onRequestStack( "SectionAnchors", () -> SectionAnchors.byHeadingPath( body ) );
+        final long ms = ( System.nanoTime() - t0 ) / 1_000_000;
+        org.junit.jupiter.api.Assertions.assertTrue( ms < 15_000, "three derived reads of a staircase took " + ms + " ms" );
     }
 }

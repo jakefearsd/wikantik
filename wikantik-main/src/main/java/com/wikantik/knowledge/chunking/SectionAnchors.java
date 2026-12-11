@@ -65,7 +65,7 @@ public final class SectionAnchors {
         if (body.isEmpty()) {
             return Map.of();
         }
-        final Document doc = FlexmarkParsers.parseBounded(PARSER, body);
+        final Document doc = FlexmarkParsers.parseBounded(PARSER, body, "section anchors");
         final Map<Heading, String> viewAnchors = HeadingSlugs.viewAnchors(doc);
         final Deque<Entry> stack = new ArrayDeque<>();
         final Map<List<String>, String> out = new HashMap<>();

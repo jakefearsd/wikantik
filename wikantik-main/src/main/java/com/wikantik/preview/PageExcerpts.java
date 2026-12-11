@@ -74,7 +74,7 @@ public final class PageExcerpts {
         final String masked = WikiLinkSyntax.toPlainText(
                 CALLOUT_MARKER.matcher( PLUGIN.matcher( withoutRules ).replaceAll( " " ) ).replaceAll( "$1" ) );
         final StringBuilder text = new StringBuilder();
-        for ( final Node block : FlexmarkParsers.parseBounded( PARSER, masked ).getChildren() ) {
+        for ( final Node block : FlexmarkParsers.parseBounded( PARSER, masked, "excerpt" ).getChildren() ) {
             if ( block instanceof Heading || block instanceof FencedCodeBlock || block instanceof IndentedCodeBlock
                     || block instanceof HtmlBlock || block instanceof ThematicBreak ) {
                 continue;

@@ -160,22 +160,41 @@ public final class FlexmarkParsers {
 
     /**
      * Parses {@code text} with {@code parser} unless its block nesting is absurd ({@link NestingGuard}, then the parsed tree's
-     * own depth): flexmark's walkers and renderers recurse once per level and a crafted page would overflow a request
-     * thread's stack. A refused, overflowing or too-deep text yields the EMPTY document and a WARN, so a derived read of one
-     * hostile page (excerpt, chunks, anchors, mentions, block model) degrades to nothing instead of failing its caller.
+     * own depth) or the parse exhausts its read budget ({@link BudgetedText}, which bounds a staircase of nesting the guard
+     * cannot see) or overflows the stack. Such a text is DEGRADED: this method yields the EMPTY document and a WARN naming
+     * {@code label}, so a derived read of one hostile page (excerpt, anchors, mentions, block model) degrades to nothing
+     * instead of failing its caller. A caller that must not mistake "nothing" for "the page is empty" uses
+     * {@link #tryParse}.
+     *
+     * @param label what is being read (a page name where the caller has one), for the log
      */
-    public static com.vladsch.flexmark.util.ast.Document parseBounded( final Parser parser, final CharSequence text ) {
+    public static com.vladsch.flexmark.util.ast.Document parseBounded( final Parser parser, final CharSequence text,
+                                                                        final String label ) {
+        final com.vladsch.flexmark.util.ast.Document document = tryParse( parser, text, label );
+        return document != null ? document : parser.parse( "" );
+    }
+
+    /** As {@link #parseBounded}, but {@code null} (after the same WARN) when the text is degraded. */
+    public static com.vladsch.flexmark.util.ast.Document tryParse( final Parser parser, final CharSequence text, final String label ) {
+        String reason;
         try {
-            if ( !NestingGuard.tooDeep( text ) ) {
-                final com.vladsch.flexmark.util.ast.Document document = parser.parse( text.toString() );
+            if ( NestingGuard.tooDeep( text ) ) {
+                reason = "nests blocks too deeply";
+            } else {
+                final BudgetedText budgeted = BudgetedText.of( text.toString(), BudgetedText.budgetFor( text.length() ) );
+                final com.vladsch.flexmark.util.ast.Document document = parser.parse( com.vladsch.flexmark.util.sequence.BasedSequence.of( budgeted ) );
+                budgeted.disarm();
                 if ( !MarkdownParser.tooDeep( document ) ) {
                     return document;
                 }
+                reason = "nests blocks too deeply";
             }
-            LOG.warn( "markdown parse: a {}-character text nests blocks too deeply; read as empty", text.length() );
         } catch ( final StackOverflowError e ) {
-            LOG.warn( "markdown parse: a {}-character text overflowed the stack; read as empty", text.length() );
+            reason = "overflowed the stack";
+        } catch ( final BudgetedText.Exhausted e ) {
+            reason = "exhausted its parse budget";
         }
-        return parser.parse( "" );
+        LOG.warn( "markdown parse: {} ({} characters) {}; read as empty", label, text.length(), reason );
+        return null;
     }
 }

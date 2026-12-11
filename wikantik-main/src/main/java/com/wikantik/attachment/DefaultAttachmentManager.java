@@ -332,6 +332,9 @@ public class DefaultAttachmentManager implements com.wikantik.api.managers.Attac
         }
 
         provider.deleteVersion( att );
+        // The newest version may just have changed: same follow-up as storeAttachment, or readers and search keep the removed content.
+        SearchSubsystemBridge.fromLegacyEngine( engine ).searchManager().reindexPage( att );
+        evictRenderCaches( att );
     }
 
     /** {@inheritDoc} */

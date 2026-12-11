@@ -248,6 +248,36 @@ class DefaultAttachmentManagerCITest {
         assertDoesNotThrow( () -> manager.deleteVersion( att ) );
     }
 
+    // ---- deleteVersion must invalidate what the removed version leaked into ----
+
+    @Test
+    void deleteVersion_evictsRenderCachesAndReindexesTheNowCurrentVersion() throws Exception {
+        final com.wikantik.render.RenderingManager rm = mock( com.wikantik.render.RenderingManager.class );
+        final Engine eng = MockEngineBuilder.engine()
+                .with( CachingManager.class, cachingManager )
+                .with( PageManager.class, pageManager )
+                .with( ReferenceManager.class, referenceManager )
+                .with( SearchManager.class, searchManager )
+                .with( com.wikantik.render.RenderingManager.class, rm )
+                .build();
+        final DefaultAttachmentManager mgr = new DefaultAttachmentManager( eng, new Properties() );
+        final com.wikantik.api.providers.AttachmentProvider provider = mock( com.wikantik.api.providers.AttachmentProvider.class );
+        final java.lang.reflect.Field f = DefaultAttachmentManager.class.getDeclaredField( "provider" );
+        f.setAccessible( true );
+        f.set( mgr, provider );
+        final Attachment att = mock( Attachment.class );
+        when( att.getName() ).thenReturn( "TestPage/photo.png" );
+        when( att.getParentName() ).thenReturn( "TestPage" );
+        when( att.getFileName() ).thenReturn( "photo.png" );
+
+        mgr.deleteVersion( att );
+
+        verify( provider ).deleteVersion( att );
+        verify( rm ).evictRenderCacheAndReferrers( "TestPage" );
+        verify( rm ).evictRenderCacheAndReferrers( "TestPage/photo.png" );
+        verify( searchManager ).reindexPage( att );
+    }
+
     // ---- deleteAttachment when provider is null ----
 
     @Test

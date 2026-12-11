@@ -154,7 +154,7 @@ public class ChangesResource extends RestServletBase {
     }
 
     private static final java.util.regex.Pattern STRICT_ISO = java.util.regex.Pattern.compile(
-            "\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?(?:Z|[+-]\\d{2}:\\d{2}))?" );
+            "\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2}))?" );
 
     /**
      * Parses an ISO 8601 datetime. Accepts {@code yyyy-MM-dd'T'HH:mm:ss'Z'},
@@ -165,6 +165,14 @@ public class ChangesResource extends RestServletBase {
         // SimpleDateFormat reads "2026-1-1", "26-01-01" and "02026-01-01" happily; fix the field widths first.
         if ( s == null || !STRICT_ISO.matcher( s ).matches() ) {
             throw new ParseException( String.valueOf( s ), 0 );
+        }
+        if ( s.indexOf( '.' ) >= 0 ) {
+            // Fractions of 1-9 digits (Instant.now(), Python isoformat): read exactly, not as SSS milliseconds.
+            try {
+                return Date.from( java.time.OffsetDateTime.parse( s ).toInstant() );
+            } catch ( final java.time.format.DateTimeParseException e ) {
+                throw new ParseException( s, Math.max( 0, e.getErrorIndex() ) );
+            }
         }
         final String[] patterns = {
             "yyyy-MM-dd'T'HH:mm:ss'Z'",

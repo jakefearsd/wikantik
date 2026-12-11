@@ -150,7 +150,11 @@ class ChangesResourceTest {
             "2026-04-11T12:00:00.250Z,2026-04-11T12:00:00.250Z",
             "2026-04-11T12:00:00+02:00,2026-04-11T10:00:00Z",
             "2026-04-11T12:00:00.500-05:00,2026-04-11T17:00:00.500Z",
-            "2026-04-11,2026-04-11T00:00:00Z" } )
+            "2026-04-11,2026-04-11T00:00:00Z",
+            "2026-04-11T12:00:00.123456Z,2026-04-11T12:00:00.123Z",
+            "2026-04-11T12:00:00.123456789Z,2026-04-11T12:00:00.123Z",
+            "2026-04-11T12:00:00.5Z,2026-04-11T12:00:00.500Z",
+            "2026-04-11T12:00:00.123456+02:00,2026-04-11T10:00:00.123Z" } )
     void parseIso8601ReadsEachAcceptedFormInUtc( final String text, final String expected ) throws ParseException {
         assertEquals( java.time.Instant.parse( expected ), ChangesResource.parseIso8601( text ).toInstant() );
     }
@@ -159,7 +163,8 @@ class ChangesResourceTest {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource( strings = { "2026-04-11banana", "2026-04-11T99:00:00Z", "2026-04-11T12:00:00Zjunk",
             "2026-04-11 12:00:00", "2026-04-11T12:00", "2026-13-01", "2026-02-30", "", "yesterday", "2026-04-11T12:00:00",
-            "2026-1-1", "+2026-01-01", "2026-1-01", "2026-01-1", "26-01-01", "02026-01-01", "-2026-01-01", "2026-04-11T1:00:00Z" } )
+            "2026-1-1", "+2026-01-01", "2026-1-01", "2026-01-1", "26-01-01", "02026-01-01", "-2026-01-01", "2026-04-11T1:00:00Z", "2026-04-11T12:00:00.Z",
+            "2026-04-11T12:00:00.1234567890Z", "2026-04-11T99:00:00.123456Z" } )
     void parseIso8601RefusesAnythingButAWholeDate( final String text ) {
         org.junit.jupiter.api.Assertions.assertThrows( ParseException.class, () -> ChangesResource.parseIso8601( text ), text );
     }

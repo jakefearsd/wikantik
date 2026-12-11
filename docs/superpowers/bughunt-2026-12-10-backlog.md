@@ -58,8 +58,8 @@ likely fix. "Size" is a rough guess: S = under an hour, M = a few hours, L = des
 
 | Id | What |
 |---|---|
-| BH-D1 | **Prod risk on 2.9.13 until the hunt ships:** one deeply nested page (`> > > …` / `1. 1. …`) breaks `/api/recent-articles` for everyone (fixed on the branch: F3). |
-| BH-D2 | Before deploying the hunt, run the final `NestingGuard.tooDeep`, the 500-marker access-rule pre-check and `MarkdownParser.tooDeep(Node)` (AST depth 100; it counts every level, inline nodes and table wrappers included, not only quotes and lists) over the **prod** page store, read-only, to confirm no live page trips them (a rule page with one line of 501–1,100 markers would lock to admins; a too-deep page renders as preformatted text). |
+| BH-D1 | **Done (2.9.14, deployed 2026-12-11):** one deeply nested page no longer breaks `/api/recent-articles` (F3); prod answers 200. |
+| BH-D2 | **Done 2026-12-11, clean:** `NestingGuard.tooDeep`, the 500-marker access-rule pre-check and `MarkdownParser.tooDeep(Node)` over all 1,264 current prod pages (pulled read-only before the 2.9.14 deploy): no page trips any of them; deepest AST 10 levels; every page renders on 2.9.14 code without error on a 1 MB stack. |
 | BH-D5 | Render change for existing pages: a link `[t](Page#frag)` now gets the heading-slug fragment instead of `#section-…` (intended; shared with citations). A percent-encoded fragment such as `#My%20Heading` slugs to `my20heading`, so old links written that way no longer land on the heading. |
 | BH-D3 | Prod pages may already carry link text corrupted by the old rename behaviour (fixed in F5). A scan for `[X](Y)` where X is an old page name would find them. |
 | BH-D4 | Local dev DB residue from the MCP probes: one snooze row with a bogus type, one test agent report (id 1), fuzz rows in `retrieval_query_log`. Test API key 2469 is revoked. |

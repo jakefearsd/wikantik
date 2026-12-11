@@ -18,13 +18,16 @@
  */
 package com.wikantik.parser.markdown;
 
+import java.util.Arrays;
+import java.util.BitSet;
+
 /**
  * Refuses, before Flexmark sees the text, a body whose block nesting is absurd. Flexmark finalizes nested containers
  * quadratically ({@code "1. " x 40000} on one line takes seconds) and its renderers and visitors recurse once per level
  * (a stack overflow at a few thousand). Real pages nest a handful of levels, so the bound is generous; one linear pass
  * over the text finds an offender.
  *
- * <p>Code is not nesting: fenced code, indented code, {@code $$} math (when closed) and HTML comments are skipped, each
+ * <p>Code is not nesting: fenced code, indented code, {@code $$} math (when closed in its own container) and HTML comments are skipped, each
  * only for as long as its own container lasts, and an opener must sit at most three columns inside its container. A line
  * that stacks more than {@link #MAX_LINE_MARKERS} markers is too deep whatever follows it on the line, except a short
  * thematic break ({@code - - - ...}, at most {@link #MAX_BREAK_MARKERS} markers), which is a rule and not a stack.
@@ -51,7 +54,8 @@ public final class NestingGuard {
         boolean prevBlank = true;
         boolean prevIndentedCode;
         boolean listContext;
-        boolean noDollarCloser;
+        /** Line starts of the {@code $$} lines whose math closes in their own container; found on the first one. */
+        BitSet closedMath;
     }
 
     /** What the container prefix of one line holds. */
@@ -68,7 +72,7 @@ public final class NestingGuard {
             while ( end < n && body.charAt( end ) != '\n' ) {
                 end++;
             }
-            if ( line( body, i, end, n, st ) ) {
+            if ( line( body, i, end, st ) ) {
                 return true;
             }
             i = end + 1;
@@ -76,7 +80,7 @@ public final class NestingGuard {
         return false;
     }
 
-    private static boolean line( final CharSequence s, final int from, final int rawEnd, final int n, final State st ) {
+    private static boolean line( final CharSequence s, final int from, final int rawEnd, final State st ) {
         int end = rawEnd;
         if ( end > from && s.charAt( end - 1 ) == '\r' ) {
             end--;
@@ -110,7 +114,7 @@ public final class NestingGuard {
         final int r = p.content();
         final int indent = columns( s, p.markers() > 0 ? Math.min( p.lastEnd() + 1, r ) : from, r );
         st.prevIndentedCode = false;
-        if ( indent <= 3 && r < end && opens( s, from, end, rawEnd, r, n, p, st ) ) {
+        if ( indent <= 3 && r < end && opens( s, from, end, r, p, st ) ) {
             st.prevBlank = blank;
             return false;
         }
@@ -124,8 +128,8 @@ public final class NestingGuard {
     }
 
     /** Starts a fence, comment or math region at {@code r} when the line opens one; whether it did. */
-    private static boolean opens( final CharSequence s, final int from, final int end, final int rawEnd, final int r, final int n,
-                                  final Prefix p, final State st ) {
+    private static boolean opens( final CharSequence s, final int from, final int end, final int r, final Prefix p,
+                                  final State st ) {
         final char c = s.charAt( r );
         final int contentCols = columns( s, from, r );
         if ( c == '`' || c == '~' ) {
@@ -141,12 +145,14 @@ public final class NestingGuard {
             }
             return false;
         }
-        if ( c == '$' && isDollars( s, r, end ) && !st.noDollarCloser ) {
-            if ( dollarCloserAfter( s, rawEnd + 1, n ) ) {
+        if ( c == '$' && isDollars( s, r, end ) ) {
+            if ( st.closedMath == null ) {
+                st.closedMath = closedMath( s );
+            }
+            if ( st.closedMath.get( from ) ) {
                 begin( st, Region.MATH, p, contentCols );
                 return true;
             }
-            st.noDollarCloser = true;
             return false;
         }
         if ( c == '<' && startsComment( s, r, end ) ) {
@@ -303,24 +309,94 @@ public final class NestingGuard {
         return end - from == 2 && s.charAt( from ) == '$' && s.charAt( from + 1 ) == '$';
     }
 
-    /** Whether a later line is exactly {@code $$} (an unclosed one is not math: the body converter pairs only closed ones). */
-    private static boolean dollarCloserAfter( final CharSequence s, final int from, final int n ) {
-        int i = from;
-        while ( i < n ) {
-            int end = i;
-            while ( end < n && s.charAt( end ) != '\n' ) {
-                end++;
+    /**
+     * The line starts of every {@code $$} line whose math closes in its own container (an unclosed one is not math: the
+     * body converter pairs only closed ones), found in one backward pass so that many openers cost one scan. A region
+     * opened at quote depth {@code q} lasts while lines keep {@code q} quotes and closes at the first {@code $$} line
+     * of exactly that depth; one opened in a list item lasts while non-blank lines keep its indent and closes at the
+     * first unquoted {@code $$} line, as {@link #continuesRegion} and {@link #closeRegionIfEnds} read it.
+     */
+    private static BitSet closedMath( final CharSequence s ) {
+        final BitSet closed = new BitSet( s.length() + 1 );
+        // nearest later line closing a region of q quotes, by start offset
+        final int[] nextCloser = new int[ MAX_LINE_MARKERS + 1 ];
+        Arrays.fill( nextCloser, Integer.MAX_VALUE );
+        // nearer-to-farther lines each quoted less than all lines before it (quote counts strictly increase bottom to top)
+        int[] stackQuotes = new int[ 16 ];
+        int[] stackStart = new int[ 16 ];
+        int top = 0;
+        // least indent of the non-blank lines up to the nearest later unquoted $$ line; -1 when there is none
+        int minIndent = -1;
+        int e = s.length();
+        while ( true ) {
+            int start = e;
+            while ( start > 0 && s.charAt( start - 1 ) != '\n' ) {
+                start--;
             }
-            int e = end;
-            if ( e > i && s.charAt( e - 1 ) == '\r' ) {
-                e--;
+            int end = e;
+            if ( end > start && s.charAt( end - 1 ) == '\r' ) {
+                end--;
             }
-            if ( isDollars( s, firstNonSpace( s, i, e ), e ) ) {
-                return true;
+            if ( end - start >= 2 && s.charAt( end - 1 ) == '$' && s.charAt( end - 2 ) == '$' ) {
+                final Prefix p = prefix( s, start, end );
+                if ( p.content() == end - 2 && p.markers() <= MAX_LINE_MARKERS ) {
+                    final int q = p.quotes();
+                    final boolean closes;
+                    if ( q == 0 ) {
+                        closes = minIndent >= ( p.list() ? columns( s, start, end - 2 ) : 0 );
+                    } else {
+                        int lo = 0;
+                        int hi = top - 1;
+                        int ends = Integer.MAX_VALUE;
+                        while ( lo <= hi ) {
+                            final int mid = ( lo + hi ) >>> 1;
+                            if ( stackQuotes[ mid ] < q ) {
+                                ends = stackStart[ mid ];
+                                lo = mid + 1;
+                            } else {
+                                hi = mid - 1;
+                            }
+                        }
+                        closes = nextCloser[ q ] < ends;
+                    }
+                    if ( closes ) {
+                        closed.set( start );
+                    }
+                }
             }
-            i = end + 1;
+            int quotes = 0;
+            int k = start;
+            while ( k < end && ( s.charAt( k ) == '>' || isSpace( s.charAt( k ) ) ) ) {
+                if ( s.charAt( k ) == '>' ) {
+                    quotes++;
+                }
+                k++;
+            }
+            final boolean dollars = isDollars( s, k, end );
+            final int first = firstNonSpace( s, start, end );
+            if ( dollars && quotes == 0 ) {
+                minIndent = columns( s, start, first );
+            } else if ( first < end && minIndent >= 0 ) {
+                minIndent = Math.min( minIndent, columns( s, start, first ) );
+            }
+            if ( dollars && quotes >= 1 && quotes <= MAX_LINE_MARKERS ) {
+                nextCloser[ quotes ] = start;
+            }
+            while ( top > 0 && stackQuotes[ top - 1 ] >= quotes ) {
+                top--;
+            }
+            if ( top == stackQuotes.length ) {
+                stackQuotes = Arrays.copyOf( stackQuotes, top * 2 );
+                stackStart = Arrays.copyOf( stackStart, top * 2 );
+            }
+            stackQuotes[ top ] = quotes;
+            stackStart[ top ] = start;
+            top++;
+            if ( start == 0 ) {
+                return closed;
+            }
+            e = start - 1;
         }
-        return false;
     }
 
     private static boolean startsComment( final CharSequence s, final int from, final int end ) {

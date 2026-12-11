@@ -90,6 +90,35 @@ class NestingGuardTest {
     }
 
     @Test
+    void aMathOpenerNeedsItsCloserInItsOwnContainer() {
+        assertTrue( NestingGuard.tooDeep( "> $$\n" + Q + "\n$$\n" ), "a top-level $$ does not close a quoted one" );
+        assertTrue( NestingGuard.tooDeep( "- $$\n  " + U + "\n$$\n" ), "a $$ outside the list item does not close its math" );
+        assertFalse( NestingGuard.tooDeep( "> $$\n> " + Q + "\n> $$\n" ) );
+        assertFalse( NestingGuard.tooDeep( "- $$\n  " + U + "\n  $$\n" ) );
+    }
+
+    private static long guardMillis( final String text ) {
+        final long t0 = System.nanoTime();
+        NestingGuard.tooDeep( text );
+        return ( System.nanoTime() - t0 ) / 1_000_000;
+    }
+
+    @Test
+    void manyMathOpenersAreLinear() {
+        for ( final String unit : new String[]{ "> $$\n", "- $$\n", "> $$\n\n" } ) {
+            guardMillis( unit.repeat( 20_000 ) + "$$\n" );
+            long previous = guardMillis( unit.repeat( 20_000 ) + "$$\n" );
+            for ( final int n : new int[]{ 40_000, 80_000 } ) {
+                final long ms = guardMillis( unit.repeat( n ) + "$$\n" );
+                final String shape = n + " x " + unit.replace( "\n", "\\n" );
+                assertTrue( ms <= 3 * Math.max( previous, 25 ), shape + ": " + ms + " ms after " + previous + " ms at half the size" );
+                assertTrue( ms < 2_000, shape + ": " + ms + " ms" );
+                previous = ms;
+            }
+        }
+    }
+
+    @Test
     void longThematicBreaksAreBoundedAndLinear() {
         assertFalse( NestingGuard.tooDeep( "- ".repeat( 500 ) ) );
         assertTrue( NestingGuard.tooDeep( "- ".repeat( 1_001 ) ), "above 1,000 markers it is not exempt" );

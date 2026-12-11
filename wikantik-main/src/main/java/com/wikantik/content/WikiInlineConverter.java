@@ -27,12 +27,9 @@ import java.util.regex.Pattern;
  */
 final class WikiInlineConverter {
 
-    private static final Pattern PLUGIN_SYNTAX = Pattern.compile( "\\[\\{([^}]*)\\}\\]" );
-    private static final Pattern WIKI_LINK_WITH_TEXT = Pattern.compile( "\\[([^\\]|]+)\\|([^\\]]+)\\]" );
     private static final Pattern WIKI_BARE_LINK = Pattern.compile( "\\[([^\\]\\[|]+?)\\](?!\\()" );
     private static final Pattern BOLD_SYNTAX = Pattern.compile( "__([^_]+?)__" );
     private static final Pattern ITALIC_SYNTAX = Pattern.compile( "''([^']+?)''" );
-    private static final Pattern INLINE_CODE = Pattern.compile( "\\{\\{([^}]+?)\\}\\}" );
     private static final Pattern LINE_BREAK = Pattern.compile( "\\\\\\\\" );
 
     private WikiInlineConverter() {
@@ -50,10 +47,10 @@ final class WikiInlineConverter {
 
         // 1. Plugin/ACL/variable syntax: [{...}] → [{...}]()
         //    Must run BEFORE link conversion to avoid false matches
-        result = PLUGIN_SYNTAX.matcher( result ).replaceAll( "[{$1}]()" );
+        result = convertPlugins( result );
 
         // 2. Wiki links with text: [text|url] → [text](url)
-        result = WIKI_LINK_WITH_TEXT.matcher( result ).replaceAll( "[$1]($2)" );
+        result = convertLinksWithText( result );
 
         // 3. Bare wiki links: [PageName] → [PageName]()
         //    Negative lookahead (?!\() prevents matching already-converted links
@@ -67,7 +64,7 @@ final class WikiInlineConverter {
 
         // 6. Inline code: {{text}} → `text`
         //    Pattern already excludes {{{ via the [^}] character class
-        result = INLINE_CODE.matcher( result ).replaceAll( "`$1`" );
+        result = convertInlineCode( result );
 
         // 7. Line breaks: \\ → two trailing spaces
         result = LINE_BREAK.matcher( result ).replaceAll( "  " );
@@ -76,5 +73,112 @@ final class WikiInlineConverter {
         result = result.replace( ESCAPED_BRACKET, "\\[" );
 
         return result;
+    }
+
+    /**
+     * Next index at or after a moving start of any of two characters, cached so that a run of failed
+     * openers shares one scan instead of each rescanning to the same closer (the regexes this replaces
+     * were quadratic on unclosed openers).
+     */
+    private static final class NextOf {
+        private final String s;
+        private final char a;
+        private final char b;
+        private int cached = -2;   // -2 = nothing cached; -1 = none at or after cachedFrom
+        private int cachedFrom;
+
+        NextOf( final String s, final char a, final char b ) {
+            this.s = s;
+            this.a = a;
+            this.b = b;
+        }
+
+        int at( final int from ) {
+            if( cached == -1 && from >= cachedFrom ) {
+                return -1;
+            }
+            if( cached >= from && from >= cachedFrom ) {
+                return cached;
+            }
+            int i = from;
+            while( i < s.length() && s.charAt( i ) != a && s.charAt( i ) != b ) {
+                i++;
+            }
+            cachedFrom = from;
+            cached = i < s.length() ? i : -1;
+            return cached;
+        }
+    }
+
+    /** {@code [{...}]} to {@code [{...}]()}; the body is everything up to the first {@code }}, which must be followed by {@code ]}. */
+    private static String convertPlugins( final String s ) {
+        final StringBuilder out = new StringBuilder( s.length() + 16 );
+        final NextOf brace = new NextOf( s, '}', '}' );
+        int copied = 0;
+        int i = 0;
+        while( ( i = s.indexOf( "[{", i ) ) >= 0 ) {
+            final int j = brace.at( i + 2 );
+            if( j < 0 ) {
+                break;
+            }
+            if( j + 1 < s.length() && s.charAt( j + 1 ) == ']' ) {
+                out.append( s, copied, i ).append( s, i, j + 2 ).append( "()" );
+                copied = i = j + 2;
+            } else {
+                i++;
+            }
+        }
+        return out.append( s, copied, s.length() ).toString();
+    }
+
+    /** {@code [text|url]} to {@code [text](url)}: text has no {@code ]} or {@code |}, url has no {@code ]}; both non-empty. */
+    private static String convertLinksWithText( final String s ) {
+        final StringBuilder out = new StringBuilder( s.length() + 16 );
+        final NextOf stop = new NextOf( s, ']', '|' );
+        final NextOf close = new NextOf( s, ']', ']' );
+        int copied = 0;
+        int i = 0;
+        while( ( i = s.indexOf( '[', i ) ) >= 0 ) {
+            final int bar = stop.at( i + 1 );
+            if( bar < 0 ) {
+                break;
+            }
+            if( bar > i + 1 && s.charAt( bar ) == '|' ) {
+                final int end = close.at( bar + 1 );
+                if( end < 0 ) {
+                    // no ']' anywhere later: no opener can match any more
+                    break;
+                }
+                if( end > bar + 1 ) {
+                    out.append( s, copied, i ).append( '[' ).append( s, i + 1, bar ).append( "](" )
+                       .append( s, bar + 1, end ).append( ')' );
+                    copied = i = end + 1;
+                    continue;
+                }
+            }
+            i++;
+        }
+        return out.append( s, copied, s.length() ).toString();
+    }
+
+    /** {@code {{text}}} to {@code `text`}: text is non-empty and holds no {@code }}. */
+    private static String convertInlineCode( final String s ) {
+        final StringBuilder out = new StringBuilder( s.length() + 16 );
+        final NextOf brace = new NextOf( s, '}', '}' );
+        int copied = 0;
+        int i = 0;
+        while( ( i = s.indexOf( "{{", i ) ) >= 0 ) {
+            final int j = brace.at( i + 2 );
+            if( j < 0 ) {
+                break;
+            }
+            if( j > i + 2 && j + 1 < s.length() && s.charAt( j + 1 ) == '}' ) {
+                out.append( s, copied, i ).append( '`' ).append( s, i + 2, j ).append( '`' );
+                copied = i = j + 2;
+            } else {
+                i++;
+            }
+        }
+        return out.append( s, copied, s.length() ).toString();
     }
 }

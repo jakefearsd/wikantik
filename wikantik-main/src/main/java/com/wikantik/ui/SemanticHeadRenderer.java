@@ -41,6 +41,9 @@ import java.util.Date;
  */
 public final class SemanticHeadRenderer {
 
+    private static final org.apache.logging.log4j.Logger LOG =
+            org.apache.logging.log4j.LogManager.getLogger( SemanticHeadRenderer.class );
+
     private static final String NL = "\n";
 
     private SemanticHeadRenderer() {
@@ -247,7 +250,14 @@ public final class SemanticHeadRenderer {
     private static String withYouTubeLinks( final String line ) {
         final StringBuilder out = new StringBuilder( line.length() + 64 );
         int pos = 0;
-        for ( final YouTubeCalls.Call call : YouTubeCalls.scanLine( line ) ) {
+        final java.util.List< YouTubeCalls.Call > calls;
+        try {
+            calls = YouTubeCalls.scanLine( line );
+        } catch ( final RuntimeException | StackOverflowError e ) {
+            LOG.warn( "Skipping YouTube link extraction for a line of the SSR fallback: {}", e.toString() );
+            return escAttr( line );
+        }
+        for ( final YouTubeCalls.Call call : calls ) {
             out.append( escAttr( line.substring( pos, call.start() ) ) )
                .append( "<a href=\"" ).append( escAttr( call.video().watchUrl() ) ).append( "\">" )
                .append( escAttr( call.video().title() ) ).append( "</a>" );

@@ -88,6 +88,19 @@ record PageSeoModel(
         Map< String, Object > metadata,
         List< YouTubeVideo > videos ) {
 
+    private static final org.apache.logging.log4j.Logger LOG =
+            org.apache.logging.log4j.LogManager.getLogger( PageSeoModel.class );
+
+    /** The page's YouTube videos; a failure extracting them must never fail the page view. */
+    private static List< YouTubeVideo > videosOf( final String body ) {
+        try {
+            return YouTubeCalls.find( body );
+        } catch( final RuntimeException | StackOverflowError e ) {
+            LOG.warn( "Skipping YouTube video extraction for the page head: {}", e.toString() );
+            return List.of();
+        }
+    }
+
     /**
      * Derive a {@link PageSeoModel} from the raw page inputs.
      *
@@ -188,7 +201,7 @@ record PageSeoModel(
                 effectiveTitle, effectiveDescription, effectiveKeywords, pageDate, cluster, isHub,
                 related, hubMembers == null ? List.of() : List.copyOf( hubMembers ),
                 tags, schemaType, canonicalId, imageUrl, hasCustomImage, modified, meta,
-                YouTubeCalls.find( parsed.body() ) );
+                videosOf( parsed.body() ) );
     }
 
     // -------- derivation sub-steps (extracted to keep `from` itself trivially simple) --------

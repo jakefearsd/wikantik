@@ -79,4 +79,29 @@ class MarkdownSectionExtractorTest {
         final String body = "## Closed ##\nbody text\n";
         assertTrue( ex.sectionText( body, "Closed" ).orElse( "" ).contains( "body text" ) );
     }
+
+    @Test
+    void anInfoStringLineDoesNotCloseAnOpenFence() {
+        final String body = "# Doc\n## Code\nbefore\n```\n```python\n## not a heading\n```\nafter fence\n## Next\nother\n";
+        final String s = ex.sectionText( body, "Doc > Code" ).orElseThrow();
+        assertTrue( s.contains( "## not a heading" ), s );
+        assertTrue( s.contains( "after fence" ), s );
+        assertFalse( s.contains( "other" ), s );
+    }
+
+    @Test
+    void aBacktickFenceWithABacktickInItsInfoStringIsNotAnOpener() {
+        final String body = "# Doc\n## Code\n``` a`b\n## Real\nbody\n";
+        assertTrue( ex.sectionText( body, "Doc > Code" ).orElseThrow().contains( "``` a`b" ) );
+        assertTrue( ex.sectionText( body, "Doc > Real" ).isPresent(), "the heading after a non-fence line is a heading" );
+    }
+
+    @Test
+    void aTildeFenceIsOpaqueAndAShorterOrMismatchedCloserDoesNotEndIt() {
+        final String body = "# Doc\n## Code\n~~~~\n```\n~~~\n## inside\n~~~~\nafter\n## Next\n";
+        final String s = ex.sectionText( body, "Doc > Code" ).orElseThrow();
+        assertTrue( s.contains( "## inside" ), s );
+        assertTrue( s.contains( "after" ), s );
+        assertFalse( s.contains( "Next" ), s );
+    }
 }

@@ -34,7 +34,7 @@ public final class MarkdownSectionExtractor {
 
     private static final Pattern ATX = Pattern.compile( "^ {0,3}(#{1,6})\\s+(.*?)(?:\\s+#+)?\\s*$" );
 
-    private static final Pattern FENCE = Pattern.compile( "^ {0,3}(`{3,}|~{3,})" );
+    private static final Pattern FENCE = Pattern.compile( "^ {0,3}(`{3,}|~{3,})([\\s\\S]*)$" );
 
     public Optional< String > sectionText( final String rawBody, final String headingPath ) {
         final String body = FrontmatterParser.parse( rawBody == null ? "" : rawBody ).body();
@@ -47,17 +47,26 @@ public final class MarkdownSectionExtractor {
         int captureLevel = -1;
         StringBuilder capture = null;
 
-        String fence = null;   // the opening fence marker while inside a fenced code block
+        char fenceChar = 0;   // 0 = outside a fenced code block
+        int fenceLen = 0;
         for ( final String line : lines ) {
-            final String marker = fenceMarker( line );
-            if ( fence == null && marker != null ) {
-                fence = marker;
-            } else if ( fence != null && marker != null && marker.charAt( 0 ) == fence.charAt( 0 ) && marker.length() >= fence.length() ) {
-                fence = null;
-                if ( capture != null ) { capture.append( line ).append( '\n' ); }
-                continue;
+            final Matcher f = FENCE.matcher( line );
+            if ( f.matches() ) {
+                final String run = f.group( 1 );
+                if ( fenceChar == 0 ) {
+                    // an opener; a backtick fence's info string may not itself contain a backtick
+                    if ( run.charAt( 0 ) != '`' || f.group( 2 ).indexOf( '`' ) < 0 ) {
+                        fenceChar = run.charAt( 0 );
+                        fenceLen = run.length();
+                    }
+                } else if ( run.charAt( 0 ) == fenceChar && run.length() >= fenceLen && f.group( 2 ).isBlank() ) {
+                    // a closer: same character, at least as long, nothing but whitespace after it
+                    fenceChar = 0;
+                    if ( capture != null ) { capture.append( line ).append( '\n' ); }
+                    continue;
+                }
             }
-            final Matcher m = fence == null ? ATX.matcher( line ) : null;
+            final Matcher m = fenceChar == 0 ? ATX.matcher( line ) : null;
             if ( m != null && m.matches() ) {
                 final int level = m.group( 1 ).length();
                 if ( capture != null && level <= captureLevel ) {
@@ -75,12 +84,6 @@ public final class MarkdownSectionExtractor {
             }
         }
         return capture == null ? Optional.empty() : Optional.of( capture.toString() );
-    }
-
-    /** The leading run of three or more backticks or tildes of a fence line, or null. */
-    private static String fenceMarker( final String line ) {
-        final Matcher m = FENCE.matcher( line );
-        return m.find() ? m.group( 1 ) : null;
     }
 
     /** Splits and normalizes a " &gt; "-joined heading path into its comparable segments. */

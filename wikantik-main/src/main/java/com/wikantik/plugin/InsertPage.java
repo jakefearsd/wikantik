@@ -123,9 +123,11 @@ public class InsertPage implements Plugin {
         }
 
         pushRecursionMarker( context, recursionStack, page );
-        final String rendered = renderIncludedPage( engine, context, page, params, includedPage, showOnce, cookieName );
-        popRecursionMarker( context, recursionStack, page );
-        return rendered;
+        try {
+            return renderIncludedPage( engine, context, page, params, includedPage, showOnce, cookieName );
+        } finally {
+            popRecursionMarker( context, recursionStack, page );
+        }
     }
 
     // ---- Guards and lookup helpers ----

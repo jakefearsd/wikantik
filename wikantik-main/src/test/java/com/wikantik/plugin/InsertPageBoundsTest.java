@@ -58,4 +58,17 @@ class InsertPageBoundsTest {
                 Map.of( "page", "InsBoundsSrc", "maxlength", "-5" ) ) );
         assertTrue( html.contains( "some included text" ), html );
     }
+
+    @Test
+    void failedInsertDoesNotLeaveACircularReferenceMarker() throws Exception {
+        final Context ctx = host();
+        try {
+            new InsertPage().execute( ctx, Map.of( "page", "InsBoundsSrc", "section", "99" ) );
+        } catch( final PluginException expected ) {
+            // a section that does not exist is refused
+        }
+        final String html = new InsertPage().execute( ctx, Map.of( "page", "InsBoundsSrc" ) );
+        assertFalse( html.contains( "Circular reference" ), html );
+        assertTrue( html.contains( "some included text" ), html );
+    }
 }

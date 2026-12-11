@@ -219,4 +219,13 @@ class SparqlQueryToolTest {
         assertTrue( result.isError() );
         assertTrue( text( result ).contains( "UPDATE is not allowed" ), text( result ) );
     }
+
+    /** E20: a timed-out query is reported as a timeout, never "query execution failed: null". */
+    @Test
+    void aCancelledQueryIsReportedAsATimeout() {
+        final String msg = SparqlQueryTool.failureMessage( new org.apache.jena.query.QueryCancelledException() );
+        assertTrue( msg.contains( "time limit" ) && !msg.contains( "null" ), msg );
+        assertEquals( "query execution failed: boom", SparqlQueryTool.failureMessage( new RuntimeException( "boom" ) ) );
+        assertTrue( !SparqlQueryTool.failureMessage( new RuntimeException() ).contains( "null" ) );
+    }
 }

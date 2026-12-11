@@ -134,8 +134,16 @@ public class SparqlQueryTool extends AbstractMcpTool {
             return formatResult( qe, query, compact );
         } catch ( final RuntimeException e ) {
             LOG.warn( "sparql_query execution failed: {}", e.getMessage() );
-            return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON, "query execution failed: " + e.getMessage() );
+            return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON, failureMessage( e ) );
         }
+    }
+
+    /** The caller-facing reason for a failed execution; a cancel (the timeout) carries no message of its own. */
+    static String failureMessage( final RuntimeException e ) {
+        if ( e instanceof org.apache.jena.query.QueryCancelledException ) {
+            return "query exceeded the " + TIMEOUT_MS / 1000 + " s time limit and was cancelled";
+        }
+        return "query execution failed: " + ( e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName() );
     }
 
     /** Renders a query execution's results by query form (SELECT/ASK/CONSTRUCT/DESCRIBE). */

@@ -59,4 +59,44 @@ class NestingGuardTest {
         assertFalse( NestingGuard.tooDeep( "- ".repeat( 101 ).trim() ) );
         assertFalse( NestingGuard.tooDeep( "* ".repeat( 150 ) ) );
     }
+
+    private static final String Q = "> ".repeat( 20_000 );
+    private static final String U = "- ".repeat( 40_000 );
+    private static final String O = "1. ".repeat( 6_000 );
+
+    @Test
+    void bypassShapesAreStillTooDeep() {
+        assertTrue( NestingGuard.tooDeep( "    ```\n" + Q ), "indented fence is code, not a fence" );
+        assertTrue( NestingGuard.tooDeep( "    <!--\n" + Q ) );
+        assertTrue( NestingGuard.tooDeep( Q + "```" ), "opener after the markers on the same line" );
+        assertTrue( NestingGuard.tooDeep( U + "```" ) );
+        assertTrue( NestingGuard.tooDeep( U + "<!--" ) );
+        assertTrue( NestingGuard.tooDeep( O + "```" ) );
+        assertTrue( NestingGuard.tooDeep( "> ```\n\n" + Q ), "the quote ended, so did its fence" );
+        assertTrue( NestingGuard.tooDeep( "- ```\nx\n" + Q ), "the list item ended, so did its fence" );
+        assertTrue( NestingGuard.tooDeep( "> <!--\n\n" + Q ) );
+        assertTrue( NestingGuard.tooDeep( "$$\n" + Q ), "an unclosed $$ is not math" );
+        assertTrue( NestingGuard.tooDeep( "$$\n" + U ) );
+        assertTrue( NestingGuard.tooDeep( "- a\nlazy\n\n    " + Q ), "a lazy line does not end the list item" );
+    }
+
+    @Test
+    void closedMathAndQuotedFencesStayCode() {
+        assertFalse( NestingGuard.tooDeep( "$$\n" + Q + "\n$$\n" ) );
+        assertFalse( NestingGuard.tooDeep( "> ```\n> " + Q + "\n> ```\n" ) );
+        assertFalse( NestingGuard.tooDeep( "- item\n\n  ```\n  " + Q + "\n  ```\n" ) );
+        assertFalse( NestingGuard.tooDeep( "```\n> ```\n" + Q + "\n```\n" ), "a quoted line does not close a top-level fence" );
+        assertFalse( NestingGuard.tooDeep( "```\n" + Q ), "an unclosed fence runs to the end of its container" );
+    }
+
+    @Test
+    void longThematicBreaksAreBoundedAndLinear() {
+        assertFalse( NestingGuard.tooDeep( "- ".repeat( 500 ) ) );
+        assertTrue( NestingGuard.tooDeep( "- ".repeat( 1_001 ) ), "above 1,000 markers it is not exempt" );
+        assertTrue( NestingGuard.tooDeep( "- ".repeat( 101 ) + "x" ), "not a break once text follows" );
+        final long t0 = System.nanoTime();
+        NestingGuard.tooDeep( U );
+        NestingGuard.tooDeep( "* ".repeat( 40_000 ) );
+        assertTrue( ( System.nanoTime() - t0 ) / 1_000_000 < 1_000, "guard on 40k markers must be linear" );
+    }
 }

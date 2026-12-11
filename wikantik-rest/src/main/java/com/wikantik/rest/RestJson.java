@@ -203,8 +203,7 @@ public final class RestJson {
      */
     public static JsonObject parseJsonBody( final HttpServletRequest request, final HttpServletResponse response,
                                             final long maxChars ) throws IOException {
-        final String text = readBounded( request, response, maxChars );
-        return text == null ? null : parseObject( text, request, response );
+        return JsonBodyReader.parseBounded( request, response, maxChars, false );
     }
 
     /**
@@ -216,44 +215,7 @@ public final class RestJson {
     public static JsonObject parseOptionalJsonBody( final HttpServletRequest request,
                                                     final HttpServletResponse response, final long maxChars )
             throws IOException {
-        final String text = readBounded( request, response, maxChars );
-        if ( text == null ) {
-            return null;
-        }
-        return text.isBlank() ? new JsonObject() : parseObject( text, request, response );
-    }
-
-    /** The body as text, at most {@code maxChars}; null once a 413 has been sent. */
-    private static String readBounded( final HttpServletRequest request, final HttpServletResponse response,
-                                       final long maxChars ) throws IOException {
-        final StringBuilder sb = new StringBuilder();
-        try ( BufferedReader reader = request.getReader() ) {
-            if ( reader == null ) {
-                return "";   // no body stream at all (a container always gives one; a test double may not)
-            }
-            final char[] buf = new char[ 8192 ];
-            int n;
-            while ( ( n = reader.read( buf, 0, ( int ) Math.min( buf.length, maxChars + 1 - sb.length() ) ) ) > 0 ) {
-                sb.append( buf, 0, n );
-                if ( sb.length() > maxChars ) {
-                    LOG.warn( "Rejecting a JSON body over {} characters for {}", maxChars, request.getRequestURI() );
-                    sendError( response, 413, "Request body is limited to " + maxChars + " characters" );
-                    return null;
-                }
-            }
-        }
-        return sb.toString();
-    }
-
-    private static JsonObject parseObject( final String text, final HttpServletRequest request,
-                                           final HttpServletResponse response ) throws IOException {
-        try {
-            return JsonParser.parseString( text ).getAsJsonObject();
-        } catch ( final RuntimeException e ) {
-            LOG.warn( "Rejecting malformed JSON body for {}: {}", request.getRequestURI(), e.getMessage() );
-            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "Invalid JSON body: " + sanitizeParseError( e.getMessage() ) );
-            return null;
-        }
+        return JsonBodyReader.parseBounded( request, response, maxChars, true );
     }
 
     /**

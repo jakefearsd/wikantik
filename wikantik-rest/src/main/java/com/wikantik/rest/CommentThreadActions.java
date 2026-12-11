@@ -75,37 +75,49 @@ final class CommentThreadActions {
         }
         final JsonObject body = servlet.parseJsonBody( request, response );
         if ( body == null ) return;
-        final String exact = servlet.getJsonString( body, "exact" );
-        final String text  = servlet.getJsonString( body, "text" );
-        if ( exact == null || exact.isBlank() ) {
-            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, "exact (selected text) is required" );
-            return;
-        }
-        if ( text == null || text.isBlank() ) {
-            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, "text is required and must not be blank" );
-            return;
-        }
-        final String prefix = servlet.getJsonString( body, "prefix" );
-        final String suffix = servlet.getJsonString( body, "suffix" );
-        if ( textRefused( response, "text", text ) || textRefused( response, "exact", exact )
-                || textRefused( response, "prefix", prefix ) || textRefused( response, "suffix", suffix ) ) {
-            return;
-        }
-        final TextQuoteSelector anchor = new TextQuoteSelector( exact, prefix, suffix );
+        final NewThreadInput in = readNewThreadInput( body, response );
+        if ( in == null ) return;
+        final TextQuoteSelector anchor = new TextQuoteSelector( in.exact(), in.prefix(), in.suffix() );
         final String canonical = canonicalId.get();
         final String user = servlet.currentUser( request );
         final String owner = servlet.pageOwnerService().getOwner( canonical );
         final Optional< String > ownerForMention =
                 owner.equals( user ) ? Optional.empty() : Optional.of( owner );
+        final CommentThread t = servlet.commentStore().createThread(
+                canonical, anchor, user, in.text(), servlet.mentionService(), ownerForMention,
+                in.agentAvailable(), authorCouldEdit( request, pageName ) );
+        servlet.sendJson( response, CommentThreadJson.threadToMap( t, servlet.publicIdentity() ) );
+    }
+
+    /** The validated fields of a new-thread request body. */
+    private record NewThreadInput( String exact, String text, String prefix, String suffix, Boolean agentAvailable ) {
+    }
+
+    /** Validates a new-thread body; null once a 400 or 413 has been sent. */
+    private NewThreadInput readNewThreadInput( final JsonObject body, final HttpServletResponse response )
+            throws IOException {
+        final String exact = servlet.getJsonString( body, "exact" );
+        final String text  = servlet.getJsonString( body, "text" );
+        if ( exact == null || exact.isBlank() ) {
+            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, "exact (selected text) is required" );
+            return null;
+        }
+        if ( text == null || text.isBlank() ) {
+            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, "text is required and must not be blank" );
+            return null;
+        }
+        final String prefix = servlet.getJsonString( body, "prefix" );
+        final String suffix = servlet.getJsonString( body, "suffix" );
+        if ( textRefused( response, "text", text ) || textRefused( response, "exact", exact )
+                || textRefused( response, "prefix", prefix ) || textRefused( response, "suffix", suffix ) ) {
+            return null;
+        }
         final Boolean agentAvailable = CommentInput.agentAvailable( body );
         if ( agentAvailable == null ) {
             servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, "agentAvailable must be true or false" );
-            return;
+            return null;
         }
-        final CommentThread t = servlet.commentStore().createThread(
-                canonical, anchor, user, text, servlet.mentionService(), ownerForMention,
-                agentAvailable, authorCouldEdit( request, pageName ) );
-        servlet.sendJson( response, CommentThreadJson.threadToMap( t, servlet.publicIdentity() ) );
+        return new NewThreadInput( exact, text, prefix, suffix, agentAvailable );
     }
 
     /**

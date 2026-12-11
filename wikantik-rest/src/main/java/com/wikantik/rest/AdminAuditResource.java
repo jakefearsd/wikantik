@@ -52,8 +52,6 @@ public class AdminAuditResource extends RestServletBase {
 
     private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminAuditResource.class );
-    private static final int DEFAULT_LIMIT = 100;
-    private static final int MAX_LIMIT = 1000;
 
     /** Test seam: clock (epoch millis) driving the verify-cache TTL. */
     java.util.function.LongSupplier clockMs = System::currentTimeMillis;
@@ -88,19 +86,13 @@ public class AdminAuditResource extends RestServletBase {
         }
     }
 
-    /** Signals a validated-but-invalid query parameter; caught once in {@link #doList} to send the 400. */
-    private static final class BadAuditQueryException extends RuntimeException {
-        private static final long serialVersionUID = 1L;
-        BadAuditQueryException( final String message ) { super( message ); }
-    }
-
     private void doList( final AuditService audit,
                          final HttpServletRequest request,
                          final HttpServletResponse response ) throws IOException {
         final AuditQuery q;
         try {
-            q = parseAuditQuery( request );
-        } catch ( final BadAuditQueryException e ) {
+            q = AuditQueryParams.parse( request );
+        } catch ( final AuditQueryParams.BadAuditQueryException e ) {
             sendError( response, HttpServletResponse.SC_BAD_REQUEST, e.getMessage() );
             return;
         }
@@ -110,79 +102,6 @@ public class AdminAuditResource extends RestServletBase {
             arr.add( toJson( r ) );
         }
         sendJson( response, arr );
-    }
-
-    /** Parses and validates every {@code /admin/audit} query parameter. Throws {@link BadAuditQueryException}
-     *  (carrying the exact 400 message) on the first invalid one. */
-    private AuditQuery parseAuditQuery( final HttpServletRequest request ) {
-        final String actor     = noNul( "actor", request.getParameter( "actor" ) );
-        final String eventType = noNul( "eventType", request.getParameter( "eventType" ) );
-        final String target    = noNul( "target", request.getParameter( "target" ) );
-
-        final AuditCategory cat = parseCategory( request.getParameter( "category" ) );
-        final AuditOutcome out = parseOutcome( request.getParameter( "outcome" ) );
-        final Instant fromInstant = parseInstantParam( "from", request.getParameter( "from" ) );
-        final Instant toInstant = parseInstantParam( "to", request.getParameter( "to" ) );
-        final int limit = parseLimit( request.getParameter( "limit" ) );
-        final long beforeSeq = parseBeforeSeq( request.getParameter( "beforeSeq" ) );
-
-        return new AuditQuery( actor, cat, eventType, target, fromInstant, toInstant, out, limit, beforeSeq );
-    }
-
-    /** PostgreSQL cannot hold 0x00 in text: a NUL in a text filter is a 400, not a 500 from the query. */
-    private static String noNul( final String label, final String value ) {
-        if ( value != null && value.indexOf( '\u0000' ) >= 0 ) {
-            throw new BadAuditQueryException( "'" + label + "' must not contain NUL characters" );
-        }
-        return value;
-    }
-
-    private AuditCategory parseCategory( final String category ) {
-        if ( category == null || category.isBlank() ) return null;
-        try {
-            return AuditCategory.valueOf( category.toUpperCase( Locale.ROOT ) );
-        } catch ( final IllegalArgumentException e ) {
-            throw new BadAuditQueryException( "Unknown category: " + category );
-        }
-    }
-
-    private AuditOutcome parseOutcome( final String outcome ) {
-        if ( outcome == null || outcome.isBlank() ) return null;
-        try {
-            return AuditOutcome.valueOf( outcome.toUpperCase( Locale.ROOT ) );
-        } catch ( final IllegalArgumentException e ) {
-            throw new BadAuditQueryException( "Unknown outcome: " + outcome );
-        }
-    }
-
-    private Instant parseInstantParam( final String label, final String value ) {
-        if ( value == null || value.isBlank() ) return null;
-        try {
-            return Instant.parse( value );
-        } catch ( final Exception e ) {
-            throw new BadAuditQueryException( "Invalid '" + label + "' timestamp: " + value );
-        }
-    }
-
-    private int parseLimit( final String limitRaw ) {
-        int limit = DEFAULT_LIMIT;
-        if ( limitRaw != null && !limitRaw.isBlank() ) {
-            try {
-                limit = Integer.parseInt( limitRaw.trim() );
-            } catch ( final NumberFormatException e ) {
-                LOG.warn( "Invalid 'limit' query parameter '{}', using default {}", limitRaw, DEFAULT_LIMIT );
-            }
-        }
-        return Math.min( Math.max( 1, limit ), MAX_LIMIT );
-    }
-
-    private long parseBeforeSeq( final String beforeSeqRaw ) {
-        if ( beforeSeqRaw == null || beforeSeqRaw.isBlank() ) return Long.MAX_VALUE;
-        try {
-            return Long.parseLong( beforeSeqRaw.trim() );
-        } catch ( final NumberFormatException e ) {
-            throw new BadAuditQueryException( "Invalid 'beforeSeq': " + beforeSeqRaw );
-        }
     }
 
     private void doVerify( final AuditService audit,

@@ -114,28 +114,8 @@ final class PageSaveHandler {
         final String content = acceptableContent( body, response );
         if ( content == null ) return;
 
-        // P10: a present-but-malformed lock must not silently disable optimistic locking. -1 is the "none" sentinel.
         final int expectedVersion = servlet.getJsonInt( body, "expectedVersion", -1 );
-        if ( RestJson.isMalformedInt( body, "expectedVersion" ) || expectedVersion < -1
-                || RestJson.isMalformedString( body, "expectedContentHash" ) ) {
-            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                    "expectedVersion must be a non-negative integer and expectedContentHash a string when present." );
-            return;
-        }
-        final String metadataProblem = metadataProblem( body );
-        if ( metadataProblem != null || RestJson.isMalformedBoolean( body, "replaceMetadata" ) ) {
-            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                    metadataProblem != null ? metadataProblem : "replaceMetadata must be a boolean." );
-            return;
-        }
-        // D20: optional strict mode — refuse a PUT that doesn't carry expectedVersion.
-        if ( expectedVersion < 0 && isExpectedVersionRequired( servlet.getEngine() ) ) {
-            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                    "expectedVersion is required when " + PageApiLimits.PROP_REQUIRE_EXPECTED_VERSION
-                            + " is true. Pass the version returned by the prior GET to confirm "
-                            + "you are not silently overwriting a concurrent update." );
-            return;
-        }
+        if ( putPreconditionRefused( body, response, expectedVersion ) ) return;
 
         final SaveOptions.Builder optionsBuilder = putOptions( body, expectedVersion );
         final String author = servlet.getJsonString( body, "author" );
@@ -168,6 +148,33 @@ final class PageSaveHandler {
         } catch ( final WikiException | RuntimeException e ) {
             answerSaveFailure( response, pageName, e );
         }
+    }
+
+    /** Answers 400 and returns true when the PUT body's lock, metadata or strict-mode requirements are not met. */
+    private boolean putPreconditionRefused( final JsonObject body, final HttpServletResponse response,
+                                            final int expectedVersion ) throws IOException {
+        // P10: a present-but-malformed lock must not silently disable optimistic locking. -1 is the "none" sentinel.
+        if ( RestJson.isMalformedInt( body, "expectedVersion" ) || expectedVersion < -1
+                || RestJson.isMalformedString( body, "expectedContentHash" ) ) {
+            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST,
+                    "expectedVersion must be a non-negative integer and expectedContentHash a string when present." );
+            return true;
+        }
+        final String metadataProblem = PageMetadataInput.problem( body );
+        if ( metadataProblem != null || RestJson.isMalformedBoolean( body, "replaceMetadata" ) ) {
+            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST,
+                    metadataProblem != null ? metadataProblem : "replaceMetadata must be a boolean." );
+            return true;
+        }
+        // D20: optional strict mode — refuse a PUT that doesn't carry expectedVersion.
+        if ( expectedVersion < 0 && isExpectedVersionRequired( servlet.getEngine() ) ) {
+            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST,
+                    "expectedVersion is required when " + PageApiLimits.PROP_REQUIRE_EXPECTED_VERSION
+                            + " is true. Pass the version returned by the prior GET to confirm "
+                            + "you are not silently overwriting a concurrent update." );
+            return true;
+        }
+        return false;
     }
 
     /** The 5xx answer for a save that failed unexpectedly: 503 for a write-guard refusal, else a sanitized 500. */
@@ -211,23 +218,6 @@ final class PageSaveHandler {
             return null;
         }
         return content;
-    }
-
-    /** Why the body's {@code metadata} is unusable (not an object, or a null value), or null when absent or fine. */
-    static String metadataProblem( final JsonObject body ) {
-        if ( !body.has( "metadata" ) ) {
-            return null;
-        }
-        final com.google.gson.JsonElement m = body.get( "metadata" );
-        if ( !m.isJsonObject() ) {
-            return "metadata must be a JSON object.";
-        }
-        for ( final Map.Entry< String, com.google.gson.JsonElement > e : m.getAsJsonObject().entrySet() ) {
-            if ( e.getValue().isJsonNull() ) {
-                return "metadata field '" + e.getKey() + "' must not be null; omit the field instead.";
-            }
-        }
-        return null;
     }
 
     /** The save options a PUT body asks for, without the author (resolved per request). */
@@ -357,6 +347,47 @@ final class PageSaveHandler {
                 com.wikantik.core.subsystem.CoreSubsystemBridge.fromLegacyEngine( engine ).properties().asProperties().getProperty( PageApiLimits.PROP_REQUIRE_EXPECTED_VERSION, "false" ).trim() );
     }
 
+    /** The old and new text of a metadata PATCH, with the metadata it writes. */
+    private record PatchChange( String currentText, String newText, Map< String, Object > newMetadata,
+                                String action ) {
+    }
+
+    /** Saves the patched text and builds the success body. */
+    private Map< String, Object > applyPatch( final HttpServletRequest request, final String pageName,
+                                              final PatchChange change ) throws WikiException {
+        final Engine engine = servlet.getEngine();
+        final PageSaveHelper helper = new PageSaveHelper( engine, servlet.getSubsystems().page().pages() );
+        // D7: the PageSaveHelper builds a headless context so the author would
+        // otherwise default to "Guest". Resolve it from the authenticated session's login
+        // the same way doPut does.
+        String effectiveAuthor = null;
+        final Session wikiSession = Wiki.session().find( engine, request );
+        if ( wikiSession.isAuthenticated() ) {
+            effectiveAuthor = AuthorKeys.authorKeyFor( wikiSession );
+        }
+        final SaveOptions options = SaveOptions.builder()
+                .changeNote( "Metadata " + change.action() + " via REST PATCH" )
+                .author( effectiveAuthor )
+                .build();
+        final Saved outcome = saveReportingPostSaveFailure( helper, pageName, change.newText(), options );
+        final Page saved = outcome.page();
+
+        final Map< String, Object > result = new LinkedHashMap<>();
+        result.put( "success", true );
+        result.put( "name", pageName );
+        result.put( "version", Math.max( saved.getVersion(), 1 ) );
+        final List< FieldViolation > patchWarnings = withPostSaveWarning(
+                com.wikantik.livevalues.LiveValueLoss.warnings( change.currentText(), change.newText() ), outcome );
+        if ( !patchWarnings.isEmpty() ) {
+            result.put( "warnings", patchWarnings );
+        }
+        final PublicIdentity identity = servlet.getSubsystems().auth().publicIdentity();
+        result.put( "author", IdentityDisplay.ofAuthor( identity, saved.getAuthor() ) ); // D7
+        // Edit permission was enforced above, so the caller is an editor: stored frontmatter, exactly as written.
+        result.put( "metadata", change.newMetadata() );
+        return result;
+    }
+
     /**
      * {@code PATCH}: metadata-only update. The body carries {@code metadata} (a map of frontmatter fields) and
      * {@code action}: "merge" (default) merges with the existing metadata, "replace" overwrites it.
@@ -384,7 +415,7 @@ final class PageSaveHandler {
             return;
         }
 
-        final String metadataProblem = metadataProblem( body );
+        final String metadataProblem = PageMetadataInput.problem( body );
         if ( metadataProblem != null ) {
             servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, metadataProblem );
             return;
@@ -397,51 +428,13 @@ final class PageSaveHandler {
         final String currentText = pm.getPureText( pageName, PageProvider.LATEST_VERSION );
         final ParsedPage parsed = FrontmatterParser.parse( currentText );
 
-        // Build new metadata
-        final Map< String, Object > newMetadata;
-        if ( "replace".equalsIgnoreCase( action ) ) {
-            newMetadata = new LinkedHashMap<>( callerMetadata );
-        } else {
-            // Default: merge (caller wins)
-            newMetadata = new LinkedHashMap<>( parsed.metadata() );
-            newMetadata.putAll( callerMetadata );
-        }
+        final Map< String, Object > newMetadata = PageMetadataInput.patched( parsed, callerMetadata, action );
 
         // Reconstruct page text with updated frontmatter
         final String newText = FrontmatterWriter.write( newMetadata, parsed.body() );
 
         try {
-            final PageSaveHelper helper = new PageSaveHelper( engine, pm );
-            // D7: the PageSaveHelper builds a headless context so the author would
-            // otherwise default to "Guest". Resolve it from the authenticated session's login
-            // the same way doPut does.
-            String effectiveAuthor = null;
-            final Session wikiSession = Wiki.session().find( engine, request );
-            if ( wikiSession.isAuthenticated() ) {
-                effectiveAuthor = AuthorKeys.authorKeyFor( wikiSession );
-            }
-            final SaveOptions options = SaveOptions.builder()
-                    .changeNote( "Metadata " + action + " via REST PATCH" )
-                    .author( effectiveAuthor )
-                    .build();
-            final Saved outcome = saveReportingPostSaveFailure( helper, pageName, newText, options );
-            final Page saved = outcome.page();
-
-            final Map< String, Object > result = new LinkedHashMap<>();
-            result.put( "success", true );
-            result.put( "name", pageName );
-            result.put( "version", Math.max( saved.getVersion(), 1 ) );
-            final List< FieldViolation > patchWarnings = withPostSaveWarning(
-                    com.wikantik.livevalues.LiveValueLoss.warnings( currentText, newText ), outcome );
-            if ( !patchWarnings.isEmpty() ) {
-                result.put( "warnings", patchWarnings );
-            }
-            final PublicIdentity identity = servlet.getSubsystems().auth().publicIdentity();
-            result.put( "author", IdentityDisplay.ofAuthor( identity, saved.getAuthor() ) ); // D7
-            // Edit permission was enforced above, so the caller is an editor: stored frontmatter, exactly as written.
-            result.put( "metadata", newMetadata );
-
-            servlet.sendJson( response, result );
+            servlet.sendJson( response, applyPatch( request, pageName, new PatchChange( currentText, newText, newMetadata, action ) ) );
 
         } catch ( final AccessRuleShapeException e ) {
             LOG.debug( "Access-rule shape check rejected metadata patch of {}: {}", pageName, e.getMessage() );

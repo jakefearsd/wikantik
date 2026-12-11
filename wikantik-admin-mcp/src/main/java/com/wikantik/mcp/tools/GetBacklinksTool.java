@@ -77,6 +77,9 @@ public class GetBacklinksTool extends AbstractMcpTool {
     @Override
     protected McpSchema.CallToolResult doExecute( final Map< String, Object > arguments ) throws Exception {
         final String pageName = McpToolUtils.pageSlug( arguments );
+        if ( pageName == null || pageName.isBlank() ) {
+            return SlugToolSupport.blankSlugError( "slug must not be blank" );
+        }
 
         final Set< String > referrers = referenceManager.findReferrers( pageName );
         final List< String > backlinks = new ArrayList<>( referrers );

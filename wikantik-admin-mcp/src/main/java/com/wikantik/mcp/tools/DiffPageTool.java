@@ -23,6 +23,7 @@ import io.modelcontextprotocol.spec.McpSchema;
 import com.wikantik.api.core.Context;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
+import com.wikantik.api.providers.PageProvider;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.diff.DifferenceManager;
 import com.wikantik.api.managers.PageManager;
@@ -103,6 +104,9 @@ public class DiffPageTool extends AbstractMcpTool {
                     "Call get_page_history for the version numbers, then pass version1 and version2." );
         }
         final String pageName = McpToolUtils.pageSlug( arguments );
+        if ( pageName == null || pageName.isBlank() ) {
+            return SlugToolSupport.blankSlugError( "slug must not be blank" );
+        }
         final int version1 = McpToolUtils.getInt( arguments, "version1", 1 );
         final int version2 = McpToolUtils.getInt( arguments, "version2", 1 );
 
@@ -111,6 +115,14 @@ public class DiffPageTool extends AbstractMcpTool {
             return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON,
                     "Page not found: " + pageName,
                     "Use list_pages to find existing pages." );
+        }
+
+        for ( final int v : new int[] { version1, version2 } ) {
+            if ( v != PageProvider.LATEST_VERSION && pageManager.getPageWithoutMetadata( pageName, v ) == null ) {
+                return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON,
+                        "Page version not found: " + pageName + " version " + v,
+                        "Use get_page_history to find available version numbers." );
+            }
         }
 
         final String text1 = pageManager.getPureText( pageName, version1 );

@@ -147,4 +147,15 @@ class GetBacklinksToolTest {
         final String json = ( ( McpSchema.TextContent ) result.content().get( 0 ) ).text();
         assertTrue( json.contains( "DB offline" ), "expected error envelope to surface the failure message: " + json );
     }
+
+    /** E12: a blank slug is a validation error, not a page-graph NPE. */
+    @Test
+    void blankSlugIsAValidationError() {
+        for ( final String blank : new String[] { "", " " } ) {
+            final McpSchema.CallToolResult result = tool.execute( Map.of( "slug", blank ) );
+            assertTrue( Boolean.TRUE.equals( result.isError() ), "blank slug '" + blank + "'" );
+            final String text = ( ( McpSchema.TextContent ) result.content().get( 0 ) ).text();
+            assertTrue( text.contains( "slug must not be blank" ), text );
+        }
+    }
 }

@@ -141,4 +141,27 @@ class DiffPageToolTest {
         final String t = ( ( McpSchema.TextContent ) result.content().get( 0 ) ).text();
         assertTrue( t.contains( "version1" ) && t.contains( "version2" ) && t.contains( "fromVersion" ), t );
     }
+
+    /** E11: a version that does not exist is a not-found error, never an empty page. */
+    @Test
+    void aNonexistentVersionIsNotFound() throws Exception {
+        engine.saveText( "DiffVersionPage", "only version one" );
+        final Map< String, Object > args = new HashMap<>();
+        args.put( "slug", "DiffVersionPage" );
+        args.put( "version1", 1 );
+        args.put( "version2", 99 );
+        final McpSchema.CallToolResult result = tool.execute( args );
+        assertTrue( Boolean.TRUE.equals( result.isError() ), "version 99 does not exist" );
+        assertTrue( ( ( McpSchema.TextContent ) result.content().get( 0 ) ).text().contains( "version 99" ) );
+        args.put( "version1", 0 );
+        args.put( "version2", 1 );
+        assertTrue( Boolean.TRUE.equals( tool.execute( args ).isError() ), "version 0 does not exist" );
+    }
+
+    @Test
+    void blankSlugIsAValidationError() {
+        final McpSchema.CallToolResult result = tool.execute( Map.of( "slug", " ", "version1", 1, "version2", 2 ) );
+        assertTrue( Boolean.TRUE.equals( result.isError() ) );
+        assertTrue( ( ( McpSchema.TextContent ) result.content().get( 0 ) ).text().contains( "slug must not be blank" ) );
+    }
 }

@@ -85,8 +85,13 @@ final class CommentThreadActions {
             servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, "text is required and must not be blank" );
             return;
         }
-        final TextQuoteSelector anchor = new TextQuoteSelector(
-                exact, servlet.getJsonString( body, "prefix" ), servlet.getJsonString( body, "suffix" ) );
+        final String prefix = servlet.getJsonString( body, "prefix" );
+        final String suffix = servlet.getJsonString( body, "suffix" );
+        if ( textRefused( response, "text", text ) || textRefused( response, "exact", exact )
+                || textRefused( response, "prefix", prefix ) || textRefused( response, "suffix", suffix ) ) {
+            return;
+        }
+        final TextQuoteSelector anchor = new TextQuoteSelector( exact, prefix, suffix );
         final String canonical = canonicalId.get();
         final String user = servlet.currentUser( request );
         final String owner = servlet.pageOwnerService().getOwner( canonical );
@@ -103,6 +108,30 @@ final class CommentThreadActions {
         servlet.sendJson( response, CommentThreadJson.threadToMap( t, servlet.publicIdentity() ) );
     }
 
+    /**
+     * Refuses a comment field the store cannot or should not hold: a NUL byte (PostgreSQL rejects 0x00) is a 400, more
+     * than the page body limit in UTF-8 bytes is a 413. A null field (optional anchor context) passes.
+     *
+     * @return true once an error has been sent
+     */
+    private boolean textRefused( final HttpServletResponse response, final String field, final String value )
+            throws IOException {
+        if ( value == null ) {
+            return false;
+        }
+        if ( value.indexOf( '\u0000' ) >= 0 ) {
+            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, field + " must not contain NUL characters" );
+            return true;
+        }
+        final long maxBytes = PageSaveHandler.parseMaxPageBytes( servlet.getEngine() );
+        if ( value.length() > maxBytes
+                || value.getBytes( java.nio.charset.StandardCharsets.UTF_8 ).length > maxBytes ) {
+            servlet.sendError( response, 413, field + " is limited to " + maxBytes + " bytes" );
+            return true;
+        }
+        return false;
+    }
+
     void addReply( final HttpServletRequest request, final HttpServletResponse response,
                            final String threadIdRaw ) throws IOException {
         final ThreadCtx ctx = authorizeThread( request, response, threadIdRaw, "comment" );
@@ -114,6 +143,7 @@ final class CommentThreadActions {
             servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, "text is required and must not be blank" );
             return;
         }
+        if ( textRefused( response, "text", text ) ) return;
         final Comment c = servlet.commentStore().addComment(
                 ctx.threadId, servlet.currentUser( request ), text, servlet.mentionService(),
                 authorCouldEdit( request, ctx.slug ) );
@@ -151,6 +181,7 @@ final class CommentThreadActions {
             servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, "text is required and must not be blank" );
             return;
         }
+        if ( textRefused( response, "text", text ) ) return;
         final Comment updated = servlet.commentStore().editComment(
                 cc.commentId(), cc.comment().body(), text, servlet.currentUser( request ), servlet.mentionService(),
                 authorCouldEdit( request, cc.threadCtx().slug() ) )

@@ -483,6 +483,37 @@ class CommentThreadResourceTest {
     }
 
     @Test
+    void oversizeCommentTextIs413OnCreateReplyAndEdit() throws Exception {
+        final String huge = "x".repeat( PageApiLimits.DEFAULT_MAX_PAGE_BYTES + 1 );
+        final JsonObject create = post( "?page=PageOne", null, createBody( huge ) );
+        assertEquals( 413, create.get( "status" ).getAsInt(), create.toString() );
+
+        final String threadId = post( "?page=PageOne", null, createBody( "first" ) ).get( "id" ).getAsString();
+        final JsonObject reply = post( null, "/" + threadId + "/comments", textBody( huge ) );
+        assertEquals( 413, reply.get( "status" ).getAsInt(), reply.toString() );
+
+        final JsonObject ok = post( null, "/" + threadId + "/comments", textBody( "fine" ) );
+        final JsonObject edit = patch( "/" + threadId + "/comments/" + ok.get( "id" ).getAsString(), textBody( huge ) );
+        assertEquals( 413, edit.get( "status" ).getAsInt(), edit.toString() );
+    }
+
+    @Test
+    void nulByteInCommentTextOrAnchorIs400() throws Exception {
+        final JsonObject create = post( "?page=PageOne", null, createBody( "\u0000nul" ) );
+        assertEquals( 400, create.get( "status" ).getAsInt(), create.toString() );
+
+        final JsonObject anchor = createBody( "fine" );
+        anchor.addProperty( "exact", "hel\u0000lo" );
+        assertEquals( 400, post( "?page=PageOne", null, anchor ).get( "status" ).getAsInt() );
+
+        final String threadId = post( "?page=PageOne", null, createBody( "first" ) ).get( "id" ).getAsString();
+        assertEquals( 400, post( null, "/" + threadId + "/comments", textBody( "a\u0000b" ) ).get( "status" ).getAsInt() );
+        final JsonObject ok = post( null, "/" + threadId + "/comments", textBody( "fine" ) );
+        assertEquals( 400, patch( "/" + threadId + "/comments/" + ok.get( "id" ).getAsString(),
+                textBody( "a\u0000b" ) ).get( "status" ).getAsInt() );
+    }
+
+    @Test
     void create_non_boolean_agentAvailable_is_400() throws Exception {
         final JsonObject nested = new JsonObject();
         nested.addProperty( "x", 1 );

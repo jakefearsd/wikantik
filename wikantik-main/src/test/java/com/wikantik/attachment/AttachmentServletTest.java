@@ -387,7 +387,8 @@ class AttachmentServletTest {
         captureOutput();
         servlet.doGet( request, response );
 
-        verify( response ).sendError( eq( HttpServletResponse.SC_INTERNAL_SERVER_ERROR ), contains( "storage failed" ) );
+        verify( response ).sendError( eq( HttpServletResponse.SC_INTERNAL_SERVER_ERROR ),
+                org.mockito.ArgumentMatchers.argThat( m -> m != null && !m.contains( "storage failed" ) ) );
     }
 
     @Test
@@ -432,7 +433,7 @@ class AttachmentServletTest {
         captureOutput();
         servlet.doGet( request, response );
 
-        verify( response ).sendError( eq( HttpServletResponse.SC_INTERNAL_SERVER_ERROR ), contains( "disk full" ) );
+        verify( response ).sendError( eq( HttpServletResponse.SC_INTERNAL_SERVER_ERROR ), org.mockito.ArgumentMatchers.argThat( m -> m != null && !m.contains( "disk full" ) ) );
     }
 
     @Test

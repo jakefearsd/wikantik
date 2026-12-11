@@ -226,7 +226,8 @@ public class AttachmentServlet extends HttpServlet {
             //  This might fail, if the response is already committed.  So in that
             //  case we just log it.
             //
-            sendError( res, "Provider error: "+ pe.getMessage() );
+            LOG.warn( "Provider failed while reading attachment {}: {}", page, pe.getMessage(), pe );
+            sendError( res, "Provider error; see server log" );
         } catch( final NumberFormatException nfe ) {
             LOG.warn( "Invalid version number: {}", version );
             res.sendError( HttpServletResponse.SC_BAD_REQUEST, "Invalid version number" );
@@ -243,7 +244,8 @@ public class AttachmentServlet extends HttpServlet {
             //  try to send an error and catch it quietly if it doesn't quite work.
             //
             LOG.debug( "I/O exception during download", ioe );
-            sendError( res, "Error: " + ioe.getMessage() );
+            LOG.warn( "I/O error serving attachment {}: {}", page, ioe.getMessage(), ioe );
+            sendError( res, "Error; see server log" );
         }
     }
 

@@ -273,4 +273,25 @@ class ClusterRenameServiceTest {
         verify( saveHelper ).saveText( eq( "MLHub" ), argThat( text ->
                 text.contains( "cluster: ml" ) && !text.contains( "cluster:\n" ) ), any() );
     }
+
+    /** The index serves members in canonical-id order, one page at a time; a rename must see all of them. */
+    @Test
+    void plan_covers_every_member_when_the_cluster_spans_several_index_pages() {
+        final List< PageDescriptor > all = new java.util.ArrayList<>();
+        for ( int i = 0; i < 5; i++ ) {
+            all.add( new PageDescriptor( "01HAA00000000000000000000" + i, "Page" + i, "Page" + i, PageType.ARTICLE,
+                    "big", List.of(), null, Instant.now(), false ) );
+        }
+        when( structural.listPagesByFilter( any( StructuralFilter.class ) ) ).thenAnswer( inv -> {
+            final StructuralFilter f = inv.getArgument( 0 );
+            return all.stream()
+                    .filter( p -> f.cursor().map( c -> p.canonicalId().compareTo( c ) > 0 ).orElse( true ) )
+                    .limit( f.limit() ).toList();
+        } );
+
+        final ClusterRenameService paged = new ClusterRenameService( pageManager, structural, saveHelper, 2 );
+        final ClusterRenamePlan plan = paged.plan( "big", "huge" );
+
+        assertEquals( 5, plan.changes().size(), "every member must be planned, not just the first index page" );
+    }
 }

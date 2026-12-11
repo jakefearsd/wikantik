@@ -61,13 +61,23 @@ public final class ClusterRenameService {
     private final PageManager pageManager;
     private final StructuralIndexService structuralIndex;
     private final PageSaveHelper saveHelper;
+    /** Members fetched per index query (the filter's own cap is 1000). */
+    private final int pageSize;
 
     public ClusterRenameService( final PageManager pageManager,
                                   final StructuralIndexService structuralIndex,
                                   final PageSaveHelper saveHelper ) {
+        this( pageManager, structuralIndex, saveHelper, 1000 );
+    }
+
+    ClusterRenameService( final PageManager pageManager,
+                          final StructuralIndexService structuralIndex,
+                          final PageSaveHelper saveHelper,
+                          final int pageSize ) {
         this.pageManager = pageManager;
         this.structuralIndex = structuralIndex;
         this.saveHelper = saveHelper;
+        this.pageSize = pageSize;
     }
 
     /**
@@ -88,8 +98,17 @@ public final class ClusterRenameService {
 
         // listPagesByFilter matches the cluster and everything beneath it (segment-aware),
         // so the subtree arrives in one query rather than being walked here.
-        final List< PageDescriptor > members = structuralIndex.listPagesByFilter(
-                new StructuralFilter( Optional.empty(), Optional.of( from ), null, null, 1000, null ) );
+        final List< PageDescriptor > members = new ArrayList<>();
+        Optional< String > cursor = Optional.empty();
+        while ( true ) {
+            final List< PageDescriptor > batch = structuralIndex.listPagesByFilter(
+                    new StructuralFilter( Optional.empty(), Optional.of( from ), null, null, pageSize, cursor ) );
+            members.addAll( batch );
+            if ( batch.size() < pageSize ) {
+                break;
+            }
+            cursor = Optional.of( batch.get( batch.size() - 1 ).canonicalId() );
+        }
 
         final List< ClusterRenamePlan.PageChange > changes = new ArrayList<>();
         final Set< String > movingSlugs = new LinkedHashSet<>();

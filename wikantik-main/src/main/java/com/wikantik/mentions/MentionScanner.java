@@ -104,7 +104,7 @@ public final class MentionScanner {
         final Map< String, Mention > firstByTarget = new LinkedHashMap<>();
         final Map< String, Integer > extra = new HashMap<>();
         final LineIndex lines = new LineIndex( text );
-        for ( final Node n : PARSER.parse( masked ).getDescendants() ) {
+        for ( final Node n : FlexmarkParsers.parseBounded( PARSER, masked ).getDescendants() ) {
             if ( n instanceof Text t && eligible( t ) ) {
                 matchSegment( new Segment( text, masked, lines, t.getStartOffset(), t.getEndOffset() ), root,
                         firstByTarget, extra );

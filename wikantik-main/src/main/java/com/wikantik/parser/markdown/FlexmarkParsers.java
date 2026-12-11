@@ -155,4 +155,27 @@ public final class FlexmarkParsers {
             return first == '#' ? atx.matcher( rest ).find() : ( first == '=' || first == '-' ) && SETEXT.matcher( rest ).find();
         }
     }
+
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager.getLogger( FlexmarkParsers.class );
+
+    /**
+     * Parses {@code text} with {@code parser} unless its block nesting is absurd ({@link NestingGuard}, then the parsed tree's
+     * own depth): flexmark's walkers and renderers recurse once per level and a crafted page would overflow a request
+     * thread's stack. A refused, overflowing or too-deep text yields the EMPTY document and a WARN, so a derived read of one
+     * hostile page (excerpt, chunks, anchors, mentions, block model) degrades to nothing instead of failing its caller.
+     */
+    public static com.vladsch.flexmark.util.ast.Document parseBounded( final Parser parser, final CharSequence text ) {
+        try {
+            if ( !NestingGuard.tooDeep( text ) ) {
+                final com.vladsch.flexmark.util.ast.Document document = parser.parse( text.toString() );
+                if ( !MarkdownParser.tooDeep( document ) ) {
+                    return document;
+                }
+            }
+            LOG.warn( "markdown parse: a {}-character text nests blocks too deeply; read as empty", text.length() );
+        } catch ( final StackOverflowError e ) {
+            LOG.warn( "markdown parse: a {}-character text overflowed the stack; read as empty", text.length() );
+        }
+        return parser.parse( "" );
+    }
 }

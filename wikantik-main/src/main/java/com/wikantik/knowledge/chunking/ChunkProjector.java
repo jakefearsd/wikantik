@@ -277,10 +277,10 @@ public class ChunkProjector implements PageFilter {
             if ( !diff.deletes().isEmpty() ) {
                 notifyIndexRefreshSinks( pageName, diff.deletes() );
             }
-        } catch( final Exception e ) {
+        } catch( final Exception | StackOverflowError e ) {
             LOG.warn( "Content chunking failed for page '{}': {}",
-                pageName, e.getMessage(), e );
-            recordFailure( e );
+                pageName, e.toString(), e );
+            recordFailure( e instanceof Exception ex ? ex : new IllegalStateException( e.toString(), e ) );
         } finally {
             projectionTimer.record( System.nanoTime() - startNanos, TimeUnit.NANOSECONDS );
         }

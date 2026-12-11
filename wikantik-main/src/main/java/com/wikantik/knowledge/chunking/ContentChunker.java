@@ -117,7 +117,7 @@ public class ContentChunker {
             return out;
         }
 
-        Node root = PARSER.parse(body);
+        Node root = FlexmarkParsers.parseBounded(PARSER, body);
 
         // Within a section, short blocks merge forward into one chunk. Across a
         // heading boundary they MUST NOT — each chunk's heading_path has to match

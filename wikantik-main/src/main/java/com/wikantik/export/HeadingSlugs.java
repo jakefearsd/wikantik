@@ -109,7 +109,7 @@ public final class HeadingSlugs {
      */
     public static Map< String, String > headingsBySlug( final String markdownBody ) {
         final Map< String, String > out = new LinkedHashMap<>();
-        anchors( PARSER.parse( markdownBody ) ).forEach( ( h, key ) -> out.putIfAbsent( key, headingText( h ) ) );
+        anchors( FlexmarkParsers.parseBounded( PARSER, markdownBody ) ).forEach( ( h, key ) -> out.putIfAbsent( key, headingText( h ) ) );
         return out;
     }
 
@@ -118,7 +118,7 @@ public final class HeadingSlugs {
      * the next heading of the same or a higher level (deeper subsections are included).
      */
     public static Optional< String > sectionBody( final String markdownBody, final String slug ) {
-        final Document doc = PARSER.parse( markdownBody );
+        final Document doc = FlexmarkParsers.parseBounded( PARSER, markdownBody );
         Heading target = null;
         for ( final Map.Entry< Heading, String > e : anchors( doc ).entrySet() ) {
             if ( e.getValue().equals( slug ) ) {

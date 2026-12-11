@@ -75,7 +75,7 @@ public final class ObsidianPageConverter {
         final String body = parsed.body();
         final String frontmatterPrefix = rawText.substring( 0, rawText.length() - body.length() );
 
-        final Document doc = PARSER.parse( body );
+        final Document doc = FlexmarkParsers.parseBounded( PARSER, body );
         final List< int[] > codeRanges = codeRegions( doc );
         final List< Edit > edits = new ArrayList<>();
         final ConversionState state = new ConversionState( pageName, ctx );

@@ -133,8 +133,8 @@ public final class BrokenBlockRefs {
             } );
             cache.put( page, ids );
             return ids;
-        } catch ( final Exception e ) {
-            LOG.warn( "Broken block references: cannot read target page '{}': {}", page, e.getMessage(), e );
+        } catch ( final Exception | StackOverflowError e ) {
+            LOG.warn( "Broken block references: cannot read target page '{}': {}", page, e.toString(), e );
             unreadable.add( page );
             return null;
         }

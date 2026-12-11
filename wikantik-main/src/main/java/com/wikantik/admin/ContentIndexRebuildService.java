@@ -365,7 +365,8 @@ public class ContentIndexRebuildService {
 
             setState( State.DRAINING_LUCENE );
             drainLucene();
-        } catch ( final Exception fatal ) {
+        } catch ( final Exception | StackOverflowError fatalFailure ) {
+            final Exception fatal = fatalFailure instanceof Exception ex ? ex : new IllegalStateException( fatalFailure.toString(), fatalFailure );
             // LOG.error justified: unexpected fatal exception escaped per-page isolation; run aborts with partial state.
             LOG.error( "Rebuild fatal: {}", fatal.getMessage(), fatal );
             recordError( "<rebuild>", fatal );

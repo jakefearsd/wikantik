@@ -84,9 +84,10 @@ final class ChunkProjectionStep {
             chunkRepo.apply( name, diff );
             pagesChunked.incrementAndGet();
             chunksWritten.addAndGet( produced.size() );
-        } catch ( final Exception e ) {
-            LOG.warn( "Chunker failed for page '{}': {}", name, e.getMessage(), e );
-            errorSink.accept( name, e );
+        } catch ( final Exception | StackOverflowError e ) {
+            // an Error too: one hostile page must be skipped, never end the whole rechunk or rebuild
+            LOG.warn( "Chunker failed for page '{}': {}", name, e.toString(), e );
+            errorSink.accept( name, e instanceof Exception ex ? ex : new IllegalStateException( e.toString(), e ) );
         }
     }
 

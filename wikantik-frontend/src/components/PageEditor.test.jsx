@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // eslint-disable-next-line testing-library/no-manual-cleanup -- see the afterEach rationale below
 import { screen, fireEvent, waitFor, act, cleanup, within } from '@testing-library/react';
 import { renderWithQueryClient as render } from '../test/queryClient';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 
 // ── #19 CodeMirror stub ──────────────────────────────────────────────────────
 // happy-dom cannot run CodeMirror's contenteditable/measuring layer, so the
@@ -1867,4 +1867,36 @@ describe('live values', () => {
     await waitFor(() => expect(api.savePage).toHaveBeenCalledTimes(1));
     expect(api.savePage.mock.calls[0][1].metadata.summary).toBe(`We hold ${TOKEN} articles.`);
   });
+});
+
+describe('autosave across a page change (bughunt)', () => {
+  it("never clears the new page's stored draft while its load is still pending", async () => {
+    const clearByPage = {};
+    const saveByPage = {};
+    useDraft.mockImplementation(({ pageId }) => {
+      clearByPage[pageId] = clearByPage[pageId] || vi.fn();
+      saveByPage[pageId] = saveByPage[pageId] || vi.fn();
+      return { draft: null, saveDraft: saveByPage[pageId], clearDraft: clearByPage[pageId] };
+    });
+    let releaseB;
+    api.getPage.mockImplementation((n) => (n === 'PageB'
+      ? new Promise((res) => { releaseB = () => res({ content: '# B', metadata: {}, version: 1, markupSyntax: 'markdown' }); })
+      : Promise.resolve({ content: PAGE_CONTENT, metadata: {}, version: 1, markupSyntax: 'markdown' })));
+    let go;
+    function Nav() { const nav = useNavigate(); go = nav; return null; }
+    render(
+      <MemoryRouter initialEntries={['/edit/PageA']}>
+        <NavigationGuardProvider>
+          <Nav />
+          <Routes><Route path="/edit/:name" element={<PageEditor />} /></Routes>
+        </NavigationGuardProvider>
+      </MemoryRouter>,
+    );
+    await waitForEditor();
+    await act(async () => { go('/edit/PageB'); });
+    clearByPage.PageB?.mockClear();
+    await new Promise((r) => setTimeout(r, 1000)); // B's load outlasts the 800 ms autosave debounce
+    expect(clearByPage.PageB).not.toHaveBeenCalled();
+    await act(async () => { releaseB?.(); });
+  }, 10000);
 });

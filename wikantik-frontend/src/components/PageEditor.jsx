@@ -904,6 +904,9 @@ export default function PageEditor({ collabTransport } = {}) {
   useEffect(() => {
     if (!login || collabWanted) return;
     if (loadedContent === null) return;
+    // fullText/loadedContent belong to the page last loaded; until the page now named has loaded, they must
+    // not be applied to its draft (its saveDraft/clearDraft already follow the new name).
+    if (loadedFor !== name) return;
     const id = setTimeout(() => {
       if (fullText === loadedContent) {
         clearDraft();
@@ -912,7 +915,7 @@ export default function PageEditor({ collabTransport } = {}) {
       }
     }, 800);
     return () => clearTimeout(id);
-  }, [fullText, name, login, saveDraft, clearDraft, loadedContent, collabWanted]);
+  }, [fullText, name, login, saveDraft, clearDraft, loadedContent, loadedFor, collabWanted]);
 
   useEffect(() => {
     document.title = `${isNew ? 'Create' : 'Edit'} ${name} - Wikantik`;

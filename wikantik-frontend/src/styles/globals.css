@@ -2515,6 +2515,7 @@ h3:focus-within .heading-anchor {
 .search-results-column {
   flex: 1 1 auto;
   min-width: 0;
+  overflow-wrap: anywhere; /* a long unbroken token in any snippet must not widen every card */
 }
 
 .search-facets {
@@ -2596,6 +2597,7 @@ h3:focus-within .heading-anchor {
 @media (max-width: 768px) {
   .search-layout {
     flex-direction: column;
+    align-items: stretch; /* flex-start made the column shrink-wrap to its widest unbreakable token */
   }
   .search-facets {
     position: static;

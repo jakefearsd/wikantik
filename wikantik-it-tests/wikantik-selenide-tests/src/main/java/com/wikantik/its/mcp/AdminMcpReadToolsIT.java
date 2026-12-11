@@ -124,7 +124,13 @@ public class AdminMcpReadToolsIT extends WithMcpTestSetup {
     public void getPageHistoryAndDiffPageReturnVersionPair() {
         final String name = uniquePageName( "HistoryPage" );
         mcp.importPage( name, "First revision." );
-        mcp.importPage( name, "Second revision — substantially different text." );
+        // write_pages only creates; the second revision goes through update_page.
+        final String hash = ( String ) mcp.callTool( "read_page", Map.of( "slug", name ) ).get( "contentHash" );
+        final Map< String, Object > updated = mcp.callTool( "update_page",
+                Map.of( "slug", name,
+                        "content", "Second revision — substantially different text.",
+                        "expectedContentHash", hash ) );
+        Assertions.assertEquals( Boolean.TRUE, updated.get( "updated" ), "second revision must be stored: " + updated );
 
         final Map< String, Object > history = mcp.callTool( "get_page_history",
                 Map.of( "slug", name ) );

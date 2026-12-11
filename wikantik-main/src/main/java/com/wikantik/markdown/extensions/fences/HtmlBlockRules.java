@@ -29,14 +29,14 @@ final class HtmlBlockRules {
             "(?:<[A-Za-z][A-Za-z0-9-]*+(?:\\s++[A-Za-z_:][A-Za-z0-9_.:-]*+(?:\\s*+=\\s*+(?:\"[^\"]*+\"|'[^']*+'|[^\\s\"'=<>`]++))?+)*+\\s*+/?>"
                     + "|</[A-Za-z][A-Za-z0-9-]*+\\s*+>)\\s*+" );
 
-    private static final Set< String > RAW_TEXT_TAGS = Set.of( "script", "pre", "style", "textarea" );
+    private static final Set< String > RAW_TEXT_TAGS = Set.of( "script", "pre", "style" );
 
     private static final Set< String > BLOCK_TAGS = Set.of( "address", "article", "aside", "base", "basefont",
             "blockquote", "body", "caption", "center", "col", "colgroup", "dd", "details", "dialog", "dir", "div",
             "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "frame", "frameset", "h1", "h2", "h3",
             "h4", "h5", "h6", "head", "header", "hr", "html", "iframe", "legend", "li", "link", "main", "menu",
-            "menuitem", "nav", "noframes", "ol", "optgroup", "option", "p", "param", "search", "section",
-            "summary", "table", "tbody", "td", "tfoot", "th", "thead", "title", "tr", "track", "ul" );
+            "math", "menuitem", "meta", "nav", "noframes", "ol", "optgroup", "option", "p", "param", "section",
+            "source", "summary", "table", "tbody", "td", "tfoot", "th", "thead", "title", "tr", "track", "ul" );
 
     private HtmlBlockRules() {
     }
@@ -62,8 +62,8 @@ final class HtmlBlockRules {
     }
 
     private static boolean isDeclarationStart( final String line, final int p ) {
-        return p + 2 < line.length() && line.charAt( p + 1 ) == '!' && Character.isLetter( line.charAt( p + 2 ) )
-                && line.charAt( p + 2 ) < 128;
+        return p + 2 < line.length() && line.charAt( p + 1 ) == '!' && line.charAt( p + 2 ) >= 'A'
+                && line.charAt( p + 2 ) <= 'Z';     // Flexmark's ^<![A-Z] is case-sensitive: <!doctype html> is text
     }
 
     /** Start types 1, 6 and 7, which depend on the tag name; 0 if none. */
@@ -104,7 +104,7 @@ final class HtmlBlockRules {
     static boolean htmlEnds( final int type, final String line, final int p ) {
         return switch ( type ) {
             case 1 -> containsIgnoreCase( line, p, "</script>" ) || containsIgnoreCase( line, p, "</pre>" )
-                    || containsIgnoreCase( line, p, "</style>" ) || containsIgnoreCase( line, p, "</textarea>" );
+                    || containsIgnoreCase( line, p, "</style>" );
             case 2 -> line.indexOf( "-->", p ) >= 0;
             case 3 -> line.indexOf( "?>", p ) >= 0;
             case 4 -> line.indexOf( '>', p ) >= 0;

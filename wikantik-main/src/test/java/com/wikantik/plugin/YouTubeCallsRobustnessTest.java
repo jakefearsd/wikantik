@@ -37,4 +37,13 @@ class YouTubeCallsRobustnessTest {
         org.junit.jupiter.api.Assertions.assertEquals( 1, YouTubeCalls.find( "see `" + call + "` and " + call ).size() );
         org.junit.jupiter.api.Assertions.assertEquals( 0, YouTubeCalls.find( "``" + call + "``" ).size() );
     }
+
+    /** An opener run that closes with a shorter capture is masked from its FIRST backtick, as the old regex did. */
+    @Test
+    void shorterCaptureMasksFromTheFirstBacktickOfTheRun() {
+        org.junit.jupiter.api.Assertions.assertEquals( "      ", YouTubeCalls.maskInlineCode( "```a``" ) );
+        org.junit.jupiter.api.Assertions.assertEquals( "x" + " ".repeat( 7 ) + "y", YouTubeCalls.maskInlineCode( "x```ab``y" ) );
+        // surplus (3) not shorter than the capture (2): the span can only start two backticks in
+        org.junit.jupiter.api.Assertions.assertEquals( "``" + " ".repeat( 6 ), YouTubeCalls.maskInlineCode( "`````a``" ) );
+    }
 }

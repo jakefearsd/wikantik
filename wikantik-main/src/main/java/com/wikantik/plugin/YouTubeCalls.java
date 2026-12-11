@@ -196,7 +196,7 @@ public final class YouTubeCalls {
      * and closes at the start of the next run of at least k backticks (the closer takes exactly k); a
      * run with no such successor opens nothing. Near-linear in the line length, unlike the regex it replaces.
      */
-    private static String maskInlineCode( final String line ) {
+    static String maskInlineCode( final String line ) {
         final int n = line.length();
         if( line.indexOf( '`' ) < 0 ) {
             return line;
@@ -232,10 +232,12 @@ public final class YouTubeCalls {
                 i++;
                 continue;
             }
-            final int k = runEnd[ i ] - i;
+            // The opener may take fewer than the whole run (the old regex backtracked its greedy run), leaving
+            // the surplus backticks as the span's first content; that needs the surplus to be shorter than k.
             final int r = runIdx[ i ];
+            final int k = Math.min( runEnd[ i ] - i, maxAfter[ r ] );
             int closer = -1;
-            if( maxAfter[ r ] >= k ) {
+            if( k > 0 && 2 * k > runEnd[ i ] - i ) {
                 for( int c = r + 1; c < runs; c++ ) {
                     if( runLen[ c ] >= k ) {
                         closer = runStart[ c ];

@@ -18,8 +18,9 @@ class WikiToMarkdownConverterLinearTimeTest {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource( strings = { "[{", "[a|", "[a", "{{", "[a|b", "[{x}" } )
     void unclosedOpenersScaleLinearly( final String unit ) {
-        final String small = unit.repeat( 20_000 );
-        final String large = unit.repeat( 40_000 );
+        // a leading "a": a line starting with "{{{" is a code fence and never reaches the inline converter
+        final String small = "a" + unit.repeat( 20_000 );
+        final String large = "a" + unit.repeat( 40_000 );
         WikiToMarkdownConverter.convert( unit.repeat( 2_000 ) ); // warm up
         final long t1 = time( small );
         final long t2 = time( large );

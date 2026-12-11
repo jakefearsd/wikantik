@@ -147,7 +147,7 @@ public class DefaultURLConstructor implements URLConstructor {
             if( usesQueryPrefix( context ) ) {
                 parameters = "?" + parameters;
             } else if( context.equals( ContextEnum.PAGE_NONE.getRequestContext() ) ) {
-                parameters = name.indexOf( '?' ) != -1 ? "&amp;" : "?" + parameters;
+                parameters = "?" + parameters; // page name is URL-encoded: the URL never holds a literal question mark
             } else {
                 parameters = "&amp;" + parameters;
             }

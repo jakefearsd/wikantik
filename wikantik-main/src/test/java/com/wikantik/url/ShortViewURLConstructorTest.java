@@ -167,4 +167,11 @@ public class ShortViewURLConstructorTest
         Assertions.assertEquals( "/test/wiki/", c.makeURL(ContextEnum.PAGE_VIEW.getRequestContext(),"",null) );
     }
 
+
+    @Test
+    public void testParametersKeptWhenNoneContextNameHasQuestionMark() throws Exception {
+        final URLConstructor c = getConstructor( "wiki/" );
+        final String url = c.makeURL( ContextEnum.PAGE_NONE.getRequestContext(), "foo.png?v=1", "a=b" );
+        Assertions.assertTrue( url.endsWith( "a=b" ), url );
+    }
 }

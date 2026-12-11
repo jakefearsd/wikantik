@@ -58,6 +58,10 @@ class ContentIntegrityIT {
     private static final String OLD = "CiOld" + S;
     private static final String NEW = "CiNew" + S;
     private static final String REFERRER = "CiReferrer" + S;
+    private static final String MAINT = "CiMaint" + S;
+    private static final String MAINT_NEW = "CiMaintNew" + S;
+    private static final String CRLF_REFERRER = "CiCrlfReferrer" + S;
+    private static final String TITLED_ONLY_REFERRER = "CiTitledOnly" + S;
 
     private static String baseUrl;
     private static HttpClient client;
@@ -77,7 +81,7 @@ class ContentIntegrityIT {
         try {
             loginAsAdmin();
             try {
-                for ( final String p : List.of( OLD, NEW, REFERRER ) ) {
+                for ( final String p : List.of( OLD, NEW, REFERRER, MAINT, MAINT_NEW, CRLF_REFERRER, TITLED_ONLY_REFERRER ) ) {
                     delete( "/api/pages/" + p );
                 }
             } finally {
@@ -214,6 +218,41 @@ class ContentIntegrityIT {
                     "the attachment path and the anchor each appear once: " + content );
             assertTrue( content.contains( "[s](" + NEW + "#a/b)" ), "a slash inside the anchor is renamed too: " + content );
             assertFalse( content.contains( OLD ), "no link still names the old page: " + content );
+        } finally {
+            logoutAdmin();
+        }
+    }
+
+    @Test
+    void renameRewritesOnlyTargetsAndKeepsCrlfAndFindsTitledOnlyReferrers() throws Exception {
+        loginAsAdmin();
+        try {
+            save( MAINT, "The page being renamed.\r\n" );
+            save( CRLF_REFERRER, "One [" + MAINT + "enance guide](" + MAINT + ") two.\r\n"
+                    + "[a](" + MAINT + " \"t\")\r\n"
+                    + "[d][ref]\r\n"
+                    + "\r\n"
+                    + "[ref]: " + MAINT + "\r\n" );
+            save( TITLED_ONLY_REFERRER, "Only a titled link: [a](" + MAINT + " \"t\")\r\n" );
+
+            final HttpResponse< String > r = post( "/api/pages/" + MAINT + "/rename",
+                    GSON.toJson( Map.of( "newName", MAINT_NEW ) ) );
+            assertEquals( 200, r.statusCode(), r.body() );
+
+            final String content = page( "/api/pages/" + CRLF_REFERRER ).get( "content" ).getAsString();
+            assertTrue( content.contains( "One [" + MAINT + "enance guide](" + MAINT_NEW + ") two.\r\n" ),
+                    "link text is not rewritten, the target is: " + content );
+            assertTrue( content.contains( "[a](" + MAINT_NEW + " \"t\")\r\n" ), "titled link target and title: " + content );
+            assertTrue( content.contains( "[ref]: " + MAINT_NEW + "\r\n" ), "reference definition: " + content );
+            assertFalse( content.replace( "\r\n", "" ).contains( "\n" ), "CRLF endings preserved: " + content );
+
+            final String titledOnly = page( "/api/pages/" + TITLED_ONLY_REFERRER ).get( "content" ).getAsString();
+            assertTrue( titledOnly.contains( "[a](" + MAINT_NEW + " \"t\")" ),
+                    "a page whose only link is titled is a referrer and is rewritten: " + titledOnly );
+
+            final String backlinks = getString( "/api/backlinks/" + MAINT_NEW ).body();
+            assertTrue( backlinks.contains( CRLF_REFERRER ), "backlinks of the new name list the referrer: " + backlinks );
+            assertTrue( backlinks.contains( TITLED_ONLY_REFERRER ), "and the titled-only referrer: " + backlinks );
         } finally {
             logoutAdmin();
         }

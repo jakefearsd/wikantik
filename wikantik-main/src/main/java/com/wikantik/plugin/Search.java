@@ -127,7 +127,7 @@ public class Search implements Plugin {
         row.addContent(th2);
 
         int idx = 0;
-        for ( final Iterator<SearchResult> i = results.iterator(); i.hasNext() && idx++ <= maxItems; ) {
+        for ( final Iterator<SearchResult> i = results.iterator(); i.hasNext() && idx++ < maxItems; ) {
             final SearchResult sr = i.next();
             row = XhtmlUtil.element(XHTML.tr);
 

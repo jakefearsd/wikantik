@@ -68,4 +68,31 @@ public class PageTimeComparatorTest {
         Assertions.assertEquals( 0, comparator.compare( p1, p3 ) );
     }
 
+    @Test
+    void nullDatesOrderConsistentlyAndTransitively() {
+        final java.util.Random rnd = new java.util.Random( 42L );
+        final java.util.List< Page > pages = new java.util.ArrayList<>();
+        for( int i = 0; i < 200; i++ ) {
+            final Page p = Wiki.contents().page( engine, "P" + i );
+            if( rnd.nextInt( 3 ) > 0 ) {
+                p.setLastModified( new Date( rnd.nextInt( 20 ) ) );
+            }
+            pages.add( p );
+        }
+        // direct transitivity: a<b and b<c must imply a<c
+        for( final Page a : pages ) {
+            for( final Page b : pages ) {
+                if( comparator.compare( a, b ) >= 0 ) {
+                    continue;
+                }
+                for( final Page c : pages ) {
+                    if( comparator.compare( b, c ) < 0 ) {
+                        Assertions.assertTrue( comparator.compare( a, c ) < 0, "not transitive" );
+                    }
+                }
+            }
+        }
+        Assertions.assertDoesNotThrow( () -> java.util.Collections.sort( pages, comparator ) );
+    }
+
 }

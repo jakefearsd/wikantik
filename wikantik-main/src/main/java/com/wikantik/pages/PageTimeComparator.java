@@ -49,12 +49,14 @@ public class PageTimeComparator implements Comparator< Page >, Serializable {
         final Date w1LastMod = p1.getLastModified();
         final Date w2LastMod = p2.getLastModified();
 
-        if( w1LastMod == null ) {
-            LOG.error( "NULL MODIFY DATE WITH {}", p1.getName() );
-            return 0;
-        } else if( w2LastMod == null ) {
-            LOG.error( "NULL MODIFY DATE WITH {}", p2.getName() );
-            return 0;
+        // A missing date sorts as the oldest (last), keeping the order total and transitive.
+        if( w1LastMod == null || w2LastMod == null ) {
+            if( w1LastMod == null && w2LastMod == null ) {
+                LOG.warn( "NULL MODIFY DATE WITH {} and {}", p1.getName(), p2.getName() );
+                return p1.compareTo( p2 );
+            }
+            LOG.warn( "NULL MODIFY DATE WITH {}", w1LastMod == null ? p1.getName() : p2.getName() );
+            return w1LastMod == null ? 1 : -1;
         }
 
         // This gets most recent on top

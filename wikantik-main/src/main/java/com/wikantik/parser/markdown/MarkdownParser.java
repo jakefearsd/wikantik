@@ -124,6 +124,9 @@ public class MarkdownParser extends MarkupParser {
      * {@code InsertPage}), so that render is marked {@link Context#VAR_VIEWER_SENSITIVE} and never cached.
      */
     private Node parseBounded( final String body, final String readerBody ) {
+        if ( NestingGuard.tooDeep( body ) ) {
+            return tooDeepFallback( body, readerBody );
+        }
         try {
             final Node parsed = budgetedParse( parser, body );
             if ( tooDeep( parsed ) ) {
@@ -224,6 +227,10 @@ public class MarkdownParser extends MarkupParser {
     private void collectLinks( final String body ) {
         if( localLinkMutatorChain.isEmpty() && externalLinkMutatorChain.isEmpty() && attachmentLinkMutatorChain.isEmpty() ) {
             return; // no hook to feed: skip the second full parse (renders and metadata parses register none)
+        }
+        if ( NestingGuard.tooDeep( body ) ) {
+            LOG.warn( "link collection: page {} nests blocks too deeply; its links are not collected", context.getPage().getName() );
+            return;
         }
         final Node root = LINK_SCANNER.parse( body );
 

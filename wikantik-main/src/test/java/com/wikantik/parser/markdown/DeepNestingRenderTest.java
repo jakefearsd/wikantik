@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Crafted deep nesting (bug hunt P1/P2) must degrade to a controlled render, never a StackOverflowError. */
 class DeepNestingRenderTest {
@@ -99,5 +100,27 @@ class DeepNestingRenderTest {
     @Test
     void deepBulletListSavesWithoutError() {
         assertDoesNotThrow( () -> { engine(); onRequestThread( () -> { engine().saveText( "DnSave", "- ".repeat( 40_000 ) ); return ""; } ); } );
+    }
+
+    private long millis( final String text ) throws Exception {
+        final long t0 = System.nanoTime();
+        render( "DnTime", text );
+        return ( System.nanoTime() - t0 ) / 1_000_000;
+    }
+
+    /** P7: one line of stacked list markers took O(n^2.5) in Flexmark; the render must stay linear. */
+    @Test
+    void stackedListMarkersRenderInLinearTime() throws Exception {
+        millis( "1. ".repeat( 500 ) ); // warm up
+        final long small = Math.max( 1, millis( "1. ".repeat( 20_000 / 3 ) ) );
+        final long big = millis( "1. ".repeat( 40_000 / 3 ) );
+        assertTrue( big < 5_000, "40k chars took " + big + " ms" );
+        assertTrue( big < 3 * Math.max( small, 300 ), "20k=" + small + " ms, 40k=" + big + " ms: super-linear" );
+    }
+
+    @Test
+    void unclosedLinkOpeningsRenderInBoundedTime() throws Exception {
+        final long t = millis( "[a](".repeat( 10_000 ) );
+        assertTrue( t < 5_000, "40k chars of '[a](' took " + t + " ms" );
     }
 }

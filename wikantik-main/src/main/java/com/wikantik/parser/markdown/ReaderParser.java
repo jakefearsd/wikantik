@@ -46,6 +46,9 @@ final class ReaderParser {
      * @throws RuntimeException when the budget is exhausted or the parse fails
      */
     static Node parse( final String prepared, final long budget ) {
+        if ( NestingGuard.tooDeep( prepared ) ) {
+            throw new IllegalStateException( "block nesting deeper than " + NestingGuard.MAX_LINE_MARKERS + " levels" );
+        }
         final long allowed = budget < 0 ? BudgetedText.budgetFor( prepared.length() ) : budget;
         return PARSER.parse( BasedSequence.of( BudgetedText.of( prepared, allowed ) ) );
     }

@@ -28,6 +28,8 @@ import java.util.regex.Pattern;
 import com.vladsch.flexmark.ast.InlineLinkNode;
 import com.vladsch.flexmark.ext.tables.TableCell;
 import com.vladsch.flexmark.util.ast.Node;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Renders a single flexmark {@code Link}/{@code Image} node into its Obsidian markdown form
@@ -38,6 +40,7 @@ import com.vladsch.flexmark.util.ast.Node;
  */
 final class ObsidianLinkRenderer {
 
+    private static final Logger LOG = LogManager.getLogger( ObsidianLinkRenderer.class );
     private static final Pattern EXTERNAL_SCHEME = Pattern.compile( "^[A-Za-z][A-Za-z0-9+.-]*:" );
     private static final Set< String > IMAGE_EXTENSIONS =
             Set.of( "png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "avif" );
@@ -72,6 +75,19 @@ final class ObsidianLinkRenderer {
         return renderPageOrAnchor( url, alias, inTable, state );
     }
 
+    /**
+     * Percent-decodes a link destination. A page name may contain a literal {@code +} (C++), so for page targets a plus
+     * is kept; a malformed escape (a stray {@code %}) leaves the text as written rather than aborting the whole page.
+     */
+    private static String decodeTarget( final String raw, final boolean plusIsLiteral ) {
+        try {
+            return URLDecoder.decode( plusIsLiteral ? raw.replace( "+", "%2B" ) : raw, StandardCharsets.UTF_8 );
+        } catch ( final IllegalArgumentException e ) {
+            LOG.warn( "Export: link destination {} is not percent-decodable, using it as written: {}", raw, e.getMessage(), e );
+            return raw;
+        }
+    }
+
     private static String renderSlashTarget( final String url, final int slash, final String alias,
                                               final boolean isImageNode, final boolean inTable, final ConversionState state ) {
         final String pagePart = url.substring( 0, slash );
@@ -86,7 +102,7 @@ final class ObsidianLinkRenderer {
 
     private static String renderPageOrAnchor( final String rawUrl, final String alias, final boolean inTable,
                                                final ConversionState state ) {
-        final String decoded = URLDecoder.decode( rawUrl, StandardCharsets.UTF_8 );
+        final String decoded = decodeTarget( rawUrl, true );
         final int hash = decoded.indexOf( '#' );
         final String page = hash < 0 ? decoded : decoded.substring( 0, hash );
         final String slug = hash < 0 ? null : decoded.substring( hash + 1 );
@@ -101,7 +117,7 @@ final class ObsidianLinkRenderer {
 
     private static String renderSamePageAnchor( final String rawSlug, final String alias, final boolean inTable,
                                                  final ConversionState state ) {
-        final String slug = URLDecoder.decode( rawSlug, StandardCharsets.UTF_8 );
+        final String slug = decodeTarget( rawSlug, true );
         final Optional< String > heading = state.ctx.headingText( state.currentPage, slug );
         return heading.map( h -> wikiLink( "#" + h, alias, inTable ) ).orElse( null );
     }
@@ -130,7 +146,7 @@ final class ObsidianLinkRenderer {
         final int slash = withoutScheme.indexOf( '/' );
         final String canonicalId = slash < 0 ? withoutScheme : withoutScheme.substring( 0, slash );
         final String encodedPath = slash < 0 ? "" : withoutScheme.substring( slash + 1 );
-        final String decodedPath = URLDecoder.decode( encodedPath, StandardCharsets.UTF_8 );
+        final String decodedPath = decodeTarget( encodedPath, false );
         final int lastSlash = decodedPath.lastIndexOf( '/' );
         final String headingText = lastSlash < 0 ? decodedPath : decodedPath.substring( lastSlash + 1 );
         final String cleanAlias = stripAliasChars( alias );

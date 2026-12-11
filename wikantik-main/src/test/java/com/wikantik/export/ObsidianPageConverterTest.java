@@ -150,4 +150,16 @@ class ObsidianPageConverterTest {
         final String raw = "`[[Foo]]` [[#Intro]]\n";
         assertEquals( raw, body( raw ) );
     }
+
+    /** A plus sign is a literal page-name character (C++ is a legal name), not an encoded space. */
+    @Test void plusInPageNameIsLiteral() {
+        final FakeCtx c = new FakeCtx();
+        c.pages = Set.of( "C++", "Here" );
+        assertEquals( "[[C++|Learn]]\n", body( "[Learn](C++)\n", c ) );
+    }
+
+    /** A destination with a stray percent sign must not abort the whole page's conversion. */
+    @Test void strayPercentInDestinationDoesNotAbortConversion() {
+        assertEquals( "[[100%|x]] and [[Foo|y]]\n", body( "[x](100%) and [y](Foo)\n" ) );
+    }
 }

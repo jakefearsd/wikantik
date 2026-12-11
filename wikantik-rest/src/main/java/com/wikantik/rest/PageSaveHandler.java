@@ -114,7 +114,20 @@ final class PageSaveHandler {
         final String content = acceptableContent( body, response );
         if ( content == null ) return;
 
+        // P10: a present-but-malformed lock must not silently disable optimistic locking. -1 is the "none" sentinel.
         final int expectedVersion = servlet.getJsonInt( body, "expectedVersion", -1 );
+        if ( RestJson.isMalformedInt( body, "expectedVersion" ) || expectedVersion < -1
+                || RestJson.isMalformedString( body, "expectedContentHash" ) ) {
+            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST,
+                    "expectedVersion must be a non-negative integer and expectedContentHash a string when present." );
+            return;
+        }
+        final String metadataProblem = metadataProblem( body );
+        if ( metadataProblem != null || RestJson.isMalformedBoolean( body, "replaceMetadata" ) ) {
+            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST,
+                    metadataProblem != null ? metadataProblem : "replaceMetadata must be a boolean." );
+            return;
+        }
         // D20: optional strict mode — refuse a PUT that doesn't carry expectedVersion.
         if ( expectedVersion < 0 && isExpectedVersionRequired( servlet.getEngine() ) ) {
             servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST,
@@ -198,6 +211,23 @@ final class PageSaveHandler {
             return null;
         }
         return content;
+    }
+
+    /** Why the body's {@code metadata} is unusable (not an object, or a null value), or null when absent or fine. */
+    static String metadataProblem( final JsonObject body ) {
+        if ( !body.has( "metadata" ) ) {
+            return null;
+        }
+        final com.google.gson.JsonElement m = body.get( "metadata" );
+        if ( !m.isJsonObject() ) {
+            return "metadata must be a JSON object.";
+        }
+        for ( final Map.Entry< String, com.google.gson.JsonElement > e : m.getAsJsonObject().entrySet() ) {
+            if ( e.getValue().isJsonNull() ) {
+                return "metadata field '" + e.getKey() + "' must not be null; omit the field instead.";
+            }
+        }
+        return null;
     }
 
     /** The save options a PUT body asks for, without the author (resolved per request). */
@@ -354,6 +384,11 @@ final class PageSaveHandler {
             return;
         }
 
+        final String metadataProblem = metadataProblem( body );
+        if ( metadataProblem != null ) {
+            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, metadataProblem );
+            return;
+        }
         final Map< String, Object > callerMetadata = RestServletBase.GSON.fromJson( body.get( "metadata" ), Map.class );
         final String actionRaw = servlet.getJsonString( body, "action" );
         final String action = actionRaw != null ? actionRaw : "merge";

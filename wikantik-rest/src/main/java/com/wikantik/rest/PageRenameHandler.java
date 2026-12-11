@@ -80,6 +80,10 @@ final class PageRenameHandler {
         }
         final String newName = rawNewName.trim();
 
+        if ( RestJson.isMalformedBoolean( body, "changeReferrers" ) ) {
+            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, "changeReferrers must be a boolean." );
+            return;
+        }
         final boolean changeReferrers = servlet.getJsonBoolean( body, "changeReferrers", true );
 
         final Engine engine = servlet.getEngine();

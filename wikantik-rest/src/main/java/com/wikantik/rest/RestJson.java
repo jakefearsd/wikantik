@@ -312,6 +312,44 @@ public final class RestJson {
     }
 
     /**
+     * True when {@code key} is present but is not a JSON integer that fits an {@code int} (a string, {@code null}, an
+     * object, a fraction or an out-of-range number). An absent key is not malformed.
+     */
+    public static boolean isMalformedInt( final JsonObject obj, final String key ) {
+        if ( !obj.has( key ) ) {
+            return false;
+        }
+        final com.google.gson.JsonElement e = obj.get( key );
+        if ( !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isNumber() ) {
+            return true;
+        }
+        try {
+            new java.math.BigDecimal( e.getAsString() ).intValueExact();
+            return false;
+        } catch ( final ArithmeticException | NumberFormatException ex ) {
+            return true;
+        }
+    }
+
+    /** True when {@code key} is present, not JSON null, and not a JSON boolean (e.g. {@code "yes"}, {@code 1}). */
+    public static boolean isMalformedBoolean( final JsonObject obj, final String key ) {
+        if ( !obj.has( key ) || obj.get( key ).isJsonNull() ) {
+            return false;
+        }
+        final com.google.gson.JsonElement e = obj.get( key );
+        return !( e.isJsonPrimitive() && e.getAsJsonPrimitive().isBoolean() );
+    }
+
+    /** True when {@code key} is present, not JSON null, and not a JSON string. */
+    public static boolean isMalformedString( final JsonObject obj, final String key ) {
+        if ( !obj.has( key ) || obj.get( key ).isJsonNull() ) {
+            return false;
+        }
+        final com.google.gson.JsonElement e = obj.get( key );
+        return !( e.isJsonPrimitive() && e.getAsJsonPrimitive().isString() );
+    }
+
+    /**
      * Returns a double from a {@link JsonObject}, or {@code def} if the key is
      * absent, JSON null, or not a parseable number. Never throws on malformed input.
      */

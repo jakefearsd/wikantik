@@ -160,6 +160,10 @@ final class ConnectorAdminWriteHandlers {
         }
         final String type = resource.getJsonString( body, "type" );
         final JsonObject config = bodyConfig( body );
+        if ( RestJson.isMalformedBoolean( body, "enabled" ) ) {
+            resource.sendError( response, HttpServletResponse.SC_BAD_REQUEST, "enabled must be a boolean." );
+            return;
+        }
         final boolean enabled = resource.getJsonBoolean( body, "enabled", true );
         final int syncIntervalHours = resource.getJsonInt( body, "syncIntervalHours", 0 );
         final String cluster = resource.getJsonString( body, "cluster" );
@@ -191,6 +195,10 @@ final class ConnectorAdminWriteHandlers {
         if ( body == null ) return;
 
         final JsonObject config = bodyConfig( body );
+        if ( RestJson.isMalformedBoolean( body, "enabled" ) ) {
+            resource.sendError( response, HttpServletResponse.SC_BAD_REQUEST, "enabled must be a boolean." );
+            return;
+        }
         final boolean enabled = resource.getJsonBoolean( body, "enabled", true );
         final int syncIntervalHours = resource.getJsonInt( body, "syncIntervalHours", 0 );
         final String cluster = resource.getJsonString( body, "cluster" );

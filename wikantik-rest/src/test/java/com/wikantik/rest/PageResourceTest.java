@@ -561,15 +561,15 @@ class PageResourceTest {
     }
 
     @Test
-    void testPutPageNonIntExpectedVersionDoesNotError() throws Exception {
-        // A non-numeric expectedVersion used to 500 (getAsInt threw); now it
-        // degrades to "no version check" and the save succeeds.
+    void testPutPageNonIntExpectedVersionIs400() throws Exception {
+        // A non-numeric expectedVersion used to 500, then silently disabled the lock (P10); now it is a
+        // 400 and nothing is written.
         final JsonObject body = new JsonObject();
         body.addProperty( "content", "Body for the malformed-version test." );
         body.addProperty( "expectedVersion", "not-a-number" );
 
         final JsonObject obj = gson.fromJson( doPut( "RestBadVersionPage", body ), JsonObject.class );
-        assertTrue( obj.get( "success" ).getAsBoolean() );
+        assertEquals( 400, obj.get( "status" ).getAsInt() );
     }
 
     @Test

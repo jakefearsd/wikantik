@@ -21,7 +21,7 @@ package com.wikantik.ui;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.time.Instant;
-import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.List;
@@ -252,7 +252,7 @@ public class SitemapServlet extends HttpServlet {
             out.println( "    <loc>" + escapeXml( locUrl ) + "</loc>" );
 
             if ( changed != null ) {
-                out.println( "    <lastmod>" + dateFormat.format( changed.atZone( ZoneId.systemDefault() ).toLocalDate() ) + "</lastmod>" );
+                out.println( "    <lastmod>" + dateFormat.format( changed.atZone( ZoneOffset.UTC ).toLocalDate() ) + "</lastmod>" );
             }
 
             // Add image entries for image attachments
@@ -391,7 +391,7 @@ public class SitemapServlet extends HttpServlet {
                 .collect( java.util.stream.Collectors.joining( ", " ) );
         }
 
-        final String pubDate = dateFormat.format( changed.atZone( ZoneId.systemDefault() ).toLocalDate() );
+        final String pubDate = dateFormat.format( changed.atZone( ZoneOffset.UTC ).toLocalDate() );
 
         out.println( "    <news:news>" );
         out.println( "      <news:publication>" );

@@ -969,8 +969,9 @@ class SitemapServletTest {
                 m_engine.getManager( PageManager.class ).getPage( "SitemapLastmodPage" );
         Assertions.assertNotNull( page );
         Assertions.assertNotNull( page.getLastModified() );
-        final String expectedDate = new java.text.SimpleDateFormat( "yyyy-MM-dd" )
-                .format( page.getLastModified() );
+        final java.text.SimpleDateFormat utcFormat = new java.text.SimpleDateFormat( "yyyy-MM-dd" );
+        utcFormat.setTimeZone( java.util.TimeZone.getTimeZone( "UTC" ) );
+        final String expectedDate = utcFormat.format( page.getLastModified() );
 
         final HttpServletRequest request = HttpMockFactory.createHttpRequest( "/sitemap.xml" );
         final HttpServletResponse response = HttpMockFactory.createHttpResponse();
@@ -1013,7 +1014,7 @@ class SitemapServletTest {
 
     private static String day( final java.time.Instant i ) {
         return java.time.format.DateTimeFormatter.ofPattern( "yyyy-MM-dd", java.util.Locale.ROOT )
-                .format( i.atZone( java.time.ZoneId.systemDefault() ).toLocalDate() );
+                .format( i.atZone( java.time.ZoneOffset.UTC ).toLocalDate() );
     }
 
     @Test
@@ -1027,6 +1028,25 @@ class SitemapServletTest {
         Assertions.assertTrue( at >= 0, sitemap );
         final String entry = sitemap.substring( at, sitemap.indexOf( "</url>", at ) );
         Assertions.assertTrue( entry.contains( "<lastmod>" + day( stored ) + "</lastmod>" ), entry );
+    }
+
+    @Test
+    void testLastmodIsTheUtcDayWhateverTheJvmZone() throws Exception {
+        m_engine.saveText( "SitemapLastmodPage", "Body for lastmod check." );
+        // 05:32Z is still the previous day in UTC-11; the sitemap must say 2026-12-10, as the API's UTC timestamp does.
+        final java.time.Instant stored = java.time.Instant.parse( "2026-12-10T05:32:49Z" );
+        final java.util.TimeZone saved = java.util.TimeZone.getDefault();
+        java.util.TimeZone.setDefault( java.util.TimeZone.getTimeZone( "Pacific/Pago_Pago" ) );
+        final String sitemap;
+        try {
+            sitemap = sitemapWithContentDates( java.util.Map.of( "SitemapLastmodPage", stored ), 1 );
+        } finally {
+            java.util.TimeZone.setDefault( saved );
+        }
+        final int at = sitemap.indexOf( "/wiki/SitemapLastmodPage</loc>" );
+        Assertions.assertTrue( at >= 0, sitemap );
+        final String entry = sitemap.substring( at, sitemap.indexOf( "</url>", at ) );
+        Assertions.assertTrue( entry.contains( "<lastmod>2026-12-10</lastmod>" ), entry );
     }
 
     @Test

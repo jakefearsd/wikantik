@@ -1073,4 +1073,23 @@ class AttachmentServletTest {
                 "file name must stay inside one quoted-string: " + disposition );
     }
 
+    @Test
+    void testGetReportsContentLengthOfAttachmentLargerThan2GiB() throws Exception {
+        final long size = 3L * 1024 * 1024 * 1024;
+        final Attachment att = createMockAttachment( "TestPage/test.png", "test.png", new Date() );
+        when( att.isCacheable() ).thenReturn( true );
+        when( att.getSize() ).thenReturn( size );
+        when( attachmentManager.getAttachmentInfo( eq( "TestPage/test.png" ), anyInt() ) ).thenReturn( att );
+        when( attachmentManager.getAttachmentStream( any( Context.class ), eq( att ) ) )
+                .thenReturn( new ByteArrayInputStream( new byte[ 0 ] ) );
+        when( authorizationManager.checkPermission( eq( session ), any( Permission.class ) ) ).thenReturn( true );
+        when( request.getDateHeader( "If-Modified-Since" ) ).thenReturn( -1L );
+
+        captureOutput();
+        servlet.doGet( request, response );
+
+        verify( response ).setContentLengthLong( size );
+        verify( response, never() ).setContentLength( anyInt() );
+    }
+
 }

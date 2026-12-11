@@ -288,7 +288,9 @@ public class AttachmentServlet extends HttpServlet {
         }
 
         // If a size is provided by the provider, report it.
-        if( att.getSize() >= 0 ) {
+        if( att.getSize() > Integer.MAX_VALUE ) {
+            res.setContentLengthLong( att.getSize() ); // an (int) cast would wrap to a wrong or negative length
+        } else if( att.getSize() >= 0 ) {
             res.setContentLength( (int)att.getSize() );
         }
 

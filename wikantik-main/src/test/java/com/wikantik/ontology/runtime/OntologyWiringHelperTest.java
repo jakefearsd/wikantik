@@ -46,17 +46,17 @@ class OntologyWiringHelperTest {
         p.setProperty( "k.b", "false " );
         p.setProperty( "k.t", " true " );
         p.setProperty( "k.n", "24 " );
-        assertFalse( OntologyWiringHelper.boolProp( p, "k.b", true ) );
-        assertTrue( OntologyWiringHelper.boolProp( p, "k.t", false ) );
-        assertEquals( 24L, OntologyWiringHelper.longProp( p, "k.n", 7L ) );
+        assertFalse( OntologyWiringHelper.boolProperty( p, "k.b", true ) );
+        assertTrue( OntologyWiringHelper.boolProperty( p, "k.t", false ) );
+        assertEquals( 24L, OntologyWiringHelper.longProperty( p, "k.n", 7L ) );
     }
 
     @Test
     void aBadNumberFallsBackToTheDeclaredDefault() {
         final java.util.Properties p = new java.util.Properties();
         p.setProperty( "k.n", "twenty" );
-        assertEquals( 7L, OntologyWiringHelper.longProp( p, "k.n", 7L ) );
-        assertEquals( 9L, OntologyWiringHelper.longProp( p, "k.absent", 9L ) );
+        assertEquals( 7L, OntologyWiringHelper.longProperty( p, "k.n", 7L ) );
+        assertEquals( 9L, OntologyWiringHelper.longProperty( p, "k.absent", 9L ) );
     }
 
     @Test

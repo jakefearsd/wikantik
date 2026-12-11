@@ -46,11 +46,13 @@ export function AuthProvider({ children }) {
           setSso(data.sso);
           writeCachedSso(data.sso);
         }
+        return data;
       })
       .catch(() => {
         // A failed probe means an unknown session, not "SSO is gone" — leave the
         // cached `sso` in place so the login button stays put.
         setUser({ authenticated: false, username: 'anonymous' });
+        return null;
       })
       .finally(() => {
         setLoading(false);
@@ -95,7 +97,12 @@ export function AuthProvider({ children }) {
 
   const login = async (username, password) => {
     const result = await api.login(username, password);
-    await refresh();
+    const probed = await refresh();
+    // The credentials were accepted but the session could not be confirmed:
+    // do not let the caller navigate on as if signed in.
+    if (!probed?.authenticated) {
+      throw new Error('Signed in, but the session could not be confirmed');
+    }
     return result;
   };
 

@@ -157,4 +157,26 @@ describe('LoginPage', () => {
       expect(link.getAttribute('href')).toBe('/sso/login');
     });
   });
+
+  describe('failure messages (bughunt S8)', () => {
+    async function submit(rejection) {
+      const { api } = await import('../api/client');
+      api.login.mockRejectedValue(rejection);
+      renderLoginPage('/login');
+      fireEvent.change(screen.getByTestId('login-username'), { target: { value: 'bob' } });
+      fireEvent.change(screen.getByTestId('login-password'), { target: { value: 'pw' } });
+      fireEvent.click(screen.getByTestId('login-submit'));
+    }
+
+    it('still says Invalid credentials for a 401', async () => {
+      await submit(Object.assign(new Error('bad'), { status: 401 }));
+      expect(await screen.findByText(/invalid credentials/i)).toBeInTheDocument();
+    });
+
+    it('does not call a server error or network failure invalid credentials', async () => {
+      await submit(Object.assign(new Error('boom'), { status: 503 }));
+      expect(await screen.findByText(/try again/i)).toBeInTheDocument();
+      expect(screen.queryByText(/invalid credentials/i)).toBeNull();
+    });
+  });
 });

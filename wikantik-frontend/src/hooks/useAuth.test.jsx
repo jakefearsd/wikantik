@@ -175,3 +175,14 @@ describe('useAuth identity reset rule', () => {
     expect(queryClient.getQueryData(['capabilities'])).toEqual({ dense: true });
   });
 });
+
+describe('useAuth.login when the post-login probe fails (bughunt S8)', () => {
+  it('rejects instead of resolving as if signed in', async () => {
+    api.getUser.mockResolvedValueOnce({ authenticated: false, username: 'anonymous' })
+      .mockRejectedValueOnce(new Error('network'));
+    api.login.mockResolvedValueOnce({ success: true });
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.user?.username).toBe('anonymous'));
+    await expect(act(async () => { await result.current.login('janne', 'pw'); })).rejects.toThrow();
+  });
+});

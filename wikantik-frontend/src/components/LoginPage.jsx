@@ -49,8 +49,12 @@ export default function LoginPage() {
     try {
       const result = await login(username, password);
       navigate(result?.mustChangePassword ? '/change-password' : (returnPath ?? HOME_PATH));
-    } catch {
-      setCredError('Invalid credentials');
+    } catch (err) {
+      // 401/403 (and other 4xx) are bad credentials; a network failure (no status) or 5xx is not.
+      const serviceProblem = !err?.status || err.status >= 500;
+      setCredError(serviceProblem
+        ? 'Could not sign in right now. Please try again.'
+        : 'Invalid credentials');
     } finally {
       setLoading(false);
     }

@@ -514,6 +514,24 @@ class GuardedSaveTest {
     }
 
     @Test
+    void aStackOverflowAfterTheWriteStillReportsTheWrittenVersion() throws Exception {
+        final StackOverflowError failure = new StackOverflowError( "deep nesting" );
+        engine.getManager( FilterManager.class ).addPageFilter( new PageFilter() {
+            @Override
+            public void postSave( final Context context, final String content ) {
+                if( "GuardPostSoe".equals( context.getPage().getName() ) ) {
+                    throw failure;
+                }
+            }
+        }, 100 );
+        final var thrown = assertThrows( com.wikantik.api.pages.SavedButPostSaveFailedException.class,
+                () -> helper.saveTracked( "GuardPostSoe", "- - - -", SaveOptions.builder().author( "A" ).build() ) );
+        assertSame( failure, thrown.getCause() );
+        assertEquals( 1, thrown.outcome().version() );
+        assertEquals( 0, lifecycle().lockCount() );
+    }
+
+    @Test
     void aRuntimeFailureAfterTheWriteStillReportsTheWrittenVersion() throws Exception {
         final var failure = new IllegalStateException( "listener blew up" );
         failingPostSave( "GuardPostRt", failure );

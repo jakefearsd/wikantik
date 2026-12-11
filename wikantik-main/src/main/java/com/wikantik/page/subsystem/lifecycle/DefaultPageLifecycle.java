@@ -189,7 +189,7 @@ public class DefaultPageLifecycle implements PageLifecycle {
             // Reindex the saved page
             page.setVersion( PageProvider.LATEST_VERSION );
             getSearchManager().reindexPage( page );
-        } catch( final WikiException | RuntimeException e ) {
+        } catch( final WikiException | RuntimeException | StackOverflowError e ) {
             // The page is stored: the caller still learns which version this call wrote (ruling I2).
             LOG.warn( "Page '{}' was saved as version {}, but the handling after the save failed: {}", name, written,
                     e.toString(), e );

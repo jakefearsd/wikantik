@@ -98,6 +98,6 @@ class DeepNestingRenderTest {
 
     @Test
     void deepBulletListSavesWithoutError() {
-        assertDoesNotThrow( () -> { engine(); onRequestThread( () -> { engine().saveText( "DnSave", "- ".repeat( 8_000 ) ); return ""; } ); } );
+        assertDoesNotThrow( () -> { engine(); onRequestThread( () -> { engine().saveText( "DnSave", "- ".repeat( 40_000 ) ); return ""; } ); } );
     }
 }

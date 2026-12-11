@@ -69,18 +69,12 @@ public class LocalLinkAttributeProviderState extends AbstractLinkState implement
                 new ImageLinkAttributeProviderState( wikiContext(), attachment, hasRef ).setAttributes( attributes, link );
             }
         } else if( hashMark != -1 ) { // It's an internal Wiki link, but to a named section
-            final String namedSection = link.getUrl().toString().substring( hashMark + 1 );
-            // The page is what must exist: the URL (or typed link) still carries the #fragment
+            // The page is what must exist; the post-processor has already made the URL (view URL plus fragment)
             final String typed = link.getWikiLink();
-            final String pageOnly = link.getUrl().toString().substring( 0, hashMark );
-            final String matchedLink = linkOperations().linkIfExists( namedSection.startsWith( "section-" ) && typed != null && typed.indexOf( '#' ) > 0
-                    ? typed.substring( 0, typed.indexOf( '#' ) ) : pageOnly );
+            final int typedHash = typed == null ? -1 : typed.indexOf( '#' );
+            final String matchedLink = linkOperations().linkIfExists( typedHash > 0 ? typed.substring( 0, typedHash )
+                    : link.getUrl().toString().substring( 0, hashMark ) );
             if( matchedLink != null ) {
-                if( !namedSection.startsWith( "section-" ) ) { // not yet rewritten by the post-processor
-                    String sectref = "#section-" + wikiContext().getEngine().encodeName( matchedLink + "-" + MarkupParser.wikifyLink( namedSection ) );
-                    sectref = sectref.replace('%', '_');
-                    link.setUrl( CharSubSequence.of( link.getUrl().toString() + sectref ) );
-                }
                 new LocalReadLinkAttributeProviderState( wikiContext() ).setAttributes( attributes, link );
             } else {
                 new LocalEditLinkAttributeProviderState( wikiContext(), link.getWikiLink() ).setAttributes( attributes, link );

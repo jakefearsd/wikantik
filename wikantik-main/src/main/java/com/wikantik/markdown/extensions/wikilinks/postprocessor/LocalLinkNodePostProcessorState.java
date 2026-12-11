@@ -22,6 +22,7 @@ import com.vladsch.flexmark.util.ast.Node;
 import com.vladsch.flexmark.util.ast.NodeTracker;
 import com.vladsch.flexmark.util.sequence.CharSubSequence;
 import com.wikantik.api.core.Context;
+import com.wikantik.wikilink.WikiLinkFragments;
 import com.wikantik.api.core.ContextEnum;
 import com.wikantik.markdown.extensions.wikilinks.AbstractLinkState;
 import com.wikantik.markdown.nodes.WikantikLink;
@@ -81,10 +82,11 @@ public class LocalLinkNodePostProcessorState extends AbstractLinkState implement
             link.setUrl( CharSubSequence.of( url.substring( 0, hashMark ) ) );
             final String matchedLink = linkOperations().linkIfExists( link.getUrl().toString() );
             if( matchedLink != null ) {
-                String sectref = "#section-" + wikiContext().getEngine().encodeName( matchedLink + "-" + MarkupParser.wikifyLink( namedSection ) );
-                sectref = sectref.replace( '%', '_' );
-                // the fragment is appended after the URL is built: passed through getURL it would be percent-encoded into the path
-                link.setUrl( CharSubSequence.of( wikiContext().getURL( ContextEnum.PAGE_VIEW.getRequestContext(), link.getUrl().toString() ) + sectref ) );
+                // the same fragment a [[Page#heading]] link gets: the heading slug the target's headings carry as ids; appended
+                // after getURL, which would percent-encode a '#' into the path
+                final String fragment = WikiLinkFragments.of( namedSection );
+                link.setUrl( CharSubSequence.of( wikiContext().getURL( ContextEnum.PAGE_VIEW.getRequestContext(), link.getUrl().toString() )
+                        + ( fragment.isEmpty() ? "" : "#" + fragment ) ) );
             } else {
                 link.setUrl( CharSubSequence.of( wikiContext().getURL( ContextEnum.PAGE_EDIT.getRequestContext(), link.getUrl().toString() ) ) );
             }

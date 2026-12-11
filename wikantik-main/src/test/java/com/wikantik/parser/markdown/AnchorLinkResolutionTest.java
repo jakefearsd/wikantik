@@ -39,7 +39,7 @@ class AnchorLinkResolutionTest {
     @BeforeEach
     void boot() throws Exception {
         engine = TestEngine.build( TestEngine.with( "wikantik.renderingManager.markupParser", MarkdownParser.class.getName() ) );
-        engine.saveText( "AnchorTarget", "# Target\n\nbody" );
+        engine.saveText( "AnchorTarget", "# Target\n\n## Foo Bar\n\nbody" );
     }
 
     @AfterEach
@@ -58,7 +58,10 @@ class AnchorLinkResolutionTest {
         final String html = render( "[x](AnchorTarget#foo-bar)" );
         assertFalse( html.contains( "createpage" ), html );
         assertFalse( html.contains( "Create" ), html );
-        assertTrue( html.contains( "AnchorTarget#section-AnchorTarget-FooBar" ), html );
+        assertTrue( html.contains( "AnchorTarget#foo-bar\"" ), html );
+        assertFalse( html.contains( "section-" ), html );
+        final String target = render( "## Foo Bar\n\nbody" );
+        assertTrue( target.contains( "id=\"foo-bar\"" ), "the fragment must be an id the target renders: " + target );
     }
 
     @Test

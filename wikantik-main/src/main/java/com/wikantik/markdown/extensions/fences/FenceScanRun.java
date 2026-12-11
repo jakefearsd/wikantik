@@ -38,7 +38,6 @@ import static com.wikantik.markdown.extensions.fences.HtmlBlockRules.htmlStartTy
 final class FenceScanRun {
 
     private static final int MAX_LIST_SPACES = 4;
-    private static final Pattern THEMATIC_BREAK = Pattern.compile( "([-*_])(?:[ \\t]*\\1){2,}[ \\t]*" );
     private static final Pattern SETEXT_UNDERLINE = Pattern.compile( "(?:-+|=+)[ \\t]*" );
 
     private final List< String > lines;
@@ -140,6 +139,30 @@ final class FenceScanRun {
         content.append( line, pos, line.length() ).append( '\n' );
     }
 
+    /**
+     * Three or more of one of {@code - * _}, with only spaces or tabs between and after them. Single pass: a regex
+     * with a repeated back-reference group recurses once per character and overflows the stack on a long line.
+     */
+    static boolean isThematicBreak( final String s, final int from ) {
+        if ( from >= s.length() ) {
+            return false;
+        }
+        final char c = s.charAt( from );
+        if ( c != '-' && c != '*' && c != '_' ) {
+            return false;
+        }
+        int count = 0;
+        for ( int i = from; i < s.length(); i++ ) {
+            final char x = s.charAt( i );
+            if ( x == c ) {
+                count++;
+            } else if ( x != ' ' && x != '\t' ) {
+                return false;
+            }
+        }
+        return count >= 3;
+    }
+
     /** Consumes up to {@code limit} leading blockquote markers into {@link #scanPos}; returns how many. */
     private int stripBlockquoteMarkers( final String line, final int limit ) {
         int pos = 0;
@@ -196,7 +219,7 @@ final class FenceScanRun {
         }
         final char c = line.charAt( pos + rel );
         final String rest = line.substring( pos + rel );
-        if ( THEMATIC_BREAK.matcher( rest ).matches() || prevParagraph && SETEXT_UNDERLINE.matcher( rest ).matches() ) {
+        if ( isThematicBreak( rest, 0 ) || prevParagraph && SETEXT_UNDERLINE.matcher( rest ).matches() ) {
             prevParagraph = false;      // a thematic break, or the underline that ends a setext heading's paragraph
             return;
         }
@@ -238,7 +261,7 @@ final class FenceScanRun {
                 break;
             }
             final int m = listMarkerEnd( line, pos + rel );
-            if ( m < 0 || THEMATIC_BREAK.matcher( line.substring( pos + rel ) ).matches() ) {     // "- - -" is a break, not items
+            if ( m < 0 || isThematicBreak( line, pos + rel ) ) {     // "- - -" is a break, not items
                 break;
             }
             int sp = countSpaces( line, m, Integer.MAX_VALUE );

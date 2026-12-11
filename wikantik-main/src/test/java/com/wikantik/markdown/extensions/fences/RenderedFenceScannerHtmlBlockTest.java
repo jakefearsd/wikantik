@@ -84,9 +84,28 @@ class RenderedFenceScannerHtmlBlockTest {
         "* \n   > <div>\n> > \n> ```mermaid\nA\n```\n",
         "- - -\n  <div>\n```mermaid\nA\n```\n",                // "- - -" is a thematic break, not nested empty items
         "* * *\n<x>\n```mermaid\nA\n```\n",
+        "---\n<x>\n```mermaid\nA\n```\n",
+        "- - -\n<x>\n```mermaid\nA\n```\n",
+        "-- \n<x>\n```mermaid\nA\n```\n",
+        "--x\n<x>\n```mermaid\nA\n```\n",
+        "***\n<x>\n```mermaid\nA\n```\n",
+        "_ _ _\n<x>\n```mermaid\nA\n```\n",
+        "-*-\n<x>\n```mermaid\nA\n```\n",
+        "- * _\n<x>\n```mermaid\nA\n```\n",
+        "*\t*\t* \t\n<x>\n```mermaid\nA\n```\n",
     } )
     void scannerAgreesWithFlexmark( final String md ) {
         assertEquals( flexmarkFences( md ), scanned( md ), md );
+    }
+
+    @ParameterizedTest
+    @ValueSource( strings = { "-", "- ", "*", "_", "-x" } )
+    void aVeryLongRunLineNeitherOverflowsTheStackNorHidesTheFence( final String unit ) {
+        final String line = "-x".equals( unit ) ? "-".repeat( 5000 ) + "x" : unit.repeat( 100_000 / unit.length() );
+        final String md = line + "\n<x>\n```mermaid\nA\n```\n";
+        // not compared with Flexmark (its own regexes overflow on such lines): a break line leaves "<x>" an HTML block
+        // that swallows the fence, a paragraph line ("-x") does not
+        assertEquals( "-x".equals( unit ) ? 1 : 0, scanned( md ).size() );
     }
 
     @Test

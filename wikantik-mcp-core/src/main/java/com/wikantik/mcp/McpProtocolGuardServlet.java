@@ -303,6 +303,21 @@ public final class McpProtocolGuardServlet extends HttpServlet {
             super.setStatus( sc );
         }
 
+        /** The container writes its own error page; record the status and mark the reply as made. */
+        @Override
+        public void sendError( final int sc ) throws IOException {
+            status = sc;
+            decided = true;
+            super.sendError( sc );
+        }
+
+        @Override
+        public void sendError( final int sc, final String msg ) throws IOException {
+            status = sc;
+            decided = true;
+            super.sendError( sc, msg );
+        }
+
         @Override
         public ServletOutputStream getOutputStream() {
             if ( stream == null ) {

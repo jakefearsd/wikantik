@@ -256,4 +256,29 @@ class McpProtocolGuardServletTest {
         verify( req, org.mockito.Mockito.never() ).getInputStream();
         assertTrue( out.toString( StandardCharsets.UTF_8 ).contains( "-32600" ) );
     }
+
+    @Test
+    void aTransportSendErrorOnAnIdPostIsNotOverwrittenByTheEmptyReplyFallback() throws Exception {
+        final HttpServlet failing = new HttpServlet() {
+            @Override protected void service( final HttpServletRequest q, final HttpServletResponse p ) throws java.io.IOException {
+                p.sendError( 503 );
+            }
+        };
+        guard = new McpProtocolGuardServlet( failing );
+        final HttpServletRequest req = mock( HttpServletRequest.class );
+        final HttpServletResponse resp = mock( HttpServletResponse.class );
+        when( req.getMethod() ).thenReturn( "POST" );
+        final byte[] bytes = "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}".getBytes( StandardCharsets.UTF_8 );
+        when( req.getInputStream() ).thenReturn( new jakarta.servlet.ServletInputStream() {
+            private final ByteArrayInputStream in = new ByteArrayInputStream( bytes );
+            @Override public boolean isFinished() { return in.available() == 0; }
+            @Override public boolean isReady() { return true; }
+            @Override public void setReadListener( final jakarta.servlet.ReadListener l ) { }
+            @Override public int read() { return in.read(); }
+        } );
+        guard.service( req, resp );
+        verify( resp ).sendError( 503 );
+        verify( resp, org.mockito.Mockito.never() ).setStatus( 200 );
+        verify( resp, org.mockito.Mockito.never() ).getOutputStream();
+    }
 }

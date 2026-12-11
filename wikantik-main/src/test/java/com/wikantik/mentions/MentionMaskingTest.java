@@ -33,4 +33,20 @@ class MentionMaskingTest {
         assertFalse( masked.contains( "alias" ) );
         assertEquals( "Para ^abc and ", masked.substring( 0, 14 ) );
     }
+
+    @Test
+    void aBodyStartingWithDashesAndTextIsNotFrontmatter() {
+        final String text = "---text mentions Alpha\nmiddle Beta\n---\nafter Gamma\n";
+        final String masked = MentionMasking.mask( text );
+        assertEquals( text, masked );
+        assertEquals( 0, MentionMasking.frontmatterEnd( text ) );
+    }
+
+    @Test
+    void realFrontmatterIsStillMaskedForLfAndCrlf() {
+        final String lf = "---\ntitle: X\n---\nbody\n";
+        assertEquals( lf.indexOf( "body" ), MentionMasking.frontmatterEnd( lf ) );
+        final String crlf = "---  \r\ntitle: X\r\n---\r\nbody\r\n";
+        assertEquals( crlf.indexOf( "body" ), MentionMasking.frontmatterEnd( crlf ) );
+    }
 }

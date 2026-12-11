@@ -30,6 +30,9 @@ final class MentionMasking {
     private static final Pattern PLUGIN = Pattern.compile( "\\[\\{.*?}]", Pattern.DOTALL );
     private static final Pattern BARE_URL = Pattern.compile( "\\b(?:https?://|www\\.)[^\\s)>\\]\"]+" );
 
+    /** A frontmatter opener is a {@code ---} line alone (optional trailing blanks, LF or CRLF), never {@code ---text}. */
+    private static final Pattern OPEN_FENCE = Pattern.compile( "---[ \\t]*\\r?\\n" );
+
     private MentionMasking() {}
 
     /**
@@ -61,7 +64,7 @@ final class MentionMasking {
 
     /** Offset just past a leading {@code ---} … {@code ---} frontmatter block, or 0 when there is none. */
     static int frontmatterEnd( final String text ) {
-        if ( !text.startsWith( "---" ) ) {
+        if ( !OPEN_FENCE.matcher( text ).lookingAt() ) {
             return 0;
         }
         final Matcher close = Pattern.compile( "\\r?\\n---[ \\t]*(\\r?\\n|$)" ).matcher( text );

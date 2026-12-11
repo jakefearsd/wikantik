@@ -192,6 +192,16 @@ class ToolsOpenApiServletDispatchTest {
     }
 
     @Test
+    void searchMaxResultsGivenAsANumericStringStillWorks() throws Exception {
+        final RecordingSearch tool = new RecordingSearch();
+        final Out out = new Out();
+        new ToolsOpenApiServlet( CONFIG, new ToolsMetrics(), tool, null )
+                .doPost( post( "/search_wiki", "{\"query\":\"a\",\"maxResults\":\"5\"}" ), out.resp );
+        assertEquals( 200, out.status );
+        assertEquals( 5, tool.maxResults );
+    }
+
+    @Test
     void searchMaxResultsBeyondIntRangeSaturatesInsteadOfWrapping() throws Exception {
         final RecordingSearch tool = new RecordingSearch();
         new ToolsOpenApiServlet( CONFIG, new ToolsMetrics(), tool, null )

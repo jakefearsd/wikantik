@@ -159,13 +159,19 @@ public class ToolsOpenApiServlet extends HttpServlet {
         final com.google.gson.JsonElement maxEl = body.get( "maxResults" );
         int maxResults = 0;
         if ( maxEl != null && !maxEl.isJsonNull() ) {
-            if ( !maxEl.isJsonPrimitive() || !maxEl.getAsJsonPrimitive().isNumber() ) {
+            // A numeric string ("5") was always accepted (Gson parses it); anything else non-numeric is a 400.
+            double d;
+            try {
+                d = maxEl.isJsonPrimitive() ? maxEl.getAsDouble() : Double.NaN;
+            } catch ( final NumberFormatException e ) {
+                d = Double.NaN;
+            }
+            if ( !maxEl.isJsonPrimitive() || maxEl.getAsJsonPrimitive().isBoolean() || Double.isNaN( d ) ) {
                 ToolsHttp.writeJsonError( resp, HttpServletResponse.SC_BAD_REQUEST,
                         "Field 'maxResults' must be a number" );
                 return;
             }
             // getAsInt() wraps past 2^31 (4294967298 -> 2); saturate so an out-of-range value stays out of range.
-            final double d = maxEl.getAsDouble();
             maxResults = Double.isNaN( d ) ? 0 : d >= Integer.MAX_VALUE ? Integer.MAX_VALUE
                     : d <= Integer.MIN_VALUE ? Integer.MIN_VALUE : ( int ) d;
         }

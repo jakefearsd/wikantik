@@ -104,14 +104,18 @@ export function useMentionPicker({ textareaRef, fetchCandidates }) {
     }));
     // Debounced fetch.
     if (timerRef.current) clearTimeout(timerRef.current);
+    // Mark the current query now (not when the timer fires) so a response for the
+    // previous query landing inside the debounce window is judged stale.
+    lastQueryRef.current = between;
     timerRef.current = setTimeout(async () => {
-      lastQueryRef.current = between;
       try {
         const result = await fetchCandidates(between);
         // Drop stale results if the user typed further.
         if (lastQueryRef.current !== between) return;
         setState((s) => ({ ...s, candidates: Array.isArray(result) ? result : [], selectedIndex: 0 }));
-      } catch {
+      } catch (e) {
+        console.warn('useMentionPicker: candidate fetch failed', e);
+        if (lastQueryRef.current !== between) return;
         setState((s) => ({ ...s, candidates: [] }));
       }
     }, 150);

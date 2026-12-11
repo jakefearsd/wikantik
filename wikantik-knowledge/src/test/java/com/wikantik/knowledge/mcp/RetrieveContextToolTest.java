@@ -154,4 +154,23 @@ class RetrieveContextToolTest {
         assertFalse( text.contains( "Secret" ), "restricted related page leaked: " + text );
         assertTrue( text.contains( "\"Beta\"" ) );
     }
+
+    /** E18: a malformed or unknown filter fails closed with a validation error instead of being ignored. */
+    @Test
+    void execute_aMalformedOrUnknownFilterFailsClosed() {
+        final ContextRetrievalService svc = mock( ContextRetrievalService.class );
+        final RetrieveContextTool t = new RetrieveContextTool( svc );
+        final java.util.List< Object > bad = new java.util.ArrayList<>();
+        bad.add( Map.of( "tags", "x" ) );
+        bad.add( Map.of( "cluster", 5 ) );
+        bad.add( Map.of( "bogus", 1 ) );
+        bad.add( Map.of( "modifiedAfter", 5 ) );
+        bad.add( Map.of( "tags", java.util.Arrays.asList( (Object) null ) ) );
+        bad.add( "cluster=x" );
+        for ( final Object f : bad ) {
+            final McpSchema.CallToolResult result = t.execute( Map.of( "query", "q", "filters", f ) );
+            assertTrue( result.isError(), "filters " + f );
+        }
+        verifyNoInteractions( svc );
+    }
 }

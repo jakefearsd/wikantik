@@ -130,6 +130,9 @@ public class RetrieveContextTool extends AbstractMcpTool {
             .build();
     }
 
+    private static final java.util.Set< String > FILTER_KEYS = java.util.Set.of(
+            "cluster", "tags", "type", "author", "modifiedAfter", "modifiedBefore" );
+
     @Override
     protected Gson gson() {
         return KnowledgeMcpUtils.GSON;
@@ -175,8 +178,29 @@ public class RetrieveContextTool extends AbstractMcpTool {
     @SuppressWarnings( "unchecked" )
     private PageListFilter parseFilter( final Map< String, Object > arguments ) {
         final Object rawFilters = arguments.get( "filters" );
-        if ( !( rawFilters instanceof Map< ?, ? > ) ) return null;
+        if ( rawFilters == null ) return null;
+        if ( !( rawFilters instanceof Map< ?, ? > ) ) {
+            throw new IllegalArgumentException( "filters must be an object" );
+        }
         final Map< String, Object > filters = (Map< String, Object >) rawFilters;
+        // Fail closed: a filter that cannot be honoured must never be dropped into an unfiltered search.
+        for ( final String key : filters.keySet() ) {
+            if ( !FILTER_KEYS.contains( key ) ) {
+                throw new IllegalArgumentException( "unknown filter '" + key + "'; valid filters: " + FILTER_KEYS );
+            }
+        }
+        for ( final String key : List.of( "cluster", "type", "author", "modifiedAfter", "modifiedBefore" ) ) {
+            final Object v = filters.get( key );
+            if ( v != null && !( v instanceof String ) ) {
+                throw new IllegalArgumentException( "filter '" + key + "' must be a string" );
+            }
+        }
+        final Object tags = filters.get( "tags" );
+        if ( tags != null ) {
+            if ( !( tags instanceof List< ? > tagList ) || tagList.stream().anyMatch( t -> !( t instanceof String ) ) ) {
+                throw new IllegalArgumentException( "filter 'tags' must be an array of strings" );
+            }
+        }
         return new PageListFilter(
             KnowledgeMcpUtils.asString( filters.get( "cluster" ) ),
             KnowledgeMcpUtils.asStringList( filters.get( "tags" ) ),

@@ -92,4 +92,21 @@ class VaultLayoutTest {
         assertEquals( "_attachments/B/Chart.png", l.attachmentLinkTarget( b ) );
         assertEquals( "only.pdf", l.attachmentLinkTarget( c ) );
     }
+
+    @Test void attachmentsSanitisingToTheSameNameGetDistinctPathsAndLinkTargets() {
+        final AttachmentRef a = new AttachmentRef( "A", "a:b.png" ), b = new AttachmentRef( "A", "a?b.png" ),
+                c = new AttachmentRef( "A", "a_b~2.png" );
+        final VaultLayout l = VaultLayout.plan( List.of( p( "A", "x" ) ), List.of( b, c, a ) );
+        final java.util.Set< String > paths = new java.util.HashSet<>(
+                List.of( l.attachmentPath( a ), l.attachmentPath( b ), l.attachmentPath( c ) ) );
+        assertEquals( 3, paths.size(), "every attachment needs its own zip entry" );
+        assertEquals( "_attachments/A/a_b.png", l.attachmentPath( a ), "allocation is deterministic (sorted order)" );
+        assertEquals( "_attachments/A/a_b~2.png", l.attachmentPath( b ) );
+        // the link must name the file actually written
+        for ( final AttachmentRef r : List.of( a, b, c ) ) {
+            assertTrue( l.attachmentPath( r ).endsWith( "/" + l.attachmentLinkTarget( r ) )
+                    || l.attachmentPath( r ).equals( l.attachmentLinkTarget( r ) ) );
+        }
+        assertEquals( 3, java.util.stream.Stream.of( a, b, c ).map( l::attachmentLinkTarget ).distinct().count() );
+    }
 }

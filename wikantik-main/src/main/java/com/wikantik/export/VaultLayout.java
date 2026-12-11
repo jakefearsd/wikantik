@@ -45,9 +45,12 @@ public final class VaultLayout {
     private final Map< String, String > basenameBySlug;
     private final Map< String, String > aliasBySlug;
     private final Map< String, String > linkTargetByRefKey;
+    private final Map< String, String > attachmentPathByRefKey;
 
     private VaultLayout( final Map< String, String > pathBySlug, final Map< String, String > basenameBySlug,
-                          final Map< String, String > aliasBySlug, final Map< String, String > linkTargetByRefKey ) {
+                          final Map< String, String > aliasBySlug, final Map< String, String > linkTargetByRefKey,
+                          final Map< String, String > attachmentPathByRefKey ) {
+        this.attachmentPathByRefKey = attachmentPathByRefKey;
         this.pathBySlug = pathBySlug;
         this.basenameBySlug = basenameBySlug;
         this.aliasBySlug = aliasBySlug;
@@ -81,19 +84,19 @@ public final class VaultLayout {
                     }
                 } );
 
+        final Map< String, String > attachmentPathByRefKey = allocateAttachmentPaths( attachments );
         final Map< String, Integer > fileNameCounts = new HashMap<>();
-        for ( final AttachmentRef ref : attachments ) {
-            fileNameCounts.merge( sanitizeBasename( ref.fileName() ).toLowerCase( Locale.ROOT ), 1, Integer::sum );
+        for ( final String path : attachmentPathByRefKey.values() ) {
+            fileNameCounts.merge( fileNameOf( path ).toLowerCase( Locale.ROOT ), 1, Integer::sum );
         }
         final Map< String, String > linkTargetByRefKey = new LinkedHashMap<>();
-        for ( final AttachmentRef ref : attachments ) {
-            final String path = attachmentPathFor( ref );
-            final String fileBase = sanitizeBasename( ref.fileName() );
+        attachmentPathByRefKey.forEach( ( key, path ) -> {
+            final String fileBase = fileNameOf( path );
             final boolean ambiguous = fileNameCounts.getOrDefault( fileBase.toLowerCase( Locale.ROOT ), 0 ) > 1;
-            linkTargetByRefKey.put( refKey( ref ), ambiguous ? path : fileBase );
-        }
+            linkTargetByRefKey.put( key, ambiguous ? path : fileBase );
+        } );
 
-        return new VaultLayout( pathBySlug, basenameBySlug, aliasBySlug, linkTargetByRefKey );
+        return new VaultLayout( pathBySlug, basenameBySlug, aliasBySlug, linkTargetByRefKey, attachmentPathByRefKey );
     }
 
     public String pagePath( final String slug ) {
@@ -111,7 +114,7 @@ public final class VaultLayout {
     }
 
     public String attachmentPath( final AttachmentRef ref ) {
-        return attachmentPathFor( ref );
+        return attachmentPathByRefKey.get( refKey( ref ) );
     }
 
     /** Obsidian link target: bare file name, or the full path when the basename is ambiguous vault-wide. */
@@ -119,8 +122,37 @@ public final class VaultLayout {
         return linkTargetByRefKey.get( refKey( ref ) );
     }
 
-    private static String attachmentPathFor( final AttachmentRef ref ) {
-        return ATTACHMENTS_DIR + "/" + sanitizeBasename( ref.pageName() ) + "/" + sanitizeBasename( ref.fileName() );
+    /**
+     * Allocates each attachment's in-zip path against the paths already used (case-insensitively), in
+     * sorted order so the result is deterministic. Distinct names that sanitise alike get a {@code ~N}
+     * suffix before the extension, mirroring the page-name rule, so no two attachments share a zip entry.
+     */
+    private static Map< String, String > allocateAttachmentPaths( final Collection< AttachmentRef > attachments ) {
+        final Map< String, String > byKey = new LinkedHashMap<>();
+        final java.util.Set< String > used = new java.util.HashSet<>();
+        attachments.stream()
+                .sorted( java.util.Comparator.comparing( AttachmentRef::pageName ).thenComparing( AttachmentRef::fileName ) )
+                .forEach( ref -> {
+                    final String key = refKey( ref );
+                    if ( byKey.containsKey( key ) ) {
+                        return;
+                    }
+                    final String dir = ATTACHMENTS_DIR + "/" + sanitizeBasename( ref.pageName() ) + "/";
+                    final String file = sanitizeBasename( ref.fileName() );
+                    final int dot = file.lastIndexOf( '.' );
+                    final String stem = dot > 0 ? file.substring( 0, dot ) : file;
+                    final String ext = dot > 0 ? file.substring( dot ) : "";
+                    String path = dir + file;
+                    for ( int n = 2; !used.add( path.toLowerCase( Locale.ROOT ) ); n++ ) {
+                        path = dir + stem + "~" + n + ext;
+                    }
+                    byKey.put( key, path );
+                } );
+        return byKey;
+    }
+
+    private static String fileNameOf( final String path ) {
+        return path.substring( path.lastIndexOf( '/' ) + 1 );
     }
 
     private static String refKey( final AttachmentRef ref ) {

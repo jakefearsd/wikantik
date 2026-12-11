@@ -2,19 +2,23 @@ import { useState } from 'react';
 
 function RevealedTokenModal({ token, record, onClose }) {
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(token);
+      setCopyFailed(false);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch {
+    } catch (e) {
+      console.warn('RevealedTokenModal: clipboard copy failed', e);
       setCopied(false);
+      setCopyFailed(true);
     }
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay">
       <div className="modal-content admin-modal" onClick={(e) => e.stopPropagation()}>
         <h2 style={{ fontFamily: 'var(--font-display)', marginBottom: 'var(--space-md)' }}>
           Copy this token now
@@ -37,6 +41,11 @@ function RevealedTokenModal({ token, record, onClose }) {
         }}>
           {token}
         </div>
+        {copyFailed && (
+          <p role="alert" style={{ marginTop: 'var(--space-sm)', color: 'var(--danger, #b00020)' }}>
+            Could not copy automatically. Select the token above and copy it manually.
+          </p>
+        )}
         <div className="modal-actions" style={{ marginTop: 'var(--space-lg)' }}>
           <button className="btn btn-ghost" onClick={copy}>
             {copied ? 'Copied ✓' : 'Copy to clipboard'}

@@ -108,6 +108,13 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
 
     @Override
     protected McpSchema.CallToolResult doExecute( final Map< String, Object > arguments ) throws Exception {
+        if ( arguments.get( "type" ) instanceof String t ) {
+            final PageType parsed = PageType.fromFrontmatter( t );
+            if ( parsed == PageType.UNKNOWN || t.isBlank() ) {
+                return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON,
+                        "type must be one of hub, article, reference, runbook, design" );
+            }
+        }
         final StructuralFilter filter = new StructuralFilter(
                 Optional.ofNullable( (String) arguments.get( "type" ) ).map( PageType::fromFrontmatter ),
                 Optional.ofNullable( (String) arguments.get( "cluster" ) ),

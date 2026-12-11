@@ -151,4 +151,17 @@ class ListPagesByFilterToolTest {
         assertTrue( text.contains( "Public" ),
                 "non-restricted pages must still appear" );
     }
+
+    /** E10: an unknown or blank type must not fall through to the UNKNOWN-typed pages. */
+    @Test
+    void an_unknown_or_blank_type_is_a_validation_error() {
+        final StructuralIndexService svc = mock( StructuralIndexService.class );
+        when( svc.listPagesByFilter( any() ) ).thenReturn( List.of() );
+        for ( final String bad : new String[] { "nonexistenttype", "", " ", "\u0000", "unknown" } ) {
+            final var result = new ListPagesByFilterTool( svc ).execute( Map.of( "type", bad ) );
+            assertTrue( result.isError(), "type '" + bad + "'" );
+            assertTrue( ( ( McpSchema.TextContent ) result.content().get( 0 ) ).text().contains( "runbook" ) );
+        }
+        verifyNoInteractions( svc );
+    }
 }

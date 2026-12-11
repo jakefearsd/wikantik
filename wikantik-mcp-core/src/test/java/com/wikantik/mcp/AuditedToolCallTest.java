@@ -37,6 +37,7 @@ import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -173,12 +174,16 @@ class AuditedToolCallTest {
     }
 
     @Test
-    void thrownErrorEmitsOneFailureEventAndPropagates() {
-        final List< JsonObject > out = events( () -> assertThrows( StackOverflowError.class,
-                () -> AuditedToolCall.run( "MCP", "admin", tool(), exchange( "claude" ), "read",
-                        ( Supplier< McpSchema.CallToolResult > ) () -> {
-                            throw new StackOverflowError();
-                        } ) ) );
+    void thrownErrorBecomesAToolErrorResultAndEmitsOneFailureEvent() {
+        final McpSchema.CallToolResult[] holder = new McpSchema.CallToolResult[ 1 ];
+        final List< JsonObject > out = events( () -> holder[ 0 ] = AuditedToolCall.run( "MCP", "admin", tool(),
+                exchange( "claude" ), "read", ( Supplier< McpSchema.CallToolResult > ) () -> {
+                    throw new StackOverflowError();
+                } ) );
+        assertNotNull( holder[ 0 ], "a StackOverflowError must still yield a reply" );
+        assertTrue( Boolean.TRUE.equals( holder[ 0 ].isError() ) );
+        final String text = ( ( McpSchema.TextContent ) holder[ 0 ].content().get( 0 ) ).text();
+        assertFalse( text.contains( "StackOverflow" ), text );
         assertEquals( 1, out.size(), out.toString() );
         assertEquals( "failure", out.get( 0 ).get( "event.outcome" ).getAsString() );
         assertEquals( "StackOverflowError", out.get( 0 ).get( "error.type" ).getAsString() );

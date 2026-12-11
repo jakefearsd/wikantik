@@ -19,6 +19,7 @@
 package com.wikantik.mcp;
 
 import com.wikantik.mcp.tools.McpTool;
+import com.wikantik.mcp.tools.McpToolUtils;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.apache.logging.log4j.LogManager;
@@ -49,7 +50,8 @@ public final class AuditedToolCall {
      * @param exchange       the session exchange, source of the client name; may be null
      * @param surfaceOrNull  {@code "read"}/{@code "write"} for the admin endpoint; null omits the
      *                       {@code surface=} field
-     * @param call           executes the tool; a runtime exception or Error is logged ({@code threw=}) and rethrown
+     * @param call           executes the tool; a runtime exception is logged ({@code threw=}) and rethrown; an Error is logged and answered with an
+     *                       {@code isError} result, so the client always gets a reply
      */
     public static McpSchema.CallToolResult run( final String logTag, final String server,
                                                 final McpTool tool,
@@ -62,9 +64,16 @@ public final class AuditedToolCall {
         try {
             result = call.get();
             return result;
-        } catch ( final RuntimeException | Error re ) {
+        } catch ( final RuntimeException re ) {
             thrown = re;
             throw re;
+        } catch ( final Error err ) {
+            // An Error (StackOverflowError, ...) escaping the SDK handler leaves the client with no reply at all.
+            thrown = err;
+            LOG.error( "{} tool {} failed with {}", logTag, tool.name(), err.getClass().getSimpleName(), err );
+            result = McpToolUtils.errorResult( McpToolUtils.SHARED_GSON,
+                    "internal error (see server log)" );
+            return result;
         } finally {
             final long ms = ( System.nanoTime() - t0 ) / 1_000_000L;
             final String client = McpCallEvent.clientName( exchange );

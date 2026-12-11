@@ -125,39 +125,8 @@ public final class YouTubeCalls {
         if( argsStart < n && ( isWordChar( s.charAt( argsStart ) ) || s.charAt( argsStart ) == '.' ) ) {
             return null;
         }
-        final int limit = Math.min( n, argsStart + MAX_ARGS );
-        int q = argsStart;
-        while( q < limit ) {
-            final char c = s.charAt( q );
-            if( c == '}' ) {
-                break;
-            }
-            if( c != '\'' ) {
-                q++;
-                continue;
-            }
-            q++;   // inside a quoted value: ends at the first unescaped quote
-            boolean closed = false;
-            while( q < limit ) {
-                final char d = s.charAt( q );
-                if( d == '\\' ) {
-                    if( q + 1 >= limit || isLineTerminator( s.charAt( q + 1 ) ) ) {
-                        return null;
-                    }
-                    q += 2;
-                } else if( d == '\'' ) {
-                    q++;
-                    closed = true;
-                    break;
-                } else {
-                    q++;
-                }
-            }
-            if( !closed ) {
-                return null;
-            }
-        }
-        if( q >= limit || s.charAt( q ) != '}' || q + 1 >= n || s.charAt( q + 1 ) != ']' ) {
+        final int q = scanArgs( s, argsStart, Math.min( n, argsStart + MAX_ARGS ) );
+        if( q < 0 || q + 1 >= n || s.charAt( q + 1 ) != ']' ) {
             return null;
         }
         int end = q + 2;
@@ -165,6 +134,45 @@ public final class YouTubeCalls {
             end += 2;
         }
         return new int[] { argsStart, q, end };
+    }
+
+    /** Offset of the {@code '}'} that ends the arguments starting at {@code from}, or -1 when none sits before {@code limit} or a quote is bad. */
+    private static int scanArgs( final String s, final int from, final int limit ) {
+        int q = from;
+        while( q < limit ) {
+            final char c = s.charAt( q );
+            if( c == '}' ) {
+                return q;
+            }
+            if( c != '\'' ) {
+                q++;
+                continue;
+            }
+            q = skipQuoted( s, q + 1, limit );   // inside a quoted value: ends at the first unescaped quote
+            if( q < 0 ) {
+                return -1;
+            }
+        }
+        return -1;
+    }
+
+    /** Offset just past the closing quote of the value starting at {@code from}, or -1 when it is unclosed or escapes a line end. */
+    private static int skipQuoted( final String s, final int from, final int limit ) {
+        int q = from;
+        while( q < limit ) {
+            final char d = s.charAt( q );
+            if( d == '\\' ) {
+                if( q + 1 >= limit || isLineTerminator( s.charAt( q + 1 ) ) ) {
+                    return -1;
+                }
+                q += 2;
+            } else if( d == '\'' ) {
+                return q + 1;
+            } else {
+                q++;
+            }
+        }
+        return -1;
     }
 
     private static boolean isRegexSpace( final char c ) {
@@ -201,30 +209,7 @@ public final class YouTubeCalls {
         if( line.indexOf( '`' ) < 0 ) {
             return line;
         }
-        final int[] runEnd = new int[ n + 1 ];     // end (exclusive) of the backtick run containing i
-        final int[] runIdx = new int[ n + 1 ];     // ordinal of the run containing i
-        final int[] runStart = new int[ n + 1 ];
-        final int[] runLen = new int[ n + 1 ];
-        for( int i = n - 1; i >= 0; i-- ) {
-            if( line.charAt( i ) == '`' ) {
-                runEnd[ i ] = i + 1 < n && line.charAt( i + 1 ) == '`' ? runEnd[ i + 1 ] : i + 1;
-            }
-        }
-        int runs = 0;
-        for( int i = 0; i < n; i++ ) {
-            if( line.charAt( i ) == '`' ) {
-                if( i == 0 || line.charAt( i - 1 ) != '`' ) {
-                    runStart[ runs ] = i;
-                    runLen[ runs ] = runEnd[ i ] - i;
-                    runs++;
-                }
-                runIdx[ i ] = runs - 1;
-            }
-        }
-        final int[] maxAfter = new int[ runs + 1 ];   // longest run strictly after run r
-        for( int r = runs - 2; r >= 0; r-- ) {
-            maxAfter[ r ] = Math.max( maxAfter[ r + 1 ], runLen[ r + 1 ] );
-        }
+        final BacktickRuns runs = new BacktickRuns( line );
         final StringBuilder sb = new StringBuilder( line );
         int i = 0;
         while( i < n ) {
@@ -232,19 +217,8 @@ public final class YouTubeCalls {
                 i++;
                 continue;
             }
-            // The opener may take fewer than the whole run (the old regex backtracked its greedy run), leaving
-            // the surplus backticks as the span's first content; that needs the surplus to be shorter than k.
-            final int r = runIdx[ i ];
-            final int k = Math.min( runEnd[ i ] - i, maxAfter[ r ] );
-            int closer = -1;
-            if( k > 0 && 2 * k > runEnd[ i ] - i ) {
-                for( int c = r + 1; c < runs; c++ ) {
-                    if( runLen[ c ] >= k ) {
-                        closer = runStart[ c ];
-                        break;
-                    }
-                }
-            }
+            final int k = runs.openerLength( i );
+            final int closer = runs.closerStart( i, k );
             if( closer < 0 ) {
                 i++;   // a shorter run starting inside this one may still find a closer
                 continue;
@@ -256,5 +230,65 @@ public final class YouTubeCalls {
             i = end;
         }
         return sb.toString();
+    }
+
+    /** The backtick runs of one line, indexed by offset and by ordinal. */
+    private static final class BacktickRuns {
+        private final int[] runEnd;     // end (exclusive) of the backtick run containing i
+        private final int[] runIdx;     // ordinal of the run containing i
+        private final int[] runStart;
+        private final int[] runLen;
+        private final int[] maxAfter;   // longest run strictly after run r
+        private final int runs;
+
+        BacktickRuns( final String line ) {
+            final int n = line.length();
+            runEnd = new int[ n + 1 ];
+            runIdx = new int[ n + 1 ];
+            runStart = new int[ n + 1 ];
+            runLen = new int[ n + 1 ];
+            for( int i = n - 1; i >= 0; i-- ) {
+                if( line.charAt( i ) == '`' ) {
+                    runEnd[ i ] = i + 1 < n && line.charAt( i + 1 ) == '`' ? runEnd[ i + 1 ] : i + 1;
+                }
+            }
+            int count = 0;
+            for( int i = 0; i < n; i++ ) {
+                if( line.charAt( i ) == '`' ) {
+                    if( i == 0 || line.charAt( i - 1 ) != '`' ) {
+                        runStart[ count ] = i;
+                        runLen[ count ] = runEnd[ i ] - i;
+                        count++;
+                    }
+                    runIdx[ i ] = count - 1;
+                }
+            }
+            runs = count;
+            maxAfter = new int[ runs + 1 ];
+            for( int r = runs - 2; r >= 0; r-- ) {
+                maxAfter[ r ] = Math.max( maxAfter[ r + 1 ], runLen[ r + 1 ] );
+            }
+        }
+
+        /**
+         * How many backticks the opener at {@code i} takes. It may take fewer than the whole run (the old regex
+         * backtracked its greedy run), leaving the surplus backticks as the span's first content.
+         */
+        int openerLength( final int i ) {
+            return Math.min( runEnd[ i ] - i, maxAfter[ runIdx[ i ] ] );
+        }
+
+        /** Start of the closer of the {@code k}-backtick opener at {@code i}, or -1 when it opens nothing; the surplus must be shorter than k. */
+        int closerStart( final int i, final int k ) {
+            if( k <= 0 || 2 * k <= runEnd[ i ] - i ) {
+                return -1;
+            }
+            for( int c = runIdx[ i ] + 1; c < runs; c++ ) {
+                if( runLen[ c ] >= k ) {
+                    return runStart[ c ];
+                }
+            }
+            return -1;
+        }
     }
 }

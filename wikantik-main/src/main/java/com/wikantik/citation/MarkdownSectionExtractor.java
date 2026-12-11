@@ -39,51 +39,87 @@ public final class MarkdownSectionExtractor {
     public Optional< String > sectionText( final String rawBody, final String headingPath ) {
         final String body = FrontmatterParser.parse( rawBody == null ? "" : rawBody ).body();
         if ( headingPath == null || headingPath.isBlank() ) { return Optional.of( body ); }
-        final String[] want = normalizeWantPath( headingPath );
-
-        final String[] lines = body.split( "\n", -1 );
-        final Deque< String > path = new ArrayDeque<>();   // titles, shallow->deep
-        final Deque< Integer > levels = new ArrayDeque<>();
-        int captureLevel = -1;
-        StringBuilder capture = null;
-
-        char fenceChar = 0;   // 0 = outside a fenced code block
-        int fenceLen = 0;
-        for ( final String line : lines ) {
-            final Matcher f = FENCE.matcher( line );
-            if ( f.matches() ) {
-                final String run = f.group( 1 );
-                if ( fenceChar == 0 ) {
-                    // an opener; a backtick fence's info string may not itself contain a backtick
-                    if ( run.charAt( 0 ) != '`' || f.group( 2 ).indexOf( '`' ) < 0 ) {
-                        fenceChar = run.charAt( 0 );
-                        fenceLen = run.length();
-                    }
-                } else if ( run.charAt( 0 ) == fenceChar && run.length() >= fenceLen && f.group( 2 ).isBlank() ) {
-                    // a closer: same character, at least as long, nothing but whitespace after it
-                    fenceChar = 0;
-                    if ( capture != null ) { capture.append( line ).append( '\n' ); }
-                    continue;
-                }
+        final SectionScan scan = new SectionScan( normalizeWantPath( headingPath ) );
+        final FenceTracker fence = new FenceTracker();
+        for ( final String line : body.split( "\n", -1 ) ) {
+            if ( fence.closes( line ) ) {
+                scan.text( line );
+                continue;
             }
-            final Matcher m = fenceChar == 0 ? ATX.matcher( line ) : null;
+            final Matcher m = fence.open() ? null : ATX.matcher( line );
             if ( m != null && m.matches() ) {
-                final int level = m.group( 1 ).length();
-                if ( capture != null && level <= captureLevel ) {
-                    return Optional.of( capture.toString() );      // section ended
+                if ( scan.heading( m.group( 1 ).length(), Spans.normalize( m.group( 2 ) ) ) ) {
+                    return Optional.of( scan.capture.toString() );      // section ended
                 }
-                closeDeeperHeadings( path, levels, level );
-                levels.addLast( level );
-                path.addLast( Spans.normalize( m.group( 2 ) ) );
-                if ( capture == null && pathMatches( path, want ) ) {
-                    captureLevel = level;
-                    capture = new StringBuilder();
-                }
-            } else if ( capture != null ) {
-                capture.append( line ).append( '\n' );
+            } else {
+                scan.text( line );
             }
         }
-        return capture == null ? Optional.empty() : Optional.of( capture.toString() );
+        return scan.capture == null ? Optional.empty() : Optional.of( scan.capture.toString() );
+    }
+
+    /** Tracks whether the line being read is inside a fenced code block. */
+    private static final class FenceTracker {
+        private char fenceChar;   // 0 = outside a fenced code block
+        private int fenceLen;
+
+        boolean open() {
+            return fenceChar != 0;
+        }
+
+        /** Notes an opener, and returns true when {@code line} is a closer: same character, at least as long, only whitespace after. */
+        boolean closes( final String line ) {
+            final Matcher f = FENCE.matcher( line );
+            if ( !f.matches() ) {
+                return false;
+            }
+            final String run = f.group( 1 );
+            if ( fenceChar == 0 ) {
+                // an opener; a backtick fence's info string may not itself contain a backtick
+                if ( run.charAt( 0 ) != '`' || f.group( 2 ).indexOf( '`' ) < 0 ) {
+                    fenceChar = run.charAt( 0 );
+                    fenceLen = run.length();
+                }
+                return false;
+            }
+            if ( run.charAt( 0 ) == fenceChar && run.length() >= fenceLen && f.group( 2 ).isBlank() ) {
+                fenceChar = 0;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    /** The heading path and captured text of one pass over the body. */
+    private static final class SectionScan {
+        private final String[] want;
+        private final Deque< String > path = new ArrayDeque<>();   // titles, shallow->deep
+        private final Deque< Integer > levels = new ArrayDeque<>();
+        private int captureLevel = -1;
+        private StringBuilder capture;
+
+        SectionScan( final String[] want ) {
+            this.want = want;
+        }
+
+        /** Adds a heading; true when it ends the section being captured. */
+        boolean heading( final int level, final String title ) {
+            if ( capture != null && level <= captureLevel ) {
+                return true;
+            }
+            closeDeeperHeadings( path, levels, level );
+            levels.addLast( level );
+            path.addLast( title );
+            if ( capture == null && pathMatches( path, want ) ) {
+                captureLevel = level;
+                capture = new StringBuilder();
+            }
+            return false;
+        }
+
+        void text( final String line ) {
+            if ( capture != null ) { capture.append( line ).append( '\n' ); }
+        }
     }
 
     /** Splits and normalizes a " &gt; "-joined heading path into its comparable segments. */

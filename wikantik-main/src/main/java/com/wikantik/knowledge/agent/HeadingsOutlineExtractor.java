@@ -49,33 +49,53 @@ public final class HeadingsOutlineExtractor {
             return List.of();
         }
         final List< HeadingOutline > out = new ArrayList<>();
-        char fenceChar = 0;   // 0 = outside a fence
-        int fenceLen = 0;
+        final FenceTracker fence = new FenceTracker();
         for ( final String raw : body.split( "\\r?\\n" ) ) {
-            final Matcher f = FENCE.matcher( raw );
-            if ( f.matches() ) {
-                final String run = f.group( 1 );
-                if ( fenceChar == 0 ) {
-                    // an opener; a backtick info string may not itself contain a backtick
-                    if ( run.charAt( 0 ) != '`' || f.group( 2 ).indexOf( '`' ) < 0 ) {
-                        fenceChar = run.charAt( 0 );
-                        fenceLen = run.length();
-                    }
-                } else if ( run.charAt( 0 ) == fenceChar && run.length() >= fenceLen && f.group( 2 ).isBlank() ) {
-                    fenceChar = 0;
-                }
-                continue;
-            }
-            if ( fenceChar != 0 ) continue;
-            final Matcher m = HEADING.matcher( raw );
-            if ( !m.matches() ) continue;
-            final int level = m.group( 1 ).length();
-            String text = m.group( 2 ).trim();
-            text = ANCHOR_SUFFIX.matcher( text ).replaceFirst( "" ).trim();
-            if ( text.isEmpty() ) continue;
-            out.add( new HeadingOutline( level, text ) );
+            if ( fence.isFenceLine( raw ) || fence.open() ) continue;
+            final HeadingOutline heading = parseHeading( raw );
+            if ( heading == null ) continue;
+            out.add( heading );
             if ( out.size() >= MAX_ENTRIES ) break;
         }
         return List.copyOf( out );
+    }
+
+    /** The heading on {@code raw}, or null when it is not one or its text is empty after the anchor suffix is dropped. */
+    private static HeadingOutline parseHeading( final String raw ) {
+        final Matcher m = HEADING.matcher( raw );
+        if ( !m.matches() ) return null;
+        final int level = m.group( 1 ).length();
+        String text = m.group( 2 ).trim();
+        text = ANCHOR_SUFFIX.matcher( text ).replaceFirst( "" ).trim();
+        return text.isEmpty() ? null : new HeadingOutline( level, text );
+    }
+
+    /** Tracks whether the line being read is inside a fenced code block. */
+    private static final class FenceTracker {
+        private char fenceChar;   // 0 = outside a fence
+        private int fenceLen;
+
+        boolean open() {
+            return fenceChar != 0;
+        }
+
+        /** True when {@code raw} is a fence line (opener or not); updates the open-fence state. */
+        boolean isFenceLine( final String raw ) {
+            final Matcher f = FENCE.matcher( raw );
+            if ( !f.matches() ) {
+                return false;
+            }
+            final String run = f.group( 1 );
+            if ( fenceChar == 0 ) {
+                // an opener; a backtick info string may not itself contain a backtick
+                if ( run.charAt( 0 ) != '`' || f.group( 2 ).indexOf( '`' ) < 0 ) {
+                    fenceChar = run.charAt( 0 );
+                    fenceLen = run.length();
+                }
+            } else if ( run.charAt( 0 ) == fenceChar && run.length() >= fenceLen && f.group( 2 ).isBlank() ) {
+                fenceChar = 0;
+            }
+            return true;
+        }
     }
 }

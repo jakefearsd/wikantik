@@ -1250,7 +1250,7 @@ describe('api.connectors methods', () => {
     const [url, opts] = lastCall();
     expect(url).toBe('/admin/connector-credentials/c1/token');
     expect(opts.method).toBe('POST');
-    expect(opts.headers).toEqual({ 'Content-Type': 'text/plain' });
+    expect(opts.headers).toEqual({ Accept: 'application/json', 'Content-Type': 'text/plain' });
     expect(opts.body).toBe('secret-value');
 
     await api.connectors.deleteCredential('c1', 'token');

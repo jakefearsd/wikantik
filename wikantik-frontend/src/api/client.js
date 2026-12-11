@@ -20,10 +20,10 @@ function signalAuthRequired(status, path) {
 }
 
 async function request(path, options = {}) {
-  const { signal, extraErrorCodes, silent, ...rest } = options;
+  const { signal, extraErrorCodes, silent, headers: callerHeaders, ...rest } = options;
   const resp = await fetch(`${BASE}${path}`, {
     credentials: 'same-origin',
-    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', ...rest.headers },
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', ...callerHeaders },
     signal,
     ...rest,
   });

@@ -80,7 +80,8 @@ export default function NewArticleModal({ isOpen, onClose, initialTitle = '' }) 
   };
 
   const isDuplicate = duplicateSlug === slug;
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const template = templates?.find((t) => t.type === articleType) ?? null;
   const typeOptions = templatesError ? FALLBACK_TYPES : (templates ?? []);
 

@@ -162,7 +162,7 @@ public class AttachmentResource extends RestServletBase {
         } catch ( final Exception e ) {
             LOG.error( "Error listing attachments for {}: {}", pageName, e.getMessage() );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Error listing attachments: " + e.getMessage() );
+                    "Error listing attachments; see server log" );
         }
     }
 
@@ -187,7 +187,7 @@ public class AttachmentResource extends RestServletBase {
         } catch ( final Exception e ) {
             LOG.error( "Error downloading attachment {}/{}: {}", pageName, fileName, e.getMessage() );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Error downloading attachment: " + e.getMessage() );
+                    "Error downloading attachment; see server log" );
         }
     }
 
@@ -250,7 +250,7 @@ public class AttachmentResource extends RestServletBase {
             }
             LOG.error( "Error uploading attachment to {}: {}", pageName, e.getMessage() );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Error uploading attachment: " + e.getMessage() );
+                    "Error uploading attachment; see server log" );
         }
     }
 
@@ -291,7 +291,7 @@ public class AttachmentResource extends RestServletBase {
             }
             LOG.error( "Error renaming attachment {}/{}: {}", pageName, oldName, e.getMessage() );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Error renaming attachment: " + e.getMessage() );
+                    "Error renaming attachment; see server log" );
         }
     }
 
@@ -324,7 +324,7 @@ public class AttachmentResource extends RestServletBase {
             }
             LOG.error( "Error deleting attachment {}/{}: {}", pageName, fileName, e.getMessage() );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Error deleting attachment: " + e.getMessage() );
+                    "Error deleting attachment; see server log" );
         }
     }
 

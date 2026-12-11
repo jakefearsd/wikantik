@@ -472,7 +472,8 @@ class AttachmentResourceTest {
 
         assertTrue( obj.get( "error" ).getAsBoolean() );
         assertEquals( 500, obj.get( "status" ).getAsInt() );
-        assertEquals( "Error listing attachments: listing boom", obj.get( "message" ).getAsString() );
+        assertEquals( "Error listing attachments; see server log", obj.get( "message" ).getAsString(),
+                "an internal exception message must not reach the client" );
     }
 
     @Test
@@ -486,7 +487,8 @@ class AttachmentResourceTest {
 
         assertTrue( obj.get( "error" ).getAsBoolean() );
         assertEquals( 500, obj.get( "status" ).getAsInt() );
-        assertEquals( "Error downloading attachment: download boom", obj.get( "message" ).getAsString() );
+        assertEquals( "Error downloading attachment; see server log", obj.get( "message" ).getAsString(),
+                "an internal exception message must not reach the client" );
     }
 
     @Test
@@ -510,7 +512,8 @@ class AttachmentResourceTest {
         final JsonObject obj = gson.fromJson( sw.toString(), JsonObject.class );
         assertTrue( obj.get( "error" ).getAsBoolean() );
         assertEquals( 500, obj.get( "status" ).getAsInt() );
-        assertEquals( "Error renaming attachment: rename boom", obj.get( "message" ).getAsString() );
+        assertEquals( "Error renaming attachment; see server log", obj.get( "message" ).getAsString(),
+                "an internal exception message must not reach the client" );
     }
 
     // ----- Upload tests (anonymous lacks "upload"; bypass permission via spy,
@@ -658,7 +661,8 @@ class AttachmentResourceTest {
 
         assertTrue( obj.get( "error" ).getAsBoolean() );
         assertEquals( 500, obj.get( "status" ).getAsInt() );
-        assertEquals( "Error uploading attachment: disk full", obj.get( "message" ).getAsString() );
+        assertEquals( "Error uploading attachment; see server log", obj.get( "message" ).getAsString(),
+                "an internal exception message must not reach the client" );
     }
 
     @Test
@@ -803,7 +807,8 @@ class AttachmentResourceTest {
 
         assertTrue( obj.get( "error" ).getAsBoolean() );
         assertEquals( 500, obj.get( "status" ).getAsInt() );
-        assertEquals( "Error deleting attachment: delete boom", obj.get( "message" ).getAsString() );
+        assertEquals( "Error deleting attachment; see server log", obj.get( "message" ).getAsString(),
+                "an internal exception message must not reach the client" );
     }
 
     // ----- API-key (bearer) requests: authority comes from the key's scope, never from the (guest) session -----

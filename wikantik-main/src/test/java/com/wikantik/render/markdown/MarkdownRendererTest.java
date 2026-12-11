@@ -553,6 +553,14 @@ public class MarkdownRendererTest {
         Assertions.assertEquals( "<p>Link <a href=\"http://www.ecyrd.com/test.ppm\" class=\"external\">test</a></p>\n", translate( src ) );
     }
 
+    /** A double quote in the link text or URL must not end the alt/src attribute early (truncation, attribute injection). */
+    @Test
+    public void testInlineImageQuotesAreEscaped() throws Exception {
+        final String html = translate( "Link [He said \"hi\"](http://images.com/x.png) and [a](<http://images.com/i\"x.png>)" );
+        Assertions.assertTrue( html.contains( "alt=\"He said &#34;hi&#34;\"" ), html );
+        Assertions.assertTrue( html.contains( "src=\"http://images.com/i&#34;x.png\"" ), html );
+    }
+
     @Test
     public void testInlineImages3() throws Exception {
         final String src = "Link [test](http://images.com/testi)";

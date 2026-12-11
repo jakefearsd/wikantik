@@ -51,8 +51,8 @@ public class ImageLinkNodePostProcessorState implements NodePostProcessorState< 
     @Override
     public void process( final NodeTracker state, final WikantikLink link ) {
         final WikiHtmlInline img = WikiHtmlInline.of( "<img class=\"inline\" " +
-                                                               "src=\"" + urlRef + "\" " +
-                                                               "alt=\"" + link.getText().toString() + "\" />" );
+                                                               "src=\"" + quoteAttribute( urlRef ) + "\" " +
+                                                               "alt=\"" + quoteAttribute( link.getText().toString() ) + "\" />" );
         if( ( isLinkFromText && linkOperations.isExternalLink( link.getText().toString() ) ) ||
                 ( isLinkFromText && !linksAsTyped && linkOperations.linkExists( link.getText().toString() ) ) ) {
             link.setUrl( CharSubSequence.of( urlRef ) );
@@ -62,6 +62,11 @@ public class ImageLinkNodePostProcessorState implements NodePostProcessorState< 
         } else {
             NodePostProcessorStateCommonOperations.addContent( state, link, img );
         }
+    }
+
+    /** A double quote would end the double-quoted attribute early (truncating the value, or injecting attributes). */
+    private static String quoteAttribute( final String value ) {
+        return value.replace( "\"", "&quot;" );
     }
 
 }

@@ -177,7 +177,7 @@ public class WikiResources {
                 return textResource( "wiki://pages", McpToolUtils.SHARED_GSON.toJson( Map.of( "pages", pages ) ) );
             } catch ( final Exception e ) {
                 LOG.error( "Failed to list pages: {}", e.getMessage(), e );
-                return textResource( "wiki://pages", McpToolUtils.SHARED_GSON.toJson( Map.of( "error", e.getMessage() ) ) );
+                return textResource( "wiki://pages", McpToolUtils.SHARED_GSON.toJson( Map.of( "error", "internal error (see server log)" ) ) );
             }
         } );
     }
@@ -261,7 +261,7 @@ public class WikiResources {
         } catch ( final Exception e ) {
             LOG.error( "Failed to list attachments for {}: {}", pageName, e.getMessage(), e );
             return textResource( "wiki://pages/" + pageName + "/attachments",
-                    McpToolUtils.SHARED_GSON.toJson( Map.of( "error", e.getMessage() ) ) );
+                    McpToolUtils.SHARED_GSON.toJson( Map.of( "error", "internal error (see server log)" ) ) );
         }
     }
 

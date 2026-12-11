@@ -178,4 +178,22 @@ class WikiResourcesTest {
                     e.getJsonRpcError().message() );
         }
     }
+
+    @org.junit.jupiter.api.Test
+    void failuresListingPagesOrAttachmentsAnswerAGenericMessageNeverTheExceptionText() throws Exception {
+        when( pageManager.getAllPages() ).thenThrow( new IllegalStateException( "SECRET-DB-HOST" ) );
+        final String pages = readStatic( "wiki://pages" );
+        org.junit.jupiter.api.Assertions.assertFalse( pages.contains( "SECRET" ), pages );
+        assertTrue( pages.contains( "\"error\"" ), pages );
+
+        final Page page = mock( Page.class );
+        when( pageManager.getPage( "Docs" ) ).thenReturn( page );
+        when( attachmentManager.listAttachments( page ) ).thenThrow( new RuntimeException( "SECRET-PATH" ) );
+        final String att = readTemplate( "Page Attachments", "wiki://pages/Docs/attachments" );
+        org.junit.jupiter.api.Assertions.assertFalse( att.contains( "SECRET" ), att );
+
+        // a null-message exception must not NPE the handler
+        org.mockito.Mockito.doThrow( new RuntimeException() ).when( attachmentManager ).listAttachments( page );
+        assertTrue( readTemplate( "Page Attachments", "wiki://pages/Docs/attachments" ).contains( "\"error\"" ) );
+    }
 }

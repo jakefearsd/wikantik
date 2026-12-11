@@ -182,7 +182,7 @@ public class DefaultPageGraphService implements PageGraphService {
             final String source = ids.getOrDefault( e.source(), e.source() );
             final String target = ids.getOrDefault( e.target(), e.target() );
             if ( ids.containsKey( e.source() ) || ids.containsKey( e.target() ) ) {
-                touching.add( new PageGraphEdge( "pl-" + source + "->" + target,
+                touching.add( new PageGraphEdge( "pl-" + PageGraphSnapshotBuilder.edgeKey( source, target ),
                         source, target, e.relationshipType(), e.provenance() ) );
             } else {
                 plain.add( e );

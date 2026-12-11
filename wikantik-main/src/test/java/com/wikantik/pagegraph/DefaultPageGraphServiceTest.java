@@ -136,6 +136,22 @@ class DefaultPageGraphServiceTest {
         assertEquals( "B", edge.target() );
     }
 
+    /** (a->b to c) and (a to b->c) concatenate to one string; ids must still differ. */
+    @Test
+    void snapshot_edgeIdsAreUnambiguousWhenNamesContainTheArrowCharacters() {
+        when( refMgr.findCreated() ).thenReturn( linkedSet( "a->b", "c", "a", "b->c" ) );
+        when( refMgr.findRefersTo( "a->b" ) ).thenReturn( List.of( "c" ) );
+        when( refMgr.findRefersTo( "a" ) ).thenReturn( List.of( "b->c" ) );
+        when( refMgr.findRefersTo( "c" ) ).thenReturn( List.of() );
+        when( refMgr.findRefersTo( "b->c" ) ).thenReturn( List.of() );
+
+        final PageGraphSnapshot snap = service.snapshot( null );
+
+        assertEquals( 2, snap.edges().size() );
+        assertEquals( 2, snap.edges().stream().map( PageGraphEdge::id ).distinct().count(),
+                "edge ids must be unique: " + snap.edges() );
+    }
+
     /** "S->Aa" and "S->BB" share a String.hashCode; two distinct edges must still get two distinct ids. */
     @Test
     void snapshot_edgesWhoseKeysCollideInHashStillGetDistinctIds() {

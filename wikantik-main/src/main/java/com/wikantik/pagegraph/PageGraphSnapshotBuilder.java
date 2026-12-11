@@ -58,6 +58,14 @@ final class PageGraphSnapshotBuilder {
         this.refMgr = refMgr;
     }
 
+    /**
+     * Unambiguous edge key: U+001F cannot occur in a page name (the name validator refuses control characters),
+     * so ("a->b","c") and ("a","b->c") never share a key.
+     */
+    static String edgeKey( final String source, final String target ) {
+        return source + '\u001f' + target;
+    }
+
     /** Builds a snapshot from the given set of known (existing) page names. */
     PageGraphSnapshot build( final Set< String > known ) {
         final NameMaps nameMaps = buildNameMaps( known );
@@ -111,7 +119,7 @@ final class PageGraphSnapshotBuilder {
                     continue;
                 }
                 final String tgtId = nameToId.get( tgt );
-                final String key = srcId + "->" + tgtId;
+                final String key = edgeKey( srcId, tgtId );
                 if ( !seenEdgeKeys.add( key ) ) {
                     continue;
                 }

@@ -217,6 +217,36 @@ class CachingProviderCoherenceTest {
         Assertions.assertEquals( Set.of( "To" ), names( cache.getAllPages() ) );
     }
 
+    @Test
+    void aMovedPageOverACachedTargetReportsTheMovedVersionInItsInfo() throws Exception {
+        start();
+        put( "From", "from one" );
+        put( "From", "from two" );
+        put( "From", "from three" );
+        put( "To", "old target" );
+        Assertions.assertEquals( 1, cache.getPageInfo( "To", PageProvider.LATEST_VERSION ).getVersion() );
+
+        cache.movePage( "From", "To" );
+
+        Assertions.assertEquals( 3, cache.getPageInfo( "To", PageProvider.LATEST_VERSION ).getVersion() );
+        Assertions.assertEquals( 3, cache.getAllPages().stream().filter( p -> p.getName().equals( "To" ) )
+                .findFirst().orElseThrow().getVersion() );
+    }
+
+    @Test
+    void deletingTheOnlyVersionRemovesThePageFromTheListingAndTheCounts() throws Exception {
+        start();
+        put( "Foo", "one" );
+        put( "Bar", "bar" );
+        Assertions.assertEquals( Set.of( "Foo", "Bar" ), names( cache.getAllPages() ) );
+
+        cache.deleteVersion( "Foo", PageProvider.LATEST_VERSION );
+
+        Assertions.assertEquals( Set.of( "Bar" ), names( cache.getAllPages() ) );
+        Assertions.assertFalse( cache.pageExists( "Foo" ) );
+        Assertions.assertNull( cache.getPageText( "Foo", PageProvider.LATEST_VERSION ) );
+    }
+
     // ---- existence ----
 
     @Test

@@ -451,8 +451,11 @@ public class WorkFlowApiIT {
         final String product = product( tag );
         final String loginA = "fwlonea" + tag;
         final String loginB = "fwloneb" + tag;
-        final Caller memberA = WorkIt.account( admin, loginA, "Flow A " + word( tag ) );
-        final Caller memberB = WorkIt.account( admin, loginB, "Flow B " + word( tag ) );
+        final List< Caller > made = WorkIt.accounts( admin,
+            WorkIt.spec( loginA, "Flow A " + word( tag ) ),
+            WorkIt.spec( loginB, "Flow B " + word( tag ) ) );
+        final Caller memberA = made.get( 0 );
+        final Caller memberB = made.get( 1 );
         member( projectA, loginA, "user", "member" );
         member( projectB, loginB, "user", "member" );
         final String itemA = item( projectA, product, "Broken in A " + tag, null );
@@ -660,8 +663,11 @@ public class WorkFlowApiIT {
         final String ghost = "FZ" + tag.toUpperCase( Locale.ROOT );
         final String otherLogin = "fwother" + tag;
         final String strangerLogin = "fwstrg" + tag;
-        final Caller other = WorkIt.account( admin, otherLogin, "Flow Other " + word( tag ) );
-        final Caller stranger = WorkIt.account( admin, strangerLogin, "Flow Stranger " + word( tag ) );
+        final List< Caller > made = WorkIt.accounts( admin,
+            WorkIt.spec( otherLogin, "Flow Other " + word( tag ) ),
+            WorkIt.spec( strangerLogin, "Flow Stranger " + word( tag ) ) );
+        final Caller other = made.get( 0 );
+        final Caller stranger = made.get( 1 );
         member( elsewhere, otherLogin, "user", "member" );
         final String carried = item( project, product, "Carried " + tag, null );
         verified( product, null, "4.0." + tag, null, carried );

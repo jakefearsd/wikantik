@@ -78,10 +78,15 @@ public class WorkIntakeLimitsIT {
         final String project = "ILM" + RUN.substring( 0, 4 ).toUpperCase( Locale.ROOT ) + n;
         assertEquals( 201, admin.send( "POST", "/api/work/projects", Map.of( "key", project, "name", "Limits " + word,
             "description", "d" ) ).statusCode() );
-        final Caller lead = WorkIt.account( admin, "ilmlead" + tag, "Ilm Lead " + word );
-        final Caller member = WorkIt.account( admin, "ilmmem" + tag, "Ilm Member " + word );
-        final Caller r1 = WorkIt.account( admin, "ilmrone" + tag, "Ilm Reporter One " + word );
-        final Caller r2 = WorkIt.account( admin, "ilmrtwo" + tag, "Ilm Reporter Two " + word );
+        final List< Caller > made = WorkIt.accounts( admin,
+            WorkIt.spec( "ilmlead" + tag, "Ilm Lead " + word ),
+            WorkIt.spec( "ilmmem" + tag, "Ilm Member " + word ),
+            WorkIt.spec( "ilmrone" + tag, "Ilm Reporter One " + word ),
+            WorkIt.spec( "ilmrtwo" + tag, "Ilm Reporter Two " + word ) );
+        final Caller lead = made.get( 0 );
+        final Caller member = made.get( 1 );
+        final Caller r1 = made.get( 2 );
+        final Caller r2 = made.get( 3 );
         role( project, "ilmlead" + tag, "lead" );
         role( project, "ilmmem" + tag, "member" );
         role( project, "ilmrone" + tag, "reporter" );

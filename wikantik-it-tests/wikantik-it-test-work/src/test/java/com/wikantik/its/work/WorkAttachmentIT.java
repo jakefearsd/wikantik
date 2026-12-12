@@ -76,11 +76,17 @@ public class WorkAttachmentIT {
     @BeforeAll
     static void setUp() throws Exception {
         admin = WorkIt.admin();
-        lead = WorkIt.account( admin, LEAD, "At Lead " + WORD );
-        member = WorkIt.account( admin, MEMBER, "At Member " + WORD );
-        otherMember = WorkIt.account( admin, OTHER_MEMBER, "At Other " + WORD );
-        viewer = WorkIt.account( admin, VIEWER, "At Viewer " + WORD );
-        stranger = WorkIt.account( admin, STRANGER, "At Stranger " + WORD );
+        final List< Caller > made = WorkIt.accounts( admin,
+            WorkIt.spec( LEAD, "At Lead " + WORD ),
+            WorkIt.spec( MEMBER, "At Member " + WORD ),
+            WorkIt.spec( OTHER_MEMBER, "At Other " + WORD ),
+            WorkIt.spec( VIEWER, "At Viewer " + WORD ),
+            WorkIt.spec( STRANGER, "At Stranger " + WORD ) );
+        lead = made.get( 0 );
+        member = made.get( 1 );
+        otherMember = made.get( 2 );
+        viewer = made.get( 3 );
+        stranger = made.get( 4 );
     }
 
     /** A project of its own with a lead, two members and a viewer, and two items made by the member. */

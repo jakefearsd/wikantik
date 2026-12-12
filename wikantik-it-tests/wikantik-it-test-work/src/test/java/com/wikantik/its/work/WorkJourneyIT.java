@@ -183,9 +183,13 @@ public class WorkJourneyIT extends WithIntegrationTestSetup {
         final String reporterLogin = "jreport" + low;
         final String leadName = "Journey Lead " + suffix;
         final String memberName = "Journey Member " + suffix;
-        final Caller lead = WorkIt.account( admin, leadLogin, leadName );
-        final Caller member = WorkIt.account( admin, memberLogin, memberName );
-        final Caller reporter = WorkIt.account( admin, reporterLogin, "Journey Reporter " + suffix );
+        final List< Caller > people = WorkIt.accounts( admin,
+            WorkIt.spec( leadLogin, leadName ),
+            WorkIt.spec( memberLogin, memberName ),
+            WorkIt.spec( reporterLogin, "Journey Reporter " + suffix ) );
+        final Caller lead = people.get( 0 );
+        final Caller member = people.get( 1 );
+        final Caller reporter = people.get( 2 );
         final HttpResponse< String > made = admin.send( "POST", "/api/work/projects", Map.of( "key", project,
             "name", "Journey " + project, "description", "d" ) );
         assertEquals( 201, made.statusCode(), made.body() );

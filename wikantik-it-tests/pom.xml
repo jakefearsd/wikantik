@@ -315,6 +315,26 @@
                         <POSTGRES_PASSWORD>${it.db.password}</POSTGRES_PASSWORD>
                         <POSTGRES_DB>${it.db.name}</POSTGRES_DB>
                       </env>
+                      <!-- These containers are thrown away after every run, so
+                           trade durability for speed: no fsync, no commit wait,
+                           no full-page writes, and PGDATA (the pgvector image's
+                           /var/lib/postgresql/19/docker, set in its PGDATA env)
+                           on tmpfs. The entrypoint still runs initdb into it.
+                           Keep the PGDATA path in step with ${pgvector.image}. -->
+                      <cmd>
+                        <exec>
+                          <arg>postgres</arg>
+                          <arg>-c</arg>
+                          <arg>fsync=off</arg>
+                          <arg>-c</arg>
+                          <arg>synchronous_commit=off</arg>
+                          <arg>-c</arg>
+                          <arg>full_page_writes=off</arg>
+                        </exec>
+                      </cmd>
+                      <tmpfs>
+                        <mount>/var/lib/postgresql/19/docker</mount>
+                      </tmpfs>
                       <wait>
                         <log>database system is ready to accept connections</log>
                         <time>30000</time>

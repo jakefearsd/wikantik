@@ -52,8 +52,11 @@ public class WorkApiIT {
     @BeforeAll
     static void setUp() throws Exception {
         admin = WorkIt.admin();
-        member = WorkIt.account( admin, "wapimember", "Wapi Member Name" );
-        outsider = WorkIt.account( admin, "wapioutsider", "Wapi Outsider Name" );
+        final List< Caller > made = WorkIt.accounts( admin,
+            WorkIt.spec( "wapimember", "Wapi Member Name" ),
+            WorkIt.spec( "wapioutsider", "Wapi Outsider Name" ) );
+        member = made.get( 0 );
+        outsider = made.get( 1 );
         created( admin.send( "POST", "/api/work/projects", Map.of( "key", "PLAT", "name", "Platform", "description", "d" ) ) );
         created( admin.send( "POST", "/api/work/products", Map.of( "key", "wikantik", "name", "Wikantik" ) ) );
         noContent( admin.send( "PUT", "/api/work/projects/PLAT/members", Map.of( "principal", "wapimember",
@@ -416,9 +419,12 @@ public class WorkApiIT {
     @Test
     @Order( 7 )
     void aNonAdminMemberIsShownNoLoginAnywhere() throws Exception {
-        final Caller lead = WorkIt.account( admin, LEAD_LOGIN, LEAD_NAME );
-        final Caller mem = WorkIt.account( admin, MEM_LOGIN, MEM_NAME );
-        WorkIt.account( admin, OTHER_LOGIN, OTHER_NAME );
+        final List< Caller > made = WorkIt.accounts( admin,
+            WorkIt.spec( LEAD_LOGIN, LEAD_NAME ),
+            WorkIt.spec( MEM_LOGIN, MEM_NAME ),
+            WorkIt.spec( OTHER_LOGIN, OTHER_NAME ) );
+        final Caller lead = made.get( 0 );
+        final Caller mem = made.get( 1 );
         created( admin.send( "POST", "/api/work/projects", Map.of( "key", "WLK", "name", "Login leak" ) ) );
         // the admin may name people by login; the lead (not an admin) by display name only
         noContent( admin.send( "PUT", "/api/work/projects/WLK/members", Map.of( "principal", LEAD_LOGIN,

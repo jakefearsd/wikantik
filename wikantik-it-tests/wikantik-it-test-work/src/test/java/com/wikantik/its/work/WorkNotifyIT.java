@@ -25,6 +25,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.Map;
 
 import static com.wikantik.its.work.WorkIt.json;
@@ -49,8 +50,11 @@ public class WorkNotifyIT {
     @BeforeAll
     static void setUp() throws Exception {
         admin = WorkIt.admin();
-        lena = WorkIt.account( admin, "notelena", "Note Lena Lead" );
-        otto = WorkIt.account( admin, "noteotto", "Note Otto Member" );
+        final List< Caller > made = WorkIt.accounts( admin,
+            WorkIt.spec( "notelena", "Note Lena Lead" ),
+            WorkIt.spec( "noteotto", "Note Otto Member" ) );
+        lena = made.get( 0 );
+        otto = made.get( 1 );
         assertEquals( 201, admin.send( "POST", "/api/work/projects",
             Map.of( "key", "NOTE", "name", "Notes", "description", "d" ) ).statusCode() );
         assertEquals( 204, admin.send( "PUT", "/api/work/projects/NOTE/members", Map.of( "principal", "notelena",

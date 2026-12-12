@@ -178,12 +178,19 @@ public class WorkIntakeIT {
         fx.rName = "Intk Reporter " + word;
         fx.r2Name = "Intk Reporterb " + word;
         fx.sName = "Intk Stranger " + word;
-        fx.lead = WorkIt.account( admin, fx.leadLogin, fx.leadName );
-        fx.member = WorkIt.account( admin, fx.memberLogin, fx.memberName );
-        fx.viewer = WorkIt.account( admin, fx.viewerLogin, fx.viewerName );
-        fx.r = WorkIt.account( admin, fx.rLogin, fx.rName );
-        fx.r2 = WorkIt.account( admin, fx.r2Login, fx.r2Name );
-        fx.s = WorkIt.account( admin, fx.sLogin, fx.sName );
+        final List< Caller > made = WorkIt.accounts( admin,
+            WorkIt.spec( fx.leadLogin, fx.leadName ),
+            WorkIt.spec( fx.memberLogin, fx.memberName ),
+            WorkIt.spec( fx.viewerLogin, fx.viewerName ),
+            WorkIt.spec( fx.rLogin, fx.rName ),
+            WorkIt.spec( fx.r2Login, fx.r2Name ),
+            WorkIt.spec( fx.sLogin, fx.sName ) );
+        fx.lead = made.get( 0 );
+        fx.member = made.get( 1 );
+        fx.viewer = made.get( 2 );
+        fx.r = made.get( 3 );
+        fx.r2 = made.get( 4 );
+        fx.s = made.get( 5 );
         assertEquals( 201, admin.send( "POST", "/api/work/projects", Map.of( "key", fx.project, "name", fx.projectName,
             "description", fx.description ) ).statusCode() );
         role( fx.project, fx.leadLogin, "lead" );

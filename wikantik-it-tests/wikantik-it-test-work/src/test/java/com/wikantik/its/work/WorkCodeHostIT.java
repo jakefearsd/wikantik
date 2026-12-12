@@ -115,9 +115,13 @@ public class WorkCodeHostIT {
         e.authorLogin = "hkauth" + e.tag;
         e.authorName = "Hook Author " + word;
         e.authorEmail = e.authorLogin + "@Example.COM"; // mixed case on purpose: the match ignores case
-        e.lead = WorkIt.account( admin, e.leadLogin, "Hook Lead " + word );
-        e.author = WorkIt.account( admin, e.authorLogin, e.authorName );
-        e.stranger = WorkIt.account( admin, "hkstr" + e.tag, "Hook Stranger " + word );
+        final List< Caller > made = WorkIt.accounts( admin,
+            WorkIt.spec( e.leadLogin, "Hook Lead " + word ),
+            WorkIt.spec( e.authorLogin, e.authorName ),
+            WorkIt.spec( "hkstr" + e.tag, "Hook Stranger " + word ) );
+        e.lead = made.get( 0 );
+        e.author = made.get( 1 );
+        e.stranger = made.get( 2 );
         assertEquals( 201, admin.send( "POST", "/api/work/products",
             Map.of( "key", e.product, "name", "Hook product " + e.tag, "defaultBranch", "main" ) ).statusCode() );
         assertEquals( 201, admin.send( "POST", "/api/work/projects",

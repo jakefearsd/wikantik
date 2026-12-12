@@ -62,8 +62,11 @@ public class WorkAgentApiIT {
     @BeforeAll
     static void setUp() throws Exception {
         admin = WorkIt.admin();
-        personA = WorkIt.account( admin, A_LOGIN, A_NAME );
-        personB = WorkIt.account( admin, B_LOGIN, B_NAME );
+        final List< Caller > made = WorkIt.accounts( admin,
+            WorkIt.spec( A_LOGIN, A_NAME ),
+            WorkIt.spec( B_LOGIN, B_NAME ) );
+        personA = made.get( 0 );
+        personB = made.get( 1 );
         assertEquals( 201, admin.send( "POST", "/api/work/projects", Map.of( "key", "AGT", "name", "Agents" ) ).statusCode() );
         assertEquals( 201, admin.send( "POST", "/api/work/projects", Map.of( "key", "HID", "name", "Hidden" ) ).statusCode() );
         for ( final String q : List.of( "implementer", "reviewer" ) ) {

@@ -76,12 +76,19 @@ public class WorkFindIT {
     @BeforeAll
     static void setUp() throws Exception {
         admin = WorkIt.admin();
-        aOnly = WorkIt.account( admin, L_A1, N_A1 );
-        aSecond = WorkIt.account( admin, L_A2, N_A2 );
-        aThird = WorkIt.account( admin, L_A3, "Fnd A Three " + WORD );
-        bOnly = WorkIt.account( admin, L_B1, "Fnd B One " + WORD );
-        both = WorkIt.account( admin, L_BOTH, "Fnd Both " + WORD );
-        outsider = WorkIt.account( admin, L_OUT, "Fnd Nobody " + WORD );
+        final List< Caller > made = WorkIt.accounts( admin,
+            WorkIt.spec( L_A1, N_A1 ),
+            WorkIt.spec( L_A2, N_A2 ),
+            WorkIt.spec( L_A3, "Fnd A Three " + WORD ),
+            WorkIt.spec( L_B1, "Fnd B One " + WORD ),
+            WorkIt.spec( L_BOTH, "Fnd Both " + WORD ),
+            WorkIt.spec( L_OUT, "Fnd Nobody " + WORD ) );
+        aOnly = made.get( 0 );
+        aSecond = made.get( 1 );
+        aThird = made.get( 2 );
+        bOnly = made.get( 3 );
+        both = made.get( 4 );
+        outsider = made.get( 5 );
         for ( final String key : List.of( PA, PB ) ) {
             assertEquals( 201, admin.send( "POST", "/api/work/projects",
                 Map.of( "key", key, "name", key, "description", "d" ) ).statusCode() );

@@ -32,9 +32,14 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -114,6 +119,52 @@ public final class WorkIt {
             "currentPassword", INITIAL_PASSWORD, "newPassword", PASSWORD ) );
         assertEquals( 200, changed.statusCode(), "password change for " + login + ": " + changed.body() );
         return caller;
+    }
+
+    /** The login and display name of one account for {@link #accounts(Caller, AccountSpec...)}. */
+    public record AccountSpec( String login, String display ) {
+    }
+
+    /** Shorthand for an {@link AccountSpec}. */
+    public static AccountSpec spec( final String login, final String display ) {
+        return new AccountSpec( login, display );
+    }
+
+    /**
+     * Creates several accounts at the same time and returns their callers in the order the specs were given. Each
+     * account costs three server-side bcrypt hashes (create, first login, password change) that dominate a fixture's
+     * setup; the server runs them on separate cores, so doing the accounts side by side takes about as long as one.
+     * The logins and display names must be distinct. If any account fails, the first failure (in spec order) is
+     * rethrown as it was, with the other failures attached as suppressed.
+     */
+    public static List< Caller > accounts( final Caller admin, final AccountSpec... specs ) throws Exception {
+        final List< Future< Caller > > pending = new ArrayList<>();
+        try ( ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor() ) {
+            for ( final AccountSpec s : specs ) {
+                pending.add( pool.submit( () -> account( admin, s.login(), s.display() ) ) );
+            }
+        }
+        final List< Caller > callers = new ArrayList<>();
+        Throwable first = null;
+        for ( final Future< Caller > f : pending ) {
+            try {
+                callers.add( f.get() );
+            } catch ( final ExecutionException e ) {
+                final Throwable cause = e.getCause() == null ? e : e.getCause();
+                if ( first == null ) {
+                    first = cause;
+                } else {
+                    first.addSuppressed( cause );
+                }
+            }
+        }
+        if ( first instanceof Exception ex ) {
+            throw ex;
+        }
+        if ( first instanceof Error err ) {
+            throw err;
+        }
+        return callers;
     }
 
     /** A client with no cookie jar: every request carries exactly the headers it is given. */
@@ -208,7 +259,7 @@ public final class WorkIt {
             if ( last.statusCode() == 200 && ready.test( last.body() ) ) {
                 return last.body();
             }
-            Thread.sleep( 500 );
+            Thread.sleep( 100 );
         }
         fail( "positive control: " + surface + " never showed the control page within 90s; last: "
             + ( last == null ? "(none)" : last.statusCode() + " " + last.body() ) );

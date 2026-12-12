@@ -609,7 +609,7 @@ Log streams worth tailing:
 - [GoodMcpDesign](GoodMcpDesign) — the principles the tool surface was built against.
 - [AgentGradeContentDesign](AgentGradeContentDesign) — the design that drove the rewrite (verification metadata, `/for-agent`, runbook type, retrieval-quality CI, examples).
 - [AgentCookbook](AgentCookbook) — runbook-style how-tos that seed the retrieval-quality CI.
-- [StructuralSpineDesign](StructuralSpineDesign) — clusters, tags, canonical IDs, generated `Main.md`.
+- [StructuralSpineDesign](StructuralSpineDesign) — clusters, tags, canonical IDs, the ordinary, Admin-only `Main` page.
 - [HybridRetrieval](HybridRetrieval) — what `assemble_bundle`, `retrieve_context` and `search_wiki` do under the hood.
 - [FindingTheRightMcpTool](FindingTheRightMcpTool) — agent-facing chooser.
 - [McpAuditTools](McpAuditTools) — how the MCP surface itself is checked: drift tests, protocol ITs, audit log lines, metrics.

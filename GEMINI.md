@@ -54,8 +54,7 @@ mvn compile -pl wikantik-main -am -q
 # 2. Run only the specific test affected
 mvn test -pl wikantik-main -Dtest=MyNewFeatureTest
 
-# 3. Verify the Structural Spine hasn't regressed (if changing content logic)
-mvn test -pl wikantik-extract-cli -Dtest=MainPageRegressionTest
+# 3. Note: Main is an ordinary page that only an Admin may write (wikantik.systemPages.adminEditOnly); it is not generated.
 
 # 4. Final tactical deploy
 bin/deploy-local.sh

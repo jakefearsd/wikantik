@@ -76,6 +76,15 @@ public class OntologySparqlResource extends PublicRdfServletBase {
         } catch ( final QueryParseException e ) {
             sendError( resp, HttpServletResponse.SC_BAD_REQUEST, "invalid SPARQL query: " + e.getMessage() );
             return;
+        } catch ( final org.apache.jena.query.QueryException e ) {
+            // e.g. QueryBuildException (duplicate projection alias): a bad query, but not a parse error.
+            LOG.warn( "SPARQL query rejected at build time: {}", e.getMessage() );
+            sendError( resp, HttpServletResponse.SC_BAD_REQUEST, "invalid SPARQL query" );
+            return;
+        } catch ( final RuntimeException e ) {
+            LOG.error( "SPARQL query construction failed unexpectedly", e );
+            sendError( resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "query could not be processed" );
+            return;
         }
         // This endpoint is PUBLIC and unauthenticated. Reject the two constructs that
         // reach off-box from the server's network position: SERVICE (SSRF) and java:

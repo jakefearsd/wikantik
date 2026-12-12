@@ -142,6 +142,19 @@ class OntologySparqlResourceTest {
     }
 
     @Test
+    void aNonParseBuildFailureIsA400WithFixedText() throws Exception {
+        // Parses, but Jena's algebra builder rejects the duplicate alias with QueryBuildException (a
+        // RuntimeException, not a QueryParseException): it used to escape the servlet as a 500.
+        when( req.getParameter( "query" ) )
+                .thenReturn( "SELECT (COUNT(*) AS ?c) (COUNT(*) AS ?c) { ?s ?p ?o }" );
+
+        resource.doGet( req, resp );
+
+        verify( resp ).setStatus( HttpServletResponse.SC_BAD_REQUEST );
+        assertEquals( "invalid SPARQL query", errorJson().get( "message" ).getAsString() );
+    }
+
+    @Test
     void missingQuery_returns400() throws Exception {
         when( req.getParameter( "query" ) ).thenReturn( null );
 

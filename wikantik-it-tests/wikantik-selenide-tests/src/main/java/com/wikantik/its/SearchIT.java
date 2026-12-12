@@ -18,6 +18,7 @@
  */
 package com.wikantik.its;
 
+import com.wikantik.pages.spa.EditWikiPage;
 import com.wikantik.pages.spa.ViewWikiPage;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -33,17 +34,19 @@ public class SearchIT extends WithIntegrationTestSetup {
 
         // first, search for a term indexed on startup — retry until the initial
         // search indexing has caught up (condition-based, no fixed sleep).
-        final ViewWikiPage main = ViewWikiPage.open( "Main" )
-                                              .searchForUntilFound( "Congratulations", "Main" )
-                                              .navigateTo( "Main" );
+        ViewWikiPage.open( "Main" )
+                    .searchForUntilFound( "Congratulations", "Main" )
+                    .navigateTo( "Main" );
 
-        // second, edit a page and search for that newly indexed page — retry until
-        // the per-change indexing (indexdelay=1s) has caught up.
-        main.editPage().saveText( text );
-        main.searchForUntilFound( "cuchuflus", "Main" )
-            .navigateTo( "Main" );
+        // second, write a page and search for that newly indexed page — retry until
+        // the per-change indexing (indexdelay=1s) has caught up. A fresh page, not Main:
+        // only an Admin may write Main (wikantik.systemPages.adminEditOnly).
+        final String pageName = "SearchITPage" + System.currentTimeMillis();
+        final ViewWikiPage page = EditWikiPage.open( pageName ).saveText( text );
+        page.searchForUntilFound( "cuchuflus", pageName )
+            .navigateTo( pageName );
 
-        Assertions.assertEquals( text, main.wikiPageContent() );
+        Assertions.assertEquals( text, page.wikiPageContent() );
     }
 
 }

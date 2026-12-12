@@ -99,13 +99,14 @@ public final class McpProtocolGuardServlet extends HttpServlet {
                 return;
             }
             final String text = new String( body, charsetOf( req ) );
-            final String problem = paramsProblem( text );
+            final JsonObject message = McpMessageRules.parseObject( text );   // the one parse of this body
+            final String problem = McpMessageRules.paramsProblem( message );
             if ( problem != null ) {
                 LOG.debug( "MCP request refused with -32602: {}", problem );
-                writeError( resp, 200, INVALID_PARAMS, problem, McpMessageRules.idOf( text ) );
+                writeError( resp, 200, INVALID_PARAMS, problem, McpMessageRules.idOf( message ) );
                 return;
             }
-            request = new ReplayRequest( req, body, text );
+            request = new ReplayRequest( req, body, McpMessageRules.replyId( message ) );
         }
         final SanitizingResponse response = new SanitizingResponse( resp );
         try {
@@ -117,7 +118,7 @@ public final class McpProtocolGuardServlet extends HttpServlet {
 
     /** The id of a POSTed request that expects a reply (and the marker that it does), else null. */
     private static JsonElement replyId( final HttpServletRequest request ) {
-        return request instanceof ReplayRequest replay ? McpMessageRules.replyId( replay.text ) : null;
+        return request instanceof ReplayRequest replay ? replay.replyId : null;
     }
 
     private static Charset charsetOf( final HttpServletRequest req ) {
@@ -149,12 +150,12 @@ public final class McpProtocolGuardServlet extends HttpServlet {
     /** Replays an already-consumed request body. */
     private static final class ReplayRequest extends HttpServletRequestWrapper {
         private final byte[] body;
-        private final String text;
+        private final JsonElement replyId;
 
-        ReplayRequest( final HttpServletRequest request, final byte[] body, final String text ) {
+        ReplayRequest( final HttpServletRequest request, final byte[] body, final JsonElement replyId ) {
             super( request );
             this.body = body;
-            this.text = text;
+            this.replyId = replyId;
         }
 
         @Override

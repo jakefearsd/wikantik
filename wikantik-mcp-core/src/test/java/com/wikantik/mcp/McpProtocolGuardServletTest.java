@@ -211,6 +211,20 @@ class McpProtocolGuardServletTest {
         }
     }
 
+    /** BH-A18: one POST parses its JSON body once, not once per question the guard asks of it. */
+    @Test
+    void aPostedBodyIsParsedOnce() throws Exception {
+        final HttpServlet ok = new HttpServlet() {
+            @Override protected void service( final HttpServletRequest q, final HttpServletResponse p ) {
+                p.setStatus( 200 );
+            }
+        };
+        guard = new McpProtocolGuardServlet( ok );
+        final long before = McpMessageRules.PARSE_COUNT.get();
+        post( "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"t\",\"arguments\":{}}}", "s" );
+        assertEquals( 1, McpMessageRules.PARSE_COUNT.get() - before );
+    }
+
     @Test
     void aRequestTheTransportAnswersWithAnEmptyBodyGetsAJsonRpcError() throws Exception {
         final HttpServlet silent = new HttpServlet() {

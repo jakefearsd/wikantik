@@ -36,7 +36,11 @@ final class McpMessageRules {
 
     /** A message for the first non-object {@code params}/{@code arguments} on a request, or null if none. */
     static String paramsProblem( final String body ) {
-        final JsonObject msg = parseObject( body );
+        return paramsProblem( parseObject( body ) );
+    }
+
+    /** As {@link #paramsProblem(String)} on an already-parsed message (null when the body was no JSON object). */
+    static String paramsProblem( final JsonObject msg ) {
         if ( msg == null || !msg.has( "id" ) || !msg.has( "method" ) ) {
             return null;   // not a request that expects a reply: leave it to the SDK
         }
@@ -77,7 +81,11 @@ final class McpMessageRules {
         return e != null && !e.isJsonNull();
     }
 
+    /** Counts body parses, so a test can prove one POST is parsed once (BH-A18). */
+    static final java.util.concurrent.atomic.AtomicLong PARSE_COUNT = new java.util.concurrent.atomic.AtomicLong();
+
     static JsonObject parseObject( final String body ) {
+        PARSE_COUNT.incrementAndGet();
         try {
             final JsonElement root = JsonParser.parseString( body );
             return root.isJsonObject() ? root.getAsJsonObject() : null;
@@ -88,14 +96,20 @@ final class McpMessageRules {
     }
 
     static JsonElement idOf( final String body ) {
-        final JsonObject msg = parseObject( body );
+        return idOf( parseObject( body ) );
+    }
+
+    static JsonElement idOf( final JsonObject msg ) {
         final JsonElement id = msg == null ? null : msg.get( "id" );
         return id != null && id.isJsonPrimitive() ? id : null;
     }
 
     /** The id of a POSTed request that expects a reply, else null. */
     static JsonElement replyId( final String body ) {
-        final JsonObject msg = parseObject( body );
+        return replyId( parseObject( body ) );
+    }
+
+    static JsonElement replyId( final JsonObject msg ) {
         if ( msg == null || !msg.has( "method" ) || !msg.has( "id" ) ) {
             return null;
         }

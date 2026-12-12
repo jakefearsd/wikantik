@@ -666,4 +666,17 @@ class DefaultSpamPatternMatcherTest {
         assertEquals( 0, ch.removals );
         assertTrue( ch.change.contains( "inserted-line" ), ch.change );
     }
+
+    @Test
+    void getChange_countsAReplacedLineAsAnAddition() {
+        when( pageManager.getPureText( "TestPage", com.wikantik.api.providers.WikiProvider.LATEST_VERSION ) )
+                .thenReturn( "one\ntwo\nthree" );
+        when( page.getAuthor() ).thenReturn( null );
+        when( page.getAttribute( Page.CHANGENOTE ) ).thenReturn( null );
+
+        final SpamChange ch = matcher.getChange( context, "one\nreplaced-line\nthree" );
+
+        assertEquals( 1, ch.adds );
+        assertTrue( ch.change.contains( "replaced-line" ), ch.change );
+    }
 }

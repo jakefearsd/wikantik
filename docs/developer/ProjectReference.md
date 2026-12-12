@@ -394,7 +394,7 @@ Rules: `wikantik-work/CLAUDE.md` and `wikantik-work-mcp/CLAUDE.md`.
 
 | Endpoint | Module | Protocol | Tools | Auth |
 |----------|--------|----------|-------|------|
-| `/wikantik-admin-mcp` | wikantik-admin-mcp | MCP (Streamable HTTP) | 25 write/analytics tools: page authoring + inspection, admin-bypass reads, orphan listing, `list_retrieval_queries`, `rename_cluster`, `list_reader_engagement`, Content Intelligence `list_content_opportunities`/`snooze_opportunity`, reader comment inbox `list_comment_threads`/`respond_to_comment_thread`, Featured curation `get_featured_curation`/`set_featured_curation` | `McpAccessFilter` (`mcp_admin`) |
+| `/wikantik-admin-mcp` | wikantik-admin-mcp | MCP (Streamable HTTP) | 30 write/analytics tools: page authoring + inspection, admin-bypass reads, orphan listing, `list_retrieval_queries`, `rename_cluster`, `list_reader_engagement`, Content Intelligence `list_content_opportunities`/`snooze_opportunity`, reader comment inbox `list_comment_threads`/`respond_to_comment_thread`, Featured curation `get_featured_curation`/`set_featured_curation` | `McpAccessFilter` (`mcp_admin`) |
 | `/knowledge-mcp` | wikantik-knowledge | MCP (Streamable HTTP) | 17 tools when fully wired: 16 read-only plus `file_agent_report`, the endpoint's one write (field reports, SA-22) (see the module entry); `get_page_for_agent` carries `draft_active` | `McpAccessFilter` (`mcp_read`) |
 | `/tools/*` | wikantik-tools | OpenAPI 3.1 | 2 tools (`search_wiki`, `get_page`) | API key |
 | `/scim/v2/*` | wikantik-scim | SCIM 2.0 | `Users` (CRUD, PATCH active, soft-delete) + `Groups` (CRUD, membership PATCH, hard delete) + discovery | `ScimAccessFilter` (bearer `wikantik.scim.token`) |

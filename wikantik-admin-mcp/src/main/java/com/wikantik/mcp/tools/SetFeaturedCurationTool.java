@@ -109,6 +109,7 @@ public class SetFeaturedCurationTool extends DefaultAuthorTool {
             final CurationUpdate update = FeaturedCurationView.update( arguments, selection );
             result = selection.update( update, getDefaultAuthor(), "mcp" );
         } catch ( final IllegalArgumentException e ) {
+            LOG.warn( "set_featured_curation refused: {}", e.getMessage() );
             return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON, e.getMessage(),
                     "Fix the argument and call again; nothing was saved." );
         } catch ( final RuntimeException e ) {

@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.15] - 2026-12-12
+
 - Front page (design `docs/superpowers/specs/2026-12-11-front-page-plain-markdown-and-featured-design.md`, Part 1): `Main` is an ordinary Markdown page, no longer generated. The `GenerateMainPageCli` generator, `Main.pins.yaml` and their tests are removed.
   - Only an Admin may write `Main`: new setting `wikantik.systemPages.adminEditOnly` (default `Main`). Edit, upload, modify, rename and delete are refused to everyone else on every surface; viewing, commenting and link rewrites by a rename are unchanged.
   - Agents edit it with the admin MCP `update_page`: `wikantik.systemPages.mcpEditable` now defaults to `About,Main`. System-page refusal hints no longer suggest `pages-push`.

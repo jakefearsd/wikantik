@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /** The Featured list: configured source, resolved and filtered against live pages, cached until invalidated. */
@@ -39,8 +40,8 @@ public final class FeaturedSelection {
 
     private static final Logger LOG = LogManager.getLogger( FeaturedSelection.class );
 
-    static final int MAX_CAP = 25;
-    static final int DEFAULT_MAX = 10;
+    public static final int MAX_CAP = 25;
+    public static final int DEFAULT_MAX = 10;
     private static final int SOURCE_LIMIT = 100;
 
     private final FeaturedCurationStore store;
@@ -50,6 +51,7 @@ public final class FeaturedSelection {
     private final Consumer< AuditEntry > audit;
 
     private volatile List< FeaturedPage > cache;
+    private final AtomicLong generation = new AtomicLong();
 
     public FeaturedSelection( final FeaturedCurationStore store, final PageCatalog catalog,
                               final Map< String, CurationSource > sources, final Consumer< AuditEntry > audit ) {
@@ -85,6 +87,7 @@ public final class FeaturedSelection {
     }
 
     public void invalidate() {
+        generation.incrementAndGet();
         cache = null;
     }
 
@@ -110,10 +113,16 @@ public final class FeaturedSelection {
             return c;
         }
         synchronized( this ) {
-            if ( cache == null ) {
-                cache = compute();
+            final List< FeaturedPage > existing = cache;
+            if ( existing != null ) {
+                return existing;
             }
-            return cache;
+            final long gen = generation.get();
+            final List< FeaturedPage > fresh = compute();
+            if ( generation.get() == gen ) {
+                cache = fresh;
+            }
+            return fresh;
         }
     }
 

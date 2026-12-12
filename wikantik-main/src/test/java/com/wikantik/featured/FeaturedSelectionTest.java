@@ -43,6 +43,7 @@ class FeaturedSelectionTest {
     private final Set< String > ineligible = new HashSet<>();
     private List< String > engagementIds = new ArrayList<>();
     private boolean engagementFails;
+    private boolean invalidateDuringResolve;
 
     private final FeaturedCurationStore store = new FeaturedCurationStore() {
         @Override public CurationConfig load() { return config; }
@@ -50,7 +51,12 @@ class FeaturedSelectionTest {
     };
 
     private final PageCatalog catalog = new PageCatalog() {
-        @Override public Optional< FeaturedPage > resolve( final String id ) { return Optional.ofNullable( pages.get( id ) ); }
+        @Override public Optional< FeaturedPage > resolve( final String id ) {
+            if ( invalidateDuringResolve ) {
+                invalidateDuringResolve = false;
+                selection.invalidate();
+            }
+            return Optional.ofNullable( pages.get( id ) ); }
         @Override public boolean eligible( final String slug ) { return !ineligible.contains( slug ); }
         @Override public Optional< String > canonicalIdOf( final String slug ) {
             return pages.values().stream().filter( p -> p.slug().equals( slug ) ).map( FeaturedPage::canonicalId ).findFirst();
@@ -171,6 +177,14 @@ class FeaturedSelectionTest {
         config = curated( "curated", "B", "A" );
         selection.invalidate();
         assertNotEquals( before, selection.fingerprint() );
+    }
+
+    @Test
+    void invalidateDuringComputationIsNotOverwrittenByStaleResult() {
+        invalidateDuringResolve = true;
+        assertEquals( List.of( "SlugA", "SlugB", "SlugC", "SlugD" ), slugs( selection.select( 10 ) ) );
+        ineligible.add( "SlugA" );
+        assertTrue( !slugs( selection.select( 10 ) ).contains( "SlugA" ) );
     }
 
     @Test

@@ -112,6 +112,8 @@ class FeaturedPagesTest {
         assertEquals( 1, items( new FeaturedPages().execute( context, Map.of( "max", "1" ) ) ) );
         assertEquals( 25, items( new FeaturedPages().execute( context, Map.of( "max", "500" ) ) ) );
         assertEquals( 10, items( new FeaturedPages().execute( context, Map.of( "max", "abc" ) ) ) );
+        assertEquals( 10, items( new FeaturedPages().execute( context, Map.of( "max", "0" ) ) ) );
+        assertEquals( 10, items( new FeaturedPages().execute( context, Map.of( "max", "-3" ) ) ) );
         assertEquals( 10, items( new FeaturedPages().execute( context, Map.of() ) ) );
     }
 

@@ -56,7 +56,8 @@ public class FeaturedPages implements Plugin {
         }
         final List< FeaturedPage > pages;
         try {
-            final int max = TextUtil.parseIntParameter( params.get( PARAM_MAX ), FeaturedSelection.DEFAULT_MAX );
+            final int requested = TextUtil.parseIntParameter( params.get( PARAM_MAX ), FeaturedSelection.DEFAULT_MAX );
+            final int max = requested < 1 ? FeaturedSelection.DEFAULT_MAX : requested;
             pages = selection.select( max );
         } catch ( final RuntimeException e ) {
             LOG.warn( "FeaturedPages: selection failed on page '{}', rendering nothing: {}",

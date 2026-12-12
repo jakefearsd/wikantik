@@ -47,16 +47,16 @@ public class FeaturedResource extends RestServletBase {
         if ( service != null ) {
             try {
                 final String etag = "W/\"f-" + service.fingerprint() + "\"";
-                response.setHeader( "ETag", etag );
-                response.setHeader( "Cache-Control", "public, no-cache" );
                 if ( etag.equals( request.getHeader( "If-None-Match" ) ) ) {
+                    response.setHeader( "ETag", etag );
                     response.setStatus( HttpServletResponse.SC_NOT_MODIFIED );
                     return;
                 }
                 pages = service.select( parseMax( request.getParameter( "max" ) ) );
+                response.setHeader( "ETag", etag );
+                response.setHeader( "Cache-Control", "public, no-cache" );
             } catch ( final RuntimeException e ) {
                 LOG.warn( "GET /api/featured: selection failed, answering an empty list: {}", e.getMessage(), e );
-                response.setHeader( "ETag", null );
                 pages = List.of();
             }
         }
@@ -71,7 +71,8 @@ public class FeaturedResource extends RestServletBase {
             return FeaturedSelection.DEFAULT_MAX;
         }
         try {
-            return Math.max( 1, Math.min( FeaturedSelection.MAX_CAP, Integer.parseInt( raw.trim() ) ) );
+            final int n = Integer.parseInt( raw.trim() );
+            return n < 1 ? FeaturedSelection.DEFAULT_MAX : Math.min( FeaturedSelection.MAX_CAP, n );
         } catch ( final NumberFormatException e ) {
             LOG.debug( "GET /api/featured: max='{}' is not a number; using the default", raw );
             return FeaturedSelection.DEFAULT_MAX;

@@ -35,8 +35,11 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -94,6 +97,17 @@ class FeaturedResourceTest {
     }
 
     @Test
+    void maxBelowOneOrNotANumberMeansTheDefault() throws Exception {
+        for ( final String raw : List.of( "0", "-3", "abc" ) ) {
+            when( req.getParameter( "max" ) ).thenReturn( raw );
+            when( selection.select( 10 ) ).thenReturn( pages( 10 ) );
+            resource.doGet( req, resp );
+        }
+        verify( selection, org.mockito.Mockito.times( 3 ) ).select( 10 );
+        verify( selection, never() ).select( 1 );
+    }
+
+    @Test
     void matchingIfNoneMatchGives304() throws Exception {
         when( req.getHeader( "If-None-Match" ) ).thenReturn( "W/\"f-abc12345\"" );
         resource.doGet( req, resp );
@@ -113,6 +127,14 @@ class FeaturedResourceTest {
     void aFailingSelectionStillGivesAnEmptyList() throws Exception {
         when( selection.fingerprint() ).thenThrow( new IllegalStateException( "db down" ) );
         resource.doGet( req, resp );
+        assertEquals( 0, json().get( "count" ).getAsInt() );
+    }
+
+    @Test
+    void aFailingSelectLeavesNoETag() throws Exception {
+        when( selection.select( anyInt() ) ).thenThrow( new IllegalStateException( "db down" ) );
+        resource.doGet( req, resp );
+        verify( resp, never() ).setHeader( eq( "ETag" ), any() );
         assertEquals( 0, json().get( "count" ).getAsInt() );
     }
 }

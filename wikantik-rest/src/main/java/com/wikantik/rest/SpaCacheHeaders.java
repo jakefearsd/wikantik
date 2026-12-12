@@ -20,6 +20,9 @@ package com.wikantik.rest;
 
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
+import com.wikantik.featured.FeaturedSelection;
+import com.wikantik.featured.FeaturedWiringHelper;
+import com.wikantik.page.subsystem.PageSubsystemBridge;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -75,7 +78,8 @@ final class SpaCacheHeaders {
                 ? 0L : cacheablePage.getLastModified().getTime();
         final Engine policyEngine = access.resolveEngine();
         final String policyFp = policyEngine == null ? "" : access.seoPolicy( policyEngine ).noindexFingerprint();
-        final String etag = etagFor( shellFingerprint( req.getServletContext() ) + policyFp + trackerFp,
+        final String featuredFp = featuredFingerprint( policyEngine, cacheablePage );
+        final String etag = etagFor( shellFingerprint( req.getServletContext() ) + policyFp + trackerFp + featuredFp,
                 Math.max( cacheablePage.getVersion(), 1 ), lm, view.viewAllowed(), view.viewerDependent() );
         resp.setHeader( "ETag", etag );
         resp.setHeader( "Cache-Control", "private, no-cache" );
@@ -84,6 +88,37 @@ final class SpaCacheHeaders {
             return true;
         }
         return false;
+    }
+
+    /** The selection fingerprint suffix for a page that embeds {@code [{FeaturedPages}]}, else empty. */
+    private static String featuredFingerprint( final Engine eng, final Page page ) {
+        if ( eng == null ) {
+            return "";
+        }
+        try {
+            final String text = PageSubsystemBridge.fromLegacyEngine( eng ).pages().getPureText( page.getName(), -1 );
+            return featuredFingerprint( text, FeaturedWiringHelper.serviceOf( eng ) );
+        } catch ( final RuntimeException e ) {
+            LOG.warn( "SpaRoutingFilter: featured fingerprint failed for '{}', omitted from ETag: {}",
+                    page.getName(), e.getMessage() );
+            return "";
+        }
+    }
+
+    /**
+     * {@code "-f" + selection.fingerprint()} when {@code text} calls the FeaturedPages plugin and a selection
+     * exists; empty otherwise, and on any failure of the selection (logged).
+     */
+    static String featuredFingerprint( final String text, final FeaturedSelection selection ) {
+        if ( text == null || selection == null || !text.contains( "[{FeaturedPages" ) ) {
+            return "";
+        }
+        try {
+            return "-f" + selection.fingerprint();
+        } catch ( final RuntimeException e ) {
+            LOG.warn( "SpaRoutingFilter: featured selection fingerprint failed, omitted from ETag: {}", e.getMessage() );
+            return "";
+        }
     }
 
     /** The first six SHA-256 bytes of {@code html}, as 12 lower-case hex digits. */

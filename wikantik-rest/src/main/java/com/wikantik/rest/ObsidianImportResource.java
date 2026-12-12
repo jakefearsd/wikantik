@@ -256,10 +256,10 @@ public class ObsidianImportResource extends RestServletBase {
 
     private void job( final HttpServletResponse resp, final Session session, final String id ) throws IOException {
         final Optional< VaultImportJob > found = registry.find( id );
-        if ( found.isEmpty() ) {
-            sendNotFound( resp, "No such import job" );
-        } else if ( !found.get().owner().equals( session.getLoginPrincipal().getName() ) && !isAdmin( session ) ) {
-            sendError( resp, HttpServletResponse.SC_FORBIDDEN, "Forbidden: not your import job" );
+        // Another user's job answers exactly like an unknown id (same status, same body): no existence oracle.
+        if ( found.isEmpty()
+                || !found.get().owner().equals( session.getLoginPrincipal().getName() ) && !isAdmin( session ) ) {
+            sendError( resp, HttpServletResponse.SC_NOT_FOUND, "No such import job" );
         } else {
             sendJson( resp, found.get().view() );
         }

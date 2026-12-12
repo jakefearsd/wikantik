@@ -435,7 +435,12 @@ class ObsidianImportResourceTest {
         final String id = denied.registry().start( "Bob", i -> ImportTestJobs.job( i, "Bob" ) ).id();
         final Resp r1 = resp();
         denied.doGet( get( "/jobs/" + id ), r1.mock() );
-        verify( r1.mock() ).setStatus( 403 );
+        // Another user's job answers exactly like an unknown id: no existence oracle (BH-A10).
+        verify( r1.mock() ).setStatus( 404 );
+        final Resp unknown = resp();
+        denied.doGet( get( "/jobs/no-such-job" ), unknown.mock() );
+        verify( unknown.mock() ).setStatus( 404 );
+        assertEquals( json( unknown ).toString(), json( r1 ).toString() );
 
         final ObsidianImportResource allowed = servlet( engine, true, true );
         final String id2 = allowed.registry().start( "Bob", i -> ImportTestJobs.job( i, "Bob" ) ).id();

@@ -79,4 +79,36 @@ class JdbcFeaturedCurationStoreTest {
             assertEquals( 1, rs.getInt( 1 ) );
         }
     }
+
+    private void insertRaw( final String source, final String curated, final String engagement ) throws Exception {
+        try ( Connection conn = ds.getConnection(); Statement st = conn.createStatement() ) {
+            st.execute( "INSERT INTO featured_curation (id, source, curated, engagement) VALUES ('front', '"
+                + source + "', '" + curated + "'::jsonb, '" + engagement + "'::jsonb)" );
+        }
+    }
+
+    @Test
+    void aRowWithTheColumnDefaultEngagementLoadsWithDefaults() throws Exception {
+        insertRaw( "curated", "[]", "{}" );
+        final CurationConfig c = store.load();
+        assertEquals( EngagementSettings.defaults(), c.engagement() );
+        assertEquals( "curated", c.source() );
+    }
+
+    @Test
+    void corruptCuratedJsonLoadsWithoutThrowing() throws Exception {
+        insertRaw( "curated", "[{\"id\":\"\"}]", "{\"days\":7,\"metric\":\"visitors\",\"minVisitors\":0}" );
+        final CurationConfig c = store.load();
+        assertTrue( c.curated().isEmpty() );
+        assertEquals( new EngagementSettings( 7, "visitors", 0 ), c.engagement() );
+    }
+
+    @Test
+    void notJsonObjectCuratedAndUnknownSourceFallBack() throws Exception {
+        insertRaw( "bogus", "{\"x\":1}", "[1]" );
+        final CurationConfig c = store.load();
+        assertEquals( CurationConfig.defaults().source(), c.source() );
+        assertTrue( c.curated().isEmpty() );
+        assertEquals( EngagementSettings.defaults(), c.engagement() );
+    }
 }

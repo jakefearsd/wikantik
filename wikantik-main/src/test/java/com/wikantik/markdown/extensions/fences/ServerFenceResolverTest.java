@@ -437,4 +437,42 @@ class ServerFenceResolverTest {
         assertEquals( List.of( "render-failed" ), errors( ServerFenceResolver.NONE.resolve( html ) ) );
         assertFalse( ServerFenceResolver.NONE.resolve( html ).contains( "data-fence-drawing" ) );
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource( strings = { "\u0001", "\u007F", "\u0085", "\uD800", "\uDC00" } )
+    void aFenceHoldingACharacterTheSanitizerRewritesIsStillDrawn( final String ch ) {
+        final String html = render( fence( "A " + ch + " B\n" ), true );
+        assertTrue( TOKEN.matcher( html ).find(), html );
+
+        final String out = resolver().resolve( html );
+
+        assertEquals( 1, drawer.calls.get(), "drawn despite the sanitizer rewriting the source: " + out );
+        assertTrue( out.contains( "data-fence-state=\"drawn\"" ), out );
+    }
+
+    @Test
+    void aTamperedTokenIsStillRefusedForASourceWithRewrittenCharacters() {
+        final String html = render( fence( "A \u0001 B\n" ), true )
+                .replaceAll( "data-fence-drawing=\"([0-9a-f]{8})", "data-fence-drawing=\"00000000" );
+        final String out = resolver().resolve( html );
+        assertEquals( 0, drawer.calls.get(), out );
+        assertFalse( out.contains( "data-fence-state" ), out );
+    }
+
+    @Test
+    void noBmpCharacterMakesAFenceUndrawable() {
+        final List< String > undrawn = new ArrayList<>();
+        for ( int c = 0x20 - 0x20; c <= 0xFFFF; c++ ) {
+            if ( c == '\n' || c == '\r' || c == 0 || c == '`' || c == '~' ) {
+                continue; // line structure / fence syntax / NUL (replaced by the parser) are not source characters
+            }
+            drawer.calls.set( 0 );
+            final String html = render( fence( "A " + (char) c + " B\n" ), true );
+            resolver().resolve( html );
+            if ( drawer.calls.get() != 1 ) {
+                undrawn.add( String.format( "U+%04X", c ) );
+            }
+        }
+        assertTrue( undrawn.isEmpty(), undrawn.size() + " undrawable, first: " + undrawn.subList( 0, Math.min( 5, undrawn.size() ) ) );
+    }
 }

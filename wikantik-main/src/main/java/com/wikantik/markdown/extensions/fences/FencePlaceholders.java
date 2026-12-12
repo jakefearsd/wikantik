@@ -62,7 +62,7 @@ public final class FencePlaceholders {
      * @throws IllegalStateException if the JVM lacks SHA-256 or HmacSHA256 (cannot happen on a conforming JVM)
      */
     public static String sign( final String source ) {
-        final String hash = sha256Hex( source );
+        final String hash = sha256Hex( canonical( source ) );
         return hash + "." + mac( hash );
     }
 
@@ -79,6 +79,37 @@ public final class FencePlaceholders {
             LOG.warn( "Fence placeholder verification failed unexpectedly; treating as invalid: {}", e.getMessage(), e );
             return false;
         }
+    }
+
+    /**
+     * The source as the HTML sanitizer leaves it: the signature is made over the unsanitized source but checked against
+     * the text read back from sanitized HTML, which drops control characters (all of C0 except tab, LF and CR; DEL and
+     * C1), unpaired surrogates and the Unicode noncharacters. Both sides hash this form, so a fence holding one of them
+     * still verifies; any other difference still fails.
+     */
+    static String canonical( final String source ) {
+        StringBuilder sb = null;
+        for ( int i = 0; i < source.length(); i++ ) {
+            final boolean dropped = isSanitizerDropped( source, i );
+            if ( dropped && sb == null ) {
+                sb = new StringBuilder( source.length() ).append( source, 0, i );
+            } else if ( !dropped && sb != null ) {
+                sb.append( source.charAt( i ) );
+            }
+        }
+        return sb == null ? source : sb.toString();
+    }
+
+    private static boolean isSanitizerDropped( final String s, final int i ) {
+        final char c = s.charAt( i );
+        if ( Character.isSurrogate( c ) ) {
+            return !( Character.isHighSurrogate( c ) ? i + 1 < s.length() && Character.isLowSurrogate( s.charAt( i + 1 ) )
+                                                     : i > 0 && Character.isHighSurrogate( s.charAt( i - 1 ) ) );
+        }
+        if ( c < 0x20 ) {
+            return c != '\t' && c != '\n' && c != '\r';
+        }
+        return c >= 0x7F && c <= 0x9F || c >= 0xFDD0 && c <= 0xFDEF || c == 0xFFFE || c == 0xFFFF;
     }
 
     private static String sha256Hex( final String source ) {

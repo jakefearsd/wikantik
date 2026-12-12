@@ -50,8 +50,8 @@ likely fix. "Size" is a rough guess: S = under an hour, M = a few hours, L = des
 
 | Id | What | Notes |
 |---|---|---|
-| BH-C1 | PIT survivors in `wikantik-main` `render`: 25 of 373 mutants survived (93%), not triaged. | Reports in the PIT worktree were removed at clean-up: rerun `bin/mutation-test.sh wikantik-main 'com.wikantik.render.*'`. |
-| BH-C2 | PIT re-measure of code changed since the November pass: main `auth` (3,800 changed lines), `providers` (2,600), `content`; modules `wikantik-admin-mcp`, `wikantik-util`, `wikantik-scim`, `wikantik-knowledge`, `wikantik-jdbc`. | Stopped at wrap-up. `auth` is the biggest unscored risk; `providers` holds BH-A1. |
+| BH-C1 | PIT survivors in `wikantik-main` `render` | **Done 2026-12-11:** 348/373 → 354/373 killed (94.9%); no defects; the rest classified as equivalent or not worth a test (the viewer-sensitive render caches have no real survivors). |
+| BH-C2 | PIT re-measure of code changed since the November pass | **`providers` done 2026-12-11:** 630/789 (79.9%), no defects, integrity tests added; not triaged: `PageDirectoryWatcher`, `BasicAttachmentProvider`, `CachingAttachmentProvider`, and `VersioningFileProvider.checkStaleWrite` (HA lease) has no coverage. **`auth` stopped:** the run swamped the machine (load ~400) and broke the gate; finished reports kept (`auth` 886 mutants, 109 survived; `authorize` 41, 7 survived), untriaged. Rerun `auth` alone, one sub-package at a time, when nothing else is running (hours). Still open: `content`, and modules `wikantik-admin-mcp`, `wikantik-util`, `wikantik-scim`, `wikantik-knowledge`, `wikantik-jdbc`. |
 | BH-C3 | P6 markdown triage read the survivor lists of about 667 survivors in bulk rather than one by one; the fence-scanner family was the only deep pass. P6b then covered the policy, resolver and renderer classes. | Low expected yield. |
 | BH-C4 | PIT on the top-level `com.wikantik.*` classes (`WikiEngine`, `EngineBootstrap`, `EngineSubsystems`, about 2,800 changed lines) was never queued. | Package glob excludes them. |
 | BH-C5 | Frontend mutation testing: none (see BH-B7). | |

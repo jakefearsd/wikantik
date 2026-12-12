@@ -77,12 +77,12 @@ final class FenceScanRun {
     }
 
     List< ScannedFence > run() {
-        for ( final String line : lines ) {
+        for ( final String raw : lines ) {
             lineNo++;
-            if ( inFence && continueFence( line ) ) {
+            if ( inFence && continueFence( raw ) ) {
                 continue;
             }
-            processOrdinaryLine( line );
+            processOrdinaryLine( FenceLines.expandTabs( raw, Integer.MAX_VALUE, true ) );
         }
         if ( inFence ) {
             emitFence();
@@ -96,7 +96,8 @@ final class FenceScanRun {
     }
 
     /** Handles a line inside an open fence; false when the container ended and the line must be re-processed. */
-    private boolean continueFence( final String line ) {
+    private boolean continueFence( final String raw ) {
+        final String line = FenceLines.expandTabs( raw, bqDepth, false );     // structure is decided on columns
         int pos = 0;
         boolean ok = true;
         for ( int d = 0; d < bqDepth && ok; d++ ) {
@@ -116,7 +117,7 @@ final class FenceScanRun {
             }
         }
         if ( ok ) {
-            consumeFenceLine( line, pos );
+            consumeFenceLine( raw, line, pos );
             return true;
         }
         // container ended without a closer: emit and re-process this line as ordinary text
@@ -124,7 +125,7 @@ final class FenceScanRun {
         return false;
     }
 
-    private void consumeFenceLine( final String line, final int from ) {
+    private void consumeFenceLine( final String raw, final String line, final int from ) {
         int pos = from;
         final int ind = countSpaces( line, pos, Integer.MAX_VALUE );
         if ( ind <= MAX_FENCE_INDENT && isCloser( line, pos + ind, fenceChar, fenceLen ) ) {
@@ -132,7 +133,24 @@ final class FenceScanRun {
             return;
         }
         pos += countSpaces( line, pos, openIndent );
-        content.append( line, pos, line.length() ).append( '\n' );
+        content.append( rawContent( raw, line, pos ) ).append( '\n' );
+    }
+
+    /**
+     * The content of a fence line as Flexmark keeps it: the container is stripped as columns (a tab straddling its
+     * edge stays), the opener indent as literal spaces. Falls back to
+     * {@code expanded} when the quote markers cannot be read from the raw line.
+     */
+    private String rawContent( final String raw, final String expanded, final int expandedPos ) {
+        int pos = 0;
+        for ( int d = 0; d < bqDepth; d++ ) {
+            pos = skipBlockquoteMarker( raw, pos );
+            if ( pos < 0 ) {
+                return expanded.substring( expandedPos );
+            }
+        }
+        final String inItem = FenceLines.stripColumns( raw, pos, container );
+        return inItem.substring( countSpaces( inItem, 0, openIndent ) );
     }
 
     /**

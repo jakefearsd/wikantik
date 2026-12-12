@@ -50,6 +50,79 @@ final class FenceLines {
         return lines;
     }
 
+    /** Columns a tab advances to: the next multiple of this (CommonMark). */
+    static final int TAB_STOP = 4;
+
+    /**
+     * The line with the tabs of its leading container prefix replaced by the spaces that reach the next multiple of
+     * {@value #TAB_STOP} columns, as CommonMark counts them, so the scanner's character positions are columns. The
+     * prefix is spaces, tabs and, while {@code quoteMarkers} lasts, blockquote markers; with {@code listMarkers} the
+     * characters of list markers too. Returns {@code line} itself when the prefix holds no tab.
+     */
+    static String expandTabs( final String line, final int quoteMarkers, final boolean listMarkers ) {
+        final int n = line.length();
+        int quotes = quoteMarkers;
+        int end = 0;
+        boolean tab = false;
+        while ( end < n ) {
+            final char c = line.charAt( end );
+            if ( c == '\t' ) {
+                tab = true;
+            } else if ( c == '>' && quotes > 0 ) {
+                quotes--;
+            } else if ( c != ' ' && !( listMarkers && isMarkerChar( c ) ) ) {
+                break;
+            }
+            end++;
+        }
+        if ( !tab ) {
+            return line;
+        }
+        final StringBuilder sb = new StringBuilder( n + 8 );
+        for ( int i = 0; i < end; i++ ) {
+            final char c = line.charAt( i );
+            if ( c == '\t' ) {
+                do {
+                    sb.append( ' ' );
+                } while ( sb.length() % TAB_STOP != 0 );
+            } else {
+                sb.append( c );
+            }
+        }
+        return sb.append( line, end, n ).toString();
+    }
+
+    /**
+     * {@code line} from {@code from} with up to {@code columns} columns of leading spaces and tabs removed (columns
+     * counted from the line start, so a tab reaches the next multiple of {@value #TAB_STOP}). A tab that would
+     * run past the edge is not removed (Flexmark keeps it whole as content).
+     */
+    static String stripColumns( final String line, final int from, final int columns ) {
+        int pos = from;
+        int col = from;
+        final int stop = from + columns;
+        while ( pos < line.length() && col < stop ) {
+            final char c = line.charAt( pos );
+            if ( c == ' ' ) {
+                col++;
+            } else if ( c == '\t' ) {
+                final int next = col + TAB_STOP - col % TAB_STOP;
+                if ( next > stop ) {
+                    break;
+                }
+                col = next;
+            } else {
+                break;
+            }
+            pos++;
+        }
+        return line.substring( pos );
+    }
+
+    private static boolean isMarkerChar( final char c ) {
+        return c == '>' || c == '-' || c == '*' || c == '+' || c == '.' || c == ')' || c >= '0' && c <= '9';
+    }
+
     /** Position after a blockquote marker ({@code >} with up to 3 spaces before, one optional space after), or -1. */
     static int skipBlockquoteMarker( final String line, final int from ) {
         final int ind = countSpaces( line, from, Integer.MAX_VALUE );

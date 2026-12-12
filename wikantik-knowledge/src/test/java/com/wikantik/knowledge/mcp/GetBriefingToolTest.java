@@ -27,6 +27,10 @@ import com.wikantik.api.briefing.ContextBriefing;
 import com.wikantik.api.bundle.BundleCoverage;
 import com.wikantik.api.bundle.BundleSection;
 import com.wikantik.api.bundle.CitationHandle;
+import com.wikantik.api.pagegraph.PageDescriptor;
+import com.wikantik.api.pagegraph.PageType;
+import com.wikantik.api.pagegraph.Sitemap;
+import com.wikantik.api.pagegraph.StructuralIndexService;
 import com.wikantik.api.querylog.ActorType;
 import com.wikantik.api.querylog.QueryLogService;
 import com.wikantik.api.querylog.SourceSurface;
@@ -39,6 +43,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -367,5 +372,110 @@ class GetBriefingToolTest {
         final McpSchema.CallToolResult result = tool.execute( Map.of( "pins", List.of( "PageA" ) ) );
 
         assertTrue( result.isError() );
+    }
+
+    /* ---------- cluster hint (no clusters argument) ---------- */
+
+    private static StructuralIndexService indexWith( final String... slugAndCluster ) {
+        final StructuralIndexService idx = mock( StructuralIndexService.class );
+        final java.util.List< PageDescriptor > pages = new java.util.ArrayList<>();
+        for ( int i = 0; i < slugAndCluster.length; i += 2 ) {
+            pages.add( new PageDescriptor( "ID" + i, slugAndCluster[ i ], slugAndCluster[ i ], PageType.ARTICLE,
+                    slugAndCluster[ i + 1 ], null, List.of(), null, java.time.Instant.EPOCH, false ) );
+        }
+        when( idx.sitemap() ).thenReturn( new Sitemap( pages, pages.size(), java.time.Instant.EPOCH ) );
+        return idx;
+    }
+
+    private static BundleSection sec( final String slug ) {
+        return new BundleSection( "ID" + slug, slug, List.of( "H" ), "body " + slug, 0.9,
+                new CitationHandle( "ID" + slug, 1, List.of( "H" ), "body " + slug, "h" ) );
+    }
+
+    private String run( final ContextBriefing briefing, final StructuralIndexService idx, final Map< String, Object > args ) {
+        final BriefingAssemblyService svc = mock( BriefingAssemblyService.class );
+        when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( briefing );
+        final GetBriefingTool tool = new GetBriefingTool( svc, () -> null, () -> null, PageViewGate.ALLOW_ALL, idx );
+        return ( (McpSchema.TextContent) tool.execute( args ).content().get( 0 ) ).text();
+    }
+
+    @Test
+    void execute_withoutClusters_opensWithClusterHintMostFrequentFirst() {
+        final ContextBriefing b = briefingWith( List.of( sec( "A1" ), sec( "B1" ), sec( "B2" ) ), List.of() );
+        final String md = run( b, indexWith( "A1", "alpha", "B1", "beta", "B2", "beta" ), Map.of( "prompt", "p" ) );
+
+        final String[] lines = md.split( "\n" );
+        assertEquals( "# Wiki context briefing", lines[ 0 ] );
+        final String hint = lines[ 2 ].startsWith( ">" ) || lines[ 2 ].contains( "clusters=" ) ? lines[ 2 ] : lines[ 1 ];
+        assertTrue( hint.contains( "`beta`, `alpha`" ), "hint: " + md );
+        assertTrue( hint.contains( "clusters=[\"beta\"]" ), "hint names only the top cluster in the example: " + md );
+        assertTrue( hint.contains( "list_clusters" ), hint );
+        assertEquals( 1, md.split( "clusters=\\[", -1 ).length - 1, "exactly one hint line" );
+    }
+
+    @Test
+    void execute_withoutClusters_hintNamesAtMostFive() {
+        final ContextBriefing b = briefingWith( List.of( sec( "P1" ), sec( "P2" ), sec( "P3" ), sec( "P4" ), sec( "P5" ), sec( "P6" ) ), List.of() );
+        final String md = run( b, indexWith( "P1", "c1", "P2", "c2", "P3", "c3", "P4", "c4", "P5", "c5", "P6", "c6" ),
+                Map.of( "prompt", "p" ) );
+        assertTrue( md.contains( "`c5`" ) );
+        assertFalse( md.contains( "`c6`" ), "only five clusters are named" );
+    }
+
+    @Test
+    void execute_withClusters_hasNoHintLine() {
+        final ContextBriefing b = briefingWith( List.of( sec( "A1" ) ), List.of() );
+        final String md = run( b, indexWith( "A1", "alpha" ), Map.of( "prompt", "p", "clusters", List.of( "alpha" ) ) );
+        assertFalse( md.contains( "clusters=[" ), md );
+        assertFalse( md.contains( "list_clusters" ), md );
+    }
+
+    @Test
+    void execute_withoutClusters_undeterminableCluster_onlyPointsToListClusters() {
+        final ContextBriefing b = briefingWith( List.of( sec( "A1" ) ), List.of() );
+        final String md = run( b, indexWith( "A1", null ), Map.of( "prompt", "p" ) );
+        assertTrue( md.contains( "list_clusters" ), md );
+        assertFalse( md.contains( "clusters=[" ), md );
+    }
+
+    @Test
+    void execute_withoutClusters_noSections_noHint() {
+        final String md = run( briefingWith( List.of(), List.of( PIN_ITEM_A ) ), indexWith(), Map.of( "pins", List.of( "PageA" ) ) );
+        assertFalse( md.contains( "list_clusters" ), md );
+    }
+
+    @Test
+    void definition_clustersParameterSaysWhereNamesComeFrom() {
+        final McpSchema.Tool def = new GetBriefingTool( mock( BriefingAssemblyService.class ), () -> null, () -> null,
+                PageViewGate.ALLOW_ALL ).definition();
+        final String d = String.valueOf( ( (Map< ?, ? >) ToolSchemas.properties( def.inputSchema() ).get( "clusters" ) ).get( "description" ) );
+        assertTrue( d.contains( "list_clusters" ), d );
+    }
+
+    /* ---------- no-cluster briefing is short by default ---------- */
+
+    private static BriefingRequest requestFor( final Map< String, Object > args ) {
+        final BriefingAssemblyService svc = mock( BriefingAssemblyService.class );
+        when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( briefingWith( List.of( SECTION_A ), List.of() ) );
+        new GetBriefingTool( svc, () -> null, () -> null, PageViewGate.ALLOW_ALL ).execute( args );
+        final ArgumentCaptor< BriefingRequest > captor = ArgumentCaptor.forClass( BriefingRequest.class );
+        verify( svc ).assemble( captor.capture() );
+        return captor.getValue();
+    }
+
+    @Test
+    void execute_promptOnly_usesTheShortUnscopedBudget() {
+        assertEquals( Integer.valueOf( GetBriefingTool.UNSCOPED_BUDGET ), requestFor( Map.of( "prompt", "p" ) ).budgetTokens() );
+    }
+
+    @Test
+    void execute_promptOnlyWithExplicitBudget_keepsTheCallersBudget() {
+        assertEquals( Integer.valueOf( 5000 ), requestFor( Map.of( "prompt", "p", "budget", 5000 ) ).budgetTokens() );
+    }
+
+    @Test
+    void execute_withClustersOrPins_leavesTheBudgetToTheService() {
+        assertNull( requestFor( Map.of( "prompt", "p", "clusters", List.of( "roller" ) ) ).budgetTokens() );
+        assertNull( requestFor( Map.of( "pins", List.of( "PageA" ) ) ).budgetTokens() );
     }
 }

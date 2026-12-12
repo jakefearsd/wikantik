@@ -19,6 +19,7 @@
 package com.wikantik.knowledge.bundle;
 
 import com.wikantik.api.bundle.BundleAssemblyService;
+import com.wikantik.api.bundle.BundleCoverage;
 import com.wikantik.api.bundle.BundleOptions;
 import com.wikantik.api.bundle.BundleSection;
 import com.wikantik.api.bundle.CitationHandle;
@@ -216,6 +217,19 @@ public final class DefaultBundleAssemblyService implements BundleAssemblyService
             : effectiveMax;
         final List< BundleSection > out = citeAndDedup( ranked, cut, liveValues.get() );
         return new ContextBundle( query, out, coverageCalc.compute( cand.topSimilarity(), out ) );
+    }
+
+    /**
+     * Section scores are the dense cosine the calculator takes as its top similarity, so a narrowed
+     * subset is re-scored from its own best section; an unavailable dense signal stays unknown.
+     */
+    @Override
+    public BundleCoverage coverageFor( final BundleCoverage original, final List< BundleSection > sections ) {
+        if ( original.topSimilarity() < 0 ) {
+            return BundleCoverage.recount( original, sections );
+        }
+        final double top = sections.stream().mapToDouble( BundleSection::score ).max().orElse( 0.0 );
+        return coverageCalc.compute( top, sections );
     }
 
     /** Dedup by (slug, heading-path), drop un-citable sections, cite, link, and cap at {@code cut}. */

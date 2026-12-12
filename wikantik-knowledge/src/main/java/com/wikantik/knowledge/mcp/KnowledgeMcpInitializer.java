@@ -214,7 +214,7 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
             "no full-text search) use list_clusters, list_tags, list_pages_by_filter, " +
             "or get_page_by_id; get_page_neighbors lists a page's wikilinks in and out " +
             "plus its cluster siblings. For wiki content use assemble_bundle " +
-            "(primary answer-grounding tool), retrieve_context (page/section discovery), " +
+            "(primary answer-grounding tool; optional maxSections and clusters), retrieve_context (page/section discovery), " +
             "get_page (pinned fetch), read_pages (batched markdown fetch, max 20), " +
             "get_briefing (session-start briefing: your project's pages and the contracts it cites), " +
             "list_pages (browse), or list_metadata_values (discovery). " +
@@ -280,10 +280,11 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
         if ( deps.bundleService() != null ) {
             // Resolve the query log lazily (the service is set during engine startup; resolving
             // at call time avoids any startup-ordering coupling). Agent-by-construction surface.
-            tools.add( new AssembleBundleTool( deps.bundleService(), deps.queryLog(), viewGate ) );
+            tools.add( new AssembleBundleTool( deps.bundleService(), deps.queryLog(), viewGate, deps.structuralIndex() ) );
         }
         if ( deps.briefingService() != null ) {
-            tools.add( new GetBriefingTool( deps.briefingService(), deps.queryLog(), deps.briefingLog(), viewGate ) );
+            tools.add( new GetBriefingTool( deps.briefingService(), deps.queryLog(), deps.briefingLog(), viewGate,
+                    deps.structuralIndex() ) );
         }
     }
 

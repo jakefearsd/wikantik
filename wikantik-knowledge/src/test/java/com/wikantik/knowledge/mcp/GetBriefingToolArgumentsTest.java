@@ -72,13 +72,13 @@ class GetBriefingToolArgumentsTest {
 
     @Test
     void aBudgetThatIsNotANumberIsIgnored() {
-        tool().execute( Map.of( "prompt", "x", "budget", "1234" ) );
+        tool().execute( Map.of( "prompt", "x", "clusters", List.of( "c" ), "budget", "1234" ) );
         assertNull( sent().budgetTokens() );
     }
 
     @Test
     void noBudgetMeansTheServiceDefault() {
-        tool().execute( Map.of( "prompt", "x" ) );
+        tool().execute( Map.of( "prompt", "x", "clusters", List.of( "c" ) ) );
         assertNull( sent().budgetTokens() );
     }
 

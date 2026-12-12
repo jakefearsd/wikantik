@@ -152,15 +152,19 @@ class ListClustersToolTest {
         when( svc.listClusters() ).thenReturn(
                 java.util.stream.IntStream.range( 0, 60 ).mapToObj( this::cluster ).toList() );
 
-        // Default limit caps the dump at 50, but reports the true total + hasMore.
+        // Lean entries are small, so the default returns every cluster in one call.
         final Map< String, Object > def = parse( new ListClustersTool( svc ).execute( Map.of() ) );
         assertEquals( 60.0, def.get( "count" ) );
-        assertEquals( 50.0, def.get( "returned" ) );
-        assertEquals( Boolean.TRUE, def.get( "hasMore" ) );
-        assertEquals( 50, ( ( List< ? > ) def.get( "clusters" ) ).size() );
+        assertEquals( 60.0, def.get( "returned" ) );
+        assertEquals( Boolean.FALSE, def.get( "hasMore" ) );
+
+        // The full descriptors are several times larger: detail keeps the 50-entry default page.
+        final Map< String, Object > det = parse( new ListClustersTool( svc ).execute( Map.of( "detail", true ) ) );
+        assertEquals( 50.0, det.get( "returned" ) );
+        assertEquals( Boolean.TRUE, det.get( "hasMore" ) );
 
         // offset pages to the tail.
-        final Map< String, Object > pg = parse( new ListClustersTool( svc ).execute( Map.of( "offset", 50 ) ) );
+        final Map< String, Object > pg = parse( new ListClustersTool( svc ).execute( Map.of( "detail", true, "offset", 50 ) ) );
         assertEquals( 10.0, pg.get( "returned" ) );
         assertEquals( Boolean.FALSE, pg.get( "hasMore" ) );
     }
@@ -202,5 +206,46 @@ class ListClustersToolTest {
 
         assertTrue( result.isError() );
         assertTrue( ( ( McpSchema.TextContent ) result.content().get( 0 ) ).text().contains( "index rebuilding" ) );
+    }
+
+    @Test
+    void execute_defaultEntryIsLeanNameHubTitleCountAndUpdatedAt() {
+        final StructuralIndexService svc = mock( StructuralIndexService.class );
+        when( svc.listClusters() ).thenReturn( List.of(
+                cluster( 1 ), new ClusterSummary( "nohub", null, 2, Instant.EPOCH ) ) );
+
+        final Map< String, Object > out = parse( new ListClustersTool( svc ).execute( Map.of() ) );
+
+        @SuppressWarnings( "unchecked" )
+        final List< Map< String, Object > > clusters = ( List< Map< String, Object > > ) out.get( "clusters" );
+        final Map< String, Object > lean = clusters.get( 0 );
+        assertEquals( java.util.Set.of( "name", "hub", "title", "articleCount", "updatedAt" ), lean.keySet() );
+        assertEquals( "c1", lean.get( "name" ) );
+        assertEquals( "Hub1", lean.get( "hub" ) );
+        assertEquals( "Hub 1", lean.get( "title" ) );
+        assertFalse( lean.containsKey( "hubPage" ) );
+        assertNull( clusters.get( 1 ).get( "hub" ) );
+        assertNull( clusters.get( 1 ).get( "title" ) );
+        assertEquals( 2, ( (Number) clusters.get( 1 ).get( "articleCount" ) ).intValue() );
+    }
+
+    @Test
+    void execute_detailTrueRestoresTheFullHubPageDescriptor() {
+        final StructuralIndexService svc = mock( StructuralIndexService.class );
+        when( svc.listClusters() ).thenReturn( List.of( cluster( 1 ) ) );
+
+        final Map< String, Object > out = parse( new ListClustersTool( svc ).execute( Map.of( "detail", true ) ) );
+
+        @SuppressWarnings( "unchecked" )
+        final Map< String, Object > c = ( (List< Map< String, Object > >) out.get( "clusters" ) ).get( 0 );
+        assertTrue( c.get( "hubPage" ) instanceof Map< ?, ? >, "full descriptor expected: " + c );
+        assertEquals( "Hub1", ( (Map< ?, ? >) c.get( "hubPage" ) ).get( "slug" ) );
+        assertEquals( 1.0, out.get( "count" ) );
+    }
+
+    @Test
+    void definition_declaresTheDetailParameter() {
+        final McpSchema.Tool def = new ListClustersTool( mock( StructuralIndexService.class ) ).definition();
+        assertTrue( ToolSchemas.properties( def.inputSchema() ).containsKey( "detail" ) );
     }
 }

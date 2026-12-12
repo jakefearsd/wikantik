@@ -83,7 +83,8 @@ public class GetPageTool extends AbstractMcpTool {
             .name( TOOL_NAME )
             .description( "Fetch a single wiki page by name. Use for pinned-context flows " +
                 "when you already know which page to load. Returns the page's frontmatter " +
-                "metadata and a URL. Use retrieve_context instead when querying by topic." )
+                "metadata and a URL: metadata only, no body (use read_pages for the body). " +
+                "Use retrieve_context instead when querying by topic." )
             .inputSchema( new McpSchema.JsonSchema(
                 "object", properties, List.of(), null, null, null ) )
             .outputSchema( outputSchema )

@@ -235,6 +235,39 @@ class DefaultBundleAssemblyServiceTest {
             "knee must no-op (keep all up to maxSections) when candidates aren't cosine-scale" );
     }
 
+    private static BundleSection sec( final String slug, final double score ) {
+        return new BundleSection( "c-" + slug, slug, List.of( "H" ), "t", score, null );
+    }
+
+    private static DefaultBundleAssemblyService coverageSvc() {
+        return new DefaultBundleAssemblyService( q -> SectionCandidates.of( List.of(), -1.0 ), ( q, s ) -> s,
+            slug -> Optional.of( slug ), slug -> 1, 5 );
+    }
+
+    @Test
+    void coverageFor_rescoresFromKeptSections_strongOriginalDowngradesToPartial() {
+        final BundleCoverage original = new BundleCoverage( 6, 6, 0.589, BundleCoverage.STRONG );
+        final BundleCoverage c = coverageSvc().coverageFor( original,
+            List.of( sec( "A", 0.545 ), sec( "B", 0.50 ), sec( "C", 0.45 ) ) );
+        assertEquals( 0.545, c.topSimilarity(), 1e-9 );
+        assertEquals( BundleCoverage.PARTIAL, c.confidence() );
+        assertEquals( 3, c.sectionCount() );
+    }
+
+    @Test
+    void coverageFor_unknownOriginalStaysUnknown() {
+        final BundleCoverage original = new BundleCoverage( 3, 3, -1.0, BundleCoverage.UNKNOWN );
+        final BundleCoverage c = coverageSvc().coverageFor( original, List.of( sec( "A", 0.0 ), sec( "B", 0.0 ) ) );
+        assertEquals( -1.0, c.topSimilarity(), 1e-9 );
+        assertEquals( BundleCoverage.UNKNOWN, c.confidence() );
+    }
+
+    @Test
+    void coverageFor_emptyKeptListIsWeak() {
+        final BundleCoverage original = new BundleCoverage( 3, 3, 0.7, BundleCoverage.STRONG );
+        assertEquals( BundleCoverage.WEAK, coverageSvc().coverageFor( original, List.of() ).confidence() );
+    }
+
     private record StubRetrieval( RetrievalResult fixed ) implements ContextRetrievalService {
         public RetrievalResult retrieve( ContextQuery q ) { return fixed; }
         public RetrievedPage getPage( String n ) { return null; }

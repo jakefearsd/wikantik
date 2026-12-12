@@ -267,7 +267,7 @@ The admin endpoint also serves resources, prompts, and completions (see *Capabil
 
 | Tool | Purpose |
 |---|---|
-| `assemble_bundle` | **Primary answer-grounding tool.** Returns ranked, de-duplicated, version-pinned, citation-bearing section text as a context bundle — never a synthesized answer. Carries a `coverage` block and a `mode=hybrid\|dense\|lexical` toggle. |
+| `assemble_bundle` | **Primary answer-grounding tool.** Returns ranked, de-duplicated, version-pinned, citation-bearing section text as a context bundle — never a synthesized answer. Carries a `coverage` block and a `mode=hybrid\|dense\|lexical` toggle; optional `maxSections` (1 to 12) and `clusters` (names from `list_clusters`, sub-clusters included; adds a `scope` block). Sections are compact: `citation.span` is present only when it differs from `text`. |
 | `retrieve_context` | Page/section **discovery**. Hybrid BM25 + dense (RRF-fused) with fail-closed BM25 fallback. (Graph-aware rerank was removed in 2026-07; production runs BM25+dense only.) |
 | `get_briefing` | Session-start context briefing: budgeted, de-duplicated, injection-ready markdown assembled from pins, clusters, and the task prompt. |
 | `get_page` | Pinned fetch of one page's frontmatter metadata and URL once you know its name (read the body with `read_pages`). |
@@ -287,7 +287,7 @@ The admin endpoint also serves resources, prompts, and completions (see *Capabil
 
 | Tool | Purpose |
 |---|---|
-| `list_clusters` | Enumerate clusters with hub pages and member counts. |
+| `list_clusters` | Enumerate clusters as `{name, hub, title, articleCount, updatedAt}`; `detail=true` returns the full hub page descriptor. |
 | `list_tags` | Enumerate tags with frequency. |
 | `list_pages_by_filter` | Pages matching `cluster=`, `tag=`, `type=`, etc. |
 | `get_page_by_id` | Resolve a page by its stable `canonical_id` (ULID). |

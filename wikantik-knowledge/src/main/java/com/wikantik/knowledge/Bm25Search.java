@@ -23,6 +23,7 @@ import com.wikantik.api.search.SearchResult;
 import com.wikantik.search.SearchManager;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.lucene.queryparser.classic.QueryParser;
 
 import java.util.Collection;
 import java.util.List;
@@ -42,21 +43,49 @@ final class Bm25Search {
         this.searchManager = searchManager;
     }
 
-    /** @return the matches, or empty when the search failed */
+    /**
+     * @param effectiveQuery a natural-language query (any ontology expansion terms included): it is searched as words,
+     *                       never as Lucene query syntax, so punctuation in it cannot empty the result
+     * @return the matches, or empty when the search failed
+     */
     Optional< Collection< SearchResult > > search( final String effectiveQuery, final Context ctx ) {
+        final String words = asWords( effectiveQuery );
         try {
-            return Optional.of( java.util.Objects.requireNonNullElse( searchManager.findPages( effectiveQuery, ctx ), List.< SearchResult >of() ) );
+            return Optional.of( java.util.Objects.requireNonNullElse( searchManager.findPages( words, ctx ), List.< SearchResult >of() ) );
         } catch ( final Exception e ) {
             // ParseException-rooted failures are client-class (malformed query
             // from the caller). Log without a stack trace to keep operator logs
             // clean. Anything else is server-class — keep the trace.
             if ( isQueryParseFailure( e ) ) {
-                LOG.warn( "BM25 search rejected malformed query: {}", e.getMessage() );
+                LOG.warn( "BM25 search rejected query [{}]: {}", effectiveQuery, e.getMessage() );
             } else {
-                LOG.warn( "BM25 search failed: {}", e.getMessage(), e );
+                LOG.warn( "BM25 search failed for query [{}]: {}", effectiveQuery, e.getMessage(), e );
             }
             return Optional.empty();
         }
+    }
+
+    /**
+     * The query with every Lucene query-syntax character escaped, so it parses as plain words: a {@code /} would open
+     * a regular expression, {@code :} a field, a quote or bracket an unbalanced phrase or range. The bare operators
+     * {@code AND}, {@code OR} and {@code NOT} become ordinary words; as operators they make an empty or unparsable query.
+     */
+    static String asWords( final String query ) {
+        if ( query == null ) {
+            return null;
+        }
+        final StringBuilder out = new StringBuilder( query.length() + 8 );
+        for ( final String token : QueryParser.escape( query ).split( "\\s+" ) ) {
+            if ( token.isEmpty() ) {
+                continue;
+            }
+            if ( out.length() > 0 ) {
+                out.append( ' ' );
+            }
+            out.append( "AND".equals( token ) || "OR".equals( token ) || "NOT".equals( token )
+                    ? token.toLowerCase( java.util.Locale.ROOT ) : token );
+        }
+        return out.toString();
     }
 
     /** True iff this exception (or any cause) is a Lucene query-parse failure. */

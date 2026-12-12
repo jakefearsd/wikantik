@@ -48,6 +48,12 @@ from), and the response carries a **coverage signal**.
 
 The `assemble_bundle` MCP tool takes the same `query` and `mode`; the no-`mode`
 path is fully backward compatible with the original `assemble(query)` contract.
+It also takes two optional arguments the REST endpoint does not have:
+
+- `maxSections` (integer, 1 to 12, the service's cap; default 12). Out of range or non-integer is refused with the range named.
+- `clusters` (array of cluster names from `list_clusters`). A section is kept when its page belongs to one of them or to a sub-cluster. The tool asks the service for a larger pool (4 x `maxSections`, at least 40), drops sections the guest cannot view or that are out of scope, cuts to `maxSections` and recounts `coverage` on what it returns. The response gains `scope: {clusters, outOfScopeDropped}`. An unknown name is refused with a pointer to `list_clusters`; a filter that leaves nothing returns zero sections, not an error.
+
+The MCP tool's section shape is compact: `slug`, `canonicalId`, `headingPath`, `text`, `score` (3 decimals), `url` and `citation: {version, spanSha256}`. `citation.span` appears only when it differs from `text` (a page with live values); the citation's own `canonicalId` and `headingPath` are not repeated. The REST bundle keeps the full shape.
 
 ### The coverage signal
 
@@ -119,6 +125,7 @@ always returns Markdown.
 | `format` | `json` (default — structured) or `md` (injection-ready Markdown, `text/markdown`). Any other value returns `400`. Session hooks pass `format=md`. |
 
 The `get_briefing` MCP tool takes `pins`, `clusters`, `prompt`, `budget` and `scope_mode` (no `format`) and returns Markdown.
+Called without `clusters` but with sections retrieved for the `prompt`, the MCP tool's Markdown carries one extra line after the coverage line, naming up to five clusters those sections belong to (most frequent first) and telling the caller to call again with `clusters=[...]` or use `list_clusters`. The REST briefing does not carry this line.
 
 At least one of `pins`, `clusters` or `prompt` is required, otherwise the
 endpoint returns `400`. Input is capped at 25 pins and 10 clusters (200 members

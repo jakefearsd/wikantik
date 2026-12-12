@@ -23,6 +23,7 @@ import com.wikantik.api.briefing.BriefingLogService;
 import com.wikantik.api.briefing.BriefingRequest;
 import com.wikantik.api.briefing.ContextBriefing;
 import com.wikantik.api.briefing.ScopeMode;
+import com.wikantik.api.pagegraph.StructuralIndexService;
 import com.wikantik.api.querylog.ActorType;
 import com.wikantik.api.querylog.QueryLogService;
 import com.wikantik.api.querylog.SourceSurface;
@@ -56,6 +57,9 @@ public class GetBriefingTool extends AbstractMcpTool {
     private static final Logger LOG = LogManager.getLogger( GetBriefingTool.class );
 
 
+    /** Token budget of a briefing asked for without clusters or pins, when the caller names none. */
+    static final int UNSCOPED_BUDGET = 2000;
+
     public static final String TOOL_NAME = "get_briefing";
 
     private final BriefingAssemblyService service;
@@ -63,11 +67,22 @@ public class GetBriefingTool extends AbstractMcpTool {
     private final Supplier< QueryLogService > queryLog;
     private final Supplier< BriefingLogService > briefingLog;
     private final PageViewGate viewGate;
+    /** Null when no structural index is wired: the hint line then only points to list_clusters. */
+    private final ClusterLookup clusterLookup;
 
     public GetBriefingTool( final BriefingAssemblyService service,
                             final Supplier< QueryLogService > queryLog,
                             final Supplier< BriefingLogService > briefingLog,
                             final PageViewGate viewGate ) {
+        this( service, queryLog, briefingLog, viewGate, null );
+    }
+
+    public GetBriefingTool( final BriefingAssemblyService service,
+                            final Supplier< QueryLogService > queryLog,
+                            final Supplier< BriefingLogService > briefingLog,
+                            final PageViewGate viewGate,
+                            final StructuralIndexService structuralIndex ) {
+        this.clusterLookup = structuralIndex == null ? null : new ClusterLookup( structuralIndex );
         this.service = service;
         this.queryLog = queryLog;
         this.briefingLog = briefingLog;
@@ -87,7 +102,8 @@ public class GetBriefingTool extends AbstractMcpTool {
         props.put( "clusters", Map.of(
                 "type", "array",
                 "items", Map.of( "type", "string" ),
-                "description", "Cluster names whose member pages should be included."
+                "description", "Cluster names whose member pages should be included; names come from list_clusters. "
+                        + "A call without it names the clusters the prompt matched."
         ) );
         props.put( "prompt", Map.of(
                 "type", "string",
@@ -95,7 +111,8 @@ public class GetBriefingTool extends AbstractMcpTool {
         ) );
         props.put( "budget", Map.of(
                 "type", "number",
-                "description", "Token budget for the assembled briefing."
+                "description", "Token budget for the assembled briefing. Default: the server's full budget with "
+                        + "clusters or pins, " + UNSCOPED_BUDGET + " without them."
         ) );
         props.put( "scope_mode", Map.of(
                 "type", "string",
@@ -127,7 +144,10 @@ public class GetBriefingTool extends AbstractMcpTool {
         final List< String > pins = stringList( McpToolUtils.firstListArg( arguments, "pins" ) );
         final List< String > clusters = stringList( McpToolUtils.firstListArg( arguments, "clusters" ) );
         final String prompt = McpToolUtils.getString( arguments, "prompt" );
-        final Integer budget = arguments.get( "budget" ) instanceof Number n ? n.intValue() : null;
+        final Integer asked = arguments.get( "budget" ) instanceof Number n ? n.intValue() : null;
+        // With no project (no clusters, no pins) the briefing is only prompt retrieval, most of it beside the
+        // point: keep it short unless the caller asked for a size. The hint line says how to get the full one.
+        final Integer budget = asked == null && pins.isEmpty() && clusters.isEmpty() ? Integer.valueOf( UNSCOPED_BUDGET ) : asked;
 
         final ScopeMode scopeMode;
         try {
@@ -176,10 +196,61 @@ public class GetBriefingTool extends AbstractMcpTool {
             blog.log( BriefingLogEntries.of( request, gated, SourceSurface.MCP_GET_BRIEFING.wire() ) );
         }
 
+        String markdown = MarkdownBriefingRenderer.render( gated );
+        if ( clusters.isEmpty() && !gated.sections().isEmpty() ) {
+            markdown = withClusterHint( markdown, gated );
+        }
         return McpSchema.CallToolResult.builder()
-                .content( List.of( new McpSchema.TextContent( MarkdownBriefingRenderer.render( gated ) ) ) )
+                .content( List.of( new McpSchema.TextContent( markdown ) ) )
                 .isError( false )
                 .build();
+    }
+
+    /** How many clusters the hint line names at most. */
+    private static final int HINT_CLUSTERS = 5;
+
+    /**
+     * Inserts the one-line cluster hint directly after the briefing's heading and coverage line. Done here, not in
+     * the renderer, so the REST briefing keeps its output.
+     */
+    private String withClusterHint( final String markdown, final ContextBriefing briefing ) {
+        final List< String > top = topClusters( briefing );
+        final String hint = top.isEmpty()
+                ? "> Call `list_clusters` for the cluster names, then call again with `clusters` set for that project's pages and contracts."
+                : "> No project cluster was given. Your prompt matched: "
+                        + String.join( ", ", top.stream().map( c -> "`" + c + "`" ).toList() )
+                        + ". Call again with the one that is your project, for example `clusters=[\"" + top.get( 0 )
+                        + "\"]`, to get its pages and the contracts it cites; `list_clusters` lists all names.";
+        final int firstBreak = markdown.indexOf( '\n' );
+        final int secondBreak = firstBreak < 0 ? -1 : markdown.indexOf( '\n', firstBreak + 1 );
+        if ( secondBreak < 0 ) {
+            return markdown + "\n" + hint + "\n";
+        }
+        return markdown.substring( 0, secondBreak + 1 ) + hint + "\n" + markdown.substring( secondBreak + 1 );
+    }
+
+    /** Up to {@link #HINT_CLUSTERS} clusters the briefing's retrieved sections belong to, most frequent first. */
+    private List< String > topClusters( final ContextBriefing briefing ) {
+        if ( clusterLookup == null ) {
+            return List.of();
+        }
+        final Map< String, List< String > > memberships;
+        try {
+            memberships = clusterLookup.membershipsBySlug();
+        } catch ( final RuntimeException e ) {
+            LOG.warn( "get_briefing could not read cluster memberships for the hint line: {}", e.getMessage(), e );
+            return List.of();
+        }
+        final Map< String, Integer > counts = new LinkedHashMap<>();
+        for ( final var section : briefing.sections() ) {
+            for ( final String cluster : memberships.getOrDefault( section.slug(), List.of() ) ) {
+                counts.merge( cluster, 1, Integer::sum );
+            }
+        }
+        // sorted() is stable, so ties keep the order the clusters were first met.
+        return counts.entrySet().stream()
+                .sorted( Map.Entry.< String, Integer >comparingByValue().reversed() )
+                .limit( HINT_CLUSTERS ).map( Map.Entry::getKey ).toList();
     }
 
     /** The argument names this tool understands, taken from its own published schema so the two cannot drift. */

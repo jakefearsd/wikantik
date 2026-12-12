@@ -95,4 +95,11 @@ class GetPageToolTest {
         assertTrue( text.contains( "\"exists\":false" ),
                 "restricted page should appear as not found" );
     }
+
+    @Test
+    void description_saysMetadataOnly_andNamesReadPages() {
+        final String d = new GetPageTool( mock( ContextRetrievalService.class ) ).definition().description();
+        assertTrue( d.contains( "metadata only" ), d );
+        assertTrue( d.contains( "read_pages" ), d );
+    }
 }

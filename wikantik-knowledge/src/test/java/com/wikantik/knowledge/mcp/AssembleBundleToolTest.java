@@ -22,10 +22,16 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.wikantik.api.bundle.BundleAssemblyService;
 import com.wikantik.api.bundle.BundleCoverage;
+import com.wikantik.api.bundle.BundleOptions;
 import com.wikantik.api.bundle.BundleSection;
 import com.wikantik.api.bundle.CitationHandle;
 import com.wikantik.api.bundle.ContextBundle;
 import com.wikantik.api.bundle.RetrievalMode;
+import com.wikantik.api.pagegraph.ClusterSummary;
+import com.wikantik.api.pagegraph.PageDescriptor;
+import com.wikantik.api.pagegraph.PageType;
+import com.wikantik.api.pagegraph.Sitemap;
+import com.wikantik.api.pagegraph.StructuralIndexService;
 import com.wikantik.api.querylog.ActorType;
 import com.wikantik.api.querylog.QueryLogService;
 import com.wikantik.api.querylog.SourceSurface;
@@ -33,12 +39,16 @@ import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -220,5 +230,222 @@ class AssembleBundleToolTest {
         assertEquals( "strong", coverage.get( "confidence" ).getAsString() );
         assertEquals( 0.82, coverage.get( "topSimilarity" ).getAsDouble(), 1e-9 );
         assertEquals( 3, coverage.get( "sectionCount" ).getAsInt() );
+    }
+
+    /* ---------- compact shape ---------- */
+
+    private static JsonObject bodyOf( final McpSchema.CallToolResult result ) {
+        return JsonParser.parseString( ( (McpSchema.TextContent) result.content().get( 0 ) ).text() ).getAsJsonObject();
+    }
+
+    private static BundleSection section( final String id, final String slug, final String text, final String span, final double score ) {
+        return new BundleSection( id, slug, List.of( "H" ), text, score,
+                new CitationHandle( id, 3, List.of( "H" ), span, "sha-" + id ), "/wiki/" + slug );
+    }
+
+    @Test
+    void compactShape_omitsSpanWhenEqualToText_andDropsDuplicatedCitationFields() {
+        final ContextBundle b = new ContextBundle( "q", List.of( section( "01A", "PageA", "same", "same", 0.123456 ) ) );
+        final AssembleBundleTool t = new AssembleBundleTool( q -> b, () -> null );
+
+        final JsonObject s = bodyOf( t.execute( Map.of( "query", "q" ) ) ).getAsJsonArray( "sections" ).get( 0 ).getAsJsonObject();
+
+        final JsonObject cit = s.getAsJsonObject( "citation" );
+        assertFalse( cit.has( "span" ), "span equal to text must be omitted" );
+        assertFalse( cit.has( "canonicalId" ) );
+        assertFalse( cit.has( "headingPath" ) );
+        assertEquals( 3, cit.get( "version" ).getAsInt() );
+        assertEquals( "sha-01A", cit.get( "spanSha256" ).getAsString() );
+        assertEquals( "01A", s.get( "canonicalId" ).getAsString() );
+        assertEquals( "PageA", s.get( "slug" ).getAsString() );
+        assertEquals( "H", s.getAsJsonArray( "headingPath" ).get( 0 ).getAsString() );
+        assertEquals( "/wiki/PageA", s.get( "url" ).getAsString() );
+        assertEquals( 0.123, s.get( "score" ).getAsDouble(), 1e-12, "score rounded to 3 decimals" );
+    }
+
+    @Test
+    void compactShape_keepsSpanWhenDifferentFromText() {
+        final ContextBundle b = new ContextBundle( "q", List.of( section( "01A", "PageA", "shown 42", "stored {$x}", 0.5 ) ) );
+        final AssembleBundleTool t = new AssembleBundleTool( q -> b, () -> null );
+
+        final JsonObject cit = bodyOf( t.execute( Map.of( "query", "q" ) ) ).getAsJsonArray( "sections" )
+                .get( 0 ).getAsJsonObject().getAsJsonObject( "citation" );
+
+        assertEquals( "stored {$x}", cit.get( "span" ).getAsString() );
+    }
+
+    /* ---------- maxSections ---------- */
+
+    @Test
+    void maxSections_isPassedToTheService() {
+        final BundleAssemblyService svc = mock( BundleAssemblyService.class );
+        when( svc.coverageFor( any(), any() ) ).thenCallRealMethod();
+        when( svc.assemble( eq( "q" ), any( BundleOptions.class ) ) ).thenReturn( FIXED_BUNDLE );
+        final AssembleBundleTool t = new AssembleBundleTool( svc, () -> null );
+
+        assertFalse( t.execute( Map.of( "query", "q", "maxSections", 5 ) ).isError() );
+        assertFalse( t.execute( Map.of( "query", "q", "maxSections", 5.0 ) ).isError() );
+
+        verify( svc, org.mockito.Mockito.times( 2 ) ).assemble( "q", new BundleOptions( RetrievalMode.HYBRID, 5 ) );
+    }
+
+    @Test
+    void maxSections_outOfRangeOrNonInteger_isRefusedWithTheRange() {
+        final BundleAssemblyService svc = mock( BundleAssemblyService.class );
+        final AssembleBundleTool t = new AssembleBundleTool( svc, () -> null );
+
+        for ( final Object bad : new Object[] { 0, 13, -1, "abc", 2.5 } ) {
+            final McpSchema.CallToolResult r = t.execute( Map.of( "query", "q", "maxSections", bad ) );
+            assertTrue( r.isError(), "maxSections=" + bad + " must be refused" );
+            assertTrue( ( (McpSchema.TextContent) r.content().get( 0 ) ).text().contains( "1 to 12" ),
+                    "error must name the range" );
+        }
+        verifyNoInteractions( svc );
+    }
+
+    /* ---------- clusters ---------- */
+
+    private static PageDescriptor page( final String slug, final String... clusters ) {
+        return new PageDescriptor( "ID" + slug, slug, slug, PageType.ARTICLE, null, List.of( clusters ), List.of(), null,
+                Instant.EPOCH, false );
+    }
+
+    private static StructuralIndexService index() {
+        final StructuralIndexService idx = mock( StructuralIndexService.class );
+        when( idx.listClusters() ).thenReturn( List.of(
+                new ClusterSummary( "ml", null, 2, null ),
+                new ClusterSummary( "ml/mlops", null, 1, null ),
+                new ClusterSummary( "ml-ops", null, 1, null ),
+                new ClusterSummary( "ops", null, 1, null ) ) );
+        when( idx.sitemap() ).thenReturn( new Sitemap( List.of(
+                page( "InMl", "ml" ), page( "InMlops", "ml/mlops" ), page( "InMlDash", "ml-ops" ),
+                page( "InOps", "ops" ), page( "Multi", "ops", "ml" ) ), 5, Instant.EPOCH ) );
+        return idx;
+    }
+
+    private static ContextBundle pool() {
+        return new ContextBundle( "q", List.of(
+                section( "1", "InOps", "t1", "t1", 0.9 ), section( "2", "InMl", "t2", "t2", 0.8 ),
+                section( "3", "InMlDash", "t3", "t3", 0.7 ), section( "4", "InMlops", "t4", "t4", 0.6 ),
+                section( "5", "Multi", "t5", "t5", 0.5 ), section( "6", "NoCluster", "t6", "t6", 0.4 ) ),
+                new BundleCoverage( 6, 6, 0.9, BundleCoverage.STRONG ) );
+    }
+
+    @Test
+    void clusters_keepsMembersAndSubClusterMembers_dropsOthers_neverByStringPrefix() {
+        final BundleAssemblyService svc = mock( BundleAssemblyService.class );
+        when( svc.coverageFor( any(), any() ) ).thenCallRealMethod();
+        when( svc.assemble( eq( "q" ), any( BundleOptions.class ) ) ).thenReturn( pool() );
+        final AssembleBundleTool t = new AssembleBundleTool( svc, () -> null, PageViewGate.ALLOW_ALL, index() );
+
+        final JsonObject body = bodyOf( t.execute( Map.of( "query", "q", "clusters", List.of( "ml" ) ) ) );
+
+        final List< String > slugs = new java.util.ArrayList<>();
+        body.getAsJsonArray( "sections" ).forEach( e -> slugs.add( e.getAsJsonObject().get( "slug" ).getAsString() ) );
+        assertEquals( List.of( "InMl", "InMlops", "Multi" ), slugs, "ml-ops (string prefix) and unclustered must be dropped" );
+        final JsonObject scope = body.getAsJsonObject( "scope" );
+        assertEquals( "ml", scope.getAsJsonArray( "clusters" ).get( 0 ).getAsString() );
+        assertEquals( 3, scope.get( "outOfScopeDropped" ).getAsInt() );
+        assertEquals( 3, body.getAsJsonObject( "coverage" ).get( "sectionCount" ).getAsInt(), "coverage recounted" );
+    }
+
+    @Test
+    void clusters_coverageComesFromCoverageFor_notFromTheUnscopedOriginal() {
+        final BundleAssemblyService svc = mock( BundleAssemblyService.class );
+        when( svc.assemble( eq( "q" ), any( BundleOptions.class ) ) ).thenReturn( pool() );
+        when( svc.coverageFor( any(), any() ) )
+                .thenReturn( new BundleCoverage( 3, 3, 0.545, BundleCoverage.PARTIAL ) );
+        final AssembleBundleTool t = new AssembleBundleTool( svc, () -> null, PageViewGate.ALLOW_ALL, index() );
+
+        final JsonObject cov = bodyOf( t.execute( Map.of( "query", "q", "clusters", List.of( "ml" ) ) ) )
+                .getAsJsonObject( "coverage" );
+
+        assertEquals( "partial", cov.get( "confidence" ).getAsString() );
+        assertEquals( 0.545, cov.get( "topSimilarity" ).getAsDouble(), 1e-9 );
+        verify( svc ).coverageFor( eq( pool().coverage() ), argThat( l -> l.size() == 3 ) );
+    }
+
+    @Test
+    void unscoped_stillUsesRecount_neverCoverageFor() {
+        final BundleAssemblyService svc = mock( BundleAssemblyService.class );
+        when( svc.assemble( eq( "deploy" ), eq( RetrievalMode.DENSE ) ) ).thenReturn( FIXED_BUNDLE );
+        final AssembleBundleTool t = new AssembleBundleTool( svc, () -> null );
+
+        final JsonObject cov = bodyOf( t.execute( Map.of( "query", "deploy", "mode", "dense" ) ) )
+                .getAsJsonObject( "coverage" );
+
+        assertEquals( FIXED_BUNDLE.coverage().topSimilarity(), cov.get( "topSimilarity" ).getAsDouble(), 1e-9 );
+        verify( svc, never() ).coverageFor( any(), any() );
+    }
+
+    @Test
+    void clusters_requestsALargerPool_thenCutsToMaxSections() {
+        final BundleAssemblyService svc = mock( BundleAssemblyService.class );
+        when( svc.coverageFor( any(), any() ) ).thenCallRealMethod();
+        when( svc.assemble( eq( "q" ), any( BundleOptions.class ) ) ).thenReturn( pool() );
+        final AssembleBundleTool t = new AssembleBundleTool( svc, () -> null, PageViewGate.ALLOW_ALL, index() );
+
+        final JsonObject body = bodyOf( t.execute( Map.of( "query", "q", "clusters", List.of( "ml" ), "maxSections", 2 ) ) );
+
+        verify( svc ).assemble( "q", new BundleOptions( RetrievalMode.HYBRID, 40 ) );
+        assertEquals( 2, body.getAsJsonArray( "sections" ).size() );
+        assertEquals( 3, body.getAsJsonObject( "scope" ).get( "outOfScopeDropped" ).getAsInt(),
+                "dropped counts out-of-scope sections only, not those cut for maxSections" );
+    }
+
+    @Test
+    void clusters_unknownName_isRefusedAndPointsToListClusters() {
+        final BundleAssemblyService svc = mock( BundleAssemblyService.class );
+        final AssembleBundleTool t = new AssembleBundleTool( svc, () -> null, PageViewGate.ALLOW_ALL, index() );
+
+        final McpSchema.CallToolResult r = t.execute( Map.of( "query", "q", "clusters", List.of( "ml", "nope" ) ) );
+
+        assertTrue( r.isError() );
+        final String text = ( (McpSchema.TextContent) r.content().get( 0 ) ).text();
+        assertTrue( text.contains( "nope" ) && text.contains( "list_clusters" ), text );
+        verifyNoInteractions( svc );
+    }
+
+    @Test
+    void clusters_nothingLeft_isNotAnError_andLogsFinalCount() {
+        final QueryLogService qlog = mock( QueryLogService.class );
+        final BundleAssemblyService svc = mock( BundleAssemblyService.class );
+        when( svc.coverageFor( any(), any() ) ).thenCallRealMethod();
+        when( svc.assemble( eq( "q" ), any( BundleOptions.class ) ) ).thenReturn( pool() );
+        final AssembleBundleTool t = new AssembleBundleTool( svc, () -> qlog, PageViewGate.ALLOW_ALL, index() );
+
+        final McpSchema.CallToolResult r = t.execute( Map.of( "query", "q", "clusters", List.of( "ml/mlops" ) ) );
+        assertFalse( r.isError() );
+        assertEquals( 1, bodyOf( r ).getAsJsonArray( "sections" ).size() );
+
+        final McpSchema.CallToolResult none = t.execute( Map.of( "query", "q", "clusters", List.of( "ops" ), "maxSections", 1 ) );
+        assertEquals( 1, bodyOf( none ).getAsJsonArray( "sections" ).size() );
+
+        final BundleAssemblyService empty = mock( BundleAssemblyService.class );
+        when( empty.coverageFor( any(), any() ) ).thenCallRealMethod();
+        when( empty.assemble( eq( "q" ), any( BundleOptions.class ) ) )
+                .thenReturn( new ContextBundle( "q", List.of( section( "6", "NoCluster", "t", "t", 0.4 ) ),
+                        new BundleCoverage( 1, 1, 0.4, BundleCoverage.WEAK ) ) );
+        final AssembleBundleTool t2 = new AssembleBundleTool( empty, () -> qlog, PageViewGate.ALLOW_ALL, index() );
+        final JsonObject body = bodyOf( t2.execute( Map.of( "query", "q", "clusters", List.of( "ml" ) ) ) );
+        assertEquals( 0, body.getAsJsonArray( "sections" ).size() );
+        assertEquals( 1, body.getAsJsonObject( "scope" ).get( "outOfScopeDropped" ).getAsInt() );
+        verify( qlog ).log( "q", ActorType.AGENT, SourceSurface.MCP_ASSEMBLE_BUNDLE, 0, BundleCoverage.WEAK, null );
+    }
+
+    @Test
+    void clusters_withoutAnIndex_isRefused() {
+        final AssembleBundleTool t = new AssembleBundleTool( q -> FIXED_BUNDLE, () -> null );
+        assertTrue( t.execute( Map.of( "query", "q", "clusters", List.of( "ml" ) ) ).isError() );
+    }
+
+    @Test
+    void definition_describesTheNewParametersAndShape() {
+        final McpSchema.Tool def = tool.definition();
+        assertTrue( ToolSchemas.properties( def.inputSchema() ).containsKey( "maxSections" ) );
+        assertTrue( ToolSchemas.properties( def.inputSchema() ).containsKey( "clusters" ) );
+        assertTrue( def.description().contains( "citation.span" ), def.description() );
+        assertTrue( def.description().contains( "maxSections" ) && def.description().contains( "clusters" ) );
+        assertTrue( def.description().endsWith( "read_pages with heading returns the whole section." ), def.description() );
     }
 }

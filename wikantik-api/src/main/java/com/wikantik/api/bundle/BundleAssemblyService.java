@@ -41,4 +41,14 @@ public interface BundleAssemblyService {
     default ContextBundle assemble( String query, BundleOptions options ) {
         return options == null || options.mode() == null ? assemble( query ) : assemble( query, options.mode() );
     }
+
+    /**
+     * Coverage for a caller-narrowed subset of this service's sections (for example a cluster
+     * scope applied after assembly), so the confidence label describes what is returned. The
+     * default keeps the original retrieval signal and only recounts; the production implementation
+     * recomputes the top similarity and confidence from the kept sections.
+     */
+    default BundleCoverage coverageFor( BundleCoverage original, java.util.List< BundleSection > sections ) {
+        return BundleCoverage.recount( original, sections );
+    }
 }

@@ -94,6 +94,14 @@ public class ReadPagesTool extends AbstractMcpTool {
 
         final Map< String, Object > properties = new LinkedHashMap<>();
         properties.put( "slugs", slugsProp );
+        properties.put( "heading", Map.of(
+                "type", "string",
+                "description", "Return only the section under this heading, from its heading line to the next heading "
+                        + "of the same or a higher level (sub-sections included), without the frontmatter. Matches the "
+                        + "heading text (case-insensitive, emphasis and backticks ignored) or its anchor, the fragment "
+                        + "after '#' in a section URL. With several matches the first is returned and headingMatches "
+                        + "counts them. A page without the heading answers {slug, error: heading_not_found, headings}.",
+                "examples", List.of( "Failure modes" ) ) );
 
         final Map< String, Object > missingEntry = new LinkedHashMap<>();
         missingEntry.put( "slug", "Missing" );
@@ -113,7 +121,9 @@ public class ReadPagesTool extends AbstractMcpTool {
                 .description( "Batched raw-markdown read for up to " + MAX_SLUGS + " pages. " +
                               "Per-page failures (not_found, internal_error) are returned as data on " +
                               "a 200 response; the call only fails on input validation. Use " +
-                              "get_page for a single-page metadata fetch when you only need the summary." )
+                              "get_page for a single-page metadata fetch when you only need the summary. " +
+                              "Pass heading to read one section of each page instead of the whole page " +
+                              "(e.g. a section assemble_bundle returned a part of)." )
                 .inputSchema( new McpSchema.JsonSchema( "object", properties,
                         List.of( "slugs" ), null, null, null ) )
                 .outputSchema( outputSchema )
@@ -146,9 +156,11 @@ public class ReadPagesTool extends AbstractMcpTool {
                     "slugs is required and must contain at least one entry" );
         }
 
+        final String heading = McpToolUtils.getString( arguments, "heading" );
+        final String wantedHeading = heading == null || heading.isBlank() ? null : heading.strip();
         final List< Map< String, Object > > out = new ArrayList<>( slugs.size() );
         for ( final String slug : slugs ) {
-            out.add( readOne( slug ) );
+            out.add( readOne( slug, wantedHeading ) );
         }
 
         return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, Map.of( "pages", out ) );
@@ -170,7 +182,7 @@ public class ReadPagesTool extends AbstractMcpTool {
      * batch must still return the other pages. The entry key order (slug, content, error) is the
      * wire order clients see.
      */
-    private Map< String, Object > readOne( final String slug ) {
+    private Map< String, Object > readOne( final String slug, final String heading ) {
         final Map< String, Object > entry = new LinkedHashMap<>();
         entry.put( "slug", slug );
         // Guest view-ACL: a restricted page is hidden as not_found — indistinguishable from a
@@ -193,12 +205,31 @@ public class ReadPagesTool extends AbstractMcpTool {
             final String text = LiveFrontmatter.expandRawText( ReaderText.withoutComments(
                     AclDirectiveText.strip( pageManager.getPureText( slug, PageProvider.LATEST_VERSION ) ) ),
                     liveValues.get() );
-            entry.put( "content", text == null ? "" : text );
+            if ( heading == null || text == null ) {
+                entry.put( "content", text == null ? "" : text );
+            } else {
+                putSection( entry, text, heading );
+            }
         } catch ( final Exception e ) {
             LOG.warn( "read_pages: lookup failed for {}: {}", slug, e.getMessage() );
             return failed( entry, "internal_error" );
         }
         return entry;
+    }
+
+    /** Fills {@code entry} with the section {@code heading} selects, or with {@code heading_not_found} and the page's headings. */
+    private static void putSection( final Map< String, Object > entry, final String text, final String heading ) {
+        final PageSections.Section section = PageSections.find( text, heading );
+        if ( section == null ) {
+            entry.put( "error", "heading_not_found" );
+            entry.put( "headings", PageSections.titles( text ) );
+            return;
+        }
+        entry.put( "heading", section.title() );
+        if ( section.matches() > 1 ) {
+            entry.put( "headingMatches", section.matches() );
+        }
+        entry.put( "content", section.markdown() );
     }
 
     /** Marks {@code entry} as a per-page failure (null content plus the error code) and counts it. */

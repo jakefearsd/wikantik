@@ -355,15 +355,64 @@ class ContentChunkerTest {
         List<Chunk> chunks = overlapping.chunk("Ov", page);
         assertTrue(chunks.size() >= 2, "expected the long section to split, got " + chunks.size());
 
-        // Re-chunk with overlap OFF to recover the un-overlapped first/second chunk texts.
+        // Re-chunk with overlap OFF to recover the un-overlapped first chunk text.
         final ContentChunker plain = new ContentChunker(new ContentChunker.Config(40, 8, 0, 0));
         List<Chunk> noOv = plain.chunk("Ov", page);
-        final String expectedTail = noOv.get(0).text()
-            .substring(Math.max(0, noOv.get(0).text().length() - 40));
-        assertTrue(chunks.get(1).text().startsWith(expectedTail),
-            "second chunk must start with the first chunk's 40-char tail (overlap)");
+        final String first = noOv.get(0).text();
+        final String second = chunks.get(1).text();
+        final String tail = second.substring(0, second.indexOf("\n\n"));
+        assertFalse(tail.isEmpty(), "a clean overlap tail was expected");
+        assertTrue(first.endsWith(tail), "second chunk must start with a tail of the first chunk");
+        assertTrue(tail.length() <= 40, "the overlap is never longer than configured");
+        assertTrue(tail.startsWith("Alpha") || tail.startsWith("sentence") || tail.startsWith("number")
+            || tail.startsWith("here") || tail.startsWith("is") || tail.startsWith("present"),
+            "the tail starts at a word boundary: " + tail);
         // And overlap must not change the FIRST chunk.
         assertEquals(noOv.get(0).text(), chunks.get(0).text(), "first chunk is unchanged by overlap");
+    }
+
+    private static List<Chunk> overlapOf(final String prev, final int overlapTokens) {
+        return ChunkOverlap.apply(List.of(ChunkFactory.build("P", 0, List.of("H"), prev),
+                                          ChunkFactory.build("P", 1, List.of("H"), "NEXT")), overlapTokens);
+    }
+
+    @Test
+    void overlapTailStartsAfterTheFirstParagraphBreakInTheTail() {
+        // the last 28 chars are "x jumps\n\nover the lazy dog." -- the tail starts after the blank line
+        final List<Chunk> out = overlapOf("The quick brown fox jumps\n\nover the lazy dog.", 7);
+        assertEquals("over the lazy dog.\n\nNEXT", out.get(1).text());
+    }
+
+    @Test
+    void overlapTailNeverStartsAtASingleLineBreak() {
+        // Hard-wrapped prose: a lone line break is the middle of a sentence, not a clean start.
+        final List<Chunk> out = overlapOf("The quick brown fox jumps\nover the lazy dog", 5);
+        assertEquals("NEXT", out.get(1).text());
+    }
+
+    @Test
+    void overlapTailWithoutParagraphBreakStartsAfterTheFirstSentenceEnd() {
+        // the last 32 chars are "mma delta. Epsilon zeta eta theta"
+        final List<Chunk> out = overlapOf("alpha beta gamma delta. Epsilon zeta eta theta", 8);
+        assertEquals("Epsilon zeta eta theta\n\nNEXT", out.get(1).text());
+    }
+
+    @Test
+    void overlapTailWithNeitherParagraphNorSentenceAddsNoOverlap() {
+        final List<Chunk> out = overlapOf("abcdefghijklmnopqrst uvwxyz0123456789", 8);
+        assertEquals("NEXT", out.get(1).text());
+    }
+
+    @Test
+    void overlapNeverStartsInsideATable() {
+        // A tail that opens on a table row would be a row with no header.
+        assertEquals("", ChunkOverlap.cleanTail("| a | b |\n|---|---|\n| one. two | three |\n| four | five |", 30));
+    }
+
+    @Test
+    void overlapKeepsAWholePreviousChunkThatFitsTheWindow() {
+        final List<Chunk> out = overlapOf("short whole chunk", 50);
+        assertEquals("short whole chunk\n\nNEXT", out.get(1).text());
     }
 
     @Test
@@ -436,5 +485,113 @@ class ContentChunkerTest {
         assertEquals(1, chunks.size());
         assertFalse(chunks.get(0).text().contains("secret"), chunks.get(0).text());
         assertTrue(chunks.get(0).text().contains("Visible prose"));
+    }
+
+    private static final String LONG_PROSE = "This introductory paragraph carries a good many words so that its estimated token count sits "
+            + "comfortably above the merge forward threshold of the test chunker configuration in use here.";
+
+    @Test
+    void shortCaptionStaysWithFollowingFencedCode() {
+        final List<Chunk> chunks = chunker.chunk("P", new ParsedPage(Map.of(),
+            "# T\n\nReturns:\n\n```json\n{\"ok\": true}\n```\n\n" + LONG_PROSE + "\n"));
+        assertEquals(2, chunks.size(), chunks.toString());
+        assertTrue(chunks.get(0).text().startsWith("Returns:\n\n```json"), chunks.get(0).text());
+        assertTrue(chunks.get(0).text().contains("\"ok\""));
+        assertFalse(chunks.get(1).text().contains("Returns:"), chunks.get(1).text());
+        assertTrue(chunks.get(1).text().contains("introductory paragraph"));
+    }
+
+    /**
+     * The chunker's parser has no tables extension, so a Markdown table is an ordinary paragraph and never
+     * reaches the atomic path; a list is the other atomic block that can follow a caption.
+     */
+    @Test
+    void shortCaptionStaysWithFollowingList() {
+        final List<Chunk> chunks = chunker.chunk("P", new ParsedPage(Map.of(),
+            "# T\n\nFields:\n\n- alpha\n- beta\n\n" + LONG_PROSE + "\n"));
+        assertEquals(2, chunks.size(), chunks.toString());
+        assertTrue(chunks.get(0).text().startsWith("Fields:\n\n- alpha"), chunks.get(0).text());
+        assertFalse(chunks.get(1).text().contains("Fields:"), chunks.get(1).text());
+    }
+
+    @Test
+    void subFloorFragmentFromPreviousHeadingMergesWithAtomicBlockUnderNewHeading() {
+        final List<Chunk> chunks = flooredChunker.chunk("P", new ParsedPage(Map.of(),
+            "# A\n\nTiny.\n\n## B\n\n```sh\nls\n```\n"));
+        assertEquals(1, chunks.size(), chunks.toString());
+        assertEquals(List.of("A", "B"), chunks.get(0).headingPath());
+        // The whole section 'A' was a sub-floor fragment, so its heading title labels it as it moves forward.
+        assertTrue(chunks.get(0).text().startsWith("A: Tiny.\n\n```sh"), chunks.get(0).text());
+    }
+
+    @Test
+    void pendingAtOrAboveThresholdIsEmittedSeparatelyFromAtomicBlock() {
+        final List<Chunk> chunks = chunker.chunk("P", new ParsedPage(Map.of(),
+            "# T\n\n" + LONG_PROSE + "\n\n```sh\nls\n```\n"));
+        assertEquals(2, chunks.size(), chunks.toString());
+        assertFalse(chunks.get(0).text().contains("```"), chunks.get(0).text());
+        assertTrue(chunks.get(1).text().startsWith("```sh"), chunks.get(1).text());
+    }
+
+    @Test
+    void atomicBlockWithNothingPendingIsEmittedAlone() {
+        final List<Chunk> chunks = chunker.chunk("P", new ParsedPage(Map.of(),
+            "# T\n\n```sh\nls\n```\n\n" + LONG_PROSE + "\n"));
+        assertEquals(2, chunks.size(), chunks.toString());
+        assertEquals("```sh\nls\n```", chunks.get(0).text());
+    }
+
+    private final ContentChunker captionChunker = new ContentChunker(new ContentChunker.Config(512, 20, 10, 0));
+
+    @Test
+    void subFloorTrailingTextJoinsTheLastChunkOfItsOwnSectionNotTheNextHeading() {
+        final List<Chunk> chunks = captionChunker.chunk("P", new ParsedPage(Map.of(),
+            "# T\n\n## A\n\n```sh\nls\n```\n\nShort tail.\n\n## B\n\n" + LONG_PROSE + "\n"));
+        assertEquals(2, chunks.size(), chunks.toString());
+        assertEquals(List.of("T", "A"), chunks.get(0).headingPath());
+        assertEquals("```sh\nls\n```\n\nShort tail.", chunks.get(0).text());
+        assertEquals(List.of("T", "B"), chunks.get(1).headingPath());
+        assertFalse(chunks.get(1).text().contains("Short tail."), chunks.get(1).text());
+    }
+
+    @Test
+    void subFloorTrailingTextAtEndOfPageJoinsTheLastChunkOfItsSection() {
+        final List<Chunk> chunks = captionChunker.chunk("P", new ParsedPage(Map.of(),
+            "# T\n\n```sh\nls\n```\n\nShort tail.\n"));
+        assertEquals(1, chunks.size(), chunks.toString());
+        assertEquals("```sh\nls\n```\n\nShort tail.", chunks.get(0).text());
+    }
+
+    @Test
+    void wholeSectionFragmentCarriesItsHeadingTitleWhenItMergesForward() {
+        final List<Chunk> chunks = captionChunker.chunk("P", new ParsedPage(Map.of(),
+            "# T\n\n## Stub\n\nTiny.\n\n## B\n\n" + LONG_PROSE + "\n"));
+        assertEquals(1, chunks.size(), chunks.toString());
+        assertEquals(List.of("T", "B"), chunks.get(0).headingPath());
+        final String text = chunks.get(0).text();
+        assertTrue(text.startsWith("Stub: Tiny."), text);
+        // Paragraph separators inside a merged chunk keep the source's own line ends, so only order is asserted.
+        assertTrue(text.indexOf(LONG_PROSE.substring(0, 20)) > text.indexOf("Stub: Tiny."), text);
+        assertEquals(1, text.split("Stub: ", -1).length - 1, "labelled once: " + text);
+    }
+
+    @Test
+    void shortLastParagraphAfterALongOneStaysWithTheFollowingAtomicBlock() {
+        final List<Chunk> chunks = chunker.chunk("P", new ParsedPage(Map.of(),
+            "# T\n\n" + LONG_PROSE + "\n\nREST surface:\n\n```sh\nls\n```\n"));
+        assertEquals(2, chunks.size(), chunks.toString());
+        assertEquals(LONG_PROSE, chunks.get(0).text());
+        assertEquals("REST surface:\n\n```sh\nls\n```", chunks.get(1).text());
+    }
+
+    @Test
+    void overlapNeverCarriesFencedCodeIntoTheNextChunk() {
+        // A tail cut inside a fenced block would hand the next chunk a closing fence with no opening one.
+        assertEquals("", ChunkOverlap.cleanTail("intro words here\n```sh\nls -la\ncat file\n```", 20));
+        // A previous chunk that is a whole fenced block is not repeated in front of the prose after it.
+        assertEquals("", ChunkOverlap.cleanTail("```sh\nls\n```", 400));
+        // Prose after the last fence is still carried.
+        assertEquals("After the code.", ChunkOverlap.cleanTail("```sh\nls\n```\n\nAfter the code.", 400));
+        assertEquals("After the code.", ChunkOverlap.cleanTail("~~~\nls\n~~~\nAfter the code.", 400));
     }
 }

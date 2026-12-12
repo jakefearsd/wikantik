@@ -261,13 +261,13 @@ allow-all and logs an `ERROR`.
 | `get_briefing` | Session-start context briefing as injection-ready markdown; call once at the start of a session |
 | `retrieve_context` | Discover which pages and sections are relevant to a query |
 | `get_page` | Fetch one page's frontmatter metadata and URL by name |
-| `read_pages` | Batched raw-markdown read of up to 20 pages |
+| `read_pages` | Batched raw-markdown read of up to 20 pages. Optional `heading` returns one section of each page (its sub-sections included, frontmatter left out); it accepts the heading text or the anchor from a section URL, and a page without that heading answers `heading_not_found` with its heading list |
 | `get_page_for_agent` | Token-budgeted page projection: summary, key facts, outline, verification state, and `draft_active` (true while someone is editing the page collaboratively or its shared draft holds unpublished changes; your write still lands and merges into the draft, but a human may publish over it soon) |
 | `get_page_by_id` | Resolve a rename-stable `canonical_id` to the current page descriptor |
 | `get_page_neighbors` | A page's 1-hop Page Graph neighborhood without bodies: wikilinks out and in, plus cluster siblings and hub |
 | `list_pages` | Browse pages by metadata filters |
 | `list_pages_by_filter` | List pages by structural filter (type, cluster, tags, freshness) from the Page Graph index; the `tags` filter also matches inline `#tags`, and descriptors carry `inlineTags` |
-| `list_clusters` | Every cluster with its hub page, article count and last update |
+| `list_clusters` | Every cluster as `{name, hub, title, articleCount, updatedAt}` (pass `detail=true` for the full hub page descriptor) |
 | `list_tags` | The tag dictionary with page counts (frontmatter and inline `#tags`, by normalised form) |
 | `list_metadata_values` | Distinct values of a frontmatter field with counts |
 | `get_ontology` | The formal ontology T-Box (classes, properties, SKOS schemes) |

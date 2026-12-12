@@ -324,4 +324,11 @@ class GetPageForAgentToolTest {
         when( svc.project( eq( "01ABC" ), any() ) ).thenThrow( new IllegalStateException( "projection offline" ) );
         assertTrue( errorText( tool.execute( Map.of( "canonical_id", "01ABC" ) ) ).contains( "projection offline" ) );
     }
+
+    @Test
+    void description_followsUpWithReadPages_notGetPage() {
+        final String d = tool.definition().description();
+        assertTrue( d.contains( "read_pages" ), d );
+        assertFalse( d.contains( "follow up with get_page" ), d );
+    }
 }

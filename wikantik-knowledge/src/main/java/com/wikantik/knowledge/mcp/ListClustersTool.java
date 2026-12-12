@@ -39,6 +39,11 @@ import java.util.stream.Stream;
 /** MCP tool — returns every cluster with its hub page, article count, and freshness. */
 public class ListClustersTool extends AbstractMcpTool {
 
+    /** Default page of lean entries: large enough that one call names every cluster. */
+    static final int LEAN_PAGE = 500;
+    /** Default page of full hub descriptors, which are several times larger. */
+    static final int DETAIL_PAGE = 50;
+
     public static final String TOOL_NAME = "list_clusters";
 
     private final StructuralIndexService service;
@@ -64,28 +69,43 @@ public class ListClustersTool extends AbstractMcpTool {
                 "clusters", List.of(
                         Map.of(
                                 "name", "retrieval",
-                                "hub_id", "01H8G3Z1K6Q5W7P9X2V4R0T8MN",
-                                "hub_slug", "HybridRetrieval",
-                                "article_count", 14,
-                                "last_updated", "2026-04-25T14:30:00Z"
+                                "hub", "HybridRetrieval",
+                                "title", "Hybrid Retrieval",
+                                "articleCount", 14,
+                                "updatedAt", "2026-04-25T14:30:00Z"
                         ),
                         Map.of(
                                 "name", "agents",
-                                "hub_id", "01H8G3Z2E7FD8R1Q4V9X2T0NMP",
-                                "hub_slug", "AgentMemory",
-                                "article_count", 11,
-                                "last_updated", "2026-04-22T10:11:00Z"
+                                "hub", "AgentMemory",
+                                "title", "Agent Memory",
+                                "articleCount", 11,
+                                "updatedAt", "2026-04-22T10:11:00Z"
                         )
                 ),
                 "count", 2
         ) ) );
 
+        final Map< String, Object > properties = PaginationSchema.props();
+        properties.put( "limit", Map.of(
+                "type", "integer",
+                "description", "Max items to return (default " + LEAN_PAGE + ", so normally every cluster; "
+                        + DETAIL_PAGE + " with detail=true). The true total is in 'count' and 'hasMore' signals "
+                        + "there are more: page with 'offset'.",
+                "examples", List.of( LEAN_PAGE ) ) );
+        properties.put( "detail", Map.of(
+                "type", "boolean",
+                "description", "Return each cluster's full hub page descriptor as hubPage (default false: only "
+                        + "hub slug and title).",
+                "examples", List.of( false ) ) );
+
         return McpSchema.Tool.builder()
                 .name( TOOL_NAME )
-                .description( "List every cluster in the wiki with its hub page, article count, " +
-                        "and most-recent update time. Call this first when an agent needs a map of " +
-                        "topic areas before drilling into a specific cluster." )
-                .inputSchema( new McpSchema.JsonSchema( "object", PaginationSchema.props(), List.of(), null, null, null ) )
+                .description( "List every cluster in the wiki as {name, hub (hub page slug), title (hub page title), " +
+                        "articleCount, updatedAt}; hub and title are null when the cluster has no hub page. Call this " +
+                        "first when an agent needs a map of topic areas before drilling into a specific cluster. " +
+                        "Pass detail=true for each hub page's full descriptor (hubPage: canonicalId, slug, title, type, " +
+                        "tags, summary, ...) instead; it is several times larger." )
+                .inputSchema( new McpSchema.JsonSchema( "object", properties, List.of(), null, null, null ) )
                 .outputSchema( outputSchema )
                 .annotations( READ_ONLY_ANNOTATIONS )
                 .build();
@@ -105,8 +125,21 @@ public class ListClustersTool extends AbstractMcpTool {
         final List< ClusterSummary > visible = viewGate == PageViewGate.ALLOW_ALL
                 ? clusters
                 : clusters.stream().map( this::viewableSummary ).flatMap( Optional::stream ).toList();
+        final boolean detail = McpToolUtils.getBoolean( arguments, "detail" );
+        final List< ? > entries = detail ? visible : visible.stream().map( ListClustersTool::lean ).toList();
         return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON,
-                McpToolUtils.paginate( "clusters", visible, arguments, 50 ) );
+                McpToolUtils.paginate( "clusters", entries, arguments, detail ? DETAIL_PAGE : LEAN_PAGE ) );
+    }
+
+    /** The default entry: just enough to name a cluster and find its hub, without the hub's full descriptor. */
+    private static Map< String, Object > lean( final ClusterSummary c ) {
+        final Map< String, Object > entry = new LinkedHashMap<>();
+        entry.put( "name", c.name() );
+        entry.put( "hub", c.hubPage() == null ? null : c.hubPage().slug() );
+        entry.put( "title", c.hubPage() == null ? null : c.hubPage().title() );
+        entry.put( "articleCount", c.articleCount() );
+        entry.put( "updatedAt", c.updatedAt() );
+        return entry;
     }
 
     private Optional< ClusterSummary > viewableSummary( final ClusterSummary c ) {

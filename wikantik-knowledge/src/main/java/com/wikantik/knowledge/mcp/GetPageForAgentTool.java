@@ -148,7 +148,7 @@ public class GetPageForAgentTool extends AbstractMcpTool {
         ) ) );
         exampleProjection.put( "draft_active", false );
         exampleProjection.put( "tool_hints", List.of(
-                "call get_page for the full body",
+                "call read_pages for the full body",
                 "call get_outbound_links on /wikantik-admin-mcp to expand neighbors"
         ) );
 
@@ -162,7 +162,7 @@ public class GetPageForAgentTool extends AbstractMcpTool {
                         "consumption: summary, key facts, headings outline, verification state, " +
                         "recent changes, and MCP tool hints — without the full page body. Prefer " +
                         "this over get_page when the agent only needs to orient itself; follow up " +
-                        "with get_page for the full body, or get_page_neighbors for its links and " +
+                        "with read_pages for the full body, or get_page_neighbors for its links and " +
                         "cluster siblings." )
                 .inputSchema( new McpSchema.JsonSchema( "object", props, List.of( "canonical_id" ),
                         null, null, null ) )

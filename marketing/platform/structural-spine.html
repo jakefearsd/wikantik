@@ -64,8 +64,8 @@
         "acceptedAnswer": { "@type": "Answer", "text": "Without a structural spine, an agent asked 'what does this wiki contain?' must run a full-text search and hope the top result is a hub page. The structural spine exposes the wiki's taxonomy — clusters, tags, types, canonical IDs — as queryable data, not prose. An agent can enumerate clusters, filter pages by type or tag, and resolve canonical IDs without guessing at keywords." } },
       { "@type": "Question", "name": "What is a canonical ID and why is it immutable?",
         "acceptedAnswer": { "@type": "Answer", "text": "A canonical_id is a 26-character ULID assigned to each page at first save by StructuralSpinePageFilter. It is immutable — renaming the page does not change the canonical_id. External systems that reference a page by canonical_id instead of slug are rename-proof; GET /api/pages/by-id/{canonical_id} always resolves to the current page." } },
-      { "@type": "Question", "name": "How is Main.md kept in sync with the actual wiki structure?",
-        "acceptedAnswer": { "@type": "Answer", "text": "Main.md is generated rather than hand-maintained. It is rendered by the GenerateMainPageCli command-line generator in wikantik-extract-cli, so it follows the actual cluster taxonomy. A regression test in CI fails the build if a checked-in Main.md diverges from the generated version. Curators can add editorial pins via Main.pins.yaml without hand-editing Main.md directly." } }
+      { "@type": "Question", "name": "How is the front page maintained?",
+        "acceptedAnswer": { "@type": "Answer", "text": "The front page, Main, is an ordinary wiki page in the same Markdown as every other page. Only an administrator may change it, and AI agents with admin access edit it through the MCP update_page tool, so every change is versioned and audited like any other edit." } }
     ] }
   </script>
 </head>
@@ -133,9 +133,9 @@
           <p>Because membership lives in each page's frontmatter, renaming a cluster means rewriting <code>cluster:</code> on every member. The <code>rename_cluster</code> tool on <code>/wikantik-admin-mcp</code> (and <code>POST /admin/clusters/rename</code>) does that in one operation and carries sub-clusters along: <code>machine-learning</code> to <code>ml</code> also moves <code>machine-learning/mlops</code> to <code>ml/mlops</code>. Without <code>confirm=true</code> it only returns the plan — page count and every change — and writes nothing. It refuses a target another hub already declares, and it edits frontmatter only: page names, canonical IDs and URLs do not change.</p>
           <p>For agents navigating a large wiki, the pattern is: call <code>list_clusters</code> to get a map of the wiki's topic areas; pick the relevant cluster; call <code>list_pages_by_filter</code> with that cluster to get its article list; then read specific articles via <code>read_pages</code> or <code>get_page_by_id</code>. This is three to four tool calls to fully orient an agent in any topic area, versus unbounded keyword search iterations.</p>
 
-          <h2>Generated Main.md: structure that stays accurate</h2>
-          <p>Wikantik's <code>Main.md</code> — the wiki's homepage — is generated rather than hand-maintained. It is rendered by the <code>GenerateMainPageCli</code> command-line generator in <code>wikantik-extract-cli</code>, so it follows the actual cluster taxonomy. A CI regression test (<code>MainPageRegressionTest</code>) fails the build if the checked-in <code>Main.md</code> diverges from what the generator would produce.</p>
-          <p>Curators can add editorial pins via <code>docs/wikantik-pages/Main.pins.yaml</code> — featured pages and highlighted sections — without hand-editing <code>Main.md</code> directly. The generator reads both the pages' structural metadata and the pins, merging them into the final page.</p>
+          <h2>The front page: an ordinary page, protected</h2>
+          <p>Wikantik's front page, <code>Main</code>, is an ordinary wiki page written in the same Markdown as every other page. It cannot be deleted or renamed, and only an administrator may change it (<code>wikantik.systemPages.adminEditOnly</code>).</p>
+          <p>AI agents with admin access edit it through the MCP <code>update_page</code> tool, so a curator agent can feature new work without a release, and every change goes through the normal save path: version history, the audit log, search and the Page Graph.</p>
 
           <h2>Fail-closed behaviour</h2>
           <p>The structural index follows the same fail-closed principle as hybrid retrieval. If the structural index is unavailable, <code>/api/structure/*</code> returns HTTP 503 rather than silently returning empty data, and <code>get_page_neighbors</code> returns a retry-shortly error while the link index is still scanning at startup. An agent that gets a 503 from a structural endpoint knows to retry — it does not get silently wrong data.</p>
@@ -151,8 +151,8 @@
               <p>A <code>canonical_id</code> is a 26-character ULID assigned to each page at first save by <code>StructuralSpinePageFilter</code>. It is immutable — renaming the page does not change it. External systems that reference a page by canonical ID instead of slug are rename-proof; <code>GET /api/pages/by-id/{canonical_id}</code> always resolves to the current page.</p>
             </details>
             <details>
-              <summary>How is Main.md kept in sync with the actual wiki structure?</summary>
-              <p><code>Main.md</code> is generated rather than hand-maintained. It is rendered by the <code>GenerateMainPageCli</code> command-line generator in <code>wikantik-extract-cli</code>, so it follows the actual cluster taxonomy. A CI regression test fails the build if the checked-in <code>Main.md</code> diverges. Curators add editorial pins via <code>Main.pins.yaml</code> without hand-editing <code>Main.md</code> directly.</p>
+              <summary>How is the front page maintained?</summary>
+              <p>The front page, <code>Main</code>, is an ordinary wiki page. Only an administrator may change it, and AI agents with admin access edit it through the MCP <code>update_page</code> tool, so every change is versioned and audited like any other edit.</p>
             </details>
           </section>
         </div>

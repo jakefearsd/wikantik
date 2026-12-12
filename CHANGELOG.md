@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Front page (design `docs/superpowers/specs/2026-12-11-front-page-plain-markdown-and-featured-design.md`, Part 1): `Main` is an ordinary Markdown page, no longer generated. The `GenerateMainPageCli` generator, `Main.pins.yaml` and their tests are removed.
+  - Only an Admin may write `Main`: new setting `wikantik.systemPages.adminEditOnly` (default `Main`). Edit, upload, modify, rename and delete are refused to everyone else on every surface; viewing, commenting and link rewrites by a rename are unchanged.
+  - Agents edit it with the admin MCP `update_page`: `wikantik.systemPages.mcpEditable` now defaults to `About,Main`. System-page refusal hints no longer suggest `pages-push`.
+  - REST refuses to delete or rename a system page, for everyone (409), as MCP already did: page DELETE, rename and the admin bulk delete.
+  - The front page now leads with "Featured Technical Deep Dives"; the platform section moved to the end.
 - Page store (BH-A1): a page file that exists but cannot be read (permissions, I/O error) is now an error, not "page missing". A save over such a page fails and leaves its text alone; on the non-versioning file provider it used to replace text nobody could read. Its access rules fail closed (the page locks) instead of reading as none. A page rename whose file, properties or version history cannot be moved now fails and puts the page back, instead of logging and carrying on. Start-up search indexing and the reference scan skip an unreadable page with a warning rather than failing.
 - Obsidian export (BH-A5): two attachments whose names differ only in characters the export replaces no longer collide; the second gets `~2` before its extension and links point at the file written (before, the download was truncated with "duplicate zip entry").
 - Import and cluster rename (BH-A16): a page that was stored but whose post-save handling failed now counts as saved, with a `post_save_failed` warning, instead of a failure; a retried import no longer refuses it as "already exists". The warning carries the same generic text as REST and MCP saves.

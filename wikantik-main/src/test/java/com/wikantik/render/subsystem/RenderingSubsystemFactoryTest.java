@@ -132,4 +132,15 @@ final class RenderingSubsystemFactoryTest {
                 mock( com.wikantik.core.subsystem.CoreSubsystem.Services.class ),
                 null, null, null ) ) );
     }
+
+    @Test
+    void createToleratesAnEngineWithoutAFilterManager() {
+        final WikiEngine engine = mock( WikiEngine.class );
+
+        final RenderingSubsystem.Services services = RenderingSubsystemFactory.create(
+            new RenderingSubsystem.Deps( mock( com.wikantik.core.subsystem.CoreSubsystem.Services.class ), null, null, engine ) );
+
+        assertNull( services.filterManager() );
+        assertNull( services.spamPolicy() );
+    }
 }

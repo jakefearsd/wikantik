@@ -79,4 +79,25 @@ final class RenderingSubsystemBridgeTest {
         assertNull( services.renderingManager() );
         assertNull( services.pluginManager() );
     }
+
+    @Test
+    void fromLegacyEngine_ofANonWikiEngineIsAFullyNullRecord() {
+        final RenderingSubsystem.Services services =
+                RenderingSubsystemBridge.fromLegacyEngine( mock( com.wikantik.api.core.Engine.class ) );
+
+        assertNotNull( services );
+        assertNull( services.renderingManager() );
+        assertNull( services.filterManager() );
+        assertNull( services.spamPolicy() );
+    }
+
+    @Test
+    void fromLegacyEngine_returnsTheEnginesBuiltSnapshotItself() {
+        final WikiEngine engine = mock( WikiEngine.class );
+        final RenderingSubsystem.Services built = new RenderingSubsystem.Services(
+                mock( RenderingManager.class ), null, null, null, null, null, null, null );
+        when( engine.getRenderingSubsystem() ).thenReturn( built );
+
+        assertSame( built, RenderingSubsystemBridge.fromLegacyEngine( engine ) );
+    }
 }

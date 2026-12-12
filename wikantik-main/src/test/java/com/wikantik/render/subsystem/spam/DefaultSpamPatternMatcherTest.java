@@ -621,4 +621,49 @@ class DefaultSpamPatternMatcherTest {
         when( p.getAttribute( "ips" ) ).thenReturn( ipPattern );
         return p;
     }
+
+    // ---- survivors of the render PIT pass (BH-C1) ----
+
+    @Test
+    void blacklistBlankAndCommentLinesAreNotPatterns() throws Exception {
+        final Page spamPage = spamWordsPageMock( "initial-pattern" );
+        when( pageManager.getPage( WORDS_PAGE ) ).thenReturn( spamPage );
+        when( pageManager.getPage( IPS_PAGE ) ).thenReturn( null );
+        final Attachment att = mock( Attachment.class );
+        when( att.getLastModified() ).thenReturn( new Date() );
+        when( attachmentManager.getAttachmentInfo( context, BLACKLIST ) ).thenReturn( att );
+        when( attachmentManager.getAttachmentStream( att ) ).thenReturn( new ByteArrayInputStream(
+                "# a comment\n\n   \nreal-spam\n".getBytes( StandardCharsets.UTF_8 ) ) );
+        matcher.refreshBlacklists( context );
+
+        // an empty pattern would match everything, a "#" pattern anything with a hash
+        assertDoesNotThrow( () -> matcher.checkPatternList( context, "innocent text with a # hash" ) );
+        assertThrows( RedirectException.class, () -> matcher.checkPatternList( context, "some real-spam here" ) );
+    }
+
+    @Test
+    void getChange_ofUnchangedTextIsEmptyEvenWithAuthorAndNote() {
+        when( pageManager.getPureText( "TestPage", com.wikantik.api.providers.WikiProvider.LATEST_VERSION ) )
+                .thenReturn( "same" );
+        when( page.getAuthor() ).thenReturn( "Alice" );
+        when( page.getAttribute( Page.CHANGENOTE ) ).thenReturn( "a note" );
+
+        final SpamChange ch = matcher.getChange( context, "same" );
+
+        assertEquals( "", ch.change, "an unchanged save has an empty, not null or annotated, change" );
+    }
+
+    @Test
+    void getChange_countsAPureInsertionAndKeepsItsText() {
+        when( pageManager.getPureText( "TestPage", com.wikantik.api.providers.WikiProvider.LATEST_VERSION ) )
+                .thenReturn( "one\ntwo" );
+        when( page.getAuthor() ).thenReturn( null );
+        when( page.getAttribute( Page.CHANGENOTE ) ).thenReturn( null );
+
+        final SpamChange ch = matcher.getChange( context, "one\ntwo\ninserted-line" );
+
+        assertEquals( 1, ch.adds );
+        assertEquals( 0, ch.removals );
+        assertTrue( ch.change.contains( "inserted-line" ), ch.change );
+    }
 }

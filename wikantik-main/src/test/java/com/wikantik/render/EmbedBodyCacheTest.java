@@ -271,4 +271,39 @@ class EmbedBodyCacheTest {
         Mockito.doReturn( http ).when( request ).getSession();
         return request;
     }
+
+    @Test
+    void aBodyThatOnlyRaisedTheUncacheableFlagIsNotCached() throws Exception {
+        final Context ctx = unitContext();
+        final AtomicInteger renders = new AtomicInteger();
+        final EmbedBodyCache.BodyRender uncacheable = () -> {
+            renders.incrementAndGet();
+            ctx.setVariable( Context.VAR_RENDER_UNCACHEABLE, Boolean.TRUE );
+            return "<p>live</p>";
+        };
+        unitRender( ctx, "live", uncacheable );
+        assertEquals( Boolean.TRUE, ctx.getVariable( Context.VAR_RENDER_UNCACHEABLE ) );
+        assertNull( ctx.getVariable( Context.VAR_VIEWER_SENSITIVE ) );
+
+        unitRender( ctx, "live", uncacheable );
+
+        assertEquals( 2, renders.get() );
+    }
+
+    @Test
+    void aBodyThatOnlyRaisedTheViewerSensitiveFlagIsNotCached() throws Exception {
+        final Context ctx = unitContext();
+        final AtomicInteger renders = new AtomicInteger();
+        final EmbedBodyCache.BodyRender sensitive = () -> {
+            renders.incrementAndGet();
+            ctx.setVariable( Context.VAR_VIEWER_SENSITIVE, Boolean.TRUE );
+            return "<p>me</p>";
+        };
+        unitRender( ctx, "me", sensitive );
+        assertNull( ctx.getVariable( Context.VAR_RENDER_UNCACHEABLE ) );
+
+        unitRender( ctx, "me", sensitive );
+
+        assertEquals( 2, renders.get() );
+    }
 }

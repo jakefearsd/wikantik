@@ -923,4 +923,17 @@ public class MarkdownRendererTest {
         created.add( name );
     }
 
+    @Test
+    public void testRenderingPointsACachedDocumentAtTheRenderersContext() throws Exception {
+        final Page p = Wiki.contents().page( testEngine, PAGE_NAME );
+        final Context parsedFor = Wiki.context().create( testEngine, HttpMockFactory.createHttpRequest(), p );
+        final Context renderedFor = Wiki.context().create( testEngine, HttpMockFactory.createHttpRequest(), p );
+        final com.wikantik.parser.WikiDocument doc =
+                new MarkdownParser( parsedFor, new BufferedReader( new StringReader( "text" ) ) ).parse();
+        doc.setContext( parsedFor );
+
+        new MarkdownRenderer( renderedFor, doc ).getString();
+
+        Assertions.assertSame( renderedFor, doc.getContext(), "plugins resolve the viewer through the document's context" );
+    }
 }

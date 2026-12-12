@@ -515,4 +515,30 @@ class SpamBoundaryTest {
     void akismetIsNotAskedAboutAPureRemoval() {
         assertEquals( null, akismetComment( 0, 1 ), "Akismet marks every empty statement as spam, so a removal is skipped" );
     }
+
+    // ---- survivors of the render PIT pass (BH-C1) ----
+
+    @Test
+    void aRejectionRedirectsToTheErrorPageAndNamesAnIncident() {
+        final Properties props = new Properties();
+        props.setProperty( "pagechangesinminute", "1" );
+        final DefaultSpamRateLimiter limiter = new DefaultSpamRateLimiter( props, true, "RejectedMessage" );
+
+        // the first change is recorded; the second from the same host trips the limit
+        assertDoesNotThrow( () -> limiter.checkSinglePageChange( context, change( "edit" ) ) );
+        final RedirectException second = assertThrows( RedirectException.class,
+                () -> limiter.checkSinglePageChange( context, change( "another edit" ) ) );
+
+        assertEquals( "http://localhost/RejectedMessage", second.getRedirect() );
+        assertTrue( second.getMessage().matches( ".*\\(Incident code [A-Z0-9]{6}\\)" ), second.getMessage() );
+    }
+
+    @Test
+    void theSpamLogToleratesANullMessageAndARequestlessContext() {
+        when( context.getHttpRequest() ).thenReturn( null );
+
+        final String uid = assertDoesNotThrow( () -> SpamLog.log( context, SpamLog.NOTE, "-", null ) );
+
+        assertEquals( 6, uid.length() );
+    }
 }

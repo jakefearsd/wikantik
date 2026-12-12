@@ -47,10 +47,10 @@ import java.util.stream.Collectors;
  * wikantik-mcp.properties} ({@code mcp.} and {@code wikantik.mcp.} prefixes,
  * merged), and {@code wikantik-tools.properties} ({@code tools.} prefix).
  *
- * <p>Mirrors {@code GenerateMainPageCli}: two modes, {@code --write}
+ * <p>Two modes, {@code --write}
  * (overwrite the committed docs) and {@code --check} (fail if they have
- * drifted). Rendering uses jmustache the same way {@code MainPageRenderer}
- * does — {@code standardsMode(false).escapeHTML(false)} on a template
+ * drifted). Rendering uses jmustache with
+ * {@code standardsMode(false).escapeHTML(false)} on a template
  * compiled from a classpath resource.</p>
  *
  * <p>This class is the thin orchestrator: it locates the source files, drives the mustache

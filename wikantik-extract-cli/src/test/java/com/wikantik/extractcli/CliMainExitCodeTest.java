@@ -138,42 +138,6 @@ class CliMainExitCodeTest {
         assertEquals( "", o.out() );
     }
 
-    // ---- GenerateMainPageCli: default CHECK; 64 usage; 0 / 2 / 3 from run ----
-
-    @Test
-    void generateMainPageWithNoArgumentsExits64() throws Exception {
-        final Outcome o = launch( GenerateMainPageCli.class );
-        assertEquals( 64, o.exit() );
-        assertEquals( "Usage: generate-main-page <pagesDir> [--write|--check]", o.err().strip() );
-    }
-
-    @Test
-    void generateMainPageWithAnUnknownFlagExits64( @TempDir final Path tmp ) throws Exception {
-        final Outcome o = launch( GenerateMainPageCli.class, tmp.toString(), "--bogus" );
-        assertEquals( 64, o.exit() );
-        assertTrue( o.err().contains( "unknown flag: --bogus" ), o.err() );
-    }
-
-    @Test
-    void generateMainPageDefaultsToCheckSoAMissingMainMdExitsTwoAndWritesNothing( @TempDir final Path tmp ) throws Exception {
-        final Outcome o = launch( GenerateMainPageCli.class, tmp.toString() );
-        assertEquals( 2, o.exit() );
-        assertTrue( o.out().contains( "Main.md does not exist" ), o.out() );
-        assertTrue( !Files.exists( tmp.resolve( "Main.md" ) ), "default mode must not write" );
-    }
-
-    @Test
-    void generateMainPageWriteThenCheckExitsZeroAndLastFlagWins( @TempDir final Path tmp ) throws Exception {
-        assertEquals( 0, launch( GenerateMainPageCli.class, tmp.toString(), "--write" ).exit() );
-        assertTrue( Files.exists( tmp.resolve( "Main.md" ) ) );
-        assertEquals( 0, launch( GenerateMainPageCli.class, tmp.toString(), "--write", "--check" ).exit() );
-    }
-
-    @Test
-    void generateMainPageExitsThreeForAMissingPagesDirectory( @TempDir final Path tmp ) throws Exception {
-        assertEquals( 3, launch( GenerateMainPageCli.class, tmp.resolve( "nope" ).toString() ).exit() );
-    }
-
     // ---- GenerateConfigReferenceCli: default WRITE; 64 usage; 0 / 1 from run ----
 
     @Test

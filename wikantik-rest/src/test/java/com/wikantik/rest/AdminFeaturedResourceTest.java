@@ -126,6 +126,27 @@ class AdminFeaturedResourceTest {
     }
 
     @Test
+    void blankTitleSummaryAndSourceMeanNoOverrideAndKeep() throws Exception {
+        when( selection.update( any(), any(), any() ) )
+                .thenReturn( new FeaturedSelection.UpdateResult( CONFIG, List.of() ) );
+        putBody( "{\"source\":\"  \",\"curated\":[{\"id\":\"id2\",\"title\":\"\",\"summary\":\" \"}]}" );
+        resource.doPut( req, resp );
+        final ArgumentCaptor< CurationUpdate > c = ArgumentCaptor.forClass( CurationUpdate.class );
+        verify( selection ).update( c.capture(), any(), any() );
+        assertNull( c.getValue().source() );
+        assertEquals( List.of( new CuratedEntry( "id2", null, null ) ), c.getValue().curated() );
+    }
+
+    @Test
+    void anEntryWithNeitherIdNorSlugGives400WithTheSharedMessage() throws Exception {
+        putBody( "{\"curated\":[{\"title\":\"orphan\"}]}" );
+        resource.doPut( req, resp );
+        verify( resp ).setStatus( HttpServletResponse.SC_BAD_REQUEST );
+        verify( selection, never() ).update( any(), any(), any() );
+        assertEquals( "each curated entry needs an id or a slug", json().get( "message" ).getAsString() );
+    }
+
+    @Test
     void putWithAnUnknownSlugGives400() throws Exception {
         when( selection.canonicalIdOf( "Nope" ) ).thenReturn( Optional.empty() );
         putBody( "{\"curated\":[{\"slug\":\"Nope\"}]}" );

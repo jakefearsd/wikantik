@@ -112,6 +112,7 @@ class FeaturedResourceTest {
         when( req.getHeader( "If-None-Match" ) ).thenReturn( "W/\"f-abc12345\"" );
         resource.doGet( req, resp );
         verify( resp ).setStatus( HttpServletResponse.SC_NOT_MODIFIED );
+        verify( resp ).setHeader( "Cache-Control", "public, no-cache" );
         assertEquals( "", body.toString() );
     }
 

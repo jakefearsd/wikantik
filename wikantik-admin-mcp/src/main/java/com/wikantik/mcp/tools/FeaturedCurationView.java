@@ -114,7 +114,7 @@ final class FeaturedCurationView {
                         .orElseThrow( () -> new IllegalArgumentException( "unknown page slug: " + slug ) );
             }
             if ( id == null ) {
-                throw new IllegalArgumentException( "each curated item needs an id or a slug" );
+                throw new IllegalArgumentException( "each curated entry needs an id or a slug" );
             }
             out.add( new CuratedEntry( id, text( o, "title" ), text( o, "summary" ) ) );
         }

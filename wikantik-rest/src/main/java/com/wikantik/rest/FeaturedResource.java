@@ -49,6 +49,7 @@ public class FeaturedResource extends RestServletBase {
                 final String etag = "W/\"f-" + service.fingerprint() + "\"";
                 if ( etag.equals( request.getHeader( "If-None-Match" ) ) ) {
                     response.setHeader( "ETag", etag );
+                    response.setHeader( "Cache-Control", "public, no-cache" );
                     response.setStatus( HttpServletResponse.SC_NOT_MODIFIED );
                     return;
                 }

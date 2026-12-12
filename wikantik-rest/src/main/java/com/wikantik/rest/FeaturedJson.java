@@ -110,6 +110,9 @@ final class FeaturedJson {
                 id = selection.canonicalIdOf( slug )
                         .orElseThrow( () -> new IllegalArgumentException( "unknown page slug: " + slug ) );
             }
+            if ( id == null ) {
+                throw new IllegalArgumentException( "each curated entry needs an id or a slug" );
+            }
             out.add( new CuratedEntry( id, text( o, "title" ), text( o, "summary" ) ) );
         }
         return out;
@@ -129,7 +132,8 @@ final class FeaturedJson {
         if ( !el.isJsonPrimitive() || !el.getAsJsonPrimitive().isString() ) {
             throw new IllegalArgumentException( key + " must be a string" );
         }
-        return el.getAsString();
+        final String value = el.getAsString();
+        return value.isBlank() ? null : value;
     }
 
     private static int number( final JsonObject o, final String key, final int dflt ) {

@@ -107,6 +107,21 @@ class SetFeaturedCurationToolTest {
     }
 
     @Test
+    void blankOverridesMeanNoOverride_andAnEntryWithoutIdOrSlugIsRefusedWithTheSharedMessage() {
+        updateReturns( CurationConfig.defaults(), List.of() );
+        tool.execute( Map.of( "source", " ",
+                "curated", List.of( Map.of( "id", "01HYB", "title", "", "summary", " " ) ) ) );
+        final ArgumentCaptor< CurationUpdate > cap = ArgumentCaptor.forClass( CurationUpdate.class );
+        verify( service ).update( cap.capture(), any(), any() );
+        assertNull( cap.getValue().source() );
+        assertEquals( List.of( new CuratedEntry( "01HYB", null, null ) ), cap.getValue().curated() );
+
+        final McpSchema.CallToolResult r = tool.execute( Map.of( "curated", List.of( Map.of( "title", "orphan" ) ) ) );
+        assertTrue( r.isError() );
+        assertTrue( text( r ).contains( "each curated entry needs an id or a slug" ), text( r ) );
+    }
+
+    @Test
     void omittedArguments_meanKeep() {
         updateReturns( CurationConfig.defaults(), List.of() );
         tool.execute( Map.of() );

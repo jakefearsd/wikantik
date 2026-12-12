@@ -691,6 +691,10 @@
        <servlet-name>CapabilitiesResource</servlet-name>
        <servlet-class>com.wikantik.rest.CapabilitiesResource</servlet-class>
    </servlet>
+   <servlet>
+       <servlet-name>FeaturedResource</servlet-name>
+       <servlet-class>com.wikantik.rest.FeaturedResource</servlet-class>
+   </servlet>
    <!-- MultiEdit (docs/MultiEdit.MD section 6.2): GET /updates is a long-poll (startAsync), so the servlet and every
         filter on /api/collab/* must be async-supported (ApiFilterChainAsyncTest). -->
    <servlet>
@@ -909,6 +913,12 @@
        <servlet-class>com.wikantik.rest.AdminAgentReportsResource</servlet-class>
    </servlet>
 
+   <!-- Featured pages: curation (/admin/featured, behind AdminAuthFilter) -->
+   <servlet>
+       <servlet-name>AdminFeaturedResource</servlet-name>
+       <servlet-class>com.wikantik.rest.AdminFeaturedResource</servlet-class>
+   </servlet>
+
    <!-- SCIM 2.0 -->
    <servlet>
        <servlet-name>ScimUserResource</servlet-name>
@@ -1121,6 +1131,10 @@
    <servlet-mapping>
        <servlet-name>CapabilitiesResource</servlet-name>
        <url-pattern>/api/capabilities</url-pattern>
+   </servlet-mapping>
+   <servlet-mapping>
+       <servlet-name>FeaturedResource</servlet-name>
+       <url-pattern>/api/featured</url-pattern>
    </servlet-mapping>
    <servlet-mapping>
        <servlet-name>CollabResource</servlet-name>
@@ -1359,6 +1373,11 @@
    <servlet-mapping>
        <servlet-name>AdminAgentReportsResource</servlet-name>
        <url-pattern>/admin/agent-reports</url-pattern>
+   </servlet-mapping>
+
+   <servlet-mapping>
+       <servlet-name>AdminFeaturedResource</servlet-name>
+       <url-pattern>/admin/featured</url-pattern>
    </servlet-mapping>
 
    <!-- SCIM 2.0 servlet mappings -->

@@ -998,6 +998,21 @@ class PageResourceTest {
     }
 
     @Test
+    void systemPageReportsDeleteAndRenameUnavailableEvenToAnAdmin() throws Exception {
+        engine.saveText( "Main", "The front page." );
+        engine.saveText( "RestPermPlain", "Plain." );
+
+        final JsonObject system = gson.fromJson( doGet( "Main" ), JsonObject.class ).getAsJsonObject( "permissions" );
+        assertTrue( system.get( "edit" ).getAsBoolean(), system.toString() );
+        assertFalse( system.get( "delete" ).getAsBoolean(), system.toString() );
+        assertFalse( system.get( "rename" ).getAsBoolean(), system.toString() );
+
+        final JsonObject plain = gson.fromJson( doGet( "RestPermPlain" ), JsonObject.class ).getAsJsonObject( "permissions" );
+        assertTrue( plain.get( "delete" ).getAsBoolean(), plain.toString() );
+        assertTrue( plain.get( "rename" ).getAsBoolean(), plain.toString() );
+    }
+
+    @Test
     void testGetPageWithPermissions() throws Exception {
         engine.saveText( "RestTestPage", "Permissions test page." );
 
@@ -1813,6 +1828,19 @@ class PageResourceTest {
         final PageManager pm = engine.getManager( PageManager.class );
         assertNotNull( pm.getPage( "Main" ) );
         assertNull( pm.getPage( "RestMainMoved" ) );
+    }
+
+    @Test
+    void systemPageNameCannotBeARenameTargetThroughRest() throws Exception {
+        engine.saveText( "RestRenameToMainSrc", "Plain." );
+        final JsonObject body = new JsonObject();
+        body.addProperty( "newName", "Main" );
+
+        final JsonObject obj = gson.fromJson( doPostAsAuthenticated( "RestRenameToMainSrc/rename", body ), JsonObject.class );
+
+        assertEquals( 409, obj.get( "status" ).getAsInt(), obj.toString() );
+        assertEquals( "Main is a system page name and cannot be used as a rename target", obj.get( "message" ).getAsString() );
+        assertNotNull( engine.getManager( PageManager.class ).getPage( "RestRenameToMainSrc" ) );
     }
 
     @Test

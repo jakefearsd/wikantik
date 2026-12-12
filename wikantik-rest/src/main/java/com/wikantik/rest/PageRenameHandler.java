@@ -83,6 +83,11 @@ final class PageRenameHandler {
             return;
         }
         final String newName = rawNewName.trim();
+        if ( servlet.isSystemPage( newName ) ) {
+            servlet.sendError( response, HttpServletResponse.SC_CONFLICT,
+                    newName + " is a system page name and cannot be used as a rename target" );
+            return;
+        }
 
         if ( RestJson.isMalformedBoolean( body, "changeReferrers" ) ) {
             servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, "changeReferrers must be a boolean." );

@@ -288,8 +288,10 @@ final class PageReadHandler {
         permissions.put( "edit", canEdit );
         permissions.put( "comment", servlet.hasPagePermission( request, pageName, "comment" ) );
         permissions.put( "upload", servlet.hasPagePermission( request, pageName, "upload" ) );
-        permissions.put( "rename", servlet.hasPagePermission( request, pageName, "rename" ) );
-        permissions.put( "delete", servlet.hasPagePermission( request, pageName, "delete" ) );
+        // REST answers 409 to delete and rename of a system page even for an admin, so do not offer them.
+        final boolean system = servlet.isSystemPage( pageName );
+        permissions.put( "rename", !system && servlet.hasPagePermission( request, pageName, "rename" ) );
+        permissions.put( "delete", !system && servlet.hasPagePermission( request, pageName, "delete" ) );
         return permissions;
     }
 

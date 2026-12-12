@@ -46,7 +46,30 @@ class MentionMaskingTest {
     void realFrontmatterIsStillMaskedForLfAndCrlf() {
         final String lf = "---\ntitle: X\n---\nbody\n";
         assertEquals( lf.indexOf( "body" ), MentionMasking.frontmatterEnd( lf ) );
-        final String crlf = "---  \r\ntitle: X\r\n---\r\nbody\r\n";
+        final String crlf = "---\r\ntitle: X\r\n---\r\nbody\r\n";
         assertEquals( crlf.indexOf( "body" ), MentionMasking.frontmatterEnd( crlf ) );
+    }
+
+    @Test
+    void anOpenerWithTrailingBlanksIsNotFrontmatter() {
+        final String text = "---  \ntitle: X\n---\nbody\n";
+        assertEquals( 0, com.wikantik.api.frontmatter.FrontmatterParser.bodyOffset( text ) );
+        assertEquals( 0, MentionMasking.frontmatterEnd( text ) );
+    }
+
+    @Test
+    void aCloserWithTrailingBlanksDoesNotCloseFrontmatter() {
+        final String text = "---\ntitle: X\n---  \nbody\n";
+        assertEquals( 0, com.wikantik.api.frontmatter.FrontmatterParser.bodyOffset( text ) );
+        assertEquals( 0, MentionMasking.frontmatterEnd( text ) );
+    }
+
+    @Test
+    void agreesWithFrontmatterParserOnEdgeShapes() {
+        for ( final String text : new String[] { "---\n---\nb\n", "---\r\na: 1\r\n---\r\nb", "---\na: 1\n---",
+                "---\na: 1\n", "x\n---\na: 1\n---\n", "---\na: 1\n---\nb\n---\nc\n" } ) {
+            assertEquals( com.wikantik.api.frontmatter.FrontmatterParser.bodyOffset( text ),
+                    MentionMasking.frontmatterEnd( text ), text );
+        }
     }
 }

@@ -18,6 +18,7 @@
  */
 package com.wikantik.mentions;
 
+import com.wikantik.api.frontmatter.FrontmatterParser;
 import com.wikantik.api.parser.WikiLinkSyntax;
 
 import java.util.List;
@@ -29,9 +30,6 @@ final class MentionMasking {
 
     private static final Pattern PLUGIN = Pattern.compile( "\\[\\{.*?}]", Pattern.DOTALL );
     private static final Pattern BARE_URL = Pattern.compile( "\\b(?:https?://|www\\.)[^\\s)>\\]\"]+" );
-
-    /** A frontmatter opener is a {@code ---} line alone (optional trailing blanks, LF or CRLF), never {@code ---text}. */
-    private static final Pattern OPEN_FENCE = Pattern.compile( "---[ \\t]*\\r?\\n" );
 
     private MentionMasking() {}
 
@@ -62,12 +60,12 @@ final class MentionMasking {
         }
     }
 
-    /** Offset just past a leading {@code ---} … {@code ---} frontmatter block, or 0 when there is none. */
+    /**
+     * Offset just past a leading {@code ---} … {@code ---} frontmatter block, or 0 when there is none. Delegates to
+     * {@link FrontmatterParser#bodyOffset} so the mask and the page parser agree exactly on what opens and closes
+     * frontmatter (a delimiter line is {@code ---} alone: trailing blanks make it body text).
+     */
     static int frontmatterEnd( final String text ) {
-        if ( !OPEN_FENCE.matcher( text ).lookingAt() ) {
-            return 0;
-        }
-        final Matcher close = Pattern.compile( "\\r?\\n---[ \\t]*(\\r?\\n|$)" ).matcher( text );
-        return close.find( 3 ) ? close.end() : 0;
+        return FrontmatterParser.bodyOffset( text );
     }
 }

@@ -31,6 +31,9 @@
   <name>Wikantik Agent Reports</name>
 
   <properties>
+    <!-- Build cache: files outside src/ that this module's tests (or build) read. See .mvn/maven-build-cache-config.xml. -->
+    <maven.build.cache.input.1>../bin/db/migrations</maven.build.cache.input.1>
+    <maven.build.cache.input.2>../.claude/skills/agent-field-report/SKILL.md</maven.build.cache.input.2>
     <!-- JaCoCo line-coverage floor (root pom coverage-check); only ever goes up, cap 0.90 -->
     <wikantik.coverage.line.minimum>0.90</wikantik.coverage.line.minimum>
   </properties>

@@ -138,6 +138,19 @@ page.
   `tomcat/tomcat-11/conf/Catalina/localhost/ROOT.xml` (DB password). No
   bin/ script embeds secrets.
 
+## Maven build cache
+
+The gate (`bin/run-tests.sh`) uses the Apache Maven Build Cache Extension (`.mvn/extensions.xml`, 1.3.0): a module whose inputs are unchanged is restored from the cache and its tests are skipped. The run report ends with `cache: N restored, M built`.
+
+- **Gate-only.** `.mvn/maven-build-cache-config.xml` ships `<enabled>false</enabled>`; the script adds `-Dmaven.build.cache.enabled=true`. Plain `mvn`, CI and release builds never read or write the cache. `--no-cache` forces a real build, and `--all`, `--deep`, `--collab`, `--fullloop` and `--module scim-fullloop|ha|bluegreen` never use it, because command-line properties (`-Dtests.fuzz=deep`, `-Dit.collab=true`, `-DskipTests`) are not part of the cache key.
+- **The key** is the module's effective pom, its whole `src/` tree (global include), its reactor and snapshot dependencies, and any extra inputs declared per module.
+- **Declaring an input outside `src/`:** add `<maven.build.cache.input.N>` (any integer N) to the module's pom `<properties>`: a file or directory, relative to the module basedir (`../bin/db`; `../../` from `wikantik-it-tests` children). A missing path is silently ignored, so a typo means a silently stale cache. A test that reads a file outside its module's `src/` must add one. The IT parent pom's inputs are inherited by its children, which therefore number theirs from 10.
+- **Always run:** `maven-install-plugin:install`, so `~/.m2` holds this tree's jars even for restored modules (the IT phase resolves from there).
+- **Retention:** `maxBuildsCached` is 5 builds per module in `~/.m2/build-cache`. Clear everything with `rm -rf ~/.m2/build-cache`.
+- **Why a miss:** each cached build's recorded inputs (every file hashed) are listed in `~/.m2/build-cache/**/<artifactId>/*/local/buildinfo.xml`; diff the newest two.
+
+**Skipping unchanged static checks.** A green run of the full gate (unit and IT phases, no `--module`/`--fullloop`) writes `.test-suite-logs/last-green.manifest`: a sorted `sha1sum` listing of every file git knows or would add, taken at the *start* of that run (an edit made mid-run is therefore not recorded as proven). The stamp sits in the log directory because the start-of-run purge removes only named logs, never this file. While the build cache is on and a stamp exists, the next run diffs the current tree against it (`Scope: N path(s) changed since the last green gate` in the report) and skips what no changed path touches, reporting `SKIP  Static: ...`: eslint and vitest run only for a change under `wikantik-frontend/` or `docs/wikantik-pages/` (two vitest suites read the pages), PMD only for a `.java`, `pom.xml`, `build-support/` or `.mvn/` change; a change to `bin/run-tests.sh` runs all three. The migration contract and `npm audit` always run. Delete the stamp, or pass `--no-cache` (as do `--all`, `--deep` and `--collab`), to force every check. Vitest runs without `--coverage` except under `--all`; CI enforces the coverage thresholds too. Shell test: `bin/tests/test-run-tests-scope.sh`.
+
 ## Code-health site and static analysis
 
 A published Maven site aggregating coverage (unit+IT), module coupling, PMD/CPD,

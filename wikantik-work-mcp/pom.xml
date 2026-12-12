@@ -31,6 +31,8 @@
   <name>Wikantik Work MCP</name>
 
   <properties>
+    <!-- Build cache: files outside src/ that this module's tests (or build) read. See .mvn/maven-build-cache-config.xml. -->
+    <maven.build.cache.input.1>../bin/db/migrations</maven.build.cache.input.1>
     <!-- JaCoCo line-coverage floor (root pom coverage-check); only ever goes up, cap 0.90 -->
     <wikantik.coverage.line.minimum>0.90</wikantik.coverage.line.minimum>
   </properties>

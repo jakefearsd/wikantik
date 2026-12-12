@@ -32,6 +32,12 @@
     <name>Wikantik Entity-Extractor CLI</name>
 
     <properties>
+        <!-- Build cache: files outside src/ that this module's tests (or build) read. See .mvn/maven-build-cache-config.xml. -->
+        <maven.build.cache.input.1>../bin/db/migrations</maven.build.cache.input.1>
+        <maven.build.cache.input.2>../wikantik-admin-mcp/src/main/resources/wikantik-mcp.properties</maven.build.cache.input.2>
+        <maven.build.cache.input.3>../wikantik-tools/src/main/resources/wikantik-tools.properties</maven.build.cache.input.3>
+        <maven.build.cache.input.4>../docs/ConfigurationReference.md</maven.build.cache.input.4>
+        <maven.build.cache.input.5>../docs/wikantik-pages/WikantikConfigurationReference.md</maven.build.cache.input.5>
       <!-- JaCoCo line-coverage floor (root pom coverage-check); only ever goes up, cap 0.90 -->
       <!-- floor assumes Docker (PostgresTestDb tests); run with -Dtests.requireDocker=true -->
       <wikantik.coverage.line.minimum>0.88</wikantik.coverage.line.minimum>

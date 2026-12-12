@@ -33,6 +33,8 @@
     hold window.</description>
 
   <properties>
+    <!-- Build cache: files outside src/ that this module's tests (or build) read. See .mvn/maven-build-cache-config.xml. -->
+    <maven.build.cache.input.10>../../docker/config</maven.build.cache.input.10>
     <!-- The exploded WAR is what the two nodes run; nothing consumes the packaged WAR from the local repo. -->
     <maven.install.skip>true</maven.install.skip>
     <it-wikantik.context>${project.artifactId}</it-wikantik.context>

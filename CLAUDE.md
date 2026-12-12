@@ -83,7 +83,7 @@ Admin `testbot`; credentials in `test.properties` (gitignored; `test.user.login`
 
 ### Testing Commands and Integration Test Parallelism
 ```bash
-bin/run-tests.sh --parallel 4          # CANONICAL pre-commit gate (~6-8 min warm): unit phase, CI static checks, 4-wide parallel IT phase
+bin/run-tests.sh --parallel 4          # CANONICAL pre-commit gate (~9 min full, ~1 min when nothing relevant changed): unit phase, CI static checks, 4-wide parallel IT phase
 bin/run-tests.sh --all                 # RELEASE gate: adds the opt-in suites; npm audit becomes fatal (~15 min)
 bin/run-tests.sh                       # fallback: sequential IT phase (e.g. diagnosing a cross-module issue)
 bin/run-tests.sh --module dense        # dense IT module alone
@@ -91,6 +91,7 @@ mvn clean install -T 1C -DskipITs      # unit tests only; parallel is fine here
 ```
 
 The gate REQUIRES DOCKER. npm audit fails the gate only under `--all`.
+The gate uses the Maven build cache (unchanged modules are restored, their tests skipped); `--no-cache` forces a full run and `--all` never uses it. eslint, vitest and PMD are skipped when their files are unchanged since the last green gate; vitest coverage runs only under `--all` and in CI. A test that reads a file outside its module's `src/` must declare it as `maven.build.cache.input.N` in that module's pom ([ProjectReference](docs/developer/ProjectReference.md#maven-build-cache)).
 
 Parallel IT execution is supported ONLY through `bin/run-tests.sh --parallel N` (per-module free ports and pgvector containers). Do NOT bolt `-T` onto a raw `mvn clean install -Pintegration-tests`. Concurrent Maven builds on one working tree corrupt each other's surefire state (run-tests.sh locks per checkout). The Authentik scim-fullloop suite always runs sequentially, never folded into `--parallel`.
 

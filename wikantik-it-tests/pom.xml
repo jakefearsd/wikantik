@@ -42,6 +42,11 @@
   </modules>
 
   <properties>
+    <!-- Build cache: files outside src/ that this module's tests (or build) read. See .mvn/maven-build-cache-config.xml. -->
+    <maven.build.cache.input.1>../../bin/db</maven.build.cache.input.1>
+    <maven.build.cache.input.2>../../wikantik-it-tests/it-db.properties</maven.build.cache.input.2>
+    <maven.build.cache.input.3>../../wikantik-it-tests/src</maven.build.cache.input.3>
+    <maven.build.cache.input.4>../../wikantik-it-tests/wikantik-selenide-tests/src</maven.build.cache.input.4>
     <!-- IT modules: main classes are Selenide page objects/helpers exercised only by the Cargo ITs, so the unit coverage ratchet is skipped here -->
     <wikantik.coverage.check.skip>true</wikantik.coverage.check.skip>
     <!-- Extra JVM args for a module's Cargo Tomcat (a module overrides this property). The collaboration IT wiki is the only

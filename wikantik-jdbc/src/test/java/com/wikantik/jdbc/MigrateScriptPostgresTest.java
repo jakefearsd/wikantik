@@ -60,8 +60,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MigrateScriptPostgresTest {
 
     private static final String DB = "migrate_script_test";
-    private static final String V002_SLOW =
-        "SELECT pg_sleep(3); CREATE TABLE IF NOT EXISTS slow_once(id int); INSERT INTO slow_once VALUES (1);\n";
+    /** The fixture's second migration. Only a test that needs a migration in flight makes it slow ({@link #slowV002}). */
+    private static final String V002_FAST = "CREATE TABLE IF NOT EXISTS slow_once(id int); INSERT INTO slow_once VALUES (1);\n";
+    private static final String V002_SLOW = "SELECT pg_sleep(3); " + V002_FAST;
 
     private static final Path BIN_DB = Path.of( "..", "bin", "db" ).toAbsolutePath().normalize();
     private static ExecutorService pool;
@@ -97,7 +98,7 @@ class MigrateScriptPostgresTest {
         Files.copy( BIN_DB.resolve( "migrate.sh" ), host.resolve( "migrate.sh" ) );
         Files.copy( BIN_DB.resolve( "migrations/V001__schema_migrations.sql" ),
             host.resolve( "migrations/V001__schema_migrations.sql" ) );
-        Files.writeString( host.resolve( "migrations/V002__slow.sql" ), V002_SLOW );
+        Files.writeString( host.resolve( "migrations/V002__slow.sql" ), V002_FAST );
         dir = "/tmp/" + UUID.randomUUID();
     }
 
@@ -108,6 +109,11 @@ class MigrateScriptPostgresTest {
 
     private void publish() {
         PostgresTestDb.copyToContainer( host, dir );
+    }
+
+    /** Makes V002 sleep for 3 s, so a test can act while a migration is running. Call before {@link #publish}. */
+    private void slowV002() throws Exception {
+        Files.writeString( host.resolve( "migrations/V002__slow.sql" ), V002_SLOW );
     }
 
     /** A private connection to the shared database, used only to create and drop the test database. */
@@ -189,6 +195,7 @@ class MigrateScriptPostgresTest {
 
     @Test
     void twoRunnersApplyEachMigrationOnce() throws Exception {
+        slowV002();
         publish();
         final Future<ExecResult> a = runAsync( "60" );
         final Future<ExecResult> b = runAsync( "60" );
@@ -215,6 +222,7 @@ class MigrateScriptPostgresTest {
 
     @Test
     void aKilledRunnerReleasesTheLock() throws Exception {
+        slowV002();
         publish();
         final Future<ExecResult> victim = pool.submit( () -> runKillable( "60" ) );
         waitFor( MIGRATION_SLEEPING );
@@ -246,6 +254,7 @@ class MigrateScriptPostgresTest {
     @Test
     void losingTheLockSessionBetweenMigrationsStops() throws Exception {
         Files.writeString( host.resolve( "migrations/V003__after.sql" ), "CREATE TABLE after_table(id int);\n" );
+        slowV002();
         publish();
         final Future<ExecResult> runner = runAsync( "60" );
         waitFor( MIGRATION_SLEEPING );

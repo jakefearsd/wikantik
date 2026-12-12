@@ -31,6 +31,22 @@
     <name>Wikantik Main War</name>
     <packaging>war</packaging>
 
+    <properties>
+        <!-- Build cache: files outside src/ that this module's tests (or build) read. See .mvn/maven-build-cache-config.xml. -->
+        <maven.build.cache.input.1>../docker</maven.build.cache.input.1>
+        <maven.build.cache.input.2>../wikantik-frontend/src</maven.build.cache.input.2>
+        <maven.build.cache.input.3>../wikantik-frontend/public</maven.build.cache.input.3>
+        <maven.build.cache.input.4>../wikantik-frontend/scripts</maven.build.cache.input.4>
+        <maven.build.cache.input.5>../wikantik-frontend/package.json</maven.build.cache.input.5>
+        <maven.build.cache.input.6>../wikantik-frontend/package-lock.json</maven.build.cache.input.6>
+        <maven.build.cache.input.7>../wikantik-frontend/index.html</maven.build.cache.input.7>
+        <maven.build.cache.input.8>../wikantik-frontend/vite.config.js</maven.build.cache.input.8>
+        <maven.build.cache.input.9>../wikantik-cache-memcached/src</maven.build.cache.input.9>
+        <maven.build.cache.input.10>../wikantik-tomcat-listener/src</maven.build.cache.input.10>
+        <maven.build.cache.input.11>../wikantik-it-tests/wikantik-selenide-tests/src/main/java</maven.build.cache.input.11>
+        <maven.build.cache.input.12>../wikantik-it-tests/src</maven.build.cache.input.12>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>${project.groupId}</groupId>

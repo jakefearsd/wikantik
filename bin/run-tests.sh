@@ -12,9 +12,10 @@
 #     before, because it resolves sibling modules from the freshly installed jars.
 #     The migration contract suite (bin/tests/test-migration-contract.sh, seconds)
 #     fails the run: a released migration can no longer be judged or edited.
-#     Then the frontend's eslint and vitest suite with its coverage ratchet (~30s,
-#     both fail the run): Maven runs neither, so this is the only LOCAL gate that
-#     does (CI's Quality Gates run them too).
+#     Then the frontend's eslint and vitest suite (~30s, both fail the run): Maven
+#     runs neither, so this is the only LOCAL gate that does (CI's Quality Gates run
+#     them too). The vitest coverage ratchet (vite.config.js thresholds) runs only
+#     under --all and in CI; the default gate runs vitest without --coverage.
 #   Phase 2 (IT):   each integration-test module in turn — SEQUENTIALLY by
 #     default. Each runs with `-pl <module>` and NO `-am`, so the ~6000 unit
 #     tests are NOT re-run during the IT phase (they already passed and are
@@ -24,6 +25,19 @@
 #     Pass --parallel N to instead run all IT modules in one -T N reactor:
 #     each module now reserves its own free ports + uniquely-named pgvector
 #     container, so they no longer collide.
+#
+# Build cache: the gate runs with the Apache Maven Build Cache Extension switched on
+#   (-Dmaven.build.cache.enabled=true; .mvn/maven-build-cache-config.xml ships it disabled), so a module whose
+#   inputs are unchanged is restored from ~/.m2/build-cache and its tests are skipped. --no-cache forces a real
+#   build; --all, --deep, --collab, --fullloop and --module scim-fullloop|ha|bluegreen never use it.
+#
+# Change scoping: eslint, vitest and PMD read only part of the tree, so they are skipped when nothing they
+#   read changed since the last GREEN gate. A green run of the full gate (unit + IT phases, no --module) stamps
+#   ${LOG_DIR}/last-green.manifest, a sha1 manifest of every file git knows or would add, taken at the START of
+#   that run. The next run diffs the current manifest against it: eslint/vitest run on a change under
+#   wikantik-frontend/ or docs/wikantik-pages/, PMD on a .java/pom.xml/build-support/.mvn change; either runs on
+#   a change to this script. The stamp is only read when the build cache is on, so --no-cache, --all, --deep and
+#   --collab run every check. Delete the stamp to force them. The migration contract and npm audit always run.
 #
 # Why a script: the full reactor cannot complete in one long-lived call in some
 # environments (it gets killed mid-build). Splitting into bounded steps with an
@@ -44,6 +58,8 @@
 #   bin/run-tests.sh --fullloop      # ONLY the opt-in Authentik full-loop
 #   bin/run-tests.sh --it --parallel 4   # opt-in: default IT modules in one -T 4 reactor
 #                                        # (-p 4 short form; or IT_PARALLELISM=4 env — flag wins)
+#   bin/run-tests.sh --no-cache      # any mode, with the Maven build cache off (a full, real build) and every
+#                                    #   static check run, whatever changed since the last green gate
 #   bin/run-tests.sh --help
 #
 # Exit code: 0 only if every phase/module that ran reached BUILD SUCCESS with no
@@ -106,6 +122,7 @@ MODES (default, no args: the default gate = unit, then default-gate IT modules)
                          wikantik-bge2e on port 18090, image wikantik:latest from
                          bin/container.sh build; ~2-3 min; no Maven)
   --fullloop             ONLY the opt-in Authentik SCIM full-loop (-Pscim-fullloop)
+  --no-cache             Build everything for real: no Maven build cache (see OPTIONS)
   --collab               Run the IT modules with collaborative editing ON (server
                          wikantik.collab.enabled=true, browser suite in collab mode).
                          --all additionally runs a collab-mode custom-jdbc pass.
@@ -116,11 +133,19 @@ STATIC CHECKS (after the unit phase, whenever it runs)
   migration contract      bin/tests/test-migration-contract.sh; fails the run
   npm audit               warns on a normal run; fails under --all
   eslint                  frontend lint (as CI's Quality Gates); fails the run
-  vitest --coverage       frontend unit suite + coverage thresholds; fails the run
+  vitest                  frontend unit suite; fails the run. Coverage thresholds are
+                          checked only under --all (vitest --coverage) and in CI
+  eslint, vitest and PMD are SKIPPED (reported as SKIP) when no file they read changed
+  since the last green full gate (stamp: .test-suite-logs/last-green.manifest); --no-cache,
+  --all, --deep and --collab run them all, and so does deleting the stamp.
 
 OPTIONS
   --parallel N, -p N     Run default-gate IT modules in one -T N reactor
   --output MODE, -o MODE Build output routing: file (default) | console | both
+  --no-cache             The gate uses the Maven build cache: an unchanged module is restored and its
+                         tests are skipped. --no-cache forces a full run; --all, --deep, --collab,
+                         --fullloop and --module scim-fullloop|ha|bluegreen never use the cache
+                         (nor the skipping of unchanged static checks)
   --help, -h             This help
 
 ENVIRONMENT
@@ -191,7 +216,7 @@ fi
 # (it-<short-alias>.log) — so both sets accumulate and a months-old log from the
 # other spelling sits next to a fresh one, indistinguishable except by mtime.
 # A reader looking for "the last run" then reports a result that never happened.
-rm -f "${LOG_DIR}"/phase1-unit.log "${LOG_DIR}"/it-*.log "$REPORT"
+rm -f "${LOG_DIR}"/phase1-unit.log "${LOG_DIR}"/it-*.log "$REPORT" "${LOG_DIR}"/.manifest-start.*
 
 # Short --module name for the dense IT module (Task 4 creates
 # wikantik-it-tests/wikantik-it-test-dense). Single source of truth: used to
@@ -357,6 +382,8 @@ COLLAB=0         # --collab: IT modules run with collaborative editing on
 RUN_COMPAT=0     # --all: bin/compat-check.sh (previous-version check), lane B (Docker), gate image
 STRICT_AUDIT=0   # --all: npm audit findings fail the run instead of warning
 FUZZ_MVN=()      # --all/--deep: -Dtests.fuzz=deep (see com.wikantik.testing.Fuzz)
+CACHE_MVN=(-Dmaven.build.cache.enabled=true)  # Maven build cache (.mvn/); emptied after the arg loop when it must not apply
+NO_CACHE=0       # --no-cache
 ONE_MODULE=""
 
 # Unit-phase build parallelism. Default 1C (one thread per core). The prior
@@ -402,6 +429,7 @@ while [ $# -gt 0 ]; do
     --all)     RUN_UNIT=1; RUN_IT=1; RUN_FULLLOOP=1; RUN_HA=1; RUN_BLUEGREEN=1; RUN_COMPAT=1; STRICT_AUDIT=1; FUZZ_MVN=(-Dtests.fuzz=deep) ;;
     --deep)    FUZZ_MVN=(-Dtests.fuzz=deep) ;;
     --collab)  COLLAB=1 ;;
+    --no-cache) NO_CACHE=1 ;;
     --fullloop) RUN_UNIT=0; RUN_IT=0; ONE_MODULE="scim-fullloop" ;;
     --unit)    RUN_IT=0 ;;
     --it)      RUN_UNIT=0 ;;
@@ -424,6 +452,15 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+# The build cache key covers a module's pom, src/ tree, declared extra inputs and reactor dependencies, but NOT
+# command-line properties. These runs pass settings there that change what is tested (-Dtests.fuzz=deep,
+# -Dit.collab=..., extra profiles), so a restored module could skip tests that should run under them, and a
+# release gate must be a real build anyway. Decided here, after the loop, so flag order does not matter.
+if [ "$NO_CACHE" = 1 ] || [ "${#FUZZ_MVN[@]}" -gt 0 ] || [ "$COLLAB" = 1 ] || [ "$RUN_FULLLOOP" = 1 ] \
+   || [ "$ONE_MODULE" = "scim-fullloop" ] || [ "$ONE_MODULE" = "ha" ] || [ "$ONE_MODULE" = "bluegreen" ]; then
+  CACHE_MVN=()
+fi
 
 # Collaborative-editing server flags + the browser-suite switch (read as -Dit.collab by CollabMode).
 COLLAB_FLAGS="-Dwikantik.collab.enabled=true -Dwikantik.collab.poll.timeoutSeconds=4"
@@ -492,6 +529,41 @@ sweep_leaked_docker
 overall_rc=0
 run_start_epoch="$(date +%s)"
 
+# ---- Change scoping (see the header): which static checks can be skipped ----------------------------------
+# tree_manifest prints "<sha1>  <path>" (sha1sum format), sorted, for every file git knows or would add, from the
+# repo root (this script cd'd there). Nothing is written to git: the index and object store are untouched. A file
+# that is listed but gone from disk (deleted, not yet staged) is left out, which is how a deletion shows in a diff.
+tree_manifest() {
+  git ls-files -c -o --exclude-standard -z 2>/dev/null \
+    | while IFS= read -r -d '' f; do [ -e "$f" ] && printf '%s\0' "$f"; done \
+    | xargs -0 -r sha1sum 2>/dev/null \
+    | LC_ALL=C sort
+}
+
+# Taken BEFORE any Maven step, so a file edited while the gate runs is not recorded as proven by this run.
+# The stamp lives in LOG_DIR: the purge above removes only named logs, never this file, so it survives the next run.
+GREEN_STAMP="${LOG_DIR}/last-green.manifest"
+MANIFEST_START=""
+SCOPING=0
+CHANGED_PATHS=""
+if [ "$RUN_UNIT" = 1 ]; then
+  MANIFEST_START="$(mktemp "${LOG_DIR}/.manifest-start.XXXXXX")"
+  tree_manifest > "$MANIFEST_START" || true
+  # Scoping needs the build cache on (cache-less runs are the "run everything" ones) and a stamp to diff against.
+  if [ "${#CACHE_MVN[@]}" -gt 0 ] && [ -s "$GREEN_STAMP" ]; then
+    SCOPING=1
+    # comm -3 keeps the lines unique to one side: an added, removed or modified file. A modified file appears
+    # twice (old and new hash), hence sort -u after the hash column is stripped. Read line by line, never word-split.
+    CHANGED_PATHS="$(comm -3 "$GREEN_STAMP" "$MANIFEST_START" | sed -e 's/^[[:space:]]*//' -e 's/^[0-9a-f]\{40\}  //' | LC_ALL=C sort -u)"
+  fi
+fi
+
+# changed_matches <extended-regex>: 0 when a changed path matches, or when scoping is inactive (run the check).
+changed_matches() {
+  [ "$SCOPING" = 1 ] || return 0
+  grep -Eq -- "$1" <<< "$CHANGED_PATHS"
+}
+
 # Format a duration (seconds) as "Xm YYs".
 fmt_dur() { printf '%dm %02ds' $(( $1 / 60 )) $(( $1 % 60 )); }
 
@@ -523,7 +595,14 @@ run_step() {
     dur="$(fmt_dur $(( $(date +%s) - t0 )) )"
     local summary
     summary="$(grep -E 'Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+' "$log" 2>/dev/null | tail -1)"
-    echo "PASS  ${label}  [${dur}]   ${summary}" | tee -a "$REPORT"
+    # Build-cache note: modules restored from the cache ran no tests this time; "built" ran for real.
+    local restored built cache_note=""
+    restored="$(grep -c 'Found cached build, restoring' "$log" 2>/dev/null)"
+    built="$(grep -c 'Local build was not found by checksum' "$log" 2>/dev/null)"
+    if [ "${restored:-0}" -gt 0 ] || [ "${built:-0}" -gt 0 ]; then
+      cache_note="   cache: ${restored:-0} restored, ${built:-0} built"
+    fi
+    echo "PASS  ${label}  [${dur}]   ${summary}${cache_note}" | tee -a "$REPORT"
   else
     overall_rc=1
     dur="$(fmt_dur $(( $(date +%s) - t0 )) )"
@@ -561,6 +640,9 @@ run_bluegreen_e2e() {
 
 start_ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "Wikantik test suite — started ${start_ts}" | tee -a "$REPORT"
+if [ "$SCOPING" = 1 ]; then
+  echo "Scope: $(grep -c . <<< "$CHANGED_PATHS") path(s) changed since the last green gate" | tee -a "$REPORT"
+fi
 
 # 0 when the unit phase was skipped (--it): that flag's contract is "assumes --unit
 # ran", so the caller is asserting the artifacts are already installed.
@@ -569,7 +651,7 @@ unit_phase_rc=0
 if [ "$RUN_UNIT" = 1 ]; then
   # Parallel unit reactor: compile all, run unit tests, install artifacts (incl. WAR).
   run_step "Phase 1: unit reactor (-T ${UNIT_PARALLELISM} -DskipITs)" "${LOG_DIR}/phase1-unit.log" \
-    clean install -T "${UNIT_PARALLELISM}" -DskipITs -Dtests.requireDocker=true "${FUZZ_MVN[@]}"
+    clean install -T "${UNIT_PARALLELISM}" -DskipITs -Dtests.requireDocker=true "${FUZZ_MVN[@]}" "${CACHE_MVN[@]}"
   unit_phase_rc="$last_step_rc"
 fi
 
@@ -579,10 +661,14 @@ fi
 # jars once Phase 1 has installed them; after a failed Phase 1 it would be
 # checking against the previous build's, so it is skipped then.
 if [ "$RUN_UNIT" = 1 ] && [ "$unit_phase_rc" -eq 0 ]; then
-  run_step "Static: PMD complexity ratchet" "${LOG_DIR}/static-pmd.log" \
-    -B -fae pmd:check -Pcomplexity-gate
-  if [ "$last_step_rc" -ne 0 ]; then
-    grep 'PMD Failure' "${LOG_DIR}/static-pmd.log" | sed 's/^\[WARNING\] /        /' | tee -a "$REPORT"
+  if changed_matches '(\.java$|(^|/)pom\.xml$|^build-support/|^\.mvn/|^bin/run-tests\.sh$)'; then
+    run_step "Static: PMD complexity ratchet" "${LOG_DIR}/static-pmd.log" \
+      -B -fae pmd:check -Pcomplexity-gate
+    if [ "$last_step_rc" -ne 0 ]; then
+      grep 'PMD Failure' "${LOG_DIR}/static-pmd.log" | sed 's/^\[WARNING\] /        /' | tee -a "$REPORT"
+    fi
+  else
+    echo "SKIP  Static: PMD complexity ratchet — no Java or pom change since the last green gate" | tee -a "$REPORT"
   fi
 
   # "Expand, then contract": a tag is cut from this tree, and the rule can no longer be applied to it afterwards.
@@ -612,31 +698,39 @@ if [ "$RUN_UNIT" = 1 ] && [ "$unit_phase_rc" -eq 0 ]; then
     echo "        (log: ${audit_log})" | tee -a "$REPORT"
   fi
 
-  # The frontend lint and unit suite with its coverage ratchet (vite.config.js thresholds) — what CI's Quality
-  # Gates run. Maven never runs either, so without these steps this local gate passed with a red frontend.
-  echo ">>> Static: eslint (wikantik-frontend)"
-  eslint_log="${LOG_DIR}/static-eslint.log"
-  # --cache re-lints only files whose content (not mtime: a checkout touches files) or config changed; the cache
-  # lives in node_modules, so a fresh install starts clean.
-  if ( cd wikantik-frontend && npx --no-install eslint . --cache --cache-strategy content \
-         --cache-location node_modules/.cache/eslint/ ) > "$eslint_log" 2>&1; then
-    echo "PASS  Static: eslint" | tee -a "$REPORT"
-  else
-    overall_rc=1
-    echo "FAIL  Static: eslint" | tee -a "$REPORT"
-    grep -E 'error' "$eslint_log" | head -20 | sed 's/^/        /' | tee -a "$REPORT"
-    echo "        (log: ${eslint_log})" | tee -a "$REPORT"
-  fi
+  # The frontend lint and unit suite — what CI's Quality Gates run. Maven never runs either, so without these
+  # steps this local gate passed with a red frontend. Two vitest suites read docs/wikantik-pages/, hence that path.
+  # The coverage ratchet (vite.config.js thresholds) is the release gate's: --all runs it, as does CI.
+  if changed_matches '^(wikantik-frontend/|docs/wikantik-pages/|bin/run-tests\.sh$)'; then
+    echo ">>> Static: eslint (wikantik-frontend)"
+    eslint_log="${LOG_DIR}/static-eslint.log"
+    # --cache re-lints only files whose content (not mtime: a checkout touches files) or config changed; the cache
+    # lives in node_modules, so a fresh install starts clean.
+    if ( cd wikantik-frontend && npx --no-install eslint . --cache --cache-strategy content \
+           --cache-location node_modules/.cache/eslint/ ) > "$eslint_log" 2>&1; then
+      echo "PASS  Static: eslint" | tee -a "$REPORT"
+    else
+      overall_rc=1
+      echo "FAIL  Static: eslint" | tee -a "$REPORT"
+      grep -E 'error' "$eslint_log" | head -20 | sed 's/^/        /' | tee -a "$REPORT"
+      echo "        (log: ${eslint_log})" | tee -a "$REPORT"
+    fi
 
-  echo ">>> Static: vitest --coverage (wikantik-frontend)"
-  vitest_log="${LOG_DIR}/static-vitest.log"
-  if ( cd wikantik-frontend && npx --no-install vitest run --coverage ) > "$vitest_log" 2>&1; then
-    echo "PASS  Static: vitest --coverage ($(grep -Eo 'Tests +[0-9]+ passed' "$vitest_log" | tail -1))" | tee -a "$REPORT"
+    vitest_log="${LOG_DIR}/static-vitest.log"
+    vitest_label="vitest"; vitest_args=()
+    if [ "$STRICT_AUDIT" = 1 ]; then vitest_label="vitest --coverage"; vitest_args=(--coverage); fi
+    echo ">>> Static: ${vitest_label} (wikantik-frontend)"
+    if ( cd wikantik-frontend && npx --no-install vitest run "${vitest_args[@]}" ) > "$vitest_log" 2>&1; then
+      echo "PASS  Static: ${vitest_label} ($(grep -Eo 'Tests +[0-9]+ passed' "$vitest_log" | tail -1))" | tee -a "$REPORT"
+    else
+      overall_rc=1
+      echo "FAIL  Static: ${vitest_label}" | tee -a "$REPORT"
+      grep -E 'FAIL|ERROR: Coverage|×' "$vitest_log" | head -20 | sed 's/^/        /' | tee -a "$REPORT"
+      echo "        (log: ${vitest_log})" | tee -a "$REPORT"
+    fi
   else
-    overall_rc=1
-    echo "FAIL  Static: vitest --coverage" | tee -a "$REPORT"
-    grep -E 'FAIL|ERROR: Coverage|×' "$vitest_log" | head -20 | sed 's/^/        /' | tee -a "$REPORT"
-    echo "        (log: ${vitest_log})" | tee -a "$REPORT"
+    echo "SKIP  Static: eslint — no frontend change since the last green gate" | tee -a "$REPORT"
+    echo "SKIP  Static: vitest — no frontend change since the last green gate" | tee -a "$REPORT"
   fi
 fi
 
@@ -745,13 +839,13 @@ if [ "$RUN_IT" = 1 ]; then
     # Phase 1), so the ~6000 unit tests are not re-run.
     it_pl="$(IFS=,; echo "${IT_MODULES[*]}")"
     run_step "IT (parallel x${IT_PARALLELISM})" "${LOG_DIR}/it-parallel.log" \
-      clean install -Pintegration-tests -fae -T "${IT_PARALLELISM}" "${EMBED_MVN_OPT}" "${COLLAB_MVN[@]}" -pl "$it_pl"
+      clean install -Pintegration-tests -fae -T "${IT_PARALLELISM}" "${EMBED_MVN_OPT}" "${COLLAB_MVN[@]}" "${CACHE_MVN[@]}" -pl "$it_pl"
   else
     for mod in "${IT_MODULES[@]}"; do
       # -pl <module> WITHOUT -am: deps resolve from the Phase-1 install, so unit
       # tests are not re-run. Sequential (default). -fae within the module.
       run_step "IT: ${mod}" "${LOG_DIR}/it-$(basename "$mod").log" \
-        clean install -Pintegration-tests -fae "${EMBED_MVN_OPT}" "${COLLAB_MVN[@]}" -pl "$mod"
+        clean install -Pintegration-tests -fae "${EMBED_MVN_OPT}" "${COLLAB_MVN[@]}" "${CACHE_MVN[@]}" -pl "$mod"
     done
   fi
 elif [ "$ONE_MODULE" = "bluegreen" ]; then
@@ -767,7 +861,7 @@ elif [ -n "$ONE_MODULE" ]; then
       clean install -Pintegration-tests,ha -fae -pl "$mod"
   else
     run_step "IT: ${mod}" "${LOG_DIR}/it-${ONE_MODULE}.log" \
-      clean install -Pintegration-tests -fae "${EMBED_MVN_OPT}" "${COLLAB_MVN[@]}" -pl "$mod"
+      clean install -Pintegration-tests -fae "${EMBED_MVN_OPT}" "${COLLAB_MVN[@]}" "${CACHE_MVN[@]}" -pl "$mod"
   fi
 fi
 
@@ -866,6 +960,15 @@ else
   [ "$lane_a_work" = 1 ] && lane_maven
   [ "$lane_b_work" = 1 ] && lane_docker
 fi
+
+# Stamp a fully green run of the whole gate: unit AND IT phases ran here (RUN_IT is 0 again when the IT phase was
+# skipped for a failed Phase 1 or a bad WAR), and no --module/--fullloop narrowed it. The manifest recorded is the
+# one taken at the start. Written to a temp file and moved, so a killed run never leaves a half-written stamp.
+if [ "$overall_rc" = 0 ] && [ "$RUN_UNIT" = 1 ] && [ "$RUN_IT" = 1 ] && [ -z "$ONE_MODULE" ] \
+   && [ -s "${MANIFEST_START:-}" ]; then
+  mv -f "$MANIFEST_START" "$GREEN_STAMP"
+fi
+[ -n "$MANIFEST_START" ] && rm -f "$MANIFEST_START"
 
 total_dur="$(fmt_dur $(( $(date +%s) - run_start_epoch )) )"
 echo "Wikantik test suite — finished $(date -u +%Y-%m-%dT%H:%M:%SZ) (started ${start_ts})" | tee -a "$REPORT"

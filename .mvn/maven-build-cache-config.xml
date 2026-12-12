@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements.  See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership.  The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License.  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+-->
+<!--
+  Maven build cache, GATE-ONLY: disabled here, switched on by bin/run-tests.sh with
+  -Dmaven.build.cache.enabled=true. Plain mvn, CI and release builds never read or write it.
+  Why: command-line properties (-Dtests.fuzz=deep, -DskipTests, -Dit.collab=...) are NOT part of
+  the cache key, so a cache that was always on could restore a module whose tests never ran
+  under the settings you asked for.
+  The key covers a module's effective pom, its source/resource dirs, its reactor dependencies and
+  (via the global include below) its whole src/ tree. Files OUTSIDE src/ that a module's tests or
+  build read are declared in that module's pom as maven.build.cache.input.N properties (paths
+  relative to the module basedir). A new test that reads a file outside its module's src/ MUST
+  add one, or a change to that file will not re-run the test.
+  Clear the cache with: rm -rf ~/.m2/build-cache
+-->
+<cache xmlns="http://maven.apache.org/BUILD-CACHE-CONFIG/1.2.0"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:schemaLocation="http://maven.apache.org/BUILD-CACHE-CONFIG/1.2.0 https://maven.apache.org/xsd/build-cache-config-1.2.0.xsd">
+  <configuration>
+    <enabled>false</enabled>
+    <hashAlgorithm>XX</hashAlgorithm>
+    <local>
+      <maxBuildsCached>5</maxBuildsCached>
+    </local>
+  </configuration>
+  <input>
+    <global>
+      <includes>
+        <include>src/</include>
+      </includes>
+    </global>
+    <plugins>
+      <!-- wikantik-war's exec-maven-plugin runs npm in ../wikantik-frontend; its workingDirectory must NOT be
+           scanned wholesale (node_modules, coverage/ output). The war pom declares the frontend sources instead. -->
+      <plugin artifactId="exec-maven-plugin">
+        <dirScan mode="skip"/>
+      </plugin>
+    </plugins>
+  </input>
+  <executionControl>
+    <runAlways>
+      <!-- The IT phase resolves this tree's jars from ~/.m2, so install must run even for a restored module. -->
+      <goalsLists>
+        <goalsList artifactId="maven-install-plugin">
+          <goals>
+            <goal>install</goal>
+          </goals>
+        </goalsList>
+      </goalsLists>
+    </runAlways>
+    <reconcile>
+      <plugins>
+        <plugin artifactId="maven-surefire-plugin" goal="test">
+          <reconciles>
+            <reconcile propertyName="skip" skipValue="true"/>
+            <reconcile propertyName="skipExec" skipValue="true"/>
+            <reconcile propertyName="skipTests" skipValue="true"/>
+            <reconcile propertyName="testFailureIgnore" skipValue="true"/>
+          </reconciles>
+        </plugin>
+        <plugin artifactId="maven-failsafe-plugin" goal="integration-test">
+          <reconciles>
+            <reconcile propertyName="skip" skipValue="true"/>
+            <reconcile propertyName="skipITs" skipValue="true"/>
+            <reconcile propertyName="skipTests" skipValue="true"/>
+            <reconcile propertyName="skipExec" skipValue="true"/>
+          </reconciles>
+        </plugin>
+        <plugin artifactId="maven-failsafe-plugin" goal="verify">
+          <reconciles>
+            <reconcile propertyName="skip" skipValue="true"/>
+            <reconcile propertyName="skipITs" skipValue="true"/>
+            <reconcile propertyName="skipTests" skipValue="true"/>
+            <reconcile propertyName="skipExec" skipValue="true"/>
+            <reconcile propertyName="testFailureIgnore" skipValue="true"/>
+          </reconciles>
+        </plugin>
+      </plugins>
+    </reconcile>
+  </executionControl>
+</cache>

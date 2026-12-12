@@ -31,6 +31,8 @@
   <description>Work management integration tests for Wikantik (REST, the agent MCP endpoint, the /work UI) against a Cargo-deployed Tomcat. Split from wikantik-it-test-rest so the two run side by side in the IT phase.</description>
 
   <properties>
+    <!-- Build cache: files outside src/ that this module's tests (or build) read. See .mvn/maven-build-cache-config.xml. -->
+    <maven.build.cache.input.10>../../bin/work-deploy-gate.sh</maven.build.cache.input.10>
     <it-wikantik.context>${project.artifactId}</it-wikantik.context>
 
     <it-wikantik.groupdatabase>com.wikantik.auth.authorize.JDBCGroupDatabase</it-wikantik.groupdatabase>

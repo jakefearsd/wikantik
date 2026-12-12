@@ -22,7 +22,6 @@ import com.google.gson.JsonObject;
 
 import com.wikantik.api.core.Attachment;
 import com.wikantik.api.managers.AttachmentManager;
-import com.wikantik.api.managers.SystemPageRegistry;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.attachment.AttachmentRefusedException;
 import com.wikantik.attachment.AttachmentWriteService;
@@ -122,11 +121,6 @@ public class AttachmentResource extends RestServletBase {
         return parsed;
     }
 
-    /** Whether {@code pageName} is write-protected as a system page (overridable for tests). */
-    protected boolean isSystemPage( final String pageName ) {
-        final SystemPageRegistry registry = getSubsystems().core().systemPageRegistry();
-        return registry != null && registry.isSystemPage( pageName );
-    }
 
     @Override
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )

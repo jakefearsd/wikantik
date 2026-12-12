@@ -69,6 +69,11 @@ final class ContentMutationAdminHandlers {
 
         for ( int i = 0; i < pagesArray.size(); i++ ) {
             final String pageName = pagesArray.get( i ).getAsString();
+            if ( resource.isSystemPage( pageName ) ) {
+                failed.add( Map.of( "page", pageName, "error", pageName + " is a system page and cannot be deleted" ) );
+                LOG.warn( "Bulk delete: refused system page {}", pageName );
+                continue;
+            }
             try {
                 pm.deletePage( pageName );
                 deleted.add( pageName );

@@ -27,6 +27,7 @@ import java.util.Locale;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.core.Session;
+import com.wikantik.api.managers.SystemPageRegistry;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.permissions.PermissionFilter;
 
@@ -264,6 +265,12 @@ public abstract class RestServletBase extends HttpServlet {
      */
     protected void sendJson( final HttpServletResponse response, final Object object ) throws IOException {
         RestJson.sendJson( response, object );
+    }
+
+    /** Whether {@code pageName} is write-protected as a system page (overridable for tests). */
+    protected boolean isSystemPage( final String pageName ) {
+        final SystemPageRegistry registry = getSubsystems().core().systemPageRegistry();
+        return registry != null && registry.isSystemPage( pageName );
     }
 
     /**

@@ -52,6 +52,7 @@ class AdminContentResourceTest {
     @BeforeEach
     void setUp() throws Exception {
         final Properties props = TestEngine.getTestProperties();
+        props.setProperty( "wikantik.systemPages.extraPatterns", "Main" );
         engine = new TestEngine( props );
 
         servlet = new AdminContentResource();
@@ -243,6 +244,26 @@ class AdminContentResourceTest {
 
         // Cleanup
         engine.deleteQuietly( "PurgeTestPage" );
+    }
+
+    @Test
+    void bulkDeleteRefusesSystemPagesAndStillDeletesTheRest() throws Exception {
+        engine.saveText( "Main", "The front page." );
+        engine.saveText( "BulkSysPlain", "Plain." );
+        final JsonObject body = new JsonObject();
+        final JsonArray pages = new JsonArray();
+        pages.add( "Main" );
+        pages.add( "BulkSysPlain" );
+        body.add( "pages", pages );
+
+        final JsonObject obj = gson.fromJson( doPost( "/bulk-delete", body ), JsonObject.class );
+
+        assertEquals( "BulkSysPlain", obj.getAsJsonArray( "deleted" ).get( 0 ).getAsString() );
+        assertEquals( 1, obj.getAsJsonArray( "deleted" ).size() );
+        final JsonObject failed = obj.getAsJsonArray( "failed" ).get( 0 ).getAsJsonObject();
+        assertEquals( "Main", failed.get( "page" ).getAsString() );
+        assertEquals( "Main is a system page and cannot be deleted", failed.get( "error" ).getAsString() );
+        assertNotNull( engine.getManager( com.wikantik.api.managers.PageManager.class ).getPage( "Main" ) );
     }
 
     @Test

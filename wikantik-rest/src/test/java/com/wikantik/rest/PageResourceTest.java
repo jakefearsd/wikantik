@@ -78,7 +78,8 @@ class PageResourceTest {
     // without restoring it — reset in @AfterEach too, for the same reason.
     @BeforeAll
     static void startEngine() throws Exception {
-        engine = TestEngine.build();
+        // Main is a system page in a deployed wiki (it ships in the wikipages jar); make it one here
+        engine = TestEngine.build( java.util.Map.entry( "wikantik.systemPages.extraPatterns", "Main" ) );
         servlet = RestTestSupport.initServlet( PageResource::new, engine );
     }
 
@@ -1778,6 +1779,57 @@ class PageResourceTest {
 
         assertTrue( obj.get( "error" ).getAsBoolean() );
         assertEquals( 404, obj.get( "status" ).getAsInt() );
+    }
+
+    @Test
+    void systemPageCannotBeDeletedThroughRest() throws Exception {
+        engine.saveText( "Main", "The front page." );
+        final PageResource spy = Mockito.spy( servlet );
+        Mockito.doReturn( true ).when( spy ).checkPagePermission(
+                Mockito.any(), Mockito.any(), Mockito.anyString(), Mockito.anyString() );
+        final HttpServletRequest request = createRequest( "Main" );
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        final StringWriter sw = new StringWriter();
+        Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
+
+        spy.doDelete( request, response );
+
+        final JsonObject obj = gson.fromJson( sw.toString(), JsonObject.class );
+        assertEquals( 409, obj.get( "status" ).getAsInt(), sw.toString() );
+        assertEquals( "Main is a system page and cannot be deleted", obj.get( "message" ).getAsString() );
+        assertNotNull( engine.getManager( PageManager.class ).getPage( "Main" ), "Main must survive" );
+    }
+
+    @Test
+    void systemPageCannotBeRenamedThroughRest() throws Exception {
+        engine.saveText( "Main", "The front page." );
+        final JsonObject body = new JsonObject();
+        body.addProperty( "newName", "RestMainMoved" );
+
+        final JsonObject obj = gson.fromJson( doPostAsAuthenticated( "Main/rename", body ), JsonObject.class );
+
+        assertEquals( 409, obj.get( "status" ).getAsInt(), obj.toString() );
+        assertEquals( "Main is a system page and cannot be renamed", obj.get( "message" ).getAsString() );
+        final PageManager pm = engine.getManager( PageManager.class );
+        assertNotNull( pm.getPage( "Main" ) );
+        assertNull( pm.getPage( "RestMainMoved" ) );
+    }
+
+    @Test
+    void ordinaryPageStillDeletesThroughTheRestHandler() throws Exception {
+        engine.saveText( "RestPlainDelete", "Plain." );
+        final PageResource spy = Mockito.spy( servlet );
+        Mockito.doReturn( true ).when( spy ).checkPagePermission(
+                Mockito.any(), Mockito.any(), Mockito.anyString(), Mockito.anyString() );
+        final HttpServletRequest request = createRequest( "RestPlainDelete" );
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        final StringWriter sw = new StringWriter();
+        Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
+
+        spy.doDelete( request, response );
+
+        assertTrue( gson.fromJson( sw.toString(), JsonObject.class ).get( "success" ).getAsBoolean(), sw.toString() );
+        assertNull( engine.getManager( PageManager.class ).getPage( "RestPlainDelete" ) );
     }
 
     @Test

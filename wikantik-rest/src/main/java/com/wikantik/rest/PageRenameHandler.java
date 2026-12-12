@@ -66,6 +66,10 @@ final class PageRenameHandler {
     void handle( final HttpServletRequest request, final HttpServletResponse response,
                                 final String pageName ) throws IOException {
         if ( !servlet.checkPagePermission( request, response, pageName, "rename" ) ) return;
+        if ( servlet.isSystemPage( pageName ) ) {
+            servlet.sendError( response, HttpServletResponse.SC_CONFLICT, pageName + " is a system page and cannot be renamed" );
+            return;
+        }
 
         LOG.debug( "POST rename page: {} ", pageName );
 

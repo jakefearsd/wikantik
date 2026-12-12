@@ -139,6 +139,10 @@ public class PageResource extends RestServletBase {
         final String pageName = requirePathParam( request, response );
         if ( pageName == null ) return;
         if ( !checkPagePermission( request, response, pageName, "delete" ) ) return;
+        if ( isSystemPage( pageName ) ) {
+            sendError( response, HttpServletResponse.SC_CONFLICT, pageName + " is a system page and cannot be deleted" );
+            return;
+        }
 
         LOG.debug( "DELETE page: {}", pageName );
 

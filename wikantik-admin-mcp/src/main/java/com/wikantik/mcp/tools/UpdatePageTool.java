@@ -309,7 +309,8 @@ public class UpdatePageTool extends DefaultAuthorTool {
         }
         final int versionBefore = before.getVersion();
         final String currentText = pageManager.getPureText( pageName, PageProvider.LATEST_VERSION );
-        final String currentHash = McpToolUtils.computeContentHash( currentText == null ? "" : currentText );
+        final String safeText = currentText == null ? "" : currentText;
+        final String currentHash = McpToolUtils.computeContentHash( safeText );
         final String expectedHash = req.expectedHash();
         if ( UpdatePageIntake.hashMismatch( expectedHash, currentHash ) ) {
             // Background mutations (link-update sweeps, structural-spine enforcement, etc.) move the
@@ -322,7 +323,7 @@ public class UpdatePageTool extends DefaultAuthorTool {
         // the existing frontmatter is the base, and only the fields the caller passes (in
         // metadata, or in a frontmatter block inside content) override it. The graceful parser
         // keeps a page with already-broken frontmatter updatable.
-        final ParsedPage existingParsed = FrontmatterParser.parse( currentText == null ? "" : currentText );
+        final ParsedPage existingParsed = FrontmatterParser.parse( safeText );
         final String existingCanonicalId = extractCanonicalId( currentText );
 
         // content is optional: when omitted, keep the existing body unchanged and update only
@@ -351,6 +352,11 @@ public class UpdatePageTool extends DefaultAuthorTool {
             parseFail.put( "pageName", pageName );
             parseFail.putAll( SaveRefusals.parseError( fpe, "updated" ) );
             return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, parseFail );
+        }
+        // Same rule as write_pages and REST PUT/PATCH: a null value is refused, never saved or silently dropped.
+        final McpSchema.CallToolResult nullRefusal = UpdatePageIntake.refuseNullMetadataValue( pageName, normalized.metadata() );
+        if ( nullRefusal != null ) {
+            return nullRefusal;
         }
         // Merge: existing frontmatter is the base; content-frontmatter + the explicit metadata arg
         // override field-by-field. Removal runs AFTER the merge so one call can set one field and

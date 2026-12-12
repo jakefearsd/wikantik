@@ -97,6 +97,22 @@ final class UpdatePageIntake {
         return null;
     }
 
+    /** Refuses a metadata field whose value is null (the same text write_pages gives); null when none is. */
+    static McpSchema.CallToolResult refuseNullMetadataValue( final String pageName,
+                                                                      final Map< String, Object > metadata ) {
+        for ( final Map.Entry< String, Object > field : metadata.entrySet() ) {
+            if ( field.getValue() == null ) {
+                final Map< String, Object > refused = new LinkedHashMap<>();
+                refused.put( "pageName", pageName );
+                refused.put( "updated", false );
+                refused.put( "error", "metadata field '" + field.getKey()
+                    + "' must not be null; omit the field instead" );
+                return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, refused );
+            }
+        }
+        return null;
+    }
+
     /** True when an edits-only call (no metadata work) would save the very body already on the page. */
     static boolean editsLeftBodyUnchanged( final List< ? > edits, final Map< String, Object > metadata,
             final List< String > removeKeys, final String newBody, final String oldBody ) {

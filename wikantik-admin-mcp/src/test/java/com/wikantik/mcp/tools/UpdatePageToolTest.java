@@ -1408,4 +1408,28 @@ class UpdatePageToolTest {
         assertTrue( text.contains( "post_save_failed" ), text );
         assertTrue( text.contains( "3" ), text );
     }
+
+    /** BH-A17: a null metadata value is refused (as write_pages does), before anything is saved. */
+    @Test
+    void execute_refusesANullMetadataValueAndSavesNothing() throws Exception {
+        final PageManager pm = mock( PageManager.class );
+        final PageSaveHelper helper = helperMock();
+        final Page existing = mock( Page.class );
+        when( existing.getVersion() ).thenReturn( 2 );
+        when( pm.getPage( "P" ) ).thenReturn( existing );
+        when( pm.getPureText( eq( "P" ), anyInt() ) ).thenReturn( "current body" );
+        final String currentHash = McpToolUtils.computeContentHash( "current body" );
+
+        final java.util.Map< String, Object > metadata = new java.util.HashMap<>();
+        metadata.put( "summary", null );
+        final McpSchema.CallToolResult result = new UpdatePageTool( helper, pm, null ).execute( Map.of(
+            "slug", "P", "metadata", metadata, "expectedContentHash", currentHash ) );
+
+        final String text = ( (McpSchema.TextContent) result.content().get( 0 ) ).text();
+        assertTrue( text.contains( "\"updated\":false" ), text );
+        assertEquals( "metadata field 'summary' must not be null; omit the field instead",
+            com.google.gson.JsonParser.parseString( text ).getAsJsonObject().get( "error" ).getAsString() );
+        verify( helper, never() ).saveText( any(), any(), any( SaveOptions.class ) );
+        verify( helper, never() ).saveTracked( any(), any(), any( SaveOptions.class ) );
+    }
 }

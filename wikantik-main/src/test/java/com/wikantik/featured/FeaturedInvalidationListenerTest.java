@@ -25,7 +25,9 @@ import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.content.PageRenamer;
 import com.wikantik.filters.FilterManager;
-import com.wikantik.event.PageLifecycleListener;
+import com.wikantik.event.WikiEventListener;
+import com.wikantik.event.WikiEventManager;
+import com.wikantik.event.WikiPageEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,7 +46,7 @@ class FeaturedInvalidationListenerTest {
     private TestEngine engine;
     private final AtomicInteger loads = new AtomicInteger();
     private FeaturedSelection selection;
-    @SuppressWarnings( "unused" ) private PageLifecycleListener listener; // weakly held by the event manager
+    @SuppressWarnings( "unused" ) private WikiEventListener listener; // weakly held by the event manager
 
     @BeforeEach
     void setUp() {
@@ -100,6 +102,14 @@ class FeaturedInvalidationListenerTest {
         final Context ctx = Wiki.context().create( engine, pm.getPage( "InvP" ) );
         org.junit.jupiter.api.Assertions.assertTrue( invalidates(
                 () -> engine.getManager( PageRenamer.class ).renamePage( ctx, "InvP", "InvQ", false ) ) );
+    }
+
+    /** The directory watcher fires only POST_SAVE_BEGIN for an out-of-API change; that must drop the cache too. */
+    @Test
+    void anExternalChangeSignalledAsPostSaveBeginInvalidates() throws Exception {
+        org.junit.jupiter.api.Assertions.assertTrue( invalidates( () -> WikiEventManager.fireEvent(
+                engine.getManager( FilterManager.class ),
+                new WikiPageEvent( engine, WikiPageEvent.POST_SAVE_BEGIN, "InvP" ) ) ) );
     }
 
     @FunctionalInterface

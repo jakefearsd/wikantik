@@ -120,6 +120,7 @@ public final class FeaturedSelection {
     }
 
     private List< String > checkCurated( final List< CuratedEntry > curated ) {
+        CurationLimits.check( curated );
         final List< String > unknown = new ArrayList<>();
         final List< String > warnings = new ArrayList<>();
         for ( final CuratedEntry e : curated ) {

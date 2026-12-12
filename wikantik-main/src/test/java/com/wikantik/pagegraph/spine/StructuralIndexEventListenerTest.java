@@ -75,6 +75,19 @@ class StructuralIndexEventListenerTest {
     }
 
     @Test
+    void an_added_after_change_action_runs_after_the_index_has_applied_the_change() {
+        final Runnable extra = mock( Runnable.class );
+        final StructuralIndexEventListener hooked = new StructuralIndexEventListener( svc );
+        hooked.addAfterChange( extra );
+        final org.mockito.InOrder order = inOrder( svc, extra );
+
+        hooked.actionPerformed( new WikiPageEvent( this, WikiPageEvent.POST_SAVE_END, "Saved" ) );
+
+        order.verify( svc ).onPageSaved( "Saved" );
+        order.verify( extra ).run();
+    }
+
+    @Test
     void the_after_change_hook_still_runs_when_indexing_the_change_fails() {
         final Runnable afterChange = mock( Runnable.class );
         doThrow( new IllegalStateException( "index down" ) ).when( svc ).onPageSaved( "Saved" );

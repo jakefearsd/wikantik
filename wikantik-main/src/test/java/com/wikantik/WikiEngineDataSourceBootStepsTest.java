@@ -65,6 +65,7 @@ class WikiEngineDataSourceBootStepsTest {
                 "insights" + abort,
                 "agent-reports" + cont,
                 "reader-readback" + cont,
+                "featured" + cont,
                 "work-management" + cont,
                 "work-claim-sweeper" + abort,
                 "work-notify-dispatcher" + abort,

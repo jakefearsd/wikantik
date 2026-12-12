@@ -44,6 +44,7 @@ public class StructuralIndexEventListener extends PageLifecycleListener {
 
     private final DefaultStructuralIndexService service;
     private final Runnable afterChange;
+    private final java.util.List< Runnable > extraAfterChange = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     public StructuralIndexEventListener( final DefaultStructuralIndexService service ) {
         this( service, () -> { } );
@@ -56,6 +57,28 @@ public class StructuralIndexEventListener extends PageLifecycleListener {
     public StructuralIndexEventListener( final DefaultStructuralIndexService service, final Runnable afterChange ) {
         this.service = service;
         this.afterChange = afterChange;
+    }
+
+    /**
+     * Adds an action run after the constructor's hook, once the index has taken in each save, delete or rename, for a
+     * later-wired cache built from the index (Featured pages). A failing action is logged and never stops the rest.
+     */
+    public void addAfterChange( final Runnable action ) {
+        extraAfterChange.add( action );
+    }
+
+    private void runAfterChange() {
+        try {
+            afterChange.run();
+        } finally {
+            for ( final Runnable extra : extraAfterChange ) {
+                try {
+                    extra.run();
+                } catch ( final RuntimeException e ) {
+                    LOG.warn( "structural index after-change action failed: {}", e.getMessage(), e );
+                }
+            }
+        }
     }
 
     public void register( final PageManager pageManager, final FilterManager filterManager ) {
@@ -82,7 +105,7 @@ public class StructuralIndexEventListener extends PageLifecycleListener {
         try {
             service.onPageSaved( page );
         } finally {
-            afterChange.run();
+            runAfterChange();
         }
     }
 
@@ -91,7 +114,7 @@ public class StructuralIndexEventListener extends PageLifecycleListener {
         try {
             service.onPageDeleted( page );
         } finally {
-            afterChange.run();
+            runAfterChange();
         }
     }
 
@@ -100,7 +123,7 @@ public class StructuralIndexEventListener extends PageLifecycleListener {
         try {
             service.onPageRenamed( from, to );
         } finally {
-            afterChange.run();
+            runAfterChange();
         }
     }
 

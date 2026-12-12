@@ -77,6 +77,32 @@ class FeaturedSelectionUpdateTest {
     }
 
     @Test
+    void moreThan100CuratedEntriesAreRefused() {
+        final List< CuratedEntry > many = new ArrayList<>();
+        for ( int i = 0; i < 101; i++ ) {
+            many.add( new CuratedEntry( "A", null, null ) );
+        }
+        final IllegalArgumentException e = assertThrows( IllegalArgumentException.class,
+                () -> selection.update( new CurationUpdate( null, many, null ), "janne", "rest" ) );
+        assertEquals( "at most 100 curated entries", e.getMessage() );
+        assertEquals( 0, saves );
+    }
+
+    @Test
+    void anOverlongTitleOrSummaryOverrideIsRefused() {
+        final IllegalArgumentException t = assertThrows( IllegalArgumentException.class, () -> selection.update(
+                new CurationUpdate( null, List.of( new CuratedEntry( "A", "x".repeat( 201 ), null ) ), null ), "j", "rest" ) );
+        assertEquals( "a title override is at most 200 characters", t.getMessage() );
+        final IllegalArgumentException m = assertThrows( IllegalArgumentException.class, () -> selection.update(
+                new CurationUpdate( null, List.of( new CuratedEntry( "A", null, "x".repeat( 501 ) ) ), null ), "j", "rest" ) );
+        assertEquals( "a summary override is at most 500 characters", m.getMessage() );
+        assertEquals( 0, saves );
+        selection.update( new CurationUpdate( null, List.of( new CuratedEntry( "A", "x".repeat( 200 ), "y".repeat( 500 ) ) ),
+                null ), "j", "rest" );
+        assertEquals( 1, saves );
+    }
+
+    @Test
     void anIneligibleIdIsAcceptedWithAWarning() {
         ineligible.add( "SlugB" );
         final FeaturedSelection.UpdateResult r = selection.update(

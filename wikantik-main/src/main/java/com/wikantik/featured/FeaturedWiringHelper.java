@@ -25,7 +25,12 @@ import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.pagegraph.StructuralIndexService;
 import com.wikantik.audit.AuditService;
 import com.wikantik.content.PageRenamer;
-import com.wikantik.event.PageLifecycleListener;
+import com.wikantik.event.WikiEvent;
+import com.wikantik.event.WikiEventListener;
+import com.wikantik.event.WikiEventManager;
+import com.wikantik.event.WikiPageEvent;
+import com.wikantik.event.WikiPageRenameEvent;
+import com.wikantik.pagegraph.spine.StructuralIndexEventListener;
 import com.wikantik.filters.FilterManager;
 import com.wikantik.insights.readers.EngagementRanking;
 import com.wikantik.jdbc.Jdbc;
@@ -50,7 +55,7 @@ public final class FeaturedWiringHelper {
     private FeaturedWiringHelper() {}
 
     /** Strong reference holder: WikiEventManager keeps listeners weakly. */
-    public record Wired( FeaturedSelection selection, PageLifecycleListener listener,
+    public record Wired( FeaturedSelection selection, WikiEventListener listener,
                          FeaturedEngagementScheduler scheduler ) {}
 
     /** @return the wired holder, or null when there is no datasource */
@@ -72,7 +77,12 @@ public final class FeaturedWiringHelper {
                 "curated_then_engagement", new CuratedThenEngagementSource( curated, engagement ) );
         final FeaturedSelection selection = new FeaturedSelection( new JdbcFeaturedCurationStore( jdbc ),
                 new EnginePageCatalog( engine, liveIndex ), sources, auditSink( engine ) );
-        final PageLifecycleListener listener = registerInvalidation( selection, pm, fm, renamer );
+        final WikiEventListener listener = registerInvalidation( selection, pm, fm, renamer );
+        // The listener above may run before the structural index has taken a change in; invalidate again once it has.
+        if ( engine instanceof WikiEngine we
+                && we.serviceRegistry().get( StructuralIndexEventListener.class ) != null ) {
+            we.serviceRegistry().get( StructuralIndexEventListener.class ).addAfterChange( selection::invalidate );
+        }
         final FeaturedEngagementScheduler scheduler =
                 new FeaturedEngagementScheduler( selection, intProp( props, PROP_REFRESH_HOURS, 24 ) );
         scheduler.start();
@@ -99,25 +109,35 @@ public final class FeaturedWiringHelper {
         };
     }
 
-    /** Registers a listener that drops the cached selection on any save, delete or rename. */
-    static PageLifecycleListener registerInvalidation( final FeaturedSelection selection, final PageManager pm,
-                                                       final FilterManager fm, final PageRenamer renamer ) {
-        return new InvalidationListener( selection, pm, fm, renamer );
+    /**
+     * Registers a listener that drops the cached selection on any save, delete or rename. It is a plain listener, not
+     * a {@code PageLifecycleListener}: a change made outside the API (directory watcher, standby catch-up) fires only
+     * {@code POST_SAVE_BEGIN}, which the lifecycle base ignores.
+     */
+    static WikiEventListener registerInvalidation( final FeaturedSelection selection, final PageManager pm,
+                                                   final FilterManager fm, final PageRenamer renamer ) {
+        final WikiEventListener listener = new InvalidationListener( selection );
+        for ( final Object source : new Object[] { pm, fm, renamer } ) {
+            if ( source != null ) {
+                WikiEventManager.addWikiEventListener( source, listener );
+            }
+        }
+        return listener;
     }
 
-    private static final class InvalidationListener extends PageLifecycleListener {
-        private final FeaturedSelection selection;
-
-        InvalidationListener( final FeaturedSelection selection, final PageManager pm, final FilterManager fm,
-                              final PageRenamer renamer ) {
-            this.selection = selection;
-            listenTo( pm, fm, renamer );
+    private record InvalidationListener( FeaturedSelection selection ) implements WikiEventListener {
+        @Override public void actionPerformed( final WikiEvent event ) {
+            try {
+                if ( event instanceof WikiPageRenameEvent || event instanceof WikiPageEvent pe && switch ( pe.getType() ) {
+                    case WikiPageEvent.POST_SAVE_BEGIN, WikiPageEvent.POST_SAVE_END, WikiPageEvent.PAGE_DELETED -> true;
+                    default -> false;
+                } ) {
+                    selection.invalidate();
+                }
+            } catch ( final RuntimeException e ) {
+                LOG.warn( "featured invalidation failed for {}: {}", event, e.getMessage(), e );
+            }
         }
-
-        @Override protected void onSaved( final String page ) { selection.invalidate(); }
-        @Override protected void onDeleted( final String page ) { selection.invalidate(); }
-        @Override protected void onRenamed( final String from, final String to ) { selection.invalidate(); }
-        @Override protected String label() { return "featured"; }
     }
 
     private static int intProp( final Properties props, final String key, final int dflt ) {

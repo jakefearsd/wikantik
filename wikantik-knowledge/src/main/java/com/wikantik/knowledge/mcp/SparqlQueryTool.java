@@ -134,6 +134,7 @@ public class SparqlQueryTool extends AbstractMcpTool {
             return formatResult( qe, query, compact );
         } catch ( final RuntimeException e ) {
             LOG.warn( "sparql_query execution failed: {}", e.getMessage() );
+            LOG.debug( "sparql_query execution failure detail", e );
             return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON, failureMessage( e ) );
         }
     }
@@ -143,7 +144,8 @@ public class SparqlQueryTool extends AbstractMcpTool {
         if ( e instanceof org.apache.jena.query.QueryCancelledException ) {
             return "query exceeded the " + TIMEOUT_MS / 1000 + " s time limit and was cancelled";
         }
-        return "query execution failed: " + ( e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName() );
+        // The detail may carry internal paths/state: it is logged by the caller, never returned (same text as /sparql).
+        return "query execution failed";
     }
 
     /** Renders a query execution's results by query form (SELECT/ASK/CONSTRUCT/DESCRIBE). */

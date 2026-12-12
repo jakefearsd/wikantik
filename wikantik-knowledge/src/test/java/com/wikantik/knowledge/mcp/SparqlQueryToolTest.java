@@ -225,7 +225,8 @@ class SparqlQueryToolTest {
     void aCancelledQueryIsReportedAsATimeout() {
         final String msg = SparqlQueryTool.failureMessage( new org.apache.jena.query.QueryCancelledException() );
         assertTrue( msg.contains( "time limit" ) && !msg.contains( "null" ), msg );
-        assertEquals( "query execution failed: boom", SparqlQueryTool.failureMessage( new RuntimeException( "boom" ) ) );
-        assertTrue( !SparqlQueryTool.failureMessage( new RuntimeException() ).contains( "null" ) );
+        // D5: the cause is logged, never echoed; same fixed text as the public REST endpoint.
+        assertEquals( "query execution failed", SparqlQueryTool.failureMessage( new RuntimeException( "secret /var/tdb2" ) ) );
+        assertEquals( "query execution failed", SparqlQueryTool.failureMessage( new RuntimeException() ) );
     }
 }

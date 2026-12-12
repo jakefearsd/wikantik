@@ -156,6 +156,13 @@ public class McpToolRegistry {
         // with no datasource it refuses at call time.
         readOnlyList.add( readerEngagementTool( engine ) );
 
+        // Featured pages curation. Registered unconditionally; the service is wired at datasource boot, so it is
+        // resolved per call, and with no datasource the tools refuse at call time.
+        final java.util.function.Supplier< com.wikantik.featured.FeaturedSelection > featured =
+                () -> com.wikantik.featured.FeaturedWiringHelper.serviceOf( engine );
+        readOnlyList.add( new GetFeaturedCurationTool( featured ) );
+        authorConfigurableList.add( new SetFeaturedCurationTool( featured ) );
+
         // Agent field reports (filed on /knowledge-mcp). Registered unconditionally; with no datasource it
         // answers "report store unavailable".
         readOnlyList.add( agentReportsTool( engine ) );

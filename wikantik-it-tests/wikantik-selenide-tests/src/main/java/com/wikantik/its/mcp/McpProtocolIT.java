@@ -66,7 +66,9 @@ public class McpProtocolIT extends WithMcpTestSetup {
             // Agent activity transparency — the field reports agents file through the knowledge endpoint
             "list_agent_reports",
             // Agent comment feedback loop — answer reader comment threads
-            "list_comment_threads", "respond_to_comment_thread"
+            "list_comment_threads", "respond_to_comment_thread",
+            // Featured pages curation
+            "get_featured_curation", "set_featured_curation"
     );
 
     @Test

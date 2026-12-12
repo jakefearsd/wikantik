@@ -486,6 +486,32 @@ snooze_opportunity
                   with no recorded reason is indistinguishable from a bug
                   six months later.
 
+get_featured_curation
+                  Read-only. The Featured pages curation: the stored config
+                  and the list it selects now. The list renders through the
+                  FeaturedPages plugin on Main; curating edits no page.
+                  Parameters: none.
+                  Output: { config: {source, curated:[{id, title, summary}],
+                  engagement:{days, metric, minVisitors}, updatedBy,
+                  updatedAt}, selection:[{canonicalId, slug, title,
+                  summary}] }.
+
+set_featured_curation
+                  Change which pages Featured shows. Parameters (all
+                  optional; an omitted one keeps its current value):
+                    source          curated | engagement |
+                                    curated_then_engagement
+                    curated         the whole curated list, in order; each
+                                    entry has id or slug, optional title
+                                    and summary. [] clears it.
+                    engagement      { days 1-90, metric reading|visitors,
+                                    minVisitors >= 0 }; omitted members keep
+                                    their value
+                  Output: { config, warnings, selection }. An unknown id or
+                  slug, or a bad bound, is refused and nothing is saved; a
+                  page that exists but is not eligible is kept with a
+                  warning. Edits no page. The change is audited.
+
 list_comment_threads
                   Read-only. Reader comment threads whose commenter ticked
                   "Agents may respond to this comment", oldest first.

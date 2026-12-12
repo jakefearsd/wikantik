@@ -10,7 +10,7 @@ instead of repeating the numbers.
 
 | Endpoint | Protocol | Tools | Access | Minimum key scope |
 |---|---|---|---|---|
-| `/wikantik-admin-mcp` | MCP (Streamable HTTP) | 23 read and write tools | `McpAccessFilter` | `mcp_admin` |
+| `/wikantik-admin-mcp` | MCP (Streamable HTTP) | 25 read and write tools | `McpAccessFilter` | `mcp_admin` |
 | `/knowledge-mcp` | MCP (Streamable HTTP) | 17 tools: 16 read-only plus `file_agent_report` | `McpAccessFilter`, registered as `KnowledgeMcpAccessFilter` (required scope `mcp_read`) | `mcp_read` |
 | `/work-mcp` | MCP (Streamable HTTP) | 16 work-management tools | API key only (see below) | `work` |
 | `/tools/*` | OpenAPI 3.1 over plain HTTP | 2 | `ToolsAccessFilter` | `tools` |
@@ -23,9 +23,9 @@ MCP bootstrapper (`/wikantik-admin-mcp`, `/knowledge-mcp`).
 The numbers above are what a default deployment advertises; a deployment without an optional subsystem advertises fewer.
 
 **`/wikantik-admin-mcp`** (registered in `McpToolRegistry`, verified against
-`McpProtocolIT.EXPECTED_TOOLS`, which lists 23):
+`McpProtocolIT.EXPECTED_TOOLS`, which lists 25):
 
-- 22 tools are always registered (everything in `EXPECTED_TOOLS` except `list_retrieval_queries`, including `list_reader_engagement`, which refuses at call time without a datasource).
+- 24 tools are always registered (everything in `EXPECTED_TOOLS` except `list_retrieval_queries`, including `list_reader_engagement`, which refuses at call time without a datasource).
 - `list_retrieval_queries` needs a datasource-backed query-log reader.
 - `rename_cluster`, `list_content_opportunities` and `snooze_opportunity` are
   registered unconditionally, but refuse at call time with an explanation when the
@@ -200,7 +200,7 @@ a bearer token.
 "Access" says what the tool can change: **read** tools never modify wiki content;
 **write** tools do.
 
-### /wikantik-admin-mcp (28 tools by default)
+### /wikantik-admin-mcp (30 tools by default)
 
 `list_agent_reports` lists agent field reports (window, kind of work, product, client, skill, outcome); the same data is at `GET /admin/agent-reports`.
 
@@ -233,6 +233,8 @@ returns as its instructions on `initialize`. Every write tool refuses system pag
 | `list_content_opportunities` | The ranked content-opportunity backlog; see [ContentIntelligence.md](ContentIntelligence.md) | read |
 | `list_reader_engagement` | Per-page reader engagement (views, typical active time, scroll depth, landings by channel, returning share, web vitals) from the analytics rollups | read |
 | `snooze_opportunity` | Decline an opportunity for 1-365 days with a required reason | write |
+| `get_featured_curation` | The Featured pages curation (config plus the list it selects now); the list renders through `[{FeaturedPages}]` on `Main` | read |
+| `set_featured_curation` | Change the Featured source, curated list or engagement settings; edits no page, audited | write |
 | `list_comment_threads` | Reader comment threads the commenter made available to agents, by page or cluster; each comment is marked `trusted` or not | read |
 | `respond_to_comment_thread` | Reply to, resolve or dismiss a comment thread as an agent; `resolve` needs a trusted comment, `dismiss` needs a reason | write (comments only) |
 | `list_attachments` | A page's attachments (name, size, version, author, `/attach/...` URL) | read |

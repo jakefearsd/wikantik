@@ -63,17 +63,18 @@ public class DefaultSystemPageRegistry implements com.wikantik.api.managers.Syst
     private static final String ANCHOR_RESOURCE = "About.md";
 
     /**
-     * System page that stays editable via MCP {@code update_page} when no
+     * System pages that stay editable via MCP {@code update_page} when no
      * {@link com.wikantik.api.managers.SystemPageRegistry#PROP_MCP_EDITABLE}
      * override is configured. {@code About} is editorial default content (and the
-     * discovery anchor), so it must remain curator-maintainable through the agent
-     * surface; destructive ops (delete/rename) stay blocked separately.
+     * discovery anchor) and {@code Main} is the front page, an ordinary page that
+     * agents maintain; both must remain curator-maintainable through the agent
+     * surface. Destructive ops (delete/rename) stay blocked separately.
      */
-    private static final String DEFAULT_MCP_EDITABLE = "About";
+    private static final Set<String> DEFAULT_MCP_EDITABLE = Set.of( "About", "Main" );
 
     private Set<String> systemPageNames = Collections.emptySet();
     private List<Pattern> extraPatterns = Collections.emptyList();
-    private Set<String> mcpEditableNames = Set.of( DEFAULT_MCP_EDITABLE );
+    private Set<String> mcpEditableNames = DEFAULT_MCP_EDITABLE;
 
     @Override
     public void initialize( final Engine engine, final Properties props ) {
@@ -256,7 +257,7 @@ public class DefaultSystemPageRegistry implements com.wikantik.api.managers.Syst
     private Set<String> parseMcpEditable( final Properties props ) {
         final String raw = props.getProperty( PROP_MCP_EDITABLE );
         if ( raw == null ) {
-            return Set.of( DEFAULT_MCP_EDITABLE );
+            return DEFAULT_MCP_EDITABLE;
         }
         final Set<String> names = new HashSet<>();
         for ( final String name : raw.split( "," ) ) {

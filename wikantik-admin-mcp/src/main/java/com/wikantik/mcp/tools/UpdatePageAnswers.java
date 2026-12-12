@@ -31,10 +31,8 @@ final class UpdatePageAnswers {
     /** Above this many characters a hash-mismatch answer omits {@code latestContent} (read_page windows instead). */
     static final int MAX_LATEST_CONTENT_CHARS = 20_000;
 
-    static final String SYSTEM_PAGE_HINT = "System pages ship with the wiki, so MCP never edits them. To change "
-        + "one, edit its file under docs/wikantik-pages/ and have an operator push it with "
-        + "`bin/remote.sh pages-push docs/wikantik-pages`; or an operator can list the page in "
-        + "wikantik.systemPages.mcpEditable to make it editable here.";
+    static final String SYSTEM_PAGE_HINT = "System pages ship with the wiki, so MCP does not edit them by default. "
+        + "An operator can list the page in wikantik.systemPages.mcpEditable to make it editable here.";
 
     private UpdatePageAnswers() {
     }

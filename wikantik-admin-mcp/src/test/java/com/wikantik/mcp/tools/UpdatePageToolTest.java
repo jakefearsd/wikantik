@@ -649,6 +649,22 @@ class UpdatePageToolTest {
     }
 
     @Test
+    void execute_doesNotRefuseMainAsASystemPageWithTheDefaultRegistry() throws Exception {
+        final com.wikantik.content.DefaultSystemPageRegistry sys = new com.wikantik.content.DefaultSystemPageRegistry();
+        sys.initialize( mock( com.wikantik.api.core.Engine.class ), new java.util.Properties() );
+        final PageManager pm = mock( PageManager.class );
+        when( pm.getPage( "Main" ) ).thenReturn( null );
+
+        final UpdatePageTool tool = new UpdatePageTool( helperMock(), pm, sys );
+        tool.setDefaultAuthor( "bot" );
+        final String text = textOf( tool.execute( Map.of(
+            "slug", "Main", "content", "# Main", "expectedContentHash", "anything" ) ) );
+
+        assertFalse( text.contains( "system page" ), text );
+        verify( pm ).getPage( "Main" );
+    }
+
+    @Test
     void execute_returnsErrorOnRuntimeExceptionFromPageManager() {
         final PageManager pm = mock( PageManager.class );
         when( pm.getPage( anyString() ) ).thenThrow( new RuntimeException( "DB offline" ) );
@@ -1116,7 +1132,8 @@ class UpdatePageToolTest {
         final UpdatePageTool tool = new UpdatePageTool( helperMock(), mock( PageManager.class ), sys );
         final String text = textOf( tool.execute( Map.of( "slug", "CSSRibbon", "content", "x", "expectedContentHash", "h" ) ) );
         assertTrue( text.contains( "system page" ), text );
-        assertTrue( text.contains( "pages-push" ) && text.contains( "mcpEditable" ), text );
+        assertTrue( text.contains( "mcpEditable" ), text );
+        assertFalse( text.contains( "pages-push" ), text );
     }
 
     @Test

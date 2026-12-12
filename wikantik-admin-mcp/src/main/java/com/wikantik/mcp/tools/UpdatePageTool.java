@@ -184,8 +184,8 @@ public class UpdatePageTool extends DefaultAuthorTool {
                 "body: it needs no hash, is re-applied if the page changes under the save, and costs a few tokens. " +
                 "Unknown argument names are refused. System pages (CSS themes, " +
                 "menu fragments, help pages, anything shipped with the wiki) cannot " +
-                "be edited via MCP: change the file under docs/wikantik-pages/ and have an operator " +
-                "run bin/remote.sh pages-push." )
+                "be edited via MCP unless an operator lists them in wikantik.systemPages.mcpEditable " +
+                "(About and Main are listed by default)." )
             .inputSchema( new McpSchema.JsonSchema(
                 "object", properties,
                 List.of( "slug" ), null, null, null ) )

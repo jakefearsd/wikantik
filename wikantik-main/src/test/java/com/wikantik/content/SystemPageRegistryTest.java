@@ -138,6 +138,16 @@ class SystemPageRegistryTest {
     }
 
     @Test
+    void mainIsMcpEditableByDefault() {
+        final DefaultSystemPageRegistry fresh = new DefaultSystemPageRegistry();
+        fresh.initialize( engine, new Properties() );
+
+        assertTrue( fresh.isMcpEditable( "Main" ), "Main must be MCP-editable with no property set" );
+        assertTrue( fresh.isMcpEditable( "About" ) );
+        assertFalse( fresh.isMcpEditable( "LeftMenu" ) );
+    }
+
+    @Test
     void testStructuralSystemPagesAreNotMcpEditable() {
         assertTrue( registry.isSystemPage( "TextFormattingRules" ) );
         assertFalse( registry.isMcpEditable( "TextFormattingRules" ),

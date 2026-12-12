@@ -41,7 +41,7 @@ public interface SystemPageRegistry extends Initializable {
     /**
      * Property listing system page names (comma-separated, exact) that remain
      * editable via the MCP {@code update_page} tool despite being system pages.
-     * Absent → the built-in default ({@code About}); an explicit empty value
+     * Absent → the built-in default ({@code About,Main}); an explicit empty value
      * opts every page back into full write-protection.
      */
     String PROP_MCP_EDITABLE = "wikantik.systemPages.mcpEditable";

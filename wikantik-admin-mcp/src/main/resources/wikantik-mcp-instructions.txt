@@ -128,10 +128,9 @@ navigation drift without an admin in the loop. Every write tool on this server r
   upload_attachment, delete_attachment, rename_attachment
                       → top-level error "system page — refusing to attach via MCP"
 
-If you genuinely need to change a system page, do not use the MCP surface: edit
-its file under docs/wikantik-pages/ and have an operator push it with
-bin/remote.sh pages-push docs/wikantik-pages (or list the page in
-wikantik.systemPages.mcpEditable). The update_page refusal carries this as hint. Read access (read_page,
+System pages are not editable over MCP unless an operator lists them in
+wikantik.systemPages.mcpEditable (default About,Main). The update_page refusal
+carries this as hint. Read access (read_page,
 get_backlinks, verify_pages, preview_structured_data, etc.) is unaffected.
 
 == Attachments / images ==

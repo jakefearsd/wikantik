@@ -121,7 +121,7 @@ public class RetrieveContextTool extends AbstractMcpTool {
             .description( "Discover which wiki pages/sections are relevant to a query. Returns {query, pages: [{name, url, " +
                 "score, summary, cluster, tags, contributingChunks, relatedPages, author, lastModified}], totalMatched}. " +
                 "To COMPOSE AN ANSWER, prefer assemble_bundle (cited section text). One call usually suffices — raise " +
-                "maxPages/chunksPerPage rather than re-querying with reworded queries. Ground any claim only in the " +
+                "maxPages/chunksPerPage rather than re-querying with reworded queries. Unknown filter keys are refused, and filters.tags must be an array of strings. Ground any claim only in the " +
                 "returned chunk text; do not add specifics that are not present." )
             .inputSchema( new McpSchema.JsonSchema(
                 "object", properties, List.of( "query" ), null, null, null ) )

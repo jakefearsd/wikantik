@@ -257,7 +257,8 @@ write_pages       Batch-create new wiki pages. Argument: pages, a non-empty
                   content required). Pages that already exist are failed
                   individually (use update_page to edit those). A related:
                   entry naming another page of the same batch raises no
-                  related.unresolved warning. Returns
+                  related.unresolved warning. A slug with whitespace is
+                  refused. Returns
                   {results: [{pageName, created, error?}], summary}.
 
 update_page       Edit an existing page. PREFER the edits argument for any
@@ -311,8 +312,8 @@ delete_pages      Batch-delete wiki pages. Required: slugs, confirm=true.
 rename_page       Rename a page, moving content, attachments, and version
                   history. Requires confirm=true. updateLinks=true (default)
                   rewrites referrers to the new name. System pages cannot be
-                  renamed. Returns {success, oldName, newName, finalName,
-                  linksUpdated}.
+                  renamed. newName must not contain whitespace. Returns
+                  {success, oldName, newName, finalName, linksUpdated}.
 
 rename_cluster    Rename a cluster across every page whose frontmatter names it,
                   carrying its sub-clusters along ("machine-learning" -> "ml"
@@ -332,7 +333,8 @@ upload_attachment Attach a base64-encoded file (image) to an existing page.
                   changeNote, overwrite (default false; true stores a new
                   version). Refuses system pages, bad names, over 10 MiB or
                   against the upload policy. Returns {uploaded, pageName,
-                  fileName, size, version, url, markdown}.
+                  fileName, size, version, url, markdown}; markdown is an
+                  image embed for images and a plain link for other files.
 
 list_attachments  List a page's attachments. Required: slug. Returns {page,
                   attachments: [{name, fileName, size, version, lastModified,
@@ -366,7 +368,8 @@ verify_pages      Compound check across multiple pages in one call. Required:
                   checks=["seo_readiness"] (opt-in) runs only the summary
                   length, tag presence, hub/related, and date checks; list
                   every check you want (valid: the five defaults plus
-                  seo_readiness and retrieval_readiness). Returns
+                  seo_readiness and retrieval_readiness; an unknown check
+                  name is refused). Returns
                   {pages: [{pageName, exists, version?, outboundLinks?,
                   brokenLinks?, backlinks?, metadata?, missingMetadata?,
                   seoWarnings?}], summary}. Use after creating or updating

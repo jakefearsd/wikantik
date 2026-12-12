@@ -110,7 +110,7 @@ public class VerifyPagesTool extends AbstractMcpTool {
                 .name( TOOL_NAME )
                 .description( "Verify the state of multiple wiki pages in a single call. " +
                         "Checks existence, broken links, backlinks, outbound links, and metadata completeness. " +
-                        "Returns per-page details and a summary. Use after creating or updating pages to confirm integrity." )
+                        "Unknown check names are refused. Returns per-page details and a summary. Use after creating or updating pages to confirm integrity." )
                 .inputSchema( new McpSchema.JsonSchema( "object", properties, List.of( "slugs" ), null, null, null ) )
                 .outputSchema( outputSchema )
                 .annotations( new McpSchema.ToolAnnotations( null, true, false, true, null, null ) )

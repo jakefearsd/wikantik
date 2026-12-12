@@ -87,7 +87,7 @@ public class UploadAttachmentTool extends AbstractMcpTool implements AuthorConfi
         return McpSchema.Tool.builder()
                 .name( TOOL_NAME )
                 .description( "Attach a file (usually an image) to an existing page. Paste the returned 'markdown' into the "
-                        + "page body to show the image; it resolves on the page the file is attached to. Refuses system "
+                        + "page body to show the image (for a non-image file it is a plain link); it resolves on the page the file is attached to. Refuses system "
                         + "pages, invalid names, content over 10 MiB or outside the wiki's upload policy, and an existing "
                         + "name unless overwrite=true. Returns {uploaded, pageName, fileName, size, version, url, markdown}." )
                 .inputSchema( new McpSchema.JsonSchema( "object", properties,

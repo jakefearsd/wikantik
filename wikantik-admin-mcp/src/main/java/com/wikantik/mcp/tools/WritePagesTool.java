@@ -114,7 +114,7 @@ public class WritePagesTool extends DefaultAuthorTool {
                 "system-page registry (CSS themes, menu fragments, help pages, anything shipped " +
                 "with the wiki). Per-page {created, error?} results let the agent retry only " +
                 "the failures. A related: entry naming another page of the same batch raises no " +
-                "related.unresolved warning." )
+                "related.unresolved warning. A slug containing spaces or other whitespace is refused." )
             .inputSchema( new McpSchema.JsonSchema(
                 "object", properties, List.of( "pages" ), null, null, null ) )
             .outputSchema( outputSchema )

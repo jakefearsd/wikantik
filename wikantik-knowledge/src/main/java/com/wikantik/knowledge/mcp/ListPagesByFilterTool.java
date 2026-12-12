@@ -92,6 +92,7 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
                 .name( TOOL_NAME )
                 .description( "List wiki pages matching a structural filter (type, cluster, tags, freshness). " +
                         "The tags filter also matches inline #tags; descriptors carry them in inlineTags. " +
+                        "type must be one of hub, article, reference, runbook, design; any other value is refused. " +
                         "Returns {pages: [PageDescriptor], count}. Prefer this over free-text retrieval for " +
                         "structural queries — it reads the canonical page index directly and does not depend " +
                         "on the retrieval pipeline." )

@@ -109,6 +109,7 @@ public class RenamePageTool extends AbstractMcpTool implements AuthorConfigurabl
                 .name( TOOL_NAME )
                 .description( "Rename a wiki page, moving its content and optionally updating all referencing pages. " +
                         "Requires confirm=true as a safety guard. System pages cannot be renamed. " +
+                        "newName must not contain spaces or other whitespace. " +
                         "Returns {success, oldName, newName, finalName}." )
                 .inputSchema( new McpSchema.JsonSchema( "object", properties,
                         List.of( "oldName", "newName", "confirm" ), null, null, null ) )

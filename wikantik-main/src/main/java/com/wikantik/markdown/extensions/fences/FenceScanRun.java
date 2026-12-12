@@ -132,6 +132,10 @@ final class FenceScanRun {
             emitFence();
             return;
         }
+        if ( container > 0 && isBlank( line, pos ) ) {
+            content.append( '\n' );     // Flexmark empties a whitespace-only line inside a list item (not at top level or in a quote)
+            return;
+        }
         pos += countSpaces( line, pos, openIndent );
         content.append( rawContent( raw, line, pos ) ).append( '\n' );
     }

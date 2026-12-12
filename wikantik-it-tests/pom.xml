@@ -36,6 +36,7 @@
     <!-- Longest first: a -T 4 reactor starts modules in this order, so the short sso and dense modules fill in last. -->
     <module>wikantik-it-test-work</module>
     <module>wikantik-it-test-custom-jdbc</module>
+    <module>wikantik-it-test-custom-jdbc-editor</module>
     <module>wikantik-it-test-rest</module>
     <module>wikantik-it-test-sso</module>
     <module>wikantik-it-test-dense</module>

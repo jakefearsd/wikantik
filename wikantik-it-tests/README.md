@@ -7,10 +7,12 @@ plus a PostgreSQL 19 + pgvector container (the `pgvector/pgvector:0.8.7-pg19` im
 submodule. Schema is applied by the production `migrate.sh` script, and
 `src/main/resources/sql/it-test-seed.sql` adds the test fixtures.
 
-There are **four default IT modules**: `wikantik-it-test-rest`,
-`wikantik-it-test-sso`,
-`wikantik-it-test-custom-jdbc`, `wikantik-it-test-dense` (`wikantik-selenide-tests`
-is a shared support module, not a runnable IT suite of its own). There is
+There are **six default IT modules**: `wikantik-it-test-work`, `wikantik-it-test-rest`,
+`wikantik-it-test-sso`, `wikantik-it-test-custom-jdbc`, `wikantik-it-test-custom-jdbc-editor`,
+`wikantik-it-test-dense` (`wikantik-selenide-tests` is a shared support module, not a runnable
+IT suite of its own). The Selenide browser suite is split across the two `custom-jdbc` modules so they
+run concurrently: the classes in `src/main/resources/it/editor-suite-classes.txt` run in
+`-custom-jdbc-editor` (failsafe `includesFile`), all the others in `-custom-jdbc` (`excludesFile`). There is
 also an opt-in **Authentik SCIM full-loop** suite
 (`wikantik-it-test-scim-fullloop`), built only under the `-Pscim-fullloop`
 profile and always run sequentially — never folded into a parallel run.
@@ -61,7 +63,7 @@ mvn clean install -Pintegration-tests -fae
 or one module at a time via the wrapper script:
 
 ```bash
-bin/run-tests.sh --module rest   # work|rest|sso|custom-jdbc|dense|scim-fullloop|ha
+bin/run-tests.sh --module rest   # work|rest|sso|custom-jdbc|custom-jdbc-editor|dense|scim-fullloop|ha
 bin/run-tests.sh --fullloop      # ONLY the opt-in Authentik SCIM full-loop
 ```
 

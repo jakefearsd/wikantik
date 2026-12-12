@@ -63,8 +63,12 @@
         <artifactId>exec-maven-plugin</artifactId>
       </plugin>
 
+      <!-- Everything except the editor group, which wikantik-it-test-custom-jdbc-editor runs from the same file. -->
       <plugin>
         <artifactId>maven-failsafe-plugin</artifactId>
+        <configuration>
+          <excludesFile>${project.basedir}/../src/main/resources/it/editor-suite-classes.txt</excludesFile>
+        </configuration>
       </plugin>
 
       <plugin>

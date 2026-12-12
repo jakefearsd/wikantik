@@ -1,0 +1,8 @@
+# The editor group of the Selenide browser suite: one failsafe pattern per line.
+# wikantik-it-test-custom-jdbc-editor runs ONLY these (includesFile); wikantik-it-test-custom-jdbc runs
+# everything else in wikantik-selenide-tests (excludesFile). This is the only place the split is written.
+**/RichEditorIT.java
+**/PlantUmlDiagramsIT.java
+**/LivePreviewKeyboardIT.java
+**/StructuredFrontmatterEditorIT.java
+**/PasteAsMarkdownIT.java

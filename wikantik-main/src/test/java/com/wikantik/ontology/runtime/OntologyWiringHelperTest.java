@@ -52,6 +52,17 @@ class OntologyWiringHelperTest {
     }
 
     @Test
+    void anUnrecognisedBooleanFallsBackToTheDeclaredDefault() {
+        final java.util.Properties p = new java.util.Properties();
+        p.setProperty( "k.typo", "ture" );
+        p.setProperty( "k.upper", " FALSE " );
+        assertTrue( OntologyWiringHelper.boolProperty( p, "k.typo", true ) );
+        assertFalse( OntologyWiringHelper.boolProperty( p, "k.typo", false ) );
+        assertFalse( OntologyWiringHelper.boolProperty( p, "k.upper", true ) );
+        assertTrue( OntologyWiringHelper.boolProperty( p, "k.absent", true ) );
+    }
+
+    @Test
     void aBadNumberFallsBackToTheDeclaredDefault() {
         final java.util.Properties p = new java.util.Properties();
         p.setProperty( "k.n", "twenty" );

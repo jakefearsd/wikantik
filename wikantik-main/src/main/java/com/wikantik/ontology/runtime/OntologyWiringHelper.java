@@ -128,9 +128,25 @@ public final class OntologyWiringHelper {
         return coordinator;
     }
 
-    /** A boolean property, trimmed: Properties keeps trailing spaces. */
+    /**
+     * A boolean property, trimmed (Properties keeps trailing spaces) and case-insensitive; a value that is
+     * neither {@code true} nor {@code false} logs a warning and falls back to the default.
+     */
     static boolean boolProperty( final Properties props, final String key, final boolean def ) {
-        return Boolean.parseBoolean( props.getProperty( key, String.valueOf( def ) ).trim() );
+        final String raw = props.getProperty( key );
+        if ( raw == null ) {
+            return def;
+        }
+        final String v = raw.trim();
+        if ( "true".equalsIgnoreCase( v ) ) {
+            return true;
+        }
+        if ( "false".equalsIgnoreCase( v ) ) {
+            return false;
+        }
+        // A typo in the properties file must be visible; the default keeps startup alive.
+        LOG.warn( "Property '{}' value '{}' is not true or false; using default {}", key, raw, def );
+        return def;
     }
 
     /** A number property, trimmed; a malformed value logs a warning and falls back to the default. */

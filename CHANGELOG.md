@@ -10,6 +10,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Obsidian export (BH-A5): two attachments whose names differ only in characters the export replaces no longer collide; the second gets `~2` before its extension and links point at the file written (before, the download was truncated with "duplicate zip entry").
 - Import and cluster rename (BH-A16): a page that was stored but whose post-save handling failed now counts as saved, with a `post_save_failed` warning, instead of a failure; a retried import no longer refuses it as "already exists". The warning carries the same generic text as REST and MCP saves.
 - Agent page outline (BH-A8): a code fence indented 1–3 spaces is recognised, so `##` lines inside it are no longer listed as headings.
+- Agent page outline (BH-A23): a heading indented 1–3 spaces is now listed; 4 or more is still code.
+- Diagrams (BH-A12): a mermaid or PlantUML fence containing a control character, a lone surrogate or a Unicode noncharacter is drawn instead of shown as source; a tampered fence token is still refused.
+- Mentions (BH-A14): frontmatter detection for unlinked mentions now uses the page parser's rule, so a `---` line with trailing blanks no longer opens or closes frontmatter.
+- SPARQL (BH-A6, BH-A21): a query that parses but cannot be built now answers 400 "invalid SPARQL query" instead of a container error page; MCP `sparql_query` failures return the fixed text "query execution failed", as the public endpoint does, with the cause logged.
+- Ontology settings (BH-A15): a boolean setting that is neither `true` nor `false` (say `ture`) logs a warning and uses its default instead of silently meaning false.
+- Obsidian import (BH-A10): another user's import job answers 404 like an unknown id, not 403.
+- Admin MCP (BH-A17): `update_page` refuses a null metadata value with the same message as `write_pages`.
+- MCP (BH-A18): the protocol guard parses each request body once instead of up to three times.
+- Diagram links in page references (BH-A11): the fence scanner counts a tab as indent to the next multiple of 4 columns, and a blank line inside a list-item fence is empty, as the renderer does. A block quote inside a list item is still not modelled (backlog).
+- MCP tool descriptions (BH-A20) state the validation tightened in 2.9.14: the `list_pages_by_filter` type list, `retrieve_context` filter keys, `verify_pages` check names, whitespace in new page names, and the plain link `upload_attachment` returns for a non-image.
 
 ## [2.9.14] - 2026-12-11
 

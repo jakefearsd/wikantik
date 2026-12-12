@@ -99,8 +99,8 @@ onto a raw `mvn clean install -Pintegration-tests` invocation yourself.
   See [`bin/db/migrations/README.md`](bin/db/migrations/README.md).
 - **`bin/` scripts have `--help`.** When adding or modifying a script,
   keep its top-of-file docstring accurate — it's what `--help` prints.
-- **Don't commit generated files.** `Main.md` is built from
-  `Main.pins.yaml`; `target/` is gitignored; `tomcat/` is local-only.
+- **Don't commit generated files.** `target/` is gitignored; `tomcat/` is
+  local-only.
 
 ### Pull requests
 

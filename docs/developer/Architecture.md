@@ -93,7 +93,7 @@ Counted from `web.xml` as of 2.8.3:
 ## Find the design decisions
 
 - ADRs live in `docs/adr/`; see [the ADR index](../adr/README.md). `CONTEXT.md` at the repository root is the domain glossary.
-- [StructuralSpineDesign](../wikantik-pages/StructuralSpineDesign.md) describes the machine-queryable structural index. `Main.md` is generated from `Main.pins.yaml`; edit the pins file, never `Main.md`.
+- [StructuralSpineDesign](../wikantik-pages/StructuralSpineDesign.md) describes the machine-queryable structural index. `Main` is an ordinary page; only an Admin may write it (`wikantik.systemPages.adminEditOnly`).
 - [ADR-0009](../adr/0009-cluster-taxonomy-is-frontmatter-projection-not-filesystem-hierarchy.md) records that a cluster is a frontmatter projection, not a directory tree.
 - Schema changes need a numbered migration under `bin/db/migrations/` (`V<NNN>__description.sql`, idempotent, DDL only); see `bin/db/migrations/README.md`.
 - Configuration keys are declared in `wikantik-main/src/main/resources/ini/wikantik.properties`, and `ConfigSurfaceDriftTest` in `wikantik-war` fails the build on drift.

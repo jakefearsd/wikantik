@@ -113,7 +113,7 @@ Following [[WikantikArchitecture|Wikantik System Architecture]] and [[WikantikDe
 | **`wikantik-insights`** | Closed-loop Content Intelligence: search-visibility snapshot ingest, `agent_gap` / `striking_distance` / `decay` rules, traffic gating, `EffectEvaluator`, and `WeightCalibrator`. |
 | **`wikantik-rest`** | JSON REST APIs (`/api/structure/*`, `/api/pages/*`, `/admin/insights/*`, `/admin/agent-grade-audit`) backing the React SPA and structured frontmatter curation panels. |
 | **`wikantik-observability`** | Prometheus metrics (`/api/health/*`), OpenTelemetry correlation (`SA-2`), sliding-window per-client MCP rate limiting (`~50 req/s`), and JFR profiling. |
-| **`wikantik-extract-cli`** | Offline CLI utilities: deterministic `Main.md` generation from `Main.pins.yaml` (`GenerateMainPageCli`), ULID backfill, and corpus-divergence validation. |
+| **`wikantik-extract-cli`** | Offline CLI utilities: configuration-reference generation (`GenerateConfigReferenceCli`), ULID backfill, and corpus-divergence validation. |
 
 ---
 

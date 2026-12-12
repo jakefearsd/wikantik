@@ -31,7 +31,7 @@ related:
 > `Main.md` projection. Page Graph edges are now strictly real wiki
 > links.
 
-> **Status (2026-10-13).** All phases shipped: canonical IDs, `Main.md` generation and save-time enforcement. `StructuralSpinePageFilter` auto-assigns a missing `canonical_id` on save (flag `wikantik.structural_spine.enforcement.enabled`, default true). A hub page now declares each cluster and the `hubs:` field is gone (see [ClusterDeclarationDesign](ClusterDeclarationDesign)). `Main.md` is generated from `docs/wikantik-pages/Main.pins.yaml` by `GenerateMainPageCli` (`wikantik-extract-cli`), and CI's `MainPageRegressionTest` fails on a hand edit; there is no `bin/generate-main-page.sh`. The sections below are the original design and are left as written, apart from open question 2, which now records its resolution.
+> **Status (2026-10-13).** All phases shipped: canonical IDs, save-time enforcement (the `Main.md` generator was retired 2026-12-11: `Main` is now an ordinary, Admin-only page). `StructuralSpinePageFilter` auto-assigns a missing `canonical_id` on save (flag `wikantik.structural_spine.enforcement.enabled`, default true). A hub page now declares each cluster and the `hubs:` field is gone (see [ClusterDeclarationDesign](ClusterDeclarationDesign)). `Main.md` is generated from `docs/wikantik-pages/Main.pins.yaml` by `GenerateMainPageCli` (`wikantik-extract-cli`), and CI's `MainPageRegressionTest` fails on a hand edit; there is no `bin/generate-main-page.sh`. The sections below are the original design and are left as written, apart from open question 2, which now records its resolution.
 
 # Structural Spine Design
 
@@ -304,12 +304,14 @@ These mirror the existing `wiki://pages` / `wiki://recent-changes` resources, gi
 
 ## `Main.md` generation
 
+> **Retired 2026-12-11.** The generator, template and pins file were deleted; `Main` is an ordinary page that only an Admin may write (`wikantik.systemPages.adminEditOnly`) and agents edit with `update_page`. This section is the original design, kept for history.
+
 Today `Main.md` is hand-curated prose. Post-structural-spine, it is generated.
 
 - **Template:** `wikantik-wikipages/src/main/templates/Main.md.mustache` (or equivalent). Static boilerplate + a `{{#clusters}} … {{/clusters}}` loop.
 - **Generator:** `bin/generate-main-page.sh` calls `GET /api/structure/clusters` against a freshly-built WAR (or, offline, reads frontmatter directly via a CLI in `wikantik-extract-cli`) and renders the template.
 - **Build-time integration:** the WAR build runs the generator during `wikantik-wikipages-builder`'s `package` phase, so `Main.md` always ships in sync with the frontmatter it summarises.
-- **Editorial override:** curators can still pin specific pages ("featured" section) via a small `docs/wikantik-pages/Main.pins.yaml` file — the template reads both the structural output and the pins.
+- **Editorial override:** curators can still pin specific pages ("featured" section) via a small pins file — the template reads both the structural output and the pins.
 
 No hand edits to `Main.md` after generation lands. `apache-rat` / pre-commit refuses commits that modify `Main.md` directly.
 
@@ -385,7 +387,7 @@ Run the harness against the dogfoodable cluster first:
 
 - Generate `Main.md` from structural data.
 - `diff` against the committed hand-curated version — expect convergence after a week of authoring work.
-- Any remaining divergence represents either editorial pins (add to `Main.pins.yaml`) or actual taxonomy fixes.
+- Any remaining divergence represents either editorial pins (add to the pins file) or actual taxonomy fixes.
 
 ## Effort and sequencing
 

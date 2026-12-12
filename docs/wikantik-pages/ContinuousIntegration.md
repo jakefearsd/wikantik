@@ -54,7 +54,7 @@ The nightly retrieval-quality run is not part of any workflow. It is scheduled i
 
 ## Content checks
 
-Page-level rules are enforced where pages are written, not by a CI job: the save-time structural-spine filter and the frontmatter schema validator (see [Frontmatter Conventions](FrontmatterConventions) and [Agent-Grade Content Design](AgentGradeContentDesign)). The repository's generated `Main.md` is guarded by `MainPageRegressionTest` (in `wikantik-extract-cli`), which fails if it drifts from `Main.pins.yaml`; like the rest of the unit suite it runs weekly and locally, not per push.
+Page-level rules are enforced where pages are written, not by a CI job: the save-time structural-spine filter and the frontmatter schema validator (see [Frontmatter Conventions](FrontmatterConventions) and [Agent-Grade Content Design](AgentGradeContentDesign)). `Main` is an ordinary page, not generated; only an Admin may write it (`wikantik.systemPages.adminEditOnly`).
 
 ## See Also
 

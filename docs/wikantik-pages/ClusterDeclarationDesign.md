@@ -391,9 +391,7 @@ a tree would close is "make `ls` describe the shape." The existing agent surface
 already answers that question with more information, and a server-less consumer
 already has full frontmatter in every file. Should a filesystem-shaped view ever
 be wanted, it is a small post-processing pass over frontmatter, or one more
-template in `GenerateMainPageCli` - which already generates `Main.md` from
-`Main.pins.yaml` under CI enforcement (`MainPageRegressionTest`, `--check`
-mode). **It is not wanted. No work is proposed, now or later.**
+template in a generator CLI such as `GenerateConfigReferenceCli`. **It is not wanted. No work is proposed, now or later.**
 
 ## Phases
 

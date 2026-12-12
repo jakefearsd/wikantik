@@ -506,7 +506,11 @@ set_featured_curation
                                     and summary. [] clears it.
                     engagement      { days 1-90, metric reading|visitors,
                                     minVisitors >= 0 }; omitted members keep
-                                    their value
+                                    their value. Metric reading ranks by
+                                    visitors x a reading-time factor (capped
+                                    at 5 minutes) x a continued-click factor;
+                                    visitors counts visitors alone. Defaults:
+                                    days 28, minVisitors 3.
                   Output: { config, warnings, selection }. An unknown id or
                   slug, or a bad bound, is refused and nothing is saved; a
                   page that exists but is not eligible is kept with a

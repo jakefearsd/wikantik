@@ -208,7 +208,7 @@ The authoritative per-tool descriptions are in
 `wikantik-admin-mcp/src/main/resources/wikantik-mcp-instructions.txt`, which the server
 returns as its instructions on `initialize`. Every write tool refuses system pages
 (CSS themes, menu fragments, help pages, `Main`) unless the page is listed in
-`wikantik.systemPages.mcpEditable` (default `About`).
+`wikantik.systemPages.mcpEditable` (default `About,Main`).
 
 | Tool | Purpose | Access |
 |---|---|---|

@@ -17,16 +17,7 @@ summary: 'A technical knowledge wiki for human reading and AI agent retrieval: {
 
 ### Featured Technical Deep Dives
 
-- [Bend Language (Bend 2): Proofs, LAWS & GPU Parallelism](BendLanguage) — Compile-time inductive proofs, LAWS invariants, and C/CUDA/Metal interaction-net execution vs HVM2
-- [Google OR-Tools CP-SAT in Production](GoogleOrToolsInPractice) — Parallel portfolio workers, interval scheduling, warm starts, unsat-core debugging, and vehicle routing
-- [Open-Source Coding Agent Stack](OpenSourceCodingAgentStack) — Vendor-neutral setup with Aider, OpenHands, Cline, Goose, LiteLLM budgets, and vLLM or Ollama models
-- [Agentic Engineering Case Studies](AgenticEngineeringCaseStudies) — Production coding-agent deployments at Stripe, Uber, Airbnb, Google, Block, and Shopify with DORA and METR data
-- [Vector Indexing Internals: HNSW, IVF & PQ](VectorIndexingInternals) — Graph construction, quantization memory math, pgvector 0.8 iterative filtered scans, and recall tuning
-- [Open-Source Optimization Solvers: HiGHS, SCIP & CP-SAT](OpenSourceOptimizationSolvers) — Benchmarks, licensing (MIT/Apache 2.0), simplex vs branch-and-cut internals, and MathOpt integration
-- [RDF Triple Stores Compared: Jena TDB2, GraphDB, Oxigraph & QLever](LinkedDataAndTripleStores) — SPO index layouts, SPARQL 1.2 query planning, SHACL validation, and MVCC storage compaction
-- [History of Operations Research](HistoryOfOperationsResearch) — From Patrick Blackett's WWII Circus and Dantzig's 1947 simplex method to modern MILP and CP-SAT
-- [Interval Trees: Overlap Search in O(log n + k)](IntervalTrees) — Centered vs max-augmented red-black interval trees with Python, Java, and Linux kernel rmap internals
-- [Preventing Data Leakage with Scikit-Learn Pipelines](ScikitLearnPipelines) — Fold-isolated preprocessing with Pipeline, ColumnTransformer, TargetEncoder, and skops serialization
+[{FeaturedPages}]()
 
 ### AI & Machine Learning
 

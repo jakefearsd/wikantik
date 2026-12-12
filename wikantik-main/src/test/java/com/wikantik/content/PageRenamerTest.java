@@ -125,6 +125,23 @@ public class PageRenamerTest {
         Assertions.assertEquals( refCount+1, refs.size(), "wrong list size" );
     }
 
+    /** Main is admin-edit-only, but the link rewrite a rename does is a derived save, not a caller edit. */
+    @Test
+    public void aNonAdminRenameStillRewritesTheLinkInMain() throws Exception {
+        try {
+            m_engine.saveText( "TestPage", "foofoo" );
+            m_engine.saveText( "Main", "see [TestPage](TestPage)" );
+            final Page p = m_engine.getManager( PageManager.class ).getPage( "TestPage" );
+            final Context context = Wiki.context().create( m_engine, p );
+            m_engine.getManager( PageRenamer.class ).renamePage( context, "TestPage", "FooTest", true );
+
+            final String data = m_engine.getManager( PageManager.class ).getPureText( "Main", WikiProvider.LATEST_VERSION );
+            Assertions.assertTrue( data.contains( "(FooTest)" ), "Main's link not rewritten: " + data );
+        } finally {
+            m_engine.deleteQuietly( "Main" );
+        }
+    }
+
     @Test
     public void testReferrerChange() throws Exception  {
         m_engine.saveText("TestPage", "foofoo" );

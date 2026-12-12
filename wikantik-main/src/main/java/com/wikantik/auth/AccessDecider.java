@@ -34,6 +34,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -60,6 +61,17 @@ final class AccessDecider {
 
     private static final Decision ALLOWED = new Decision( true, null );
 
+    /** Property naming the pages only an Admin may write: comma-separated, trimmed, case-sensitive page names. */
+    static final String PROP_ADMIN_EDIT_ONLY = "wikantik.systemPages.adminEditOnly";
+
+    /** Default of {@link #PROP_ADMIN_EDIT_ONLY}; also the value in force before {@link #configure} runs. */
+    static final String DEFAULT_ADMIN_EDIT_ONLY = "Main";
+
+    private static final String[] WRITE_ACTIONS = { "edit", "upload", "modify", "rename", "delete" };
+
+    /** The pages only AllPermission may write; swapped whole by {@link #configure}. */
+    private volatile Set< String > adminEditOnly = parsePageNames( DEFAULT_ADMIN_EDIT_ONLY );
+
     private final ManagerLookup managers;
     private final BootstrapAdminOverride bootstrap;
     private final PrivateClusterAccess privateClusters;
@@ -69,6 +81,30 @@ final class AccessDecider {
         this.managers = managers;
         this.bootstrap = bootstrap;
         this.privateClusters = privateClusters;
+    }
+
+    /** Reads the admin-edit-only page list; an explicit blank value restricts no page. */
+    void configure( final Properties properties ) {
+        adminEditOnly = parsePageNames( properties.getProperty( PROP_ADMIN_EDIT_ONLY, DEFAULT_ADMIN_EDIT_ONLY ) );
+    }
+
+    private static Set< String > parsePageNames( final String csv ) {
+        return Arrays.stream( csv.split( "," ) ).map( String::trim ).filter( n -> !n.isEmpty() )
+            .collect( Collectors.toUnmodifiableSet() );
+    }
+
+    /** True when {@code pagePerm} would write a page that only an Admin may write. */
+    private boolean isAdminEditOnlyWrite( final PagePermission pagePerm ) {
+        final String pageName = pagePerm.getPage();
+        if( !adminEditOnly.contains( pageName ) ) {
+            return false;
+        }
+        for( final String action : WRITE_ACTIONS ) {
+            if( pagePerm.implies( new PagePermission( pagePerm.getWiki() + ":" + pageName, action ) ) ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -91,6 +127,10 @@ final class AccessDecider {
         }
         if( !( permission instanceof PagePermission pagePerm ) ) {
             return ALLOWED;
+        }
+        // Admins returned above, so everyone reaching here is refused a write to an admin-edit-only page.
+        if( isAdminEditOnlyWrite( pagePerm ) ) {
+            return new Decision( false, "admin-edit-only" );
         }
         final String pageName = pagePerm.getPage();
         // Metadata-free on purpose: the page below feeds ONLY aclManager().getPermissions()

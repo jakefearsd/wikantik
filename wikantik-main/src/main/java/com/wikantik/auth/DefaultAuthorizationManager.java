@@ -240,6 +240,7 @@ public class DefaultAuthorizationManager implements AuthorizationManager {
         staticPolicy.initialize( engine, properties );
         bootstrap.configureFrom( properties );
         privateClusters.configure( properties );
+        decider.configure( properties );
     }
 
     /**

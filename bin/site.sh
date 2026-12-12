@@ -79,7 +79,8 @@ if [[ "${SKIP_BUILD}" -eq 0 ]]; then
     # --it (not bare --parallel): Phase 1 already ran + installed the unit
     # reactor, so run ONLY the default-gate IT modules here; bare --parallel
     # would re-run the whole unit suite.
-    "${AB}" start siteit -- env MAVEN_ARGS=-Pcoverage bin/run-tests.sh --it --parallel 4
+    # --no-cache: a module restored from the Maven build cache runs no tests, so it would write no coverage data.
+    "${AB}" start siteit -- env MAVEN_ARGS=-Pcoverage bin/run-tests.sh --it --parallel 4 --no-cache
     wait_done siteit "IT coverage run"
     echo "==> Aggregate coverage exec"
     mvn -q -Pcoverage -pl wikantik-coverage-report \

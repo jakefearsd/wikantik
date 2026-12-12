@@ -31,7 +31,7 @@ related:
 > `Main.md` projection. Page Graph edges are now strictly real wiki
 > links.
 
-> **Status (2026-10-13).** All phases shipped: canonical IDs, save-time enforcement (the `Main.md` generator was retired 2026-12-11: `Main` is now an ordinary, Admin-only page). `StructuralSpinePageFilter` auto-assigns a missing `canonical_id` on save (flag `wikantik.structural_spine.enforcement.enabled`, default true). A hub page now declares each cluster and the `hubs:` field is gone (see [ClusterDeclarationDesign](ClusterDeclarationDesign)). `Main.md` is generated from `docs/wikantik-pages/Main.pins.yaml` by `GenerateMainPageCli` (`wikantik-extract-cli`), and CI's `MainPageRegressionTest` fails on a hand edit; there is no `bin/generate-main-page.sh`. The sections below are the original design and are left as written, apart from open question 2, which now records its resolution.
+> **Status (2026-10-13).** All phases shipped: canonical IDs, save-time enforcement (the `Main.md` generator was retired 2026-12-11: `Main` is now an ordinary, Admin-only page). `StructuralSpinePageFilter` auto-assigns a missing `canonical_id` on save (flag `wikantik.structural_spine.enforcement.enabled`, default true). A hub page now declares each cluster and the `hubs:` field is gone (see [ClusterDeclarationDesign](ClusterDeclarationDesign)). `Main` is no longer generated (see the retirement note below), and there is no `bin/generate-main-page.sh`. The sections below are the original design and are left as written, apart from open question 2, which now records its resolution.
 
 # Structural Spine Design
 

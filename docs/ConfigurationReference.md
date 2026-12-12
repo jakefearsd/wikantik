@@ -907,6 +907,7 @@ Full descriptions (truncated above to keep the table scannable):
 | `wikantik.analytics.readback.days` | `int` | `3` | `wikantik_analytics_readback_days` | Number of trailing days the read-back recomputes on each run. |
 | `wikantik.analytics.readback.hours` | `int` | `24` | `wikantik_analytics_readback_hours` | Hours between read-back runs. |
 | `wikantik.analytics.site.host` | `string` | *(blank: the host of the configured base URL (wikantik.baseURL).)* | `wikantik_analytics_site_host` | Host name recorded as site_host on the rollup rows. |
+| `wikantik.featured.engagement.refreshHours` | `int` | `24` | `wikantik_featured_engagement_refreshHours` | Hours between recomputations of the engagement ranking behind `[{FeaturedPages}]`. |
 
 ## Citations
 

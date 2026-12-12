@@ -25,6 +25,10 @@ import org.apache.logging.log4j.Logger;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import com.wikantik.audit.AuditCategory;
+import com.wikantik.audit.AuditOutcome;
+
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -47,7 +51,6 @@ public final class FeaturedSelection {
     private final FeaturedCurationStore store;
     private final PageCatalog catalog;
     private final Map< String, CurationSource > sources;
-    @SuppressWarnings( "unused" ) // used by update() in Task 4
     private final Consumer< AuditEntry > audit;
 
     private volatile List< FeaturedPage > cache;
@@ -86,6 +89,69 @@ public final class FeaturedSelection {
         } catch( final NoSuchAlgorithmException e ) {
             throw new IllegalStateException( "SHA-256 unavailable", e );
         }
+    }
+
+    /** The saved config plus advisory warnings (curated pages that will be skipped). */
+    public record UpdateResult( CurationConfig config, List< String > warnings ) {}
+
+    /**
+     * Applies a curation change. Refuses (saving and auditing nothing) on an unknown canonical id, a bad source or
+     * bad engagement bounds; an id that exists but is not eligible is kept with a warning.
+     */
+    public UpdateResult update( final CurationUpdate u, final String actor, final String channel ) {
+        final CurationConfig current = store.load();
+        final List< CuratedEntry > curated = u.curated() == null ? current.curated() : u.curated();
+        final EngagementSettings engagement = u.engagement() == null ? current.engagement() : u.engagement();
+        final List< String > warnings = u.curated() == null ? List.of() : checkCurated( curated );
+        final CurationConfig next = new CurationConfig( u.source() == null ? current.source() : u.source(),
+                curated, engagement, actor, Instant.now() );
+        store.save( next );
+        if ( !engagement.equals( current.engagement() ) ) {
+            refreshEngagement();
+        }
+        invalidate();
+        audit.accept( AuditEntry.builder().eventTime( Instant.now() ).category( AuditCategory.ADMIN )
+                .eventType( "featured.curation.update" ).actorId( actor ).actorType( "user" )
+                .targetType( "featured_curation" ).targetId( "front" ).outcome( AuditOutcome.SUCCESS )
+                .detail( "{\"source\":\"" + jsonEscape( next.source() ) + "\",\"curatedCount\":" + curated.size()
+                        + ",\"channel\":\"" + jsonEscape( channel ) + "\"}" )
+                .build() );
+        return new UpdateResult( next, List.copyOf( warnings ) );
+    }
+
+    private List< String > checkCurated( final List< CuratedEntry > curated ) {
+        final List< String > unknown = new ArrayList<>();
+        final List< String > warnings = new ArrayList<>();
+        for ( final CuratedEntry e : curated ) {
+            final Optional< FeaturedPage > page = catalog.resolve( e.id() );
+            if ( page.isEmpty() ) {
+                unknown.add( e.id() );
+            } else if ( !catalog.eligible( page.get().slug() ) ) {
+                warnings.add( page.get().slug() + " (" + e.id() + ") is not eligible (not anonymously viewable, "
+                        + "a system page, or a draft) and will be skipped" );
+            }
+        }
+        if ( !unknown.isEmpty() ) {
+            throw new IllegalArgumentException( "unknown canonical id(s): " + String.join( ", ", unknown ) );
+        }
+        return warnings;
+    }
+
+    private static String jsonEscape( final String s ) {
+        if ( s == null ) {
+            return "";
+        }
+        final StringBuilder sb = new StringBuilder();
+        for ( final char c : s.toCharArray() ) {
+            if ( c == '"' || c == '\\' ) {
+                sb.append( '\\' ).append( c );
+            } else if ( c < 0x20 ) {
+                sb.append( ' ' );
+            } else {
+                sb.append( c );
+            }
+        }
+        return sb.toString();
     }
 
     public void invalidate() {

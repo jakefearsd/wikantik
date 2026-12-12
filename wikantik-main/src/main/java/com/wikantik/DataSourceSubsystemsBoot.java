@@ -62,6 +62,10 @@ final class DataSourceSubsystemsBoot {
     @SuppressWarnings( "PMD.SingularField" ) // must stay a field: WikiEventManager holds listeners weakly
     private com.wikantik.seo.ContentDateWiringHelper.Wired contentDateWired;
 
+    /** Featured pages wired holder; retains a strong ref to the invalidation listener. */
+    @SuppressWarnings( "PMD.SingularField" ) // must stay a field: WikiEventManager holds listeners weakly
+    private com.wikantik.featured.FeaturedWiringHelper.Wired featuredWired;
+
     /** Agent field-report service behind the knowledge endpoint's {@code file_agent_report}; null while no
      *  datasource is wired. A plain field (DecompositionArchTest R-2: not a manager). */
     private volatile com.wikantik.agentreports.AgentReportService agentReportService;
@@ -302,6 +306,14 @@ final class DataSourceSubsystemsBoot {
                         meters != null ? meters : new io.micrometer.core.instrument.simple.SimpleMeterRegistry() ),
                     engine.serviceRegistry().get( com.wikantik.insights.runtime.InsightsBackground.class ) );
             }, e -> LOG.warn( "reader read-back wiring failed (continuing without it): {}", e.getMessage(), e ) ),
+
+            // Featured pages: curation store, ranking, invalidation on page changes. A failure leaves the
+            // [{FeaturedPages}] plugin without data and never stops the wiki.
+            BootStep.continueOnFailure( "featured", env ->
+                this.featuredWired = com.wikantik.featured.FeaturedWiringHelper.wire(
+                    engine, env.props(), env.dataSource(), made.structuralIndex, env.pageManager(),
+                    env.filterManager(), env.pageRenamer() ),
+                e -> LOG.warn( "featured pages wiring failed (continuing without it): {}", e.getMessage(), e ) ),
 
             // Default off: wikantik.work.enabled. Null when disabled; callers no-op. A wiring failure leaves work
             // unavailable (its endpoints answer 404, the capability reports false) instead of stopping the wiki.

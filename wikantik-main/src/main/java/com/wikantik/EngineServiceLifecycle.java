@@ -80,6 +80,7 @@ final class EngineServiceLifecycle {
             closeQuietly( WorkClaimSweeper.class );
             closeQuietly( WorkNotifyDispatcher.class );
             closeQuietly( com.wikantik.insights.runtime.InsightsBackground.class );
+            closeQuietly( com.wikantik.featured.FeaturedEngagementScheduler.class );
             engine.drainAuditQueue();
             WikiEventManager.unregisterListenersFor( engine );
         } finally {

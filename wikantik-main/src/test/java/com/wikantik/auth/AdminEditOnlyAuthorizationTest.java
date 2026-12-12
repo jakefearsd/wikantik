@@ -74,6 +74,22 @@ class AdminEditOnlyAuthorizationTest {
     }
 
     @Test
+    void aPermissionWithoutAWikiQualifierIsStillRefused() throws Exception {
+        final TestEngine engine = TestEngine.build();
+        try {
+            final AuthorizationManager auth = engine.getManager( AuthorizationManager.class );
+            final Session user = login( engine, Users.BOB, Users.BOB_PASS );
+            for( final String action : WRITES ) {
+                assertFalse( auth.checkPermission( user, new PagePermission( "Main", action ) ), "bare " + action );
+                assertFalse( auth.checkPermission( user,
+                        com.wikantik.auth.permissions.PermissionFactory.getPagePermission( "Main", action ) ), "factory " + action );
+            }
+        } finally {
+            engine.stop();
+        }
+    }
+
+    @Test
     void anAdminCanEditAnAdminEditOnlyPage() throws Exception {
         final TestEngine engine = TestEngine.build();
         try {

@@ -99,6 +99,7 @@ Plugins extend the static Markdown with dynamic content.
 *   **`HubSetPlugin`**: Lists all pages belonging to a specific cluster hub. A plugin is named by its class, so `HubSet` alone does not resolve.
     *   `[{HubSetPlugin hub='JavaHub'}]()`
 *   **`RecentArticles`**: Renders a list of the most recently modified pages with excerpts.
+*   **`FeaturedPages`**: Lists the wiki's featured pages as links with a one-line summary. `[{FeaturedPages}]` shows the default number; `[{FeaturedPages max='5'}]` caps the list. Which pages appear is decided by the featured curation set with the admin MCP tool `set_featured_curation` or at `/admin/featured`, not by the page text; pages a reader may not view, system pages and drafts never appear.
 *   **`ReferringPagesPlugin`**: Displays a "backlinks" list for the current page.
 
 ## V. Frontmatter Schema

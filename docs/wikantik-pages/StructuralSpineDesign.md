@@ -304,7 +304,7 @@ These mirror the existing `wiki://pages` / `wiki://recent-changes` resources, gi
 
 ## `Main.md` generation
 
-> **Retired 2026-12-11.** The generator, template and pins file were deleted; `Main` is an ordinary page that only an Admin may write (`wikantik.systemPages.adminEditOnly`) and agents edit with `update_page` (decision [SA-55](SimpleAgilityDecisionLog#sa-55-wikantiks-front-page-is-an-ordinary-admin-only-page-that-agents-edit-through-mcp)). This section is the original design, kept for history.
+> **Retired 2026-12-11.** The generator, template and pins file were deleted; `Main` is an ordinary page that only an Admin may write (`wikantik.systemPages.adminEditOnly`) and agents edit with `update_page` (decision [SA-55](SimpleAgilityDecisionLog#sa-55-wikantiks-front-page-is-an-ordinary-admin-only-page-that-agents-edit-through-mcp)). The front page's Featured list is the `[{FeaturedPages}]` plugin, curated with the admin MCP `set_featured_curation` (or `/admin/featured`). This section is the original design, kept for history.
 
 Today `Main.md` is hand-curated prose. Post-structural-spine, it is generated.
 

@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Featured pages (design `docs/superpowers/specs/2026-12-11-front-page-plain-markdown-and-featured-design.md`, Part 2): the `[{FeaturedPages}]` plugin lists the curated pages (optional `max`), public `GET /api/featured` returns them, and an Admin sets the list with `PUT /admin/featured` or the admin MCP `set_featured_curation` / `get_featured_curation` (curated, engagement or curated-then-engagement). Only anonymous-viewable, non-system, non-draft pages are listed; titles and summaries render as plain text; the page's shell ETag follows the selection.
+
 ## [2.9.15] - 2026-12-12
 
 - Front page (design `docs/superpowers/specs/2026-12-11-front-page-plain-markdown-and-featured-design.md`, Part 1): `Main` is an ordinary Markdown page, no longer generated. The `GenerateMainPageCli` generator, `Main.pins.yaml` and their tests are removed.

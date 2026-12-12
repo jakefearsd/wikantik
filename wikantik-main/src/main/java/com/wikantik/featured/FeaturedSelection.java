@@ -52,6 +52,8 @@ public final class FeaturedSelection {
 
     private volatile List< FeaturedPage > cache;
     private final AtomicLong generation = new AtomicLong();
+    /** Guards the generation check-and-store against invalidate(); never held while computing. */
+    private final Object stateLock = new Object();
 
     public FeaturedSelection( final FeaturedCurationStore store, final PageCatalog catalog,
                               final Map< String, CurationSource > sources, final Consumer< AuditEntry > audit ) {
@@ -87,8 +89,10 @@ public final class FeaturedSelection {
     }
 
     public void invalidate() {
-        generation.incrementAndGet();
-        cache = null;
+        synchronized( stateLock ) {
+            generation.incrementAndGet();
+            cache = null;
+        }
     }
 
     public CurationConfig config() {
@@ -119,8 +123,10 @@ public final class FeaturedSelection {
             }
             final long gen = generation.get();
             final List< FeaturedPage > fresh = compute();
-            if ( generation.get() == gen ) {
-                cache = fresh;
+            synchronized( stateLock ) {
+                if ( generation.get() == gen ) {
+                    cache = fresh;
+                }
             }
             return fresh;
         }

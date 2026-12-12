@@ -2,10 +2,16 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { computeBuildVersion } from './scripts/buildVersion.js'
 import { CHUNK_MODULES_FILE, MERMAID_FAMILY, NOT_UNDER } from './scripts/bundleFamilies.js'
 
+// The build version is a content hash of the shipped frontend sources plus the app version, not a timestamp: identical
+// inputs give an identical build (reproducible WAR, so the gate's build cache can restore the integration modules),
+// and the version changes exactly when the shipped frontend or the app version changes. See scripts/buildVersion.js.
 function buildVersionPlugin() {
-  const version = Date.now().toString();
+  const appVersion = process.env.WIKANTIK_VERSION || 'dev';
+  const version = computeBuildVersion( { root: dirname( fileURLToPath( import.meta.url ) ), appVersion } );
   return {
     name: 'build-version',
     config() {
@@ -14,7 +20,7 @@ function buildVersionPlugin() {
           __BUILD_VERSION__: JSON.stringify(version),
           // Semantic app version, injected by Maven (WIKANTIK_VERSION=${project.version})
           // during the WAR build. Falls back to 'dev' for a plain `npm run build`.
-          __APP_VERSION__: JSON.stringify(process.env.WIKANTIK_VERSION || 'dev'),
+          __APP_VERSION__: JSON.stringify(appVersion),
         },
       };
     },

@@ -297,7 +297,9 @@ For the full feature spec see [docs/user/PersonalZone.md](../user/PersonalZone.m
 dispatched by `api/client.js` when the server's `X-Build-Version` response
 header (set by `BuildVersionFilter` in `wikantik-rest`) differs from the
 embedded `__BUILD_VERSION__` constant (stamped at Vite build time via
-`vite.config.js`'s `buildVersionPlugin`). When a mismatch is detected the app
+`vite.config.js`'s `buildVersionPlugin`; a content hash of the shipped frontend
+sources plus the app version, `scripts/buildVersion.js`, so a redeploy with an
+unchanged frontend at the same app version does not raise the toast). When a mismatch is detected the app
 renders a non-blocking "A new version is available." toast with a Reload button.
 Dismissing the toast is remembered for the browser session, per server version
 (`sessionStorage`), so a later deploy shows it again. Separately, the stale-asset
@@ -458,7 +460,12 @@ npm run build       # outputs to dist/
 ```
 
 The `vite.config.js` `buildVersionPlugin` stamps a `build-version.txt` asset
-and a `<meta name="build-version">` tag into `index.html` at build time;
+and a `<meta name="build-version">` tag into `index.html` at build time. The
+version is a content hash of the shipped frontend sources (`src/` minus tests,
+fixtures and benches, `public/`, `index.html`, `package-lock.json`, `vite.config.js`
+and the scripts it imports) plus the app version (`WIKANTIK_VERSION`), so identical
+inputs give an identical build, and a redeploy with an unchanged frontend at the
+same app version does not raise the update toast;
 `BuildVersionFilter` (in `wikantik-rest`) reads this file and echoes the
 version in `X-Build-Version` response headers so the update toast can detect
 stale bundles.

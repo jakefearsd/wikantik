@@ -40,7 +40,7 @@ public final class HeadingsOutlineExtractor {
 
     public static final int MAX_ENTRIES = 32;
 
-    private static final Pattern HEADING = Pattern.compile( "^(#{2,6})\\s+(.+?)\\s*$" );
+    private static final Pattern HEADING = Pattern.compile( "^ {0,3}(#{2,6})\\s+(.+?)\\s*$" );
     private static final Pattern ANCHOR_SUFFIX = Pattern.compile( "\\s*\\[#[A-Za-z0-9_-]+]\\s*$" );
     // CommonMark: a fence may be indented 0-3 spaces (same rule as MarkdownSectionExtractor.FENCE).
     private static final Pattern FENCE = Pattern.compile( "^ {0,3}(`{3,}|~{3,})(.*)$" );

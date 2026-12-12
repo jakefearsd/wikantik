@@ -118,4 +118,21 @@ class HeadingsOutlineExtractorTest {
         final String md = "## Before\n  ````\n## inside\n  ```\n## still inside\n  ````\n## After\n";
         assertEquals( List.of( "Before", "After" ), texts( md ) );
     }
+
+    @Test
+    void headings_indented_up_to_three_spaces_are_outlined_but_four_is_code() {
+        final String md = " ## One\n  ### Two  \n   ## Three ##\n    ## NotAHeading\n\t## AlsoCode\n";
+        final List< HeadingOutline > out = extractor.extract( md );
+        assertEquals( 3, out.size() );
+        assertEquals( new HeadingOutline( 2, "One" ), out.get( 0 ) );
+        assertEquals( new HeadingOutline( 3, "Two" ), out.get( 1 ) );
+        assertEquals( 2, out.get( 2 ).level() );
+        assertEquals( "Three ##", out.get( 2 ).text() );
+    }
+
+    @Test
+    void indented_heading_inside_an_indented_fence_is_still_skipped() {
+        final String md = "  ```\n  ## Fake\n  ```\n   ## Real\n";
+        assertEquals( List.of( new HeadingOutline( 2, "Real" ) ), extractor.extract( md ) );
+    }
 }

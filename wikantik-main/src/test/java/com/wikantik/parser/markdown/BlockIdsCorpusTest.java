@@ -27,6 +27,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,15 +44,43 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BlockIdsCorpusTest {
 
     private static final int ASSIGN_EVERY = 40;
+    private static final int THREADS = 4;
+
+    /** One page's result: its block count and its problems. */
+    private record Checked( int blocks, List< String > problems ) { }
 
     @Test
     void everyShippedPageReadsStripsAndAssigns() throws IOException {
         final Path pages = Path.of( System.getProperty( "user.dir" ) ).getParent().resolve( "docs/wikantik-pages" );
+        final List< Path > files;
+        try ( Stream< Path > listed = Files.list( pages ) ) {
+            files = listed.filter( p -> p.toString().endsWith( ".md" ) ).sorted().toList();
+        }
+        // Every page's check is independent: BlockIds' reads and edits are pure functions of their text, and each task
+        // owns its own problem list. Pages are checked on a small pool; results are read back in sorted page order, so
+        // the problem list (and the assertion message) is the same whatever the interleaving.
         final List< String > problems = new ArrayList<>();
         int blocks = 0;
-        try ( Stream< Path > files = Files.list( pages ) ) {
-            for ( final Path page : files.filter( p -> p.toString().endsWith( ".md" ) ).sorted().toList() ) {
-                blocks += check( page.getFileName().toString(), Files.readString( page ), problems );
+        try ( ExecutorService pool = Executors.newFixedThreadPool( THREADS ) ) {
+            final List< Future< Checked > > running = new ArrayList<>();
+            for ( final Path page : files ) {
+                running.add( pool.submit( () -> {
+                    final List< String > mine = new ArrayList<>();
+                    final int n = check( page.getFileName().toString(), Files.readString( page ), mine );
+                    return new Checked( n, mine );
+                } ) );
+            }
+            for ( final Future< Checked > f : running ) {
+                try {
+                    final Checked done = f.get();
+                    blocks += done.blocks();
+                    problems.addAll( done.problems() );
+                } catch ( final InterruptedException e ) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException( "interrupted while checking the corpus", e );
+                } catch ( final ExecutionException e ) {
+                    throw new IllegalStateException( "a page check failed: " + e.getCause(), e.getCause() );
+                }
             }
         }
         assertTrue( blocks > 1000, "the corpus was read: " + blocks + " blocks" );

@@ -19,6 +19,7 @@
 package com.wikantik.collab.testing;
 
 import com.wikantik.testing.Fuzz;
+import com.wikantik.testing.FuzzStreams;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -60,16 +61,22 @@ class CollabConvergenceFuzzTest {
     void everyProfileConverges( final SimTarget target, final SimProfile profile ) {
         final int seeds = Integer.getInteger( "collab.fuzz.seeds", Fuzz.cases( DEFAULT_SEEDS ) );
         final long first = Fuzz.deep() ? 1 + ( Fuzz.seed( 0L ) >>> 2 ) : 1;
-        int unsupported = 0;
-        for( long seed = first; seed < first + seeds; seed++ ) {
-            final int clients = 2 + (int) ( seed % 3 );
-            final SimTrace t = target.scheduler( seed, profile, clients ).run( STEPS );
-            switch( t.outcome().status() ) {
-                case PASS -> { }
-                case UNSUPPORTED -> unsupported++;
-                case FAIL -> fail( report( target, t ) );
+        // The seeds are independent (each builds its own scheduler, store and clock), so a deep run splits them into
+        // contiguous ranges on parallel streams: the same seed set, each case 4x shorter on the idle tail cores.
+        final int unsupported = FuzzStreams.run( seeds, ( stream, share ) -> {
+            final long start = first + FuzzStreams.firstCase( stream, seeds );
+            int unsupportedHere = 0;
+            for( long seed = start; seed < start + share; seed++ ) {
+                final int clients = 2 + (int) ( seed % 3 );
+                final SimTrace t = target.scheduler( seed, profile, clients ).run( STEPS );
+                switch( t.outcome().status() ) {
+                    case PASS -> { }
+                    case UNSUPPORTED -> unsupportedHere++;
+                    case FAIL -> fail( report( target, t ) );
+                }
             }
-        }
+            return unsupportedHere;
+        } ).stream().mapToInt( Integer::intValue ).sum();
         assertTrue( unsupported * 1000L <= (long) seeds * target.unsupportedPerMille(), target + " " + profile + ": "
             + unsupported + " of " + seeds + " seeds ended as unsupported scenarios (tolerance "
             + target.unsupportedPerMille() + " per mille)" );

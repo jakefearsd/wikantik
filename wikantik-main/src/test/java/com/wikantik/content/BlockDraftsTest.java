@@ -19,6 +19,7 @@
 package com.wikantik.content;
 
 import com.wikantik.testing.Fuzz;
+import com.wikantik.testing.FuzzStreams;
 import com.google.gson.JsonParser;
 import com.wikantik.parser.markdown.BlockIds;
 import com.wikantik.parser.markdown.BlockIds.Block;
@@ -34,10 +35,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -136,48 +133,19 @@ class BlockDraftsTest {
         return new ArrayList<>( out );
     }
 
-    /**
-     * A deep run splits each generator test's cases over this many streams run at once. Run as one stream, this class
-     * held one of wikantik-main's forks for ~2 min after every other class had finished. Stream 0 is the written seed,
-     * so the gate's share (one stream) is the same case set it always was.
-     */
-    private static final int STREAMS = Fuzz.deep() ? 4 : 1;
-
     /** One stream's findings: at most 20 problems, and how many actions it checked. */
-    private record Stream( List< String > problems, int actions ) { }
+    private record Found( List< String > problems, int actions ) { }
 
-    @FunctionalInterface
-    private interface StreamBody {
-        /** Checks {@code cases} generated texts on stream {@code stream}, seeding each generator with its written seed + stream. */
-        Stream run( int stream, int cases );
-    }
-
-    /** Runs {@code body} on every stream at once, each with its share of {@code cases}, and merges what they found. */
-    private static Stream streams( final int cases, final StreamBody body ) throws InterruptedException {
-        try ( ExecutorService pool = Executors.newFixedThreadPool( STREAMS ) ) {
-            final List< Future< Stream > > running = new ArrayList<>();
-            for ( int s = 0; s < STREAMS; s++ ) {
-                final int stream = s;
-                final int share = cases / STREAMS + ( s < cases % STREAMS ? 1 : 0 );
-                running.add( pool.submit( () -> body.run( stream, share ) ) );
-            }
-            final List< String > problems = new ArrayList<>();
-            int actions = 0;
-            for ( final Future< Stream > f : running ) {
-                final Stream done;
-                try {
-                    done = f.get();
-                } catch ( final ExecutionException e ) {
-                    if ( e.getCause() instanceof Error err ) {
-                        throw err;
-                    }
-                    throw new IllegalStateException( "a generator stream failed: " + e.getCause(), e.getCause() );
-                }
-                problems.addAll( done.problems() );
-                actions += done.actions();
-            }
-            return new Stream( problems, actions );
+    /** Runs {@code body} on every stream at once ({@link FuzzStreams}) and merges what they found. */
+    private static Found streams( final int cases, final FuzzStreams.Body< Found > body ) {
+        final List< Found > each = FuzzStreams.run( cases, body );
+        final List< String > problems = new ArrayList<>();
+        int actions = 0;
+        for ( final Found f : each ) {
+            problems.addAll( f.problems() );
+            actions += f.actions();
         }
+        return new Found( problems, actions );
     }
 
     private static String esc( final String s ) {
@@ -273,9 +241,9 @@ class BlockDraftsTest {
      * action, against the reader (run at 6,000 when written: 0 problems).
      */
     @Test
-    void generatedBodiesBehindFrontmatterNeverOrphanMisTargetOrDangle() throws InterruptedException {
+    void generatedBodiesBehindFrontmatterNeverOrphanMisTargetOrDangle() {
         final int cases = Fuzz.cases( 2_500 );
-        final Stream found = streams( cases, ( stream, share ) -> {
+        final Found found = streams( cases, ( stream, share ) -> {
             final BlockTextGenerator generator = new BlockTextGenerator( Fuzz.seed( 0xB0D1E5L + stream ) );
             final Random random = new Random( Fuzz.seed( 0x5EED5L + stream ) );
             final List< String > problems = new ArrayList<>();
@@ -293,7 +261,7 @@ class BlockDraftsTest {
                     problems( text, offset, fm ).forEach( p -> problems.add( where + esc( text ) + " @" + offset + ": " + p ) );
                 }
             }
-            return new Stream( problems, actions );
+            return new Found( problems, actions );
         } );
         assertEquals( List.of(), found.problems(), Fuzz.reproduce() + "\n" + String.join( "\n", found.problems() ) );
         assertTrue( found.actions() > cases * 4, "actions: " + found.actions() );
@@ -301,9 +269,9 @@ class BlockDraftsTest {
 
     /** 6,000 generated pages in a deep run ({@link Fuzz}), every action: 0 orphans, 0 mis-targets, 0 dangling markers. */
     @Test
-    void generatedPagesNeverOrphanMisTargetOrDangle() throws InterruptedException {
+    void generatedPagesNeverOrphanMisTargetOrDangle() {
         final int cases = Fuzz.cases( 6_000 );
-        final Stream found = streams( cases, ( stream, share ) -> {
+        final Found found = streams( cases, ( stream, share ) -> {
             final BlockTextGenerator generator = new BlockTextGenerator( Fuzz.seed( 0xD2AF7L + stream ) );
             final Random random = new Random( Fuzz.seed( 0x0FF5E7L + stream ) );
             final List< String > problems = new ArrayList<>();
@@ -316,7 +284,7 @@ class BlockDraftsTest {
                     problems( text, offset ).forEach( p -> problems.add( where + esc( text ) + " @" + offset + ": " + p ) );
                 }
             }
-            return new Stream( problems, actions );
+            return new Found( problems, actions );
         } );
         assertEquals( List.of(), found.problems(), Fuzz.reproduce() + "\n" + String.join( "\n", found.problems() ) );
         assertTrue( found.actions() > cases * 4, "actions: " + found.actions() );

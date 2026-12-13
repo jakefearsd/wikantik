@@ -19,6 +19,7 @@
 package com.wikantik.parser.markdown;
 
 import com.wikantik.testing.Fuzz;
+import com.wikantik.testing.FuzzStreams;
 import com.wikantik.auth.acl.AclDirectiveText;
 import com.wikantik.parser.markdown.BlockIds.Block;
 import org.junit.jupiter.api.Test;
@@ -226,23 +227,31 @@ class BlockIdsRenderAgreementTest {
      */
     @Test
     void generatedPagesAgreeWithTheTextTheRenderParses() {
-        final BlockTextGenerator generator = new BlockTextGenerator( Fuzz.seed( 0xB10C5L ) );
-        final List< String > problems = new ArrayList<>();
-        int withRules = 0;
-        int withIds = 0;
-        for ( int i = 0; i < PROPERTY_CASES && problems.size() < 20; i++ ) {
-            final String raw = generator.next();
-            try {
-                final List< String > found = new ArrayList<>( disagreements( raw ) );
-                found.addAll( invariantsOf( raw, i % 10 == 0 ) );
-                final int n = i;
-                found.forEach( d -> problems.add( "#" + n + " " + esc( raw ) + " -> " + d ) );
-                withRules += BlockTextGenerator.ruleCount( raw ) > 0 ? 1 : 0;
-                withIds += BlockIds.list( raw ).stream().anyMatch( b -> b.id() != null ) ? 1 : 0;
-            } catch ( final RuntimeException e ) {
-                problems.add( "#" + i + " " + esc( raw ) + " -> threw " + e );
+        // a deep run splits the cases over parallel streams (FuzzStreams): each owns its generator, and the checks
+        // are static functions of their text; the only shared state is REFUSALS, which is synchronized
+        final List< Tally > tallies = FuzzStreams.run( PROPERTY_CASES, ( stream, share ) -> {
+            final BlockTextGenerator generator = new BlockTextGenerator( Fuzz.seed( 0xB10C5L + stream ) );
+            final List< String > found = new ArrayList<>();
+            int withRules = 0;
+            int withIds = 0;
+            for ( int i = 0; i < share && found.size() < 20; i++ ) {
+                final String raw = generator.next();
+                final String at = ( FuzzStreams.STREAMS > 1 ? "stream " + stream + " " : "" ) + "#" + i + " ";
+                try {
+                    final List< String > here = new ArrayList<>( disagreements( raw ) );
+                    here.addAll( invariantsOf( raw, i % 10 == 0 ) );
+                    here.forEach( d -> found.add( at + esc( raw ) + " -> " + d ) );
+                    withRules += BlockTextGenerator.ruleCount( raw ) > 0 ? 1 : 0;
+                    withIds += BlockIds.list( raw ).stream().anyMatch( b -> b.id() != null ) ? 1 : 0;
+                } catch ( final RuntimeException e ) {
+                    found.add( at + esc( raw ) + " -> threw " + e );
+                }
             }
-        }
+            return new Tally( found, withRules, withIds );
+        } );
+        final List< String > problems = FuzzStreams.merge( tallies.stream().map( Tally::problems ).toList(), 20 );
+        final int withRules = tallies.stream().mapToInt( Tally::withRules ).sum();
+        final int withIds = tallies.stream().mapToInt( Tally::withIds ).sum();
         assertEquals( List.of(), problems, Fuzz.reproduce() + "\n" + String.join( "\n", problems ) );
         // refusals are rare and only of the known kinds (an unknown one is a problem above)
         final int refused = REFUSALS.values().stream().mapToInt( Integer::intValue ).sum();
@@ -250,6 +259,9 @@ class BlockIdsRenderAgreementTest {
         assertTrue( withRules > PROPERTY_CASES / 3, "too few pages with access rules: " + withRules );
         assertTrue( withIds > PROPERTY_CASES / 3, "too few pages with block ids: " + withIds );
     }
+
+    /** One stream's findings (at most 20) and how many of its pages carried rules and ids. */
+    private record Tally( List< String > problems, int withRules, int withIds ) { }
 
     /** What must hold for {@code raw} on its own; {@code assign} also tags its first untagged block. */
     static List< String > invariantsOf( final String raw, final boolean assign ) {

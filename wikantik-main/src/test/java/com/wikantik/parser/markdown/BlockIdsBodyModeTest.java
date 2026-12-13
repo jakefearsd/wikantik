@@ -19,6 +19,7 @@
 package com.wikantik.parser.markdown;
 
 import com.wikantik.testing.Fuzz;
+import com.wikantik.testing.FuzzStreams;
 import com.wikantik.api.frontmatter.FrontmatterWriter;
 import org.junit.jupiter.api.Test;
 
@@ -175,28 +176,37 @@ class BlockIdsBodyModeTest {
         assertEquals( java.util.Set.of(), BlockIds.markerIdsBody( null ) );
     }
 
+    /** One stream's findings (at most 20) and how many bodies it checked. */
+    private record Checked( List< String > problems, int checked ) { }
+
     /** Generated bodies — some opening with {@code ---}, some frontmatter-shaped — behind every frontmatter. */
     @Test
     void generatedBodiesReadAsTheReaderReadsThemBehindFrontmatter() {
-        final BlockTextGenerator generator = new BlockTextGenerator( Fuzz.seed( 0xB0D7L ) );
-        final Random random = new Random( Fuzz.seed( 0xF00DL ) );
         final int cases = Fuzz.cases( 3_000 );
-        final List< String > fms = frontmatters();
-        final List< String > problems = new ArrayList<>();
-        int checked = 0;
-        for ( int i = 0; i < cases && problems.size() < 20; i++ ) {
-            String body = generator.next();
-            switch ( random.nextInt( 4 ) ) {
-                case 0 -> body = "---\n" + body;
-                case 1 -> body = "---\n" + generator.next() + "\n---\n" + body;
-                default -> { }
+        final List< String > fms = frontmatters();   // read-only once built; every stream only reads it
+        // a deep run splits the cases over parallel streams (FuzzStreams); each owns its generator and Random
+        final List< Checked > each = FuzzStreams.run( cases, ( stream, share ) -> {
+            final BlockTextGenerator generator = new BlockTextGenerator( Fuzz.seed( 0xB0D7L + stream ) );
+            final Random random = new Random( Fuzz.seed( 0xF00DL + stream ) );
+            final List< String > found = new ArrayList<>();
+            int done = 0;
+            for ( int i = 0; i < share && found.size() < 20; i++ ) {
+                String body = generator.next();
+                switch ( random.nextInt( 4 ) ) {
+                    case 0 -> body = "---\n" + body;
+                    case 1 -> body = "---\n" + generator.next() + "\n---\n" + body;
+                    default -> { }
+                }
+                final String fm = fms.get( random.nextInt( fms.size() ) );
+                final String b = body;
+                final String at = ( FuzzStreams.STREAMS > 1 ? "stream " + stream + " " : "" ) + "#" + done + " ";
+                differences( fm, b ).forEach( d -> found.add( at + esc( fm ) + " + " + esc( b ) + ": " + d ) );
+                done++;
             }
-            final String fm = fms.get( random.nextInt( fms.size() ) );
-            final String b = body;
-            final int n = checked;
-            differences( fm, b ).forEach( d -> problems.add( "#" + n + " " + esc( fm ) + " + " + esc( b ) + ": " + d ) );
-            checked++;
-        }
+            return new Checked( found, done );
+        } );
+        final List< String > problems = FuzzStreams.merge( each.stream().map( Checked::problems ).toList(), 20 );
+        final int checked = each.stream().mapToInt( Checked::checked ).sum();
         assertEquals( List.of(), problems, Fuzz.reproduce() + "\n" + String.join( "\n", problems ) );
         assertTrue( checked >= cases );
     }

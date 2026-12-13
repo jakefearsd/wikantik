@@ -19,6 +19,7 @@
 package com.wikantik.auth.acl;
 
 import com.wikantik.testing.Fuzz;
+import com.wikantik.testing.FuzzStreams;
 import com.wikantik.api.frontmatter.FrontmatterParser;
 import com.wikantik.parser.markdown.RenderPathAccessRules;
 import com.wikantik.util.TrackedText;
@@ -51,46 +52,64 @@ class AclDirectiveTextGuaranteeFuzzTest {
             "<details>\n", "<!--", "-->", "\n[^1]: ", "[^1]", "{.c}", "{#i}", "{edit ", "---\n", "\n---\n", "x", " ", "\n",
             "\n\n", "\r\n", "\n> ", "\n- ", "    ", "[", "]", "(", ")", "\\", "\n| a |\n|---|\n| ", "," };
 
+    /** One stream's failures (at most 10) and how many of its soups carried an enforced rule. */
+    private record Found( List< String > failures, int withRules ) { }
+
+    private static String soup( final Random random ) {
+        final StringBuilder sb = new StringBuilder();
+        for ( int p = random.nextInt( 16 ); p >= 0; p-- ) {
+            sb.append( FRAGMENTS[ random.nextInt( FRAGMENTS.length ) ] );
+        }
+        return sb.toString();
+    }
+
+    /** Whether a failure was already found on this stream's own list. */
+    private static boolean full( final List< String > failures ) {
+        return failures.size() >= 10;
+    }
+
+    /**
+     * Runs {@code cases} soups split over parallel streams ({@link FuzzStreams}; one in the gate, so the written seed
+     * and case set are unchanged). Each stream owns its {@code Random}; the strips and readers it calls are pure
+     * functions of their text.
+     */
+    private static Found soups( final long written, final int cases, final java.util.function.Function< String, String > check,
+                                final boolean countRules ) {
+        final List< Found > each = FuzzStreams.run( cases, ( stream, share ) -> {
+            final Random random = new Random( Fuzz.seed( written + stream ) );
+            final List< String > failures = new ArrayList<>();
+            int withRules = 0;
+            for ( int i = 0; i < share && !full( failures ); i++ ) {
+                final String in = soup( random );
+                final String why = check.apply( in );
+                if ( why != null ) {
+                    failures.add( ( FuzzStreams.STREAMS > 1 ? "stream " + stream + " " : "" ) + "#" + i + " " + why + " in=" + esc( in ) );
+                }
+                if ( countRules && !EnforcedAclDirectives.directives( in ).isEmpty() ) {
+                    withRules++;
+                }
+            }
+            return new Found( failures, withRules );
+        } );
+        return new Found( FuzzStreams.merge( each.stream().map( Found::failures ).toList(), 10 ),
+                each.stream().mapToInt( Found::withRules ).sum() );
+    }
+
+    private static void assertNone( final List< String > failures ) {
+        assertTrue( failures.isEmpty(), failures.size() + " violation(s), " + Fuzz.reproduce() + ":\n" + String.join( "\n", failures ) );
+    }
+
     @Test
     void nothingEitherReadingFindsSurvivesOnSeededSoups() {
-        final Random random = new Random( Fuzz.seed( 0x5A4E5L ) );
-        final List< String > failures = new ArrayList<>();
-        int withRules = 0;
-        for ( int i = 0; i < INPUTS && failures.size() < 10; i++ ) {
-            final StringBuilder sb = new StringBuilder();
-            for ( int p = random.nextInt( 16 ); p >= 0; p-- ) {
-                sb.append( FRAGMENTS[ random.nextInt( FRAGMENTS.length ) ] );
-            }
-            final String in = sb.toString();
-            final String why = violation( in );
-            if ( why != null ) {
-                failures.add( "#" + i + " " + why + " in=" + esc( in ) );
-            }
-            if ( !EnforcedAclDirectives.directives( in ).isEmpty() ) {
-                withRules++;
-            }
-        }
-        assertTrue( failures.isEmpty(), failures.size() + " violation(s), " + Fuzz.reproduce() + ":\n" + String.join( "\n", failures ) );
-        assertTrue( withRules > INPUTS / 10, "too few soups carry an enforced rule: " + withRules );
+        final Found found = soups( 0x5A4E5L, INPUTS, in -> violation( in ), true );
+        assertNone( found.failures() );
+        assertTrue( found.withRules() > INPUTS / 10, "too few soups carry an enforced rule: " + found.withRules() );
     }
 
     @Test
     void theFailClosedPathLeavesNothingEitherReadingFinds() {
         // The path taken when the render path's reading cannot be had: it must hold the guarantee on its own.
-        final Random random = new Random( Fuzz.seed( 0xFA11L ) );
-        final List< String > failures = new ArrayList<>();
-        for ( int i = 0; i < INPUTS / 4 && failures.size() < 10; i++ ) {
-            final StringBuilder sb = new StringBuilder();
-            for ( int p = random.nextInt( 16 ); p >= 0; p-- ) {
-                sb.append( FRAGMENTS[ random.nextInt( FRAGMENTS.length ) ] );
-            }
-            final String in = sb.toString();
-            final String why = check( in, AclDirectiveText.failClosed( in, "" ) );
-            if ( why != null ) {
-                failures.add( "#" + i + " " + why + " in=" + esc( in ) );
-            }
-        }
-        assertTrue( failures.isEmpty(), failures.size() + " violation(s), " + Fuzz.reproduce() + ":\n" + String.join( "\n", failures ) );
+        assertNone( soups( 0xFA11L, INPUTS / 4, in -> check( in, AclDirectiveText.failClosed( in, "" ) ), false ).failures() );
     }
 
     /**
@@ -100,22 +119,12 @@ class AclDirectiveTextGuaranteeFuzzTest {
      */
     @Test
     void theTrackedStripIsTheStripWithAnExactMapBack() {
-        final Random random = new Random( Fuzz.seed( 0x7AC4L ) );
-        final List< String > failures = new ArrayList<>();
-        for ( int i = 0; i < INPUTS / 4 && failures.size() < 10; i++ ) {
-            final StringBuilder sb = new StringBuilder();
-            for ( int p = random.nextInt( 16 ); p >= 0; p-- ) {
-                sb.append( FRAGMENTS[ random.nextInt( FRAGMENTS.length ) ] );
-            }
-            final String in = sb.toString();
+        assertNone( soups( 0x7AC4L, INPUTS / 4, in -> {
             final String why = mapProblem( in, AclDirectiveText.stripTracked( in ), AclDirectiveText.strip( in ) );
             final String closed = mapProblem( in, AclDirectiveText.failClosed( TrackedText.of( in ), "" ),
                     AclDirectiveText.failClosed( in, "" ) );
-            if ( why != null || closed != null ) {
-                failures.add( "#" + i + " " + ( why != null ? why : "fail-closed: " + closed ) + " in=" + esc( in ) );
-            }
-        }
-        assertTrue( failures.isEmpty(), failures.size() + " violation(s), " + Fuzz.reproduce() + ":\n" + String.join( "\n", failures ) );
+            return why != null ? why : closed != null ? "fail-closed: " + closed : null;
+        }, false ).failures() );
     }
 
     private static String mapProblem( final String in, final TrackedText tracked, final String expected ) {

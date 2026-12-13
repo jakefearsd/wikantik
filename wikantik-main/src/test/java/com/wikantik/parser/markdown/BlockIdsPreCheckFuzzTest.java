@@ -19,6 +19,7 @@
 package com.wikantik.parser.markdown;
 
 import com.wikantik.testing.Fuzz;
+import com.wikantik.testing.FuzzStreams;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -51,42 +52,52 @@ class BlockIdsPreCheckFuzzTest {
 
     @Test
     void thePreCheckedAnswersAreTheUncheckedOnes() {
-        final Random random = new Random( Fuzz.seed( 0x9EC4L ) );
-        final List< String > failures = new ArrayList<>();
-        int withMarkers = 0;
-        for ( int i = 0; i < INPUTS && failures.size() < 10; i++ ) {
-            final StringBuilder sb = new StringBuilder();
-            for ( int t = 2 + random.nextInt( 14 ); t > 0; t-- ) {
-                sb.append( TOKENS[ random.nextInt( TOKENS.length ) ] );
-            }
-            final String text = sb.toString();
-            try {
-                final Set< String > unchecked = BlockIds.markerIds( text, false );
-                withMarkers += unchecked.isEmpty() ? 0 : 1;
-                if ( !unchecked.isEmpty() && !BlockIds.rawMayHoldMarker( text ) ) {
-                    failures.add( "raw pre-check refuses a text with markers " + unchecked + ": " + esc( text ) );
+        // a deep run splits the inputs over parallel streams (FuzzStreams); each owns its Random and StringBuilder,
+        // and BlockIds' reads keep no shared mutable state
+        final List< Tally > tallies = FuzzStreams.run( INPUTS, ( stream, share ) -> {
+            final Random random = new Random( Fuzz.seed( 0x9EC4L + stream ) );
+            final List< String > failures = new ArrayList<>();
+            int withMarkers = 0;
+            for ( int i = 0; i < share && failures.size() < 10; i++ ) {
+                final StringBuilder sb = new StringBuilder();
+                for ( int t = 2 + random.nextInt( 14 ); t > 0; t-- ) {
+                    sb.append( TOKENS[ random.nextInt( TOKENS.length ) ] );
                 }
-                if ( !unchecked.isEmpty() && !BlockIds.mayHoldMarker( text ) ) {
-                    failures.add( "pre-check refuses a text with markers " + unchecked + ": " + esc( text ) );
-                }
-                if ( !BlockIds.markerIds( text ).equals( unchecked ) ) {
-                    failures.add( "markerIds " + BlockIds.markerIds( text ) + " != " + unchecked + ": " + esc( text ) );
-                }
-                if ( unchecked.isEmpty() != ( BlockIds.strip( text ) == text ) ) {
-                    failures.add( "strip disagrees with the markers " + unchecked + ": " + esc( text ) );
-                }
-                for ( final BlockIds.Block b : BlockIds.list( text ) ) {
-                    if ( b.id() != null && BlockIds.find( text, b.id() ).map( BlockIds.Block::index ).orElse( -1 ) != b.index() ) {
-                        failures.add( "find misses ^" + b.id() + " of block " + b.index() + ": " + esc( text ) );
+                final String text = sb.toString();
+                try {
+                    final Set< String > unchecked = BlockIds.markerIds( text, false );
+                    withMarkers += unchecked.isEmpty() ? 0 : 1;
+                    if ( !unchecked.isEmpty() && !BlockIds.rawMayHoldMarker( text ) ) {
+                        failures.add( "raw pre-check refuses a text with markers " + unchecked + ": " + esc( text ) );
                     }
+                    if ( !unchecked.isEmpty() && !BlockIds.mayHoldMarker( text ) ) {
+                        failures.add( "pre-check refuses a text with markers " + unchecked + ": " + esc( text ) );
+                    }
+                    if ( !BlockIds.markerIds( text ).equals( unchecked ) ) {
+                        failures.add( "markerIds " + BlockIds.markerIds( text ) + " != " + unchecked + ": " + esc( text ) );
+                    }
+                    if ( unchecked.isEmpty() != ( BlockIds.strip( text ) == text ) ) {
+                        failures.add( "strip disagrees with the markers " + unchecked + ": " + esc( text ) );
+                    }
+                    for ( final BlockIds.Block b : BlockIds.list( text ) ) {
+                        if ( b.id() != null && BlockIds.find( text, b.id() ).map( BlockIds.Block::index ).orElse( -1 ) != b.index() ) {
+                            failures.add( "find misses ^" + b.id() + " of block " + b.index() + ": " + esc( text ) );
+                        }
+                    }
+                } catch ( final RuntimeException e ) {
+                    failures.add( "threw " + e + ": " + esc( text ) );
                 }
-            } catch ( final RuntimeException e ) {
-                failures.add( "threw " + e + ": " + esc( text ) );
             }
-        }
+            return new Tally( failures, withMarkers );
+        } );
+        final List< String > failures = FuzzStreams.merge( tallies.stream().map( Tally::failures ).toList(), 10 );
+        final int withMarkers = tallies.stream().mapToInt( Tally::withMarkers ).sum();
         assertEquals( List.of(), failures, Fuzz.reproduce() + "\n" + String.join( "\n", failures ) );
         assertTrue( withMarkers > INPUTS / 100, "too few soups hold a marker: " + withMarkers );
     }
+
+    /** One stream's failures (at most 10) and how many of its soups held a marker. */
+    private record Tally( List< String > failures, int withMarkers ) { }
 
     private static String esc( final String s ) {
         return s.replace( "\r", "\\r" ).replace( "\n", "\\n" ).replace( "\t", "\\t" ).replace( "\u000B", "\\v" )

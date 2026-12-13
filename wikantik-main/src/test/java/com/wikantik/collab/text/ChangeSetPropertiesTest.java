@@ -20,6 +20,7 @@ package com.wikantik.collab.text;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
+import com.wikantik.testing.Fuzz;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -40,7 +41,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ChangeSetPropertiesTest {
 
     private static final long SEED = 128;
-    private static final int ITERATIONS = 5_000;
+    private static final int DEEP_ITERATIONS = 5_000;
+
+    private static String at( final int i ) {
+        return "iteration " + i + " (seed " + SEED + "; " + Fuzz.reproduce() + ")";
+    }
 
     private static final String[] ALPHABET = {
         "a", "b", "c", "x", "y", " ", ".", "#", "\n", "\n", "中", "文", "😀", "𝔸", "é",
@@ -78,22 +83,19 @@ class ChangeSetPropertiesTest {
 
     @Test
     void applyHonoursTheLengthsItDeclares() {
-        final SplittableRandom rnd = new SplittableRandom( SEED );
-        int checked = 0;
-        for ( int i = 0; i < ITERATIONS; i++ ) {
+        final SplittableRandom rnd = new SplittableRandom( Fuzz.seed( SEED ) );
+        for ( int i = 0; i < Fuzz.cases( DEEP_ITERATIONS ); i++ ) {
             final String doc = randomDoc( rnd );
             final ChangeSet a = randomSet( rnd, doc.length() );
-            assertEquals( doc.length(), a.length(), "iteration " + i );
-            assertEquals( a.newLength(), a.apply( doc ).length(), "iteration " + i );
-            checked++;
+            assertEquals( doc.length(), a.length(), at( i ) );
+            assertEquals( a.newLength(), a.apply( doc ).length(), at( i ) );
         }
-        assertEquals( ITERATIONS, checked );
     }
 
     @Test
     void composeIsAssociative() {
-        final SplittableRandom rnd = new SplittableRandom( SEED );
-        for ( int i = 0; i < ITERATIONS; i++ ) {
+        final SplittableRandom rnd = new SplittableRandom( Fuzz.seed( SEED ) );
+        for ( int i = 0; i < Fuzz.cases( DEEP_ITERATIONS ); i++ ) {
             final String doc = randomDoc( rnd );
             final ChangeSet a = randomSet( rnd, doc.length() );
             final ChangeSet b = randomSet( rnd, a.newLength() );
@@ -101,38 +103,38 @@ class ChangeSetPropertiesTest {
             final String stepwise = c.apply( b.apply( a.apply( doc ) ) );
             final ChangeSet left = a.compose( b ).compose( c );
             final ChangeSet right = a.compose( b.compose( c ) );
-            assertEquals( stepwise, left.apply( doc ), "(a.b).c, iteration " + i );
-            assertEquals( stepwise, right.apply( doc ), "a.(b.c), iteration " + i );
-            assertEquals( left.newLength(), right.newLength(), "iteration " + i );
+            assertEquals( stepwise, left.apply( doc ), "(a.b).c, " + at( i ) );
+            assertEquals( stepwise, right.apply( doc ), "a.(b.c), " + at( i ) );
+            assertEquals( left.newLength(), right.newLength(), at( i ) );
         }
     }
 
     @Test
     void concurrentSetsConvergeWhicheverArrivesFirst() {
-        final SplittableRandom rnd = new SplittableRandom( SEED );
-        for ( int i = 0; i < ITERATIONS; i++ ) {
+        final SplittableRandom rnd = new SplittableRandom( Fuzz.seed( SEED ) );
+        for ( int i = 0; i < Fuzz.cases( DEEP_ITERATIONS ); i++ ) {
             final String doc = randomDoc( rnd );
             final ChangeSet a = randomSet( rnd, doc.length() );
             final ChangeSet b = randomSet( rnd, doc.length() );
             final String viaA = a.compose( b.map( a ) ).apply( doc );
             final String viaB = b.compose( a.map( b, true ) ).apply( doc );
-            assertEquals( viaA, viaB, "diamond, iteration " + i + " doc=" + doc + " a=" + ChangeSetJson.toJson( a )
+            assertEquals( viaA, viaB, "diamond, " + at( i ) + " doc=" + doc + " a=" + ChangeSetJson.toJson( a )
                     + " b=" + ChangeSetJson.toJson( b ) );
-            assertEquals( viaA, b.map( a ).apply( a.apply( doc ) ), "iteration " + i );
+            assertEquals( viaA, b.map( a ).apply( a.apply( doc ) ), at( i ) );
         }
     }
 
     @Test
     void jsonRoundTripsExactly() {
-        final SplittableRandom rnd = new SplittableRandom( SEED );
-        for ( int i = 0; i < ITERATIONS; i++ ) {
+        final SplittableRandom rnd = new SplittableRandom( Fuzz.seed( SEED ) );
+        for ( int i = 0; i < Fuzz.cases( DEEP_ITERATIONS ); i++ ) {
             final String doc = randomDoc( rnd );
             final ChangeSet a = randomSet( rnd, doc.length() );
             final JsonArray json = ChangeSetJson.toJson( a );
             final JsonArray reparsed = JsonParser.parseString( json.toString() ).getAsJsonArray();
             final ChangeSet back = ChangeSetJson.fromJson( reparsed );
-            assertEquals( json, ChangeSetJson.toJson( back ), "iteration " + i );
-            assertEquals( a.apply( doc ), back.apply( doc ), "iteration " + i );
+            assertEquals( json, ChangeSetJson.toJson( back ), at( i ) );
+            assertEquals( a.apply( doc ), back.apply( doc ), at( i ) );
         }
     }
 

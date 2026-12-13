@@ -21,6 +21,7 @@ package com.wikantik.auth.acl;
 import com.wikantik.api.frontmatter.FrontmatterParser;
 import com.wikantik.api.frontmatter.ParsedPage;
 import com.wikantik.parser.markdown.RenderPathAccessRules;
+import com.wikantik.testing.Fuzz;
 import com.wikantik.util.AclDirectiveScanner;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -193,7 +194,7 @@ class AclDirectiveTextTest {
     // ---- seeded differential: token soup against the real ACL manager
 
     private static final long SEED = 0xAC1D1EC7L;
-    private static final int SOUPS = 25_000;
+    private static final int DEEP_SOUPS = 25_000;
     private static final Pattern SOUP_LOGIN = Pattern.compile( "u\\d+r\\d+@example\\.test" );
 
     private static final String[] TOKENS = {
@@ -204,9 +205,10 @@ class AclDirectiveTextTest {
 
     @Test
     void nothingTheAclManagerEnforcesSurvivesOnSeededTokenSoup() {
-        final Random random = new Random( SEED );
+        final Random random = new Random( Fuzz.seed( SEED ) );
+        final int soups = Fuzz.cases( DEEP_SOUPS );
         int soupsWithEnforcedDirectives = 0;
-        for ( int i = 0; i < SOUPS; i++ ) {
+        for ( int i = 0; i < soups; i++ ) {
             final String body = soup( random );
             final List< String > enforced = EnforcedAclDirectives.directives( body );
             if ( !enforced.isEmpty() ) {
@@ -216,7 +218,7 @@ class AclDirectiveTextTest {
             try {
                 out = AclDirectiveText.strip( body );
             } catch ( final RuntimeException e ) {
-                throw new AssertionError( "strip threw for soup #" + i + " (seed " + SEED + "): " + printable( body ), e );
+                throw new AssertionError( "strip threw for soup #" + i + " (seed " + SEED + "; " + Fuzz.reproduce() + "): " + printable( body ), e );
             }
             try {
                 assertInvariant( body, out );
@@ -227,10 +229,10 @@ class AclDirectiveTextTest {
                     }
                 }
             } catch ( final AssertionError e ) {
-                fail( "soup #" + i + " (seed " + SEED + "): " + printable( body ) + "\n" + e.getMessage() );
+                fail( "soup #" + i + " (seed " + SEED + "; " + Fuzz.reproduce() + "): " + printable( body ) + "\n" + e.getMessage() );
             }
         }
-        assertTrue( soupsWithEnforcedDirectives > SOUPS / 4,
+        assertTrue( soupsWithEnforcedDirectives > soups / 4,
                 "the soups should often hold an enforced directive, got " + soupsWithEnforcedDirectives );
     }
 

@@ -54,17 +54,36 @@ class ReaderTagsTest {
     private static final Path FIXTURES = Path.of( "..", "wikantik-frontend", "src", "utils", "__fixtures__" );
     private static final Pattern TAG_LINK = Pattern.compile( "<a [^>]*class=\"tag inline-tag\"[^>]*href=\"([^\"]*)\"" );
 
-    private final TestEngine testEngine = TestEngine.build(
-            TestEngine.with( "wikantik.fileSystemProvider.pageDir", "./target/md-pageDir" ),
-            TestEngine.with( "wikantik.renderingManager.markupParser", MarkdownParser.class.getName() ),
-            TestEngine.with( "wikantik.renderingManager.renderer", MarkdownRenderer.class.getName() ) );
+    /** Built on first use: only the tests that render a page need an engine. */
+    private TestEngine testEngine;
+
+    private TestEngine engine() {
+        if ( testEngine == null ) {
+            testEngine = TestEngine.build(
+                    TestEngine.with( "wikantik.fileSystemProvider.pageDir", "./target/md-pageDir" ),
+                    TestEngine.with( "wikantik.renderingManager.markupParser", MarkdownParser.class.getName() ),
+                    TestEngine.with( "wikantik.renderingManager.renderer", MarkdownRenderer.class.getName() ) );
+        }
+        return testEngine;
+    }
 
     @AfterEach
     void tearDown() {
-        testEngine.stop();
+        if ( testEngine != null ) {
+            testEngine.stop();
+        }
     }
 
-    private static List< String > inputs() throws Exception {
+    private static List< String > cachedInputs;
+
+    private static synchronized List< String > inputs() throws Exception {
+        if ( cachedInputs == null ) {
+            cachedInputs = List.copyOf( loadInputs() );
+        }
+        return cachedInputs;
+    }
+
+    private static List< String > loadInputs() throws Exception {
         final List< String > inputs = new ArrayList<>();
         for ( final JsonElement row : JsonParser.parseString( Files.readString( FIXTURES.resolve( "inline-tags.json" ) ) ).getAsJsonArray() ) {
             inputs.add( row.getAsJsonObject().get( "markdown" ).getAsString() );
@@ -267,17 +286,17 @@ class ReaderTagsTest {
     private Set< String > renderedTags( final String markdown ) throws Exception {
         final Page p;
         if ( markdown.contains( "[{" ) ) {
-            testEngine.saveText( "ReaderTagsRuled", markdown );
-            p = Wiki.contents().page( testEngine, "ReaderTagsRuled" );
+            engine().saveText( "ReaderTagsRuled", markdown );
+            p = Wiki.contents().page( engine(), "ReaderTagsRuled" );
         } else {
             if ( host == null ) {
-                testEngine.saveText( "ReaderTagsHost", "host" );
-                host = Wiki.contents().page( testEngine, "ReaderTagsHost" );
+                engine().saveText( "ReaderTagsHost", "host" );
+                host = Wiki.contents().page( engine(), "ReaderTagsHost" );
             }
             p = host;
         }
-        final Context context = Wiki.context().create( testEngine, HttpMockFactory.createHttpRequest(), p );
-        final String html = testEngine.getManager( RenderingManager.class ).textToHTML( context, markdown ).replace( "&#61;", "=" );
+        final Context context = Wiki.context().create( engine(), HttpMockFactory.createHttpRequest(), p );
+        final String html = engine().getManager( RenderingManager.class ).textToHTML( context, markdown ).replace( "&#61;", "=" );
         final Set< String > tags = new LinkedHashSet<>();
         final Matcher m = TAG_LINK.matcher( html );
         while ( m.find() ) {

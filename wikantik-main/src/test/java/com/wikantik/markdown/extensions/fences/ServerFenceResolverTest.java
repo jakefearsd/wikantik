@@ -23,6 +23,7 @@ import com.vladsch.flexmark.parser.Parser;
 import com.vladsch.flexmark.util.data.MutableDataSet;
 import com.wikantik.parser.markdown.MarkdownDocument;
 import com.wikantik.parser.markdown.WikantikHtmlSanitizer;
+import com.wikantik.testing.Fuzz;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -459,20 +460,38 @@ class ServerFenceResolverTest {
         assertFalse( out.contains( "data-fence-state" ), out );
     }
 
+    /** Code points where sanitizer / parser behaviour changes: always checked in full. */
+    private static boolean isBoundaryCodePoint( final int c ) {
+        return c <= 0x2FF                                  // C0/C1 controls, Latin
+            || c >= 0x0300 && c <= 0x036F                  // combining marks
+            || c >= 0x2000 && c <= 0x206F                  // general punctuation: zero-width and bidi controls
+            || c >= 0xD800 && c <= 0xDFFF                  // surrogates
+            || c >= 0xFDD0 && c <= 0xFDEF                  // noncharacters
+            || c >= 0xFE00 && c <= 0xFE0F                  // variation selectors
+            || c == 0xFEFF                                 // BOM / zero-width no-break space
+            || c >= 0xFFF0;                                // specials, noncharacters
+    }
+
     @Test
     void noBmpCharacterMakesAFenceUndrawable() {
         final List< String > undrawn = new ArrayList<>();
-        for ( int c = 0x20 - 0x20; c <= 0xFFFF; c++ ) {
+        final ServerFenceResolver resolver = resolver(); // holds only configuration: resolve() keeps no state between calls
+        for ( int c = 0x01; c <= 0xFFFF; c++ ) {
+            // The full sweep is the deep run's; the gate checks every boundary code point plus every 61st of the rest.
+            if ( !Fuzz.deep() && !isBoundaryCodePoint( c ) && c % 61 != 0 ) {
+                continue;
+            }
             if ( c == '\n' || c == '\r' || c == 0 || c == '`' || c == '~' ) {
                 continue; // line structure / fence syntax / NUL (replaced by the parser) are not source characters
             }
             drawer.calls.set( 0 );
             final String html = render( fence( "A " + (char) c + " B\n" ), true );
-            resolver().resolve( html );
+            resolver.resolve( html );
             if ( drawer.calls.get() != 1 ) {
                 undrawn.add( String.format( "U+%04X", c ) );
             }
         }
-        assertTrue( undrawn.isEmpty(), undrawn.size() + " undrawable, first: " + undrawn.subList( 0, Math.min( 5, undrawn.size() ) ) );
+        assertTrue( undrawn.isEmpty(), undrawn.size() + " undrawable, first: " + undrawn.subList( 0, Math.min( 5, undrawn.size() ) )
+                + " (" + Fuzz.reproduce() + ")" );
     }
 }

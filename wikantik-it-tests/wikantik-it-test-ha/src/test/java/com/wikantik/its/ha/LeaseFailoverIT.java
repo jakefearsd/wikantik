@@ -121,6 +121,7 @@ class LeaseFailoverIT {
         final String active = awaitPair();
         final String standby = other( active );
         final String word = "haprobe" + letters( 10 );
+        final long standbyLog = ha.logSize( standby );
 
         final HttpResponse< String > page = ha.send( active, "PUT", "/api/pages/HaProbePage", GSON.toJson( Map.of(
                 "content", "---\ncluster: ha-probe\nsummary: The page the lease-mode IT saves on the active node\n---\n"
@@ -133,7 +134,7 @@ class LeaseFailoverIT {
                 "changeNote", "LeaseFailoverIT" ) ) );
         assertEquals( 200, hub.statusCode(), "save HaProbeHub on " + active + ": " + hub.body() );
 
-        Thread.sleep( 10_000 ); // two standby catch-ups (wikantik.ha.standby.refreshSeconds = 5)
+        awaitCatchUpSaw( standby, standbyLog, 2 ); // the standby's catch-up has diffed both pages in
 
         ha.kill( active );
         awaitReady( standby );
@@ -210,9 +211,12 @@ class LeaseFailoverIT {
         final String newWord = "hadownnew" + letters( 10 );
         final String goneWord = "hadowngone" + letters( 10 );
 
+        final long standbyLog = ha.logSize( standby );
         savePage( active, "HaDownChanged", "The word " + oldWord + " marks this page." );
         savePage( active, "HaDownDeleted", "The word " + goneWord + " marks this page." );
-        Thread.sleep( 12_000 ); // the standby catches up (and saves its page listing) at least twice
+        // The standby's catch-up has diffed both pages in; the SIGTERM below then saves its page listing (its drain
+        // waits for the catch-up's lock, so a pass still re-processing them finishes first).
+        awaitCatchUpSaw( standby, standbyLog, 2 );
 
         ha.term( standby );
         ha.awaitExit( standby, Duration.ofSeconds( 60 ) );
@@ -356,6 +360,40 @@ class LeaseFailoverIT {
                 "content", "---\nsummary: A page the lease-mode IT saves while a standby is down\n---\n# " + name
                         + "\n\n" + body + "\n", "changeNote", "LeaseFailoverIT" ) ) );
         assertEquals( 200, r.statusCode(), "save " + name + " on " + node + ": " + r.body() );
+    }
+
+    /** {@code StandbyCatchUp.owe}'s INFO line, logged when a pass finds pages the active container changed. */
+    private static final java.util.regex.Pattern CATCH_UP_LINE = java.util.regex.Pattern.compile(
+            "Standby catch-up: (\\d+) page\\(s\\) changed, (\\d+) added, (\\d+) deleted" );
+    /** Patience for the standby's catch-up: the refresh interval is 5 s, so this is many passes. */
+    private static final Duration CATCH_UP = Duration.ofSeconds( 60 );
+
+    /**
+     * Waits until the standby's log, from {@code offset} on, shows its catch-up passes finding at least {@code pages}
+     * pages changed or added in all. The pass that logs a diff goes on to re-process those pages under the catch-up's
+     * lock, which a drain or a promotion's final pass waits for.
+     */
+    private static void awaitCatchUpSaw( final String standby, final long offset, final int pages )
+            throws InterruptedException {
+        final int[] seen = new int[ 1 ];
+        try {
+            awaitWithin( CATCH_UP, () -> {
+                int total = 0;
+                final java.util.regex.Matcher m;
+                try {
+                    m = CATCH_UP_LINE.matcher( ha.logSince( standby, offset ) );
+                } catch ( final java.io.IOException e ) {
+                    throw new java.io.UncheckedIOException( "cannot read " + standby + "'s log", e );
+                }
+                while ( m.find() ) {
+                    total += Integer.parseInt( m.group( 1 ) ) + Integer.parseInt( m.group( 2 ) );
+                }
+                seen[ 0 ] = total;
+                return total >= pages;
+            }, standby + "'s catch-up to log " + pages + " changed or added pages" );
+        } catch ( final AssertionError e ) {
+            throw new AssertionError( e.getMessage() + "; it logged " + seen[ 0 ], e );
+        }
     }
 
     /** Waits for one node active and the other standby; returns the active one. */

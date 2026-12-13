@@ -22,6 +22,8 @@ import com.wikantik.TestEngine;
 import com.wikantik.auth.UserManager;
 import com.wikantik.auth.user.UserDatabase;
 import com.wikantik.auth.user.UserProfile;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +37,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 class SSOAutoProvisionServiceEdgeCasesTest {
+    private static final Logger LOG = LogManager.getLogger( SSOAutoProvisionServiceEdgeCasesTest.class );
+
 
     private TestEngine engine;
     private UserDatabase userDb;
@@ -47,7 +51,11 @@ class SSOAutoProvisionServiceEdgeCasesTest {
 
     @AfterEach
     void tearDown() {
-        try { userDb.deleteByLoginName( "subject-123" ); } catch( final Exception ignored ) { }
+        try {
+            userDb.deleteByLoginName( "subject-123" );
+        } catch( final Exception e ) {
+            LOG.warn( "Cleanup of subject-123 failed (it may not exist): {}", e.getMessage(), e );
+        }
     }
 
     private SSOConfig enabledConfig() {

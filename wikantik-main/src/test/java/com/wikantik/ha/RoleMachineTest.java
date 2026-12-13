@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The role state machine on one fake time line: lease 30 s, renew 10 s, deadline 20 s, poll 5 s, hold 30 min. */
@@ -294,14 +295,17 @@ class RoleMachineTest {
         final RoleMachine b = machine( "b", recB );
         store.failing = true;
         long reopenedAt = -1;
+        Boolean openDuringOutage = null;
         for ( long t = 0; t <= 120; t += 5 ) {
             clock.at( t );
             if ( t == 60 ) store.failing = false;
             b.standbyTick();
             if ( t > 0 && t % 10 == 0 ) a.activeTick();
-            if ( t == 25 ) assertFalse( a.isOpen(), "the guard is closed during the outage" );
+            if ( t == 25 ) openDuringOutage = a.isOpen();
             if ( t >= 60 && reopenedAt < 0 && a.isOpen() ) reopenedAt = t;
         }
+        assertNotNull( openDuringOutage, "the guard state was sampled at t=25" );
+        assertFalse( openDuringOutage, "the guard is closed during the outage" );
         assertEquals( 1, a.epoch() );
         assertEquals( "a", store.peek().holder() );
         assertEquals( 1, store.peek().epoch() );

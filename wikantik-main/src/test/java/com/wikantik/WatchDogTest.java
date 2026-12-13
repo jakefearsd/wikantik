@@ -232,7 +232,7 @@ class WatchDogTest {
     @Test
     void testWatchDogForThread_isWatchableAlive_whileThreadAlive() throws InterruptedException {
         final Thread t = new Thread( () -> {
-            try { Thread.sleep( 2_000 ); } catch( final InterruptedException ignored ) {} // sleep kept: simulates a hung watched task
+            try { Thread.sleep( 2_000 ); } catch( final InterruptedException e ) { Thread.currentThread().interrupt(); } // sleep kept: simulates a hung watched task
         } );
         t.start();
 
@@ -314,7 +314,7 @@ class WatchDogTest {
     @Test
     void testCheck_threadBackedWatchDog_timeoutExceededIsNoOp() throws InterruptedException {
         final Thread t = new Thread( () -> {
-            try { Thread.sleep( 2_000 ); } catch( final InterruptedException ignored ) {} // sleep kept: simulates a hung watched task
+            try { Thread.sleep( 2_000 ); } catch( final InterruptedException e ) { Thread.currentThread().interrupt(); } // sleep kept: simulates a hung watched task
         } );
         t.setName( "check-threadwrapper-target" );
         t.start();

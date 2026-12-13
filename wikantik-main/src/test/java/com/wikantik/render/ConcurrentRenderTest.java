@@ -90,9 +90,8 @@ class ConcurrentRenderTest {
         }
 
         if ( !failures.isEmpty() ) {
-            failures.get( 0 ).printStackTrace();
+            throw new AssertionError( "concurrent renders failed " + failures.size() + "x — first: " + failures.get( 0 ),
+                    failures.get( 0 ) );
         }
-        Assertions.assertTrue( failures.isEmpty(),
-                () -> "concurrent renders failed " + failures.size() + "x — first: " + failures.get( 0 ) );
     }
 }

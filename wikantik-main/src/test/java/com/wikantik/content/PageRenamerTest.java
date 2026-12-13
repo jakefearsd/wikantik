@@ -471,8 +471,6 @@ public class PageRenamerTest {
         }
         catch ( final NullPointerException npe)
         {
-            npe.printStackTrace();
-            System.out.println("NPE: Bug 85 caught?");
             Assertions.fail( npe );
         }
         catch( final WikiException e )
@@ -494,8 +492,6 @@ public class PageRenamerTest {
         }
         catch ( final NullPointerException npe)
         {
-            npe.printStackTrace();
-            System.out.println("NPE: Bug 85 caught?");
             Assertions.fail( npe );
         }
     }
@@ -513,8 +509,6 @@ public class PageRenamerTest {
         }
         catch ( final NullPointerException npe)
         {
-            npe.printStackTrace();
-            System.out.println("NPE: Bug 85 caught?");
             Assertions.fail( npe );
         }
         catch( final WikiException e )
@@ -536,8 +530,6 @@ public class PageRenamerTest {
         }
         catch ( final NullPointerException npe)
         {
-            npe.printStackTrace();
-            System.out.println("NPE: Bug 85 caught?");
             Assertions.fail( npe );
         }
     }

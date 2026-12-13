@@ -32,6 +32,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -42,6 +45,8 @@ import static com.wikantik.TestEngine.with;
 
 
 public class FileSystemProviderTest {
+    private static final Logger LOG = LogManager.getLogger( FileSystemProviderTest.class );
+
 
     FileSystemProvider m_provider;
     FileSystemProvider m_providerUTF8;
@@ -192,12 +197,16 @@ public class FileSystemProviderTest {
             File resultfile = new File(  props.getProperty( FileSystemProvider.PROP_PAGEDIR ), "%C5%E4Test.md" );
             try {
                 resultfile.delete();
-            } catch( final Exception e) {}
+            } catch( final Exception e) {
+                LOG.warn( "Could not delete test file {}: {}", resultfile, e.getMessage(), e );
+            }
 
-            resultfile = new File(  props.getProperty( FileSystemProvider.PROP_PAGEDIR ), "%C5%E4Test.properties" );
+            final File propsfile = new File(  props.getProperty( FileSystemProvider.PROP_PAGEDIR ), "%C5%E4Test.properties" );
             try {
-                resultfile.delete();
-            } catch( final Exception e) {}
+                propsfile.delete();
+            } catch( final Exception e) {
+                LOG.warn( "Could not delete test file {}: {}", propsfile, e.getMessage(), e );
+            }
         }
     }
 

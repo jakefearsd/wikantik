@@ -174,7 +174,7 @@ class StandbyBootWritesTest {
                 Files.writeString( pageDir.resolve( "StandbyWatcherProbe.md" ), page( "01JSTANDBYPROBE0000000000P",
                         "article", "Written by the other container while this one is standby" )
                         + "See [MemberOne](MemberOne).\n", StandardCharsets.UTF_8 );
-                Thread.sleep( 5_000 ); // sleep kept: simulates a blocked boot step
+                Thread.sleep( 5_000 ); // sleep kept: gives the page-directory watcher time to notice the file written above and fire POST_SAVE_BEGIN on this standby, so any refused shared write shows up in the counters below (no observable completion signal)
                 awaitBootThreads();
                 assertSame( HaRole.STANDBY, HaRuntime.current().role(), "the engine must still be a standby" );
             } finally {

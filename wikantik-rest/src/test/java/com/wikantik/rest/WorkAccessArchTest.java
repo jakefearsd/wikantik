@@ -72,33 +72,30 @@ class WorkAccessArchTest {
         .because( "WorkService is the only door to work data; the store and its sub-stores have no visibility check" );
 
     /**
-     * The flake's cause, made deterministic: a directory in the {@code target/test-classes} root that cannot be read
-     * stands in for a {@code TestEngine} page repository deleted by another fork mid-scan. Importing must not walk the
-     * classpath root, so it must not trip over it.
+     * The flake's cause: importing the {@code target/test-classes} root walked into a {@code TestEngine} page repository
+     * that another fork deleted mid-scan. The rules above import only {@link com.wikantik.architecture.ProductionPackageLocations},
+     * so none of those locations may be, or lie under, the test-classes root; and every class the rules are about must
+     * be served from one of them. Checked on the locations themselves, so no second classpath import is paid for here.
      */
     @org.junit.jupiter.api.Test
     void importingNeverWalksTheTestClassesRoot() throws Exception {
-        final java.nio.file.Path root = java.nio.file.Path.of(
-            WorkAccessArchTest.class.getProtectionDomain().getCodeSource().getLocation().toURI() );
-        final java.nio.file.Path probe = root.resolve( "archprobe-" + java.util.UUID.randomUUID() );
-        final java.nio.file.Path repo = java.nio.file.Files.createDirectories( probe.resolve( "testrepository" ) );
-        java.nio.file.Files.writeString( repo.resolve( "Main.md" ), "x" );
-        java.nio.file.Files.setPosixFilePermissions( repo, java.util.Set.of() );
-        try {
-            final com.tngtech.archunit.core.domain.JavaClasses imported = new com.tngtech.archunit.core.importer
-                .ClassFileImporter().withImportOption( new ImportOption.DoNotIncludeTests() )
-                .importLocations( new com.wikantik.architecture.ProductionPackageLocations().get( getClass() ) );
-            org.junit.jupiter.api.Assertions.assertTrue( imported.contain( WorkResourceBase.class )
-                && imported.contain( com.wikantik.work.runtime.WorkWiring.class )
-                && imported.contain( com.wikantik.work.WorkStore.class )
-                && imported.contain( com.wikantik.work.WorkClaimsService.class ),
-                "the rules above see the rest, main and work classes they are about" );
-        } finally {
-            java.nio.file.Files.setPosixFilePermissions( repo, java.nio.file.attribute.PosixFilePermissions.fromString(
-                "rwx------" ) );
-            java.nio.file.Files.delete( repo.resolve( "Main.md" ) );
-            java.nio.file.Files.delete( repo );
-            java.nio.file.Files.delete( probe );
+        final String root = WorkAccessArchTest.class.getProtectionDomain().getCodeSource().getLocation().toURI().toString();
+        final java.util.Set< com.tngtech.archunit.core.importer.Location > locations =
+            new com.wikantik.architecture.ProductionPackageLocations().get( getClass() );
+        org.junit.jupiter.api.Assertions.assertFalse( locations.isEmpty(), "production locations were found" );
+        final java.util.List< String > uris = new java.util.ArrayList<>();
+        for ( final com.tngtech.archunit.core.importer.Location location : locations ) {
+            final String uri = location.asURI().toString();
+            org.junit.jupiter.api.Assertions.assertFalse( uri.contains( "/test-classes/" ) || uri.startsWith( root ),
+                "the import must not walk test-classes: " + uri );
+            uris.add( uri );
+        }
+        for ( final Class< ? > c : java.util.List.of( WorkResourceBase.class,
+                com.wikantik.work.runtime.WorkWiring.class, com.wikantik.work.WorkStore.class,
+                com.wikantik.work.WorkClaimsService.class ) ) {
+            final String resource = c.getResource( c.getSimpleName() + ".class" ).toString();
+            org.junit.jupiter.api.Assertions.assertTrue( uris.stream().anyMatch( resource::startsWith ),
+                "the rules above see " + c.getName() );
         }
     }
 }

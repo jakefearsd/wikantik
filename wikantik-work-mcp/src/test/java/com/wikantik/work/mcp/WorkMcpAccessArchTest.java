@@ -53,9 +53,16 @@ class WorkMcpAccessArchTest {
         .should().callMethod( WorkClaimsService.class, "sweepExpiredClaims" )
         .orShould().callMethod( WorkClaimsService.class, "sweepStanding" );
 
+    private static volatile JavaClasses productionClasses;
+
     private static JavaClasses production() {
-        return new ClassFileImporter().withImportOption( ImportOption.Predefined.DO_NOT_INCLUDE_TESTS )
-            .importPackages( "com.wikantik.work.mcp" );
+        JavaClasses classes = productionClasses;
+        if ( classes == null ) {
+            classes = new ClassFileImporter().withImportOption( ImportOption.Predefined.DO_NOT_INCLUDE_TESTS )
+                .importPackages( "com.wikantik.work.mcp" );
+            productionClasses = classes;
+        }
+        return classes;
     }
 
     /** A stand-in in the checked package, to prove each rule can fail. */

@@ -23,7 +23,8 @@ import com.wikantik.mcp.tools.PageCheckResult.Severity;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.managers.PageManager;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -37,17 +38,24 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PageChecksTest {
 
-    private TestEngine engine;
-    private PageManager pm;
+    // One engine per class: the only pages tests save have the fixed names below, and each is deleted after
+    // every test, so no test can see another's page.
+    private static TestEngine engine;
+    private static PageManager pm;
 
-    @BeforeEach
-    void setUp() {
+    @BeforeAll
+    static void startEngine() {
         engine = TestEngine.build();
         pm = engine.getManager( PageManager.class );
     }
 
     @AfterEach
-    void tearDown() {
+    void deleteSavedPages() {
+        engine.deleteQuietly( "ExistingPage", "FreshPage", "OldPage", "DraftPage", "ArchivedPage" );
+    }
+
+    @AfterAll
+    static void stopEngine() {
         engine.stop();
     }
 

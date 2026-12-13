@@ -54,22 +54,24 @@ class FenceRenderResourceTest {
 
     private static final String CLASS_DIAGRAM = "@startuml\nclass Foo {\n  +bar()\n}\nFoo --> Baz\n@enduml";
 
-    private TestEngine engine;
+    // One engine per class: no test saves pages or changes the engine (the kill-switch test builds its own).
+    private static TestEngine engine;
     private FenceRenderResource servlet;
     private final Gson gson = new Gson();
 
-    @BeforeEach
-    void setUp() throws Exception {
+    @org.junit.jupiter.api.BeforeAll
+    static void startEngine() throws Exception {
         engine = new TestEngine( TestEngine.getTestProperties() );
-        servlet = new FenceRenderResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
     }
 
-    @AfterEach
-    void tearDown() {
+    @org.junit.jupiter.api.AfterAll
+    static void stopEngine() {
         if ( engine != null ) engine.stop();
+    }
+
+    @BeforeEach
+    void setUp() throws Exception {
+        servlet = RestTestSupport.initServlet( FenceRenderResource::new, engine );
     }
 
     /** Result of one servlet call. */

@@ -43,31 +43,36 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PageListResourceTest {
 
-    private TestEngine engine;
+    // One engine per class: the three fixture pages are seeded once; every test that adds a page deletes it
+    // (in a finally, or in the AfterEach for the author test).
+    private static TestEngine engine;
     private PageListResource servlet;
     private final Gson gson = new Gson();
 
-    @BeforeEach
-    void setUp() throws Exception {
-        final Properties props = TestEngine.getTestProperties();
-        engine = new TestEngine( props );
-
+    @org.junit.jupiter.api.BeforeAll
+    static void startEngine() throws Exception {
+        engine = new TestEngine( TestEngine.getTestProperties() );
         engine.saveText( "RestListAlpha", "Alpha page." );
         engine.saveText( "RestListBeta", "Beta page." );
         engine.saveText( "RestListGamma", "Gamma page." );
+    }
 
-        servlet = new PageListResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+    @org.junit.jupiter.api.AfterAll
+    static void stopEngine() {
+        if ( engine != null ) {
+            engine.deleteQuietly( "RestListAlpha", "RestListBeta", "RestListGamma" );
+            engine.stop();
+        }
+    }
+
+    @BeforeEach
+    void setUp() throws Exception {
+        servlet = RestTestSupport.initServlet( PageListResource::new, engine );
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        if ( engine != null ) {
-            engine.deleteQuietly( "RestListAlpha", "RestListBeta", "RestListGamma", "RestListByLogin", "RestListByLegacy" );
-            engine.stop();
-        }
+    void deleteAuthoredPages() {
+        engine.deleteQuietly( "RestListByLogin", "RestListByLegacy" );
     }
 
     @Test

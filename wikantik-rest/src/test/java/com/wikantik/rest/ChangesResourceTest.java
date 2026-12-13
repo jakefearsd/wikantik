@@ -45,30 +45,29 @@ import static org.mockito.Mockito.when;
 
 class ChangesResourceTest {
 
-    private TestEngine engine;
+    // One engine per class: the two fixture pages are seeded once; the tests that add a page delete it in a finally.
+    private static TestEngine engine;
     private ChangesResource servlet;
     private final Gson gson = new Gson();
 
-    @BeforeEach
-    void setUp() throws Exception {
-        final Properties props = TestEngine.getTestProperties();
-        engine = new TestEngine( props );
-
+    @org.junit.jupiter.api.BeforeAll
+    static void startEngine() throws Exception {
+        engine = new TestEngine( TestEngine.getTestProperties() );
         engine.saveText( "ChangesPageA", "First page for changes test." );
         engine.saveText( "ChangesPageB", "Second page for changes test." );
-
-        servlet = new ChangesResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
     }
 
-    @AfterEach
-    void tearDown() throws Exception {
+    @org.junit.jupiter.api.AfterAll
+    static void stopEngine() {
         if ( engine != null ) {
             engine.deleteQuietly( "ChangesPageA", "ChangesPageB" );
             engine.stop();
         }
+    }
+
+    @BeforeEach
+    void setUp() throws Exception {
+        servlet = RestTestSupport.initServlet( ChangesResource::new, engine );
     }
 
     @Test

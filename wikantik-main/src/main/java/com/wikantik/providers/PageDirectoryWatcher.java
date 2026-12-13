@@ -142,6 +142,14 @@ public class PageDirectoryWatcher extends WikiBackgroundThread {
         setName( "JSPWiki Page Directory Watcher" );
     }
 
+    /** How many 100 ms polls {@link #startupTask()} makes for a missing page directory; 50 (five seconds) unless a test shortens it. */
+    private volatile int directoryWaitPolls = 50;
+
+    /** Shortens the wait for a missing page directory (a seam for tests). */
+    void directoryWaitPolls( final int polls ) {
+        this.directoryWaitPolls = polls;
+    }
+
     /**
      * {@inheritDoc}
      *
@@ -151,7 +159,7 @@ public class PageDirectoryWatcher extends WikiBackgroundThread {
     public void startupTask() throws Exception {
         // Wait for the page directory to exist (it may still be initializing in a parallel test environment)
         final File dir = pageDirectoryPath.toFile();
-        for( int i = 0; i < 50 && !dir.isDirectory(); i++ ) {
+        for( int i = 0; i < directoryWaitPolls && !dir.isDirectory(); i++ ) {
             Thread.sleep( 100 );
         }
         if( !dir.isDirectory() ) {

@@ -136,6 +136,9 @@ public final class BootstrapEmbeddingIndexer implements AutoCloseable {
     /** Extra reload trigger for the stale pass, e.g. "the dense index is empty" after a failed boot load. */
     private volatile java.util.function.BooleanSupplier reloadWhen = () -> false;
 
+    /** How long {@link #close()} waits for the worker to drain before forcing shutdown. */
+    private volatile long closeGraceMillis = 5_000L;
+
     private final AtomicReference< Progress > progress = new AtomicReference<>( Progress.idle() );
 
     /**
@@ -196,6 +199,11 @@ public final class BootstrapEmbeddingIndexer implements AutoCloseable {
         this.postRunCallback = postRunCallback;
         this.executor = executor;
         this.ownsExecutor = ownsExecutor;
+    }
+
+    /** Overrides the {@link #close()} grace period so a test need not wait out the production five seconds. */
+    void closeGraceMillis( final long millis ) {
+        this.closeGraceMillis = millis;
     }
 
     /** The model this bootstrap targets. */
@@ -281,8 +289,8 @@ public final class BootstrapEmbeddingIndexer implements AutoCloseable {
         }
         executor.shutdown();
         try {
-            if ( !executor.awaitTermination( 5, TimeUnit.SECONDS ) ) {
-                LOG.warn( "BootstrapEmbeddingIndexer executor did not drain within 5s; forcing shutdown" );
+            if ( !executor.awaitTermination( closeGraceMillis, TimeUnit.MILLISECONDS ) ) {
+                LOG.warn( "BootstrapEmbeddingIndexer executor did not drain within {} ms; forcing shutdown", closeGraceMillis );
                 executor.shutdownNow();
             }
         } catch( final InterruptedException ie ) {

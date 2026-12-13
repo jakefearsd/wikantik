@@ -548,15 +548,16 @@ class BootstrapEmbeddingIndexerTest {
         } );
         final DataSource ds = stubDataSourceReturningChunkCount( 1L );
         final BootstrapEmbeddingIndexer boot = new BootstrapEmbeddingIndexer( ds, index, MODEL, null );
+        boot.closeGraceMillis( 300L );
         try {
             boot.forceStart();
             // give the executor a moment to actually start running indexAll on its worker thread
             Thread.sleep( 100 ); // sleep kept: lets the worker enter indexAll before close() (no observable signal)
             final long t0 = System.nanoTime();
-            boot.close(); // shutdown() + awaitTermination(5s) times out -> shutdownNow()
+            boot.close(); // shutdown() + awaitTermination(grace) times out -> shutdownNow()
             final long elapsedMs = TimeUnit.NANOSECONDS.toMillis( System.nanoTime() - t0 );
-            assertTrue( elapsedMs >= 4_900,
-                "close() must wait out the full 5s grace period before forcing shutdown: " + elapsedMs );
+            assertTrue( elapsedMs >= 250,
+                "close() must wait out the full grace period before forcing shutdown: " + elapsedMs );
         } finally {
             neverCounts.countDown();
         }

@@ -133,7 +133,8 @@ class PageDirectoryWatcherUnitTest {
         final PageDirectoryWatcher missingDirWatcher =
                 new PageDirectoryWatcher( engine, 1, missingDirProvider, cachingManager );
 
-        // The wait loop is 50 * 100ms = 5s; this test's runtime reflects that real wait.
+        // Production waits 50 polls of 100 ms; two polls prove the same give-up path.
+        missingDirWatcher.directoryWaitPolls( 2 );
         assertDoesNotThrow( missingDirWatcher::startupTask );
 
         // No watchService was ever created, so backgroundTask() must still be a no-op.

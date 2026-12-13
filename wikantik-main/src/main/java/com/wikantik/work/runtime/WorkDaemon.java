@@ -33,7 +33,7 @@ import java.util.function.BooleanSupplier;
 final class WorkDaemon implements AutoCloseable {
 
     private static final Logger DEFAULT_LOG = LogManager.getLogger( WorkDaemon.class );
-    private static final long JOIN_MILLIS = 5_000L;
+    static final long DEFAULT_JOIN_MILLIS = 5_000L;
 
     private final long intervalNanos;
     private final Runnable cycle;
@@ -42,6 +42,7 @@ final class WorkDaemon implements AutoCloseable {
     private final Logger log;
     private final BooleanSupplier mayRun;
     private final Thread thread;
+    private final long joinMillis;
     private boolean closed;
 
     WorkDaemon( final String threadName, final Duration interval, final Runnable cycle,
@@ -62,6 +63,13 @@ final class WorkDaemon implements AutoCloseable {
      */
     WorkDaemon( final String threadName, final Duration interval, final Runnable cycle,
                 final String stoppedMessage, final Logger log, final BooleanSupplier mayRun ) {
+        this( threadName, interval, cycle, stoppedMessage, log, mayRun, DEFAULT_JOIN_MILLIS );
+    }
+
+    /** As above, waiting {@code joinMillis} for the thread in each of the two joins of {@link #close()} (a seam for tests). */
+    WorkDaemon( final String threadName, final Duration interval, final Runnable cycle,
+                final String stoppedMessage, final Logger log, final BooleanSupplier mayRun, final long joinMillis ) {
+        this.joinMillis = joinMillis;
         this.log = log;
         this.mayRun = mayRun;
         this.intervalNanos = interval.toNanos();
@@ -146,14 +154,14 @@ final class WorkDaemon implements AutoCloseable {
             return;
         }
         try {
-            thread.join( JOIN_MILLIS );
+            thread.join( joinMillis );
             if ( thread.isAlive() ) {
                 // A cycle stuck in the database: interrupt it rather than leave the thread behind.
                 thread.interrupt();
-                thread.join( JOIN_MILLIS );
+                thread.join( joinMillis );
             }
             if ( thread.isAlive() ) {
-                log.warn( "The {} thread did not stop within {} ms", thread.getName(), 2 * JOIN_MILLIS );
+                log.warn( "The {} thread did not stop within {} ms", thread.getName(), 2 * joinMillis );
             }
         } catch ( final InterruptedException e ) {
             Thread.currentThread().interrupt();

@@ -60,10 +60,10 @@ public final class WorkClaimSweeper implements AutoCloseable {
     /** The gauge that reads 1 while the sweeper thread runs and 0 once it has stopped, for whatever reason. */
     public static final String ALIVE_GAUGE = "wikantik_work_sweeper_alive";
 
-    private WorkClaimSweeper( final WorkService service, final Duration interval ) {
+    private WorkClaimSweeper( final WorkService service, final Duration interval, final long joinMillis ) {
         this.service = service;
         this.daemon = new WorkDaemon( "work-claim-sweeper", interval, this::cycle,
-            "work claim sweeper stopped — claims will not expire until restart", LOG, com.wikantik.ha.Ha::isActive );
+            "work claim sweeper stopped — claims will not expire until restart", LOG, com.wikantik.ha.Ha::isActive, joinMillis );
     }
 
     /** Whether the sweeper thread is running (false once closed or stopped by an uncaught throwable). */
@@ -73,7 +73,12 @@ public final class WorkClaimSweeper implements AutoCloseable {
 
     /** Starts the sweeper thread. */
     public static WorkClaimSweeper start( final WorkService service, final Duration interval ) {
-        final WorkClaimSweeper sweeper = new WorkClaimSweeper( service, interval );
+        return start( service, interval, WorkDaemon.DEFAULT_JOIN_MILLIS );
+    }
+
+    /** As {@link #start(WorkService, Duration)}, with a shorter close() join (a seam for tests). */
+    static WorkClaimSweeper start( final WorkService service, final Duration interval, final long joinMillis ) {
+        final WorkClaimSweeper sweeper = new WorkClaimSweeper( service, interval, joinMillis );
         sweeper.daemon.start();
         return sweeper;
     }

@@ -284,7 +284,7 @@ class WorkClaimSweeperTest {
             return 0;
         } );
         final List< LogEvent > events = capturing( org.apache.logging.log4j.Level.WARN, () -> {
-            final WorkClaimSweeper sweeper = WorkClaimSweeper.start( service, Duration.ofHours( 1 ) );
+            final WorkClaimSweeper sweeper = WorkClaimSweeper.start( service, Duration.ofHours( 1 ), 250L );
             await( inPass );
             sweeper.close();
             assertFalse( sweeper.alive() );

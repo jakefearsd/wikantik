@@ -39,6 +39,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Map;
 
 /**
  * Lazy singleton PostgreSQL Testcontainer with pgvector, shared across all test classes within a
@@ -59,6 +60,12 @@ public final class PostgresTestDb {
     private static final String REQUIRE_DOCKER_PROPERTY = "tests.requireDocker";
     private static final String SEED_RESOURCE = "postgresql-test-seed.sql";
     private static final String APP_USER = "test";
+    private static final String IMAGE = "pgvector/pgvector:0.8.7-pg19";
+    /**
+     * PGDATA of {@link #IMAGE} (its PGDATA env; PG 18+ images moved it under the major version). Keep it in
+     * step with the image: a wrong path puts the tmpfs beside the data directory, the run stays green and slow.
+     */
+    private static final String PGDATA = "/var/lib/postgresql/19/docker";
 
     private static volatile PostgreSQLContainer container;
     private static volatile DataSource cachedDataSource;
@@ -177,12 +184,17 @@ public final class PostgresTestDb {
                 failOrAbort( availability.reason() );
             }
 
+            // The container is thrown away with the JVM, so durability is traded for speed, as the IT
+            // Postgres does: PGDATA on tmpfs (TRUNCATE swaps relation files, ~30% faster per reset than on
+            // overlayfs) and no fsync, commit wait or full-page writes. Nothing restarts this container,
+            // which would empty the tmpfs.
             final PostgreSQLContainer started = new PostgreSQLContainer(
-                DockerImageName.parse( "pgvector/pgvector:0.8.7-pg19" )
-                    .asCompatibleSubstituteFor( "postgres" ) )
+                DockerImageName.parse( IMAGE ).asCompatibleSubstituteFor( "postgres" ) )
                 .withDatabaseName( "wikantik_test" )
                 .withUsername( APP_USER )
-                .withPassword( APP_USER );
+                .withPassword( APP_USER )
+                .withTmpFs( Map.of( PGDATA, "rw" ) )
+                .withCommand( "postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off" );
             started.start();
 
             try {

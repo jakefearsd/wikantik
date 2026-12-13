@@ -19,6 +19,7 @@
 package com.wikantik.jdbc.testing;
 
 import org.junit.jupiter.api.Test;
+import org.testcontainers.containers.Container.ExecResult;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -28,6 +29,7 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -74,7 +76,30 @@ class PostgresTestDbSmokeTest {
         try ( Connection conn = ds.getConnection(); Statement st = conn.createStatement();
               ResultSet rs = st.executeQuery( "SELECT COUNT(*) FROM groups" ) ) {
             rs.next();
-            org.junit.jupiter.api.Assertions.assertEquals( 0, rs.getInt( 1 ) );
+            assertEquals( 0, rs.getInt( 1 ) );
+        }
+    }
+
+    @Test
+    void theThrowawayDatabaseLivesInMemoryWithoutDurability() throws Exception {
+        final DataSource ds = PostgresTestDb.createDataSource();
+        final String dataDirectory;
+        try ( Connection conn = ds.getConnection(); Statement st = conn.createStatement() ) {
+            dataDirectory = show( st, "data_directory" );
+            assertEquals( "off", show( st, "fsync" ) );
+            assertEquals( "off", show( st, "synchronous_commit" ) );
+            assertEquals( "off", show( st, "full_page_writes" ) );
+        }
+        final ExecResult mounts = PostgresTestDb.execInContainer( "cat", "/proc/mounts" );
+        assertTrue( mounts.getStdout().lines().anyMatch( l -> l.startsWith( "tmpfs " + dataDirectory + " " ) ),
+            "the data directory " + dataDirectory + " must be its own tmpfs mount (is the tmpfs path in step with "
+                + "the image's PGDATA?); mounts:\n" + mounts.getStdout() );
+    }
+
+    private static String show( final Statement st, final String setting ) throws SQLException {
+        try ( ResultSet rs = st.executeQuery( "SHOW " + setting ) ) {
+            rs.next();
+            return rs.getString( 1 );
         }
     }
 

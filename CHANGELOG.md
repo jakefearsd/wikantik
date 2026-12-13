@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.17] - 2026-12-12
+
 - Knowledge MCP, agent ergonomics (design `docs/superpowers/specs/2026-12-12-agent-mcp-ergonomics-design.md`). The REST `/api/bundle` and `/api/briefing` shapes are unchanged.
   - `assemble_bundle`: each section's text is sent once (`citation` keeps `version` and `spanSha256`; `span` only when it differs from `text`). New `maxSections` (1 to 12) and `clusters` (the bundle is cut to those clusters, reports `scope.outOfScopeDropped`, and computes its confidence from the sections returned; an unknown cluster is an error).
   - `list_clusters`: entries are `{name, hub, title, articleCount, updatedAt}` and every cluster comes back in one call; `detail: true` restores the full `hubPage` descriptor, 50 per page.

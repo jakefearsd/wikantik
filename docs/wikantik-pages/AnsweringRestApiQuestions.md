@@ -64,6 +64,8 @@ The `/api/*` surface is wide and grows organically. Most agents over-rely
 on search to find endpoints, when the truth is two greps away in
 `web.xml`.
 
+For the parameters, response fields, errors and rate limits of an endpoint, read its section of the generated [WikantikHttpApiReference](WikantikHttpApiReference) before opening any Java source.
+
 ## When to use this runbook
 
 When a user asks "is there an API to do X" and you cannot name the

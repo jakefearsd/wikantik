@@ -729,6 +729,19 @@ describe('collabPeer metadata', () => {
     expect(f2).toEqual([]);
     expect(b.core.hasPendingMeta()).toBe(true);
   });
+
+  it('meta queued after the peer was destroyed comes straight back, so a restart still carries it', async () => {
+    // restart() destroys the peer before the host's effect cleanup runs; a field's debounce firing in that gap hands its
+    // edits (already marked in flight) to a destroyed peer. Dropping them there lost the user's edit for good.
+    const edits = [{ field: 'summary', value: 'Mine' }];
+    const server = createFakeCollabServer({ initialText: 'abc' });
+    const failed = [];
+    const a = await makeEditor(server, 'ada', { core: { onMetaFailed: (e) => failed.push(e) } });
+    a.core.destroy();
+    a.core.queueMetaEdits(edits);
+    expect(failed).toEqual([edits]);
+    expect(a.core.hasPendingMeta()).toBe(false);
+  });
 });
 
 describe('unsentRemainder (final review item 2)', () => {

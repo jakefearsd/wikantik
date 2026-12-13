@@ -1,0 +1,16 @@
+{
+  "area": "Pages",
+  "order": 20,
+  "intro": "Reading and writing pages.",
+  "endpoints": [
+    {
+      "method": "DELETE",
+      "path": "/api/pages/{name}",
+      "pattern": "/api/pages/*",
+      "summary": "Deletes a page.",
+      "auth": "session",
+      "rateTier": "standard",
+      "source": "PageResource"
+    }
+  ]
+}

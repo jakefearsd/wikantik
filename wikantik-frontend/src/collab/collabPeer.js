@@ -384,10 +384,12 @@ export function createCollabPeerCore({
     notifyChange() { schedulePush(); },
     /** Queues metadata edits (`{field,value}`/`{field,add}`/`{field,remove}`); they ride on the next push, text or not. */
     queueMetaEdits(edits) {
-      if (destroyed || !edits?.length) return;
-      // A peer stopped for good (resync, eviction, frozen…) never pushes again: hand the edits straight back so the host
-      // keeps them unsent (a restart carries them). Only a signed-out stop resumes, and keeps them for that (A13).
-      if (stopped && status !== 'auth-required') { onMetaFailed(edits); return; }
+      if (!edits?.length) return;
+      // A peer stopped for good (resync, eviction, frozen…) or already destroyed (a restart destroys it before the host's
+      // effect cleanup runs, and a field's debounce can fire in that gap) never pushes again: hand the edits straight
+      // back so the host keeps them unsent (a restart carries them). Only a signed-out stop resumes, and keeps them for
+      // that (A13).
+      if (destroyed || (stopped && status !== 'auth-required')) { onMetaFailed(edits); return; }
       metaPending.push(...edits);
       schedulePush(0);
     },

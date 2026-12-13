@@ -1,0 +1,2923 @@
+{
+  "area": "Pages, history and links",
+  "order": 20,
+  "intro": "Read, write, rename and delete pages, walk their version history and links, and browse the page structure (clusters, tags, sitemap, Page Graph). Reads work signed out for publicly viewable pages; writes need a signed-in user with the matching page permission.",
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/api/pages",
+      "pattern": "/api/pages",
+      "summary": "Lists page names, optionally filtered by prefix, a name query or an explicit name list; returns only pages the caller may view.",
+      "auth": "anonymous",
+      "authNote": "Pages the caller cannot view are dropped before total and paging are computed.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "prefix",
+          "in": "query",
+          "required": false,
+          "description": "Keep only pages whose name starts with this string (case-sensitive)."
+        },
+        {
+          "name": "q",
+          "in": "query",
+          "required": false,
+          "description": "Keep pages whose name contains this text (case-insensitive) and rank them: exact match, then prefix, then other matches. When the structural index is ready the ranking also uses titles, aliases and fuzzy matching. Without q the order is alphabetical."
+        },
+        {
+          "name": "names",
+          "in": "query",
+          "required": false,
+          "description": "Comma-separated page names (at most 50) to look up; only those that exist are returned, so it doubles as an existence check. More than 50 names is a 400."
+        },
+        {
+          "name": "resolve",
+          "in": "query",
+          "required": false,
+          "default": "false",
+          "description": "With resolve=true and names present, the response also carries a resolved map from each requested name to the page it resolves to (or null)."
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "default": "100",
+          "description": "Page size, 0 to 1000. A non-integer value falls back to the default."
+        },
+        {
+          "name": "offset",
+          "in": "query",
+          "required": false,
+          "default": "0",
+          "description": "Number of matching pages to skip, 0 or more. A non-integer value falls back to the default."
+        }
+      ],
+      "response": [
+        {
+          "field": "pages",
+          "type": "array",
+          "description": "The requested slice of matching pages, in rank or alphabetical order."
+        },
+        {
+          "field": "pages[].name",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "pages[].lastModified",
+          "type": "string",
+          "description": "ISO-8601 UTC timestamp of the latest version."
+        },
+        {
+          "field": "pages[].version",
+          "type": "integer",
+          "description": "Latest version number (at least 1)."
+        },
+        {
+          "field": "pages[].author",
+          "type": "string",
+          "description": "Display name of the latest author; absent when unknown."
+        },
+        {
+          "field": "pages[].cluster",
+          "type": "string",
+          "description": "Cluster path from frontmatter; present only when the page has one."
+        },
+        {
+          "field": "pages[].derived",
+          "type": "boolean",
+          "description": "true for pages synced from an external source; absent otherwise."
+        },
+        {
+          "field": "pages[].title",
+          "type": "string",
+          "description": "Frontmatter title; present only when it differs from the name."
+        },
+        {
+          "field": "total",
+          "type": "integer",
+          "description": "Number of matching viewable pages before offset and limit."
+        },
+        {
+          "field": "offset",
+          "type": "integer",
+          "description": "The offset applied."
+        },
+        {
+          "field": "limit",
+          "type": "integer",
+          "description": "The limit applied."
+        },
+        {
+          "field": "resolved",
+          "type": "object",
+          "description": "Only with resolve=true and names: requested name to the resolved page name, or null when it does not resolve or the caller cannot view the target."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "limit is below 0 or above 1000, offset is below 0, or names lists more than 50 names"
+        },
+        {
+          "status": 500,
+          "when": "the page store failed to list pages"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/pages?prefix=Hybrid&limit=2'",
+        "response": {
+          "pages": [
+            {
+              "name": "HybridLogicalClocks",
+              "lastModified": "2026-06-21T07:29:23Z",
+              "version": 1,
+              "cluster": "distributed-systems",
+              "title": "Hybrid Logical Clocks (HLC)"
+            },
+            {
+              "name": "HybridRetrieval",
+              "lastModified": "2026-11-21T16:19:34Z",
+              "version": 2,
+              "author": "Guest",
+              "cluster": "wikantik-development",
+              "title": "Hybrid Retrieval"
+            }
+          ],
+          "total": 2,
+          "offset": 0,
+          "limit": 2
+        }
+      },
+      "source": "PageListResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/pages/{name}",
+      "pattern": "/api/pages/*",
+      "summary": "Reads one page: its body, parsed frontmatter, version, content hash and the caller's permissions, optionally with rendered HTML.",
+      "auth": "anonymous",
+      "authNote": "Requires view permission on the page.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "The page name, case-sensitive, URL-encoded (for example HybridRetrieval)."
+        },
+        {
+          "name": "render",
+          "in": "query",
+          "required": false,
+          "default": "false",
+          "description": "With render=true the response includes contentHtml, the page rendered to HTML."
+        },
+        {
+          "name": "version",
+          "in": "query",
+          "required": false,
+          "description": "A specific version number to read instead of the latest. Must be an integer."
+        }
+      ],
+      "response": [
+        {
+          "field": "name",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "content",
+          "type": "string",
+          "description": "Page body without the frontmatter block. Callers without edit permission get it without access-rule directives and %% comments %%."
+        },
+        {
+          "field": "contentHtml",
+          "type": "string",
+          "description": "Rendered HTML. Present only with render=true; null when rendering failed."
+        },
+        {
+          "field": "metadata",
+          "type": "object",
+          "description": "Parsed frontmatter as a JSON object (tags, title, cluster, type, canonical_id, summary and any custom fields). Authors and verifiers are shown as display names unless the caller can edit the page."
+        },
+        {
+          "field": "resolved",
+          "type": "object",
+          "description": "Present when the summary is a string: {summary} with live-value tokens expanded; metadata keeps the raw text."
+        },
+        {
+          "field": "version",
+          "type": "integer",
+          "description": "Version number of the content returned (at least 1)."
+        },
+        {
+          "field": "author",
+          "type": "string",
+          "description": "Display name of that version's author."
+        },
+        {
+          "field": "lastModified",
+          "type": "string",
+          "description": "ISO-8601 UTC timestamp of that version."
+        },
+        {
+          "field": "exists",
+          "type": "boolean",
+          "description": "Always true on a 200."
+        },
+        {
+          "field": "draft_active",
+          "type": "boolean",
+          "description": "true while someone has a live collaborative editing session or unpublished draft on the page."
+        },
+        {
+          "field": "contentHash",
+          "type": "string",
+          "description": "SHA-256 of the text the caller can see; send it back as expectedContentHash on PUT."
+        },
+        {
+          "field": "markupSyntax",
+          "type": "string",
+          "description": "markdown, wiki (legacy markup) or likely-wiki (a markdown page that looks like wiki markup)."
+        },
+        {
+          "field": "permissions",
+          "type": "object",
+          "description": "What the caller may do to this page: booleans edit, comment, upload, rename, delete. rename and delete are false for system pages."
+        },
+        {
+          "field": "cluster_status",
+          "type": "object",
+          "description": "Present when the page declares a cluster: path, parent, hub_slug, hub_declared, member_count, and memberships[] (path, hub_slug, hub_declared) when it belongs to several."
+        },
+        {
+          "field": "accessRules",
+          "type": "object",
+          "description": "Administrators only: why the page is locked, when it carries access rules."
+        }
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "when": "the caller lacks view permission on the page (anonymous callers get 403 too, not 401)"
+        },
+        {
+          "status": 400,
+          "when": "version is not an integer, or the page name is missing"
+        },
+        {
+          "status": 404,
+          "when": "the page (or the requested version) does not exist"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/pages/HybridRetrieval'",
+        "response": {
+          "name": "HybridRetrieval",
+          "content": "# Hybrid Retrieval\n\n> ...",
+          "metadata": {
+            "tags": [
+              "search",
+              "retrieval",
+              "embeddings"
+            ],
+            "title": "Hybrid Retrieval",
+            "cluster": "wikantik-development",
+            "type": "article",
+            "canonical_id": "01KQ0P44QZYNK9BZ0FV5NQ9CF8",
+            "summary": "Operator reference for Wikantik's BM25 + dense hybrid retrieval ..."
+          },
+          "resolved": {
+            "summary": "Operator reference for Wikantik's BM25 + dense hybrid retrieval ..."
+          },
+          "version": 2,
+          "author": "Guest",
+          "lastModified": "2026-11-21T16:19:34Z",
+          "exists": true,
+          "draft_active": false,
+          "contentHash": "d88d037f5e02...",
+          "markupSyntax": "markdown",
+          "permissions": {
+            "edit": false,
+            "comment": false,
+            "upload": false,
+            "rename": false,
+            "delete": false
+          },
+          "cluster_status": {
+            "path": "wikantik-development",
+            "hub_slug": "WikantikDevelopmentHub",
+            "hub_declared": true,
+            "member_count": 96
+          }
+        }
+      },
+      "source": "PageResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/pages/{name}/similar",
+      "pattern": "/api/pages/*",
+      "summary": "Lists pages whose chunk-embedding centroid is closest to this page's.",
+      "auth": "anonymous",
+      "authNote": "Requires view permission on the page; suggested pages are limited to ones the caller may view.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "The page name, case-sensitive, URL-encoded (for example HybridRetrieval)."
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "default": "5",
+          "description": "Maximum number of similar pages, clamped to 0..20. A non-integer value falls back to the default."
+        }
+      ],
+      "response": [
+        {
+          "field": "similar",
+          "type": "array",
+          "description": "Similar pages, most similar first; empty when embeddings are unavailable."
+        },
+        {
+          "field": "similar[].name",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "similar[].similarity",
+          "type": "number",
+          "description": "Cosine similarity of the page centroids, 0 to 1."
+        }
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "when": "the caller lacks view permission on the page (anonymous callers get 403 too, not 401)"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/pages/HybridRetrieval/similar?limit=2'",
+        "response": {
+          "similar": [
+            {
+              "name": "RetrievalExperimentHarness",
+              "similarity": 0.8306874116277048
+            },
+            {
+              "name": "WikantikSearchAndRetrieval",
+              "similarity": 0.8160477422261976
+            }
+          ]
+        }
+      },
+      "source": "PageReadHandler"
+    },
+    {
+      "method": "GET",
+      "path": "/api/pages/{name}/preview",
+      "pattern": "/api/pages/*",
+      "summary": "Returns link-preview card data for a page: title, type, cluster, summary and a short excerpt.",
+      "auth": "anonymous",
+      "authNote": "Requires view permission; a page that does not exist and one the caller cannot view are both a plain 404.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "The page name, case-sensitive, URL-encoded (for example HybridRetrieval)."
+        },
+        {
+          "name": "section",
+          "in": "query",
+          "required": false,
+          "description": "A heading slug to take the excerpt from that section, or a block reference starting with ^ (URL-encode the caret as %5E) to take that block's text. An unknown heading falls back to the page opening; an unknown block does too and sets blockMissing."
+        }
+      ],
+      "response": [
+        {
+          "field": "name",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "title",
+          "type": "string",
+          "description": "Frontmatter title, else the beautified page name."
+        },
+        {
+          "field": "type",
+          "type": "string",
+          "description": "Frontmatter type; omitted when blank."
+        },
+        {
+          "field": "cluster",
+          "type": "string",
+          "description": "First cluster of the page; omitted when none."
+        },
+        {
+          "field": "summary",
+          "type": "string",
+          "description": "Frontmatter summary with live values expanded; omitted when blank."
+        },
+        {
+          "field": "excerpt",
+          "type": "string",
+          "description": "Plain-text excerpt (the page opening or the requested section or block), with an ellipsis when cut."
+        },
+        {
+          "field": "blockMissing",
+          "type": "boolean",
+          "description": "true only when section named a block that no longer exists."
+        },
+        {
+          "field": "lastModified",
+          "type": "string",
+          "description": "ISO-8601 UTC timestamp of the latest version."
+        }
+      ],
+      "errors": [
+        {
+          "status": 404,
+          "when": "the page does not exist or the caller may not view it"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/pages/HybridRetrieval/preview'",
+        "response": {
+          "name": "HybridRetrieval",
+          "title": "Hybrid Retrieval",
+          "type": "article",
+          "cluster": "wikantik-development",
+          "summary": "Operator reference for Wikantik's BM25 + dense hybrid retrieval ...",
+          "excerpt": "Product overview: Hybrid retrieval on wikantik.com ...",
+          "lastModified": "2026-11-21T16:19:34Z"
+        }
+      },
+      "source": "PagePreviewHandler"
+    },
+    {
+      "method": "GET",
+      "path": "/api/pages/{name}/embed",
+      "pattern": "/api/pages/*",
+      "summary": "Returns the rendered HTML body of a page for transclusion (![[Name]]), optionally one section.",
+      "auth": "anonymous",
+      "authNote": "Requires view permission only when the name resolves to an existing page; an unresolvable name answers 200 with missing=true.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "The page name, case-sensitive, URL-encoded (for example HybridRetrieval)."
+        },
+        {
+          "name": "section",
+          "in": "query",
+          "required": false,
+          "description": "A heading slug or a ^block reference (URL-encode the caret as %5E) to embed only that part."
+        }
+      ],
+      "response": [
+        {
+          "field": "html",
+          "type": "string",
+          "description": "Rendered HTML of the embedded content, without the page title; a placeholder link when the page is missing."
+        },
+        {
+          "field": "missing",
+          "type": "boolean",
+          "description": "true when the name does not resolve to a page."
+        },
+        {
+          "field": "restricted",
+          "type": "boolean",
+          "description": "true when part of the content was withheld from this caller."
+        },
+        {
+          "field": "truncated",
+          "type": "boolean",
+          "description": "true when the embed was cut at the renderer's size limit."
+        }
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "when": "the caller lacks view permission on the page (anonymous callers get 403 too, not 401)"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/pages/Nope/embed'",
+        "response": {
+          "html": "<p class=\"wiki-embed-missing\"><a class=\"createpage\" href=\"/edit/Nope\">Not created yet</a></p>",
+          "missing": true,
+          "restricted": false,
+          "truncated": false
+        }
+      },
+      "source": "PagePreviewHandler"
+    },
+    {
+      "method": "GET",
+      "path": "/api/pages/{name}/blocks",
+      "pattern": "/api/pages/*",
+      "summary": "Lists the addressable blocks of a page (paragraphs, quotes, list items and so on) for the ^id block-link picker.",
+      "auth": "anonymous",
+      "authNote": "Requires view permission; a missing page and an unviewable one are the same 404.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "The page name, case-sensitive, URL-encoded (for example HybridRetrieval)."
+        },
+        {
+          "name": "q",
+          "in": "query",
+          "required": false,
+          "description": "Keep blocks whose text or id contains this text (case-insensitive)."
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "default": "20",
+          "description": "Maximum blocks returned, clamped to 1..100. A non-integer value falls back to the default."
+        }
+      ],
+      "response": [
+        {
+          "field": "version",
+          "type": "integer",
+          "description": "Page version the block list was computed from; send it to POST /blocks."
+        },
+        {
+          "field": "canAssign",
+          "type": "boolean",
+          "description": "true when the caller may give blocks ids (edit permission and a non-derived page)."
+        },
+        {
+          "field": "blocks",
+          "type": "array",
+          "description": "Matching blocks in page order."
+        },
+        {
+          "field": "blocks[].index",
+          "type": "integer",
+          "description": "Position of the block in the page; send it to POST /blocks."
+        },
+        {
+          "field": "blocks[].id",
+          "type": "string",
+          "description": "The block's ^id without the caret, or null when it has none."
+        },
+        {
+          "field": "blocks[].kind",
+          "type": "string",
+          "description": "Block kind, lower-case with hyphens (for example paragraph, quote)."
+        },
+        {
+          "field": "blocks[].text",
+          "type": "string",
+          "description": "Plain text of the block, cut to 120 characters, without access-rule directives."
+        }
+      ],
+      "errors": [
+        {
+          "status": 404,
+          "when": "the page does not exist or the caller may not view it"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/pages/HybridRetrieval/blocks?limit=2'",
+        "response": {
+          "version": 2,
+          "canAssign": false,
+          "blocks": [
+            {
+              "index": 0,
+              "id": null,
+              "kind": "quote",
+              "text": "Product overview: Hybrid retrieval on wikantik.com ..."
+            },
+            {
+              "index": 1,
+              "id": null,
+              "kind": "paragraph",
+              "text": "Product overview: Hybrid retrieval on wikantik.com ..."
+            }
+          ]
+        }
+      },
+      "source": "PageBlocksHandler"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/pages/{name}",
+      "pattern": "/api/pages/*",
+      "summary": "Creates a page or replaces its text, optionally setting frontmatter and guarding against concurrent edits.",
+      "auth": "session",
+      "authNote": "Requires edit permission on the page (page ACL and site policy decide whether anonymous callers qualify). For an authenticated caller the author is always the signed-in login, any author in the body is ignored.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "The page name, case-sensitive, URL-encoded (for example HybridRetrieval)."
+        },
+        {
+          "name": "content",
+          "in": "body",
+          "required": true,
+          "description": "The full page text. Must not be empty and at most 256 KB UTF-8 by default (wikantik.api.maxPageBytes)."
+        },
+        {
+          "name": "metadata",
+          "in": "body",
+          "required": false,
+          "description": "JSON object of frontmatter fields to set; values must not be null. Merged over the existing frontmatter unless replaceMetadata is true."
+        },
+        {
+          "name": "replaceMetadata",
+          "in": "body",
+          "required": false,
+          "default": "false",
+          "description": "When true (and metadata is sent) metadata replaces the existing frontmatter instead of merging."
+        },
+        {
+          "name": "expectedVersion",
+          "in": "body",
+          "required": false,
+          "description": "The version you last read; the save fails with 409 when the page has moved on. Required (400 without it) only when wikantik.api.write.requireExpectedVersion is true."
+        },
+        {
+          "name": "expectedContentHash",
+          "in": "body",
+          "required": false,
+          "description": "The contentHash you last read, as a second guard against concurrent edits."
+        },
+        {
+          "name": "changeNote",
+          "in": "body",
+          "required": false,
+          "description": "Short note stored with the version and shown in history."
+        },
+        {
+          "name": "author",
+          "in": "body",
+          "required": false,
+          "description": "Author name; used only when the caller is not authenticated."
+        },
+        {
+          "name": "markupSyntax",
+          "in": "body",
+          "required": false,
+          "description": "Markup syntax for a new page: markdown or wiki."
+        }
+      ],
+      "response": [
+        {
+          "field": "success",
+          "type": "boolean",
+          "description": "true."
+        },
+        {
+          "field": "name",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "version",
+          "type": "integer",
+          "description": "Version number the save created."
+        },
+        {
+          "field": "warnings",
+          "type": "array",
+          "description": "Non-blocking frontmatter or content findings, each {field, severity, code, message, suggestion}; includes a post_save_failed warning when the page was stored but follow-up processing failed."
+        },
+        {
+          "field": "mathWarnings",
+          "type": "array",
+          "description": "Non-blocking math-formatting findings."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the page name is invalid (empty, over 200 characters, or containing : / \\ or control characters), the body is not a JSON object, content is empty, expectedVersion or expectedContentHash or replaceMetadata is malformed, metadata is not an object or has a null value, or expectedVersion is required and missing"
+        },
+        {
+          "status": 403,
+          "when": "the caller lacks the named permission on the page (anonymous callers get 403 too, not 401)"
+        },
+        {
+          "status": 409,
+          "when": "expectedVersion or expectedContentHash no longer matches the stored page"
+        },
+        {
+          "status": 413,
+          "when": "content exceeds the maximum page size"
+        },
+        {
+          "status": 422,
+          "when": "the save was refused: error body {error: frontmatter_validation_failed | math_validation_failed | access_rule_shape, violations: [...]} (access_rule_shape also has total); nothing was written"
+        },
+        {
+          "status": 500,
+          "when": "the save failed; see the server log"
+        },
+        {
+          "status": 503,
+          "when": "this node is not the active writer in a blue/green pair; the body is {\"error\":\"not-active-writer\",\"role\":...} with Retry-After: 5, so retry"
+        }
+      ],
+      "source": "PageResource"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/pages/{name}",
+      "pattern": "/api/pages/*",
+      "summary": "Updates only the frontmatter of an existing page, leaving the body untouched.",
+      "auth": "session",
+      "authNote": "Requires edit permission on the page.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "The page name, case-sensitive, URL-encoded (for example HybridRetrieval)."
+        },
+        {
+          "name": "metadata",
+          "in": "body",
+          "required": true,
+          "description": "JSON object of frontmatter fields; values must not be null."
+        },
+        {
+          "name": "action",
+          "in": "body",
+          "required": false,
+          "default": "merge",
+          "description": "merge adds or overwrites the given fields; replace makes metadata the whole frontmatter (case-insensitive)."
+        }
+      ],
+      "response": [
+        {
+          "field": "success",
+          "type": "boolean",
+          "description": "true."
+        },
+        {
+          "field": "name",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "version",
+          "type": "integer",
+          "description": "Version number the patch created."
+        },
+        {
+          "field": "warnings",
+          "type": "array",
+          "description": "Present only when non-empty: findings in the same shape as PUT warnings."
+        },
+        {
+          "field": "author",
+          "type": "string",
+          "description": "Display name of the saving author."
+        },
+        {
+          "field": "metadata",
+          "type": "object",
+          "description": "The frontmatter as now stored."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "metadata is missing, not an object or has a null value, or the body is not a JSON object"
+        },
+        {
+          "status": 403,
+          "when": "the caller lacks the named permission on the page (anonymous callers get 403 too, not 401)"
+        },
+        {
+          "status": 404,
+          "when": "the page does not exist"
+        },
+        {
+          "status": 422,
+          "when": "the new frontmatter was refused; same body shapes as PUT"
+        },
+        {
+          "status": 500,
+          "when": "the patch failed; see the server log"
+        },
+        {
+          "status": 503,
+          "when": "this node is not the active writer in a blue/green pair; the body is {\"error\":\"not-active-writer\",\"role\":...} with Retry-After: 5, so retry"
+        }
+      ],
+      "source": "PageResource"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/pages/{name}",
+      "pattern": "/api/pages/*",
+      "summary": "Deletes a page and all its versions.",
+      "auth": "session",
+      "authNote": "Requires delete permission on the page; system pages cannot be deleted by anyone.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "The page name, case-sensitive, URL-encoded (for example HybridRetrieval)."
+        }
+      ],
+      "response": [
+        {
+          "field": "success",
+          "type": "boolean",
+          "description": "true."
+        },
+        {
+          "field": "name",
+          "type": "string",
+          "description": "The deleted page name."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the page name is missing"
+        },
+        {
+          "status": 403,
+          "when": "the caller lacks the named permission on the page (anonymous callers get 403 too, not 401)"
+        },
+        {
+          "status": 409,
+          "when": "the page is a system page"
+        },
+        {
+          "status": 500,
+          "when": "the delete failed; see the server log"
+        },
+        {
+          "status": 503,
+          "when": "this node is not the active writer in a blue/green pair; the body is {\"error\":\"not-active-writer\",\"role\":...} with Retry-After: 5, so retry"
+        }
+      ],
+      "source": "PageResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/pages/{name}/rename",
+      "pattern": "/api/pages/*",
+      "summary": "Renames a page, by default rewriting the links in pages that point to it.",
+      "auth": "session",
+      "authNote": "Requires rename permission on the page; system pages cannot be renamed or used as a target.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "The page name, case-sensitive, URL-encoded (for example HybridRetrieval)."
+        },
+        {
+          "name": "newName",
+          "in": "body",
+          "required": true,
+          "description": "The new page name (trimmed). Must not be blank."
+        },
+        {
+          "name": "changeReferrers",
+          "in": "body",
+          "required": false,
+          "default": "true",
+          "description": "When true, pages linking to the old name are rewritten to the new one."
+        }
+      ],
+      "response": [
+        {
+          "field": "success",
+          "type": "boolean",
+          "description": "true."
+        },
+        {
+          "field": "oldName",
+          "type": "string",
+          "description": "The previous name."
+        },
+        {
+          "field": "newName",
+          "type": "string",
+          "description": "The name actually used after the rename."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the body is not a JSON object, newName is missing or blank, or changeReferrers is not a boolean"
+        },
+        {
+          "status": 403,
+          "when": "the caller lacks the named permission on the page (anonymous callers get 403 too, not 401)"
+        },
+        {
+          "status": 404,
+          "when": "the source page does not exist"
+        },
+        {
+          "status": 409,
+          "when": "the source or target is a system page name, or a page named newName already exists"
+        },
+        {
+          "status": 500,
+          "when": "the rename failed; see the server log"
+        },
+        {
+          "status": 503,
+          "when": "this node is not the active writer in a blue/green pair; the body is {\"error\":\"not-active-writer\",\"role\":...} with Retry-After: 5, so retry"
+        }
+      ],
+      "source": "PageRenameHandler"
+    },
+    {
+      "method": "POST",
+      "path": "/api/pages/{name}/blocks",
+      "pattern": "/api/pages/*",
+      "summary": "Gives one block of a page a ^id so it can be linked, saving a new page version.",
+      "auth": "session",
+      "authNote": "Requires view permission (else 404) and then edit permission (else 403) on the page.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "The page name, case-sensitive, URL-encoded (for example HybridRetrieval)."
+        },
+        {
+          "name": "version",
+          "in": "body",
+          "required": true,
+          "description": "The page version the block list came from (the version field of GET /blocks)."
+        },
+        {
+          "name": "index",
+          "in": "body",
+          "required": true,
+          "description": "The block's index from GET /blocks."
+        },
+        {
+          "name": "fingerprint",
+          "in": "body",
+          "required": false,
+          "description": "Optional text fingerprint of the block, used to relocate it if the page changed."
+        }
+      ],
+      "response": [
+        {
+          "field": "id",
+          "type": "string",
+          "description": "The block id now assigned (without the caret)."
+        },
+        {
+          "field": "version",
+          "type": "integer",
+          "description": "The page version the assignment created."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "version or index is missing, or the body is not a JSON object"
+        },
+        {
+          "status": 403,
+          "when": "the caller lacks the named permission on the page (anonymous callers get 403 too, not 401)"
+        },
+        {
+          "status": 404,
+          "when": "the page does not exist or the caller may not view it"
+        },
+        {
+          "status": 409,
+          "when": "the block could not be given an id; body {reason: stale | block-not-located | derived}"
+        },
+        {
+          "status": 422,
+          "when": "the resulting page failed validation; same body shapes as PUT"
+        },
+        {
+          "status": 500,
+          "when": "could not add a block id"
+        }
+      ],
+      "source": "PageBlocksHandler"
+    },
+    {
+      "method": "POST",
+      "path": "/api/pages/{name}/blocks/draft",
+      "pattern": "/api/pages/*",
+      "summary": "Computes block ids for unsaved editor text without saving anything: lists its blocks, or answers the block at a character offset and the edit that would give it an id.",
+      "auth": "session",
+      "authNote": "For an existing page: view permission (else 404) then edit permission (else 403). For a page not saved yet: edit permission on a valid name, otherwise the same 404.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "The page name, case-sensitive, URL-encoded (for example HybridRetrieval)."
+        },
+        {
+          "name": "text",
+          "in": "body",
+          "required": true,
+          "description": "The draft text (a body when metadata is non-empty, otherwise the whole page)."
+        },
+        {
+          "name": "metadata",
+          "in": "body",
+          "required": false,
+          "description": "Frontmatter object the draft will be saved with; when non-empty, text is treated as the body behind it."
+        },
+        {
+          "name": "offset",
+          "in": "body",
+          "required": false,
+          "description": "Character offset into text; when present the response describes the block at that offset instead of listing blocks."
+        },
+        {
+          "name": "q",
+          "in": "body",
+          "required": false,
+          "description": "With no offset: keep blocks whose text or id contains this text."
+        },
+        {
+          "name": "limit",
+          "in": "body",
+          "required": false,
+          "default": "100",
+          "description": "With no offset: maximum blocks, clamped to 1..100."
+        }
+      ],
+      "response": [
+        {
+          "field": "blocks",
+          "type": "array",
+          "description": "Without offset: matching blocks, each {index, id, kind, text, from, to} (from and to are character positions in text)."
+        },
+        {
+          "field": "id",
+          "type": "string",
+          "description": "With offset: the block's id, existing or newly minted."
+        },
+        {
+          "field": "change",
+          "type": "object",
+          "description": "With offset: null when the block already has the id, else {from, to, insert}, the single edit that adds it."
+        },
+        {
+          "field": "block",
+          "type": "object",
+          "description": "With offset: {index, from, to} of the located block."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "text is missing or metadata is not an object"
+        },
+        {
+          "status": 403,
+          "when": "the caller lacks the named permission on the page (anonymous callers get 403 too, not 401)"
+        },
+        {
+          "status": 404,
+          "when": "the page is hidden from the caller, or does not exist and the caller cannot create it"
+        },
+        {
+          "status": 409,
+          "when": "with offset: body {reason: no-block | refused}"
+        },
+        {
+          "status": 413,
+          "when": "the draft body or text exceeds the page size limit"
+        }
+      ],
+      "source": "PageBlocksHandler"
+    },
+    {
+      "method": "GET",
+      "path": "/api/pages/by-id/{canonicalId}",
+      "pattern": "/api/pages/by-id/*",
+      "summary": "Looks a page up by its rename-stable canonical_id and returns its structural descriptor.",
+      "auth": "anonymous",
+      "authNote": "A page the caller cannot view is indistinguishable from a missing one (404). Errors here use the short form {\"error\": \"message\"} instead of the standard error body.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "canonicalId",
+          "in": "path",
+          "required": true,
+          "description": "The page's canonical_id (a ULID such as 01KQ0P44QZYNK9BZ0FV5NQ9CF8, found in frontmatter)."
+        }
+      ],
+      "response": [
+        {
+          "field": "data",
+          "type": "object",
+          "description": "Envelope holding the descriptor."
+        },
+        {
+          "field": "data.id",
+          "type": "string",
+          "description": "The canonical_id."
+        },
+        {
+          "field": "data.slug",
+          "type": "string",
+          "description": "Current page name."
+        },
+        {
+          "field": "data.title",
+          "type": "string",
+          "description": "Page title."
+        },
+        {
+          "field": "data.type",
+          "type": "string",
+          "description": "Page type from frontmatter (article, hub, reference, runbook, design, unknown...)."
+        },
+        {
+          "field": "data.cluster",
+          "type": "string",
+          "description": "Cluster path; omitted when none."
+        },
+        {
+          "field": "data.summary",
+          "type": "string",
+          "description": "Frontmatter summary; omitted when none."
+        },
+        {
+          "field": "data.updated",
+          "type": "string",
+          "description": "ISO-8601 instant of the last update; omitted when unknown."
+        },
+        {
+          "field": "data.tags",
+          "type": "array",
+          "description": "Tags of the page (strings)."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "no canonical id in the path"
+        },
+        {
+          "status": 404,
+          "when": "no viewable page has that canonical_id"
+        },
+        {
+          "status": 503,
+          "when": "the structural index is unavailable"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/pages/by-id/01KQ0P44QZYNK9BZ0FV5NQ9CF8'",
+        "response": {
+          "data": {
+            "id": "01KQ0P44QZYNK9BZ0FV5NQ9CF8",
+            "slug": "HybridRetrieval",
+            "title": "Hybrid Retrieval",
+            "type": "article",
+            "cluster": "wikantik-development",
+            "summary": "Operator reference for Wikantik's BM25 + dense hybrid retrieval ...",
+            "updated": "2026-11-21T16:19:34.598Z",
+            "tags": [
+              "search",
+              "retrieval",
+              "embeddings",
+              "hybrid",
+              "operations",
+              "configuration"
+            ]
+          }
+        }
+      },
+      "source": "PageByIdResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/pages/for-agent/{canonicalId}",
+      "pattern": "/api/pages/for-agent/*",
+      "summary": "Returns a compact agent-oriented projection of a page: summary, key facts, heading outline, recent changes, stale citations and suggested MCP tools.",
+      "auth": "anonymous",
+      "authNote": "Requires view permission on the page (403 otherwise). Errors 400 and 503 use the short form {\"error\": \"message\"}; the 404 does too.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "canonicalId",
+          "in": "path",
+          "required": true,
+          "description": "The page's canonical_id (ULID from frontmatter)."
+        }
+      ],
+      "response": [
+        {
+          "field": "data",
+          "type": "object",
+          "description": "Envelope holding the projection. Null values are kept in this payload."
+        },
+        {
+          "field": "data.id",
+          "type": "string",
+          "description": "The canonical_id."
+        },
+        {
+          "field": "data.slug",
+          "type": "string",
+          "description": "Current page name."
+        },
+        {
+          "field": "data.title",
+          "type": "string",
+          "description": "Page title."
+        },
+        {
+          "field": "data.type",
+          "type": "string",
+          "description": "Page type."
+        },
+        {
+          "field": "data.cluster",
+          "type": "string",
+          "description": "Cluster path; omitted when none."
+        },
+        {
+          "field": "data.audience",
+          "type": "string",
+          "description": "Intended audience (for example humans-and-agents), or null."
+        },
+        {
+          "field": "data.confidence",
+          "type": "string",
+          "description": "authoritative, provisional or stale, or null."
+        },
+        {
+          "field": "data.verified_at",
+          "type": "string",
+          "description": "ISO-8601 instant of the last verification; omitted when never verified."
+        },
+        {
+          "field": "data.verified_by",
+          "type": "string",
+          "description": "Display name of the verifier; omitted when never verified."
+        },
+        {
+          "field": "data.updated",
+          "type": "string",
+          "description": "ISO-8601 instant of the last update; omitted when unknown."
+        },
+        {
+          "field": "data.summary",
+          "type": "string",
+          "description": "Page summary; omitted when none."
+        },
+        {
+          "field": "data.key_facts",
+          "type": "array",
+          "description": "Extracted facts, each {text, source}; source omitted when unknown."
+        },
+        {
+          "field": "data.headings_outline",
+          "type": "array",
+          "description": "Headings in order, each {level, text}."
+        },
+        {
+          "field": "data.recent_changes",
+          "type": "array",
+          "description": "Recent versions, each {version, at, author, summary}; at, author and summary omitted when unknown."
+        },
+        {
+          "field": "data.mcp_tool_hints",
+          "type": "array",
+          "description": "Suggested follow-up tools, each {tool, when}."
+        },
+        {
+          "field": "data.runbook",
+          "type": "object",
+          "description": "Runbook block for runbook pages; null otherwise."
+        },
+        {
+          "field": "data.agent_hints",
+          "type": "object",
+          "description": "{prefer_tools[], prefer_pages[{canonical_id, title, role}]}, or null."
+        },
+        {
+          "field": "data.summary_synthesized",
+          "type": "boolean",
+          "description": "true when the summary was generated (for example for a hub) rather than written."
+        },
+        {
+          "field": "data.full_body_url",
+          "type": "string",
+          "description": "Path to read the whole page (GET /api/pages/{name})."
+        },
+        {
+          "field": "data.raw_markdown_url",
+          "type": "string",
+          "description": "Path to the raw markdown form (/wiki/{name}?format=md)."
+        },
+        {
+          "field": "data.degraded",
+          "type": "boolean",
+          "description": "true when part of the projection could not be built."
+        },
+        {
+          "field": "data.missing_fields",
+          "type": "array",
+          "description": "Names of fields that could not be filled (strings)."
+        },
+        {
+          "field": "data.stale_citations",
+          "type": "array",
+          "description": "Citations whose target changed, each {targetCanonicalId, targetHeadingPath, spanText, claimText, status, pinnedTargetVersion}; spanText, claimText and pinnedTargetVersion omitted when unknown."
+        },
+        {
+          "field": "data.draft_active",
+          "type": "boolean",
+          "description": "true while someone has a live editing session or unpublished draft on the page."
+        }
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "when": "the caller lacks view permission on the page (anonymous callers get 403 too, not 401)"
+        },
+        {
+          "status": 400,
+          "when": "no canonical id in the path"
+        },
+        {
+          "status": 404,
+          "when": "no page has that canonical_id"
+        },
+        {
+          "status": 503,
+          "when": "the projection service is unavailable"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/pages/for-agent/01KQ0P44QZYNK9BZ0FV5NQ9CF8'",
+        "response": {
+          "data": {
+            "id": "01KQ0P44QZYNK9BZ0FV5NQ9CF8",
+            "slug": "HybridRetrieval",
+            "title": "Hybrid Retrieval",
+            "type": "article",
+            "cluster": "wikantik-development",
+            "audience": "humans-and-agents",
+            "confidence": "stale",
+            "updated": "2026-11-21T16:19:34.598Z",
+            "summary": "Operator reference for Wikantik's BM25 + dense hybrid retrieval ...",
+            "key_facts": [
+              {
+                "text": "Wikantik's default search path fuses Lucene BM25 with dense embedding cosine similarity ...",
+                "source": "body"
+              }
+            ],
+            "headings_outline": [
+              {
+                "level": 2,
+                "text": "Wiring"
+              },
+              {
+                "level": 2,
+                "text": "Fail-closed behaviour"
+              }
+            ],
+            "recent_changes": [
+              {
+                "version": 2,
+                "at": "2026-11-21T16:19:34.598Z",
+                "author": "Guest",
+                "summary": "Hub membership sync"
+              },
+              {
+                "version": 1,
+                "at": "2026-06-14T11:35:56.032Z",
+                "author": "unknown"
+              }
+            ],
+            "mcp_tool_hints": [
+              {
+                "tool": "/knowledge-mcp/retrieve_context",
+                "when": "Find pages and sections on this page's topic ..."
+              }
+            ],
+            "runbook": null,
+            "agent_hints": {
+              "prefer_tools": [
+                "retrieve_context",
+                "list_pages_by_filter"
+              ],
+              "prefer_pages": [
+                {
+                  "canonical_id": "01J7KQTCD38PBFSD7TD6ACJFDA",
+                  "title": "Wikantik Platform Development Hub ...",
+                  "role": "cluster_hub"
+                }
+              ]
+            },
+            "summary_synthesized": false,
+            "full_body_url": "/api/pages/HybridRetrieval",
+            "raw_markdown_url": "/wiki/HybridRetrieval?format=md",
+            "degraded": false,
+            "missing_fields": [],
+            "stale_citations": [],
+            "draft_active": false
+          }
+        }
+      },
+      "source": "PageForAgentResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/history/{name}",
+      "pattern": "/api/history/*",
+      "summary": "Lists every stored version of a page with author, time, change note and contributors.",
+      "auth": "anonymous",
+      "authNote": "Requires view permission on the page.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "The page name, case-sensitive, URL-encoded (for example HybridRetrieval)."
+        }
+      ],
+      "response": [
+        {
+          "field": "name",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "versions",
+          "type": "array",
+          "description": "Versions as stored, newest first."
+        },
+        {
+          "field": "versions[].version",
+          "type": "integer",
+          "description": "Version number."
+        },
+        {
+          "field": "versions[].author",
+          "type": "string",
+          "description": "Display name of the author; may be unknown."
+        },
+        {
+          "field": "versions[].lastModified",
+          "type": "string",
+          "description": "ISO-8601 UTC timestamp."
+        },
+        {
+          "field": "versions[].changeNote",
+          "type": "string",
+          "description": "Change note; omitted when none was given."
+        },
+        {
+          "field": "versions[].contributors",
+          "type": "array",
+          "description": "Display names of collaborative-editing contributors to this version (strings); empty for ordinary saves."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the page name is missing"
+        },
+        {
+          "status": 404,
+          "when": "the page does not exist"
+        },
+        {
+          "status": 403,
+          "when": "the caller lacks view permission on the page (anonymous callers get 403 too, not 401)"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/history/HybridRetrieval'",
+        "response": {
+          "name": "HybridRetrieval",
+          "versions": [
+            {
+              "version": 2,
+              "author": "Guest",
+              "lastModified": "2026-11-21T16:19:34Z",
+              "changeNote": "Hub membership sync",
+              "contributors": []
+            },
+            {
+              "version": 1,
+              "author": "unknown",
+              "lastModified": "2026-06-14T11:35:56Z",
+              "contributors": []
+            }
+          ]
+        }
+      },
+      "source": "HistoryResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/diff/{name}",
+      "pattern": "/api/diff/*",
+      "summary": "Compares two versions of a page, as lists of added and removed lines or as an HTML diff table.",
+      "auth": "anonymous",
+      "authNote": "Requires view permission on the page. Access-rule directives and %% comments %% appear in the diff only for callers who can edit the page.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "The page name, case-sensitive, URL-encoded (for example HybridRetrieval)."
+        },
+        {
+          "name": "from",
+          "in": "query",
+          "required": true,
+          "description": "The older version number (integer)."
+        },
+        {
+          "name": "to",
+          "in": "query",
+          "required": true,
+          "description": "The newer version number (integer)."
+        },
+        {
+          "name": "format",
+          "in": "query",
+          "required": false,
+          "default": "structured",
+          "description": "html returns a rendered diff table in diff; anything else returns the structured line lists."
+        }
+      ],
+      "response": [
+        {
+          "field": "page",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "from",
+          "type": "integer",
+          "description": "The from version."
+        },
+        {
+          "field": "to",
+          "type": "integer",
+          "description": "The to version."
+        },
+        {
+          "field": "format",
+          "type": "string",
+          "description": "structured or html."
+        },
+        {
+          "field": "added",
+          "type": "array",
+          "description": "Structured format: lines present in the to version but not in from (strings, line-set comparison, not an ordered diff)."
+        },
+        {
+          "field": "removed",
+          "type": "array",
+          "description": "Structured format: lines present in from but not in to."
+        },
+        {
+          "field": "diff",
+          "type": "string",
+          "description": "HTML format only: an HTML table of the changes."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the page name is missing, from or to is missing, or either is not an integer"
+        },
+        {
+          "status": 403,
+          "when": "the caller lacks view permission on the page (anonymous callers get 403 too, not 401)"
+        },
+        {
+          "status": 404,
+          "when": "the page does not exist"
+        },
+        {
+          "status": 500,
+          "when": "the diff could not be computed"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/diff/HybridRetrieval?from=1&to=2'",
+        "response": {
+          "page": "HybridRetrieval",
+          "from": 1,
+          "to": 2,
+          "format": "structured",
+          "added": [
+            "summary: Operator reference for Wikantik's BM25 + dense hybrid retrieval — how it",
+            "  is wired, how it fails, ..."
+          ],
+          "removed": [
+            "canonical_id: 01KQ0P44QZYNK9BZ0FV5NQ9CF8",
+            "title: Hybrid Retrieval"
+          ]
+        }
+      },
+      "source": "DiffResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/backlinks/{name}",
+      "pattern": "/api/backlinks/*",
+      "summary": "Lists the pages that link to a page.",
+      "auth": "anonymous",
+      "authNote": "Requires view permission on the named page; the list is trimmed to pages the caller may view. A name that matches no page answers 200 with an empty list, not 404. The page may instead be given as the query parameter page.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "The page name, case-sensitive, URL-encoded (for example HybridRetrieval)."
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "required": false,
+          "description": "Alternative to the path segment: the page name, used when the path has none."
+        }
+      ],
+      "response": [
+        {
+          "field": "name",
+          "type": "string",
+          "description": "The page name as requested."
+        },
+        {
+          "field": "backlinks",
+          "type": "array",
+          "description": "Page names, sorted alphabetically."
+        },
+        {
+          "field": "count",
+          "type": "integer",
+          "description": "Number of names in the list."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "neither a path segment nor ?page= gives a page name"
+        },
+        {
+          "status": 403,
+          "when": "the caller lacks view permission on the page (anonymous callers get 403 too, not 401)"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/backlinks/HybridRetrieval'",
+        "response": {
+          "name": "HybridRetrieval",
+          "backlinks": [
+            "About",
+            "AgentCookbook",
+            "AiPoweredSearch"
+          ],
+          "count": 3
+        }
+      },
+      "source": "BacklinksResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/outbound-links/{name}",
+      "pattern": "/api/outbound-links/*",
+      "summary": "Lists the pages a page links to.",
+      "auth": "anonymous",
+      "authNote": "Requires view permission on the named page; the list is trimmed to pages the caller may view. A name that matches no page answers 200 with an empty list, not 404. The page may instead be given as the query parameter page.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "The page name, case-sensitive, URL-encoded (for example HybridRetrieval)."
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "required": false,
+          "description": "Alternative to the path segment: the page name, used when the path has none."
+        }
+      ],
+      "response": [
+        {
+          "field": "name",
+          "type": "string",
+          "description": "The page name as requested."
+        },
+        {
+          "field": "links",
+          "type": "array",
+          "description": "Page names, sorted alphabetically."
+        },
+        {
+          "field": "count",
+          "type": "integer",
+          "description": "Number of names in the list."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "neither a path segment nor ?page= gives a page name"
+        },
+        {
+          "status": 403,
+          "when": "the caller lacks view permission on the page (anonymous callers get 403 too, not 401)"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/outbound-links/HybridRetrieval'",
+        "response": {
+          "name": "HybridRetrieval",
+          "links": [
+            "AiPoweredSearch",
+            "HandlingEmbeddingServiceOutages",
+            "KnowledgeGraphRerank"
+          ],
+          "count": 3
+        }
+      },
+      "source": "OutboundLinksResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/page-graph/snapshot",
+      "pattern": "/api/page-graph/snapshot",
+      "summary": "Returns the whole Page Graph: one node per page and one edge per wikilink, with restricted pages masked.",
+      "auth": "anonymous",
+      "authNote": "Pages the caller cannot view appear as opaque nodes (role restricted, id restricted..N, no name) so topology is visible but content is not. The payload is large (about 1200 nodes and 5600 edges on a full wiki).",
+      "rateTier": "standard",
+      "params": [],
+      "response": [
+        {
+          "field": "generatedAt",
+          "type": "string",
+          "description": "ISO-8601 instant the snapshot was built."
+        },
+        {
+          "field": "nodeCount",
+          "type": "integer",
+          "description": "Number of nodes."
+        },
+        {
+          "field": "edgeCount",
+          "type": "integer",
+          "description": "Number of edges."
+        },
+        {
+          "field": "hubDegreeThreshold",
+          "type": "integer",
+          "description": "Total degree at or above which a page is given role hub."
+        },
+        {
+          "field": "nodes",
+          "type": "array",
+          "description": "One entry per page (or attachment)."
+        },
+        {
+          "field": "nodes[].id",
+          "type": "string",
+          "description": "canonical_id of the page, or the page name for items without one."
+        },
+        {
+          "field": "nodes[].name",
+          "type": "string",
+          "description": "Page name; absent on restricted nodes."
+        },
+        {
+          "field": "nodes[].type",
+          "type": "string",
+          "description": "Page type (article, hub, reference, runbook, design, unknown); absent for attachments and restricted nodes."
+        },
+        {
+          "field": "nodes[].role",
+          "type": "string",
+          "description": "normal, hub, orphan (no links in or out) or restricted."
+        },
+        {
+          "field": "nodes[].sourcePage",
+          "type": "string",
+          "description": "Page the node came from."
+        },
+        {
+          "field": "nodes[].degreeIn",
+          "type": "integer",
+          "description": "Number of links to this page."
+        },
+        {
+          "field": "nodes[].degreeOut",
+          "type": "integer",
+          "description": "Number of links from this page."
+        },
+        {
+          "field": "nodes[].restricted",
+          "type": "boolean",
+          "description": "true when the caller may not view the page."
+        },
+        {
+          "field": "nodes[].cluster",
+          "type": "string",
+          "description": "Cluster path; absent when none."
+        },
+        {
+          "field": "nodes[].tags",
+          "type": "array",
+          "description": "Tags of the page (strings)."
+        },
+        {
+          "field": "edges",
+          "type": "array",
+          "description": "One entry per link."
+        },
+        {
+          "field": "edges[].id",
+          "type": "string",
+          "description": "Edge id, pl- followed by source and target ids."
+        },
+        {
+          "field": "edges[].source",
+          "type": "string",
+          "description": "Node id of the linking page."
+        },
+        {
+          "field": "edges[].target",
+          "type": "string",
+          "description": "Node id of the linked page."
+        },
+        {
+          "field": "edges[].relationshipType",
+          "type": "string",
+          "description": "Edge kind; page-link for wikilinks."
+        },
+        {
+          "field": "edges[].provenance",
+          "type": "string",
+          "description": "Where the edge came from; HUMAN_AUTHORED for wikilinks."
+        }
+      ],
+      "errors": [
+        {
+          "status": 500,
+          "when": "the snapshot could not be built"
+        },
+        {
+          "status": 503,
+          "when": "the Page Graph service is not available"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/page-graph/snapshot'",
+        "response": {
+          "generatedAt": "2026-12-12T23:01:33.173359774Z",
+          "nodeCount": 1202,
+          "edgeCount": 5583,
+          "hubDegreeThreshold": 22,
+          "nodes": [
+            {
+              "id": "01KQ0P44G6HMBMT7HVPT34FZWK",
+              "name": "2026IranWar",
+              "type": "article",
+              "role": "normal",
+              "sourcePage": "2026IranWar",
+              "degreeIn": 2,
+              "degreeOut": 1,
+              "restricted": false,
+              "cluster": "geopolitics-and-finance",
+              "tags": [
+                "iran",
+                "israel"
+              ]
+            }
+          ],
+          "edges": [
+            {
+              "id": "pl-01KQ0P44PNSPVTZXWWHQJWK16B\u001f01KQ0P44NH6753GDGWHP9EEAVJ",
+              "source": "01KQ0P44PNSPVTZXWWHQJWK16B",
+              "target": "01KQ0P44NH6753GDGWHP9EEAVJ",
+              "relationshipType": "page-link",
+              "provenance": "HUMAN_AUTHORED"
+            }
+          ]
+        }
+      },
+      "source": "PageGraphSnapshotResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/structure/clusters",
+      "pattern": "/api/structure/*",
+      "summary": "Lists all clusters with their hub page, viewable article count and last update.",
+      "auth": "anonymous",
+      "authNote": "Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {\"data\": {...}}. A cluster with no viewable member is not listed.",
+      "rateTier": "standard",
+      "params": [],
+      "response": [
+        {
+          "field": "data.clusters",
+          "type": "array",
+          "description": "One entry per cluster."
+        },
+        {
+          "field": "data.clusters[].name",
+          "type": "string",
+          "description": "Cluster path (sub-clusters look like parent/child)."
+        },
+        {
+          "field": "data.clusters[].hub_page",
+          "type": "object",
+          "description": "The hub page descriptor; omitted when the hub is missing or hidden."
+        },
+        {
+          "field": "data.clusters[].hub_page.id",
+          "type": "string",
+          "description": "canonical_id."
+        },
+        {
+          "field": "data.clusters[].hub_page.slug",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "data.clusters[].hub_page.title",
+          "type": "string",
+          "description": "Page title."
+        },
+        {
+          "field": "data.clusters[].hub_page.type",
+          "type": "string",
+          "description": "Page type (article, hub, reference, runbook, design, unknown...)."
+        },
+        {
+          "field": "data.clusters[].hub_page.cluster",
+          "type": "string",
+          "description": "Cluster path; omitted when none."
+        },
+        {
+          "field": "data.clusters[].hub_page.summary",
+          "type": "string",
+          "description": "Frontmatter summary; omitted when none."
+        },
+        {
+          "field": "data.clusters[].hub_page.updated",
+          "type": "string",
+          "description": "ISO-8601 instant of the last update; omitted when unknown."
+        },
+        {
+          "field": "data.clusters[].hub_page.tags",
+          "type": "array",
+          "description": "Tags (strings)."
+        },
+        {
+          "field": "data.clusters[].article_count",
+          "type": "integer",
+          "description": "Viewable non-hub members."
+        },
+        {
+          "field": "data.clusters[].updated_at",
+          "type": "string",
+          "description": "ISO-8601 instant of the newest viewable member; omitted when none has a date."
+        },
+        {
+          "field": "data.generated_at",
+          "type": "string",
+          "description": "ISO-8601 instant of the response."
+        }
+      ],
+      "errors": [
+        {
+          "status": 500,
+          "when": "the structure request failed"
+        },
+        {
+          "status": 503,
+          "when": "the structural index is unavailable"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/structure/clusters'",
+        "response": {
+          "data": {
+            "clusters": [
+              {
+                "name": "agent-cookbook",
+                "hub_page": {
+                  "id": "01KQ44QTJGS34S8VKGDMPTK9TC",
+                  "slug": "AgentCookbook",
+                  "title": "Agent Cookbook",
+                  "type": "hub",
+                  "cluster": "agent-cookbook",
+                  "summary": "Scenario-keyed runbooks for AI coding agents ...",
+                  "updated": "2026-11-09T04:41:14.242Z",
+                  "tags": [
+                    "agent-context",
+                    "runbook",
+                    "cookbook"
+                  ]
+                },
+                "article_count": 19,
+                "updated_at": "2026-11-26T15:08:09.696Z"
+              }
+            ],
+            "generated_at": "2026-12-12T23:01:33.1Z"
+          }
+        }
+      },
+      "source": "StructureResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/structure/clusters/{name}",
+      "pattern": "/api/structure/*",
+      "summary": "Returns one cluster: its hub, every viewable article and the tag distribution.",
+      "auth": "anonymous",
+      "authNote": "Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {\"data\": {...}}. A cluster with no viewable member answers 404. Sub-cluster names contain a slash (generative-ai/ai-infrastructure) and go in the path as written.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "Cluster path, for example wikantik-development."
+        }
+      ],
+      "response": [
+        {
+          "field": "data.name",
+          "type": "string",
+          "description": "Cluster path."
+        },
+        {
+          "field": "data.hub_page",
+          "type": "object",
+          "description": "The hub page descriptor; omitted when the hub is missing or hidden."
+        },
+        {
+          "field": "data.hub_page.id",
+          "type": "string",
+          "description": "canonical_id."
+        },
+        {
+          "field": "data.hub_page.slug",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "data.hub_page.title",
+          "type": "string",
+          "description": "Page title."
+        },
+        {
+          "field": "data.hub_page.type",
+          "type": "string",
+          "description": "Page type (article, hub, reference, runbook, design, unknown...)."
+        },
+        {
+          "field": "data.hub_page.cluster",
+          "type": "string",
+          "description": "Cluster path; omitted when none."
+        },
+        {
+          "field": "data.hub_page.summary",
+          "type": "string",
+          "description": "Frontmatter summary; omitted when none."
+        },
+        {
+          "field": "data.hub_page.updated",
+          "type": "string",
+          "description": "ISO-8601 instant of the last update; omitted when unknown."
+        },
+        {
+          "field": "data.hub_page.tags",
+          "type": "array",
+          "description": "Tags (strings)."
+        },
+        {
+          "field": "data.articles",
+          "type": "array",
+          "description": "Viewable non-hub members."
+        },
+        {
+          "field": "data.articles[].id",
+          "type": "string",
+          "description": "canonical_id."
+        },
+        {
+          "field": "data.articles[].slug",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "data.articles[].title",
+          "type": "string",
+          "description": "Page title."
+        },
+        {
+          "field": "data.articles[].type",
+          "type": "string",
+          "description": "Page type (article, hub, reference, runbook, design, unknown...)."
+        },
+        {
+          "field": "data.articles[].cluster",
+          "type": "string",
+          "description": "Cluster path; omitted when none."
+        },
+        {
+          "field": "data.articles[].summary",
+          "type": "string",
+          "description": "Frontmatter summary; omitted when none."
+        },
+        {
+          "field": "data.articles[].updated",
+          "type": "string",
+          "description": "ISO-8601 instant of the last update; omitted when unknown."
+        },
+        {
+          "field": "data.articles[].tags",
+          "type": "array",
+          "description": "Tags (strings)."
+        },
+        {
+          "field": "data.tag_distribution",
+          "type": "object",
+          "description": "Map from tag to the number of viewable members carrying it."
+        }
+      ],
+      "errors": [
+        {
+          "status": 404,
+          "when": "no such cluster, or none of its pages is viewable"
+        },
+        {
+          "status": 500,
+          "when": "the structure request failed"
+        },
+        {
+          "status": 503,
+          "when": "the structural index is unavailable"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/structure/clusters/wikantik-development'",
+        "response": {
+          "data": {
+            "name": "wikantik-development",
+            "hub_page": {
+              "id": "01J7KQTCD38PBFSD7TD6ACJFDA",
+              "slug": "WikantikDevelopmentHub",
+              "title": "Wikantik Platform Development Hub ...",
+              "type": "hub",
+              "cluster": "wikantik-development",
+              "tags": [
+                "wikantik",
+                "mcp"
+              ]
+            },
+            "articles": [
+              {
+                "id": "01KQ0P44QZYNK9BZ0FV5NQ9CF8",
+                "slug": "HybridRetrieval",
+                "title": "Hybrid Retrieval",
+                "type": "article",
+                "cluster": "wikantik-development",
+                "tags": [
+                  "search",
+                  "retrieval"
+                ]
+              }
+            ],
+            "tag_distribution": {
+              "search": 3
+            }
+          }
+        }
+      },
+      "source": "StructureResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/structure/tags",
+      "pattern": "/api/structure/*",
+      "summary": "Lists tags with the number of viewable pages carrying each, and a few top pages per tag.",
+      "auth": "anonymous",
+      "authNote": "Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {\"data\": {...}}.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "min_pages",
+          "in": "query",
+          "required": false,
+          "default": "1",
+          "description": "Only tags carried by at least this many pages. A non-integer value falls back to the default."
+        }
+      ],
+      "response": [
+        {
+          "field": "data.tags",
+          "type": "array",
+          "description": "One entry per tag."
+        },
+        {
+          "field": "data.tags[].tag",
+          "type": "string",
+          "description": "The normalised tag."
+        },
+        {
+          "field": "data.tags[].count",
+          "type": "integer",
+          "description": "Number of viewable pages with the tag."
+        },
+        {
+          "field": "data.tags[].top_pages",
+          "type": "array",
+          "description": "canonical_ids of up to ten pages carrying the tag."
+        }
+      ],
+      "errors": [
+        {
+          "status": 500,
+          "when": "the structure request failed"
+        },
+        {
+          "status": 503,
+          "when": "the structural index is unavailable"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/structure/tags?min_pages=40'",
+        "response": {
+          "data": {
+            "tags": [
+              {
+                "tag": "hub",
+                "count": 57,
+                "top_pages": [
+                  "01J7KQTCD38PBFSD7TD6ACJFD1",
+                  "01KQEKGD6VT29FGWF8YE9TM671"
+                ]
+              },
+              {
+                "tag": "distributed-systems",
+                "count": 55,
+                "top_pages": [
+                  "01KS8H1Y1Z938D4EYVWFA9F36L"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "source": "StructureResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/structure/pages",
+      "pattern": "/api/structure/*",
+      "summary": "Lists page descriptors filtered by type, cluster, tags and update time, in canonical_id order with cursor paging.",
+      "auth": "anonymous",
+      "authNote": "Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {\"data\": {...}}.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "type",
+          "in": "query",
+          "required": false,
+          "description": "Page type to keep (article, hub, reference, runbook, design...)."
+        },
+        {
+          "name": "cluster",
+          "in": "query",
+          "required": false,
+          "description": "Keep pages in this cluster or any sub-cluster beneath it."
+        },
+        {
+          "name": "tag",
+          "in": "query",
+          "required": false,
+          "description": "Comma-separated tags; a page must carry all of them (tags are compared in normalised form)."
+        },
+        {
+          "name": "updated_since",
+          "in": "query",
+          "required": false,
+          "description": "ISO-8601 instant (for example 2026-11-01T00:00:00Z); keep pages updated at or after it. Pages without an update time are dropped."
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "default": "100",
+          "description": "Page size, clamped to 1..1000. A non-integer value falls back to the default."
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false,
+          "description": "The next_cursor of the previous response; returns pages after that canonical_id."
+        }
+      ],
+      "response": [
+        {
+          "field": "data.pages",
+          "type": "array",
+          "description": "Matching pages, ordered by canonical_id."
+        },
+        {
+          "field": "data.pages[].id",
+          "type": "string",
+          "description": "canonical_id."
+        },
+        {
+          "field": "data.pages[].slug",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "data.pages[].title",
+          "type": "string",
+          "description": "Page title."
+        },
+        {
+          "field": "data.pages[].type",
+          "type": "string",
+          "description": "Page type (article, hub, reference, runbook, design, unknown...)."
+        },
+        {
+          "field": "data.pages[].cluster",
+          "type": "string",
+          "description": "Cluster path; omitted when none."
+        },
+        {
+          "field": "data.pages[].summary",
+          "type": "string",
+          "description": "Frontmatter summary; omitted when none."
+        },
+        {
+          "field": "data.pages[].updated",
+          "type": "string",
+          "description": "ISO-8601 instant of the last update; omitted when unknown."
+        },
+        {
+          "field": "data.pages[].tags",
+          "type": "array",
+          "description": "Tags (strings)."
+        },
+        {
+          "field": "data.count",
+          "type": "integer",
+          "description": "Number of pages in this response."
+        },
+        {
+          "field": "data.total",
+          "type": "integer",
+          "description": "All matching viewable pages, across every cursor page."
+        },
+        {
+          "field": "data.next_cursor",
+          "type": "string",
+          "description": "canonical_id to pass as cursor for the next page; absent on the last page."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "updated_since is not an ISO-8601 instant"
+        },
+        {
+          "status": 500,
+          "when": "the structure request failed"
+        },
+        {
+          "status": 503,
+          "when": "the structural index is unavailable"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/structure/pages?type=hub&limit=1'",
+        "response": {
+          "data": {
+            "pages": [
+              {
+                "id": "01J7KQTCD38PBFSD7TD6ACJFD1",
+                "slug": "AIInfrastructureHub",
+                "title": "AI Infrastructure Hub",
+                "type": "hub",
+                "cluster": "generative-ai/ai-infrastructure",
+                "summary": "Central index for AI infrastructure ...",
+                "updated": "2026-08-15T10:47:27.242Z",
+                "tags": [
+                  "ai",
+                  "infrastructure",
+                  "machine-learning",
+                  "hub"
+                ]
+              }
+            ],
+            "count": 1,
+            "total": 80,
+            "next_cursor": "01J7KQTCD38PBFSD7TD6ACJFD1"
+          }
+        }
+      },
+      "source": "StructureResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/structure/sitemap",
+      "pattern": "/api/structure/*",
+      "summary": "Returns a descriptor for every viewable page, ordered by page name.",
+      "auth": "anonymous",
+      "authNote": "Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {\"data\": {...}}. Unpaged and large on a full wiki.",
+      "rateTier": "standard",
+      "params": [],
+      "response": [
+        {
+          "field": "data.pages",
+          "type": "array",
+          "description": "Every viewable page, ordered by slug."
+        },
+        {
+          "field": "data.pages[].id",
+          "type": "string",
+          "description": "canonical_id."
+        },
+        {
+          "field": "data.pages[].slug",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "data.pages[].title",
+          "type": "string",
+          "description": "Page title."
+        },
+        {
+          "field": "data.pages[].type",
+          "type": "string",
+          "description": "Page type (article, hub, reference, runbook, design, unknown...)."
+        },
+        {
+          "field": "data.pages[].cluster",
+          "type": "string",
+          "description": "Cluster path; omitted when none."
+        },
+        {
+          "field": "data.pages[].summary",
+          "type": "string",
+          "description": "Frontmatter summary; omitted when none."
+        },
+        {
+          "field": "data.pages[].updated",
+          "type": "string",
+          "description": "ISO-8601 instant of the last update; omitted when unknown."
+        },
+        {
+          "field": "data.pages[].tags",
+          "type": "array",
+          "description": "Tags (strings)."
+        },
+        {
+          "field": "data.count",
+          "type": "integer",
+          "description": "Number of pages."
+        },
+        {
+          "field": "data.generated_at",
+          "type": "string",
+          "description": "ISO-8601 instant the index was built."
+        }
+      ],
+      "errors": [
+        {
+          "status": 500,
+          "when": "the structure request failed"
+        },
+        {
+          "status": 503,
+          "when": "the structural index is unavailable"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/structure/sitemap'",
+        "response": {
+          "data": {
+            "pages": [
+              {
+                "id": "01KQ0P44G6HMBMT7HVPT34FZWK",
+                "slug": "2026IranWar",
+                "title": "2026 Iran War",
+                "type": "article",
+                "cluster": "geopolitics-and-finance",
+                "summary": "Overview of the February 2026 US-Israeli airstrikes on Iran ...",
+                "updated": "2026-06-21T07:29:23.486Z",
+                "tags": [
+                  "iran",
+                  "israel"
+                ]
+              }
+            ],
+            "count": 1202,
+            "generated_at": "2026-12-12T23:01:40Z"
+          }
+        }
+      },
+      "source": "StructureResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/export",
+      "pattern": "/api/export",
+      "summary": "Downloads an Obsidian-vault zip of the selected pages and their attachments.",
+      "auth": "session",
+      "authNote": "Requires a signed-in user holding the export wiki permission (the file-based default policy grants it to authenticated users; database policy_grants may differ); anonymous callers get 401. Also served at /api/export/ (trailing slash). Each client is limited by the standard rate tier, and at most 2 downloads run at once site-wide (wikantik.export.maxConcurrent).",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "cluster",
+          "in": "query",
+          "required": false,
+          "description": "Cluster to include; repeat the parameter for several. Sub-clusters are included unless subclusters=false."
+        },
+        {
+          "name": "subclusters",
+          "in": "query",
+          "required": false,
+          "default": "true",
+          "description": "Whether a selected cluster also brings its sub-clusters."
+        },
+        {
+          "name": "tag",
+          "in": "query",
+          "required": false,
+          "description": "Tag to require; repeat for several (a page must carry all of them)."
+        },
+        {
+          "name": "type",
+          "in": "query",
+          "required": false,
+          "description": "Page type to keep (for example article, hub). An unknown type is a 400."
+        },
+        {
+          "name": "status",
+          "in": "query",
+          "required": false,
+          "description": "Keep pages whose frontmatter status equals this value (case-insensitive)."
+        },
+        {
+          "name": "hops",
+          "in": "query",
+          "required": false,
+          "default": "0",
+          "description": "Also include pages reachable by following outbound links this many hops from the selection, 0 to 2."
+        },
+        {
+          "name": "unresolved",
+          "in": "query",
+          "required": false,
+          "default": "keep",
+          "description": "How links to pages outside the export are written: keep (leave as wikilinks) or url (turn into absolute URLs)."
+        }
+      ],
+      "response": [
+        {
+          "field": "(body)",
+          "type": "binary",
+          "description": "application/zip attachment named wikantik-export-<timestamp>.zip, Cache-Control: no-store."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "a parameter is invalid (message names it), or the selection matches no pages"
+        },
+        {
+          "status": 401,
+          "when": "the caller is not signed in"
+        },
+        {
+          "status": 403,
+          "when": "the caller lacks the export permission"
+        },
+        {
+          "status": 413,
+          "when": "the selection exceeds wikantik.export.maxPages (default 2000); body also has count and cap"
+        },
+        {
+          "status": 429,
+          "when": "too many downloads are already running; retry shortly"
+        }
+      ],
+      "source": "ExportResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/export/preview",
+      "pattern": "/api/export/*",
+      "summary": "Counts what an export of the selection would contain, without building the zip.",
+      "auth": "session",
+      "authNote": "Requires a signed-in user holding the export wiki permission (the file-based default policy grants it to authenticated users; database policy_grants may differ); anonymous callers get 401.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "cluster",
+          "in": "query",
+          "required": false,
+          "description": "Cluster to include; repeat the parameter for several. Sub-clusters are included unless subclusters=false."
+        },
+        {
+          "name": "subclusters",
+          "in": "query",
+          "required": false,
+          "default": "true",
+          "description": "Whether a selected cluster also brings its sub-clusters."
+        },
+        {
+          "name": "tag",
+          "in": "query",
+          "required": false,
+          "description": "Tag to require; repeat for several (a page must carry all of them)."
+        },
+        {
+          "name": "type",
+          "in": "query",
+          "required": false,
+          "description": "Page type to keep (for example article, hub). An unknown type is a 400."
+        },
+        {
+          "name": "status",
+          "in": "query",
+          "required": false,
+          "description": "Keep pages whose frontmatter status equals this value (case-insensitive)."
+        },
+        {
+          "name": "hops",
+          "in": "query",
+          "required": false,
+          "default": "0",
+          "description": "Also include pages reachable by following outbound links this many hops from the selection, 0 to 2."
+        },
+        {
+          "name": "unresolved",
+          "in": "query",
+          "required": false,
+          "default": "keep",
+          "description": "How links to pages outside the export are written: keep (leave as wikilinks) or url (turn into absolute URLs)."
+        }
+      ],
+      "response": [
+        {
+          "field": "pages",
+          "type": "integer",
+          "description": "Number of pages that would be exported."
+        },
+        {
+          "field": "attachments",
+          "type": "integer",
+          "description": "Number of attachments."
+        },
+        {
+          "field": "estimatedBytes",
+          "type": "integer",
+          "description": "Rough size of the zip in bytes."
+        },
+        {
+          "field": "unresolvedLinks",
+          "type": "integer",
+          "description": "Outbound links that leave the export set."
+        },
+        {
+          "field": "cap",
+          "type": "integer",
+          "description": "The maximum number of pages an export may contain."
+        },
+        {
+          "field": "overCap",
+          "type": "boolean",
+          "description": "true when pages exceeds cap and a download would be refused."
+        },
+        {
+          "field": "sample",
+          "type": "array",
+          "description": "A sample of page names in the selection (strings)."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "a parameter is invalid (message names it)"
+        },
+        {
+          "status": 401,
+          "when": "the caller is not signed in"
+        },
+        {
+          "status": 403,
+          "when": "the caller lacks the export permission"
+        }
+      ],
+      "source": "ExportResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/export/options",
+      "pattern": "/api/export/*",
+      "summary": "Lists the clusters and tags available to pick from for an export.",
+      "auth": "session",
+      "authNote": "Requires a signed-in user holding the export wiki permission (the file-based default policy grants it to authenticated users; database policy_grants may differ); anonymous callers get 401. Only clusters with a viewable member and tags on at least 2 viewable pages are listed.",
+      "rateTier": "standard",
+      "params": [],
+      "response": [
+        {
+          "field": "clusters",
+          "type": "array",
+          "description": "Sorted cluster names (strings)."
+        },
+        {
+          "field": "tags",
+          "type": "array",
+          "description": "Up to 300 tags (strings)."
+        }
+      ],
+      "errors": [
+        {
+          "status": 401,
+          "when": "the caller is not signed in"
+        },
+        {
+          "status": 403,
+          "when": "the caller lacks the export permission"
+        }
+      ],
+      "source": "ExportResource"
+    },
+    {
+      "method": "GET",
+      "path": "/wiki/{name}?format=md",
+      "pattern": "/wiki/*",
+      "summary": "Serves a page as plain markdown for agents and crawlers: a title heading plus the body with wikilinks rewritten to absolute URLs.",
+      "auth": "anonymous",
+      "authNote": "Not under /api. Served by the servlet filter WikiPageFormatFilter, mapped to /wiki/*; any other format value (or none) falls through to the web app. Requires view permission, and a page that is hidden answers the same 404 as a missing one. The response carries X-Robots-Tag: noindex and a Link rel=canonical header to the HTML page. The /wiki/* path is not under the API rate limiter.",
+      "rateTier": "none",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "The page name after /wiki/."
+        },
+        {
+          "name": "format",
+          "in": "query",
+          "required": true,
+          "description": "Must be md (case-insensitive)."
+        }
+      ],
+      "response": [
+        {
+          "field": "(body)",
+          "type": "text/markdown",
+          "description": "UTF-8 markdown: '# <title>' then the body without frontmatter, the duplicate leading H1 dropped, [[wikilinks]] and internal links turned into absolute URLs, live-value tokens expanded."
+        }
+      ],
+      "errors": [
+        {
+          "status": 404,
+          "when": "the page does not exist or the caller may not view it"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/wiki/HybridRetrieval?format=md'",
+        "response": "# Hybrid Retrieval\n\n> 🌐 **Product overview:** [Hybrid retrieval on wikantik.com](https://www.wikantik.com/platform/hybrid-retrieval.html) — a plain-language walkthrough for readers and AI agents.\n\nWikantik's default search path fuses Lucene BM25 with ..."
+      },
+      "source": "WikiPageFormatFilter"
+    },
+    {
+      "method": "GET",
+      "path": "/wiki/{name}?format=json",
+      "pattern": "/wiki/*",
+      "summary": "Serves a page as a small JSON document (slug, title, content, summary, tags, dates) for agents and crawlers.",
+      "auth": "anonymous",
+      "authNote": "Same filter, permission rule, headers and 404 behaviour as ?format=md. Unlike /api/pages/{name} it returns no version, hash or permissions.",
+      "rateTier": "none",
+      "params": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "The page name after /wiki/."
+        },
+        {
+          "name": "format",
+          "in": "query",
+          "required": true,
+          "description": "Must be json (case-insensitive)."
+        }
+      ],
+      "response": [
+        {
+          "field": "slug",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "title",
+          "type": "string",
+          "description": "Frontmatter title, else the page name."
+        },
+        {
+          "field": "content",
+          "type": "string",
+          "description": "Body without frontmatter, with live-value tokens expanded."
+        },
+        {
+          "field": "summary",
+          "type": "string",
+          "description": "Frontmatter summary or description, else the first paragraph, cut to 300 characters."
+        },
+        {
+          "field": "tags",
+          "type": "array",
+          "description": "Frontmatter tags (strings)."
+        },
+        {
+          "field": "created_at",
+          "type": "string",
+          "description": "ISO-8601 instant from frontmatter created, else date, else the last-modified time."
+        },
+        {
+          "field": "modified_at",
+          "type": "string",
+          "description": "ISO-8601 UTC timestamp of the latest version."
+        }
+      ],
+      "errors": [
+        {
+          "status": 404,
+          "when": "the page does not exist or the caller may not view it"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/wiki/HybridRetrieval?format=json'",
+        "response": {
+          "slug": "HybridRetrieval",
+          "title": "Hybrid Retrieval",
+          "content": "# Hybrid Retrieval\n\n> ...",
+          "summary": "Operator reference for Wikantik's BM25 + dense hybrid retrieval ...",
+          "tags": [
+            "search",
+            "retrieval",
+            "embeddings"
+          ],
+          "created_at": "2026-11-21T16:19:34Z",
+          "modified_at": "2026-11-21T16:19:34Z"
+        }
+      },
+      "source": "WikiPageFormatFilter"
+    }
+  ]
+}

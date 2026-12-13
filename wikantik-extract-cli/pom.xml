@@ -38,6 +38,9 @@
         <maven.build.cache.input.3>../wikantik-tools/src/main/resources/wikantik-tools.properties</maven.build.cache.input.3>
         <maven.build.cache.input.4>../docs/ConfigurationReference.md</maven.build.cache.input.4>
         <maven.build.cache.input.5>../docs/wikantik-pages/WikantikConfigurationReference.md</maven.build.cache.input.5>
+        <maven.build.cache.input.6>../docs/api-reference</maven.build.cache.input.6>
+        <maven.build.cache.input.7>../docs/wikantik-pages/WikantikHttpApiReference.md</maven.build.cache.input.7>
+        <maven.build.cache.input.8>../wikantik-war/src/main/webapp/WEB-INF/web.xml</maven.build.cache.input.8>
       <!-- JaCoCo line-coverage floor (root pom coverage-check); only ever goes up, cap 0.90 -->
       <!-- floor assumes Docker (PostgresTestDb tests); run with -Dtests.requireDocker=true -->
       <wikantik.coverage.line.minimum>0.88</wikantik.coverage.line.minimum>
@@ -108,6 +111,14 @@
         <dependency>
             <groupId>org.mockito</groupId>
             <artifactId>mockito-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- RateLimitFactsTest: the generated API page states the rate limiter's shipped defaults, and the
+             test compares them with the filter's own constants. -->
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>wikantik-observability</artifactId>
+            <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <!-- PostgresTestDb + MigrationApplier (Task 0.3): the test-jar goal is a separate

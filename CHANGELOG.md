@@ -6,6 +6,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Knowledge MCP, agent ergonomics (design `docs/superpowers/specs/2026-12-12-agent-mcp-ergonomics-design.md`). The REST `/api/bundle` and `/api/briefing` shapes are unchanged.
+  - `assemble_bundle`: each section's text is sent once (`citation` keeps `version` and `spanSha256`; `span` only when it differs from `text`). New `maxSections` (1 to 12) and `clusters` (the bundle is cut to those clusters, reports `scope.outOfScopeDropped`, and computes its confidence from the sections returned; an unknown cluster is an error).
+  - `list_clusters`: entries are `{name, hub, title, articleCount, updatedAt}` and every cluster comes back in one call; `detail: true` restores the full `hubPage` descriptor, 50 per page.
+  - `read_pages`: optional `heading` returns one section (sub-sections included); a heading that is not found lists the page's headings.
+  - `get_briefing` without `clusters` or `pins` names the clusters the prompt matched and uses a 2000-token budget unless `budget` is given.
+  - `get_page` and `get_page_for_agent` descriptions say they return metadata, and point to `read_pages` for the body.
+  - `retrieve_context` no longer returns nothing for a query containing Lucene syntax such as `/`.
+- Chunker: a short caption stays in the chunk of the code block or list it introduces; a trailing sentence stays in its own section; a fragment-only section carries its heading when it merges forward; overlap starts only at a paragraph break or sentence end and never carries fenced code or a table row. Takes effect for a page when it is next chunked: run a content-index rebuild to apply it to the whole wiki.
+- Collaborative editing: a title, summary or tag edit made just before "Continue editing" after a resync is no longer lost. If its 400 ms send delay ran out while the editor was reconnecting, the edit was dropped without a message; it is now carried to the new session and offered in the recovery panel when someone else changed the same field.
+- New generated wiki page `WikantikHttpApiReference`: every `/api/` and `/tools/` endpoint (94) with auth, rate tier, parameters, response fields, errors and examples, one heading per endpoint. `bin/api-reference.sh --write` regenerates it from `docs/api-reference/catalogue/*.json`; a web.xml `/api/` or `/tools/` pattern without a catalogue entry or an exclusion fails the build. `/api/work/*` is not catalogued.
+
 ## [2.9.16] - 2026-12-12
 
 - Featured pages (design `docs/superpowers/specs/2026-12-11-front-page-plain-markdown-and-featured-design.md`, Part 2): the `[{FeaturedPages}]` plugin lists the curated pages (optional `max`), public `GET /api/featured` returns them, and an Admin sets the list with `PUT /admin/featured` or the admin MCP `set_featured_curation` / `get_featured_curation` (curated, engagement or curated-then-engagement). Only anonymous-viewable, non-system, non-draft pages are listed; titles and summaries render as plain text; the page's shell ETag follows the selection.

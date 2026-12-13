@@ -1067,10 +1067,7 @@ describe('PageEditor collaborative mode', () => {
     await pushMeta(bob, [{ field: 'summary', value: 'Bobs' }]);
     fireEvent.click(screen.getByRole('button', { name: 'Continue editing' }));
     await until(() => currentView() !== null && currentView() !== view);
-    // The panel appears only after a resync round-trip on real timers (a 2 s long-poll among them); under the
-    // release gate's `vitest --coverage` load that overran even the 3 s budget once, and 10 s once more (2.9.10's gate),
-    // so this wait gets its own. It returns as soon as the panel shows.
-    const panel = await screen.findByTestId('collab-recovery-meta', {}, { timeout: 25000 });
+    const panel = await screen.findByTestId('collab-recovery-meta');
     expect(panel).toHaveTextContent('summary: Mine');
     await wait(600);
     expect(server.metadata.summary).toBe('Bobs'); // never auto-sent over the newer value
@@ -1082,7 +1079,7 @@ describe('PageEditor collaborative mode', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Apply' }));
     await until(() => server.metadata.summary === 'Mine');
     expect(screen.queryByTestId('collab-recovery-meta')).toBeNull();
-  }, 50000);
+  });
 
   it('a field edit whose debounce runs out while the recovery panel waits is still carried across the resync', async () => {
     server = createFakeCollabServer({ initialText: 'Hello', maxPageBytes: 8, initialMeta: { summary: 'Original' }, pollTimeoutMs: 2000 });
@@ -1095,9 +1092,26 @@ describe('PageEditor collaborative mode', () => {
     await pushMeta(bob, [{ field: 'summary', value: 'Bobs' }]);
     fireEvent.click(screen.getByRole('button', { name: 'Continue editing' }));
     await until(() => currentView() !== null && currentView() !== view);
-    expect(await screen.findByTestId('collab-recovery-meta', {}, { timeout: 25000 })).toHaveTextContent('summary: Mine');
+    expect(await screen.findByTestId('collab-recovery-meta')).toHaveTextContent('summary: Mine');
     expect(server.metadata.summary).toBe('Bobs');
-  }, 50000);
+  });
+
+  it('a field edit whose debounce runs out between the old peer\'s teardown and the remount is still carried', async () => {
+    // restart() destroys the peer before the effect cleanup that carries the edits runs; the field's debounce firing in
+    // that gap used to hand its edit to the destroyed peer, which dropped it (the panel then never appeared).
+    server = createFakeCollabServer({ initialText: 'Hello', maxPageBytes: 8, initialMeta: { summary: 'Original' }, pollTimeoutMs: 2000 });
+    const { view } = await mount();
+    await until(() => docOf(view) === 'Hello');
+    fireEvent.change(screen.getByLabelText('Summary'), { target: { value: 'Mine' } });
+    await oversizeAndResync(view);
+    const bob = await joinAs('bob');
+    await pushMeta(bob, [{ field: 'summary', value: 'Bobs' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue editing' }));
+    await wait(600); // act() holds the remount back past the 400 ms debounce
+    await until(() => currentView() !== null && currentView() !== view);
+    expect(await screen.findByTestId('collab-recovery-meta')).toHaveTextContent('summary: Mine');
+    expect(server.metadata.summary).toBe('Bobs');
+  });
 
   it('a refused-publish violation clears when the field changes by another route (a remote edit)', async () => {
     server.config.publishInvalid = true;

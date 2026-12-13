@@ -66,6 +66,8 @@
          effective POM and shadow the reservation, so the property must stay
          undefined until the reserve goal sets it at generate-resources. -->
     <it.db.name>wikantik</it.db.name>
+    <!-- PGDATA of the throwaway IT Postgres, mounted as tmpfs (see the container's cmd below). -->
+    <it.db.tmpfs>/var/lib/postgresql/19/docker</it.db.tmpfs>
     <!-- Per-module-unique so two parallel IT modules never collide on the
          pgvector container name (combined with containerNamePattern=%a and a
          dynamically-reserved it.db.port). ${project.artifactId} resolves
@@ -321,7 +323,10 @@
                            no full-page writes, and PGDATA (the pgvector image's
                            /var/lib/postgresql/19/docker, set in its PGDATA env)
                            on tmpfs. The entrypoint still runs initdb into it.
-                           Keep the PGDATA path in step with ${pgvector.image}. -->
+                           Keep the PGDATA path in step with ${pgvector.image}.
+                           A module whose tests restart Postgres overrides
+                           it.db.tmpfs with another path: a restart empties a
+                           tmpfs, and initdb would hand back an empty database. -->
                       <cmd>
                         <exec>
                           <arg>postgres</arg>
@@ -334,7 +339,7 @@
                         </exec>
                       </cmd>
                       <tmpfs>
-                        <mount>/var/lib/postgresql/19/docker</mount>
+                        <mount>${it.db.tmpfs}</mount>
                       </tmpfs>
                       <wait>
                         <log>database system is ready to accept connections</log>

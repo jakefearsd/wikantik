@@ -43,6 +43,10 @@
     <it-wikantik.userdatabase>com.wikantik.auth.user.JDBCUserDatabase</it-wikantik.userdatabase>
     <it-wikantik.referenceStyle>relative</it-wikantik.referenceStyle>
 
+    <!-- LeaseFailoverIT restarts Postgres and needs its data back afterwards, so PGDATA stays on the
+         container's own filesystem here: the tmpfs goes to a directory nothing uses. -->
+    <it.db.tmpfs>/var/lib/postgresql/unused-tmpfs</it.db.tmpfs>
+
     <!-- Where the harness finds its inputs, all under target/ so `clean` resets them. -->
     <it.ha.dir>${project.build.directory}/ha</it.ha.dir>
     <it.ha.lib>${project.build.directory}/ha-lib</it.ha.lib>

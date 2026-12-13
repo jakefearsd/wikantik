@@ -1,0 +1,31 @@
+{
+  "area": "Search",
+  "order": 10,
+  "intro": "Finding pages.",
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/api/search",
+      "pattern": "/api/search",
+      "summary": "Full-text search over page chunks.",
+      "auth": "anonymous",
+      "authNote": "results are filtered by the caller's view permission",
+      "rateTier": "expensive",
+      "params": [
+        { "name": "q", "in": "query", "required": true, "default": "", "description": "Search text; a|b is literal." },
+        { "name": "limit", "in": "query", "required": false, "default": "20", "description": "Maximum results." }
+      ],
+      "response": [
+        { "field": "results[].name", "type": "string", "description": "Page name." }
+      ],
+      "errors": [
+        { "status": 400, "when": "q is missing or blank" }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/search?q=hybrid&limit=1'",
+        "response": "{\n  \"results\": []\n}"
+      },
+      "source": "SearchResource"
+    }
+  ]
+}

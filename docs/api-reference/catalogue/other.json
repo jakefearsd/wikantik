@@ -1,0 +1,4009 @@
+{
+  "area": "Accounts, authoring helpers and tool server",
+  "order": 30,
+  "intro": "Sign-in and self-service account calls, attachments, reader comment threads and mentions, editor helper endpoints (convert, fences, frontmatter, templates, imports, ingest, live collaboration) and the bearer-key /tools server for LLM tool use. Most calls need a signed-in session; the GET lookups noted as anonymous work signed out.",
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/api/auth/user",
+      "pattern": "/api/auth/*",
+      "summary": "Who the caller is: sign-in state, display name, roles, whether they may create pages, and SSO availability.",
+      "auth": "anonymous",
+      "authNote": "Works signed out and reports authenticated=false. A session cookie or HTTP Basic credentials make it report the signed-in user.",
+      "rateTier": "standard",
+      "params": [],
+      "response": [
+        {
+          "field": "authenticated",
+          "type": "boolean",
+          "description": "True when the request carries a signed-in session."
+        },
+        {
+          "field": "username",
+          "type": "string",
+          "description": "Display name of the signed-in user; the literal \"anonymous\" when signed out."
+        },
+        {
+          "field": "loginPrincipal",
+          "type": "string",
+          "description": "Login name of the signed-in user; \"Guest\" when signed out (as observed live)."
+        },
+        {
+          "field": "userId",
+          "type": "string",
+          "description": "The caller's opaque public user id (compare it with authorId fields on comments). Omitted when signed out."
+        },
+        {
+          "field": "mustChangePassword",
+          "type": "boolean",
+          "description": "Only present when signed in: true when the account is flagged to change its password before anything else will work."
+        },
+        {
+          "field": "roles",
+          "type": "string[]",
+          "description": "Role names held by the session, for example All, Anonymous, Authenticated, Admin."
+        },
+        {
+          "field": "canCreatePages",
+          "type": "boolean",
+          "description": "True when the caller is signed in and holds the createPages permission."
+        },
+        {
+          "field": "sso",
+          "type": "object",
+          "description": "Single sign-on availability."
+        },
+        {
+          "field": "sso.enabled",
+          "type": "boolean",
+          "description": "Whether SSO login is configured."
+        },
+        {
+          "field": "sso.loginUrl",
+          "type": "string",
+          "description": "Where to start SSO login. Only present when enabled."
+        },
+        {
+          "field": "sso.providerLabel",
+          "type": "string",
+          "description": "Button label such as Google, Facebook or 'single sign-on'. Only present when enabled."
+        }
+      ],
+      "errors": [],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/auth/user'",
+        "response": "{\n  \"authenticated\": false,\n  \"username\": \"anonymous\",\n  \"loginPrincipal\": \"Guest\",\n  \"roles\": [\"All\", \"Anonymous\"],\n  \"canCreatePages\": false,\n  \"sso\": { \"enabled\": false }\n}"
+      },
+      "source": "AuthResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "pattern": "/api/auth/*",
+      "summary": "Compact session summary. /api/auth/session and /api/auth/status return exactly the same body.",
+      "auth": "anonymous",
+      "authNote": "Works signed out and reports authenticated=false.",
+      "rateTier": "standard",
+      "params": [],
+      "response": [
+        {
+          "field": "authenticated",
+          "type": "boolean",
+          "description": "True when the request carries a signed-in session."
+        },
+        {
+          "field": "login",
+          "type": "string",
+          "description": "Login name. Omitted when signed out (the server drops null fields)."
+        },
+        {
+          "field": "fullName",
+          "type": "string",
+          "description": "Display name. Omitted when signed out."
+        },
+        {
+          "field": "mustChangePassword",
+          "type": "boolean",
+          "description": "Only present when signed in: true when a password change is required first."
+        },
+        {
+          "field": "roles",
+          "type": "string[]",
+          "description": "Role names held by the session."
+        }
+      ],
+      "errors": [],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/auth/me'",
+        "response": "{\n  \"authenticated\": false,\n  \"roles\": [\"All\", \"Anonymous\"]\n}"
+      },
+      "source": "AuthResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/profile",
+      "pattern": "/api/auth/*",
+      "summary": "Returns the signed-in user's own profile.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials. API keys are not accepted.",
+      "rateTier": "standard",
+      "params": [],
+      "response": [
+        {
+          "field": "loginName",
+          "type": "string",
+          "description": "Login name of the account."
+        },
+        {
+          "field": "fullName",
+          "type": "string",
+          "description": "The public display name."
+        },
+        {
+          "field": "email",
+          "type": "string",
+          "description": "Email address."
+        },
+        {
+          "field": "bio",
+          "type": "string",
+          "description": "Short biography (up to 1000 characters)."
+        },
+        {
+          "field": "wikiName",
+          "type": "string",
+          "description": "Wiki name derived from the display name."
+        },
+        {
+          "field": "created",
+          "type": "string",
+          "description": "ISO-8601 UTC creation time."
+        },
+        {
+          "field": "lastModified",
+          "type": "string",
+          "description": "ISO-8601 UTC time of the last profile change."
+        },
+        {
+          "field": "editorMode",
+          "type": "string",
+          "description": "Saved editor preference: 'source' or 'live'; null when unset (this endpoint keeps explicit nulls)."
+        }
+      ],
+      "errors": [
+        {
+          "status": 401,
+          "when": "no signed-in session (message: Authentication required)"
+        },
+        {
+          "status": 404,
+          "when": "the signed-in user has no stored profile"
+        }
+      ],
+      "source": "AuthResource"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/auth/profile",
+      "pattern": "/api/auth/*",
+      "summary": "Updates the signed-in user's own profile (display name, email, bio, editor preference, password) and returns the updated profile. Only the keys present in the body are applied.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials. Changing the password needs the current password.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "fullName",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "New public display name. Must pass the display-name rules (unique, not reserved, not email-shaped)."
+        },
+        {
+          "name": "email",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "New email address."
+        },
+        {
+          "name": "bio",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "New biography, at most 1000 characters."
+        },
+        {
+          "name": "editorMode",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "'source' or 'live'; JSON null clears the preference. Any other value is a 400 and nothing is changed."
+        },
+        {
+          "name": "newPassword",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "New password; must satisfy the configured password policy. Requires currentPassword."
+        },
+        {
+          "name": "currentPassword",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "The existing password; required whenever newPassword is non-blank."
+        }
+      ],
+      "response": [
+        {
+          "field": "loginName",
+          "type": "string",
+          "description": "Login name of the account."
+        },
+        {
+          "field": "fullName",
+          "type": "string",
+          "description": "The public display name."
+        },
+        {
+          "field": "email",
+          "type": "string",
+          "description": "Email address."
+        },
+        {
+          "field": "bio",
+          "type": "string",
+          "description": "Short biography (up to 1000 characters)."
+        },
+        {
+          "field": "wikiName",
+          "type": "string",
+          "description": "Wiki name derived from the display name."
+        },
+        {
+          "field": "created",
+          "type": "string",
+          "description": "ISO-8601 UTC creation time."
+        },
+        {
+          "field": "lastModified",
+          "type": "string",
+          "description": "ISO-8601 UTC time of the last profile change."
+        },
+        {
+          "field": "editorMode",
+          "type": "string",
+          "description": "Saved editor preference: 'source' or 'live'; null when unset (this endpoint keeps explicit nulls)."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the body is not a JSON object (message starts with 'Invalid JSON body')"
+        },
+        {
+          "status": 400,
+          "when": "editorMode is not 'source' or 'live'; bio longer than 1000 characters; display name malformed or reserved; newPassword without currentPassword; newPassword fails the password policy; the change would collide with another account"
+        },
+        {
+          "status": 401,
+          "when": "no signed-in session (message: Authentication required)"
+        },
+        {
+          "status": 403,
+          "when": "currentPassword is wrong (message: Current password is incorrect)"
+        },
+        {
+          "status": 404,
+          "when": "profile not found"
+        },
+        {
+          "status": 409,
+          "when": "the new display name is already in use by another account"
+        },
+        {
+          "status": 500,
+          "when": "the profile could not be saved"
+        }
+      ],
+      "source": "AuthResource"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/auth/profile",
+      "pattern": "/api/auth/*",
+      "summary": "Deletes the signed-in user's own account (self-service). Revokes the user's API keys and group memberships, ends the session, keeps past page edits.",
+      "auth": "session",
+      "authNote": "Administrators cannot self-delete here. A user flagged mustChangePassword is blocked (403 with code PASSWORD_CHANGE_REQUIRED) until the password is changed.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "confirmLoginName",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "Must equal the caller's own login name exactly; guards against accidental deletion."
+        }
+      ],
+      "response": [
+        {
+          "field": "deleted",
+          "type": "boolean",
+          "description": "Always true on success."
+        },
+        {
+          "field": "loginName",
+          "type": "string",
+          "description": "Login name of the deleted account."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the body is not a JSON object (message starts with 'Invalid JSON body')"
+        },
+        {
+          "status": 400,
+          "when": "confirmLoginName is missing or does not match the caller's login name"
+        },
+        {
+          "status": 401,
+          "when": "no signed-in session (message: Authentication required)"
+        },
+        {
+          "status": 404,
+          "when": "profile not found"
+        },
+        {
+          "status": 409,
+          "when": "the caller holds the Admin role; another administrator must remove the account"
+        },
+        {
+          "status": 500,
+          "when": "account deletion failed"
+        }
+      ],
+      "source": "AuthResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "pattern": "/api/auth/*",
+      "summary": "Signs in with a login name and password. On success the response sets the session cookie (and, when cookie authentication is enabled, a signed remember-me cookie) that later calls reuse.",
+      "auth": "anonymous",
+      "authNote": "No prior session needed. Automation can instead send HTTP Basic credentials on any /api/* call.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "username",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "Login name."
+        },
+        {
+          "name": "password",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "Password. May be an empty string but must be present."
+        }
+      ],
+      "response": [
+        {
+          "field": "success",
+          "type": "boolean",
+          "description": "True when signed in."
+        },
+        {
+          "field": "username",
+          "type": "string",
+          "description": "The username exactly as submitted."
+        },
+        {
+          "field": "mustChangePassword",
+          "type": "boolean",
+          "description": "True when the account must change its password; every endpoint except /api/auth/* answers 403 until it does."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the body is not valid JSON, or username is blank or password is missing"
+        },
+        {
+          "status": 401,
+          "when": "credentials rejected (message: Invalid credentials), including locked accounts"
+        }
+      ],
+      "source": "AuthResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/logout",
+      "pattern": "/api/auth/*",
+      "summary": "Ends the session: invalidates it and clears the remember-me cookie. The response also carries a Clear-Site-Data header.",
+      "auth": "anonymous",
+      "authNote": "Always succeeds, signed in or not. (web.xml also lists /api/auth/logout, but only to attach the Clear-Site-Data filter.)",
+      "rateTier": "standard",
+      "params": [],
+      "response": [
+        {
+          "field": "success",
+          "type": "boolean",
+          "description": "Always true."
+        }
+      ],
+      "errors": [],
+      "source": "AuthResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/reset-password",
+      "pattern": "/api/auth/*",
+      "summary": "Starts a password reset: emails a newly generated random password to the account with that email address and flags the account to change it at next login. More than 3 attempts per email address per hour are silently ignored (the same success body is returned and nothing is sent).",
+      "auth": "anonymous",
+      "authNote": "The response is identical whether or not the email is known, so it cannot be used to discover accounts.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "email",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "Email address of the account."
+        }
+      ],
+      "response": [
+        {
+          "field": "success",
+          "type": "boolean",
+          "description": "Always true once the request is accepted."
+        },
+        {
+          "field": "message",
+          "type": "string",
+          "description": "Fixed text: 'If an account exists with that email, a new password has been sent.'"
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the body is not a JSON object (message starts with 'Invalid JSON body')"
+        },
+        {
+          "status": 400,
+          "when": "email is missing or blank"
+        }
+      ],
+      "source": "PasswordResetFlow"
+    },
+    {
+      "method": "GET",
+      "path": "/api/self/apikeys",
+      "pattern": "/api/self/apikeys",
+      "summary": "Lists the signed-in user's own active API keys (metadata only; the token and its hash are never returned).",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials. The keys belong to the caller; a bearer API key cannot manage keys.",
+      "rateTier": "standard",
+      "params": [],
+      "response": [
+        {
+          "field": "keys",
+          "type": "object[]",
+          "description": "The caller's active keys."
+        },
+        {
+          "field": "keys[].id",
+          "type": "integer",
+          "description": "Key id."
+        },
+        {
+          "field": "keys[].label",
+          "type": "string",
+          "description": "Free-text label given at creation; may be absent."
+        },
+        {
+          "field": "keys[].scope",
+          "type": "string",
+          "description": "Scope wire name: mcp_read, mcp_admin, tools, work or all."
+        },
+        {
+          "field": "keys[].legacyScope",
+          "type": "boolean",
+          "description": "True when the key still carries the pre-2.4.54 'mcp' scope name."
+        },
+        {
+          "field": "keys[].createdAt",
+          "type": "string",
+          "description": "ISO-8601 creation time."
+        },
+        {
+          "field": "keys[].lastUsedAt",
+          "type": "string",
+          "description": "ISO-8601 time of last use; absent when never used."
+        }
+      ],
+      "errors": [
+        {
+          "status": 401,
+          "when": "no signed-in session (message: Authentication required)"
+        },
+        {
+          "status": 503,
+          "when": "the API key service is unavailable (no datasource configured)"
+        }
+      ],
+      "source": "SelfApiKeysResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/self/apikeys",
+      "pattern": "/api/self/apikeys",
+      "summary": "Creates an API key bound to the caller's own account. The plaintext token is in the response once and cannot be retrieved later. Success is HTTP 201.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials. The keys belong to the caller; a bearer API key cannot manage keys. Without administrator rights only the scopes tools, mcp_read and work may be minted; mcp_admin and all need AllPermission.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "label",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "Free-text label shown in the key list."
+        },
+        {
+          "name": "scope",
+          "in": "body",
+          "required": false,
+          "default": "mcp_read (all for administrators)",
+          "description": "One of mcp_read, mcp_admin, tools, work, all. The legacy name 'mcp' is still accepted as mcp_admin."
+        }
+      ],
+      "response": [
+        {
+          "field": "id",
+          "type": "integer",
+          "description": "Key id."
+        },
+        {
+          "field": "label",
+          "type": "string",
+          "description": "Free-text label given at creation; may be absent."
+        },
+        {
+          "field": "scope",
+          "type": "string",
+          "description": "Scope wire name: mcp_read, mcp_admin, tools, work or all."
+        },
+        {
+          "field": "legacyScope",
+          "type": "boolean",
+          "description": "True when the key still carries the pre-2.4.54 'mcp' scope name."
+        },
+        {
+          "field": "createdAt",
+          "type": "string",
+          "description": "ISO-8601 creation time."
+        },
+        {
+          "field": "lastUsedAt",
+          "type": "string",
+          "description": "ISO-8601 time of last use; absent when never used."
+        },
+        {
+          "field": "token",
+          "type": "string",
+          "description": "The bearer token. Shown only in this response; send it as 'Authorization: Bearer <token>'."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the body is not a JSON object (message starts with 'Invalid JSON body')"
+        },
+        {
+          "status": 400,
+          "when": "unknown scope (message lists the valid names)"
+        },
+        {
+          "status": 401,
+          "when": "no signed-in session (message: Authentication required)"
+        },
+        {
+          "status": 403,
+          "when": "the caller may not mint that scope"
+        },
+        {
+          "status": 500,
+          "when": "key generation failed"
+        },
+        {
+          "status": 503,
+          "when": "the API key service is unavailable"
+        }
+      ],
+      "source": "SelfApiKeyOps"
+    },
+    {
+      "method": "POST",
+      "path": "/api/self/apikeys/{id}/rotate",
+      "pattern": "/api/self/apikeys/*",
+      "summary": "Revokes one of the caller's keys and issues a new one with the same label and scope. Answers 201 with the new key and its one-time token.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials. The keys belong to the caller; a bearer API key cannot manage keys. A non-administrator cannot rotate a key whose scope they could not mint; the old key is then left untouched.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Numeric key id from the key list."
+        }
+      ],
+      "response": [
+        {
+          "field": "id",
+          "type": "integer",
+          "description": "Key id."
+        },
+        {
+          "field": "label",
+          "type": "string",
+          "description": "Free-text label given at creation; may be absent."
+        },
+        {
+          "field": "scope",
+          "type": "string",
+          "description": "Scope wire name: mcp_read, mcp_admin, tools, work or all."
+        },
+        {
+          "field": "legacyScope",
+          "type": "boolean",
+          "description": "True when the key still carries the pre-2.4.54 'mcp' scope name."
+        },
+        {
+          "field": "createdAt",
+          "type": "string",
+          "description": "ISO-8601 creation time."
+        },
+        {
+          "field": "lastUsedAt",
+          "type": "string",
+          "description": "ISO-8601 time of last use; absent when never used."
+        },
+        {
+          "field": "token",
+          "type": "string",
+          "description": "The new bearer token, shown once."
+        }
+      ],
+      "errors": [
+        {
+          "status": 401,
+          "when": "no signed-in session (message: Authentication required)"
+        },
+        {
+          "status": 403,
+          "when": "the key's scope needs administrator rights to mint"
+        },
+        {
+          "status": 404,
+          "when": "no such active key owned by the caller (unknown, someone else's and already revoked look the same), or id is not a number"
+        },
+        {
+          "status": 500,
+          "when": "reissue failed"
+        },
+        {
+          "status": 503,
+          "when": "the API key service is unavailable"
+        }
+      ],
+      "source": "SelfApiKeyOps"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/self/apikeys/{id}",
+      "pattern": "/api/self/apikeys/*",
+      "summary": "Revokes one of the caller's keys.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials. The keys belong to the caller; a bearer API key cannot manage keys.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Numeric key id from the key list."
+        }
+      ],
+      "response": [
+        {
+          "field": "success",
+          "type": "boolean",
+          "description": "Always true on success."
+        },
+        {
+          "field": "id",
+          "type": "integer",
+          "description": "The revoked key id."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "no id in the path, or it is not a number (message: Key id required in path)"
+        },
+        {
+          "status": 401,
+          "when": "no signed-in session (message: Authentication required)"
+        },
+        {
+          "status": 404,
+          "when": "no such active key owned by the caller"
+        },
+        {
+          "status": 503,
+          "when": "the API key service is unavailable"
+        }
+      ],
+      "source": "SelfApiKeyOps"
+    },
+    {
+      "method": "GET",
+      "path": "/api/attachments/{page}",
+      "pattern": "/api/attachments/*",
+      "summary": "Lists a page's attachments.",
+      "auth": "anonymous",
+      "authNote": "Requires view permission on the page; anonymous callers can list when the page is viewable. A bearer mcp_admin or all key is also accepted.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "page",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Page name; hierarchical names such as docs/admin/ReleaseNotes are allowed. The path is split at the last segment containing a period: that segment is a file name, so a page name whose last segment contains a period cannot be addressed."
+        }
+      ],
+      "response": [
+        {
+          "field": "page",
+          "type": "string",
+          "description": "The page name as requested."
+        },
+        {
+          "field": "attachments",
+          "type": "object[]",
+          "description": "One entry per attachment."
+        },
+        {
+          "field": "attachments[].name",
+          "type": "string",
+          "description": "Full attachment name, Page/file."
+        },
+        {
+          "field": "attachments[].fileName",
+          "type": "string",
+          "description": "File name only."
+        },
+        {
+          "field": "attachments[].size",
+          "type": "integer",
+          "description": "Size in bytes."
+        },
+        {
+          "field": "attachments[].version",
+          "type": "integer",
+          "description": "Latest version number (at least 1)."
+        },
+        {
+          "field": "attachments[].lastModified",
+          "type": "string",
+          "description": "ISO-8601 UTC time of the latest version."
+        },
+        {
+          "field": "count",
+          "type": "integer",
+          "description": "Number of attachments."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "no page name in the path"
+        },
+        {
+          "status": 401,
+          "when": "bearer key unknown or revoked"
+        },
+        {
+          "status": 403,
+          "when": "no view permission, or the key scope is not mcp_admin or all"
+        },
+        {
+          "status": 404,
+          "when": "page not found"
+        },
+        {
+          "status": 500,
+          "when": "listing failed"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/attachments/Main'",
+        "response": "{\n  \"page\": \"Main\",\n  \"attachments\": [],\n  \"count\": 0\n}"
+      },
+      "source": "AttachmentResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/attachments/{page}/{file}",
+      "pattern": "/api/attachments/*",
+      "summary": "Downloads one attachment's bytes (latest version).",
+      "auth": "anonymous",
+      "authNote": "Requires view permission on the page. A bearer mcp_admin or all key is also accepted.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "page",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Page name."
+        },
+        {
+          "name": "file",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "File name; the final path segment, which must contain a period."
+        }
+      ],
+      "response": [
+        {
+          "field": "(body)",
+          "type": "binary",
+          "description": "The raw file. Content-Type is guessed from the file name (application/octet-stream when unknown); Content-Disposition is 'attachment; filename=...'."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "no page or file name in the path"
+        },
+        {
+          "status": 403,
+          "when": "no view permission, or the key scope is not mcp_admin or all"
+        },
+        {
+          "status": 404,
+          "when": "attachment not found (message: Attachment not found: Page/file), or page not found"
+        },
+        {
+          "status": 500,
+          "when": "download failed"
+        }
+      ],
+      "source": "AttachmentResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/attachments/{page}",
+      "pattern": "/api/attachments/*",
+      "summary": "Uploads a file as an attachment of the page (a new version when the name already exists).",
+      "auth": "session",
+      "authNote": "Requires the upload permission on the page. A bearer API key with scope mcp_admin (or legacy mcp, or all) is also accepted and then skips the page ACL check; other key scopes get 403, an unknown key 401, an agent token 403. Non-admin uploads are checked against the operator's upload policy (size and allowed types).",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "page",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Page name; the whole path is the page name for uploads."
+        },
+        {
+          "name": "file",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "The file, as a multipart/form-data part named 'file'. The request must be multipart/form-data, not JSON."
+        },
+        {
+          "name": "name",
+          "in": "body",
+          "required": false,
+          "default": "the uploaded file's own name",
+          "description": "Optional multipart form field: store under this name. Allowed characters a-zA-Z0-9._- , at most 40 characters, exactly one period, and the same extension as the uploaded file."
+        }
+      ],
+      "response": [
+        {
+          "field": "success",
+          "type": "boolean",
+          "description": "True on success."
+        },
+        {
+          "field": "page",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "fileName",
+          "type": "string",
+          "description": "The stored file name."
+        },
+        {
+          "field": "size",
+          "type": "integer",
+          "description": "Size in bytes."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "missing 'file' part or file name, invalid 'name', extension mismatch, or the service refused the name"
+        },
+        {
+          "status": 401,
+          "when": "bearer key unknown or revoked"
+        },
+        {
+          "status": 403,
+          "when": "no upload permission, or the key scope is not mcp_admin or all"
+        },
+        {
+          "status": 404,
+          "when": "page not found"
+        },
+        {
+          "status": 409,
+          "when": "conflict reported by the attachment service"
+        },
+        {
+          "status": 413,
+          "when": "file larger than the upload policy allows"
+        },
+        {
+          "status": 415,
+          "when": "request is not multipart/form-data, or the file type is not allowed"
+        },
+        {
+          "status": 500,
+          "when": "upload failed"
+        },
+        {
+          "status": 503,
+          "when": "this node is not the active HA writer"
+        }
+      ],
+      "source": "AttachmentResource"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/attachments/{page}/{file}",
+      "pattern": "/api/attachments/*",
+      "summary": "Renames an attachment on the same page (copies the bytes, then deletes the old file).",
+      "auth": "session",
+      "authNote": "Requires the edit permission on the page (not just upload). A bearer API key with scope mcp_admin (or legacy mcp, or all) is also accepted and then skips the page ACL check; other key scopes get 403, an unknown key 401, an agent token 403.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "page",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Page name."
+        },
+        {
+          "name": "file",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Current file name."
+        },
+        {
+          "name": "newName",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "New file name; must be valid and not already exist on the page."
+        }
+      ],
+      "response": [
+        {
+          "field": "success",
+          "type": "boolean",
+          "description": "True on success."
+        },
+        {
+          "field": "page",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "fileName",
+          "type": "string",
+          "description": "The new file name."
+        },
+        {
+          "field": "size",
+          "type": "integer",
+          "description": "Size in bytes."
+        },
+        {
+          "field": "version",
+          "type": "integer",
+          "description": "Version number of the renamed file."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "path lacks a file name, newName missing or invalid"
+        },
+        {
+          "status": 401,
+          "when": "bearer key unknown or revoked"
+        },
+        {
+          "status": 403,
+          "when": "no edit permission, or the key scope is not mcp_admin or all"
+        },
+        {
+          "status": 404,
+          "when": "attachment not found"
+        },
+        {
+          "status": 409,
+          "when": "newName already exists"
+        },
+        {
+          "status": 500,
+          "when": "rename failed"
+        },
+        {
+          "status": 503,
+          "when": "this node is not the active HA writer"
+        }
+      ],
+      "source": "AttachmentResource"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/attachments/{page}/{file}",
+      "pattern": "/api/attachments/*",
+      "summary": "Deletes an attachment (every version).",
+      "auth": "session",
+      "authNote": "Requires the delete permission on the page. A bearer API key with scope mcp_admin (or legacy mcp, or all) is also accepted and then skips the page ACL check; other key scopes get 403, an unknown key 401, an agent token 403.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "page",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Page name."
+        },
+        {
+          "name": "file",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "File name to delete."
+        }
+      ],
+      "response": [
+        {
+          "field": "success",
+          "type": "boolean",
+          "description": "True on success."
+        },
+        {
+          "field": "page",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "fileName",
+          "type": "string",
+          "description": "The deleted file name."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "path lacks a page or file name"
+        },
+        {
+          "status": 401,
+          "when": "bearer key unknown or revoked"
+        },
+        {
+          "status": 403,
+          "when": "no delete permission, or the key scope is not mcp_admin or all"
+        },
+        {
+          "status": 404,
+          "when": "attachment not found"
+        },
+        {
+          "status": 500,
+          "when": "delete failed"
+        },
+        {
+          "status": 503,
+          "when": "this node is not the active HA writer"
+        }
+      ],
+      "source": "AttachmentResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/comment-threads",
+      "pattern": "/api/comment-threads/*",
+      "summary": "Lists a page's anchored reader comment threads with their comments.",
+      "auth": "anonymous",
+      "authNote": "Requires view permission on the page. Names in responses are current display names, never login names; ids ending in Id are opaque user ids.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "page",
+          "in": "query",
+          "required": true,
+          "default": "",
+          "description": "Page name."
+        },
+        {
+          "name": "status",
+          "in": "query",
+          "required": false,
+          "default": "all",
+          "description": "open, resolved or dismissed to filter; any other value (or none) returns all."
+        }
+      ],
+      "response": [
+        {
+          "field": "page",
+          "type": "string",
+          "description": "The page name as requested."
+        },
+        {
+          "field": "threads",
+          "type": "object[]",
+          "description": "The threads."
+        },
+        {
+          "field": "threads[].id",
+          "type": "string",
+          "description": "Thread UUID."
+        },
+        {
+          "field": "threads[].status",
+          "type": "string",
+          "description": "open, resolved or dismissed."
+        },
+        {
+          "field": "threads[].anchor",
+          "type": "object",
+          "description": "The quoted passage the thread is attached to."
+        },
+        {
+          "field": "threads[].anchor.exact",
+          "type": "string",
+          "description": "The selected text."
+        },
+        {
+          "field": "threads[].anchor.prefix",
+          "type": "string",
+          "description": "Text just before the selection (may be absent)."
+        },
+        {
+          "field": "threads[].anchor.suffix",
+          "type": "string",
+          "description": "Text just after the selection (may be absent)."
+        },
+        {
+          "field": "threads[].createdBy",
+          "type": "string",
+          "description": "Display name of the thread's author (agents are shown with an agent display name)."
+        },
+        {
+          "field": "threads[].createdById",
+          "type": "string",
+          "description": "Opaque user id of the author; absent for agents and non-members."
+        },
+        {
+          "field": "threads[].createdAt",
+          "type": "string",
+          "description": "ISO-8601 time."
+        },
+        {
+          "field": "threads[].resolvedBy",
+          "type": "string",
+          "description": "Display name of whoever resolved it; absent while open."
+        },
+        {
+          "field": "threads[].resolvedById",
+          "type": "string",
+          "description": "User id of the resolver; absent while open."
+        },
+        {
+          "field": "threads[].resolvedAt",
+          "type": "string",
+          "description": "ISO-8601 time; absent while open."
+        },
+        {
+          "field": "threads[].comments",
+          "type": "object[]",
+          "description": "The comments, oldest first."
+        },
+        {
+          "field": "threads[].comments[].id",
+          "type": "string",
+          "description": "Comment UUID."
+        },
+        {
+          "field": "threads[].comments[].threadId",
+          "type": "string",
+          "description": "Owning thread UUID."
+        },
+        {
+          "field": "threads[].comments[].author",
+          "type": "string",
+          "description": "Display name of the author."
+        },
+        {
+          "field": "threads[].comments[].authorId",
+          "type": "string",
+          "description": "Opaque user id; compare with /api/auth/user userId to spot your own comments. Absent for agent comments."
+        },
+        {
+          "field": "threads[].comments[].viaAgent",
+          "type": "boolean",
+          "description": "True when posted through an agent credential."
+        },
+        {
+          "field": "threads[].comments[].body",
+          "type": "string",
+          "description": "Comment text (Markdown with @[Name](user:<id>) mention tokens)."
+        },
+        {
+          "field": "threads[].comments[].createdAt",
+          "type": "string",
+          "description": "ISO-8601 time."
+        },
+        {
+          "field": "threads[].comments[].editedAt",
+          "type": "string",
+          "description": "ISO-8601 time; absent when never edited."
+        },
+        {
+          "field": "threads[].agentAvailable",
+          "type": "boolean",
+          "description": "Whether an agent may act on the thread."
+        },
+        {
+          "field": "threads[].actionable",
+          "type": "boolean",
+          "description": "Whether the thread currently calls for action."
+        },
+        {
+          "field": "mentions",
+          "type": "object",
+          "description": "Map of user id to current display name for every @-mention token in the returned comments."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "page query parameter is missing"
+        },
+        {
+          "status": 403,
+          "when": "no view permission on the page"
+        },
+        {
+          "status": 404,
+          "when": "page not found or not indexed"
+        }
+      ],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/comment-threads?page=Main'",
+        "response": "{\n  \"page\": \"Main\",\n  \"threads\": [\n    {\n      \"id\": \"1fed5fcd-ba38-4383-9f89-f2d4330c0d78\",\n      \"status\": \"resolved\",\n      \"anchor\": { \"exact\": \"Conflicts and Global Equity Markets — How major …\", \"prefix\": \", Spain)\\nGeopolitics & Conflict\\n\", \"suffix\": \"The Russia-Ukraine War: Overview\" },\n      \"createdBy\": \"Administrator\",\n      \"createdById\": \"-6852820166199419346\",\n      \"createdAt\": \"2026-05-29T04:32:41.836824Z\",\n      \"resolvedBy\": \"Administrator\",\n      \"resolvedById\": \"-6852820166199419346\",\n      \"resolvedAt\": \"2026-06-12T07:54:28.220606Z\",\n      \"comments\": [\n        { \"id\": \"235cbc21-0b06-4050-b546-d11be2e3a270\", \"threadId\": \"1fed5fcd-ba38-4383-9f89-f2d4330c0d78\", \"author\": \"Administrator\", \"authorId\": \"-6852820166199419346\", \"viaAgent\": false, \"body\": \"@admin  check my mentions.\", \"createdAt\": \"2026-05-29T04:32:41.836824Z\" }\n      ],\n      \"agentAvailable\": true,\n      \"actionable\": false\n    }\n  ],\n  \"mentions\": {}\n}"
+      },
+      "source": "CommentThreadResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/comment-threads",
+      "pattern": "/api/comment-threads/*",
+      "summary": "Starts a new comment thread anchored to a passage of the page, with its first comment.",
+      "auth": "session",
+      "authNote": "Requires the comment permission on the page (a signed-in user in the default setup). Names in responses are current display names, never login names; ids ending in Id are opaque user ids.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "page",
+          "in": "query",
+          "required": true,
+          "default": "",
+          "description": "Page name (a query parameter even though the request has a JSON body)."
+        },
+        {
+          "name": "exact",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "The selected passage text the thread is anchored to."
+        },
+        {
+          "name": "text",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "The first comment, Markdown; may contain @[Name](user:<id>) mentions."
+        },
+        {
+          "name": "prefix",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "Text just before the selection, to disambiguate repeated passages."
+        },
+        {
+          "name": "suffix",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "Text just after the selection."
+        },
+        {
+          "name": "agentAvailable",
+          "in": "body",
+          "required": false,
+          "default": "true",
+          "description": "Whether an agent may respond to the thread. Must be a JSON boolean."
+        }
+      ],
+      "response": [
+        {
+          "field": "id",
+          "type": "string",
+          "description": "Thread UUID."
+        },
+        {
+          "field": "status",
+          "type": "string",
+          "description": "open, resolved or dismissed."
+        },
+        {
+          "field": "anchor",
+          "type": "object",
+          "description": "The quoted passage the thread is attached to."
+        },
+        {
+          "field": "anchor.exact",
+          "type": "string",
+          "description": "The selected text."
+        },
+        {
+          "field": "anchor.prefix",
+          "type": "string",
+          "description": "Text just before the selection (may be absent)."
+        },
+        {
+          "field": "anchor.suffix",
+          "type": "string",
+          "description": "Text just after the selection (may be absent)."
+        },
+        {
+          "field": "createdBy",
+          "type": "string",
+          "description": "Display name of the thread's author (agents are shown with an agent display name)."
+        },
+        {
+          "field": "createdById",
+          "type": "string",
+          "description": "Opaque user id of the author; absent for agents and non-members."
+        },
+        {
+          "field": "createdAt",
+          "type": "string",
+          "description": "ISO-8601 time."
+        },
+        {
+          "field": "resolvedBy",
+          "type": "string",
+          "description": "Display name of whoever resolved it; absent while open."
+        },
+        {
+          "field": "resolvedById",
+          "type": "string",
+          "description": "User id of the resolver; absent while open."
+        },
+        {
+          "field": "resolvedAt",
+          "type": "string",
+          "description": "ISO-8601 time; absent while open."
+        },
+        {
+          "field": "comments",
+          "type": "object[]",
+          "description": "The comments, oldest first."
+        },
+        {
+          "field": "agentAvailable",
+          "type": "boolean",
+          "description": "Whether an agent may act on the thread."
+        },
+        {
+          "field": "actionable",
+          "type": "boolean",
+          "description": "Whether the thread currently calls for action."
+        },
+        {
+          "field": "comments[].id",
+          "type": "string",
+          "description": "Comment UUID."
+        },
+        {
+          "field": "comments[].threadId",
+          "type": "string",
+          "description": "Owning thread UUID."
+        },
+        {
+          "field": "comments[].author",
+          "type": "string",
+          "description": "Display name of the author."
+        },
+        {
+          "field": "comments[].authorId",
+          "type": "string",
+          "description": "Opaque user id; compare with /api/auth/user userId to spot your own comments. Absent for agent comments."
+        },
+        {
+          "field": "comments[].viaAgent",
+          "type": "boolean",
+          "description": "True when posted through an agent credential."
+        },
+        {
+          "field": "comments[].body",
+          "type": "string",
+          "description": "Comment text (Markdown with @[Name](user:<id>) mention tokens)."
+        },
+        {
+          "field": "comments[].createdAt",
+          "type": "string",
+          "description": "ISO-8601 time."
+        },
+        {
+          "field": "comments[].editedAt",
+          "type": "string",
+          "description": "ISO-8601 time; absent when never edited."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the body is not a JSON object (message starts with 'Invalid JSON body')"
+        },
+        {
+          "status": 400,
+          "when": "page, exact or text missing or blank; a field contains a NUL character; agentAvailable is not a boolean"
+        },
+        {
+          "status": 403,
+          "when": "no comment permission on the page"
+        },
+        {
+          "status": 404,
+          "when": "page not found or not indexed"
+        },
+        {
+          "status": 413,
+          "when": "a text field exceeds the page size limit (wikantik.api.maxPageBytes)"
+        }
+      ],
+      "source": "CommentThreadActions"
+    },
+    {
+      "method": "POST",
+      "path": "/api/comment-threads/{threadId}/comments",
+      "pattern": "/api/comment-threads/*",
+      "summary": "Adds a reply to a thread.",
+      "auth": "session",
+      "authNote": "Requires the comment permission on the page (a signed-in user in the default setup). Names in responses are current display names, never login names; ids ending in Id are opaque user ids.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "threadId",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Thread UUID."
+        },
+        {
+          "name": "text",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "Reply text, Markdown."
+        }
+      ],
+      "response": [
+        {
+          "field": "id",
+          "type": "string",
+          "description": "Comment UUID."
+        },
+        {
+          "field": "threadId",
+          "type": "string",
+          "description": "Owning thread UUID."
+        },
+        {
+          "field": "author",
+          "type": "string",
+          "description": "Display name of the author."
+        },
+        {
+          "field": "authorId",
+          "type": "string",
+          "description": "Opaque user id; compare with /api/auth/user userId to spot your own comments. Absent for agent comments."
+        },
+        {
+          "field": "viaAgent",
+          "type": "boolean",
+          "description": "True when posted through an agent credential."
+        },
+        {
+          "field": "body",
+          "type": "string",
+          "description": "Comment text (Markdown with @[Name](user:<id>) mention tokens)."
+        },
+        {
+          "field": "createdAt",
+          "type": "string",
+          "description": "ISO-8601 time."
+        },
+        {
+          "field": "editedAt",
+          "type": "string",
+          "description": "ISO-8601 time; absent when never edited."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the body is not a JSON object (message starts with 'Invalid JSON body')"
+        },
+        {
+          "status": 400,
+          "when": "threadId is not a UUID; text missing or blank; NUL in text"
+        },
+        {
+          "status": 403,
+          "when": "no comment permission"
+        },
+        {
+          "status": 404,
+          "when": "thread not found, or its page no longer exists"
+        },
+        {
+          "status": 413,
+          "when": "text too large"
+        }
+      ],
+      "source": "CommentThreadActions"
+    },
+    {
+      "method": "POST",
+      "path": "/api/comment-threads/{threadId}/resolve",
+      "pattern": "/api/comment-threads/*",
+      "summary": "Marks a thread resolved.",
+      "auth": "session",
+      "authNote": "Requires the comment permission on the page (a signed-in user in the default setup). Names in responses are current display names, never login names; ids ending in Id are opaque user ids.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "threadId",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Thread UUID."
+        }
+      ],
+      "response": [
+        {
+          "field": "id",
+          "type": "string",
+          "description": "Thread UUID."
+        },
+        {
+          "field": "status",
+          "type": "string",
+          "description": "resolved"
+        },
+        {
+          "field": "updated",
+          "type": "boolean",
+          "description": "true"
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "threadId is not a UUID"
+        },
+        {
+          "status": 403,
+          "when": "no comment permission"
+        },
+        {
+          "status": 404,
+          "when": "thread not found"
+        }
+      ],
+      "source": "CommentThreadActions"
+    },
+    {
+      "method": "POST",
+      "path": "/api/comment-threads/{threadId}/reopen",
+      "pattern": "/api/comment-threads/*",
+      "summary": "Reopens a resolved thread.",
+      "auth": "session",
+      "authNote": "Requires the comment permission on the page (a signed-in user in the default setup). Names in responses are current display names, never login names; ids ending in Id are opaque user ids.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "threadId",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Thread UUID."
+        }
+      ],
+      "response": [
+        {
+          "field": "id",
+          "type": "string",
+          "description": "Thread UUID."
+        },
+        {
+          "field": "status",
+          "type": "string",
+          "description": "open"
+        },
+        {
+          "field": "updated",
+          "type": "boolean",
+          "description": "true"
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "threadId is not a UUID"
+        },
+        {
+          "status": 403,
+          "when": "no comment permission"
+        },
+        {
+          "status": 404,
+          "when": "thread not found"
+        }
+      ],
+      "source": "CommentThreadActions"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/comment-threads/{threadId}/comments/{commentId}",
+      "pattern": "/api/comment-threads/*",
+      "summary": "Edits the text of a comment. Only the comment's author may do this.",
+      "auth": "session",
+      "authNote": "Requires the comment permission on the page (a signed-in user in the default setup). Names in responses are current display names, never login names; ids ending in Id are opaque user ids.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "threadId",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Thread UUID."
+        },
+        {
+          "name": "commentId",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Comment UUID."
+        },
+        {
+          "name": "text",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "The new comment text."
+        }
+      ],
+      "response": [
+        {
+          "field": "id",
+          "type": "string",
+          "description": "Comment UUID."
+        },
+        {
+          "field": "threadId",
+          "type": "string",
+          "description": "Owning thread UUID."
+        },
+        {
+          "field": "author",
+          "type": "string",
+          "description": "Display name of the author."
+        },
+        {
+          "field": "authorId",
+          "type": "string",
+          "description": "Opaque user id; compare with /api/auth/user userId to spot your own comments. Absent for agent comments."
+        },
+        {
+          "field": "viaAgent",
+          "type": "boolean",
+          "description": "True when posted through an agent credential."
+        },
+        {
+          "field": "body",
+          "type": "string",
+          "description": "Comment text (Markdown with @[Name](user:<id>) mention tokens)."
+        },
+        {
+          "field": "createdAt",
+          "type": "string",
+          "description": "ISO-8601 time."
+        },
+        {
+          "field": "editedAt",
+          "type": "string",
+          "description": "ISO-8601 time; absent when never edited."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the body is not a JSON object (message starts with 'Invalid JSON body')"
+        },
+        {
+          "status": 400,
+          "when": "an id is not a UUID; text missing or blank"
+        },
+        {
+          "status": 403,
+          "when": "no comment permission, or the caller is not the comment's author"
+        },
+        {
+          "status": 404,
+          "when": "thread or comment not found, or the comment is not in that thread"
+        },
+        {
+          "status": 413,
+          "when": "text too large"
+        }
+      ],
+      "source": "CommentThreadActions"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/comment-threads/{threadId}/comments/{commentId}",
+      "pattern": "/api/comment-threads/*",
+      "summary": "Deletes a comment. Allowed for its author or for anyone holding the delete permission on the page.",
+      "auth": "session",
+      "authNote": "Requires the comment permission on the page (a signed-in user in the default setup). Names in responses are current display names, never login names; ids ending in Id are opaque user ids.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "threadId",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Thread UUID."
+        },
+        {
+          "name": "commentId",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Comment UUID."
+        }
+      ],
+      "response": [
+        {
+          "field": "deleted",
+          "type": "boolean",
+          "description": "true"
+        },
+        {
+          "field": "id",
+          "type": "string",
+          "description": "The deleted comment UUID."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "an id is not a UUID"
+        },
+        {
+          "status": 403,
+          "when": "no comment permission, or neither the author nor a page moderator"
+        },
+        {
+          "status": 404,
+          "when": "thread or comment not found, or the comment is not in that thread"
+        }
+      ],
+      "source": "CommentThreadActions"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/comment-threads/{threadId}",
+      "pattern": "/api/comment-threads/*",
+      "summary": "Deletes a whole thread with all its comments (moderator action).",
+      "auth": "session",
+      "authNote": "Requires the delete permission on the page the thread belongs to. Names in responses are current display names, never login names; ids ending in Id are opaque user ids.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "threadId",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Thread UUID."
+        }
+      ],
+      "response": [
+        {
+          "field": "deleted",
+          "type": "boolean",
+          "description": "true"
+        },
+        {
+          "field": "id",
+          "type": "string",
+          "description": "The deleted thread UUID."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "threadId is not a UUID"
+        },
+        {
+          "status": 403,
+          "when": "no delete permission on the page"
+        },
+        {
+          "status": 404,
+          "when": "thread not found, or its page no longer exists"
+        }
+      ],
+      "source": "CommentThreadActions"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mentions/scan",
+      "pattern": "/api/mentions/scan",
+      "summary": "Finds unlinked mentions in an editor draft: phrases in plain prose that name another page (its name, title or an alias) but are not linked yet. Only pages the caller can view are suggested; at most 50 results.",
+      "auth": "anonymous",
+      "authNote": "No sign-in check of its own: the result is limited to pages the caller may view, so signed-out callers see only publicly viewable pages.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "text",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "The draft Markdown to scan. The whole body is limited to 1 MiB of characters."
+        },
+        {
+          "name": "page",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "Name of the page being edited, so it is never suggested as a link to itself."
+        }
+      ],
+      "response": [
+        {
+          "field": "mentions",
+          "type": "object[]",
+          "description": "Suggestions in document order, one per target page."
+        },
+        {
+          "field": "mentions[].target",
+          "type": "string",
+          "description": "Slug of the suggested page."
+        },
+        {
+          "field": "mentions[].title",
+          "type": "string",
+          "description": "Its title."
+        },
+        {
+          "field": "mentions[].phrase",
+          "type": "string",
+          "description": "The text found in the draft."
+        },
+        {
+          "field": "mentions[].from",
+          "type": "integer",
+          "description": "Character offset where the phrase starts."
+        },
+        {
+          "field": "mentions[].to",
+          "type": "integer",
+          "description": "Character offset just after the phrase."
+        },
+        {
+          "field": "mentions[].line",
+          "type": "integer",
+          "description": "1-based line number."
+        },
+        {
+          "field": "mentions[].context",
+          "type": "string",
+          "description": "The phrase with up to 30 characters either side, on its line; … marks truncation."
+        },
+        {
+          "field": "mentions[].more",
+          "type": "integer",
+          "description": "How many further occurrences of the same target were found."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the body is not a JSON object, or text is missing or blank"
+        },
+        {
+          "status": 413,
+          "when": "the draft is over 1 MiB"
+        },
+        {
+          "status": 503,
+          "when": "the title index is still warming up"
+        }
+      ],
+      "source": "MentionScanResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/me/mentions",
+      "pattern": "/api/me/mentions/*",
+      "summary": "The signed-in user's feed of @-mentions in comments, newest first.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "status",
+          "in": "query",
+          "required": false,
+          "default": "all",
+          "description": "'unread' returns only unread mentions; any other value returns all."
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "default": "25",
+          "description": "Page size, clamped to 1-50."
+        },
+        {
+          "name": "before",
+          "in": "query",
+          "required": false,
+          "default": "",
+          "description": "ISO-8601 instant; return only mentions created strictly before it (cursor for the next page: pass the last mentionedAt). An unparseable value is ignored."
+        }
+      ],
+      "response": [
+        {
+          "field": "mentions",
+          "type": "object[]",
+          "description": "The feed rows."
+        },
+        {
+          "field": "mentions[].id",
+          "type": "string",
+          "description": "Mention UUID (use with the read endpoint)."
+        },
+        {
+          "field": "mentions[].threadId",
+          "type": "string",
+          "description": "Comment thread UUID."
+        },
+        {
+          "field": "mentions[].commentId",
+          "type": "string",
+          "description": "Comment UUID."
+        },
+        {
+          "field": "mentions[].canonicalId",
+          "type": "string",
+          "description": "Stable page id."
+        },
+        {
+          "field": "mentions[].pageName",
+          "type": "string",
+          "description": "Current page name (falls back to the canonical id if it no longer resolves)."
+        },
+        {
+          "field": "mentions[].snippet",
+          "type": "string",
+          "description": "Excerpt of the comment; null when the caller can no longer view the page."
+        },
+        {
+          "field": "mentions[].mentionedBy",
+          "type": "string",
+          "description": "Display name of who mentioned the caller."
+        },
+        {
+          "field": "mentions[].viaAgent",
+          "type": "boolean",
+          "description": "True when posted through an agent."
+        },
+        {
+          "field": "mentions[].isOwnerMention",
+          "type": "boolean",
+          "description": "True when the caller was notified as the page owner rather than by name."
+        },
+        {
+          "field": "mentions[].mentionedAt",
+          "type": "string",
+          "description": "ISO-8601 time."
+        },
+        {
+          "field": "mentions[].readAt",
+          "type": "string",
+          "description": "ISO-8601 time; null while unread."
+        }
+      ],
+      "errors": [
+        {
+          "status": 401,
+          "when": "not signed in (message: Login required)"
+        },
+        {
+          "status": 404,
+          "when": "unknown sub-route"
+        }
+      ],
+      "source": "MyMentionsResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/me/mentions/unread-count",
+      "pattern": "/api/me/mentions/*",
+      "summary": "Number of unread mentions for the signed-in user.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials.",
+      "rateTier": "standard",
+      "params": [],
+      "response": [
+        {
+          "field": "count",
+          "type": "integer",
+          "description": "Unread mentions."
+        }
+      ],
+      "errors": [
+        {
+          "status": 401,
+          "when": "not signed in (message: Login required)"
+        }
+      ],
+      "source": "MyMentionsResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/me/mentions/{id}/read",
+      "pattern": "/api/me/mentions/*",
+      "summary": "Marks one mention as read.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Mention UUID from the feed."
+        }
+      ],
+      "response": [
+        {
+          "field": "ok",
+          "type": "boolean",
+          "description": "true"
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "id is not a UUID"
+        },
+        {
+          "status": 401,
+          "when": "not signed in (message: Login required)"
+        },
+        {
+          "status": 403,
+          "when": "no such mention, or it is not addressed to the caller"
+        }
+      ],
+      "source": "MyMentionsResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/me/mentions/mark-all-read",
+      "pattern": "/api/me/mentions/*",
+      "summary": "Marks every unread mention of the signed-in user as read.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials.",
+      "rateTier": "standard",
+      "params": [],
+      "response": [
+        {
+          "field": "updated",
+          "type": "integer",
+          "description": "How many mentions were marked read."
+        }
+      ],
+      "errors": [
+        {
+          "status": 401,
+          "when": "not signed in (message: Login required)"
+        }
+      ],
+      "source": "MyMentionsResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/me/pages",
+      "pattern": "/api/me/pages/*",
+      "summary": "Pages whose latest version was saved by the signed-in user, newest first. A page someone else saved after you is not listed.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials. Anything after /api/me/pages/ is ignored.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "default": "15",
+          "description": "Maximum pages, clamped to 1-100."
+        }
+      ],
+      "response": [
+        {
+          "field": "pages",
+          "type": "object[]",
+          "description": "The user's pages."
+        },
+        {
+          "field": "pages[].slug",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "pages[].title",
+          "type": "string",
+          "description": "Page name again (no separate title is looked up)."
+        },
+        {
+          "field": "pages[].lastModified",
+          "type": "string",
+          "description": "ISO-8601 time of the latest version."
+        }
+      ],
+      "errors": [
+        {
+          "status": 401,
+          "when": "not signed in (message: Login required)"
+        }
+      ],
+      "source": "MyPagesResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/mentionable",
+      "pattern": "/api/users/mentionable/*",
+      "summary": "Typeahead directory for the @-mention picker: signed-in members whose display name contains the query. Shows display names and opaque ids only, never login names or emails; locked accounts are skipped.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "q",
+          "in": "query",
+          "required": false,
+          "default": "",
+          "description": "Case-insensitive substring of the display name; empty matches everyone."
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "default": "8",
+          "description": "Maximum rows, clamped to 1-10."
+        }
+      ],
+      "response": [
+        {
+          "field": "users",
+          "type": "object[]",
+          "description": "Matching members."
+        },
+        {
+          "field": "users[].id",
+          "type": "string",
+          "description": "Opaque user id; put it in the mention token @[Name](user:<id>)."
+        },
+        {
+          "field": "users[].displayName",
+          "type": "string",
+          "description": "Public display name."
+        }
+      ],
+      "errors": [
+        {
+          "status": 401,
+          "when": "not signed in (message: Login required)"
+        },
+        {
+          "status": 500,
+          "when": "the user directory could not be read"
+        }
+      ],
+      "source": "MentionableUsersResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/convert/wiki-to-markdown",
+      "pattern": "/api/convert/*",
+      "summary": "Converts legacy JSPWiki wiki-syntax text to Markdown.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "content",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "The wiki-syntax text; a missing value is treated as an empty string."
+        }
+      ],
+      "response": [
+        {
+          "field": "markdown",
+          "type": "string",
+          "description": "The converted Markdown."
+        },
+        {
+          "field": "warnings",
+          "type": "string[]",
+          "description": "Constructs the converter could not translate cleanly."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the body is not valid JSON (message: Invalid JSON body)"
+        },
+        {
+          "status": 401,
+          "when": "no signed-in session (message: Authentication required)"
+        }
+      ],
+      "source": "ConvertResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/convert/markdown-to-html",
+      "pattern": "/api/convert/*",
+      "summary": "Renders Markdown to HTML the way the wiki would render it as a page, for previews. Plugins are not executed.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "content",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "The Markdown; a missing value is treated as an empty string."
+        }
+      ],
+      "response": [
+        {
+          "field": "html",
+          "type": "string",
+          "description": "The rendered HTML."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the body is not valid JSON (message: Invalid JSON body)"
+        },
+        {
+          "status": 401,
+          "when": "no signed-in session (message: Authentication required)"
+        },
+        {
+          "status": 404,
+          "when": "the action after /api/convert/ is neither wiki-to-markdown nor markdown-to-html (checked before sign-in)"
+        },
+        {
+          "status": 500,
+          "when": "rendering failed"
+        }
+      ],
+      "source": "ConvertResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/fences/render",
+      "pattern": "/api/fences/*",
+      "summary": "Draws a server-rendered fence (currently PlantUML) for editor previews. A refusal to draw is reported inside a normal 200 body, not as an HTTP error. Responses are Cache-Control: no-store.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "language",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "Fence language, for example plantuml."
+        },
+        {
+          "name": "source",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "The diagram source text. May be an empty string but must be present."
+        },
+        {
+          "name": "page",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "Reserved; ignored."
+        }
+      ],
+      "response": [
+        {
+          "field": "lightSvg",
+          "type": "string",
+          "description": "SVG for light themes. Present when drawn."
+        },
+        {
+          "field": "darkSvg",
+          "type": "string",
+          "description": "SVG for dark themes. Present when drawn."
+        },
+        {
+          "field": "error",
+          "type": "string",
+          "description": "Refusal reason such as syntax-error or busy. Present instead of the SVGs when the drawing was refused (HTTP 200)."
+        },
+        {
+          "field": "message",
+          "type": "string",
+          "description": "Human-readable explanation of the refusal, when given."
+        },
+        {
+          "field": "line",
+          "type": "integer",
+          "description": "1-based source line the refusal points at, when known."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "invalid JSON, language or source missing, or the language is not drawn server-side (body {\"error\":\"unsupported-language\"})"
+        },
+        {
+          "status": 401,
+          "when": "no signed-in session (message: Authentication required)"
+        },
+        {
+          "status": 404,
+          "when": "the action after /api/fences/ is not 'render'"
+        }
+      ],
+      "source": "FenceRenderResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/frontmatter-schema",
+      "pattern": "/api/frontmatter-schema",
+      "summary": "The server's frontmatter field schema: the fields the page editor offers and the save-time validator checks, with their widgets, allowed values and length limits. (Example trimmed to 3 of 17 fields.)",
+      "auth": "anonymous",
+      "authNote": "No sign-in needed. Cacheable for 300 seconds.",
+      "rateTier": "standard",
+      "params": [],
+      "response": [
+        {
+          "field": "fields",
+          "type": "object[]",
+          "description": "One entry per frontmatter field, in editor order."
+        },
+        {
+          "field": "fields[].key",
+          "type": "string",
+          "description": "Frontmatter key."
+        },
+        {
+          "field": "fields[].label",
+          "type": "string",
+          "description": "Human label."
+        },
+        {
+          "field": "fields[].widget",
+          "type": "string",
+          "description": "Editor widget: READONLY, TEXT, STRING_LIST, ENUM, TAGS, PAGE_REFS, DATE, DATETIME or RUNBOOK_BLOCK."
+        },
+        {
+          "field": "fields[].canonicalValues",
+          "type": "string[]",
+          "description": "Preferred values (empty when free-form)."
+        },
+        {
+          "field": "fields[].open",
+          "type": "boolean",
+          "description": "True when values outside canonicalValues are tolerated."
+        },
+        {
+          "field": "fields[].minLen",
+          "type": "integer",
+          "description": "Minimum length; only present when the field has one."
+        },
+        {
+          "field": "fields[].maxLen",
+          "type": "integer",
+          "description": "Maximum length; only present when the field has one."
+        },
+        {
+          "field": "fields[].pattern",
+          "type": "string",
+          "description": "Regular expression the value must match; only present when the field has one."
+        },
+        {
+          "field": "fields[].suggestionMap",
+          "type": "object",
+          "description": "Map of non-canonical value to the canonical value to use instead."
+        }
+      ],
+      "errors": [],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/frontmatter-schema'",
+        "response": "{\n  \"fields\": [\n    { \"key\": \"canonical_id\", \"label\": \"Canonical ID\", \"widget\": \"READONLY\", \"canonicalValues\": [], \"open\": false, \"suggestionMap\": {} },\n    { \"key\": \"type\", \"label\": \"Type\", \"widget\": \"ENUM\", \"canonicalValues\": [\"article\", \"hub\", \"reference\", \"runbook\", \"design\"], \"open\": true, \"suggestionMap\": { \"concept\": \"reference\", \"report\": \"article\" } },\n    { \"key\": \"summary\", \"label\": \"Summary\", \"widget\": \"TEXT\", \"canonicalValues\": [], \"open\": false, \"minLen\": 50, \"maxLen\": 160, \"suggestionMap\": {} }\n  ]\n}"
+      },
+      "source": "FrontmatterSchemaResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/frontmatter/validate",
+      "pattern": "/api/frontmatter/validate",
+      "summary": "Dry-run validation of frontmatter against the schema, without saving anything. Send either raw YAML or a metadata object.",
+      "auth": "anonymous",
+      "authNote": "No sign-in check; nothing is stored. Page-reference checks use the live page index.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "frontmatter",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "YAML text, with or without the surrounding --- lines. Takes precedence over metadata when both are sent."
+        },
+        {
+          "name": "metadata",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "A JSON object of frontmatter fields to validate. Used when frontmatter is absent or null. With neither, the result is empty metadata and no violations."
+        }
+      ],
+      "response": [
+        {
+          "field": "metadata",
+          "type": "object",
+          "description": "The parsed (or submitted) metadata; omitted when the YAML could not be parsed."
+        },
+        {
+          "field": "violations",
+          "type": "object[]",
+          "description": "Problems found; empty when clean."
+        },
+        {
+          "field": "violations[].field",
+          "type": "string",
+          "description": "The field concerned; '__yaml__' for a YAML syntax error."
+        },
+        {
+          "field": "violations[].severity",
+          "type": "string",
+          "description": "ERROR or WARNING."
+        },
+        {
+          "field": "violations[].code",
+          "type": "string",
+          "description": "Machine-readable code, for example yaml.parse."
+        },
+        {
+          "field": "violations[].message",
+          "type": "string",
+          "description": "Human-readable explanation."
+        },
+        {
+          "field": "violations[].suggestion",
+          "type": "string",
+          "description": "Suggested replacement value, when there is one."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the body is not a JSON object (message starts with 'Invalid JSON body')"
+        }
+      ],
+      "source": "FrontmatterValidateResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/page-templates",
+      "pattern": "/api/page-templates",
+      "summary": "The built-in starter templates for new pages, one per page type. (Example trimmed to 2 of 5 templates.)",
+      "auth": "anonymous",
+      "authNote": "No sign-in needed. Cacheable for 300 seconds.",
+      "rateTier": "standard",
+      "params": [],
+      "response": [
+        {
+          "field": "templates",
+          "type": "object[]",
+          "description": "The templates (currently article, reference, design, runbook, hub)."
+        },
+        {
+          "field": "templates[].type",
+          "type": "string",
+          "description": "Page type to put in the frontmatter."
+        },
+        {
+          "field": "templates[].label",
+          "type": "string",
+          "description": "Display label."
+        },
+        {
+          "field": "templates[].description",
+          "type": "string",
+          "description": "What the type is for."
+        },
+        {
+          "field": "templates[].metadata",
+          "type": "object",
+          "description": "Initial frontmatter fields."
+        },
+        {
+          "field": "templates[].body",
+          "type": "string",
+          "description": "Initial Markdown body; {{title}} is a placeholder for the page title."
+        }
+      ],
+      "errors": [],
+      "example": {
+        "request": "curl -s 'http://localhost:8080/api/page-templates'",
+        "response": "{\n  \"templates\": [\n    { \"type\": \"article\", \"label\": \"Article\", \"description\": \"A general page: an explanation, guide or essay.\", \"metadata\": { \"type\": \"article\", \"status\": \"active\" }, \"body\": \"# {{title}}\\n\\n\" },\n    { \"type\": \"hub\", \"label\": \"Hub\", \"description\": \"The entry page that declares and introduces a cluster.\", \"metadata\": { \"type\": \"hub\", \"status\": \"active\" }, \"body\": \"# {{title}}\\n\\n## Overview\\n\\n## Start here\\n\" }\n  ]\n}"
+      },
+      "source": "PageTemplatesResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/import/obsidian/plan",
+      "pattern": "/api/import/obsidian/*",
+      "summary": "Dry run of importing a zipped Obsidian vault: reports which pages, hubs, clusters and attachments would be created or skipped. Nothing is written.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials, and the createPages permission.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "file",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "The zipped Obsidian vault, as a multipart/form-data part named 'file'. Limits are set by wikantik.import.* (defaults: 100 MB upload, 500 MB uncompressed, 20000 entries, 2000 notes)."
+        },
+        {
+          "name": "clusterMode",
+          "in": "query",
+          "required": false,
+          "default": "folders",
+          "description": "folders (one cluster per top-level folder), fixed (put everything in one cluster, needs cluster) or none."
+        },
+        {
+          "name": "cluster",
+          "in": "query",
+          "required": false,
+          "default": "",
+          "description": "Cluster path; required, and a valid cluster path, when clusterMode=fixed."
+        }
+      ],
+      "response": [
+        {
+          "field": "planHash",
+          "type": "string",
+          "description": "Fingerprint of the plan; send it back to /apply."
+        },
+        {
+          "field": "vaultName",
+          "type": "string",
+          "description": "Name derived from the zip."
+        },
+        {
+          "field": "clusterMode",
+          "type": "string",
+          "description": "FOLDERS, FIXED or NONE."
+        },
+        {
+          "field": "totals",
+          "type": "object",
+          "description": "Counters: pagesNew, pagesSkippedExisting, pagesSkippedReserved, pagesFailing, attachments, attachmentsBlocked, attachmentsSkipped, clustersCreate, clustersJoin, hubsCreate."
+        },
+        {
+          "field": "pages[]",
+          "type": "object[]",
+          "description": "Planned pages: vaultPath, name, status (NEW, SKIPPED_EXISTS, SKIPPED_RESERVED, WILL_FAIL), reason, hub, cluster, warnings, validationWarnings."
+        },
+        {
+          "field": "attachments[]",
+          "type": "object[]",
+          "description": "Planned attachments: vaultPath, entryName, owner, fileName, size, status, reason."
+        },
+        {
+          "field": "clusters[]",
+          "type": "object[]",
+          "description": "Planned clusters: cluster, action, hubPage, folder."
+        },
+        {
+          "field": "warningGroups",
+          "type": "object",
+          "description": "Map of warning text to occurrence count."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the 'file' part is missing, the archive is unreadable, or clusterMode/cluster is invalid"
+        },
+        {
+          "status": 401,
+          "when": "not signed in (message: Login required to import)"
+        },
+        {
+          "status": 403,
+          "when": "no createPages permission"
+        },
+        {
+          "status": 404,
+          "when": "unknown sub-path"
+        },
+        {
+          "status": 413,
+          "when": "upload or vault exceeds a configured import limit"
+        },
+        {
+          "status": 415,
+          "when": "request is not multipart/form-data"
+        },
+        {
+          "status": 429,
+          "when": "server is at its concurrent import capacity"
+        },
+        {
+          "status": 500,
+          "when": "planning failed (detail in the server log)"
+        }
+      ],
+      "source": "ObsidianImportResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/import/obsidian/apply",
+      "pattern": "/api/import/obsidian/*",
+      "summary": "Starts the import as a background job. Re-uploads and re-plans the vault, checks the plan is unchanged, then answers 202 with a job id to poll. Never overwrites existing pages; per-item failures are recorded without failing the job. Success is HTTP 202.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials, and the createPages permission.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "file",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "The zipped Obsidian vault, as a multipart/form-data part named 'file'. Limits are set by wikantik.import.* (defaults: 100 MB upload, 500 MB uncompressed, 20000 entries, 2000 notes)."
+        },
+        {
+          "name": "clusterMode",
+          "in": "query",
+          "required": false,
+          "default": "folders",
+          "description": "folders (one cluster per top-level folder), fixed (put everything in one cluster, needs cluster) or none."
+        },
+        {
+          "name": "cluster",
+          "in": "query",
+          "required": false,
+          "default": "",
+          "description": "Cluster path; required, and a valid cluster path, when clusterMode=fixed."
+        },
+        {
+          "name": "planHash",
+          "in": "query",
+          "required": true,
+          "default": "",
+          "description": "The planHash returned by /plan for this same vault and options. If the vault or the wiki changed meanwhile, the request is refused."
+        }
+      ],
+      "response": [
+        {
+          "field": "jobId",
+          "type": "string",
+          "description": "Id to poll at /api/import/obsidian/jobs/{id}."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the 'file' part is missing, archive unreadable, or clusterMode/cluster invalid"
+        },
+        {
+          "status": 401,
+          "when": "not signed in (message: Login required to import)"
+        },
+        {
+          "status": 403,
+          "when": "no createPages permission"
+        },
+        {
+          "status": 409,
+          "when": "planHash no longer matches (vault or wiki changed), or the caller already has a job running"
+        },
+        {
+          "status": 413,
+          "when": "an import limit was exceeded"
+        },
+        {
+          "status": 415,
+          "when": "request is not multipart/form-data"
+        },
+        {
+          "status": 429,
+          "when": "too many import jobs running at once"
+        },
+        {
+          "status": 500,
+          "when": "apply failed (detail in the server log)"
+        }
+      ],
+      "source": "ObsidianImportResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/import/obsidian/jobs/current",
+      "pattern": "/api/import/obsidian/*",
+      "summary": "The signed-in user's most recent import job (running or recently finished).",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials, and the createPages permission.",
+      "rateTier": "standard",
+      "params": [],
+      "response": [
+        {
+          "field": "jobId",
+          "type": "string",
+          "description": "Job id."
+        },
+        {
+          "field": "state",
+          "type": "string",
+          "description": "RUNNING, DONE or FAILED."
+        },
+        {
+          "field": "done",
+          "type": "integer",
+          "description": "Items processed so far."
+        },
+        {
+          "field": "total",
+          "type": "integer",
+          "description": "Items to process (pages plus attachments)."
+        },
+        {
+          "field": "current",
+          "type": "string",
+          "description": "Name of the item being processed; null when not running."
+        },
+        {
+          "field": "results[]",
+          "type": "object[]",
+          "description": "Per-item outcomes: kind (page or attachment), name, vaultPath, status (CREATED, SKIPPED_EXISTS, SKIPPED_RESERVED, FAILED), reason, warnings."
+        },
+        {
+          "field": "summary",
+          "type": "object",
+          "description": "pagesCreated, pagesSkipped, pagesFailed, attachmentsCreated, attachmentsFailed, unreferencedFiles, hubs (names of hub pages created)."
+        },
+        {
+          "field": "message",
+          "type": "string",
+          "description": "Failure message when state is FAILED."
+        }
+      ],
+      "errors": [
+        {
+          "status": 401,
+          "when": "not signed in (message: Login required to import)"
+        },
+        {
+          "status": 403,
+          "when": "no createPages permission"
+        },
+        {
+          "status": 404,
+          "when": "the user has no recent import job"
+        }
+      ],
+      "source": "ObsidianImportResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/import/obsidian/jobs/{id}",
+      "pattern": "/api/import/obsidian/*",
+      "summary": "Progress and results of one import job. Another user's job looks exactly like an unknown id, except to administrators, who can read any job.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials, and the createPages permission.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Job id returned by /apply."
+        }
+      ],
+      "response": [
+        {
+          "field": "jobId",
+          "type": "string",
+          "description": "Job id."
+        },
+        {
+          "field": "state",
+          "type": "string",
+          "description": "RUNNING, DONE or FAILED."
+        },
+        {
+          "field": "done",
+          "type": "integer",
+          "description": "Items processed so far."
+        },
+        {
+          "field": "total",
+          "type": "integer",
+          "description": "Items to process (pages plus attachments)."
+        },
+        {
+          "field": "current",
+          "type": "string",
+          "description": "Name of the item being processed; null when not running."
+        },
+        {
+          "field": "results[]",
+          "type": "object[]",
+          "description": "Per-item outcomes: kind (page or attachment), name, vaultPath, status (CREATED, SKIPPED_EXISTS, SKIPPED_RESERVED, FAILED), reason, warnings."
+        },
+        {
+          "field": "summary",
+          "type": "object",
+          "description": "pagesCreated, pagesSkipped, pagesFailed, attachmentsCreated, attachmentsFailed, unreferencedFiles, hubs (names of hub pages created)."
+        },
+        {
+          "field": "message",
+          "type": "string",
+          "description": "Failure message when state is FAILED."
+        }
+      ],
+      "errors": [
+        {
+          "status": 401,
+          "when": "not signed in (message: Login required to import)"
+        },
+        {
+          "status": 403,
+          "when": "no createPages permission"
+        },
+        {
+          "status": 404,
+          "when": "no such import job, or it belongs to someone else"
+        }
+      ],
+      "source": "ObsidianImportResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ingest",
+      "pattern": "/api/ingest",
+      "summary": "Ingests an uploaded document (text extracted with Apache Tika) as a derived wiki page: stores the source file as an attachment and saves the page with derived_from provenance frontmatter.",
+      "auth": "session",
+      "authNote": "Requires the createPages permission. Callers without it, including signed-out ones, get 403 (not 401).",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "file",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "The document, as a multipart/form-data part named 'file'. The file name is reduced to a path-safe basename."
+        },
+        {
+          "name": "force",
+          "in": "query",
+          "required": false,
+          "default": "false",
+          "description": "'true' re-ingests even when the source file's SHA is unchanged."
+        }
+      ],
+      "response": [
+        {
+          "field": "page",
+          "type": "string",
+          "description": "Name of the derived page."
+        },
+        {
+          "field": "status",
+          "type": "string",
+          "description": "created, updated, unchanged or failed."
+        },
+        {
+          "field": "message",
+          "type": "string",
+          "description": "Detail, for example 'created' or the failure reason; empty string when none."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "the 'file' part is missing, or the file name is empty or invalid"
+        },
+        {
+          "status": 403,
+          "when": "no createPages permission"
+        },
+        {
+          "status": 415,
+          "when": "request is not multipart/form-data"
+        }
+      ],
+      "source": "DerivedIngestResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/collab/{page}/join",
+      "pattern": "/api/collab/*",
+      "summary": "Joins (or starts) the collaborative editing session for a page and returns the current shared document.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a {reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use {error,message}. Responses are Cache-Control: no-store. Needs view and edit permission on the page.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "page",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Page name (may be a name the session held before a rename). Names containing '/' or ':' are refused with 400."
+        },
+        {
+          "name": "priorClientId",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "clientID from an earlier join, to keep it across a reconnect."
+        },
+        {
+          "name": "initialText",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "Seed text, used only when this join creates the session (for example a template for a new page)."
+        },
+        {
+          "name": "initialMeta",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "Seed frontmatter object, used only when this join creates the session."
+        }
+      ],
+      "response": [
+        {
+          "field": "sessionId",
+          "type": "string",
+          "description": "Session id."
+        },
+        {
+          "field": "participantId",
+          "type": "string",
+          "description": "Your participant id."
+        },
+        {
+          "field": "clientID",
+          "type": "string",
+          "description": "Your editor client id, used in updates."
+        },
+        {
+          "field": "version",
+          "type": "integer",
+          "description": "Head version of the shared text."
+        },
+        {
+          "field": "doc",
+          "type": "string",
+          "description": "The shared document text at version."
+        },
+        {
+          "field": "metaSeq",
+          "type": "integer",
+          "description": "Cursor for metadata operations."
+        },
+        {
+          "field": "metadata",
+          "type": "object",
+          "description": "Shared frontmatter."
+        },
+        {
+          "field": "basePageVersion",
+          "type": "integer",
+          "description": "Published page version the draft started from; 0 when the page does not exist yet."
+        },
+        {
+          "field": "participants[]",
+          "type": "object[]",
+          "description": "Others in the session: participantId, displayName, color."
+        },
+        {
+          "field": "draft",
+          "type": "object",
+          "description": "Unpublished-work summary."
+        },
+        {
+          "field": "draft.unpublished",
+          "type": "boolean",
+          "description": "True while the draft differs from the published page."
+        },
+        {
+          "field": "draft.contributors",
+          "type": "string[]",
+          "description": "Display names of authors with unpublished contributions."
+        },
+        {
+          "field": "draft.lastEditAt",
+          "type": "string",
+          "description": "ISO-8601 time of the last edit; null before any edit."
+        },
+        {
+          "field": "eventSeq",
+          "type": "integer",
+          "description": "Event cursor for your first pull."
+        },
+        {
+          "field": "frozen",
+          "type": "boolean",
+          "description": "True when the page was deleted and the draft is frozen."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "invalid page name or body field of the wrong type (reason rejected)"
+        },
+        {
+          "status": 401,
+          "when": "no signed-in session (message: Authentication required)"
+        },
+        {
+          "status": 403,
+          "when": "no view or edit permission (body {error:forbidden,message})"
+        },
+        {
+          "status": 409,
+          "when": "derived page, which cannot be co-edited (reason derived-page)"
+        },
+        {
+          "status": 413,
+          "when": "seed text too large (reason oversize)"
+        },
+        {
+          "status": 429,
+          "when": "session is full (reason session-full)"
+        },
+        {
+          "status": 503,
+          "when": "collaboration is switched off (reason collab-disabled), or the draft store failed (reason store)"
+        }
+      ],
+      "source": "CollabResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/collab/{page}/updates",
+      "pattern": "/api/collab/*",
+      "summary": "Pushes your text edits, metadata edits and/or cursor selection to the session.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a {reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use {error,message}. Responses are Cache-Control: no-store.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "page",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Page name (may be a name the session held before a rename). Names containing '/' or ':' are refused with 400."
+        },
+        {
+          "name": "sessionId",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "Session id returned by join."
+        },
+        {
+          "name": "participantId",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "Participant id returned by join; bound to the caller's account."
+        },
+        {
+          "name": "version",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "The head version your edits were made against. Ignored when updates is empty."
+        },
+        {
+          "name": "updates",
+          "in": "body",
+          "required": false,
+          "default": "[]",
+          "description": "Edits: objects {clientID, changes}; changes is a CodeMirror ChangeSet in JSON form (a number is an unchanged span, [deleted, ...insertedLines] a replacement; lengths in UTF-16 units)."
+        },
+        {
+          "name": "metaOps",
+          "in": "body",
+          "required": false,
+          "default": "[]",
+          "description": "Frontmatter edits: {field, value} sets (null removes), {field, add} or {field, remove} (add/remove only on tags, related, aliases). Exactly one of value/add/remove."
+        },
+        {
+          "name": "selection",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "Cursor: {anchor, head, version, unconfirmed}; a push with empty updates is a presence-only push."
+        }
+      ],
+      "response": [
+        {
+          "field": "accepted",
+          "type": "boolean",
+          "description": "true"
+        },
+        {
+          "field": "version",
+          "type": "integer",
+          "description": "New head version."
+        },
+        {
+          "field": "metaSeq",
+          "type": "integer",
+          "description": "Current metadata cursor."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "malformed edit, length mismatch, bad meta op, or participantId missing (reason rejected, with message)"
+        },
+        {
+          "status": 401,
+          "when": "no signed-in session (message: Authentication required)"
+        },
+        {
+          "status": 403,
+          "when": "another user's participantId (reason not-your-participant), or you were evicted (reason evicted, detail lost-edit, signed-out, account-deleted or purged), or no edit permission"
+        },
+        {
+          "status": 404,
+          "when": "the path's page is not a name the session answers to"
+        },
+        {
+          "status": 409,
+          "when": "stale base (reason stale-base, with the head version), unknown or expired session or participant (rejoin), draft frozen (frozen)"
+        },
+        {
+          "status": 413,
+          "when": "body or resulting document too large (reason oversize)"
+        },
+        {
+          "status": 429,
+          "when": "rate limited (reason rate-limited, optional retryAfterMs)"
+        }
+      ],
+      "source": "CollabPush"
+    },
+    {
+      "method": "GET",
+      "path": "/api/collab/{page}/updates",
+      "pattern": "/api/collab/*",
+      "summary": "Long-poll for what others did since your cursors: text updates, metadata edits, presence and events. Answers at once when something is newer, otherwise waits up to the configured poll timeout (default 25 seconds) and returns empty lists.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a {reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use {error,message}. Responses are Cache-Control: no-store.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "page",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Page name (may be a name the session held before a rename). Names containing '/' or ':' are refused with 400."
+        },
+        {
+          "name": "sessionId",
+          "in": "query",
+          "required": true,
+          "default": "",
+          "description": "Session id."
+        },
+        {
+          "name": "participantId",
+          "in": "query",
+          "required": true,
+          "default": "",
+          "description": "Participant id."
+        },
+        {
+          "name": "since",
+          "in": "query",
+          "required": true,
+          "default": "",
+          "description": "Text version you have; an integer, 0 or more."
+        },
+        {
+          "name": "metaSince",
+          "in": "query",
+          "required": false,
+          "default": "0",
+          "description": "Metadata cursor (metaSeq)."
+        },
+        {
+          "name": "presenceSince",
+          "in": "query",
+          "required": false,
+          "default": "0",
+          "description": "Presence cursor (presenceSeq)."
+        },
+        {
+          "name": "eventsSince",
+          "in": "query",
+          "required": false,
+          "default": "0",
+          "description": "Event cursor (eventSeq)."
+        }
+      ],
+      "response": [
+        {
+          "field": "updates[]",
+          "type": "object[]",
+          "description": "Updates since your cursor, including your own (confirming them): clientID, changes."
+        },
+        {
+          "field": "metaOps[]",
+          "type": "object[]",
+          "description": "Resolved metadata assignments: field, value, and by (display name) when a participant made it."
+        },
+        {
+          "field": "metaSeq",
+          "type": "integer",
+          "description": "New metadata cursor."
+        },
+        {
+          "field": "presence",
+          "type": "object",
+          "description": "Map of participantId to {displayName, color, anchor, head, version, unconfirmed} for the other live participants; {} when unchanged since presenceSince."
+        },
+        {
+          "field": "presenceSeq",
+          "type": "integer",
+          "description": "New presence cursor."
+        },
+        {
+          "field": "events[]",
+          "type": "object[]",
+          "description": "Lifecycle events, each with seq and type (participant-joined, participant-left, external-change, page-renamed, page-deleted, evicted, draft-state, published, publish-failed, draft-discarded, oversize) plus type-specific fields."
+        },
+        {
+          "field": "eventSeq",
+          "type": "integer",
+          "description": "New event cursor."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "since missing or not a non-negative integer, or out of range (reason bad-since); participantId missing (reason rejected)"
+        },
+        {
+          "status": 401,
+          "when": "no signed-in session (message: Authentication required)"
+        },
+        {
+          "status": 403,
+          "when": "not your participant (not-your-participant) or evicted (evicted)"
+        },
+        {
+          "status": 404,
+          "when": "page name not answered by the session"
+        },
+        {
+          "status": 409,
+          "when": "unknown or expired session or participant (rejoin)"
+        },
+        {
+          "status": 410,
+          "when": "you fell too far behind (reason resync); rejoin"
+        },
+        {
+          "status": 500,
+          "when": "the container cannot park the poll (reason async-unsupported)"
+        }
+      ],
+      "source": "CollabPull"
+    },
+    {
+      "method": "POST",
+      "path": "/api/collab/{page}/publish",
+      "pattern": "/api/collab/*",
+      "summary": "Saves the shared draft as a new version of the page.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a {reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use {error,message}. Responses are Cache-Control: no-store. Needs edit permission on the page (and createPages when the page does not exist yet).",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "page",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Page name (may be a name the session held before a rename). Names containing '/' or ':' are refused with 400."
+        },
+        {
+          "name": "sessionId",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "Session id returned by join."
+        },
+        {
+          "name": "participantId",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "Participant id returned by join; bound to the caller's account."
+        },
+        {
+          "name": "version",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "The text version you are publishing; must be an integer and equal to the session head."
+        },
+        {
+          "name": "changeNote",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "Version comment."
+        },
+        {
+          "name": "markupSyntax",
+          "in": "body",
+          "required": false,
+          "default": "",
+          "description": "'markdown' or 'wiki'. Without it the syntax is inferred from the page name."
+        }
+      ],
+      "response": [
+        {
+          "field": "pageVersion",
+          "type": "integer",
+          "description": "The new published page version."
+        },
+        {
+          "field": "warnings[]",
+          "type": "object[]",
+          "description": "Save warnings, in the same shape as PUT /api/pages/{name}."
+        },
+        {
+          "field": "mathWarnings[]",
+          "type": "object[]",
+          "description": "Math validation warnings."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "version is not an integer or other malformed field (reason rejected)"
+        },
+        {
+          "status": 401,
+          "when": "no signed-in session (message: Authentication required)"
+        },
+        {
+          "status": 403,
+          "when": "no edit/createPages permission (error forbidden), not your participant, evicted, or no-create"
+        },
+        {
+          "status": 409,
+          "when": "not-synced (version is not the head), publish-merged-retry, rejoin, or frozen"
+        },
+        {
+          "status": 422,
+          "when": "the save pipeline refused it, with the same body as PUT /api/pages/{name} (error frontmatter_validation_failed, access_rule_shape or math_validation_failed, plus violations)"
+        },
+        {
+          "status": 423,
+          "when": "another publish is in progress (reason publish-in-progress)"
+        },
+        {
+          "status": 500,
+          "when": "the save failed (reason writer-failed)"
+        }
+      ],
+      "source": "CollabPublish"
+    },
+    {
+      "method": "POST",
+      "path": "/api/collab/{page}/discard",
+      "pattern": "/api/collab/*",
+      "summary": "Throws away the shared draft, resetting it to the published page for everyone in the session. Answers 204 with no body. Success is HTTP 204.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a {reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use {error,message}. Responses are Cache-Control: no-store. Needs edit permission on the page.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "page",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Page name (may be a name the session held before a rename). Names containing '/' or ':' are refused with 400."
+        },
+        {
+          "name": "sessionId",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "Session id returned by join."
+        },
+        {
+          "name": "participantId",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "Participant id returned by join; bound to the caller's account."
+        }
+      ],
+      "response": [],
+      "errors": [
+        {
+          "status": 401,
+          "when": "no signed-in session (message: Authentication required)"
+        },
+        {
+          "status": 403,
+          "when": "no edit permission, not your participant, or evicted"
+        },
+        {
+          "status": 404,
+          "when": "page name not answered by the session"
+        },
+        {
+          "status": 409,
+          "when": "unknown or expired session or participant (rejoin)"
+        }
+      ],
+      "source": "CollabResource"
+    },
+    {
+      "method": "POST",
+      "path": "/api/collab/{page}/leave",
+      "pattern": "/api/collab/*",
+      "summary": "Leaves the session (also used as a page-hide beacon). Answers 204 with no body, also when the participant or session is already gone. Success is HTTP 204.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a {reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use {error,message}. Responses are Cache-Control: no-store.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "page",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Page name (may be a name the session held before a rename). Names containing '/' or ':' are refused with 400."
+        },
+        {
+          "name": "sessionId",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "Session id returned by join."
+        },
+        {
+          "name": "participantId",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "Participant id returned by join; bound to the caller's account."
+        }
+      ],
+      "response": [],
+      "errors": [
+        {
+          "status": 401,
+          "when": "no signed-in session (message: Authentication required)"
+        },
+        {
+          "status": 403,
+          "when": "not your participant (not-your-participant)"
+        },
+        {
+          "status": 404,
+          "when": "page name not answered by the session"
+        }
+      ],
+      "source": "CollabResource"
+    },
+    {
+      "method": "GET",
+      "path": "/api/collab/{page}/draft",
+      "pattern": "/api/collab/*",
+      "summary": "Summary of the unpublished draft against the published page, for the publish dialog: text diff and changed metadata fields.",
+      "auth": "session",
+      "authNote": "A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a {reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use {error,message}. Responses are Cache-Control: no-store. Each participant may fetch 3 summaries at once, then 1 per second.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "page",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Page name (may be a name the session held before a rename). Names containing '/' or ':' are refused with 400."
+        },
+        {
+          "name": "sessionId",
+          "in": "query",
+          "required": true,
+          "default": "",
+          "description": "Session id."
+        },
+        {
+          "name": "participantId",
+          "in": "query",
+          "required": true,
+          "default": "",
+          "description": "Participant id."
+        }
+      ],
+      "response": [
+        {
+          "field": "basePageVersion",
+          "type": "integer",
+          "description": "Published version the draft started from."
+        },
+        {
+          "field": "version",
+          "type": "integer",
+          "description": "Draft text head version."
+        },
+        {
+          "field": "metaSeq",
+          "type": "integer",
+          "description": "Metadata cursor."
+        },
+        {
+          "field": "unpublished",
+          "type": "boolean",
+          "description": "True while the draft differs from the published page."
+        },
+        {
+          "field": "contributors",
+          "type": "string[]",
+          "description": "Display names of contributing authors."
+        },
+        {
+          "field": "lastEditAt",
+          "type": "string",
+          "description": "ISO-8601 time; null when none."
+        },
+        {
+          "field": "diff",
+          "type": "string",
+          "description": "HTML diff of published body vs draft; empty string when the text is unchanged."
+        },
+        {
+          "field": "metaChanges[]",
+          "type": "object[]",
+          "description": "Changed top-level fields: field, before, after (null for added/removed)."
+        }
+      ],
+      "errors": [
+        {
+          "status": 401,
+          "when": "no signed-in session (message: Authentication required)"
+        },
+        {
+          "status": 403,
+          "when": "not your participant or evicted"
+        },
+        {
+          "status": 404,
+          "when": "page name not answered by the session"
+        },
+        {
+          "status": 409,
+          "when": "unknown or expired session or participant (rejoin)"
+        },
+        {
+          "status": 429,
+          "when": "summary fetches rate limited (reason rate-limited)"
+        }
+      ],
+      "source": "CollabDraft"
+    },
+    {
+      "method": "POST",
+      "path": "/tools/search_wiki",
+      "pattern": "/tools/*",
+      "summary": "Hybrid (BM25 plus dense) keyword/semantic search over the wiki, shaped for LLM tool use: ranked pages with citation URLs, summaries and the best matching chunks. Results are limited to pages the key's owner may view.",
+      "auth": "api-key",
+      "authNote": "Authorization: Bearer <key> with an API key of scope tools or all (mint one at /admin/apikeys or POST /api/self/apikeys), or a caller IP inside tools.access.allowedCidrs. With neither configured the server answers 503. The /api rate limiter does not apply; /tools has its own limiter (defaults 100 requests/s overall and 10/s per key or IP) that answers 429 with a Retry-After header and body {\"error\":\"Rate limit exceeded\",\"retryAfterMs\":N}. Errors on /tools use the shape {\"error\":\"message\"} (a string), not the standard envelope.",
+      "rateTier": "none",
+      "params": [
+        {
+          "name": "Authorization",
+          "in": "header",
+          "required": true,
+          "default": "",
+          "description": "Bearer <API key> with scope tools or all (not needed from an allow-listed IP)."
+        },
+        {
+          "name": "query",
+          "in": "body",
+          "required": true,
+          "default": "",
+          "description": "Search text; Lucene syntax such as quoted phrases and + is accepted. Must be a non-blank string."
+        },
+        {
+          "name": "maxResults",
+          "in": "body",
+          "required": false,
+          "default": "10",
+          "description": "Maximum results, clamped to 1-25 (zero, negative or omitted gives 10). A numeric string is accepted."
+        }
+      ],
+      "response": [
+        {
+          "field": "query",
+          "type": "string",
+          "description": "Echo of the query."
+        },
+        {
+          "field": "results",
+          "type": "object[]",
+          "description": "Best first."
+        },
+        {
+          "field": "results[].name",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "results[].url",
+          "type": "string",
+          "description": "Absolute page URL; use verbatim in citations."
+        },
+        {
+          "field": "results[].score",
+          "type": "number",
+          "description": "Relevance score; higher is better."
+        },
+        {
+          "field": "results[].summary",
+          "type": "string",
+          "description": "Frontmatter summary, when present."
+        },
+        {
+          "field": "results[].tags",
+          "type": "string[]",
+          "description": "Frontmatter tags, when present."
+        },
+        {
+          "field": "results[].cluster",
+          "type": "string",
+          "description": "Cluster the page belongs to, when present."
+        },
+        {
+          "field": "results[].contributingChunks",
+          "type": "object[]",
+          "description": "Top chunks behind the rank: headingPath (string[]), text, chunkScore."
+        },
+        {
+          "field": "results[].snippet",
+          "type": "string",
+          "description": "First 320 characters of the top chunk (legacy; prefer contributingChunks)."
+        },
+        {
+          "field": "results[].relatedPages",
+          "type": "object[]",
+          "description": "Similar pages the caller may view: name, reason."
+        },
+        {
+          "field": "results[].lastModified",
+          "type": "string",
+          "description": "ISO-8601 time of last edit."
+        },
+        {
+          "field": "results[].author",
+          "type": "string",
+          "description": "Last author, when recorded."
+        },
+        {
+          "field": "total",
+          "type": "integer",
+          "description": "Number of results returned."
+        },
+        {
+          "field": "error",
+          "type": "string",
+          "description": "Only on a degraded 200 reply: retrieval service not configured or the search failed; results is then empty."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "body missing or not JSON, query missing or blank, query not a string, or maxResults not a number (body {\"error\":\"Field 'query' is required\"} etc.)"
+        },
+        {
+          "status": 500,
+          "when": "search failed (body {\"error\":\"search failed; see server log\"})"
+        },
+        {
+          "status": 403,
+          "when": "no key, an unknown key or a non-allowed IP (body {\"error\":\"Access denied\"}); a valid key whose scope is not tools or all (body {\"error\":\"Key not authorized for tools\"})"
+        },
+        {
+          "status": 429,
+          "when": "tool rate limit exceeded"
+        },
+        {
+          "status": 503,
+          "when": "no key store, CIDR list or allowUnrestricted configured ({\"error\":\"Tool server not configured\"}), or the key store is unreachable"
+        },
+        {
+          "status": 503,
+          "when": "engine unavailable (body {\"error\":\"Tool server not initialized (engine unavailable)\"})"
+        }
+      ],
+      "source": "ToolsOpenApiServlet"
+    },
+    {
+      "method": "GET",
+      "path": "/tools/page/{name}",
+      "pattern": "/tools/*",
+      "summary": "Fetches one page's Markdown body (frontmatter stripped) with summary, tags, author and a citation URL, truncated to a bounded length.",
+      "auth": "api-key",
+      "authNote": "Authorization: Bearer <key> with an API key of scope tools or all (mint one at /admin/apikeys or POST /api/self/apikeys), or a caller IP inside tools.access.allowedCidrs. With neither configured the server answers 503. The /api rate limiter does not apply; /tools has its own limiter (defaults 100 requests/s overall and 10/s per key or IP) that answers 429 with a Retry-After header and body {\"error\":\"Rate limit exceeded\",\"retryAfterMs\":N}. Errors on /tools use the shape {\"error\":\"message\"} (a string), not the standard envelope. The caller must be allowed to view the page. Access-rule lines are removed unless the caller may edit the page.",
+      "rateTier": "none",
+      "params": [
+        {
+          "name": "Authorization",
+          "in": "header",
+          "required": true,
+          "default": "",
+          "description": "Bearer <API key> with scope tools or all (not needed from an allow-listed IP)."
+        },
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "default": "",
+          "description": "Page name, URL-encoded. The servlet decodes it a second time, so a literal '+' becomes a space."
+        },
+        {
+          "name": "maxChars",
+          "in": "query",
+          "required": false,
+          "default": "6000",
+          "description": "Body length cap, 1-20000; a non-numeric, zero or negative value gives the default."
+        }
+      ],
+      "response": [
+        {
+          "field": "name",
+          "type": "string",
+          "description": "Page name as stored."
+        },
+        {
+          "field": "url",
+          "type": "string",
+          "description": "Absolute page URL; use verbatim in citations."
+        },
+        {
+          "field": "summary",
+          "type": "string",
+          "description": "Frontmatter summary, when present."
+        },
+        {
+          "field": "tags",
+          "type": "string[]",
+          "description": "Frontmatter tags, when present."
+        },
+        {
+          "field": "lastModified",
+          "type": "string",
+          "description": "ISO-8601 time of the last edit."
+        },
+        {
+          "field": "author",
+          "type": "string",
+          "description": "Display name of the last author, when recorded."
+        },
+        {
+          "field": "text",
+          "type": "string",
+          "description": "Markdown body, frontmatter stripped; ends with … when truncated."
+        },
+        {
+          "field": "truncated",
+          "type": "boolean",
+          "description": "True when the body was cut to maxChars."
+        },
+        {
+          "field": "totalChars",
+          "type": "integer",
+          "description": "Original body length; only present when truncated."
+        },
+        {
+          "field": "truncatedAt",
+          "type": "integer",
+          "description": "The cap applied; only present when truncated."
+        }
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "when": "no key, an unknown key or a non-allowed IP (body {\"error\":\"Access denied\"}); a valid key whose scope is not tools or all (body {\"error\":\"Key not authorized for tools\"})"
+        },
+        {
+          "status": 429,
+          "when": "tool rate limit exceeded"
+        },
+        {
+          "status": 503,
+          "when": "no key store, CIDR list or allowUnrestricted configured ({\"error\":\"Tool server not configured\"}), or the key store is unreachable"
+        },
+        {
+          "status": 400,
+          "when": "no page name after /tools/page/ (body {\"error\":\"Page name is required\"})"
+        },
+        {
+          "status": 403,
+          "when": "the key's owner may not view the page (body {\"error\":\"Access denied: <page>\"}); also the access-filter 403s above"
+        },
+        {
+          "status": 404,
+          "when": "page not found (body {\"error\":\"Page not found: <name>\"})"
+        },
+        {
+          "status": 500,
+          "when": "fetch failed"
+        }
+      ],
+      "source": "ToolsOpenApiServlet"
+    },
+    {
+      "method": "GET",
+      "path": "/tools/openapi.json",
+      "pattern": "/tools/*",
+      "summary": "The tool server's OpenAPI 3.1 document describing search_wiki and get_page. /tools and /tools/ return the same document. Any other /tools path answers 501 {\"error\":\"Tool endpoint not yet implemented\"}.",
+      "auth": "api-key",
+      "authNote": "Authorization: Bearer <key> with an API key of scope tools or all (mint one at /admin/apikeys or POST /api/self/apikeys), or a caller IP inside tools.access.allowedCidrs. With neither configured the server answers 503. The /api rate limiter does not apply; /tools has its own limiter (defaults 100 requests/s overall and 10/s per key or IP) that answers 429 with a Retry-After header and body {\"error\":\"Rate limit exceeded\",\"retryAfterMs\":N}. Errors on /tools use the shape {\"error\":\"message\"} (a string), not the standard envelope.",
+      "rateTier": "none",
+      "params": [
+        {
+          "name": "Authorization",
+          "in": "header",
+          "required": true,
+          "default": "",
+          "description": "Bearer <API key> with scope tools or all (not needed from an allow-listed IP)."
+        }
+      ],
+      "response": [
+        {
+          "field": "openapi",
+          "type": "string",
+          "description": "3.1.0"
+        },
+        {
+          "field": "info",
+          "type": "object",
+          "description": "Title, version and description."
+        },
+        {
+          "field": "servers[]",
+          "type": "object[]",
+          "description": "Server URL (public base URL + /tools)."
+        },
+        {
+          "field": "components",
+          "type": "object",
+          "description": "Bearer security scheme and the SearchResult, ContributingChunk, RelatedPageHint and PageContent schemas."
+        },
+        {
+          "field": "security",
+          "type": "object[]",
+          "description": "bearerAuth."
+        },
+        {
+          "field": "paths",
+          "type": "object",
+          "description": "/search_wiki (post) and /page/{name} (get). Empty in the placeholder document served when the engine is unavailable."
+        }
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "when": "no key, an unknown key or a non-allowed IP (body {\"error\":\"Access denied\"}); a valid key whose scope is not tools or all (body {\"error\":\"Key not authorized for tools\"})"
+        },
+        {
+          "status": 429,
+          "when": "tool rate limit exceeded"
+        },
+        {
+          "status": 503,
+          "when": "no key store, CIDR list or allowUnrestricted configured ({\"error\":\"Tool server not configured\"}), or the key store is unreachable"
+        }
+      ],
+      "source": "ToolsOpenApiServlet"
+    }
+  ]
+}

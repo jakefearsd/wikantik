@@ -122,6 +122,15 @@ bin/remote.sh pages-push docs/wikantik-pages
 or, when the MCP tunnel is up, the `write_pages` MCP tool against the same
 page.
 
+The HTTP API reference works the same way. `docs/api-reference/catalogue/*.json` (one file per area, schema in `CatalogueLoader`) is the hand-maintained source and `docs/api-reference/exclusions.json` lists the `web.xml` patterns deliberately left out, each with a reason. `GenerateApiReferenceCli` (wikantik-extract-cli) renders the wiki page `docs/wikantik-pages/WikantikHttpApiReference.md` from them, one `###` heading `METHOD /path` per endpoint. Never hand-edit the page.
+
+```bash
+bin/api-reference.sh --write   # regenerate the page (rebuilds the jar if stale)
+bin/api-reference.sh --check   # exit 0 if the committed page matches, 1 if stale, 2 if the catalogue is invalid
+```
+
+`ApiReferenceRegressionTest` fails the build when the page is stale, and `ApiReferenceDriftTest` fails when a `web.xml` `<url-pattern>` under `/api/` or `/tools/` is neither the `pattern` of a catalogue endpoint nor in `exclusions.json`, or when a catalogue or exclusion pattern no longer exists in `web.xml`. `RateLimitFactsTest` keeps the page's rate-limit numbers equal to `RateLimitFilter`'s defaults. Adding or changing an endpoint therefore means editing the catalogue (verify each parameter, field and status against the servlet and a live call) and regenerating.
+
 ## `bin/` script conventions
 
 - Every script under `bin/` and `docker/` responds to `-h` / `--help`

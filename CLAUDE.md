@@ -172,6 +172,7 @@ Every agent-facing surface (endpoint, module, protocol, auth): [ProjectReference
 - **`ini/wikantik.properties` is the complete reference.** Every `wikantik.*` key the code reads is declared there, uncommented, with its explicit default, a description and a `Type:` line (`mcp.*` → `wikantik-mcp.properties`, `tools.*` → `wikantik-tools.properties`). `ConfigSurfaceDriftTest` fails the build on any drift — the violation kinds are in [ProjectReference](docs/developer/ProjectReference.md#configsurfacedrifttest-violation-kinds).
 - **Adding a key:** declare it in the file first (section, description, `Type:`, explicit default), then read it in code with the same default. If the default is derived, leave the value blank, add `Blank means:`, and make the reader `isBlank()`-safe.
 - **Docs are generated:** `bin/config-reference.sh --write` regenerates `docs/ConfigurationReference.md` and the wiki page `WikantikConfigurationReference`; `ConfigReferenceRegressionTest` fails when they are stale. Never hand-edit them.
+- **HTTP API reference is generated:** `bin/api-reference.sh --write` renders wiki page `WikantikHttpApiReference` from `docs/api-reference/catalogue/*.json`; a new or changed `/api/` or `/tools/` `<url-pattern>` needs a catalogue entry (or a reason in `exclusions.json`) or `ApiReferenceDriftTest` fails. Never hand-edit the page.
 - Security policy: `policy_grants` table (database-backed) or `WEB-INF/wikantik.policy` (file-based fallback). Schema: `bin/db/migrations/V*.sql` only.
 
 ### Active Design Documents

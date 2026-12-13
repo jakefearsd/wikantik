@@ -93,6 +93,7 @@ The LLM-extracted Knowledge Graph (entities, the proposal workflow, the KG admin
 - **[WikantikBackupAndRecovery](WikantikBackupAndRecovery)** and **[WikantikDatabaseMigrations](WikantikDatabaseMigrations)**: Backup tiers, the off-box copy and restore drills; and the numbered-migration schema model run by `bin/db/migrate.sh`.
 - **[WikantikCloudDeployment](WikantikCloudDeployment)** and **[WikantikCloudCostTiers](WikantikCloudCostTiers)**: Running Wikantik on a cloud VM with Terraform and Docker Compose, and choosing a GenAI cost tier (`wikantik.genai.mode`).
 - **[WikantikConfigurationReference](WikantikConfigurationReference)**: Every configuration key with its shipped default, generated from `ini/wikantik.properties`.
+- **[WikantikHttpApiReference](WikantikHttpApiReference)**: Every HTTP endpoint with its auth, rate tier, parameters, response fields and errors, generated from `docs/api-reference/catalogue`.
 - **[WikantikTestingGuide](WikantikTestingGuide)**, **[WikantikCodeQuality](WikantikCodeQuality)**, **[WikantikFrontendArchitecture](WikantikFrontendArchitecture)** and **[WikantikLoadTesting](WikantikLoadTesting)**: The test suites and `bin/run-tests.sh`, the coverage and complexity ratchets, the React SPA's structure, and the k6 load-test harness.
 
 ### VII. Administrator Guides

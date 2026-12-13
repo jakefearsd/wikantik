@@ -20,6 +20,8 @@ package com.wikantik.extractcli;
 
 import com.wikantik.extractcli.configref.GenerateConfigReferenceCli;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -37,6 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Each CLI's {@code main} ends in {@code System.exit}, so its exit codes can only be observed from outside the JVM:
  * these tests launch the real {@code main} in a child JVM and pin the status and the stream the message goes to.
  */
+@Execution( ExecutionMode.CONCURRENT )
 class CliMainExitCodeTest {
 
     private record Outcome( int exit, String out, String err ) { }
@@ -44,6 +47,10 @@ class CliMainExitCodeTest {
     private static Outcome launch( final Class< ? > main, final String... args ) throws Exception {
         final List< String > cmd = new ArrayList<>();
         cmd.add( Path.of( System.getProperty( "java.home" ), "bin", "java" ).toString() );
+        // Child-JVM startup flags only: these CLIs never touch the vector module or agents.
+        cmd.add( "-XX:TieredStopAtLevel=1" );
+        cmd.add( "-XX:+UseSerialGC" );
+        cmd.add( "-Xshare:auto" );
         cmd.add( "-cp" );
         cmd.add( System.getProperty( "java.class.path" ) );
         cmd.add( main.getName() );

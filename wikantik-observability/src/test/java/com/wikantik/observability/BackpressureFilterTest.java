@@ -42,9 +42,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -100,6 +102,7 @@ class BackpressureFilterTest {
         final CountDownLatch firstHolding = new CountDownLatch( 1 );
         final CountDownLatch releaseFirst = new CountDownLatch( 1 );
 
+        final AtomicReference< Throwable > firstFailure = new AtomicReference<>();
         final ExecutorService exec = Executors.newSingleThreadExecutor();
         try {
             // First request: takes the permit, parks, holding it.
@@ -113,7 +116,7 @@ class BackpressureFilterTest {
                         catch ( InterruptedException ie ) { Thread.currentThread().interrupt(); }
                     };
                     f.doFilter( r1, rs1, c1 );
-                } catch ( Exception ignored ) {}
+                } catch ( Throwable t ) { firstFailure.set( t ); }
             } );
 
             assertTrue( firstHolding.await( 5, TimeUnit.SECONDS ),
@@ -150,8 +153,9 @@ class BackpressureFilterTest {
         } finally {
             releaseFirst.countDown();
             exec.shutdown();
-            exec.awaitTermination( 5, TimeUnit.SECONDS );
+            assertTrue( exec.awaitTermination( 5, TimeUnit.SECONDS ) );
         }
+        assertNull( firstFailure.get(), () -> "filter thread failed: " + firstFailure.get() );
     }
 
     @Test
@@ -194,6 +198,7 @@ class BackpressureFilterTest {
 
         final CountDownLatch holding = new CountDownLatch( 2 );
         final CountDownLatch release = new CountDownLatch( 1 );
+        final AtomicReference< Throwable > failure = new AtomicReference<>();
         final ExecutorService exec = Executors.newFixedThreadPool( 2 );
         try {
             for ( int i = 0; i < 2; i++ ) {
@@ -207,7 +212,7 @@ class BackpressureFilterTest {
                             catch ( InterruptedException ie ) { Thread.currentThread().interrupt(); }
                         };
                         f.doFilter( r, rs, c );
-                    } catch ( Exception ignored ) {}
+                    } catch ( Throwable t ) { failure.set( t ); }
                 } );
             }
             assertTrue( holding.await( 5, TimeUnit.SECONDS ) );
@@ -216,8 +221,9 @@ class BackpressureFilterTest {
         } finally {
             release.countDown();
             exec.shutdown();
-            exec.awaitTermination( 5, TimeUnit.SECONDS );
+            assertTrue( exec.awaitTermination( 5, TimeUnit.SECONDS ) );
         }
+        assertNull( failure.get(), () -> "filter thread failed: " + failure.get() );
         // Permits released — gauge back to 0.
         assertEquals( 0.0, inflight.value(), 0.0001 );
     }

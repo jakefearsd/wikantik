@@ -69,6 +69,8 @@ class AnalyticsProxyServletTest {
     private volatile boolean scriptFails;
     private volatile long scriptDelayMs;
     private final CountDownLatch sendArrived = new CountDownLatch( 1 );
+    /** Parks the fake upstream's delayed handlers (capped at the configured delay) until a test releases them. */
+    private final CountDownLatch releaseUpstream = new CountDownLatch( 1 );
 
     @BeforeEach
     void startUpstream() throws IOException {
@@ -80,7 +82,7 @@ class AnalyticsProxyServletTest {
             seenScriptTraceparent.set( ex.getRequestHeaders().getFirst( "traceparent" ) );
             if( scriptDelayMs > 0 ) {
                 try {
-                    Thread.sleep( scriptDelayMs );
+                    releaseUpstream.await( scriptDelayMs, TimeUnit.MILLISECONDS );
                 } catch( final InterruptedException e ) {
                     Thread.currentThread().interrupt();
                 }
@@ -105,7 +107,7 @@ class AnalyticsProxyServletTest {
             seenBody.set( new String( ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8 ) );
             if( sendDelayMs > 0 ) {
                 try {
-                    Thread.sleep( sendDelayMs );
+                    releaseUpstream.await( sendDelayMs, TimeUnit.MILLISECONDS );
                 } catch( final InterruptedException e ) {
                     Thread.currentThread().interrupt();
                 }
@@ -121,6 +123,7 @@ class AnalyticsProxyServletTest {
 
     @AfterEach
     void stopUpstream() {
+        releaseUpstream.countDown();
         upstream.stop( 0 );
         ( ( java.util.concurrent.ExecutorService ) upstream.getExecutor() ).shutdownNow();
     }
@@ -376,6 +379,7 @@ class AnalyticsProxyServletTest {
         final Resp r = post( servlet( url(), Duration.ofMillis( 200 ), 16, Clock.systemUTC() ), "/api/send", payload( "site-id" ) );
         assertEquals( 504, r.status );
         assertTrue( TimeUnit.NANOSECONDS.toMillis( System.nanoTime() - t0 ) < 1000 );
+        releaseUpstream.countDown();
     }
 
     @Test
@@ -395,6 +399,7 @@ class AnalyticsProxyServletTest {
         final Resp r = post( s, "/api/send", payload( "site-id" ) );
         assertEquals( 503, r.status );
         assertTrue( TimeUnit.NANOSECONDS.toMillis( System.nanoTime() - t0 ) < 500 );
+        releaseUpstream.countDown();
         stuck.join( 10_000 );
     }
 
@@ -518,6 +523,7 @@ class AnalyticsProxyServletTest {
         final Resp shed = get( s, "/script.js" );
         assertEquals( 502, shed.status, "nothing cached and the only slot is busy" );
         assertEquals( 1, scriptHits.get(), "the shed request must not reach the upstream" );
+        releaseUpstream.countDown();
         stuck.join( 10_000 );
     }
 

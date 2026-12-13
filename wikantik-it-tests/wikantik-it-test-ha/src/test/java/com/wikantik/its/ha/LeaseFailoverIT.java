@@ -55,12 +55,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @TestMethodOrder( MethodOrderer.OrderAnnotation.class )
 class LeaseFailoverIT {
 
-    /** Kill of the active to the standby ready: lease expiry (30 s) plus a poll (1 s) plus promotion. */
-    private static final Duration UNPLANNED = Duration.ofSeconds( 45 );
+    /** The nodes' lease lifetime, as it-ha-cascade.properties sets it (the spec default 30 s, halved). */
+    private static final Duration LEASE = leaseFromCascade();
+    /** Kill of the active to the standby ready: lease expiry plus a poll (1 s) plus promotion, 15 s in all. */
+    private static final Duration UNPLANNED = LEASE.plusSeconds( 15 );
     /** Step-down, SIGTERM or a cleared hold to the other node ready. */
     private static final Duration PLANNED = Duration.ofSeconds( 15 );
-    /** How long a suppressed takeover is watched not to happen. */
-    private static final Duration SUPPRESSED = Duration.ofSeconds( 75 );
+    /** How long a suppressed takeover is watched not to happen: well past the time an allowed one takes. */
+    private static final Duration SUPPRESSED = UNPLANNED.plusSeconds( 15 );
     /** Test 1: both nodes up and in their roles. */
     private static final Duration FIRST_BOOT = Duration.ofSeconds( 60 );
     /** Patience for a restarted node to boot into standby, and for a timed wait to show how long it really took. */
@@ -73,7 +75,7 @@ class LeaseFailoverIT {
     static void startBothNodes() throws Exception {
         ha = TwoNodeHarness.fromSystemProperties();
         ha.start( BLUE );
-        Thread.sleep( 20_000 );
+        awaitWithin( FIRST_BOOT, () -> ha.readyStatus( BLUE ) == 200, "blue, started alone, ready (200)" );
         ha.start( GREEN );
     }
 
@@ -150,7 +152,7 @@ class LeaseFailoverIT {
 
     @Test
     @Order( 3 )
-    void killingTheActiveMakesTheStandbyReadyWithin45s() throws Exception {
+    void killingTheActiveMakesTheStandbyReadyWithinTheLeasePlus15s() throws Exception {
         final String active = awaitPair();
         final String standby = other( active );
 
@@ -326,6 +328,21 @@ class LeaseFailoverIT {
     }
 
     // ---- helpers ----
+
+    /** {@code wikantik.ha.lease.seconds} from the cascade file both nodes load ({@code it.ha.cascade}). */
+    private static Duration leaseFromCascade() {
+        final String file = System.getProperty( "it.ha.cascade" );
+        assertNotNull( file, "it.ha.cascade is set by the module's failsafe configuration" );
+        final java.util.Properties p = new java.util.Properties();
+        try ( java.io.Reader in = java.nio.file.Files.newBufferedReader( java.nio.file.Path.of( file ) ) ) {
+            p.load( in );
+        } catch ( final java.io.IOException e ) {
+            throw new IllegalStateException( "cannot read " + file + ": " + e.getMessage(), e );
+        }
+        final String seconds = p.getProperty( "wikantik.ha.lease.seconds" );
+        assertNotNull( seconds, "wikantik.ha.lease.seconds is set in " + file );
+        return Duration.ofSeconds( Long.parseLong( seconds.trim() ) );
+    }
 
     /** The node answering ready 200, waiting for one (up to {@link #PATIENCE}). */
     private static String awaitActive() throws InterruptedException {

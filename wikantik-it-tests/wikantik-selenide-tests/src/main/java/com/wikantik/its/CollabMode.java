@@ -19,12 +19,8 @@
 package com.wikantik.its;
 
 import com.codeborne.selenide.Selenide;
-import com.codeborne.selenide.WebDriverRunner;
-import org.openqa.selenium.By;
-import org.openqa.selenium.WebElement;
 
 import java.time.Duration;
-import java.util.List;
 import java.util.function.Supplier;
 
 /**
@@ -81,9 +77,16 @@ public final class CollabMode {
         throw new AssertionError( "collab editor never went live within " + timeout + "; last status: " + last );
     }
 
+    /**
+     * One script call, in the page: a find followed by a separate attribute read raced React re-rendering the
+     * indicator between the two calls (StaleElementReferenceException, seen under load in the --all collab pass).
+     */
     private static String probeStatus() {
-        final List< WebElement > found = WebDriverRunner.getWebDriver()
-            .findElements( By.cssSelector( "[data-testid=collab-status]" ) );
-        return found.isEmpty() ? null : found.get( 0 ).getAttribute( "data-status" );
+        final Object status = Selenide.executeJavaScript( STATUS_SCRIPT );
+        return status == null ? null : status.toString();
     }
+
+    /** The indicator's {@code data-status}, or {@code null} when there is no indicator. */
+    static final String STATUS_SCRIPT =
+        "var e = document.querySelector('[data-testid=collab-status]'); return e ? e.getAttribute('data-status') : null;";
 }

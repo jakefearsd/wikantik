@@ -111,7 +111,8 @@ MODES (default, no args: the default gate = unit, then default-gate IT modules)
                          lanes: Maven (scim-fullloop, collab pass, ha) beside Docker
                          (compat, bluegreen; output in .test-suite-logs/lane-docker.log)
                          (and npm audit findings FAIL the run instead of warning;
-                         seeded generator tests run every case on fresh seeds)
+                         seeded generator tests run every case on fresh seeds;
+                         the IT phase runs --parallel 4 unless --parallel/IT_PARALLELISM is given)
   --deep                 Seeded generator tests run every case on fresh seeds
                          (-Dtests.fuzz=deep; the gate runs a twentieth on fixed seeds)
   --unit                 Unit reactor only (Phase 1)
@@ -378,6 +379,7 @@ handle_embed_signal() {
 
 RUN_UNIT=1
 RUN_IT=1
+RUN_ALL=0        # --all given (sets the IT phase to --parallel 4 unless told otherwise)
 RUN_FULLLOOP=0
 RUN_HA=0         # --all: the opt-in lease-mode two-node IT (-Pha), lane A (Maven), never in --parallel
 RUN_BLUEGREEN=0  # --all: the blue/green end-to-end (bin/e2e/bluegreen-e2e.sh), lane B (Docker), gate image
@@ -418,7 +420,11 @@ UNIT_PARALLELISM="${UNIT_PARALLELISM:-1C}"
 # once; each module reserves its own free ports + uniquely-named pgvector
 # container (build-helper reserve-network-port), so they no longer collide.
 # One Maven process, so the surefire/failsafe fork-node fix handles the forks.
+IT_PARALLELISM_SOURCE="default"
+[ -n "${IT_PARALLELISM:-}" ] && IT_PARALLELISM_SOURCE="env"
 IT_PARALLELISM="${IT_PARALLELISM:-1}"
+# --all runs the IT phase as the canonical gate does (--parallel 4) unless --parallel or IT_PARALLELISM says otherwise.
+ALL_IT_PARALLELISM=4
 
 # Build-output routing: file (log only, default) | console (stdout/err only) | both (tee).
 OUTPUT_MODE="${OUTPUT_MODE:-file}"
@@ -429,7 +435,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --help|-h) usage; exit 0 ;;
     --list)    list_modules; exit 0 ;;
-    --all)     RUN_UNIT=1; RUN_IT=1; RUN_FULLLOOP=1; RUN_HA=1; RUN_BLUEGREEN=1; RUN_COMPAT=1; STRICT_AUDIT=1; FUZZ_MVN=(-Dtests.fuzz=deep) ;;
+    --all)     RUN_ALL=1; RUN_UNIT=1; RUN_IT=1; RUN_FULLLOOP=1; RUN_HA=1; RUN_BLUEGREEN=1; RUN_COMPAT=1; STRICT_AUDIT=1; FUZZ_MVN=(-Dtests.fuzz=deep) ;;
     --deep)    FUZZ_MVN=(-Dtests.fuzz=deep) ;;
     --collab)  COLLAB=1 ;;
     --no-cache) NO_CACHE=1 ;;
@@ -439,7 +445,7 @@ while [ $# -gt 0 ]; do
     --module)  RUN_UNIT=0; RUN_IT=0; ONE_MODULE="${2:-}"; shift
                [ -n "$ONE_MODULE" ] || { echo "--module needs a name (work|rest|sso|custom-jdbc|custom-jdbc-editor|dense|scim-fullloop|ha|bluegreen)" >&2; exit 2; } ;;
     --parallel|-p)
-               IT_PARALLELISM="${2:-}"; shift
+               IT_PARALLELISM="${2:-}"; IT_PARALLELISM_SOURCE="flag"; shift
                case "$IT_PARALLELISM" in
                  ''|*[!0-9]*) echo "--parallel needs a positive integer (e.g. --parallel 4)" >&2; exit 2 ;;
                esac
@@ -455,6 +461,10 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+if [ "${RUN_ALL:-0}" = 1 ] && [ "$IT_PARALLELISM_SOURCE" = "default" ]; then
+  IT_PARALLELISM="$ALL_IT_PARALLELISM"
+fi
 
 # The build cache key covers a module's pom, src/ tree, declared extra inputs and reactor dependencies, but NOT
 # command-line properties. These runs pass settings there that change what is tested (-Dtests.fuzz=deep,
@@ -890,12 +900,11 @@ run_fullloop() {
 
 run_collab_pass() {
   # One extra collab-mode pass of the browser suite (R9), unless the whole run is already --collab. The suite is
-  # two modules (the editor group and the rest), run one after the other: one Maven at a time on this checkout.
-  local cj_mod
-  for cj_mod in "wikantik-it-tests/wikantik-it-test-custom-jdbc" "wikantik-it-tests/wikantik-it-test-custom-jdbc-editor"; do
-    run_step "IT: ${cj_mod} (collab)" "${LOG_DIR}/it-${cj_mod#wikantik-it-tests/wikantik-it-test-}-collab.log" \
-      clean install -Pintegration-tests -fae "${EMBED_MVN_OPT}" "-Dit.collab.jvmargs=${COLLAB_FLAGS}" "-Dit.collab=true" -pl "$cj_mod"
-  done
+  # two modules (the editor group and the rest). They run in ONE -T 2 reactor, as they do in the parallel IT phase:
+  # each reserves its own ports and database container, and one Maven process is what this checkout allows.
+  local cj_pl="wikantik-it-tests/wikantik-it-test-custom-jdbc,wikantik-it-tests/wikantik-it-test-custom-jdbc-editor"
+  run_step "IT: custom-jdbc + custom-jdbc-editor (collab, parallel x2)" "${LOG_DIR}/it-custom-jdbc-collab.log" \
+    clean install -Pintegration-tests -fae -T 2 "${EMBED_MVN_OPT}" "-Dit.collab.jvmargs=${COLLAB_FLAGS}" "-Dit.collab=true" -pl "$cj_pl"
 }
 
 run_ha() {

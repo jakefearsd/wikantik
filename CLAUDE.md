@@ -84,7 +84,7 @@ Admin `testbot`; credentials in `test.properties` (gitignored; `test.user.login`
 ### Testing Commands and Integration Test Parallelism
 ```bash
 bin/run-tests.sh --parallel 4          # CANONICAL pre-commit gate (~9 min full, ~1 min when nothing relevant changed): unit phase, CI static checks, 4-wide parallel IT phase
-bin/run-tests.sh --all                 # RELEASE gate: adds the opt-in suites; npm audit becomes fatal (~15 min)
+bin/run-tests.sh --all                 # RELEASE gate: adds the opt-in suites, IT phase at --parallel 4; npm audit becomes fatal (~16 min)
 bin/run-tests.sh                       # fallback: sequential IT phase (e.g. diagnosing a cross-module issue)
 bin/run-tests.sh --module dense        # dense IT module alone
 mvn clean install -T 1C -DskipITs      # unit tests only; parallel is fine here

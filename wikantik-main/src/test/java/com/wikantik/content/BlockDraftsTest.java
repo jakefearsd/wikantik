@@ -34,6 +34,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -132,6 +136,50 @@ class BlockDraftsTest {
         return new ArrayList<>( out );
     }
 
+    /**
+     * A deep run splits each generator test's cases over this many streams run at once. Run as one stream, this class
+     * held one of wikantik-main's forks for ~2 min after every other class had finished. Stream 0 is the written seed,
+     * so the gate's share (one stream) is the same case set it always was.
+     */
+    private static final int STREAMS = Fuzz.deep() ? 4 : 1;
+
+    /** One stream's findings: at most 20 problems, and how many actions it checked. */
+    private record Stream( List< String > problems, int actions ) { }
+
+    @FunctionalInterface
+    private interface StreamBody {
+        /** Checks {@code cases} generated texts on stream {@code stream}, seeding each generator with its written seed + stream. */
+        Stream run( int stream, int cases );
+    }
+
+    /** Runs {@code body} on every stream at once, each with its share of {@code cases}, and merges what they found. */
+    private static Stream streams( final int cases, final StreamBody body ) throws InterruptedException {
+        try ( ExecutorService pool = Executors.newFixedThreadPool( STREAMS ) ) {
+            final List< Future< Stream > > running = new ArrayList<>();
+            for ( int s = 0; s < STREAMS; s++ ) {
+                final int stream = s;
+                final int share = cases / STREAMS + ( s < cases % STREAMS ? 1 : 0 );
+                running.add( pool.submit( () -> body.run( stream, share ) ) );
+            }
+            final List< String > problems = new ArrayList<>();
+            int actions = 0;
+            for ( final Future< Stream > f : running ) {
+                final Stream done;
+                try {
+                    done = f.get();
+                } catch ( final ExecutionException e ) {
+                    if ( e.getCause() instanceof Error err ) {
+                        throw err;
+                    }
+                    throw new IllegalStateException( "a generator stream failed: " + e.getCause(), e.getCause() );
+                }
+                problems.addAll( done.problems() );
+                actions += done.actions();
+            }
+            return new Stream( problems, actions );
+        }
+    }
+
     private static String esc( final String s ) {
         return s.replace( "\r", "\\r" ).replace( "\n", "\\n" ).replace( "\t", "\\t" );
     }
@@ -225,46 +273,52 @@ class BlockDraftsTest {
      * action, against the reader (run at 6,000 when written: 0 problems).
      */
     @Test
-    void generatedBodiesBehindFrontmatterNeverOrphanMisTargetOrDangle() {
-        final BlockTextGenerator generator = new BlockTextGenerator( Fuzz.seed( 0xB0D1E5L ) );
-        final Random random = new Random( Fuzz.seed( 0x5EED5L ) );
+    void generatedBodiesBehindFrontmatterNeverOrphanMisTargetOrDangle() throws InterruptedException {
         final int cases = Fuzz.cases( 2_500 );
-        final List< String > problems = new ArrayList<>();
-        int actions = 0;
-        for ( int i = 0; i < cases && problems.size() < 20; i++ ) {
-            final String text = switch ( random.nextInt( 4 ) ) {
-                case 0 -> "---\n" + generator.next();
-                case 1 -> "---\n" + generator.next() + "\n---\n" + generator.next();
-                default -> generator.next();
-            };
-            final String fm = FRONTMATTERS.get( 1 );
-            for ( final int offset : offsets( text, random ) ) {
-                actions++;
-                final int n = i;
-                problems( text, offset, fm ).forEach( p -> problems.add( "#" + n + " " + esc( text ) + " @" + offset + ": " + p ) );
+        final Stream found = streams( cases, ( stream, share ) -> {
+            final BlockTextGenerator generator = new BlockTextGenerator( Fuzz.seed( 0xB0D1E5L + stream ) );
+            final Random random = new Random( Fuzz.seed( 0x5EED5L + stream ) );
+            final List< String > problems = new ArrayList<>();
+            int actions = 0;
+            for ( int i = 0; i < share && problems.size() < 20; i++ ) {
+                final String text = switch ( random.nextInt( 4 ) ) {
+                    case 0 -> "---\n" + generator.next();
+                    case 1 -> "---\n" + generator.next() + "\n---\n" + generator.next();
+                    default -> generator.next();
+                };
+                final String fm = FRONTMATTERS.get( 1 );
+                for ( final int offset : offsets( text, random ) ) {
+                    actions++;
+                    final String where = "stream " + stream + " #" + i + " ";
+                    problems( text, offset, fm ).forEach( p -> problems.add( where + esc( text ) + " @" + offset + ": " + p ) );
+                }
             }
-        }
-        assertEquals( List.of(), problems, Fuzz.reproduce() + "\n" + String.join( "\n", problems ) );
-        assertTrue( actions > cases * 4, "actions: " + actions );
+            return new Stream( problems, actions );
+        } );
+        assertEquals( List.of(), found.problems(), Fuzz.reproduce() + "\n" + String.join( "\n", found.problems() ) );
+        assertTrue( found.actions() > cases * 4, "actions: " + found.actions() );
     }
 
     /** 6,000 generated pages in a deep run ({@link Fuzz}), every action: 0 orphans, 0 mis-targets, 0 dangling markers. */
     @Test
-    void generatedPagesNeverOrphanMisTargetOrDangle() {
-        final BlockTextGenerator generator = new BlockTextGenerator( Fuzz.seed( 0xD2AF7L ) );
-        final Random random = new Random( Fuzz.seed( 0x0FF5E7L ) );
+    void generatedPagesNeverOrphanMisTargetOrDangle() throws InterruptedException {
         final int cases = Fuzz.cases( 6_000 );
-        final List< String > problems = new ArrayList<>();
-        int actions = 0;
-        for ( int i = 0; i < cases && problems.size() < 20; i++ ) {
-            final String text = generator.next();
-            for ( final int offset : offsets( text, random ) ) {
-                actions++;
-                final int n = i;
-                problems( text, offset ).forEach( p -> problems.add( "#" + n + " " + esc( text ) + " @" + offset + ": " + p ) );
+        final Stream found = streams( cases, ( stream, share ) -> {
+            final BlockTextGenerator generator = new BlockTextGenerator( Fuzz.seed( 0xD2AF7L + stream ) );
+            final Random random = new Random( Fuzz.seed( 0x0FF5E7L + stream ) );
+            final List< String > problems = new ArrayList<>();
+            int actions = 0;
+            for ( int i = 0; i < share && problems.size() < 20; i++ ) {
+                final String text = generator.next();
+                for ( final int offset : offsets( text, random ) ) {
+                    actions++;
+                    final String where = "stream " + stream + " #" + i + " ";
+                    problems( text, offset ).forEach( p -> problems.add( where + esc( text ) + " @" + offset + ": " + p ) );
+                }
             }
-        }
-        assertEquals( List.of(), problems, Fuzz.reproduce() + "\n" + String.join( "\n", problems ) );
-        assertTrue( actions > cases * 4, "actions: " + actions );
+            return new Stream( problems, actions );
+        } );
+        assertEquals( List.of(), found.problems(), Fuzz.reproduce() + "\n" + String.join( "\n", found.problems() ) );
+        assertTrue( found.actions() > cases * 4, "actions: " + found.actions() );
     }
 }

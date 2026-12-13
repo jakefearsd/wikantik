@@ -25,49 +25,44 @@ import com.google.gson.JsonObject;
 import com.wikantik.HttpMockFactory;
 import com.wikantik.TestEngine;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class OutboundLinksResourceTest {
 
-    private TestEngine engine;
+    // One engine per class: fixture pages seeded once; tests that add a page delete it in a finally.
+    private static TestEngine engine;
     private OutboundLinksResource servlet;
     private final Gson gson = new Gson();
 
-    @BeforeEach
-    void setUp() throws Exception {
-        final Properties props = TestEngine.getTestProperties();
-        engine = new TestEngine( props );
-
-        // Create pages with outbound links
+    @org.junit.jupiter.api.BeforeAll
+    static void startEngine() throws Exception {
+        engine = new TestEngine( TestEngine.getTestProperties() );
         engine.saveText( "RestOutboundTarget", "Target page." );
         engine.saveText( "RestOutboundSource", "This links to [RestOutboundTarget]." );
         engine.saveText( "RestOutboundOrphan", "No outbound links here." );
-
-        servlet = new OutboundLinksResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
     }
 
-    @AfterEach
-    void tearDown() throws Exception {
+    @org.junit.jupiter.api.AfterAll
+    static void stopEngine() {
         if ( engine != null ) {
             engine.deleteQuietly( "RestOutboundTarget", "RestOutboundSource", "RestOutboundOrphan" );
             engine.stop();
         }
+    }
+
+    @BeforeEach
+    void setUp() throws Exception {
+        servlet = RestTestSupport.initServlet( OutboundLinksResource::new, engine );
     }
 
     @Test

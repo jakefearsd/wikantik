@@ -26,47 +26,43 @@ import com.wikantik.AuthoredPages;
 import com.wikantik.HttpMockFactory;
 import com.wikantik.TestEngine;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class RecentChangesResourceTest {
 
-    private TestEngine engine;
+    // One engine per class: fixture pages seeded once; the authors test deletes the pages it adds in a finally.
+    private static TestEngine engine;
     private RecentChangesResource servlet;
     private final Gson gson = new Gson();
 
-    @BeforeEach
-    void setUp() throws Exception {
-        final Properties props = TestEngine.getTestProperties();
-        engine = new TestEngine( props );
-
+    @org.junit.jupiter.api.BeforeAll
+    static void startEngine() throws Exception {
+        engine = new TestEngine( TestEngine.getTestProperties() );
         engine.saveText( "RestRecentPage1", "First recent page." );
         engine.saveText( "RestRecentPage2", "Second recent page." );
-
-        servlet = new RecentChangesResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
     }
 
-    @AfterEach
-    void tearDown() throws Exception {
+    @org.junit.jupiter.api.AfterAll
+    static void stopEngine() {
         if ( engine != null ) {
             engine.deleteQuietly( "RestRecentPage1", "RestRecentPage2" );
             engine.stop();
         }
+    }
+
+    @BeforeEach
+    void setUp() throws Exception {
+        servlet = RestTestSupport.initServlet( RecentChangesResource::new, engine );
     }
 
     @Test

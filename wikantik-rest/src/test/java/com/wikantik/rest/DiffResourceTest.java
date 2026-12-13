@@ -24,48 +24,43 @@ import com.google.gson.JsonObject;
 import com.wikantik.HttpMockFactory;
 import com.wikantik.TestEngine;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class DiffResourceTest {
 
-    private TestEngine engine;
+    // One engine per class: RestDiffPage (2 versions) is seeded once and no test saves it again.
+    private static TestEngine engine;
     private DiffResource servlet;
     private final Gson gson = new Gson();
 
-    @BeforeEach
-    void setUp() throws Exception {
-        final Properties props = TestEngine.getTestProperties();
-        engine = new TestEngine( props );
-
-        // Create a test page with two versions
+    @org.junit.jupiter.api.BeforeAll
+    static void startEngine() throws Exception {
+        engine = new TestEngine( TestEngine.getTestProperties() );
         engine.saveText( "RestDiffPage", "Version 1 content." );
         engine.saveText( "RestDiffPage", "Version 2 content with changes." );
-
-        servlet = new DiffResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
     }
 
-    @AfterEach
-    void tearDown() throws Exception {
+    @org.junit.jupiter.api.AfterAll
+    static void stopEngine() {
         if ( engine != null ) {
             engine.deleteQuietly( "RestDiffPage" );
             engine.stop();
         }
+    }
+
+    @BeforeEach
+    void setUp() throws Exception {
+        servlet = RestTestSupport.initServlet( DiffResource::new, engine );
     }
 
     @Test

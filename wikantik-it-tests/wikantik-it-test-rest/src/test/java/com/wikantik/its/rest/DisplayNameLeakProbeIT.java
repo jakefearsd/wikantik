@@ -326,7 +326,7 @@ public class DisplayNameLeakProbeIT {
                     }
                 }
             }
-            Thread.sleep( 500 );
+            Thread.sleep( 200 );
         }
         throw new AssertionError( "page '" + slug + "' never reached the structural index" );
     }
@@ -425,7 +425,7 @@ public class DisplayNameLeakProbeIT {
         final long deadline = System.currentTimeMillis() + SETTLE.toMillis();
         HttpResponse< String > last = who.get( path, accept );
         while ( !( last.statusCode() == 200 && last.body().contains( wanted ) ) && System.currentTimeMillis() < deadline ) {
-            Thread.sleep( 500 );
+            Thread.sleep( 200 );
             last = who.get( path, accept );
         }
         return last;
@@ -718,7 +718,7 @@ public class DisplayNameLeakProbeIT {
             final long deadline = System.currentTimeMillis() + SETTLE.toMillis();
             String text = callTool( mcp, "retrieve_context", Map.of( "query", marker ) );
             while ( !text.contains( aclPage ) && System.currentTimeMillis() < deadline ) {
-                Thread.sleep( 1000 );
+                Thread.sleep( 200 );
                 text = callTool( mcp, "retrieve_context", Map.of( "query", marker ) );
             }
             assumeTrue( text.contains( aclPage ),
@@ -758,7 +758,7 @@ public class DisplayNameLeakProbeIT {
         HttpResponse< String > search = bearer( plain, "POST", "/tools/search_wiki", GSON.toJson( Map.of( "query", marker ) ) );
         final long deadline = System.currentTimeMillis() + SETTLE.toMillis();
         while ( !( search.statusCode() == 200 && search.body().contains( editedPage ) ) && System.currentTimeMillis() < deadline ) {
-            Thread.sleep( 500 );
+            Thread.sleep( 200 );
             search = bearer( plain, "POST", "/tools/search_wiki", GSON.toJson( Map.of( "query", marker ) ) );
         }
         assertEquals( 200, search.statusCode(), search.body() );

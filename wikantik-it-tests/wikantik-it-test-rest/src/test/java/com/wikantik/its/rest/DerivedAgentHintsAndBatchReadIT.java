@@ -167,12 +167,12 @@ public class DerivedAgentHintsAndBatchReadIT {
      * resolve canonical_ids from the sitemap).
      */
     private void waitForStructuralIndexUp() throws Exception {
-        for ( int attempt = 0; attempt < 30; attempt++ ) {
+        for ( int attempt = 0; attempt < 150; attempt++ ) {
             final HttpResponse< String > resp = get( "/api/health/structural-index" );
             if ( resp.statusCode() == 200 && resp.body().contains( "\"UP\"" ) ) {
                 return;
             }
-            Thread.sleep( 1000 );
+            Thread.sleep( 200 );
         }
         throw new AssertionError( "Structural index never reached UP within 30s" );
     }

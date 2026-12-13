@@ -226,7 +226,7 @@ class WikiLinksIT {
             } catch ( final RuntimeException e ) {
                 System.err.println( "WikiLinksIT.pollUntil(" + what + "): " + e );
             }
-            Thread.sleep( 500L );
+            Thread.sleep( 200L );
         }
         throw new AssertionError( "Timed out after " + seconds + "s waiting for " + what + "; last="
                 + ( last == null ? "none" : last.statusCode() + " " + last.body() ) );

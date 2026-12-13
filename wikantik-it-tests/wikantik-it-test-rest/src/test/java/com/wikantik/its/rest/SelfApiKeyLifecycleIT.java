@@ -372,7 +372,7 @@ public class SelfApiKeyLifecycleIT {
             if ( statusCode == 401 || statusCode == 403 ) {
                 break;
             }
-            Thread.sleep( 500L );
+            Thread.sleep( 200L );
         } while ( System.currentTimeMillis() < deadline );
 
         assertTrue( statusCode == 401 || statusCode == 403,

@@ -175,12 +175,12 @@ public class CommentThreadIT {
      * needs). Mirrors {@code RestApiIT.waitForStructuralIndexUp}.
      */
     private void waitForStructuralIndexUp() throws Exception {
-        for ( int attempt = 0; attempt < 30; attempt++ ) {
+        for ( int attempt = 0; attempt < 150; attempt++ ) {
             final HttpResponse< String > resp = get( "/api/health/structural-index" );
             if ( resp.statusCode() == 200 && resp.body().matches( "(?s).*\"status\"\\s*:\\s*\"UP\".*" ) ) {
                 return;
             }
-            Thread.sleep( 1000 );
+            Thread.sleep( 200 );
         }
         throw new AssertionError( "Structural index never reached UP within 30s" );
     }

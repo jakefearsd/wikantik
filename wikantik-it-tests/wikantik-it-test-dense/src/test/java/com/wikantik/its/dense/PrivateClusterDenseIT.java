@@ -212,7 +212,7 @@ class PrivateClusterDenseIT {
             if ( ready.test( last ) ) {
                 return;
             }
-            Thread.sleep( 2_000L );
+            Thread.sleep( 500L );
         }
         fail( failure + " within " + ( INDEX_BUDGET_MS / 1000 ) + "s. Last response: " + last );
     }

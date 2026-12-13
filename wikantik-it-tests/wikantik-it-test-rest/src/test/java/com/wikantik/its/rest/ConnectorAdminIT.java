@@ -282,7 +282,7 @@ public class ConnectorAdminIT {
      */
     private JsonObject awaitPage( final String name, final int maxAttempts )
             throws Exception {
-        for ( int i = 0; i < maxAttempts; i++ ) {
+        for ( int i = 0; i < maxAttempts * 5; i++ ) {
             final HttpResponse< String > resp = get( "/api/pages/" + name );
             if ( resp.statusCode() == 200 ) {
                 final JsonObject body = JsonParser.parseString( resp.body() ).getAsJsonObject();
@@ -290,7 +290,7 @@ public class ConnectorAdminIT {
                     return body;
                 }
             }
-            Thread.sleep( 1_000 );
+            Thread.sleep( 200 );
         }
         throw new AssertionError( "Page '" + name + "' never appeared within " + maxAttempts + "s" );
     }

@@ -318,14 +318,14 @@ class ExportIT {
      */
     private JsonObject awaitPreviewWithTwoPages() throws Exception {
         JsonObject last = null;
-        for ( int attempt = 0; attempt < 30; attempt++ ) {
+        for ( int attempt = 0; attempt < 150; attempt++ ) {
             final HttpResponse< String > resp = getString( "/api/export/preview?cluster=" + CLUSTER );
             assertEquals( 200, resp.statusCode(), resp.body() );
             last = JsonParser.parseString( resp.body() ).getAsJsonObject();
             if ( last.has( "pages" ) && last.get( "pages" ).getAsInt() == 2 ) {
                 return last;
             }
-            Thread.sleep( 1_000 );
+            Thread.sleep( 200 );
         }
         throw new AssertionError( "Export preview for cluster " + CLUSTER
                 + " never reported 2 pages within 30s; last body: " + last );

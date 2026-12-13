@@ -176,12 +176,12 @@ public class AdminDriftIT {
             // 2. Trigger a sweep. A startup/post-rebuild sweep may still be running
             // (409) — poll for a bounded budget rather than a single fixed-delay retry.
             HttpResponse< String > sweepResp = null;
-            for ( int attempt = 0; attempt < 30; attempt++ ) {
+            for ( int attempt = 0; attempt < 120; attempt++ ) {
                 sweepResp = post( "/admin/drift/sweep", "{}" );
                 if ( sweepResp.statusCode() != 409 ) {
                     break;
                 }
-                Thread.sleep( 1000L );
+                Thread.sleep( 250L );
             }
             assertEquals( 202, sweepResp.statusCode(),
                     "POST /admin/drift/sweep must return 202: " + sweepResp.body() );
@@ -193,8 +193,10 @@ public class AdminDriftIT {
             // is aggregated into the counts.
             String lastSummary = "<no summary fetched>";
             boolean found = false;
-            for ( int attempt = 0; attempt < 30 && !found; attempt++ ) {
-                Thread.sleep( 2000L );
+            for ( int attempt = 0; attempt < 240 && !found; attempt++ ) {
+                if ( attempt > 0 ) {
+                    Thread.sleep( 250L );
+                }
                 final HttpResponse< String > summaryResp = get( "/admin/drift/summary" );
                 assertEquals( 200, summaryResp.statusCode(),
                         "GET /admin/drift/summary must return 200: " + summaryResp.body() );

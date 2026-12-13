@@ -346,7 +346,7 @@ class DenseBundleIT {
             if ( ready.test( slugs( last.getAsJsonArray( "sections" ) ) ) ) {
                 return last;
             }
-            Thread.sleep( 2_000L );
+            Thread.sleep( 500L );
         }
         fail( failureLead + " for '" + query + "' within " + ( INDEX_BUDGET_MS / 1000 )
             + "s. Last response: " + last );

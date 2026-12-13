@@ -267,14 +267,14 @@ public class ObsidianImportIT {
     }
 
     private JsonObject awaitJob( final String jobId ) throws Exception {
-        for ( int i = 0; i < 120; i++ ) {
+        for ( int i = 0; i < 300; i++ ) {
             final HttpResponse< String > r = get( "/api/import/obsidian/jobs/" + jobId );
             assertEquals( 200, r.statusCode(), r.body() );
             final JsonObject job = json( r );
             if ( !"RUNNING".equals( job.get( "state" ).getAsString() ) ) {
                 return job;
             }
-            Thread.sleep( 500 );
+            Thread.sleep( 200 );
         }
         throw new AssertionError( "import job " + jobId + " still RUNNING after 60s" );
     }
@@ -283,12 +283,12 @@ public class ObsidianImportIT {
             final Supplier< HttpResponse< String > > call, final Predicate< HttpResponse< String > > ok )
             throws InterruptedException {
         HttpResponse< String > last = null;
-        for ( int i = 0; i < seconds; i++ ) {
+        for ( int i = 0; i < seconds * 5; i++ ) {
             last = call.get();
             if ( ok.test( last ) ) {
                 return last;
             }
-            Thread.sleep( 1_000 );
+            Thread.sleep( 200 );
         }
         throw new AssertionError( "Timed out waiting for " + what + "; last="
                 + ( last == null ? null : last.statusCode() + " " + last.body() ) );

@@ -386,7 +386,7 @@ public class LiveValuesIT {
             if ( ready.test( last ) ) {
                 return last;
             }
-            Thread.sleep( 500 );
+            Thread.sleep( 200 );
         }
         fail( what + " never reached the expected state within " + ( BUDGET_MS / 1000 ) + "s; last: " + last );
         return last;

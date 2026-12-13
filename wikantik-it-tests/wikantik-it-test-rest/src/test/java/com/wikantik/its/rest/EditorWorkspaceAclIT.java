@@ -154,8 +154,8 @@ public class EditorWorkspaceAclIT {
 
         final String draft = "{\"page\":\"Scratch\",\"text\":\"About the ew acl secret topic and the ew acl public topic.\"}";
         HttpResponse< String > scan = postAnonymous( "/api/mentions/scan", draft );
-        for ( int i = 0; i < 30 && scan.statusCode() == 503; i++ ) {   // structural index still warming
-            Thread.sleep( 1000 );
+        for ( int i = 0; i < 150 && scan.statusCode() == 503; i++ ) {   // structural index still warming
+            Thread.sleep( 200 );
             scan = postAnonymous( "/api/mentions/scan", draft );
         }
         assertEquals( 200, scan.statusCode(), scan.body() );

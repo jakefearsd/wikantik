@@ -375,7 +375,7 @@ public class PrivateClusterSurfaceIT {
             if ( last.statusCode() == 200 && ready.test( last.body() ) ) {
                 return last.body();
             }
-            Thread.sleep( 500 );
+            Thread.sleep( 200 );
         }
         fail( "positive control: " + surface + " never showed the public control page within "
                 + ( CONTROL_BUDGET_MS / 1000 ) + "s; last: " + ( last == null ? "(none)" : last.statusCode() + " " + last.body() ) );
@@ -909,7 +909,7 @@ public class PrivateClusterSurfaceIT {
             if ( ready.test( last ) ) {
                 return;
             }
-            Thread.sleep( 500 );
+            Thread.sleep( 200 );
         }
         fail( "positive control: knowledge MCP " + surface + " never showed the public control page within "
                 + ( CONTROL_BUDGET_MS / 1000 ) + "s; last: " + last );

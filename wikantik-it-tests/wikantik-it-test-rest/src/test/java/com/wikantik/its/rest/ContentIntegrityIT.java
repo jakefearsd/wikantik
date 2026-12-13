@@ -26,6 +26,8 @@ import com.google.gson.JsonParser;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.net.CookieHandler;
@@ -54,6 +56,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * by the provider unit tests only.
  */
 class ContentIntegrityIT {
+
+    private static final Logger LOG = LoggerFactory.getLogger( ContentIntegrityIT.class );
 
     private static final Gson GSON = new Gson();
     private static final String S = UUID.randomUUID().toString().substring( 0, 6 );
@@ -157,9 +161,9 @@ class ContentIntegrityIT {
                     return last;
                 }
             } catch ( final RuntimeException e ) {
-                System.err.println( "ContentIntegrityIT.pollUntil(" + what + "): " + e );
+                LOG.warn( "ContentIntegrityIT.pollUntil({}) probe attempt failed; retrying", what, e );
             }
-            Thread.sleep( 500L );
+            Thread.sleep( 200L );
         }
         throw new AssertionError( "Timed out after " + seconds + "s waiting for " + what + "; last="
                 + ( last == null ? "none" : last.statusCode() + " " + last.body() ) );

@@ -22,6 +22,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.wikantik.its.Await;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -38,6 +39,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -282,17 +284,15 @@ public class ConnectorAdminIT {
      */
     private JsonObject awaitPage( final String name, final int maxAttempts )
             throws Exception {
-        for ( int i = 0; i < maxAttempts * 5; i++ ) {
-            final HttpResponse< String > resp = get( "/api/pages/" + name );
-            if ( resp.statusCode() == 200 ) {
-                final JsonObject body = JsonParser.parseString( resp.body() ).getAsJsonObject();
-                if ( body.has( "name" ) && !body.get( "name" ).isJsonNull() ) {
-                    return body;
-                }
-            }
-            Thread.sleep( 200 );
-        }
-        throw new AssertionError( "Page '" + name + "' never appeared within " + maxAttempts + "s" );
+        final HttpResponse< String > resp = Await.until( "page '" + name + "' to appear",
+                Duration.ofSeconds( maxAttempts ), Duration.ofMillis( 200 ), () -> get( "/api/pages/" + name ),
+                r -> r.statusCode() == 200 && hasName( r.body() ) );
+        return JsonParser.parseString( resp.body() ).getAsJsonObject();
+    }
+
+    private static boolean hasName( final String body ) {
+        final JsonObject json = JsonParser.parseString( body ).getAsJsonObject();
+        return json.has( "name" ) && !json.get( "name" ).isJsonNull();
     }
 
     // -------------------------------------------------------------------------

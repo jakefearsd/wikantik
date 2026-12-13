@@ -23,6 +23,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.wikantik.its.Await;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
@@ -40,6 +41,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -233,8 +235,8 @@ public class ScimUsersIT {
     private JsonObject pollForAuditEvent( final String eventType, final String targetId,
                                           final long timeoutMs )
             throws IOException, InterruptedException {
-        final long deadline = System.currentTimeMillis() + timeoutMs;
-        while ( System.currentTimeMillis() < deadline ) {
+        return Await.until( "audit event eventType=" + eventType + " targetId=" + targetId, Duration.ofMillis( timeoutMs ),
+                Duration.ofMillis( POLL_INTERVAL_MS ), () -> {
             final HttpResponse<String> resp = adminGet(
                     "/admin/audit?eventType=" + URLEncoder.encode( eventType, StandardCharsets.UTF_8 )
                     + "&limit=1000" );
@@ -249,10 +251,8 @@ public class ScimUsersIT {
                     return row;
                 }
             }
-            Thread.sleep( POLL_INTERVAL_MS );
-        }
-        fail( "Timed out waiting for audit event eventType=" + eventType + " targetId=" + targetId );
-        return null; // unreachable
+            return null;
+        }, row -> row != null );
     }
 
     // -------------------------------------------------------------------------

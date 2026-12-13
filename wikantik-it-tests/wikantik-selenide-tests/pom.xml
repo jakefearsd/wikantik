@@ -118,12 +118,6 @@
       <version>${mcp-sdk.version}</version>
     </dependency>
 
-    <!-- Async polling for search index tests -->
-    <dependency>
-      <groupId>org.awaitility</groupId>
-      <artifactId>awaitility</artifactId>
-    </dependency>
-
     <!-- JSON parsing for MCP tool results -->
     <dependency>
       <groupId>com.google.code.gson</groupId>

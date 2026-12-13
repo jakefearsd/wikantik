@@ -19,6 +19,7 @@
 package com.wikantik.its.rest;
 
 import com.google.gson.Gson;
+import com.wikantik.its.Await;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -153,11 +155,10 @@ public class EditorWorkspaceAclIT {
         assertEquals( 200, getAnonymous( "/api/pages/EwAclPublicTopic/preview", "application/json" ).statusCode() );
 
         final String draft = "{\"page\":\"Scratch\",\"text\":\"About the ew acl secret topic and the ew acl public topic.\"}";
-        HttpResponse< String > scan = postAnonymous( "/api/mentions/scan", draft );
-        for ( int i = 0; i < 150 && scan.statusCode() == 503; i++ ) {   // structural index still warming
-            Thread.sleep( 200 );
-            scan = postAnonymous( "/api/mentions/scan", draft );
-        }
+        // 503 while the structural index is still warming
+        final HttpResponse< String > scan = Await.until( "the mention scan to stop answering 503",
+                Duration.ofSeconds( 30 ), Duration.ofMillis( 200 ), () -> postAnonymous( "/api/mentions/scan", draft ),
+                r -> r.statusCode() != 503 );
         assertEquals( 200, scan.statusCode(), scan.body() );
         assertTrue( scan.body().contains( "EwAclPublicTopic" ), scan.body() );
         assertFalse( scan.body().contains( "EwAclSecretTopic" ), scan.body() );

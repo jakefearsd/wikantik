@@ -20,6 +20,7 @@ package com.wikantik.its.rest;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
+import com.wikantik.its.Await;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
@@ -36,6 +37,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -283,7 +285,7 @@ public class RestApiIT {
     @Order( 6 )
     void testSearch() throws Exception {
         // Poll the search index rather than trusting a fixed pause for it to build.
-        final HttpResponse< String > resp = pollUntilReady( "search results for query 'Main' to appear", 60, 500L,
+        final HttpResponse< String > resp = Await.until( "search results for query 'Main' to appear", Duration.ofSeconds( 30 ), Duration.ofMillis( 500 ),
                 () -> get( "/api/search?q=Main" ), r -> {
                     if ( r.statusCode() != 200 ) {
                         return false;
@@ -338,7 +340,7 @@ public class RestApiIT {
 
         // Poll the reference manager rather than trusting a fixed pause for it to
         // index the new link.
-        final HttpResponse< String > resp = pollUntilReady( "backlinks for Main to include " + linkerPage, 60, 500L,
+        final HttpResponse< String > resp = Await.until( "backlinks for Main to include " + linkerPage, Duration.ofSeconds( 30 ), Duration.ofMillis( 500 ),
                 () -> get( "/api/backlinks/Main" ), r -> {
                     if ( r.statusCode() != 200 ) {
                         return false;
@@ -517,49 +519,9 @@ public class RestApiIT {
      * 30 seconds — longer than a ~100-page test corpus would ever need).
      */
     private void waitForStructuralIndexUp() throws Exception {
-        for ( int attempt = 0; attempt < 150; attempt++ ) {
-            final HttpResponse< String > resp = get( "/api/health/structural-index" );
-            if ( resp.statusCode() == 200 && hasJsonField( resp.body(), "status", "\"UP\"" ) ) {
-                return;
-            }
-            Thread.sleep( 200 );
-        }
-        throw new AssertionError( "Structural index never reached UP within 30s" );
-    }
-
-    /**
-     * Functional shape for a single poll attempt in {@link #pollUntilReady}: an
-     * HTTP call that may throw the same checked exceptions as {@link #get} / {@link #put}.
-     */
-    @FunctionalInterface
-    private interface HttpProbe {
-        HttpResponse< String > call() throws IOException, InterruptedException;
-    }
-
-    /**
-     * Generic bounded poll for the handful of endpoints below that don't have a
-     * dedicated readiness probe like {@link #waitForStructuralIndexUp()} — search
-     * indexing, reference-manager backlink indexing, and Page Graph edge indexing
-     * are all best-effort async work with no health endpoint of their own. Repeats
-     * {@code probe} until {@code ready} accepts the response or {@code maxAttempts}
-     * is exhausted, sleeping {@code intervalMillis} between attempts.
-     *
-     * @param what descriptive label used in the timeout failure message
-     */
-    private HttpResponse< String > pollUntilReady( final String what, final int maxAttempts,
-            final long intervalMillis, final HttpProbe probe, final Predicate< HttpResponse< String > > ready )
-            throws IOException, InterruptedException {
-        HttpResponse< String > last = null;
-        for ( int attempt = 0; attempt < maxAttempts; attempt++ ) {
-            last = probe.call();
-            if ( ready.test( last ) ) {
-                return last;
-            }
-            Thread.sleep( intervalMillis );
-        }
-        throw new AssertionError( "Timed out after " + ( maxAttempts * intervalMillis ) + "ms waiting for "
-                + what + "; last response: "
-                + ( last == null ? "<none>" : last.statusCode() + " " + last.body() ) );
+        Await.until( "structural index to reach UP", Duration.ofSeconds( 30 ), Duration.ofMillis( 200 ),
+                () -> get( "/api/health/structural-index" ),
+                resp -> resp.statusCode() == 200 && hasJsonField( resp.body(), "status", "\"UP\"" ) );
     }
 
     /**
@@ -655,10 +617,10 @@ public class RestApiIT {
             // The snapshot is cached for 60 s, but each save drops it once the save reaches the structural index,
             // so the seeded pages show at once. The budget (40 x 500 ms = 20 s) is well under the TTL on purpose: if
             // saves stopped dropping the cache, an earlier IT class's snapshot would outlast it and this would fail.
-            final HttpResponse< String > resp = pollUntilReady(
+            final HttpResponse< String > resp = Await.until(
                     "page-graph snapshot to include " + prefix + "PageA.." + prefix
                             + "PageD and their seeded wikilink edges",
-                    40, 500L, () -> get( "/api/page-graph/snapshot" ),
+                    Duration.ofSeconds( 20 ), Duration.ofMillis( 500 ), () -> get( "/api/page-graph/snapshot" ),
                     r -> pageGraphSnapshotHasSeededTopology( r, prefix ) );
             assertEquals( 200, resp.statusCode(),
                 "GET /api/page-graph/snapshot should return 200, got " + resp.statusCode()

@@ -22,6 +22,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.wikantik.its.Await;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -41,6 +42,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -150,7 +152,7 @@ public class ObsidianImportIT {
     @Test
     @Order( 4 )
     void backlinkAppearsOnTarget() throws Exception {
-        pollUntil( "backlinks of " + TARGET + " to include " + SOURCE, 60,
+        Await.until( "backlinks of " + TARGET + " to include " + SOURCE, Duration.ofSeconds( 60 ), Duration.ofMillis( 200 ),
                 () -> uncheckedGet( "/api/backlinks/" + enc( TARGET ) ),
                 r -> r.statusCode() == 200 && r.body().contains( "\"" + SOURCE + "\"" ) );
     }
@@ -267,31 +269,12 @@ public class ObsidianImportIT {
     }
 
     private JsonObject awaitJob( final String jobId ) throws Exception {
-        for ( int i = 0; i < 300; i++ ) {
-            final HttpResponse< String > r = get( "/api/import/obsidian/jobs/" + jobId );
-            assertEquals( 200, r.statusCode(), r.body() );
-            final JsonObject job = json( r );
-            if ( !"RUNNING".equals( job.get( "state" ).getAsString() ) ) {
-                return job;
-            }
-            Thread.sleep( 200 );
-        }
-        throw new AssertionError( "import job " + jobId + " still RUNNING after 60s" );
-    }
-
-    private static HttpResponse< String > pollUntil( final String what, final int seconds,
-            final Supplier< HttpResponse< String > > call, final Predicate< HttpResponse< String > > ok )
-            throws InterruptedException {
-        HttpResponse< String > last = null;
-        for ( int i = 0; i < seconds * 5; i++ ) {
-            last = call.get();
-            if ( ok.test( last ) ) {
-                return last;
-            }
-            Thread.sleep( 200 );
-        }
-        throw new AssertionError( "Timed out waiting for " + what + "; last="
-                + ( last == null ? null : last.statusCode() + " " + last.body() ) );
+        return Await.until( "import job " + jobId + " to leave RUNNING", Duration.ofSeconds( 60 ),
+                Duration.ofMillis( 200 ), () -> {
+                    final HttpResponse< String > r = get( "/api/import/obsidian/jobs/" + jobId );
+                    assertEquals( 200, r.statusCode(), r.body() );
+                    return json( r );
+                }, job -> !"RUNNING".equals( job.get( "state" ).getAsString() ) );
     }
 
     private static HttpResponse< String > uncheckedGet( final String path ) {

@@ -24,6 +24,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.reflect.TypeToken;
+import com.wikantik.its.Await;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
@@ -167,14 +168,9 @@ public class DerivedAgentHintsAndBatchReadIT {
      * resolve canonical_ids from the sitemap).
      */
     private void waitForStructuralIndexUp() throws Exception {
-        for ( int attempt = 0; attempt < 150; attempt++ ) {
-            final HttpResponse< String > resp = get( "/api/health/structural-index" );
-            if ( resp.statusCode() == 200 && resp.body().contains( "\"UP\"" ) ) {
-                return;
-            }
-            Thread.sleep( 200 );
-        }
-        throw new AssertionError( "Structural index never reached UP within 30s" );
+        Await.until( "structural index to reach UP", Duration.ofSeconds( 30 ), Duration.ofMillis( 200 ),
+                () -> get( "/api/health/structural-index" ),
+                resp -> resp.statusCode() == 200 && resp.body().contains( "\"UP\"" ) );
     }
 
     // ---- Scenario 1: /api/pages/for-agent returns agent_hints + summary_synthesized ----

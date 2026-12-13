@@ -22,6 +22,7 @@ package com.wikantik.its.rest;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.wikantik.its.Await;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -37,6 +38,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -147,26 +149,6 @@ class ContentIntegrityIT {
         } catch ( final IOException | InterruptedException e ) {
             throw new IllegalStateException( "GET " + path + " failed", e );
         }
-    }
-
-    private static HttpResponse< String > pollUntil( final String what, final int seconds,
-            final Supplier< HttpResponse< String > > call, final Predicate< HttpResponse< String > > ok )
-            throws InterruptedException {
-        final long deadline = System.currentTimeMillis() + seconds * 1000L;
-        HttpResponse< String > last = null;
-        while ( System.currentTimeMillis() < deadline ) {
-            try {
-                last = call.get();
-                if ( ok.test( last ) ) {
-                    return last;
-                }
-            } catch ( final RuntimeException e ) {
-                LOG.warn( "ContentIntegrityIT.pollUntil({}) probe attempt failed; retrying", what, e );
-            }
-            Thread.sleep( 200L );
-        }
-        throw new AssertionError( "Timed out after " + seconds + "s waiting for " + what + "; last="
-                + ( last == null ? "none" : last.statusCode() + " " + last.body() ) );
     }
 
     private static HttpResponse< String > put( final String path, final String jsonBody )
@@ -285,7 +267,7 @@ class ContentIntegrityIT {
                     "a page whose only link is titled is a referrer and is rewritten: " + titledOnly );
 
             for ( final String referrer : List.of( CRLF_REFERRER, TITLED_ONLY_REFERRER ) ) {
-                pollUntil( "backlinks of " + MAINT_NEW + " to include " + referrer, 60,
+                Await.until( "backlinks of " + MAINT_NEW + " to include " + referrer, Duration.ofSeconds( 60 ), Duration.ofMillis( 200 ),
                         () -> uncheckedGet( "/api/backlinks/" + MAINT_NEW ),
                         resp -> resp.statusCode() == 200 && resp.body().contains( "\"" + referrer + "\"" ) );
             }

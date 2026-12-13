@@ -21,6 +21,7 @@ package com.wikantik.its.rest;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.wikantik.its.Await;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -40,6 +41,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -317,17 +319,11 @@ class ExportIT {
      * observe a stale (smaller) count. Fails with the last observed body if it never converges.
      */
     private JsonObject awaitPreviewWithTwoPages() throws Exception {
-        JsonObject last = null;
-        for ( int attempt = 0; attempt < 150; attempt++ ) {
-            final HttpResponse< String > resp = getString( "/api/export/preview?cluster=" + CLUSTER );
-            assertEquals( 200, resp.statusCode(), resp.body() );
-            last = JsonParser.parseString( resp.body() ).getAsJsonObject();
-            if ( last.has( "pages" ) && last.get( "pages" ).getAsInt() == 2 ) {
-                return last;
-            }
-            Thread.sleep( 200 );
-        }
-        throw new AssertionError( "Export preview for cluster " + CLUSTER
-                + " never reported 2 pages within 30s; last body: " + last );
+        return Await.until( "export preview for cluster " + CLUSTER + " to report 2 pages",
+                Duration.ofSeconds( 30 ), Duration.ofMillis( 200 ), () -> {
+                    final HttpResponse< String > resp = getString( "/api/export/preview?cluster=" + CLUSTER );
+                    assertEquals( 200, resp.statusCode(), resp.body() );
+                    return JsonParser.parseString( resp.body() ).getAsJsonObject();
+                }, preview -> preview.has( "pages" ) && preview.get( "pages" ).getAsInt() == 2 );
     }
 }

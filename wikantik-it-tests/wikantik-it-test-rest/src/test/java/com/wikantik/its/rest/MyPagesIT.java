@@ -22,6 +22,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import com.wikantik.its.Await;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -165,14 +167,9 @@ public class MyPagesIT {
      * Copied from {@code CommentThreadIT#waitForStructuralIndexUp()}.
      */
     private void waitForStructuralIndexUp() throws Exception {
-        for ( int attempt = 0; attempt < 150; attempt++ ) {
-            final HttpResponse< String > resp = get( "/api/health/structural-index" );
-            if ( resp.statusCode() == 200 && resp.body().matches( "(?s).*\"status\"\\s*:\\s*\"UP\".*" ) ) {
-                return;
-            }
-            Thread.sleep( 200 );
-        }
-        throw new AssertionError( "Structural index never reached UP within 30s" );
+        Await.until( "structural index to reach UP", Duration.ofSeconds( 30 ), Duration.ofMillis( 200 ),
+                () -> get( "/api/health/structural-index" ),
+                resp -> resp.statusCode() == 200 && resp.body().matches( "(?s).*\"status\"\\s*:\\s*\"UP\".*" ) );
     }
 
     // ---- tests ----

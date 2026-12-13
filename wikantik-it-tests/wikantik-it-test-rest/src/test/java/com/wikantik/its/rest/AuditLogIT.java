@@ -23,6 +23,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.wikantik.its.Await;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
@@ -43,6 +44,7 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -194,8 +196,9 @@ public class AuditLogIT {
                                      final String expectedTarget,
                                      final long timeoutMs )
             throws IOException, InterruptedException {
-        final long deadline = System.currentTimeMillis() + timeoutMs;
-        while ( System.currentTimeMillis() < deadline ) {
+        return Await.until( "audit event eventType=" + expectedType
+                + ( expectedTarget != null ? " targetId=" + expectedTarget : "" ), Duration.ofMillis( timeoutMs ),
+                Duration.ofMillis( POLL_INTERVAL_MS ), () -> {
             final HttpResponse<String> resp = get( "/admin/audit?limit=1000" );
             assertEquals( 200, resp.statusCode(),
                     "GET /admin/audit should return 200, got: " + resp.body() );
@@ -212,18 +215,15 @@ public class AuditLogIT {
                 }
                 return row;
             }
-            Thread.sleep( POLL_INTERVAL_MS );
-        }
-        fail( "Timed out waiting for audit event eventType=" + expectedType
-                + ( expectedTarget != null ? " targetId=" + expectedTarget : "" ) );
-        return null; // unreachable
+            return null;
+        }, row -> row != null );
     }
 
     /** Polls {@code GET /admin/audit} for an access.denied row with the given correlationId. */
     private JsonObject pollForAccessDenied( final String correlationId, final long timeoutMs )
             throws IOException, InterruptedException {
-        final long deadline = System.currentTimeMillis() + timeoutMs;
-        while ( System.currentTimeMillis() < deadline ) {
+        return Await.until( "access.denied row with correlationId=" + correlationId, Duration.ofMillis( timeoutMs ),
+                Duration.ofMillis( POLL_INTERVAL_MS ), () -> {
             final HttpResponse<String> resp = get( "/admin/audit?limit=1000" );
             assertEquals( 200, resp.statusCode(), "GET /admin/audit should return 200, got: " + resp.body() );
             final JsonArray rows = JsonParser.parseString( resp.body() ).getAsJsonArray();
@@ -235,10 +235,8 @@ public class AuditLogIT {
                         ? row.get( "correlationId" ).getAsString() : "";
                 if ( "access.denied".equals( type ) && correlationId.equals( corr ) ) return row;
             }
-            Thread.sleep( POLL_INTERVAL_MS );
-        }
-        fail( "Timed out waiting for access.denied row with correlationId=" + correlationId );
-        return null; // unreachable
+            return null;
+        }, row -> row != null );
     }
 
     /**

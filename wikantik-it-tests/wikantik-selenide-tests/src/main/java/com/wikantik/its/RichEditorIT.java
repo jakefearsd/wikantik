@@ -26,9 +26,12 @@ import com.wikantik.its.environment.Env;
 import com.wikantik.its.environment.PlatformKeys;
 import com.wikantik.pages.spa.EditWikiPage;
 import com.wikantik.pages.spa.ViewWikiPage;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openqa.selenium.Dimension;
 import org.openqa.selenium.Keys;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
@@ -109,14 +112,42 @@ public class RichEditorIT extends WithIntegrationTestSetup {
     /** One page with every kind of thing Rich draws: markers, a code block, a callout, a link, a table, a bold word. */
     private static final String EVERYTHING_BODY = PICKER_BODY + "\n" + LINK_LINE + "\n\n" + TABLE + "\n" + BOLD_LINE + "\n";
 
-    @BeforeEach
-    void login() throws Exception {
+    private static Dimension startSize;
+
+    @BeforeAll
+    static void login() throws Exception {
         Selenide.closeWebDriver();
         ViewWikiPage.open( "Main" )
                 .clickOnLogin()
                 .performLogin( Env.LOGIN_JANNE_USERNAME, Env.LOGIN_JANNE_PASSWORD );
         RestSeedHelper.awaitAdminReady();
+        startSize = WebDriverRunner.getWebDriver().manage().window().getSize();
+    }
+
+    @AfterAll
+    static void closeBrowser() {
+        Selenide.closeWebDriver();
+    }
+
+    @BeforeEach
+    void seedPage() throws Exception {
+        resetBrowserState();
         RestSeedHelper.writePage( PAGE, BODY );
+    }
+
+    /**
+     * Neutralises what the previous test can leave in the one shared, signed-in browser: it loads the app origin
+     * fresh (dropping any open dialog, pending editor state and a dirty editor's beforeunload guard), clears the
+     * editor's remembered layout and unsaved-draft keys in localStorage, and restores the starting window size.
+     * The editor mode needs no reset: every test pins it through {@code EditWikiPage.openInMode}.
+     */
+    private static void resetBrowserState() {
+        ViewWikiPage.open( "Main" );
+        Selenide.executeJavaScript( "Object.keys(localStorage)"
+            + ".filter(k => k.startsWith('wikantik.draft') || k.startsWith('wikantik.editor.railOpen')"
+            + " || k.startsWith('wikantik.editor.sidePane'))"
+            + ".forEach(k => localStorage.removeItem(k));" );
+        WebDriverRunner.getWebDriver().manage().window().setSize( startSize );
     }
 
     @AfterEach

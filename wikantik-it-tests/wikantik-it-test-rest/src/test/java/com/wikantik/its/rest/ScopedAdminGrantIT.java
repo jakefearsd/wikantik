@@ -23,6 +23,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.wikantik.its.Await;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -39,6 +40,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -354,8 +356,8 @@ public class ScopedAdminGrantIT {
 
     private static JsonObject pollForAccessDenied( final String correlationId, final long timeoutMs )
             throws IOException, InterruptedException {
-        final long deadline = System.currentTimeMillis() + timeoutMs;
-        while ( System.currentTimeMillis() < deadline ) {
+        return Await.until( "access.denied row with correlationId=" + correlationId, Duration.ofMillis( timeoutMs ),
+                Duration.ofMillis( POLL_INTERVAL_MS ), () -> {
             final HttpResponse<String> resp = get( adminClient, "/admin/audit?limit=1000" );
             assertEquals( 200, resp.statusCode(), "GET /admin/audit should return 200, got: " + resp.body() );
             final JsonArray rows = JsonParser.parseString( resp.body() ).getAsJsonArray();
@@ -367,10 +369,8 @@ public class ScopedAdminGrantIT {
                         ? row.get( "correlationId" ).getAsString() : "";
                 if ( "access.denied".equals( type ) && correlationId.equals( corr ) ) return row;
             }
-            Thread.sleep( POLL_INTERVAL_MS );
-        }
-        fail( "Timed out waiting for access.denied row with correlationId=" + correlationId );
-        return null; // unreachable
+            return null;
+        }, row -> row != null );
     }
 
     /**

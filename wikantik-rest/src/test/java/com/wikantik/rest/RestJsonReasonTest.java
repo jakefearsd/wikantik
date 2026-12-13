@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** {@link RestJson#sendError(HttpServletResponse, int, String, String)}: the error envelope plus a reason. */
 class RestJsonReasonTest {
@@ -49,7 +50,7 @@ class RestJsonReasonTest {
         assertEquals( "publish-in-progress", o.get( "reason" ).getAsString() );
         assertEquals( 423, o.get( "status" ).getAsInt() );
         assertEquals( "busy", o.get( "message" ).getAsString() );
-        assertEquals( true, o.get( "error" ).getAsBoolean() );
+        assertTrue( o.get( "error" ).getAsBoolean() );
     }
 
     @Test

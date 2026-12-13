@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -89,7 +90,7 @@ class OntologyRebuildCoordinatorTest {
         mgr.loadTBox();
         final OntologyRebuildCoordinator svc = coordinator( mgr, false );
         assertThrows( OntologyRebuildCoordinator.DisabledException.class, svc::triggerRebuild );
-        assertEquals( false, svc.status().enabled() );
+        assertFalse( svc.status().enabled() );
     }
 
     @Test

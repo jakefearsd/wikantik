@@ -38,6 +38,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Unit-level coverage for {@link AsyncEmbeddingIndexListener} using a
@@ -71,7 +72,7 @@ class AsyncEmbeddingIndexListenerTest {
             // drain: listener does not own the executor so close() is a no-op;
             // shut down the executor ourselves to await completion.
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             verify( indexer, times( 1 ) ).indexChunks( ids, MODEL );
         }
     }
@@ -118,7 +119,7 @@ class AsyncEmbeddingIndexListenerTest {
             } );
             listener.accept( List.of( id ) );
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             assertEquals( 1, cbCalls.get() );
             assertEquals( List.of( id ), observed.get(),
                 "callback must receive the same chunk ids that were indexed" );
@@ -151,7 +152,7 @@ class AsyncEmbeddingIndexListenerTest {
             listener.setPostIndexCallback( ids -> { throw new RuntimeException( "callback blew up" ); } );
             assertDoesNotThrow( () -> listener.accept( List.of( UUID.randomUUID() ) ) );
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
         }
     }
 
@@ -174,7 +175,7 @@ class AsyncEmbeddingIndexListenerTest {
             listener.setPostIndexCallback( ids -> cbCalls.incrementAndGet() );
             listener.accept( List.of( id ) );
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             assertEquals( 1, cbCalls.get(),
                 "postIndexCallback must be called once for an in-memory backend" );
         }
@@ -203,7 +204,7 @@ class AsyncEmbeddingIndexListenerTest {
             // index is kept in sync by the INSERT itself.
             listener.accept( List.of( id ) );
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             assertEquals( 0, cbCalls.get(),
                 "no postIndexCallback must be invoked for a pgvector backend" );
             verify( indexer, times( 1 ) ).indexChunks( any(), eq( MODEL ) );
@@ -231,7 +232,7 @@ class AsyncEmbeddingIndexListenerTest {
             listener.setPostIndexCallback( ids -> dense.incrementAndGet() );
             listener.accept( List.of( UUID.randomUUID() ) );
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             assertEquals( 1, lexical.get(),
                 "the chunk-change callback must fire even though embedding threw" );
             assertEquals( 0, dense.get(),
@@ -250,7 +251,7 @@ class AsyncEmbeddingIndexListenerTest {
             listener.setChunkChangeCallback( ids -> { throw new RuntimeException( "bm25 blew up" ); } );
             listener.accept( List.of( UUID.randomUUID() ) );
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             verify( indexer, times( 1 ) ).indexChunks( any(), eq( MODEL ) );
         }
     }
@@ -272,7 +273,7 @@ class AsyncEmbeddingIndexListenerTest {
             listener.setPostIndexCallback( dense::set );
             listener.refreshWithoutEmbedding( ids );
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
         }
         assertEquals( ids, lexical.get() );
         assertEquals( ids, dense.get() );
@@ -291,7 +292,7 @@ class AsyncEmbeddingIndexListenerTest {
             listener.refreshWithoutEmbedding( List.of( UUID.randomUUID() ) );
             listener.refreshWithoutEmbedding( List.of() );
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
         }
         assertEquals( 1, dense.get() );
     }

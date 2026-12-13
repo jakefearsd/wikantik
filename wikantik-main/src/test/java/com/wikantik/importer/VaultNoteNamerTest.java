@@ -52,7 +52,7 @@ class VaultNoteNamerTest {
         final Map< String, String > n = new VaultNoteNamer( FakeWikiSnapshot.EMPTY )
             .assign( List.of( "A/" + longName + ".md", "B/" + longName + ".md" ) );
         assertEquals( 128, n.get( "B/" + longName + ".md" ).length() );
-        assertEquals( true, n.get( "B/" + longName + ".md" ).endsWith( " (B)" ) );
+        assertTrue( n.get( "B/" + longName + ".md" ).endsWith( " (B)" ) );
     }
 
     @Test

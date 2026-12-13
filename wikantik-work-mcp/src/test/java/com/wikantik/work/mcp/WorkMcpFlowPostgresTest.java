@@ -140,7 +140,7 @@ class WorkMcpFlowPostgresTest {
         McpSchema.CallToolResult claimed = call( f.builder, "claim_item", "key", key );
         ok( claimed );
         final JsonObject claim = WorkMcpFixture.json( claimed ).getAsJsonObject( "claim" );
-        assertEquals( false, claim.get( "renewed" ).getAsBoolean() );
+        assertFalse( claim.get( "renewed" ).getAsBoolean() );
         assertTrue( java.time.Instant.parse( claim.get( "expiresAt" ).getAsString() ).isAfter( java.time.Instant.now() ) );
         assertEquals( "builder", WorkMcpFixture.json( claimed ).getAsJsonObject( "item" ).getAsJsonObject( "claim" ).get( "agent" ).getAsString() );
         assertLastEvent( events( key ), "claimed", f.builder );
@@ -262,7 +262,7 @@ class WorkMcpFlowPostgresTest {
         ok( call( f.builder, "claim_item", "key", key ) );
         final McpSchema.CallToolResult again = call( f.builder, "claim_item", "key", key );
         ok( again );
-        assertEquals( true, WorkMcpFixture.json( again ).getAsJsonObject( "claim" ).get( "renewed" ).getAsBoolean() );
+        assertTrue( WorkMcpFixture.json( again ).getAsJsonObject( "claim" ).get( "renewed" ).getAsBoolean() );
         assertLastEvent( events( key ), "claim_renewed", f.builder );
     }
 

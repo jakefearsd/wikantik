@@ -33,6 +33,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** How an agent's arguments are read: absent is null, the wrong type is refused by name, boundaries are exact. */
 class WorkMcpArgsTest {
@@ -138,7 +139,7 @@ class WorkMcpArgsTest {
         assertEquals( "array", labels.get( "type" ) );
         assertEquals( Map.of( "type", "string" ), labels.get( "items" ) );
         assertEquals( List.of( List.of( "ui", "billing" ) ), labels.get( "examples" ) );
-        assertEquals( true, ( ( String ) labels.get( "description" ) ).contains( "at most 10" ) );
+        assertTrue( ( ( String ) labels.get( "description" ) ).contains( "at most 10" ) );
         assertEquals( List.of( "type", "items", "description", "examples" ), List.copyOf( labels.keySet() ) );
         assertEquals( List.of( "type", "description", "examples" ), List.copyOf( WorkMcpArgs.prop( "string", "d", "x" ).keySet() ) );
         final var schema = WorkMcpArgs.schema( Map.of( "a", Map.of() ), List.of( "a" ) );

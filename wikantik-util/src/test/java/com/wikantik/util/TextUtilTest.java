@@ -813,15 +813,15 @@ public class TextUtilTest {
     @Test
     void getBooleanPropertyReturnsTheDefaultWhenTheKeyIsNowhere() {
         final String key = "wikantik.test.no.such.key";
-        assertEquals( true, TextUtil.getBooleanProperty( new Properties(), key, true ) );
-        assertEquals( false, TextUtil.getBooleanProperty( new Properties(), key, false ) );
+        assertTrue( TextUtil.getBooleanProperty( new Properties(), key, true ) );
+        assertFalse( TextUtil.getBooleanProperty( new Properties(), key, false ) );
     }
 
     @Test
     void getBooleanPropertyReadsThePropertiesWhenThereIsNoOverride() {
         final Properties props = new Properties();
         props.setProperty( "wikantik.test.flag", "yes" );
-        assertEquals( true, TextUtil.getBooleanProperty( props, "wikantik.test.flag", false ) );
+        assertTrue( TextUtil.getBooleanProperty( props, "wikantik.test.flag", false ) );
     }
 
     @Test

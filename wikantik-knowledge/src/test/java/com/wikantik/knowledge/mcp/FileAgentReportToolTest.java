@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 class FileAgentReportToolTest {
 
@@ -99,7 +100,7 @@ class FileAgentReportToolTest {
         verify( service ).file( any(), filer.capture() );
         assertEquals( "claude-code", filer.getValue().client() );
         assertEquals( "jake", filer.getValue().filedBy() );
-        assertFalse( "spoof".equals( filer.getValue().sessionHash() ) );
+        assertNotEquals( "spoof", filer.getValue().sessionHash() );
     }
 
     @Test

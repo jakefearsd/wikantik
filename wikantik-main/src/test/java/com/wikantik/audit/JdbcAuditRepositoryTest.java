@@ -33,6 +33,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Regression test for the audit writer against a <b>least-privilege</b> app role — a role with
@@ -104,7 +105,7 @@ class JdbcAuditRepositoryTest {
               Statement st = c.createStatement();
               ResultSet rs = st.executeQuery(
                       "SELECT detail FROM audit_log WHERE event_type = 'smoke.test'" ) ) {
-            assertEquals( true, rs.next(), "the audit entry must have been persisted" );
+            assertTrue( rs.next(), "the audit entry must have been persisted" );
             assertEquals( "{\"src\":\"smoke\",\"n\":1}", rs.getString( 1 ),
                     "detail must round-trip byte-for-byte (TEXT, no JSONB reformatting)" );
         }

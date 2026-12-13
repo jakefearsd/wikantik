@@ -32,6 +32,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The cursor is the writing transaction's id: an event that commits late is neither skipped nor repeated. */
 @RequiresPostgres
@@ -66,7 +67,7 @@ class WorkDispatchOrderPostgresTest {
             a.setAutoCommit( false );
             final long first = insert( a, fx.eventSql( fx.project, fx.item, WorkEvent.EDITED, "bob", null, null ) );
             final long second = insert( b, fx.eventSql( fx.project, fx.item, WorkEvent.EDITED, "bob", null, null ) );
-            assertEquals( true, first < second );
+            assertTrue( first < second );
             assertEquals( 0, store.dispatch( 10, zed ) );
             assertEquals( 0, fx.count( "work_notification" ) );
             a.commit();

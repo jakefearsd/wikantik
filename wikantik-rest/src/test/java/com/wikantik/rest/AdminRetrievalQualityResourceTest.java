@@ -270,7 +270,7 @@ class AdminRetrievalQualityResourceTest {
         final JsonObject data = body.getAsJsonObject( "data" );
         assertNotNull( data );
         // Default RestServletBase.GSON drops null fields; absent equals "no score".
-        assertEquals( false, data.has( "ndcg_at_5" ) );
+        assertFalse( data.has( "ndcg_at_5" ) );
         assertTrue( data.get( "degraded" ).getAsBoolean() );
         assertEquals( 16, data.get( "queries_skipped" ).getAsInt() );
     }

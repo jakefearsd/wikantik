@@ -118,7 +118,7 @@ class WorkMcpInitializerTest {
         } );
         try {
             final com.wikantik.mcp.McpConfig control = new com.wikantik.mcp.McpConfig();
-            assertEquals( true, control.allowUnrestricted(), "control: the config really is open" );
+            assertTrue( control.allowUnrestricted(), "control: the config really is open" );
             assertEquals( "10.0.0.0/8", control.allowedCidrs() );
             start( initializer, ctx, engine );
 

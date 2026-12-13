@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -89,7 +90,7 @@ class AdminEmbeddingActivityResourceTest {
     void reportsDisabledWhenLogDisabled() throws Exception {
         installHolder( new EmbeddingActivityLog( false, 60, 100, 500 ) );
         final JsonObject data = doGet( null ).getAsJsonObject( "data" );
-        assertEquals( false, data.get( "enabled" ).getAsBoolean() );
+        assertFalse( data.get( "enabled" ).getAsBoolean() );
     }
 
     @Test

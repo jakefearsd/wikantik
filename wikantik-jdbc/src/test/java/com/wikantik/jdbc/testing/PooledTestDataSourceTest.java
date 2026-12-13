@@ -29,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /** A pooled connection must be indistinguishable from a fresh one, or tests would leak state into each other. */
 @RequiresPostgres
@@ -84,8 +85,8 @@ class PooledTestDataSourceTest {
     void twoOpenConnectionsAreDistinctSessions() throws SQLException {
         final PooledTestDataSource ds = pool();
         try ( Connection a = ds.getConnection(); Connection b = ds.getConnection() ) {
-            assertFalse( scalar( a, "SELECT pg_backend_pid()" ).equals( scalar( b, "SELECT pg_backend_pid()" ) ) );
-            assertFalse( a.equals( b ) );
+            assertNotEquals( scalar( a, "SELECT pg_backend_pid()" ), scalar( b, "SELECT pg_backend_pid()" ) );
+            assertNotEquals( a, b );
         }
     }
 }

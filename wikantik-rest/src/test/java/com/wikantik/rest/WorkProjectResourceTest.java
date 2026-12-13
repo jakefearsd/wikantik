@@ -340,9 +340,9 @@ class WorkProjectResourceTest {
         final JsonObject card = col.getAsJsonArray( "items" ).get( 0 ).getAsJsonObject();
         assertEquals( "Name of carol", card.get( "assigneeName" ).getAsString() );
         assertEquals( 2, card.get( "commentCount" ).getAsInt() );
-        assertEquals( false, card.get( "blocked" ).getAsBoolean() );
-        assertEquals( true, card.get( "productKey" ).isJsonNull() );
-        assertEquals( true, card.get( "parentKey" ).isJsonNull() );
+        assertFalse( card.get( "blocked" ).getAsBoolean() );
+        assertTrue( card.get( "productKey" ).isJsonNull() );
+        assertTrue( card.get( "parentKey" ).isJsonNull() );
         assertEquals( 1, col.get( "total" ).getAsInt() );
         final ArgumentCaptor< ItemFilter > f = ArgumentCaptor.forClass( ItemFilter.class );
         Mockito.verify( svc ).boardSummaries( eq( ALICE ), eq( "PLAT" ), f.capture() );
@@ -397,7 +397,7 @@ class WorkProjectResourceTest {
     void responseShowsDisplayNameNotLogin() throws Exception {
         Mockito.when( svc.members( any(), anyString() ) ).thenReturn( List.of( new Member( 1, "bob", "user", WorkRole.MEMBER ) ) );
         final String body = call( "GET", "/PLAT/members", Map.of(), null ).body();
-        assertEquals( true, body.contains( "Name of bob" ) );
+        assertTrue( body.contains( "Name of bob" ) );
     }
 
     private com.wikantik.work.WorkFlowService flowService() {
@@ -602,11 +602,11 @@ class WorkProjectResourceTest {
             column( "PLAT-1", "rita", null ), column( "PLAT-2", "bob", null ), column( "PLAT-3", "rita", 5L ) ) );
         Mockito.when( intake.outsideReporters( eq( ALICE ), eq( "PLAT" ), any() ) ).thenReturn( java.util.Set.of( "rita" ) );
         final var cols = call( "GET", "/PLAT/board", Map.of(), null ).json().getAsJsonArray();
-        assertEquals( true, cols.get( 0 ).getAsJsonObject().getAsJsonArray( "items" ).get( 0 ).getAsJsonObject()
+        assertTrue( cols.get( 0 ).getAsJsonObject().getAsJsonArray( "items" ).get( 0 ).getAsJsonObject()
             .get( "reportedFromOutside" ).getAsBoolean(), "a reporter-only person's item is marked" );
-        assertEquals( false, cols.get( 1 ).getAsJsonObject().getAsJsonArray( "items" ).get( 0 ).getAsJsonObject()
+        assertFalse( cols.get( 1 ).getAsJsonObject().getAsJsonArray( "items" ).get( 0 ).getAsJsonObject()
             .get( "reportedFromOutside" ).getAsBoolean() );
-        assertEquals( false, cols.get( 2 ).getAsJsonObject().getAsJsonArray( "items" ).get( 0 ).getAsJsonObject()
+        assertFalse( cols.get( 2 ).getAsJsonObject().getAsJsonArray( "items" ).get( 0 ).getAsJsonObject()
             .get( "reportedFromOutside" ).getAsBoolean(), "an agent-reported item is never marked, whatever its name" );
     }
 
@@ -634,7 +634,7 @@ class WorkProjectResourceTest {
         Mockito.when( intake.outsideReporters( any(), anyString(), any() ) ).thenThrow( new java.sql.SQLException( "down" ) );
         final WorkHttp.Result r = call( "GET", "/PLAT/board", Map.of(), null );
         assertEquals( 200, r.status() );
-        assertEquals( false, r.json().getAsJsonArray().get( 0 ).getAsJsonObject().getAsJsonArray( "items" ).get( 0 )
+        assertFalse( r.json().getAsJsonArray().get( 0 ).getAsJsonObject().getAsJsonArray( "items" ).get( 0 )
             .getAsJsonObject().get( "reportedFromOutside" ).getAsBoolean() );
     }
 

@@ -38,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Phase 2 subsystem-isolation test for {@link CoreSubsystemFactory}.
@@ -79,7 +80,7 @@ final class CoreSubsystemFactoryTest {
         assertNotNull( services.properties() );
         assertEquals( "42", services.properties().get( "answer" ) );
         assertEquals( 42, services.properties().getInt( "answer", 0 ) );
-        assertEquals( true, services.properties().getBoolean( "feature.on", false ) );
+        assertTrue( services.properties().getBoolean( "feature.on", false ) );
         assertEquals( "fallback", services.properties().get( "missing", "fallback" ) );
         assertSame( raw, services.properties().asProperties() );
 

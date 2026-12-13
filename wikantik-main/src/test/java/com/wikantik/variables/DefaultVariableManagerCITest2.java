@@ -38,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /**
  * Second set of coverage tests for {@link DefaultVariableManager}.
@@ -179,7 +180,7 @@ class DefaultVariableManagerCITest2 {
     void testExpandVariablesUnknownVariableEmbedsErrorMessage() {
         // expandVariables catches NoSuchVariableException and embeds the message
         final String result = variableManager.expandVariables( context, "value={$no_such_xyz}" );
-        assertFalse( result.equals( "value={$no_such_xyz}" ),
+        assertNotEquals( result, "value={$no_such_xyz}",
                 "Unresolved variable in expandVariables should embed the error message" );
         assertTrue( result.startsWith( "value=" ),
                 "Prefix before the variable expression should be preserved" );

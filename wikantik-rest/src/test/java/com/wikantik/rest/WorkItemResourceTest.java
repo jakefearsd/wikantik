@@ -97,7 +97,7 @@ class WorkItemResourceTest {
         final JsonObject first = r.json().getAsJsonArray().get( 0 ).getAsJsonObject();
         assertEquals( "PLAT-1", first.get( "key" ).getAsString() );
         assertEquals( 4, first.get( "commentCount" ).getAsInt() );
-        assertEquals( true, first.get( "blocked" ).getAsBoolean() );
+        assertTrue( first.get( "blocked" ).getAsBoolean() );
         assertEquals( "web", first.get( "productKey" ).getAsString() );
         assertEquals( "PLAT-0", first.get( "parentKey" ).getAsString() );
         final ArgumentCaptor< ItemFilter > f = ArgumentCaptor.forClass( ItemFilter.class );
@@ -662,7 +662,7 @@ class WorkItemResourceTest {
             new WorkClaimsService.ClaimResult( WorkHttp.view( "PLAT-1", null, 2 ), true ) );
         final WorkHttp.Result r = send( "POST", "/api/work/items", "/PLAT-1/claim", null );
         assertEquals( 200, r.status() );
-        assertEquals( true, r.json().getAsJsonObject().get( "renewed" ).getAsBoolean() );
+        assertTrue( r.json().getAsJsonObject().get( "renewed" ).getAsBoolean() );
         final JsonObject o = r.json().getAsJsonObject();
         assertEquals( "PLAT-1", o.getAsJsonObject( "item" ).get( "key" ).getAsString(), "an ItemView at the top level" );
         assertEquals( "PLAT", o.get( "projectKey" ).getAsString() );
@@ -994,8 +994,8 @@ class WorkItemResourceTest {
         Mockito.when( svc.item( ALICE, "PLAT-1" ) ).thenReturn( WorkHttp.view( "PLAT-1", null, 1 ) );
         Mockito.when( intake.outsideReporters( eq( ALICE ), eq( "PLAT" ), any() ) ).thenReturn( java.util.Set.of( "bob" ) );
         final JsonObject o = get( "/PLAT-1", Map.of() ).json().getAsJsonObject();
-        assertEquals( true, o.get( "reportedFromOutside" ).getAsBoolean() );
-        assertEquals( true, o.getAsJsonObject( "item" ).get( "reportedFromOutside" ).getAsBoolean() );
+        assertTrue( o.get( "reportedFromOutside" ).getAsBoolean() );
+        assertTrue( o.getAsJsonObject( "item" ).get( "reportedFromOutside" ).getAsBoolean() );
         assertEquals( "Name of bob", o.getAsJsonObject( "item" ).get( "reporterName" ).getAsString(),
             "a member sees the display name, the marker is a flag" );
         assertFalse( o.toString().contains( "\"bob\"" ), "no login on the wire" );
@@ -1011,8 +1011,8 @@ class WorkItemResourceTest {
         bobFiledFromOutside();
         final JsonObject o = send( "POST", "/api/work/items", "/PLAT-1/handoff",
             "{\"expectedVersion\":3,\"assignee\":\"erin\",\"note\":\"n\"}" ).json().getAsJsonObject();
-        assertEquals( true, o.get( "reportedFromOutside" ).getAsBoolean() );
-        assertEquals( true, o.getAsJsonObject( "item" ).get( "reportedFromOutside" ).getAsBoolean() );
+        assertTrue( o.get( "reportedFromOutside" ).getAsBoolean() );
+        assertTrue( o.getAsJsonObject( "item" ).get( "reportedFromOutside" ).getAsBoolean() );
     }
 
     @Test
@@ -1022,8 +1022,8 @@ class WorkItemResourceTest {
         bobFiledFromOutside();
         final JsonObject cur = send( "PATCH", "/api/work/items", "/PLAT-1",
             "{\"expectedVersion\":1,\"changes\":{\"title\":\"x\"}}" ).json().getAsJsonObject().getAsJsonObject( "current" );
-        assertEquals( true, cur.get( "reportedFromOutside" ).getAsBoolean() );
-        assertEquals( true, cur.getAsJsonObject( "item" ).get( "reportedFromOutside" ).getAsBoolean() );
+        assertTrue( cur.get( "reportedFromOutside" ).getAsBoolean() );
+        assertTrue( cur.getAsJsonObject( "item" ).get( "reportedFromOutside" ).getAsBoolean() );
     }
 
     @Test
@@ -1039,7 +1039,7 @@ class WorkItemResourceTest {
             send( "POST", "/api/work/items", "/PLAT-1/release", "{}" ),
             send( "POST", "/api/work/items", "/PLAT-1/acknowledge", "{}" ),
             send( "POST", "/api/work/items", "", "{\"project\":\"PLAT\",\"title\":\"t\"}" ) ) ) {
-            assertEquals( true, r.json().getAsJsonObject().get( "reportedFromOutside" ).getAsBoolean(), r.toString() );
+            assertTrue( r.json().getAsJsonObject().get( "reportedFromOutside" ).getAsBoolean(), r.toString() );
         }
     }
 
@@ -1047,7 +1047,7 @@ class WorkItemResourceTest {
     void anOrdinaryItemIsNot() throws Exception {
         Mockito.when( svc.item( ALICE, "PLAT-1" ) ).thenReturn( WorkHttp.view( "PLAT-1", null, 1 ) );
         final JsonObject o = get( "/PLAT-1", Map.of() ).json().getAsJsonObject();
-        assertEquals( false, o.get( "reportedFromOutside" ).getAsBoolean() );
+        assertFalse( o.get( "reportedFromOutside" ).getAsBoolean() );
     }
 
     @Test
@@ -1056,7 +1056,7 @@ class WorkItemResourceTest {
         Mockito.when( intake.outsideReporters( eq( ALICE ), eq( "PLAT" ), any() ) ).thenReturn( java.util.Set.of( "bob" ) );
         final JsonObject o = send( "PATCH", "/api/work/items", "/PLAT-1", "{\"expectedVersion\":1,\"changes\":{\"title\":\"x\"}}" )
             .json().getAsJsonObject();
-        assertEquals( true, o.get( "reportedFromOutside" ).getAsBoolean() );
+        assertTrue( o.get( "reportedFromOutside" ).getAsBoolean() );
     }
 
     @Test
@@ -1065,7 +1065,7 @@ class WorkItemResourceTest {
             WorkHttp.summary( WorkHttp.item( "PLAT-1", null, 1 ), 0, false, null, null ) ) );
         Mockito.when( intake.outsideReporters( eq( ALICE ), eq( "PLAT" ), any() ) ).thenReturn( java.util.Set.of( "bob" ) );
         final JsonObject card = get( null, Map.of( "project", "PLAT" ) ).json().getAsJsonArray().get( 0 ).getAsJsonObject();
-        assertEquals( true, card.get( "reportedFromOutside" ).getAsBoolean() );
+        assertTrue( card.get( "reportedFromOutside" ).getAsBoolean() );
         final com.wikantik.work.FindPage page = new com.wikantik.work.FindPage( List.of(
             WorkHttp.summary( WorkHttp.item( "PLAT-1", null, 1 ), 0, false, null, null ) ), null );
         Mockito.when( find.find( any(), any() ) ).thenReturn( page );

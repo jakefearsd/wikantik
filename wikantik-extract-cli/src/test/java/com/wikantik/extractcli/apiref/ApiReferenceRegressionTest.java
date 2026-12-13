@@ -25,6 +25,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The committed {@code docs/wikantik-pages/WikantikHttpApiReference.md} must equal what the generator produces from
@@ -51,7 +52,7 @@ class ApiReferenceRegressionTest {
             return;
         }
         final String page = Files.readString( root.resolve( GenerateApiReferenceCli.PAGE_FILE ) );
-        assertEquals( true, page.contains( "canonical_id: " + ApiReferenceRenderer.CANONICAL_ID + "\n" ) );
+        assertTrue( page.contains( "canonical_id: " + ApiReferenceRenderer.CANONICAL_ID + "\n" ) );
     }
 
     @Test

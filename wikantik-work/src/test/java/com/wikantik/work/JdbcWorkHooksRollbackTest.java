@@ -28,6 +28,7 @@ import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Installing or disabling a hook is one transaction with its product event: a fault leaves no half-write. */
 @RequiresPostgres
@@ -75,7 +76,7 @@ class JdbcWorkHooksRollbackTest {
             }
             assertEquals( 1, count( "work_product_hook" ) );
             assertEquals( 1, count( "work_product_event WHERE field = 'hook'" ) );
-            assertEquals( true, exercised >= 2, "failure points exercised: " + exercised );
+            assertTrue( exercised >= 2, "failure points exercised: " + exercised );
             return;
         }
         throw new AssertionError( "still failing after 20 statements" );

@@ -27,6 +27,8 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /** The declaration builder itself: every step hands back the spec, and what was declared is what is advertised. */
 class ToolSpecBuilderTest {
@@ -41,11 +43,11 @@ class ToolSpecBuilderTest {
         final ToolSpec read = ToolSpec.reads( "peek" );
         final ToolSpec write = ToolSpec.writes( "poke" );
         assertEquals( "peek", read.name() );
-        assertEquals( false, read.writes() );
+        assertFalse( read.writes() );
         assertEquals( Boolean.TRUE, read.definition().annotations().readOnlyHint() );
         assertEquals( Boolean.TRUE, read.definition().annotations().idempotentHint() );
         assertEquals( "poke", write.name() );
-        assertEquals( true, write.writes() );
+        assertTrue( write.writes() );
         assertEquals( Boolean.FALSE, write.definition().annotations().readOnlyHint() );
         assertEquals( Boolean.FALSE, write.definition().annotations().destructiveHint() );
     }

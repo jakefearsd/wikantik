@@ -102,7 +102,7 @@ class BootstrapEmbeddingIndexerTest {
                 /*staleAttempts*/ 3, java.time.Duration.ofMillis( 20 ) );
             boot.startIfNeeded();
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 10, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 10, TimeUnit.SECONDS ) );
 
             assertEquals( BootstrapEmbeddingIndexer.State.COMPLETED, boot.progress().state(),
                 "a backend that is still warming must not end the run in a terminal FAILED state" );
@@ -126,7 +126,7 @@ class BootstrapEmbeddingIndexerTest {
                 new BootstrapEmbeddingIndexer( ds, index, MODEL, null, ex );
             boot.startIfNeeded();
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             assertEquals( BootstrapEmbeddingIndexer.State.COMPLETED, boot.progress().state() );
             assertEquals( 100L, boot.progress().chunksTotal() );
             verify( index, times( 1 ) ).indexStale( MODEL );
@@ -167,7 +167,7 @@ class BootstrapEmbeddingIndexerTest {
                 new BootstrapEmbeddingIndexer( ds, index, MODEL, postRuns::incrementAndGet, ex );
             boot.startIfNeeded();
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             assertEquals( BootstrapEmbeddingIndexer.State.COMPLETED, boot.progress().state() );
             assertEquals( 0, postRuns.get(), "nothing changed, so the index must not be reloaded" );
         } finally {
@@ -189,7 +189,7 @@ class BootstrapEmbeddingIndexerTest {
             boot.setReloadWhen( () -> true );
             boot.startIfNeeded();
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             assertEquals( 1, postRuns.get(), "an empty dense index is reloaded on the stale pass" );
         } finally {
             if ( !ex.isTerminated() ) ex.shutdownNow();
@@ -208,7 +208,7 @@ class BootstrapEmbeddingIndexerTest {
                 new BootstrapEmbeddingIndexer( ds, index, MODEL, cbCalls::incrementAndGet, ex );
             boot.startIfNeeded();
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             assertEquals( BootstrapEmbeddingIndexer.State.COMPLETED, boot.progress().state() );
             assertEquals( 7L, boot.progress().chunksTotal() );
             assertNotNull( boot.progress().startedAt() );
@@ -237,7 +237,7 @@ class BootstrapEmbeddingIndexerTest {
                 /*staleAttempts*/ 2, java.time.Duration.ofMillis( 10 ) );
             boot.startIfNeeded();
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             assertEquals( BootstrapEmbeddingIndexer.State.FAILED, boot.progress().state() );
             assertEquals( "backend down", boot.progress().errorMessage() );
             // post-run callback must only run on success
@@ -304,7 +304,7 @@ class BootstrapEmbeddingIndexerTest {
                 new BootstrapEmbeddingIndexer( ds, index, MODEL, null, ex );
             boot.startIfNeeded();
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             assertEquals( BootstrapEmbeddingIndexer.State.COMPLETED, boot.progress().state() );
             // Force a full reindex on top of the completed reconcile.
             final ExecutorService ex2 = Executors.newSingleThreadExecutor();
@@ -312,7 +312,7 @@ class BootstrapEmbeddingIndexerTest {
                 new BootstrapEmbeddingIndexer( ds, index, MODEL, null, ex2 );
             boot2.forceStart();
             ex2.shutdown();
-            assertEquals( true, ex2.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex2.awaitTermination( 5, TimeUnit.SECONDS ) );
             assertEquals( BootstrapEmbeddingIndexer.State.COMPLETED, boot2.progress().state() );
             verify( index, times( 1 ) ).indexAll( MODEL );
         } finally {
@@ -335,7 +335,7 @@ class BootstrapEmbeddingIndexerTest {
                 new BootstrapEmbeddingIndexer( ds, index, MODEL, null, ex );
             boot.forceStart();
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             assertEquals( BootstrapEmbeddingIndexer.State.COMPLETED, boot.progress().state() );
             final InOrder order = inOrder( index );
             order.verify( index ).deleteByModel( MODEL );
@@ -357,7 +357,7 @@ class BootstrapEmbeddingIndexerTest {
                 new BootstrapEmbeddingIndexer( ds, index, MODEL, null, ex );
             boot.startIfNeeded();
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             assertEquals( BootstrapEmbeddingIndexer.State.COMPLETED, boot.progress().state() );
             verify( index, never() ).deleteByModel( any() );
         } finally {
@@ -376,7 +376,7 @@ class BootstrapEmbeddingIndexerTest {
                 new BootstrapEmbeddingIndexer( ds, index, MODEL, null, ex );
             boot.forceStart();
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             assertEquals( BootstrapEmbeddingIndexer.State.FAILED, boot.progress().state() );
             assertNotNull( boot.progress().errorMessage() );
             verify( index, never() ).indexAll( any() );
@@ -445,7 +445,7 @@ class BootstrapEmbeddingIndexerTest {
                 new BootstrapEmbeddingIndexer( ds, index, MODEL, null, ex );
             boot.forceStart();
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             assertEquals( BootstrapEmbeddingIndexer.State.FAILED, boot.progress().state() );
             assertEquals( "boom", boot.progress().errorMessage() );
         } finally {
@@ -507,7 +507,7 @@ class BootstrapEmbeddingIndexerTest {
             workerThread.get().interrupt();
 
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             assertEquals( BootstrapEmbeddingIndexer.State.FAILED, boot.progress().state() );
             assertEquals( "cold", boot.progress().errorMessage() );
             // interrupted during the backoff sleep -> the loop breaks, no second attempt is made
@@ -605,7 +605,7 @@ class BootstrapEmbeddingIndexerTest {
                 ds, index, MODEL, () -> { throw new RuntimeException( "callback boom" ); }, ex );
             boot.startIfNeeded();
             ex.shutdown();
-            assertEquals( true, ex.awaitTermination( 5, TimeUnit.SECONDS ) );
+            assertTrue( ex.awaitTermination( 5, TimeUnit.SECONDS ) );
             // Run still completes — callback exception is caught and logged.
             assertEquals( BootstrapEmbeddingIndexer.State.COMPLETED, boot.progress().state() );
         } finally {

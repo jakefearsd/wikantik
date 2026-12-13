@@ -25,6 +25,7 @@ import java.lang.reflect.Method;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /** Pure-logic corners of {@link PlantUmlEngine} that a real PlantUML run cannot place precisely. */
 class PlantUmlEngineInternalsTest {
@@ -74,6 +75,6 @@ class PlantUmlEngineInternalsTest {
     void stackOverflowCrashTextIsTooComplexRegardlessOfStatus() {
         final RenderOutcome out = PlantUmlEngine.crashOutcome( new PlantUmlEngine.Export( "<svg>StackOverflowError</svg>", 503 ) );
         assertEquals( "too-complex", out.reason() );
-        assertEquals( false, out.transientFailure() );
+        assertFalse( out.transientFailure() );
     }
 }

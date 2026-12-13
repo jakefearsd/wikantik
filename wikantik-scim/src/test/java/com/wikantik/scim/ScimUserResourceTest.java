@@ -49,6 +49,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Unit tests for {@link ScimUserResource} covering error/edge branches not
@@ -1380,7 +1381,7 @@ class ScimUserResourceTest {
         resource.service( req, resp );
 
         assertTrue( attrs.containsKey( "sso.subject" ) );
-        assertTrue( "new-ext-id".equals( attrs.get( "sso.subject" ) ) );
+        assertEquals( "new-ext-id", attrs.get( "sso.subject" ) );
         verify( mockDb ).save( p );
     }
 

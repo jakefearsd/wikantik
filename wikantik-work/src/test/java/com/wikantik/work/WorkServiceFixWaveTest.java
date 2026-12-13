@@ -47,6 +47,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * The rulings of the phase-1 review fix wave at the service: people named by display name (I1), archived refusals
@@ -173,10 +174,10 @@ class WorkServiceFixWaveTest {
 
     @Test
     void theItemViewSaysWhetherTheProjectIsArchived() throws SQLException {
-        assertEquals( false, service.item( ana, "PLAT-3" ).archived() );
+        assertFalse( service.item( ana, "PLAT-3" ).archived() );
         when( store.project( "PLAT" ) ).thenReturn( Optional.of( new Project( 1, "PLAT", "Platform", "",
             Autonomy.SUPERVISED, NOW, NOW, null ) ) );
-        assertEquals( true, service.item( ana, "PLAT-3" ).archived() );
+        assertTrue( service.item( ana, "PLAT-3" ).archived() );
     }
 
     @Test

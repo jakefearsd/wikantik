@@ -52,7 +52,7 @@ class GetOntologyToolTest {
 
     @Test
     void nameIsGetOntology() {
-        assertTrue( "get_ontology".equals( new GetOntologyTool( loadedManager() ).name() ) );
+        assertEquals( "get_ontology", new GetOntologyTool( loadedManager() ).name() );
     }
 
     private com.google.gson.JsonObject payload() {

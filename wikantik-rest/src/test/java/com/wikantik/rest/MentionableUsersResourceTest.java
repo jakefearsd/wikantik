@@ -47,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 class MentionableUsersResourceTest {
 
@@ -218,8 +219,7 @@ class MentionableUsersResourceTest {
         assertFalse( res.has( "error" ), "vanished profile must be skipped, not propagated: " + res );
         // alicia still matches; alice does not.
         final JsonArray users = res.getAsJsonArray( "users" );
-        users.forEach( u -> assertFalse(
-                "uid-0001".equals( u.getAsJsonObject().get( "id" ).getAsString() ),
+        users.forEach( u -> assertNotEquals( "uid-0001", u.getAsJsonObject().get( "id" ).getAsString(),
                 "alice's vanished profile must not appear in results" ) );
     }
 

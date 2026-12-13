@@ -31,6 +31,8 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * H2 is fine here (as in the rest of {@code wikantik-jdbc}): these tests exercise the proxy's
@@ -126,7 +128,7 @@ class FaultInjectingDataSourceTest {
         faulting.failOn( 99, new RuntimeException( "never" ) );
         try ( Connection conn = faulting.getConnection() ) {
             conn.setAutoCommit( false );
-            assertEquals( false, conn.getAutoCommit() );
+            assertFalse( conn.getAutoCommit() );
             conn.commit();
         }
     }
@@ -147,7 +149,7 @@ class FaultInjectingDataSourceTest {
         final Exception checked = new java.io.IOException( "checked, not allowed" );
         final IllegalArgumentException thrown = assertThrows( IllegalArgumentException.class,
             () -> faulting.failOn( 1, checked ) );
-        assertEquals( true, thrown.getMessage().contains( "IOException" ) );
+        assertTrue( thrown.getMessage().contains( "IOException" ) );
     }
 
     @Test

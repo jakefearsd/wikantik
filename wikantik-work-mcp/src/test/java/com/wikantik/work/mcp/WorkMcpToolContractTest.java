@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /** The base class's own contract: what a tool built without a spec does, a null argument map, the stale hint. */
 class WorkMcpToolContractTest {
@@ -59,7 +60,7 @@ class WorkMcpToolContractTest {
     @Test
     void aToolBuiltWithoutASpecSaysSoByWhatItFailedToOverride() {
         final Recording tool = new Recording();
-        assertEquals( false, tool.writes(), "no spec: a read" );
+        assertFalse( tool.writes(), "no spec: a read" );
         final IllegalStateException definition = assertThrows( IllegalStateException.class, tool::definition );
         assertTrue( definition.getMessage().contains( "definition()" ), definition.getMessage() );
         assertTrue( definition.getMessage().contains( Recording.class.getName() ), definition.getMessage() );

@@ -108,7 +108,7 @@ class WorkAgentIdentityPostgresTest {
         assertEquals( Actor.Kind.AGENT, a.kind() );
         assertEquals( r.agent().id(), a.agentId() );
         assertEquals( "codex@docker2", a.login() );
-        assertEquals( false, a.admin() );
+        assertFalse( a.admin() );
     }
 
     @Test
@@ -124,7 +124,7 @@ class WorkAgentIdentityPostgresTest {
         final Actor owner = service.registry().actorForApiKey( unbound, "admin" );
         assertEquals( Actor.Kind.HUMAN, owner.kind() );
         assertEquals( "admin", owner.login() );
-        assertEquals( false, owner.admin(), "a work key never carries admin rights, even for an admin owner" );
+        assertFalse( owner.admin(), "a work key never carries admin rights, even for an admin owner" );
         // The admin created both projects and so leads both (WIKIENG-3); out of OPS, the key sees only PLAT.
         service.removeMember( admin, "OPS", "admin", "user" );
         assertEquals( 2, service.listProjects( admin ).size(), "as an admin they still see everything" );

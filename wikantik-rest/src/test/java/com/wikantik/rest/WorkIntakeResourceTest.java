@@ -211,7 +211,7 @@ class WorkIntakeResourceTest {
         final JsonObject agentComment = o.getAsJsonArray( "comments" ).get( 1 ).getAsJsonObject();
         assertEquals( "codex@docker2", agentComment.get( "authorName" ).getAsString() );
         assertEquals( "agent", agentComment.get( "authorKind" ).getAsString() );
-        assertEquals( false, agentComment.get( "mine" ).getAsBoolean() );
+        assertFalse( agentComment.get( "mine" ).getAsBoolean() );
     }
 
     @Test
@@ -231,8 +231,8 @@ class WorkIntakeResourceTest {
         Mockito.doReturn( "Person RITA" ).when( servlet ).displayName( "rita" );
         Mockito.when( intake.item( RITA, "PLAT-4" ) ).thenReturn( view() );
         final JsonArray comments = call( "GET", "/items/PLAT-4", null ).json().getAsJsonObject().getAsJsonArray( "comments" );
-        assertEquals( true, comments.get( 0 ).getAsJsonObject().get( "mine" ).getAsBoolean() );
-        assertEquals( false, comments.get( 1 ).getAsJsonObject().get( "mine" ).getAsBoolean() );
+        assertTrue( comments.get( 0 ).getAsJsonObject().get( "mine" ).getAsBoolean() );
+        assertFalse( comments.get( 1 ).getAsJsonObject().get( "mine" ).getAsBoolean() );
     }
 
     @Test

@@ -55,7 +55,7 @@ class ShrinkerTest {
             return c.steps().size() == 12;
         } );
         assertEquals( t.steps(), shrunk.steps() );
-        assertEquals( true, calls.get() >= 12, "every single-step removal must be tried" );
+        assertTrue( calls.get() >= 12, "every single-step removal must be tried" );
     }
 
     @Test
@@ -67,7 +67,7 @@ class ShrinkerTest {
             return c.steps().size() >= t.steps().size() - 3; // can drop only three single steps: many candidates fail
         }, 100 );
         assertEquals( 100, calls.get() );
-        assertEquals( true, shrunk.steps().size() >= t.steps().size() - 3 );
+        assertTrue( shrunk.steps().size() >= t.steps().size() - 3 );
         assertEquals( 2_000, Shrinker.MAX_REPLAYS );
     }
 
@@ -79,7 +79,7 @@ class ShrinkerTest {
             calls.incrementAndGet();
             return false;
         } );
-        assertEquals( true, calls.get() <= Shrinker.MAX_REPLAYS, calls.get() + " replays" );
+        assertTrue( calls.get() <= Shrinker.MAX_REPLAYS, calls.get() + " replays" );
     }
 
     @Test

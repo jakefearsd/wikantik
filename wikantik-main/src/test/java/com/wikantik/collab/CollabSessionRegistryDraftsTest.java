@@ -55,6 +55,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /**
  * Phase 3 Task 4: the admin drafts list, the purge, draft retention, the draft-active index and the participant count
@@ -260,7 +261,7 @@ class CollabSessionRegistryDraftsTest {
         assertEquals( 1, writer.history( PAGE ).size(), "a purge never publishes" );
 
         final Joined fresh = join( "carol" );
-        assertFalse( id.equals( fresh.response().sessionId() ), "the next join starts a new draft" );
+        assertNotEquals( id, fresh.response().sessionId(), "the next join starts a new draft" );
         assertEquals( BODY, fresh.response().doc() );
     }
 
@@ -790,7 +791,7 @@ class CollabSessionRegistryDraftsTest {
         assertEquals( 204, registry.purge( a.response().sessionId(), "admin" ).status() );
 
         final Joined b = join( "B", "bob" );   // not refused: the owed rename has nothing left to move
-        assertFalse( a.response().sessionId().equals( b.response().sessionId() ) );
+        assertNotEquals( a.response().sessionId(), b.response().sessionId() );
         assertEquals( BODY, b.response().doc(), "the page as it is, not the purged draft" );
         clock.advance( Duration.ofMinutes( 10 ) );
         registry.tick();

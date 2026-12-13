@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CaffeineCacheMetricsBridgeTest {
 
@@ -96,7 +97,7 @@ class CaffeineCacheMetricsBridgeTest {
         final FunctionCounter evic = reg.find( "wikantik_cache.evictions" ).tag( "cache", "test" ).functionCounter();
         assertNotNull( evic );
         // At least 2 entries must have been evicted to fit the size cap.
-        assertEquals( true, evic.count() >= 2.0, "evictions should be >= 2, was " + evic.count() );
+        assertTrue( evic.count() >= 2.0, "evictions should be >= 2, was " + evic.count() );
     }
 
     @Test

@@ -27,6 +27,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 class ImportedOpportunityActionsTest {
 
@@ -50,7 +51,7 @@ class ImportedOpportunityActionsTest {
 
         assertTrue( fallback.startsWith( "Review" ) );
         for ( final String type : TYPES ) {
-            assertFalse( fallback.equals( ImportedOpportunityActions.suggestedAction( type ) ), type );
+            assertNotEquals( fallback, ImportedOpportunityActions.suggestedAction( type ), type );
         }
     }
 }

@@ -35,6 +35,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClaimItemToolTest {
 
@@ -55,7 +56,7 @@ class ClaimItemToolTest {
 
         final var out = WorkMcpFixture.json( tool.call( w.agent, Map.of( "key", "PLAT-1" ) ) );
 
-        assertEquals( true, out.getAsJsonObject( "claim" ).get( "renewed" ).getAsBoolean() );
+        assertTrue( out.getAsJsonObject( "claim" ).get( "renewed" ).getAsBoolean() );
         assertEquals( until.toString(), out.getAsJsonObject( "claim" ).get( "expiresAt" ).getAsString() );
         assertEquals( "PLAT-1", out.getAsJsonObject( "item" ).get( "key" ).getAsString() );
         assertEquals( "AgentHub", out.getAsJsonObject( "item" ).get( "wikiCluster" ).getAsString() );

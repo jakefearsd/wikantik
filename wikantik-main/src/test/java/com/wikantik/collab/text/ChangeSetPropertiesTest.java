@@ -33,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /**
  * Seeded property loops over {@link ChangeSet}: the algebra collaborative editing relies on, checked on far more
@@ -234,8 +235,8 @@ class ChangeSetPropertiesTest {
         final ChangeSet b = ChangeSetJson.fromJson( ChangeSetJson.toJson( a ) );
         assertEquals( a, b );
         assertEquals( a.hashCode(), b.hashCode() );
-        assertFalse( a.equals( ChangeSet.replace( 3, 1, 2, "XZ" ) ) );
-        assertFalse( a.equals( "x" ) );
+        assertNotEquals( a, ChangeSet.replace( 3, 1, 2, "XZ" ) );
+        assertNotEquals( a, "x" );
         assertEquals( ChangeSetJson.toJson( a ).toString(), a.toString() );
     }
 }

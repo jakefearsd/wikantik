@@ -33,6 +33,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class GithubHookAdapterTest {
 
@@ -231,7 +232,7 @@ class GithubHookAdapterTest {
         assertEquals( 1, events.size() );
         assertEquals( 1, events.get( 0 ).commits().size(), "only the commit with a text id survives" );
         assertNull( events.get( 0 ).commits().get( 0 ).at() );
-        assertEquals( false, events.get( 0 ).commits().get( 0 ).distinct(), "a doubtful flag is not distinct" );
+        assertFalse( events.get( 0 ).commits().get( 0 ).distinct(), "a doubtful flag is not distinct" );
     }
 
     @Test

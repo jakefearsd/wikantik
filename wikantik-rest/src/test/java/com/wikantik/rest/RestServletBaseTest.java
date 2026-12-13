@@ -43,6 +43,8 @@ import java.util.TimeZone;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 
 /**
@@ -357,7 +359,7 @@ class RestServletBaseTest {
         final JsonObject obj = new JsonObject();
         obj.addProperty( "flag", true );
 
-        assertEquals( true, servlet.callGetJsonBoolean( obj, "flag", false ) );
+        assertTrue( servlet.callGetJsonBoolean( obj, "flag", false ) );
     }
 
     @Test
@@ -365,7 +367,7 @@ class RestServletBaseTest {
         final TestRestServlet servlet = new TestRestServlet( engine );
         final JsonObject obj = new JsonObject();
 
-        assertEquals( true, servlet.callGetJsonBoolean( obj, "missing", true ) );
+        assertTrue( servlet.callGetJsonBoolean( obj, "missing", true ) );
     }
 
     @Test
@@ -374,7 +376,7 @@ class RestServletBaseTest {
         final JsonObject obj = new JsonObject();
         obj.add( "flag", new JsonObject() );
 
-        assertEquals( false, servlet.callGetJsonBoolean( obj, "flag", false ) );
+        assertFalse( servlet.callGetJsonBoolean( obj, "flag", false ) );
     }
 
     // ----- getJsonDouble -----
@@ -409,17 +411,17 @@ class RestServletBaseTest {
 
     @Test
     void isSafeHeaderValue_rejectsValueContainingCarriageReturn() {
-        assertEquals( false, RestServletBase.isSafeHeaderValue( "https://evil.example.com\r\nSet-Cookie: x=1" ) );
+        assertFalse( RestServletBase.isSafeHeaderValue( "https://evil.example.com\r\nSet-Cookie: x=1" ) );
     }
 
     @Test
     void isSafeHeaderValue_acceptsOrdinaryOrigin() {
-        assertEquals( true, RestServletBase.isSafeHeaderValue( "https://wiki.example.com" ) );
+        assertTrue( RestServletBase.isSafeHeaderValue( "https://wiki.example.com" ) );
     }
 
     @Test
     void originMatches_rejectsEmptyCandidate() {
-        assertEquals( false, RestServletBase.originMatches( "https://wiki.example.com", "" ) );
+        assertFalse( RestServletBase.originMatches( "https://wiki.example.com", "" ) );
     }
 
     // ----- sanitizeParseError -----

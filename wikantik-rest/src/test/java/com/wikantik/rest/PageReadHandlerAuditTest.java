@@ -49,6 +49,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A read of a page that opts into read auditing ({@code audit_reads: true}, or a cluster listed for it) leaves exactly
@@ -151,6 +152,6 @@ class PageReadHandlerAuditTest {
         servlet.doGet( request, response );
 
         verify( audit ).record( any() );
-        assertEquals( true, sw.toString().contains( "Audited body." ), sw.toString() );
+        assertTrue( sw.toString().contains( "Audited body." ), sw.toString() );
     }
 }

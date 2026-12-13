@@ -41,6 +41,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @RequiresPostgres
 class AttachmentApiKeyFilterTest {
@@ -165,7 +166,7 @@ class AttachmentApiKeyFilterTest {
 
     @Test
     void agentTokenIs403() throws Exception {
-        assertEquals( true, AgentTokenAuth.isAgentToken( "wka_something" ) );
+        assertTrue( AgentTokenAuth.isAgentToken( "wka_something" ) );
         run( request( "Bearer wka_something" ) );
         assertEquals( 403, status.get() );
         assertEquals( "{\"error\":\"Key not authorized for attachments\"}", body.toString() );

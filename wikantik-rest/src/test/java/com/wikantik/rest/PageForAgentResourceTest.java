@@ -222,7 +222,7 @@ class PageForAgentResourceTest {
         assertEquals( "Wiring", outline.get( 0 ).getAsJsonObject().get( "text" ).getAsString() );
         assertTrue( data.has( "runbook" ) );
         assertTrue( data.get( "runbook" ).isJsonNull() );
-        assertEquals( false, data.get( "degraded" ).getAsBoolean() );
+        assertFalse( data.get( "degraded" ).getAsBoolean() );
         // Guard the optional/scalar fields too, so the toJson extraction refactor
         // cannot silently drop one.
         assertEquals( "Hybrid Retrieval", data.get( "title" ).getAsString() );
@@ -276,7 +276,7 @@ class PageForAgentResourceTest {
         // Fixture passes agentHints=null — should serialise as JSON null, not be absent.
         assertTrue( data.get( "agent_hints" ).isJsonNull(),
                 "fixture passes agentHints=null which should serialise as JSON null" );
-        assertEquals( false, data.get( "summary_synthesized" ).getAsBoolean() );
+        assertFalse( data.get( "summary_synthesized" ).getAsBoolean() );
     }
 
     @Test

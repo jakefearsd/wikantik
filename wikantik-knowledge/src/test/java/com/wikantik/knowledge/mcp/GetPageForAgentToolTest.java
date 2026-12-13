@@ -256,7 +256,7 @@ class GetPageForAgentToolTest {
         // Fixture passes agentHints=null — should serialise as JSON null, not be absent.
         assertTrue( body.get( "agent_hints" ).isJsonNull(),
                 "fixture passes agentHints=null which should serialise as JSON null" );
-        assertEquals( false, body.get( "summary_synthesized" ).getAsBoolean() );
+        assertFalse( body.get( "summary_synthesized" ).getAsBoolean() );
     }
 
     private static ForAgentProjection projection() {

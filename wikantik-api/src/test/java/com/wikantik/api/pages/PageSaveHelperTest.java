@@ -30,6 +30,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.util.Map;
 
@@ -151,7 +153,7 @@ class PageSaveHelperTest {
 
         assertEquals( 4, ex.getCurrentVersion() );
         assertEquals( 3, ex.getExpectedVersion() );
-        assertEquals( false, ex.isHashConflict() );
+        assertFalse( ex.isHashConflict() );
         verify( pm, never() ).saveText( any(), any() );
     }
 
@@ -170,7 +172,7 @@ class PageSaveHelperTest {
 
         assertEquals( 2, ex.getCurrentVersion() );
         assertEquals( 0, ex.getExpectedVersion() );
-        assertEquals( false, ex.isHashConflict() );
+        assertFalse( ex.isHashConflict() );
         verify( pm, never() ).saveText( any(), any() );
     }
 
@@ -215,7 +217,7 @@ class PageSaveHelperTest {
         final VersionConflictException ex = assertThrows( VersionConflictException.class,
                 () -> newHelper( pm ).saveText( "Doc", "body", options ) );
 
-        assertEquals( true, ex.isHashConflict() );
+        assertTrue( ex.isHashConflict() );
         verify( pm, never() ).saveText( any(), any() );
     }
 
@@ -289,9 +291,9 @@ class PageSaveHelperTest {
         verify( pm, never() ).getPureText( eq( "Doc" ), anyInt() );
         final ArgumentCaptor< String > textCaptor = ArgumentCaptor.forClass( String.class );
         verify( pm ).saveText( any(), textCaptor.capture() );
-        assertEquals( true, textCaptor.getValue().startsWith( "---" ) );
-        assertEquals( true, textCaptor.getValue().contains( "Brand New" ) );
-        assertEquals( true, textCaptor.getValue().contains( "body text" ) );
+        assertTrue( textCaptor.getValue().startsWith( "---" ) );
+        assertTrue( textCaptor.getValue().contains( "Brand New" ) );
+        assertTrue( textCaptor.getValue().contains( "body text" ) );
     }
 
     @Test
@@ -312,9 +314,9 @@ class PageSaveHelperTest {
         final ArgumentCaptor< String > textCaptor = ArgumentCaptor.forClass( String.class );
         verify( pm ).saveText( any(), textCaptor.capture() );
         final String saved = textCaptor.getValue();
-        assertEquals( true, saved.contains( "New Title" ) );   // caller override applied
-        assertEquals( true, saved.contains( "Reference" ) );   // existing field preserved
-        assertEquals( true, saved.contains( "new body" ) );
+        assertTrue( saved.contains( "New Title" ) );   // caller override applied
+        assertTrue( saved.contains( "Reference" ) );   // existing field preserved
+        assertTrue( saved.contains( "new body" ) );
     }
 
     @Test
@@ -430,7 +432,7 @@ class PageSaveHelperTest {
         guard.check( mock( Page.class ), "stored" );
         final VersionConflictException ex = assertThrows( VersionConflictException.class,
                 () -> guard.check( mock( Page.class ), "changed" ) );
-        assertEquals( true, ex.isHashConflict() );
+        assertTrue( ex.isHashConflict() );
     }
 
     @Test

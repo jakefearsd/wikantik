@@ -631,7 +631,7 @@ class EmbeddingIndexServiceTest {
         assertEquals( 3, countRows(), "all 3 rows present after reconcile" );
         // Chunk 0's vec must be unchanged (not re-embedded).
         final byte[] afterVec = fetchVec( ids.get( 0 ) );
-        assertTrue( Arrays.equals( originalVec, afterVec ),
+        assertArrayEquals( originalVec, afterVec,
             "chunk 0 vec must be unchanged (was not stale)" );
         assertTrue( hasEmbedding( ids.get( 1 ) ), "chunk 1 re-embedded" );
         assertTrue( hasEmbedding( ids.get( 2 ) ), "chunk 2 newly embedded" );

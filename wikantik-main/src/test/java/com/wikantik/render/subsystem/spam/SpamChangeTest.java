@@ -70,6 +70,6 @@ class SpamChangeTest {
     void equalsAgainstNonSpamChangeIsFalse() {
         final SpamChange unset = new SpamChange();
 
-        assertFalse( unset.equals( "not a SpamChange" ) );
+        assertNotEquals( unset, "not a SpamChange" );
     }
 }

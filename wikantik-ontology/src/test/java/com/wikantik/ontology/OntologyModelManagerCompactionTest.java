@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -221,7 +222,7 @@ class OntologyModelManagerCompactionTest {
                 final String after = kids.filter( p -> p.getFileName().toString().startsWith( "Data-" ) )
                         .map( p -> p.getFileName().toString() )
                         .findFirst().orElseThrow();
-                assertFalse( after.equals( before ), "compaction must move to a NEW generation directory" );
+                assertNotEquals( after, before, "compaction must move to a NEW generation directory" );
             }
         } finally {
             mgr.close();

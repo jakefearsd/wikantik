@@ -158,7 +158,7 @@ class WorkIntakeJsonTest {
             T0, null, null ), null );
         assertTrue( c.get( "editedAt" ).isJsonNull() );
         assertTrue( c.get( "removedAt" ).isJsonNull() );
-        assertEquals( false, c.get( "mine" ).getAsBoolean() );
+        assertFalse( c.get( "mine" ).getAsBoolean() );
         assertEquals( 0, c.getAsJsonArray( "mentions" ).size() );
     }
 }

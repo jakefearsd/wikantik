@@ -32,6 +32,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Pins the attachments migration: metadata, bytes, and what the app role may delete (work management part 7). */
 @RequiresPostgres
@@ -166,13 +167,13 @@ class WorkAttachmentsSchemaTest {
         final List< String > before = schema();
         exec( sql );
         assertEquals( before, schema() );
-        assertEquals( true, before.stream().anyMatch( r -> r.contains( "CHECK" ) && r.contains( "size_bytes >= 0" ) ) );
+        assertTrue( before.stream().anyMatch( r -> r.contains( "CHECK" ) && r.contains( "size_bytes >= 0" ) ) );
         attachment();
     }
 
     @Test
     void theLicenceHeaderIsWhole() throws Exception {
-        assertEquals( true, migration().startsWith( "-- Licensed to the Apache Software Foundation" ) );
-        assertEquals( true, migration().contains( "-- under the License.\n" ) );
+        assertTrue( migration().startsWith( "-- Licensed to the Apache Software Foundation" ) );
+        assertTrue( migration().contains( "-- under the License.\n" ) );
     }
 }

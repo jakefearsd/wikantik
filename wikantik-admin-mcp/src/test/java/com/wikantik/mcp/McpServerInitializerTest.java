@@ -49,6 +49,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * Verifies the wiring contract that the IT regression caught: the initializer must
@@ -184,17 +186,17 @@ class McpServerInitializerTest {
     void driftReportsBothDirectionsAndIsEmptyOnlyWhenInSync() {
         final McpServerInitializer.ToolNameDrift inSync = McpServerInitializer.computeToolNameDrift(
             "read_page and update_page", java.util.Set.of( "read_page", "update_page" ) );
-        assertEquals( true, inSync.isEmpty() );
+        assertTrue( inSync.isEmpty() );
 
         final McpServerInitializer.ToolNameDrift drift = McpServerInitializer.computeToolNameDrift(
             "read_page and get_ghost", java.util.Set.of( "read_page", "update_page" ) );
         assertEquals( java.util.Set.of( "get_ghost" ), drift.mentionedButNotRegistered() );
         assertEquals( java.util.Set.of( "update_page" ), drift.registeredButNotMentioned() );
-        assertEquals( false, drift.isEmpty() );
+        assertFalse( drift.isEmpty() );
 
-        assertEquals( false, McpServerInitializer.computeToolNameDrift( "read_page", java.util.Set.of( "read_page", "x_y" ) )
+        assertFalse( McpServerInitializer.computeToolNameDrift( "read_page", java.util.Set.of( "read_page", "x_y" ) )
             .isEmpty(), "registered-but-unmentioned alone is drift" );
-        assertEquals( false, McpServerInitializer.computeToolNameDrift( "read_page get_ghost", java.util.Set.of( "read_page" ) )
+        assertFalse( McpServerInitializer.computeToolNameDrift( "read_page get_ghost", java.util.Set.of( "read_page" ) )
             .isEmpty(), "mentioned-but-unregistered alone is drift" );
     }
 

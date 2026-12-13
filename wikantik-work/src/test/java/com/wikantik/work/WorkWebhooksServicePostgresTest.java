@@ -79,8 +79,7 @@ class WorkWebhooksServicePostgresTest {
         }
         assertEquals( 1, listed.size() );
         assertEquals( List.of( "status" ), updated.eventTypes() );
-        assertTrue( fx.store.notifyStores().webhooks().byId( made.webhook().id() ).orElseThrow().secret()
-            .equals( made.secret() ), "stored as issued" );
+        assertEquals( fx.store.notifyStores().webhooks().byId( made.webhook().id() ).orElseThrow().secret(), made.secret(), "stored as issued" );
     }
 
     @Test

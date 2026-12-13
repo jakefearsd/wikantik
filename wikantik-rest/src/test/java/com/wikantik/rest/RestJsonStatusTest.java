@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** {@link RestJson#sendJsonKeepingNulls(HttpServletResponse, int, Object)} and the null-tolerant error message. */
 class RestJsonStatusTest {
@@ -60,6 +61,6 @@ class RestJsonStatusTest {
         RestJson.sendError( resp, 500, null );
 
         verify( resp ).setStatus( 500 );
-        assertEquals( true, com.google.gson.JsonParser.parseString( out.toString() ).getAsJsonObject().get( "error" ).getAsBoolean() );
+        assertTrue( com.google.gson.JsonParser.parseString( out.toString() ).getAsJsonObject().get( "error" ).getAsBoolean() );
     }
 }

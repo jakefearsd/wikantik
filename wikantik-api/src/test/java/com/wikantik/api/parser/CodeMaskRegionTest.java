@@ -23,6 +23,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * Pins exactly which offsets {@link CodeMask} marks as code. Each case is the Markdown with the expected code
@@ -276,7 +278,7 @@ class CodeMaskRegionTest {
     void crlfLineEndingsDoNotBreakListAndFenceDetection() {
         final String text = "- item\r\n  ```\r\n  code\r\n  ```\r\nafter";
         final boolean[] m = CodeMask.of( text );
-        assertEquals( true, m[ text.indexOf( "code" ) ] );
-        assertEquals( false, m[ text.indexOf( "after" ) ] );
+        assertTrue( m[ text.indexOf( "code" ) ] );
+        assertFalse( m[ text.indexOf( "after" ) ] );
     }
 }

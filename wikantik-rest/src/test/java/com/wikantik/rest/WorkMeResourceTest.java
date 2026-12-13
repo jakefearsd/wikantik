@@ -32,6 +32,8 @@ import static com.wikantik.rest.WorkHttp.ALICE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class WorkMeResourceTest {
 
@@ -60,8 +62,8 @@ class WorkMeResourceTest {
         Mockito.when( notifications.preference( ALICE ) ).thenReturn(
             new com.wikantik.work.NotifyPreference( com.wikantik.work.EmailMode.DAILY, true, false ) );
         final JsonObject n = get().json().getAsJsonObject().getAsJsonObject( "notify" );
-        assertEquals( true, n.get( "emailAvailable" ).getAsBoolean() );
-        assertEquals( false, n.get( "webhooksAvailable" ).getAsBoolean() );
+        assertTrue( n.get( "emailAvailable" ).getAsBoolean() );
+        assertFalse( n.get( "webhooksAvailable" ).getAsBoolean() );
         assertEquals( 2, n.size(), "the caller's email choice is on notify-prefs, not here" );
     }
 
@@ -112,7 +114,7 @@ class WorkMeResourceTest {
         assertEquals( "human", w.get( "byKind" ).getAsString() );
         assertEquals( "please review the migration", w.get( "note" ).getAsString() );
         assertEquals( "2026-11-15T09:00:00Z", w.get( "at" ).getAsString() );
-        assertEquals( false, w.has( "by" ), "a login is for admins only" );
+        assertFalse( w.has( "by" ), "a login is for admins only" );
     }
 
     @Test
@@ -142,7 +144,7 @@ class WorkMeResourceTest {
             .getAsJsonObject( "waiting" );
         assertEquals( "builder", w.get( "byName" ).getAsString() );
         assertEquals( "agent", w.get( "byKind" ).getAsString() );
-        assertEquals( false, w.has( "by" ) );
+        assertFalse( w.has( "by" ) );
     }
 
     @Test
@@ -152,8 +154,8 @@ class WorkMeResourceTest {
         final JsonObject w = get().json().getAsJsonObject().getAsJsonArray( "waitingOn" ).get( 0 ).getAsJsonObject()
             .getAsJsonObject( "waiting" );
         assertEquals( "mentioned", w.get( "reason" ).getAsString() );
-        assertEquals( true, w.get( "byName" ).isJsonNull() );
-        assertEquals( true, w.get( "note" ).isJsonNull() );
+        assertTrue( w.get( "byName" ).isJsonNull() );
+        assertTrue( w.get( "note" ).isJsonNull() );
     }
 
     @Test
@@ -173,7 +175,7 @@ class WorkMeResourceTest {
         Mockito.when( svc.waitingOn( any() ) ).thenThrow( new java.sql.SQLException( "boom" ) );
         final WorkHttp.Result r = get();
         assertEquals( 500, r.status() );
-        assertEquals( false, r.body().contains( "boom" ) );
+        assertFalse( r.body().contains( "boom" ) );
     }
 
     @Test
@@ -186,8 +188,8 @@ class WorkMeResourceTest {
             new WorkService.ProjectRole( archived, WorkRole.MEMBER ),
             new WorkService.ProjectRole( WorkHttp.project( "NEW" ), WorkRole.MEMBER ) ) );
         final var projects = get().json().getAsJsonObject().getAsJsonArray( "projects" );
-        assertEquals( true, projects.get( 0 ).getAsJsonObject().get( "archived" ).getAsBoolean() );
-        assertEquals( false, projects.get( 1 ).getAsJsonObject().get( "archived" ).getAsBoolean() );
+        assertTrue( projects.get( 0 ).getAsJsonObject().get( "archived" ).getAsBoolean() );
+        assertFalse( projects.get( 1 ).getAsJsonObject().get( "archived" ).getAsBoolean() );
     }
 
     @Test

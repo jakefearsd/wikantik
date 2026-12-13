@@ -27,6 +27,7 @@ import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * Pins the audit-time cluster-slug rule to the save-time one.
@@ -73,7 +74,7 @@ class ClusterSlugParityTest {
     @Test
     void singleSubClusterLevel_isAcceptedByBoth() {
         assertTrue( SCHEMA.matcher( "retrieval/hybrid" ).matches(), "Baseline: the schema allows one level." );
-        assertEquals( false, auditFlagsIt( "retrieval/hybrid" ),
+        assertFalse( auditFlagsIt( "retrieval/hybrid" ),
             "One parent/sub level is legal and must not be flagged." );
     }
 

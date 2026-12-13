@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.util.List;
 
@@ -123,7 +124,7 @@ class WikiLinkSyntaxTest {
     @Test void escapes() {
         assertEquals( List.of( "x" ), targets( "\\\\[[x]]" ) );
         final var r = WikiLinkSyntax.findAll( "\\![[x]]" ).get( 0 );
-        assertEquals( "x", r.target() );  assertEquals( false, r.embed() );  assertEquals( 2, r.start() );
+        assertEquals( "x", r.target() );  assertFalse( r.embed() );  assertEquals( 2, r.start() );
     }
 
     @Test void edgeCases() {
@@ -158,7 +159,7 @@ class WikiLinkSyntaxTest {
         final var r = one( "[[/odd]]" );
         assertEquals( "/odd", r.target() );
         assertEquals( r.nameFrom() + 4, r.nameTo(), "the name range covers the whole target" );
-        assertEquals( false, r.isAttachment() );
+        assertFalse( r.isAttachment() );
     }
 
     @Test void theNameRangeStopsAtTheOwnerSlash() {

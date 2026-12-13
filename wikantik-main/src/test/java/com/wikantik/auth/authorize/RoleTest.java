@@ -232,15 +232,15 @@ public class RoleTest
         final Role r1 = new Role( "Admin" );
         assertNotEquals( null, r1 );
         // Also test explicitly via equals(null)
-        assertFalse( r1.equals( null ) );
+        assertNotEquals( r1, null );
     }
 
     @Test
     public void testEqualsNonRoleObject()
     {
         final Role r1 = new Role( "Admin" );
-        assertFalse( r1.equals( "Admin" ) );
-        assertFalse( r1.equals( Integer.valueOf( 42 ) ) );
+        assertNotEquals( r1, "Admin" );
+        assertNotEquals( r1, Integer.valueOf( 42 ) );
     }
 
     @Test

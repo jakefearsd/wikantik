@@ -42,6 +42,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CreateItemToolTest {
 
@@ -178,7 +179,7 @@ class CreateItemToolTest {
     void otherFieldsAreRejectedByName( final String field ) {
         final var r = tool.call( w.agent, args( "project", "PLAT", "level", "task", "title", "T", field, "x" ) );
         assertEquals( Boolean.TRUE, r.isError() );
-        assertEquals( true, WorkMcpFixture.text( r ).startsWith( field + ": " ), WorkMcpFixture.text( r ) );
+        assertTrue( WorkMcpFixture.text( r ).startsWith( field + ": " ), WorkMcpFixture.text( r ) );
         verifyNoInteractions( w.svc );
     }
 
@@ -207,9 +208,9 @@ class CreateItemToolTest {
 
     @Test
     void anUnknownLevelOrKindIsAValidationErrorByName() {
-        assertEquals( true, WorkMcpFixture.text( tool.call( w.agent,
+        assertTrue( WorkMcpFixture.text( tool.call( w.agent,
             args( "project", "P", "level", "saga", "title", "T" ) ) ).startsWith( "level: " ) );
-        assertEquals( true, WorkMcpFixture.text( tool.call( w.agent,
+        assertTrue( WorkMcpFixture.text( tool.call( w.agent,
             args( "project", "P", "level", "task", "kind", "magic", "title", "T" ) ) ).startsWith( "kind: " ) );
         verifyNoInteractions( w.svc );
     }

@@ -42,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WorkProductResourceTest {
 
@@ -298,7 +299,7 @@ class WorkProductResourceTest {
         final JsonObject hook = call( "GET", null, null ).json().getAsJsonArray().get( 0 ).getAsJsonObject()
             .getAsJsonObject( "hook" );
         assertEquals( java.util.Set.of( "enabled", "enabledAt", "lastReceivedAt" ), hook.keySet() );
-        assertEquals( true, hook.get( "enabled" ).getAsBoolean() );
+        assertTrue( hook.get( "enabled" ).getAsBoolean() );
         assertEquals( "2026-11-20T10:00:00Z", hook.get( "enabledAt" ).getAsString() );
         assertEquals( "2026-11-20T10:01:00Z", hook.get( "lastReceivedAt" ).getAsString() );
     }
@@ -308,9 +309,9 @@ class WorkProductResourceTest {
         asRoot();
         final JsonObject hook = call( "GET", null, null ).json().getAsJsonArray().get( 0 ).getAsJsonObject()
             .getAsJsonObject( "hook" );
-        assertEquals( false, hook.get( "enabled" ).getAsBoolean() );
-        assertEquals( true, hook.get( "enabledAt" ).isJsonNull() );
-        assertEquals( true, hook.get( "lastReceivedAt" ).isJsonNull() );
+        assertFalse( hook.get( "enabled" ).getAsBoolean() );
+        assertTrue( hook.get( "enabledAt" ).isJsonNull() );
+        assertTrue( hook.get( "lastReceivedAt" ).isJsonNull() );
     }
 
     @Test

@@ -283,7 +283,7 @@ class WorkJsonTest {
         final JsonObject o = WorkJson.GSON.toJsonTree( i ).getAsJsonObject();
         assertEquals( 7, o.get( "sprintId" ).getAsLong() );
         assertEquals( 2.5, o.get( "estimate" ).getAsDouble() );
-        assertEquals( true, WorkJson.GSON.toJsonTree( base ).getAsJsonObject().get( "sprintId" ).isJsonNull() );
+        assertTrue( WorkJson.GSON.toJsonTree( base ).getAsJsonObject().get( "sprintId" ).isJsonNull() );
     }
 
     @Test

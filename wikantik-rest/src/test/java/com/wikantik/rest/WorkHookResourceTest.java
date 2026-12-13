@@ -62,6 +62,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
 /** The inbound code-host hook: one 404 for every refusal, 413 before any check, 204 for anything verified. */
 class WorkHookResourceTest {
@@ -240,7 +241,7 @@ class WorkHookResourceTest {
         run( request( "POST", "/plat/github", raw, GITHUB_PUSH, "application/json" ) );
         final ArgumentCaptor< byte[] > seen = ArgumentCaptor.forClass( byte[].class );
         verify( host ).authenticate( eq( "plat" ), eq( "github" ), seen.capture(), any() );
-        assertTrue( java.util.Arrays.equals( raw, seen.getValue() ) );
+        assertArrayEquals( raw, seen.getValue() );
     }
 
     @Test

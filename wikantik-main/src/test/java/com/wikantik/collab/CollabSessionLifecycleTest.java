@@ -53,6 +53,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /**
  * Phase 2 Task 3: the session lifecycle (docs/MultiEdit.MD A1, A3, A5, A12, A13 and section 7.4's delete/rename):
@@ -267,7 +268,7 @@ class CollabSessionLifecycleTest {
         assertEquals( 409, type( ada, "ada", 0, "x" ).status() );
         // another author never replaces it
         final JoinResponse mal = session.join( new JoinRequest( "mal", again.clientId(), "mal", null, null, null ) );
-        assertFalse( again.clientId().equals( mal.clientId() ) );
+        assertNotEquals( again.clientId(), mal.clientId() );
         assertEquals( 2, session.view().participants() );
     }
 

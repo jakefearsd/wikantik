@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 class CollabTextTest {
 
@@ -94,6 +95,6 @@ class CollabTextTest {
             CollabText.contentHash( "a\r\nb\r\n" ) );
         assertEquals( CollabText.contentHash( "a\nb\n" ), CollabText.contentHash( "a\r\nb\r\n" ) );
         assertEquals( 64, CollabText.contentHash( "" ).length() );
-        assertFalse( CollabText.contentHash( "a\n" ).equals( CollabText.contentHash( "b\n" ) ) );
+        assertNotEquals( CollabText.contentHash( "a\n" ), CollabText.contentHash( "b\n" ) );
     }
 }

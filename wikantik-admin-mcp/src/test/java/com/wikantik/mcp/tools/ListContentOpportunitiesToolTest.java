@@ -233,6 +233,6 @@ class ListContentOpportunitiesToolTest {
         assertEquals( "2026-08-01", out.get( "generatedAt" ).getAsString() );
         final var o = out.getAsJsonArray( "opportunities" ).get( 0 ).getAsJsonObject();
         assertTrue( !o.has( "firstSeen" ) || o.get( "firstSeen" ).isJsonNull() );
-        assertEquals( true, o.get( "calibrated" ).getAsBoolean() );
+        assertTrue( o.get( "calibrated" ).getAsBoolean() );
     }
 }

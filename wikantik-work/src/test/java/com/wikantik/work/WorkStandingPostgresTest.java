@@ -78,7 +78,7 @@ class WorkStandingPostgresTest {
         final Actor system = Actor.system( "github" );
         assertEquals( Optional.empty(), standing.roleIn( p1, system ) );
         assertEquals( List.of(), standing.visibleProjects( system ) );
-        assertEquals( false, standing.seesProject( p1, system ) );
+        assertFalse( standing.seesProject( p1, system ) );
     }
 
     private Optional< WorkRole > role( final Actor actor ) throws SQLException {
@@ -166,25 +166,25 @@ class WorkStandingPostgresTest {
     @Test
     void seesProjectIsTrueForAViewer() throws SQLException {
         member( p1, "ana", "user", WorkRole.VIEWER );
-        assertEquals( true, standing.seesProject( p1, ana() ) );
+        assertTrue( standing.seesProject( p1, ana() ) );
     }
 
     @Test
     void seesProjectIsFalseForAStranger() throws SQLException {
-        assertEquals( false, standing.seesProject( p1, ana() ) );
+        assertFalse( standing.seesProject( p1, ana() ) );
     }
 
     @Test
     void seesProjectIsTrueForAWikiAdminWithNoRow() throws SQLException {
-        assertEquals( true, standing.seesProject( p1, Actor.human( "root", Set.of(), true ) ) );
+        assertTrue( standing.seesProject( p1, Actor.human( "root", Set.of(), true ) ) );
     }
 
     @Test
     void seesProjectIsFalseForAMemberAgentUnderAStrangerSponsor() throws SQLException {
         agentIs( p1, WorkRole.MEMBER );
-        assertEquals( false, standing.seesProject( p1, agent( ana() ) ) );
+        assertFalse( standing.seesProject( p1, agent( ana() ) ) );
         member( p1, "ana", "user", WorkRole.VIEWER );
-        assertEquals( true, standing.seesProject( p1, agent( ana() ) ) );
+        assertTrue( standing.seesProject( p1, agent( ana() ) ) );
     }
 
     private static List< String > keys( final List< Project > projects ) {

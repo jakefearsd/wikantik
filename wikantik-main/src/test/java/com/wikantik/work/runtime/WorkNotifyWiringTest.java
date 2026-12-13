@@ -26,6 +26,7 @@ import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WorkNotifyWiringTest {
 
@@ -67,7 +68,7 @@ class WorkNotifyWiringTest {
         assertFalse( WorkNotifyWiring.settings( new Properties() ).webhooksEnabled() );
         final Properties p = new Properties();
         p.setProperty( WorkNotifyWiring.PROP_WEBHOOKS_ENABLED, "true" );
-        assertEquals( true, WorkNotifyWiring.settings( p ).webhooksEnabled() );
+        assertTrue( WorkNotifyWiring.settings( p ).webhooksEnabled() );
     }
 
     @Test
@@ -109,7 +110,7 @@ class WorkNotifyWiringTest {
         p.setProperty( WorkNotifyWiring.PROP_EMAIL_ENABLED, "true" );
         assertFalse( WorkNotifyWiring.settings( p ).emailEnabled(), "no base URL: off" );
         p.setProperty( "wikantik.baseURL", "https://wiki.example.com/" );
-        assertEquals( true, WorkNotifyWiring.settings( p ).emailEnabled() );
+        assertTrue( WorkNotifyWiring.settings( p ).emailEnabled() );
         p.setProperty( WorkNotifyWiring.PROP_EMAIL_ENABLED, "false" );
         assertFalse( WorkNotifyWiring.settings( p ).emailEnabled() );
     }

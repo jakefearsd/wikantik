@@ -205,7 +205,7 @@ class WikiPrincipalTest {
             final WikiPrincipal p = new WikiPrincipal( "Alice" );
             assertNotEquals( null, p );
             //noinspection SimplifiableAssertion
-            assertFalse( p.equals( null ) );
+            assertNotEquals( p, null );
         }
 
         @Test

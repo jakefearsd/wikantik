@@ -54,6 +54,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class BackpressureFilterTest {
 
@@ -252,10 +253,10 @@ class BackpressureFilterTest {
         assertTrue( BackpressureFilter.isExempt( "/metrics" ) );
         assertTrue( BackpressureFilter.isExempt( "/favicon.ico" ) );
         // Reasonable non-exempt paths.
-        assertEquals( false, BackpressureFilter.isExempt( "/api/pages/Main" ) );
-        assertEquals( false, BackpressureFilter.isExempt( "/api/search" ) );
-        assertEquals( false, BackpressureFilter.isExempt( "/" ) );
-        assertEquals( false, BackpressureFilter.isExempt( null ) );
+        assertFalse( BackpressureFilter.isExempt( "/api/pages/Main" ) );
+        assertFalse( BackpressureFilter.isExempt( "/api/search" ) );
+        assertFalse( BackpressureFilter.isExempt( "/" ) );
+        assertFalse( BackpressureFilter.isExempt( null ) );
     }
 
     @Test

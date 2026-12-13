@@ -38,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * What the work API answers to a body it cannot read and to values that are missing, blank or of the wrong type:
@@ -195,7 +196,7 @@ class WorkRequestEdgesTest {
         final ArgumentCaptor< Integer > limit = ArgumentCaptor.forClass( Integer.class );
         Mockito.verify( svc.claims(), Mockito.times( 2 ) ).claimable( eq( ALICE ), any(), any(), limit.capture() );
         assertEquals( 20, limit.getAllValues().get( 0 ) );
-        assertEquals( true, limit.getAllValues().get( 1 ) < 5000 );
+        assertTrue( limit.getAllValues().get( 1 ) < 5000 );
     }
 
     // ---- projects
@@ -253,7 +254,7 @@ class WorkRequestEdgesTest {
             assertEquals( wrong, org.junit.jupiter.api.Assertions.assertThrows(
                 com.wikantik.work.WorkValidationException.class, () -> WorkChangeJson.text( b, wrong ) ).field() );
         }
-        assertEquals( true, WorkChangeJson.approved( b ) );
+        assertTrue( WorkChangeJson.approved( b ) );
         for ( final String body : List.of( "{}", "{\"approved\":null}", "{\"approved\":\"yes\"}", "{\"approved\":1}",
             "{\"approved\":[true]}" ) ) {
             assertEquals( "approved", org.junit.jupiter.api.Assertions.assertThrows(

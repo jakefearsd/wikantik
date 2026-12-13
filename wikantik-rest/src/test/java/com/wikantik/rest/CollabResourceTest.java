@@ -96,6 +96,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /**
  * {@code /api/collab/*} (docs/MultiEdit.MD section 6.2 as amended) over a real {@link CollabSessionRegistry} on the
@@ -1612,8 +1613,8 @@ class CollabResourceTest {
     void oneUsersTwoJoinsAreTwoParticipants() throws Exception {
         final Joined first = join( "ada" );
         final Joined second = join( "ada" );
-        assertFalse( first.participantId.equals( second.participantId ), "two tabs, two participants" );
-        assertFalse( first.clientId.equals( second.clientId ) );
+        assertNotEquals( first.participantId, second.participantId, "two tabs, two participants" );
+        assertNotEquals( first.clientId, second.clientId );
         assertEquals( first.sessionId, second.sessionId );
         assertTrue( session( first ).hasParticipant( first.participantId ) );
         assertTrue( session( first ).hasParticipant( second.participantId ) );

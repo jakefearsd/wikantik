@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SentenceSplitterTest {
 
@@ -47,7 +48,7 @@ class SentenceSplitterTest {
         final List< String > chunks = SentenceSplitter.split( "Hi there. " + longSentence + ". Bye.", 5 );
         // Every chunk respects the budget (a trailing space may add one char to a full chunk).
         for ( final String c : chunks ) {
-            assertEquals( true, c.trim().length() <= 20, "chunk over budget: [" + c + "]" );
+            assertTrue( c.trim().length() <= 20, "chunk over budget: [" + c + "]" );
         }
         // Pinned current behaviour: the fallback keeps filling the open chunk holding the preceding short sentence.
         assertEquals( "Hi there. word word ", chunks.get( 0 ) );

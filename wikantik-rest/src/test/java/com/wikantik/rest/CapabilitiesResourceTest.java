@@ -113,6 +113,7 @@ class CapabilitiesResourceTest {
     @Test
     void testHybridSearchTrueWhenFlagOn() throws Exception {
         engine.getWikiProperties().setProperty( "wikantik.search.hybrid.enabled", "true" );
+        engine.getWikiProperties().setProperty( "wikantik.genai.mode", "full" ); // the ceiling: "none" turns it off
         assertTrue( doGetAsJson().get( "hybridSearch" ).getAsBoolean() );
     }
 

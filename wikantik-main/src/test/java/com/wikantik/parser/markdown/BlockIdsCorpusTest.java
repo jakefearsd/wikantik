@@ -44,7 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BlockIdsCorpusTest {
 
     private static final int ASSIGN_EVERY = 40;
-    private static final int THREADS = 4;
+    private static final int THREADS = 2; // as FuzzStreams.STREAMS_DEEP: 0.5C forks x 2 fill the cores
 
     /** One page's result: its block count and its problems. */
     private record Checked( int blocks, List< String > problems ) { }

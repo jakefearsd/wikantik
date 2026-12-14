@@ -69,3 +69,5 @@ loadtest/slugs.local.txt
 /.bluegreen.log
 /.bluegreen.log.1
 /.bluegreen.lock
+# surefire runOrder=balanced statistics (wikantik-main)
+.surefire-*

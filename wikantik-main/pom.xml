@@ -517,7 +517,19 @@
                     <includes>
                         <include>**/*Test.java</include>
                     </includes>
-                    <runOrder>random</runOrder>
+                    <!-- balanced: the slowest classes (per the last run's .surefire-* statistics file in
+                         this folder, kept across clean) start first, so no long fuzz class lands at the
+                         tail of the run. A run without the file falls back to the default order. -->
+                    <runOrder>balanced</runOrder>
+                    <!-- balanced no longer shuffles methods, so JUnit does: each class's methods run in a
+                         random order (the seed is logged; -Djunit.jupiter.execution.order.random.seed=<seed>
+                         replays it). Set here, not in a junit-platform.properties: that file would ship in
+                         the test-jar and reorder every module that depends on it. -->
+                    <properties>
+                        <configurationParameters>
+                            junit.jupiter.testmethod.order.default = org.junit.jupiter.api.MethodOrderer$Random
+                        </configurationParameters>
+                    </properties>
                     <!-- Fork-level parallelism: partitions test classes across JVMs.
                          (The old <parallel>all</parallel> was a silent no-op — that
                          parameter only applies to the JUnit 4 provider, not JUnit 5.)

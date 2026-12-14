@@ -36,6 +36,8 @@ import org.junit.jupiter.api.Test;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -45,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import org.junit.jupiter.api.function.ThrowingSupplier;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -55,6 +58,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MarkdownParserRenderBudgetTest {
 
     private static final String CRAFTED = "intro para\n\n{edit" + " ".repeat( 200_000 ) + "x\n\nTAIL-MARKER";
+
+    /** The render's own CPU time; an unbudgeted (quadratic) render of {@link #CRAFTED} takes minutes. */
+    private static final Duration BUDGET = Duration.ofSeconds( 5 );
+    /** Wall clock, only so a hang fails instead of stalling the run: it also counts time other forks hold the CPU. */
+    private static final Duration HANG_GUARD = Duration.ofSeconds( 60 );
 
     private final AtomicInteger parses = new AtomicInteger();
     private TestEngine engine;
@@ -92,8 +100,8 @@ class MarkdownParserRenderBudgetTest {
     }
 
     @Test
-    void quadraticAttributeInputRendersWithinBudget() {
-        final String html = assertTimeoutPreemptively( Duration.ofSeconds( 5 ), () -> view( "RbQuadratic", CRAFTED ) );
+    void quadraticAttributeInputRendersWithinBudget() throws Exception {
+        final String html = withinBudget( () -> view( "RbQuadratic", CRAFTED ) );
         assertTrue( html.contains( "intro para" ), html );
         assertTrue( html.contains( "TAIL-MARKER" ), html );
     }
@@ -113,10 +121,10 @@ class MarkdownParserRenderBudgetTest {
 
     @Test
     void fallbackIsCached() throws Exception {
-        assertTimeoutPreemptively( Duration.ofSeconds( 5 ), () -> view( "RbCached", CRAFTED ) );
+        withinBudget( () -> view( "RbCached", CRAFTED ) );
         final int afterFirst = parses.get();
         assertTrue( afterFirst >= 1 );
-        assertTimeoutPreemptively( Duration.ofSeconds( 5 ), () -> view( "RbCached", CRAFTED ) );
+        withinBudget( () -> view( "RbCached", CRAFTED ) );
         assertEquals( afterFirst, parses.get(), "the second view of the crafted page must not re-enter the parser" );
     }
 
@@ -174,17 +182,37 @@ class MarkdownParserRenderBudgetTest {
                 engine.getManager( PageManager.class ).getPureText( name, -1 ) );
     }
 
+    /**
+     * Runs the save-and-render under the {@link #HANG_GUARD} and fails when it spent more than {@link #BUDGET} of
+     * its own thread's CPU. Wall clock alone failed under --all, where the deep fuzz classes start beside this one.
+     * The engine boots first, outside the measurement.
+     */
+    private String withinBudget( final ThrowingSupplier< String > render ) throws Exception {
+        if ( engine == null ) {
+            boot();
+        }
+        return assertTimeoutPreemptively( HANG_GUARD, () -> {
+            final ThreadMXBean threads = ManagementFactory.getThreadMXBean();
+            final long before = threads.getCurrentThreadCpuTime();
+            final String html = render.get();
+            final long spent = threads.getCurrentThreadCpuTime() - before;
+            assertTrue( spent <= BUDGET.toNanos(),
+                    () -> "the render used " + spent / 1_000_000 + " ms of CPU; its budget is " + BUDGET.toMillis() + " ms" );
+            return html;
+        } );
+    }
+
     /** #128: the $$ pre-pass parses the page to find its blocks; that parse must not run the attributes extension unbudgeted. */
     @Test
-    void aPageWithDisplayMathAndTheQuadraticAttributeInputRendersWithinBudget() {
-        final String html = assertTimeoutPreemptively( Duration.ofSeconds( 5 ), () -> view( "RbMathQuadratic", "$$\nm\n$$\n\n" + CRAFTED ) );
+    void aPageWithDisplayMathAndTheQuadraticAttributeInputRendersWithinBudget() throws Exception {
+        final String html = withinBudget( () -> view( "RbMathQuadratic", "$$\nm\n$$\n\n" + CRAFTED ) );
         assertTrue( html.contains( "math-display" ) && html.contains( "TAIL-MARKER" ), html );
     }
 
     @Test
-    void aPageWithDisplayMathThatOverflowsTheAttributesParserStillRenders() {
+    void aPageWithDisplayMathThatOverflowsTheAttributesParserStillRenders() throws Exception {
         final String overflowing = "x {" + "a ".repeat( 20_000 ) + "}\n\n$$\ny\n$$\n\nTAIL-MARKER";
-        final String html = assertTimeoutPreemptively( Duration.ofSeconds( 5 ), () -> view( "RbMathOverflow", overflowing ) );
+        final String html = withinBudget( () -> view( "RbMathOverflow", overflowing ) );
         assertTrue( html.contains( "TAIL-MARKER" ), html );
     }
 
@@ -193,10 +221,10 @@ class MarkdownParserRenderBudgetTest {
         // A stack overflow depends on how deep the render already is (a nested render has less stack), not only on the
         // text, so its fallback must not be kept for the top-level view.
         final String overflowing = "x {" + "a ".repeat( 20_000 ) + "}\n\nTAIL-MARKER";
-        final String html = assertTimeoutPreemptively( Duration.ofSeconds( 5 ), () -> view( "RbOverflow", overflowing ) );
+        final String html = withinBudget( () -> view( "RbOverflow", overflowing ) );
         assertTrue( html.contains( "TAIL-MARKER" ), html );
         final int afterFirst = parses.get();
-        assertTimeoutPreemptively( Duration.ofSeconds( 5 ), () -> viewSaved( "RbOverflow" ) );
+        withinBudget( () -> viewSaved( "RbOverflow" ) );
         assertTrue( parses.get() > afterFirst, "a stack-overflow fallback must be parsed again, not served from the cache" );
     }
 

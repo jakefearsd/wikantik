@@ -65,7 +65,8 @@ The summary's "Tests run: N" line for a phase is the last module's count, not th
 ## Handle flaky tests
 
 - Re-run the failing test alone first: `mvn test -pl <module> -Dtest=<Class>#<method>`.
-- If a class fails differently on each run, suspect order-dependent shared state: `wikantik-main` sets surefire `runOrder` to `random`. Force a sequential run with `-Dwikantik.surefire.forkCount=1`.
+- If a class fails differently on each run, suspect order-dependent shared state: `wikantik-main` runs the methods of each class in a random order (`MethodOrderer$Random` in its surefire `configurationParameters`; JUnit logs the seed, and `-Djunit.jupiter.execution.order.random.seed=<seed>` replays it). Its classes run slowest-first (surefire `runOrder=balanced`, timed by the `.surefire-*` file in the module folder). Force a sequential run with `-Dwikantik.surefire.forkCount=1`.
+- A test that bounds how long an input takes should bound its own thread's CPU time and keep wall clock only as a hang guard (`MarkdownParserRenderBudgetTest.withinBudget`): in `--all` the deep fuzz classes start beside it and wall clock counts their time too.
 - Vitest hook tests can fail under concurrency; re-run the file in isolation before you chase the failure.
 - A red gate is fixed in the session, not set aside as pre-existing.
 - The weekly CI job is the only CI run of the Java unit suite and the coverage floors; see [CI.md](CI.md). Mirror it locally with `mvn clean install -DskipITs -Pcoverage` before you dispatch it.

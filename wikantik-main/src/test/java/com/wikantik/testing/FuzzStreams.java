@@ -35,8 +35,12 @@ import java.util.concurrent.Future;
  */
 public final class FuzzStreams {
 
-    /** Streams in a deep run. */
-    public static final int STREAMS_DEEP = 4;
+    /**
+     * Streams in a deep run. Two, not more: the module runs 0.5C forks and runOrder=balanced starts the longest
+     * classes, these among them, together, so 8 forks x 2 streams fill the cores; at 4 the oversubscription broke
+     * the wall-clock linear-time budgets running beside them.
+     */
+    public static final int STREAMS_DEEP = 2;
 
     /** The number of streams for this run: {@link #STREAMS_DEEP} when deep, one in the gate. */
     public static final int STREAMS = Fuzz.deep() ? STREAMS_DEEP : 1;

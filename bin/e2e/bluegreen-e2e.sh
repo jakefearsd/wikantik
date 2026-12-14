@@ -103,6 +103,11 @@ for v in $(compgen -e); do
     esac
 done
 export COMPOSE_PROJECT_NAME="${PROJECT}"
+# A 15 s lease (the HA IT's period) instead of the production 30 s: the crash takeover and every boot that
+# waits out an unreleased lease finish in half the time. The slots get it through the scratch .env JAVA_OPTS
+# below; bluegreen.sh is told the same period, and polls every second instead of every two.
+E2E_LEASE_SECONDS=15
+export LEASE_SECONDS="${E2E_LEASE_SECONDS}" BLUEGREEN_POLL=1
 
 T0="$(date +%s%3N)"
 now_ms()  { date +%s%3N; }
@@ -200,7 +205,7 @@ wait_roles() {
         WAITED_S="$(( ( $(now_ms) - start ) / 1000 ))"
         if (( ok )); then return 0; fi
         if (( WAITED_S >= timeout )); then return 1; fi
-        sleep 1
+        sleep 0.5
     done
 }
 
@@ -215,7 +220,7 @@ wait_http() {  # wait_http TIMEOUT PATH…
         for p in "$@"; do [[ "$(http_code "${p}")" == 200 ]] || all=0; done
         (( all )) && return 0
         (( SECONDS >= deadline )) && return 1
-        sleep 2
+        sleep 1
     done
 }
 
@@ -471,6 +476,8 @@ PW="$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')"
       -e "s|^BACKUP_TEXTFILE_DIR=.*|BACKUP_TEXTFILE_DIR=${WORK}/textfile|" \
       "${REPO}/.env.example" > "${WORK}/.env"
   printf 'WIKANTIK_HOST_PORT=%s\nWIKANTIK_PAGES_DIR=%s\nWIKANTIK_GENAI_MODE=none\n' "${PORT}" "${WORK}/pages" >> "${WORK}/.env"
+  printf 'JAVA_OPTS=-Dwikantik.ha.lease.seconds=%d -Dwikantik.ha.lease.renewSeconds=%d -Dwikantik.ha.lease.deadlineSeconds=%d\n' \
+      "${E2E_LEASE_SECONDS}" $(( E2E_LEASE_SECONDS / 3 )) $(( E2E_LEASE_SECONDS * 2 / 3 )) >> "${WORK}/.env"
 ) || abort "cannot write ${WORK}/.env"
 unset PW
 dc config -q 2>"${LOGS}/compose-config.err" || abort "the scratch compose project does not resolve: $(head -3 "${LOGS}/compose-config.err")"

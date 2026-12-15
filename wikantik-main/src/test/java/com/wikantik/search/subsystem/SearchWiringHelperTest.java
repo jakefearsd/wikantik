@@ -312,4 +312,47 @@ class SearchWiringHelperTest {
         assertEquals( List.of(), retriever.retrieve( RetrievalMode.HYBRID, "some query" ) );
         verifyNoInteractions( searchManager );
     }
+
+    @Test
+    void shortQueryFusionDefaultsOff() {
+        final com.wikantik.knowledge.bundle.ShortQueryFusion f =
+            SearchWiringHelper.shortQueryFusionFrom( new Properties(), 20, 20 );
+
+        assertEquals( false, f.enabled() );
+        assertEquals( 3, f.maxTerms() );
+        final com.wikantik.search.hybrid.HybridFuser normal = new com.wikantik.search.hybrid.HybridFuser( 20, 0.5, 1.5, 20 );
+        org.junit.jupiter.api.Assertions.assertSame( normal, f.pick( "WIP limit", normal ) );
+    }
+
+    @Test
+    void shortQueryFusionReadsItsWeights() {
+        final Properties props = new Properties();
+        props.setProperty( "wikantik.bundle.bm25.short_query.enabled", "true" );
+        props.setProperty( "wikantik.bundle.bm25.short_query.bm25_weight", "1.0" );
+        props.setProperty( "wikantik.bundle.bm25.short_query.dense_weight", "0.0" );
+        props.setProperty( "wikantik.bundle.bm25.short_query.max_terms", "2" );
+
+        final com.wikantik.knowledge.bundle.ShortQueryFusion f = SearchWiringHelper.shortQueryFusionFrom( props, 20, 20 );
+
+        assertEquals( true, f.enabled() );
+        assertEquals( 2, f.maxTerms() );
+        final com.wikantik.search.hybrid.HybridFuser normal = new com.wikantik.search.hybrid.HybridFuser( 20, 0.5, 1.5, 20 );
+        final com.wikantik.search.hybrid.HybridFuser picked = f.pick( "WIP limit", normal );
+        org.junit.jupiter.api.Assertions.assertNotSame( normal, picked );
+        // weights 1.0/0.0: BM25 alone decides, so the BM25 head leads whatever dense says
+        assertEquals( List.of( "b", "d", "a" ), picked.fuse( List.of( "b", "d" ), List.of( "a", "b" ) ).subList( 0, 3 ) );
+        org.junit.jupiter.api.Assertions.assertSame( normal, f.pick( "three terms here", normal ) );
+    }
+
+    @Test
+    void shortQueryFusionMalformedValuesFallBackToDefaults() {
+        final Properties props = new Properties();
+        props.setProperty( "wikantik.bundle.bm25.short_query.enabled", "maybe" );
+        props.setProperty( "wikantik.bundle.bm25.short_query.max_terms", "many" );
+
+        final com.wikantik.knowledge.bundle.ShortQueryFusion f = SearchWiringHelper.shortQueryFusionFrom( props, 20, 20 );
+
+        assertEquals( false, f.enabled() );
+        assertEquals( 3, f.maxTerms() );
+    }
 }

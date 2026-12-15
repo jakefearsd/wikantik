@@ -511,7 +511,8 @@ public final class SearchWiringHelper {
                 new com.wikantik.search.hybrid.HybridFuser( rrfK, bm25Weight, 0.0, truncate );  // dense weight 0 → BM25-only ranking
             map.put( com.wikantik.api.bundle.RetrievalMode.HYBRID,
                 new com.wikantik.knowledge.bundle.HybridChunkSectionSource(
-                    embedder, vectorIndex, bm25Index, chunkRepo, hybridFuser, denseTopK ) );
+                    embedder, vectorIndex, bm25Index, chunkRepo, hybridFuser, denseTopK,
+                    shortQueryFusionFrom( props, rrfK, truncate ) ) );
             map.put( com.wikantik.api.bundle.RetrievalMode.LEXICAL,
                 new com.wikantik.knowledge.bundle.HybridChunkSectionSource(
                     embedder, vectorIndex, bm25Index, chunkRepo, lexicalFuser, denseTopK, true ) );
@@ -519,6 +520,11 @@ public final class SearchWiringHelper {
                 bm25Weight, denseWeight, rrfK, truncate, bm25Index.size() );
         }
         return map;
+    }
+
+    static com.wikantik.knowledge.bundle.ShortQueryFusion shortQueryFusionFrom(
+            final java.util.Properties props, final int rrfK, final int truncate ) {
+        return com.wikantik.knowledge.bundle.ShortQueryFusion.from( props, rrfK, truncate );
     }
 
     // -----------------------------------------------------------------------

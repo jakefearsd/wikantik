@@ -31,7 +31,9 @@ public enum BundleCategory {
     /** Probe the wiki cannot answer: no gold section exists, so the bundle should say it is unsure. */
     ABSENT,
     /** A baseline question reworded so it shares few terms with its gold section. */
-    PARAPHRASE;
+    PARAPHRASE,
+    /** Short identifier or code-symbol query (a config key, a class name) whose gold is the section that defines it. */
+    IDENTIFIER;
 
     /** True for the three kinds the regression thresholds and the stored run columns cover. */
     public boolean isBaseline() {

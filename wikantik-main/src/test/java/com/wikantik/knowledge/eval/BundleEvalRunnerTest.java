@@ -190,4 +190,40 @@ class BundleEvalRunnerTest {
             List.of( new BundleEvalReport.QuerySimilarity( "u", BundleCategory.SIMILARITY, -1.0, "unknown" ) ) );
         assertTrue( report.suggestedPartialThreshold( 0.05 ).isEmpty() );
     }
+
+    @Test
+    void figuresLineCarriesRecallByCategory() {
+        final var retriever = byQuery( Map.of(
+            "a", new BundleEvalRunner.BundleResult( List.of( sec( "G1", "x" ) ), 0.9, "strong" ),
+            "b", new BundleEvalRunner.BundleResult( List.of( sec( "Z", "x" ) ), 0.3, "weak" ) ) );
+        final List< String > lines = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final org.apache.logging.log4j.core.LoggerContext ctx =
+            (org.apache.logging.log4j.core.LoggerContext) org.apache.logging.log4j.LogManager.getContext( false );
+        final org.apache.logging.log4j.core.appender.AbstractAppender appender =
+            new org.apache.logging.log4j.core.appender.AbstractAppender( "figures-capture", null, null, true,
+                org.apache.logging.log4j.core.config.Property.EMPTY_ARRAY ) {
+                @Override
+                public void append( final org.apache.logging.log4j.core.LogEvent event ) {
+                    lines.add( event.getMessage().getFormattedMessage() );
+                }
+            };
+        appender.start();
+        final org.apache.logging.log4j.core.config.LoggerConfig cfg = ctx.getConfiguration().getLoggerConfig( BundleEvalRunner.class.getName() );
+        final org.apache.logging.log4j.Level before = cfg.getLevel();
+        cfg.addAppender( appender, org.apache.logging.log4j.Level.INFO, null );
+        cfg.setLevel( org.apache.logging.log4j.Level.INFO );
+        ctx.updateLoggers();
+        try {
+            new BundleEvalRunner( retriever, 5 ).run( List.of(
+                q( "a", BundleCategory.SIMILARITY, "G1" ), q( "b", BundleCategory.IDENTIFIER, "G2" ) ) );
+        } finally {
+            cfg.removeAppender( "figures-capture" );
+            cfg.setLevel( before );
+            ctx.updateLoggers();
+            appender.stop();
+        }
+        final String figures = lines.stream().filter( l -> l.startsWith( "bundle-eval figures:" ) )
+            .findFirst().orElseThrow( () -> new AssertionError( "no figures line in " + lines ) );
+        assertTrue( figures.contains( "recallByCategory={SIMILARITY=1.000, IDENTIFIER=0.000}" ), figures );
+    }
 }

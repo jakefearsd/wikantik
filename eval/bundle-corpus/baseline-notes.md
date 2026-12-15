@@ -607,3 +607,18 @@ Recipe: the evidence-run recipe in `docs/superpowers/plans/2026-12-15-knowledge-
 Ship criterion (spec): tokensPerGoldHit does not rise, and recall@12 >= control.
 
 Turning it on changes `text` and `citation.spanSha256` on `GET /api/bundle` and with `cite: "full"` (the hash covers the expanded raw section, not one stored chunk), so the flip needs its own `SA-<n>` entry in `SimpleAgilityDecisionLog`.
+
+## R14 short-query fusion measurement gate (2026-12-15)
+
+Recipe: the evidence-run recipe in `docs/superpowers/plans/2026-12-15-knowledge-mcp-search-repairs-phase-3.md`, on a deployment holding the production corpus and dense index, with `/…/queries-identifiers.csv` added to `wikantik.bundle.eval.extra_corpora` (its questions are category `IDENTIFIER`; the `bundle-eval figures:` line reports `recallByCategory={SIMILARITY=…, IDENTIFIER=…}`).
+
+- Control arm: `wikantik.bundle.bm25.short_query.enabled = false`.
+- Treatment arm: `wikantik.bundle.bm25.short_query.enabled = true` at `bm25_weight = 1.0`, `dense_weight = 1.0` (`max_terms = 3`); repeat with `dense_weight = 1.5` and record both.
+
+| arm | recall@12 SIMILARITY | recall@12 IDENTIFIER | recall@6 overall | verdict |
+|---|---|---|---|---|
+| control (off) | | | | |
+| treatment (1.0 / 1.0) | | | | |
+| treatment (1.0 / 1.5) | | | | |
+
+Ship criterion (spec): IDENTIFIER recall improves and SIMILARITY recall@12 does not regress. The evidence behind the idea today is one query ("WIP limit"), so treat the run as an experiment, not a confirmation.

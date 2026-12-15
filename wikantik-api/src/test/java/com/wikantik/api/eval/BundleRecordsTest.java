@@ -59,4 +59,10 @@ class BundleRecordsTest {
         assertTrue( new BundleEvalQuestion( "a1", "fractional indexing", BundleCategory.ABSENT, List.of() )
             .goldSections().isEmpty() );
     }
+
+    @Test
+    void identifier_is_not_baseline_and_has_gold() {
+        assertFalse( BundleCategory.IDENTIFIER.isBaseline() );
+        assertTrue( BundleCategory.IDENTIFIER.hasGold() );
+    }
 }

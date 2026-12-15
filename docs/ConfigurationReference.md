@@ -826,6 +826,10 @@ Full descriptions (truncated above to keep the table scannable):
 | `wikantik.bundle.bm25.rrf_k` | `int` | `20` | `wikantik_bundle_bm25_rrf_k` | RRF fusion k constant for combining BM25 and dense chunk rankings. |
 | `wikantik.bundle.bm25.truncate` | `int` | `20` | `wikantik_bundle_bm25_truncate` | Number of fused chunk candidates kept before grouping to sections. |
 | `wikantik.bundle.bm25.analyzer` | `enum(standard\|code)` | `standard` | `wikantik_bundle_bm25_analyzer` | BM25 chunk-index analyzer: standard \| code. … |
+| `wikantik.bundle.bm25.short_query.enabled` | `boolean` | `false` | `wikantik_bundle_bm25_short_query_enabled` | Short-query fusion (HYBRID source only; LEXICAL is unaffected). … |
+| `wikantik.bundle.bm25.short_query.bm25_weight` | `double` | `1.0` | `wikantik_bundle_bm25_short_query_bm25_weight` | BM25 fusion weight for a short query. |
+| `wikantik.bundle.bm25.short_query.dense_weight` | `double` | `1.0` | `wikantik_bundle_bm25_short_query_dense_weight` | Dense fusion weight for a short query. |
+| `wikantik.bundle.bm25.short_query.max_terms` | `int` | `3` | `wikantik_bundle_bm25_short_query_max_terms` | The longest query, in terms, that counts as short. |
 
 Full descriptions (truncated above to keep the table scannable):
 
@@ -846,6 +850,7 @@ Full descriptions (truncated above to keep the table scannable):
 - **`wikantik.bundle.bm25.enabled`** — Chunk-level BM25 hybrid bundle source (default ON since 2026-06-18). Wraps the dense chunk source with a RAM Lucene BM25 chunk index + RRF fusion (the lexical half of "hybrid" at chunk granularity). The sweep found a STRICT improvement over dense-only with the tuned defaults below: similarity recall@12 0.711->0.737, overall 0.706->0.721, NO category regresses. Costs a second in-RAM index (~18.4k chunks, a few MB) built at startup; degrades to dense-only if that build fails. Set false to revert. See eval/bm25-chunk-spike/findings.md.
 - **`wikantik.bundle.bm25.bm25_weight`** — Bundle fusion weights (separate from the page-level wikantik.search.hybrid.rrf.* knobs). Tuned 2026-06-18: half the page-level BM25 weight + a tighter rrfK keep the similarity gain without the boundary@5 dip that the reused page weights (bm25=1.0) caused.
 - **`wikantik.bundle.bm25.analyzer`** — BM25 chunk-index analyzer: standard | code. The 2026-06-19 evaluation (eval/bm25-chunk-spike/analyzer-and-efsearch-findings.md) showed the code-aware analyzer (WordDelimiter: camelCase + snake_case splitting) lets BM25 match identifier/code-symbol queries - but only pays off under a BM25-heavy fusion, which collapses natural-language recall. So it stays 'standard' globally; 'code' is for a future query-adaptive routing path, not a global flip. (Pairs with the bm25_weight/truncate knobs above.)
+- **`wikantik.bundle.bm25.short_query.enabled`** — Short-query fusion (HYBRID source only; LEXICAL is unaffected). A query of 1..max_terms terms (a term is a whitespace-separated token with a letter or digit) is fused with the two weights below instead of bm25_weight/dense_weight, so identifier-like queries can lean on BM25 without changing question-length queries. Off by default; measure with eval/bundle-corpus/queries-identifiers.csv before turning it on.
 
 ## Agent Reports
 

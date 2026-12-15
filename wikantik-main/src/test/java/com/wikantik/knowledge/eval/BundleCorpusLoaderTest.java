@@ -118,4 +118,23 @@ class BundleCorpusLoaderTest {
         assertEquals( 10, absent.size() );
         assertTrue( absent.stream().allMatch( q -> q.category() == BundleCategory.ABSENT && q.goldSections().isEmpty() ) );
     }
+
+    @Test
+    void identifierRowsLoad() {
+        final var qs = load( "e01,which property sets the CORS origins,IDENTIFIER,01ID,Configuration Reference > Key properties,n" );
+        assertEquals( BundleCategory.IDENTIFIER, qs.get( 0 ).category() );
+        assertEquals( List.of( "Configuration Reference", "Key properties" ),
+            qs.get( 0 ).goldSections().get( 0 ).headingPath() );
+    }
+
+    @Test
+    void shippedIdentifierCorpusLoads() {
+        final var ids = BundleCorpusLoader.load( Path.of( "..", "eval", "bundle-corpus", "queries-identifiers.csv" ) );
+        assertEquals( IDENTIFIER_QUESTIONS, ids.size() );
+        assertTrue( ids.stream().allMatch( q -> q.category() == BundleCategory.IDENTIFIER ) );
+        assertEquals( IDENTIFIER_GOLDS, ids.stream().mapToInt( q -> q.goldSections().size() ).sum() );
+    }
+
+    private static final int IDENTIFIER_QUESTIONS = 34;
+    private static final int IDENTIFIER_GOLDS = 34;
 }

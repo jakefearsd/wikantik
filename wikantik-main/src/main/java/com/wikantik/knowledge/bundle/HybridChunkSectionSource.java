@@ -59,17 +59,32 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
     private final HybridFuser fuser;
     private final int topK;
     private final boolean lexicalOnly;
+    private final ShortQueryFusion shortQuery;
 
     public HybridChunkSectionSource( final QueryEmbedder embedder, final ChunkVectorIndex denseIndex,
                                      final LuceneBm25ChunkIndex bm25Index, final ContentChunkRepository chunkRepo,
                                      final HybridFuser fuser, final int topK ) {
-        this( embedder, denseIndex, bm25Index, chunkRepo, fuser, topK, false );
+        this( embedder, denseIndex, bm25Index, chunkRepo, fuser, topK, false, ShortQueryFusion.disabled() );
+    }
+
+    /** HYBRID source whose fuser is swapped for {@code shortQuery}'s on queries of few terms. */
+    public HybridChunkSectionSource( final QueryEmbedder embedder, final ChunkVectorIndex denseIndex,
+                                     final LuceneBm25ChunkIndex bm25Index, final ContentChunkRepository chunkRepo,
+                                     final HybridFuser fuser, final int topK, final ShortQueryFusion shortQuery ) {
+        this( embedder, denseIndex, bm25Index, chunkRepo, fuser, topK, false, shortQuery );
     }
 
     /** {@code lexicalOnly}: the ranking is BM25-only, so no dense similarity is reported (unknown coverage). */
     public HybridChunkSectionSource( final QueryEmbedder embedder, final ChunkVectorIndex denseIndex,
                                      final LuceneBm25ChunkIndex bm25Index, final ContentChunkRepository chunkRepo,
                                      final HybridFuser fuser, final int topK, final boolean lexicalOnly ) {
+        this( embedder, denseIndex, bm25Index, chunkRepo, fuser, topK, lexicalOnly, ShortQueryFusion.disabled() );
+    }
+
+    private HybridChunkSectionSource( final QueryEmbedder embedder, final ChunkVectorIndex denseIndex,
+                                      final LuceneBm25ChunkIndex bm25Index, final ContentChunkRepository chunkRepo,
+                                      final HybridFuser fuser, final int topK, final boolean lexicalOnly,
+                                      final ShortQueryFusion shortQuery ) {
         this.embedder = embedder;
         this.denseIndex = denseIndex;
         this.bm25Index = bm25Index;
@@ -77,6 +92,7 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
         this.fuser = fuser;
         this.topK = topK > 0 ? topK : 300;
         this.lexicalOnly = lexicalOnly;
+        this.shortQuery = shortQuery == null ? ShortQueryFusion.disabled() : shortQuery;
     }
 
     @Override
@@ -92,7 +108,7 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
             LOG.warn( "Hybrid chunk source: no dense and no BM25 candidates for '{}'", query );
             return SectionCandidates.of( List.of(), topSim );
         }
-        final List< String > fusedIds = fuser.fuse( bm25Ranked, denseRanked );
+        final List< String > fusedIds = shortQuery.pick( query, fuser ).fuse( bm25Ranked, denseRanked );
 
         final List< UUID > ids = new ArrayList<>( fusedIds.size() );
         for ( final String s : fusedIds ) ids.add( UUID.fromString( s ) );

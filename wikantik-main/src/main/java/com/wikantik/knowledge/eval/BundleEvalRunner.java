@@ -156,12 +156,22 @@ public final class BundleEvalRunner {
         final OptionalDouble suggested = report.suggestedPartialThreshold( 0.05 );
         LOG.info( "bundle-eval figures: questions={} baselineScored={} recall={} recall@{}={} precision@{}={} "
             + "meanSectionTokens={} tokensPerGoldHit={} absentWeakRate={} suggestedPartialThreshold(0.05)={} "
-            + "maxAbsentTopSimilarity={}",
+            + "maxAbsentTopSimilarity={} recallByCategory={}",
             questions, report.questionsScored(), fmt( report.overallRecall() ), RECALL_K, fmt( report.overallRecallAt6() ),
             precisionK, fmt( report.overallPrecisionAtK() ), fmt( report.meanSectionTokens() ),
             fmt( report.tokensPerGoldHit() ), fmt( report.absentWeakRate() ),
             suggested.isPresent() ? fmt( suggested.getAsDouble() ) : "n/a",
-            maxAbsentTopSimilarity( report.similarities() ) );
+            maxAbsentTopSimilarity( report.similarities() ), recallByCategoryText( report ) );
+    }
+
+    /** {@code {SIMILARITY=0.700, IDENTIFIER=0.500}}: the categories the run scored, in enum order. */
+    private static String recallByCategoryText( final BundleEvalReport report ) {
+        final java.util.Set< BundleCategory > asked = new java.util.HashSet<>();
+        for ( final BundleEvalReport.QuerySimilarity s : report.similarities() ) asked.add( s.category() );
+        return java.util.Arrays.stream( BundleCategory.values() )
+            .filter( c -> asked.contains( c ) && report.recallByCategory().containsKey( c ) )
+            .map( c -> c + "=" + fmt( report.recallByCategory().get( c ) ) )
+            .collect( java.util.stream.Collectors.joining( ", ", "{", "}" ) );
     }
 
     private static String fmt( final double d ) {

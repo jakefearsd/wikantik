@@ -249,4 +249,50 @@ class HybridChunkSectionSourceCandidatesTest {
         assertEquals( 1, c.sections().size() );
         assertEquals( -1.0, c.topSimilarity() );
     }
+
+    private static final UUID X1 = UUID.fromString( "00000000-0000-0000-0000-0000000000c1" );
+
+    /** Dense ranks A,B; BM25 ranks B,X,A: weights 0.5/1.5 put A first, weights 1.0/1.0 put B first. */
+    private static HybridChunkSectionSource shortQuerySource( final ShortQueryFusion shortQuery ) {
+        final QueryEmbedder embedder = mock( QueryEmbedder.class );
+        when( embedder.embed( anyString() ) ).thenReturn( Optional.of( new float[]{ 0.1f } ) );
+        final ChunkVectorIndex dense = mock( ChunkVectorIndex.class );
+        when( dense.topKChunks( any(), anyInt() ) ).thenReturn( List.of(
+            scored( A1, "PageA", 0.9 ), scored( B1, "PageB", 0.8 ) ) );
+        final LuceneBm25ChunkIndex bm25 = mock( LuceneBm25ChunkIndex.class );
+        when( bm25.topKChunks( anyString(), anyInt() ) ).thenReturn( List.of(
+            scored( B1, "PageB", 5.0 ), scored( X1, "PageX", 4.0 ), scored( A1, "PageA", 3.0 ) ) );
+        final ContentChunkRepository repo = mock( ContentChunkRepository.class );
+        when( repo.findByIds( anyList() ) ).thenReturn( List.of(
+            chunk( A1, "PageA", "Intro", "a1 text" ), chunk( B1, "PageB", "Details", "b1 text" ),
+            chunk( X1, "PageX", "Other", "x1 text" ) ) );
+        final HybridFuser normal = new HybridFuser( 60, 0.5, 1.5, 0 );
+        return shortQuery == null
+            ? new HybridChunkSectionSource( embedder, dense, bm25, repo, normal, 50 )
+            : new HybridChunkSectionSource( embedder, dense, bm25, repo, normal, 50, shortQuery );
+    }
+
+    private static String firstSlug( final SectionCandidates c ) {
+        return c.sections().get( 0 ).slug();
+    }
+
+    @Test
+    void shortQueryUsesTheShortQueryWeights() {
+        final HybridChunkSectionSource source =
+            shortQuerySource( new ShortQueryFusion( true, 3, new HybridFuser( 60, 1.0, 1.0, 0 ) ) );
+
+        assertEquals( "PageB", firstSlug( source.candidates( "two terms" ) ) );
+        assertEquals( "PageA", firstSlug( source.candidates( "five terms in this query" ) ) );
+    }
+
+    @Test
+    void shortQueryDisabled_isIdentical() {
+        final HybridChunkSectionSource sixArg = shortQuerySource( null );
+        final HybridChunkSectionSource sevenArg = shortQuerySource( ShortQueryFusion.disabled() );
+
+        for ( final String q : List.of( "two terms", "five terms in this query" ) ) {
+            assertEquals( sixArg.candidates( q ), sevenArg.candidates( q ), q );
+        }
+        assertEquals( "PageA", firstSlug( sixArg.candidates( "two terms" ) ) );
+    }
 }

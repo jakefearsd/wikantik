@@ -262,7 +262,7 @@ class BriefingAclGateTest {
             new CitationHandle( "01Hidden", 1, List.of( "H" ), "h", "sha" ) );
         final List< BundleSection > all = new java.util.ArrayList<>( List.of( hidden ) );
         for ( final String n : List.of( "A", "B", "C" ) ) {
-            all.add( new BundleSection( "01" + n, n, List.of( "H" ), n, 0.50,
+            all.add( new BundleSection( "01" + n, n, List.of( "H" ), n, 0.54,
                 new CitationHandle( "01" + n, 1, List.of( "H" ), n, "sha" ) ) );
         }
         final BundleCoverage strong = new BundleCoverage( 4, 4, 0.82, BundleCoverage.STRONG );
@@ -270,23 +270,23 @@ class BriefingAclGateTest {
 
         final ContextBriefing gated = BriefingAclGate.gate( original, List.of(), slug -> !"Hidden".equals( slug ) );
 
-        assertEquals( 0.5, gated.coverage().topSimilarity(), 1e-9 );
+        assertEquals( 0.54, gated.coverage().topSimilarity(), 1e-9 );
         assertEquals( BundleCoverage.PARTIAL, gated.coverage().confidence() );
-        assertEquals( 0.5, gated.retrievalCoverage().topSimilarity(), 1e-9 );
+        assertEquals( 0.54, gated.retrievalCoverage().topSimilarity(), 1e-9 );
     }
 
     @Test
     void aThinnedBriefingIsBandedByTheSuppliedRescoreNotTheDefaults() {
         final List< BundleSection > all = new java.util.ArrayList<>( List.of( sec( "Hidden", "h" ) ) );
         for ( final String n : List.of( "A", "B", "C" ) ) {
-            all.add( new BundleSection( "01" + n, n, List.of( "H" ), n, 0.50,
+            all.add( new BundleSection( "01" + n, n, List.of( "H" ), n, 0.54,
                 new CitationHandle( "01" + n, 1, List.of( "H" ), n, "sha" ) ) );
         }
         final BundleCoverage strong = new BundleCoverage( 4, 4, 0.9, BundleCoverage.STRONG );
         final ContextBriefing original = new ContextBriefing( "prompt", all, strong, List.of(), List.of(), 4000, 100, strong );
-        // Configured partial threshold 0.6: a 0.5 top is weak here, though the defaults (0.40) would say partial.
+        // Configured partial threshold 0.6: a 0.54 top is weak here, though the defaults (0.53) would say partial.
         final java.util.function.BiFunction< BundleCoverage, List< BundleSection >, BundleCoverage > rescore =
-            ( cov, kept ) -> new BundleCoverage( kept.size(), kept.size(), 0.5, 0.5 >= 0.6 ? BundleCoverage.PARTIAL : BundleCoverage.WEAK );
+            ( cov, kept ) -> new BundleCoverage( kept.size(), kept.size(), 0.54, 0.54 >= 0.6 ? BundleCoverage.PARTIAL : BundleCoverage.WEAK );
 
         final ContextBriefing gated = BriefingAclGate.gate( original, List.of(), slug -> !"Hidden".equals( slug ), rescore );
 

@@ -639,3 +639,14 @@ Recipe: the evidence-run recipe in `docs/superpowers/plans/2026-12-15-knowledge-
 Ship criterion: on every probe, sections returned and gold hits @12 with the flag on are >= off, and gold hits @6 are not lower in total.
 
 Flipping the default is caller-visible (`scope.outOfScopeDropped` disappears), so it needs its own `SA-<n>` entry in `SimpleAgilityDecisionLog`; the follow-up then deletes the legacy post-filter, `POOL_FACTOR` and `MIN_POOL` in `AssembleBundleTool`.
+
+## R6a calibration, 2026-12-15 (production, 2.9.18)
+
+Method: each query of `queries-absent.csv` and `queries-external.csv` was run through MCP `assemble_bundle` with `maxSections=12` and `includeWeak=true`; the value is `coverage.topSimilarity`, the best returned section's cosine.
+
+- ABSENT (n=10): 0.32, 0.336, 0.349, 0.419, 0.45, 0.451, 0.472, 0.473, 0.49, 0.509
+- EXTERNAL (n=16): 0.548, 0.553, 0.555, 0.573, 0.594, 0.624, 0.626, 0.637, 0.643, 0.672, 0.706, 0.726, 0.738, 0.739, 0.754, 0.766
+
+Chosen `wikantik.bundle.coverage.partial_similarity` = 0.53 (between 0.509 and 0.548). At the old 0.40, 7 of 10 absent probes were labelled `partial`.
+
+Caveat: only 26 queries. One external question (0.548) sits below the strong threshold 0.55 and is labelled `partial`.

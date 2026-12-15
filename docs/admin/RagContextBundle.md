@@ -119,8 +119,9 @@ fewer than 3 viewable sections, it is downgraded to `partial`, so the signal
 reflects what the caller can actually see.
 
 Default thresholds (both configurable — see the config table): `topSimilarity ≥
-0.55` → `strong`, `≥ 0.40` → `partial`, otherwise `weak`. These are provisional
-defaults validated against production cosine distributions.
+0.55` → `strong`, `≥ 0.53` → `partial`, otherwise `weak`. The partial threshold was
+calibrated 2026-12-15 on the production corpus (absent-topic probes 0.32 to 0.51,
+answerable questions 0.55 to 0.77; see `eval/bundle-corpus/baseline-notes.md`).
 
 ### Retrieval source
 
@@ -351,7 +352,7 @@ injection. Defaults shown.
 | `wikantik.bundle.bm25.bm25_weight` / `.dense_weight` | `0.5` / `1.5` | Fusion weights for the bundle's BM25 ↔ dense RRF (independent of main search). Deliberately dense-tilted 3:1 — tuned 2026-06-18 as half the page-level BM25 weight, which kept the similarity gain without the boundary@5 dip the reused page weights (bm25=1.0) caused. |
 | `wikantik.bundle.bm25.rrf_k` | `20` | RRF constant for the bundle fusion. |
 | `wikantik.bundle.coverage.strong_similarity` | `0.55` | `topSimilarity` at/above which coverage is `strong`. |
-| `wikantik.bundle.coverage.partial_similarity` | `0.40` | `topSimilarity` at/above which coverage is `partial` (else `weak`). |
+| `wikantik.bundle.coverage.partial_similarity` | `0.53` | `topSimilarity` at/above which coverage is `partial` (else `weak`). |
 | `wikantik.bundle.rerank.chain` | blank | Deterministic rerank stages (`mmr`, `metadata-boost`); blank = dense-ordered. The LLM listwise reranker was removed in 2026-11 (measured to reorder without improving recall). |
 | `wikantik.briefing.enabled` | `true` | Kill switch for the briefing service; when `false` it is not wired. |
 | `wikantik.briefing.default_budget` / `.max_budget` | `6000` / `24000` | Default and maximum token budget for `/api/briefing` and `get_briefing`. |

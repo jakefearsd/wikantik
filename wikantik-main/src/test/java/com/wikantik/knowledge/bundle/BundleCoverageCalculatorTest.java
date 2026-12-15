@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class BundleCoverageCalculatorTest {
 
-    private final BundleCoverageCalculator calc = BundleCoverageCalculator.defaults(); // 0.55 / 0.40
+    private final BundleCoverageCalculator calc = BundleCoverageCalculator.defaults(); // 0.55 / 0.53
 
     private static List< BundleSection > sections( final int n ) {
         return IntStream.range( 0, n ).mapToObj( i -> new BundleSection(
@@ -55,7 +55,14 @@ class BundleCoverageCalculatorTest {
 
     @Test
     void partialBetweenThresholds() {
-        assertEquals( BundleCoverage.PARTIAL, calc.compute( 0.45, sections( 5 ) ).confidence() );
+        assertEquals( BundleCoverage.PARTIAL, calc.compute( 0.54, sections( 5 ) ).confidence() );
+    }
+
+    @Test
+    void defaultPartialThresholdIsCalibratedAt053() {
+        assertEquals( BundleCoverage.WEAK, calc.compute( 0.50, sections( 6 ) ).confidence() );
+        assertEquals( BundleCoverage.PARTIAL, calc.compute( 0.53, sections( 6 ) ).confidence() );
+        assertEquals( BundleCoverage.STRONG, calc.compute( 0.55, sections( 3 ) ).confidence() );
     }
 
     @Test
@@ -93,6 +100,6 @@ class BundleCoverageCalculatorTest {
 
     @Test
     void oneRequestedSectionBelowTheStrongThresholdIsNotStrong() {
-        assertEquals( BundleCoverage.PARTIAL, calc.compute( 0.45, sections( 1 ), 1 ).confidence() );
+        assertEquals( BundleCoverage.PARTIAL, calc.compute( 0.54, sections( 1 ), 1 ).confidence() );
     }
 }

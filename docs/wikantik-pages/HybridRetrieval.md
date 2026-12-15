@@ -364,4 +364,4 @@ Thresholds (provisional — calibrate against the
 `eval/agent-grounding` top-cosine distribution):
 
 - `wikantik.bundle.coverage.strong_similarity` (default **0.55**)
-- `wikantik.bundle.coverage.partial_similarity` (default **0.40**)
+- `wikantik.bundle.coverage.partial_similarity` (default **0.53**, calibrated 2026-12-15 on production)

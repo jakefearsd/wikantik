@@ -34,7 +34,7 @@ public record BundleCoverage(
     /** {@code wikantik.bundle.coverage.strong_similarity} default. */
     public static final double DEFAULT_STRONG_SIMILARITY = 0.55;
     /** {@code wikantik.bundle.coverage.partial_similarity} default. */
-    public static final double DEFAULT_PARTIAL_SIMILARITY = 0.40;
+    public static final double DEFAULT_PARTIAL_SIMILARITY = 0.53;
 
     public static BundleCoverage empty() {
         return new BundleCoverage( 0, 0, -1.0, UNKNOWN );

@@ -22,7 +22,6 @@ import com.wikantik.api.bundle.BundleAssemblyService;
 import com.wikantik.api.bundle.BundleCoverage;
 import com.wikantik.api.bundle.BundleOptions;
 import com.wikantik.api.bundle.BundleSection;
-import com.wikantik.api.bundle.CitationHandle;
 import com.wikantik.api.pagegraph.StructuralIndexService;
 import com.wikantik.knowledge.bundle.BundleServiceWiring;
 import com.wikantik.api.bundle.ContextBundle;
@@ -137,55 +136,72 @@ public class AssembleBundleTool extends AbstractMcpTool {
         return KnowledgeMcpUtils.GSON;
     }
 
+    /** The validated arguments of one call; {@code maxSections} is null when the caller gave none. */
+    private record Request( String query, RetrievalMode mode, Integer maxSections, List< String > clusters ) {
+        int wanted() {
+            return maxSections == null ? MAX_SECTIONS_CAP : maxSections;
+        }
+    }
+
     @Override
     protected McpSchema.CallToolResult doExecute( final Map< String, Object > arguments ) throws Exception {
-        final String query = McpToolUtils.getString( arguments, "query" );
-        if ( query == null || query.isBlank() ) {
-            return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON, "query argument is required" );
-        }
-        final RetrievalMode mode;
+        final Request req;
         try {
-            mode = RetrievalMode.fromWire( McpToolUtils.getString( arguments, "mode" ) );
+            req = parseRequest( arguments );
         } catch ( final IllegalArgumentException e ) {
-            // Client-supplied mode; the caller gets an error result.
-            LOG.debug( "assemble_bundle rejected an invalid retrieval mode: {}", e.getMessage() );
+            // Client-supplied arguments; the caller gets an error result.
+            LOG.debug( "assemble_bundle rejected an argument: {}", e.getMessage() );
             return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON, e.getMessage() );
         }
-        final Integer maxSections;
-        try {
-            maxSections = parseMaxSections( arguments.get( "maxSections" ) );
-        } catch ( final IllegalArgumentException e ) {
-            LOG.debug( "assemble_bundle rejected maxSections: {}", e.getMessage() );
-            return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON, e.getMessage() );
-        }
-        final List< String > clusters = ClusterLookup.names( McpToolUtils.firstListArg( arguments, "clusters" ) );
-        final String clusterError = clusterError( clusters );
-        if ( clusterError != null ) {
-            return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON, clusterError );
-        }
-        final int wanted = maxSections == null ? MAX_SECTIONS_CAP : maxSections;
-        final ContextBundle bundle;
-        if ( !clusters.isEmpty() ) {
-            bundle = service.assemble( query, new BundleOptions( mode, Math.max( MIN_POOL, POOL_FACTOR * wanted ) ) );
-        } else if ( maxSections != null ) {
-            bundle = service.assemble( query, new BundleOptions( mode, maxSections ) );
-        } else {
-            bundle = service.assemble( query, mode );
-        }
+        final ContextBundle bundle = assemble( req );
         // Guest view-ACL: the MCP surface has no caller identity, so only publicly-viewable pages are returned (see PageViewGate).
         final List< BundleSection > viewable = bundle.sections().stream()
                 .filter( s -> viewGate.canView( s.slug() ) )
                 .collect( Collectors.toList() );
-        final List< BundleSection > inScope = clusters.isEmpty() ? viewable : clusterLookup.scopeTo( viewable, clusters );
+        final List< BundleSection > inScope = req.clusters().isEmpty() ? viewable
+                : clusterLookup.scopeTo( viewable, req.clusters() );
         final int outOfScopeDropped = viewable.size() - inScope.size();
-        final List< BundleSection > kept = ( maxSections != null || !clusters.isEmpty() ) && inScope.size() > wanted
-                ? new ArrayList<>( inScope.subList( 0, wanted ) ) : inScope;
-        // A cluster scope changes which sections are returned, so the confidence is recomputed from them.
-        final BundleCoverage coverage = clusters.isEmpty() ? BundleCoverage.recount( bundle.coverage(), kept )
+        final List< BundleSection > kept = ( req.maxSections() != null || !req.clusters().isEmpty() )
+                && inScope.size() > req.wanted() ? new ArrayList<>( inScope.subList( 0, req.wanted() ) ) : inScope;
+        final ContextBundle gated = new ContextBundle( bundle.query(), kept, coverageOf( req, bundle, kept ) );
+        logQuery( req, gated );
+        return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, AssembleBundleWire.compact( gated, req.clusters(), outOfScopeDropped ) );
+    }
+
+    private Request parseRequest( final Map< String, Object > arguments ) {
+        final String query = McpToolUtils.getString( arguments, "query" );
+        if ( query == null || query.isBlank() ) {
+            throw new IllegalArgumentException( "query argument is required" );
+        }
+        final RetrievalMode mode = RetrievalMode.fromWire( McpToolUtils.getString( arguments, "mode" ) );
+        final Integer maxSections = parseMaxSections( arguments.get( "maxSections" ) );
+        final List< String > clusters = ClusterLookup.names( McpToolUtils.firstListArg( arguments, "clusters" ) );
+        final String clusterError = clusterError( clusters );
+        if ( clusterError != null ) {
+            throw new IllegalArgumentException( clusterError );
+        }
+        return new Request( query, mode, maxSections, clusters );
+    }
+
+    private ContextBundle assemble( final Request req ) {
+        if ( !req.clusters().isEmpty() ) {
+            return service.assemble( req.query(),
+                    new BundleOptions( req.mode(), Math.max( MIN_POOL, POOL_FACTOR * req.wanted() ) ) );
+        }
+        if ( req.maxSections() != null ) {
+            return service.assemble( req.query(), new BundleOptions( req.mode(), req.maxSections() ) );
+        }
+        return service.assemble( req.query(), req.mode() );
+    }
+
+    /**
+     * Coverage of the sections actually returned, so the confidence and top similarity describe only what the
+     * caller can see; a cluster scope or the view gate changes which sections those are.
+     */
+    private BundleCoverage coverageOf( final Request req, final ContextBundle bundle, final List< BundleSection > kept ) {
+        return req.clusters().isEmpty()
+                ? service.coverageFor( bundle.coverage(), kept, req.maxSections() == null ? Integer.MAX_VALUE : req.maxSections() )
                 : service.coverageFor( bundle.coverage(), kept );
-        final ContextBundle gated = new ContextBundle( bundle.query(), kept, coverage );
-        logQuery( query, gated );
-        return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, compact( gated, clusters, outOfScopeDropped ) );
     }
 
     /** Why {@code clusters} cannot be applied, or null when it is empty or every name is known. */
@@ -196,18 +212,18 @@ public class AssembleBundleTool extends AbstractMcpTool {
         return clusterLookup == null ? "cluster filtering is not available on this server" : clusterLookup.error( clusters );
     }
 
-    private void logQuery( final String query, final ContextBundle gated ) {
+    private void logQuery( final Request req, final ContextBundle gated ) {
         final QueryLogService qlog = queryLog == null ? null : queryLog.get();
         if ( qlog != null ) {
-            // Record the POST-GATE coverage, not just the section count. This is the surface the
-            // AGENT_GAP rule actually runs on -- MCP is the dominant agent entry point -- and its
-            // trigger is "zero sections OR coverage in {weak, unknown}". Logging the 4-arg form
-            // here dropped coverage on every MCP retrieval, leaving the rule with only half its
-            // designed input: a non-empty bundle that answers the question badly looked identical
-            // to one that answered it well. Session hash is null by construction; MCP callers
+            // Record the POST-GATE coverage, not just the section count: the AGENT_GAP rule triggers on "zero
+            // sections OR coverage in {weak, unknown}". A lexical bundle has no dense signal, so its confidence is
+            // always unknown; logging that would read every identifier lookup as a content gap, so it is left
+            // null (the zero-result signal still works). Session hash is null by construction; MCP callers
             // have no browser session (design D8).
-            qlog.log( query, ActorType.AGENT, SourceSurface.MCP_ASSEMBLE_BUNDLE, gated.sections().size(),
-                    gated.coverage() == null ? null : gated.coverage().confidence(), null );
+            final String confidence = req.mode() == RetrievalMode.LEXICAL || gated.coverage() == null
+                    ? null : gated.coverage().confidence();
+            qlog.log( req.query(), ActorType.AGENT, SourceSurface.MCP_ASSEMBLE_BUNDLE, gated.sections().size(),
+                    confidence, null );
         }
     }
 
@@ -231,39 +247,5 @@ public class AssembleBundleTool extends AbstractMcpTool {
             throw new IllegalArgumentException( range + ", got " + raw );
         }
         return (int) value;
-    }
-
-    /** The MCP-only wire shape: the citation repeats nothing the section already says, and the span only when it differs. */
-    private static Map< String, Object > compact( final ContextBundle bundle, final List< String > clusters,
-                                                  final int outOfScopeDropped ) {
-        final Map< String, Object > out = new LinkedHashMap<>();
-        out.put( "query", bundle.query() );
-        final List< Map< String, Object > > sections = new ArrayList<>();
-        for ( final BundleSection s : bundle.sections() ) {
-            final Map< String, Object > m = new LinkedHashMap<>();
-            m.put( "slug", s.slug() );
-            m.put( "canonicalId", s.canonicalId() );
-            m.put( "headingPath", s.headingPath() );
-            m.put( "text", s.text() );
-            m.put( "score", Math.round( s.score() * 1000.0 ) / 1000.0 );
-            m.put( "url", s.url() );
-            final CitationHandle c = s.citation();
-            if ( c != null ) {
-                final Map< String, Object > cit = new LinkedHashMap<>();
-                cit.put( "version", c.version() );
-                cit.put( "spanSha256", c.spanSha256() );
-                if ( !s.text().equals( c.span() ) ) {
-                    cit.put( "span", c.span() );
-                }
-                m.put( "citation", cit );
-            }
-            sections.add( m );
-        }
-        out.put( "sections", sections );
-        out.put( "coverage", bundle.coverage() );
-        if ( !clusters.isEmpty() ) {
-            out.put( "scope", Map.of( "clusters", clusters, "outOfScopeDropped", outOfScopeDropped ) );
-        }
-        return out;
     }
 }

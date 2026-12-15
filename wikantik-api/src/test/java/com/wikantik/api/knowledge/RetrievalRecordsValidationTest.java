@@ -102,4 +102,22 @@ class RetrievalRecordsValidationTest {
         assertThrows( IllegalArgumentException.class, () -> new MetadataValue( "v", -1 ) );
         assertEquals( 0, new MetadataValue( "v", 0 ).count() );
     }
+
+    @Test
+    void pageListFilterIsUnfilteredOnlyWhenEveryConstraintIsEmpty() {
+        assertTrue( PageListFilter.unfiltered().isUnfiltered() );
+        assertTrue( new PageListFilter( null, List.of(), null, null, null, null, 10, 5 ).isUnfiltered() );
+        assertFalse( new PageListFilter( "c", null, null, null, null, null, 50, 0 ).isUnfiltered() );
+        assertFalse( new PageListFilter( null, List.of( "t" ), null, null, null, null, 50, 0 ).isUnfiltered() );
+        assertFalse( new PageListFilter( null, null, "hub", null, null, null, 50, 0 ).isUnfiltered() );
+        assertFalse( new PageListFilter( null, null, null, "a", null, null, 50, 0 ).isUnfiltered() );
+        assertFalse( new PageListFilter( null, null, null, null, java.time.Instant.EPOCH, null, 50, 0 ).isUnfiltered() );
+        assertFalse( new PageListFilter( null, null, null, null, null, java.time.Instant.EPOCH, 50, 0 ).isUnfiltered() );
+    }
+
+    @Test
+    void contextQueryDoesNotRequireDenseEvidenceByDefault() {
+        assertFalse( new ContextQuery( "q", 5, 3, null ).requireDenseEvidence() );
+        assertTrue( new ContextQuery( "q", 5, 3, null, true ).requireDenseEvidence() );
+    }
 }

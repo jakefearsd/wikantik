@@ -1,0 +1,413 @@
+{
+ "source": "2026-12-14 knowledge-MCP evaluation; gold = sections an independent grader scored 2 (directly answers)",
+ "external": [
+  {
+   "id": "x-d2",
+   "query": "How do WIP limits work on a kanban board and how do I enforce them?",
+   "gold": [
+    {
+     "canonicalId": "01KQ0P44RFMB8PECPTBW3RZGKB",
+     "slug": "KanbanMethodology",
+     "headingPath": [
+      "Kanban: Engineering Pull-Based Value Flow",
+      "2. Pull Architecture, Explicit Policies, and WIP Limits",
+      "Executing the Swarm Protocol"
+     ]
+    },
+    {
+     "canonicalId": "01KQ0P44RFMB8PECPTBW3RZGKB",
+     "slug": "KanbanMethodology",
+     "headingPath": [
+      "Kanban: Engineering Pull-Based Value Flow",
+      "5. Calculating Starting WIP Limits and Policy Configuration",
+      "Flow Policy and Weekly Audit Schema"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "x-d4",
+   "query": "how to calculate sprint velocity and a burndown chart",
+   "gold": [
+    {
+     "canonicalId": "01KQ0P44W4V88HAYPBYJPVXF3Z",
+     "slug": "ScrumFramework",
+     "headingPath": [
+      "Scrum Framework: Empirical Control, Accountabilities, and Delivery Mechanics",
+      "5. Quantitative Flow Metrics, Capacity Math, and Forecasting"
+     ]
+    },
+    {
+     "canonicalId": "01KQ0P44WV09A6KGT92QM81GCX",
+     "slug": "SprintPlanning",
+     "headingPath": [
+      "Sprint Planning: The Engineering of Commitment",
+      "6. Critical Failure Modes and Mitigation Controls",
+      "3. Partial-Credit Velocity"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "x-d5",
+   "query": "epic story task hierarchy data model",
+   "gold": [
+    {
+     "canonicalId": "01M7GDEHR99E34SKR8MR9X9DDW",
+     "slug": "SimpleAgilityWorkManagement",
+     "headingPath": [
+      "Simple Agility Work Management Design",
+      "The work model",
+      "Projects, products and items"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "x-m1",
+   "query": "PostgreSQL schema design for a task tracker with status transitions and audit history",
+   "gold": [
+    {
+     "canonicalId": "01M7AG6GCE5ZZH3CEK05S4R4NR",
+     "slug": "AuditTrailAndDomainHistoryPattern",
+     "headingPath": [
+      "Audit Trail and Domain History Pattern",
+      "3. Immutable Append-Only Schema, Actor Attribution, and PII Redaction"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "x-m2",
+   "query": "optimistic locking with a version column to prevent lost updates",
+   "gold": [
+    {
+     "canonicalId": "01M8HC95P3E97QV7DZ6XZC1MVK",
+     "slug": "OfflineConcurrencyPatterns",
+     "headingPath": [
+      "Offline Concurrency Patterns: Optimistic, Pessimistic, and Coarse-Grained Locks",
+      "2. Optimistic Offline Lock: Version Vectors and RFC 9110 ETags"
+     ]
+    },
+    {
+     "canonicalId": "01KQEKGD8RQE2TN2B8W5ZC060W",
+     "slug": "ConcurrencyDistributed",
+     "headingPath": [
+      "Concurrency Distributed",
+      "Optimistic vs pessimistic concurrency"
+     ]
+    },
+    {
+     "canonicalId": "01KQ0P44WXHERWG8P8664W6JV4",
+     "slug": "StateMachinePattern",
+     "headingPath": [
+      "State Machine Pattern",
+      "4. State-Space Math, Concurrency, and Persistence",
+      "Optimistic Concurrency Control and the Transactional Outbox"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "x-m4",
+   "query": "state machine for ticket status transitions",
+   "gold": [
+    {
+     "canonicalId": "01KQ0P44WXHERWG8P8664W6JV4",
+     "slug": "StateMachinePattern",
+     "headingPath": [
+      "State Machine Pattern",
+      "3. Connection Lifecycle Diagram and Transition Tables"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "x-a1",
+   "query": "REST API pagination and filtering best practices",
+   "gold": [
+    {
+     "canonicalId": "01KQ0P44KVHDX7A94TZGG20N0S",
+     "slug": "ApiDesignBestPractices",
+     "headingPath": [
+      "API Design Best Practices: Systems Integration",
+      "4. Scalability Mechanics: Cursor Pagination, Caching, and RFC 9457 Errors",
+      "Offset vs. Keyset (Cursor) Pagination"
+     ]
+    },
+    {
+     "canonicalId": "01KQ0P44TE1M3ATEEZ45SVW4BM",
+     "slug": "PaginationStrategies",
+     "headingPath": [
+      "API Pagination Strategies: Cursor, Keyset and Offset at Scale",
+      "2. Keyset & Cursor Pagination: PostgreSQL Tuple Seeks in $O(\\log N)$",
+      "Concrete PostgreSQL Tuple-Comparison SQL and Index Design"
+     ]
+    },
+    {
+     "canonicalId": "01KQ0P44TE1M3ATEEZ45SVW4BM",
+     "slug": "PaginationStrategies",
+     "headingPath": [
+      "API Pagination Strategies: Cursor, Keyset and Offset at Scale",
+      "6. Choosing the Right Pagination Strategy"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "x-a2",
+   "query": "idempotency keys for POST requests",
+   "gold": [
+    {
+     "canonicalId": "01KS8A8R8V938D4EYVWFA9F36H",
+     "slug": "IdempotentReceiver",
+     "headingPath": [
+      "Idempotent Receiver Pattern: Idempotency Keys and Deduplication",
+      "2. HTTP `Idempotency-Key` Lifecycle and Status Codes"
+     ]
+    },
+    {
+     "canonicalId": "01KQ0P44KVHDX7A94TZGG20N0S",
+     "slug": "ApiDesignBestPractices",
+     "headingPath": [
+      "API Design Best Practices: Systems Integration",
+      "2. REST Resource Modeling, HTTP Semantics, and Idempotency",
+      "Idempotency Key State Lifecycle"
+     ]
+    },
+    {
+     "canonicalId": "01KS8A8R8V938D4EYVWFA9F36H",
+     "slug": "IdempotentReceiver",
+     "headingPath": [
+      "Idempotent Receiver Pattern: Idempotency Keys and Deduplication",
+      "Frequently Asked Questions",
+      "When should a receiver return `409 Conflict` versus `422 Unprocessable Content`?"
+     ]
+    },
+    {
+     "canonicalId": "01KS8A8R8V938D4EYVWFA9F36H",
+     "slug": "IdempotentReceiver",
+     "headingPath": [
+      "Idempotent Receiver Pattern: Idempotency Keys and Deduplication",
+      "4. Production PostgreSQL Implementation: Transactional Inbox + Atomic Outbox",
+      "Atomic claim, business mutation, and outbox commit"
+     ]
+    },
+    {
+     "canonicalId": "01KS8A8R8V938D4EYVWFA9F36H",
+     "slug": "IdempotentReceiver",
+     "headingPath": [
+      "Idempotent Receiver Pattern: Idempotency Keys and Deduplication",
+      "3. Architectural Topology and Deduplication Storage Trade-Offs"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "x-a3",
+   "query": "ETag If-Match conditional update HTTP 412",
+   "gold": [
+    {
+     "canonicalId": "01M8HC95P3E97QV7DZ6XZC1MVK",
+     "slug": "OfflineConcurrencyPatterns",
+     "headingPath": [
+      "Offline Concurrency Patterns: Optimistic, Pessimistic, and Coarse-Grained Locks",
+      "2. Optimistic Offline Lock: Version Vectors and RFC 9110 ETags",
+      "Atomic SQL Compare-and-Swap Implementation"
+     ]
+    },
+    {
+     "canonicalId": "01KQ0P44WXP5CMS1QZ2GFGERVM",
+     "slug": "StateManagementPatterns",
+     "headingPath": [
+      "State Management Patterns: Frontend Server Cache, Optimistic Concurrency, and Durable Workflows",
+      "2. Optimistic UI Updates with Server ETag/CAS Conflict Rollback"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "x-r1",
+   "query": "WebSocket vs server-sent events for pushing live board updates to browsers",
+   "gold": [
+    {
+     "canonicalId": "01KQ0P44YTRFCC2JVBK5FR45A2",
+     "slug": "WebSocketPatterns",
+     "headingPath": [
+      "WebSocket Patterns",
+      "1. Protocol Selection: WebSocket vs. HTTP, SSE, and Webhooks"
+     ]
+    },
+    {
+     "canonicalId": "01M7AG6GD3CQSG4AWP54JC3QBN",
+     "slug": "StreamingUiAndReconnectionPattern",
+     "headingPath": [
+      "Streaming UI and Reconnection Pattern",
+      "1. Transport Selection and Checkpointed Stream Architecture"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "x-f1",
+   "query": "React drag and drop state management with optimistic UI updates",
+   "gold": [
+    {
+     "canonicalId": "01KQ0P44WXP5CMS1QZ2GFGERVM",
+     "slug": "StateManagementPatterns",
+     "headingPath": [
+      "State Management Patterns: Frontend Server Cache, Optimistic Concurrency, and Durable Workflows",
+      "2. Optimistic UI Updates with Server ETag/CAS Conflict Rollback"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "x-o1",
+   "query": "zero downtime database schema migration",
+   "gold": [
+    {
+     "canonicalId": "01KQEKGD9G0R9840B188SR09A0",
+     "slug": "DatabaseMigrationStrategies",
+     "headingPath": [
+      "Database Migration Strategies: Zero-Downtime DDL, Locking, and Expand-Contract"
+     ]
+    },
+    {
+     "canonicalId": "01KQEKGD9G0R9840B188SR09A0",
+     "slug": "DatabaseMigrationStrategies",
+     "headingPath": [
+      "Database Migration Strategies: Zero-Downtime DDL, Locking, and Expand-Contract",
+      "3. The Expand-Contract Pattern for Zero-Downtime Changes",
+      "Production SQL: Zero-Lock `NOT NULL` and Lock-Timeout Retry Wrapper"
+     ]
+    },
+    {
+     "canonicalId": "01KQEKGD9G0R9840B188SR09A0",
+     "slug": "DatabaseMigrationStrategies",
+     "headingPath": [
+      "Database Migration Strategies: Zero-Downtime DDL, Locking, and Expand-Contract",
+      "5. Rollbacks, Multi-Tenant Fleets, and Production Failure Modes",
+      "Five Production Failure Modes to Catch in CI"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "x-w1",
+   "query": "How does Wikantik work management model claims, queues and handoffs for agents?",
+   "gold": [
+    {
+     "canonicalId": "01M7GDEHR99E34SKR8MR9X9DDW",
+     "slug": "SimpleAgilityWorkManagement",
+     "headingPath": [
+      "Simple Agility Work Management Design",
+      "The work model",
+      "Assignment, agent registry and claims (phase 2, identity revised in phase 3a)"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "x-x1",
+   "query": "WIP limit",
+   "gold": [
+    {
+     "canonicalId": "01KQ0P44RFMB8PECPTBW3RZGKB",
+     "slug": "KanbanMethodology",
+     "headingPath": [
+      "Kanban: Engineering Pull-Based Value Flow",
+      "5. Calculating Starting WIP Limits and Policy Configuration",
+      "Flow Policy and Weekly Audit Schema"
+     ]
+    },
+    {
+     "canonicalId": "01KQ0P44RFMB8PECPTBW3RZGKB",
+     "slug": "KanbanMethodology",
+     "headingPath": [
+      "Kanban: Engineering Pull-Based Value Flow"
+     ]
+    },
+    {
+     "canonicalId": "01KQ0P44RFMB8PECPTBW3RZGKB",
+     "slug": "KanbanMethodology",
+     "headingPath": [
+      "Kanban: Engineering Pull-Based Value Flow",
+      "2. Pull Architecture, Explicit Policies, and WIP Limits",
+      "Executing the Swarm Protocol"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "x-x4",
+   "query": "I am building a small project management service similar to a scrum board with a React frontend and a Java backend on PostgreSQL. Users drag cards between columns, the board updates live for other viewers, each column has a WIP limit, and I need sprint burndown reports. What should I know before I start designing the data model and API?",
+   "gold": [
+    {
+     "canonicalId": "01M7GDEHR99E34SKR8MR9X9DDW",
+     "slug": "SimpleAgilityWorkManagement",
+     "headingPath": [
+      "Simple Agility Work Management Design",
+      "Non-goals: sprints, custom fields, multi-tenancy"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "x-x6",
+   "query": "what should I NOT use story points for",
+   "gold": [
+    {
+     "canonicalId": "01KQ0P44TWA0SYDHD67R20G9ZK",
+     "slug": "ProjectEstimationTechniques",
+     "headingPath": [
+      "Engineering Estimation: From Guesswork to Probabilistic Forecasting",
+      "5. Production Failure Modes and Structured Forecasting Schema"
+     ]
+    }
+   ]
+  }
+ ],
+ "absent": [
+  {
+   "id": "a01",
+   "query": "Jira JQL syntax for filtering issues by sprint custom field"
+  },
+  {
+   "id": "a02",
+   "query": "LexoRank algorithm bucket rebalancing"
+  },
+  {
+   "id": "a03",
+   "query": "Trello Power-Up manifest capabilities"
+  },
+  {
+   "id": "a04",
+   "query": "best sourdough hydration ratio for rye flour"
+  },
+  {
+   "id": "a05",
+   "query": "zxqv flurbo granth pleem"
+  },
+  {
+   "id": "a06",
+   "query": "How do I store the manual drag-and-drop ordering of cards in a database column?"
+  },
+  {
+   "id": "a07",
+   "query": "burndown chart"
+  },
+  {
+   "id": "a08",
+   "query": "fractional indexing"
+  },
+  {
+   "id": "a09",
+   "query": "drag and drop"
+  },
+  {
+   "id": "a10",
+   "query": "swimlane"
+  }
+ ]
+}

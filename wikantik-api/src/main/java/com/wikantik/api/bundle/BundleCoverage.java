@@ -31,6 +31,11 @@ public record BundleCoverage(
     public static final String WEAK = "weak";
     public static final String UNKNOWN = "unknown";
 
+    /** {@code wikantik.bundle.coverage.strong_similarity} default. */
+    public static final double DEFAULT_STRONG_SIMILARITY = 0.55;
+    /** {@code wikantik.bundle.coverage.partial_similarity} default. */
+    public static final double DEFAULT_PARTIAL_SIMILARITY = 0.40;
+
     public static BundleCoverage empty() {
         return new BundleCoverage( 0, 0, -1.0, UNKNOWN );
     }
@@ -48,12 +53,20 @@ public record BundleCoverage(
      *  floor by the view gate steps down to partial. See design §5. */
     public static BundleCoverage recount( final BundleCoverage original,
                                           final List< BundleSection > gatedSections ) {
+        return recount( original, gatedSections, Integer.MAX_VALUE );
+    }
+
+    /** As {@link #recount(BundleCoverage, List)}, but a bundle the caller limited to
+     *  {@code requestedMax} sections keeps {@code strong} while it still holds that many. */
+    public static BundleCoverage recount( final BundleCoverage original,
+                                          final List< BundleSection > gatedSections,
+                                          final int requestedMax ) {
         final int n = gatedSections.size();
         final int pages = distinctPages( gatedSections );
         final String confidence;
         if ( n == 0 ) {
             confidence = original.topSimilarity() < 0 ? UNKNOWN : WEAK;
-        } else if ( STRONG.equals( original.confidence() ) && n < 3 ) {
+        } else if ( STRONG.equals( original.confidence() ) && n < 3 && n != requestedMax ) {
             confidence = PARTIAL;   // gate thinned a strong bundle below the >=3 floor
         } else {
             confidence = original.confidence();

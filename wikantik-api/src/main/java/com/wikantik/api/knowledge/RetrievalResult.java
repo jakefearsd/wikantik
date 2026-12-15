@@ -24,8 +24,18 @@ import java.util.List;
  * Output of {@link ContextRetrievalService#retrieve(ContextQuery)}. Echoes
  * the query back for client convenience. {@code totalMatched} is the count
  * of pages that matched (and passed the structural filter, when one is given) before truncation to {@code maxPages}.
+ * {@code topChunkSimilarity} is the best {@link RetrievedChunk#chunkScore()} across the returned pages, or
+ * {@value #NO_CHUNK_SIMILARITY} when the dense pass produced no chunks.
  */
-public record RetrievalResult( String query, List< RetrievedPage > pages, int totalMatched ) {
+public record RetrievalResult( String query, List< RetrievedPage > pages, int totalMatched, double topChunkSimilarity ) {
+
+    /** Sentinel for "the dense pass produced no chunks". */
+    public static final double NO_CHUNK_SIMILARITY = -1.0;
+
+    public RetrievalResult( final String query, final List< RetrievedPage > pages, final int totalMatched ) {
+        this( query, pages, totalMatched, NO_CHUNK_SIMILARITY );
+    }
+
     public RetrievalResult {
         if ( query == null ) {
             throw new IllegalArgumentException( "query must not be null" );

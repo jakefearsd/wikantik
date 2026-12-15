@@ -49,6 +49,15 @@ public interface BundleAssemblyService {
      * recomputes the top similarity and confidence from the kept sections.
      */
     default BundleCoverage coverageFor( BundleCoverage original, java.util.List< BundleSection > sections ) {
-        return BundleCoverage.recount( original, sections );
+        return coverageFor( original, sections, Integer.MAX_VALUE );
+    }
+
+    /**
+     * As {@link #coverageFor(BundleCoverage, java.util.List)}, for a bundle the caller limited to
+     * {@code requestedMax} sections: it keeps {@code strong} while it still holds that many.
+     */
+    default BundleCoverage coverageFor( BundleCoverage original, java.util.List< BundleSection > sections,
+                                        int requestedMax ) {
+        return BundleCoverage.recount( original, sections, requestedMax );
     }
 }

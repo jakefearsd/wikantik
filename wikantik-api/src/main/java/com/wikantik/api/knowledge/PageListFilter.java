@@ -52,6 +52,12 @@ public record PageListFilter(
         tags = tags == null ? List.of() : List.copyOf( tags );
     }
 
+    /** True when no field constraint is set (pagination is ignored). */
+    public boolean isUnfiltered() {
+        return cluster == null && tags.isEmpty() && type == null && author == null
+            && modifiedAfter == null && modifiedBefore == null;
+    }
+
     /** A filter with default pagination (50/0) and no field constraints. */
     public static PageListFilter unfiltered() {
         return new PageListFilter( null, null, null, null, null, null, 50, 0 );

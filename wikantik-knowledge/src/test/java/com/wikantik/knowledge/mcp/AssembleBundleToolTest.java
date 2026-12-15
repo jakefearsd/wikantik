@@ -45,10 +45,10 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -280,6 +280,7 @@ class AssembleBundleToolTest {
     void maxSections_isPassedToTheService() {
         final BundleAssemblyService svc = mock( BundleAssemblyService.class );
         when( svc.coverageFor( any(), any() ) ).thenCallRealMethod();
+        when( svc.coverageFor( any(), any(), anyInt() ) ).thenCallRealMethod();
         when( svc.assemble( eq( "q" ), any( BundleOptions.class ) ) ).thenReturn( FIXED_BUNDLE );
         final AssembleBundleTool t = new AssembleBundleTool( svc, () -> null );
 
@@ -335,6 +336,7 @@ class AssembleBundleToolTest {
     void clusters_keepsMembersAndSubClusterMembers_dropsOthers_neverByStringPrefix() {
         final BundleAssemblyService svc = mock( BundleAssemblyService.class );
         when( svc.coverageFor( any(), any() ) ).thenCallRealMethod();
+        when( svc.coverageFor( any(), any(), anyInt() ) ).thenCallRealMethod();
         when( svc.assemble( eq( "q" ), any( BundleOptions.class ) ) ).thenReturn( pool() );
         final AssembleBundleTool t = new AssembleBundleTool( svc, () -> null, PageViewGate.ALLOW_ALL, index() );
 
@@ -366,22 +368,54 @@ class AssembleBundleToolTest {
     }
 
     @Test
-    void unscoped_stillUsesRecount_neverCoverageFor() {
+    void unscoped_rescoresFromKeptSections() {
         final BundleAssemblyService svc = mock( BundleAssemblyService.class );
         when( svc.assemble( eq( "deploy" ), eq( RetrievalMode.DENSE ) ) ).thenReturn( FIXED_BUNDLE );
+        when( svc.coverageFor( any(), any(), anyInt() ) ).thenCallRealMethod();
         final AssembleBundleTool t = new AssembleBundleTool( svc, () -> null );
 
         final JsonObject cov = bodyOf( t.execute( Map.of( "query", "deploy", "mode", "dense" ) ) )
                 .getAsJsonObject( "coverage" );
 
         assertEquals( FIXED_BUNDLE.coverage().topSimilarity(), cov.get( "topSimilarity" ).getAsDouble(), 1e-9 );
-        verify( svc, never() ).coverageFor( any(), any() );
+        verify( svc ).coverageFor( eq( FIXED_BUNDLE.coverage() ), any(), eq( Integer.MAX_VALUE ) );
+    }
+
+    @Test
+    void maxSectionsOne_overAStrongServiceBundle_keepsStrong() {
+        final BundleAssemblyService svc = mock( BundleAssemblyService.class );
+        final ContextBundle one = new ContextBundle( "q", FIXED_BUNDLE.sections(),
+                new BundleCoverage( 1, 1, 0.77, BundleCoverage.STRONG ) );
+        when( svc.assemble( eq( "q" ), any( BundleOptions.class ) ) ).thenReturn( one );
+        when( svc.coverageFor( any(), any(), anyInt() ) ).thenCallRealMethod();
+        final AssembleBundleTool t = new AssembleBundleTool( svc, () -> null );
+
+        final JsonObject cov = bodyOf( t.execute( Map.of( "query", "q", "maxSections", 1 ) ) )
+                .getAsJsonObject( "coverage" );
+
+        assertEquals( "strong", cov.get( "confidence" ).getAsString() );
+    }
+
+    @Test
+    void clusterScopeKeepingTwoOfTwelveWanted_isPartial() {
+        final BundleAssemblyService svc = mock( BundleAssemblyService.class );
+        when( svc.coverageFor( any(), any() ) ).thenCallRealMethod();
+        when( svc.coverageFor( any(), any(), anyInt() ) ).thenCallRealMethod();
+        when( svc.assemble( eq( "q" ), any( BundleOptions.class ) ) ).thenReturn( pool() );
+        final AssembleBundleTool t = new AssembleBundleTool( svc, () -> null, PageViewGate.ALLOW_ALL, index() );
+
+        final JsonObject cov = bodyOf( t.execute( Map.of( "query", "q", "clusters", List.of( "ops" ), "maxSections", 12 ) ) )
+                .getAsJsonObject( "coverage" );
+
+        assertEquals( 2, cov.get( "sectionCount" ).getAsInt() );
+        assertEquals( "partial", cov.get( "confidence" ).getAsString() );
     }
 
     @Test
     void clusters_requestsALargerPool_thenCutsToMaxSections() {
         final BundleAssemblyService svc = mock( BundleAssemblyService.class );
         when( svc.coverageFor( any(), any() ) ).thenCallRealMethod();
+        when( svc.coverageFor( any(), any(), anyInt() ) ).thenCallRealMethod();
         when( svc.assemble( eq( "q" ), any( BundleOptions.class ) ) ).thenReturn( pool() );
         final AssembleBundleTool t = new AssembleBundleTool( svc, () -> null, PageViewGate.ALLOW_ALL, index() );
 
@@ -411,6 +445,7 @@ class AssembleBundleToolTest {
         final QueryLogService qlog = mock( QueryLogService.class );
         final BundleAssemblyService svc = mock( BundleAssemblyService.class );
         when( svc.coverageFor( any(), any() ) ).thenCallRealMethod();
+        when( svc.coverageFor( any(), any(), anyInt() ) ).thenCallRealMethod();
         when( svc.assemble( eq( "q" ), any( BundleOptions.class ) ) ).thenReturn( pool() );
         final AssembleBundleTool t = new AssembleBundleTool( svc, () -> qlog, PageViewGate.ALLOW_ALL, index() );
 
@@ -423,6 +458,7 @@ class AssembleBundleToolTest {
 
         final BundleAssemblyService empty = mock( BundleAssemblyService.class );
         when( empty.coverageFor( any(), any() ) ).thenCallRealMethod();
+        when( empty.coverageFor( any(), any(), anyInt() ) ).thenCallRealMethod();
         when( empty.assemble( eq( "q" ), any( BundleOptions.class ) ) )
                 .thenReturn( new ContextBundle( "q", List.of( section( "6", "NoCluster", "t", "t", 0.4 ) ),
                         new BundleCoverage( 1, 1, 0.4, BundleCoverage.WEAK ) ) );
@@ -447,5 +483,63 @@ class AssembleBundleToolTest {
         assertTrue( def.description().contains( "citation.span" ), def.description() );
         assertTrue( def.description().contains( "maxSections" ) && def.description().contains( "clusters" ) );
         assertTrue( def.description().endsWith( "read_pages with heading returns the whole section." ), def.description() );
+    }
+
+    /** A service whose coverage is recomputed from the returned sections, as the production one does. */
+    private static BundleAssemblyService recomputingService( final ContextBundle bundle ) {
+        return new BundleAssemblyService() {
+            @Override public ContextBundle assemble( final String query ) { return bundle; }
+            @Override public ContextBundle assemble( final String query, final RetrievalMode mode ) { return bundle; }
+            @Override public BundleCoverage coverageFor( final BundleCoverage original, final List< BundleSection > sections,
+                                                         final int requestedMax ) {
+                final double top = sections.stream().mapToDouble( BundleSection::score ).max().orElse( 0.0 );
+                final String confidence = sections.isEmpty() ? BundleCoverage.WEAK
+                        : top >= 0.55 && ( sections.size() >= 3 || sections.size() == requestedMax ) ? BundleCoverage.STRONG
+                        : top >= 0.40 ? BundleCoverage.PARTIAL : BundleCoverage.WEAK;
+                return new BundleCoverage( sections.size(), BundleCoverage.distinctPages( sections ), top, confidence );
+            }
+        };
+    }
+
+    @Test
+    void lexicalBundleIsLoggedWithNullCoverage_hybridKeepsItsConfidence() {
+        final QueryLogService qlog = mock( QueryLogService.class );
+        final List< BundleSection > three = List.of( section( "01A", "PageA", "a", "a", 0.9 ),
+                section( "01B", "PageB", "b", "b", 0.8 ), section( "01C", "PageC", "c", "c", 0.7 ) );
+        final ContextBundle strong = new ContextBundle( "deploy", three,
+                new BundleCoverage( 3, 3, 0.9, BundleCoverage.STRONG ) );
+        final ContextBundle lexical = new ContextBundle( "deploy", FIXED_BUNDLE.sections(),
+                new BundleCoverage( 1, 1, -1.0, BundleCoverage.UNKNOWN ) );
+        final BundleAssemblyService svc = new BundleAssemblyService() {
+            @Override public ContextBundle assemble( final String query ) { return strong; }
+            @Override public ContextBundle assemble( final String query, final RetrievalMode mode ) {
+                return mode == RetrievalMode.LEXICAL ? lexical : strong;
+            }
+        };
+        final AssembleBundleTool t = new AssembleBundleTool( svc, () -> qlog );
+
+        t.execute( Map.of( "query", "deploy", "mode", "lexical" ) );
+        verify( qlog ).log( "deploy", ActorType.AGENT, SourceSurface.MCP_ASSEMBLE_BUNDLE, 1, null, null );
+
+        t.execute( Map.of( "query", "deploy" ) );
+        verify( qlog ).log( "deploy", ActorType.AGENT, SourceSurface.MCP_ASSEMBLE_BUNDLE, 3, "strong", null );
+    }
+
+    @Test
+    void aHiddenSectionDoesNotLiftTheCoverageOfTheVisibleOnes() {
+        final List< BundleSection > all = List.of(
+                section( "01H", "Hidden", "h", "h", 0.82 ),
+                section( "01A", "VisA", "a", "a", 0.50 ),
+                section( "01B", "VisB", "b", "b", 0.50 ),
+                section( "01C", "VisC", "c", "c", 0.50 ) );
+        final ContextBundle bundle = new ContextBundle( "q", all, new BundleCoverage( 4, 4, 0.82, BundleCoverage.STRONG ) );
+        final AssembleBundleTool t = new AssembleBundleTool( recomputingService( bundle ), () -> null,
+                slug -> !"Hidden".equals( slug ) );
+
+        final JsonObject cov = bodyOf( t.execute( Map.of( "query", "q" ) ) ).getAsJsonObject( "coverage" );
+
+        assertEquals( 0.5, cov.get( "topSimilarity" ).getAsDouble(), 1e-9 );
+        assertEquals( "partial", cov.get( "confidence" ).getAsString() );
+        assertEquals( 3, cov.get( "sectionCount" ).getAsInt() );
     }
 }

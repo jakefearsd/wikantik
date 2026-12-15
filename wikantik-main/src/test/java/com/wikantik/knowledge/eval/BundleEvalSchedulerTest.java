@@ -69,4 +69,36 @@ class BundleEvalSchedulerTest {
         // interval 0 -> start() is a no-op (never schedules); must not throw.
         new BundleEvalScheduler( q -> List.of(), CORPUS, FLOORS, run -> { }, "test", 5, 0 ).start();
     }
+
+    @Test
+    void runOnce_missingExtraCorpus_stillRunsMainCorpus() {
+        final AtomicReference< BundleEvalRun > captured = new AtomicReference<>();
+        new BundleEvalScheduler( query -> List.of(), CORPUS, List.of( Path.of( "no", "such", "extra.csv" ) ),
+            FLOORS, captured::set, "test", 5, 0 ).runOnce();
+        assertNotNull( captured.get(), "a missing extra corpus must not stop the run" );
+    }
+
+    @Test
+    void runOnce_extraCorporaLoadAndAbsentQuestionsDoNotBreakTheRun() {
+        final Path base = Path.of( "..", "eval", "bundle-corpus" );
+        final AtomicReference< BundleEvalRun > captured = new AtomicReference<>();
+        new BundleEvalScheduler( query -> List.of(), CORPUS,
+            List.of( base.resolve( "queries-external.csv" ), base.resolve( "queries-absent.csv" ) ),
+            FLOORS, captured::set, "test", 5, 0 ).runOnce();
+        assertNotNull( captured.get() );
+        assertTrue( captured.get().questionsScored() > 0 );
+    }
+
+    @Test
+    void runOnce_malformedExtraCorpus_stillRunsMainCorpus( @org.junit.jupiter.api.io.TempDir final Path dir )
+            throws java.io.IOException {
+        final Path bad = dir.resolve( "bad.csv" );
+        java.nio.file.Files.writeString( bad, "query_id,query,category,canonical_id,heading_path\nonly,three,columns\n" );
+        final AtomicReference< BundleEvalRun > captured = new AtomicReference<>();
+
+        new BundleEvalScheduler( query -> List.of(), CORPUS, List.of( bad ), FLOORS, captured::set, "test", 5, 0 ).runOnce();
+
+        assertNotNull( captured.get(), "a malformed extra corpus must not abort the baseline run" );
+        assertTrue( captured.get().questionsScored() > 0 );
+    }
 }

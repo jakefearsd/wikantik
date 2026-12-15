@@ -23,15 +23,22 @@ package com.wikantik.api.knowledge;
  * is the natural-language query; {@code maxPages} caps the returned page list
  * at 20; {@code chunksPerPage} caps per-page contributing chunks at 5. The
  * optional {@code filter} pre-filters the candidate page set before ranking.
+ * {@code requireDenseEvidence} asks the service to drop lexical matches none of
+ * whose chunks the dense pass surfaced; it defaults to {@code false}.
  */
 public record ContextQuery(
     String query,
     int maxPages,
     int chunksPerPage,
-    PageListFilter filter
+    PageListFilter filter,
+    boolean requireDenseEvidence
 ) {
     public static final int MAX_PAGES_CAP = 20;
     public static final int MAX_CHUNKS_PER_PAGE_CAP = 5;
+
+    public ContextQuery( final String query, final int maxPages, final int chunksPerPage, final PageListFilter filter ) {
+        this( query, maxPages, chunksPerPage, filter, false );
+    }
 
     public ContextQuery {
         if ( query == null || query.isBlank() ) {

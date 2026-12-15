@@ -528,4 +528,32 @@ class BriefingResourceTest {
         final JsonObject body = JsonParser.parseString( sw.toString() ).getAsJsonObject();
         assertEquals( 0, body.getAsJsonArray( "warnings" ).size() );
     }
+
+    @Test
+    void formatMd_logsTheBriefingAsServed_notTheUntrimmedOne() throws Exception {
+        final BriefingAssemblyService svc = mock( BriefingAssemblyService.class );
+        final BriefingItem itemA = new BriefingItem( "A", "01A", "Page A", "summary a",
+                "pin", true, "x".repeat( 4000 ) );
+        final ContextBriefing briefing = new ContextBriefing( null, List.of(), BundleCoverage.empty(),
+                List.of( itemA ), List.of(), 40, 100 );
+        when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( briefing );
+        final BriefingLogService blog = mock( BriefingLogService.class );
+        final BriefingResource resource = new BriefingResource() {
+            @Override protected BriefingAssemblyService briefingService() { return svc; }
+            @Override protected BriefingLogService briefingLogService() { return blog; }
+            @Override protected java.util.Set< String > filterViewable(
+                    final HttpServletRequest r, final java.util.Collection< String > names ) {
+                return new java.util.HashSet<>( names );
+            }
+        };
+        final HttpServletResponse resp = mock( HttpServletResponse.class );
+        final StringWriter sw = new StringWriter();
+        when( resp.getWriter() ).thenReturn( new PrintWriter( sw ) );
+
+        resource.doGet( req( "A", null, null, null, null, "md" ), resp );
+
+        final ArgumentCaptor< BriefingLogEntry > captor = ArgumentCaptor.forClass( BriefingLogEntry.class );
+        verify( blog ).log( captor.capture() );
+        assertEquals( com.wikantik.util.TokenEstimator.estimate( sw.toString() ), captor.getValue().budgetUsed() );
+    }
 }

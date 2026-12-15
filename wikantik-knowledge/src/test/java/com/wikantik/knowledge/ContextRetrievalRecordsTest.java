@@ -174,6 +174,12 @@ class ContextRetrievalRecordsTest {
     }
 
     @Test
+    void retrievalResult_threeArgumentConstructorCarriesNoChunkSimilarity() {
+        assertEquals( -1.0, new RetrievalResult( "q", List.of(), 0 ).topChunkSimilarity(), 0.0 );
+        assertEquals( 0.7, new RetrievalResult( "q", List.of(), 0, 0.7 ).topChunkSimilarity(), 0.0 );
+    }
+
+    @Test
     void pageList_defaultsPagesToEmpty() {
         final PageList pl = new PageList( null, 0, 50, 0 );
         assertEquals( List.of(), pl.pages() );

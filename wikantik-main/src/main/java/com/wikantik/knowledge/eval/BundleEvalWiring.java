@@ -26,6 +26,8 @@ import org.apache.logging.log4j.Logger;
 
 import javax.sql.DataSource;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Properties;
 
 /** Single derivation point for the {@link BundleEvalScheduler}, mirroring {@code BundleServiceWiring}.
@@ -34,6 +36,9 @@ import java.util.Properties;
 public final class BundleEvalWiring {
 
     private static final Logger LOG = LogManager.getLogger( BundleEvalWiring.class );
+
+    private static final String DEFAULT_EXTRA_CORPORA =
+        "eval/bundle-corpus/queries-external.csv,eval/bundle-corpus/queries-absent.csv";
 
     private BundleEvalWiring() {}
 
@@ -47,11 +52,14 @@ public final class BundleEvalWiring {
         final int precisionK = (int) TextUtil.getDoubleProperty( props, "wikantik.bundle.eval.precision_k", 12 );
         final String corpus = props == null ? "eval/bundle-corpus/queries.csv"
             : props.getProperty( "wikantik.bundle.eval.corpus", "eval/bundle-corpus/queries.csv" );
+        final List< Path > extraCorpora = Arrays.stream( TextUtil.getStringProperty( props,
+                "wikantik.bundle.eval.extra_corpora", DEFAULT_EXTRA_CORPORA ).split( "," ) )
+            .map( String::trim ).filter( x -> !x.isEmpty() ).map( Path::of ).toList();
         final BundleEvalThresholds thresholds = loadThresholds( corpus );
         final String configId = props == null ? "unknown"
             : props.getProperty( "wikantik.applicationName", "wikantik" );
         final BundleEvalScheduler scheduler = new BundleEvalScheduler(
-            new BundleHarnessAdapter( bundleService ), Path.of( corpus ),
+            new BundleHarnessAdapter( bundleService ), Path.of( corpus ), extraCorpora,
             thresholds, new BundleEvalRunDao( dataSource )::insert, configId, precisionK, interval );
         scheduler.setMayRun( com.wikantik.ha.Ha::isActive );
         return scheduler;

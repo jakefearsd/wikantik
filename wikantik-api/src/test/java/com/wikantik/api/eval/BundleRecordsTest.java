@@ -53,4 +53,10 @@ class BundleRecordsTest {
         assertThrows( IllegalArgumentException.class,
             () -> new BundleEvalQuestion( "q2", "x", BundleCategory.RELATIONAL, List.of() ) );
     }
+
+    @Test
+    void absent_question_has_an_empty_gold_list() {
+        assertTrue( new BundleEvalQuestion( "a1", "fractional indexing", BundleCategory.ABSENT, List.of() )
+            .goldSections().isEmpty() );
+    }
 }

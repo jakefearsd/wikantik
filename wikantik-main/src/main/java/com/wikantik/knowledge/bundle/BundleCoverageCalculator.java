@@ -28,9 +28,6 @@ import java.util.List;
  *  stays logic-free. */
 final class BundleCoverageCalculator {
 
-    static final double DEFAULT_STRONG = 0.55;
-    static final double DEFAULT_PARTIAL = 0.40;
-
     private final double strongThreshold;
     private final double partialThreshold;
 
@@ -40,10 +37,16 @@ final class BundleCoverageCalculator {
     }
 
     static BundleCoverageCalculator defaults() {
-        return new BundleCoverageCalculator( DEFAULT_STRONG, DEFAULT_PARTIAL );
+        return new BundleCoverageCalculator( BundleCoverage.DEFAULT_STRONG_SIMILARITY, BundleCoverage.DEFAULT_PARTIAL_SIMILARITY );
     }
 
     BundleCoverage compute( final double topSimilarity, final List< BundleSection > sections ) {
+        return compute( topSimilarity, sections, Integer.MAX_VALUE );
+    }
+
+    /** A bundle the caller limited to {@code requestedMax} sections is strong at that size, not only from three. */
+    BundleCoverage compute( final double topSimilarity, final List< BundleSection > sections,
+                            final int requestedMax ) {
         final int n = sections.size();
         final int pages = BundleCoverage.distinctPages( sections );
         final String confidence;
@@ -51,7 +54,7 @@ final class BundleCoverageCalculator {
             confidence = BundleCoverage.UNKNOWN;
         } else if ( n == 0 ) {
             confidence = BundleCoverage.WEAK;
-        } else if ( topSimilarity >= strongThreshold && n >= 3 ) {
+        } else if ( topSimilarity >= strongThreshold && ( n >= 3 || n == requestedMax ) ) {
             confidence = BundleCoverage.STRONG;
         } else if ( topSimilarity >= partialThreshold ) {
             confidence = BundleCoverage.PARTIAL;

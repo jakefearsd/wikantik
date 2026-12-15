@@ -63,6 +63,8 @@ final class KnowledgeToolDeps {
     private final Predicate< String > draftActive;
     private final Supplier< com.wikantik.api.livevalues.LiveValues > liveValues;
     private final Supplier< AgentReportService > agentReports;
+    private final double strongSimilarity;
+    private final double partialSimilarity;
 
     private KnowledgeToolDeps( final Builder b ) {
         this.ctxService = b.ctxService;
@@ -81,6 +83,8 @@ final class KnowledgeToolDeps {
         this.draftActive = java.util.Objects.requireNonNullElse( b.draftActive, p -> false );
         this.liveValues = java.util.Objects.requireNonNullElse( b.liveValues, () -> null );
         this.agentReports = java.util.Objects.requireNonNullElse( b.agentReports, () -> null );
+        this.strongSimilarity = b.strongSimilarity;
+        this.partialSimilarity = b.partialSimilarity;
     }
 
     static Builder builder() {
@@ -103,6 +107,8 @@ final class KnowledgeToolDeps {
     Predicate< String > draftActive() { return draftActive; }
     Supplier< com.wikantik.api.livevalues.LiveValues > liveValues() { return liveValues; }
     Supplier< AgentReportService > agentReports() { return agentReports; }
+    double strongSimilarity() { return strongSimilarity; }
+    double partialSimilarity() { return partialSimilarity; }
 
     static final class Builder {
         private ContextRetrievalService ctxService;
@@ -121,7 +127,14 @@ final class KnowledgeToolDeps {
         private Predicate< String > draftActive;
         private Supplier< com.wikantik.api.livevalues.LiveValues > liveValues;
         private Supplier< AgentReportService > agentReports;
+        private double strongSimilarity = com.wikantik.api.bundle.BundleCoverage.DEFAULT_STRONG_SIMILARITY;
+        private double partialSimilarity = com.wikantik.api.bundle.BundleCoverage.DEFAULT_PARTIAL_SIMILARITY;
 
+        Builder coverageThresholds( final double strong, final double partial ) {
+            this.strongSimilarity = strong;
+            this.partialSimilarity = partial;
+            return this;
+        }
         Builder agentReports( final Supplier< AgentReportService > v ) { this.agentReports = v; return this; }
         Builder ctxService( final ContextRetrievalService v ) { this.ctxService = v; return this; }
         Builder pageManager( final PageManager v ) { this.pageManager = v; return this; }

@@ -191,6 +191,44 @@ class DefaultBundleAssemblyServiceTest {
         assertEquals( BundleCoverage.STRONG, b.coverage().confidence() );
     }
 
+    private static DefaultBundleAssemblyService denseService( final double topSim, final double... scores ) {
+        final List< CandidateSection > secs = new ArrayList<>();
+        for ( int i = 0; i < scores.length; i++ ) {
+            secs.add( new CandidateSection( "P" + i, List.of( "H" + i ), "t" + i, scores[ i ] ) );
+        }
+        final SectionCandidateSource src = q -> SectionCandidates.of( secs, topSim, true );
+        return new DefaultBundleAssemblyService( Map.of( RetrievalMode.HYBRID, src ), RetrievalMode.HYBRID,
+            ( q, s ) -> s, slug -> Optional.of( slug ), slug -> 1, 12,
+            BundleCoverageCalculator.defaults(), KneeCutoff.disabled() );
+    }
+
+    @Test
+    void topSimilarityIsTheBestReturnedSection() {
+        final ContextBundle b = denseService( 0.75, 0.72, 0.60, 0.50 ).assemble( "q" );
+        assertEquals( 0.72, b.coverage().topSimilarity(), 1e-9 );
+    }
+
+    @Test
+    void orderIsUnchangedByTheScoreFix() {
+        final ContextBundle b = denseService( 0.75, 0.40, 0.72, 0.60 ).assemble( "q" );
+        assertEquals( List.of( "P0/H0", "P1/H1", "P2/H2" ),
+            b.sections().stream().map( s -> s.slug() + "/" + s.headingPath().get( 0 ) ).toList() );
+    }
+
+    @Test
+    void callerLimitedToOneSectionIsStrongAtDenseSimilarity() {
+        final ContextBundle b = denseService( 0.80, 0.70, 0.60, 0.50 ).assemble( "q", new BundleOptions( null, 1 ) );
+        assertEquals( 1, b.sections().size() );
+        assertEquals( BundleCoverage.STRONG, b.coverage().confidence() );
+    }
+
+    @Test
+    void singleSectionWithoutCallerLimitIsPartial() {
+        final DefaultBundleAssemblyService svc = denseService( 0.80, 0.70 );
+        assertEquals( BundleCoverage.PARTIAL, svc.assemble( "q", (BundleOptions) null ).coverage().confidence() );
+        assertEquals( BundleCoverage.PARTIAL, svc.assemble( "q" ).coverage().confidence() );
+    }
+
     @Test
     void knee_cutsThinResultsBelowMaxSections() {
         // 4 sections scored 0.90, 0.80, 0.20, 0.10 with a cliff after the 2nd; topSimilarity 0.90.
@@ -260,6 +298,16 @@ class DefaultBundleAssemblyServiceTest {
         final BundleCoverage c = coverageSvc().coverageFor( original, List.of( sec( "A", 0.0 ), sec( "B", 0.0 ) ) );
         assertEquals( -1.0, c.topSimilarity(), 1e-9 );
         assertEquals( BundleCoverage.UNKNOWN, c.confidence() );
+    }
+
+    @Test
+    void coverageFor_requestedMaxMakesASmallBundleStrong() {
+        final BundleCoverage original = new BundleCoverage( 1, 1, 0.7, BundleCoverage.STRONG );
+        final List< BundleSection > one = List.of( sec( "A", 0.7 ) );
+        assertEquals( BundleCoverage.STRONG, coverageSvc().coverageFor( original, one, 1 ).confidence() );
+        assertEquals( BundleCoverage.PARTIAL, coverageSvc().coverageFor( original, one, 12 ).confidence() );
+        final BundleCoverage unknown = new BundleCoverage( 1, 1, -1.0, BundleCoverage.UNKNOWN );
+        assertEquals( BundleCoverage.UNKNOWN, coverageSvc().coverageFor( unknown, one, 1 ).confidence() );
     }
 
     @Test

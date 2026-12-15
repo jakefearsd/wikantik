@@ -1,0 +1,49 @@
+# eval/bundle-corpus/queries-external.csv — section-level bundle evaluation corpus, 2026-12-14 additions
+# Format: query_id,query,category,gold_canonical_id,gold_heading_path,notes
+#
+# - Same columns and loader (BundleCorpusLoader) as queries.csv; rows sharing query_id form one question.
+# - Rows x-x1 and x-o1 carry an H1-only gold path, which any section of that page satisfies (inflates EXTERNAL recall; tighten when re-graded).
+# - category: SIMILARITY | RELATIONAL | BOUNDARY | EXTERNAL | ABSENT | PARAPHRASE  (uppercase).
+#   EXTERNAL rows were written outside the project and graded independently; ABSENT rows are probes
+#   the wiki cannot answer (empty gold_canonical_id and gold_heading_path, no gold section).
+# - Fields may be RFC-4180 quoted: wrap in double quotes when they hold a comma, double a quote to embed one.
+#   The '>' heading separator is unchanged.
+# - gold_heading_path form: the page's H1 title is element 0, e.g. "Page Title>Section>Subsection".
+#   BundleMetricsCalculator.matches (BundleMetricsCalculator.java:104-115) compares the gold path with the
+#   bundle section's path by case-insensitive prefix from element 0, and the section path comes from
+#   ContentChunker/HeadingPaths.path (a heading stack that holds the H1 as its first entry), so a gold path
+#   without the H1 would not match a page that has one.  Paths here are copied from real bundle output.
+# - notes: eval-2026-12-14.
+query_id,query,category,gold_canonical_id,gold_heading_path,notes
+x-d2,How do WIP limits work on a kanban board and how do I enforce them?,EXTERNAL,01KQ0P44RFMB8PECPTBW3RZGKB,"Kanban: Engineering Pull-Based Value Flow>2. Pull Architecture, Explicit Policies, and WIP Limits>Executing the Swarm Protocol",eval-2026-12-14
+x-d2,How do WIP limits work on a kanban board and how do I enforce them?,EXTERNAL,01KQ0P44RFMB8PECPTBW3RZGKB,Kanban: Engineering Pull-Based Value Flow>5. Calculating Starting WIP Limits and Policy Configuration>Flow Policy and Weekly Audit Schema,eval-2026-12-14
+x-d4,how to calculate sprint velocity and a burndown chart,EXTERNAL,01KQ0P44W4V88HAYPBYJPVXF3Z,"Scrum Framework: Empirical Control, Accountabilities, and Delivery Mechanics>5. Quantitative Flow Metrics, Capacity Math, and Forecasting",eval-2026-12-14
+x-d4,how to calculate sprint velocity and a burndown chart,EXTERNAL,01KQ0P44WV09A6KGT92QM81GCX,Sprint Planning: The Engineering of Commitment>6. Critical Failure Modes and Mitigation Controls>3. Partial-Credit Velocity,eval-2026-12-14
+x-d5,epic story task hierarchy data model,EXTERNAL,01M7GDEHR99E34SKR8MR9X9DDW,"Simple Agility Work Management Design>The work model>Projects, products and items",eval-2026-12-14
+x-m1,PostgreSQL schema design for a task tracker with status transitions and audit history,EXTERNAL,01M7AG6GCE5ZZH3CEK05S4R4NR,"Audit Trail and Domain History Pattern>3. Immutable Append-Only Schema, Actor Attribution, and PII Redaction",eval-2026-12-14
+x-m2,optimistic locking with a version column to prevent lost updates,EXTERNAL,01M8HC95P3E97QV7DZ6XZC1MVK,"Offline Concurrency Patterns: Optimistic, Pessimistic, and Coarse-Grained Locks>2. Optimistic Offline Lock: Version Vectors and RFC 9110 ETags",eval-2026-12-14
+x-m2,optimistic locking with a version column to prevent lost updates,EXTERNAL,01KQEKGD8RQE2TN2B8W5ZC060W,Concurrency Distributed>Optimistic vs pessimistic concurrency,eval-2026-12-14
+x-m2,optimistic locking with a version column to prevent lost updates,EXTERNAL,01KQ0P44WXHERWG8P8664W6JV4,"State Machine Pattern>4. State-Space Math, Concurrency, and Persistence>Optimistic Concurrency Control and the Transactional Outbox",eval-2026-12-14
+x-m4,state machine for ticket status transitions,EXTERNAL,01KQ0P44WXHERWG8P8664W6JV4,State Machine Pattern>3. Connection Lifecycle Diagram and Transition Tables,eval-2026-12-14
+x-a1,REST API pagination and filtering best practices,EXTERNAL,01KQ0P44KVHDX7A94TZGG20N0S,"API Design Best Practices: Systems Integration>4. Scalability Mechanics: Cursor Pagination, Caching, and RFC 9457 Errors>Offset vs. Keyset (Cursor) Pagination",eval-2026-12-14
+x-a1,REST API pagination and filtering best practices,EXTERNAL,01KQ0P44TE1M3ATEEZ45SVW4BM,"API Pagination Strategies: Cursor, Keyset and Offset at Scale>2. Keyset & Cursor Pagination: PostgreSQL Tuple Seeks in $O(\log N)$>Concrete PostgreSQL Tuple-Comparison SQL and Index Design",eval-2026-12-14
+x-a1,REST API pagination and filtering best practices,EXTERNAL,01KQ0P44TE1M3ATEEZ45SVW4BM,"API Pagination Strategies: Cursor, Keyset and Offset at Scale>6. Choosing the Right Pagination Strategy",eval-2026-12-14
+x-a2,idempotency keys for POST requests,EXTERNAL,01KS8A8R8V938D4EYVWFA9F36H,Idempotent Receiver Pattern: Idempotency Keys and Deduplication>2. HTTP `Idempotency-Key` Lifecycle and Status Codes,eval-2026-12-14
+x-a2,idempotency keys for POST requests,EXTERNAL,01KQ0P44KVHDX7A94TZGG20N0S,"API Design Best Practices: Systems Integration>2. REST Resource Modeling, HTTP Semantics, and Idempotency>Idempotency Key State Lifecycle",eval-2026-12-14
+x-a2,idempotency keys for POST requests,EXTERNAL,01KS8A8R8V938D4EYVWFA9F36H,Idempotent Receiver Pattern: Idempotency Keys and Deduplication>Frequently Asked Questions>When should a receiver return `409 Conflict` versus `422 Unprocessable Content`?,eval-2026-12-14
+x-a2,idempotency keys for POST requests,EXTERNAL,01KS8A8R8V938D4EYVWFA9F36H,"Idempotent Receiver Pattern: Idempotency Keys and Deduplication>4. Production PostgreSQL Implementation: Transactional Inbox + Atomic Outbox>Atomic claim, business mutation, and outbox commit",eval-2026-12-14
+x-a2,idempotency keys for POST requests,EXTERNAL,01KS8A8R8V938D4EYVWFA9F36H,Idempotent Receiver Pattern: Idempotency Keys and Deduplication>3. Architectural Topology and Deduplication Storage Trade-Offs,eval-2026-12-14
+x-a3,ETag If-Match conditional update HTTP 412,EXTERNAL,01M8HC95P3E97QV7DZ6XZC1MVK,"Offline Concurrency Patterns: Optimistic, Pessimistic, and Coarse-Grained Locks>2. Optimistic Offline Lock: Version Vectors and RFC 9110 ETags>Atomic SQL Compare-and-Swap Implementation",eval-2026-12-14
+x-a3,ETag If-Match conditional update HTTP 412,EXTERNAL,01KQ0P44WXP5CMS1QZ2GFGERVM,"State Management Patterns: Frontend Server Cache, Optimistic Concurrency, and Durable Workflows>2. Optimistic UI Updates with Server ETag/CAS Conflict Rollback",eval-2026-12-14
+x-r1,WebSocket vs server-sent events for pushing live board updates to browsers,EXTERNAL,01KQ0P44YTRFCC2JVBK5FR45A2,"WebSocket Patterns>1. Protocol Selection: WebSocket vs. HTTP, SSE, and Webhooks",eval-2026-12-14
+x-r1,WebSocket vs server-sent events for pushing live board updates to browsers,EXTERNAL,01M7AG6GD3CQSG4AWP54JC3QBN,Streaming UI and Reconnection Pattern>1. Transport Selection and Checkpointed Stream Architecture,eval-2026-12-14
+x-f1,React drag and drop state management with optimistic UI updates,EXTERNAL,01KQ0P44WXP5CMS1QZ2GFGERVM,"State Management Patterns: Frontend Server Cache, Optimistic Concurrency, and Durable Workflows>2. Optimistic UI Updates with Server ETag/CAS Conflict Rollback",eval-2026-12-14
+x-o1,zero downtime database schema migration,EXTERNAL,01KQEKGD9G0R9840B188SR09A0,"Database Migration Strategies: Zero-Downtime DDL, Locking, and Expand-Contract",eval-2026-12-14
+x-o1,zero downtime database schema migration,EXTERNAL,01KQEKGD9G0R9840B188SR09A0,"Database Migration Strategies: Zero-Downtime DDL, Locking, and Expand-Contract>3. The Expand-Contract Pattern for Zero-Downtime Changes>Production SQL: Zero-Lock `NOT NULL` and Lock-Timeout Retry Wrapper",eval-2026-12-14
+x-o1,zero downtime database schema migration,EXTERNAL,01KQEKGD9G0R9840B188SR09A0,"Database Migration Strategies: Zero-Downtime DDL, Locking, and Expand-Contract>5. Rollbacks, Multi-Tenant Fleets, and Production Failure Modes>Five Production Failure Modes to Catch in CI",eval-2026-12-14
+x-w1,"How does Wikantik work management model claims, queues and handoffs for agents?",EXTERNAL,01M7GDEHR99E34SKR8MR9X9DDW,"Simple Agility Work Management Design>The work model>Assignment, agent registry and claims (phase 2, identity revised in phase 3a)",eval-2026-12-14
+x-x1,WIP limit,EXTERNAL,01KQ0P44RFMB8PECPTBW3RZGKB,Kanban: Engineering Pull-Based Value Flow>5. Calculating Starting WIP Limits and Policy Configuration>Flow Policy and Weekly Audit Schema,eval-2026-12-14
+x-x1,WIP limit,EXTERNAL,01KQ0P44RFMB8PECPTBW3RZGKB,Kanban: Engineering Pull-Based Value Flow,eval-2026-12-14
+x-x1,WIP limit,EXTERNAL,01KQ0P44RFMB8PECPTBW3RZGKB,"Kanban: Engineering Pull-Based Value Flow>2. Pull Architecture, Explicit Policies, and WIP Limits>Executing the Swarm Protocol",eval-2026-12-14
+x-x4,"I am building a small project management service similar to a scrum board with a React frontend and a Java backend on PostgreSQL. Users drag cards between columns, the board updates live for other viewers, each column has a WIP limit, and I need sprint burndown reports. What should I know before I start designing the data model and API?",EXTERNAL,01M7GDEHR99E34SKR8MR9X9DDW,"Simple Agility Work Management Design>Non-goals: sprints, custom fields, multi-tenancy",eval-2026-12-14
+x-x6,what should I NOT use story points for,EXTERNAL,01KQ0P44TWA0SYDHD67R20G9ZK,Engineering Estimation: From Guesswork to Probabilistic Forecasting>5. Production Failure Modes and Structured Forecasting Schema,eval-2026-12-14

@@ -89,4 +89,26 @@ class BundleMetricsCalculatorTest {
         assertEquals( 0.0, BundleMetricsCalculator.contextRecall( golds, List.of() ), 1e-9 );
         assertEquals( 0.0, BundleMetricsCalculator.contextPrecisionAtK( golds, List.of(), 5 ), 1e-9 );
     }
+
+    @Test
+    void recall_at_k_counts_only_the_first_k_sections() {
+        final List<GoldSection> golds = List.of( gold( "01A", List.of( "Setup" ) ) );
+        final List<BundleSection> bundle = List.of(
+            sec( "N1", List.of( "x" ), "." ), sec( "N2", List.of( "x" ), "." ), sec( "N3", List.of( "x" ), "." ),
+            sec( "N4", List.of( "x" ), "." ), sec( "N5", List.of( "x" ), "." ), sec( "N6", List.of( "x" ), "." ),
+            sec( "01A", List.of( "Setup" ), "." ) );
+        assertEquals( 1.0, BundleMetricsCalculator.contextRecall( golds, bundle ), 1e-9 );
+        assertEquals( 0.0, BundleMetricsCalculator.contextRecallAtK( golds, bundle, 6 ), 1e-9 );
+        assertEquals( 1.0, BundleMetricsCalculator.contextRecallAtK( golds, bundle, 7 ), 1e-9 );
+    }
+
+    @Test
+    void covered_count_and_token_estimate() {
+        final List<GoldSection> golds = List.of( gold( "01A", List.of( "Setup" ) ), gold( "01B", List.of( "Use" ) ) );
+        final List<BundleSection> bundle = List.of(
+            sec( "01A", List.of( "Setup" ), "a".repeat( 400 ) ), sec( "01Z", List.of( "Other" ), "b".repeat( 800 ) ) );
+        assertEquals( 1, BundleMetricsCalculator.coveredCount( golds, bundle ) );
+        assertEquals( 300, BundleMetricsCalculator.estimateTokens( bundle ) );
+        assertEquals( 0, BundleMetricsCalculator.coveredCount( List.of(), bundle ) );
+    }
 }

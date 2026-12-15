@@ -274,9 +274,9 @@ public final class BundleServiceWiring {
     static BundleCoverageCalculator coverageCalcFrom( final Properties props ) {
         if ( props == null ) return BundleCoverageCalculator.defaults();
         final double strong = com.wikantik.util.TextUtil.getDoubleProperty(
-            props, "wikantik.bundle.coverage.strong_similarity", BundleCoverageCalculator.DEFAULT_STRONG );
+            props, "wikantik.bundle.coverage.strong_similarity", com.wikantik.api.bundle.BundleCoverage.DEFAULT_STRONG_SIMILARITY );
         final double partial = com.wikantik.util.TextUtil.getDoubleProperty(
-            props, "wikantik.bundle.coverage.partial_similarity", BundleCoverageCalculator.DEFAULT_PARTIAL );
+            props, "wikantik.bundle.coverage.partial_similarity", com.wikantik.api.bundle.BundleCoverage.DEFAULT_PARTIAL_SIMILARITY );
         return new BundleCoverageCalculator( strong, partial );
     }
 

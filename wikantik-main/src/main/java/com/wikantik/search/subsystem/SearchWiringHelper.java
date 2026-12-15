@@ -514,7 +514,7 @@ public final class SearchWiringHelper {
                     embedder, vectorIndex, bm25Index, chunkRepo, hybridFuser, denseTopK ) );
             map.put( com.wikantik.api.bundle.RetrievalMode.LEXICAL,
                 new com.wikantik.knowledge.bundle.HybridChunkSectionSource(
-                    embedder, vectorIndex, bm25Index, chunkRepo, lexicalFuser, denseTopK ) );
+                    embedder, vectorIndex, bm25Index, chunkRepo, lexicalFuser, denseTopK, true ) );
             LOG.info( "Bundle sources: HYBRID+DENSE+LEXICAL (bm25_w={}, dense_w={}, rrfK={}, trunc={}), bm25 chunks={} at startup",
                 bm25Weight, denseWeight, rrfK, truncate, bm25Index.size() );
         }

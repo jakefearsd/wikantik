@@ -22,6 +22,7 @@ import com.wikantik.api.eval.BundleCategory;
 import com.wikantik.api.eval.BundleEvalQuestion;
 import org.junit.jupiter.api.Test;
 import java.io.StringReader;
+import java.nio.file.Path;
 import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -54,5 +55,67 @@ class BundleCorpusLoaderTest {
             "q1,x,NONSENSE,01A,Setup,n" );
         assertThrows( IllegalArgumentException.class,
             () -> BundleCorpusLoader.parse( new StringReader( csv ) ) );
+    }
+
+    private static List< BundleEvalQuestion > load( final String rows ) {
+        return BundleCorpusLoader.parse( new StringReader( rows ) );
+    }
+
+    @Test
+    void quotedFieldKeepsItsComma() {
+        final var qs = load( "q1,\"a, b\",SIMILARITY,01ID,\"Scrum: Control, Cadence>Sprint Goal\",n" );
+        assertEquals( "a, b", qs.get( 0 ).query() );
+        assertEquals( List.of( "Scrum: Control, Cadence", "Sprint Goal" ),
+            qs.get( 0 ).goldSections().get( 0 ).headingPath() );
+    }
+
+    @Test
+    void doubledQuoteIsOneQuote() {
+        final var qs = load( "q1,\"say \"\"hi\"\"\",SIMILARITY,01ID,Setup,n" );
+        assertEquals( "say \"hi\"", qs.get( 0 ).query() );
+    }
+
+    @Test
+    void unbalancedQuoteFailsNamingTheLine() {
+        final var ex = assertThrows( IllegalArgumentException.class,
+            () -> load( "query_id,query,category,gold_canonical_id,gold_heading_path,notes\nq1,\"oops,SIMILARITY,01ID,Setup,n" ) );
+        assertTrue( ex.getMessage().contains( "line 2" ), ex.getMessage() );
+    }
+
+    @Test
+    void absentRowHasNoGold() {
+        final var qs = load( "a01,fractional indexing,ABSENT,,,probe" );
+        assertEquals( BundleCategory.ABSENT, qs.get( 0 ).category() );
+        assertTrue( qs.get( 0 ).goldSections().isEmpty() );
+    }
+
+    @Test
+    void goldlessRowOutsideAbsentIsRefused() {
+        assertThrows( IllegalArgumentException.class, () -> load( "q1,x,SIMILARITY,,,n" ) );
+    }
+
+    @Test
+    void baselineAndGoldFlags() {
+        assertTrue( BundleCategory.SIMILARITY.isBaseline() );
+        assertTrue( BundleCategory.RELATIONAL.isBaseline() );
+        assertTrue( BundleCategory.BOUNDARY.isBaseline() );
+        assertFalse( BundleCategory.EXTERNAL.isBaseline() );
+        assertFalse( BundleCategory.ABSENT.isBaseline() );
+        assertFalse( BundleCategory.PARAPHRASE.isBaseline() );
+        assertFalse( BundleCategory.ABSENT.hasGold() );
+        assertTrue( BundleCategory.EXTERNAL.hasGold() );
+        assertTrue( BundleCategory.PARAPHRASE.hasGold() );
+        assertTrue( BundleCategory.SIMILARITY.hasGold() );
+    }
+
+    @Test
+    void shippedExternalAndAbsentCorporaLoad() {
+        final var external = BundleCorpusLoader.load( Path.of( "..", "eval", "bundle-corpus", "queries-external.csv" ) );
+        assertEquals( 16, external.size() );
+        assertTrue( external.stream().allMatch( q -> q.category() == BundleCategory.EXTERNAL ) );
+        assertEquals( 32, external.stream().mapToInt( q -> q.goldSections().size() ).sum() );
+        final var absent = BundleCorpusLoader.load( Path.of( "..", "eval", "bundle-corpus", "queries-absent.csv" ) );
+        assertEquals( 10, absent.size() );
+        assertTrue( absent.stream().allMatch( q -> q.category() == BundleCategory.ABSENT && q.goldSections().isEmpty() ) );
     }
 }

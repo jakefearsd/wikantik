@@ -34,6 +34,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -208,6 +209,44 @@ class HybridChunkSectionSourceCandidatesTest {
 
         final SectionCandidates c = new HybridChunkSectionSource(
             embedder, dense, bm25, repo, fuser(), 50 ).candidates( "deploy" );
+        assertEquals( -1.0, c.topSimilarity() );
+    }
+
+    @Test
+    void lexicalOnlyReportsUnknownScale() {
+        final QueryEmbedder embedder = mock( QueryEmbedder.class );
+        when( embedder.embed( anyString() ) ).thenReturn( Optional.of( new float[]{ 0.1f } ) );
+        final ChunkVectorIndex dense = mock( ChunkVectorIndex.class );
+        when( dense.topKChunks( any(), anyInt() ) ).thenReturn( List.of( scored( A1, "PageA", 0.9 ) ) );
+        final LuceneBm25ChunkIndex bm25 = mock( LuceneBm25ChunkIndex.class );
+        when( bm25.topKChunks( anyString(), anyInt() ) ).thenReturn( List.of(
+            scored( A1, "PageA", 5.0 ), scored( B1, "PageB", 3.0 ) ) );
+        final ContentChunkRepository repo = mock( ContentChunkRepository.class );
+        when( repo.findByIds( anyList() ) ).thenReturn( List.of(
+            chunk( A1, "PageA", "Intro", "a1 text" ), chunk( B1, "PageB", "Details", "b1 text" ) ) );
+
+        final SectionCandidates c = new HybridChunkSectionSource(
+            embedder, dense, bm25, repo, fuser(), 50, true ).candidates( "query" );
+
+        assertEquals( -1.0, c.topSimilarity() );
+        assertFalse( c.denseCosineScale() );
+        assertEquals( 2, c.sections().size() );
+    }
+
+    @Test
+    void lexicalOnlySkipsNothingWhenEmbedderIsDown() {
+        final QueryEmbedder embedder = mock( QueryEmbedder.class );
+        when( embedder.embed( anyString() ) ).thenReturn( Optional.empty() );
+        final ChunkVectorIndex dense = mock( ChunkVectorIndex.class );
+        final LuceneBm25ChunkIndex bm25 = mock( LuceneBm25ChunkIndex.class );
+        when( bm25.topKChunks( anyString(), anyInt() ) ).thenReturn( List.of( scored( B1, "PageB", 5.0 ) ) );
+        final ContentChunkRepository repo = mock( ContentChunkRepository.class );
+        when( repo.findByIds( anyList() ) ).thenReturn( List.of( chunk( B1, "PageB", "Details", "b1 text" ) ) );
+
+        final SectionCandidates c = new HybridChunkSectionSource(
+            embedder, dense, bm25, repo, fuser(), 50, true ).candidates( "query" );
+
+        assertEquals( 1, c.sections().size() );
         assertEquals( -1.0, c.topSimilarity() );
     }
 }

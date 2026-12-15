@@ -20,6 +20,7 @@ package com.wikantik.knowledge.eval;
 
 import com.wikantik.api.eval.BundleSection;
 import com.wikantik.api.eval.GoldSection;
+import com.wikantik.util.TokenEstimator;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -45,6 +46,31 @@ public final class BundleMetricsCalculator {
             if ( isCovered( g, bundle ) ) covered++;
         }
         return (double) covered / golds.size();
+    }
+
+    /** Recall computed over only the first {@code k} sections of the bundle. */
+    public static double contextRecallAtK( final List< GoldSection > golds,
+                                           final List< BundleSection > bundle, final int k ) {
+        if ( bundle == null || k <= 0 ) return 0.0;
+        return contextRecall( golds, bundle.subList( 0, Math.min( k, bundle.size() ) ) );
+    }
+
+    /** Number of gold sections covered by the bundle. */
+    public static int coveredCount( final List< GoldSection > golds, final List< BundleSection > bundle ) {
+        if ( golds == null ) return 0;
+        int covered = 0;
+        for ( final GoldSection g : golds ) {
+            if ( isCovered( g, bundle ) ) covered++;
+        }
+        return covered;
+    }
+
+    /** Sum of the estimated token cost of every section's text in the bundle. */
+    public static int estimateTokens( final List< BundleSection > bundle ) {
+        if ( bundle == null ) return 0;
+        int total = 0;
+        for ( final BundleSection s : bundle ) total += TokenEstimator.estimate( s.text() );
+        return total;
     }
 
     /**

@@ -70,4 +70,29 @@ class BundleCoverageCalculatorTest {
         assertEquals( 4, c.distinctPageCount() );
         assertEquals( 0.72, c.topSimilarity() );
     }
+
+    @Test
+    void oneRequestedSectionAtHighSimilarityIsStrong() {
+        assertEquals( BundleCoverage.STRONG, calc.compute( 0.77, sections( 1 ), 1 ).confidence() );
+    }
+
+    @Test
+    void twoSectionsWhenTwelveWereRequestedStaysPartial() {
+        assertEquals( BundleCoverage.PARTIAL, calc.compute( 0.77, sections( 2 ), 12 ).confidence() );
+    }
+
+    @Test
+    void zeroSectionsIsWeakEvenWhenOneWasRequested() {
+        assertEquals( BundleCoverage.WEAK, calc.compute( 0.77, sections( 0 ), 1 ).confidence() );
+    }
+
+    @Test
+    void zeroSectionsWithUnavailableCosineIsUnknownWhenOneWasRequested() {
+        assertEquals( BundleCoverage.UNKNOWN, calc.compute( -1.0, sections( 0 ), 1 ).confidence() );
+    }
+
+    @Test
+    void oneRequestedSectionBelowTheStrongThresholdIsNotStrong() {
+        assertEquals( BundleCoverage.PARTIAL, calc.compute( 0.45, sections( 1 ), 1 ).confidence() );
+    }
 }

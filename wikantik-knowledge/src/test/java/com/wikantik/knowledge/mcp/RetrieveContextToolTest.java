@@ -58,7 +58,9 @@ class RetrieveContextToolTest {
         assertTrue( text.contains( "\"alpha body\"" ) );
         assertTrue( text.contains( "\"relatedPages\"" ) );
         assertTrue( text.contains( "\"Beta\"" ) );
-        assertTrue( text.contains( "\"totalMatched\":3" ) );
+        assertFalse( text.contains( "totalMatched" ) );
+        assertFalse( text.contains( "topChunkSimilarity" ) );
+        assertTrue( text.contains( "\"derived\":false" ) );
     }
 
     @Test
@@ -172,5 +174,100 @@ class RetrieveContextToolTest {
             assertTrue( result.isError(), "filters " + f );
         }
         verifyNoInteractions( svc );
+    }
+
+    private static RetrievedPage pageNamed( final String name, final double chunkScore ) {
+        return new RetrievedPage( name, "https://wiki.example/" + name, 0.5, "s", "c", List.of( "t" ),
+            List.of( new RetrievedChunk( List.of( name ), "body", chunkScore, List.of() ) ),
+            List.of(), "alice", new Date(), false );
+    }
+
+    private static com.google.gson.JsonObject call( final RetrievalResult r, final PageViewGate gate ) {
+        final ContextRetrievalService svc = mock( ContextRetrievalService.class );
+        when( svc.retrieve( any( ContextQuery.class ) ) ).thenReturn( r );
+        final McpSchema.CallToolResult result = new RetrieveContextTool( svc, gate ).execute( Map.of( "query", "q" ) );
+        return com.google.gson.JsonParser.parseString( ( (McpSchema.TextContent) result.content().get( 0 ) ).text() ).getAsJsonObject();
+    }
+
+    @Test
+    void structuredContentSerializesWithJackson() throws Exception {
+        final ContextRetrievalService svc = mock( ContextRetrievalService.class );
+        when( svc.retrieve( any( ContextQuery.class ) ) ).thenReturn(
+            new RetrievalResult( "q", List.of( pageNamed( "A", 0.66 ) ), 1, 0.66 ) );
+        final McpSchema.CallToolResult result = new RetrieveContextTool( svc ).execute( Map.of( "query", "q" ) );
+
+        final com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        final com.fasterxml.jackson.databind.JsonNode node =
+            mapper.readTree( mapper.writeValueAsString( result.structuredContent() ) );
+        assertEquals( "A", node.at( "/pages/0/name" ).asText() );
+        assertEquals( 1.0, node.at( "/pages/0/score" ).asDouble() );
+        assertEquals( "strong", node.at( "/coverage/confidence" ).asText() );
+    }
+
+    @Test
+    void execute_requestsDenseEvidence() {
+        final ContextRetrievalService svc = mock( ContextRetrievalService.class );
+        when( svc.retrieve( any( ContextQuery.class ) ) ).thenReturn( new RetrievalResult( "q", List.of(), 0 ) );
+        new RetrieveContextTool( svc ).execute( Map.of( "query", "q" ) );
+        final var captor = org.mockito.ArgumentCaptor.forClass( ContextQuery.class );
+        verify( svc ).retrieve( captor.capture() );
+        assertTrue( captor.getValue().requireDenseEvidence() );
+    }
+
+    @Test
+    void scoresFallWithRank() {
+        final com.google.gson.JsonObject r = call( new RetrievalResult( "q",
+            List.of( pageNamed( "A", 0.66 ), pageNamed( "B", 0.5 ), pageNamed( "C", 0.4 ) ), 3, 0.66 ), PageViewGate.ALLOW_ALL );
+        final List< Double > scores = new java.util.ArrayList<>();
+        r.getAsJsonArray( "pages" ).forEach( e -> scores.add( e.getAsJsonObject().get( "score" ).getAsDouble() ) );
+        assertEquals( List.of( 1.0, 0.5, 0.333 ), scores );
+    }
+
+    @Test
+    void responseHasCoverageAndNoTotalMatched() {
+        final com.google.gson.JsonObject r = call( new RetrievalResult( "q",
+            List.of( pageNamed( "A", 0.66 ), pageNamed( "B", 0.5 ) ), 2, 0.66 ), PageViewGate.ALLOW_ALL );
+        assertFalse( r.has( "totalMatched" ) );
+        assertFalse( r.has( "topChunkSimilarity" ) );
+        final com.google.gson.JsonObject cov = r.getAsJsonObject( "coverage" );
+        assertEquals( "strong", cov.get( "confidence" ).getAsString() );
+        assertEquals( 2, cov.get( "pageCount" ).getAsInt() );
+        assertEquals( 0.66, cov.get( "topSimilarity" ).getAsDouble(), 1e-9 );
+    }
+
+    @Test
+    void denseDownIsUnknown() {
+        final com.google.gson.JsonObject cov = call( new RetrievalResult( "q",
+            List.of( new RetrievedPage( "A", "u", 0.5, "s", "c", List.of(), List.of(), List.of(), "a", new Date(), false ) ),
+            1, -1.0 ), PageViewGate.ALLOW_ALL ).getAsJsonObject( "coverage" );
+        assertEquals( "unknown", cov.get( "confidence" ).getAsString() );
+        assertEquals( -1.0, cov.get( "topSimilarity" ).getAsDouble(), 1e-9 );
+    }
+
+    @Test
+    void noPagesIsWeak() {
+        final com.google.gson.JsonObject cov = call( new RetrievalResult( "q", List.of(), 0, 0.2 ),
+            PageViewGate.ALLOW_ALL ).getAsJsonObject( "coverage" );
+        assertEquals( "weak", cov.get( "confidence" ).getAsString() );
+        assertEquals( 0, cov.get( "pageCount" ).getAsInt() );
+    }
+
+    @Test
+    void topSimilarityIgnoresPagesTheGateHides() {
+        final PageViewGate gate = name -> !"Secret".equals( name );
+        final com.google.gson.JsonObject cov = call( new RetrievalResult( "q",
+            List.of( pageNamed( "Secret", 0.9 ), pageNamed( "Open", 0.3 ) ), 2, 0.9 ), gate ).getAsJsonObject( "coverage" );
+        assertEquals( 0.3, cov.get( "topSimilarity" ).getAsDouble(), 1e-9 );
+        assertEquals( "weak", cov.get( "confidence" ).getAsString() );
+        assertEquals( 1, cov.get( "pageCount" ).getAsInt() );
+    }
+
+    @Test
+    void confidenceBands() {
+        assertEquals( "unknown", RetrieveContextTool.confidence( -1.0, 3, 0.55, 0.40 ) );
+        assertEquals( "weak", RetrieveContextTool.confidence( 0.9, 0, 0.55, 0.40 ) );
+        assertEquals( "weak", RetrieveContextTool.confidence( 0.39, 2, 0.55, 0.40 ) );
+        assertEquals( "partial", RetrieveContextTool.confidence( 0.40, 2, 0.55, 0.40 ) );
+        assertEquals( "strong", RetrieveContextTool.confidence( 0.55, 2, 0.55, 0.40 ) );
     }
 }

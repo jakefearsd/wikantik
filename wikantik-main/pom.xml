@@ -39,6 +39,8 @@
         <maven.build.cache.input.5>../wikantik-frontend/src/collab/__fixtures__</maven.build.cache.input.5>
         <maven.build.cache.input.6>../wikantik-wikipages/src</maven.build.cache.input.6>
         <maven.build.cache.input.7>../wikantik-wikipages/en/src</maven.build.cache.input.7>
+        <maven.build.cache.input.8>../eval/bundle-corpus/queries-external.csv</maven.build.cache.input.8>
+        <maven.build.cache.input.9>../eval/bundle-corpus/queries-absent.csv</maven.build.cache.input.9>
       <!-- JaCoCo line-coverage floor (root pom coverage-check); only ever goes up, cap 0.90 -->
       <wikantik.coverage.line.minimum>0.90</wikantik.coverage.line.minimum>
     </properties>

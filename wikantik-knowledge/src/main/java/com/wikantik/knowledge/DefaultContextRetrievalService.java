@@ -250,23 +250,8 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
         // Select the returned pages first, then look up related pages for those alone: each lookup is a
         // full scan of every page centroid, and BM25 can match most of the corpus, so computing them for
         // every match would cost a corpus-sized scan per hit (per typeahead keystroke, on /api/search).
-        final PageListFilter f = query.filter();
-        final List< SearchResult > kept = new ArrayList<>();
-        final List< Map< String, Object > > keptMeta = new ArrayList<>();
-        int matched = 0;
-        for ( final SearchResult sr : ordered ) {
-            final Page page = sr.getPage();
-            if ( page == null ) continue;
-            final Map< String, Object > meta = pageListEngine.metadataFor( page );
-            if ( f != null && !pageListEngine.matchesFilter( page, meta, f ) ) continue;
-            matched++;
-            if ( kept.size() < query.maxPages() ) {
-                kept.add( sr );
-                keptMeta.add( meta );
-            } else if ( f == null ) {
-                break;   // unfiltered: the total is the lexical count, no need to scan the rest
-            }
-        }
+        final RetrievedPageSelection selection = RetrievedPageSelection.select( ordered, chunksByPage, query, pageListEngine );
+        final List< SearchResult > kept = selection.kept();
         final List< String > keptNames = new ArrayList<>( kept.size() );
         for ( final SearchResult sr : kept ) keptNames.add( sr.getPage().getName() );
         final Map< String, List< RelatedPage > > relatedByPage = relatedPagesFinder.fetchRelatedPagesBatch( keptNames );
@@ -277,14 +262,13 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
             final Page page = sr.getPage();
             pages.add( buildRetrievedPage(
                 page,
-                keptMeta.get( i ),
+                selection.keptMeta().get( i ),
                 sr.getScore(),
                 chunksByPage.getOrDefault( page.getName(), List.of() ),
                 relatedByPage.getOrDefault( page.getName(), List.of() ) ) );
         }
-        // With a filter, totalMatched is the number of lexical matches that pass it (before the maxPages cap), so it
-        // agrees with the pages returned; unfiltered it stays the lexical match count.
-        return new RetrievalResult( query.query(), pages, f == null ? ordered.size() : matched );
+        return new RetrievalResult( query.query(), pages, selection.totalMatched( ordered.size() ),
+            selection.topChunkSimilarity() );
     }
 
     private Context buildContext() {

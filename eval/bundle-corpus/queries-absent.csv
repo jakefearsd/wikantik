@@ -1,0 +1,26 @@
+# eval/bundle-corpus/queries-absent.csv — section-level bundle evaluation corpus, 2026-12-14 additions
+# Format: query_id,query,category,gold_canonical_id,gold_heading_path,notes
+#
+# - Same columns and loader (BundleCorpusLoader) as queries.csv; rows sharing query_id form one question.
+# - category: SIMILARITY | RELATIONAL | BOUNDARY | EXTERNAL | ABSENT | PARAPHRASE  (uppercase).
+#   EXTERNAL rows were written outside the project and graded independently; ABSENT rows are probes
+#   the wiki cannot answer (empty gold_canonical_id and gold_heading_path, no gold section).
+# - Fields may be RFC-4180 quoted: wrap in double quotes when they hold a comma, double a quote to embed one.
+#   The '>' heading separator is unchanged.
+# - gold_heading_path form: the page's H1 title is element 0, e.g. "Page Title>Section>Subsection".
+#   BundleMetricsCalculator.matches (BundleMetricsCalculator.java:104-115) compares the gold path with the
+#   bundle section's path by case-insensitive prefix from element 0, and the section path comes from
+#   ContentChunker/HeadingPaths.path (a heading stack that holds the H1 as its first entry), so a gold path
+#   without the H1 would not match a page that has one.  Paths here are copied from real bundle output.
+# - notes: eval-2026-12-14.
+query_id,query,category,gold_canonical_id,gold_heading_path,notes
+a01,Jira JQL syntax for filtering issues by sprint custom field,ABSENT,,,eval-2026-12-14
+a02,LexoRank algorithm bucket rebalancing,ABSENT,,,eval-2026-12-14
+a03,Trello Power-Up manifest capabilities,ABSENT,,,eval-2026-12-14
+a04,best sourdough hydration ratio for rye flour,ABSENT,,,eval-2026-12-14
+a05,zxqv flurbo granth pleem,ABSENT,,,eval-2026-12-14
+a06,How do I store the manual drag-and-drop ordering of cards in a database column?,ABSENT,,,eval-2026-12-14
+a07,burndown chart,ABSENT,,,eval-2026-12-14
+a08,fractional indexing,ABSENT,,,eval-2026-12-14
+a09,drag and drop,ABSENT,,,eval-2026-12-14
+a10,swimlane,ABSENT,,,eval-2026-12-14

@@ -56,6 +56,10 @@ class DefaultContextRetrievalServiceBehaviourTest {
         return new ContextQuery( q, maxPages, 3, filter );
     }
 
+    private static ContextQuery denseQuery( final String q, final int maxPages ) {
+        return new ContextQuery( q, maxPages, 3, null, true );
+    }
+
     private static FakePageManager pagesWithCluster( final String... nameAndCluster ) {
         final FakePageManager pm = new FakePageManager();
         for ( int i = 0; i < nameAndCluster.length; i += 2 ) {
@@ -134,8 +138,8 @@ class DefaultContextRetrievalServiceBehaviourTest {
                 FakeSearchResult.of( "Gamma", 1 ) ) );
         final var svc = FakeDeps.minimal().search( sm ).pageManager( pm ).build();
 
-        final RetrievalResult result = svc.retrieve( query( "q", 10,
-                new PageListFilter( "x", null, null, null, null, null, 50, 0 ) ) );
+        final RetrievalResult result = svc.retrieve( new ContextQuery( "q", 10, 3,
+                new PageListFilter( "x", null, null, null, null, null, 50, 0 ), true ) );
 
         assertEquals( List.of( "Alpha", "Gamma" ), result.pages().stream().map( p -> p.name() ).toList() );
         assertEquals( 2, result.totalMatched(), "totalMatched counts the filtered matches, before the maxPages cap" );
@@ -351,6 +355,121 @@ class DefaultContextRetrievalServiceBehaviourTest {
         lookup.apply( "C" );
 
         assertEquals( 1, resolutions.get(), "a non-null index is memoised, so the supplier is not asked per page" );
+    }
+
+    // ---- chunk-less pages and top chunk similarity ----
+
+    /** A service whose dense index holds one chunk per entry of {@code scoreByPage} (page name to chunk score). */
+    private static DefaultContextRetrievalService serviceWithChunks( final List< String > lexicalOrder,
+                                                                     final java.util.Map< String, Double > scoreByPage ) {
+        return serviceWithChunks( new FakePageManager(), null, lexicalOrder, scoreByPage );
+    }
+
+    private static DefaultContextRetrievalService serviceWithChunks( final FakePageManager pm,
+                                                                     final com.wikantik.search.FrontmatterMetadataCache fmCache,
+                                                                     final List< String > lexicalOrder,
+                                                                     final java.util.Map< String, Double > scoreByPage ) {
+        final FakeSearchManager sm = new FakeSearchManager();
+        final java.util.List< SearchResult > results = new java.util.ArrayList<>();
+        int rank = lexicalOrder.size();
+        for ( final String name : lexicalOrder ) {
+            pm.addPage( name, "---\n---\nbody", "a", new Date() );
+            results.add( FakeSearchResult.of( name, rank-- ) );
+        }
+        sm.setResults( results );
+        final var chunkIndex = new com.wikantik.knowledge.testfakes.FakeChunkVectorIndex();
+        chunkIndex.setEnabled( true );
+        chunkIndex.setDim( 8 );
+        final var chunkRepo = new com.wikantik.knowledge.testfakes.FakeChunkRepository();
+        final java.util.List< com.wikantik.search.hybrid.ScoredChunk > scored = new java.util.ArrayList<>();
+        for ( final var e : scoreByPage.entrySet() ) {
+            final java.util.UUID id = java.util.UUID.randomUUID();
+            scored.add( new com.wikantik.search.hybrid.ScoredChunk( id, e.getKey(), e.getValue() ) );
+            chunkRepo.addChunk( id, e.getKey(), 0, List.of( e.getKey() ), "chunk of " + e.getKey() );
+        }
+        chunkIndex.setTopK( scored );
+        return DefaultContextRetrievalService.builder().engine( FakeEngine.create() ).searchManager( sm )
+                .hybridSearch( FakeHybridSearch.enabledReturning( lexicalOrder ) ).chunkIndex( chunkIndex )
+                .chunkRepo( chunkRepo ).pageSimilarity( null ).pageManager( pm ).fmCache( fmCache ).publicBaseUrl( "" )
+                .ontologyQuery( null ).build();
+    }
+
+    @Test
+    void chunklessPageIsSkippedAndTheSlotRefilled() {
+        final var svc = serviceWithChunks( List.of( "A", "B", "C" ), java.util.Map.of( "A", 0.5, "C", 0.4 ) );
+
+        final RetrievalResult result = svc.retrieve( denseQuery( "q", 2 ) );
+
+        assertEquals( List.of( "A", "C" ), result.pages().stream().map( p -> p.name() ).toList() );
+    }
+
+    @Test
+    void chunklessPageIsKeptWhenDenseEvidenceIsNotRequired() {
+        final var svc = serviceWithChunks( List.of( "A", "B", "C" ), java.util.Map.of( "A", 0.5, "C", 0.4 ) );
+
+        final RetrievalResult result = svc.retrieve( query( "q", 2, null ) );
+
+        assertEquals( List.of( "A", "B" ), result.pages().stream().map( p -> p.name() ).toList() );
+        assertEquals( 0.5, result.topChunkSimilarity(), 1e-9 );
+    }
+
+    @Test
+    void unfilteredScanStopsAtTheFirstMatchPastAFullSetEvenWhenTheRestAreChunkless() {
+        final var fmCache = mock( com.wikantik.search.FrontmatterMetadataCache.class );
+        when( fmCache.get( anyString(), any() ) ).thenReturn( java.util.Map.of() );
+        final List< String > names = new java.util.ArrayList<>( List.of( "A" ) );
+        for ( int i = 0; i < 20; i++ ) names.add( "Noise" + i );
+        final var svc = serviceWithChunks( new FakePageManager(), fmCache, names, java.util.Map.of( "A", 0.5 ) );
+
+        final RetrievalResult result = svc.retrieve( denseQuery( "q", 1 ) );
+
+        assertEquals( List.of( "A" ), result.pages().stream().map( p -> p.name() ).toList() );
+        assertEquals( 21, result.totalMatched() );
+        org.mockito.Mockito.verify( fmCache, org.mockito.Mockito.atMost( 2 ) ).get( anyString(), any() );
+    }
+
+    @Test
+    void denseDownKeepsLexicalPages() {
+        final var svc = serviceWithChunks( List.of( "A", "B" ), java.util.Map.of() );
+
+        final RetrievalResult result = svc.retrieve( query( "q", 5, null ) );
+
+        assertEquals( List.of( "A", "B" ), result.pages().stream().map( p -> p.name() ).toList() );
+        assertEquals( -1.0, result.topChunkSimilarity(), 0.0 );
+    }
+
+    @Test
+    void topChunkSimilarityIsTheBestReturnedChunk() {
+        final var svc = serviceWithChunks( List.of( "A", "B" ), java.util.Map.of( "A", 0.41, "B", 0.66 ) );
+
+        final RetrievalResult result = svc.retrieve( query( "q", 5, null ) );
+
+        assertEquals( 0.66, result.topChunkSimilarity(), 1e-9 );
+    }
+
+    @Test
+    void filteredTotalStillCountsPassingMatches() {
+        final FakePageManager pm = pagesWithCluster( "Alpha", "x", "Beta", "y", "Gamma", "x" );
+        final FakeSearchManager sm = new FakeSearchManager();
+        sm.setResults( List.of( FakeSearchResult.of( "Alpha", 3 ), FakeSearchResult.of( "Beta", 2 ),
+                FakeSearchResult.of( "Gamma", 1 ) ) );
+        final var chunkIndex = new com.wikantik.knowledge.testfakes.FakeChunkVectorIndex();
+        chunkIndex.setEnabled( true );
+        chunkIndex.setDim( 8 );
+        final var chunkRepo = new com.wikantik.knowledge.testfakes.FakeChunkRepository();
+        final java.util.UUID id = java.util.UUID.randomUUID();
+        chunkRepo.addChunk( id, "Gamma", 0, List.of( "Gamma" ), "chunk of Gamma" );
+        chunkIndex.setTopK( List.of( new com.wikantik.search.hybrid.ScoredChunk( id, "Gamma", 0.7 ) ) );
+        final var svc = DefaultContextRetrievalService.builder().engine( FakeEngine.create() ).searchManager( sm )
+                .hybridSearch( FakeHybridSearch.enabledReturning( List.of( "Alpha", "Beta", "Gamma" ) ) )
+                .chunkIndex( chunkIndex ).chunkRepo( chunkRepo ).pageSimilarity( null ).pageManager( pm )
+                .fmCache( null ).publicBaseUrl( "" ).ontologyQuery( null ).build();
+
+        final RetrievalResult result = svc.retrieve( new ContextQuery( "q", 10, 3,
+                new PageListFilter( "x", null, null, null, null, null, 50, 0 ), true ) );
+
+        assertEquals( List.of( "Gamma" ), result.pages().stream().map( p -> p.name() ).toList() );
+        assertEquals( 2, result.totalMatched() );
     }
 
     @SuppressWarnings( "unused" )

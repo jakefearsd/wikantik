@@ -58,4 +58,136 @@ class BundleEvalRunnerTest {
         assertThrows( IllegalArgumentException.class,
             () -> new BundleEvalRunner( retriever, 0 ) );
     }
+
+    private static BundleEvalQuestion q( String id, BundleCategory c, String... goldIds ) {
+        return new BundleEvalQuestion( id, id, c,
+            java.util.Arrays.stream( goldIds ).map( g -> new GoldSection( g, List.of( "S" ) ) ).toList() );
+    }
+
+    private static BundleSection sec( String id, String text ) {
+        return new BundleSection( id, List.of( "S" ), text );
+    }
+
+    private static BundleEvalRunner.BundleRetriever byQuery(
+            final Map< String, BundleEvalRunner.BundleResult > results ) {
+        return BundleEvalRunner.BundleRetriever.of( query -> results.get( query ) );
+    }
+
+    @Test
+    void overallRecallIgnoresNonBaselineCategories() {
+        final var retriever = byQuery( Map.of(
+            "a", new BundleEvalRunner.BundleResult( List.of( sec( "G1", "x" ) ), 0.9, "strong" ),
+            "b", new BundleEvalRunner.BundleResult( List.of( sec( "Z", "x" ) ), 0.3, "weak" ) ) );
+        final BundleEvalReport report = new BundleEvalRunner( retriever, 5 ).run( List.of(
+            q( "a", BundleCategory.SIMILARITY, "G1" ), q( "b", BundleCategory.EXTERNAL, "G2" ) ) );
+        assertEquals( 1.0, report.overallRecall(), 1e-9 );
+        assertEquals( 0.0, report.recallByCategory().get( BundleCategory.EXTERNAL ), 1e-9 );
+        assertEquals( 1, report.questionsScored() );
+    }
+
+    @Test
+    void absentQuestionsScoreNoRecallButCountWeakRate() {
+        final var retriever = byQuery( Map.of(
+            "a1", new BundleEvalRunner.BundleResult( List.of( sec( "Z", "x" ) ), 0.2, "weak" ),
+            "a2", new BundleEvalRunner.BundleResult( List.of( sec( "Z", "x" ) ), 0.5, "partial" ) ) );
+        final BundleEvalReport report = new BundleEvalRunner( retriever, 5 ).run( List.of(
+            q( "a1", BundleCategory.ABSENT ), q( "a2", BundleCategory.ABSENT ) ) );
+        assertEquals( 0.5, report.absentWeakRate(), 1e-9 );
+        assertFalse( report.recallByCategory().containsKey( BundleCategory.ABSENT ) );
+        assertFalse( report.precisionByCategory().containsKey( BundleCategory.ABSENT ) );
+        assertEquals( 0.0, report.overallRecall(), 1e-9 );
+        assertEquals( 2, report.similarities().size() );
+    }
+
+    @Test
+    void unknownConfidenceCountsAsWeakForAbsent() {
+        final var retriever = byQuery( Map.of(
+            "a1", new BundleEvalRunner.BundleResult( List.of(), -1.0, "unknown" ) ) );
+        final BundleEvalReport report = new BundleEvalRunner( retriever, 5 ).run(
+            List.of( q( "a1", BundleCategory.ABSENT ) ) );
+        assertEquals( 1.0, report.absentWeakRate(), 1e-9 );
+    }
+
+    @Test
+    void recallAt6CountsOnlyTheFirstSixSections() {
+        final List< BundleSection > bundle = new java.util.ArrayList<>();
+        for ( int i = 0; i < 6; i++ ) bundle.add( sec( "N" + i, "x" ) );
+        bundle.add( sec( "G1", "x" ) );
+        final var retriever = byQuery( Map.of(
+            "a", new BundleEvalRunner.BundleResult( bundle, 0.7, "strong" ) ) );
+        final BundleEvalReport report = new BundleEvalRunner( retriever, 12 ).run(
+            List.of( q( "a", BundleCategory.SIMILARITY, "G1" ) ) );
+        assertEquals( 1.0, report.overallRecall(), 1e-9 );
+        assertEquals( 0.0, report.overallRecallAt6(), 1e-9 );
+    }
+
+    @Test
+    void tokenMetrics() {
+        final var retriever = byQuery( Map.of(
+            "a", new BundleEvalRunner.BundleResult(
+                List.of( sec( "G1", "a".repeat( 400 ) ), sec( "Z", "b".repeat( 800 ) ) ), 0.8, "strong" ) ) );
+        final BundleEvalReport report = new BundleEvalRunner( retriever, 5 ).run(
+            List.of( q( "a", BundleCategory.SIMILARITY, "G1" ) ) );
+        assertEquals( 300.0, report.meanSectionTokens(), 1e-9 );
+        assertEquals( 300.0, report.tokensPerGoldHit(), 1e-9 );
+    }
+
+    @Test
+    void tokensPerGoldHitIsZeroWithoutHits() {
+        final var retriever = byQuery( Map.of(
+            "a", new BundleEvalRunner.BundleResult( List.of( sec( "Z", "a".repeat( 400 ) ) ), 0.8, "strong" ) ) );
+        final BundleEvalReport report = new BundleEvalRunner( retriever, 5 ).run(
+            List.of( q( "a", BundleCategory.SIMILARITY, "G1" ) ) );
+        assertEquals( 0.0, report.tokensPerGoldHit(), 1e-9 );
+        assertEquals( 100.0, report.meanSectionTokens(), 1e-9 );
+    }
+
+    @Test
+    void plainLambdaRetrieverReportsUnknownSimilarity() {
+        final BundleEvalRunner.BundleRetriever retriever = query -> List.of( sec( "G1", "x" ) );
+        final BundleEvalReport report = new BundleEvalRunner( retriever, 5 ).run(
+            List.of( q( "a", BundleCategory.SIMILARITY, "G1" ) ) );
+        assertEquals( -1.0, report.similarities().get( 0 ).topSimilarity(), 1e-9 );
+        assertEquals( "unknown", report.similarities().get( 0 ).confidence() );
+    }
+
+    @Test
+    void suggestedThresholdIsTheFalseWeakQuantile() {
+        final java.util.List< BundleEvalReport.QuerySimilarity > sims = new java.util.ArrayList<>();
+        sims.add( new BundleEvalReport.QuerySimilarity( "q0", BundleCategory.SIMILARITY, 0.40, "weak" ) );
+        sims.add( new BundleEvalReport.QuerySimilarity( "q1", BundleCategory.SIMILARITY, 0.50, "weak" ) );
+        for ( int i = 0; i < 18; i++ ) {
+            sims.add( new BundleEvalReport.QuerySimilarity( "r" + i, BundleCategory.EXTERNAL, 0.60, "partial" ) );
+        }
+        sims.add( new BundleEvalReport.QuerySimilarity( "abs", BundleCategory.ABSENT, 0.10, "weak" ) );
+        final BundleEvalReport report = new BundleEvalReport( 0, 0, Map.of(), Map.of(), 0, 0, 0, 0, 0, sims );
+        assertEquals( 0.50, report.suggestedPartialThreshold( 0.05 ).orElseThrow(), 1e-9 );
+    }
+
+    @Test
+    void suggestedThresholdIsEmptyWithoutGoldBearingQueries() {
+        final BundleEvalReport report = new BundleEvalReport( 0, 0, Map.of(), Map.of(), 0, 0, 0, 0, 0,
+            List.of( new BundleEvalReport.QuerySimilarity( "abs", BundleCategory.ABSENT, 0.10, "weak" ) ) );
+        assertTrue( report.suggestedPartialThreshold( 0.05 ).isEmpty() );
+    }
+
+    @Test
+    void suggestedThresholdIgnoresUnknownSimilarities() {
+        final java.util.List< BundleEvalReport.QuerySimilarity > sims = new java.util.ArrayList<>();
+        sims.add( new BundleEvalReport.QuerySimilarity( "u", BundleCategory.SIMILARITY, -1.0, "unknown" ) );
+        sims.add( new BundleEvalReport.QuerySimilarity( "q0", BundleCategory.SIMILARITY, 0.40, "weak" ) );
+        sims.add( new BundleEvalReport.QuerySimilarity( "q1", BundleCategory.SIMILARITY, 0.50, "weak" ) );
+        for ( int i = 0; i < 18; i++ ) {
+            sims.add( new BundleEvalReport.QuerySimilarity( "r" + i, BundleCategory.EXTERNAL, 0.60, "partial" ) );
+        }
+        final BundleEvalReport report = new BundleEvalReport( 0, 0, Map.of(), Map.of(), 0, 0, 0, 0, 0, sims );
+        assertEquals( 0.50, report.suggestedPartialThreshold( 0.05 ).orElseThrow(), 1e-9 );
+    }
+
+    @Test
+    void suggestedThresholdIsEmptyWhenAllSimilaritiesUnknown() {
+        final BundleEvalReport report = new BundleEvalReport( 0, 0, Map.of(), Map.of(), 0, 0, 0, 0, 0,
+            List.of( new BundleEvalReport.QuerySimilarity( "u", BundleCategory.SIMILARITY, -1.0, "unknown" ) ) );
+        assertTrue( report.suggestedPartialThreshold( 0.05 ).isEmpty() );
+    }
 }

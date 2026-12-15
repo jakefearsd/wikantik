@@ -18,10 +18,12 @@
  */
 package com.wikantik.knowledge.mcp;
 
+import com.wikantik.api.bundle.BundleCoverage;
 import com.wikantik.api.knowledge.ContextQuery;
 import com.wikantik.api.knowledge.ContextRetrievalService;
 import com.wikantik.api.knowledge.PageListFilter;
 import com.wikantik.api.knowledge.RetrievalResult;
+import com.wikantik.api.knowledge.RetrievedChunk;
 import com.wikantik.api.knowledge.RetrievedPage;
 import com.google.gson.Gson;
 import com.wikantik.mcp.AbstractMcpTool;
@@ -47,14 +49,35 @@ public class RetrieveContextTool extends AbstractMcpTool {
 
     private final ContextRetrievalService service;
     private final PageViewGate viewGate;
+    private final double strongSimilarity;
+    private final double partialSimilarity;
 
     public RetrieveContextTool( final ContextRetrievalService service ) {
         this( service, PageViewGate.ALLOW_ALL );
     }
 
     public RetrieveContextTool( final ContextRetrievalService service, final PageViewGate viewGate ) {
+        this( service, viewGate, BundleCoverage.DEFAULT_STRONG_SIMILARITY, BundleCoverage.DEFAULT_PARTIAL_SIMILARITY );
+    }
+
+    public RetrieveContextTool( final ContextRetrievalService service, final PageViewGate viewGate,
+                                final double strongSimilarity, final double partialSimilarity ) {
         this.service = service;
         this.viewGate = viewGate == null ? PageViewGate.ALLOW_ALL : viewGate;
+        this.strongSimilarity = strongSimilarity;
+        this.partialSimilarity = partialSimilarity;
+    }
+
+    /** Coverage band from the best contributing-chunk similarity; mirrors the bundle calculator's thresholds. */
+    static String confidence( final double top, final int pages, final double strong, final double partial ) {
+        if ( top < 0 ) return "unknown";
+        if ( pages == 0 || top < partial ) return "weak";
+        if ( top >= strong ) return "strong";
+        return "partial";
+    }
+
+    private static double round3( final double v ) {
+        return Math.round( v * 1000.0 ) / 1000.0;
     }
 
     @Override
@@ -97,7 +120,7 @@ public class RetrieveContextTool extends AbstractMcpTool {
                 "pages", List.of( Map.of(
                         "name", "HybridRetrieval",
                         "url", "https://wiki.example.com/HybridRetrieval",
-                        "score", 0.87,
+                        "score", 1.0,
                         "summary", "BM25 + dense hybrid with fail-closed BM25 fallback.",
                         "cluster", "retrieval",
                         "tags", List.of( "retrieval", "search" ),
@@ -113,13 +136,14 @@ public class RetrieveContextTool extends AbstractMcpTool {
                         "author", "Jake Fear",
                         "lastModified", "2026-04-25T14:30:00Z"
                 ) ),
-                "totalMatched", 1
+                "coverage", Map.of( "pageCount", 1, "topSimilarity", 0.92, "confidence", "strong" )
         ) ) );
 
         return McpSchema.Tool.builder()
             .name( TOOL_NAME )
             .description( "Discover which wiki pages/sections are relevant to a query. Returns {query, pages: [{name, url, " +
-                "score, summary, cluster, tags, contributingChunks, relatedPages, author, lastModified}], totalMatched}. " +
+                "score, summary, cluster, tags, contributingChunks, relatedPages, author, lastModified}], " +
+                "coverage: {pageCount, topSimilarity, confidence}}. score is a rank score (1/rank), comparable only within one response. " +
                 "To COMPOSE AN ANSWER, prefer assemble_bundle (cited section text). One call usually suffices — raise " +
                 "maxPages/chunksPerPage rather than re-querying with reworded queries. Unknown filter keys are refused, and filters.tags must be an array of strings. Ground any claim only in the " +
                 "returned chunk text; do not add specifics that are not present." )
@@ -145,20 +169,37 @@ public class RetrieveContextTool extends AbstractMcpTool {
             final int maxPages = McpToolUtils.getInt( arguments, "maxPages", 5 );
             final int chunksPerPage = McpToolUtils.getInt( arguments, "chunksPerPage", 3 );
             final PageListFilter filter = parseFilter( arguments );
-            final ContextQuery q = new ContextQuery( query, maxPages, chunksPerPage, filter );
+            final ContextQuery q = new ContextQuery( query, maxPages, chunksPerPage, filter, true );
             final RetrievalResult result = service.retrieve( q );
             // Guest view-ACL: the MCP surface has no caller identity, so only publicly-viewable pages are returned (see PageViewGate).
             final List< RetrievedPage > filtered = result.pages().stream()
                     .filter( p -> viewGate.canView( p.name() ) )
                     .map( this::withViewableRelated )
                     .collect( Collectors.toList() );
-            // Preserve totalMatched's pagination semantic (corpus matches before truncation):
-            // only discount the pages we actually hid from this page of results. Collapsing it to
-            // filtered.size() would corrupt the count even when nothing is filtered.
-            final int hidden = result.pages().size() - filtered.size();
-            final int total = Math.max( filtered.size(), result.totalMatched() - hidden );
-            final RetrievalResult gated = new RetrievalResult( result.query(), filtered, total );
-            return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, gated );
+            final double serviceTop = result.topChunkSimilarity();
+            double top = filtered.stream()
+                    .flatMap( p -> p.contributingChunks() == null ? java.util.stream.Stream.< RetrievedChunk >empty()
+                            : p.contributingChunks().stream() )
+                    .mapToDouble( RetrievedChunk::chunkScore )
+                    .max().orElse( serviceTop < 0 ? -1.0 : 0.0 );
+            if ( serviceTop < 0 ) top = -1.0;
+            final com.google.gson.JsonArray pages = new com.google.gson.JsonArray();
+            for ( int i = 0; i < filtered.size(); i++ ) {
+                final RetrievedPage p = filtered.get( i );
+                final com.google.gson.JsonObject node = KnowledgeMcpUtils.GSON.toJsonTree( p ).getAsJsonObject();
+                node.addProperty( "score", round3( 1.0 / ( i + 1 ) ) );
+                pages.add( node );
+            }
+            final double shownTop = top < 0 ? -1.0 : round3( top );
+            final com.google.gson.JsonObject coverage = new com.google.gson.JsonObject();
+            coverage.addProperty( "pageCount", filtered.size() );
+            coverage.addProperty( "topSimilarity", shownTop );
+            coverage.addProperty( "confidence", confidence( top, filtered.size(), strongSimilarity, partialSimilarity ) );
+            final com.google.gson.JsonObject response = new com.google.gson.JsonObject();
+            response.addProperty( "query", result.query() );
+            response.add( "pages", pages );
+            response.add( "coverage", coverage );
+            return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, response );
         } catch ( final IllegalArgumentException e ) {
             LOG.info( "retrieve_context rejected invalid argument: {}", e.getMessage() );
             return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON, e.getMessage() );

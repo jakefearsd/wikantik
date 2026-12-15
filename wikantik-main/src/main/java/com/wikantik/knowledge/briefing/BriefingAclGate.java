@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Predicate;
 
 /**
@@ -55,6 +56,9 @@ import java.util.function.Predicate;
  *       include pages the caller cannot view; that raw figure belongs to the server-side query log, which
  *       reads it from the briefing <em>before</em> this gate runs.</li>
  * </ul>
+ *
+ * <p>Once the gate has thinned the sections, {@code coverage} and {@code retrievalCoverage} report the top
+ * similarity of the delivered sections, not of what retrieval found.</p>
  *
  * <p><b>Not masked (conscious accept):</b> cluster-name existence — the assembler's
  * {@code "unknown cluster: ..."} warnings pass through unchanged. Cluster names are lower-sensitivity
@@ -84,14 +88,27 @@ public final class BriefingAclGate {
     public static ContextBriefing gate( final ContextBriefing original,
                                         final List< String > requestedPins,
                                         final Predicate< String > canView ) {
+        return gate( original, requestedPins, canView, null );
+    }
+
+    /**
+     * As {@link #gate(ContextBriefing, List, Predicate)}, but a briefing the gate thinned is re-scored by
+     * {@code rescore} (kept sections in, coverage out; normally the bundle service's {@code coverageFor}, which
+     * applies the configured thresholds). A {@code null} function keeps the default-threshold fallback.
+     */
+    public static ContextBriefing gate( final ContextBriefing original,
+                                        final List< String > requestedPins,
+                                        final Predicate< String > canView,
+                                        final BiFunction< BundleCoverage, List< BundleSection >, BundleCoverage > rescore ) {
         final List< BundleSection > keptSections = original.sections().stream()
                 .filter( s -> canView.test( s.slug() ) ).toList();
         final List< BriefingItem > keptItems = original.items().stream()
                 .filter( i -> canView.test( i.slug() ) ).toList();
-        final BundleCoverage coverage = BundleCoverage.recount( original.coverage(), keptSections );
+        final boolean thinned = keptSections.size() < original.sections().size();
+        final BundleCoverage coverage = recount( original.coverage(), keptSections, thinned, rescore );
         // The retrieval backend does not ACL-filter, so the raw retrieval coverage counts pages this caller
         // cannot view. Recount it the same way: the raw figure is for the server-side query log only.
-        final BundleCoverage retrievalCoverage = BundleCoverage.recount( original.retrievalCoverage(), keptSections );
+        final BundleCoverage retrievalCoverage = recount( original.retrievalCoverage(), keptSections, thinned, rescore );
 
         int usedTokens = 0;
         for ( final BundleSection s : keptSections ) {
@@ -120,5 +137,32 @@ public final class BriefingAclGate {
 
         return new ContextBriefing( original.prompt(), keptSections, coverage,
                 keptItems, warnings, original.budgetTokens(), usedTokens, retrievalCoverage );
+    }
+
+    /**
+     * Recounts over the kept sections. When the gate dropped sections, the top similarity is re-taken from the
+     * kept ones too, so a hidden section's similarity cannot lift the label of the visible rest; the gate has no
+     * assembly service, so the band uses the default thresholds.
+     */
+    private static BundleCoverage recount( final BundleCoverage original, final List< BundleSection > kept,
+                                           final boolean thinned,
+                                           final BiFunction< BundleCoverage, List< BundleSection >, BundleCoverage > rescore ) {
+        if ( !thinned || original.topSimilarity() < 0 ) {
+            return BundleCoverage.recount( original, kept );
+        }
+        if ( rescore != null ) {
+            return rescore.apply( original, kept );
+        }
+        final double top = kept.stream().mapToDouble( BundleSection::score ).max().orElse( 0.0 );
+        final int n = kept.size();
+        final String confidence;
+        if ( n == 0 || top < BundleCoverage.DEFAULT_PARTIAL_SIMILARITY ) {
+            confidence = BundleCoverage.WEAK;
+        } else if ( top >= BundleCoverage.DEFAULT_STRONG_SIMILARITY && n >= 3 ) {
+            confidence = BundleCoverage.STRONG;
+        } else {
+            confidence = BundleCoverage.PARTIAL;
+        }
+        return new BundleCoverage( n, BundleCoverage.distinctPages( kept ), top, confidence );
     }
 }

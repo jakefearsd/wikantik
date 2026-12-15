@@ -158,6 +158,11 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
                 .referenceManager( () -> PageSubsystemBridge.fromLegacyEngine( engine ).referenceManager() )
                 .liveValues( () -> com.wikantik.livevalues.LiveValuesLookup.of( engine ) )
                 .agentReports( () -> agentReportService( engine ) )
+                .coverageThresholds(
+                    com.wikantik.util.TextUtil.getDoubleProperty( engine.getWikiProperties(),
+                        "wikantik.bundle.coverage.strong_similarity", com.wikantik.api.bundle.BundleCoverage.DEFAULT_STRONG_SIMILARITY ),
+                    com.wikantik.util.TextUtil.getDoubleProperty( engine.getWikiProperties(),
+                        "wikantik.bundle.coverage.partial_similarity", com.wikantik.api.bundle.BundleCoverage.DEFAULT_PARTIAL_SIMILARITY ) )
                 .build() );
         } );
         if ( tools == null ) {
@@ -251,7 +256,7 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
             return;
         }
         final PageViewGate viewGate = deps.viewGate();
-        tools.add( new RetrieveContextTool( ctxService, viewGate ) );
+        tools.add( new RetrieveContextTool( ctxService, viewGate, deps.strongSimilarity(), deps.partialSimilarity() ) );
         tools.add( new GetPageTool( ctxService, viewGate ) );
         tools.add( new ListPagesTool( ctxService, viewGate ) );
         tools.add( new ListMetadataValuesTool( ctxService, viewGate ) );
@@ -284,7 +289,7 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
         }
         if ( deps.briefingService() != null ) {
             tools.add( new GetBriefingTool( deps.briefingService(), deps.queryLog(), deps.briefingLog(), viewGate,
-                    deps.structuralIndex() ) );
+                    deps.structuralIndex(), deps.bundleService() ) );
         }
     }
 

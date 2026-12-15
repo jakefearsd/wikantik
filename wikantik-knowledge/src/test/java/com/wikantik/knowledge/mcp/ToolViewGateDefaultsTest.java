@@ -153,22 +153,22 @@ class ToolViewGateDefaultsTest {
     }
 
     @Test
-    void retrieveContextKeepsTheFullMatchCountWhenOnlyThePageIsShort() {
+    void retrieveContextDoesNotReportAMatchCount() {
         final ContextRetrievalService svc = mock( ContextRetrievalService.class );
         when( svc.retrieve( any( ContextQuery.class ) ) ).thenReturn(
                 new RetrievalResult( "q", List.of( retrieved( "A" ) ), 12 ) );
-        assertEquals( 12, json( new RetrieveContextTool( svc ).execute( Map.of( "query", "q" ) ) ).get( "totalMatched" ).getAsInt() );
+        assertFalse( json( new RetrieveContextTool( svc ).execute( Map.of( "query", "q" ) ) ).has( "totalMatched" ) );
     }
 
     @Test
-    void retrieveContextDiscountsOnlyHiddenPagesFromTheMatchCount() {
+    void retrieveContextCoverageCountsOnlyThePagesTheGateLeaves() {
         final ContextRetrievalService svc = mock( ContextRetrievalService.class );
         when( svc.retrieve( any( ContextQuery.class ) ) ).thenReturn(
                 new RetrievalResult( "q", List.of( retrieved( "A" ), retrieved( "Hidden" ), retrieved( "B" ) ), 12 ) );
         final JsonObject out = json( new RetrieveContextTool( svc, slug -> !"Hidden".equals( slug ) )
                 .execute( Map.of( "query", "q" ) ) );
         assertEquals( 2, out.getAsJsonArray( "pages" ).size() );
-        assertEquals( 11, out.get( "totalMatched" ).getAsInt() );
+        assertEquals( 2, out.getAsJsonObject( "coverage" ).get( "pageCount" ).getAsInt() );
     }
 
     @Test

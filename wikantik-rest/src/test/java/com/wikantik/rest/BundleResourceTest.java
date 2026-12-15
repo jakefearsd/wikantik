@@ -193,6 +193,7 @@ class BundleResourceTest {
                         new CitationHandle( "01DEP", 7, List.of( "Setup" ), "do x", "abc123" ) ) ),
                 new BundleCoverage( 1, 1, 0.2, BundleCoverage.WEAK ) );
         when( svc.assemble( eq( "deploy" ), any( RetrievalMode.class ) ) ).thenReturn( bundle );
+        when( svc.coverageFor( any(), any(), anyInt() ) ).thenCallRealMethod();
         final QueryLogService qlog = mock( QueryLogService.class );
         final BundleResource resource = new BundleResource() {
             @Override protected BundleAssemblyService bundleService() { return svc; }
@@ -396,6 +397,7 @@ class BundleResourceTest {
         final BundleCoverage cov = new BundleCoverage( 3, 3, 0.6, BundleCoverage.STRONG );
         when( svc.assemble( eq( "anything" ), any( RetrievalMode.class ) ) )
                 .thenReturn( new ContextBundle( "anything", sections, cov ) );
+        when( svc.coverageFor( any(), any(), anyInt() ) ).thenCallRealMethod();
         final BundleResource resource = new BundleResource() {
             @Override protected BundleAssemblyService bundleService() { return svc; }
             @Override protected java.util.Set< String > filterViewable(
@@ -507,5 +509,78 @@ class BundleResourceTest {
         final String msg = com.google.gson.JsonParser.parseString( sw.toString() ).getAsJsonObject()
                 .get( "error" ).getAsString();
         assertTrue( msg.contains( "\\x" ), msg );
+    }
+
+    private static BundleSection scored( final String id, final String slug, final double score ) {
+        return new BundleSection( id, slug, List.of( "H" ), "text " + slug, score,
+                new CitationHandle( id, 1, List.of( "H" ), "text " + slug, "sha-" + id ) );
+    }
+
+    private static BundleResource allowAll( final BundleAssemblyService svc, final QueryLogService qlog,
+                                            final String hiddenSlug ) {
+        return new BundleResource() {
+            @Override protected BundleAssemblyService bundleService() { return svc; }
+            @Override protected QueryLogService queryLogService() { return qlog; }
+            @Override protected ActorType actorType( final HttpServletRequest r ) { return ActorType.AGENT; }
+            @Override protected java.util.Set< String > filterViewable(
+                    final HttpServletRequest r, final java.util.Collection< String > names ) {
+                final java.util.Set< String > out = new java.util.HashSet<>( names );
+                out.remove( hiddenSlug );
+                return out;
+            }
+        };
+    }
+
+    private static String call( final BundleResource resource, final String mode ) throws Exception {
+        final HttpServletRequest req = mock( HttpServletRequest.class );
+        final HttpServletResponse resp = mock( HttpServletResponse.class );
+        when( req.getParameter( "q" ) ).thenReturn( "deploy" );
+        when( req.getParameter( "mode" ) ).thenReturn( mode );
+        final StringWriter sw = new StringWriter();
+        when( resp.getWriter() ).thenReturn( new PrintWriter( sw ) );
+        resource.doGet( req, resp );
+        return sw.toString();
+    }
+
+    @Test
+    void lexicalBundleIsLoggedWithNullCoverage_hybridKeepsItsConfidence() throws Exception {
+        final BundleAssemblyService svc = mock( BundleAssemblyService.class );
+        final List< BundleSection > three = List.of( scored( "01A", "PageA", 0.9 ),
+                scored( "01B", "PageB", 0.8 ), scored( "01C", "PageC", 0.7 ) );
+        when( svc.assemble( eq( "deploy" ), eq( RetrievalMode.LEXICAL ) ) ).thenReturn( new ContextBundle( "deploy", three,
+                new BundleCoverage( 3, 3, -1.0, BundleCoverage.UNKNOWN ) ) );
+        when( svc.assemble( eq( "deploy" ), eq( RetrievalMode.HYBRID ) ) ).thenReturn( new ContextBundle( "deploy", three,
+                new BundleCoverage( 3, 3, 0.9, BundleCoverage.STRONG ) ) );
+        when( svc.coverageFor( any(), any(), anyInt() ) ).thenCallRealMethod();
+        final QueryLogService qlog = mock( QueryLogService.class );
+
+        call( allowAll( svc, qlog, "none" ), "lexical" );
+        verify( qlog ).log( "deploy", ActorType.AGENT, SourceSurface.API_BUNDLE, 3, null, null );
+
+        call( allowAll( svc, qlog, "none" ), "hybrid" );
+        verify( qlog ).log( "deploy", ActorType.AGENT, SourceSurface.API_BUNDLE, 3, "strong", null );
+    }
+
+    @Test
+    void aHiddenSectionDoesNotLiftTheCoverageOfTheVisibleOnes() throws Exception {
+        final BundleAssemblyService svc = new BundleAssemblyService() {
+            @Override public ContextBundle assemble( final String query ) {
+                return new ContextBundle( query, List.of( scored( "01H", "Hidden", 0.82 ), scored( "01A", "PageA", 0.5 ),
+                        scored( "01B", "PageB", 0.5 ), scored( "01C", "PageC", 0.5 ) ),
+                        new BundleCoverage( 4, 4, 0.82, BundleCoverage.STRONG ) );
+            }
+            @Override public BundleCoverage coverageFor( final BundleCoverage original, final List< BundleSection > sections,
+                                                         final int requestedMax ) {
+                final double top = sections.stream().mapToDouble( BundleSection::score ).max().orElse( 0.0 );
+                return new BundleCoverage( sections.size(), BundleCoverage.distinctPages( sections ), top,
+                        top >= 0.55 ? BundleCoverage.STRONG : BundleCoverage.PARTIAL );
+            }
+        };
+
+        final var cov = JsonParser.parseString( call( allowAll( svc, null, "Hidden" ), null ) )
+                .getAsJsonObject().getAsJsonObject( "coverage" );
+
+        assertEquals( 0.5, cov.get( "topSimilarity" ).getAsDouble(), 1e-9 );
+        assertEquals( "partial", cov.get( "confidence" ).getAsString() );
     }
 }

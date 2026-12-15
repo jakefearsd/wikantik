@@ -188,7 +188,7 @@ public final class DefaultBundleAssemblyService implements BundleAssemblyService
 
     @Override
     public ContextBundle assemble( final String query, final RetrievalMode mode ) {
-        return assemble( query, mode, maxSections );
+        return assemble( query, mode, maxSections, Integer.MAX_VALUE );
     }
 
     /**
@@ -198,11 +198,13 @@ public final class DefaultBundleAssemblyService implements BundleAssemblyService
     @Override
     public ContextBundle assemble( final String query, final BundleOptions options ) {
         final RetrievalMode mode = options == null || options.mode() == null ? defaultMode : options.mode();
-        final int max = options == null || options.maxSections() == null ? maxSections : options.maxSections();
-        return assemble( query, mode, max );
+        final boolean callerLimited = options != null && options.maxSections() != null;
+        final int max = callerLimited ? options.maxSections() : maxSections;
+        return assemble( query, mode, max, callerLimited ? max : Integer.MAX_VALUE );
     }
 
-    private ContextBundle assemble( final String query, final RetrievalMode mode, final int effectiveMax ) {
+    private ContextBundle assemble( final String query, final RetrievalMode mode, final int effectiveMax,
+                                    final int requestedMax ) {
         SectionCandidateSource src = sources.get( mode );
         if ( src == null ) {
             LOG.warn( "Retrieval mode {} has no wired source; degrading to default {}", mode, defaultMode );
@@ -216,7 +218,10 @@ public final class DefaultBundleAssemblyService implements BundleAssemblyService
             ? knee.effectiveN( cand.sections(), cand.topSimilarity(), effectiveMax )
             : effectiveMax;
         final List< BundleSection > out = citeAndDedup( ranked, cut, liveValues.get() );
-        return new ContextBundle( query, out, coverageCalc.compute( cand.topSimilarity(), out ) );
+        final double coverageTop = cand.denseCosineScale() && cand.topSimilarity() >= 0
+            ? out.stream().mapToDouble( BundleSection::score ).max().orElse( 0.0 )
+            : cand.topSimilarity();
+        return new ContextBundle( query, out, coverageCalc.compute( coverageTop, out, requestedMax ) );
     }
 
     /**
@@ -225,11 +230,17 @@ public final class DefaultBundleAssemblyService implements BundleAssemblyService
      */
     @Override
     public BundleCoverage coverageFor( final BundleCoverage original, final List< BundleSection > sections ) {
+        return coverageFor( original, sections, Integer.MAX_VALUE );
+    }
+
+    @Override
+    public BundleCoverage coverageFor( final BundleCoverage original, final List< BundleSection > sections,
+                                       final int requestedMax ) {
         if ( original.topSimilarity() < 0 ) {
-            return BundleCoverage.recount( original, sections );
+            return BundleCoverage.recount( original, sections, requestedMax );
         }
         final double top = sections.stream().mapToDouble( BundleSection::score ).max().orElse( 0.0 );
-        return coverageCalc.compute( top, sections );
+        return coverageCalc.compute( top, sections, requestedMax );
     }
 
     /** Dedup by (slug, heading-path), drop un-citable sections, cite, link, and cap at {@code cut}. */

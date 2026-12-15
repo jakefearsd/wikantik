@@ -19,6 +19,7 @@
 package com.wikantik.knowledge.bundle;
 
 import com.wikantik.api.bundle.BundleAssemblyService;
+import com.wikantik.api.bundle.ContextBundle;
 import com.wikantik.knowledge.eval.BundleEvalRunner;
 
 import java.util.List;
@@ -41,9 +42,17 @@ public final class BundleHarnessAdapter implements BundleEvalRunner.BundleRetrie
 
     @Override
     public List< com.wikantik.api.eval.BundleSection > apply( final String query ) {
-        return service.assemble( query ).sections().stream()
+        return retrieve( query ).sections();
+    }
+
+    @Override
+    public BundleEvalRunner.BundleResult retrieve( final String query ) {
+        final ContextBundle bundle = service.assemble( query );
+        final List< com.wikantik.api.eval.BundleSection > sections = bundle.sections().stream()
             .map( b -> new com.wikantik.api.eval.BundleSection(
                 b.canonicalId(), b.headingPath(), b.text() ) )
             .collect( Collectors.toList() );
+        return new BundleEvalRunner.BundleResult( sections,
+            bundle.coverage().topSimilarity(), bundle.coverage().confidence() );
     }
 }

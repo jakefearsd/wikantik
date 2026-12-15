@@ -23,7 +23,9 @@ import com.wikantik.api.eval.BundleEvalQuestion;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -39,6 +41,7 @@ public final class BundleEvalScheduler {
 
     private final BundleEvalRunner.BundleRetriever retriever;
     private final Path corpusCsv;
+    private final List< Path > extraCorpora;
     private final BundleEvalThresholds thresholds;
     private final Consumer< BundleEvalRun > runWriter;
     private final String configId;
@@ -56,8 +59,17 @@ public final class BundleEvalScheduler {
     public BundleEvalScheduler( final BundleEvalRunner.BundleRetriever retriever, final Path corpusCsv,
                                 final BundleEvalThresholds thresholds, final Consumer< BundleEvalRun > runWriter,
                                 final String configId, final int precisionK, final long intervalHours ) {
+        this( retriever, corpusCsv, List.of(), thresholds, runWriter, configId, precisionK, intervalHours );
+    }
+
+    /** As above, with extra corpus files loaded after the main one; a missing extra file is skipped with a WARN. */
+    public BundleEvalScheduler( final BundleEvalRunner.BundleRetriever retriever, final Path corpusCsv,
+                                final List< Path > extraCorpora,
+                                final BundleEvalThresholds thresholds, final Consumer< BundleEvalRun > runWriter,
+                                final String configId, final int precisionK, final long intervalHours ) {
         this.retriever = retriever;
         this.corpusCsv = corpusCsv;
+        this.extraCorpora = List.copyOf( extraCorpora );
         this.thresholds = thresholds;
         this.runWriter = runWriter;
         this.configId = configId;
@@ -87,7 +99,19 @@ public final class BundleEvalScheduler {
             return;
         }
         try {
-            final List< BundleEvalQuestion > corpus = BundleCorpusLoader.load( corpusCsv );
+            final List< BundleEvalQuestion > corpus = new ArrayList<>( BundleCorpusLoader.load( corpusCsv ) );
+            for ( final Path extra : extraCorpora ) {
+                if ( !Files.isReadable( extra ) ) {
+                    LOG.warn( "bundle-eval extra corpus {} is missing or unreadable; continuing without it", extra );
+                    continue;
+                }
+                try {
+                    corpus.addAll( BundleCorpusLoader.load( extra ) );
+                } catch ( final RuntimeException e ) {
+                    LOG.warn( "bundle-eval extra corpus {} could not be loaded; continuing without it: {}",
+                        extra, e.getMessage(), e );
+                }
+            }
             if ( corpus.isEmpty() ) {
                 LOG.warn( "bundle-eval corpus empty at {}; skipping run", corpusCsv );
                 return;
@@ -101,7 +125,7 @@ public final class BundleEvalScheduler {
                     configId, report.questionsScored(), res.detail() );
             } else {
                 LOG.info( "bundle-eval ok (configId={}, overallRecall={}, questions={})",
-                    configId, String.format( "%.3f", report.overallRecall() ), report.questionsScored() );
+                    configId, String.format( java.util.Locale.ROOT, "%.3f", report.overallRecall() ), report.questionsScored() );
             }
         } catch ( final Exception e ) {
             LOG.warn( "bundle-eval run failed: {}", e.getMessage(), e );

@@ -91,4 +91,30 @@ class BundleCoverageTest {
         final BundleCoverage r = BundleCoverage.recount( original, List.of() );
         assertEquals( BundleCoverage.UNKNOWN, r.confidence() );
     }
+
+    @Test
+    void recountKeepsStrongWhenTheCallerLimitedTheBundleToOneSection() {
+        final BundleCoverage original = new BundleCoverage( 1, 1, 0.77, BundleCoverage.STRONG );
+        assertEquals( BundleCoverage.STRONG,
+                BundleCoverage.recount( original, List.of( sec( "A", "Pa" ) ), 1 ).confidence() );
+    }
+
+    @Test
+    void recountStepsDownWhenTwoSectionsRemainOfTwelveRequested() {
+        final BundleCoverage original = new BundleCoverage( 12, 5, 0.77, BundleCoverage.STRONG );
+        assertEquals( BundleCoverage.PARTIAL, BundleCoverage.recount( original,
+                List.of( sec( "A", "Pa" ), sec( "B", "Pb" ) ), 12 ).confidence() );
+    }
+
+    @Test
+    void recountOfZeroSectionsIsWeakEvenWhenOneWasRequested() {
+        final BundleCoverage original = new BundleCoverage( 1, 1, 0.77, BundleCoverage.STRONG );
+        assertEquals( BundleCoverage.WEAK, BundleCoverage.recount( original, List.of(), 1 ).confidence() );
+    }
+
+    @Test
+    void recountOfZeroSectionsWithUnavailableCosineIsUnknownWhenOneWasRequested() {
+        final BundleCoverage original = new BundleCoverage( 1, 1, -1.0, BundleCoverage.UNKNOWN );
+        assertEquals( BundleCoverage.UNKNOWN, BundleCoverage.recount( original, List.of(), 1 ).confidence() );
+    }
 }

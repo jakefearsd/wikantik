@@ -20,7 +20,7 @@ package com.wikantik.api.eval;
 
 import java.util.List;
 
-/** One evaluation-corpus question: id, text, category, and its gold sections. */
+/** One evaluation-corpus question: id, text, category, and its gold sections (empty only for {@link BundleCategory#ABSENT}). */
 public record BundleEvalQuestion(
     String queryId,
     String query,
@@ -37,7 +37,10 @@ public record BundleEvalQuestion(
         if ( category == null ) {
             throw new IllegalArgumentException( "category must not be null" );
         }
-        if ( goldSections == null || goldSections.isEmpty() ) {
+        if ( goldSections == null ) {
+            throw new IllegalArgumentException( "goldSections must not be null" );
+        }
+        if ( goldSections.isEmpty() && category.hasGold() ) {
             throw new IllegalArgumentException( "goldSections must not be empty" );
         }
         goldSections = List.copyOf( goldSections );

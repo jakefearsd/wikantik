@@ -301,4 +301,26 @@ class MarkdownBriefingRendererTest {
 
         assertEquals( expected, MarkdownBriefingRenderer.render( briefing ) );
     }
+
+    @Test
+    void renderFittedLeavesAWithinBudgetBriefingByteIdentical() {
+        final ContextBriefing briefing = new ContextBriefing( "q", List.of(), BundleCoverage.empty(),
+            List.of( new BriefingItem( "Q3Goals", "q3-goals", "Q3 Goals", "Summary.", "pin", false, null ) ),
+            List.of(), 4000, 10 );
+        assertEquals( MarkdownBriefingRenderer.render( briefing ), MarkdownBriefingRenderer.renderFitted( briefing ) );
+    }
+
+    @Test
+    void renderFittedDropsPointersThatBlowTheBudget() {
+        final List< BriefingItem > items = new java.util.ArrayList<>();
+        for ( int i = 0; i < 40; i++ ) {
+            items.add( new BriefingItem( "Ptr" + i, "p" + i, "Pointer " + i, "Summary " + i + ".", "pin", false, null ) );
+        }
+        final ContextBriefing briefing = new ContextBriefing( "q", List.of(), BundleCoverage.empty(), items,
+            List.of(), 150, 0 );
+        final String md = MarkdownBriefingRenderer.renderFitted( briefing );
+        assertTrue( com.wikantik.util.TokenEstimator.estimate( md ) <= 150 );
+        assertTrue( md.contains( "briefing trimmed to fit budget" ) );
+        assertFalse( md.contains( "Ptr39" ) );
+    }
 }

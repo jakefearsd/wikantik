@@ -27,7 +27,9 @@ import com.wikantik.api.pagegraph.StructuralIndexService;
 import com.wikantik.api.querylog.ActorType;
 import com.wikantik.api.querylog.QueryLogService;
 import com.wikantik.api.querylog.SourceSurface;
+import com.wikantik.api.bundle.BundleAssemblyService;
 import com.wikantik.knowledge.briefing.BriefingAclGate;
+import com.wikantik.knowledge.briefing.BriefingBudgetFitter;
 import com.wikantik.knowledge.briefing.BriefingLogEntries;
 import com.wikantik.knowledge.briefing.BriefingWarnings;
 import com.wikantik.knowledge.briefing.MarkdownBriefingRenderer;
@@ -42,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -69,6 +72,7 @@ public class GetBriefingTool extends AbstractMcpTool {
     private final PageViewGate viewGate;
     /** Null when no structural index is wired: the hint line then only points to list_clusters. */
     private final ClusterLookup clusterLookup;
+    private final BundleAssemblyService bundleService;
 
     public GetBriefingTool( final BriefingAssemblyService service,
                             final Supplier< QueryLogService > queryLog,
@@ -82,6 +86,17 @@ public class GetBriefingTool extends AbstractMcpTool {
                             final Supplier< BriefingLogService > briefingLog,
                             final PageViewGate viewGate,
                             final StructuralIndexService structuralIndex ) {
+        this( service, queryLog, briefingLog, viewGate, structuralIndex, null );
+    }
+
+    /** @param bundleService supplies the configured coverage thresholds for a briefing the view gate thins; may be null */
+    public GetBriefingTool( final BriefingAssemblyService service,
+                            final Supplier< QueryLogService > queryLog,
+                            final Supplier< BriefingLogService > briefingLog,
+                            final PageViewGate viewGate,
+                            final StructuralIndexService structuralIndex,
+                            final BundleAssemblyService bundleService ) {
+        this.bundleService = bundleService;
         this.clusterLookup = structuralIndex == null ? null : new ClusterLookup( structuralIndex );
         this.service = service;
         this.queryLog = queryLog;
@@ -175,7 +190,8 @@ public class GetBriefingTool extends AbstractMcpTool {
         // Unknown arguments are warned about, not rejected: the briefing above already ran with
         // defaults, so the caller sees what was ignored (a typo'd "scope" for "scope_mode").
         final ContextBriefing gated = BriefingWarnings.withUnknownArguments(
-                BriefingAclGate.gate( briefing, pins, viewGate::canView ), arguments.keySet(), knownArguments() );
+                BriefingAclGate.gate( briefing, pins, viewGate::canView,
+                        bundleService == null ? null : bundleService::coverageFor ), arguments.keySet(), knownArguments() );
 
         final boolean promptPresent = prompt != null && !prompt.isBlank();
         final QueryLogService qlog = queryLog == null ? null : queryLog.get();
@@ -191,15 +207,18 @@ public class GetBriefingTool extends AbstractMcpTool {
                     BriefingLogEntries.retrievalHitCount( briefing ), briefing.retrievalCoverage().confidence(), null );
         }
 
+        final Function< ContextBriefing, String > render = b -> {
+            final String md = MarkdownBriefingRenderer.render( b );
+            return clusters.isEmpty() && !b.sections().isEmpty() ? withClusterHint( md, b ) : md;
+        };
+        final ContextBriefing served = BriefingBudgetFitter.fit( gated, render );
+
         final BriefingLogService blog = briefingLog == null ? null : briefingLog.get();
         if ( blog != null ) {
-            blog.log( BriefingLogEntries.of( request, gated, SourceSurface.MCP_GET_BRIEFING.wire() ) );
+            blog.log( BriefingLogEntries.of( request, served, SourceSurface.MCP_GET_BRIEFING.wire() ) );
         }
 
-        String markdown = MarkdownBriefingRenderer.render( gated );
-        if ( clusters.isEmpty() && !gated.sections().isEmpty() ) {
-            markdown = withClusterHint( markdown, gated );
-        }
+        final String markdown = render.apply( served );
         return McpSchema.CallToolResult.builder()
                 .content( List.of( new McpSchema.TextContent( markdown ) ) )
                 .isError( false )

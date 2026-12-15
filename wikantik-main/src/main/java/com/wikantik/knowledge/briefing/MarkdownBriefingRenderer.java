@@ -43,6 +43,11 @@ public final class MarkdownBriefingRenderer {
     private MarkdownBriefingRenderer() {
     }
 
+    /** Renders the briefing after trimming it to its token budget (see {@link BriefingBudgetFitter}). */
+    public static String renderFitted( final ContextBriefing briefing ) {
+        return render( BriefingBudgetFitter.fit( briefing, MarkdownBriefingRenderer::render ) );
+    }
+
     public static String render( final ContextBriefing briefing ) {
         final StringBuilder sb = new StringBuilder();
         sb.append( "# Wiki context briefing\n" );

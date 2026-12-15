@@ -141,7 +141,7 @@ public class BundleResource extends RestServletBase {
                 assembled.sections().stream()
                         .filter( s -> viewable.contains( s.slug() ) ).toList();
         final ContextBundle bundle = new ContextBundle( assembled.query(), viewableSections,
-                com.wikantik.api.bundle.BundleCoverage.recount( assembled.coverage(), viewableSections ) );
+                svc.coverageFor( assembled.coverage(), viewableSections, Integer.MAX_VALUE ) );
 
         resp.setStatus( 200 );
         resp.setContentType( "application/json; charset=UTF-8" );
@@ -150,11 +150,12 @@ public class BundleResource extends RestServletBase {
         // Harvest the query for corpus-grounding (async + fail-open; never affects the response
         // above). coverage.confidence() is the datum the AGENT_GAP content-intelligence rule
         // fires on — a non-empty bundle with "weak" coverage is a content gap a raw result count
-        // hides entirely (design §6.2/§7.3).
+        // hides entirely (design §6.2/§7.3). A lexical bundle carries no dense signal (its confidence is always
+        // unknown), so none is logged: every identifier lookup would otherwise read as a content gap.
         final QueryLogService qlog = queryLogService();
         if ( qlog != null ) {
             qlog.log( q, actorType( req ), SourceSurface.API_BUNDLE, bundle.sections().size(),
-                bundle.coverage().confidence(), null );
+                mode == RetrievalMode.LEXICAL ? null : bundle.coverage().confidence(), null );
         }
     }
 

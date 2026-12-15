@@ -478,4 +478,23 @@ class GetBriefingToolTest {
         assertNull( requestFor( Map.of( "prompt", "p", "clusters", List.of( "roller" ) ) ).budgetTokens() );
         assertNull( requestFor( Map.of( "pins", List.of( "PageA" ) ) ).budgetTokens() );
     }
+
+    @Test
+    void execute_logsTheBriefingAsServed_notTheUntrimmedOne() {
+        final BriefingItem big = new BriefingItem( "PageA", "01PIN", "Page A Title", "summary A", "pin", true,
+                "x".repeat( 4000 ) );
+        final ContextBriefing briefing = new ContextBriefing( "prompt", List.of(),
+                new BundleCoverage( 0, 0, 0.9, BundleCoverage.STRONG ), List.of( big ), List.of(), 40, 100 );
+        final BriefingAssemblyService svc = mock( BriefingAssemblyService.class );
+        when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( briefing );
+        final BriefingLogService blog = mock( BriefingLogService.class );
+        final GetBriefingTool tool = new GetBriefingTool( svc, () -> null, () -> blog, PageViewGate.ALLOW_ALL );
+
+        final McpSchema.CallToolResult result = tool.execute( Map.of( "pins", List.of( "PageA" ) ) );
+
+        final String markdown = ( (McpSchema.TextContent) result.content().get( 0 ) ).text();
+        final ArgumentCaptor< BriefingLogEntry > captor = ArgumentCaptor.forClass( BriefingLogEntry.class );
+        verify( blog ).log( captor.capture() );
+        assertEquals( com.wikantik.util.TokenEstimator.estimate( markdown ), captor.getValue().budgetUsed() );
+    }
 }

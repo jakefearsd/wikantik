@@ -58,16 +58,25 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
     private final ContentChunkRepository chunkRepo;
     private final HybridFuser fuser;
     private final int topK;
+    private final boolean lexicalOnly;
 
     public HybridChunkSectionSource( final QueryEmbedder embedder, final ChunkVectorIndex denseIndex,
                                      final LuceneBm25ChunkIndex bm25Index, final ContentChunkRepository chunkRepo,
                                      final HybridFuser fuser, final int topK ) {
+        this( embedder, denseIndex, bm25Index, chunkRepo, fuser, topK, false );
+    }
+
+    /** {@code lexicalOnly}: the ranking is BM25-only, so no dense similarity is reported (unknown coverage). */
+    public HybridChunkSectionSource( final QueryEmbedder embedder, final ChunkVectorIndex denseIndex,
+                                     final LuceneBm25ChunkIndex bm25Index, final ContentChunkRepository chunkRepo,
+                                     final HybridFuser fuser, final int topK, final boolean lexicalOnly ) {
         this.embedder = embedder;
         this.denseIndex = denseIndex;
         this.bm25Index = bm25Index;
         this.chunkRepo = chunkRepo;
         this.fuser = fuser;
         this.topK = topK > 0 ? topK : 300;
+        this.lexicalOnly = lexicalOnly;
     }
 
     @Override
@@ -75,7 +84,8 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
         final Optional< float[] > qv = embedder.embed( query );
         final List< ScoredChunk > dense = qv.isPresent()
             ? denseIndex.topKChunks( qv.get(), topK ) : List.of();
-        final double topSim = dense.stream().mapToDouble( ScoredChunk::score ).max().orElse( -1.0 );
+        final double topSim = lexicalOnly
+            ? -1.0 : dense.stream().mapToDouble( ScoredChunk::score ).max().orElse( -1.0 );
         final List< String > denseRanked = rankedIds( dense );
         final List< String > bm25Ranked = rankedIds( bm25Index.topKChunks( query, topK ) );
         if ( denseRanked.isEmpty() && bm25Ranked.isEmpty() ) {
@@ -92,7 +102,7 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
         final Map< String, Double > denseCosById = new java.util.HashMap<>();
         for ( final ScoredChunk sc : dense ) denseCosById.put( sc.chunkId().toString(), sc.score() );
 
-        return SectionCandidates.of( groupToSections( fusedIds, byId, denseCosById ), topSim, true );
+        return SectionCandidates.of( groupToSections( fusedIds, byId, denseCosById ), topSim, !lexicalOnly );
     }
 
     /** One ranked chunk for the debug/sweep endpoint: id + raw ranker score. */
@@ -134,27 +144,30 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
     /**
      * Group the fused chunk order to sections, keeping the first (best-fused) chunk per
      * {@code (slug, heading-path)}. Returns sections in fused order; the section score is
-     * its best-fused chunk's dense cosine ({@code 0.0} if that chunk had no dense score, e.g.
-     * a BM25-only match) — the same cosine scale as {@code topSimilarity}, so {@link KneeCutoff}
+     * its highest dense cosine over every fused chunk in it ({@code 0.0} if none had a dense
+     * score, e.g. BM25-only matches); its text is the first-fused chunk's — the same cosine scale as {@code topSimilarity}, so {@link KneeCutoff}
      * can compare the two. Package-private + static so the fusion/grouping is unit-tested
      * without a live embedder or Lucene index.
      */
     static List< CandidateSection > groupToSections( final List< String > fusedIds,
                                                      final Map< UUID, MentionableChunk > byId,
                                                      final Map< String, Double > denseCosById ) {
-        final Map< SectionKey, CandidateSection > best = new LinkedHashMap<>();
+        final Map< SectionKey, MentionableChunk > first = new LinkedHashMap<>();
+        final Map< SectionKey, Double > maxCos = new java.util.HashMap<>();
         for ( final String fid : fusedIds ) {
             final MentionableChunk c = byId.get( UUID.fromString( fid ) );
             if ( c == null ) continue;
             final SectionKey key = new SectionKey( c.pageName(), c.headingPath() );
-            if ( best.containsKey( key ) ) continue;
-            // section score = its best-FUSED chunk's dense cosine (0.0 if that chunk had no dense score,
-            // e.g. BM25-only). Same cosine scale as topSimilarity, so the knee can apply. NB: this is the
-            // fused-first chunk's cosine, NOT the section's max dense cosine (DenseChunkSectionSource takes
-            // the max), so a section with a high-cosine non-fused-first chunk can carry a lower score here.
-            best.put( key, new CandidateSection( c.pageName(), c.headingPath(), c.text(),
-                denseCosById.getOrDefault( fid, 0.0 ) ) );
+            first.putIfAbsent( key, c );
+            final Double cos = denseCosById.get( fid );
+            if ( cos != null ) maxCos.merge( key, cos, Math::max );
         }
-        return new ArrayList<>( best.values() );
+        final List< CandidateSection > out = new ArrayList<>( first.size() );
+        for ( final Map.Entry< SectionKey, MentionableChunk > e : first.entrySet() ) {
+            final MentionableChunk c = e.getValue();
+            out.add( new CandidateSection( c.pageName(), c.headingPath(), c.text(),
+                maxCos.getOrDefault( e.getKey(), 0.0 ) ) );
+        }
+        return out;
     }
 }

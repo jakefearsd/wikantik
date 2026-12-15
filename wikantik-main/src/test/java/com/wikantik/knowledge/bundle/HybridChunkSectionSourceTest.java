@@ -82,4 +82,26 @@ class HybridChunkSectionSourceTest {
         assertEquals( 1, out.size() );
         assertEquals( 0.0, out.get( 0 ).denseScore(), 1e-9 );
     }
+
+    @Test
+    void sectionScoreIsItsBestChunkNotItsFirstFused() {
+        final UUID c1 = UUID.fromString( "00000000-0000-0000-0000-0000000000c1" );
+        final UUID c2 = UUID.fromString( "00000000-0000-0000-0000-0000000000c2" );
+        final UUID c3 = UUID.fromString( "00000000-0000-0000-0000-0000000000c3" );
+        final Map< UUID, MentionableChunk > byId = new LinkedHashMap<>();
+        byId.put( c1, chunk( c1, "PageA", List.of( "Intro" ), "c1 text" ) );
+        byId.put( c2, chunk( c2, "PageA", List.of( "Intro" ), "c2 text" ) );
+        byId.put( c3, chunk( c3, "PageB", List.of( "Details" ), "c3 text" ) );
+        final Map< String, Double > cos = Map.of( c1.toString(), 0.50, c2.toString(), 0.70, c3.toString(), 0.60 );
+
+        final List< CandidateSection > out = HybridChunkSectionSource.groupToSections(
+            List.of( c1.toString(), c2.toString(), c3.toString() ), byId, cos );
+
+        assertEquals( 2, out.size() );
+        assertEquals( "PageA", out.get( 0 ).slug() );
+        assertEquals( "c1 text", out.get( 0 ).text() );
+        assertEquals( 0.70, out.get( 0 ).denseScore(), 1e-9 );
+        assertEquals( "PageB", out.get( 1 ).slug() );
+        assertEquals( 0.60, out.get( 1 ).denseScore(), 1e-9 );
+    }
 }

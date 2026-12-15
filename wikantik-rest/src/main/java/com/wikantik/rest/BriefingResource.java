@@ -27,12 +27,14 @@ import com.wikantik.api.briefing.BriefingLogService;
 import com.wikantik.api.briefing.BriefingRequest;
 import com.wikantik.api.briefing.ContextBriefing;
 import com.wikantik.api.briefing.ScopeMode;
+import com.wikantik.api.bundle.BundleCoverage;
 import com.wikantik.api.bundle.BundleSection;
 import com.wikantik.api.querylog.ActorType;
 import com.wikantik.api.querylog.QueryLogService;
 import com.wikantik.api.querylog.SourceSurface;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.knowledge.briefing.BriefingAclGate;
+import com.wikantik.knowledge.briefing.BriefingBudgetFitter;
 import com.wikantik.knowledge.briefing.BriefingLogEntries;
 import com.wikantik.knowledge.briefing.BriefingWarnings;
 import com.wikantik.knowledge.briefing.MarkdownBriefingRenderer;
@@ -72,6 +74,13 @@ public class BriefingResource extends RestServletBase {
     protected BriefingAssemblyService briefingService() {
         final com.wikantik.WikiSubsystems subs = getSubsystems();
         return subs == null ? null : subs.knowledge().briefingAssemblyService();
+    }
+
+    /** The bundle service's coverage rescoring (configured thresholds), or {@code null} when it is not wired. */
+    protected java.util.function.BiFunction< BundleCoverage, List< BundleSection >, BundleCoverage > bundleRescore() {
+        final com.wikantik.WikiSubsystems subs = getSubsystems();
+        final com.wikantik.api.bundle.BundleAssemblyService bundle = subs == null ? null : subs.knowledge().bundleAssemblyService();
+        return bundle == null ? null : bundle::coverageFor;
     }
 
     /** Retrieval-query log, or {@code null} when logging is disabled/unwired. Test-overridable. */
@@ -190,12 +199,16 @@ public class BriefingResource extends RestServletBase {
         // Unknown parameters are warned about, not rejected: the briefing above already ran with
         // defaults, so the caller sees what was ignored (a typo'd "scope" for "scope_mode").
         final ContextBriefing gated = BriefingWarnings.withUnknownArguments(
-                BriefingAclGate.gate( briefing, pins, viewable::contains ), parameterNames( req ), KNOWN_PARAMETERS );
+                BriefingAclGate.gate( briefing, pins, viewable::contains,
+                        bundleRescore() ), parameterNames( req ), KNOWN_PARAMETERS );
 
+        // The markdown form is trimmed to its budget; the briefing log records the briefing as served.
+        final ContextBriefing served = "md".equals( format )
+                ? BriefingBudgetFitter.fit( gated, MarkdownBriefingRenderer::render ) : gated;
         resp.setStatus( 200 );
         if ( "md".equals( format ) ) {
             resp.setContentType( "text/markdown; charset=UTF-8" );
-            resp.getWriter().write( MarkdownBriefingRenderer.render( gated ) );
+            resp.getWriter().write( MarkdownBriefingRenderer.render( served ) );
         } else {
             resp.setContentType( "application/json; charset=UTF-8" );
             resp.getWriter().write( BRIEFING_GSON.toJson( gated ) );
@@ -217,7 +230,7 @@ public class BriefingResource extends RestServletBase {
 
         final BriefingLogService blog = briefingLogService();
         if ( blog != null ) {
-            blog.log( BriefingLogEntries.of( request, gated, SourceSurface.API_BRIEFING.wire() ) );
+            blog.log( BriefingLogEntries.of( request, served, SourceSurface.API_BRIEFING.wire() ) );
         }
     }
 

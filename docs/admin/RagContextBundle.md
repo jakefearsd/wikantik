@@ -16,8 +16,10 @@ groundings honest. For the retrieval quality levers underneath (the chunker,
 contextual embeddings, fusion weights), see
 [HybridRetrieval.md](../wikantik-pages/HybridRetrieval.md).
 
-Both surfaces exist as a REST endpoint (for pipelines) and a mirrored MCP tool
-(for agents), returning the same structure.
+Both surfaces exist as a REST endpoint (for pipelines) and an MCP tool (for
+agents). The briefing is the same on both. The bundle is not: the
+`assemble_bundle` tool returns a smaller, coverage-gated, page-grouped answer,
+while `GET /api/bundle` keeps the full shape (SA-58, SA-59).
 
 | Capability | REST | MCP (`/knowledge-mcp`) |
 |---|---|---|
@@ -102,21 +104,31 @@ carries four fields:
 |---|---|
 | `sectionCount` | Number of sections in the bundle. |
 | `distinctPageCount` | Number of distinct source pages represented. |
-| `topSimilarity` | The best section's **true dense cosine** similarity (not a rank proxy). |
-| `confidence` | `strong` / `partial` / `weak`, derived from `topSimilarity` against the thresholds below; `unknown` when no dense similarity is available (`topSimilarity` is `-1.0`). |
+| `topSimilarity` | The **true dense cosine** similarity (not a rank proxy) of the best section returned to the caller. |
+| `confidence` | `strong` / `partial` / `weak`, derived from `topSimilarity` and the section count by the rules below; `unknown` when no dense similarity is available (`topSimilarity` is `-1.0`). |
 
 The `assemble_bundle` MCP tool carries two, `confidence` and `topSimilarity`
 (3 decimals; `-1.0` stays `-1.0`). The section and page counts can be read
 from `pages`.
 
+**Coverage describes what was returned.** It is computed on the sections the caller receives, after the page-view gate, any cluster scope and the MCP coverage gate. A section's `score` is its best chunk's cosine.
+
+| Confidence | Rule |
+|---|---|
+| `unknown` | No dense similarity (`topSimilarity` below 0). Every `mode=lexical` bundle, and a hybrid bundle when the dense index is stale or down. |
+| `weak` | No sections, or `topSimilarity` below the partial threshold. |
+| `strong` | `topSimilarity` at or above the strong threshold **and** at least 3 sections, or exactly as many sections as the caller's `maxSections`. |
+| `partial` | Everything else at or above the partial threshold, including a `topSimilarity` above the strong threshold with fewer than 3 sections. |
+
 Confidence is a **routing tool, not just telemetry**. A `strong` bundle means
 answer from it; a `partial` or `weak` bundle is the agent's cue to widen the
 search, ask a clarifying question, or fall back to a structured query
 (`sparql_query`, the ontology, `list_clusters`) — the MCP tool descriptions
-route count/enumeration questions there rather than at the prose bundle. Coverage
-is **recounted after the ACL view-gate**: if access filtering thins a `strong` bundle to
-fewer than 3 viewable sections, it is downgraded to `partial`, so the signal
-reflects what the caller can actually see.
+route count/enumeration questions there rather than at the prose bundle. Because
+coverage is counted after the ACL view-gate, access filtering that thins a `strong`
+bundle to fewer than 3 viewable sections downgrades it to `partial` (unless the
+caller asked for exactly that many with `maxSections`), so the signal reflects what
+the caller can actually see.
 
 Default thresholds (both configurable — see the config table): `topSimilarity ≥
 0.55` → `strong`, `≥ 0.53` → `partial`, otherwise `weak`. The partial threshold was
@@ -167,8 +179,10 @@ always returns Markdown.
 | `scope_mode` | `prefer` (default: task-relevant hits outside the requested clusters become one-line pointers under "Elsewhere in the wiki", not body text) or `strict` (drop them). Has no effect without `clusters`. Any other value returns `400`. |
 | `format` | `json` (default — structured) or `md` (injection-ready Markdown, `text/markdown`). Any other value returns `400`. Session hooks pass `format=md`. |
 
-The `get_briefing` MCP tool takes `pins`, `clusters`, `prompt`, `budget` and `scope_mode` (no `format`) and returns Markdown.
+The `get_briefing` MCP tool takes `pins`, `clusters`, `prompt`, `budget` and `scope_mode` (no `format`) and returns Markdown. Called with a `prompt` but no `pins` or `clusters` and no `budget`, it uses a budget of 2000.
 Called without `clusters` but with sections retrieved for the `prompt`, the MCP tool's Markdown carries one extra line after the coverage line, naming up to five clusters those sections belong to (most frequent first) and telling the caller to call again with `clusters=[...]` or use `list_clusters`. The REST briefing does not carry this line.
+
+**The Markdown briefing fits its budget.** Assembly charges only page and section bodies to the budget; `get_briefing` and `format=md` then count the rendered text, headings and pointer lists included, and trim until it fits. Items are removed one at a time in this order: the last "Available on request" pointer, the last "Elsewhere in the wiki" pointer, the last cited-contract pointer, the last task-relevant section, then cited bodies, then standing bodies. A trimmed briefing carries the warning `briefing trimmed to fit budget: <n> items dropped`; a budget too small for anything but the header carries `budget below the briefing header; nothing but the header fits`. The briefing log records what was served. `format=json` is not trimmed this way. The smallest budget is 200.
 
 At least one of `pins`, `clusters` or `prompt` is required, otherwise the
 endpoint returns `400`. Input is capped at 25 pins and 10 clusters (200 members
@@ -353,7 +367,11 @@ injection. Defaults shown.
 | `wikantik.bundle.bm25.rrf_k` | `20` | RRF constant for the bundle fusion. |
 | `wikantik.bundle.coverage.strong_similarity` | `0.55` | `topSimilarity` at/above which coverage is `strong`. |
 | `wikantik.bundle.coverage.partial_similarity` | `0.53` | `topSimilarity` at/above which coverage is `partial` (else `weak`). |
-| `wikantik.bundle.rerank.chain` | blank | Deterministic rerank stages (`mmr`, `metadata-boost`); blank = dense-ordered. The LLM listwise reranker was removed in 2026-11 (measured to reorder without improving recall). |
+| `wikantik.bundle.rerank.chain` | blank | Ordered, comma-separated rerank stages: `mmr`, `metadata-boost`, `nav-demote` (moves reference lists, "See also" and link-list sections behind the others) and `page-cap` (keeps at most `page_cap.max` sections of one page ahead of other pages' sections). Blank = dense-ordered. The LLM listwise reranker was removed in 2026-11 (measured to reorder without improving recall). |
+| `wikantik.bundle.rerank.page_cap.max` | `3` | Sections of one page the `page-cap` stage leaves in place. Read only when `page-cap` is in the chain. |
+| `wikantik.bundle.expand.enabled` / `.max_tokens` | `false` / `400` | Whole-section expansion: serve each of the first 12 sections as its stored chunks joined, within the token limit, not the single chunk that matched. Changes served text and `citation.spanSha256`. |
+| `wikantik.bundle.bm25.short_query.enabled` | `false` | Fuse a query of at most `short_query.max_terms` (default 3) terms with `short_query.bm25_weight` / `.dense_weight` (default 1.0 / 1.0), so identifier-like queries lean on BM25. Hybrid mode only. |
+| `wikantik.bundle.cluster_prefilter.enabled` | `false` | Hand `assemble_bundle` `clusters` to retrieval, which drops out-of-scope chunks before fusion. Needs a restart. |
 | `wikantik.briefing.enabled` | `true` | Kill switch for the briefing service; when `false` it is not wired. |
 | `wikantik.briefing.default_budget` / `.max_budget` | `6000` / `24000` | Default and maximum token budget for `/api/briefing` and `get_briefing`. |
 | `wikantik.briefing.sections_per_page` | `4` | Most task-relevant sections one page may contribute to a briefing. |
@@ -363,6 +381,8 @@ injection. Defaults shown.
 | `wikantik.briefing.pointers.max` | `30` | Most cluster-member pointers per briefing; cited pointers are bounded by `scope.cited.max`, and pinned pages are never capped. |
 | `wikantik.briefing.log.enabled` | `true` | Record briefing requests to `briefing_log`. |
 | `wikantik.citations.enabled` | `true` | Gate the `cite://` citation-edge subsystem (unrelated to document ingestion). |
+
+The `nav-demote` and `page-cap` stages, expansion, short-query fusion and the cluster pre-filter ship off. Each is to be switched on only after a harness run on the production corpus supports it; the recipes are in `eval/bundle-corpus/baseline-notes.md`. A bad value for one of these keys logs a warning and falls back to the default.
 
 The public-surface rate-limit knobs (`WIKANTIK_RATELIMIT_*`) that guard
 `/api/bundle` are documented in

@@ -343,25 +343,26 @@ refine/escalate, instead of re-querying blindly:
     "coverage": { "sectionCount": 12, "distinctPageCount": 5,
                   "topSimilarity": 0.71, "confidence": "strong" }
 
-`topSimilarity` is the **true top dense cosine** for the query (threaded out of
-the candidate source — the hybrid path's per-section `score` is a rank proxy and
-is *not* usable for this). `confidence` is derived from that cosine plus the
-section count:
+Coverage describes what was returned ([SA-58](SimpleAgilityDecisionLog)).
+A section's `score` is its best chunk's dense cosine, and `topSimilarity` is the
+highest `score` among the sections in the response (a true cosine, not a rank
+proxy). `confidence` is derived from that cosine plus the section count:
 
-- `topSimilarity` unavailable (`-1`) → `unknown`
-- `≥ strong_similarity` **and** `sectionCount ≥ 3` → `strong`
+- `topSimilarity` unavailable (`-1`) → `unknown`; every `mode=lexical` bundle reports this
+- no sections → `weak`
+- `≥ strong_similarity` **and** (`sectionCount ≥ 3`, or exactly as many sections as the caller's `maxSections`) → `strong`
 - `≥ partial_similarity` → `partial`
 - otherwise → `weak`
 
-After a view-ACL gate drops sections, the counts are recomputed and the
-retrieval-derived `topSimilarity` is preserved (cosine is a property of
-retrieval, not of who may read the result). The confidence label is
-re-evaluated: a `strong` bundle thinned below 3 viewable sections steps down to
-`partial`, and an emptied bundle becomes `weak` (or `unknown` when
-`topSimilarity` is `-1`).
+After a view-ACL gate, a cluster scope or the MCP coverage gate drops sections,
+coverage is computed again on the sections that remain: the counts, `topSimilarity`
+(the best remaining section's `score`, so a section the caller cannot view no longer
+sets it) and the label. A `strong` bundle thinned below 3 viewable sections steps
+down to `partial`, and an emptied bundle becomes `weak`. When no dense similarity
+was available (`topSimilarity` is `-1`) only the counts change and the label stays
+`unknown`.
 
-Thresholds (provisional — calibrate against the
-`eval/agent-grounding` top-cosine distribution):
+Thresholds (configurable):
 
 - `wikantik.bundle.coverage.strong_similarity` (default **0.55**)
 - `wikantik.bundle.coverage.partial_similarity` (default **0.53**, calibrated 2026-12-15 on production)

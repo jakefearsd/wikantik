@@ -314,6 +314,29 @@ class BundleServiceWiringTest {
     }
 
     @Test
+    void rerankChainPageCap_readsMax() {
+        final Properties p = new Properties();
+        p.setProperty( "wikantik.bundle.rerank.chain", "page-cap" );
+        p.setProperty( "wikantik.bundle.rerank.page_cap.max", "2" );
+        final SectionRerankChain chain = (SectionRerankChain) BundleRerankers.rerankerFor( p );
+        assertInstanceOf( PageCapSectionReranker.class, chain.stages().get( 0 ) );
+        final CandidateSection a1 = new CandidateSection( "A", List.of( "1" ), "a1", 0.5 );
+        final CandidateSection a2 = new CandidateSection( "A", List.of( "2" ), "a2", 0.5 );
+        final CandidateSection a3 = new CandidateSection( "A", List.of( "3" ), "a3", 0.5 );
+        final CandidateSection b1 = new CandidateSection( "B", List.of( "1" ), "b1", 0.5 );
+        assertEquals( List.of( a1, a2, b1, a3 ), chain.rerank( "q", List.of( a1, a2, a3, b1 ) ) );
+    }
+
+    @Test
+    void pageCapMax_defaultsToThree() {
+        assertEquals( 3, BundleRerankers.pageCapMax( null ) );
+        assertEquals( 3, BundleRerankers.pageCapMax( new Properties() ) );
+        final Properties p = new Properties();
+        p.setProperty( "wikantik.bundle.rerank.page_cap.max", "5" );
+        assertEquals( 5, BundleRerankers.pageCapMax( p ) );
+    }
+
+    @Test
     void rerankChainUnknownStage_isSkipped() {
         final Properties p = new Properties();
         p.setProperty( "wikantik.bundle.rerank.chain", "mmr, bogus" );

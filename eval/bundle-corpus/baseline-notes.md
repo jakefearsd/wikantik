@@ -574,3 +574,18 @@ Recipe: the evidence-run recipe in `docs/superpowers/plans/2026-12-15-knowledge-
 | treatment (nav-demote) | | | | | |
 
 Ship criterion: recall@12 >= control (the stage only reorders, so a fall means a navigational section was gold: inspect before shipping), recall@6 >= control, tokensPerGoldHit <= control.
+
+## R12 page-cap measurement gate (2026-12-15)
+
+Recipe: the evidence-run recipe in `docs/superpowers/plans/2026-12-15-knowledge-mcp-search-repairs-phase-3.md`, on a deployment holding the production corpus and dense index.
+
+- Control arm: the chain as currently shipped (`wikantik.bundle.rerank.chain =` blank, or `nav-demote` if R11 shipped).
+- Treatment arm: control plus `page-cap` (e.g. `nav-demote,page-cap`), with `wikantik.bundle.rerank.page_cap.max = 3`; repeat once with `max = 2` and record both.
+
+| arm | recall@12 | recall@6 | mean distinct pages @6 | meanSectionTokens | tokensPerGoldHit | verdict |
+|---|---|---|---|---|---|---|
+| control | | | | | | |
+| treatment (page-cap, max 3) | | | | | | |
+| treatment (page-cap, max 2) | | | | | | |
+
+Ship criterion: recall@12 >= control and recall@6 >= control, with mean distinct pages @6 up.

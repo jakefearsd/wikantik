@@ -67,7 +67,9 @@ record SectionCandidates( List< CandidateSection > sections, double topSimilarit
         return new SectionCandidates( sections, topSimilarity, denseCosineScale, pooled );
     }
 
-    /** The sections whose page {@code pageFilter} accepts; similarity, scale and the pooled entries of kept sections carry over. */
+    /** The sections whose page {@code pageFilter} accepts; similarity, scale and the pooled entries of kept sections carry over.
+     *  The similarity stays the unfiltered one, so a source whose similarity is a cosine over its candidates must
+     *  override filtering itself to report the in-scope cosine. */
     SectionCandidates restrictedTo( final Predicate< String > pageFilter ) {
         final List< CandidateSection > kept = sections.stream().filter( s -> pageFilter.test( s.slug() ) ).toList();
         final Map< SectionKey, List< Integer > > pooled = new java.util.LinkedHashMap<>();

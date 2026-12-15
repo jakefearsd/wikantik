@@ -373,4 +373,26 @@ class HybridChunkSectionSourceCandidatesTest {
 
         assertEquals( source.candidates( "query" ), source.candidates( "query", null ) );
     }
+
+    @Test
+    void denseHitsAllOutOfScopeReportZeroSimilarityNotUnavailable() {
+        final QueryEmbedder embedder = mock( QueryEmbedder.class );
+        when( embedder.embed( anyString() ) ).thenReturn( Optional.of( new float[]{ 0.1f } ) );
+        final ChunkVectorIndex dense = mock( ChunkVectorIndex.class );
+        when( dense.topKChunks( any(), anyInt() ) ).thenReturn( List.of( scored( A1, "PageA", 0.9 ) ) );
+        final LuceneBm25ChunkIndex bm25 = mock( LuceneBm25ChunkIndex.class );
+        when( bm25.topKChunks( anyString(), anyInt() ) ).thenReturn( List.of( scored( B1, "PageB", 3.0 ) ) );
+        final ContentChunkRepository repo = mock( ContentChunkRepository.class );
+        when( repo.findByIds( anyList() ) ).thenReturn( List.of( chunk( B1, "PageB", "Details", "b1 text" ) ) );
+        final HybridChunkSectionSource source = new HybridChunkSectionSource( embedder, dense, bm25, repo, fuser(), 50 );
+
+        final SectionCandidates scoped = source.candidates( "query", "PageB"::equals );
+        assertEquals( 1, scoped.sections().size() );
+        assertEquals( 0.0, scoped.topSimilarity(), 1e-9 );
+        assertEquals( EXPECTED_MAX_DENSE_SCORE, source.candidates( "query" ).topSimilarity(), 1e-9 );
+
+        final HybridChunkSectionSource lexical =
+            new HybridChunkSectionSource( embedder, dense, bm25, repo, fuser(), 50, true );
+        assertEquals( -1.0, lexical.candidates( "query", "PageB"::equals ).topSimilarity(), 1e-9 );
+    }
 }

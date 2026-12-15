@@ -32,4 +32,14 @@ final class PageScope {
     static List< ScoredChunk > chunksIn( final List< ScoredChunk > chunks, final Predicate< String > pageFilter ) {
         return pageFilter == null ? chunks : chunks.stream().filter( c -> pageFilter.test( c.pageName() ) ).toList();
     }
+
+    /**
+     * The best dense cosine among {@code scoped}; {@code 0.0} (a dense signal, nothing in scope) when a filter emptied
+     * a non-empty {@code unfiltered} ranking; {@code -1.0} (no dense signal) otherwise.
+     */
+    static double topSimilarity( final List< ScoredChunk > unfiltered, final List< ScoredChunk > scoped,
+                                 final Predicate< String > pageFilter ) {
+        if ( !scoped.isEmpty() ) return scoped.stream().mapToDouble( ScoredChunk::score ).max().orElse( -1.0 );
+        return pageFilter != null && !unfiltered.isEmpty() ? 0.0 : -1.0;
+    }
 }

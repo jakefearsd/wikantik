@@ -153,4 +153,17 @@ class KnowledgeMcpInitializerTest {
         bad.setProperty( "wikantik.bundle.cluster_prefilter.enabled", "yes please" );
         org.junit.jupiter.api.Assertions.assertFalse( KnowledgeMcpInitializer.clusterPrefilterEnabled( bad ) );
     }
+
+    @org.junit.jupiter.api.Test
+    void clusterPrefilterAcceptsOnlyTrueAndFalseWords() {
+        final java.util.Properties yes = new java.util.Properties();
+        yes.setProperty( "wikantik.bundle.cluster_prefilter.enabled", "yes" );
+        org.junit.jupiter.api.Assertions.assertFalse( KnowledgeMcpInitializer.clusterPrefilterEnabled( yes ) );
+        final java.util.Properties on = new java.util.Properties();
+        on.setProperty( "wikantik.bundle.cluster_prefilter.enabled", " On " );
+        org.junit.jupiter.api.Assertions.assertFalse( KnowledgeMcpInitializer.clusterPrefilterEnabled( on ) );
+        final java.util.Properties t = new java.util.Properties();
+        t.setProperty( "wikantik.bundle.cluster_prefilter.enabled", " TRUE " );
+        org.junit.jupiter.api.Assertions.assertTrue( KnowledgeMcpInitializer.clusterPrefilterEnabled( t ) );
+    }
 }

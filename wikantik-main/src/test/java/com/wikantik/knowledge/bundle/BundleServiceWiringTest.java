@@ -496,4 +496,13 @@ class BundleServiceWiringTest {
         bad.setProperty( "wikantik.bundle.expand.max_tokens", "0" );
         assertEquals( 400, BundleServiceWiring.expansionFrom( bad ).maxTokens() );
     }
+
+    @Test
+    void pageCapMax_invalidFallsBackToThree() {
+        for ( final String bad : new String[] { "abc", "0", "-2", "2.5x" } ) {
+            final Properties p = new Properties();
+            p.setProperty( "wikantik.bundle.rerank.page_cap.max", bad );
+            assertEquals( 3, BundleRerankers.pageCapMax( p ), bad );
+        }
+    }
 }

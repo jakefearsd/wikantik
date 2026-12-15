@@ -240,16 +240,6 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
      * Pure function of its inputs (no engine, no servlet context) so the tool
      * surface is unit-testable.
      */
-    /** {@code wikantik.bundle.cluster_prefilter.enabled}: scope {@code assemble_bundle} inside retrieval; default false. */
-    static boolean clusterPrefilterEnabled( final java.util.Properties props ) {
-        final String key = "wikantik.bundle.cluster_prefilter.enabled";
-        final String raw = props.getProperty( key );
-        if ( raw != null && !raw.isBlank() && !"true".equalsIgnoreCase( raw.trim() ) && !"false".equalsIgnoreCase( raw.trim() ) ) {
-            LOG.warn( "{} must be true or false, got '{}'; the cluster pre-filter stays off", key, raw );
-        }
-        return com.wikantik.util.TextUtil.getBooleanProperty( props, key, false );
-    }
-
     static List< McpTool > assembleTools( final KnowledgeToolDeps deps ) {
         final List< McpTool > tools = new ArrayList<>();
         addRetrievalTools( tools, deps );
@@ -259,6 +249,19 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
         // The endpoint's one write; always registered, it answers "report store unavailable" while unwired.
         tools.add( new FileAgentReportTool( deps.agentReports() ) );
         return tools;
+    }
+
+    /** {@code wikantik.bundle.cluster_prefilter.enabled}: scope {@code assemble_bundle} inside retrieval; default false. */
+    static boolean clusterPrefilterEnabled( final java.util.Properties props ) {
+        final String key = "wikantik.bundle.cluster_prefilter.enabled";
+        final String raw = props.getProperty( key );
+        if ( raw == null || raw.isBlank() ) return false;
+        final String v = raw.trim();
+        if ( !"true".equalsIgnoreCase( v ) && !"false".equalsIgnoreCase( v ) ) {
+            LOG.warn( "{} must be true or false, got '{}'; the cluster pre-filter stays off", key, raw );
+            return false;
+        }
+        return Boolean.parseBoolean( v );
     }
 
     private static void addRetrievalTools( final List< McpTool > tools, final KnowledgeToolDeps deps ) {

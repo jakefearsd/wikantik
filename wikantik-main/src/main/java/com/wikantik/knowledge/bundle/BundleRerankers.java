@@ -112,8 +112,17 @@ final class BundleRerankers {
     /** Sections per page the {@code page-cap} stage keeps in the head, {@code wikantik.bundle.rerank.page_cap.max}, default 3. */
     static int pageCapMax( final Properties props ) {
         if ( props == null ) return PageCapSectionReranker.DEFAULT_MAX;
-        return (int) com.wikantik.util.TextUtil.getDoubleProperty( props, "wikantik.bundle.rerank.page_cap.max",
-            PageCapSectionReranker.DEFAULT_MAX );
+        final String key = "wikantik.bundle.rerank.page_cap.max";
+        final String raw = props.getProperty( key );
+        if ( raw == null || raw.isBlank() ) return PageCapSectionReranker.DEFAULT_MAX;
+        try {
+            final int v = Integer.parseInt( raw.trim() );
+            if ( v >= 1 ) return v;
+        } catch ( final NumberFormatException e ) {
+            LOG.debug( "{} '{}' is not an integer", key, raw, e );
+        }
+        LOG.warn( "Invalid {} '{}'; using {}", key, raw, PageCapSectionReranker.DEFAULT_MAX );
+        return PageCapSectionReranker.DEFAULT_MAX;
     }
 
     /** Short reranker description for the wiring log line. */

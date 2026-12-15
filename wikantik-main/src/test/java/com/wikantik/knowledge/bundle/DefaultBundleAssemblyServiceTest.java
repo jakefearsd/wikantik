@@ -470,4 +470,45 @@ class DefaultBundleAssemblyServiceTest {
             new BundleOptions( null, null, slug -> "C".equals( slug ) ) ).sections().stream().map( BundleSection::slug ).toList();
         assertEquals( List.of( "C" ), served );
     }
+
+    @Test
+    void zeroTopSimilarityIsWeakAndMinusOneIsUnknown() {
+        final List< CandidateSection > one = List.of( new CandidateSection( "P0", List.of( "H" ), "t", 0.0 ) );
+        final DefaultBundleAssemblyService inScopeNoDense = new DefaultBundleAssemblyService(
+            Map.of( RetrievalMode.HYBRID, ( SectionCandidateSource ) q -> SectionCandidates.of( one, 0.0, true ) ),
+            RetrievalMode.HYBRID, ( q, sec ) -> sec, slug -> Optional.of( slug ), slug -> 1, 12,
+            BundleCoverageCalculator.defaults(), KneeCutoff.disabled() );
+        assertEquals( BundleCoverage.WEAK, inScopeNoDense.assemble( "q" ).coverage().confidence() );
+        final DefaultBundleAssemblyService unavailable = new DefaultBundleAssemblyService(
+            Map.of( RetrievalMode.HYBRID, ( SectionCandidateSource ) q -> SectionCandidates.of( one, -1.0, true ) ),
+            RetrievalMode.HYBRID, ( q, sec ) -> sec, slug -> Optional.of( slug ), slug -> 1, 12,
+            BundleCoverageCalculator.defaults(), KneeCutoff.disabled() );
+        assertEquals( BundleCoverage.UNKNOWN, unavailable.assemble( "q" ).coverage().confidence() );
+    }
+
+    @Test
+    void navDemotePageCapExpansionAndFilterCombine() {
+        final List< CandidateSection > all = new ArrayList<>();
+        for ( int p = 0; p < 5; p++ ) {
+            for ( int h = 0; h < 4; h++ ) {
+                final String head = h == 3 ? "References" : "Section " + h;
+                all.add( new CandidateSection( "P" + p, List.of( head ), "text " + p + "-" + h, 1.0 - ( p * 4 + h ) * 0.01 ) );
+            }
+        }
+        final ExpandingSource source = new ExpandingSource( all, slug -> List.of( stored( slug, 0, "stored " + slug ) ) );
+        final java.util.Properties props = new java.util.Properties();
+        props.setProperty( "wikantik.bundle.rerank.chain", "nav-demote,page-cap" );
+        final DefaultBundleAssemblyService svc = new DefaultBundleAssemblyService(
+            new RetrievalRouting( Map.of( RetrievalMode.HYBRID, source ), RetrievalMode.HYBRID ),
+            BundleRerankers.rerankerFor( props ),
+            new CitationResolvers( slug -> Optional.of( "c-" + slug ), slug -> 1 ), 30, BundleCoverageCalculator.defaults(),
+            new BundleOutputShaping( KneeCutoff.disabled(), new SectionExpansion( true, 400 ) ), () -> null );
+
+        final List< BundleSection > out = svc.assemble( "q", new BundleOptions( null, null, slug -> !"P4".equals( slug ) ) ).sections();
+
+        assertEquals( 16, out.size(), "nothing in scope is dropped by the rerank stages" );
+        assertTrue( out.stream().noneMatch( s -> "P4".equals( s.slug() ) ), "the filter holds on every returned section" );
+        assertEquals( 16, out.stream().map( s -> s.slug() + "|" + s.headingPath() ).distinct().count(), "no duplicates" );
+        assertTrue( source.lookups.size() <= 12, "at most twelve chunk lookups, got " + source.lookups.size() );
+    }
 }

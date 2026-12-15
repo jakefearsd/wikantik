@@ -606,6 +606,8 @@ Recipe: the evidence-run recipe in `docs/superpowers/plans/2026-12-15-knowledge-
 
 Ship criterion (spec): tokensPerGoldHit does not rise, and recall@12 >= control.
 
+Limitation: expansion covers the first 12 sections the service returns, before the MCP view gate and cluster scope. With `clusters` and the pre-filter off, in-scope sections past position 12 of the 40-section pool are served unexpanded and carry a single-chunk span hash. Turn the cluster pre-filter on before or with expansion.
+
 Turning it on changes `text` and `citation.spanSha256` on `GET /api/bundle` and with `cite: "full"` (the hash covers the expanded raw section, not one stored chunk), so the flip needs its own `SA-<n>` entry in `SimpleAgilityDecisionLog`.
 
 ## R14 short-query fusion measurement gate (2026-12-15)
@@ -630,9 +632,9 @@ Recipe: the evidence-run recipe in `docs/superpowers/plans/2026-12-15-knowledge-
 - (a) Sanity: run the unscoped harness with `wikantik.bundle.cluster_prefilter.enabled = true` and compare with control. The figures must match exactly, because the flag acts only on `assemble_bundle` calls that carry `clusters`.
 - (b) Scoped probe: for each EXTERNAL question whose gold pages share a cluster (read the gold pages with `get_page_by_id`), call `assemble_bundle` on `/knowledge-mcp` (raw-call recipe: `docs/agents/raw-mcp-calls.md`) with `clusters: [that cluster]`, `maxSections: 12`, `includeWeak: true`, once with the flag off and once with it on (restart between arms), and fill the table.
 
-| query | cluster | sections off/on | gold hits @6 off/on | gold hits @12 off/on |
-|---|---|---|---|---|
-| | | | | |
+| query | cluster | sections off/on | gold hits @6 off/on | gold hits @12 off/on | confidence off/on |
+|---|---|---|---|---|---|
+| | | | | | |
 
 Ship criterion: on every probe, sections returned and gold hits @12 with the flag on are >= off, and gold hits @6 are not lower in total.
 

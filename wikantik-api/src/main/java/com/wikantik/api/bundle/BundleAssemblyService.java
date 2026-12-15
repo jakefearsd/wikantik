@@ -35,8 +35,8 @@ public interface BundleAssemblyService {
     /**
      * Assemble a bundle with per-request overrides. The default implementation honours only
      * {@link BundleOptions#mode()} (delegating to {@link #assemble(String, RetrievalMode)} when set,
-     * else {@link #assemble(String)}) and ignores {@link BundleOptions#maxSections()}; the
-     * production implementation applies both.
+     * else {@link #assemble(String)}) and ignores both {@link BundleOptions#maxSections()} and {@link BundleOptions#pageFilter()};
+     * the production implementation applies all three.
      */
     default ContextBundle assemble( String query, BundleOptions options ) {
         return options == null || options.mode() == null ? assemble( query ) : assemble( query, options.mode() );

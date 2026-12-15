@@ -77,8 +77,9 @@ public final class DenseChunkSectionSource implements SectionCandidateSource {
             LOG.warn( "Query embedding unavailable; dense-chunk bundle candidates empty for '{}'", query );
             return SectionCandidates.of( List.of(), -1.0 );
         }
-        final List< ScoredChunk > top = PageScope.chunksIn( index.topKChunks( qv.get(), topK ), pageFilter );
-        if ( top.isEmpty() ) return SectionCandidates.of( List.of(), -1.0 );
+        final List< ScoredChunk > all = index.topKChunks( qv.get(), topK );
+        final List< ScoredChunk > top = PageScope.chunksIn( all, pageFilter );
+        if ( top.isEmpty() ) return SectionCandidates.of( List.of(), PageScope.topSimilarity( all, top, pageFilter ) );
 
         final List< UUID > ids = new ArrayList<>( top.size() );
         for ( final ScoredChunk sc : top ) ids.add( sc.chunkId() );

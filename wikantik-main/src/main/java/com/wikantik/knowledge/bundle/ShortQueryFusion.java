@@ -92,7 +92,10 @@ public record ShortQueryFusion( boolean enabled, int maxTerms, HybridFuser fuser
     private static double doubleKey( final Properties props, final String key ) {
         final String raw = TextUtil.getStringProperty( props, key, "1.0" );
         try {
-            return Double.parseDouble( raw.strip() );
+            final double v = Double.parseDouble( raw.strip() );
+            if ( Double.isFinite( v ) && v >= 0.0 ) return v;
+            LOG.warn( "{}='{}' must be a finite number of at least 0; using 1.0", key, raw );
+            return 1.0;
         } catch ( final NumberFormatException e ) {
             LOG.warn( "{}='{}' is not a number; using 1.0", key, raw );
             return 1.0;
@@ -102,7 +105,10 @@ public record ShortQueryFusion( boolean enabled, int maxTerms, HybridFuser fuser
     private static int intKey( final Properties props ) {
         final String raw = TextUtil.getStringProperty( props, KEY_MAX_TERMS, String.valueOf( DEFAULT_MAX_TERMS ) );
         try {
-            return Integer.parseInt( raw.strip() );
+            final int v = Integer.parseInt( raw.strip() );
+            if ( v >= 1 ) return v;
+            LOG.warn( "{}='{}' must be at least 1; using {}", KEY_MAX_TERMS, raw, DEFAULT_MAX_TERMS );
+            return DEFAULT_MAX_TERMS;
         } catch ( final NumberFormatException e ) {
             LOG.warn( "{}='{}' is not an integer; using {}", KEY_MAX_TERMS, raw, DEFAULT_MAX_TERMS );
             return DEFAULT_MAX_TERMS;

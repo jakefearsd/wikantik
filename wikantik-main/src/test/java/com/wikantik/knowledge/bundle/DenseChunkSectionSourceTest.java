@@ -207,4 +207,24 @@ class DenseChunkSectionSourceTest {
         assertEquals( new DenseChunkSectionSource( embedder, index, repo, 50 ).candidates( "query" ),
             new DenseChunkSectionSource( embedder, index, repo, 50 ).candidates( "query", null ) );
     }
+
+    @Test
+    void filterLeavingNothingInScopeReportsZeroNotUnavailable() {
+        final QueryEmbedder embedder = mock( QueryEmbedder.class );
+        when( embedder.embed( anyString() ) ).thenReturn( Optional.of( new float[]{ 0.1f } ) );
+        final ChunkVectorIndex index = mock( ChunkVectorIndex.class );
+        when( index.topKChunks( any(), anyInt() ) ).thenReturn( List.of( scored( A1, "PageA", 0.95 ) ) );
+        final ContentChunkRepository repo = mock( ContentChunkRepository.class );
+        when( repo.findByIds( anyList() ) ).thenReturn( List.of( chunk( A1, "PageA", List.of( "Intro" ), "a1 text" ) ) );
+        final DenseChunkSectionSource source = new DenseChunkSectionSource( embedder, index, repo, 50 );
+
+        final SectionCandidates scoped = source.candidates( "query", "PageB"::equals );
+        assertTrue( scoped.sections().isEmpty() );
+        assertEquals( 0.0, scoped.topSimilarity(), 1e-9, "dense signal present, nothing in scope" );
+        assertEquals( 0.95, source.candidates( "query" ).topSimilarity(), 1e-9 );
+
+        when( index.topKChunks( any(), anyInt() ) ).thenReturn( List.of() );
+        assertEquals( -1.0, source.candidates( "query", "PageB"::equals ).topSimilarity(), 1e-9,
+            "an empty dense pass stays unavailable" );
+    }
 }

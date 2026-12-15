@@ -65,4 +65,36 @@ class ShortQueryFusionTest {
         assertSame( NORMAL, f.pick( "- / ?", NORMAL ) );
         assertSame( NORMAL, f.pick( "", NORMAL ) );
     }
+
+    private static java.util.List< String > fuse( final ShortQueryFusion f ) {
+        return f.fuser().fuse( java.util.List.of( "a", "b" ), java.util.List.of( "b", "a" ) );
+    }
+
+    private static ShortQueryFusion from( final String key, final String value ) {
+        final java.util.Properties p = new java.util.Properties();
+        p.setProperty( "wikantik.bundle.bm25.short_query.enabled", "true" );
+        p.setProperty( "wikantik.bundle.bm25.short_query.dense_weight", "3.0" );
+        p.setProperty( key, value );
+        return ShortQueryFusion.from( p, 20, 20 );
+    }
+
+    @Test
+    void nonFiniteOrNegativeWeightsFallBackToTheDefault() {
+        final java.util.List< String > expected = fuse( new ShortQueryFusion( true, 3, new HybridFuser( 20, 1.0, 3.0, 20 ) ) );
+        for ( final String bad : new String[] { "NaN", "Infinity", "-Infinity", "-1" } ) {
+            assertEquals( expected, fuse( from( "wikantik.bundle.bm25.short_query.bm25_weight", bad ) ), bad );
+        }
+        final java.util.List< String > expectedDense = fuse( new ShortQueryFusion( true, 3, new HybridFuser( 20, 3.0, 1.0, 20 ) ) );
+        final java.util.Properties p = new java.util.Properties();
+        p.setProperty( "wikantik.bundle.bm25.short_query.bm25_weight", "3.0" );
+        p.setProperty( "wikantik.bundle.bm25.short_query.dense_weight", "-1" );
+        assertEquals( expectedDense, fuse( ShortQueryFusion.from( p, 20, 20 ) ) );
+    }
+
+    @Test
+    void maxTermsBelowOneFallsBackToThree() {
+        assertEquals( 3, from( "wikantik.bundle.bm25.short_query.max_terms", "0" ).maxTerms() );
+        assertEquals( 3, from( "wikantik.bundle.bm25.short_query.max_terms", "-2" ).maxTerms() );
+        assertEquals( 2, from( "wikantik.bundle.bm25.short_query.max_terms", "2" ).maxTerms() );
+    }
 }

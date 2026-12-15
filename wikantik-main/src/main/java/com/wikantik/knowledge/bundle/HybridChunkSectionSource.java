@@ -104,14 +104,13 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
     @Override
     public SectionCandidates candidates( final String query, final Predicate< String > pageFilter ) {
         final Optional< float[] > qv = embedder.embed( query );
-        final List< ScoredChunk > dense = PageScope.chunksIn( qv.isPresent()
-            ? denseIndex.topKChunks( qv.get(), topK ) : List.of(), pageFilter );
-        final double topSim = lexicalOnly
-            ? -1.0 : dense.stream().mapToDouble( ScoredChunk::score ).max().orElse( -1.0 );
+        final List< ScoredChunk > denseAll = qv.isPresent() ? denseIndex.topKChunks( qv.get(), topK ) : List.of();
+        final List< ScoredChunk > dense = PageScope.chunksIn( denseAll, pageFilter );
+        final double topSim = lexicalOnly ? -1.0 : PageScope.topSimilarity( denseAll, dense, pageFilter );
         final List< String > denseRanked = rankedIds( dense );
         final List< String > bm25Ranked = rankedIds( PageScope.chunksIn( bm25Index.topKChunks( query, topK ), pageFilter ) );
         if ( denseRanked.isEmpty() && bm25Ranked.isEmpty() ) {
-            LOG.warn( "Hybrid chunk source: no dense and no BM25 candidates for '{}'", query );
+            logNoCandidates( query, pageFilter );
             return SectionCandidates.of( List.of(), topSim );
         }
         final List< String > fusedIds = shortQuery.pick( query, fuser ).fuse( bm25Ranked, denseRanked );
@@ -126,6 +125,14 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
 
         return SectionCandidates.of( groupToSections( fusedIds, byId, denseCosById ), topSim, !lexicalOnly,
             pooledIndexes( fusedIds, byId ) );
+    }
+
+    private static void logNoCandidates( final String query, final Predicate< String > pageFilter ) {
+        if ( pageFilter == null ) {
+            LOG.warn( "Hybrid chunk source: no dense and no BM25 candidates for '{}'", query );
+        } else {
+            LOG.debug( "Hybrid chunk source: no dense and no BM25 candidates in scope for '{}'", query );
+        }
     }
 
     @Override

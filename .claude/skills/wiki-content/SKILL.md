@@ -201,8 +201,12 @@ Run when authoring or updating a page. **The live check (step 2) is the real gat
    entry in `retrievalIssues` (thin/title-restating summaries, vague/missing headings, missing/non-kebab
    cluster, slug-echo titles) and `seoIssues`. Cheap pre-filter; both faces in one call.
 2. **Live check** — `assemble_bundle(query="<a real question this page should answer>")` on the
-   **knowledge-mcp** server. Confirm the page's answering **section** appears in the returned `sections`
-   (each has `slug`, `canonicalId`, `headingPath`, `score`). If it's missing or low:
+   **knowledge-mcp** server. Confirm the page's answering **section** appears in the returned `pages[].sections[]`
+   (each has `heading`, `score`, `text`; the page entry has `slug` and `version`). A weak bundle returns
+   `nearest` pointers only, no sections. To see where your page ranks, call
+   `assemble_bundle(query, maxSections=12, includeWeak=true)`. Pages are listed in the rank of their best
+   section and sections keep rank order within a page. The bar agents actually see is the default call: your
+   section must be within the first 6 (3 when `partial`) and coverage must not be `weak`. If it's missing or low:
    - Enrich the `summary` with the query's discriminating vocabulary (lifts the whole page), and
    - make the answering section's **heading** carry the query's terms (lifts that section vs siblings),
    then re-index and re-check. For a brand-new page with no traffic, invent 3–5 expected queries.

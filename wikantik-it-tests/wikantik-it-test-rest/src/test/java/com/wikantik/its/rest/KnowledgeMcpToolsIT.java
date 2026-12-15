@@ -38,6 +38,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -243,6 +244,31 @@ public class KnowledgeMcpToolsIT {
             assertTrue( body.has( "error" ) || body.toString().contains( "not" ),
                     "missing-page response must signal absence somehow: " + body );
         }
+    }
+
+    // ---- assemble_bundle ----
+
+    @Test
+    void assembleBundle_answersTheGroupedShapeAsTextOnly() {
+        final McpSchema.CallToolResult result = mcp.callTool( new McpSchema.CallToolRequest( "assemble_bundle",
+                Map.of( "query", "Main page of the wiki", "maxSections", 3 ) ) );
+        final String text = textBody( result );
+        assertFalse( Boolean.TRUE.equals( result.isError() ), "assemble_bundle must not error: " + text );
+        assertNull( result.structuredContent(), "assemble_bundle is text only: " + result.structuredContent() );
+        final JsonObject body = JsonParser.parseString( text ).getAsJsonObject();
+        assertTrue( body.has( "query" ), "query echoed: " + text );
+        assertTrue( body.has( "coverage" ) && body.getAsJsonObject( "coverage" ).has( "confidence" ),
+                "coverage.confidence present: " + text );
+        assertTrue( body.has( "pages" ) && body.get( "pages" ).isJsonArray(), "pages array present: " + text );
+        assertFalse( body.has( "sections" ), "no top-level sections: " + text );
+        assertFalse( text.contains( "\\u003d" ), "'=' is not HTML-escaped: " + text );
+    }
+
+    @Test
+    void assembleBundle_refusesAnUnknownCite() {
+        final String body = callExpectErrorText( "assemble_bundle",
+                Map.of( "query", "Main page of the wiki", "cite", "compact" ) );
+        assertTrue( body.contains( "cite" ), "the refusal names the cite argument: " + body );
     }
 
     // ---- get_page_for_agent ----

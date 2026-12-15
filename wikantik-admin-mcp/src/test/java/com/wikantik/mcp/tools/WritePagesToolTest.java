@@ -370,15 +370,15 @@ class WritePagesToolTest {
     @Test
     void execute_aRelatedEntryNamingABatchSlugRaisesNoUnresolvedWarning_referencerFirst() throws Exception {
         final String text = writeRelatedBatch( true );
-        assertFalse( text.contains( "related page \\u0027SiblingB" ), text );
-        assertTrue( text.contains( "related page \\u0027Elsewhere" ), text );
+        assertFalse( text.contains( "related page 'SiblingB" ), text );
+        assertTrue( text.contains( "related page 'Elsewhere" ), text );
     }
 
     @Test
     void execute_aRelatedEntryNamingABatchSlugRaisesNoUnresolvedWarning_referencerLast() throws Exception {
         final String text = writeRelatedBatch( false );
-        assertFalse( text.contains( "related page \\u0027SiblingB" ), text );
-        assertTrue( text.contains( "related page \\u0027Elsewhere" ), text );
+        assertFalse( text.contains( "related page 'SiblingB" ), text );
+        assertTrue( text.contains( "related page 'Elsewhere" ), text );
     }
 
     @Test
@@ -402,7 +402,7 @@ class WritePagesToolTest {
             final var b = Map.of( "slug", "SiblingB", "content", "b" );
             final String text = ( (McpSchema.TextContent) tool.execute( Map.of( "pages",
                 referencerFirst ? List.of( a, b ) : List.of( b, a ) ) ).content().get( 0 ) ).text();
-            assertTrue( text.contains( "related page \\u0027SiblingB" ), text );
+            assertTrue( text.contains( "related page 'SiblingB" ), text );
         }
     }
 

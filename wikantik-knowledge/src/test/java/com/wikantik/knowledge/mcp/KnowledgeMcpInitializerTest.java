@@ -124,6 +124,13 @@ class KnowledgeMcpInitializerTest {
     }
 
     @org.junit.jupiter.api.Test
+    void instructionsNameTheBundleArguments() {
+        final String text = KnowledgeMcpInitializer.serverInstructions();
+        org.junit.jupiter.api.Assertions.assertTrue( text.contains( "includeWeak" ), text );
+        org.junit.jupiter.api.Assertions.assertTrue( text.contains( "cite: \"full\"" ), text );
+    }
+
+    @org.junit.jupiter.api.Test
     void serverDisplayName_isNotKnowledgeGraph() {
         org.junit.jupiter.api.Assertions.assertEquals( "Wikantik Knowledge",
             KnowledgeMcpInitializer.SERVER_DISPLAY_NAME );

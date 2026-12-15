@@ -50,15 +50,53 @@ The `assemble_bundle` MCP tool takes the same `query` and `mode`; the no-`mode`
 path is fully backward compatible with the original `assemble(query)` contract.
 It also takes two optional arguments the REST endpoint does not have:
 
-- `maxSections` (integer, 1 to 12, the service's cap; default 12). Out of range or non-integer is refused with the range named.
-- `clusters` (array of cluster names from `list_clusters`). A section is kept when its page belongs to one of them or to a sub-cluster. The tool asks the service for a larger pool (4 x `maxSections`, at least 40), drops sections the guest cannot view or that are out of scope, cuts to `maxSections` and recounts `coverage` on what it returns. The response gains `scope: {clusters, outOfScopeDropped}`. An unknown name is refused with a pointer to `list_clusters`; a filter that leaves nothing returns zero sections, not an error.
+- `maxSections` (integer, 1 to 12, the service's cap; default: up to 6 at `strong` or `unknown` coverage, 3 at `partial`, none at `weak`; see the gate table below). Out of range or non-integer is refused with the range named.
+- `clusters` (array of cluster names from `list_clusters`). A section is kept when its page belongs to one of them or to a sub-cluster. The tool asks the service for a larger pool (4 x `maxSections`, at least 40), drops sections the guest cannot view or that are out of scope, applies the coverage gate below and recounts `coverage` on what it returns. The response gains `scope: {clusters, outOfScopeDropped}`. An unknown name is refused with a pointer to `list_clusters`; a filter that leaves nothing returns zero sections, not an error.
 
-The MCP tool's section shape is compact: `slug`, `canonicalId`, `headingPath`, `text`, `score` (3 decimals), `url` and `citation: {version, spanSha256}`. `citation.span` appears only when it differs from `text` (a page with live values); the citation's own `canonicalId` and `headingPath` are not repeated. The REST bundle keeps the full shape.
+The MCP tool takes two more optional arguments:
+
+- `includeWeak` (boolean, default false). When coverage is weak, return the weak sections instead of `nearest` pointers. It never changes a strong or partial result.
+- `cite` (only `"full"` is accepted; anything else is refused naming `cite`). Adds `canonicalId`, `url` and `citation: {version, spanSha256}` to each section. `citation.span` appears only when it differs from `text` by more than carriage returns. `spanSha256` hashes the section as stored, carriage returns and live-value tokens included.
+
+The MCP result is text only: one JSON document in the text content, with no `structuredContent`. `GET /api/bundle` keeps the full REST shape (flat `sections`, full citation handle, four-field coverage).
+
+The MCP shape is grouped by page:
+
+```json
+{
+  "query": "...",
+  "coverage": { "confidence": "strong", "topSimilarity": 0.612 },
+  "pages": [
+    { "slug": "HybridRetrieval", "version": 7, "title": "Hybrid Retrieval",
+      "sections": [ { "heading": ["How fusion works"], "score": 0.612, "text": "..." } ] }
+  ],
+  "nearest": [ { "slug": "...", "heading": "..." } ],
+  "hint": "3 of 4 sections are from HybridRetrieval; read_pages may be cheaper",
+  "scope": { "clusters": ["..."], "outOfScopeDropped": 0 }
+}
+```
+
+`title`, `nearest`, `hint` and `scope` appear only when they apply. Pages come in the rank order of their best section. `title` is the page title, emitted once when every returned section of the page shares it as the first heading element; `heading` then omits it. `title` plus `heading` is the section's full heading path, so slug + `version` + that path pins a section. Carriage returns are stripped from `text`. `scope.outOfScopeDropped` is deprecated and present only while the cluster post-filter exists.
+
+How many sections come back depends on coverage:
+
+| Coverage | Sections returned | Notes |
+|---|---|---|
+| `strong`, `unknown` | up to 6 | `unknown` is every lexical bundle. |
+| `partial` | up to 3 | Coverage is recounted on the 3 kept. |
+| `weak` | none | `nearest` lists up to 3 `{slug, heading}` pointers; `heading` is the leaf heading, for `read_pages`. |
+
+`maxSections` replaces the ceiling of 6 and is not cut to 3 for `partial`; it never returns sections for `weak` unless `includeWeak` is true. Without `maxSections` the tool asks the service for 12 and cuts to 6, so sections the guest cannot view are refilled. The gate decides on the viewable, in-scope list and labels what it returns: if the cut to 3 leaves only weak sections, the response is the weak shape. A weak response reports the coverage of the sections it decided on (the first 6, or the 3 kept after a partial cut). `nearest` is built after the view gate, so it never names a page the caller cannot view.
+
+`hint` appears when at least 3 sections are returned and one page supplies at least half of them (the first page on a tie): `<k> of <n> sections are from <slug>; read_pages may be cheaper`.
+
+A bundle withheld as weak is logged with `result_count = 0` and coverage `weak`, which is what the content-gap loop reads. Lexical bundles are logged without coverage.
 
 ### The coverage signal
 
 Every bundle response carries a `coverage` block so an agent can tell how
-well-grounded an answer will be **before** it composes one:
+well-grounded an answer will be **before** it composes one. `GET /api/bundle`
+carries four fields:
 
 | Field | Meaning |
 |---|---|
@@ -66,6 +104,10 @@ well-grounded an answer will be **before** it composes one:
 | `distinctPageCount` | Number of distinct source pages represented. |
 | `topSimilarity` | The best section's **true dense cosine** similarity (not a rank proxy). |
 | `confidence` | `strong` / `partial` / `weak`, derived from `topSimilarity` against the thresholds below; `unknown` when no dense similarity is available (`topSimilarity` is `-1.0`). |
+
+The `assemble_bundle` MCP tool carries two, `confidence` and `topSimilarity`
+(3 decimals; `-1.0` stays `-1.0`). The section and page counts can be read
+from `pages`.
 
 Confidence is a **routing tool, not just telemetry**. A `strong` bundle means
 answer from it; a `partial` or `weak` bundle is the agent's cue to widen the

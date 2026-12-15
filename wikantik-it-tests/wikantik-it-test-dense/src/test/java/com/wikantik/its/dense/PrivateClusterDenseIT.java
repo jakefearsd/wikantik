@@ -109,7 +109,9 @@ class PrivateClusterDenseIT {
         assertTrue( retrieved.contains( PUBLIC_PAGE ), "positive control: the public twin is retrieved over MCP: " + retrieved );
         assertHidden( "mcp retrieve_context", retrieved );
         assertHidden( "mcp retrieve_context (marker)", mcp.call( "retrieve_context", Map.of( "query", MARKER ) ) );
-        final String assembled = mcp.call( "assemble_bundle", Map.of( "query", QUERY ) );
+        // includeWeak and maxSections: the coverage gate would otherwise withhold or cut sections, and the
+        // positive control would test the gate instead of the ACL.
+        final String assembled = mcp.call( "assemble_bundle", Map.of( "query", QUERY, "includeWeak", true, "maxSections", 12 ) );
         assertTrue( assembled.contains( PUBLIC_PAGE ), "positive control: the public twin is in the MCP bundle: " + assembled );
         assertHidden( "mcp assemble_bundle", assembled );
         assertHidden( "mcp get_briefing", mcp.call( "get_briefing", Map.of( "clusters", List.of( "it-private" ),

@@ -219,7 +219,7 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
             "no full-text search) use list_clusters, list_tags, list_pages_by_filter, " +
             "or get_page_by_id; get_page_neighbors lists a page's wikilinks in and out " +
             "plus its cluster siblings. For wiki content use assemble_bundle " +
-            "(primary answer-grounding tool; optional maxSections and clusters), retrieve_context (page/section discovery), " +
+            "(primary answer-grounding tool: up to 6 sections by coverage, pointers only when coverage is weak; optional maxSections, clusters, includeWeak and cite: \"full\"), retrieve_context (page/section discovery), " +
             "get_page (pinned fetch), read_pages (batched markdown fetch, max 20), " +
             "get_briefing (session-start briefing: your project's pages and the contracts it cites), " +
             "list_pages (browse), or list_metadata_values (discovery). " +

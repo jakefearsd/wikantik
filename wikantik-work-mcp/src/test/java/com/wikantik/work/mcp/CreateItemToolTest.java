@@ -217,9 +217,8 @@ class CreateItemToolTest {
 
     @Test
     void productKeyArgumentExplainsTheDefault() {
-        final String json = new com.google.gson.Gson().toJson( tool.definition() );
-        org.junit.jupiter.api.Assertions.assertTrue( json.contains( "Omit it to use the project's default product" )
-            || json.contains( "Omit it to use the project\\u0027s default product" ), json );
+        final String json = com.wikantik.mcp.tools.McpToolUtils.SHARED_GSON.toJson( tool.definition() );
+        org.junit.jupiter.api.Assertions.assertTrue( json.contains( "Omit it to use the project's default product" ), json );
     }
 
     @Test

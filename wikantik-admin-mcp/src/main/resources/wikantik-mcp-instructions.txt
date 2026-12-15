@@ -396,6 +396,8 @@ list_retrieval_queries
                   queries (low/zero result counts); judge true misses by
                   running candidates through the assemble_bundle MCP tool
                   — this tool makes no relevance judgment itself.
+                  A knowledge-MCP bundle withheld for weak coverage logs 0
+                  results, so max_avg_results=0 lists topics the wiki lacks.
                   Parameters (all optional):
                     since_days      look back this many days (default 30)
                     actor           human | agent | unknown (default: all)

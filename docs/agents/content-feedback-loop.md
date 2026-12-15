@@ -149,7 +149,7 @@ two consequences:
    without the coverage field until 2026-08-17, so every row before that date has `coverage` NULL
    and is only usable for its zero-result signal. 37 of the 52 agent retrievals in the preceding
    28 days came through exactly that path. Coverage-based `AGENT_GAP` findings only accumulate
-   from that fix forward.
+   from that fix forward. Since SA-59, a weak MCP bundle logs `result_count = 0` with coverage `weak`.
 2. **Ranking in Bing is ranking in the answer layer.** Optimising for the engine that feeds AI
    assistants is optimising for the readers we actually have.
 

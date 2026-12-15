@@ -20,49 +20,161 @@ package com.wikantik.knowledge.mcp;
 
 import com.wikantik.api.bundle.BundleSection;
 import com.wikantik.api.bundle.CitationHandle;
-import com.wikantik.api.bundle.ContextBundle;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** The {@code assemble_bundle} response shape: plain maps and lists, which the MCP SDK serialises as structured content. */
+/** The {@code assemble_bundle} response shape: plain maps and lists, sent as the text content only (no structuredContent). */
 final class AssembleBundleWire {
+
+    private static final int MIN_HINT_SECTIONS = 3;
 
     private AssembleBundleWire() { }
 
-    /** The MCP-only wire shape: the citation repeats nothing the section already says, and the span only when it differs. */
-    static Map< String, Object > compact( final ContextBundle bundle, final List< String > clusters,
-                                                  final int outOfScopeDropped ) {
+    /** The page-grouped wire: pages in first-rank order, plain Java values only. */
+    static Map< String, Object > grouped( final String query, final BundleGate.Outcome outcome, final boolean citeFull,
+                                          final List< String > clusters, final int outOfScopeDropped ) {
         final Map< String, Object > out = new LinkedHashMap<>();
-        out.put( "query", bundle.query() );
-        final List< Map< String, Object > > sections = new ArrayList<>();
-        for ( final BundleSection s : bundle.sections() ) {
-            final Map< String, Object > m = new LinkedHashMap<>();
-            m.put( "slug", s.slug() );
+        out.put( "query", query );
+        final Map< String, Object > coverage = new LinkedHashMap<>();
+        coverage.put( "confidence", outcome.coverage().confidence() );
+        coverage.put( "topSimilarity", round3( outcome.coverage().topSimilarity() ) );
+        out.put( "coverage", coverage );
+        final Map< String, List< BundleSection > > byPage = groupByPage( outcome.sections() );
+        final List< Object > pages = new ArrayList<>();
+        for ( final Map.Entry< String, List< BundleSection > > e : byPage.entrySet() ) {
+            pages.add( page( e.getKey(), e.getValue(), citeFull ) );
+        }
+        out.put( "pages", pages );
+        if ( !outcome.nearest().isEmpty() ) {
+            out.put( "nearest", pointers( outcome.nearest() ) );
+        }
+        final String hint = hint( byPage, outcome.sections().size() );
+        if ( hint != null ) {
+            out.put( "hint", hint );
+        }
+        if ( !clusters.isEmpty() ) {
+            final Map< String, Object > scope = new LinkedHashMap<>();
+            scope.put( "clusters", new ArrayList<>( clusters ) );
+            scope.put( "outOfScopeDropped", outOfScopeDropped );
+            out.put( "scope", scope );
+        }
+        return out;
+    }
+
+    private static Map< String, List< BundleSection > > groupByPage( final List< BundleSection > sections ) {
+        final Map< String, List< BundleSection > > byPage = new LinkedHashMap<>();
+        for ( final BundleSection s : sections ) {
+            byPage.computeIfAbsent( s.slug(), k -> new ArrayList<>() ).add( s );
+        }
+        return byPage;
+    }
+
+    private static Map< String, Object > page( final String slug, final List< BundleSection > sections,
+                                               final boolean citeFull ) {
+        final Map< String, Object > page = new LinkedHashMap<>();
+        page.put( "slug", slug );
+        final CitationHandle first = sections.get( 0 ).citation();
+        if ( first != null ) {
+            page.put( "version", first.version() );
+        }
+        final String title = sharedTitle( sections );
+        if ( title != null ) {
+            page.put( "title", title );
+        }
+        final List< Object > out = new ArrayList<>();
+        for ( final BundleSection s : sections ) {
+            out.add( section( s, title != null, citeFull ) );
+        }
+        page.put( "sections", out );
+        return page;
+    }
+
+    /** The shared first heading element, or null unless every section has a non-empty path starting with it. */
+    private static String sharedTitle( final List< BundleSection > sections ) {
+        String title = null;
+        for ( final BundleSection s : sections ) {
+            if ( s.headingPath().isEmpty() ) {
+                return null;
+            }
+            final String head = s.headingPath().get( 0 );
+            if ( title == null ) {
+                title = head;
+            } else if ( !title.equals( head ) ) {
+                return null;
+            }
+        }
+        return title;
+    }
+
+    private static Map< String, Object > section( final BundleSection s, final boolean dropTitle,
+                                                  final boolean citeFull ) {
+        final Map< String, Object > m = new LinkedHashMap<>();
+        final List< String > path = s.headingPath();
+        m.put( "heading", new ArrayList<>( dropTitle ? path.subList( 1, path.size() ) : path ) );
+        m.put( "score", round3( s.score() ) );
+        final String text = stripCr( s.text() );
+        m.put( "text", text );
+        if ( citeFull ) {
             m.put( "canonicalId", s.canonicalId() );
-            m.put( "headingPath", s.headingPath() );
-            m.put( "text", s.text() );
-            m.put( "score", Math.round( s.score() * 1000.0 ) / 1000.0 );
             m.put( "url", s.url() );
             final CitationHandle c = s.citation();
             if ( c != null ) {
-                final Map< String, Object > cit = new LinkedHashMap<>();
-                cit.put( "version", c.version() );
-                cit.put( "spanSha256", c.spanSha256() );
-                if ( !s.text().equals( c.span() ) ) {
-                    cit.put( "span", c.span() );
-                }
-                m.put( "citation", cit );
+                m.put( "citation", citation( c, text ) );
             }
-            sections.add( m );
         }
-        out.put( "sections", sections );
-        out.put( "coverage", bundle.coverage() );
-        if ( !clusters.isEmpty() ) {
-            out.put( "scope", Map.of( "clusters", clusters, "outOfScopeDropped", outOfScopeDropped ) );
+        return m;
+    }
+
+    private static Map< String, Object > citation( final CitationHandle c, final String text ) {
+        final Map< String, Object > cit = new LinkedHashMap<>();
+        cit.put( "version", c.version() );
+        cit.put( "spanSha256", c.spanSha256() );
+        final String span = stripCr( c.span() );
+        if ( !span.equals( text ) ) {
+            cit.put( "span", span );
+        }
+        return cit;
+    }
+
+    private static List< Object > pointers( final Collection< BundleGate.Pointer > nearest ) {
+        final List< Object > out = new ArrayList<>();
+        for ( final BundleGate.Pointer p : nearest ) {
+            final Map< String, Object > m = new LinkedHashMap<>();
+            m.put( "slug", p.slug() );
+            if ( p.heading() != null ) {
+                m.put( "heading", p.heading() );
+            }
+            out.add( m );
         }
         return out;
+    }
+
+    private static String hint( final Map< String, List< BundleSection > > byPage, final int n ) {
+        if ( n < MIN_HINT_SECTIONS ) {
+            return null;
+        }
+        String best = null;
+        int bestCount = 0;
+        for ( final Map.Entry< String, List< BundleSection > > e : byPage.entrySet() ) {
+            if ( e.getValue().size() > bestCount ) {
+                best = e.getKey();
+                bestCount = e.getValue().size();
+            }
+        }
+        return best != null && bestCount * 2 >= n
+            ? bestCount + " of " + n + " sections are from " + best + "; read_pages may be cheaper"
+            : null;
+    }
+
+    private static String stripCr( final String s ) {
+        return s == null ? "" : s.replace( "\r", "" );
+    }
+
+    private static double round3( final double v ) {
+        return Math.round( v * 1000.0 ) / 1000.0;
     }
 }

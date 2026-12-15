@@ -172,4 +172,10 @@ class KnowledgeMcpUtilsTest {
         assertEquals( Optional.empty(), h.o );
         assertEquals( 9, h.after );
     }
+
+    @Test
+    void gsonWritesHtmlCharactersLiterally() {
+        assertEquals( "{\"t\":\"a=b <c> & 'd'\"}",
+                KnowledgeMcpUtils.GSON.toJson( java.util.Map.of( "t", "a=b <c> & 'd'" ) ) );
+    }
 }

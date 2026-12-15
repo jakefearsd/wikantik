@@ -96,6 +96,20 @@ class GetBriefingToolTest {
         assertTrue( md.contains( "Page A Title" ), "must contain pinned page's title; got: " + md );
     }
 
+    @Test
+    void resultIsTextOnly() {
+        final BriefingAssemblyService svc = mock( BriefingAssemblyService.class );
+        when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( briefingWith( List.of(), List.of( PIN_ITEM_A ) ) );
+        final GetBriefingTool tool = new GetBriefingTool( svc, () -> null, () -> null, PageViewGate.ALLOW_ALL );
+
+        final McpSchema.CallToolResult result = tool.execute( Map.of( "pins", List.of( "PageA" ) ) );
+
+        assertFalse( result.isError() );
+        assertNull( result.structuredContent() );
+        assertEquals( 1, result.content().size() );
+        assertTrue( result.content().get( 0 ) instanceof McpSchema.TextContent );
+    }
+
     /* ---------- (c) viewGate denies -> section and pointer absent ---------- */
 
     @Test

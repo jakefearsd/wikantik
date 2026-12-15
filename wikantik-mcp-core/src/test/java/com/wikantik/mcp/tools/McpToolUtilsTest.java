@@ -563,4 +563,31 @@ class McpToolUtilsTest {
         final String raw2 = "y".repeat( 985 ) + " java.lang.IllegalStateException: x";
         assertFalse( McpToolUtils.sanitizeErrorMessage( raw2 ).contains( "java.lang" ) );
     }
+
+    @Test
+    void sharedGsonWritesHtmlCharactersLiterally() {
+        assertEquals( "{\"t\":\"a=b <c> & 'd'\"}",
+                McpToolUtils.SHARED_GSON.toJson( Map.of( "t", "a=b <c> & 'd'" ) ) );
+    }
+
+    @Test
+    void sharedGsonStillSerializesNulls() {
+        final Map< String, Object > m = new java.util.LinkedHashMap<>();
+        m.put( "k", null );
+        assertEquals( "{\"k\":null}", McpToolUtils.SHARED_GSON.toJson( m ) );
+    }
+
+    @Test
+    void jsonTextResultHasOneTextCopyAndNoStructuredContent() {
+        final com.google.gson.JsonObject tree = new com.google.gson.JsonObject();
+        tree.addProperty( "a", "b" );
+        for ( final Object data : List.of( Map.of( "a", "b" ), tree ) ) {
+            final McpSchema.CallToolResult result = McpToolUtils.jsonTextResult( McpToolUtils.SHARED_GSON, data );
+            assertNull( result.structuredContent() );
+            assertEquals( 1, result.content().size() );
+            assertEquals( McpToolUtils.SHARED_GSON.toJson( data ),
+                    ( ( McpSchema.TextContent ) result.content().get( 0 ) ).text() );
+            assertFalse( result.isError() );
+        }
+    }
 }

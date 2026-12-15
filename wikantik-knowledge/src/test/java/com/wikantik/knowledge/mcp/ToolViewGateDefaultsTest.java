@@ -307,14 +307,14 @@ class ToolViewGateDefaultsTest {
     void assembleBundleWithANullGateKeepsEverySection() {
         final BundleAssemblyService svc = q -> new ContextBundle( q, List.of( section( "A" ), section( "B" ) ) );
         final JsonObject out = json( new AssembleBundleTool( svc, () -> null, null ).execute( Map.of( "query", "q" ) ) );
-        assertEquals( 2, out.getAsJsonArray( "sections" ).size() );
+        assertEquals( 2, out.getAsJsonArray( "pages" ).size() );
     }
 
     @Test
     void assembleBundleWorksWithoutAQueryLogSupplier() {
         final BundleAssemblyService svc = q -> new ContextBundle( q, List.of( section( "A" ) ) );
         final JsonObject out = json( new AssembleBundleTool( svc, null ).execute( Map.of( "query", "q" ) ) );
-        assertEquals( 1, out.getAsJsonArray( "sections" ).size() );
+        assertEquals( 1, out.getAsJsonArray( "pages" ).size() );
     }
 
     @Test

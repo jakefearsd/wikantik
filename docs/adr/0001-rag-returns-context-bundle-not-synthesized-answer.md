@@ -14,3 +14,10 @@ hallucination surface.
 A turnkey "answer + citations" endpoint may be added later as an optional,
 clearly-separated surface *if* a consumer that cannot bring its own LLM appears. It will
 not be the core of RAG-as-a-Service.
+
+## Note, 2026-12-15 (SA-59)
+
+On the `assemble_bundle` MCP tool the span hash is opt-in: pass `cite: "full"` to get
+`citation: {version, spanSha256}`. By default a section is pinned by slug + version +
+heading path. `GET /api/bundle` still carries the full citation handle. The bundle is
+still a cited context bundle, never an answer.

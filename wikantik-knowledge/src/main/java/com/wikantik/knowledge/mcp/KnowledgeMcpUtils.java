@@ -44,6 +44,7 @@ final class KnowledgeMcpUtils {
     static final Gson GSON = new GsonBuilder()
             .registerTypeAdapter( Instant.class, new InstantAdapter() )
             .registerTypeHierarchyAdapter( Optional.class, new OptionalAdapter() )
+            .disableHtmlEscaping()
             .create();
 
     private KnowledgeMcpUtils() {

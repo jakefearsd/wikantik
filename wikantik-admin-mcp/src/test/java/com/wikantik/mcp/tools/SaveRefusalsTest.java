@@ -86,8 +86,8 @@ class SaveRefusalsTest {
     private static final String FM_TAIL = "\"error\":\"frontmatter validation failed\",\"violations\":"
         + "[{\"field\":\"status\",\"severity\":\"ERROR\",\"code\":\"status.bad\",\"message\":\"bad status\",\"suggestion\":null}]";
     private static final String PARSE_TAIL = "\"error\":\"frontmatter parse error: mapping values are not allowed here\\n"
-        + " in \\u0027string\\u0027, line 1, column 9:\\n    title: a: b\\n            ^\\n\","
-        + "\"frontmatterLine\":1,\"frontmatterColumn\":9,\"hint\":\"Wrap values containing \\u0027:\\u0027 or other YAML special "
+        + " in 'string', line 1, column 9:\\n    title: a: b\\n            ^\\n\","
+        + "\"frontmatterLine\":1,\"frontmatterColumn\":9,\"hint\":\"Wrap values containing ':' or other YAML special "
         + "characters in double quotes, e.g. title: \\\"Foo: Bar\\\". Or pass the fields as the structured metadata argument "
         + "and omit the YAML block from content.\"";
 

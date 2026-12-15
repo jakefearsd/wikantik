@@ -44,8 +44,11 @@ public final class McpToolUtils {
     private static final Logger LOG = LogManager.getLogger( McpToolUtils.class );
 
 
-    /** Shared Gson instance — serializes nulls so JSON keys are always present. */
-    public static final Gson SHARED_GSON = new GsonBuilder().serializeNulls().create();
+    /**
+     * Shared Gson instance for MCP surfaces: serializes nulls so JSON keys are always present and writes
+     * {@code = < > & '} literally (output travels as JSON-RPC, never into HTML).
+     */
+    public static final Gson SHARED_GSON = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
 
     private McpToolUtils() {
     }
@@ -69,6 +72,17 @@ public final class McpToolUtils {
                 .build();
     }
 
+    /**
+     * Builds a successful {@link McpSchema.CallToolResult} holding one text copy of the JSON and no
+     * {@code structuredContent}. Use only for tools that declare no {@code outputSchema} (planner ruling 11): the
+     * SDK logs a warning with the whole payload when such a tool sets structured content.
+     */
+    public static McpSchema.CallToolResult jsonTextResult( final Gson gson, final Object data ) {
+        return McpSchema.CallToolResult.builder()
+                .content( List.of( new McpSchema.TextContent( gson.toJson( data ) ) ) )
+                .isError( false )
+                .build();
+    }
 
     /**
      * Builds an error {@link McpSchema.CallToolResult} with the given message.

@@ -46,12 +46,16 @@ don't call `get_briefing` a second time for the same session.
 
 For any question during the session that the initial briefing doesn't
 already answer, call `assemble_bundle` with the question as the query. Every
-bundle carries a coverage block (`sectionCount`, `distinctPageCount`,
-`topSimilarity`, `confidence`). Branch on `confidence`:
+bundle carries a coverage block (`confidence`, `topSimilarity`). Sections are
+grouped by page under `pages`. Branch on `confidence`:
 
 - **`strong`** — cite the returned sections and proceed.
-- **`partial`** or **`weak`** — the bundle is thin or low-similarity; don't
-  answer from it as-is. Escalate (step 3) before making any claim.
+- **`partial`** — the bundle is thin (up to 3 sections); don't answer from it
+  as-is. Escalate (step 3) before making any claim.
+- **`weak`** — no sections come back. The bundle lists up to 3 `nearest`
+  pointers (`slug`, `heading`); read them with `read_pages`, or escalate
+  (step 3). Pass `includeWeak: true` only when you want to see the weak
+  sections themselves.
 - **`unknown`** — treat the same as `partial`/`weak`: escalate rather than
   assume.
 
@@ -85,9 +89,10 @@ present it as wiki-sourced.
 Every claim attributed to the wiki must be traceable to something you
 actually retrieved in this session:
 
-- Cite as `slug @ version` using the citation handle returned alongside the
-  section/page content (bundles and page reads carry version-pinned
-  handles) — never a bare page name with no version.
+- Cite as `slug @ version`, taking both from the page entry in the bundle
+  (page reads carry a version too) — never a bare page name with no version.
+  Pass `cite: "full"` to `assemble_bundle` when you need the span hash
+  (`citation.spanSha256`).
 - Never claim "the wiki says X" (or imply grounding) without a section you
   retrieved in this conversation backing it up. A `get_briefing` pointer
   that was never actually fetched, or a low-confidence bundle you chose not

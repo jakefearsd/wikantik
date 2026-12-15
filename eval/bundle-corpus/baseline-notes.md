@@ -622,3 +622,18 @@ Recipe: the evidence-run recipe in `docs/superpowers/plans/2026-12-15-knowledge-
 | treatment (1.0 / 1.5) | | | | |
 
 Ship criterion (spec): IDENTIFIER recall improves and SIMILARITY recall@12 does not regress. The evidence behind the idea today is one query ("WIP limit"), so treat the run as an experiment, not a confirmation.
+
+## R15 cluster pre-filter measurement gate (2026-12-15)
+
+Recipe: the evidence-run recipe in `docs/superpowers/plans/2026-12-15-knowledge-mcp-search-repairs-phase-3.md`, on a deployment holding the production corpus and dense index. The harness has no scoped questions, so there are two parts.
+
+- (a) Sanity: run the unscoped harness with `wikantik.bundle.cluster_prefilter.enabled = true` and compare with control. The figures must match exactly, because the flag acts only on `assemble_bundle` calls that carry `clusters`.
+- (b) Scoped probe: for each EXTERNAL question whose gold pages share a cluster (read the gold pages with `get_page_by_id`), call `assemble_bundle` on `/knowledge-mcp` (raw-call recipe: `docs/agents/raw-mcp-calls.md`) with `clusters: [that cluster]`, `maxSections: 12`, `includeWeak: true`, once with the flag off and once with it on (restart between arms), and fill the table.
+
+| query | cluster | sections off/on | gold hits @6 off/on | gold hits @12 off/on |
+|---|---|---|---|---|
+| | | | | |
+
+Ship criterion: on every probe, sections returned and gold hits @12 with the flag on are >= off, and gold hits @6 are not lower in total.
+
+Flipping the default is caller-visible (`scope.outOfScopeDropped` disappears), so it needs its own `SA-<n>` entry in `SimpleAgilityDecisionLog`; the follow-up then deletes the legacy post-filter, `POOL_FACTOR` and `MIN_POOL` in `AssembleBundleTool`.

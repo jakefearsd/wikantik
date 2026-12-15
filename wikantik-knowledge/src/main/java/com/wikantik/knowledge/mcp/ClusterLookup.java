@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Cluster questions an MCP tool asks about slugs, answered from the structural index: which cluster names exist,
@@ -96,6 +97,13 @@ final class ClusterLookup {
         final List< String > unknown = clusters.stream().filter( c -> !isKnown( c ) ).toList();
         return unknown.isEmpty() ? null
                 : "unknown cluster: " + String.join( ", ", unknown ) + "; call list_clusters for the names";
+    }
+
+    /** Accepts a slug whose page lies in, or beneath, one of {@code clusters}; one sitemap read, taken now. */
+    Predicate< String > scopePredicate( final List< String > clusters ) {
+        final Map< String, List< String > > memberships = membershipsBySlug();
+        final List< String > requested = List.copyOf( clusters );
+        return slug -> inAny( memberships.get( slug ), requested );
     }
 
     /** The sections whose page lies in, or beneath, one of {@code clusters}. */

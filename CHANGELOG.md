@@ -6,6 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Knowledge MCP search repairs (design `docs/superpowers/specs/2026-12-14-knowledge-mcp-search-repairs-design.md`; SA-58, SA-59). The REST `/api/search`, `/api/bundle` and `/api/briefing` shapes are unchanged.
+  - `assemble_bundle` is gated on coverage: up to 6 sections at `strong` or `unknown`, 3 at `partial`, and at `weak` no sections but up to 3 `nearest` `{slug, heading}` pointers (`includeWeak: true` returns the sections anyway). An explicit `maxSections` replaces the 6 and the 3. A withheld bundle logs 0 results, so the content-gap loop sees the topic.
+  - `assemble_bundle` answers `{query, coverage: {confidence, topSimilarity}, pages: [{slug, version, title, sections: [{heading, score, text}]}]}`, as text only (no `structuredContent`). `canonicalId`, `url` and the span hash return with `cite: "full"`. A `hint` names a page that supplies at least half the sections. Carriage returns are stripped from section text.
+  - Coverage describes what was returned: `topSimilarity` is the best returned, viewable section's cosine, a section's `score` is its best chunk's, a bundle limited by `maxSections` can be `strong`, and `mode=lexical` reports `unknown`.
+  - `retrieve_context` answers `{query, pages, coverage: {pageCount, topSimilarity, confidence}}`: `score` is `1/rank`, `totalMatched` is gone, and a page with no supporting chunk is left out.
+  - `get_briefing` markdown (and `/api/briefing?format=md`) fits its `budget`, counted on the rendered text; the briefing log records what was served.
+  - MCP JSON no longer HTML-escapes `=`, `<`, `>`, `&` and `'` (every MCP tool except `get_page_for_agent`).
+- Bundle ranking options, all off by default (each is to be switched on only after a harness run on the production corpus; recipes in `eval/bundle-corpus/baseline-notes.md`): rerank stages `nav-demote` and `page-cap` (`wikantik.bundle.rerank.page_cap.max`), whole-section expansion (`wikantik.bundle.expand.*`), short-query fusion weights (`wikantik.bundle.bm25.short_query.*`) and a cluster pre-filter for `assemble_bundle` `clusters` (`wikantik.bundle.cluster_prefilter.enabled`).
+- Bundle eval: extra corpora (`wikantik.bundle.eval.extra_corpora`; external, absent-topic and identifier questions), recall@6, tokens per gold hit, per-category recall and a suggested `partial` threshold in the `bundle-eval figures:` log line.
+
 ## [2.9.17] - 2026-12-12
 
 - Knowledge MCP, agent ergonomics (design `docs/superpowers/specs/2026-12-12-agent-mcp-ergonomics-design.md`). The REST `/api/bundle` and `/api/briefing` shapes are unchanged.

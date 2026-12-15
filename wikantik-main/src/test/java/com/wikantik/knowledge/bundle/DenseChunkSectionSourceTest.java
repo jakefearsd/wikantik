@@ -183,4 +183,28 @@ class DenseChunkSectionSourceTest {
             "the chunk the section's text comes from leads, then the rest by score" );
         assertTrue( cand.pooled( new SectionKey( "Nope", List.of() ) ).isEmpty() );
     }
+
+    @Test
+    void pageFilterDropsOutOfScopeChunksBeforeGrouping() {
+        final QueryEmbedder embedder = mock( QueryEmbedder.class );
+        when( embedder.embed( anyString() ) ).thenReturn( Optional.of( new float[]{ 0.1f } ) );
+        final ChunkVectorIndex index = mock( ChunkVectorIndex.class );
+        when( index.topKChunks( any(), anyInt() ) ).thenReturn( List.of(
+            scored( A1, "PageA", 0.95 ), scored( B1, "PageB", 0.80 ) ) );
+        final ContentChunkRepository repo = mock( ContentChunkRepository.class );
+        when( repo.findByIds( anyList() ) ).thenReturn( List.of(
+            chunk( B1, "PageB", List.of( "Details" ), "b1 text" ) ) );
+
+        final SectionCandidates c = new DenseChunkSectionSource( embedder, index, repo, 50 )
+            .candidates( "query", "PageB"::equals );
+
+        assertEquals( 1, c.sections().size() );
+        assertEquals( "PageB", c.sections().get( 0 ).slug() );
+        assertEquals( 0.80, c.topSimilarity(), 1e-9, "top similarity is the best in-scope cosine" );
+        final ArgumentCaptor< List< UUID > > ids = ArgumentCaptor.forClass( List.class );
+        verify( repo ).findByIds( ids.capture() );
+        assertEquals( List.of( B1 ), ids.getValue(), "out-of-scope chunks are never hydrated" );
+        assertEquals( new DenseChunkSectionSource( embedder, index, repo, 50 ).candidates( "query" ),
+            new DenseChunkSectionSource( embedder, index, repo, 50 ).candidates( "query", null ) );
+    }
 }

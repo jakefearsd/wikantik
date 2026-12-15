@@ -51,7 +51,7 @@ path is fully backward compatible with the original `assemble(query)` contract.
 It also takes two optional arguments the REST endpoint does not have:
 
 - `maxSections` (integer, 1 to 12, the service's cap; default: up to 6 at `strong` or `unknown` coverage, 3 at `partial`, none at `weak`; see the gate table below). Out of range or non-integer is refused with the range named.
-- `clusters` (array of cluster names from `list_clusters`). A section is kept when its page belongs to one of them or to a sub-cluster. The tool asks the service for a larger pool (4 x `maxSections`, at least 40), drops sections the guest cannot view or that are out of scope, applies the coverage gate below and recounts `coverage` on what it returns. The response gains `scope: {clusters, outOfScopeDropped}`. An unknown name is refused with a pointer to `list_clusters`; a filter that leaves nothing returns zero sections, not an error.
+- `clusters` (array of cluster names from `list_clusters`). A section is kept when its page belongs to one of them or to a sub-cluster. By default the tool asks the service for a larger pool (4 x `maxSections`, at least 40), drops sections the guest cannot view or that are out of scope, applies the coverage gate below and recounts `coverage` on what it returns; the response gains `scope: {clusters, outOfScopeDropped}`. With `wikantik.bundle.cluster_prefilter.enabled = true` (default `false`) the cluster scope goes to retrieval instead: out-of-scope chunks are dropped before fusion truncation, there is no pool arithmetic, the tool still discards any out-of-scope or hidden section it is handed, and `scope` is `{clusters}` only (`outOfScopeDropped` is gone). An unknown name is refused with a pointer to `list_clusters`; a filter that leaves nothing returns zero sections, not an error.
 
 The MCP tool takes two more optional arguments:
 
@@ -76,7 +76,7 @@ The MCP shape is grouped by page:
 }
 ```
 
-`title`, `nearest`, `hint` and `scope` appear only when they apply. Pages come in the rank order of their best section. `title` is the page title, emitted once when every returned section of the page shares it as the first heading element; `heading` then omits it. `title` plus `heading` is the section's full heading path, so slug + `version` + that path pins a section. Carriage returns are stripped from `text`. `scope.outOfScopeDropped` is deprecated and present only while the cluster post-filter exists.
+`title`, `nearest`, `hint` and `scope` appear only when they apply. Pages come in the rank order of their best section. `title` is the page title, emitted once when every returned section of the page shares it as the first heading element; `heading` then omits it. `title` plus `heading` is the section's full heading path, so slug + `version` + that path pins a section. Carriage returns are stripped from `text`. `scope.outOfScopeDropped` is deprecated and present only while the cluster post-filter is in use (`wikantik.bundle.cluster_prefilter.enabled = false`).
 
 How many sections come back depends on coverage:
 

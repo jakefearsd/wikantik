@@ -44,6 +44,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /** Orchestrates retrieve → per-page shortlist → rerank → dedup → top-N → cite (ADR-0001/0003/0005). */
@@ -218,17 +219,23 @@ public final class DefaultBundleAssemblyService implements BundleAssemblyService
         final RetrievalMode mode = options == null || options.mode() == null ? defaultMode : options.mode();
         final boolean callerLimited = options != null && options.maxSections() != null;
         final int max = callerLimited ? options.maxSections() : maxSections;
-        return assemble( query, mode, max, callerLimited ? max : Integer.MAX_VALUE );
+        return assemble( query, mode, max, callerLimited ? max : Integer.MAX_VALUE,
+            options == null ? null : options.pageFilter() );
     }
 
     private ContextBundle assemble( final String query, final RetrievalMode mode, final int effectiveMax,
                                     final int requestedMax ) {
+        return assemble( query, mode, effectiveMax, requestedMax, null );
+    }
+
+    private ContextBundle assemble( final String query, final RetrievalMode mode, final int effectiveMax,
+                                    final int requestedMax, final Predicate< String > pageFilter ) {
         SectionCandidateSource src = sources.get( mode );
         if ( src == null ) {
             LOG.warn( "Retrieval mode {} has no wired source; degrading to default {}", mode, defaultMode );
             src = sources.get( defaultMode );
         }
-        final SectionCandidates cand = src.candidates( query );
+        final SectionCandidates cand = pageFilter == null ? src.candidates( query ) : src.candidates( query, pageFilter );
         final List< CandidateSection > ranked = reranker.rerank( query, cand.sections() );
         // knee only valid on cosine-scale dense candidates; and it counts dense-ranked N applied
         // to the reranked output — rerank picks which/order, knee picks how many.

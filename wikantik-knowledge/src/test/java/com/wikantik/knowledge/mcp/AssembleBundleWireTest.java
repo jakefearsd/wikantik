@@ -254,4 +254,13 @@ class AssembleBundleWireTest {
         assertPlain( map );
         assertNotNull( new ObjectMapper().writeValueAsString( map ) );
     }
+
+    @Test
+    void nullDroppedCountOmitsTheKey() {
+        final BundleGate.Outcome o = outcome( List.of( sec( "A", List.of( "X" ), "x" ) ) );
+        final JsonObject scope = JsonParser.parseString( KnowledgeMcpUtils.GSON.toJson(
+            AssembleBundleWire.grouped( "q", o, false, List.of( "c1" ), null ) ) ).getAsJsonObject().getAsJsonObject( "scope" );
+        assertEquals( List.of( "clusters" ), new ArrayList<>( scope.keySet() ) );
+        assertEquals( List.of( "c1" ), strings( scope.get( "clusters" ) ) );
+    }
 }

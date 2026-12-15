@@ -65,6 +65,7 @@ final class KnowledgeToolDeps {
     private final Supplier< AgentReportService > agentReports;
     private final double strongSimilarity;
     private final double partialSimilarity;
+    private final boolean clusterPrefilter;
 
     private KnowledgeToolDeps( final Builder b ) {
         this.ctxService = b.ctxService;
@@ -85,6 +86,7 @@ final class KnowledgeToolDeps {
         this.agentReports = java.util.Objects.requireNonNullElse( b.agentReports, () -> null );
         this.strongSimilarity = b.strongSimilarity;
         this.partialSimilarity = b.partialSimilarity;
+        this.clusterPrefilter = b.clusterPrefilter;
     }
 
     static Builder builder() {
@@ -109,6 +111,7 @@ final class KnowledgeToolDeps {
     Supplier< AgentReportService > agentReports() { return agentReports; }
     double strongSimilarity() { return strongSimilarity; }
     double partialSimilarity() { return partialSimilarity; }
+    boolean clusterPrefilter() { return clusterPrefilter; }
 
     static final class Builder {
         private ContextRetrievalService ctxService;
@@ -129,6 +132,9 @@ final class KnowledgeToolDeps {
         private Supplier< AgentReportService > agentReports;
         private double strongSimilarity = com.wikantik.api.bundle.BundleCoverage.DEFAULT_STRONG_SIMILARITY;
         private double partialSimilarity = com.wikantik.api.bundle.BundleCoverage.DEFAULT_PARTIAL_SIMILARITY;
+        private boolean clusterPrefilter;
+
+        Builder clusterPrefilter( final boolean v ) { this.clusterPrefilter = v; return this; }
 
         Builder coverageThresholds( final double strong, final double partial ) {
             this.strongSimilarity = strong;

@@ -20,6 +20,7 @@ package com.wikantik.knowledge.bundle;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /** Candidate sections for a query plus the true top dense cosine (for the coverage signal).
  *  topSimilarity is -1.0 when no dense similarity is available (e.g. embedder down,
@@ -64,6 +65,16 @@ record SectionCandidates( List< CandidateSection > sections, double topSimilarit
     static SectionCandidates of( final List< CandidateSection > sections, final double topSimilarity,
                                  final boolean denseCosineScale, final Map< SectionKey, List< Integer > > pooled ) {
         return new SectionCandidates( sections, topSimilarity, denseCosineScale, pooled );
+    }
+
+    /** The sections whose page {@code pageFilter} accepts; similarity, scale and the pooled entries of kept sections carry over. */
+    SectionCandidates restrictedTo( final Predicate< String > pageFilter ) {
+        final List< CandidateSection > kept = sections.stream().filter( s -> pageFilter.test( s.slug() ) ).toList();
+        final Map< SectionKey, List< Integer > > pooled = new java.util.LinkedHashMap<>();
+        pooledChunkIndexes.forEach( ( key, indexes ) -> {
+            if ( pageFilter.test( key.slug() ) ) pooled.put( key, indexes );
+        } );
+        return new SectionCandidates( kept, topSimilarity, denseCosineScale, pooled );
     }
 
     /** The retrieved chunk indexes of a section, anchor first; empty when the source did not record them. */

@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Chunk-level hybrid candidate source: RRF-fuses the dense vector ranking
@@ -97,13 +98,18 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
 
     @Override
     public SectionCandidates candidates( final String query ) {
+        return candidates( query, null );
+    }
+
+    @Override
+    public SectionCandidates candidates( final String query, final Predicate< String > pageFilter ) {
         final Optional< float[] > qv = embedder.embed( query );
-        final List< ScoredChunk > dense = qv.isPresent()
-            ? denseIndex.topKChunks( qv.get(), topK ) : List.of();
+        final List< ScoredChunk > dense = PageScope.chunksIn( qv.isPresent()
+            ? denseIndex.topKChunks( qv.get(), topK ) : List.of(), pageFilter );
         final double topSim = lexicalOnly
             ? -1.0 : dense.stream().mapToDouble( ScoredChunk::score ).max().orElse( -1.0 );
         final List< String > denseRanked = rankedIds( dense );
-        final List< String > bm25Ranked = rankedIds( bm25Index.topKChunks( query, topK ) );
+        final List< String > bm25Ranked = rankedIds( PageScope.chunksIn( bm25Index.topKChunks( query, topK ), pageFilter ) );
         if ( denseRanked.isEmpty() && bm25Ranked.isEmpty() ) {
             LOG.warn( "Hybrid chunk source: no dense and no BM25 candidates for '{}'", query );
             return SectionCandidates.of( List.of(), topSim );

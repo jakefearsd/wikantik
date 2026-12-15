@@ -21,6 +21,7 @@ package com.wikantik.knowledge.bundle;
 import com.wikantik.knowledge.chunking.ContentChunkRepository.MentionableChunk;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * Supplies the candidate sections for a context bundle, before rerank → dedup →
@@ -35,6 +36,16 @@ public interface SectionCandidateSource {
 
     /** Candidate sections for the query (best-first) plus the top dense cosine. */
     SectionCandidates candidates( String query );
+
+    /**
+     * Candidates restricted to pages {@code pageFilter} accepts ({@code null} accepts every page, and is exactly
+     * {@link #candidates(String)}). This default post-filters the unrestricted answer; a source that can apply the
+     * filter before it ranks and truncates overrides it.
+     */
+    default SectionCandidates candidates( final String query, final Predicate< String > pageFilter ) {
+        final SectionCandidates all = candidates( query );
+        return pageFilter == null ? all : all.restrictedTo( pageFilter );
+    }
 
     /**
      * The stored chunks of one section in chunk order, for whole-section expansion. A source that holds no chunk

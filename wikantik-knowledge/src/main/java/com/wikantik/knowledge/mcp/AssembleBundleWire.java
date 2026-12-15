@@ -36,7 +36,7 @@ final class AssembleBundleWire {
 
     /** The page-grouped wire: pages in first-rank order, plain Java values only. */
     static Map< String, Object > grouped( final String query, final BundleGate.Outcome outcome, final boolean citeFull,
-                                          final List< String > clusters, final int outOfScopeDropped ) {
+                                          final List< String > clusters, final Integer outOfScopeDropped ) {
         final Map< String, Object > out = new LinkedHashMap<>();
         out.put( "query", query );
         final Map< String, Object > coverage = new LinkedHashMap<>();
@@ -59,7 +59,9 @@ final class AssembleBundleWire {
         if ( !clusters.isEmpty() ) {
             final Map< String, Object > scope = new LinkedHashMap<>();
             scope.put( "clusters", new ArrayList<>( clusters ) );
-            scope.put( "outOfScopeDropped", outOfScopeDropped );
+            if ( outOfScopeDropped != null ) {
+                scope.put( "outOfScopeDropped", outOfScopeDropped );
+            }
             out.put( "scope", scope );
         }
         return out;

@@ -410,4 +410,64 @@ class DefaultBundleAssemblyServiceTest {
         public PageList listPages( PageListFilter f, java.util.function.Predicate<String> viewable ) { return null; }
         public List<MetadataValue> listMetadataValues( String field, java.util.function.Predicate<String> viewable ) { return List.of(); }
     }
+
+    /** A source that records which entry point the service used and the filter it was handed. */
+    private static final class FilterRecordingSource implements SectionCandidateSource {
+        final List< String > calls = new ArrayList<>();
+        java.util.function.Predicate< String > seen;
+
+        @Override
+        public SectionCandidates candidates( final String query ) {
+            calls.add( "plain" );
+            return SectionCandidates.of( List.of( candidate( "Keep", "t" ) ), -1.0 );
+        }
+
+        @Override
+        public SectionCandidates candidates( final String query, final java.util.function.Predicate< String > filter ) {
+            calls.add( "filtered" );
+            seen = filter;
+            return SectionCandidates.of( List.of( candidate( "Keep", "t" ) ), -1.0 );
+        }
+    }
+
+    private static DefaultBundleAssemblyService serviceOver( final SectionCandidateSource source ) {
+        return new DefaultBundleAssemblyService( source, ( q, s ) -> s, slug -> Optional.of( "c-" + slug ), slug -> 1, 12 );
+    }
+
+    @Test
+    void pageFilterReachesTheSource() {
+        final FilterRecordingSource source = new FilterRecordingSource();
+        final java.util.function.Predicate< String > filter = "Keep"::equals;
+
+        serviceOver( source ).assemble( "q", new BundleOptions( null, null, filter ) );
+        assertEquals( List.of( "filtered" ), source.calls );
+        assertSame( filter, source.seen );
+
+        source.calls.clear();
+        serviceOver( source ).assemble( "q", new BundleOptions( null, 5 ) );
+        serviceOver( source ).assemble( "q", BundleOptions.defaults() );
+        serviceOver( source ).assemble( "q" );
+        assertEquals( List.of( "plain", "plain", "plain" ), source.calls, "no filter calls candidates( query ) as before" );
+    }
+
+    @Test
+    void defaultSourceFilterPostFiltersBySlug() {
+        final SectionKey bKey = new SectionKey( "B", List.of( "H" ) );
+        final SectionKey aKey = new SectionKey( "A", List.of( "H" ) );
+        final SectionCandidateSource source = q -> SectionCandidates.of(
+            List.of( candidate( "A", "ta" ), candidate( "B", "tb" ), candidate( "C", "tc" ) ), 0.7, true,
+            Map.of( aKey, List.of( 0 ), bKey, List.of( 1 ) ) );
+
+        final SectionCandidates filtered = source.candidates( "q", slug -> !"B".equals( slug ) );
+
+        assertEquals( List.of( "A", "C" ), filtered.sections().stream().map( CandidateSection::slug ).toList() );
+        assertEquals( 0.7, filtered.topSimilarity(), 1e-9 );
+        assertTrue( filtered.denseCosineScale() );
+        assertEquals( Map.of( aKey, List.of( 0 ) ), filtered.pooledChunkIndexes(), "pooled entries of dropped sections go" );
+        assertEquals( source.candidates( "q" ), source.candidates( "q", null ) );
+
+        final List< String > served = serviceOver( source ).assemble( "q",
+            new BundleOptions( null, null, slug -> "C".equals( slug ) ) ).sections().stream().map( BundleSection::slug ).toList();
+        assertEquals( List.of( "C" ), served );
+    }
 }

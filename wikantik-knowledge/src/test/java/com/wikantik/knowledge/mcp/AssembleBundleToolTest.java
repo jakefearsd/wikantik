@@ -682,4 +682,113 @@ class AssembleBundleToolTest {
         }
         assertTrue( d.endsWith( "read_pages with heading returns the whole section." ), d );
     }
+
+    /* ---------- cluster pre-filter (R15) ---------- */
+
+    private static AssembleBundleTool prefilterTool( final BundleAssemblyService svc, final StructuralIndexService idx ) {
+        return new AssembleBundleTool( svc, () -> null, PageViewGate.ALLOW_ALL, idx, true );
+    }
+
+    private static BundleAssemblyService mockService( final ContextBundle returned ) {
+        final BundleAssemblyService svc = mock( BundleAssemblyService.class );
+        when( svc.coverageFor( any(), any() ) ).thenCallRealMethod();
+        when( svc.coverageFor( any(), any(), anyInt() ) ).thenCallRealMethod();
+        when( svc.assemble( eq( "q" ), any( BundleOptions.class ) ) ).thenReturn( returned );
+        return svc;
+    }
+
+    private static BundleOptions optionsPassedTo( final BundleAssemblyService svc ) {
+        final org.mockito.ArgumentCaptor< BundleOptions > captor = org.mockito.ArgumentCaptor.forClass( BundleOptions.class );
+        verify( svc ).assemble( eq( "q" ), captor.capture() );
+        return captor.getValue();
+    }
+
+    @Test
+    void prefilterOn_passesAClusterPredicateAndNoPool() {
+        final BundleAssemblyService svc = mockService( pool() );
+        prefilterTool( svc, index() ).execute( Map.of( "query", "q", "clusters", List.of( "ml" ) ) );
+
+        final BundleOptions o = optionsPassedTo( svc );
+        assertNull( o.maxSections(), "no caller maxSections means no pool arithmetic and no cap override" );
+        assertEquals( RetrievalMode.HYBRID, o.mode() );
+        assertTrue( o.pageFilter().test( "InMl" ) );
+        assertTrue( o.pageFilter().test( "InMlops" ), "a sub-cluster member is in scope" );
+        assertFalse( o.pageFilter().test( "InOps" ) );
+        assertFalse( o.pageFilter().test( "NoCluster" ) );
+
+        final BundleAssemblyService svc2 = mockService( pool() );
+        prefilterTool( svc2, index() ).execute( Map.of( "query", "q", "clusters", List.of( "ml" ), "maxSections", 2 ) );
+        assertEquals( 2, optionsPassedTo( svc2 ).maxSections(), "the caller's maxSections goes through unchanged" );
+    }
+
+    @Test
+    void prefilterOn_predicateUsesClusterPathNotPrefix() {
+        final StructuralIndexService idx = mock( StructuralIndexService.class );
+        when( idx.listClusters() ).thenReturn( List.of( new ClusterSummary( "agile", null, 1, null ),
+                new ClusterSummary( "agile/scrum", null, 1, null ), new ClusterSummary( "agile-extra", null, 1, null ) ) );
+        when( idx.sitemap() ).thenReturn( new Sitemap( List.of( page( "Scrum", "agile/scrum" ),
+                page( "Extra", "agile-extra" ), page( "Top", "agile" ) ), 3, Instant.EPOCH ) );
+        final BundleAssemblyService svc = mockService( pool() );
+
+        prefilterTool( svc, idx ).execute( Map.of( "query", "q", "clusters", List.of( "agile" ) ) );
+
+        final BundleOptions o = optionsPassedTo( svc );
+        assertFalse( o.pageFilter().test( "Extra" ), "agile-extra is a sibling, not a sub-cluster" );
+        assertTrue( o.pageFilter().test( "Scrum" ) );
+        assertTrue( o.pageFilter().test( "Top" ) );
+    }
+
+    @Test
+    void prefilterOn_serviceIgnoringThePredicateStillStaysInScope() {
+        final ContextBundle weakPool = new ContextBundle( "q", List.of(
+                section( "1", "InOps", "t1", "t1", 0.2 ), section( "2", "InMl", "t2", "t2", 0.2 ),
+                section( "3", "NoCluster", "t3", "t3", 0.2 ), section( "4", "InMlops", "t4", "t4", 0.2 ) ),
+                new BundleCoverage( 4, 4, 0.2, BundleCoverage.WEAK ) );
+
+        final JsonObject weak = bodyOf( prefilterTool( mockService( weakPool ), index() )
+                .execute( Map.of( "query", "q", "clusters", List.of( "ml" ) ) ) );
+        final List< String > nearest = new java.util.ArrayList<>();
+        weak.getAsJsonArray( "nearest" ).forEach( e -> nearest.add( e.getAsJsonObject().get( "slug" ).getAsString() ) );
+        assertEquals( List.of( "InMl", "InMlops" ), nearest, "pointers stay in scope" );
+
+        final JsonObject strong = bodyOf( prefilterTool( mockService( pool() ), index() )
+                .execute( Map.of( "query", "q", "clusters", List.of( "ml" ) ) ) );
+        assertEquals( List.of( "InMl", "InMlops", "Multi" ), pageSlugs( strong ) );
+    }
+
+    @Test
+    void prefilterOn_hiddenPageStillNeverReturned() {
+        final PageViewGate hideMl = slug -> !"InMl".equals( slug );
+        final AssembleBundleTool t = new AssembleBundleTool( mockService( pool() ), () -> null, hideMl, index(), true );
+        final JsonObject body = bodyOf( t.execute( Map.of( "query", "q", "clusters", List.of( "ml" ) ) ) );
+        assertEquals( List.of( "InMlops", "Multi" ), pageSlugs( body ) );
+    }
+
+    @Test
+    void prefilterOn_scopeHasNoOutOfScopeDropped() {
+        final JsonObject body = bodyOf( prefilterTool( mockService( pool() ), index() )
+                .execute( Map.of( "query", "q", "clusters", List.of( "ml" ) ) ) );
+        assertEquals( java.util.Set.of( "clusters" ), body.getAsJsonObject( "scope" ).keySet() );
+    }
+
+    @Test
+    void prefilterOn_withoutClusters_isTheUnscopedCall() {
+        final BundleAssemblyService svc = mock( BundleAssemblyService.class );
+        when( svc.assemble( eq( "q" ), eq( RetrievalMode.HYBRID ) ) ).thenReturn( pool() );
+        when( svc.coverageFor( any(), any(), anyInt() ) ).thenCallRealMethod();
+        final JsonObject body = bodyOf( prefilterTool( svc, index() ).execute( Map.of( "query", "q" ) ) );
+        assertFalse( body.has( "scope" ) );
+    }
+
+    @Test
+    void prefilterOff_keepsTodaysPoolAndCount() {
+        final BundleAssemblyService svc = mockService( pool() );
+        final AssembleBundleTool t = new AssembleBundleTool( svc, () -> null, PageViewGate.ALLOW_ALL, index(), false );
+
+        final JsonObject body = bodyOf( t.execute( Map.of( "query", "q", "clusters", List.of( "ml" ) ) ) );
+
+        verify( svc ).assemble( "q", new BundleOptions( RetrievalMode.HYBRID, 40 ) );
+        assertNull( optionsPassedTo( svc ).pageFilter() );
+        assertEquals( 3, body.getAsJsonObject( "scope" ).get( "outOfScopeDropped" ).getAsInt() );
+    }
 }

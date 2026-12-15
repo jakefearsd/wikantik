@@ -81,6 +81,8 @@ public class AssembleBundleTool extends AbstractMcpTool {
     private final PageViewGate viewGate;
     /** Null when no structural index is wired: a {@code clusters} argument is then refused. */
     private final ClusterLookup clusterLookup;
+    /** True: {@code clusters} is applied inside retrieval; false: by over-fetching a pool and dropping afterwards. */
+    private final boolean clusterPrefilter;
 
     public AssembleBundleTool( final BundleAssemblyService service,
                                final Supplier< QueryLogService > queryLog ) {
@@ -97,6 +99,15 @@ public class AssembleBundleTool extends AbstractMcpTool {
                                final Supplier< QueryLogService > queryLog,
                                final PageViewGate viewGate,
                                final StructuralIndexService structuralIndex ) {
+        this( service, queryLog, viewGate, structuralIndex, false );
+    }
+
+    public AssembleBundleTool( final BundleAssemblyService service,
+                               final Supplier< QueryLogService > queryLog,
+                               final PageViewGate viewGate,
+                               final StructuralIndexService structuralIndex,
+                               final boolean clusterPrefilter ) {
+        this.clusterPrefilter = clusterPrefilter;
         this.service = service;
         this.queryLog = queryLog;
         this.viewGate = viewGate == null ? PageViewGate.ALLOW_ALL : viewGate;
@@ -165,13 +176,12 @@ public class AssembleBundleTool extends AbstractMcpTool {
         final List< BundleSection > viewable = bundle.sections().stream()
                 .filter( s -> viewGate.canView( s.slug() ) )
                 .collect( Collectors.toList() );
-        final List< BundleSection > inScope = req.clusters().isEmpty() ? viewable
-                : clusterLookup.scopeTo( viewable, req.clusters() );
+        final List< BundleSection > inScope = inScope( req, viewable );
         final BundleGate.Outcome outcome = BundleGate.apply( inScope, bundle.coverage(), req.maxSections(),
                 req.includeWeak(), req.requestedMax(), service::coverageFor );
         logQuery( req, outcome );
         return McpToolUtils.jsonTextResult( McpToolUtils.SHARED_GSON, AssembleBundleWire.grouped( bundle.query(),
-                outcome, req.citeFull(), req.clusters(), viewable.size() - inScope.size() ) );
+                outcome, req.citeFull(), req.clusters(), droppedCount( req, viewable, inScope ) ) );
     }
 
     private AssembleBundleRequest validated( final Map< String, Object > arguments ) {
@@ -183,7 +193,22 @@ public class AssembleBundleTool extends AbstractMcpTool {
         return req;
     }
 
+    /** The viewable sections inside the requested clusters; with a pre-filter this is a guard, not the scoping. */
+    private List< BundleSection > inScope( final AssembleBundleRequest req, final List< BundleSection > viewable ) {
+        return req.clusters().isEmpty() ? viewable : clusterLookup.scopeTo( viewable, req.clusters() );
+    }
+
+    /** What the post-filter dropped, or null when retrieval did the scoping and there is nothing to count. */
+    private Integer droppedCount( final AssembleBundleRequest req, final List< BundleSection > viewable,
+                                  final List< BundleSection > inScope ) {
+        return clusterPrefilter ? null : Integer.valueOf( viewable.size() - inScope.size() );
+    }
+
     private ContextBundle assemble( final AssembleBundleRequest req ) {
+        if ( !req.clusters().isEmpty() && clusterPrefilter ) {
+            return service.assemble( req.query(), new BundleOptions( req.mode(), req.maxSections(),
+                    clusterLookup.scopePredicate( req.clusters() ) ) );
+        }
         if ( !req.clusters().isEmpty() ) {
             return service.assemble( req.query(),
                     new BundleOptions( req.mode(), Math.max( MIN_POOL, POOL_FACTOR * req.wanted() ) ) );

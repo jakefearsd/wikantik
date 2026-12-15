@@ -163,6 +163,7 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
                         "wikantik.bundle.coverage.strong_similarity", com.wikantik.api.bundle.BundleCoverage.DEFAULT_STRONG_SIMILARITY ),
                     com.wikantik.util.TextUtil.getDoubleProperty( engine.getWikiProperties(),
                         "wikantik.bundle.coverage.partial_similarity", com.wikantik.api.bundle.BundleCoverage.DEFAULT_PARTIAL_SIMILARITY ) )
+                .clusterPrefilter( clusterPrefilterEnabled( engine.getWikiProperties() ) )
                 .build() );
         } );
         if ( tools == null ) {
@@ -239,6 +240,16 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
      * Pure function of its inputs (no engine, no servlet context) so the tool
      * surface is unit-testable.
      */
+    /** {@code wikantik.bundle.cluster_prefilter.enabled}: scope {@code assemble_bundle} inside retrieval; default false. */
+    static boolean clusterPrefilterEnabled( final java.util.Properties props ) {
+        final String key = "wikantik.bundle.cluster_prefilter.enabled";
+        final String raw = props.getProperty( key );
+        if ( raw != null && !raw.isBlank() && !"true".equalsIgnoreCase( raw.trim() ) && !"false".equalsIgnoreCase( raw.trim() ) ) {
+            LOG.warn( "{} must be true or false, got '{}'; the cluster pre-filter stays off", key, raw );
+        }
+        return com.wikantik.util.TextUtil.getBooleanProperty( props, key, false );
+    }
+
     static List< McpTool > assembleTools( final KnowledgeToolDeps deps ) {
         final List< McpTool > tools = new ArrayList<>();
         addRetrievalTools( tools, deps );
@@ -285,7 +296,8 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
         if ( deps.bundleService() != null ) {
             // Resolve the query log lazily (the service is set during engine startup; resolving
             // at call time avoids any startup-ordering coupling). Agent-by-construction surface.
-            tools.add( new AssembleBundleTool( deps.bundleService(), deps.queryLog(), viewGate, deps.structuralIndex() ) );
+            tools.add( new AssembleBundleTool( deps.bundleService(), deps.queryLog(), viewGate, deps.structuralIndex(),
+                    deps.clusterPrefilter() ) );
         }
         if ( deps.briefingService() != null ) {
             tools.add( new GetBriefingTool( deps.briefingService(), deps.queryLog(), deps.briefingLog(), viewGate,

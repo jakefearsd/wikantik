@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Global dense-chunk candidate source: embeds the query, pulls the top-K nearest chunks
@@ -66,12 +67,17 @@ public final class DenseChunkSectionSource implements SectionCandidateSource {
 
     @Override
     public SectionCandidates candidates( final String query ) {
+        return candidates( query, null );
+    }
+
+    @Override
+    public SectionCandidates candidates( final String query, final Predicate< String > pageFilter ) {
         final Optional< float[] > qv = embedder.embed( query );
         if ( qv.isEmpty() ) {
             LOG.warn( "Query embedding unavailable; dense-chunk bundle candidates empty for '{}'", query );
             return SectionCandidates.of( List.of(), -1.0 );
         }
-        final List< ScoredChunk > top = index.topKChunks( qv.get(), topK );
+        final List< ScoredChunk > top = PageScope.chunksIn( index.topKChunks( qv.get(), topK ), pageFilter );
         if ( top.isEmpty() ) return SectionCandidates.of( List.of(), -1.0 );
 
         final List< UUID > ids = new ArrayList<>( top.size() );

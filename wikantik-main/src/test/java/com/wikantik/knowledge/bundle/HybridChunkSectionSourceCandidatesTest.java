@@ -295,4 +295,82 @@ class HybridChunkSectionSourceCandidatesTest {
         }
         assertEquals( "PageA", firstSlug( sixArg.candidates( "two terms" ) ) );
     }
+
+    private static UUID uuid( final int n ) {
+        return UUID.fromString( String.format( "00000000-0000-0000-0000-%012d", n ) );
+    }
+
+    @Test
+    void pageFilterAppliesBeforeFusionTruncation() {
+        final QueryEmbedder embedder = mock( QueryEmbedder.class );
+        when( embedder.embed( anyString() ) ).thenReturn( Optional.of( new float[]{ 0.1f } ) );
+        final List< ScoredChunk > denseRanked = new java.util.ArrayList<>();
+        final List< ScoredChunk > bm25Ranked = new java.util.ArrayList<>();
+        final List< MentionableChunk > stored = new java.util.ArrayList<>();
+        for ( int i = 1; i <= 30; i++ ) {
+            final String page = i <= 20 ? "Out" + i : "In" + i;
+            denseRanked.add( scored( uuid( i ), page, 0.9 - 0.01 * i ) );
+            bm25Ranked.add( scored( uuid( i ), page, 40.0 - i ) );
+            stored.add( chunk( uuid( i ), page, "H", "text " + i ) );
+        }
+        final ChunkVectorIndex dense = mock( ChunkVectorIndex.class );
+        when( dense.topKChunks( any(), anyInt() ) ).thenReturn( denseRanked );
+        final LuceneBm25ChunkIndex bm25 = mock( LuceneBm25ChunkIndex.class );
+        when( bm25.topKChunks( anyString(), anyInt() ) ).thenReturn( bm25Ranked );
+        final ContentChunkRepository repo = mock( ContentChunkRepository.class );
+        when( repo.findByIds( anyList() ) ).thenReturn( stored );
+        final HybridChunkSectionSource source = new HybridChunkSectionSource(
+            embedder, dense, bm25, repo, new HybridFuser( 60, 0.5, 0.5, 20 ), 50 );
+
+        final List< CandidateSection > unfiltered = source.candidates( "q", null ).sections();
+        final List< CandidateSection > filtered = source.candidates( "q", slug -> slug.startsWith( "In" ) ).sections();
+
+        assertTrue( unfiltered.stream().noneMatch( s -> s.slug().startsWith( "In" ) ),
+            "ranks beyond the fusion truncation contribute nothing without the filter" );
+        assertFalse( filtered.isEmpty(), "in-scope sections come back once the filter runs first" );
+        assertTrue( filtered.stream().allMatch( s -> s.slug().startsWith( "In" ) ) );
+        assertEquals( "In21", filtered.get( 0 ).slug() );
+    }
+
+    @Test
+    void pageFilterTopSimilarityIsInScope() {
+        final QueryEmbedder embedder = mock( QueryEmbedder.class );
+        when( embedder.embed( anyString() ) ).thenReturn( Optional.of( new float[]{ 0.1f } ) );
+        final ChunkVectorIndex dense = mock( ChunkVectorIndex.class );
+        when( dense.topKChunks( any(), anyInt() ) ).thenReturn( List.of(
+            scored( A1, "PageA", 0.80 ), scored( B1, "PageB", 0.62 ) ) );
+        final LuceneBm25ChunkIndex bm25 = mock( LuceneBm25ChunkIndex.class );
+        when( bm25.topKChunks( anyString(), anyInt() ) ).thenReturn( List.of(
+            scored( A1, "PageA", 5.0 ), scored( B1, "PageB", 3.0 ) ) );
+        final ContentChunkRepository repo = mock( ContentChunkRepository.class );
+        when( repo.findByIds( anyList() ) ).thenReturn( List.of(
+            chunk( A1, "PageA", "Intro", "a1 text" ), chunk( B1, "PageB", "Details", "b1 text" ) ) );
+
+        final SectionCandidates c = new HybridChunkSectionSource( embedder, dense, bm25, repo, fuser(), 50 )
+            .candidates( "q", "PageB"::equals );
+
+        assertEquals( 0.62, c.topSimilarity(), 1e-9 );
+        assertEquals( 1, c.sections().size() );
+        assertEquals( "PageB", c.sections().get( 0 ).slug() );
+        assertEquals( List.of( new SectionKey( "PageB", List.of( "Details" ) ) ),
+            List.copyOf( c.pooledChunkIndexes().keySet() ) );
+    }
+
+    @Test
+    void nullPageFilter_isIdentical() {
+        final QueryEmbedder embedder = mock( QueryEmbedder.class );
+        when( embedder.embed( anyString() ) ).thenReturn( Optional.of( new float[]{ 0.1f } ) );
+        final ChunkVectorIndex dense = mock( ChunkVectorIndex.class );
+        when( dense.topKChunks( any(), anyInt() ) ).thenReturn( List.of(
+            scored( A1, "PageA", 0.9 ), scored( B1, "PageB", 0.8 ) ) );
+        final LuceneBm25ChunkIndex bm25 = mock( LuceneBm25ChunkIndex.class );
+        when( bm25.topKChunks( anyString(), anyInt() ) ).thenReturn( List.of(
+            scored( A1, "PageA", 5.0 ), scored( B1, "PageB", 3.0 ) ) );
+        final ContentChunkRepository repo = mock( ContentChunkRepository.class );
+        when( repo.findByIds( anyList() ) ).thenReturn( List.of(
+            chunk( A1, "PageA", "Intro", "a1 text" ), chunk( B1, "PageB", "Details", "b1 text" ) ) );
+        final HybridChunkSectionSource source = new HybridChunkSectionSource( embedder, dense, bm25, repo, fuser(), 50 );
+
+        assertEquals( source.candidates( "query" ), source.candidates( "query", null ) );
+    }
 }

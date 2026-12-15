@@ -18,15 +18,27 @@
  */
 package com.wikantik.api.bundle;
 
+import java.util.function.Predicate;
+
 /**
  * Per-request overrides for {@link BundleAssemblyService#assemble(String, BundleOptions)}.
+ *
+ * <p>{@code pageFilter} only narrows what retrieval may return: a candidate source that honours it applies it to
+ * chunks before ranking and fusion truncation. The interface's default {@code assemble(query, options)} ignores it,
+ * so a caller that must not leak out-of-filter pages still checks the sections it receives.</p>
  *
  * @param mode        retrieval strategy; {@code null} uses the service's default mode
  * @param maxSections cap on the number of sections returned; {@code null} uses the service's
  *                    configured cap. A caller that partitions or re-ranks the bundle itself (the
  *                    session briefing) asks for a larger candidate pool than a reader would see.
+ * @param pageFilter  tests a page slug; only pages it accepts may contribute sections. {@code null} means no filter.
  */
-public record BundleOptions( RetrievalMode mode, Integer maxSections ) {
+public record BundleOptions( RetrievalMode mode, Integer maxSections, Predicate< String > pageFilter ) {
+
+    /** Options without a page filter. */
+    public BundleOptions( final RetrievalMode mode, final Integer maxSections ) {
+        this( mode, maxSections, null );
+    }
 
     /** No overrides: behaves exactly like {@link BundleAssemblyService#assemble(String)}. */
     public static BundleOptions defaults() {

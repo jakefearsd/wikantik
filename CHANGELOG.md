@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.19] - 2026-12-15
+
 - Bundle coverage: the `partial` threshold default (`wikantik.bundle.coverage.partial_similarity`) is 0.53, was 0.40, calibrated on the production corpus; a bundle whose best section scores below it is `weak` (MCP `assemble_bundle` then returns pointers only).
 
 ## [2.9.18] - 2026-12-14

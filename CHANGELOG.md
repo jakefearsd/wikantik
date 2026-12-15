@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.18] - 2026-12-14
+
 - Knowledge MCP search repairs (design `docs/superpowers/specs/2026-12-14-knowledge-mcp-search-repairs-design.md`; SA-58, SA-59). The REST `/api/search`, `/api/bundle` and `/api/briefing` shapes are unchanged.
   - `assemble_bundle` is gated on coverage: up to 6 sections at `strong` or `unknown`, 3 at `partial`, and at `weak` no sections but up to 3 `nearest` `{slug, heading}` pointers (`includeWeak: true` returns the sections anyway). An explicit `maxSections` replaces the 6 and the 3. A withheld bundle logs 0 results, so the content-gap loop sees the topic.
   - `assemble_bundle` answers `{query, coverage: {confidence, topSimilarity}, pages: [{slug, version, title, sections: [{heading, score, text}]}]}`, as text only (no `structuredContent`). `canonicalId`, `url` and the span hash return with `cite: "full"`. A `hint` names a page that supplies at least half the sections. Carriage returns are stripped from section text.

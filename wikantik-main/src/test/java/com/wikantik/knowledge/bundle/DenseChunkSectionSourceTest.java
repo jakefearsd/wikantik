@@ -161,4 +161,26 @@ class DenseChunkSectionSourceTest {
         assertTrue( c.sections().isEmpty() );
         assertEquals( -1.0, c.topSimilarity() );
     }
+
+    @Test
+    void pooledIndexesListTheBestChunkFirst() {
+        final ContentChunkRepository repo = mock( ContentChunkRepository.class );
+        final UUID low = UUID.fromString( "00000000-0000-0000-0000-0000000000c1" );
+        final QueryEmbedder embedder = mock( QueryEmbedder.class );
+        when( embedder.embed( anyString() ) ).thenReturn( Optional.of( new float[]{ 0.1f } ) );
+        final ChunkVectorIndex index = mock( ChunkVectorIndex.class );
+        when( index.topKChunks( any(), anyInt() ) ).thenReturn( List.of(
+            scored( A1, "PageA", 0.7 ), scored( low, "PageA", 0.5 ), scored( A2, "PageA", 0.9 ) ) );
+        when( repo.findByIds( anyList() ) ).thenReturn( List.of(
+            new MentionableChunk( A1, "PageA", 3, List.of( "Intro" ), "a1" ),
+            new MentionableChunk( low, "PageA", 1, List.of( "Intro" ), "low" ),
+            new MentionableChunk( A2, "PageA", 6, List.of( "Intro" ), "a2" ) ) );
+
+        final SectionCandidates cand = new DenseChunkSectionSource( embedder, index, repo, 50 ).candidates( "q" );
+
+        assertEquals( "a2", cand.sections().get( 0 ).text() );
+        assertEquals( List.of( 6, 3, 1 ), cand.pooled( new SectionKey( "PageA", List.of( "Intro" ) ) ),
+            "the chunk the section's text comes from leads, then the rest by score" );
+        assertTrue( cand.pooled( new SectionKey( "Nope", List.of() ) ).isEmpty() );
+    }
 }

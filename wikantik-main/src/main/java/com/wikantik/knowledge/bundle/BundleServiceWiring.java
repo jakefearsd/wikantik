@@ -72,6 +72,8 @@ public final class BundleServiceWiring {
      * {@code wikantik.bundle.sections_per_page}.
      */
     public static final int SECTIONS_PER_PAGE = 20;
+    /** Default token budget for serving a whole section ({@code wikantik.bundle.expand.max_tokens}). */
+    static final int EXPAND_MAX_TOKENS = 400;
 
     private BundleServiceWiring() {}
 
@@ -170,7 +172,9 @@ public final class BundleServiceWiring {
         return new DefaultBundleAssemblyService(
             new RetrievalRouting( sources, RetrievalMode.HYBRID ), reranker,
             new CitationResolvers( canonicalIdOf, versionOf, sectionLinks( pageManager, props, liveValues ) ), MAX_SECTIONS,
-            coverageCalcFrom( props ), KneeCutoff.of( kneeEnabled( props ), kneeRetainRatio( props ) ), liveValues );
+            coverageCalcFrom( props ),
+            new BundleOutputShaping( KneeCutoff.of( kneeEnabled( props ), kneeRetainRatio( props ) ), expansionFrom( props ) ),
+            liveValues );
     }
 
 
@@ -268,6 +272,40 @@ public final class BundleServiceWiring {
     static double kneeRetainRatio( final Properties props ) {
         if ( props == null ) return 0.5;
         return com.wikantik.util.TextUtil.getDoubleProperty( props, "wikantik.bundle.knee.retain_ratio", 0.5 );
+    }
+
+    /**
+     * Whole-section expansion from {@code wikantik.bundle.expand.enabled} (default false) and
+     * {@code wikantik.bundle.expand.max_tokens} (default 400). A value that is not a boolean, or a budget that is not
+     * a positive integer, is logged and the default used.
+     */
+    static SectionExpansion expansionFrom( final Properties props ) {
+        if ( props == null ) return SectionExpansion.disabled();
+        return new SectionExpansion( expandEnabled( props ), expandMaxTokens( props ) );
+    }
+
+    private static boolean expandEnabled( final Properties props ) {
+        final String raw = props.getProperty( "wikantik.bundle.expand.enabled" );
+        if ( raw == null || raw.isBlank() ) return false;
+        final String v = raw.trim();
+        if ( !"true".equalsIgnoreCase( v ) && !"false".equalsIgnoreCase( v ) ) {
+            LOG.warn( "Invalid wikantik.bundle.expand.enabled '{}'; using false", raw );
+            return false;
+        }
+        return Boolean.parseBoolean( v );
+    }
+
+    private static int expandMaxTokens( final Properties props ) {
+        final String raw = props.getProperty( "wikantik.bundle.expand.max_tokens" );
+        if ( raw == null || raw.isBlank() ) return EXPAND_MAX_TOKENS;
+        try {
+            final int v = Integer.parseInt( raw.trim() );
+            if ( v > 0 ) return v;
+        } catch ( final NumberFormatException e ) {
+            LOG.debug( "wikantik.bundle.expand.max_tokens '{}' is not an integer", raw, e );
+        }
+        LOG.warn( "Invalid wikantik.bundle.expand.max_tokens '{}'; using {}", raw, EXPAND_MAX_TOKENS );
+        return EXPAND_MAX_TOKENS;
     }
 
     /** Coverage confidence thresholds from config (provisional defaults 0.55 / 0.40). */

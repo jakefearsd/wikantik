@@ -24,11 +24,14 @@ import com.wikantik.api.bundle.BundleSection;
 import com.wikantik.api.bundle.ContextBundle;
 import com.wikantik.api.bundle.RetrievalMode;
 import com.wikantik.api.knowledge.*;
+import com.wikantik.knowledge.chunking.ContentChunkRepository.MentionableChunk;
+import com.wikantik.livevalues.StubLiveValues;
 import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -189,6 +192,91 @@ class DefaultBundleAssemblyServiceTest {
         assertEquals( 3, b.coverage().sectionCount() );
         assertEquals( 0.7, b.coverage().topSimilarity(), 1e-9 );
         assertEquals( BundleCoverage.STRONG, b.coverage().confidence() );
+    }
+
+    /** A source whose candidates all pool chunk 0 as their anchor and whose stored section is {@code stored( slug )}. */
+    private static final class ExpandingSource implements SectionCandidateSource {
+        private final List< CandidateSection > sections;
+        private final Function< String, List< MentionableChunk > > stored;
+        final List< String > lookups = new ArrayList<>();
+
+        ExpandingSource( final List< CandidateSection > sections, final Function< String, List< MentionableChunk > > stored ) {
+            this.sections = sections;
+            this.stored = stored;
+        }
+
+        @Override
+        public SectionCandidates candidates( final String query ) {
+            final Map< SectionKey, List< Integer > > pooled = new java.util.HashMap<>();
+            for ( final CandidateSection cs : sections ) {
+                pooled.put( new SectionKey( cs.slug(), cs.headingPath() ), List.of( 0 ) );
+            }
+            return SectionCandidates.of( sections, -1.0, false, pooled );
+        }
+
+        @Override
+        public List< MentionableChunk > sectionChunks( final String slug, final List< String > headingPath ) {
+            lookups.add( slug );
+            return stored.apply( slug );
+        }
+    }
+
+    private static MentionableChunk stored( final String slug, final int index, final String text ) {
+        return new MentionableChunk( UUID.randomUUID(), slug, index, List.of( "H" ), text );
+    }
+
+    private static DefaultBundleAssemblyService expandingService( final SectionCandidateSource source, final int max,
+                                                                  final java.util.function.Supplier< com.wikantik.api.livevalues.LiveValues > lv ) {
+        return new DefaultBundleAssemblyService(
+            new RetrievalRouting( Map.of( RetrievalMode.HYBRID, source ), RetrievalMode.HYBRID ), ( q, s ) -> s,
+            new CitationResolvers( slug -> Optional.of( "c-" + slug ), slug -> 1 ), max, BundleCoverageCalculator.defaults(),
+            new BundleOutputShaping( KneeCutoff.disabled(), new SectionExpansion( true, 400 ) ), lv );
+    }
+
+    @Test
+    void expandedSectionIsServedAndHashedAsStoredText() {
+        final String raw0 = "We hold " + StubLiveValues.TOKEN + " articles.";
+        final String raw1 = "Second half of the section.";
+        final ExpandingSource source = new ExpandingSource(
+            List.of( new CandidateSection( "Sizes", List.of( "H" ), raw0, 0.9 ) ),
+            slug -> List.of( stored( slug, 0, raw0 ), stored( slug, 1, raw1 ) ) );
+        final StubLiveValues stub = new StubLiveValues();
+
+        final BundleSection s = expandingService( source, 12, () -> stub ).assemble( "q" ).sections().get( 0 );
+
+        final String rawWhole = raw0 + "\n\n" + raw1;
+        assertEquals( "We hold " + StubLiveValues.VALUE + " articles.\n\n" + raw1, s.text() );
+        assertEquals( DefaultBundleAssemblyService.sha256( rawWhole ), s.citation().spanSha256() );
+        assertEquals( s.text(), s.citation().span() );
+    }
+
+    @Test
+    void expansionStopsAfterTwelveSections() {
+        final List< CandidateSection > twenty = new ArrayList<>();
+        for ( int i = 0; i < 20; i++ ) {
+            twenty.add( new CandidateSection( "P" + i, List.of( "H" ), "t" + i, 1.0 - i * 0.01 ) );
+        }
+        final ExpandingSource source = new ExpandingSource( twenty, slug -> List.of( stored( slug, 0, "t" + slug.substring( 1 ) ) ) );
+
+        final ContextBundle b = expandingService( source, 20, () -> null ).assemble( "q" );
+
+        assertEquals( 20, b.sections().size() );
+        assertEquals( 12, source.lookups.size(), "only the first twelve kept sections are looked up" );
+    }
+
+    @Test
+    void expansionFailureServesTheMatchedChunksAndStopsLookingUp() {
+        final List< CandidateSection > five = new ArrayList<>();
+        for ( int i = 0; i < 5; i++ ) {
+            five.add( new CandidateSection( "P" + i, List.of( "H" ), "matched" + i, 0.9 - i * 0.01 ) );
+        }
+        final ExpandingSource source = new ExpandingSource( five, slug -> { throw new IllegalStateException( "db down" ); } );
+
+        final ContextBundle b = expandingService( source, 12, () -> null ).assemble( "q" );
+
+        assertEquals( 1, source.lookups.size(), "after a failed lookup the rest of the bundle is not looked up" );
+        assertEquals( List.of( "matched0", "matched1", "matched2", "matched3", "matched4" ),
+            b.sections().stream().map( BundleSection::text ).toList() );
     }
 
     private static DefaultBundleAssemblyService denseService( final double topSim, final double... scores ) {

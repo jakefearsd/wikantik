@@ -60,6 +60,31 @@ class ContentChunkRepositoryTest {
     }
 
     @Test
+    void findBySectionReturnsOnlyThatPathInChunkOrder() {
+        repo.apply( "P", new ChunkDiff.Diff( List.of(
+            new Chunk( "P", 0, List.of( "T", "A" ), "a0", 2, 1, "h0" ),
+            new Chunk( "P", 1, List.of( "T", "B" ), "b1", 2, 1, "h1" ),
+            new Chunk( "P", 2, List.of( "T", "A" ), "a2", 2, 1, "h2" ),
+            new Chunk( "P", 3, List.of( "T", "A" ), "a3", 2, 1, "h3" ) ), List.of(), List.of() ) );
+
+        final List< ContentChunkRepository.MentionableChunk > got = repo.findBySection( "P", List.of( "T", "A" ) );
+
+        assertEquals( List.of( 0, 2, 3 ), got.stream().map( ContentChunkRepository.MentionableChunk::chunkIndex ).toList() );
+        assertEquals( List.of( "a0", "a2", "a3" ), got.stream().map( ContentChunkRepository.MentionableChunk::text ).toList() );
+        assertEquals( List.of( "T", "A" ), got.get( 0 ).headingPath() );
+        assertEquals( "P", got.get( 0 ).pageName() );
+    }
+
+    @Test
+    void findBySectionOfAnotherPageIsEmpty() {
+        repo.apply( "P", new ChunkDiff.Diff( List.of(
+            new Chunk( "P", 0, List.of( "T", "A" ), "a0", 2, 1, "h0" ) ), List.of(), List.of() ) );
+
+        assertTrue( repo.findBySection( "Q", List.of( "T", "A" ) ).isEmpty() );
+        assertTrue( repo.findBySection( "P", List.of( "T" ) ).isEmpty(), "a prefix of the path is another section" );
+    }
+
+    @Test
     void updateKeepsIdAndUpdatesHash() {
         final Chunk c0 = new Chunk( "P", 0, List.of(), "v1", 2, 1, "h1" );
         repo.apply( "P", new ChunkDiff.Diff( List.of( c0 ), List.of(), List.of() ) );

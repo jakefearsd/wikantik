@@ -589,3 +589,21 @@ Recipe: the evidence-run recipe in `docs/superpowers/plans/2026-12-15-knowledge-
 | treatment (page-cap, max 2) | | | | | | |
 
 Ship criterion: recall@12 >= control and recall@6 >= control, with mean distinct pages @6 up.
+
+## R13 whole-section expansion measurement gate (2026-12-15)
+
+Recipe: the evidence-run recipe in `docs/superpowers/plans/2026-12-15-knowledge-mcp-search-repairs-phase-3.md`, on a deployment holding the production corpus and dense index. Also record the p95 assemble latency of each arm (expansion adds one chunk query per kept section, at most 12 per bundle).
+
+- Control arm: `wikantik.bundle.expand.enabled = false`.
+- Treatment arm: `wikantik.bundle.expand.enabled = true` with `wikantik.bundle.expand.max_tokens = 400`; repeat with 300 and 600 and record all three.
+
+| arm | recall@12 | recall@6 | meanSectionTokens | tokensPerGoldHit | p95 assemble latency | verdict |
+|---|---|---|---|---|---|---|
+| control (off) | | | | | | |
+| treatment (max_tokens 300) | | | | | | |
+| treatment (max_tokens 400) | | | | | | |
+| treatment (max_tokens 600) | | | | | | |
+
+Ship criterion (spec): tokensPerGoldHit does not rise, and recall@12 >= control.
+
+Turning it on changes `text` and `citation.spanSha256` on `GET /api/bundle` and with `cite: "full"` (the hash covers the expanded raw section, not one stored chunk), so the flip needs its own `SA-<n>` entry in `SimpleAgilityDecisionLog`.

@@ -18,6 +18,10 @@
  */
 package com.wikantik.knowledge.bundle;
 
+import com.wikantik.knowledge.chunking.ContentChunkRepository.MentionableChunk;
+
+import java.util.List;
+
 /**
  * Supplies the candidate sections for a context bundle, before rerank → dedup →
  * cite → top-N. Two implementations: {@link RetrievalSectionSource} (the original
@@ -31,4 +35,12 @@ public interface SectionCandidateSource {
 
     /** Candidate sections for the query (best-first) plus the top dense cosine. */
     SectionCandidates candidates( String query );
+
+    /**
+     * The stored chunks of one section in chunk order, for whole-section expansion. A source that holds no chunk
+     * store answers an empty list, which leaves every section as retrieved.
+     */
+    default List< MentionableChunk > sectionChunks( final String slug, final List< String > headingPath ) {
+        return List.of();
+    }
 }

@@ -102,7 +102,13 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
         final Map< String, Double > denseCosById = new java.util.HashMap<>();
         for ( final ScoredChunk sc : dense ) denseCosById.put( sc.chunkId().toString(), sc.score() );
 
-        return SectionCandidates.of( groupToSections( fusedIds, byId, denseCosById ), topSim, !lexicalOnly );
+        return SectionCandidates.of( groupToSections( fusedIds, byId, denseCosById ), topSim, !lexicalOnly,
+            pooledIndexes( fusedIds, byId ) );
+    }
+
+    @Override
+    public List< MentionableChunk > sectionChunks( final String slug, final List< String > headingPath ) {
+        return chunkRepo.findBySection( slug, headingPath );
     }
 
     /** One ranked chunk for the debug/sweep endpoint: id + raw ranker score. */
@@ -169,5 +175,22 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
                 maxCos.getOrDefault( e.getKey(), 0.0 ) ) );
         }
         return out;
+    }
+
+    /**
+     * Per section, the distinct chunk indexes among the fused chunks in fused order: the first-fused chunk (the one
+     * {@link #groupToSections} takes the section's text from) leads.
+     */
+    static Map< SectionKey, List< Integer > > pooledIndexes( final List< String > fusedIds,
+                                                             final Map< UUID, MentionableChunk > byId ) {
+        final Map< SectionKey, List< Integer > > pooled = new LinkedHashMap<>();
+        for ( final String fid : fusedIds ) {
+            final MentionableChunk c = byId.get( UUID.fromString( fid ) );
+            if ( c == null ) continue;
+            final List< Integer > indexes = pooled.computeIfAbsent(
+                new SectionKey( c.pageName(), c.headingPath() ), k -> new ArrayList<>() );
+            if ( !indexes.contains( c.chunkIndex() ) ) indexes.add( c.chunkIndex() );
+        }
+        return pooled;
     }
 }

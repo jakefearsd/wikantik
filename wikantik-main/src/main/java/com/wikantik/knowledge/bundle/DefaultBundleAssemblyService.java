@@ -42,6 +42,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -59,6 +60,7 @@ public final class DefaultBundleAssemblyService implements BundleAssemblyService
     private final int maxSections;
     private final BundleCoverageCalculator coverageCalc;
     private final KneeCutoff knee;
+    private final SectionExpansion expansion;
     private final Supplier< LiveValues > liveValues;
 
     /**
@@ -167,6 +169,21 @@ public final class DefaultBundleAssemblyService implements BundleAssemblyService
                                          final BundleCoverageCalculator coverageCalc,
                                          final KneeCutoff knee,
                                          final Supplier< LiveValues > liveValues ) {
+        this( routing, reranker, citations, maxSections, coverageCalc, BundleOutputShaping.of( knee ), liveValues );
+    }
+
+    /**
+     * As above with the output shaping (knee cutoff and whole-section expansion) as one parameter object. Expansion
+     * is applied to the raw text of each kept section among the first {@link BundleServiceWiring#MAX_SECTIONS}, so
+     * the citation hash covers the expanded raw span and the served text is that span with live values expanded.
+     */
+    public DefaultBundleAssemblyService( final RetrievalRouting routing,
+                                         final SectionReranker reranker,
+                                         final CitationResolvers citations,
+                                         final int maxSections,
+                                         final BundleCoverageCalculator coverageCalc,
+                                         final BundleOutputShaping shaping,
+                                         final Supplier< LiveValues > liveValues ) {
         this.liveValues = liveValues == null ? () -> null : liveValues;
         Objects.requireNonNull( routing.sources().get( routing.defaultMode() ),
             "defaultMode must be present in sources" );
@@ -178,7 +195,8 @@ public final class DefaultBundleAssemblyService implements BundleAssemblyService
         this.sectionLinksOf = citations.sectionLinksOf();
         this.maxSections = maxSections;
         this.coverageCalc = coverageCalc;
-        this.knee = knee;
+        this.knee = shaping.knee();
+        this.expansion = shaping.expansion();
     }
 
     @Override
@@ -217,7 +235,7 @@ public final class DefaultBundleAssemblyService implements BundleAssemblyService
         final int cut = cand.denseCosineScale()
             ? knee.effectiveN( cand.sections(), cand.topSimilarity(), effectiveMax )
             : effectiveMax;
-        final List< BundleSection > out = citeAndDedup( ranked, cut, liveValues.get() );
+        final List< BundleSection > out = citeAndDedup( ranked, cut, liveValues.get(), src, cand );
         final double coverageTop = cand.denseCosineScale() && cand.topSimilarity() >= 0
             ? out.stream().mapToDouble( BundleSection::score ).max().orElse( 0.0 )
             : cand.topSimilarity();
@@ -245,24 +263,51 @@ public final class DefaultBundleAssemblyService implements BundleAssemblyService
 
     /** Dedup by (slug, heading-path), drop un-citable sections, cite, link, and cap at {@code cut}. */
     private List< BundleSection > citeAndDedup( final List< CandidateSection > ranked, final int cut,
-                                                final LiveValues lv ) {
+                                                final LiveValues lv, final SectionCandidateSource src,
+                                                final SectionCandidates cand ) {
         final Set< SectionKey > seen = new LinkedHashSet<>();
         final Map< String, Function< List< String >, String > > pageLinks = new HashMap<>();  // one page read per bundle
         final List< BundleSection > out = new ArrayList<>();
+        final AtomicBoolean lookupFailed = new AtomicBoolean();  // one failed chunk lookup ends expansion for this bundle
         for ( final CandidateSection cs : ranked ) {
             if ( !seen.add( new SectionKey( cs.slug(), cs.headingPath() ) ) ) continue;  // dedup by (slug, heading-path)
             final String canonical = canonicalIdOf.apply( cs.slug() ).orElse( null );
             if ( canonical == null ) continue;         // can't cite an un-versioned page; skip
             // Chunks store the raw token; serve what a reader sees. Anchors are keyed by expanded headings.
             final List< String > headingPath = expandedPath( cs.headingPath(), lv );
-            final String text = lv == null ? cs.text() : lv.expandBody( cs.text() );
+            final String raw = rawText( cs, cand, src, out.size(), lookupFailed );
+            final String text = lv == null ? raw : lv.expandBody( raw );
             final CitationHandle cite = new CitationHandle(
-                canonical, versionOf.apply( cs.slug() ), headingPath, text, sha256( cs.text() ) );
+                canonical, versionOf.apply( cs.slug() ), headingPath, text, sha256( raw ) );
             final String url = pageLinks.computeIfAbsent( cs.slug(), sectionLinksOf ).apply( headingPath );
             out.add( new BundleSection( canonical, cs.slug(), headingPath, text, cs.denseScore(), cite, url ) );
             if ( out.size() >= cut ) break;             // top-N (dynamic when knee enabled)
         }
         return out;
+    }
+
+    /**
+     * The section's text as stored: its whole-section expansion when that is on and {@code keptSoFar} is within the
+     * first {@link BundleServiceWiring#MAX_SECTIONS} (a briefing asks for a larger pool, and each expansion is a
+     * query), else the candidate's own text. A failed lookup keeps the candidate's text.
+     */
+    private String rawText( final CandidateSection cs, final SectionCandidates cand, final SectionCandidateSource src,
+                            final int keptSoFar, final AtomicBoolean lookupFailed ) {
+        if ( !expansion.enabled() || lookupFailed.get() || keptSoFar >= BundleServiceWiring.MAX_SECTIONS ) {
+            return cs.text();
+        }
+        final List< Integer > pooled = cand.pooled( new SectionKey( cs.slug(), cs.headingPath() ) );
+        if ( pooled.isEmpty() ) {
+            return cs.text();
+        }
+        try {
+            return expansion.expand( cs, pooled, src.sectionChunks( cs.slug(), cs.headingPath() ) );
+        } catch ( final RuntimeException e ) {
+            lookupFailed.set( true );
+            LOG.warn( "Whole-section expansion failed for '{}' {}; serving matched chunks for the rest of this bundle: {}",
+                cs.slug(), cs.headingPath(), e.getMessage(), e );
+            return cs.text();
+        }
     }
 
     private static List< String > expandedPath( final List< String > headingPath, final LiveValues lv ) {

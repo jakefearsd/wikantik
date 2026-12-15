@@ -19,6 +19,7 @@
 package com.wikantik.knowledge.bundle;
 
 import java.util.List;
+import java.util.Map;
 
 /** Candidate sections for a query plus the true top dense cosine (for the coverage signal).
  *  topSimilarity is -1.0 when no dense similarity is available (e.g. embedder down,
@@ -32,10 +33,21 @@ import java.util.List;
  *  {@link HybridChunkSectionSource} path also sets this true (denseScore = the maximum real dense
  *  cosine over the section's fused chunks, 0.0 if BM25-only; the section text is the first-fused chunk's). {@link RetrievalSectionSource} leaves it false
  *  via the 2-arg {@link #of} — the safe default so the knee no-ops rather than truncating on a
- *  scale it can't compare.</p> */
-record SectionCandidates( List< CandidateSection > sections, double topSimilarity, boolean denseCosineScale ) {
+ *  scale it can't compare.</p>
+ *
+ *  <p>{@code pooledChunkIndexes} says, per section, which of its chunks the source retrieved: the chunk indexes,
+ *  the one whose text the section carries first, then the others in score order. Empty for a source that does
+ *  not know (whole-section expansion then leaves the section alone).</p> */
+record SectionCandidates( List< CandidateSection > sections, double topSimilarity, boolean denseCosineScale,
+                          Map< SectionKey, List< Integer > > pooledChunkIndexes ) {
     SectionCandidates {
         sections = sections == null ? List.of() : List.copyOf( sections );
+        pooledChunkIndexes = pooledChunkIndexes == null ? Map.of() : Map.copyOf( pooledChunkIndexes );
+    }
+
+    SectionCandidates( final List< CandidateSection > sections, final double topSimilarity,
+                       final boolean denseCosineScale ) {
+        this( sections, topSimilarity, denseCosineScale, Map.of() );
     }
 
     /** 2-arg overload — safe default: {@code denseCosineScale = false}, so the knee no-ops
@@ -47,5 +59,15 @@ record SectionCandidates( List< CandidateSection > sections, double topSimilarit
     static SectionCandidates of( final List< CandidateSection > sections, final double topSimilarity,
                                  final boolean denseCosineScale ) {
         return new SectionCandidates( sections, topSimilarity, denseCosineScale );
+    }
+
+    static SectionCandidates of( final List< CandidateSection > sections, final double topSimilarity,
+                                 final boolean denseCosineScale, final Map< SectionKey, List< Integer > > pooled ) {
+        return new SectionCandidates( sections, topSimilarity, denseCosineScale, pooled );
+    }
+
+    /** The retrieved chunk indexes of a section, anchor first; empty when the source did not record them. */
+    List< Integer > pooled( final SectionKey key ) {
+        return pooledChunkIndexes.getOrDefault( key, List.of() );
     }
 }

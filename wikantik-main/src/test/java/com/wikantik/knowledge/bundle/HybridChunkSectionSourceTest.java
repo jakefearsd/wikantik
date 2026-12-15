@@ -104,4 +104,23 @@ class HybridChunkSectionSourceTest {
         assertEquals( "PageB", out.get( 1 ).slug() );
         assertEquals( 0.60, out.get( 1 ).denseScore(), 1e-9 );
     }
+
+    @Test
+    void pooledIndexesListTheAnchorFirst() {
+        final UUID c1 = UUID.fromString( "00000000-0000-0000-0000-0000000000c1" );
+        final UUID c2 = UUID.fromString( "00000000-0000-0000-0000-0000000000c2" );
+        final UUID c3 = UUID.fromString( "00000000-0000-0000-0000-0000000000c3" );
+        final Map< UUID, MentionableChunk > byId = new LinkedHashMap<>();
+        byId.put( A1, new MentionableChunk( A1, "PageA", 4, List.of( "Intro" ), "anchor" ) );
+        byId.put( c1, new MentionableChunk( c1, "PageA", 2, List.of( "Intro" ), "earlier" ) );
+        byId.put( c2, new MentionableChunk( c2, "PageA", 5, List.of( "Intro" ), "later" ) );
+        byId.put( c3, new MentionableChunk( c3, "PageB", 0, List.of( "Details" ), "other" ) );
+
+        final Map< SectionKey, List< Integer > > pooled = HybridChunkSectionSource.pooledIndexes(
+            List.of( A1.toString(), c3.toString(), c1.toString(), c2.toString(), A1.toString() ), byId );
+
+        assertEquals( List.of( 4, 2, 5 ), pooled.get( new SectionKey( "PageA", List.of( "Intro" ) ) ),
+            "the first-fused chunk leads, then the others in fused order, no repeats" );
+        assertEquals( List.of( 0 ), pooled.get( new SectionKey( "PageB", List.of( "Details" ) ) ) );
+    }
 }

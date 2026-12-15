@@ -224,6 +224,39 @@ public class ContentChunkRepository extends JdbcSupport {
     }
 
     /**
+     * Every stored chunk of one section, {@code (page_name, heading_path)}, ordered by {@code chunk_index}. Reads the
+     * database directly (the id cache cannot answer by section) so a re-chunked page is seen as it now is.
+     *
+     * @param pageName    the wiki page name
+     * @param headingPath the section's heading path
+     * @return the section's chunks; empty when the page has no such section
+     */
+    public List< MentionableChunk > findBySection( final String pageName, final List< String > headingPath ) {
+        final String sql = "SELECT id, page_name, chunk_index, heading_path, text "
+                         + "FROM kg_content_chunks WHERE page_name = ? AND heading_path = ? ORDER BY chunk_index";
+        try {
+            return query( sql, ps -> {
+                ps.setString( 1, pageName );
+                ps.setArray( 2, ps.getConnection().createArrayOf( "text", headingPath.toArray( new String[ 0 ] ) ) );
+            }, ContentChunkRepository::mapMentionableChunk );
+        } catch( final SQLException e ) {
+            LOG.warn( "Failed to find chunks of section '{}' {}: {}", pageName, headingPath, e.getMessage() );
+            throw new RuntimeException( "findBySection failed for " + pageName, e );
+        }
+    }
+
+    private static MentionableChunk mapMentionableChunk( final ResultSet rs ) throws SQLException {
+        final Array hp = rs.getArray( 4 );
+        final String[] parts = hp == null ? null : (String[]) hp.getArray();
+        return new MentionableChunk(
+            rs.getObject( 1, UUID.class ),
+            rs.getString( 2 ),
+            rs.getInt( 3 ),
+            parts == null ? List.of() : List.of( parts ),
+            rs.getString( 5 ) );
+    }
+
+    /**
      * Raw DB fetch — the pre-cache code path. Package-private for unit tests
      * that want to exercise the SQL without the cache short-circuit.
      */
@@ -234,22 +267,7 @@ public class ContentChunkRepository extends JdbcSupport {
             return query( sql, ps -> {
                 final UUID[] arr = ids.toArray( new UUID[ 0 ] );
                 ps.setArray( 1, ps.getConnection().createArrayOf( "uuid", arr ) );
-            }, rs -> {
-                final Array hp = rs.getArray( 4 );
-                final List< String > headingPath;
-                if( hp == null ) {
-                    headingPath = List.of();
-                } else {
-                    final String[] parts = (String[]) hp.getArray();
-                    headingPath = parts == null ? List.of() : List.of( parts );
-                }
-                return new MentionableChunk(
-                    rs.getObject( 1, UUID.class ),
-                    rs.getString( 2 ),
-                    rs.getInt( 3 ),
-                    headingPath,
-                    rs.getString( 5 ) );
-            } );
+            }, ContentChunkRepository::mapMentionableChunk );
         } catch( final SQLException e ) {
             LOG.warn( "Failed to find chunks by ids (count={}): {}", ids.size(), e.getMessage(), e );
             throw new RuntimeException( "findByIds failed", e );

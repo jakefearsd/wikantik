@@ -36,6 +36,7 @@ import java.util.Properties;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -475,4 +476,24 @@ class BundleServiceWiringTest {
         org.junit.jupiter.api.Assertions.assertFalse( url.contains( "{" ), url );
     }
 
+    @Test
+    void expansionDefaultsOffAndReadsMaxTokens() {
+        assertEquals( SectionExpansion.disabled(), BundleServiceWiring.expansionFrom( null ) );
+        final SectionExpansion byDefault = BundleServiceWiring.expansionFrom( new Properties() );
+        assertFalse( byDefault.enabled() );
+        assertEquals( 400, byDefault.maxTokens() );
+
+        final Properties on = new Properties();
+        on.setProperty( "wikantik.bundle.expand.enabled", "true" );
+        on.setProperty( "wikantik.bundle.expand.max_tokens", "600" );
+        assertEquals( new SectionExpansion( true, 600 ), BundleServiceWiring.expansionFrom( on ) );
+
+        final Properties bad = new Properties();
+        bad.setProperty( "wikantik.bundle.expand.enabled", "yes" );
+        bad.setProperty( "wikantik.bundle.expand.max_tokens", "lots" );
+        assertEquals( new SectionExpansion( false, 400 ), BundleServiceWiring.expansionFrom( bad ),
+            "an unreadable value falls back to the default" );
+        bad.setProperty( "wikantik.bundle.expand.max_tokens", "0" );
+        assertEquals( 400, BundleServiceWiring.expansionFrom( bad ).maxTokens() );
+    }
 }

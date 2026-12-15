@@ -27,6 +27,7 @@ import com.wikantik.api.core.Page;
 import com.wikantik.api.knowledge.ContextRetrievalService;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.providers.PageProvider;
+import com.wikantik.knowledge.chunking.ContentChunkRepository.MentionableChunk;
 import com.wikantik.pagegraph.spine.PageCanonicalIdsDao;
 import org.junit.jupiter.api.Test;
 
@@ -36,10 +37,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -85,6 +88,32 @@ class BundleFlagOffGoldenTest {
             sec( "RetroFormats", 0.58, "Relational databases store rows.\nUnrelated to retros.", "Retrospectives", "Relational Model" ) );
     }
 
+    /**
+     * The fixture candidates, each pooling chunk 0, over a chunk store holding a longer stored section than the
+     * candidate's text: were whole-section expansion wrongly on by default, the served text would change.
+     */
+    private static final class StoredChunksSource implements SectionCandidateSource {
+        @Override
+        public SectionCandidates candidates( final String query ) {
+            final List< CandidateSection > sections = fixture();
+            final Map< SectionKey, List< Integer > > pooled = new HashMap<>();
+            for ( final CandidateSection cs : sections ) {
+                pooled.put( new SectionKey( cs.slug(), cs.headingPath() ), List.of( 0 ) );
+            }
+            return SectionCandidates.of( sections, 0.91, true, pooled );
+        }
+
+        @Override
+        public List< MentionableChunk > sectionChunks( final String slug, final List< String > headingPath ) {
+            final String own = fixture().stream()
+                .filter( cs -> cs.slug().equals( slug ) && cs.headingPath().equals( headingPath ) )
+                .map( CandidateSection::text ).findFirst().orElse( "" );
+            return List.of(
+                new MentionableChunk( UUID.randomUUID(), slug, 0, headingPath, own ),
+                new MentionableChunk( UUID.randomUUID(), slug, 1, headingPath, "A stored continuation of this section." ) );
+        }
+    }
+
     private static BundleAssemblyService shippedService() throws IOException {
         final Properties shipped = new Properties();
         try ( InputStream in = Files.newInputStream( SHIPPED_INI ) ) {
@@ -101,7 +130,7 @@ class BundleFlagOffGoldenTest {
         when( pm.getPageWithoutMetadata( anyString(), anyInt() ) ).thenReturn( page );
         when( pm.getPureText( anyString(), anyInt() ) ).thenReturn( null );
         final ContextRetrievalService retrieval = mock( ContextRetrievalService.class );
-        final SectionCandidateSource source = q -> SectionCandidates.of( fixture(), 0.91, true );
+        final SectionCandidateSource source = new StoredChunksSource();
         return BundleServiceWiring.build( retrieval, Map.of( RetrievalMode.HYBRID, source ), dao, pm, shipped );
     }
 

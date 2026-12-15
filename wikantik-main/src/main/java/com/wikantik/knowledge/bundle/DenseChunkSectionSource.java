@@ -94,6 +94,30 @@ public final class DenseChunkSectionSource implements SectionCandidateSource {
         final double topSim = out.isEmpty() ? -1.0 : out.get( 0 ).denseScore();
         // denseScore here IS the dense cosine (sc.score()) — same scale as topSim — so the
         // knee cutoff is valid on this path; opt in via the 3-arg `of`.
-        return SectionCandidates.of( out, topSim, true );
+        return SectionCandidates.of( out, topSim, true, pooledIndexes( top, byId ) );
+    }
+
+    @Override
+    public List< MentionableChunk > sectionChunks( final String slug, final List< String > headingPath ) {
+        return chunkRepo.findBySection( slug, headingPath );
+    }
+
+    /**
+     * Per section, the distinct chunk indexes among the retrieved chunks, best score first: the best-scoring chunk
+     * (the one whose text the section carries; the earlier one on a tie) leads.
+     */
+    static Map< SectionKey, List< Integer > > pooledIndexes( final List< ScoredChunk > top,
+                                                             final Map< UUID, MentionableChunk > byId ) {
+        final List< ScoredChunk > byScore = new ArrayList<>( top );
+        byScore.sort( Comparator.comparingDouble( ScoredChunk::score ).reversed() );
+        final Map< SectionKey, List< Integer > > pooled = new LinkedHashMap<>();
+        for ( final ScoredChunk sc : byScore ) {
+            final MentionableChunk c = byId.get( sc.chunkId() );
+            if ( c == null ) continue;
+            final List< Integer > indexes = pooled.computeIfAbsent(
+                new SectionKey( c.pageName(), c.headingPath() ), k -> new ArrayList<>() );
+            if ( !indexes.contains( c.chunkIndex() ) ) indexes.add( c.chunkIndex() );
+        }
+        return pooled;
     }
 }

@@ -50,7 +50,7 @@ final class BundleRerankers {
 
     /**
      * Selects the section reranker from config. If {@code wikantik.bundle.rerank.chain} is set
-     * (CSV of stage names: {@code mmr}, {@code metadata-boost}), builds an ordered
+     * (CSV of stage names: {@code mmr}, {@code metadata-boost}, {@code nav-demote}), builds an ordered
      * {@link SectionRerankChain} from it — {@code confidenceOf} (slug → {@link Confidence}) feeds
      * the {@code metadata-boost} stage, which is skipped when null. Otherwise the bundle ships
      * dense-ordered (identity).
@@ -74,6 +74,7 @@ final class BundleRerankers {
             switch ( name ) {
                 case "" -> { /* empty token from stray comma — ignore */ }
                 case "mmr" -> stages.add( new MmrSectionReranker( mmrLambda( props ) ) );
+                case "nav-demote" -> stages.add( new NavDemoteSectionReranker() );
                 case "metadata-boost" -> {
                     if ( confidenceOf == null ) {
                         LOG.warn( "rerank stage 'metadata-boost' requested but no confidence lookup wired; skipping" );

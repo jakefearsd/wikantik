@@ -303,6 +303,17 @@ class BundleServiceWiringTest {
     }
 
     @Test
+    void rerankChainNavDemote_buildsChainContainingNavDemote() {
+        final Properties p = new Properties();
+        p.setProperty( "wikantik.bundle.rerank.chain", "nav-demote" );
+        final SectionReranker r = BundleRerankers.rerankerFor( p );
+        assertInstanceOf( SectionRerankChain.class, r );
+        final SectionRerankChain chain = (SectionRerankChain) r;
+        assertEquals( 1, chain.stages().size() );
+        assertInstanceOf( NavDemoteSectionReranker.class, chain.stages().get( 0 ) );
+    }
+
+    @Test
     void rerankChainUnknownStage_isSkipped() {
         final Properties p = new Properties();
         p.setProperty( "wikantik.bundle.rerank.chain", "mmr, bogus" );

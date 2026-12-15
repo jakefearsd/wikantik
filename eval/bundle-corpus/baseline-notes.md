@@ -560,3 +560,17 @@ questions — but tuning ≥2 coupled knobs on n=9 risks overfitting. The honest
 prerequisite is the roadmap's `[AGENT]` step: extend the multi-hop set to 15–25
 questions FIRST, then tune against a set large enough to trust. Both fusion modes
 ship (behind the default-off flag) as measured, documented dead-ends.
+
+## R11 nav-demote measurement gate (2026-12-15)
+
+Recipe: the evidence-run recipe in `docs/superpowers/plans/2026-12-15-knowledge-mcp-search-repairs-phase-3.md`, on a deployment holding the production corpus and dense index.
+
+- Control arm: `wikantik.bundle.rerank.chain =` (blank).
+- Treatment arm: `wikantik.bundle.rerank.chain = nav-demote`.
+
+| arm | recall@12 | recall@6 | meanSectionTokens | tokensPerGoldHit | verdict |
+|---|---|---|---|---|---|
+| control (blank) | | | | | |
+| treatment (nav-demote) | | | | | |
+
+Ship criterion: recall@12 >= control (the stage only reorders, so a fall means a navigational section was gold: inspect before shipping), recall@6 >= control, tokensPerGoldHit <= control.

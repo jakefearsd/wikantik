@@ -207,18 +207,6 @@ public final class RestJson {
     }
 
     /**
-     * {@link #parseJsonBody(HttpServletRequest, HttpServletResponse, long)} for a route whose body is optional: an
-     * absent or blank body (whatever its {@code Content-Length} says, chunked included) is an empty object.
-     *
-     * @return the parsed object, an empty object for no body, or {@code null} once a 413 or 400 has been sent
-     */
-    public static JsonObject parseOptionalJsonBody( final HttpServletRequest request,
-                                                    final HttpServletResponse response, final long maxChars )
-            throws IOException {
-        return JsonBodyReader.parseBounded( request, response, maxChars, true );
-    }
-
-    /**
      * D23: returns a short, library-neutral description of the parser failure. Strips
      * any URLs (e.g. links to GSON's documentation) and Java class names, so the
      * client never sees that we use GSON.

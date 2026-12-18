@@ -20,7 +20,7 @@ function signalAuthRequired(status, path) {
 }
 
 async function request(path, options = {}) {
-  const { signal, extraErrorCodes, silent, headers: callerHeaders, ...rest } = options;
+  const { signal, extraErrorCodes, headers: callerHeaders, ...rest } = options;
   const resp = await fetch(`${BASE}${path}`, {
     credentials: 'same-origin',
     headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', ...callerHeaders },
@@ -39,8 +39,7 @@ async function request(path, options = {}) {
 
   if (!resp.ok) {
     const body = await resp.json().catch(() => ({ message: resp.statusText }));
-    // A silent (background) request never raises the auth-required event: only a user action may send someone to log in.
-    if (!silent) signalAuthRequired(resp.status, path);
+    signalAuthRequired(resp.status, path);
     // Caller-supplied custom status → app-level code mapping. Lets callers
     // surface domain errors (rebuild_in_flight, hybrid_disabled, …) without
     // duplicating the entire fetch/error-envelope dance.
@@ -79,11 +78,6 @@ async function postMultipart(path, form) {
     throw Object.assign(new Error(body.message || resp.statusText), { status: resp.status, body });
   }
   return body;
-}
-
-/** Multipart POST (a FormData body) with the error contract of request(): `status` and `body` on the thrown Error. */
-export function multipartRequest(path, form) {
-  return postMultipart(path, form);
 }
 
 function vaultForm(file, { clusterMode = 'folders', cluster = '' } = {}, planHash) {

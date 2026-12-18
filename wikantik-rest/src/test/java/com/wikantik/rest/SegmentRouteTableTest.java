@@ -40,50 +40,35 @@ class SegmentRouteTableTest {
         return request;
     }
 
-    private static SegmentRouteTable< String > table( final String prefix, final String method,
-                                                      final String pattern, final String handler ) {
-        final SegmentRouteTable.Builder< String > builder =
-            prefix == null ? SegmentRouteTable.builder() : SegmentRouteTable.builder( prefix );
-        return builder.add( method, pattern, handler ).build();
-    }
-
-    @Test
-    void aPrefixedTableStripsThePrefixFromServletPathPlusPathInfo() {
-        final SegmentRouteTable< String > t = table( "/api/things", "GET", "", "x" );
-        assertArrayEquals( new String[] { "items", "7" }, t.segments( request( "/api/things", "/items/7" ) ) );
+    private static SegmentRouteTable< String > table( final String method, final String pattern,
+                                                      final String handler ) {
+        return SegmentRouteTable.< String >builder().add( method, pattern, handler ).build();
     }
 
     @Test
     void aPathInfoTableIgnoresTheServletPath() {
-        final SegmentRouteTable< String > t = table( null, "GET", "", "x" );
+        final SegmentRouteTable< String > t = table( "GET", "", "x" );
         assertArrayEquals( new String[] { "t1", "comments" },
             t.segments( request( "/api/anything-else", "/t1/comments" ) ) );
     }
 
     @Test
     void noPathIsNoSegments() {
-        final SegmentRouteTable< String > t = table( null, "GET", "", "x" );
+        final SegmentRouteTable< String > t = table( "GET", "", "x" );
         assertEquals( 0, t.segments( request( null, null ) ).length );
         assertEquals( 0, t.segments( request( "/a", "/" ) ).length );
-        assertEquals( 0, table( "/api/things", "GET", "", "x" ).segments( request( "/api/things", null ) ).length );
     }
 
     @Test
     void emptySegmentsAreDropped() {
-        final SegmentRouteTable< String > t = table( null, "GET", "", "x" );
+        final SegmentRouteTable< String > t = table( "GET", "", "x" );
         assertArrayEquals( new String[] { "a", "b" }, t.segments( request( null, "//a//b/" ) ) );
         assertArrayEquals( new String[] { "x" }, t.segments( request( null, "//x" ) ) );
     }
 
     @Test
-    void aPrefixedPathOutsideThePrefixIsTakenWhole() {
-        final SegmentRouteTable< String > t = table( "/api/things", "GET", "", "x" );
-        assertArrayEquals( new String[] { "7", "rotate" }, t.segments( request( null, "/7/rotate" ) ) );
-    }
-
-    @Test
     void placeholdersCaptureInOrder() {
-        final SegmentRouteTable< String > t = table( null, "PATCH", "{}/comments/{}", "edit" );
+        final SegmentRouteTable< String > t = table( "PATCH", "{}/comments/{}", "edit" );
         final SegmentRouteTable.Match< String > match =
             t.match( "PATCH", new String[] { "t1", "comments", "c9" } ).orElseThrow();
         assertEquals( "edit", match.handler() );
@@ -92,7 +77,7 @@ class SegmentRouteTableTest {
 
     @Test
     void theEmptyPatternIsTheRoot() {
-        final SegmentRouteTable< String > t = table( null, "POST", "", "create" );
+        final SegmentRouteTable< String > t = table( "POST", "", "create" );
         assertEquals( "create", t.match( "POST", t.segments( request( null, null ) ) ).orElseThrow().handler() );
         assertEquals( "create", t.match( "POST", t.segments( request( null, "/" ) ) ).orElseThrow().handler(),
             "a trailing slash is the same route" );
@@ -101,7 +86,7 @@ class SegmentRouteTableTest {
 
     @Test
     void aMethodOrSegmentCountMismatchMatchesNothing() {
-        final SegmentRouteTable< String > t = table( null, "DELETE", "items/{}", "drop" );
+        final SegmentRouteTable< String > t = table( "DELETE", "items/{}", "drop" );
         assertTrue( t.match( "GET", new String[] { "items", "1" } ).isEmpty() );
         assertTrue( t.match( "DELETE", new String[] { "items" } ).isEmpty() );
         assertTrue( t.match( "DELETE", new String[] { "items", "1", "x" } ).isEmpty() );

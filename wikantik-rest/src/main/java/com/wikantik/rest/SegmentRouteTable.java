@@ -62,35 +62,19 @@ final class SegmentRouteTable< H > {
     }
 
     private final List< Route< H > > routes;
-    private final String prefix;
 
-    private SegmentRouteTable( final String prefix, final List< Route< H > > routes ) {
-        this.prefix = prefix;
+    private SegmentRouteTable( final List< Route< H > > routes ) {
         this.routes = List.copyOf( routes );
     }
 
     /** Collects routes for a table of paths read from the path info (what follows the servlet's mapping). */
     static < H > Builder< H > builder() {
-        return new Builder<>( null );
-    }
-
-    /**
-     * Collects routes for a table of paths read from servlet path plus path info with {@code prefix} removed, for
-     * a servlet one class serves under several mappings of which only the prefix is stable, for example
-     * {@code /api/attachments}.
-     */
-    static < H > Builder< H > builder( final String prefix ) {
-        return new Builder<>( prefix );
+        return new Builder<>();
     }
 
     /** Collects routes; {@link #build()} seals them into a table. */
     static final class Builder< H > {
-        private final String prefix;
         private final List< Route< H > > routes = new ArrayList<>();
-
-        private Builder( final String prefix ) {
-            this.prefix = prefix;
-        }
 
         /** Registers {@code handler} for {@code method} (upper case) on {@code pattern}. */
         Builder< H > add( final String method, final String pattern, final H handler ) {
@@ -99,7 +83,7 @@ final class SegmentRouteTable< H > {
         }
 
         SegmentRouteTable< H > build() {
-            return new SegmentRouteTable<>( prefix, routes );
+            return new SegmentRouteTable<>( routes );
         }
     }
 
@@ -112,17 +96,9 @@ final class SegmentRouteTable< H > {
         return out;
     }
 
-    /** The non-empty segments of the request path, under this table's prefix if it has one. */
+    /** The non-empty segments of the request's path info. */
     String[] segments( final HttpServletRequest request ) {
-        final String pathInfo = request.getPathInfo() == null ? "" : request.getPathInfo();
-        String path = pathInfo;
-        if ( prefix != null ) {
-            final String servletPath = request.getServletPath() == null ? "" : request.getServletPath();
-            path = servletPath + pathInfo;
-            if ( path.startsWith( prefix ) ) {
-                path = path.substring( prefix.length() );
-            }
-        }
+        final String path = request.getPathInfo() == null ? "" : request.getPathInfo();
         final List< String > out = new ArrayList<>();
         for ( final String s : path.split( "/" ) ) {
             if ( !s.isEmpty() ) {

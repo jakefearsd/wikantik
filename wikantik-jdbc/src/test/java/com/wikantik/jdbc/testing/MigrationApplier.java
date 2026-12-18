@@ -152,6 +152,12 @@ public final class MigrationApplier {
         }
     }
 
+    /** Applies one migration file in its own transaction and records it in {@code schema_migrations}. */
+    public static void applyFile( final Connection conn, final Path file, final String appUser )
+            throws SQLException {
+        applyOne( conn, file, appUser );
+    }
+
     private static void applyOne( final Connection conn, final Path file, final String appUser )
             throws SQLException {
         final String name = file.getFileName().toString();

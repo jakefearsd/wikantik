@@ -18,10 +18,11 @@
  */
 package com.wikantik.auth.apikeys;
 
-import com.wikantik.jdbc.testing.PostgresTestDb;
+import com.wikantik.jdbc.testing.IsolatedPostgresDb;
 import com.wikantik.jdbc.testing.RequiresPostgres;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -40,12 +41,17 @@ class UnknownStoredScopeAccessTest {
 
     private static final String TOKEN = ApiKeyService.TOKEN_PREFIX + "retired-work-scope";
 
+    private IsolatedPostgresDb db;
     private ApiKeyService service;
 
+    /** A database of its own, with the scope constraint dropped: the shared schema no longer admits {@code work}. */
     @BeforeEach
     void setUp() throws Exception {
-        final DataSource ds = PostgresTestDb.createDataSource();
-        PostgresTestDb.truncate( "api_keys" );
+        db = IsolatedPostgresDb.create();
+        final DataSource ds = db.dataSource();
+        try ( Connection c = ds.getConnection(); java.sql.Statement st = c.createStatement() ) {
+            st.execute( "ALTER TABLE api_keys DROP CONSTRAINT api_keys_scope_chk" );
+        }
         try ( Connection c = ds.getConnection();
               PreparedStatement ps = c.prepareStatement(
                       "INSERT INTO api_keys (key_hash, principal_login, label, scope, created_at, created_by)"
@@ -54,6 +60,11 @@ class UnknownStoredScopeAccessTest {
             ps.executeUpdate();
         }
         service = new ApiKeyService( ds );
+    }
+
+    @AfterEach
+    void dropDatabase() throws Exception {
+        db.close();
     }
 
     private static final class Filter extends AbstractApiAccessFilter {

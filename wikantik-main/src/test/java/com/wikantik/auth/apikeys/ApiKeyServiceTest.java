@@ -20,6 +20,7 @@ package com.wikantik.auth.apikeys;
 
 import java.time.Duration;
 import static org.awaitility.Awaitility.await;
+import com.wikantik.jdbc.testing.IsolatedPostgresDb;
 import com.wikantik.jdbc.testing.PostgresTestDb;
 import com.wikantik.jdbc.testing.RequiresPostgres;
 import org.junit.jupiter.api.BeforeEach;
@@ -194,8 +195,20 @@ class ApiKeyServiceTest {
     // A stored scope this build does not know (e.g. the retired "work")
     // -----------------------------------------------------------------------
 
+    /**
+     * A database of its own whose {@code api_keys} scope constraint is dropped, so a row can hold a scope text the
+     * shared schema refuses (V104 removed {@code work}). The shared database is never altered.
+     */
+    private static IsolatedPostgresDb dbAcceptingAnyScope() throws SQLException {
+        final IsolatedPostgresDb db = IsolatedPostgresDb.create();
+        try ( Connection c = db.dataSource().getConnection(); java.sql.Statement st = c.createStatement() ) {
+            st.execute( "ALTER TABLE api_keys DROP CONSTRAINT api_keys_scope_chk" );
+        }
+        return db;
+    }
+
     /** Inserts a key row with a scope text written straight to the column; returns the plaintext token. */
-    private String insertRawScope( final String scopeText ) throws SQLException {
+    private static String insertRawScope( final DataSource dataSource, final String scopeText ) throws SQLException {
         final String token = ApiKeyService.TOKEN_PREFIX + "raw-" + scopeText;
         try ( Connection c = dataSource.getConnection();
               java.sql.PreparedStatement ps = c.prepareStatement(
@@ -210,29 +223,35 @@ class ApiKeyServiceTest {
 
     @Test
     void aStoredKeyWithAnUnknownScopeVerifiesAsAKeyThatMatchesNoScope() throws Exception {
-        final String token = insertRawScope( "work" );
+        try ( IsolatedPostgresDb db = dbAcceptingAnyScope() ) {
+            final ApiKeyService svc = new ApiKeyService( db.dataSource() );
+            final String token = insertRawScope( db.dataSource(), "work" );
 
-        final ApiKeyService.Record rec = assertDoesNotThrow( () -> service.verify( token ) ).orElseThrow();
+            final ApiKeyService.Record rec = assertDoesNotThrow( () -> svc.verify( token ) ).orElseThrow();
 
-        for ( final ApiKeyService.Scope required : ApiKeyService.Scope.values() ) {
-            assertFalse( rec.scope().matches( required ), "unknown scope must not satisfy " + required );
+            for ( final ApiKeyService.Scope required : ApiKeyService.Scope.values() ) {
+                assertFalse( rec.scope().matches( required ), "unknown scope must not satisfy " + required );
+            }
+            assertEquals( "alice", rec.principalLogin() );
         }
-        assertEquals( "alice", rec.principalLogin() );
     }
 
     @Test
     void anUnknownScopeKeyIsListedWithItsStoredTextAndCanBeRevoked() throws Exception {
-        final String token = insertRawScope( "work" );
-        final int id = service.verify( token ).orElseThrow().id();
+        try ( IsolatedPostgresDb db = dbAcceptingAnyScope() ) {
+            final ApiKeyService svc = new ApiKeyService( db.dataSource() );
+            final String token = insertRawScope( db.dataSource(), "work" );
+            final int id = svc.verify( token ).orElseThrow().id();
 
-        final List< ApiKeyService.Record > listed = assertDoesNotThrow( () -> service.list() );
-        assertEquals( 1, listed.size() );
-        assertEquals( ApiKeyService.Scope.UNKNOWN, listed.get( 0 ).scope() );
-        assertEquals( ApiKeyService.Scope.UNKNOWN, service.listByPrincipal( "alice" ).get( 0 ).scope() );
-        assertEquals( ApiKeyService.Scope.UNKNOWN, service.findById( id ).orElseThrow().scope() );
+            final List< ApiKeyService.Record > listed = assertDoesNotThrow( () -> svc.list() );
+            assertEquals( 1, listed.size() );
+            assertEquals( ApiKeyService.Scope.UNKNOWN, listed.get( 0 ).scope() );
+            assertEquals( ApiKeyService.Scope.UNKNOWN, svc.listByPrincipal( "alice" ).get( 0 ).scope() );
+            assertEquals( ApiKeyService.Scope.UNKNOWN, svc.findById( id ).orElseThrow().scope() );
 
-        assertTrue( service.revoke( id, "admin" ) );
-        assertTrue( service.verify( token ).isEmpty() );
+            assertTrue( svc.revoke( id, "admin" ) );
+            assertTrue( svc.verify( token ).isEmpty() );
+        }
     }
 
     private static class CountingDataSource implements DataSource {

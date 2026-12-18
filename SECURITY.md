@@ -59,7 +59,7 @@ Wikantik treats the following as in-scope:
 - Authentication bypass (JAAS, OAuth/SSO via pac4j, JDBC user database).
 - Authorisation bypass (page ACLs, policy_grants, group membership,
   private clusters, admin-only endpoints, MCP access filters, API-key
-  scopes, work-management agent tokens and roles).
+  scopes).
 - CSRF / SSRF / XSS / injection (SQL, HTML, JNDI, expression-language).
 - Insecure deserialization. We use `ObjectInputFilter` whitelists on
   every `ObjectInputStream` use; bypasses are in scope.
@@ -100,9 +100,7 @@ For reference, current production defaults include:
 - Bearer-token / API-key auth on every MCP server, with scopes:
   `mcp_read` (read-only, `/knowledge-mcp` only) and `mcp_admin` (full
   admin, `/wikantik-admin-mcp`), so a leaked read-only agent key can't
-  also write content. A `work` key reaches only `/api/work/*` and
-  `/work-mcp`; work agents carry their own `wka_` tokens, each capped by
-  a human sponsor. Key and agent-token requests never become sessions.
+  also write content.
 - Private clusters (`wikantik.access.privateClusters`) hide whole
   clusters from everyone but administrators and named groups on every
   surface, through one gate.

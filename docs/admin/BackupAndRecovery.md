@@ -20,7 +20,7 @@ Three independent copies of Wikantik's data exist at all times:
   application reads and writes every second. The volume key is `pgdata<major>`: it changes with every PostgreSQL
   major, because a major cannot open an older major's data directory, so the new key starts on an empty volume and
   the old one stays as the rollback (the upgrade is a dump and restore:
-  [WikantikOperations §1.27](WikantikOperations.md#127-major-postgresql-upgrade)).
+  [WikantikOperations §1.18](WikantikOperations.md#118-major-postgresql-upgrade)).
 
 - **Copy 2 — tiered local snapshots on the app host.** The `backup` sidecar (a `postgres:19-alpine`
   container running `crond`) fires `docker/backup/backup.sh` on a three-tier schedule. Each run

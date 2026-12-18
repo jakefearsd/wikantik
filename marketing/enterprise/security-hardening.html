@@ -176,8 +176,7 @@
           <ul>
             <li><strong>JDBC plugin disabled by default.</strong> The <code>[{JDBCPlugin}]</code> plugin, which runs page-authored SQL against the wiki's datasource, is off (<code>wikantik.plugin.jdbc.enabled</code>) and is checked before anything else. Enable it only if you accept that a high-privilege database role will run editor-supplied SQL.</li>
             <li><strong>SSRF protection on connector fetches.</strong> An <code>EgressGuard</code> validates every outbound HTTP(S) request a connector makes: non-http(s) schemes are rejected, and any host resolving to loopback, private, link-local (including the <code>169.254.169.254</code> cloud metadata address), multicast, or IPv6 unique-local addresses is blocked by default. Every redirect hop is re-validated. An operator can allow an internal crawl deliberately with a JVM system property.</li>
-            <li><strong>Scoped API keys.</strong> <code>mcp_read</code> reaches the knowledge MCP read-only, <code>mcp_admin</code> the full admin MCP, <code>tools</code> the OpenAPI endpoints, and <code>work</code> only work management. Self-service users can mint only the narrow ones, and every use of the legacy <code>mcp</code> alias is logged.</li>
-            <li><strong>Outbound and inbound work-management paths.</strong> Webhooks are off by default, https only, pass the same egress guard and are signed with HMAC-SHA256. The code-host hook accepts only a body signed with the product's secret, and every refusal is one identical 404, so it does not reveal which products exist.</li>
+            <li><strong>Scoped API keys.</strong> <code>mcp_read</code> reaches the knowledge MCP read-only, <code>mcp_admin</code> the full admin MCP, and <code>tools</code> the OpenAPI endpoints. Self-service users can mint only the narrow ones, and every use of the legacy <code>mcp</code> alias is logged.</li>
             <li><strong>Admin areas can be granted one at a time.</strong> A scoped <code>admin</code> policy grant opens a single <code>/admin/*</code> area without making the holder a full administrator.</li>
           </ul>
 
@@ -259,7 +258,6 @@
           <a href="/platform/connectors.html">Connectors</a>
           <a href="/platform/rich-editor.html">Rich editor</a>
           <a href="/platform/collaboration-and-feedback.html">Collaboration</a>
-          <a href="/platform/work-management.html">Work management</a>
         </div>
         <div class="footer-col">
           <h4>Enterprise</h4>

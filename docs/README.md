@@ -30,7 +30,6 @@ For people who read, write and organise pages in the web UI.
 | [PersonalZone](user/PersonalZone.md) | The signed-in sidebar panel and the Preferences page. |
 | [AccountAndLogin](user/AccountAndLogin.md) | Signing in (password or SSO), password reset, first-login password change, profile, personal API keys and signing out. |
 | [ObsidianImportExport](user/ObsidianImportExport.md) | Importing an Obsidian vault into the wiki and exporting pages as a vault. |
-| [WorkManagement](user/WorkManagement.md) | The project tracker at `/work`: projects, boards, sprints, agents and their sponsors, change records, deployments and intake, walked through in order. |
 
 ## Admins
 
@@ -84,7 +83,7 @@ For people who deploy, configure, secure and operate a wiki.
 
 | Guide | What it covers |
 |---|---|
-| [WikantikOperations](admin/WikantikOperations.md) | The operator handbook: deployment, tuning, private clusters, work management, search under load, health and metrics endpoints, backups, scripts under `bin/` and embeddings administration. |
+| [WikantikOperations](admin/WikantikOperations.md) | The operator handbook: deployment, tuning, private clusters, search under load, health and metrics endpoints, backups, scripts under `bin/` and embeddings administration. |
 | [AdminPanel](admin/AdminPanel.md) | Every screen under `/admin`, what it does and which REST endpoint backs it. |
 | [IndexRebuild](admin/IndexRebuild.md) | Rebuilding the Lucene index, chunks and embeddings. |
 | [DriftDashboard](admin/DriftDashboard.md) | Finding and burning down metadata drift, including stale citations. |

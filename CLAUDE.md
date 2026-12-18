@@ -139,13 +139,13 @@ Line coverage above 90% is a goal for this team: imperfect, but the one we pursu
 
 ### Module Structure
 
-What each module is and holds: [ProjectReference](docs/developer/ProjectReference.md#module-descriptions). Read a module's own CLAUDE.md before editing it (scim, ingest, plantuml, ontology, connectors, insights, work, work-mcp, agent-reports, rest). Rules that bind from here:
+What each module is and holds: [ProjectReference](docs/developer/ProjectReference.md#module-descriptions). Read a module's own CLAUDE.md before editing it (scim, ingest, plantuml, ontology, connectors, insights, agent-reports, rest). Rules that bind from here:
 
 - **wikantik-jdbc is the one way to touch the database.** `com.wikantik.jdbc.Jdbc` is the only data-access primitive (`JdbcSupport` is the `extends` convenience); `inTransaction` rolls back on any `Throwable`. Enforced by `JdbcAccessArchTest` (J-1; sole carve-out `JDBCPlugin`). **Adding a repository:** hold a `Jdbc`, write the migration first, test against `PostgresTestDb`; a multi-statement write gets a rollback test. ADR-0010.
 - `wikantik-cache-memcached` is **not wired into the WAR**: it is opt-in only.
 - `plantuml-mit` is **test-scope** in wikantik-main/-rest only and must never become compile scope.
 - `SyncOrchestrator.poll()` (connectors) never throws — load-bearing. SCIM Groups never grant Admin.
-- `wikantik-agent-reports`, `wikantik-insights` and `wikantik-work` depend on neither `wikantik-api` nor `wikantik-main`. Every work caller, every `/work-mcp` tool included, goes through `WorkService`; work ships dark behind `wikantik.work.enabled` (default `false`).
+- `wikantik-agent-reports` and `wikantik-insights` depend on neither `wikantik-api` nor `wikantik-main`.
 - `wikantik-ontology` is kept by decision.
 - MCP tools register **unconditionally**: a new tool must be added to `wikantik-mcp-instructions.txt` **and** `McpProtocolIT.EXPECTED_TOOLS` (else `InstructionsRegistryDriftTest`/`McpInstructionsDriftIT`/`McpProtocolIT` fail).
 
@@ -163,7 +163,6 @@ Every agent-facing surface (endpoint, module, protocol, auth): [ProjectReference
 - Connector fetches pass `EgressGuard` (SSRF policy, re-checked on every redirect hop); `wikantik.connectors.egress.allowPrivate=true` opts a deliberate internal crawl back in.
 - Render caches skip viewer-dependent output — a render that consults the caller's session/ACLs (e.g. ACL-aware `InsertPage`, `$username`) must flag itself via `Context.VAR_VIEWER_SENSITIVE`, which excludes it from the principal-less document/HTML caches.
 - `ObjectInputFilter` whitelists on all `ObjectInputStream` usage.
-- API-key scopes (`ApiKeyService.Scope`; the full map is in [ProjectReference](docs/developer/ProjectReference.md#api-key-scopes)): the `work` scope matches only itself and `all`, and no other scope reaches `/api/work/*` or `/work-mcp`. A `work` key acts as its owner, never an agent (agents carry their own `wka_…` token). A credential request (key or agent token) there carries no principal and never becomes a session (`WorkApiKeyFilter`, `AgentTokenAuth.isCredentialRequest`).
 - Public identity is the **display name** (`users.full_name`, unique, `ProfileNameRules`). Login names show only to their owner and admin surfaces — resolve them through `PublicIdentity`; authorship is stored as the login (`AuthorKeys`). Strip `[{ALLOW …}]` for reader surfaces only via `com.wikantik.auth.acl.AclDirectiveText` — never call `AclDirectives` directly.
 - SSO binds on `wikantik.sso.identityClaim` (default `sub`) and never adopts a non-SSO local account of the same name (fails closed without the `sso.subject` marker). The SAML `/sso/callback` is CSRF-exempt by design; login rotates the session; failures redirect to `/login?error=` (dual-registered SPA route).
 
@@ -187,7 +186,6 @@ Read the linked design doc before touching its subsystem. Status: [ProjectRefere
   - The one blocking rule (duplicate declaration → 422) ships **dark**: `wikantik.cluster_declaration.enforcement.enabled=false`. Everything else is a WARNING on `/admin/drift`.
   - **Corpus divergence (read before ANY corpus-wide content work):** `docs/wikantik-pages/` and the prod page store are different corpora — **prod is authoritative, the checkout is a mirror**. Plan from the live index (`list_clusters`/`list_pages_by_filter`), never the repo. Prod pages carry prod-only `**Cluster Hub:**` footers and CRLF line endings — preserve both when pushing repo text (three-way merge from the last release tag, not a blind overwrite). Measure the gap with `CorpusDivergenceCli`.
 - **[RetrievalExperimentHarness.md](docs/wikantik-pages/RetrievalExperimentHarness.md)**, **[IndexingSupport.md](docs/admin/IndexingSupport.md)**.
-- **[Work management design](docs/superpowers/specs/2026-11-15-work-management-design.md)** — the plans' "Decisions" sections record what the owner settled where it is silent.
 - **[RAG-as-a-Service design](docs/superpowers/specs/2026-06-13-rag-as-a-service-and-knowledge-base-design.md)** — assemble a ranked, de-duplicated, version-pinned-**cited** context bundle, NEVER a synthesized answer (ADR-0001). Keep `BundleServiceWiring` off the `getManager` allow-list (DecompositionArchTest R-2).
 - **[Structured page curation](docs/superpowers/specs/2026-06-08-structured-page-curation-design.md)** — the server-authoritative `FrontmatterSchema` validates every save path (REST + MCP). **Gotcha:** field-value checks are WARNINGS (only malformed YAML returns 422), so legacy corpus pages still save; SnakeYAML pre-parses `date`/`audience`.
 

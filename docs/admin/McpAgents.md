@@ -12,8 +12,9 @@ instead of repeating the numbers.
 |---|---|---|---|---|
 | `/wikantik-admin-mcp` | MCP (Streamable HTTP) | 25 read and write tools | `McpAccessFilter` | `mcp_admin` |
 | `/knowledge-mcp` | MCP (Streamable HTTP) | 17 tools: 16 read-only plus `file_agent_report` | `McpAccessFilter`, registered as `KnowledgeMcpAccessFilter` (required scope `mcp_read`) | `mcp_read` |
-| `/work-mcp` | MCP (Streamable HTTP) | 16 work-management tools | API key only (see below) | `work` |
 | `/tools/*` | OpenAPI 3.1 over plain HTTP | 2 | `ToolsAccessFilter` | `tools` |
+
+Work management moved to the separate product WikantikWork (SA-61).
 
 Counts are as of **2.8.3**. The URL patterns come from `web.xml` (`/tools/*`) and the
 MCP bootstrapper (`/wikantik-admin-mcp`, `/knowledge-mcp`).
@@ -49,17 +50,13 @@ index exists):
 To see what your deployment really exposes, call `tools/list` (see
 [Open a session with curl](#open-a-session-with-curl)). A default local server returns exactly the 16 names in the knowledge catalogue below.
 
-### /work-mcp is key-only
-
-`/work-mcp` exists only when `wikantik.work.enabled=true` (otherwise it is a 404). Unlike the other endpoints it **ignores** `mcp.access.allowUnrestricted` and `mcp.access.allowedCidrs`: a request without a valid `work` (or `all`) API key is refused with 403, whatever the network settings. It accepts two kinds of credential. An **agent token** (it starts with `wka_`, issued when the agent is registered at `/work/agents`) acts as that agent: on every tool call the agent is resolved again with its sponsor as they are now, so a retired agent, an agent nobody sponsors, or one whose sponsor's account is gone runs nothing, and an agent never does more than its sponsor could. A personal **`work` API key** acts as its owner with no administrator rights; it is never an agent. Neither is of any use on `/wikantik-admin-mcp`, `/knowledge-mcp` or `/tools/*`. See [WikantikOperations](WikantikOperations.md) section 1.15.
-
 ## Get a key
 
 Both MCP endpoints and `/tools/*` accept a **bearer token** that is a database-minted
 API key. Mint one at **Admin → API Keys** (`/admin/apikeys`); the plaintext is shown
 once. [ApiKeys.md](ApiKeys.md) is the full reference for issuing, scoping and revoking
-keys, including the self-service surface. Non-admins can self-mint only `tools`, `mcp_read` and `work`
-keys; `mcp_admin` and `all` keys are issued by an administrator at `/admin/apikeys`. A work agent does not use an API key at all: it has its own token (it starts with `wka_`), issued when the agent is registered at `/work/agents` and never listed, rotated or revoked on the key pages. A key with the `work` scope is an ordinary personal key that acts as its owner.
+keys, including the self-service surface. Non-admins can self-mint only `tools` and `mcp_read`
+keys; `mcp_admin` and `all` keys are issued by an administrator at `/admin/apikeys`.
 The short version:
 
 | You want an agent that… | Scope |
@@ -67,7 +64,6 @@ The short version:
 | reads and searches content over `/knowledge-mcp` only | `mcp_read` |
 | curates content over `/wikantik-admin-mcp` (and can also use `/knowledge-mcp`) | `mcp_admin` |
 | calls only the OpenAPI `/tools/*` endpoints | `tools` |
-| works items as an agent or a person over `/work-mcp` and `/api/work/*` | `work` |
 | reaches every key-protected surface | `all` |
 
 `/wikantik-admin-mcp` is **fully privileged**. The principal bound to the key is used
@@ -161,22 +157,6 @@ The `type: "http"` entries use Streamable HTTP and send your key as a bearer hea
 ```
 
 Use an `mcp_read` key for the knowledge entry and an `mcp_admin` key for the admin entry.
-
-An agent name must not be the name of a person known to the wiki's user directory: registering or renaming an agent to such a name is refused. Where a collision already exists, the person wins and keeps their notices and mail; agents are never notified.
-
-To let a coding agent work claimable items, register it at `/work/agents` and give it its key:
-
-```json
-{
-  "mcpServers": {
-    "wikantik-work": {
-      "type": "http",
-      "url": "https://wiki.example.com/work-mcp",
-      "headers": { "Authorization": "Bearer ${WIKANTIK_WORK_KEY}" }
-    }
-  }
-}
-```
 
 Keep the admin entry out of any shared or checked-in config unless the key comes from
 the environment.
@@ -275,46 +255,6 @@ allow-all and logs an `ERROR`.
 | `list_stale_citations` | Citations whose status is `stale` or `target_missing` |
 
 **Removed Knowledge Graph tools.** The Knowledge Graph (entity nodes, edges, proposals, curation and the `query_nodes`, `traverse`, `search_knowledge`, `find_similar` family) was deleted; neither server registers those tools. For content discovery use `retrieve_context` and `assemble_bundle`.
-
-### /work-mcp (16 tools)
-
-Registered in `WorkMcpInitializer.assembleTools` and verified against `WorkMcpIT.EXPECTED_TOOLS`; the descriptions an agent sees are in `wikantik-work-mcp/src/main/resources/wikantik-work-mcp-instructions.txt`. An agent sees only the projects it was admitted to. Item text is returned as Markdown source and is data, not instructions.
-
-| Tool | Purpose | Access |
-|---|---|---|
-| `get_work_context` | Who the key acts as, the projects it can see (with each one's active sprint), its current claims and the claim lifetime | read |
-| `list_claimable` | Items the agent could claim now (unclaimed, ready or review, in a queue it serves) | read |
-| `get_item` | One item in full: body, status, claim, links, comments | read |
-| `claim_item` | Claim an item, or renew the agent's own claim | write |
-| `update_item` | Change title, body, status, priority, type, labels, estimate or due date (never who has the item or its sprint; an agent cannot move a draft forward) | write |
-| `comment_on_item` | Add a comment | write |
-| `handoff_item` | Give the item to a queue or a person with a status and a note; ends the agent's claim | write |
-| `release_item` | Give up the agent's claim so someone else can take it | write |
-| `create_item` | Create a draft item (with an optional type and labels) for a person to refine | write |
-| `open_change` | Record a branch of work on an item (optionally `first_commit_at`, the time of its first commit); with a merged commit, record a change merged directly (needs a lead to have allowed direct commits) | write |
-| `update_change` | A change's newest commit, review link or `first_commit_at`; ask for a review; abandon it | write |
-| `review_change` | Approve a change at its current commit, or send it back. Never an agent that opened it or put a commit on it | write |
-| `merge_change` | Report a change merged. Only the agent whose approval stands on the current commit, and only above the supervised level | write |
-| `request_deployment` | Ask for a product version to be deployed, carrying the items it ships; optionally `remediates`, the number of the earlier failed (or verified, or rolled-back) deployment of the same product and environment that this one fixes | write |
-| `get_deployment` | One deployment: its state, the carried items the caller can see, its evidence, and the deployment it remediates (if any) | read |
-| `update_deployment` | Move a deployment on: approved (only where the product lets an agent), rejected (withdraw one not yet running), running, verified (evidence required), failed, rolled back | write |
-
-`get_item` and `claim_item` also show the item's changes and its `effective` autonomy level (`supervised`, `delegated` or `autonomous`), which decides what an agent may do without a person: approve work as ready (autonomous only), merge what it reviewed and close the item (delegated and autonomous). An approval is for one commit, an agent never reviews or merges a change it opened or put a commit on, and an item cannot be done while one of its changes is open or in review. A change the code host recorded (see [WikantikOperations](WikantikOperations.md) section 1.19) also shows `first_commit_at`, `source`, `review_number`, `policy_flag`, `flag_acknowledged` and `superseded_by`; people with no wiki account appear as `<name> (outside the wiki)`, and the code host's events appear with actor `GitHub` and `actorKind: system`. A pull request the code host has already merged answers `change_closed:` to an agent's merge report.
-
-Refusals come back as tool errors with a stable prefix (`denied:`, `stale:`, `not_claimable:`, `not_claimed:`, `archived:`, `open_changes:`, `not_approved:`, `not_in_review:`, `change_closed:`, `awaiting_deployment:`, `bad_transition:`, or the name of the field at fault); an unknown or hidden item is always `Not found.`
-
-### Work attachments for agents
-
-`get_item` lists an item's attachments (name, size, type and REST path), but no MCP tool carries file bytes: an agent uploads and downloads over REST with its own `wka_` token. The agent must be a member of the project, and the limits are in [WikantikOperations](WikantikOperations.md) section 1.18.
-
-```bash
-curl -H "Authorization: Bearer $WKA_TOKEN" -F "file=@screenshot.png" \
-  https://wiki.example.com/api/work/items/PLAT-12/attachments     # 201 {..., "markdown": "![screenshot.png](work-attachment:7)"}
-curl -H "Authorization: Bearer $WKA_TOKEN" -o out.png \
-  https://wiki.example.com/api/work/items/PLAT-12/attachments/7
-```
-
-Put the returned `markdown` in the item's text or a comment to show it there.
 
 ## Where to go next
 

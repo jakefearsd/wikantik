@@ -63,7 +63,7 @@
       { "@type": "Question", "name": "Which MCP clients work with Wikantik?",
         "acceptedAnswer": { "@type": "Answer", "text": "Any client that speaks the Model Context Protocol over Streamable HTTP will work — Claude Desktop, Claude Code, and compatible agent frameworks. For clients that use OpenAPI rather than MCP, the /tools/* endpoint exposes search_wiki and get_page as standard JSON tools." } },
       { "@type": "Question", "name": "Is the MCP server read-only?",
-        "acceptedAnswer": { "@type": "Answer", "text": "The /knowledge-mcp server is strictly read-only — 16 retrieval and navigation tools with no write surface. The /wikantik-admin-mcp server adds 22 write and analytics tools for curators who need to create, update, and audit content, including answering reader comment threads. A third endpoint, /work-mcp, carries 16 work-management tools. You choose which server to expose to which agent." } },
+        "acceptedAnswer": { "@type": "Answer", "text": "The /knowledge-mcp server is strictly read-only — 16 retrieval and navigation tools with no write surface. The /wikantik-admin-mcp server adds 22 write and analytics tools for curators who need to create, update, and audit content, including answering reader comment threads. You choose which server to expose to which agent." } },
       { "@type": "Question", "name": "How is MCP access controlled?",
         "acceptedAnswer": { "@type": "Answer", "text": "Both MCP servers sit behind access filters that require a bearer token (a database-minted API key) or a source IP on a configured CIDR allowlist, and they fail closed when neither is configured. No credential, no tool calls. The same page-level ACLs that protect the web UI are enforced on retrieval results." } }
     ] }
@@ -99,7 +99,7 @@
         <header class="doc-head">
           <p class="eyebrow">Platform</p>
           <h1>A knowledge base MCP server: your wiki as a tool surface for AI agents</h1>
-          <p class="doc-lede">Wikantik exposes native Model Context Protocol servers over Streamable HTTP — one for reading and retrieval, one for curation and analytics, and a third for work management — so your AI agents can query, cite, and manage your knowledge base without scraping HTML or parsing sitemaps. If you are looking for a knowledge base MCP server your whole team can write to, this is the built-in kind: the wiki is the MCP server.</p>
+          <p class="doc-lede">Wikantik exposes native Model Context Protocol servers over Streamable HTTP — one for reading and retrieval and one for curation and analytics — so your AI agents can query, cite, and manage your knowledge base without scraping HTML or parsing sitemaps. If you are looking for a knowledge base MCP server your whole team can write to, this is the built-in kind: the wiki is the MCP server.</p>
         </header>
         <div class="doc-body">
 
@@ -107,8 +107,8 @@
           <p>The Model Context Protocol is a standard that lets AI agents call tools on a server and get structured, actionable results — no web scraping, no parsing prose, no guessing at content structure. When your knowledge base exposes an MCP server, an agent can ask "what does this wiki say about hybrid retrieval?" and get a cited answer rather than a wall of search-result URLs to follow.</p>
           <p>Most wikis have no agent interface at all. Agents that need to cite knowledge have to scrape the rendered HTML, hope the layout is consistent, and strip the navigation from the content. Wikantik was designed with this problem in mind from the start.</p>
 
-          <h2>The servers: read, curate, and work</h2>
-          <p>Wikantik ships distinct MCP servers, each with a different trust boundary. Two serve the knowledge base; a third, optional one serves work management:</p>
+          <h2>The servers: read and curate</h2>
+          <p>Wikantik ships distinct MCP servers, each with a different trust boundary. One is read-only and one is for curators:</p>
 
           <h3>/knowledge-mcp — 16 read-only tools</h3>
           <p>The <code>/knowledge-mcp</code> endpoint is the safe, read-only interface for retrieval agents, coding assistants, and any other tool that needs to find and cite your content. Its 16 tools cover:</p>
@@ -138,11 +138,8 @@
           </ul>
           <p>The same access scheme applies, with scoped keys: an <code>mcp_read</code> key is confined to the read-only <code>/knowledge-mcp</code> endpoint, while an <code>mcp_admin</code> key (formerly just <code>mcp</code>, which is still accepted as an alias) unlocks the admin surface. You decide which agents get admin access. Treat an <code>mcp_admin</code> key as an admin credential: the admin tools are fully privileged and are not filtered by page ACLs or private clusters.</p>
 
-          <h3>/work-mcp — 16 work-management tools</h3>
-          <p>The <code>/work-mcp</code> endpoint is the agent surface of <a href="/platform/work-management.html">work management</a>. Its 16 tools let an agent see its context, find claimable items, claim and hand off work, comment, update items, open and merge changes, and request deployments. It is key-only: it ignores the IP allowlist, and it accepts only a <code>work</code>-scoped API key or an agent's own <code>wka_</code> token. An agent never does more than its sponsor could. The endpoint exists only when work management is switched on (<code>wikantik.work.enabled</code>, off by default); otherwise it returns 404.</p>
-
           <div class="callout">
-            <p>These tool counts reflect a fully-configured deployment (as on the live Wikantik instance): <strong>16 tools</strong> on <code>/knowledge-mcp</code>, <strong>22 tools</strong> on <code>/wikantik-admin-mcp</code> and <strong>16 tools</strong> on <code>/work-mcp</code>; minimal installs with retrieval disabled register fewer. The design principle is compound operations — fewer, higher-level tool calls rather than chatty per-field round trips. See the <a href="https://wiki.wikantik.com/wiki/GoodMcpDesign">Good MCP Design</a> article for the reasoning.</p>
+            <p>These tool counts reflect a fully-configured deployment (as on the live Wikantik instance): <strong>16 tools</strong> on <code>/knowledge-mcp</code>, and <strong>22 tools</strong> on <code>/wikantik-admin-mcp</code>; minimal installs with retrieval disabled register fewer. The design principle is compound operations — fewer, higher-level tool calls rather than chatty per-field round trips. See the <a href="https://wiki.wikantik.com/wiki/GoodMcpDesign">Good MCP Design</a> article for the reasoning.</p>
           </div>
 
           <h2>How an agent uses it</h2>
@@ -168,11 +165,11 @@
             </details>
             <details>
               <summary>Is the MCP server read-only?</summary>
-              <p>The <code>/knowledge-mcp</code> server is strictly read-only — 16 retrieval and navigation tools with no write surface. The <code>/wikantik-admin-mcp</code> server adds 22 write and analytics tools for curators who need to create, update, and audit content, including answering reader comment threads. A third endpoint, <code>/work-mcp</code>, carries 16 work-management tools. You choose which server to expose to which agent.</p>
+              <p>The <code>/knowledge-mcp</code> server is strictly read-only — 16 retrieval and navigation tools with no write surface. The <code>/wikantik-admin-mcp</code> server adds 22 write and analytics tools for curators who need to create, update, and audit content, including answering reader comment threads. You choose which server to expose to which agent.</p>
             </details>
             <details>
               <summary>How is MCP access controlled?</summary>
-              <p>Both MCP servers sit behind access filters (<code>KnowledgeMcpAccessFilter</code> and <code>McpAccessFilter</code>) that require a bearer token (a database-minted API key) or a source IP on a configured CIDR allowlist, and they fail closed when neither is configured. API keys are scoped: <code>mcp_read</code> is confined to <code>/knowledge-mcp</code>, <code>mcp_admin</code> unlocks the admin server, and <code>work</code> unlocks only work management. <code>/work-mcp</code> is key-only and ignores the allowlist. No credential, no tool calls. The same page-level ACLs that protect the web UI are enforced on retrieval results.</p>
+              <p>Both MCP servers sit behind access filters (<code>KnowledgeMcpAccessFilter</code> and <code>McpAccessFilter</code>) that require a bearer token (a database-minted API key) or a source IP on a configured CIDR allowlist, and they fail closed when neither is configured. API keys are scoped: <code>mcp_read</code> is confined to <code>/knowledge-mcp</code>, and <code>mcp_admin</code> unlocks the admin server. No credential, no tool calls. The same page-level ACLs that protect the web UI are enforced on retrieval results.</p>
             </details>
             <details>
               <summary>How is this different from building a knowledge base MCP server myself?</summary>
@@ -195,10 +192,6 @@
             <a class="related-card" href="/platform/agent-grade-content.html">
               <strong>Agent-grade content</strong>
               <span>Token-budgeted projections and verification metadata for reliable agent answers.</span>
-            </a>
-            <a class="related-card" href="/platform/work-management.html">
-              <strong>Work management</strong>
-              <span>The 16-tool /work-mcp endpoint: agents with sponsors, claims, change records and deployments.</span>
             </a>
             <a class="related-card" href="/platform/collaboration-and-feedback.html">
               <strong>Collaboration and feedback</strong>
@@ -237,7 +230,6 @@
           <a href="/platform/connectors.html">Connectors</a>
           <a href="/platform/rich-editor.html">Rich editor</a>
           <a href="/platform/collaboration-and-feedback.html">Collaboration</a>
-          <a href="/platform/work-management.html">Work management</a>
         </div>
         <div class="footer-col">
           <h4>Enterprise</h4>

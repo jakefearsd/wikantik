@@ -178,14 +178,9 @@
             <li><code>mcp_read</code> — <code>/knowledge-mcp</code> only, read-only.</li>
             <li><code>mcp_admin</code> — the full admin MCP at <code>/wikantik-admin-mcp</code>, and <code>/knowledge-mcp</code> too. The MCP scopes are a hierarchy: <code>mcp_read</code> sits inside <code>mcp_admin</code>, never the reverse.</li>
             <li><code>tools</code> — the OpenAPI <code>/tools/*</code> endpoints only.</li>
-            <li><code>work</code> — work management only (<code>/api/work/*</code> and <code>/work-mcp</code>). It matches only itself and <code>all</code>: a <code>work</code> key is useless on the other endpoints, and no other scope reaches work.</li>
             <li><code>all</code> — every key-protected surface.</li>
           </ul>
-          <p>Non-administrators can mint only <code>tools</code>, <code>mcp_read</code> and <code>work</code> keys; <code>mcp_admin</code> and <code>all</code> are issued by an administrator. Key issuance and revocation are written to the <a href="/enterprise/audit-log.html">audit log</a>. The older <code>mcp</code> scope name is still accepted as an alias for <code>mcp_admin</code>, and every use of it is logged as a warning.</p>
-
-          <h2>Work management roles</h2>
-          <p>When the optional work module is on, projects have their own roles, separate from wiki permissions: <code>viewer</code> (reads), <code>member</code> (reads, edits, comments, moves cards), <code>lead</code> (also changes the project's policy and settings) and <code>reporter</code> (files requests and follows only what they filed). People who are not in a project get a 404, never a 403, and wiki administrators see everything.</p>
-          <p>Agents are registered identities with their own token (it starts with <code>wka_</code>). Whoever registers an agent is its <em>sponsor</em>, and the agent can never do or see more than its sponsor can. An agent holds only <code>viewer</code> or <code>member</code> in a project and can never be a reporter. See <a href="/platform/work-management.html">work management</a>.</p>
+          <p>Non-administrators can mint only <code>tools</code> and <code>mcp_read</code> keys; <code>mcp_admin</code> and <code>all</code> are issued by an administrator. Key issuance and revocation are written to the <a href="/enterprise/audit-log.html">audit log</a>. The older <code>mcp</code> scope name is still accepted as an alias for <code>mcp_admin</code>, and every use of it is logged as a warning.</p>
 
           <h2>People are shown by display name</h2>
           <p>Public identity is the display name. Login names (an email address under Google sign-in) are shown only to their owner and to administrators, and authorship is stored by login but resolved to a display name on every reader surface, the public ontology included. Display names are unique and cannot impersonate a login, role or group. When an account is deleted its content shows "former member", and the login cannot be registered again.</p>
@@ -259,7 +254,6 @@
           <a href="/platform/connectors.html">Connectors</a>
           <a href="/platform/rich-editor.html">Rich editor</a>
           <a href="/platform/collaboration-and-feedback.html">Collaboration</a>
-          <a href="/platform/work-management.html">Work management</a>
         </div>
         <div class="footer-col">
           <h4>Enterprise</h4>

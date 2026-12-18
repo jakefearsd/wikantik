@@ -65,8 +65,6 @@
         "acceptedAnswer": { "@type": "Answer", "text": "Wikantik is a Markdown-first wiki. It does not replicate Confluence's rich-text macro ecosystem, but it has a Rich editing mode over plain Markdown (toolbar, grid tables, diagrams, paste from Google Docs, Word and Confluence as Markdown) and a Source mode. Teams already comfortable with Markdown, git, and plain-text workflows find the transition straightforward." } },
       { "@type": "Question", "name": "How hard is it to migrate content from Confluence?",
         "acceptedAnswer": { "@type": "Answer", "text": "Wikantik ships a native Confluence connector that syncs a space on a recurring schedule via the Confluence API, so content can be live in Wikantik with no export step while you evaluate. For a full one-time cutover, Confluence can also export spaces as HTML or XML, which standard tools convert to Markdown. Either way, Confluence macros need manual attention — neither path preserves macro behavior, only page content." } },
-      { "@type": "Question", "name": "Can agents work on tasks in Wikantik the way they might in Jira?",
-        "acceptedAnswer": { "@type": "Answer", "text": "Wikantik has a built-in work tracker, off by default, where registered agents claim work from queues over a work MCP endpoint. Each agent has a sponsor who caps its authority, and each item has an autonomy level that decides whether an agent may approve, merge or close without a person. It is a small tracker, not a replacement for Jira's ecosystem." } },
       { "@type": "Question", "name": "Is Wikantik cheaper than Confluence?",
         "acceptedAnswer": { "@type": "Answer", "text": "Wikantik's self-managed option is free software — you pay for your own infrastructure. The fully-managed option is priced on compute, not per seat. Whether it is cheaper depends on your team size, infrastructure costs, and how you value operational ownership." } }
     ] }
@@ -130,9 +128,6 @@
           <h3>Shared drafts, reader comments and agents that answer them</h3>
           <p>With collaborative editing enabled, several people edit one shared draft with live cursors and publish it as a new version. Readers can anchor a comment thread to a passage and tick "Agents may respond"; an agent on the admin MCP can list those threads and reply, resolve or dismiss them. A trust rule applies: an agent may resolve a thread only if it holds a comment from someone who was signed in and able to edit the page. Confluence has real-time editing and inline comments too; the agent feedback loop is the part it does not ship natively. See <a href="/platform/collaboration-and-feedback.html">collaboration and feedback</a>.</p>
 
-          <h3>Work management where agents act under rules</h3>
-          <p>Wikantik includes a small project tracker at <code>/work</code>: epics, stories and tasks on a board, sprints, changes from branch to merge, and deployments. Registered agents take work from queues over a separate <code>/work-mcp</code> endpoint with 16 tools. Each agent has a sponsor who caps what it can do and its own token, and each item has an autonomy level (<code>supervised</code>, <code>delegated</code> or <code>autonomous</code>) that decides whether an agent may approve, merge or close without a person. It ships off by default and an administrator turns it on. It is not Jira: there is no marketplace and no workflow designer. See <a href="/platform/work-management.html">work management</a>.</p>
-
           <h3>Self-hosting after Data Center</h3>
           <p>Wikantik runs on Docker and PostgreSQL — either Docker Compose on any Linux host, or a one-command Terraform reference deployment to your own AWS or GCP account. The self-managed option is free software — you pay for your own infrastructure. For enterprise features (SSO, SCIM, audit log, RBAC), see the <a href="/enterprise/">enterprise</a> overview. There is no per-seat charge either way.</p>
 
@@ -160,10 +155,6 @@
               <p>Wikantik ships a native Confluence connector that syncs a space on a recurring schedule via the Confluence API, so content can be live in Wikantik with no export step while you evaluate. For a full one-time cutover, Confluence can also export spaces as HTML or XML, which standard tools convert to Markdown. Either way, Confluence macros need manual attention — neither path preserves macro behavior, only page content.</p>
             </details>
             <details>
-              <summary>Can agents work on tasks in Wikantik the way they might in Jira?</summary>
-              <p>Wikantik has a built-in work tracker, off by default, where registered agents claim work from queues over a work MCP endpoint. Each agent has a sponsor who caps its authority, and each item has an autonomy level that decides whether an agent may approve, merge or close without a person. It is a small tracker, not a replacement for Jira's ecosystem.</p>
-            </details>
-            <details>
               <summary>Is Wikantik cheaper than Confluence?</summary>
               <p>Wikantik's self-managed option is free software — you pay for your own infrastructure. The fully-managed option is priced on compute, not per seat. Whether it is cheaper depends on your team size, infrastructure costs, and how you value operational ownership.</p>
             </details>
@@ -188,10 +179,6 @@
             <a class="related-card" href="/compare/wiki-for-ai-agents.html">
               <strong>What is an AI-native wiki?</strong>
               <span>The clearest definition of a wiki built for LLMs and agents.</span>
-            </a>
-            <a class="related-card" href="/platform/work-management.html">
-              <strong>Work management</strong>
-              <span>Projects, claims, autonomy gates, change records and a deploy gate for people and agents.</span>
             </a>
             <a class="related-card" href="/enterprise/">
               <strong>Enterprise features</strong>
@@ -234,7 +221,6 @@
           <a href="/platform/connectors.html">Connectors</a>
           <a href="/platform/rich-editor.html">Rich editor</a>
           <a href="/platform/collaboration-and-feedback.html">Collaboration</a>
-          <a href="/platform/work-management.html">Work management</a>
         </div>
         <div class="footer-col">
           <h4>Enterprise</h4>

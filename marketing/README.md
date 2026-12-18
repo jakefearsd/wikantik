@@ -8,7 +8,7 @@ and upload the bundle to the static host serving the `www` domain.
   teasers, compare table, hosting, lead form + inline JS).
 - `platform/` — hub + deep-dives on the product (MCP, hybrid retrieval, RAG context
   bundles, ontology/SPARQL, page graph, agent-grade content, structural spine,
-  connectors, the Rich editor, collaboration and the agent feedback loop, work management).
+  connectors, the Rich editor, collaboration and the agent feedback loop).
 - `enterprise/` — hub + deep-dives on security/identity/ops (SSO, SCIM, audit log,
   RBAC, security hardening, self-hosting & backup).
 - `compare/` — hub + comparison pages (vs Confluence, vs Notion, AI-native wiki).

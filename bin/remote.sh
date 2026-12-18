@@ -1403,7 +1403,7 @@ _pgu_refuse_single() {
     [[ "$2" == "bluegreen" ]] && return 0
     {
         echo "$1: REFUSED: blue/green hosts only; ${REMOTE_HOST} is in the $2 topology. Nothing was changed."
-        echo "    The manual route for a single-topology host is docs/admin/WikantikOperations.md section 1.27."
+        echo "    The manual route for a single-topology host is docs/admin/WikantikOperations.md section 1.18."
         [[ "${DRY_RUN}" -eq 1 ]] && echo "    A dry run assumes single: set DRY_RUN_TOPOLOGY=bluegreen to print the blue/green plan."
     } >&2
     exit 2
@@ -1420,12 +1420,12 @@ _pgu_server_major() {
 }
 
 # _pgu_after_swap_failure WHAT — the new server is in place but not proven: apps stay down. The one way on is
-# pg-rollback, then the re-upgrade procedure (WikantikOperations section 1.27).
+# pg-rollback, then the re-upgrade procedure (WikantikOperations section 1.18).
 _pgu_after_swap_failure() {
     {
         echo "pg-upgrade: FAILED after the switch: $1"
         echo "  The app containers are LEFT DOWN. The old data is untouched on volume ${PGU_OLD_VOLUME}."
-        echo "  Recover (docs/admin/WikantikOperations.md section 1.27, \"After a failure past the switch\"):"
+        echo "  Recover (docs/admin/WikantikOperations.md section 1.18, \"After a failure past the switch\"):"
         echo "    1. bin/remote.sh pg-rollback <REF>"
         echo "       REF: the release or git ref whose docker-compose.yml names ${PGU_OLD_IMAGE} and the old volume."
         echo "    2. Inspect or dump the new volume ${PGU_NEW_VOLUME}, then remove it on the host: docker volume rm ${PGU_NEW_VOLUME}"
@@ -1466,7 +1466,7 @@ Usage: bin/remote.sh [--dry-run] pg-upgrade
 
 A dump and restore onto a NEW data volume (the compose `db` volume); the old volume is left
 untouched as the rollback (see pg-rollback). Blue/green hosts only (a single-topology host is
-refused, exit 2; its manual route is docs/admin/WikantikOperations.md section 1.27). Run it from a
+refused, exit 2; its manual route is docs/admin/WikantikOperations.md section 1.18). Run it from a
 checkout whose compose files and bin/container.sh are already on the host, inside tmux or screen:
 it runs from this workstation. Steps (each prints "pg-upgrade N/9: ..."):
   1 preflight (changes nothing; exit 2 on refusal): server major vs target (equal and the state file
@@ -1568,7 +1568,7 @@ EOF
                 [[ -n "${last_rb}" && -n "${last_ok}" ]] && (( last_rb > last_ok )) && why="shows rolled_back= after the last verified upgrade"
                 echo "pg-upgrade: REFUSED: the server is already PostgreSQL ${run_major}, but ${REMOTE_REPO_DIR}/.pg-upgrade-state ${why}. Nothing was changed." >&2
                 echo "            Other pgdata volumes: ${others:-none}. The running volume may not hold the live data: run bin/remote.sh pg-rollback <REF>," >&2
-                echo "            then the re-upgrade procedure in docs/admin/WikantikOperations.md section 1.27 (\"After a failure past the switch\")." >&2
+                echo "            then the re-upgrade procedure in docs/admin/WikantikOperations.md section 1.18 (\"After a failure past the switch\")." >&2
                 exit 2
             fi
             if [[ -z "${others}" ]]; then
@@ -1577,7 +1577,7 @@ EOF
             fi
             echo "pg-upgrade: REFUSED: the server is already PostgreSQL ${run_major} but there is no state file, and the running volume is ${old_volume} while other pgdata volume(s) exist: ${others}. They probably hold the data and this one may be empty. Nothing was changed." >&2
             echo "            Check the data, then bin/remote.sh pg-rollback <REF> (to the old volume) and the re-upgrade procedure in" >&2
-            echo "            docs/admin/WikantikOperations.md section 1.27 (\"After a failure past the switch\")." >&2
+            echo "            docs/admin/WikantikOperations.md section 1.18 (\"After a failure past the switch\")." >&2
             exit 2
         fi
         if (( target_major < run_major )); then
@@ -1954,7 +1954,7 @@ EOF
         echo "  WARNING: revert the pin commit before the next deploy, or the next deploy ships the new compose again."
         echo "  The new volume ${new_volume} is left in place. It holds every write made since the cutover: dump it before"
         echo "  removing it (docker volume rm ${new_volume}); removing it discards those writes for good."
-        echo "  To upgrade again: docs/admin/WikantikOperations.md section 1.27, \"After a failure past the switch\"."
+        echo "  To upgrade again: docs/admin/WikantikOperations.md section 1.18, \"After a failure past the switch\"."
         echo "  If you redeploy instead of upgrading again, first remove docker-compose.yml.pg-upgrade on the host: the cp guard"
         echo "  keeps a stale copy and a later rollback would restore it."
     }

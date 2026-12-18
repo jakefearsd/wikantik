@@ -52,12 +52,8 @@ stream. The canonical record of what shipped is
 - **The agent comment loop** (2.5.20) — readers anchor comments to
   passages and can let agents answer; the admin MCP lists and answers
   threads under a trust rule.
-- **Work management** (2.5.21–2.8.x) — projects, boards, sprints, change
-  records with autonomy gates, deployments with a deploy gate, flow
-  figures, inbox and webhooks, and intake for outside reporters. Coding
-  agents claim work from queues through `/work-mcp` with their own
-  tokens, each capped by a human sponsor. On in production, off by
-  default.
+- **Work management** (2.5.21–2.8.x) — moved to the separate product
+  WikantikWork (SA-61).
 - **Access and search operations** — private clusters (2.5.16),
   noindexed clusters and 410 Gone for retired pages (2.8.3), and
   adaptive query-embedding concurrency that sheds to BM25 instead of

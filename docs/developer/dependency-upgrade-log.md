@@ -675,7 +675,7 @@ case, I want to take them now, and get this work done."). Supersedes the earlier
 
 ## PostgreSQL 19.0 — 2026-12-10
 
-PostgreSQL 19.0 was published 2026-11-19, so it passes the two-week rule. Spec: `docs/superpowers/specs/2026-12-10-postgresql-19-upgrade-evaluation.md`; procedure: WikantikOperations 1.27.
+PostgreSQL 19.0 was published 2026-11-19, so it passes the two-week rule. Spec: `docs/superpowers/specs/2026-12-10-postgresql-19-upgrade-evaluation.md`; procedure: WikantikOperations 1.18.
 
 - `db` image `pgvector/pgvector:0.8.7-pg18` -> `pgvector/pgvector:0.8.7-pg19` (digest-pinned, Debian 12). pgvector is held at 0.8.7: 1.0.0 is a new major and is not taken here.
 - Backup sidecar `postgres:18.7-alpine` -> `postgres:19.0-alpine` (`docker-compose.prod.yml`, `docker-compose.cloud.yml`). Test image (`pgvector.image`, `PostgresTestDb`, `bin/backup/verify-restore.sh`) -> `0.8.7-pg19`.

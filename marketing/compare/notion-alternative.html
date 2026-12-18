@@ -64,7 +64,7 @@
       { "@type": "Question", "name": "Can Wikantik replace Notion for personal or non-technical use?",
         "acceptedAnswer": { "@type": "Answer", "text": "Wikantik is designed for team knowledge bases, primarily engineering and technical content. Notion's flexible block model and polished UI make it a strong choice for personal use, project tracking, and non-technical documentation. If your primary use case is personal notes or product management rather than engineering knowledge, Notion may remain the better fit." } },
       { "@type": "Question", "name": "Does Wikantik support databases and views like Notion?",
-        "acceptedAnswer": { "@type": "Answer", "text": "Not in the Notion sense. Wikantik is a wiki, not a database tool: it has no relational databases, linked views or calendar. It does have a built-in work tracker, off by default, with a board of epics, stories and tasks, sprints and deployments. Wikantik's strength is structured, searchable, agent-readable documentation and accountable agent work, not general-purpose relational data." } },
+        "acceptedAnswer": { "@type": "Answer", "text": "Not in the Notion sense. Wikantik is a wiki, not a database tool: it has no relational databases, linked views or calendar. Wikantik's strength is structured, searchable, agent-readable documentation, not general-purpose relational data." } },
       { "@type": "Question", "name": "Can I self-host Wikantik when I cannot self-host Notion?",
         "acceptedAnswer": { "@type": "Answer", "text": "Yes. Notion is a hosted SaaS with no self-host option. Wikantik is open software that runs on Docker and PostgreSQL on your own infrastructure. Your content stays on your servers, under your control, exportable as plain Markdown files at any time." } }
     ] }
@@ -131,9 +131,6 @@
           <h3>Shared drafts and reader comments that agents can answer</h3>
           <p>Notion's real-time editing is excellent. Wikantik has it too when an administrator turns on collaborative editing: several people edit one shared draft with live cursors and publish it as one page version, with contributors named in the history. Readers can anchor comment threads to a passage, and an agent on the admin MCP can reply, resolve or dismiss them under a trust rule: it may resolve a thread only if a signed-in person who could edit the page commented in it. See <a href="/platform/collaboration-and-feedback.html">collaboration and feedback</a>.</p>
 
-          <h3>A work tracker where agents act under rules</h3>
-          <p>Wikantik has a small built-in tracker at <code>/work</code>: epics, stories and tasks on a board, sprints, change records and deployments. Agents take work from queues over a <code>/work-mcp</code> endpoint with 16 tools. Each agent has a sponsor who caps its authority and its own token; each item has an autonomy level that decides what an agent may approve, merge or close without a person, and deployments pass an approval gate. It ships off by default. It is a tracker for engineering work, not a database tool like Notion's. See <a href="/platform/work-management.html">work management</a>.</p>
-
           <h3>Enterprise-grade access control</h3>
           <p>For teams with real security requirements: Wikantik has SSO (SAML/OIDC via pac4j, Google live in production), SCIM 2.0 provisioning for automated onboarding and offboarding, a tamper-evident audit log, and RBAC with fine-grained page-level ACLs. Notion's permission model is less granular, and enterprise SSO/SCIM is a higher-tier feature. The full picture is on the <a href="/enterprise/">enterprise</a> page.</p>
 
@@ -149,7 +146,7 @@
             </details>
             <details>
               <summary>Does Wikantik support databases and views like Notion?</summary>
-              <p>Not in the Notion sense. Wikantik is a wiki, not a database tool: it has no relational databases, linked views or calendar. It does have a built-in work tracker, off by default, with a board of epics, stories and tasks, sprints and deployments. Wikantik's strength is structured, searchable, agent-readable documentation and accountable agent work, not general-purpose relational data.</p>
+              <p>Not in the Notion sense. Wikantik is a wiki, not a database tool: it has no relational databases, linked views or calendar. Wikantik's strength is structured, searchable, agent-readable documentation, not general-purpose relational data.</p>
             </details>
             <details>
               <summary>Can I self-host Wikantik when I cannot self-host Notion?</summary>
@@ -210,7 +207,6 @@
           <a href="/platform/connectors.html">Connectors</a>
           <a href="/platform/rich-editor.html">Rich editor</a>
           <a href="/platform/collaboration-and-feedback.html">Collaboration</a>
-          <a href="/platform/work-management.html">Work management</a>
         </div>
         <div class="footer-col">
           <h4>Enterprise</h4>

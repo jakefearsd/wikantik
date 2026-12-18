@@ -2,8 +2,9 @@
 -- WikantikWork, SA-61) and take 'work' back out of the api_keys.scope constraint.
 --
 -- contract-since: 2.9.19
--- (Honest note: v2.9.19 still carries the work code, dark behind wikantik.work.enabled. The owner decided to drop
--- the tables in the same release that removes the code, with no rollback path to the work feature.)
+-- With wikantik.work.enabled=false (production's value) 2.9.19 issues no SQL against work_* (WorkWiring.build
+-- returns null), but its API-key screens can still offer the 'work' scope until both blue/green slots run the
+-- new version, so the constraint tightening must wait for that release.
 --
 -- BEFORE applying, the owner removes the retired keys in a psql block (data, so deliberately not part of this
 -- DDL-only migration):
@@ -21,8 +22,15 @@
 -- needed and nothing outside the list can be reached. Indexes, identity sequences, constraints and grants go
 -- with their tables. Idempotent: DROP TABLE IF EXISTS, and drop-if-exists + re-add of the constraint (V061 form).
 
-ALTER TABLE api_keys DROP CONSTRAINT IF EXISTS api_keys_scope_chk;
+-- The release applies migrations while the old slot still serves. ADD CONSTRAINT takes ACCESS EXCLUSIVE on
+-- api_keys, so behind a long reader (pg_dump) every key-authenticated request would queue: give up after 10 s
+-- instead (the transaction rolls back and migrate.sh stops). SET LOCAL lasts for this file's transaction only;
+-- migrate.sh's own "SET lock_timeout = 0" is on its separate lock session and does not touch it.
+SET LOCAL lock_timeout = '10s';
+
+-- Drop and re-add in ONE statement, so no moment exists without the constraint.
 ALTER TABLE api_keys
+    DROP CONSTRAINT IF EXISTS api_keys_scope_chk,
     ADD CONSTRAINT api_keys_scope_chk CHECK (scope IN ('mcp', 'mcp_admin', 'mcp_read', 'tools', 'all'));
 
 DROP TABLE IF EXISTS

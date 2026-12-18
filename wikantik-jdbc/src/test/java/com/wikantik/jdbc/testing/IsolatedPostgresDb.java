@@ -69,7 +69,11 @@ public final class IsolatedPostgresDb implements AutoCloseable {
                 }
             }
         } catch ( final SQLException | RuntimeException e ) {
-            db.close();
+            try {
+                db.close();
+            } catch ( final SQLException closeFailure ) {
+                e.addSuppressed( closeFailure );
+            }
             throw e;
         }
         return db;

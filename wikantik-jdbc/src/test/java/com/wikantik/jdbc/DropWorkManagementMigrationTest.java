@@ -24,6 +24,7 @@ import com.wikantik.jdbc.testing.RequiresPostgres;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -49,13 +50,14 @@ class DropWorkManagementMigrationTest {
     private static final String V104 = "V104__drop_work_management.sql";
 
     private IsolatedPostgresDb db;
-    private Path v104Dir;
+
+    /** A directory holding only V104, so it can be applied (and re-applied) on its own. */
+    @TempDir
+    Path v104Dir;
 
     @BeforeEach
     void migrateToV103() throws Exception {
         db = IsolatedPostgresDb.create( 104 );
-        // A directory holding only V104, so it can be applied (and re-applied) on its own.
-        v104Dir = java.nio.file.Files.createTempDirectory( "v104" );
         java.nio.file.Files.copy( MigrationApplier.findRepoRoot().resolve( "bin/db/migrations" ).resolve( V104 ),
             v104Dir.resolve( V104 ) );
     }
@@ -163,7 +165,7 @@ class DropWorkManagementMigrationTest {
     }
 
     @Test
-    void aSurvivingWorkScopedKeyFailsTheMigrationBeforeAnythingIsDropped() throws Exception {
+    void aSurvivingWorkScopedKeyMakesTheWholeMigrationFailAndLeavesTheSchemaAsItWas() throws Exception {
         insertWorkItem();
         insertKey( "work" );
         final List< String > before = schemaFingerprint();
@@ -177,11 +179,33 @@ class DropWorkManagementMigrationTest {
     }
 
     @Test
+    void behindAHeldLockOnApiKeysItGivesUpAfterAboutTenSecondsAndChangesNothing() throws Exception {
+        insertWorkItem();
+        final List< String > before = schemaFingerprint();
+
+        // A long reader (a pg_dump, say) holds api_keys; ADD CONSTRAINT needs ACCESS EXCLUSIVE and must not queue behind it.
+        try ( Connection holder = db.dataSource().getConnection() ) {
+            holder.setAutoCommit( false );
+            try ( Statement st = holder.createStatement() ) {
+                st.execute( "LOCK TABLE api_keys IN ACCESS SHARE MODE" );
+            }
+            final long start = System.nanoTime();
+            final SQLException refused = assertThrows( SQLException.class, this::applyV104 );
+            final long seconds = java.util.concurrent.TimeUnit.NANOSECONDS.toSeconds( System.nanoTime() - start );
+
+            assertTrue( refused.getMessage().contains( "lock timeout" ), refused.getMessage() );
+            assertTrue( seconds >= 9 && seconds < 30, "gave up after " + seconds + " s" );
+            holder.rollback();
+        }
+        assertEquals( before, schemaFingerprint(), "the failed attempt left the schema as it was" );
+    }
+
+    @Test
     void everyLivingTableSurvives() throws Exception {
         final List< String > before = tables();
         final List< String > living = new ArrayList<>( new TreeSet<>( before ) );
         living.removeIf( t -> t.startsWith( "work_" ) );
-        assertTrue( living.contains( "api_keys" ) && living.contains( "agent_report" ) || living.size() > 20,
+        assertTrue( living.contains( "api_keys" ) && living.contains( "agent_report" ) && living.size() > 20,
             "precondition: the living tables were found: " + living );
 
         applyV104();

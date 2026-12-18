@@ -707,16 +707,6 @@
           "description": "wikantik.citations.enabled."
         },
         {
-          "field": "work",
-          "type": "boolean",
-          "description": "Work management is enabled and its service started (wikantik.work.enabled)."
-        },
-        {
-          "field": "workCodeHost",
-          "type": "boolean",
-          "description": "Work management plus wikantik.work.codehost.enabled (code-host webhooks)."
-        },
-        {
           "field": "collab.enabled",
           "type": "boolean",
           "description": "The live collaboration kill switch, read at request time."
@@ -746,8 +736,6 @@
           "ontology": true,
           "connectors": true,
           "citations": true,
-          "work": true,
-          "workCodeHost": false,
           "collab": {
             "enabled": false
           },

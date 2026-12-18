@@ -506,7 +506,7 @@
         {
           "field": "keys[].scope",
           "type": "string",
-          "description": "Scope wire name: mcp_read, mcp_admin, tools, work or all."
+          "description": "Scope wire name: mcp_read, mcp_admin, tools or all."
         },
         {
           "field": "keys[].legacyScope",
@@ -542,7 +542,7 @@
       "pattern": "/api/self/apikeys",
       "summary": "Creates an API key bound to the caller's own account. The plaintext token is in the response once and cannot be retrieved later. Success is HTTP 201.",
       "auth": "session",
-      "authNote": "A session cookie or HTTP Basic credentials. The keys belong to the caller; a bearer API key cannot manage keys. Without administrator rights only the scopes tools, mcp_read and work may be minted; mcp_admin and all need AllPermission.",
+      "authNote": "A session cookie or HTTP Basic credentials. The keys belong to the caller; a bearer API key cannot manage keys. Without administrator rights only the scopes tools and mcp_read may be minted; mcp_admin and all need AllPermission.",
       "rateTier": "standard",
       "params": [
         {
@@ -557,7 +557,7 @@
           "in": "body",
           "required": false,
           "default": "mcp_read (all for administrators)",
-          "description": "One of mcp_read, mcp_admin, tools, work, all. The legacy name 'mcp' is still accepted as mcp_admin."
+          "description": "One of mcp_read, mcp_admin, tools, all. The legacy name 'mcp' is still accepted as mcp_admin."
         }
       ],
       "response": [
@@ -574,7 +574,7 @@
         {
           "field": "scope",
           "type": "string",
-          "description": "Scope wire name: mcp_read, mcp_admin, tools, work or all."
+          "description": "Scope wire name: mcp_read, mcp_admin, tools or all."
         },
         {
           "field": "legacyScope",
@@ -656,7 +656,7 @@
         {
           "field": "scope",
           "type": "string",
-          "description": "Scope wire name: mcp_read, mcp_admin, tools, work or all."
+          "description": "Scope wire name: mcp_read, mcp_admin, tools or all."
         },
         {
           "field": "legacyScope",

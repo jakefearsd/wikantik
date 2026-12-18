@@ -57,11 +57,11 @@
 #     (a) is one docker/config/replica.properties sets (read from that file at run time, so the two never drift),
 #     (b) starts with mail., or
 #     (c) matches this script's outbound patterns: in property form wikantik.sso.*, wikantik.analytics.*,
-#         wikantik.indexnow.*, wikantik.connectors.*, wikantik.cache.memcached.*, wikantik.work.notify.email.*,
-#         wikantik.work.notify.webhooks.*, wikantik.admin.notification.*; or, with dots and dashes read as
+#         wikantik.indexnow.*, wikantik.connectors.*, wikantik.cache.memcached.*,
+#         wikantik.admin.notification.*; or, with dots and dashes read as
 #         underscores, a name from --list-outbound, a secret-looking name, an embedder URL (EMBED...URL) or a
 #         base URL (BASE_URL / BASEURL).
-#   kept unchanged otherwise (e.g. wikantik.work.enabled, wikantik.collab.*, wikantik.seo.*, -Xmx...), each
+#   kept unchanged otherwise (e.g. wikantik.collab.*, wikantik.seo.*, -Xmx...), each
 #     -D name listed on stderr as "kept JVM option". Editing JVM options silently would be worse than refusing.
 #
 # Exit codes: 0 written; 1 refused (missing source, existing output, source == output); 2 usage error or
@@ -97,7 +97,7 @@ PROPERTY_STYLE_PATTERN='^(wikantik|mail)[._]'
 JVM_OPTION_KEYS=(JAVA_OPTS CATALINA_OPTS JAVA_TOOL_OPTIONS JDK_JAVA_OPTIONS)
 # Property-form outbound areas a -D key may not touch (compared lower-case). mail. is rule (b).
 OUTBOUND_PROPERTY_PREFIXES=(mail. wikantik.sso. wikantik.analytics. wikantik.indexnow. wikantik.connectors.
-                            wikantik.cache.memcached. wikantik.work.notify.email. wikantik.work.notify.webhooks.
+                            wikantik.cache.memcached.
                             wikantik.admin.notification.)
 # The overlay the entrypoint appends; its keys are refused as -D options (rule a).
 OVERLAY_PROPERTIES="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/docker/config/replica.properties"

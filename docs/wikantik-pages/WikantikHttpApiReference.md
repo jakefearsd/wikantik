@@ -514,8 +514,6 @@ None.
 | `ontology` | boolean | wikantik.ontology.enabled. |
 | `connectors` | boolean | wikantik.connectors.enabled. |
 | `citations` | boolean | wikantik.citations.enabled. |
-| `work` | boolean | Work management is enabled and its service started (wikantik.work.enabled). |
-| `workCodeHost` | boolean | Work management plus wikantik.work.codehost.enabled (code-host webhooks). |
 | `collab.enabled` | boolean | The live collaboration kill switch, read at request time. |
 | `ha.mode` | string | single or lease (high-availability lease mode). |
 | `ha.leaseSupported` | boolean | Always true: this build understands lease mode. |
@@ -541,8 +539,6 @@ Example response:
   "ontology": true,
   "connectors": true,
   "citations": true,
-  "work": true,
-  "workCodeHost": false,
   "collab": {
     "enabled": false
   },
@@ -2846,7 +2842,7 @@ None.
 | `keys` | object[] | The caller's active keys. |
 | `keys[].id` | integer | Key id. |
 | `keys[].label` | string | Free-text label given at creation; may be absent. |
-| `keys[].scope` | string | Scope wire name: mcp_read, mcp_admin, tools, work or all. |
+| `keys[].scope` | string | Scope wire name: mcp_read, mcp_admin, tools or all. |
 | `keys[].legacyScope` | boolean | True when the key still carries the pre-2.4.54 'mcp' scope name. |
 | `keys[].createdAt` | string | ISO-8601 creation time. |
 | `keys[].lastUsedAt` | string | ISO-8601 time of last use; absent when never used. |
@@ -2862,14 +2858,14 @@ None.
 
 Creates an API key bound to the caller's own account. The plaintext token is in the response once and cannot be retrieved later. Success is HTTP 201.
 
-**Auth:** `session` (A session cookie or HTTP Basic credentials. The keys belong to the caller; a bearer API key cannot manage keys. Without administrator rights only the scopes tools, mcp_read and work may be minted; mcp_admin and all need AllPermission.). **Rate tier:** `standard`. **Served by:** `SelfApiKeyOps`, mapped at `/api/self/apikeys`.
+**Auth:** `session` (A session cookie or HTTP Basic credentials. The keys belong to the caller; a bearer API key cannot manage keys. Without administrator rights only the scopes tools and mcp_read may be minted; mcp_admin and all need AllPermission.). **Rate tier:** `standard`. **Served by:** `SelfApiKeyOps`, mapped at `/api/self/apikeys`.
 
 **Parameters**
 
 | Name | In | Required | Default | Description |
 |---|---|---|---|---|
 | `label` | body | no |  | Free-text label shown in the key list. |
-| `scope` | body | no | `mcp_read (all for administrators)` | One of mcp_read, mcp_admin, tools, work, all. The legacy name 'mcp' is still accepted as mcp_admin. |
+| `scope` | body | no | `mcp_read (all for administrators)` | One of mcp_read, mcp_admin, tools, all. The legacy name 'mcp' is still accepted as mcp_admin. |
 
 **Response fields**
 
@@ -2877,7 +2873,7 @@ Creates an API key bound to the caller's own account. The plaintext token is in 
 |---|---|---|
 | `id` | integer | Key id. |
 | `label` | string | Free-text label given at creation; may be absent. |
-| `scope` | string | Scope wire name: mcp_read, mcp_admin, tools, work or all. |
+| `scope` | string | Scope wire name: mcp_read, mcp_admin, tools or all. |
 | `legacyScope` | boolean | True when the key still carries the pre-2.4.54 'mcp' scope name. |
 | `createdAt` | string | ISO-8601 creation time. |
 | `lastUsedAt` | string | ISO-8601 time of last use; absent when never used. |
@@ -2912,7 +2908,7 @@ Revokes one of the caller's keys and issues a new one with the same label and sc
 |---|---|---|
 | `id` | integer | Key id. |
 | `label` | string | Free-text label given at creation; may be absent. |
-| `scope` | string | Scope wire name: mcp_read, mcp_admin, tools, work or all. |
+| `scope` | string | Scope wire name: mcp_read, mcp_admin, tools or all. |
 | `legacyScope` | boolean | True when the key still carries the pre-2.4.54 'mcp' scope name. |
 | `createdAt` | string | ISO-8601 creation time. |
 | `lastUsedAt` | string | ISO-8601 time of last use; absent when never used. |

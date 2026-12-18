@@ -481,8 +481,6 @@ check_off() { # check_off <key> <want>
     [[ "${got}" == "$2" ]] || fail "replica: $1 resolves to '${got}', want '$2'"
 }
 check_off wikantik.connectors.enabled false
-check_off wikantik.work.notify.email.enabled false
-check_off wikantik.work.notify.webhooks.enabled false
 check_off wikantik.sso.enabled false
 check_off wikantik.indexnow.apiKey ''
 check_off mail.smtp.host 127.0.0.1

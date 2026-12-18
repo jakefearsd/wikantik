@@ -57,8 +57,6 @@ WIKANTIK_REPLICA=false
 export WIKANTIK_LUCENE_DIRECTORY=mmap
 QUOTED_SETTING="a value with spaces"
 JAVA_OPTS="-Xmx2g -XX:+UseG1GC"
-wikantik_work_notify_webhooks_enabled=true
-wikantik_work_notify_email_enabled=true
 wikantik_connectors_enabled=true
 mail_smtp_host=fixture-lower-smtp.invalid
 wikantik.sso.enabled=true
@@ -131,7 +129,7 @@ for key in MAIL_SMTP_HOST MAIL_SMTP_PASSWORD WIKANTIK_SSO_OIDC_CLIENT_SECRET WIK
 done
 # Lower-case wikantik_* / mail_* keys: TextUtil reads the environment variable named after a property (dots as
 # underscores) before the properties file, so such a key would beat replica.properties. All are removed.
-for key in wikantik_work_notify_webhooks_enabled wikantik_work_notify_email_enabled wikantik_connectors_enabled \
+for key in wikantik_connectors_enabled \
            mail_smtp_host wikantik.sso.enabled; do
     grep -qF -- "${key}=" "${OUT}" && fail "lower-case property-style key ${key} was not removed"
     grep -qF -- "${key}" "${TMP}/stderr" || fail "removed key ${key} is not named on stderr"
@@ -207,7 +205,6 @@ expect_refused() { # expect_refused <name> <env line> <variable> <-D key>
     if grep -qE 'jvmval|Xmx2g' "${JDIR}/stdout" "${JDIR}/stderr"; then fail "$1: the refusal printed a value: $(cat "${JDIR}/stderr")"; fi
     return 0
 }
-expect_refused jvm-webhooks 'JAVA_OPTS="-Xmx2g -Dwikantik.work.notify.webhooks.enabled=jvmval1"' JAVA_OPTS wikantik.work.notify.webhooks.enabled
 expect_refused jvm-mail-catalina "CATALINA_OPTS='-Dmail.smtp.host=jvmval2.invalid'" CATALINA_OPTS mail.smtp.host
 expect_refused jvm-mail-java 'JAVA_OPTS="-Xmx2g -Dmail.smtp.host=jvmval3"' JAVA_OPTS mail.smtp.host
 expect_refused jvm-mail-upper 'JAVA_OPTS="-DMAIL.from=jvmval3b"' JAVA_OPTS MAIL.from
@@ -217,7 +214,7 @@ expect_refused jvm-crawler 'JAVA_OPTS="-Dwikantik.connectors.webcrawler.x.seeds=
 expect_refused jvm-secret 'JAVA_OPTS="-Dwikantik.sso.oidc.clientSecret=jvmval7"' JAVA_OPTS wikantik.sso.oidc.clientSecret
 expect_refused jvm-embedder 'JAVA_OPTS="-Dwikantik.search.embedding.base-url=jvmval8"' JAVA_OPTS wikantik.search.embedding.base-url
 expect_refused jvm-baseurl 'JAVA_OPTS="-Dwikantik.baseURL=jvmval9"' JAVA_OPTS wikantik.baseURL
-expect_refused jvm-mixed 'JAVA_OPTS="-Dwikantik.work.enabled=jvmvalA -Dwikantik.indexnow.apiKey=jvmvalB"' JAVA_OPTS wikantik.indexnow.apiKey
+expect_refused jvm-mixed 'JAVA_OPTS="-Dwikantik.collab.enabled=jvmvalA -Dwikantik.indexnow.apiKey=jvmvalB"' JAVA_OPTS wikantik.indexnow.apiKey
 # Every key replica.properties sets, read from the file itself.
 mapfile -t OVERLAY_KEYS < <(sed -n -E 's/^[[:space:]]*([A-Za-z0-9_.-]+)[[:space:]]*[=:].*/\1/p' "${REPO_ROOT}/docker/config/replica.properties")
 [[ ${#OVERLAY_KEYS[@]} -ge 10 ]] || fail "read only ${#OVERLAY_KEYS[@]} keys from replica.properties"
@@ -241,15 +238,15 @@ SCRIPT="${SCRIPT_REAL}"
 ok "a -D for a replica.properties key (all ${#OVERLAY_KEYS[@]}, read at run time), a mail.* key or an outbound-pattern key refuses: exit 2, names it, no value"
 
 # Production's actual -D names (given by the owner, values made up) are none of those: kept unchanged.
-PROD_JVM='JAVA_OPTS="-Xmx2g -Dwikantik.access.privateClusters=keepval1 -Dwikantik.collab.draft.retentionDays=keepval2 -Dwikantik.collab.enabled=keepval3 -Dwikantik.seo.gonePages=keepval4 -Dwikantik.seo.noindexClusters=keepval5 -Dwikantik.work.enabled=keepval6"'
+PROD_JVM='JAVA_OPTS="-Xmx2g -Dwikantik.access.privateClusters=keepval1 -Dwikantik.collab.draft.retentionDays=keepval2 -Dwikantik.collab.enabled=keepval3 -Dwikantik.seo.gonePages=keepval4 -Dwikantik.seo.noindexClusters=keepval5"'
 jvm_case jvm-prod "${PROD_JVM}"
 [[ "${JRC}" == 0 ]] || fail "production's JVM options must pass: rc=${JRC} $(cat "${JDIR}/stderr")"
 grep -qxF -- "${PROD_JVM}" "${JDIR}/out.env" || fail "production's JAVA_OPTS line was not kept unchanged"
 for k in wikantik.access.privateClusters wikantik.collab.draft.retentionDays wikantik.collab.enabled \
-         wikantik.seo.gonePages wikantik.seo.noindexClusters wikantik.work.enabled; do
+         wikantik.seo.gonePages wikantik.seo.noindexClusters; do
     grep -q "kept JVM option.*${k}" "${JDIR}/stderr" || fail "kept JVM option ${k} is not listed on stderr: $(cat "${JDIR}/stderr")"
 done
 if grep -qE 'keepval|Xmx2g' "${JDIR}/stdout" "${JDIR}/stderr"; then fail "a kept JVM option value was printed"; fi
-jvm_case jvm-embedded 'JAVA_OPTS="-Dwikantik.work.enabled=x-Dmail.smtp.host"'
+jvm_case jvm-embedded 'JAVA_OPTS="-Dwikantik.collab.enabled=x-Dmail.smtp.host"'
 [[ "${JRC}" == 0 ]] || fail "a -D inside a value is not an option of its own: rc=${JRC} $(cat "${JDIR}/stderr")"
-ok "production's six -D options and -Xmx pass, are kept unchanged and listed by name only"
+ok "production's five -D options and -Xmx pass, are kept unchanged and listed by name only"

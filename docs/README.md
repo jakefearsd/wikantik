@@ -73,7 +73,7 @@ For people who deploy, configure, secure and operate a wiki.
 
 | Guide | What it covers |
 |---|---|
-| [McpAgents](admin/McpAgents.md) | Connecting AI agents to the admin, knowledge and work MCP servers and the OpenAPI tool server; the only place tool counts are stated. |
+| [McpAgents](admin/McpAgents.md) | Connecting AI agents to the admin and knowledge MCP servers and the OpenAPI tool server; the only place tool counts are stated. |
 | [RagContextBundle](admin/RagContextBundle.md) | The context bundle and session briefing endpoints: what they return and how to tune them. |
 | [IndexingSupport](admin/IndexingSupport.md) | Raw content, server-rendered pages and the change feed for crawlers and RAG pipelines. |
 | [Connectors](admin/Connectors.md) | Syncing external sources into derived pages from the admin UI. |

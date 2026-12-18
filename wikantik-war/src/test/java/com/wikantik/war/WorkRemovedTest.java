@@ -29,6 +29,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The work-management feature is gone: {@code web.xml} must not route, filter or listen for any of it. */
@@ -51,7 +52,9 @@ class WorkRemovedTest {
 
     @Test
     void noUrlPatternRoutesWork() throws Exception {
-        for ( final String p : texts( "url-pattern" ) ) {
+        final List< String > patterns = texts( "url-pattern" );
+        assertFalse( patterns.isEmpty(), "no url-pattern parsed from web.xml: the absence check below would prove nothing" );
+        for ( final String p : patterns ) {
             for ( final String prefix : new String[] { "/api/work", "/work-mcp", "/work" } ) {
                 assertTrue( !p.startsWith( prefix ), "url-pattern still routes work: " + p );
             }
@@ -61,7 +64,9 @@ class WorkRemovedTest {
     @Test
     void noWorkClassIsRegistered() throws Exception {
         for ( final String tag : new String[] { "servlet-class", "filter-class", "listener-class" } ) {
-            for ( final String c : texts( tag ) ) {
+            final List< String > classes = texts( tag );
+            assertFalse( classes.isEmpty(), "no " + tag + " parsed from web.xml: the absence check below would prove nothing" );
+            for ( final String c : classes ) {
                 assertTrue( !c.contains( ".work." ) && !c.startsWith( "com.wikantik.rest.Work" ),
                     tag + " still names a work class: " + c );
             }

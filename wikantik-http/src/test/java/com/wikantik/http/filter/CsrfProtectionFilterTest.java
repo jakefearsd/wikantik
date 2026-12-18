@@ -512,6 +512,40 @@ class CsrfProtectionFilterTest {
     }
 
     /**
+     * A state-changing REST API request with no Origin header (curl, server-to-server) reaches the chain: the Origin
+     * check passes it, and no CSRF token is asked of a REST endpoint.
+     */
+    @Test
+    void doFilterPassesAnOriginlessRestApiPostThrough() throws Exception {
+        final HttpServletRequest request = Mockito.mock( HttpServletRequest.class );
+        Mockito.doReturn( "POST" ).when( request ).getMethod();
+        Mockito.doReturn( "/api/pages" ).when( request ).getServletPath();
+        Mockito.doReturn( "/api/pages" ).when( request ).getRequestURI();
+        Mockito.doReturn( null ).when( request ).getHeader( "Authorization" );
+        Mockito.doReturn( null ).when( request ).getHeader( "Origin" );
+        final ServletContext servletContext = Mockito.mock( ServletContext.class );
+        Mockito.doReturn( servletContext ).when( request ).getServletContext();
+
+        final HttpServletResponse response = Mockito.mock( HttpServletResponse.class );
+        final jakarta.servlet.FilterChain chain = Mockito.mock( jakarta.servlet.FilterChain.class );
+
+        final Engine engine = Mockito.mock( Engine.class );
+        Mockito.doReturn( new Properties() ).when( engine ).getWikiProperties();
+        final EngineSPI engineSpi = Mockito.mock( EngineSPI.class );
+        Mockito.doReturn( engine ).when( engineSpi ).find( servletContext, null );
+
+        try ( MockedStatic< Wiki > wikiMock = Mockito.mockStatic( Wiki.class ) ) {
+            wikiMock.when( Wiki::engine ).thenReturn( engineSpi );
+
+            new CsrfProtectionFilter().doFilter( request, response, chain );
+        }
+
+        Mockito.verify( chain ).doFilter( request, response );
+        Mockito.verify( response, Mockito.never() ).setStatus( Mockito.anyInt() );
+        Mockito.verify( response, Mockito.never() ).sendRedirect( Mockito.anyString() );
+    }
+
+    /**
      * A state-changing non-REST request without a valid CSRF token must be redirected
      * to the Forbidden page (doFilter's synchronizer-token branch).
      */

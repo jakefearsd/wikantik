@@ -22,6 +22,7 @@ import java.time.Duration;
 import static org.awaitility.Awaitility.await;
 import com.wikantik.TestEngine;
 import com.wikantik.TestJNDIContext;
+import com.wikantik.api.observability.MeterRegistryHolder;
 import com.wikantik.auth.AbstractJDBCDatabase;
 import com.wikantik.jdbc.Jdbc;
 import com.wikantik.jdbc.guard.WriteGuards;
@@ -29,6 +30,8 @@ import com.wikantik.jdbc.guard.WriteRefusedException;
 import com.wikantik.jdbc.testing.PostgresTestDb;
 import com.wikantik.jdbc.testing.RequiresPostgres;
 import com.wikantik.testing.LogCapture;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.api.AfterAll;
@@ -62,8 +65,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * A lease-mode engine that stays standby (another holder owns the lease) must not attempt a single shared write
  * while it boots, finishes its background start-up work, and catches up on a page changed by the other container.
  * The setup gives each start-up writer something to do: pages whose canonical ids the active container has already
- * recorded, a remember-me cookie file left in the work folder, and work management and collaboration switched on so
- * their daemons start. Each refused write is listed with the logger that reported it, so a failure names its source
+ * recorded, a remember-me cookie file left in the work folder, and collaboration switched on so its
+ * daemons start (the removed work flag is also still set, to show it is ignored). Each refused write is listed with the logger that reported it, so a failure names its source
  * (boot-write audit, docs/superpowers/plans/2026-12-03-blue-green-stage-c-boot-writes.md).
  */
 @RequiresPostgres
@@ -163,17 +166,18 @@ class StandbyBootWritesTest {
 
         final long refusalsBefore = WriteGuards.refusals();
         final List< String > sources = new ArrayList<>();
-        try ( LogCapture log = new LogCapture( "com.wikantik", Level.DEBUG ) ) {
+        // A real registry, so the work-meter assertion below can fail: the holder is null in wikantik-main tests.
+        final MeterRegistry previousMeters = MeterRegistryHolder.get();
+        final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+        MeterRegistryHolder.set( meters );
+        try ( LogCapture log = new LogCapture( "com.wikantik", Level.DEBUG );
+              AutoCloseable restoreMeters = () -> MeterRegistryHolder.set( previousMeters ) ) {
             final TestEngine engine = new TestEngine( props );
             try {
                 assertSame( HaRole.STANDBY, HaRuntime.current().role(), "the engine must boot as a standby" );
                 // wikantik.work.enabled is still set above: the removed work feature must ignore it.
-                final io.micrometer.core.instrument.MeterRegistry meters =
-                        com.wikantik.api.observability.MeterRegistryHolder.get();
-                if ( meters != null ) {
-                    assertEquals( List.of(), meters.getMeters().stream().map( m -> m.getId().getName() )
-                            .filter( n -> n.startsWith( "wikantik_work_" ) ).toList() );
-                }
+                assertEquals( List.of(), meters.getMeters().stream().map( m -> m.getId().getName() )
+                        .filter( n -> n.startsWith( "wikantik_work_" ) ).toList() );
                 assertFalse( WriteGuards.current().isOpen(), "a standby's write guard must be closed" );
                 awaitBootThreads();
 

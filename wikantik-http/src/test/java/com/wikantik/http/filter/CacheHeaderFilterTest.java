@@ -196,7 +196,7 @@ class CacheHeaderFilterTest {
     @Test
     void testMissingHashedAssetIsNotCached() throws Exception {
         // A cached 404 keeps a chunk missing after it exists again, so Reload could never recover.
-        final HttpServletRequest request = mockRequest( "/assets/WorkBoard-CXjxTuGR.js" );
+        final HttpServletRequest request = mockRequest( "/assets/Dashboard-CXjxTuGR.js" );
         doAnswer( inv -> {
             ( ( HttpServletResponse ) inv.getArgument( 1 ) ).sendError( 404 );
             return null;
@@ -212,7 +212,7 @@ class CacheHeaderFilterTest {
 
     @Test
     void testFailedHashedAssetWithMessageIsNotCached() throws Exception {
-        final HttpServletRequest request = mockRequest( "/assets/WorkBoard-CXjxTuGR.js" );
+        final HttpServletRequest request = mockRequest( "/assets/Dashboard-CXjxTuGR.js" );
         doAnswer( inv -> {
             ( ( HttpServletResponse ) inv.getArgument( 1 ) ).sendError( 503, "busy" );
             return null;
@@ -227,7 +227,7 @@ class CacheHeaderFilterTest {
 
     @Test
     void testErrorStatusOnHashedAssetIsNotCachedButNotModifiedIs() throws Exception {
-        final HttpServletRequest request = mockRequest( "/assets/WorkBoard-CXjxTuGR.js" );
+        final HttpServletRequest request = mockRequest( "/assets/Dashboard-CXjxTuGR.js" );
         doAnswer( inv -> {
             ( ( HttpServletResponse ) inv.getArgument( 1 ) ).setStatus( 404 );
             return null;
@@ -249,7 +249,7 @@ class CacheHeaderFilterTest {
     @Test
     void testHashedAssetThatThrowsIsNotCached() throws Exception {
         // The container turns the exception into a 500 on its own response, behind the wrapper's back.
-        final HttpServletRequest request = mockRequest( "/assets/WorkBoard-CXjxTuGR.js" );
+        final HttpServletRequest request = mockRequest( "/assets/Dashboard-CXjxTuGR.js" );
         doThrow( new IllegalStateException( "boom" ) ).when( chain ).doFilter( any(), any() );
 
         org.junit.jupiter.api.Assertions.assertThrows( IllegalStateException.class,

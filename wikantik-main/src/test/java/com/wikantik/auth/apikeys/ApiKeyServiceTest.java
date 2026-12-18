@@ -203,6 +203,13 @@ class ApiKeyServiceTest {
         final IsolatedPostgresDb db = IsolatedPostgresDb.create();
         try ( Connection c = db.dataSource().getConnection(); java.sql.Statement st = c.createStatement() ) {
             st.execute( "ALTER TABLE api_keys DROP CONSTRAINT api_keys_scope_chk" );
+        } catch ( final SQLException | RuntimeException e ) {
+            try {
+                db.close();
+            } catch ( final SQLException closeFailure ) {
+                e.addSuppressed( closeFailure );
+            }
+            throw e;
         }
         return db;
     }
@@ -237,7 +244,7 @@ class ApiKeyServiceTest {
     }
 
     @Test
-    void anUnknownScopeKeyIsListedWithItsStoredTextAndCanBeRevoked() throws Exception {
+    void anUnknownScopeKeyIsListedAsUnknownAndCanBeRevoked() throws Exception {
         try ( IsolatedPostgresDb db = dbAcceptingAnyScope() ) {
             final ApiKeyService svc = new ApiKeyService( db.dataSource() );
             final String token = insertRawScope( db.dataSource(), "work" );

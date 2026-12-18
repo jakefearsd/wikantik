@@ -177,7 +177,7 @@ class DeferredBootWritesTest {
                 awaitRole( HaRole.ACTIVE );
                 // Promotion marks the role ACTIVE first and logs ha.promoted right after, on its own thread.
                 await().atMost( Duration.ofSeconds( 10 ) ).pollDelay( Duration.ZERO ).pollInterval( Duration.ofMillis( 5 ) )
-                        .until( () -> log.events().subList( logged, log.events().size() ).stream()
+                        .until( () -> log.events().stream().skip( logged )
                                 .anyMatch( e -> "ha.promoted".equals( e.getContextData().getValue( "event.action" ) ) ) );
 
                 assertEquals( List.of( true ), writableDuring,
@@ -190,7 +190,9 @@ class DeferredBootWritesTest {
                 assertFalse( Files.exists( cookie ), "the deferred import consumed the remember-me file" );
                 assertEquals( 1, importedTokens(), "and recorded its token" );
                 assertFalse( ontology.rebuiltWhileStandby(), "the held-back hooks ran" );
-                final List< LogEvent > during = log.events().subList( logged, log.events().size() );
+                // One snapshot: events() copies, and two calls can differ in length while the engine still logs.
+                final List< LogEvent > all = log.events();
+                final List< LogEvent > during = all.subList( logged, all.size() );
                 assertTrue( during.stream()
                         .anyMatch( e -> "ha.promoted".equals( e.getContextData().getValue( "event.action" ) ) ),
                         "promotion logged ha.promoted" );

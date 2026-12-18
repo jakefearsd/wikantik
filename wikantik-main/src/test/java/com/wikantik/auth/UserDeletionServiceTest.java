@@ -410,26 +410,6 @@ class UserDeletionServiceTest {
         verify( users, org.mockito.Mockito.times( 2 ) ).deleteByLoginName( LOGIN );
     }
 
-    // ---- work agents whose key the deleted person owned
-
-    private static ApiKeyService.Record key( final int id, final ApiKeyService.Scope scope ) {
-        return new ApiKeyService.Record( id, "h" + id, LOGIN, "k" + id, scope, Instant.parse( "2026-11-16T10:00:00Z" ),
-                "admin", null, null, null, false );
-    }
-
-    /** A wiki engine with work wired to {@code registry} and audit going to {@code audit}. */
-    private WikiEngine workEngine( final com.wikantik.work.WorkRegistryService registry,
-                                   final com.wikantik.audit.AuditService audit ) {
-        final WikiEngine wikiEngine = mock( WikiEngine.class );
-        when( wikiEngine.getAuthSubsystem() ).thenReturn(
-                new AuthSubsystem.Services( null, null, null, null, null, null, null, null, mock( PublicIdentity.class ) ) );
-        final com.wikantik.work.WorkService work = mock( com.wikantik.work.WorkService.class );
-        when( work.registry() ).thenReturn( registry );
-        when( wikiEngine.workService() ).thenReturn( work );
-        when( wikiEngine.getAuditService() ).thenReturn( audit );
-        return wikiEngine;
-    }
-
     @FunctionalInterface
     private interface Action {
         void run() throws Exception;

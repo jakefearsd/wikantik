@@ -32,7 +32,7 @@ import java.util.Properties;
 
 /**
  * The datasource-backed half of engine boot (persistence, Knowledge core, structural spine, search and dense
- * retrieval, ontology, connectors, collaboration, drift, citations, query log, insights, work management): the
+ * retrieval, ontology, connectors, collaboration, drift, citations, query log, insights): the
  * datasource lookup, the {@link BootStep} list in its load-bearing order, and the lookups the persistence subsystem
  * resolves lazily against the other snapshots.
  *
@@ -53,7 +53,6 @@ final class DataSourceSubsystemsBoot {
 
     private final WikiEngine engine;
     private final EngineSubsystems subsystems;
-    private final EngineServiceLifecycle lifecycle;
 
     /** Citation subsystem wired holder; retains a strong ref to the event listener. */
     private com.wikantik.citation.CitationWiringHelper.Wired citationWired;
@@ -70,11 +69,9 @@ final class DataSourceSubsystemsBoot {
      *  datasource is wired. A plain field (DecompositionArchTest R-2: not a manager). */
     private volatile com.wikantik.agentreports.AgentReportService agentReportService;
 
-    DataSourceSubsystemsBoot( final WikiEngine engine, final EngineSubsystems subsystems,
-            final EngineServiceLifecycle lifecycle ) {
+    DataSourceSubsystemsBoot( final WikiEngine engine, final EngineSubsystems subsystems ) {
         this.engine = engine;
         this.subsystems = subsystems;
-        this.lifecycle = lifecycle;
     }
 
     /**
@@ -121,7 +118,7 @@ final class DataSourceSubsystemsBoot {
 
     /**
      * The datasource-backed subsystems in their load-bearing start order, each with the failure policy its old
-     * position in a try/catch implied: only connectors, collaboration and work management (each with its own catch
+     * position in a try/catch implied: only connectors and collaboration (each with its own catch
      * before) continue past a failure; every other step's failure abandons the rest. The steps read collaborators
      * from the {@link WiringEnv} only — never {@code getManager}, which inside a lambda would be a new frozen-rule
      * violation.
@@ -314,19 +311,6 @@ final class DataSourceSubsystemsBoot {
                     engine, env.props(), env.dataSource(), made.structuralIndex, env.pageManager(),
                     env.filterManager(), env.pageRenamer() ),
                 e -> LOG.warn( "featured pages wiring failed (continuing without it): {}", e.getMessage(), e ) ),
-
-            // Default off: wikantik.work.enabled. Null when disabled; callers no-op. A wiring failure leaves work
-            // unavailable (its endpoints answer 404, the capability reports false) instead of stopping the wiki.
-            BootStep.continueOnFailure( "work-management", env ->
-                engine.setWorkService( com.wikantik.work.runtime.WorkWiring.build( env.dataSource(), env.props(), engine ) ),
-                e -> {
-                    LOG.error( "work management wiring failed (continuing without work management): {}", e.getMessage(), e );
-                    engine.setWorkService( null );
-                } ),
-
-            // Runs whether or not work management wired (a null service starts no sweeper).
-            BootStep.abortRestOnFailure( "work-claim-sweeper", env -> lifecycle.startWorkClaimSweeper() ),
-            BootStep.abortRestOnFailure( "work-notify-dispatcher", env -> lifecycle.startWorkNotifyDispatcher() ),
 
             // S3 telemetry for session-start context briefings; default on.
             BootStep.abortRestOnFailure( "briefing-log", env ->

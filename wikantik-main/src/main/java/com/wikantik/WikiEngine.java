@@ -96,14 +96,14 @@ public class WikiEngine implements Engine {
     /** The typed subsystem snapshots and their rebuild-on-swap rules. */
     private final EngineSubsystems subsystems = new EngineSubsystems( this );
 
-    /** Background services (work sweeper and dispatcher) and the shutdown sequence. */
+    /** The shutdown sequence and the co-editing handover step. */
     private final EngineServiceLifecycle lifecycle = new EngineServiceLifecycle( this );
 
     /** The startup phases and the HA runtime. */
     private final EngineBootstrap bootstrap = new EngineBootstrap( this, settings, subsystems, lifecycle );
 
     /** The datasource-backed boot steps; holds the strong refs that keep their event listeners alive. */
-    private final DataSourceSubsystemsBoot dataSourceBoot = new DataSourceSubsystemsBoot( this, subsystems, lifecycle );
+    private final DataSourceSubsystemsBoot dataSourceBoot = new DataSourceSubsystemsBoot( this, subsystems );
 
     /** The post-boot ContextRetrievalService seam. */
     private final ContextRetrievalPatcher retrievalPatcher = new ContextRetrievalPatcher( this, subsystems, settings );
@@ -142,10 +142,6 @@ public class WikiEngine implements Engine {
      *  not yet wired (callers no-op). A plain field — carries no snapshot machinery, matching
      *  {@code queryLogReader}'s pattern (DecompositionArchTest R-2: not a manager). */
     private volatile com.wikantik.insights.runtime.ContentOpportunityService contentOpportunityService;
-
-    /** Work-management service; set at startup, null while {@code wikantik.work.enabled} is false (callers no-op).
-     *  A plain field, like {@code contentOpportunityService} (DecompositionArchTest R-2: not a manager). */
-    private volatile com.wikantik.work.WorkService workService;
 
     /** Briefing-request log; set at startup, read by nothing yet (write-only telemetry). Null
      *  when disabled or not yet wired (callers no-op). A plain field — carries no snapshot
@@ -488,16 +484,6 @@ public class WikiEngine implements Engine {
     /** The agent field-report service, or {@code null} if it was not wired. */
     public com.wikantik.agentreports.AgentReportService agentReportService() {
         return dataSourceBoot.agentReportService();
-    }
-
-    /** Called at startup once the persistence DataSource is available. */
-    public void setWorkService( final com.wikantik.work.WorkService service ) {
-        this.workService = service;
-    }
-
-    /** The work-management service, or {@code null} if the feature is off or was not wired. */
-    public com.wikantik.work.WorkService workService() {
-        return workService;
     }
 
     /** Called at startup once the persistence DataSource is available. */

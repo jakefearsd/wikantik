@@ -22,22 +22,15 @@ import com.wikantik.cache.CachingManager;
 import com.wikantik.event.WikiEngineEvent;
 import com.wikantik.event.WikiEventManager;
 import com.wikantik.filters.FilterManager;
-import com.wikantik.work.WorkService;
-import com.wikantik.work.runtime.WorkClaimSweeper;
-import com.wikantik.work.runtime.WorkNotifyDispatcher;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import java.util.function.Function;
-
 /**
- * The engine's background services and their shutdown: starting the work-management claim sweeper and notification
- * dispatcher, the ordered shutdown sequence that closes every registered background service, and the co-editing
- * step of a planned handover.
+ * The engine's background services and their shutdown: the ordered shutdown sequence that closes every registered
+ * background service, and the co-editing step of a planned handover.
  *
  * <p>Extracted from {@link WikiEngine}. Stateless apart from the engine — it reads and writes the engine's service
- * registry — so a test can build one over any engine. Invariants: at most one sweeper and one dispatcher per engine
- * (a start closes the previous one first); shutdown keeps the HA write guard installed until its very last step and
+ * registry — so a test can build one over any engine. Invariant: shutdown keeps the HA write guard installed until its very last step and
  * runs every close to completion, logging rather than propagating a close failure. Logs under the {@code WikiEngine}
  * logger.</p>
  */
@@ -77,8 +70,6 @@ final class EngineServiceLifecycle {
             closeQuietly( com.wikantik.search.embedding.AsyncEmbeddingIndexListener.class );
             closeQuietly( com.wikantik.search.hybrid.QueryEmbedder.class );
             closeQuietly( com.wikantik.search.embedding.BootstrapEmbeddingIndexer.class );
-            closeQuietly( WorkClaimSweeper.class );
-            closeQuietly( WorkNotifyDispatcher.class );
             closeQuietly( com.wikantik.insights.runtime.InsightsBackground.class );
             closeQuietly( com.wikantik.featured.FeaturedEngagementScheduler.class );
             engine.drainAuditQueue();
@@ -87,78 +78,6 @@ final class EngineServiceLifecycle {
             if ( ha != null ) {
                 ha.restore();
             }
-        }
-    }
-
-    /**
-     * Starts the background claim-expiry sweep when work management is wired. A start failure leaves work
-     * management running without it (claims then never lapse), which is logged loudly, and never stops the wiki.
-     */
-    void startWorkClaimSweeper() {
-        startWorkClaimSweeper( service -> WorkClaimSweeper.start( service,
-            WorkClaimSweeper.intervalFor( service.claims().claimExpiry() ) ) );
-    }
-
-    /** As {@link #startWorkClaimSweeper()}, starting the sweeper through {@code starter} (tests). */
-    void startWorkClaimSweeper( final Function< WorkService, WorkClaimSweeper > starter ) {
-        final WorkService service = engine.workService();
-        closeQuietly( WorkClaimSweeper.class );   // never two sweepers per engine
-        if ( service == null ) {
-            return;
-        }
-        // Registered before the start, and read at scrape time: 0 when the sweeper never started or has stopped,
-        // so either outage is visible on /metrics.
-        final io.micrometer.core.instrument.MeterRegistry meters =
-            com.wikantik.api.observability.MeterRegistryHolder.get();
-        if ( meters != null ) {
-            io.micrometer.core.instrument.Gauge.builder( WorkClaimSweeper.ALIVE_GAUGE,
-                    engine, e -> {
-                        final WorkClaimSweeper s = e.serviceRegistry().get( WorkClaimSweeper.class );
-                        return s != null && s.alive() ? 1d : 0d;
-                    } )
-                .description( "1 while the work claim-expiry sweeper runs, 0 when it never started or has stopped" )
-                .register( meters );
-        }
-        try {
-            engine.setManager( WorkClaimSweeper.class, starter.apply( service ) );
-        } catch ( final RuntimeException e ) {
-            LOG.error( "work claim sweeper failed to start; work management continues but claims will not expire: {}",
-                e.getMessage(), e );
-        }
-    }
-
-    /**
-     * Starts the background notification dispatcher when work management is wired. A start failure leaves work
-     * management running without it (no notifications are made), which is logged loudly, and never stops the wiki.
-     */
-    void startWorkNotifyDispatcher() {
-        startWorkNotifyDispatcher( service -> WorkNotifyDispatcher.start( service,
-            java.time.Clock.systemDefaultZone() ) );
-    }
-
-    /** As {@link #startWorkNotifyDispatcher()}, starting the dispatcher through {@code starter} (tests). */
-    void startWorkNotifyDispatcher( final Function< WorkService, WorkNotifyDispatcher > starter ) {
-        final WorkService service = engine.workService();
-        closeQuietly( WorkNotifyDispatcher.class );   // never two dispatchers per engine
-        if ( service == null ) {
-            return;
-        }
-        final io.micrometer.core.instrument.MeterRegistry meters =
-            com.wikantik.api.observability.MeterRegistryHolder.get();
-        if ( meters != null ) {
-            io.micrometer.core.instrument.Gauge.builder( WorkNotifyDispatcher.ALIVE_GAUGE,
-                    engine, e -> {
-                        final WorkNotifyDispatcher d = e.serviceRegistry().get( WorkNotifyDispatcher.class );
-                        return d != null && d.alive() ? 1d : 0d;
-                    } )
-                .description( "1 while the work notification dispatcher runs, 0 when it never started or has stopped" )
-                .register( meters );
-        }
-        try {
-            engine.setManager( WorkNotifyDispatcher.class, starter.apply( service ) );
-        } catch ( final RuntimeException e ) {
-            LOG.error( "work notify dispatcher failed to start; work management continues but notifications will "
-                + "not be made: {}", e.getMessage(), e );
         }
     }
 

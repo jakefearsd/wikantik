@@ -167,6 +167,13 @@ class StandbyBootWritesTest {
             final TestEngine engine = new TestEngine( props );
             try {
                 assertSame( HaRole.STANDBY, HaRuntime.current().role(), "the engine must boot as a standby" );
+                // wikantik.work.enabled is still set above: the removed work feature must ignore it.
+                final io.micrometer.core.instrument.MeterRegistry meters =
+                        com.wikantik.api.observability.MeterRegistryHolder.get();
+                if ( meters != null ) {
+                    assertEquals( List.of(), meters.getMeters().stream().map( m -> m.getId().getName() )
+                            .filter( n -> n.startsWith( "wikantik_work_" ) ).toList() );
+                }
                 assertFalse( WriteGuards.current().isOpen(), "a standby's write guard must be closed" );
                 awaitBootThreads();
 

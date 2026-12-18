@@ -81,7 +81,6 @@ The following settings come from `wikantik-main/src/main/resources/ini/wikantik.
 - [Content Intelligence](#content-intelligence)
 - [Reader analytics](#reader-analytics)
 - [Citations](#citations)
-- [Work](#work)
 - [Connectors](#connectors)
 - [Export](#export)
 - [Import](#import)
@@ -933,42 +932,6 @@ Full descriptions (truncated above to keep the table scannable):
 Full descriptions (truncated above to keep the table scannable):
 
 - **`wikantik.citations.enabled`** — Parse cite:// body markup into the derived `citations` table, grade span-level staleness as the base churns, and surface stale citations (admin/drift, the list_stale_citations MCP tool, the for-agent projection). Requires a datasource; degrades to a no-op when absent. Set false to disable citation tracking entirely.
-
-## Work
-
-| Key | Type | Default | Override | Description |
-|---|---|---|---|---|
-| `wikantik.work.enabled` | `boolean` | `false` | `wikantik_work_enabled` | Work management: projects, epics/stories/tasks, comments and an activity log, served under /api/work/* and the /work SPA routes. … |
-| `wikantik.work.claim.expiryMinutes` | `int` | `240` | `wikantik_work_claim_expiryMinutes` | Minutes an agent's claim on a work item lasts before the item returns to its queue; renewing the claim restarts it. … |
-| `wikantik.work.attachments.maxBytes` | `int` | `10485760` | `wikantik_work_attachments_maxBytes` | Largest file, in bytes, one upload may attach to a work item or comment. … |
-| `wikantik.work.attachments.maxItemBytes` | `int` | `52428800` | `wikantik_work_attachments_maxItemBytes` | Most bytes the live attachments of one work item may hold together; an upload past it is refused with 413 (reason item_full). … |
-| `wikantik.work.attachments.reporterItemBytes` | `int` | `10485760` | `wikantik_work_attachments_reporterItemBytes` | Most bytes a person who only reports may attach to one of their own requests (their own uploads, counted apart from the members' files on it; files they … |
-| `wikantik.work.intake.maxPerDay` | `int` | `20` | `wikantik_work_intake_maxPerDay` | Most requests one reporter (a person whose only role in a project is reporter) may file in a rolling 24 hours, counted across every project of this wiki. … |
-| `wikantik.work.notify.intervalSeconds` | `int` | `60` | `wikantik_work_notify_intervalSeconds` | Seconds between runs of the work notification dispatcher, which turns work events into inbox rows (and, when switched on, mails and posts webhooks). … |
-| `wikantik.work.notify.retentionDays` | `int` | `180` | `wikantik_work_notify_retentionDays` | Days a work notification (inbox row) is kept, read or unread; older ones are deleted by the dispatcher thread, in bounded batches, about once a day, … |
-| `wikantik.work.notify.baseUrl` | `url` | *(blank: wikantik.baseURL; when both are blank email stays off and webhook payloads carry paths)* | `wikantik_work_notify_baseUrl` | The wiki's absolute base URL for links in work notification email and webhook payloads, with no trailing slash (one is stripped if given). … |
-| `wikantik.work.notify.email.enabled` | `boolean` | `false` | `wikantik_work_notify_email_enabled` | Whether work notifications are also mailed, through the wiki's existing mail settings (no separate SMTP settings). … |
-| `wikantik.work.notify.email.detail` | `enum(summary\|full)` | `summary` | `wikantik_work_notify_email_detail` | How much a mailed notification says. … |
-| `wikantik.work.notify.email.intervalMinutes` | `int` | `5` | `wikantik_work_notify_email_intervalMinutes` | Minutes between email runs; each run sends one message per person holding everything new for them. … |
-| `wikantik.work.notify.email.dailyHour` | `int` | `8` | `wikantik_work_notify_email_dailyHour` | The hour of the day (0-23, in the server's time zone) after which a person who chose daily mail gets their digest, once a day. … |
-| `wikantik.work.notify.webhooks.enabled` | `boolean` | `false` | `wikantik_work_notify_webhooks_enabled` | Whether project leads may add webhooks (a signed JSON or Slack message per work event, sent to an https address) and whether they are delivered. … |
-
-Full descriptions (truncated above to keep the table scannable):
-
-- **`wikantik.work.enabled`** — Work management: projects, epics/stories/tasks, comments and an activity log, served under /api/work/* and the /work SPA routes. Work items never enter the page store, search index or Page Graph. Off by default: when false, /api/work/* returns 404, the services are not started and the navigation entry is hidden (the SPA routes stay registered).
-- **`wikantik.work.claim.expiryMinutes`** — Minutes an agent's claim on a work item lasts before the item returns to its queue; renewing the claim restarts it. Accepts 1 to 10080 (one week); any other value is logged and replaced by 240.
-- **`wikantik.work.attachments.maxBytes`** — Largest file, in bytes, one upload may attach to a work item or comment. Accepts 1 to 104857600 (100 MB, the multipart ceiling WorkItemResource declares in web.xml); any other value is logged and replaced by 10485760.
-- **`wikantik.work.attachments.maxItemBytes`** — Most bytes the live attachments of one work item may hold together; an upload past it is refused with 413 (reason item_full). A value below wikantik.work.attachments.maxBytes is raised to it, with a warning.
-- **`wikantik.work.attachments.reporterItemBytes`** — Most bytes a person who only reports may attach to one of their own requests (their own uploads, counted apart from the members' files on it; files they removed still count, so removing gives no room back); an upload past it is refused with 413 (reason reporter_full). Accepts 1 up to wikantik.work.attachments.maxItemBytes; a lower value is replaced by 10485760, a higher one by maxItemBytes, with a warning.
-- **`wikantik.work.intake.maxPerDay`** — Most requests one reporter (a person whose only role in a project is reporter) may file in a rolling 24 hours, counted across every project of this wiki. The next one is refused with 429 (reason intake_limit). 0 means no cap; a negative value is logged and replaced by 20.
-- **`wikantik.work.notify.intervalSeconds`** — Seconds between runs of the work notification dispatcher, which turns work events into inbox rows (and, when switched on, mails and posts webhooks). Accepts 1 to 3600; any other value is logged and replaced by 60.
-- **`wikantik.work.notify.retentionDays`** — Days a work notification (inbox row) is kept, read or unread; older ones are deleted by the dispatcher thread, in bounded batches, about once a day, together with the record of events the dispatcher had to skip. 0 keeps them for ever. Never less than 3 days in effect, so a notice still waiting to be mailed is not deleted. Accepts 0 to 36500; any other value is logged and replaced by 180. Work records and their history are never deleted.
-- **`wikantik.work.notify.baseUrl`** — The wiki's absolute base URL for links in work notification email and webhook payloads, with no trailing slash (one is stripped if given). It must be an http or https address; anything else is ignored with a WARN, as if blank.
-- **`wikantik.work.notify.email.enabled`** — Whether work notifications are also mailed, through the wiki's existing mail settings (no separate SMTP settings). A person still chooses each, daily or off in their inbox preferences, agents are never mailed, and only notices from the last 48 hours are ever mailed, so switching this on never sends history. Mail is sent at least once: a crash between sending and recording it can repeat one message. Email needs an absolute base URL for its links (wikantik.work.notify.baseUrl or wikantik.baseURL); with both blank email stays off and a WARN is logged. Run notifications on one wiki node only, or each node sends.
-- **`wikantik.work.notify.email.detail`** — How much a mailed notification says. Mail leaves through a relay the wiki does not control, so summary sends the item key, title, who did what and a link, and full adds the text of comments (cut at 500 characters). An unknown value is logged and replaced by summary.
-- **`wikantik.work.notify.email.intervalMinutes`** — Minutes between email runs; each run sends one message per person holding everything new for them. Accepts 1 to 60; any other value is logged and replaced by 5.
-- **`wikantik.work.notify.email.dailyHour`** — The hour of the day (0-23, in the server's time zone) after which a person who chose daily mail gets their digest, once a day. Any other value is logged and replaced by 8.
-- **`wikantik.work.notify.webhooks.enabled`** — Whether project leads may add webhooks (a signed JSON or Slack message per work event, sent to an https address) and whether they are delivered. Off by default. A webhook address is held to the same egress rule as the connectors: an address that resolves to a loopback, private, link-local, multicast or unique-local address is refused when it is saved and again at every delivery and every redirect, unless -Dwikantik.connectors.egress.allowPrivate=true is set, which also lets webhooks reach private addresses. Webhooks send only what the lead who last saved them could see, and pause while that person is not a lead. Run notifications on one node: each node would otherwise send each event.
 
 ## Connectors
 

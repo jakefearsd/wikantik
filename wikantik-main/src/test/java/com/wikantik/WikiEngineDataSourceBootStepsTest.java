@@ -25,11 +25,10 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * Pins the datasource boot order and each step's failure policy to what the pre-BootSequence
- * {@code initDataSourceSubsystems} did: connectors, collaboration and work management had their own catch and
+ * {@code initDataSourceSubsystems} did: connectors and collaboration had their own catch and
  * continued; anything else fell through to the method's single catch and abandoned the rest. The later remember-me
  * store, {@code login-tokens}, continues the same way, so a sign-in store failure never stops the wiki, and it runs
  * first: an aborting step before it would leave no store, so remember-me would go off without a word and account
@@ -66,9 +65,6 @@ class WikiEngineDataSourceBootStepsTest {
                 "agent-reports" + cont,
                 "reader-readback" + cont,
                 "featured" + cont,
-                "work-management" + cont,
-                "work-claim-sweeper" + abort,
-                "work-notify-dispatcher" + abort,
                 "briefing-log" + abort,
                 "save-filters" + abort ), declared );
         } finally {
@@ -77,16 +73,12 @@ class WikiEngineDataSourceBootStepsTest {
     }
 
     @Test
-    void aFailedWorkManagementWiringLeavesNoWorkServiceAndBootGoesOn() {
+    void noBootStepBelongsToWorkManagement() {
         final TestEngine engine = TestEngine.build();
         try {
-            final BootStep work = engine.dataSourceBootSteps( new WikiEngine.DataSourceBootProducts() ).stream()
-                .filter( s -> s.name().equals( "work-management" ) ).findFirst().orElseThrow();
-            engine.setWorkService( org.mockito.Mockito.mock( com.wikantik.work.WorkService.class ) );
-
-            work.reportContinuedFailure( new IllegalStateException( "work schema missing" ) );
-
-            assertNull( engine.workService() );
+            final List< String > names = engine.dataSourceBootSteps( new WikiEngine.DataSourceBootProducts() )
+                .stream().map( BootStep::name ).toList();
+            assertEquals( List.of(), names.stream().filter( n -> n.startsWith( "work" ) ).toList() );
         } finally {
             engine.stop();
         }

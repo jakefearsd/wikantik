@@ -122,7 +122,7 @@ class BootSequenceTest {
         final List< Exception > reported = new ArrayList<>();
         final IllegalStateException boom = new IllegalStateException( "boom" );
         new BootSequence( List.of(
-            BootStep.continueOnFailure( "work", env -> { throw boom; }, reported::add ),
+            BootStep.continueOnFailure( "featured", env -> { throw boom; }, reported::add ),
             recording( "after", FailurePolicy.ABORT_REST ) ) ).start( ENV );
 
         assertEquals( List.of( boom ), reported );

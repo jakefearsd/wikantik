@@ -4,7 +4,8 @@
 -- contract-since: 2.9.19
 -- With wikantik.work.enabled=false (production's value) 2.9.19 issues no SQL against work_* (WorkWiring.build
 -- returns null), but its API-key screens can still offer the 'work' scope until both blue/green slots run the
--- new version, so the constraint tightening must wait for that release.
+-- new version. The tightening ships now all the same: a 'work' key requested on the old slot during that
+-- overlap is refused by the constraint, which is accepted (the feature is off and only the owner mints keys).
 --
 -- BEFORE applying, the owner removes the retired keys in a psql block (data, so deliberately not part of this
 -- DDL-only migration):

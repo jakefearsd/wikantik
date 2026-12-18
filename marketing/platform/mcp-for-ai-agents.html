@@ -139,7 +139,7 @@
           <p>The same access scheme applies, with scoped keys: an <code>mcp_read</code> key is confined to the read-only <code>/knowledge-mcp</code> endpoint, while an <code>mcp_admin</code> key (formerly just <code>mcp</code>, which is still accepted as an alias) unlocks the admin surface. You decide which agents get admin access. Treat an <code>mcp_admin</code> key as an admin credential: the admin tools are fully privileged and are not filtered by page ACLs or private clusters.</p>
 
           <div class="callout">
-            <p>These tool counts reflect a fully-configured deployment (as on the live Wikantik instance): <strong>16 tools</strong> on <code>/knowledge-mcp</code>, and <strong>30 tools</strong> on <code>/wikantik-admin-mcp</code>; minimal installs with retrieval disabled register fewer. The design principle is compound operations — fewer, higher-level tool calls rather than chatty per-field round trips. See the <a href="https://wiki.wikantik.com/wiki/GoodMcpDesign">Good MCP Design</a> article for the reasoning.</p>
+            <p>These tool counts reflect a fully-configured deployment (as on the live Wikantik instance): <strong>16 read-only tools</strong> (plus <code>file_agent_report</code>) on <code>/knowledge-mcp</code>, and <strong>30 tools</strong> on <code>/wikantik-admin-mcp</code>; minimal installs with retrieval disabled register fewer. The design principle is compound operations — fewer, higher-level tool calls rather than chatty per-field round trips. See the <a href="https://wiki.wikantik.com/wiki/GoodMcpDesign">Good MCP Design</a> article for the reasoning.</p>
           </div>
 
           <h2>How an agent uses it</h2>

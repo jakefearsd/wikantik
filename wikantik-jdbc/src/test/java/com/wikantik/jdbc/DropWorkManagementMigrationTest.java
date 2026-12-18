@@ -24,6 +24,7 @@ import com.wikantik.jdbc.testing.RequiresPostgres;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
@@ -179,6 +180,7 @@ class DropWorkManagementMigrationTest {
     }
 
     @Test
+    @Timeout( value = 60, unit = java.util.concurrent.TimeUnit.SECONDS )
     void behindAHeldLockOnApiKeysItGivesUpAfterAboutTenSecondsAndChangesNothing() throws Exception {
         insertWorkItem();
         final List< String > before = schemaFingerprint();

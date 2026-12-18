@@ -46,7 +46,8 @@ import java.util.function.Supplier;
  * <ul>
  *   <li>No bearer header: untouched (session or Basic authentication applies, as before).</li>
  *   <li>Unknown, malformed, empty or revoked key: 401 {@code {"error":"Invalid API key"}}.</li>
- *   <li>A valid key whose scope does not cover {@code mcp_admin}: 403 (same body as above).</li>
+ *   <li>A valid key whose scope does not cover {@code mcp_admin}: 403
+ *       {@code {"error":"Key not authorized for attachments"}}.</li>
  *   <li>The key store unreachable: 503 {@code {"error":"Service temporarily unavailable"}}.</li>
  *   <li>A valid {@code mcp_admin}, legacy {@code mcp} or {@code all} key: the request, wrapped.</li>
  * </ul>

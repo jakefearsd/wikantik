@@ -27,7 +27,6 @@ import com.wikantik.api.core.ContextEnum;
 import com.wikantik.markdown.extensions.wikilinks.AbstractLinkState;
 import com.wikantik.markdown.nodes.WikantikLink;
 import com.wikantik.page.subsystem.PageSubsystemBridge;
-import com.wikantik.parser.MarkupParser;
 
 import java.util.List;
 import java.util.regex.Pattern;

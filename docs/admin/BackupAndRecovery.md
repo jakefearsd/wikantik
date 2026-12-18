@@ -337,6 +337,8 @@ tables populated, then restores the page tree. Lucene and in-memory caches rebui
 > `bin/dr-restore.sh` (§5.1) — it automates the whole stand-up. The manual sequence here is for
 > restoring in place on an existing instance.
 
+> **Snapshot older than 2.9.20?** If it holds an API key with scope `work`, restoring it onto the new image fails migration V104 at start. Run `DELETE FROM api_keys WHERE scope = 'work';` in the restored database first.
+
 ### 5.1 Disaster recovery to a fresh host — `bin/dr-restore.sh`
 
 When the production host is lost (or you want to rehearse it), `bin/dr-restore.sh` stands up a

@@ -542,7 +542,7 @@ CLAUDE.md was trimmed toward 23 KB. Every rule, "never", "must" and silent hazar
 
 ### API-key scopes
 
-- MCP API-key scopes (`ApiKeyService.Scope`): `mcp_read` (`/knowledge-mcp` only) ⊂ `mcp_admin` (the full admin MCP). Legacy `mcp` is an alias for `mcp_admin`, WARNed by `LegacyScopeUseLog`. Admin keys stay fully privileged (#62). `mcp_admin` keys also work on `/api/attachments/*`.
+- MCP API-key scopes (`ApiKeyService.Scope`): `mcp_read` (`/knowledge-mcp` only) ⊂ `mcp_admin` (the full admin MCP). Legacy `mcp` is an alias for `mcp_admin`, WARNed by `LegacyScopeUseLog`. Admin keys stay fully privileged (#62). `mcp_admin` keys also work on `/api/attachments/*`. `tools` matches only the `/tools/*` surface; `all` matches every key-protected surface. `UNKNOWN` is not a scope anyone can mint: it is what a stored row whose scope this build does not recognise reads as (a later release's new scope after a rollback, say); it matches nothing.
 
 ### Cluster declaration details
 

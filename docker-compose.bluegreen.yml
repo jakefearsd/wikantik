@@ -8,7 +8,7 @@
 # JAVA_OPTS: a service `environment:` value beats the same key from env_file, so each slot restates
 # it as the project's .env JAVA_OPTS (read by Compose interpolation, which needs the project directory's
 # .env; bin/bluegreen.sh and bin/remote.sh run from there) followed by its lease options. Production's
-# -Dwikantik.access.privateClusters, seo.* and work/collab flags therefore survive; with no JAVA_OPTS
+# -Dwikantik.access.privateClusters, seo.* and collab flags therefore survive; with no JAVA_OPTS
 # in .env the slot gets the lease options alone. A JAVA_OPTS exported in the operator's shell
 # would win over .env for interpolation, as it does for any Compose variable.
 

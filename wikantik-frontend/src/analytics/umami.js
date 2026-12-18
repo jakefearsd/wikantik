@@ -26,7 +26,7 @@ export function routePath(pathname) {
 
 /**
  * Mirrors the server's reader-route list exactly (SpaRoutingFilter.readerRoute): `/`, `/index.html`, `/wiki/*`,
- * `/search`, `/page-graph`. Everything else (admin, editor, diff, preferences, work, auth pages, mentions) is untracked.
+ * `/search`, `/page-graph`. Everything else (admin, editor, diff, preferences, auth pages, mentions) is untracked.
  */
 export function isTrackedRoute(pathname) {
   const p = routePath(pathname);

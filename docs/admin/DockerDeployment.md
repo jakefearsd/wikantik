@@ -467,7 +467,7 @@ bin/cut-release.sh X.Y.Z
 bin/deploy-release.sh X.Y.Z
 ```
 
-On a host in the **blue/green topology** (opt-in, `bin/remote.sh topology bluegreen`; production stays single until stage E) the same commands drive two lease-mode slots behind a Caddy proxy: `deploy` releases into the spare slot and hands over, and `rollback` hands back to the spare. The overlay is `docker-compose.bluegreen.yml`, and `bin/bluegreen.sh` owns the topology. See [WikantikOperations §1.17](WikantikOperations.md#117-bluegreen-topology-stage-d).
+On a host in the **blue/green topology** (opt-in, `bin/remote.sh topology bluegreen`; production stays single until stage E) the same commands drive two lease-mode slots behind a Caddy proxy: `deploy` releases into the spare slot and hands over, and `rollback` hands back to the spare. The overlay is `docker-compose.bluegreen.yml`, and `bin/bluegreen.sh` owns the topology. See [WikantikOperations §1.17](WikantikOperations.md#117-bluegreen-topology-stages-d-and-e).
 
 `bin/remote.sh rollback` re-promotes the previous image at any time. The one
 case that is **not** a plain image swap is a Postgres major-version change

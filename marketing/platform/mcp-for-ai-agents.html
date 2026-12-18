@@ -63,7 +63,7 @@
       { "@type": "Question", "name": "Which MCP clients work with Wikantik?",
         "acceptedAnswer": { "@type": "Answer", "text": "Any client that speaks the Model Context Protocol over Streamable HTTP will work — Claude Desktop, Claude Code, and compatible agent frameworks. For clients that use OpenAPI rather than MCP, the /tools/* endpoint exposes search_wiki and get_page as standard JSON tools." } },
       { "@type": "Question", "name": "Is the MCP server read-only?",
-        "acceptedAnswer": { "@type": "Answer", "text": "The /knowledge-mcp server is strictly read-only — 16 retrieval and navigation tools with no write surface. The /wikantik-admin-mcp server adds 22 write and analytics tools for curators who need to create, update, and audit content, including answering reader comment threads. You choose which server to expose to which agent." } },
+        "acceptedAnswer": { "@type": "Answer", "text": "The /knowledge-mcp server is strictly read-only — 16 retrieval and navigation tools with no write surface. The /wikantik-admin-mcp server adds 30 write and analytics tools for curators who need to create, update, and audit content, including answering reader comment threads. You choose which server to expose to which agent." } },
       { "@type": "Question", "name": "How is MCP access controlled?",
         "acceptedAnswer": { "@type": "Answer", "text": "Both MCP servers sit behind access filters that require a bearer token (a database-minted API key) or a source IP on a configured CIDR allowlist, and they fail closed when neither is configured. No credential, no tool calls. The same page-level ACLs that protect the web UI are enforced on retrieval results." } }
     ] }
@@ -125,8 +125,8 @@
           </ul>
           <p>Access is controlled by the <code>KnowledgeMcpAccessFilter</code> filter (an <code>McpAccessFilter</code> requiring the <code>mcp_read</code> scope) — a bearer token (database-minted API key) or a source IP on a configured CIDR allowlist is required, and it fails closed when neither is configured. The same page-level ACLs that protect the web UI apply here.</p>
 
-          <h3>/wikantik-admin-mcp — 22 write and analytics tools</h3>
-          <p>The <code>/wikantik-admin-mcp</code> endpoint is for curator agents and admin workflows. Its 22 tools add:</p>
+          <h3>/wikantik-admin-mcp — 30 write and analytics tools</h3>
+          <p>The <code>/wikantik-admin-mcp</code> endpoint is for curator agents and admin workflows. Its 30 tools add:</p>
           <ul>
             <li>Page creation, update, and metadata management</li>
             <li>Page-graph and link hygiene — <code>get_backlinks</code>, <code>get_outbound_links</code>, <code>get_broken_links</code>, <code>get_orphaned_pages</code></li>
@@ -139,7 +139,7 @@
           <p>The same access scheme applies, with scoped keys: an <code>mcp_read</code> key is confined to the read-only <code>/knowledge-mcp</code> endpoint, while an <code>mcp_admin</code> key (formerly just <code>mcp</code>, which is still accepted as an alias) unlocks the admin surface. You decide which agents get admin access. Treat an <code>mcp_admin</code> key as an admin credential: the admin tools are fully privileged and are not filtered by page ACLs or private clusters.</p>
 
           <div class="callout">
-            <p>These tool counts reflect a fully-configured deployment (as on the live Wikantik instance): <strong>16 tools</strong> on <code>/knowledge-mcp</code>, and <strong>22 tools</strong> on <code>/wikantik-admin-mcp</code>; minimal installs with retrieval disabled register fewer. The design principle is compound operations — fewer, higher-level tool calls rather than chatty per-field round trips. See the <a href="https://wiki.wikantik.com/wiki/GoodMcpDesign">Good MCP Design</a> article for the reasoning.</p>
+            <p>These tool counts reflect a fully-configured deployment (as on the live Wikantik instance): <strong>16 tools</strong> on <code>/knowledge-mcp</code>, and <strong>30 tools</strong> on <code>/wikantik-admin-mcp</code>; minimal installs with retrieval disabled register fewer. The design principle is compound operations — fewer, higher-level tool calls rather than chatty per-field round trips. See the <a href="https://wiki.wikantik.com/wiki/GoodMcpDesign">Good MCP Design</a> article for the reasoning.</p>
           </div>
 
           <h2>How an agent uses it</h2>
@@ -165,7 +165,7 @@
             </details>
             <details>
               <summary>Is the MCP server read-only?</summary>
-              <p>The <code>/knowledge-mcp</code> server is strictly read-only — 16 retrieval and navigation tools with no write surface. The <code>/wikantik-admin-mcp</code> server adds 22 write and analytics tools for curators who need to create, update, and audit content, including answering reader comment threads. You choose which server to expose to which agent.</p>
+              <p>The <code>/knowledge-mcp</code> server is strictly read-only — 16 retrieval and navigation tools with no write surface. The <code>/wikantik-admin-mcp</code> server adds 30 write and analytics tools for curators who need to create, update, and audit content, including answering reader comment threads. You choose which server to expose to which agent.</p>
             </details>
             <details>
               <summary>How is MCP access controlled?</summary>

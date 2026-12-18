@@ -7,7 +7,7 @@ plus a PostgreSQL 19 + pgvector container (the `pgvector/pgvector:0.8.7-pg19` im
 submodule. Schema is applied by the production `migrate.sh` script, and
 `src/main/resources/sql/it-test-seed.sql` adds the test fixtures.
 
-There are **six default IT modules**: `wikantik-it-test-work`, `wikantik-it-test-rest`,
+There are **five default IT modules**: `wikantik-it-test-rest`,
 `wikantik-it-test-sso`, `wikantik-it-test-custom-jdbc`, `wikantik-it-test-custom-jdbc-editor`,
 `wikantik-it-test-dense` (`wikantik-selenide-tests` is a shared support module, not a runnable
 IT suite of its own). The Selenide browser suite is split across the two `custom-jdbc` modules so they

@@ -99,6 +99,8 @@ h2.section-title {
 
 /* Pillars */
 .pillars { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 28px; }
+/* An odd last card spans the row instead of sitting alone on the left. */
+.pillars > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .pillar { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 24px; }
 .pillar-icon { font-size: 1.5rem; margin-bottom: 10px; }
 .pillar h3 { font-size: 1.1rem; font-weight: 700; margin: 0 0 8px; }
@@ -226,6 +228,8 @@ h2.section-title {
 .hub-hero { padding: 64px 0 24px; text-align: center; }
 .hub-hero .hero-sub { margin-bottom: 0; }
 .hub-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; margin: 28px 0 8px; }
+/* A last card alone in its row of three is centred. */
+.hub-grid > :last-child:nth-child(3n+1) { grid-column: 2; }
 .hub-card { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 22px; color: var(--ink); }
 .hub-card:hover { border-color: var(--terracotta); text-decoration: none; }
 .hub-card .hub-icon { font-size: 1.4rem; margin-bottom: 8px; }
@@ -245,6 +249,7 @@ h2.section-title {
 
 @media (max-width: 720px) {
   .hub-grid { grid-template-columns: 1fr; }
+  .hub-grid > :last-child:nth-child(3n+1) { grid-column: auto; }   /* one column: no second one to centre in */
   .related-cards { grid-template-columns: 1fr; }
   .footer-cols { grid-template-columns: 1fr 1fr; }
   .doc-head h1 { font-size: 1.9rem; }

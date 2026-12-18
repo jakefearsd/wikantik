@@ -3035,7 +3035,7 @@ Downloads one attachment's bytes (latest version).
 
 Uploads a file as an attachment of the page (a new version when the name already exists).
 
-**Auth:** `session` (Requires the upload permission on the page. A bearer API key with scope mcp_admin (or legacy mcp, or all) is also accepted and then skips the page ACL check; other key scopes get 403, an unknown key 401, an agent token 403. Non-admin uploads are checked against the operator's upload policy (size and allowed types).). **Rate tier:** `standard`. **Served by:** `AttachmentResource`, mapped at `/api/attachments/*`.
+**Auth:** `session` (Requires the upload permission on the page. A bearer API key with scope mcp_admin (or legacy mcp, or all) is also accepted and then skips the page ACL check; other key scopes get 403, an unknown key 401. Non-admin uploads are checked against the operator's upload policy (size and allowed types).). **Rate tier:** `standard`. **Served by:** `AttachmentResource`, mapped at `/api/attachments/*`.
 
 **Parameters**
 
@@ -3072,7 +3072,7 @@ Uploads a file as an attachment of the page (a new version when the name already
 
 Renames an attachment on the same page (copies the bytes, then deletes the old file).
 
-**Auth:** `session` (Requires the edit permission on the page (not just upload). A bearer API key with scope mcp_admin (or legacy mcp, or all) is also accepted and then skips the page ACL check; other key scopes get 403, an unknown key 401, an agent token 403.). **Rate tier:** `standard`. **Served by:** `AttachmentResource`, mapped at `/api/attachments/*`.
+**Auth:** `session` (Requires the edit permission on the page (not just upload). A bearer API key with scope mcp_admin (or legacy mcp, or all) is also accepted and then skips the page ACL check; other key scopes get 403, an unknown key 401.). **Rate tier:** `standard`. **Served by:** `AttachmentResource`, mapped at `/api/attachments/*`.
 
 **Parameters**
 
@@ -3108,7 +3108,7 @@ Renames an attachment on the same page (copies the bytes, then deletes the old f
 
 Deletes an attachment (every version).
 
-**Auth:** `session` (Requires the delete permission on the page. A bearer API key with scope mcp_admin (or legacy mcp, or all) is also accepted and then skips the page ACL check; other key scopes get 403, an unknown key 401, an agent token 403.). **Rate tier:** `standard`. **Served by:** `AttachmentResource`, mapped at `/api/attachments/*`.
+**Auth:** `session` (Requires the delete permission on the page. A bearer API key with scope mcp_admin (or legacy mcp, or all) is also accepted and then skips the page ACL check; other key scopes get 403, an unknown key 401.). **Rate tier:** `standard`. **Served by:** `AttachmentResource`, mapped at `/api/attachments/*`.
 
 **Parameters**
 

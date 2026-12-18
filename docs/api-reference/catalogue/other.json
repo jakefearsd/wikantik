@@ -896,7 +896,7 @@
       "pattern": "/api/attachments/*",
       "summary": "Uploads a file as an attachment of the page (a new version when the name already exists).",
       "auth": "session",
-      "authNote": "Requires the upload permission on the page. A bearer API key with scope mcp_admin (or legacy mcp, or all) is also accepted and then skips the page ACL check; other key scopes get 403, an unknown key 401, an agent token 403. Non-admin uploads are checked against the operator's upload policy (size and allowed types).",
+      "authNote": "Requires the upload permission on the page. A bearer API key with scope mcp_admin (or legacy mcp, or all) is also accepted and then skips the page ACL check; other key scopes get 403, an unknown key 401. Non-admin uploads are checked against the operator's upload policy (size and allowed types).",
       "rateTier": "standard",
       "params": [
         {
@@ -989,7 +989,7 @@
       "pattern": "/api/attachments/*",
       "summary": "Renames an attachment on the same page (copies the bytes, then deletes the old file).",
       "auth": "session",
-      "authNote": "Requires the edit permission on the page (not just upload). A bearer API key with scope mcp_admin (or legacy mcp, or all) is also accepted and then skips the page ACL check; other key scopes get 403, an unknown key 401, an agent token 403.",
+      "authNote": "Requires the edit permission on the page (not just upload). A bearer API key with scope mcp_admin (or legacy mcp, or all) is also accepted and then skips the page ACL check; other key scopes get 403, an unknown key 401.",
       "rateTier": "standard",
       "params": [
         {
@@ -1079,7 +1079,7 @@
       "pattern": "/api/attachments/*",
       "summary": "Deletes an attachment (every version).",
       "auth": "session",
-      "authNote": "Requires the delete permission on the page. A bearer API key with scope mcp_admin (or legacy mcp, or all) is also accepted and then skips the page ACL check; other key scopes get 403, an unknown key 401, an agent token 403.",
+      "authNote": "Requires the delete permission on the page. A bearer API key with scope mcp_admin (or legacy mcp, or all) is also accepted and then skips the page ACL check; other key scopes get 403, an unknown key 401.",
       "rateTier": "standard",
       "params": [
         {

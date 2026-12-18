@@ -41,7 +41,7 @@
 #                         value; the names are listed on stderr so a harmless tuning key can be re-added by hand;
 #   - WIKANTIK_SSO_ENABLED=false and WIKANTIK_REPLICA=true, written once each at the end with the values above. WIKANTIK_REPLICA makes
 #     the container's entrypoint append replica.properties, which switches the outbound features off in the
-#     app itself (connectors, work notify mail and webhooks, SSO, mail, IndexNow, analytics), even where
+#     app itself (connectors, SSO, mail, IndexNow, analytics), even where
 #     the restored database has them configured.
 #   Comment and blank lines are dropped (a commented-out secret is still a secret).
 #

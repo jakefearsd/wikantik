@@ -10,7 +10,7 @@ instead of repeating the numbers.
 
 | Endpoint | Protocol | Tools | Access | Minimum key scope |
 |---|---|---|---|---|
-| `/wikantik-admin-mcp` | MCP (Streamable HTTP) | 25 read and write tools | `McpAccessFilter` | `mcp_admin` |
+| `/wikantik-admin-mcp` | MCP (Streamable HTTP) | 30 read and write tools | `McpAccessFilter` | `mcp_admin` |
 | `/knowledge-mcp` | MCP (Streamable HTTP) | 17 tools: 16 read-only plus `file_agent_report` | `McpAccessFilter`, registered as `KnowledgeMcpAccessFilter` (required scope `mcp_read`) | `mcp_read` |
 | `/tools/*` | OpenAPI 3.1 over plain HTTP | 2 | `ToolsAccessFilter` | `tools` |
 
@@ -24,9 +24,9 @@ MCP bootstrapper (`/wikantik-admin-mcp`, `/knowledge-mcp`).
 The numbers above are what a default deployment advertises; a deployment without an optional subsystem advertises fewer.
 
 **`/wikantik-admin-mcp`** (registered in `McpToolRegistry`, verified against
-`McpProtocolIT.EXPECTED_TOOLS`, which lists 25):
+`McpProtocolIT.EXPECTED_TOOLS`, which lists 30):
 
-- 24 tools are always registered (everything in `EXPECTED_TOOLS` except `list_retrieval_queries`, including `list_reader_engagement`, which refuses at call time without a datasource).
+- 29 tools are always registered (everything in `EXPECTED_TOOLS` except `list_retrieval_queries`, including `list_reader_engagement`, which refuses at call time without a datasource).
 - `list_retrieval_queries` needs a datasource-backed query-log reader.
 - `rename_cluster`, `list_content_opportunities` and `snooze_opportunity` are
   registered unconditionally, but refuse at call time with an explanation when the

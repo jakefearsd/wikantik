@@ -562,7 +562,7 @@ fi
 
 # Optional: replica overlay (blue/green stage E). Must stay the LAST write to wikantik-custom.properties.
 #   WIKANTIK_REPLICA             "true" appends replica.properties, which switches off every outbound feature
-#                                (connectors, work notify mail/webhooks, SSO, mail, IndexNow, analytics). A
+#                                (connectors, SSO, mail, IndexNow, analytics). A
 #                                properties file keeps the last value of a key, so its values replace the ini
 #                                defaults and the blocks above. They do not beat a -D system property, nor, for
 #                                keys read through TextUtil, an env var named after the key (dots as

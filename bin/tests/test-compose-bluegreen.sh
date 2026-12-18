@@ -86,7 +86,7 @@ done
     || fail "slots must share one pages mount"
 ok "slots share the pages bind mount"
 
-# (b2) production's JAVA_OPTS (private clusters, noindex, work flags...) survives in both slots, ahead of the
+# (b2) production's JAVA_OPTS (private clusters, noindex, collab flags...) survives in both slots, ahead of the
 # slot's lease options; a shell-exported JAVA_OPTS is irrelevant to env_file but must not break the empty case.
 JO_TMP="$(mktemp -d)"
 trap 'rm -rf "${COMPOSE_TMP}" "${JO_TMP}"' EXIT

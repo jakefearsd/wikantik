@@ -421,7 +421,7 @@ describe('request() core behaviour', () => {
     try {
       global.fetch.mockResolvedValue(mockFetchResponse({ status: 401, body: { message: 'expired' } }));
       const { collabRequest } = await import('./client');
-      await expect(collabRequest('/api/work/inbox/unread', { silent: true })).rejects.toMatchObject({ status: 401 });
+      await expect(collabRequest('/api/me/notifications/unread', { silent: true })).rejects.toMatchObject({ status: 401 });
       expect(listener).not.toHaveBeenCalled();
     } finally {
       window.removeEventListener('wikantik:auth-required', listener);

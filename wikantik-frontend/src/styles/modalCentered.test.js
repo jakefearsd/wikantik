@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-// jsdom cannot lay anything out, so the class contract is asserted on the rule text; WorkBoardIT (681 px window) is the
+// jsdom cannot lay anything out, so the class contract is asserted on the rule text; the browser ITs (681 px window) are the
 // real-browser check. Ruling P22: a centred dialog always fits the window, so its primary button is always reachable.
 const globals = readFileSync(resolve(process.cwd(), 'src/styles/globals.css'), 'utf8');
 const admin = readFileSync(resolve(process.cwd(), 'src/styles/admin.css'), 'utf8');

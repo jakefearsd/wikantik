@@ -1,5 +1,5 @@
-// Line diff for item revisions (LCS). Work revisions are not wiki page versions, so the page diff endpoint
-// does not apply. Past MAX_CELLS the table is not built and the result is a plain remove-all / add-all.
+// Line diff (LCS) for the conflict view and the draft-restore banner. Past MAX_CELLS the table is not built and the
+// result is a plain remove-all / add-all.
 
 const MAX_CELLS = 4_000_000;
 

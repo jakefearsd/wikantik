@@ -5,7 +5,7 @@ import { screen, waitFor, act, fireEvent } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 
-// The real main.jsx route tree with the real layouts (AdminLayout, WorkGate, WorkLayout); only their data hooks and the
+// The real main.jsx route tree with the real layouts (AdminLayout); only their data hooks and the
 // API are replaced. A missing chunk is a module whose import rejects. A layout that waits for its data shows a spinner or
 // nothing, so the Suspense commits long before the leaf's code is asked for: that must not count as "the page rendered".
 const CHUNK = 'Failed to fetch dynamically imported module: /assets/x.js';
@@ -52,14 +52,9 @@ vi.mock('./hooks/useAuth', () => ({
 }));
 vi.mock('./hooks/useCapabilities', () => ({
   CapabilitiesProvider: ({ children }) => children,
-  useCapabilities: () => useGated({ capabilities: { work: true } }),
-}));
-vi.mock('./api/work', () => ({
-  getProject: async () => { await data.gate; return { key: 'P', name: 'Project', role: 'lead' }; },
-  listSprints: async () => [],
+  useCapabilities: () => useGated({ capabilities: {} }),
 }));
 vi.mock('./styles/globals.css', () => ({}));
-vi.mock('./styles/work.css', () => ({}));
 vi.mock('./App', () => ({ default: () => <div data-testid="app"><Outlet /></div> }));
 vi.mock('./components/PageView', () => ({
   default: function PageView() {
@@ -73,11 +68,6 @@ vi.mock('./components/pagegraph/PageGraphView.jsx', async () => {
   throw new Error(CHUNK);
 });
 vi.mock('./components/admin/AdminUsersPage', () => { throw new Error(CHUNK); });
-// Late on purpose: a fixed wait in the test would miss this reload.
-vi.mock('./components/work/WorkDates', async () => {
-  await new Promise((r) => setTimeout(r, 150));
-  throw new Error(CHUNK);
-});
 vi.mock('./components/LoginPage', () => ({ default: () => <p>login form</p> }));
 
 const address = () => window.location.pathname + window.location.search;
@@ -136,7 +126,6 @@ async function followReloads(start) {
 
 const MISSING = [
   ['/admin/users', 'AdminUsersPage'],
-  ['/work/P/dates', 'WorkDates'],
   ['/page-graph', 'PageGraphView'],
 ];
 
@@ -150,7 +139,7 @@ describe('main.jsx route tree', () => {
     const source = readFileSync(resolve(__dirname, 'main.jsx'), 'utf8');
     expect(source).not.toMatch(/\blazy\(/);
     const names = [...source.matchAll(/const (\w+) = lazyRoute\('(\w+)', \(\) => import\(/g)];
-    expect(names.length).toBeGreaterThan(40);
+    expect(names.length).toBeGreaterThan(20);
     for (const [, variable, name] of names) expect(name).toBe(variable);
   });
 
@@ -203,6 +192,14 @@ describe('main.jsx route tree', () => {
     expect(screen.getByTestId('app')).toContainElement(screen.getByRole('heading', { name: 'Page not found' }));
   });
 
+  it('/work/board is no longer a route: it renders the not-found page inside the shell', async () => {
+    setAddress('/work/board');
+    await boot();
+    await act(async () => { data.release(); });
+    const heading = await screen.findByRole('heading', { name: 'Page not found' });
+    expect(screen.getByTestId('app')).toContainElement(heading);
+  });
+
   it('D6: an unknown /admin route renders not-found inside the admin shell', async () => {
     setAddress('/admin/bogus');
     await boot();
@@ -219,11 +216,11 @@ describe('main.jsx route tree', () => {
     expect(sessionStorage.getItem(MARKER)).toBeNull();
     expect(address()).toBe('/login?a=1');
 
-    sessionStorage.setItem(MARKER, 'WorkDates');
-    setAddress('/login?_rr=WorkDates');
+    sessionStorage.setItem(MARKER, 'AdminUsersPage');
+    setAddress('/login?_rr=AdminUsersPage');
     await boot();
     expect(await screen.findByText('login form')).toBeInTheDocument();
-    expect(sessionStorage.getItem(MARKER)).toBe('WorkDates');
-    expect(address()).toBe('/login?_rr=WorkDates');
+    expect(sessionStorage.getItem(MARKER)).toBe('AdminUsersPage');
+    expect(address()).toBe('/login?_rr=AdminUsersPage');
   });
 });

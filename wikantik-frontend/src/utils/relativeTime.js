@@ -1,4 +1,4 @@
-// Time text shared by the work components so a claim reads the same on a card, the item page and the timeline.
+// Relative and absolute time text, local-time and pure.
 // All local-time and pure: `ref` / `now` are passed in, so nothing here reads the clock.
 
 import { useEffect, useState } from 'react';

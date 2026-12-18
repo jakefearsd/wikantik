@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import { lineDiff } from './work/lineDiff';
-import { whenText } from './work/workTime';
-import '../styles/work.css';
+import { lineDiff } from '../utils/lineDiff';
+import { whenText } from '../utils/relativeTime';
+import '../styles/diff.css';
 
 /** Above this many characters on either side the dialog does not diff (the LCS table would stall the tab). */
 export const MAX_DIFF_CHARS = 200 * 1024;
@@ -26,10 +26,10 @@ export default function ConflictDiff({ serverText: rawServer, myText: rawMine, l
     );
   }
   return (
-    <pre className="work-diff" data-testid="conflict-diff" role="region" aria-label={label} tabIndex={0}
+    <pre className="line-diff" data-testid="conflict-diff" role="region" aria-label={label} tabIndex={0}
       style={{ maxHeight: '40vh', overflow: 'auto' }}>
       {lines.map((l, i) => (
-        <span key={i} className={`work-diff-${l.type}`}>{l.type === 'add' ? '+ ' : l.type === 'del' ? '- ' : '  '}{l.text}{'\n'}</span>
+        <span key={i} className={`line-diff-${l.type}`}>{l.type === 'add' ? '+ ' : l.type === 'del' ? '- ' : '  '}{l.text}{'\n'}</span>
       ))}
     </pre>
   );

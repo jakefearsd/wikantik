@@ -72,7 +72,7 @@ describe('umami wrapper', () => {
 
   it('isTrackedRoute mirrors the server reader-route list', () => {
     ['/', '/index.html', '/wiki/A', '/wiki/A/B', '/search', '/page-graph'].forEach((p) => expect(isTrackedRoute(p)).toBe(true));
-    ['/admin', '/admin/insights', '/edit/A', '/diff/A', '/preferences', '/work', '/work/p1', '/login',
+    ['/admin', '/admin/insights', '/edit/A', '/diff/A', '/preferences', '/login',
       '/reset-password', '/change-password', '/me/mentions', '/wiki', '/searching'].forEach((p) => expect(isTrackedRoute(p)).toBe(false));
   });
 

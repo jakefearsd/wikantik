@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import ConflictDiff, { MAX_DIFF_CHARS } from './ConflictDiff';
-import { lineDiff, diffIsApproximate } from './work/lineDiff';
+import { lineDiff, diffIsApproximate } from '../utils/lineDiff';
 import { formatRelative } from '../utils/datetime';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;

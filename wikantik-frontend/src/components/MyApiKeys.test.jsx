@@ -74,22 +74,12 @@ describe('MyApiKeys', () => {
     expect(within(toolsCell).queryByText(/legacy/)).toBeNull();
   });
 
-  it('offersWorkScope: a non-admin gets the self-service scopes including work', async () => {
-    expect(await openScopeOptions()).toEqual(['tools', 'mcp_read', 'work']);
+  it('offers a non-admin the self-service scopes, none of them work', async () => {
+    expect(await openScopeOptions()).toEqual(['tools', 'mcp_read']);
   });
 
   it('offers an admin every scope', async () => {
     useAuth.mockReturnValue({ user: { authenticated: true, roles: ['Authenticated', 'Admin'] } });
-    expect(await openScopeOptions()).toEqual(['tools', 'mcp_read', 'work', 'mcp_admin', 'all']);
-  });
-
-  it('a work-scope key is an ordinary key: no badge, and Rotate and Revoke are offered', async () => {
-    api.self.listApiKeys.mockResolvedValue({ keys: [{ id: 7, label: 'my-work-key', scope: 'work', createdAt: '2026-01-01T00:00:00Z' }] });
-    render(<MemoryRouter><MyApiKeys /></MemoryRouter>);
-    const row = (await screen.findByText('my-work-key')).closest('tr');
-    expect(within(row).queryByText('agent key')).toBeNull();
-    expect(within(row).queryByText(/Agents page/)).toBeNull();
-    expect(within(row).getByRole('button', { name: 'Rotate' })).toBeInTheDocument();
-    expect(within(row).getByRole('button', { name: 'Revoke' })).toBeInTheDocument();
+    expect(await openScopeOptions()).toEqual(['tools', 'mcp_read', 'mcp_admin', 'all']);
   });
 });

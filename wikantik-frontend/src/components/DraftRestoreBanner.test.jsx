@@ -25,8 +25,8 @@ describe('DraftRestoreBanner', () => {
     expect(screen.queryByTestId('conflict-diff')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'View differences' }));
     const diff = screen.getByTestId('conflict-diff');
-    expect(diff.querySelector('.work-diff-del')).toHaveTextContent('b');
-    expect(diff.querySelector('.work-diff-add')).toHaveTextContent('B');
+    expect(diff.querySelector('.line-diff-del')).toHaveTextContent('b');
+    expect(diff.querySelector('.line-diff-add')).toHaveTextContent('B');
     fireEvent.click(screen.getByRole('button', { name: 'Hide differences' }));
     expect(screen.queryByTestId('conflict-diff')).toBeNull();
   });

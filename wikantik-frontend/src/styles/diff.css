@@ -1,0 +1,5 @@
+/* Line diff shown by ConflictDiff (conflict view, draft-restore banner). */
+.line-diff { background: var(--code-bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-sm); overflow-x: auto; font-family: var(--font-mono); font-size: 0.8rem; white-space: pre-wrap; margin: var(--space-xs) 0; }
+.line-diff-add { display: block; background: var(--success-bg); color: var(--success); }
+.line-diff-del { display: block; background: var(--danger-bg); color: var(--danger); }
+.line-diff-same { display: block; color: var(--text-secondary); }

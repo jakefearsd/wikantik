@@ -1015,7 +1015,7 @@ describe('version conflict (409) flow', () => {
     fireEvent.click(screen.getByTestId('editor-save'));
     const diff = await screen.findByRole('region', { name: /Differences between the server version/ });
     expect(diff).toHaveTextContent('server only line');
-    expect(diff.querySelector('.work-diff-del')).toHaveTextContent('server only line');
+    expect(diff.querySelector('.line-diff-del')).toHaveTextContent('server only line');
     expect(screen.getByTestId('conflict-server-version')).toHaveTextContent('Version 7, edited by Ana');
   });
 
@@ -1062,7 +1062,7 @@ describe('version conflict (409) flow', () => {
     await waitForEditor();
     fireEvent.click(screen.getByTestId('editor-save'));
     const diff = await screen.findByTestId('conflict-diff');
-    expect(Array.from(diff.querySelectorAll('.work-diff-add')).map((e) => e.textContent).join('')).toContain('+ Some content here.');
+    expect(Array.from(diff.querySelectorAll('.line-diff-add')).map((e) => e.textContent).join('')).toContain('+ Some content here.');
     expect(screen.getByTestId('conflict-server-version')).toHaveTextContent(
       'Removed lines (-) exist only on the server; added lines (+) only in your text.');
   });

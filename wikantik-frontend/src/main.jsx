@@ -22,26 +22,6 @@ const SearchResultsPage = lazyRoute('SearchResultsPage', () => import('./compone
 const DiffViewer = lazyRoute('DiffViewer', () => import('./components/DiffViewer'));
 const UserPreferencesPage = lazyRoute('UserPreferencesPage', () => import('./components/UserPreferencesPage'));
 const MentionsPage = lazyRoute('MentionsPage', () => import('./components/MentionsPage'));
-const WorkGate = lazyRoute('WorkGate', () => import('./components/work/WorkGate'));
-const WorkHome = lazyRoute('WorkHome', () => import('./components/work/WorkHome'));
-const WorkLayout = lazyRoute('WorkLayout', () => import('./components/work/WorkLayout'));
-const WorkBoard = lazyRoute('WorkBoard', () => import('./components/work/WorkBoard'));
-const WorkDates = lazyRoute('WorkDates', () => import('./components/work/WorkDates'));
-const WorkActivity = lazyRoute('WorkActivity', () => import('./components/work/WorkActivity'));
-const WorkSettings = lazyRoute('WorkSettings', () => import('./components/work/WorkSettings'));
-const WorkProducts = lazyRoute('WorkProducts', () => import('./components/work/WorkProducts'));
-const WorkLog = lazyRoute('WorkLog', () => import('./components/work/WorkLog'));
-const WorkAgents = lazyRoute('WorkAgents', () => import('./components/work/WorkAgents'));
-const WorkDeployments = lazyRoute('WorkDeployments', () => import('./components/work/WorkDeployments'));
-const WorkDeploymentView = lazyRoute('WorkDeploymentView', () => import('./components/work/WorkDeploymentView'));
-const WorkFlow = lazyRoute('WorkFlow', () => import('./components/work/WorkFlow'));
-const WorkProductDora = lazyRoute('WorkProductDora', () => import('./components/work/WorkProductDora'));
-const WorkSprints = lazyRoute('WorkSprints', () => import('./components/work/WorkSprints'));
-const WorkSprintReport = lazyRoute('WorkSprintReport', () => import('./components/work/WorkSprintReport'));
-const WorkInbox = lazyRoute('WorkInbox', () => import('./components/work/WorkInbox'));
-const WorkFind = lazyRoute('WorkFind', () => import('./components/work/WorkFind'));
-const WorkSubmit = lazyRoute('WorkSubmit', () => import('./components/work/WorkSubmit'));
-const WorkItemView = lazyRoute('WorkItemView', () => import('./components/work/WorkItemView'));
 const ResetPasswordPage = lazyRoute('ResetPasswordPage', () => import('./components/ResetPasswordPage'));
 
 const AdminLayout = lazyRoute('AdminLayout', () => import('./components/admin/AdminLayout'));
@@ -87,29 +67,6 @@ ReactDOM.createRoot(document.getElementById('root')).render(
             <Route path="/page-graph" element={<PageGraphView />} />
             <Route path="/preferences" element={<UserPreferencesPage />} />
             <Route path="/me/mentions" element={<MentionsPage />} />
-            <Route path="/work" element={<WorkGate />}>
-              <Route index element={<WorkHome />} />
-              <Route path="products" element={<WorkProducts />} />
-              <Route path="products/:product/dora" element={<WorkProductDora />} />
-              <Route path="agents" element={<WorkAgents />} />
-              <Route path="log" element={<WorkLog />} />
-              <Route path="inbox" element={<WorkInbox />} />
-              <Route path="find" element={<WorkFind />} />
-              <Route path="submit" element={<WorkSubmit />} />
-              <Route path="deployments" element={<WorkDeployments />} />
-              <Route path="deployments/:id" element={<WorkDeploymentView />} />
-              <Route path="item/:key" element={<WorkItemView />} />
-              <Route path=":project" element={<WorkLayout />}>
-                <Route index element={<WorkBoard />} />
-                <Route path="dates" element={<WorkDates />} />
-                <Route path="flow" element={<WorkFlow />} />
-                <Route path="sprints" element={<WorkSprints />} />
-                <Route path="sprints/:id" element={<WorkSprintReport />} />
-                <Route path="activity" element={<WorkActivity />} />
-                <Route path="log" element={<WorkLog />} />
-                <Route path="settings" element={<WorkSettings />} />
-              </Route>
-            </Route>
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/change-password" element={<ChangePasswordPage />} />

@@ -42,54 +42,12 @@ const TEMPORARY = [ // every entry: not yet moved; stage 3a/3b/3c
   'components/MyApiKeys.jsx',
   'components/NewArticleModal.jsx',
   'components/ResetPasswordPage.jsx',
-  'components/work/FlowProjectDora.jsx',
-  'components/work/FlowSprints.jsx',
-  'components/work/starterQueues.js',
-  'components/work/useWorkPaste.js',
-  'components/work/WorkActivity.jsx',
-  'components/work/WorkAgentForm.jsx',
-  'components/work/WorkAgents.jsx',
-  'components/work/WorkAttachments.jsx',
-  'components/work/WorkBoard.jsx',
-  'components/work/WorkChanges.jsx',
-  'components/work/WorkDates.jsx',
-  'components/work/WorkDeployments.jsx',
-  'components/work/WorkDeploymentView.jsx',
-  'components/work/WorkEpicView.jsx',
-  'components/work/WorkFind.jsx',
-  'components/work/WorkFindSection.jsx',
-  'components/work/WorkFlow.jsx',
-  'components/work/WorkGettingStarted.jsx',
-  'components/work/WorkHome.jsx',
-  'components/work/WorkInbox.jsx',
-  'components/work/WorkItemForm.jsx',
-  'components/work/WorkItemView.jsx',
-  'components/work/WorkLayout.jsx',
-  'components/work/WorkLog.jsx',
-  'components/work/WorkNotifyPrefs.jsx',
-  'components/work/WorkPolicyNote.jsx',
-  'components/work/WorkProductDora.jsx',
-  'components/work/WorkProductHook.jsx',
-  'components/work/WorkProducts.jsx',
-  'components/work/WorkQueues.jsx',
-  'components/work/WorkReportedItem.jsx',
-  'components/work/WorkSettings.jsx',
-  'components/work/WorkShippedIn.jsx',
-  'components/work/WorkSprintForm.jsx',
-  'components/work/WorkSprintReport.jsx',
-  'components/work/WorkSprints.jsx',
-  'components/work/WorkSubmit.jsx',
-  'components/work/WorkTimeline.jsx',
-  'components/work/WorkWatchButton.jsx',
-  'components/work/WorkWebhooks.jsx',
-  'hooks/useWorkNavVisible.js',
-  'hooks/useWorkUnread.js',
 ];
 
 // vitest runs from the package root (happy-dom's URL cannot resolve import.meta.url)
 const SRC = join(process.cwd(), 'src');
 // static `from '…'`, side-effect `import '…'` and dynamic `import('…')`, with an optional .js/.jsx suffix
-const IMPORT_RE = /(?:from\s+|import\s*\(?\s*)['"][^'"]*\/api\/(?:client|work)(?:\.jsx?)?['"]/;
+const IMPORT_RE = /(?:from\s+|import\s*\(?\s*)['"][^'"]*\/api\/client(?:\.jsx?)?['"]/;
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -110,11 +68,9 @@ describe('boundary import pattern', () => {
     ["import { api } from '../api/client';", true],
     ['import { api } from "../api/client";', true],
     ["import { apiUrl } from '../api/client.js';", true],
-    ["import { w } from '../../api/work';", true],
     ["import '../api/client';", true],
     ["const m = await import('../api/client');", true],
     ["import { x } from '../api/clientUtils';", false],
-    ["import { x } from '../api/workflow';", false],
   ])('%s -> %s', (line, expected) => {
     expect(IMPORT_RE.test(line)).toBe(expected);
   });

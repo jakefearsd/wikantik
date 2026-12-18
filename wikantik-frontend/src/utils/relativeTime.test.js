@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { clockText, fullTime, isPast, whenText } from './workTime';
+import { clockText, fullTime, isPast, whenText } from './relativeTime';
 
 const at = (d, h, m) => new Date(2026, 10, d, h, m).toISOString();
 
-describe('workTime', () => {
+describe('relativeTime', () => {
   it('clockText omits the date on the reference day and adds it otherwise', () => {
     expect(clockText(at(16, 9, 5), at(16, 1, 0))).toBe('09:05');
     expect(clockText(at(17, 15, 40), at(16, 14, 0))).toBe('Nov 17 15:40');
@@ -32,7 +32,7 @@ describe('workTime', () => {
   });
 
   it('writes a sprint range once, with the year on the first day only when the years differ', async () => {
-    const { dayRangeText } = await import('./workTime');
+    const { dayRangeText } = await import('./relativeTime');
     expect(dayRangeText('2026-11-23', '2026-12-06')).toBe('Nov 23 – Dec 6 2026');
     expect(dayRangeText('2026-12-28', '2027-01-10')).toBe('Dec 28 2026 – Jan 10 2027');
     expect(dayRangeText('soon', '2026-12-06')).toBe('soon – Dec 6 2026');

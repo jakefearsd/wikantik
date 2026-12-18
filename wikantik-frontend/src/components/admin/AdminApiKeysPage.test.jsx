@@ -69,11 +69,11 @@ describe('AdminApiKeysPage', () => {
         expect(screen.getByText('bob')).toBeInTheDocument();
     });
 
-    it('offersWorkScope', async () => {
+    it('offers no work scope', async () => {
         renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         fireEvent.click(await screen.findByRole('button', { name: /\+ Generate Key/i }));
         const values = Array.from(screen.getByRole('combobox').querySelectorAll('option')).map((o) => o.value);
-        expect(values).toEqual(['tools', 'mcp_read', 'work', 'mcp_admin', 'all']);
+        expect(values).toEqual(['tools', 'mcp_read', 'mcp_admin', 'all']);
     });
 
     it('marks a key stored under the legacy mcp scope name', async () => {
@@ -329,27 +329,3 @@ describe('AdminApiKeysPage — bulk-revoke', () => {
     });
 });
 
-describe('AdminApiKeysPage — work-scope keys are ordinary keys', () => {
-    const workKey = {
-        id: 11, principalLogin: 'dana', label: 'my-work-key', scope: 'work', fingerprint: 'a1a1a1a1a1a1',
-        createdAt: '2026-04-06T10:00:00Z', createdBy: 'admin', lastUsedAt: null, revokedAt: null, revokedBy: null,
-        active: true,
-    };
-
-    beforeEach(() => {
-        vi.spyOn(api.admin, 'listApiKeys').mockResolvedValue({ keys: [workKey] });
-    });
-
-    afterEach(() => {
-        vi.restoreAllMocks();
-    });
-
-    it('shows no agent badge or Agents-page hint, and offers Revoke and selection like any key', async () => {
-        renderWithQueryClient(<AdminApiKeysPage />);
-        const row = (await screen.findByText('my-work-key')).closest('tr');
-        expect(within(row).queryByText('agent key')).toBeNull();
-        expect(within(row).queryByText(/Agents page/)).toBeNull();
-        expect(within(row).getByRole('button', { name: /revoke/i })).toBeInTheDocument();
-        expect(within(row).getByRole('checkbox')).toBeInTheDocument();
-    });
-});

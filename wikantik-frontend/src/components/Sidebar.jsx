@@ -6,7 +6,6 @@ import { HOME_PAGE, HOME_PATH } from '../utils/homePage';
 import { useRecentChanges, usePageTitles } from '../queries/pages';
 import { useAuth } from '../hooks/useAuth';
 import { useDarkMode } from '../hooks/useDarkMode';
-import { useWorkUnread } from '../hooks/useWorkUnread';
 import PersonalZone from './PersonalZone';
 import UserBadge from './UserBadge';
 import { useNewPage } from '../newpage/NewPageProvider';
@@ -27,7 +26,6 @@ export default function Sidebar({ collapsed, mobileOpen = false, onMobileClose =
   const [showAllRecent, setShowAllRecent] = useState(false);
   const [dark, toggleDark] = useDarkMode();
   const { user } = useAuth();
-  const { unread, visible: showWork } = useWorkUnread();
   const importCommands = useMemo(() => (user?.canCreatePages
     ? [{ id: 'import-vault', title: 'Import Obsidian vault…', section: 'Page', run: () => setImportOpen(true) }]
     : []), [user?.canCreatePages]);
@@ -105,15 +103,6 @@ export default function Sidebar({ collapsed, mobileOpen = false, onMobileClose =
           <div className="sidebar-section-title">Navigation</div>
           {navLink(HOME_PATH, 'Main page')}
           {navLink('/wiki/About', 'About')}
-          {showWork && (
-            <Link to="/work" className={`sidebar-link ${pathname === '/work' || pathname.startsWith('/work/') ? 'active' : ''}`}
-              onClick={onMobileClose}>
-              Work
-              {unread > 0 && (
-                <span className="work-unread-badge" aria-label={`${unread} unread notifications`}>{unread}</span>
-              )}
-            </Link>
-          )}
           {navLink('/wiki/RecentChanges', 'Recent Changes')}
           <a href={BLOG_URL} className="sidebar-link" onClick={onMobileClose}>Blog</a>
         </div>

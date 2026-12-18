@@ -165,6 +165,12 @@ class AttachmentApiKeyFilterTest {
     }
 
     @Test
+    void denialBodiesArePinnedByteForByte() {
+        assertEquals( "{\"error\":\"Invalid API key\"}", ApiKeyRequests.INVALID_KEY_BODY );
+        assertEquals( "{\"error\":\"Service temporarily unavailable\"}", ApiKeyRequests.UNAVAILABLE_BODY );
+    }
+
+    @Test
     void agentTokenIs403() throws Exception {
         assertTrue( AgentTokenAuth.isAgentToken( "wka_something" ) );
         run( request( "Bearer wka_something" ) );
@@ -192,6 +198,6 @@ class AttachmentApiKeyFilterTest {
         assertEquals( "{\"error\":\"Service temporarily unavailable\"}", body.toString() );
         Mockito.verify( chain, Mockito.never() ).doFilter( Mockito.any(), Mockito.any() );
         run( request( "Bearer " + token ) );
-        Mockito.verify( chain ).doFilter( Mockito.any( WorkKeyRequest.class ), Mockito.eq( resp ) );
+        Mockito.verify( chain ).doFilter( Mockito.any( ApiKeyRequests.KeyRequest.class ), Mockito.eq( resp ) );
     }
 }

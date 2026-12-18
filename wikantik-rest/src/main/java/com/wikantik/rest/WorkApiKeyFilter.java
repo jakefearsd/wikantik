@@ -70,10 +70,10 @@ public class WorkApiKeyFilter implements Filter {
     private static final String BEARER = "Bearer ";
 
     /** The one body for a key that is unknown, malformed, empty, revoked or bound to no actor. */
-    static final String INVALID_KEY_BODY = "{\"error\":\"Invalid API key\"}";
+    static final String INVALID_KEY_BODY = ApiKeyRequests.INVALID_KEY_BODY;
     static final String SCOPE_BODY = "{\"error\":\"Key not authorized for work\"}";
     /** A key that could not be checked because the key store is unreachable: retryable. */
-    static final String UNAVAILABLE_BODY = "{\"error\":\"Service temporarily unavailable\"}";
+    static final String UNAVAILABLE_BODY = ApiKeyRequests.UNAVAILABLE_BODY;
     static final String RATE_LIMIT_BODY = "{\"error\":\"Rate limit exceeded\"}";
     /** Requests per second one credential may make on {@code /api/work/*}; 0 disables the limit. */
     static final String PROP_RATE_LIMIT = "wikantik.work.api.rateLimit.perKey";
@@ -113,18 +113,14 @@ public class WorkApiKeyFilter implements Filter {
         LOG.info( "WorkApiKeyFilter initialized" );
     }
 
-    /** Whether the request carries a bearer credential (the scheme is case-insensitive, like the CSRF filter's). */
+    /** Delegates to {@link ApiKeyRequests#hasBearer}. */
     static boolean hasBearer( final HttpServletRequest request ) {
-        final String auth = request.getHeader( "Authorization" );
-        return auth != null && auth.regionMatches( true, 0, BEARER, 0, BEARER.length() )
-            || auth != null && "Bearer".equalsIgnoreCase( auth.trim() );
+        return ApiKeyRequests.hasBearer( request );
     }
 
-    /** Writes a fixed JSON denial; shared with {@link WorkResourceBase} for a key that resolves to no actor. */
+    /** Delegates to {@link ApiKeyRequests#deny}; shared with {@link WorkResourceBase} for a key that resolves to no actor. */
     static void deny( final HttpServletResponse response, final int status, final String body ) throws IOException {
-        response.setStatus( status );
-        response.setContentType( "application/json" );
-        response.getWriter().write( body );
+        ApiKeyRequests.deny( response, status, body );
     }
 
     @Override

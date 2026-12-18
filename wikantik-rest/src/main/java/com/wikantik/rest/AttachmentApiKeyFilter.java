@@ -40,7 +40,7 @@ import java.util.function.Supplier;
 
 /**
  * Turns an {@code Authorization: Bearer} API key on {@code /api/attachments/*} into a request carrying the verified
- * key record and <b>no user principal</b> ({@link WorkKeyRequest}); {@link AttachmentResource} then authorizes from
+ * key record and <b>no user principal</b> ({@link ApiKeyRequests.KeyRequest}); {@link AttachmentResource} then authorizes from
  * the key's scope. Exposing the key owner as the principal would let the cookie-based filters downstream log the
  * owner in.
  *
@@ -61,9 +61,7 @@ public class AttachmentApiKeyFilter implements Filter {
     private static final Logger SECURITY = LogManager.getLogger( "SecurityLog" );
     private static final String BEARER = "Bearer ";
 
-    static final String INVALID_KEY_BODY = WorkApiKeyFilter.INVALID_KEY_BODY;
     static final String SCOPE_BODY = "{\"error\":\"Key not authorized for attachments\"}";
-    static final String UNAVAILABLE_BODY = WorkApiKeyFilter.UNAVAILABLE_BODY;
 
     private Supplier< ApiKeyService > keys = () -> null;
 
@@ -87,7 +85,7 @@ public class AttachmentApiKeyFilter implements Filter {
             throws IOException, ServletException {
         final HttpServletRequest req = ( HttpServletRequest ) request;
         final HttpServletResponse resp = ( HttpServletResponse ) response;
-        if ( !WorkApiKeyFilter.hasBearer( req ) ) {
+        if ( !ApiKeyRequests.hasBearer( req ) ) {
             chain.doFilter( request, response );
             return;
         }
@@ -95,7 +93,7 @@ public class AttachmentApiKeyFilter implements Filter {
         final String token = auth.length() > BEARER.length() ? auth.substring( BEARER.length() ).trim() : "";
         if ( AgentTokenAuth.isAgentToken( token ) ) {
             SECURITY.warn( "Attachment API access denied: agent token, ip={}", req.getRemoteAddr() );
-            WorkApiKeyFilter.deny( resp, HttpServletResponse.SC_FORBIDDEN, SCOPE_BODY );
+            ApiKeyRequests.deny( resp, HttpServletResponse.SC_FORBIDDEN, SCOPE_BODY );
             return;
         }
         final Optional< ApiKeyService.Record > found;
@@ -105,21 +103,21 @@ public class AttachmentApiKeyFilter implements Filter {
         } catch ( final ApiKeyService.LookupFailedException e ) {
             LOG.warn( "Attachment credential lookup failed; answered 503: {}", e.getCause() == null ? e.getMessage()
                 : e.getCause().getClass().getSimpleName() );
-            WorkApiKeyFilter.deny( resp, HttpServletResponse.SC_SERVICE_UNAVAILABLE, UNAVAILABLE_BODY );
+            ApiKeyRequests.deny( resp, HttpServletResponse.SC_SERVICE_UNAVAILABLE, ApiKeyRequests.UNAVAILABLE_BODY );
             return;
         }
         if ( found.isEmpty() ) {
             SECURITY.warn( "Attachment API access denied: invalid key, ip={}", req.getRemoteAddr() );
-            WorkApiKeyFilter.deny( resp, HttpServletResponse.SC_UNAUTHORIZED, INVALID_KEY_BODY );
+            ApiKeyRequests.deny( resp, HttpServletResponse.SC_UNAUTHORIZED, ApiKeyRequests.INVALID_KEY_BODY );
             return;
         }
         final ApiKeyService.Record record = found.get();
         if ( !record.scope().matches( ApiKeyService.Scope.MCP_ADMIN ) ) {
             SECURITY.warn( "Attachment API access denied: key id={} scope={} does not cover mcp_admin, ip={}",
                 record.id(), record.scope().wire(), req.getRemoteAddr() );
-            WorkApiKeyFilter.deny( resp, HttpServletResponse.SC_FORBIDDEN, SCOPE_BODY );
+            ApiKeyRequests.deny( resp, HttpServletResponse.SC_FORBIDDEN, SCOPE_BODY );
             return;
         }
-        chain.doFilter( new WorkKeyRequest( req, record ), response );
+        chain.doFilter( new ApiKeyRequests.KeyRequest( req, record ), response );
     }
 }

@@ -18,8 +18,7 @@
  */
 package com.wikantik.its.rest;
 
-import com.wikantik.its.work.WorkIt;
-import com.wikantik.its.work.WorkIt.Caller;
+import com.wikantik.its.rest.ItHttp.Caller;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
@@ -34,7 +33,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static com.wikantik.its.work.WorkIt.json;
+import static com.wikantik.its.rest.ItHttp.json;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -50,14 +49,14 @@ public class AgentReportFilingIT {
 
     @BeforeAll
     static void setUp() throws Exception {
-        final Caller admin = WorkIt.admin();
-        final Caller person = WorkIt.account( admin, "arfiler", "Report Filer" );
+        final Caller admin = ItHttp.admin();
+        final Caller person = ItHttp.account( admin, "arfiler", "Report Filer" );
         final HttpResponse< String > minted = person.send( "POST", "/api/self/apikeys",
             Map.of( "label", "report-filer-it", "scope", "mcp_read" ) );
         assertEquals( 201, minted.statusCode(), minted.body() );
         readKey = json( minted ).getAsJsonObject().get( "token" ).getAsString();
 
-        final String base = WorkIt.baseUrl();
+        final String base = ItHttp.baseUrl();
         final HttpClientStreamableHttpTransport transport = HttpClientStreamableHttpTransport
             .builder( base.endsWith( "/" ) ? base : base + "/" ).endpoint( "knowledge-mcp" )
             .connectTimeout( Duration.ofSeconds( 15 ) )

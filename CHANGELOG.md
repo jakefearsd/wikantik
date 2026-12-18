@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.20] - 2026-12-18
+
 - Removed: work management (now the separate product WikantikWork, SA-61). `/api/work/*`, `/work-mcp`, the `work` key scope, `wka_` tokens and the `wikantik.work.*` settings are gone, and the `work_*` tables are dropped.
 
 ## [2.9.19] - 2026-12-15

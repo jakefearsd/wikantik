@@ -18,7 +18,6 @@
  */
 package com.wikantik;
 
-import com.wikantik.auth.apikeys.AgentTokenAuth;
 import com.wikantik.auth.apikeys.ApiKeyPrincipalRequest;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -52,9 +51,9 @@ final class SessionRequestClassifier {
      *         anonymous requests that can share the transient thread-local guest
      */
     static boolean needsPersistentSession( final HttpServletRequest request ) {
-        // 0. A verified API-key or agent-token request is stateless whatever else it carries: an identity cookie or another
+        // 0. A verified API-key request is stateless whatever else it carries: an identity cookie or another
         //    user's JSESSIONID is not the key's credential and must neither join nor create a session.
-        if ( AgentTokenAuth.isCredentialRequest( request )
+        if ( request.getAttribute( ApiKeyPrincipalRequest.ATTR_API_KEY_RECORD ) != null
                 && ApiKeyPrincipalRequest.AUTH_TYPE.equals( request.getAuthType() ) ) {
             return false;
         }

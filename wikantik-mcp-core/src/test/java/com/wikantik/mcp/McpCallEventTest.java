@@ -113,14 +113,14 @@ class McpCallEventTest {
 
     @Test
     void clientNameIsCutToSixtyFourChars() {
-        final JsonObject j = rendered( () -> McpCallEvent.emit( "work", "t", "n".repeat( 65 ), "none", true, 1L, 0L,
+        final JsonObject j = rendered( () -> McpCallEvent.emit( "tools", "t", "n".repeat( 65 ), "none", true, 1L, 0L,
                 null ) ).get( 0 );
         assertEquals( "n".repeat( 64 ), str( j, "mcp.client.name" ) );
     }
 
     @Test
     void threadContextIsCleanAfterEmit() {
-        McpCallEvent.emit( "work", "t", "c", "none", true, 1L, 0L, null );
+        McpCallEvent.emit( "tools", "t", "c", "none", true, 1L, 0L, null );
         for ( final String k : List.of( "event.action", "event.outcome", "event.duration", "mcp.server", "mcp.tool",
                 "mcp.client.name", "mcp.session.hash", "mcp.response.bytes", "error.type" ) ) {
             assertFalse( ThreadContext.containsKey( k ), k );
@@ -188,6 +188,6 @@ class McpCallEventTest {
     @Test
     void noRegistryMeansTheEventStillLogs() {
         MeterRegistryHolder.clear();
-        assertEquals( 1, rendered( () -> McpCallEvent.emit( "work", "get_item", "c", "none", true, 1L, 0L, null ) ).size() );
+        assertEquals( 1, rendered( () -> McpCallEvent.emit( "tools", "get_item", "c", "none", true, 1L, 0L, null ) ).size() );
     }
 }

@@ -28,10 +28,17 @@ class MetricReadsTest {
     @Test
     void gaugeReturnsValueWhenPresentElseDefault() {
         final MeterRegistry reg = new SimpleMeterRegistry();
-        reg.gauge( "test.g", 42.0 );
-        assertEquals( 42.0, MetricReads.gauge( reg, "test.g", -1.0 ) );
-        assertEquals( -1.0, MetricReads.gauge( reg, "missing", -1.0 ) );
-        assertEquals( -1.0, MetricReads.gauge( null, "test.g", -1.0 ) );
+        // Micrometer holds a gauge's value object weakly: keep the Double reachable for the whole test, or a GC
+        // between registering and reading turns the gauge into NaN.
+        final Double held = Double.valueOf( 42.0 );
+        reg.gauge( "test.g", held );
+        try {
+            assertEquals( 42.0, MetricReads.gauge( reg, "test.g", -1.0 ) );
+            assertEquals( -1.0, MetricReads.gauge( reg, "missing", -1.0 ) );
+            assertEquals( -1.0, MetricReads.gauge( null, "test.g", -1.0 ) );
+        } finally {
+            java.lang.ref.Reference.reachabilityFence( held );
+        }
     }
 
     @Test void taggedCounterSelectsTag() {

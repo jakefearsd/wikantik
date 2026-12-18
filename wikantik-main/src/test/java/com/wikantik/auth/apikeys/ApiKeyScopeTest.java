@@ -20,6 +20,7 @@ package com.wikantik.auth.apikeys;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wikantik.auth.apikeys.ApiKeyService.Scope;
@@ -44,7 +45,7 @@ class ApiKeyScopeTest {
     @Test
     void allCoversEverythingAndToolsIsOrthogonal() {
         for ( final Scope required : Scope.values() ) {
-            assertTrue( Scope.ALL.matches( required ), "ALL must cover " + required );
+            assertEquals( required != Scope.UNKNOWN, Scope.ALL.matches( required ), "ALL vs " + required );
         }
         // TOOLS (OpenAPI /tools/*) is a separate surface: neither direction crosses into MCP.
         assertTrue( Scope.TOOLS.matches( Scope.TOOLS ) );
@@ -70,38 +71,32 @@ class ApiKeyScopeTest {
         assertTrue( Scope.isLegacyWire( " MCP " ) );
         assertFalse( Scope.isLegacyWire( "mcp_admin" ) );
         assertFalse( Scope.isLegacyWire( null ) );
-        assertEquals( "mcp_read, mcp_admin, tools, work, all", Scope.validWireNames(),
+        assertEquals( "mcp_read, mcp_admin, tools, all", Scope.validWireNames(),
                 "error messages advertise only the current names" );
     }
 
     @Test
-    void workMatchesOnlyWorkAndAll() {
-        assertTrue( Scope.WORK.matches( Scope.WORK ) );
-        assertFalse( Scope.WORK.matches( Scope.MCP_READ ) );
-        assertFalse( Scope.MCP_ADMIN.matches( Scope.WORK ) );
-        assertTrue( Scope.ALL.matches( Scope.WORK ) );
-        assertEquals( Scope.WORK, Scope.fromWire( "work" ) );
-        assertEquals( "work", Scope.WORK.wire() );
-    }
-
-    @Test
-    void workIsOrthogonalToEveryOtherScope() {
-        // Enumerates ALL values so a future scope cannot be missed: a work key reaches nothing else, and no other
-        // scope (bar ALL) reaches work.
-        for ( final Scope s : Scope.values() ) {
-            if ( s == Scope.WORK || s == Scope.ALL ) {
-                continue;
-            }
-            assertFalse( s.matches( Scope.WORK ), s + " must not satisfy a work requirement" );
-            assertFalse( Scope.WORK.matches( s ), "a work key must not satisfy " + s );
-        }
-    }
-
-    @Test
-    void addingWorkDoesNotChangeTheLegacyMcpAlias() {
+    void theRetiredWorkScopeIsNotAScopeAnyMore() {
+        assertThrows( IllegalArgumentException.class, () -> Scope.fromWire( "work" ) );
+        assertThrows( IllegalArgumentException.class, () -> Scope.fromWire( "unknown" ) );
+        assertFalse( Scope.validWireNames().contains( "work" ) );
+        assertFalse( Scope.validWireNames().contains( "unknown" ) );
         assertEquals( Scope.MCP_ADMIN, Scope.fromWire( "mcp" ) );
         assertTrue( Scope.isLegacyWire( "mcp" ) );
-        assertFalse( Scope.isLegacyWire( "work" ) );
-        assertEquals( Scope.WORK, Scope.fromWire( " WORK " ) );
+    }
+
+    @Test
+    void anUnreadableStoredScopeMatchesNothingNotEvenAllOrItself() {
+        for ( final String stored : new String[] { "work", "WORK", "unknown", "", "mcp_admin2" } ) {
+            final Scope read = Scope.fromStored( stored );
+            assertEquals( Scope.UNKNOWN, read, stored );
+            for ( final Scope required : Scope.values() ) {
+                assertFalse( read.matches( required ), stored + " must not satisfy " + required );
+            }
+        }
+        assertFalse( Scope.ALL.matches( Scope.UNKNOWN ), "nothing may require UNKNOWN" );
+        assertEquals( Scope.UNKNOWN, Scope.fromStored( null ) );
+        assertEquals( Scope.ALL, Scope.fromStored( "all" ) );
+        assertEquals( Scope.MCP_ADMIN, Scope.fromStored( "mcp" ) );
     }
 }

@@ -63,8 +63,6 @@ public final class McpEndpointBootstrapper {
     private final int loadOnStartup;
     private final Engine engine;
     private final com.wikantik.auth.apikeys.ApiKeyService.Scope requiredScope;
-    private final boolean keyOnly;
-    private final com.wikantik.auth.apikeys.AgentTokenAuth.Verifier agentTokens;
 
     private McpEndpointBootstrapper( final Builder b ) {
         this.logTag = b.logTag;
@@ -74,8 +72,6 @@ public final class McpEndpointBootstrapper {
         this.loadOnStartup = b.loadOnStartup;
         this.engine = b.engine;
         this.requiredScope = b.requiredScope;
-        this.keyOnly = b.keyOnly;
-        this.agentTokens = b.agentTokens;
     }
 
     public static Builder builder() {
@@ -108,18 +104,7 @@ public final class McpEndpointBootstrapper {
             LOG.info( "{}: DB-backed API keys unavailable (no datasource) — legacy property keys only.", logTag );
         }
 
-        final McpAccessFilter accessFilter;
-        if ( keyOnly ) {
-            // Key-only: mcp.access.allowUnrestricted and mcp.access.allowedCidrs do not apply to this endpoint.
-            LOG.info( "{}: key-only access — mcp.access.allowUnrestricted and mcp.access.allowedCidrs are ignored.", logTag );
-            // Its requests carry no user principal, and one MCP session serves one key (KeyOnlyMcpAccessFilter).
-            accessFilter = new KeyOnlyMcpAccessFilter( rateLimiter, apiKeyService, requiredScope );
-        } else {
-            accessFilter = new McpAccessFilter( config, rateLimiter, apiKeyService, requiredScope );
-        }
-        if ( agentTokens != null ) {
-            accessFilter.agentTokens( agentTokens );
-        }
+        final McpAccessFilter accessFilter = new McpAccessFilter( config, rateLimiter, apiKeyService, requiredScope );
         final FilterRegistration.Dynamic filterReg =
                 servletContext.addFilter( filterName, accessFilter );
         // isMatchAfter=true: run AFTER web.xml filters (RequestCorrelationFilter,
@@ -170,8 +155,6 @@ public final class McpEndpointBootstrapper {
         private String servletName;
         private int loadOnStartup = 2;
         private Engine engine;
-        private boolean keyOnly;
-        private com.wikantik.auth.apikeys.AgentTokenAuth.Verifier agentTokens;
         private com.wikantik.auth.apikeys.ApiKeyService.Scope requiredScope =
                 com.wikantik.auth.apikeys.ApiKeyService.Scope.MCP_ADMIN;
 
@@ -197,14 +180,6 @@ public final class McpEndpointBootstrapper {
 
         /** Minimum API-key scope this endpoint requires (admin: MCP; knowledge: MCP_READ). */
         public Builder requiredScope( final com.wikantik.auth.apikeys.ApiKeyService.Scope value ) { this.requiredScope = value; return this; }
-
-        /**
-         * When true the access filter ignores {@code mcp.access.allowUnrestricted} and
-         * {@code mcp.access.allowedCidrs}: only a valid API key whose scope covers the required one gets in.
-         */
-        public Builder keyOnly( final boolean value ) { this.keyOnly = value; return this; }
-        /** Verifies work agents' own tokens on this endpoint; only meaningful where the required scope is {@code WORK}. */
-        public Builder agentTokens( final com.wikantik.auth.apikeys.AgentTokenAuth.Verifier value ) { this.agentTokens = value; return this; }
 
         public McpEndpointBootstrapper build() {
             if ( logTag == null || endpointPath == null || filterName == null

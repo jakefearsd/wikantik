@@ -54,7 +54,6 @@ class SelfApiKeysResourceTest {
     private ApiKeyService mockService;
     private String stubLogin;            // null => anonymous
     private boolean stubAdmin;           // true => caller holds AllPermission
-    /** Keys the work registry says are (or were) agent keys, by id, with the agent's name. */
 
     private SelfApiKeysResource newServlet() throws Exception {
         final SelfApiKeysResource servlet = new SelfApiKeysResource() {
@@ -351,7 +350,7 @@ class SelfApiKeysResourceTest {
         verify( response ).setStatus( HttpServletResponse.SC_FORBIDDEN );
         final String message = com.google.gson.JsonParser.parseString( out.toString() )
                 .getAsJsonObject().get( "message" ).getAsString();
-        assertTrue( message.endsWith( "you may create keys with scope mcp_read, tools, work" ),
+        assertTrue( message.endsWith( "you may create keys with scope mcp_read, tools" ),
                 "403 must name exactly the scopes the caller may mint: " + message );
         verify( mockService, never() ).generate( anyString(), any(), any(), anyString() );
     }
@@ -399,17 +398,37 @@ class SelfApiKeysResourceTest {
     }
 
     @Test
-    void nonAdminMayMintWorkKey() throws Exception {
-        stubGenerate( ApiKeyService.Scope.WORK );
+    void creatingAKeyWithTheRetiredWorkScopeIsRefusedAsAnUnknownScope() throws Exception {
         final SelfApiKeysResource servlet = newServlet();
-        final StringWriter out = new StringWriter();
-        final HttpServletResponse r = mockResponse( out );
+        final HttpServletResponse r = mockResponse( new StringWriter() );
 
         servlet.doPost( postRequest( null, "{\"label\":\"x\",\"scope\":\"work\"}" ), r );
 
-        verify( r ).setStatus( HttpServletResponse.SC_CREATED );
-        verify( mockService ).generate( "alice", "x", ApiKeyService.Scope.WORK, "alice" );
-        assertTrue( out.toString().contains( "\"work\"" ), out.toString() );
+        verify( r ).setStatus( HttpServletResponse.SC_BAD_REQUEST );
+        verify( mockService, never() ).generate( anyString(), any(), any(), anyString() );
+    }
+
+    @Test
+    void anUnknownStoredScopeKeyIsListedAsUnknownAndRefusesRotationButRevokes() throws Exception {
+        final ApiKeyService.Record old = new ApiKeyService.Record( 8, "h", "alice", "old", ApiKeyService.Scope.UNKNOWN,
+                java.time.Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false );
+        when( mockService.listByPrincipal( "alice" ) ).thenReturn( java.util.List.of( old ) );
+        when( mockService.findById( 8 ) ).thenReturn( Optional.of( old ) );
+        when( mockService.revoke( 8, "alice" ) ).thenReturn( true );
+
+        final StringWriter listed = new StringWriter();
+        newServlet().doGet( postRequest( null, null ), mockResponse( listed ) );
+        assertTrue( listed.toString().contains( "\"scope\": \"unknown\"" ), listed.toString() );
+
+        stubAdmin = true;
+        final HttpServletResponse rotate = mockResponse( new StringWriter() );
+        newServlet().doPost( postRequest( "/8/rotate", null ), rotate );
+        verify( rotate ).setStatus( HttpServletResponse.SC_FORBIDDEN );
+        verify( mockService, never() ).revoke( anyInt(), anyString() );
+
+        final HttpServletResponse del = mockResponse( new StringWriter() );
+        newServlet().doDelete( postRequest( "/8", null ), del );
+        verify( mockService ).revoke( 8, "alice" );
     }
 
     @Test
@@ -496,47 +515,6 @@ class SelfApiKeysResourceTest {
 
         verify( response ).setStatus( HttpServletResponse.SC_CREATED );
         verify( mockService ).generate( "admin", "x", ApiKeyService.Scope.ALL, "admin" );
-    }
-
-    // ---- agent keys are managed only through the work registry
-
-    private static final String AGENT_KEY_REFUSAL =
-        "This key belongs to a work agent. Rotate or retire the agent on the Agents page.";
-
-
-
-
-    @Test
-    void anOrdinaryWorkKeyLabelledLikeAnAgentKeyStillRotatesAndRevokes() throws Exception {
-        // The label is not the discriminator: only the registry binding is.
-        when( mockService.findById( 6 ) ).thenReturn( Optional.of( rec( 6, "alice", "work-agent:x", ApiKeyService.Scope.WORK ) ) );
-        when( mockService.revoke( 6, "alice" ) ).thenReturn( true );
-        stubGenerate( ApiKeyService.Scope.WORK );
-        final HttpServletResponse rotate = mockResponse( new StringWriter() );
-        newServlet().doPost( postRequest( "/6/rotate", null ), rotate );
-        verify( rotate ).setStatus( HttpServletResponse.SC_CREATED );
-        verify( mockService ).revoke( 6, "alice" );
-    }
-
-
-
-
-
-    // ---- P32: with work management not running, the guard cannot tell, so a work key is not rotated
-
-    private static final String WORK_NOT_RUNNING =
-        "Work management is not running, so a key with the work scope cannot be rotated right now.";
-
-
-
-    @Test
-    void withWorkRunningAnOrdinaryWorkKeyRotatesAsBefore() throws Exception {
-        when( mockService.findById( 5 ) ).thenReturn( Optional.of( rec( 5, "alice", "w", ApiKeyService.Scope.WORK ) ) );
-        when( mockService.revoke( 5, "alice" ) ).thenReturn( true );
-        stubGenerate( ApiKeyService.Scope.WORK );
-        final HttpServletResponse response = mockResponse( new StringWriter() );
-        newServlet().doPost( postRequest( "/5/rotate", null ), response );
-        verify( response ).setStatus( HttpServletResponse.SC_CREATED );
     }
 
     private HttpServletResponse doPostWith( final String pathInfo, final String body, final StringWriter out )

@@ -76,7 +76,7 @@ public class McpAccessFilter extends AbstractApiAccessFilter {
 
     /**
      * Explicit access policy, independent of {@link McpConfig}. An endpoint that must be reachable by key only
-     * (the work endpoint) passes no CIDRs and {@code allowUnrestricted=false}, so a request without a valid key
+     * passes no CIDRs and {@code allowUnrestricted=false}, so a request without a valid key
      * whose scope covers {@code requiredScope} is refused whatever {@code mcp.access.*} says for the other endpoints.
      */
     public McpAccessFilter( final String allowedCidrs, final boolean allowUnrestricted,

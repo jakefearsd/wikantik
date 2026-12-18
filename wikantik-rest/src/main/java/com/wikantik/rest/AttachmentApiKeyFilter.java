@@ -20,7 +20,6 @@ package com.wikantik.rest;
 
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.spi.Wiki;
-import com.wikantik.auth.apikeys.AgentTokenAuth;
 import com.wikantik.auth.apikeys.ApiKeyService;
 import com.wikantik.auth.apikeys.ApiKeyServiceHolder;
 import jakarta.servlet.Filter;
@@ -91,11 +90,6 @@ public class AttachmentApiKeyFilter implements Filter {
         }
         final String auth = req.getHeader( "Authorization" );
         final String token = auth.length() > BEARER.length() ? auth.substring( BEARER.length() ).trim() : "";
-        if ( AgentTokenAuth.isAgentToken( token ) ) {
-            SECURITY.warn( "Attachment API access denied: agent token, ip={}", req.getRemoteAddr() );
-            ApiKeyRequests.deny( resp, HttpServletResponse.SC_FORBIDDEN, SCOPE_BODY );
-            return;
-        }
         final Optional< ApiKeyService.Record > found;
         try {
             final ApiKeyService service = keys.get();

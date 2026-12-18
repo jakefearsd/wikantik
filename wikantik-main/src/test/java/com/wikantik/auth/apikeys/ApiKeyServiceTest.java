@@ -180,7 +180,7 @@ class ApiKeyServiceTest {
         final com.wikantik.jdbc.testing.FaultInjectingDataSource faulty =
                 new com.wikantik.jdbc.testing.FaultInjectingDataSource( dataSource );
         final ApiKeyService svc = new ApiKeyService( faulty );
-        final ApiKeyService.Generated g = svc.generate( "alice", "agent", ApiKeyService.Scope.WORK, "admin" );
+        final ApiKeyService.Generated g = svc.generate( "alice", "agent", ApiKeyService.Scope.TOOLS, "admin" );
         faulty.reset();
         faulty.failOn( 1, new IllegalStateException( "test: connection lost" ) );
 
@@ -188,6 +188,51 @@ class ApiKeyServiceTest {
 
         assertEquals( g.record().id(), svc.verify( g.plaintext() ).orElseThrow().id(),
                 "recovered: the failure was not cached as an unknown key" );
+    }
+
+    // -----------------------------------------------------------------------
+    // A stored scope this build does not know (e.g. the retired "work")
+    // -----------------------------------------------------------------------
+
+    /** Inserts a key row with a scope text written straight to the column; returns the plaintext token. */
+    private String insertRawScope( final String scopeText ) throws SQLException {
+        final String token = ApiKeyService.TOKEN_PREFIX + "raw-" + scopeText;
+        try ( Connection c = dataSource.getConnection();
+              java.sql.PreparedStatement ps = c.prepareStatement(
+                      "INSERT INTO api_keys (key_hash, principal_login, label, scope, created_at, created_by)"
+                      + " VALUES (?, 'alice', 'old', ?, now(), 'admin')" ) ) {
+            ps.setString( 1, ApiKeyService.sha256Hex( token ) );
+            ps.setString( 2, scopeText );
+            ps.executeUpdate();
+        }
+        return token;
+    }
+
+    @Test
+    void aStoredKeyWithAnUnknownScopeVerifiesAsAKeyThatMatchesNoScope() throws Exception {
+        final String token = insertRawScope( "work" );
+
+        final ApiKeyService.Record rec = assertDoesNotThrow( () -> service.verify( token ) ).orElseThrow();
+
+        for ( final ApiKeyService.Scope required : ApiKeyService.Scope.values() ) {
+            assertFalse( rec.scope().matches( required ), "unknown scope must not satisfy " + required );
+        }
+        assertEquals( "alice", rec.principalLogin() );
+    }
+
+    @Test
+    void anUnknownScopeKeyIsListedWithItsStoredTextAndCanBeRevoked() throws Exception {
+        final String token = insertRawScope( "work" );
+        final int id = service.verify( token ).orElseThrow().id();
+
+        final List< ApiKeyService.Record > listed = assertDoesNotThrow( () -> service.list() );
+        assertEquals( 1, listed.size() );
+        assertEquals( ApiKeyService.Scope.UNKNOWN, listed.get( 0 ).scope() );
+        assertEquals( ApiKeyService.Scope.UNKNOWN, service.listByPrincipal( "alice" ).get( 0 ).scope() );
+        assertEquals( ApiKeyService.Scope.UNKNOWN, service.findById( id ).orElseThrow().scope() );
+
+        assertTrue( service.revoke( id, "admin" ) );
+        assertTrue( service.verify( token ).isEmpty() );
     }
 
     private static class CountingDataSource implements DataSource {
@@ -355,7 +400,7 @@ class ApiKeyServiceTest {
      * test could see it. This pins the migration and the enum together.
      */
     @ParameterizedTest
-    @EnumSource( ApiKeyService.Scope.class )
+    @EnumSource( value = ApiKeyService.Scope.class, mode = EnumSource.Mode.EXCLUDE, names = "UNKNOWN" )
     void generateAcceptsEveryScopeWireValueAgainstTheMigratedSchema( final ApiKeyService.Scope scope ) {
         final ApiKeyService.Generated g = service.generate( "erin", "scope-" + scope.wire(), scope, "admin" );
         final Optional< ApiKeyService.Record > verified = service.verify( g.plaintext() );

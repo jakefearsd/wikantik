@@ -23,7 +23,6 @@ import com.wikantik.auth.AuthenticationManager;
 import com.wikantik.auth.UserManager;
 import com.wikantik.auth.WikiPrincipal;
 import com.wikantik.auth.apikeys.ApiKeyPrincipalRequest;
-import com.wikantik.auth.apikeys.AgentTokenAuth;
 import com.wikantik.auth.authorize.GroupManager;
 import com.wikantik.auth.authorize.Role;
 import com.wikantik.auth.user.UserDatabase;
@@ -308,7 +307,6 @@ class WikiSessionCharacterizationTest {
         final HttpServletRequest request = anonymousRequest();
         Mockito.doReturn( ApiKeyPrincipalRequest.AUTH_TYPE ).when( request ).getAuthType();
         Mockito.doReturn( new Object() ).when( request ).getAttribute( ApiKeyPrincipalRequest.ATTR_API_KEY_RECORD );
-        assertTrue( AgentTokenAuth.isCredentialRequest( request ) );
         Mockito.doReturn( HttpMockFactory.createHttpSession( "own-" + java.util.UUID.randomUUID() ) )
                 .when( request ).getSession( false );
         Mockito.doReturn( new Cookie[]{ new Cookie( "WikantikUID", "x" ) } ).when( request ).getCookies();

@@ -202,6 +202,32 @@ class AdminApiKeysResourceTest {
     }
 
     @Test
+    void listShowsAnUnknownStoredScopeAsUnknown() throws Exception {
+        when( mockService.list() ).thenReturn( List.of( new ApiKeyService.Record(
+                3, "abcdef0123456789aa", "alice", "old", ApiKeyService.Scope.UNKNOWN,
+                Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false ) ) );
+
+        final JsonArray keys = gson.fromJson( doGet(), JsonObject.class ).getAsJsonArray( "keys" );
+
+        assertEquals( "unknown", keys.get( 0 ).getAsJsonObject().get( "scope" ).getAsString() );
+    }
+
+    @Test
+    void createWithTheRetiredWorkScopeIs400() throws Exception {
+        final JsonObject body = new JsonObject();
+        body.addProperty( "principalLogin", "janne" );
+        body.addProperty( "label", "agent" );
+        body.addProperty( "scope", "work" );
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        Mockito.doReturn( new PrintWriter( new StringWriter() ) ).when( response ).getWriter();
+
+        servlet.doPost( createRequest( null, body.toString() ), response );
+
+        Mockito.verify( response ).setStatus( HttpServletResponse.SC_BAD_REQUEST );
+        Mockito.verify( mockService, Mockito.never() ).generate( anyString(), any(), any( ApiKeyService.Scope.class ), any() );
+    }
+
+    @Test
     void createWithTheLegacyMcpNameMintsAnMcpAdminKey() throws Exception {
         final ApiKeyService.Record record = new ApiKeyService.Record(
                 6, "hash-hash-hash-hash", "janne", "agent", ApiKeyService.Scope.MCP_ADMIN,
@@ -688,18 +714,16 @@ class AdminApiKeysResourceTest {
         return request;
     }
 
-    // ----- agent keys are managed only through the work registry -----
+    // ----- a stored key whose scope this build does not know (the retired work scope) -----
 
 
 
 
     @Test
-    void withWorkNotRunningAWorkKeyIsStillRevocableByAnAdmin() throws Exception {
-        // The test engine has no work service: the guard cannot tell agent keys apart, and revoke stays allowed
-        // (the admin resource has no rotate endpoint; P32 refuses rotation only).
+    void aKeyWithAnUnknownStoredScopeIsStillRevocableByAnAdmin() throws Exception {
         final AdminApiKeysResource real = RestTestSupport.initServlet( () -> new AdminApiKeysResource(), engine );
         when( mockService.findById( 42 ) ).thenReturn( Optional.of( new ApiKeyService.Record( 42, "h", "alice", "w",
-            ApiKeyService.Scope.WORK, Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false ) ) );
+            ApiKeyService.Scope.UNKNOWN, Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false ) ) );
         when( mockService.revoke( Mockito.eq( 42 ), any() ) ).thenReturn( true );
         final HttpServletResponse response = HttpMockFactory.createHttpResponse();
         final StringWriter sw = new StringWriter();

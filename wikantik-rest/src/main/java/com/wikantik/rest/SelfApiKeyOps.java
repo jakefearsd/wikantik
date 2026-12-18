@@ -147,7 +147,9 @@ final class SelfApiKeyOps {
 
     /** True if a caller with the given admin standing may hold a self-minted key of {@code scope}. */
     private static boolean mayMint( final boolean admin, final ApiKeyService.Scope scope ) {
-        return admin || SelfApiKeysResource.SELF_SERVICE_SCOPES.contains( scope );
+        // A key whose stored scope this build does not know cannot be reissued: it has no scope to reissue.
+        return scope != ApiKeyService.Scope.UNKNOWN
+                && ( admin || SelfApiKeysResource.SELF_SERVICE_SCOPES.contains( scope ) );
     }
 
     private void refuseScope( final HttpServletResponse response, final String login,

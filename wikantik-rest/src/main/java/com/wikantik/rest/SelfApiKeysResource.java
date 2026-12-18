@@ -52,9 +52,6 @@ import java.util.stream.Collectors;
  *   <li>{@code POST   /api/self/apikeys/{id}/rotate}— revoke + reissue (same label/scope)</li>
  *   <li>{@code DELETE /api/self/apikeys/{id}}       — revoke</li>
  * </ul>
- *
- * <p>A work agent's credential is not an API key and never appears here; a key with the {@code work} scope is an
- * ordinary personal key.</p>
  */
 public class SelfApiKeysResource extends RestServletBase {
 
@@ -66,8 +63,7 @@ public class SelfApiKeysResource extends RestServletBase {
      * {@code all} reach the admin MCP surface, so only administrators may self-mint them.
      */
     static final Set< ApiKeyService.Scope > SELF_SERVICE_SCOPES =
-            Collections.unmodifiableSet( EnumSet.of( ApiKeyService.Scope.TOOLS, ApiKeyService.Scope.MCP_READ,
-                    ApiKeyService.Scope.WORK ) );
+            Collections.unmodifiableSet( EnumSet.of( ApiKeyService.Scope.TOOLS, ApiKeyService.Scope.MCP_READ ) );
 
     static final String SELF_SERVICE_SCOPE_NAMES = SELF_SERVICE_SCOPES.stream()
             .map( ApiKeyService.Scope::wire ).collect( Collectors.joining( ", " ) );

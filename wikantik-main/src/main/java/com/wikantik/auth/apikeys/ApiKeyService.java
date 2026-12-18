@@ -122,7 +122,11 @@ public class ApiKeyService {
      * minted earlier keep full admin access, and each use of one is reported by
      * {@link LegacyScopeUseLog}. {@code MCP_READ} is confined to the read-only, ACL-gated
      * {@code /knowledge-mcp} endpoint. {@code TOOLS} (the OpenAPI {@code /tools/*} surface)
-     * and {@code WORK} (work management) are orthogonal and match only themselves; {@code ALL} matches everything.</p>
+     * is orthogonal and matches only itself; {@code ALL} matches everything.</p>
+     *
+     * <p>{@link #UNKNOWN} is not a scope anyone can hold or request: it is what a stored row whose scope text this
+     * build does not recognise (for example the retired {@code work}) reads as. It matches nothing, itself
+     * included.</p>
      */
     public enum Scope {
         /** Knowledge consumer: read + search over ACL-gated content ({@code /knowledge-mcp}). */
@@ -130,9 +134,9 @@ public class ApiKeyService {
         /** Full admin MCP surface ({@code /wikantik-admin-mcp}); legacy wire value {@code "mcp"}. */
         MCP_ADMIN( "mcp_admin", 3 ),
         TOOLS( "tools", 0 ),
-        /** Work management agents and people ({@code /api/work/*}, {@code /work-mcp}); matches only itself. */
-        WORK( "work", 0 ),
-        ALL( "all", 0 );
+        ALL( "all", 0 ),
+        /** A stored scope text this build does not know; matches no scope and can never be minted or requested. */
+        UNKNOWN( "unknown", 0 );
 
         /** The name {@link #MCP_ADMIN} had before 2.4.54; still accepted. */
         private static final String LEGACY_MCP_ADMIN_WIRE = "mcp";
@@ -146,7 +150,7 @@ public class ApiKeyService {
 
         /** Comma-separated wire names of every valid scope, for error messages. */
         public static String validWireNames() {
-            return java.util.Arrays.stream( values() ).map( Scope::wire )
+            return java.util.Arrays.stream( values() ).filter( s -> s != UNKNOWN ).map( Scope::wire )
                     .collect( java.util.stream.Collectors.joining( ", " ) );
         }
 
@@ -158,6 +162,9 @@ public class ApiKeyService {
          * family a higher rank covers a lower one; otherwise the scopes must be equal.
          */
         public boolean matches( final Scope required ) {
+            if ( this == UNKNOWN || required == UNKNOWN ) {
+                return false;
+            }
             if ( this == ALL ) {
                 return true;
             }
@@ -170,9 +177,25 @@ public class ApiKeyService {
             if ( wire == null ) return ALL;
             if ( isLegacyWire( wire ) ) return MCP_ADMIN;
             for ( final Scope s : values() ) {
-                if ( s.wire.equalsIgnoreCase( wire.trim() ) ) return s;
+                if ( s != UNKNOWN && s.wire.equalsIgnoreCase( wire.trim() ) ) return s;
             }
             throw new IllegalArgumentException( "Unknown scope: " + wire );
+        }
+
+        /**
+         * Reads a scope text out of the key store. Unlike {@link #fromWire} it never throws and never widens: text
+         * this build does not know (or a missing value) reads as {@link #UNKNOWN}, which matches nothing.
+         */
+        static Scope fromStored( final String stored ) {
+            if ( stored == null ) {
+                return UNKNOWN;
+            }
+            try {
+                return fromWire( stored );
+            } catch ( final IllegalArgumentException e ) {
+                LOG.debug( "Stored API key scope '{}' is not a known scope; the key matches no scope", stored );
+                return UNKNOWN;
+            }
         }
 
         /** True for the pre-2.4.54 name of {@link #MCP_ADMIN}, {@code "mcp"}. */
@@ -222,6 +245,9 @@ public class ApiKeyService {
                                final String label,
                                final Scope scope,
                                final String createdBy ) {
+        if ( scope == null || scope == Scope.UNKNOWN ) {
+            throw new IllegalArgumentException( "A key needs a known scope" );
+        }
         if ( principalLogin == null || principalLogin.isBlank() ) {
             throw new IllegalArgumentException( "principalLogin is required" );
         }
@@ -411,12 +437,13 @@ public class ApiKeyService {
 
     private static Record readRow( final ResultSet rs ) throws SQLException {
         final String scope = rs.getString( "scope" );
+        final Scope parsed = Scope.fromStored( scope );
         return new Record(
                 rs.getInt( "id" ),
                 rs.getString( "key_hash" ),
                 rs.getString( "principal_login" ),
                 rs.getString( "label" ),
-                Scope.fromWire( scope ),
+                parsed,
                 rs.getTimestamp( "created_at" ).toInstant(),
                 rs.getString( "created_by" ),
                 toInstant( rs.getTimestamp( "last_used_at" ) ),

@@ -189,25 +189,30 @@ class AbstractApiAccessFilterTest {
     }
 
     @Test
-    void workKeyIsDeniedForEverySurfaceExceptWork() {
-        // Every scope a surface can require, bar WORK itself and ALL (which is not a surface), refuses a work key.
-        for ( final ApiKeyService.Scope required : ApiKeyService.Scope.values() ) {
-            if ( required == ApiKeyService.Scope.WORK || required == ApiKeyService.Scope.ALL ) {
-                continue;
-            }
-            final ApiKeyService svc = mock( ApiKeyService.class );
-            when( svc.verify( "wkk_work" ) ).thenReturn( Optional.of( record( 9, "agent-owner", ApiKeyService.Scope.WORK ) ) );
-            final TestAccessFilter filter = new TestAccessFilter( null, false, ALWAYS_ALLOW, svc, required );
-            final HttpServletRequest req = mock( HttpServletRequest.class );
-            when( req.getHeader( "Authorization" ) ).thenReturn( "Bearer wkk_work" );
-            when( req.getRemoteAddr() ).thenReturn( "10.0.0.1" );
+    void aWkaBearerIsJustAnUnknownKeyHandledLikeAnyOther() {
+        final ApiKeyService svc = mock( ApiKeyService.class );
+        final String unknownKey = "wkk_" + "x".repeat( 40 );
+        final String wka = "wka_" + "x".repeat( 40 );
+        when( svc.verify( anyString() ) ).thenReturn( Optional.empty() );
+        final TestAccessFilter filter = new TestAccessFilter( null, false, ALWAYS_ALLOW, svc );
 
-            final AbstractApiAccessFilter.Outcome outcome = filter.authorize( req );
+        final HttpServletRequest unknownReq = mock( HttpServletRequest.class );
+        when( unknownReq.getHeader( "Authorization" ) ).thenReturn( "Bearer " + unknownKey );
+        when( unknownReq.getRemoteAddr() ).thenReturn( "10.0.0.1" );
+        final HttpServletRequest wkaReq = mock( HttpServletRequest.class );
+        when( wkaReq.getHeader( "Authorization" ) ).thenReturn( "Bearer " + wka );
+        when( wkaReq.getRemoteAddr() ).thenReturn( "10.0.0.1" );
 
-            assertInstanceOf( AbstractApiAccessFilter.Outcome.Denied.class, outcome, "work key vs " + required );
-            assertEquals( HttpServletResponse.SC_FORBIDDEN,
-                    ( ( AbstractApiAccessFilter.Outcome.Denied ) outcome ).status(), "work key vs " + required );
-        }
+        final var expected = assertInstanceOf( AbstractApiAccessFilter.Outcome.Denied.class,
+                filter.authorize( unknownReq ) );
+        final var actual = assertInstanceOf( AbstractApiAccessFilter.Outcome.Denied.class,
+                filter.authorize( wkaReq ) );
+
+        assertEquals( expected.status(), actual.status() );
+        assertEquals( expected.body(), actual.body() );
+        verify( svc ).verify( wka );
+        verify( wkaReq, never() ).getSession();
+        verify( wkaReq, never() ).getSession( anyBoolean() );
     }
 
     @Test

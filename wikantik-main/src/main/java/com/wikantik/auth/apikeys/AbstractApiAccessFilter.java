@@ -71,6 +71,8 @@ public abstract class AbstractApiAccessFilter implements Filter {
     /** Per-subclass logger so log categories keep pointing at the concrete filter. */
     private final Logger log = LogManager.getLogger( getClass() );
 
+    private static final String BEARER = "Bearer ";
+
     private final Surface surface;
     private final List< CidrEntry > cidrEntries;
     private final boolean unrestricted;
@@ -79,8 +81,6 @@ public abstract class AbstractApiAccessFilter implements Filter {
     /** Milliseconds until the limiter would admit the client again; read when it has just refused. */
     private final java.util.function.ToLongFunction< String > retryAfterMs;
     private final ApiKeyService apiKeyService;
-    /** Verifies work agents' own tokens; null where the work module is not running. */
-    private volatile AgentTokenAuth.Verifier agentTokens;
     private final LegacyScopeUseLog legacyScopeUseLog = new LegacyScopeUseLog( Clock.systemUTC() );
 
     /** One parsed CIDR allowlist entry (network bytes + prefix length). */
@@ -203,20 +203,12 @@ public abstract class AbstractApiAccessFilter implements Filter {
             return new Outcome.Allowed( "ip:" + remoteAddr, httpReq );
         }
 
-        final String bearer = AgentTokenAuth.bearer( httpReq );
+        final String authHeader = httpReq.getHeader( "Authorization" );
+        final String bearer = authHeader == null || !authHeader.startsWith( BEARER ) ? null
+                : authHeader.substring( BEARER.length() );
         final Optional< ApiKeyService.Record > dbKey;
         try {
-            if ( AgentTokenAuth.isAgentToken( bearer ) ) {
-                // An agent token is never an API key: it is verified by the work module or not at all.
-                final Optional< AgentTokenAuth.Request > agent = AgentTokenAuth.accept( agentTokens,
-                    surface.requiredScope() == ApiKeyService.Scope.WORK, httpReq, bearer );
-                if ( agent.isPresent() ) {
-                    return new Outcome.Allowed( agent.get().ref().clientId(), agent.get() );
-                }
-                dbKey = Optional.empty();
-            } else {
-                dbKey = checkDbKey( bearer );
-            }
+            dbKey = checkDbKey( bearer );
         } catch ( final ApiKeyService.LookupFailedException e ) {
             // Unknown is not invalid: answer the retryable fail-closed 503, never an access denial.
             SECURITY.warn( "{} request rejected: key store unreachable, ip={}: {}", surface.name(), remoteAddr,
@@ -254,11 +246,6 @@ public abstract class AbstractApiAccessFilter implements Filter {
             resp.setHeader( h.name(), h.value() );
         }
         resp.getWriter().write( d.body() );
-    }
-
-    /** Supplies the verifier for work agents' own tokens; without one an agent token is refused like any unknown one. */
-    public void agentTokens( final AgentTokenAuth.Verifier verifier ) {
-        this.agentTokens = verifier;
     }
 
     private Optional< ApiKeyService.Record > checkDbKey( final String bearer ) {

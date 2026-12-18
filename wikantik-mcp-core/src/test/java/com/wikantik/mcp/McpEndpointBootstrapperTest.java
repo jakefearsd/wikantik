@@ -210,10 +210,4 @@ class McpEndpointBootstrapperTest {
         verify( registration ).setAsyncSupported( true );
         verify( registration ).setLoadOnStartup( 7 );
     }
-
-    @Test
-    void agentTokensSetterIsFluent() {
-        final McpEndpointBootstrapper.Builder builder = validBuilder();
-        org.junit.jupiter.api.Assertions.assertSame( builder, builder.agentTokens( token -> java.util.Optional.empty() ) );
-    }
 }

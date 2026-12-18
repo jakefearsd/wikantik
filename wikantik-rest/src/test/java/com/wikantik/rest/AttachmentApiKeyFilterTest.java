@@ -18,7 +18,6 @@
  */
 package com.wikantik.rest;
 
-import com.wikantik.auth.apikeys.AgentTokenAuth;
 import com.wikantik.auth.apikeys.ApiKeyPrincipalRequest;
 import com.wikantik.auth.apikeys.ApiKeyService;
 import com.wikantik.jdbc.testing.FaultInjectingDataSource;
@@ -155,7 +154,7 @@ class AttachmentApiKeyFilterTest {
     @Test
     void narrowScopesAre403() throws Exception {
         for ( final ApiKeyService.Scope scope : new ApiKeyService.Scope[] { ApiKeyService.Scope.MCP_READ,
-            ApiKeyService.Scope.TOOLS, ApiKeyService.Scope.WORK } ) {
+            ApiKeyService.Scope.TOOLS } ) {
             reset();
             run( request( "Bearer " + token( scope ) ) );
             assertEquals( 403, status.get(), scope.wire() );
@@ -171,11 +170,10 @@ class AttachmentApiKeyFilterTest {
     }
 
     @Test
-    void agentTokenIs403() throws Exception {
-        assertTrue( AgentTokenAuth.isAgentToken( "wka_something" ) );
+    void aWkaBearerIsAnUnknownKey401() throws Exception {
         run( request( "Bearer wka_something" ) );
-        assertEquals( 403, status.get() );
-        assertEquals( "{\"error\":\"Key not authorized for attachments\"}", body.toString() );
+        assertEquals( 401, status.get() );
+        assertEquals( ApiKeyRequests.INVALID_KEY_BODY, body.toString() );
         Mockito.verify( chain, Mockito.never() ).doFilter( Mockito.any(), Mockito.any() );
     }
 

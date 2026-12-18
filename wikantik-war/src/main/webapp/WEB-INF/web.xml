@@ -122,8 +122,6 @@
      <url-pattern>/wikantik-admin-mcp/*</url-pattern>
      <url-pattern>/knowledge-mcp</url-pattern>
      <url-pattern>/knowledge-mcp/*</url-pattern>
-     <url-pattern>/work-mcp</url-pattern>
-     <url-pattern>/work-mcp/*</url-pattern>
    </filter-mapping>
 
    <!-- Per-client-IP rate limiting for the public HTTP surface. Three tiers:
@@ -164,29 +162,11 @@
      <url-pattern>/admin/*</url-pattern>
    </filter-mapping>
 
-   <!-- Work-management bearer keys: turns "Authorization: Bearer <work or all key>" on /api/work/* into a request
-        carrying the verified key record, from which WorkResourceBase derives the actor (the agent the key is bound
-        to, or its owner as a person). No bearer header, or work management off, passes through untouched (session
-        authentication applies; the resource answers 404 when off). An unknown, revoked or malformed key is a 401 and
-        a key whose scope does not cover work a 403: a request that carries a bearer credential is never handled as a
-        session request. Placed straight after BasicAuthFilter (a Basic header and a Bearer header are mutually
-        exclusive, so the two never both act) and before the cookie-based filters, which a key request must not
-        depend on. -->
-   <filter>
-     <filter-name>WorkApiKeyFilter</filter-name>
-     <filter-class>com.wikantik.rest.WorkApiKeyFilter</filter-class>
-     <async-supported>true</async-supported>
-   </filter>
-   <filter-mapping>
-     <filter-name>WorkApiKeyFilter</filter-name>
-     <url-pattern>/api/work/*</url-pattern>
-   </filter-mapping>
-
    <!-- Attachment bearer keys: turns "Authorization: Bearer <mcp_admin, legacy mcp or all key>" on /api/attachments/*
         into a request carrying the verified key record and no user principal; AttachmentResource then authorizes
         from the key's scope (admin-MCP authority, minus system pages). No bearer header passes through untouched
         (session or Basic authentication applies). An unknown or revoked key is a 401, a key of any narrower scope
-        (mcp_read, tools, work) or a work agent token a 403. Placed straight after WorkApiKeyFilter, after
+        (mcp_read, tools) a 403. Placed straight after
         BasicAuthFilter and before the cookie-based filters, which a key request must not depend on. -->
    <filter>
      <filter-name>AttachmentApiKeyFilter</filter-name>
@@ -427,8 +407,6 @@
      <url-pattern>/page-graph</url-pattern>
      <url-pattern>/preferences</url-pattern>
      <url-pattern>/me/mentions</url-pattern>
-     <url-pattern>/work</url-pattern>
-     <url-pattern>/work/*</url-pattern>
      <url-pattern>/reset-password</url-pattern>
      <url-pattern>/change-password</url-pattern>
      <url-pattern>/login</url-pattern>
@@ -503,12 +481,6 @@
    <!-- Knowledge MCP server bootstrap — must come after WikiBootstrapServletContextListener -->
    <listener>
        <listener-class>com.wikantik.knowledge.mcp.KnowledgeMcpInitializer</listener-class>
-   </listener>
-
-   <!-- Work MCP server bootstrap (key-only /work-mcp) — must come after WikiBootstrapServletContextListener;
-        registers nothing when wikantik.work.enabled is false -->
-   <listener>
-       <listener-class>com.wikantik.work.mcp.WorkMcpInitializer</listener-class>
    </listener>
 
    <!-- OpenAPI tool server bootstrap — must come after WikiBootstrapServletContextListener -->
@@ -705,69 +677,6 @@
    <servlet>
        <servlet-name>OutboundLinksResource</servlet-name>
        <servlet-class>com.wikantik.rest.OutboundLinksResource</servlet-class>
-   </servlet>
-   <servlet>
-       <servlet-name>WorkProjectResource</servlet-name>
-       <servlet-class>com.wikantik.rest.WorkProjectResource</servlet-class>
-   </servlet>
-   <servlet>
-       <servlet-name>WorkProductResource</servlet-name>
-       <servlet-class>com.wikantik.rest.WorkProductResource</servlet-class>
-   </servlet>
-   <servlet>
-       <servlet-name>WorkItemResource</servlet-name>
-       <servlet-class>com.wikantik.rest.WorkItemResource</servlet-class>
-       <!-- Attachments: the multipart ceiling is 100 MB; wikantik.work.attachments.maxBytes (default 10 MB) is the real limit.
-            The request ceiling leaves 1 MB for the other form fields; parts over 1 MB are spooled to disk, smaller ones stay in memory. -->
-       <multipart-config>
-           <max-file-size>104857600</max-file-size>
-           <max-request-size>105906176</max-request-size>
-           <file-size-threshold>1048576</file-size-threshold>
-       </multipart-config>
-   </servlet>
-   <servlet>
-       <servlet-name>WorkDeploymentResource</servlet-name>
-       <servlet-class>com.wikantik.rest.WorkDeploymentResource</servlet-class>
-   </servlet>
-   <servlet>
-       <servlet-name>WorkSprintResource</servlet-name>
-       <servlet-class>com.wikantik.rest.WorkSprintResource</servlet-class>
-   </servlet>
-   <servlet>
-       <servlet-name>WorkChangeResource</servlet-name>
-       <servlet-class>com.wikantik.rest.WorkChangeResource</servlet-class>
-   </servlet>
-   <servlet>
-       <servlet-name>WorkQueueResource</servlet-name>
-       <servlet-class>com.wikantik.rest.WorkQueueResource</servlet-class>
-   </servlet>
-   <servlet>
-       <servlet-name>WorkAgentResource</servlet-name>
-       <servlet-class>com.wikantik.rest.WorkAgentResource</servlet-class>
-   </servlet>
-   <servlet>
-       <servlet-name>WorkActivityResource</servlet-name>
-       <servlet-class>com.wikantik.rest.WorkActivityResource</servlet-class>
-   </servlet>
-   <servlet>
-       <servlet-name>WorkMeResource</servlet-name>
-       <servlet-class>com.wikantik.rest.WorkMeResource</servlet-class>
-   </servlet>
-   <servlet>
-       <servlet-name>WorkFilterResource</servlet-name>
-       <servlet-class>com.wikantik.rest.WorkFilterResource</servlet-class>
-   </servlet>
-   <servlet>
-       <servlet-name>WorkInboxResource</servlet-name>
-       <servlet-class>com.wikantik.rest.WorkInboxResource</servlet-class>
-   </servlet>
-   <servlet>
-       <servlet-name>WorkIntakeResource</servlet-name>
-       <servlet-class>com.wikantik.rest.WorkIntakeResource</servlet-class>
-   </servlet>
-   <servlet>
-       <servlet-name>WorkHookResource</servlet-name>
-       <servlet-class>com.wikantik.rest.WorkHookResource</servlet-class>
    </servlet>
    <servlet>
        <servlet-name>CommentThreadResource</servlet-name>
@@ -1143,81 +1052,6 @@
    <servlet-mapping>
        <servlet-name>OutboundLinksResource</servlet-name>
        <url-pattern>/api/outbound-links/*</url-pattern>
-   </servlet-mapping>
-   <servlet-mapping>
-       <servlet-name>WorkProjectResource</servlet-name>
-       <url-pattern>/api/work/projects</url-pattern>
-       <url-pattern>/api/work/projects/*</url-pattern>
-   </servlet-mapping>
-   <servlet-mapping>
-       <servlet-name>WorkProductResource</servlet-name>
-       <url-pattern>/api/work/products</url-pattern>
-       <url-pattern>/api/work/products/*</url-pattern>
-   </servlet-mapping>
-   <servlet-mapping>
-       <servlet-name>WorkItemResource</servlet-name>
-       <url-pattern>/api/work/items</url-pattern>
-       <url-pattern>/api/work/items/*</url-pattern>
-       <url-pattern>/api/work/comments/*</url-pattern>
-       <url-pattern>/api/work/links/*</url-pattern>
-       <url-pattern>/api/work/claimable</url-pattern>
-   </servlet-mapping>
-   <servlet-mapping>
-       <servlet-name>WorkDeploymentResource</servlet-name>
-       <url-pattern>/api/work/deployments</url-pattern>
-       <url-pattern>/api/work/deployments/*</url-pattern>
-   </servlet-mapping>
-   <servlet-mapping>
-       <servlet-name>WorkSprintResource</servlet-name>
-       <url-pattern>/api/work/sprints</url-pattern>
-       <url-pattern>/api/work/sprints/*</url-pattern>
-   </servlet-mapping>
-   <servlet-mapping>
-       <servlet-name>WorkChangeResource</servlet-name>
-       <url-pattern>/api/work/changes/*</url-pattern>
-   </servlet-mapping>
-   <servlet-mapping>
-       <servlet-name>WorkQueueResource</servlet-name>
-       <url-pattern>/api/work/queues</url-pattern>
-       <url-pattern>/api/work/queues/*</url-pattern>
-   </servlet-mapping>
-   <servlet-mapping>
-       <servlet-name>WorkAgentResource</servlet-name>
-       <url-pattern>/api/work/agents</url-pattern>
-       <url-pattern>/api/work/agents/*</url-pattern>
-   </servlet-mapping>
-   <servlet-mapping>
-       <servlet-name>WorkActivityResource</servlet-name>
-       <url-pattern>/api/work/activity</url-pattern>
-   </servlet-mapping>
-   <servlet-mapping>
-       <servlet-name>WorkActivityResource</servlet-name>
-       <url-pattern>/api/work/log</url-pattern>
-   </servlet-mapping>
-   <servlet-mapping>
-       <servlet-name>WorkMeResource</servlet-name>
-       <url-pattern>/api/work/me</url-pattern>
-   </servlet-mapping>
-   <servlet-mapping>
-       <servlet-name>WorkInboxResource</servlet-name>
-       <url-pattern>/api/work/inbox</url-pattern>
-       <url-pattern>/api/work/inbox/*</url-pattern>
-       <url-pattern>/api/work/watch/*</url-pattern>
-       <url-pattern>/api/work/notify-prefs</url-pattern>
-   </servlet-mapping>
-   <servlet-mapping>
-       <servlet-name>WorkFilterResource</servlet-name>
-       <url-pattern>/api/work/filters</url-pattern>
-       <url-pattern>/api/work/filters/*</url-pattern>
-   </servlet-mapping>
-   <servlet-mapping>
-       <servlet-name>WorkIntakeResource</servlet-name>
-       <url-pattern>/api/work/intake</url-pattern>
-       <url-pattern>/api/work/intake/*</url-pattern>
-   </servlet-mapping>
-   <servlet-mapping>
-       <servlet-name>WorkHookResource</servlet-name>
-       <url-pattern>/api/work/hooks/*</url-pattern>
    </servlet-mapping>
    <servlet-mapping>
        <servlet-name>CommentThreadResource</servlet-name>

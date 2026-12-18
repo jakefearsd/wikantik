@@ -424,24 +424,16 @@ class SpaRoutingFilterTest {
     }
 
     @Test
-    void workRoutesServeIndexHtml() throws Exception {
-        for ( final String path : new String[] { "/work", "/work/PLAT", "/work/PLAT/dates", "/work/item/PLAT-1", "/work/products" } ) {
+    void workRoutesAreNoLongerSpaRoutes() throws Exception {
+        for ( final String path : new String[] { "/work", "/work/board", "/work/PLAT/dates" } ) {
             final HttpServletRequest req = mockRequest( path );
 
             filter.doFilter( req, response, chain );
 
-            verify( chain, never() ).doFilter( any(), any() );
+            verify( chain ).doFilter( any(), any() );
+            org.mockito.Mockito.clearInvocations( chain );
         }
-        assertTrue( capturedOutput.asString().contains( "<div id=\"root\">" ) );
-    }
-
-    @Test
-    void workApiCallsPassThroughToTheServlets() throws Exception {
-        final HttpServletRequest request = mockApiRequest( "/api/work/projects" );
-
-        filter.doFilter( request, response, chain );
-
-        verify( chain ).doFilter( any(), any() );
+        assertFalse( capturedOutput.asString().contains( "<div id=\"root\">" ) );
     }
 
     // ---- Passthrough tests (API calls with non-HTML Accept) ----

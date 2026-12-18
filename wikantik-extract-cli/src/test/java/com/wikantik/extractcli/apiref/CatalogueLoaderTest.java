@@ -204,9 +204,9 @@ class CatalogueLoaderTest {
     @Test
     void exclusions_load_and_reject_unknown_keys_and_repeats() throws Exception {
         final Path file = dir.resolve( "exclusions.json" );
-        Files.writeString( file, "[{\"pattern\":\"/api/work/*\",\"reason\":\"documented elsewhere\"}]" );
+        Files.writeString( file, "[{\"pattern\":\"/api/legacy/*\",\"reason\":\"documented elsewhere\"}]" );
         final List< Exclusion > loaded = CatalogueLoader.loadExclusions( file );
-        assertEquals( "/api/work/*", loaded.get( 0 ).pattern() );
+        assertEquals( "/api/legacy/*", loaded.get( 0 ).pattern() );
 
         Files.writeString( file, "[{\"pattern\":\"/a/*\",\"reason\":\"r\",\"why\":\"x\"}]" );
         assertTrue( assertThrows( CatalogueException.class, () -> CatalogueLoader.loadExclusions( file ) )

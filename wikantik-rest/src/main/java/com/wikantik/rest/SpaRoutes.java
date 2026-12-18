@@ -40,8 +40,8 @@ import java.util.List;
  */
 final class SpaRoutes {
 
-    private static final String[] SPA_PREFIXES = { "/wiki/", "/edit/", "/diff/", "/admin/", "/work/" };
-    private static final String[] SPA_EXACT = { "/admin", "/admin/insights", "/search", "/page-graph", "/preferences", "/reset-password", "/login", "/me/mentions", "/change-password", "/work" };
+    private static final String[] SPA_PREFIXES = { "/wiki/", "/edit/", "/diff/", "/admin/" };
+    private static final String[] SPA_EXACT = { "/admin", "/admin/insights", "/search", "/page-graph", "/preferences", "/reset-password", "/login", "/me/mentions", "/change-password" };
 
     /** The shell-serving actions the rules delegate to; implemented by the filter, which owns the engine and caches. */
     interface Host {

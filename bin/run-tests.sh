@@ -45,7 +45,7 @@
 #
 # Usage:
 #   bin/run-tests.sh                 # DEFAULT GATE: unit phase + deterministic IT modules
-#                                    #   (work, rest, sso, custom-jdbc, custom-jdbc-editor, dense) — the pre-commit run
+#                                    #   (rest, sso, custom-jdbc, custom-jdbc-editor, dense) — the pre-commit run
 #   bin/run-tests.sh --all           # EVERYTHING: default gate + the opt-in, heavy
 #                                    #   Authentik SCIM full-loop (scim-fullloop), the
 #                                    #   lease-mode two-node IT (ha), the blue/green
@@ -53,7 +53,7 @@
 #                                    #   previous-version check (bin/compat-check.sh)
 #   bin/run-tests.sh --unit          # unit phase only (Phase 1)
 #   bin/run-tests.sh --it            # default-gate IT phase only (assumes a prior --unit)
-#   bin/run-tests.sh --module rest   # IT phase for one module: work|rest|sso|custom-jdbc|custom-jdbc-editor|dense|scim-fullloop|ha
+#   bin/run-tests.sh --module rest   # IT phase for one module: rest|sso|custom-jdbc|custom-jdbc-editor|dense|scim-fullloop|ha
 #   bin/run-tests.sh --module bluegreen  # ONLY the blue/green end-to-end (bin/e2e/bluegreen-e2e.sh)
 #   bin/run-tests.sh --fullloop      # ONLY the opt-in Authentik full-loop
 #   bin/run-tests.sh --it --parallel 4   # opt-in: default IT modules in one -T 4 reactor
@@ -94,7 +94,7 @@ Usage: bin/run-tests.sh [MODE] [OPTIONS]
 
 There are two "everything" levels:
   * the no-arg run is the DEFAULT GATE  — unit + the deterministic IT modules
-    (work, rest, sso, custom-jdbc, custom-jdbc-editor, dense). This is what you run before committing.
+    (rest, sso, custom-jdbc, custom-jdbc-editor, dense). This is what you run before committing.
   * --all is EVERYTHING               — the default gate PLUS the opt-in, heavy
     Authentik SCIM full-loop (scim-fullloop), the lease-mode two-node IT (ha) and
     the blue/green end-to-end (bluegreen). Use it for a complete run.
@@ -117,7 +117,7 @@ MODES (default, no args: the default gate = unit, then default-gate IT modules)
                          (-Dtests.fuzz=deep; the gate runs a twentieth on fixed seeds)
   --unit                 Unit reactor only (Phase 1)
   --it                   Default-gate IT modules only (assumes --unit ran)
-  --module <name>        One IT module: work|rest|sso|custom-jdbc|custom-jdbc-editor|dense|scim-fullloop|ha,
+  --module <name>        One IT module: rest|sso|custom-jdbc|custom-jdbc-editor|dense|scim-fullloop|ha,
                          or bluegreen: the blue/green end-to-end alone (bin/e2e/bluegreen-e2e.sh:
                          the real bin/bluegreen.sh against real containers, compose project
                          wikantik-bge2e on port 18090, image wikantik:latest from
@@ -154,7 +154,7 @@ ENVIRONMENT
   IT_PARALLELISM=1       Fallback for --parallel (flag wins)
 
 EXAMPLES
-  bin/run-tests.sh                      # default gate (unit + work,rest,sso,custom-jdbc,custom-jdbc-editor,dense) — pre-commit
+  bin/run-tests.sh                      # default gate (unit + rest,sso,custom-jdbc,custom-jdbc-editor,dense) — pre-commit
   bin/run-tests.sh --all                # EVERYTHING incl. the heavy Authentik full-loop
   bin/run-tests.sh --all -o both        # everything, streaming build output to console + log
   bin/run-tests.sh --unit               # fast unit-only pass
@@ -174,7 +174,6 @@ list_modules() {
   echo "Run EVERYTHING with: bin/run-tests.sh --all   (default gate + opt-in below)"
   echo
   echo "Default gate (run by --it / no args):"
-  echo "  work                wikantik-it-tests/wikantik-it-test-work               (work management: REST, /work-mcp, /work UI)"
   echo "  custom-jdbc         wikantik-it-tests/wikantik-it-test-custom-jdbc        (Selenide browser suite, all but the editor group)"
   echo "  custom-jdbc-editor  wikantik-it-tests/wikantik-it-test-custom-jdbc-editor (Selenide browser suite, editor group: it/editor-suite-classes.txt)"
   echo "  rest                wikantik-it-tests/wikantik-it-test-rest               (REST API + SCIM)"
@@ -230,7 +229,6 @@ DENSE_MODULE="dense"
 # browser suite via the shared wikantik-selenide-tests jar; the split is it/editor-suite-classes.txt).
 # Mirrors the <modules> order in wikantik-it-tests/pom.xml.
 IT_MODULES=(
-  "wikantik-it-tests/wikantik-it-test-work"
   "wikantik-it-tests/wikantik-it-test-custom-jdbc"
   "wikantik-it-tests/wikantik-it-test-custom-jdbc-editor"
   "wikantik-it-tests/wikantik-it-test-rest"
@@ -443,7 +441,7 @@ while [ $# -gt 0 ]; do
     --unit)    RUN_IT=0 ;;
     --it)      RUN_UNIT=0 ;;
     --module)  RUN_UNIT=0; RUN_IT=0; ONE_MODULE="${2:-}"; shift
-               [ -n "$ONE_MODULE" ] || { echo "--module needs a name (work|rest|sso|custom-jdbc|custom-jdbc-editor|dense|scim-fullloop|ha|bluegreen)" >&2; exit 2; } ;;
+               [ -n "$ONE_MODULE" ] || { echo "--module needs a name (rest|sso|custom-jdbc|custom-jdbc-editor|dense|scim-fullloop|ha|bluegreen)" >&2; exit 2; } ;;
     --parallel|-p)
                IT_PARALLELISM="${2:-}"; IT_PARALLELISM_SOURCE="flag"; shift
                case "$IT_PARALLELISM" in

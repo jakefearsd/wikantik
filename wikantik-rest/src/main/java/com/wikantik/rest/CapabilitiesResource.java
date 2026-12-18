@@ -82,9 +82,6 @@ public class CapabilitiesResource extends RestServletBase {
     /** Config property: {@code wikantik.citations.enabled} (default {@code true}). */
     public static final String PROP_CITATIONS_ENABLED = "wikantik.citations.enabled";
 
-    /** Config property: {@code wikantik.work.enabled} (default {@code false}). */
-    public static final String PROP_WORK_ENABLED = "wikantik.work.enabled";
-
     /** Where the collaboration registry comes from; tests swap it. */
     private transient Function< Engine, Optional< CollabSessionRegistry > > collabRegistry = CollabWiring::registryFor;
 
@@ -118,12 +115,6 @@ public class CapabilitiesResource extends RestServletBase {
             result.put( "ontology", TextUtil.getBooleanProperty( props, PROP_ONTOLOGY_ENABLED, true ) );
             result.put( "connectors", TextUtil.getBooleanProperty( props, PROP_CONNECTORS_ENABLED, true ) );
             result.put( "citations", TextUtil.getBooleanProperty( props, PROP_CITATIONS_ENABLED, true ) );
-            // the flag AND a wired service: a wiring failure at startup leaves work off (its endpoints answer 404)
-            result.put( "work", TextUtil.getBooleanProperty( props, PROP_WORK_ENABLED, false )
-                    && getEngine() instanceof com.wikantik.WikiEngine we && we.workService() != null );
-            // code-host webhooks need work AND their own flag; the UI shows the hook controls only when true
-            result.put( "workCodeHost", Boolean.TRUE.equals( result.get( "work" ) )
-                    && TextUtil.getBooleanProperty( props, "wikantik.work.codehost.enabled", false ) );
             // the live kill switch, not the property: the registry's flag can change at runtime (ruling P8)
             result.put( "collab", Map.of( "enabled", collabRegistry.apply( getEngine() )
                     .map( CollabSessionRegistry::isEnabled ).orElse( false ) ) );

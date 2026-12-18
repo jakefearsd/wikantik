@@ -33,7 +33,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The attachment bearer-key filter in {@code web.xml}: right after the work key filter, before the cookie filters. */
+/** The attachment bearer-key filter in {@code web.xml}: right after the Basic-auth filter, before the cookie filters. */
 class AttachmentApiRegistrationTest {
 
     private static Document web() throws Exception {
@@ -54,16 +54,16 @@ class AttachmentApiRegistrationTest {
     }
 
     @Test
-    void theFilterFollowsTheWorkKeyFilterAndPrecedesTheCookieFilters() throws Exception {
+    void theFilterFollowsBasicAuthAndPrecedesTheCookieFilters() throws Exception {
         final List< String > order = new ArrayList<>();
         for ( final Element m : list( web().getElementsByTagName( "filter-mapping" ) ) ) {
             order.add( text( m, "filter-name" ) );
         }
-        final int work = order.indexOf( "WorkApiKeyFilter" );
-        assertTrue( work >= 0 );
-        assertEquals( "AttachmentApiKeyFilter", order.get( work + 1 ), order.toString() );
-        assertTrue( order.indexOf( "RememberMeAuthFilter" ) > work + 1 );
-        assertTrue( order.indexOf( "MustChangePasswordFilter" ) > work + 1 );
+        final int basic = order.indexOf( "BasicAuthFilter" );
+        assertTrue( basic >= 0 );
+        assertEquals( "AttachmentApiKeyFilter", order.get( basic + 1 ), order.toString() );
+        assertTrue( order.indexOf( "RememberMeAuthFilter" ) > basic + 1 );
+        assertTrue( order.indexOf( "MustChangePasswordFilter" ) > basic + 1 );
     }
 
     @Test

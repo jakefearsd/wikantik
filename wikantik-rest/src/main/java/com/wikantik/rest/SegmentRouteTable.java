@@ -77,7 +77,7 @@ final class SegmentRouteTable< H > {
     /**
      * Collects routes for a table of paths read from servlet path plus path info with {@code prefix} removed, for
      * a servlet one class serves under several mappings of which only the prefix is stable, for example
-     * {@code /api/work}.
+     * {@code /api/attachments}.
      */
     static < H > Builder< H > builder( final String prefix ) {
         return new Builder<>( prefix );

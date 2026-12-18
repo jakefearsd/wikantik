@@ -156,10 +156,39 @@ class CsrfProtectionFilterTest {
     }
 
     @Test
-    void workMcpIsAnMcpEndpoint() {
+    void workMcpIsNoLongerAnMcpEndpoint() {
         final HttpServletRequest request = Mockito.mock( HttpServletRequest.class );
         Mockito.doReturn( "/work-mcp" ).when( request ).getServletPath();
-        assertTrue( CsrfProtectionFilter.isMcpEndpoint( request ) );
+        assertFalse( CsrfProtectionFilter.isMcpEndpoint( request ) );
+    }
+
+    @Test
+    void aPostToWorkMcpWithoutATokenIsRefusedLikeAnyOtherPath() throws Exception {
+        final HttpServletRequest request = Mockito.mock( HttpServletRequest.class );
+        Mockito.doReturn( "POST" ).when( request ).getMethod();
+        Mockito.doReturn( "/work-mcp" ).when( request ).getServletPath();
+        Mockito.doReturn( "/work-mcp" ).when( request ).getRequestURI();
+        Mockito.doReturn( null ).when( request ).getHeader( "Authorization" );
+        Mockito.doReturn( null ).when( request ).getHeader( "Origin" );
+        final ServletContext servletContext = Mockito.mock( ServletContext.class );
+        Mockito.doReturn( servletContext ).when( request ).getServletContext();
+        final HttpServletResponse response = Mockito.mock( HttpServletResponse.class );
+        final jakarta.servlet.FilterChain chain = Mockito.mock( jakarta.servlet.FilterChain.class );
+        final Engine engine = Mockito.mock( Engine.class );
+        Mockito.doReturn( new Properties() ).when( engine ).getWikiProperties();
+        final EngineSPI engineSpi = Mockito.mock( EngineSPI.class );
+        Mockito.doReturn( engine ).when( engineSpi ).find( servletContext, null );
+        final Session session = Mockito.mock( Session.class );
+        Mockito.doReturn( "real-token" ).when( session ).antiCsrfToken();
+        final SessionSPI sessionSpi = Mockito.mock( SessionSPI.class );
+        Mockito.doReturn( session ).when( sessionSpi ).find( engine, request );
+        try ( MockedStatic< Wiki > wikiMock = Mockito.mockStatic( Wiki.class ) ) {
+            wikiMock.when( Wiki::engine ).thenReturn( engineSpi );
+            wikiMock.when( Wiki::session ).thenReturn( sessionSpi );
+            new CsrfProtectionFilter().doFilter( request, response, chain );
+        }
+        Mockito.verify( response ).sendRedirect( "/error/Forbidden.html" );
+        Mockito.verify( chain, Mockito.never() ).doFilter( request, response );
     }
 
     @Test
@@ -522,51 +551,6 @@ class CsrfProtectionFilterTest {
         Mockito.verify( chain, Mockito.never() ).doFilter( request, response );
     }
 
-    /** The code-host hook is a server-to-server POST: no Origin, no token, and it must not need an exemption. */
-    @Test
-    void aHookPostWithNoOriginPassesUntouched() throws Exception {
-        final Engine engine = Mockito.mock( Engine.class );
-        Mockito.doReturn( new Properties() ).when( engine ).getWikiProperties();
-        final EngineSPI engineSpi = Mockito.mock( EngineSPI.class );
-        Mockito.doReturn( engine ).when( engineSpi ).find( Mockito.nullable( ServletContext.class ), Mockito.any() );
-        try( final MockedStatic< Wiki > wiki = Mockito.mockStatic( Wiki.class, Mockito.CALLS_REAL_METHODS ) ) {
-            wiki.when( Wiki::engine ).thenReturn( engineSpi );
-            final HttpServletRequest hook = Mockito.mock( HttpServletRequest.class );
-            Mockito.doReturn( "POST" ).when( hook ).getMethod();
-            Mockito.doReturn( "/api/work/hooks" ).when( hook ).getServletPath();
-            Mockito.doReturn( "/plat/github" ).when( hook ).getPathInfo();
-            Mockito.doReturn( null ).when( hook ).getHeader( "Origin" );
-            final jakarta.servlet.http.HttpServletResponse response = Mockito.mock( jakarta.servlet.http.HttpServletResponse.class );
-            final jakarta.servlet.FilterChain chain = Mockito.mock( jakarta.servlet.FilterChain.class );
-            new CsrfProtectionFilter().doFilter( hook, response, chain );
-            Mockito.verify( chain ).doFilter( hook, response );
-            Mockito.verify( response, Mockito.never() ).sendError( Mockito.anyInt(), Mockito.anyString() );
-        }
-    }
-
-    @Test
-    void aHookPostFromAForeignBrowserOriginIsRefused() throws Exception {
-        final Engine engine = Mockito.mock( Engine.class );
-        Mockito.doReturn( new Properties() ).when( engine ).getWikiProperties();
-        final EngineSPI engineSpi = Mockito.mock( EngineSPI.class );
-        Mockito.doReturn( engine ).when( engineSpi ).find( Mockito.nullable( ServletContext.class ), Mockito.any() );
-        try( final MockedStatic< Wiki > wiki = Mockito.mockStatic( Wiki.class, Mockito.CALLS_REAL_METHODS ) ) {
-            wiki.when( Wiki::engine ).thenReturn( engineSpi );
-            final HttpServletRequest hook = Mockito.mock( HttpServletRequest.class );
-            Mockito.doReturn( "POST" ).when( hook ).getMethod();
-            Mockito.doReturn( "/api/work/hooks" ).when( hook ).getServletPath();
-            Mockito.doReturn( "https://evil.example" ).when( hook ).getHeader( "Origin" );
-            Mockito.doReturn( "wiki.example" ).when( hook ).getHeader( "Host" );
-            Mockito.doReturn( "https" ).when( hook ).getScheme();
-            final jakarta.servlet.http.HttpServletResponse response = Mockito.mock( jakarta.servlet.http.HttpServletResponse.class );
-            final jakarta.servlet.FilterChain chain = Mockito.mock( jakarta.servlet.FilterChain.class );
-            final java.io.StringWriter body = capture( response );
-            new CsrfProtectionFilter().doFilter( hook, response, chain );
-            assertJson403( response, body );
-            Mockito.verify( chain, Mockito.never() ).doFilter( hook, response );
-        }
-    }
-
     // ---- mutation-driven additions: pin allow/deny decisions at their boundaries ----
 
     private static HttpServletRequest originRequest( final String origin, final String scheme, final String host ) {
@@ -660,7 +644,7 @@ class CsrfProtectionFilterTest {
 
     @Test
     void mcpEndpointMatchIsExactNotAPrefix() {
-        for( final String path : new String[] { "/knowledge-mcp/x", "/work-mcp2", "/wikantik-admin-mcp/", "/work" } ) {
+        for( final String path : new String[] { "/knowledge-mcp/x", "/wikantik-admin-mcp/", "/work" } ) {
             final HttpServletRequest request = Mockito.mock( HttpServletRequest.class );
             Mockito.doReturn( path ).when( request ).getServletPath();
             assertFalse( CsrfProtectionFilter.isMcpEndpoint( request ), path );

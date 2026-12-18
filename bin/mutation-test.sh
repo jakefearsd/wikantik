@@ -2,7 +2,7 @@
 # Mutation-test one module with PIT (-Pmutation). Opt-in analysis, never part of the gate.
 #
 #   bin/mutation-test.sh <module> [targetClasses glob] [extra mvn args...]
-#   bin/mutation-test.sh wikantik-work
+#   bin/mutation-test.sh wikantik-insights
 #   bin/mutation-test.sh wikantik-main 'com.wikantik.auth.*'
 #
 # Upstream modules must already be installed (mvn install -DskipTests). Reports land in

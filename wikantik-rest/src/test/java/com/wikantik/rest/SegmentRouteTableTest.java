@@ -49,8 +49,8 @@ class SegmentRouteTableTest {
 
     @Test
     void aPrefixedTableStripsThePrefixFromServletPathPlusPathInfo() {
-        final SegmentRouteTable< String > t = table( "/api/work", "GET", "", "x" );
-        assertArrayEquals( new String[] { "items", "7" }, t.segments( request( "/api/work", "/items/7" ) ) );
+        final SegmentRouteTable< String > t = table( "/api/things", "GET", "", "x" );
+        assertArrayEquals( new String[] { "items", "7" }, t.segments( request( "/api/things", "/items/7" ) ) );
     }
 
     @Test
@@ -65,7 +65,7 @@ class SegmentRouteTableTest {
         final SegmentRouteTable< String > t = table( null, "GET", "", "x" );
         assertEquals( 0, t.segments( request( null, null ) ).length );
         assertEquals( 0, t.segments( request( "/a", "/" ) ).length );
-        assertEquals( 0, table( "/api/work", "GET", "", "x" ).segments( request( "/api/work", null ) ).length );
+        assertEquals( 0, table( "/api/things", "GET", "", "x" ).segments( request( "/api/things", null ) ).length );
     }
 
     @Test
@@ -77,7 +77,7 @@ class SegmentRouteTableTest {
 
     @Test
     void aPrefixedPathOutsideThePrefixIsTakenWhole() {
-        final SegmentRouteTable< String > t = table( "/api/work", "GET", "", "x" );
+        final SegmentRouteTable< String > t = table( "/api/things", "GET", "", "x" );
         assertArrayEquals( new String[] { "7", "rotate" }, t.segments( request( null, "/7/rotate" ) ) );
     }
 

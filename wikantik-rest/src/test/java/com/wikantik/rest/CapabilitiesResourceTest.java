@@ -227,33 +227,10 @@ class CapabilitiesResourceTest {
     }
 
     @Test
-    void testWorkFalseByDefault() throws Exception {
-        engine.getWikiProperties().remove( "wikantik.work.enabled" );
-        assertFalse( doGetAsJson().get( "work" ).getAsBoolean() );
-    }
-
-    @Test
-    void testWorkTrueWhenFlagOnAndServiceWired() throws Exception {
-        engine.getWikiProperties().setProperty( "wikantik.work.enabled", "true" );
-        engine.setWorkService( org.mockito.Mockito.mock( com.wikantik.work.WorkService.class ) );
-        try {
-            assertTrue( doGetAsJson().get( "work" ).getAsBoolean() );
-        } finally {
-            engine.setWorkService( null );
-            engine.getWikiProperties().remove( "wikantik.work.enabled" );
-        }
-    }
-
-    /** A wiring failure at startup leaves no service: the capability must then say work is off. */
-    @Test
-    void testWorkFalseWhenFlagOnButServiceNotWired() throws Exception {
-        engine.getWikiProperties().setProperty( "wikantik.work.enabled", "true" );
-        engine.setWorkService( null );
-        try {
-            assertFalse( doGetAsJson().get( "work" ).getAsBoolean() );
-        } finally {
-            engine.getWikiProperties().remove( "wikantik.work.enabled" );
-        }
+    void testWorkKeysAreGone() throws Exception {
+        final JsonObject obj = doGetAsJson();
+        assertFalse( obj.has( "work" ) );
+        assertFalse( obj.has( "workCodeHost" ) );
     }
 
     @Test
@@ -331,23 +308,5 @@ class CapabilitiesResourceTest {
 
         servlet.doGet( req, resp );
         return sw.toString();
-    }
-
-    @Test
-    void testWorkCodeHostNeedsWorkAndItsOwnFlag() throws Exception {
-        engine.getWikiProperties().remove( "wikantik.work.enabled" );
-        engine.getWikiProperties().setProperty( "wikantik.work.codehost.enabled", "true" );
-        try {
-            assertFalse( doGetAsJson().get( "workCodeHost" ).getAsBoolean(), "work off" );
-            engine.getWikiProperties().setProperty( "wikantik.work.enabled", "true" );
-            engine.setWorkService( org.mockito.Mockito.mock( com.wikantik.work.WorkService.class ) );
-            assertTrue( doGetAsJson().get( "workCodeHost" ).getAsBoolean(), "both on" );
-            engine.getWikiProperties().remove( "wikantik.work.codehost.enabled" );
-            assertFalse( doGetAsJson().get( "workCodeHost" ).getAsBoolean(), "own flag off" );
-        } finally {
-            engine.setWorkService( null );
-            engine.getWikiProperties().remove( "wikantik.work.enabled" );
-            engine.getWikiProperties().remove( "wikantik.work.codehost.enabled" );
-        }
     }
 }

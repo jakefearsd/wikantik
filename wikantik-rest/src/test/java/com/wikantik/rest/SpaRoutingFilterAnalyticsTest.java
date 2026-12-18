@@ -164,7 +164,7 @@ class SpaRoutingFilterAnalyticsTest {
     void adminAndEditorRoutesNeverCarryTheTag() throws Exception {
         filter.setAnalyticsForTest( enabled() );
         for( final String route : new String[] { "/admin/insights", "/admin", "/admin/security", "/edit/Main",
-                "/diff/Main", "/login", "/preferences", "/work" } ) {
+                "/diff/Main", "/login", "/preferences" } ) {
             final String html = get( route, "" );
             assertFalse( html.isEmpty(), route + " should be served from the shell" );
             assertFalse( html.contains( "/analytics/" ), route + " must not carry the tracker: " + html );

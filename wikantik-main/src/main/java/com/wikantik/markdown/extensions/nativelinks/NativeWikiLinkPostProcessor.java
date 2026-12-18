@@ -43,6 +43,7 @@ import com.wikantik.markdown.nodes.WikiEmbedBlock;
 import com.wikantik.page.subsystem.PageSubsystemBridge;
 import com.wikantik.parser.LinkParsingOperations;
 import com.wikantik.util.TextUtil;
+import com.wikantik.wikilink.WikiLinkFragments;
 import com.wikantik.wikilink.WikiLinkResolver;
 import com.wikantik.wikilink.WikiLinkResolver.Resolution;
 
@@ -95,10 +96,6 @@ public class NativeWikiLinkPostProcessor extends NodePostProcessor {
             return;
         }
         final WikiLinkRef r = ref.get();
-        if ( Boolean.TRUE.equals( context.getVariable( Context.VAR_LINKS_AS_TYPED ) ) ) {
-            replace( state, node, TypedWikiLink.node( context, r ) );
-            return;
-        }
         final String attachment = attachmentName( r );
         if ( attachment != null ) {
             replace( state, node, attachmentNode( r, attachment ) );
@@ -196,7 +193,7 @@ public class NativeWikiLinkPostProcessor extends NodePostProcessor {
     }
 
     private NativeWikiLinkNode pageLink( final WikiLinkRef r ) {
-        final String fragment = TypedWikiLink.fragment( r );
+        final String fragment = r.heading() != null ? "#" + WikiLinkFragments.of( r.heading() ) : "";
         if ( r.isSamePage() ) {
             return linkNode( fragment, r.displayText(), Kind.ANCHOR, "" );
         }
@@ -215,7 +212,7 @@ public class NativeWikiLinkPostProcessor extends NodePostProcessor {
         return linkNode( url, r.displayText(), Kind.MISSING, res.pageName() );
     }
 
-    static NativeWikiLinkNode linkNode( final String url, final String text, final Kind kind, final String target ) {
+    private static NativeWikiLinkNode linkNode( final String url, final String text, final Kind kind, final String target ) {
         final Link link = new Link();
         link.setUrl( BasedSequence.of( url ) );
         link.setText( BasedSequence.of( text ) );

@@ -14,7 +14,7 @@
 
 - Sole developer: work on `main`, no branches or PRs. Stage files by name, never `git add -A`. Commit messages 1-3 lines.
 - The pre-commit gate is `bin/run-tests.sh --parallel 4`; the release gate is `bin/run-tests.sh --all`. No commit before the gate is green. Long Maven runs go through `bin/agent-build.sh`.
-- **No migration in this release touches a `work_*` table, the `api_keys_scope_chk` constraint, or any `api_keys` row.** The tables are the fallback copy of the old data. They are dropped by Task 9, not before 2027-01-17.
+- **Owner decision 2026-12-17 ("just blow away the tables, it's no loss"): the `work_*` tables are dropped in this same release** by Task 9, which runs after Task 7 and before Task 8. Tasks 1-7 still add no migration. The fallback copy is the wiki backup `daily/2026-12-18` plus WikantikWork's own data.
 - Never edit a migration that was applied in production: `V074`-`V092`, `V094`, `V095`, `V096`, `V099` stay as they are.
 - Coverage floors are only ever raised and never above 0.90. If deleting code drops a module below its floor, stop and report; do not lower the floor.
 - PMD ratchet: baseline entries only come out. No empty catch blocks.
@@ -26,8 +26,8 @@
 
 ## Decisions (owner to confirm before Task 1)
 
-1. **Tables stay 30 days.** Dropped by Task 9 on or after 2027-01-17, after a verified backup.
-2. **Old `work` API keys.** The `work` scope is removed from the code. A stored key with that scope stays in the table (the constraint is not touched) and simply matches nothing: the caller gets the same answer as for a key without the needed scope. The rows are deleted in Task 9.
+1. **Tables are dropped in this release** (owner, 2026-12-17; supersedes the 30-day wait). Task 9 runs before Task 8.
+2. **Old `work` API keys.** The `work` scope is removed from the code. A stored key with that scope stays in the table (the constraint is not touched) and simply matches nothing: the caller gets the same answer as for a key without the needed scope. The rows are deleted in Task 9, by a psql block the owner runs before the release.
 3. **`wka_` agent tokens** are no longer recognised by the wiki. A request carrying one is treated like any unknown bearer key.
 4. **pg-upgrade no longer rebases work cursors.** With the feature gone nothing reads them, so the rebase step, its preflight and the doc block it parses are removed together.
 5. **Archived designs and plans** for work management under `docs/superpowers/` are kept as history. Developer, user and admin documentation of the feature is deleted.
@@ -174,17 +174,17 @@
 - [ ] **Step 7:** Tell the owner what jakemon may still reference: the gauges `wikantik_work_sweeper_alive` and `wikantik_work_dispatcher_alive`, the `wikantik_work_*` counters, and logger names under `com.wikantik.work`. Update the memory note `project_work_management.md`.
 - [ ] **Step 8:** File the agent field report.
 
-### Task 9: Drop the tables (not before 2027-01-17)
+### Task 9: Drop the tables (same release; run after Task 7, before Task 8)
 
-**Needs the owner's go on the day.**
+**Owner gave the go on 2026-12-17.** The CHANGELOG line from Task 7 that says the tables remain is corrected here.
 
 **Files:**
 - Create: `bin/db/migrations/V<next>__drop_work_management.sql`
 
-- [ ] **Step 1:** Confirm a verified backup newer than the last change to the wiki database, and that WikantikWork has run for 30 days with its own backups restorable.
+- [ ] **Step 1:** (controller, at release time) Confirm the wiki backup `daily/2026-12-18` or newer exists, and hand the owner the psql block that deletes `api_keys` rows with scope `work`.
 - [ ] **Step 2:** Write the migration, DDL only and idempotent: `DROP TABLE IF EXISTS` for the 33 `work_*` tables in dependency order (or `CASCADE` limited to that list), then `ALTER TABLE api_keys DROP CONSTRAINT IF EXISTS api_keys_scope_chk` and add it again without `'work'`. The data step is not in the migration: `DELETE FROM api_keys WHERE scope = 'work'` is a psql block the owner runs first (the migration's constraint fails loudly if it was skipped).
 - [ ] **Step 3:** Test against `PostgresTestDb`: migrate to the level before, insert one row in `work_item`, apply, assert no table named `work_%` exists and that inserting an `api_keys` row with scope `work` is refused. Apply twice: the second run is a no-op.
-- [ ] **Step 4:** Gate, release, verify. Commit `feat(db): drop the work management tables`.
+- [ ] **Step 4:** `bin/run-tests.sh --parallel 4` green. Commit `feat(db): drop the work management tables`. The release itself is Task 8.
 
 ---
 

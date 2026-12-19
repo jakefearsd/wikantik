@@ -21,11 +21,6 @@ package com.wikantik.search.hybrid;
 import com.wikantik.jdbc.Jdbc;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.apache.lucene.codecs.Codec;
-import org.apache.lucene.codecs.KnnVectorsFormat;
-import org.apache.lucene.codecs.lucene104.Lucene104Codec;
-import org.apache.lucene.codecs.lucene104.Lucene104HnswScalarQuantizedVectorsFormat;
-import org.apache.lucene.codecs.lucene99.Lucene99HnswVectorsFormat;
 import org.apache.lucene.document.Document;
 import org.apache.lucene.document.Field;
 import org.apache.lucene.document.KnnFloatVectorField;
@@ -34,30 +29,36 @@ import org.apache.lucene.document.SortedDocValuesField;
 import org.apache.lucene.document.StringField;
 import org.apache.lucene.index.IndexWriter;
 import org.apache.lucene.index.IndexWriterConfig;
-import org.apache.lucene.index.SortedDocValues;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.index.VectorSimilarityFunction;
-import org.apache.lucene.util.quantization.QuantizedByteVectorValues;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.SearcherManager;
 import org.apache.lucene.util.BytesRef;
+import org.apache.lucene.store.AlreadyClosedException;
 import org.apache.lucene.store.ByteBuffersDirectory;
 import org.apache.lucene.store.Directory;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * In-process Lucene HNSW dense-retrieval backend. Holds a RAM-resident
- * ({@link ByteBuffersDirectory}) Lucene index with one document per chunk
- * carrying a {@link KnnFloatVectorField}. Built at boot from
+ * In-process Lucene HNSW dense-retrieval backend. Holds a Lucene index (memory-mapped under the instance's
+ * work directory when one is supplied, off the Java heap; otherwise a heap {@link ByteBuffersDirectory})
+ * with one document per chunk carrying a {@link KnnFloatVectorField}. Built at boot from
  * {@code content_chunk_embeddings} (see the DataSource constructor, added in a
  * later task) and kept current via {@code upsertChunks}.
  *
  * <p>Score: Lucene's {@link VectorSimilarityFunction#COSINE} score is
  * {@code (1 + cos) / 2}; we map back to raw cosine ({@code 2*score - 1}) so the
  * "larger is better" scale matches {@link InMemoryChunkVectorIndex}.</p>
+ *
+ * <p>One segment: every segment is a separate HNSW graph and a query walks all of them, so the index is kept
+ * merged to a single segment. A reload builds into a large RAM buffer and merges before publishing; saves land
+ * in small segments that a debounced background merge folds back in. The merge never blocks a save
+ * ({@link IndexWriter} accepts writes while it runs) and the save path's own commit-and-refresh makes a save
+ * visible immediately, merged or not.</p>
  *
  * <p>Fail-closed: query/refresh failures log {@code WARN} and yield an empty
  * result or {@code isReady()==false} so hybrid retrieval degrades to BM25.</p>
@@ -86,11 +87,21 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
     private int efSearch;
     private IndexWriter writer;
     private SearcherManager searcherManager;
+    private Directory directory;
+    private Path indexDir;            // null for the heap directory
+    private final DebouncedTask merger =
+        new DebouncedTask( "wikantik-hnsw-merge", DEFAULT_MERGE_DELAY_MILLIS, this::backgroundMerge );
+    private volatile boolean closed;
     private volatile long lastRebuildMillis;
     // Live doc count cached on the writer thread in commitAndRefresh() so the
     // hot read path (isReady(), called by DenseRetriever before every query)
     // is an O(1) volatile read rather than a second SearcherManager acquire.
     private volatile int cachedSize;
+
+    /** Debounce before folding the small segments a save leaves behind back into the main graph. */
+    static final long DEFAULT_MERGE_DELAY_MILLIS = 30_000L;
+    /** Bulk-load RAM buffer: above the production index size so a reload flushes one segment, still bounded. */
+    private static final double BULK_LOAD_RAM_BUFFER_MB = 256.0;
 
     private static final String LOAD_SQL =
         "SELECT e.chunk_id, c.page_name, e.dim, e.vec "
@@ -104,19 +115,77 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
       + "JOIN kg_content_chunks c ON c.id = e.chunk_id "
       + "WHERE e.model_code = ? AND e.chunk_id = ANY (?)";
 
+    /** A read against an acquired searcher. */
+    @FunctionalInterface
+    private interface SearcherCall< T > {
+        T apply( IndexSearcher searcher ) throws IOException;
+    }
+
+    /**
+     * Runs {@code call} on an acquired searcher and always releases it. Fail-closed: an I/O failure or a use
+     * after {@link #close()} logs {@code WARN} and yields {@code fallback}.
+     */
+    private < T > T withSearcher( final String what, final T fallback, final SearcherCall< T > call ) {
+        IndexSearcher searcher = null;
+        try {
+            searcher = searcherManager.acquire();
+            return call.apply( searcher );
+        } catch ( final AlreadyClosedException | IOException e ) {
+            LOG.warn( "Lucene HNSW {} failed: {}", what, e.getMessage(), e );
+            return fallback;
+        } finally {
+            if ( searcher != null ) {
+                try {
+                    searcherManager.release( searcher );
+                } catch ( final IOException e ) {
+                    LOG.warn( "Lucene HNSW searcher release failed: {}", e.getMessage(), e );
+                }
+            }
+        }
+    }
+
+    /** Number of Lucene segments in the currently published searcher (one graph per segment). */
+    int segmentCount() {
+        return withSearcher( "segmentCount()", -1, sr -> sr.getIndexReader().leaves().size() );
+    }
+
+    /** Test seam: as {@link #forTesting(int, HnswParams)} with an explicit merge debounce. */
+    static LuceneHnswChunkVectorIndex forTesting( final int dim, final HnswParams params, final long mergeDelayMillis ) {
+        final LuceneHnswChunkVectorIndex idx = new LuceneHnswChunkVectorIndex( dim, params );
+        idx.merger.setDelayMillis( mergeDelayMillis );
+        return idx;
+    }
+
+    /** Test seam: as {@link #forTesting(int, HnswParams, long)} with a memory-mapped directory under {@code workDir}. */
+    static LuceneHnswChunkVectorIndex forTesting( final int dim, final HnswParams params, final long mergeDelayMillis,
+                                                  final Path workDir ) {
+        final LuceneHnswChunkVectorIndex idx = new LuceneHnswChunkVectorIndex( dim, params, workDir );
+        idx.merger.setDelayMillis( mergeDelayMillis );
+        return idx;
+    }
+
+    /** Directory the index is memory-mapped from, or {@code null} when it is on the heap. */
+    Path indexDirectory() {
+        return indexDir;
+    }
+
     /** Test seam: build an empty index of the given dimension, no DB load. */
     static LuceneHnswChunkVectorIndex forTesting( final int dim, final HnswParams params ) {
         return new LuceneHnswChunkVectorIndex( dim, params );
     }
 
     LuceneHnswChunkVectorIndex( final int dim, final HnswParams params ) {
+        this( dim, params, null );
+    }
+
+    private LuceneHnswChunkVectorIndex( final int dim, final HnswParams params, final Path workDir ) {
         this.jdbc = null;
         this.modelCode = null;
-        initMachinery( dim, params );
+        initMachinery( dim, params, workDir );
     }
 
     /**
-     * Production constructor: builds the index from {@code content_chunk_embeddings}.
+     * Production constructor with a heap index: builds the index from {@code content_chunk_embeddings}.
      * Fail-closed — a DB error during the initial load logs {@code WARN} and leaves
      * an empty index so hybrid retrieval degrades to BM25 rather than blocking boot.
      */
@@ -124,13 +193,27 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
                                        final String modelCode,
                                        final int dim,
                                        final HnswParams params ) {
+        this( dataSource, modelCode, dim, params, null );
+    }
+
+    /**
+     * As the four-argument constructor, but memory-maps the index from a fresh directory under
+     * {@code workDir} (the instance's {@code wikantik.workDir}), keeping it off the Java heap. Stale index
+     * directories from a previous run are removed first. If the directory cannot be created the index falls
+     * back to the heap with a {@code WARN}. A {@code null} {@code workDir} means heap.
+     */
+    public LuceneHnswChunkVectorIndex( final javax.sql.DataSource dataSource,
+                                       final String modelCode,
+                                       final int dim,
+                                       final HnswParams params,
+                                       final Path workDir ) {
         if ( dataSource == null ) throw new IllegalArgumentException( "dataSource must not be null" );
         if ( modelCode == null || modelCode.isBlank() ) {
             throw new IllegalArgumentException( "modelCode must not be blank" );
         }
         this.jdbc = new Jdbc( dataSource );
         this.modelCode = modelCode;
-        initMachinery( dim, params );
+        initMachinery( dim, params, workDir );
         reload();
     }
 
@@ -139,17 +222,15 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
         return modelCode;
     }
 
-    private void initMachinery( final int dim, final HnswParams params ) {
+    private void initMachinery( final int dim, final HnswParams params, final Path workDir ) {
         if ( dim <= 0 ) throw new IllegalArgumentException( "dim must be positive, got " + dim );
         java.util.Objects.requireNonNull( params, "params must not be null" );
         this.dim = dim;
         this.efSearch = params.efSearch();
         try {
-            // In-memory (ByteBuffersDirectory), never closed on shutdown — the writer
-            // and searcherManager fields hold everything callers need; this local isn't
-            // shared (PMD.SingularField).
-            final Directory directory = new ByteBuffersDirectory();
-            final IndexWriterConfig cfg = new IndexWriterConfig().setCodec( hnswCodec( params ) );
+            this.directory = openDirectory( workDir );
+            final IndexWriterConfig cfg = new IndexWriterConfig().setCodec( HnswCodecs.hnswCodec( params ) )
+                .setRAMBufferSizeMB( BULK_LOAD_RAM_BUFFER_MB );
             this.writer = new IndexWriter( directory, cfg );
             this.writer.commit();
             this.searcherManager = new SearcherManager( directory, null );
@@ -158,43 +239,43 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
         }
     }
 
-    /** Codec that forces our HNSW build params on the vector field. */
-    private static Codec hnswCodec( final HnswParams params ) {
-        // Resolved once, outside the anonymous subclass: KnnVectorsFormat instances are
-        // stateless factories, so building one per field lookup would be pure waste.
-        final KnnVectorsFormat format = vectorsFormat( params );
-        return new Lucene104Codec() {
-            @Override
-            public KnnVectorsFormat getKnnVectorsFormatForField( final String field ) {
-                return format;
-            }
-        };
+    /**
+     * Opens the index directory: memory-mapped under {@code workDir} when given, else (or when it cannot be
+     * created) the heap. Sets {@link #indexDir} only for the mapped case.
+     */
+    private Directory openDirectory( final Path workDir ) {
+        if ( workDir == null ) {
+            return new ByteBuffersDirectory();
+        }
+        try {
+            final HnswIndexDirectory.Mapped mapped = HnswIndexDirectory.open( workDir );
+            this.indexDir = mapped.path();
+            return mapped.directory();
+        } catch ( final IOException | RuntimeException e ) {
+            LOG.warn( "Lucene HNSW: cannot create a memory-mapped index under {} ({}); falling back to the heap",
+                workDir, e.getMessage(), e );
+            return new ByteBuffersDirectory();
+        }
     }
 
     /**
-     * float32 by default; scalar-quantized when {@link HnswParams.Quantization} asks for it.
-     *
-     * <p>Quantization targets the dominant cost measured in the 2026-09-25 profiling campaign:
-     * {@code topKChunks} was 36.77% of all CPU and 58.25% of its leaf samples sat in
-     * {@code ByteBuffersDataInput.readFloats} versus 13.70% in the cosine math — the vector
-     * READ, not the arithmetic. A 1024-dim float32 vector costs a 4 KB read for every
-     * candidate the graph visits; 7-bit encoding makes that ~1 KB.</p>
-     *
-     * <p>The field stays a {@code KnnFloatVectorField} either way — only the codec changes —
-     * and the index is rebuilt from {@code content_chunk_embeddings} on boot, so switching
-     * needs no migration.</p>
+     * Stops the background merge and releases the index: the mapped files are unmapped once the last
+     * in-flight search has released its searcher, and the on-disk directory is removed. Idempotent.
      */
-    private static KnnVectorsFormat vectorsFormat( final HnswParams params ) {
-        final QuantizedByteVectorValues.ScalarEncoding encoding = switch ( params.quantization() ) {
-            case NONE -> null;
-            case SEVEN_BIT -> QuantizedByteVectorValues.ScalarEncoding.SEVEN_BIT;
-            case UNSIGNED_BYTE -> QuantizedByteVectorValues.ScalarEncoding.UNSIGNED_BYTE;
-            case PACKED_NIBBLE -> QuantizedByteVectorValues.ScalarEncoding.PACKED_NIBBLE;
-        };
-        return encoding == null
-            ? new Lucene99HnswVectorsFormat( params.m(), params.efConstruction() )
-            : new Lucene104HnswScalarQuantizedVectorsFormat(
-                encoding, params.m(), params.efConstruction() );
+    public void close() {
+        if ( closed ) return;
+        closed = true;
+        merger.close();
+        try {
+            searcherManager.close();
+            writer.close();
+            directory.close();
+        } catch ( final IOException | RuntimeException e ) {
+            LOG.warn( "Lucene HNSW close failed: {}", e.getMessage(), e );
+        }
+        if ( indexDir != null ) {
+            HnswIndexDirectory.release( indexDir );
+        }
     }
 
     /** Add or replace the vector for a chunk. Caller must {@link #commitAndRefresh()} to publish. */
@@ -248,14 +329,40 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
     public boolean commitAndRefresh() {
         try {
             writer.commit();
-            searcherManager.maybeRefresh();
+            // Blocking: the background merge refreshes too, and a non-blocking maybeRefresh() that loses
+            // that race returns without refreshing, leaving this save invisible until the next refresh.
+            searcherManager.maybeRefreshBlocking();
             cachedSize = size();
             lastRebuildMillis = System.currentTimeMillis();
+            if ( segmentCount() > 1 ) merger.schedule();
             return true;
         } catch ( final IOException e ) {
             LOG.warn( "Lucene HNSW commit/refresh failed: {}", e.getMessage(), e );
             return false;
         }
+    }
+
+    /**
+     * Merges every segment into one and publishes it. Runs on the merge thread only. Saves keep flowing through
+     * the same {@link IndexWriter} while this runs, so nothing is blocked or lost; anything that lands during the
+     * merge is a new small segment and reschedules another round.
+     */
+    private void backgroundMerge() {
+        if ( closed ) return;
+        try {
+            writer.forceMerge( 1 );
+            writer.commit();
+            searcherManager.maybeRefreshBlocking();
+            cachedSize = size();
+        } catch ( final org.apache.lucene.index.MergePolicy.MergeAbortedException e ) {
+            LOG.info( "Lucene HNSW background merge aborted (index reset underneath it): {}", e.getMessage() );
+        } catch ( final AlreadyClosedException e ) {
+            LOG.info( "Lucene HNSW background merge stopped: index closed" );
+            return;
+        } catch ( final IOException | RuntimeException e ) {
+            LOG.warn( "Lucene HNSW background merge failed: {}", e.getMessage(), e );
+        }
+        if ( !closed && segmentCount() > 1 ) merger.schedule();
     }
 
     @Override
@@ -266,23 +373,11 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
             throw new IllegalStateException( "queryVec length " + queryVec.length
                 + " does not match index dimension " + dim );
         }
-        IndexSearcher searcher = null;
-        try {
-            searcher = searcherManager.acquire();
-            if ( searcher.getIndexReader().numDocs() == 0 ) return List.of();
-            return HnswHitResolver.searchAndResolve( searcher, queryVec, k, efSearch );
-        } catch ( final IOException e ) {
-            LOG.warn( "Lucene HNSW topKChunks failed (k={}): {}", k, e.getMessage(), e );
-            return List.of();
-        } finally {
-            if ( searcher != null ) {
-                try {
-                    searcherManager.release( searcher );
-                } catch ( final IOException e ) {
-                    LOG.warn( "Lucene HNSW searcher release failed: {}", e.getMessage(), e );
-                }
-            }
-        }
+        if ( closed ) return List.of();
+        return withSearcher( "topKChunks (k=" + k + ")", List.<ScoredChunk>of(), sr ->
+            sr.getIndexReader().numDocs() == 0
+                ? List.<ScoredChunk>of()
+                : HnswHitResolver.searchAndResolve( sr, queryVec, k, efSearch ) );
     }
 
     @Override
@@ -300,22 +395,7 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
     /** Live document count. Intended for metrics/admin. */
     @Override
     public int size() {
-        IndexSearcher searcher = null;
-        try {
-            searcher = searcherManager.acquire();
-            return searcher.getIndexReader().numDocs();
-        } catch ( final IOException e ) {
-            LOG.warn( "Lucene HNSW size() failed: {}", e.getMessage(), e );
-            return 0;
-        } finally {
-            if ( searcher != null ) {
-                try {
-                    searcherManager.release( searcher );
-                } catch ( final IOException e ) {
-                    LOG.warn( "Lucene HNSW searcher release failed: {}", e.getMessage(), e );
-                }
-            }
-        }
+        return withSearcher( "size()", 0, sr -> sr.getIndexReader().numDocs() );
     }
 
     /** Wall-clock millis of the most recent successful {@link #commitAndRefresh()}. */
@@ -333,6 +413,7 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
             jdbc.forEachRow( LOAD_SQL, ps -> ps.setString( 1, modelCode ), 500, rs -> {
                 if ( addRow( rs ) ) loadedHolder[ 0 ]++;
             } );
+            mergeToOneSegment();
             commitAndRefresh();
             LOG.info( "Lucene HNSW index loaded: model={} rows={} dim={}", modelCode, loadedHolder[ 0 ], dim );
             return true;
@@ -341,6 +422,15 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
                 modelCode, e.getMessage(), e );
             return false;
         }
+    }
+
+    /**
+     * Folds a bulk load that overflowed the RAM buffer into one segment before it is published, so the first
+     * searcher after a (re)load walks a single graph. Blocks only the reloading thread; concurrent saves proceed.
+     */
+    private void mergeToOneSegment() throws IOException {
+        writer.commit();
+        writer.forceMerge( 1 );   // a no-op when the load already flushed a single segment
     }
 
     /** Incremental update for a handful of changed chunks (called from the async index listener). */

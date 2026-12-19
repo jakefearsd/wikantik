@@ -68,6 +68,10 @@ final class EngineServiceLifecycle {
             filterManager.destroy();
             closeQuietly( com.wikantik.collab.adapter.CollabWiring.class );
             closeQuietly( com.wikantik.search.embedding.AsyncEmbeddingIndexListener.class );
+            // After the listener that feeds it: unmaps the HNSW index and removes its work-dir files.
+            if ( engine.getChunkVectorIndex() instanceof com.wikantik.search.hybrid.LuceneHnswChunkVectorIndex hnsw ) {
+                hnsw.close();
+            }
             closeQuietly( com.wikantik.search.hybrid.QueryEmbedder.class );
             closeQuietly( com.wikantik.search.embedding.BootstrapEmbeddingIndexer.class );
             closeQuietly( com.wikantik.insights.runtime.InsightsBackground.class );

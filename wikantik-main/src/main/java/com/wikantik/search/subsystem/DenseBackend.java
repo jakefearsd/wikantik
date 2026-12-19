@@ -67,13 +67,15 @@ enum DenseBackend {
         }
     },
 
-    /** Lucene HNSW — RAM-backed ANN with incremental upserts; the production default. */
+    /** Lucene HNSW — memory-mapped (off-heap) ANN, one segment, with incremental upserts; the production default. */
     LUCENE_HNSW( "lucene-hnsw" ) {
         @Override
         ChunkVectorIndex build( final DataSource ds, final String modelCode, final Properties props ) {
             final HnswParams params = HnswParams.fromProperties( props );
+            final String workDir = props.getProperty( "wikantik.workDir" );
             final LuceneHnswChunkVectorIndex index = new LuceneHnswChunkVectorIndex(
-                ds, modelCode, PgVectorChunkVectorIndex.EMBEDDING_DIM, params );
+                ds, modelCode, PgVectorChunkVectorIndex.EMBEDDING_DIM, params,
+                workDir == null || workDir.isBlank() ? null : java.nio.file.Path.of( workDir.trim() ) );
             LOG.info( "Dense retrieval backend: Lucene HNSW (model={}, m={}, ef_construction={}, "
                     + "ef_search={}, quantization={}, size={})",
                 modelCode, params.m(), params.efConstruction(), params.efSearch(),

@@ -25,11 +25,16 @@ import org.apache.lucene.analysis.standard.StandardAnalyzer;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
 import org.apache.lucene.document.Document;
 import org.apache.lucene.document.Field;
+import org.apache.lucene.document.NumericDocValuesField;
+import org.apache.lucene.document.SortedDocValuesField;
 import org.apache.lucene.document.StringField;
 import org.apache.lucene.document.TextField;
 import org.apache.lucene.index.IndexWriter;
 import org.apache.lucene.index.IndexWriterConfig;
-import org.apache.lucene.index.StoredFields;
+import org.apache.lucene.index.LeafReaderContext;
+import org.apache.lucene.index.NumericDocValues;
+import org.apache.lucene.index.ReaderUtil;
+import org.apache.lucene.index.SortedDocValues;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.search.BooleanClause;
 import org.apache.lucene.search.BooleanQuery;
@@ -38,6 +43,7 @@ import org.apache.lucene.search.Query;
 import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.TermQuery;
 import org.apache.lucene.search.TopDocs;
+import org.apache.lucene.util.BytesRef;
 import org.apache.lucene.index.IndexReader;
 import org.apache.lucene.search.SearcherFactory;
 import org.apache.lucene.search.SearcherManager;
@@ -92,6 +98,11 @@ public final class LuceneBm25ChunkIndex {
     static final String F_ID = "chunk_id";
     static final String F_PAGE = "page_name";
     static final String F_TEXT = "text";
+    // The chunk id is a unique UUID per document, so it is written as two plain numeric docvalues (as the
+    // HNSW index does) rather than a stored field: topKChunks reads up to k=300 ids per query and a stored
+    // document costs an LZ4 block decompression per hit (23% of all CPU at the load-test knee).
+    static final String F_ID_HI = "chunk_id_hi";
+    static final String F_ID_LO = "chunk_id_lo";
     private static final int MAX_QUERY_TERMS = 1024;
 
     /** Minimal chunk projection the index needs (id, owning page, body). */
@@ -229,8 +240,13 @@ public final class LuceneBm25ChunkIndex {
     private void addDocument( final IndexedChunk c ) throws IOException {
         if ( c == null || c.text() == null || c.text().isBlank() ) return;
         final Document doc = new Document();
-        doc.add( new StringField( F_ID, c.id().toString(), Field.Store.YES ) );
-        doc.add( new StringField( F_PAGE, c.pageName() == null ? "" : c.pageName(), Field.Store.YES ) );
+        final String page = c.pageName() == null ? "" : c.pageName();
+        // Indexed (not stored) for the delete-by-term paths; read back from the docvalues below.
+        doc.add( new StringField( F_ID, c.id().toString(), Field.Store.NO ) );
+        doc.add( new StringField( F_PAGE, page, Field.Store.NO ) );
+        doc.add( new NumericDocValuesField( F_ID_HI, c.id().getMostSignificantBits() ) );
+        doc.add( new NumericDocValuesField( F_ID_LO, c.id().getLeastSignificantBits() ) );
+        doc.add( new SortedDocValuesField( F_PAGE, new BytesRef( page ) ) );
         doc.add( new TextField( F_TEXT, c.text(), Field.Store.NO ) );
         writer.updateDocument( new Term( F_ID, c.id().toString() ), doc );
     }
@@ -280,13 +296,7 @@ public final class LuceneBm25ChunkIndex {
             searcher = searcherManager.acquire();   // already BM25-configured by the SearcherFactory
             final Query query = buildQuery( queryText );
             final TopDocs hits = searcher.search( query, k );
-            final StoredFields stored = searcher.storedFields();
-            final List< ScoredChunk > out = new ArrayList<>( hits.scoreDocs.length );
-            for ( final ScoreDoc sd : hits.scoreDocs ) {
-                final Document d = stored.document( sd.doc );
-                out.add( new ScoredChunk( UUID.fromString( d.get( F_ID ) ), d.get( F_PAGE ), sd.score ) );
-            }
-            return out;
+            return resolveHits( searcher, hits );
         } catch ( final IOException | RuntimeException e ) {
             LOG.warn( "BM25 chunk query failed for '{}': {}", queryText, e.getMessage() );
             return List.of();
@@ -299,6 +309,56 @@ public final class LuceneBm25ChunkIndex {
                 }
             }
         }
+    }
+
+    /**
+     * Reads each hit's id and page from docvalues. Hits arrive in score order but docvalues iterators only
+     * move forward, so the doc ids are walked in ascending order (one iterator set per leaf) and the
+     * result is emitted in the original score order.
+     */
+    private static List< ScoredChunk > resolveHits( final IndexSearcher searcher, final TopDocs hits ) throws IOException {
+        final ScoreDoc[] sds = hits.scoreDocs;
+        final long[] hi = new long[ sds.length ];
+        final long[] lo = new long[ sds.length ];
+        final String[] pages = new String[ sds.length ];
+        final boolean[] ok = new boolean[ sds.length ];
+        final long[] byDoc = new long[ sds.length ];
+        for ( int i = 0; i < sds.length; i++ ) {
+            byDoc[ i ] = ( ( long ) sds[ i ].doc << 32 ) | i;
+        }
+        java.util.Arrays.sort( byDoc );
+        final List< LeafReaderContext > leaves = searcher.getIndexReader().leaves();
+        int leafIdx = -1;
+        LeafReaderContext ctx = null;
+        NumericDocValues hiDv = null;
+        NumericDocValues loDv = null;
+        SortedDocValues pgDv = null;
+        for ( final long packed : byDoc ) {
+            final int doc = ( int ) ( packed >>> 32 );
+            final int idx = ( int ) ( packed & 0xffffffffL );
+            final int li = ReaderUtil.subIndex( doc, leaves );
+            if ( li != leafIdx ) {
+                leafIdx = li;
+                ctx = leaves.get( li );
+                hiDv = ctx.reader().getNumericDocValues( F_ID_HI );
+                loDv = ctx.reader().getNumericDocValues( F_ID_LO );
+                pgDv = ctx.reader().getSortedDocValues( F_PAGE );
+            }
+            final int local = doc - ctx.docBase;
+            if ( hiDv == null || loDv == null || !hiDv.advanceExact( local ) || !loDv.advanceExact( local ) ) {
+                LOG.warn( "BM25 chunk index: no chunk_id docvalue for doc {}, skipping", doc );
+                continue;
+            }
+            hi[ idx ] = hiDv.longValue();
+            lo[ idx ] = loDv.longValue();
+            pages[ idx ] = pgDv != null && pgDv.advanceExact( local ) ? pgDv.lookupOrd( pgDv.ordValue() ).utf8ToString() : "";
+            ok[ idx ] = true;
+        }
+        final List< ScoredChunk > out = new ArrayList<>( sds.length );
+        for ( int i = 0; i < sds.length; i++ ) {
+            if ( ok[ i ] ) out.add( new ScoredChunk( new UUID( hi[ i ], lo[ i ] ), pages[ i ], sds[ i ].score ) );
+        }
+        return out;
     }
 
     /** Live document count. */

@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.22] - 2026-12-19
+
 - Housekeeping only; the running application is unchanged from 2.9.21:
   - The last traces of the removed work module are gone: its guard tests, old plans and specs, and the documentation and marketing lines that still mentioned it. Migrations V074–V099 and V104 stay as applied.
   - `bin/run-tests.sh` runs narrower by default so the workstation stays usable: 3 modules at once, 4 test JVMs per forking module (each told 2 CPUs), 8 vitest workers, a 3-wide IT phase, at nice 10. `UNIT_PARALLELISM`, `UNIT_FORKS`, `UNIT_FORK_CPUS`, `VITEST_WORKERS` and `GATE_NICE` override it. CI is unaffected.

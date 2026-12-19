@@ -194,18 +194,24 @@ public class InsightsResource extends RestServletBase {
      * Package-private (not cached on the instance) so tests can override it to inject a mock
      * store without a live JNDI environment.
      *
-     * @return a fresh store, or {@code null} if no datasource is configured/resolvable
+     * @return the shared store, or {@code null} if no datasource is configured/resolvable
      */
     InsightsStore buildStore() {
+        final DataSource ds = dataSource();
+        // The JVM-wide shared store: the readers and the ingest must share one aggregate memo.
+        return ds == null ? null : JdbcInsightsStore.shared( ds );
+    }
+
+    /** The configured JNDI DataSource, or {@code null} if none is resolvable. Package-private so tests can inject one. */
+    DataSource dataSource() {
         final Engine engine = getEngine();
         if ( engine == null ) {
             return null;
         }
         final String datasourceName = AbstractJDBCDatabase.datasourceName( engine.getWikiProperties() );
         try {
-            final DataSource ds = JndiDataSources.lookup( datasourceName,
+            return JndiDataSources.lookup( datasourceName,
                     "InsightsResource", AbstractJDBCDatabase.PROP_DATASOURCE );
-            return new JdbcInsightsStore( ds );
         } catch ( final NoRequiredPropertyException e ) {
             LOG.warn( "no JNDI datasource resolved for search-visibility read ({}): {}",
                     datasourceName, e.getMessage() );

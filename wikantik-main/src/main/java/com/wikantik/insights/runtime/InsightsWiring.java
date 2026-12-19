@@ -77,7 +77,7 @@ public final class InsightsWiring {
             return null;
         }
 
-        final JdbcInsightsStore store = new JdbcInsightsStore( ds );
+        final JdbcInsightsStore store = JdbcInsightsStore.shared( ds );
         final WikiPageFacts pageFacts = new WikiPageFacts( structuralIndex );
         final OpportunityEngine engine = new OpportunityEngine();
 

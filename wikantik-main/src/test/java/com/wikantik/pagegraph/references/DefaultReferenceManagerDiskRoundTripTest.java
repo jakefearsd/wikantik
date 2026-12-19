@@ -35,6 +35,9 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.Set;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import java.util.List;
 import java.util.Map;
 
@@ -246,6 +249,56 @@ class DefaultReferenceManagerDiskRoundTripTest {
     // on-disk cache and exercises every branch of the "refresh changed pages"
     // loop.
     // -----------------------------------------------------------------------
+
+    /**
+     * The snapshot file is written from the published view. A cold rebuild must publish the scanned index before it
+     * writes the file, or the file holds every page with no links and a warm start (which rescans nothing the file
+     * is newer than) keeps them empty until each page is edited.
+     */
+    @Test
+    void coldStartWritesTheScannedLinksNotTheEmptyKeyListsAndAWarmStartKeepsThem( @TempDir final File workDir )
+            throws Exception {
+        final Page alpha = pageNamed( "Alpha" );
+        final Page beta = pageNamed( "Beta" );
+        final DefaultReferenceManager cold = coldManager( workDir, alpha, beta );
+        cold.initialize( List.of( alpha, beta ) );
+        assertEquals( Set.of( "Alpha" ), cold.findReferrers( "Beta" ), "precondition: the cold scan found the link" );
+        // Stop here: no save, no later rescan, no destroy() flush. Only the cold branch's own write is on disk.
+
+        final DefaultReferenceManager warm = coldManager( workDir, alpha, beta );
+        warm.initialize( List.of( alpha, beta ) );
+
+        assertEquals( Set.of( "Alpha" ), warm.findReferrers( "Beta" ), "backlinks survive the warm start" );
+        assertTrue( warm.findRefersTo( "Alpha" ).contains( "Beta" ) );
+        assertFalse( warm.findUnreferenced().contains( "Beta" ), "Beta is not an orphan" );
+    }
+
+    private Page pageNamed( final String name ) {
+        final Page p = mock( Page.class );
+        when( p.getName() ).thenReturn( name );
+        when( p.getLastModified() ).thenReturn( new Date( 1_000L ) );   // older than any snapshot: a warm start rescans nothing
+        when( p.getAttributes() ).thenReturn( Collections.emptyMap() );
+        return p;
+    }
+
+    private static DefaultReferenceManager coldManager( final File workDir, final Page alpha, final Page beta )
+            throws Exception {
+        final PageManager pm = mock( PageManager.class );
+        final AttachmentManager am = mock( AttachmentManager.class );
+        when( am.listAttachments( org.mockito.ArgumentMatchers.any( Page.class ) ) ).thenReturn( Collections.emptyList() );
+        when( pm.getPageText( "Alpha", PageProvider.LATEST_VERSION ) ).thenReturn( "see [Beta](Beta)" );
+        when( pm.getPageText( "Beta", PageProvider.LATEST_VERSION ) ).thenReturn( "nothing" );
+        when( pm.getPage( "Alpha" ) ).thenReturn( alpha );
+        when( pm.getPage( "Beta" ) ).thenReturn( beta );
+        when( pm.wikiPageExists( anyString() ) ).thenReturn( true );
+        final Engine engine = MockEngineBuilder.engine()
+                .with( PageManager.class, pm )
+                .with( AttachmentManager.class, am )
+                .build();
+        when( engine.getWorkDir() ).thenReturn( workDir.getAbsolutePath() );
+        when( engine.getFinalPageName( anyString() ) ).thenAnswer( inv -> inv.getArgument( 0 ) );
+        return new DefaultReferenceManager( engine, pm, am );
+    }
 
     @Test
     @SuppressWarnings( "unchecked" )

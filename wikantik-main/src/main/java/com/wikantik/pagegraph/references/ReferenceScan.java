@@ -168,6 +168,11 @@ final class ReferenceScan {
                 }
             }
 
+            // The snapshot file is written from the published view, so publish the scanned index first: otherwise
+            // the file would hold the empty key lists buildKeyLists published, with savedAt = now.
+            synchronized ( owner ) {
+                index.publish();
+            }
             owner.snapshotStore().saveNow();
         }
     }

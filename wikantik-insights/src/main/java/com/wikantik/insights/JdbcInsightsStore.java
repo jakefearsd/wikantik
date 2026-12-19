@@ -39,6 +39,18 @@ public class JdbcInsightsStore implements InsightsStore {
     private final JdbcImportedOpportunities imported;
     private final JdbcCtrCurves ctrCurves;
 
+    private static final Map< DataSource, JdbcInsightsStore > SHARED =
+            java.util.Collections.synchronizedMap( new java.util.WeakHashMap<>() );
+
+    /**
+     * The one store (and so the one aggregate memo) for {@code dataSource} in this JVM. Everything on the request
+     * path (the reads, the ingest, the opportunity service) must use this, so an ingest invalidates the memo that
+     * the readers consult and a repeated read hits it; {@code new JdbcInsightsStore(ds)} would be a private memo.
+     */
+    public static JdbcInsightsStore shared( final DataSource dataSource ) {
+        return SHARED.computeIfAbsent( dataSource, JdbcInsightsStore::new );
+    }
+
     /**
      * Creates a new JdbcInsightsStore backed by the given DataSource.
      *

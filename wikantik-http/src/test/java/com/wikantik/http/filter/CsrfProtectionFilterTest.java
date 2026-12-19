@@ -642,7 +642,7 @@ class CsrfProtectionFilterTest {
 
     @Test
     void mcpEndpointMatchIsExactNotAPrefix() {
-        for( final String path : new String[] { "/knowledge-mcp/x", "/wikantik-admin-mcp/", "/work" } ) {
+        for( final String path : new String[] { "/knowledge-mcp/x", "/wikantik-admin-mcp/", "/knowledge-mcpx" } ) {
             final HttpServletRequest request = Mockito.mock( HttpServletRequest.class );
             Mockito.doReturn( path ).when( request ).getServletPath();
             assertFalse( CsrfProtectionFilter.isMcpEndpoint( request ), path );

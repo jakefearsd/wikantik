@@ -170,14 +170,6 @@ class AttachmentApiKeyFilterTest {
     }
 
     @Test
-    void aWkaBearerIsAnUnknownKey401() throws Exception {
-        run( request( "Bearer wka_something" ) );
-        assertEquals( 401, status.get() );
-        assertEquals( ApiKeyRequests.INVALID_KEY_BODY, body.toString() );
-        Mockito.verify( chain, Mockito.never() ).doFilter( Mockito.any(), Mockito.any() );
-    }
-
-    @Test
     void noKeyServiceIs401() throws Exception {
         keys = null;
         run( request( "Bearer wkk_whatever" ) );

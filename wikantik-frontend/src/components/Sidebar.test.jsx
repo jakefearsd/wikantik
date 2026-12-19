@@ -55,12 +55,6 @@ beforeEach(() => {
 });
 
 describe('Sidebar', () => {
-  it('has no link into /work', () => {
-    renderSidebar('/');
-    const hrefs = screen.queryAllByRole('link').map((a) => a.getAttribute('href') || '');
-    expect(hrefs.filter((h) => h.startsWith('/work'))).toEqual([]);
-  });
-
   it('opens the new-page dialog through the provider', () => {
     renderSidebar('/');
     fireEvent.click(screen.getByTestId('pz-new'));

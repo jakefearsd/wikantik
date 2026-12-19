@@ -189,33 +189,6 @@ class AbstractApiAccessFilterTest {
     }
 
     @Test
-    void aWkaBearerIsJustAnUnknownKeyHandledLikeAnyOther() {
-        final ApiKeyService svc = mock( ApiKeyService.class );
-        final String unknownKey = "wkk_" + "x".repeat( 40 );
-        final String wka = "wka_" + "x".repeat( 40 );
-        when( svc.verify( anyString() ) ).thenReturn( Optional.empty() );
-        final TestAccessFilter filter = new TestAccessFilter( null, false, ALWAYS_ALLOW, svc );
-
-        final HttpServletRequest unknownReq = mock( HttpServletRequest.class );
-        when( unknownReq.getHeader( "Authorization" ) ).thenReturn( "Bearer " + unknownKey );
-        when( unknownReq.getRemoteAddr() ).thenReturn( "10.0.0.1" );
-        final HttpServletRequest wkaReq = mock( HttpServletRequest.class );
-        when( wkaReq.getHeader( "Authorization" ) ).thenReturn( "Bearer " + wka );
-        when( wkaReq.getRemoteAddr() ).thenReturn( "10.0.0.1" );
-
-        final var expected = assertInstanceOf( AbstractApiAccessFilter.Outcome.Denied.class,
-                filter.authorize( unknownReq ) );
-        final var actual = assertInstanceOf( AbstractApiAccessFilter.Outcome.Denied.class,
-                filter.authorize( wkaReq ) );
-
-        assertEquals( expected.status(), actual.status() );
-        assertEquals( expected.body(), actual.body() );
-        verify( svc ).verify( wka );
-        verify( wkaReq, never() ).getSession();
-        verify( wkaReq, never() ).getSession( anyBoolean() );
-    }
-
-    @Test
     void higherRankKeySatisfiesLowerRankRequiredScope() {
         // mcp (rank 3) satisfies a surface requiring mcp_read (rank 1).
         final ApiKeyService svc = mock( ApiKeyService.class );

@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.21] - 2026-12-19
+
 - Faster under load (profiling campaign of 2026-12-18). The API shapes are unchanged; dense retrieval results can differ slightly from 2.9.20 (see below):
   - Dense retrieval: the `lucene-hnsw` index is memory-mapped from the work volume instead of held on the heap, kept to one segment, and resolves hits from numeric docvalues; saves no longer wait on a reload, and a standby's promotion applies only the changed chunks instead of reloading.
   - Search and `retrieve_context` read a bounded window of lexical results instead of the whole list, looking up only the pages the dense pass promotes from beyond it.

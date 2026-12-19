@@ -276,8 +276,8 @@ class DefaultLuceneSearcherPagingTest {
         final int returned = newSearcher().findPages( "alpha", 0, context, 5 ).size();
 
         assertEquals( 5, returned );
-        assertTrue( pagesLoaded.get() <= 20, "pages loaded for a 5-result search: " + pagesLoaded.get() );
-        assertTrue( namesChecked.get() <= 20, "names permission-checked for a 5-result search: " + namesChecked.get() );
+        assertEquals( 5, pagesLoaded.get(), "pages loaded for a 5-result search" );
+        assertEquals( 5, namesChecked.get(), "names permission-checked for a 5-result search" );
     }
 
     @Test
@@ -297,6 +297,25 @@ class DefaultLuceneSearcherPagingTest {
         final int returned = newSearcher().findPages( "alpha", 0, context, 5 ).size();
 
         assertEquals( 5, returned );
-        assertTrue( pagesLoaded.get() < 140, "loaded " + pagesLoaded.get() + " pages to find 5 past 100 forbidden ones" );
+        assertTrue( pagesLoaded.get() < 220, "loaded " + pagesLoaded.get() + " pages to find 5 past 100 forbidden ones" );
+    }
+
+    @Test
+    void aSearchByNameReturnsOnlyTheNamedPagesThatMatchAndAreViewableWithTheirFullSearchScores() throws Exception {
+        indexRanked( 300 );
+        forbidden.add( pageName( 250 ) );
+        final DefaultLuceneSearcher searcher = newSearcher();
+        final List< SearchResult > all = new ArrayList<>( searcher.findPages( "alpha", 0, context ) );
+        pagesLoaded.set( 0 );
+
+        final List< SearchResult > named = new ArrayList<>( searcher.findPagesNamed( "alpha", context,
+                List.of( pageName( 200 ), pageName( 250 ), pageName( 7 ), "NoSuchPage" ) ) );
+
+        assertEquals( List.of( pageName( 7 ), pageName( 200 ) ), names( named ) );
+        for ( final SearchResult r : named ) {
+            final SearchResult same = all.stream().filter( a -> a.getPage().getName().equals( r.getPage().getName() ) ).findFirst().orElseThrow();
+            assertEquals( same.getScore(), r.getScore() );
+        }
+        assertTrue( pagesLoaded.get() <= 4, "loaded " + pagesLoaded.get() + " pages to look up 4 names" );
     }
 }

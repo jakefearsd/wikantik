@@ -81,6 +81,31 @@ final class Bm25Search {
     }
 
     /**
+     * The lexical results of just the named pages, with the scores the full search gives them; a name that does not
+     * match, or that the caller may not view, is absent.
+     *
+     * @return by page name, or empty when the lookup failed
+     */
+    Optional< java.util.Map< String, SearchResult > > lookup( final String effectiveQuery, final Context ctx,
+                                                              final Collection< String > names ) {
+        try {
+            final java.util.Map< String, SearchResult > byName = new java.util.HashMap<>();
+            final Collection< SearchResult > found = searchManager.findPagesNamed( asWords( effectiveQuery ), ctx, names );
+            if ( found != null ) {
+                for ( final SearchResult sr : found ) {
+                    if ( sr.getPage() != null ) {
+                        byName.put( sr.getPage().getName(), sr );
+                    }
+                }
+            }
+            return Optional.of( byName );
+        } catch ( final Exception e ) {
+            LOG.warn( "BM25 lookup of {} named pages failed for query [{}]: {}", names.size(), effectiveQuery, e.getMessage() );
+            return Optional.empty();
+        }
+    }
+
+    /**
      * The query with every Lucene query-syntax character escaped, so it parses as plain words: a {@code /} would open
      * a regular expression, {@code :} a field, a quote or bracket an unbalanced phrase or range. The bare operators
      * {@code AND}, {@code OR} and {@code NOT} become ordinary words; as operators they make an empty or unparsable query.

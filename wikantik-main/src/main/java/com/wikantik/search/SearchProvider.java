@@ -77,4 +77,22 @@ public interface SearchProvider extends WikiProvider {
         return all == null || all.size() <= maxResults ? all : all.stream().limit( Math.max( 0, maxResults ) ).toList();
     }
 
+    /**
+     * The results of {@link #findPages(String, Context)} that are among {@code pageNames}, as the full search scores
+     * them. A provider that can look the names up directly overrides this; the default searches in full and filters.
+     *
+     * @param query query to search for
+     * @param wikiContext the context within which to run the search
+     * @param pageNames the pages wanted
+     * @return the named pages that match the query and that the session may view
+     * @throws ProviderException if the search provider failed.
+     * @throws IOException if for some reason the query could not be executed.
+     */
+    default Collection< SearchResult > findPagesNamed( final String query, final Context wikiContext,
+                                                       final Collection< String > pageNames ) throws ProviderException, IOException {
+        final Collection< SearchResult > all = findPages( query, wikiContext );
+        return all == null ? java.util.List.of()
+                : all.stream().filter( r -> r.getPage() != null && pageNames.contains( r.getPage().getName() ) ).toList();
+    }
+
 }

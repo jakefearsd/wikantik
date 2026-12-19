@@ -23,7 +23,9 @@ import java.util.List;
 /**
  * Output of {@link ContextRetrievalService#retrieve(ContextQuery)}. Echoes
  * the query back for client convenience. {@code totalMatched} is the count
- * of pages that matched (and passed the structural filter, when one is given) before truncation to {@code maxPages}.
+ * of pages that matched (and passed the structural filter, when one is given) before truncation to {@code maxPages}. For an unfiltered query the lexical search may be cut to a window
+ * of its leading matches, so the count is then a lower bound (at least the window size when it is reached);
+ * a filtered query always counts every match.
  * {@code topChunkSimilarity} is the best {@link RetrievedChunk#chunkScore()} across the returned pages, or
  * {@value #NO_CHUNK_SIMILARITY} when the dense pass produced no chunks.
  */

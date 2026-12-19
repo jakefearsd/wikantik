@@ -64,6 +64,7 @@ public class FakeSearchManager implements SearchManager {
             final com.wikantik.api.core.Context ctx ) {
         this.lastQuery = query;
         this.lastContext = ctx;
+        unboundedCalls.incrementAndGet();
         if ( !byToken.isEmpty() ) {
             final String q = query == null ? "" : query.toLowerCase( java.util.Locale.ROOT );
             final List< SearchResult > out = new java.util.ArrayList<>();
@@ -78,6 +79,14 @@ public class FakeSearchManager implements SearchManager {
     }
 
     private volatile int lastMaxResults = -1;
+    private final java.util.concurrent.atomic.AtomicInteger unboundedCalls = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** How many unbounded {@code findPages(query, ctx)} searches ran (bounded ones delegate here, so see {@link #fullSearches()}). */
+    public int fullSearches() {
+        return unboundedCalls.get() - boundedCalls;
+    }
+
+    private int boundedCalls;
 
     /** The {@code maxResults} of the most recent bounded {@code findPages}, or -1 when none was made. */
     public int lastMaxResults() {
@@ -89,8 +98,17 @@ public class FakeSearchManager implements SearchManager {
     public Collection< SearchResult > findPages( final String query,
             final com.wikantik.api.core.Context ctx, final int maxResults ) {
         lastMaxResults = maxResults;
+        boundedCalls++;
         final Collection< SearchResult > all = findPages( query, ctx );
         return all.size() <= maxResults ? all : all.stream().limit( maxResults ).toList();
+    }
+
+    /** The lookup by name: the full search's results for those pages only. */
+    @Override
+    public Collection< SearchResult > findPagesNamed( final String query,
+            final com.wikantik.api.core.Context ctx, final Collection< String > pageNames ) {
+        boundedCalls++;
+        return findPages( query, ctx ).stream().filter( r -> pageNames.contains( r.getPage().getName() ) ).toList();
     }
 
     @Override

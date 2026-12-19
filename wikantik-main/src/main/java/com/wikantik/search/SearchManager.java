@@ -88,6 +88,25 @@ public interface SearchManager extends PageFilter, InternalModule, WikiEventList
     }
 
     /**
+     *  The results of {@link #findPages(String, Context)} that are among {@code pageNames}, with the scores the full
+     *  search gives them: a way to learn the lexical result of a few known pages without loading every match.
+     *
+     * @param query The query.  Null is safe, and is interpreted as an empty query.
+     * @param wikiContext the context within which to run the search
+     * @param pageNames the pages wanted
+     * @return the named pages that match and that the session may view
+     * @throws ProviderException If the provider fails and a search cannot be completed.
+     * @throws IOException If something else goes wrong.
+     */
+    default Collection< SearchResult > findPagesNamed( String query, final Context wikiContext,
+                                                       final Collection< String > pageNames ) throws ProviderException, IOException {
+        if( query == null ) {
+            query = "";
+        }
+        return getSearchEngine().findPagesNamed( query, wikiContext, pageNames );
+    }
+
+    /**
      *  Removes the page from the search cache (if any).
      *
      *  @param page  The page to remove

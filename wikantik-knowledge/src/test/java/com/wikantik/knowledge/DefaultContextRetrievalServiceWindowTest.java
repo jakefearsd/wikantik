@@ -112,6 +112,7 @@ class DefaultContextRetrievalServiceWindowTest {
 
         assertEquals( List.of( "Page590", "Page0", "Page1" ), names( result ) );
         assertEquals( 10.0, result.pages().get( 0 ).score(), 0.0, "its lexical score, not the score of a page missing from the list" );
+        assertEquals( 0, sm.fullSearches(), "only the windowed search and a lookup by name, no full search" );
     }
 
     @Test
@@ -127,5 +128,93 @@ class DefaultContextRetrievalServiceWindowTest {
 
         assertEquals( List.of( "A", "B" ), names( result ) );
         assertEquals( 2, result.totalMatched() );
+    }
+
+    // ---- parity of the windowed path with the full list, hybrid stage enabled ----
+
+    private static final int PARITY_MATCHES = 400;
+
+    private DefaultContextRetrievalService hybridService( final FakeSearchManager manager, final int truncate,
+                                                          final List< String > denseOrder ) {
+        final FakePageManager pages = new FakePageManager();
+        final List< SearchResult > results = new ArrayList<>();
+        for ( int i = 0; i < PARITY_MATCHES; i++ ) {
+            pages.addPage( "Page" + i, "---\ncluster: x\n---\n\nbody", "a", new Date() );
+            results.add( FakeSearchResult.of( "Page" + i, PARITY_MATCHES - i ) );
+        }
+        pages.addPage( "Ghost", "---\ncluster: x\n---\n\nbody", "a", new Date() );
+        manager.setResults( results );
+
+        final var embedder = org.mockito.Mockito.mock( com.wikantik.search.hybrid.QueryEmbedder.class );
+        org.mockito.Mockito.when( embedder.embed( org.mockito.ArgumentMatchers.anyString() ) )
+                .thenReturn( java.util.Optional.of( new float[]{ 1f } ) );
+        final var dense = org.mockito.Mockito.mock( com.wikantik.search.hybrid.DenseRetriever.class );
+        final List< com.wikantik.search.hybrid.ScoredPage > scored = new ArrayList<>();
+        for ( int i = 0; i < denseOrder.size(); i++ ) {
+            scored.add( new com.wikantik.search.hybrid.ScoredPage( denseOrder.get( i ), 1.0 - i * 0.01 ) );
+        }
+        org.mockito.Mockito.when( dense.retrieveWithChunks( org.mockito.ArgumentMatchers.any() ) )
+                .thenReturn( new com.wikantik.search.hybrid.DenseRetriever.Result( scored, List.of() ) );
+        final var hybrid = new com.wikantik.search.hybrid.HybridSearchService( embedder, dense,
+                new com.wikantik.search.hybrid.HybridFuser( 60, 1.5, 1.5, truncate ), true );
+
+        final var engine = FakeEngine.create();
+        final java.util.Properties props = new java.util.Properties();
+        props.setProperty( "wikantik.search.hybrid.rrf.truncate", Integer.toString( truncate ) );
+        org.mockito.Mockito.when( engine.getWikiProperties() ).thenReturn( props );
+        return DefaultContextRetrievalService.builder().engine( engine ).searchManager( manager ).hybridSearch( hybrid )
+                .chunkIndex( null ).chunkRepo( null ).pageSimilarity( null ).pageManager( pages ).fmCache( null )
+                .publicBaseUrl( "" ).ontologyQuery( null ).build();
+    }
+
+    /** A manager that ignores the bound, i.e. what the full list would give. */
+    private static FakeSearchManager unboundedManager() {
+        return new FakeSearchManager() {
+            @Override
+            public java.util.Collection< SearchResult > findPages( final String q, final com.wikantik.api.core.Context c, final int max ) {
+                return findPages( q, c );
+            }
+        };
+    }
+
+    private static List< String > describe( final RetrievalResult r ) {
+        return r.pages().stream().map( p -> p.name() + "@" + p.score() ).toList();
+    }
+
+    private static final List< List< String > > DENSE_ORDERS = List.of(
+            List.of( "Page9", "Page10", "Page11", "Page167", "Ghost" ),
+            List.of( "Page167", "Ghost", "Page250", "Page0" ),
+            List.of( "Ghost", "Page399", "Page5" ),
+            List.of( "Page3", "Page2", "Page1", "Page0" ) );
+
+    @Test
+    void theWindowedPageEqualsTheFullListPageWithTheHybridStageOnAtTheDefaultDepth() {
+        for ( final List< String > denseOrder : DENSE_ORDERS ) {
+            final FakeSearchManager windowed = new FakeSearchManager();
+            final RetrievalResult bounded = hybridService( windowed, 20, denseOrder ).retrieve( new ContextQuery( "q", 5, 3, null ) );
+            final RetrievalResult full = hybridService( unboundedManager(), 20, denseOrder ).retrieve( new ContextQuery( "q", 5, 3, null ) );
+
+            assertEquals( describe( full ), describe( bounded ), "dense order " + denseOrder );
+            assertTrue( windowed.lastMaxResults() > 0 && windowed.lastMaxResults() < PARITY_MATCHES, "a window was used" );
+            assertEquals( 0, windowed.fullSearches(), "no full search for " + denseOrder );
+        }
+    }
+
+    @Test
+    void theWindowedPageEqualsTheFullListPageWhenTheFuserCountsEveryLexicalRank() {
+        for ( final List< String > denseOrder : DENSE_ORDERS ) {
+            final RetrievalResult bounded = hybridService( new FakeSearchManager(), 0, denseOrder ).retrieve( new ContextQuery( "q", 5, 3, null ) );
+            final RetrievalResult full = hybridService( unboundedManager(), 0, denseOrder ).retrieve( new ContextQuery( "q", 5, 3, null ) );
+
+            assertEquals( describe( full ), describe( bounded ), "dense order " + denseOrder );
+        }
+    }
+
+    @Test
+    void aTruncateOfZeroTakesTheWholeListBecauseEveryRankCounts() {
+        final FakeSearchManager manager = new FakeSearchManager();
+        hybridService( manager, 0, List.of( "Page167" ) ).retrieve( new ContextQuery( "q", 5, 3, null ) );
+
+        assertEquals( -1, manager.lastMaxResults() );
     }
 }

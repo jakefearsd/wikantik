@@ -24,7 +24,9 @@ import com.wikantik.search.LuceneSearchProvider;
 import com.wikantik.search.hybrid.HybridConfig;
 import com.wikantik.util.TextUtil;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 
 /**
@@ -60,27 +62,48 @@ final class LexicalWindow {
      * {@code chunk-top / chunksPerPage}), so a full window leads to the same choice as the full list would.
      */
     int sizeFor( final ContextQuery query ) {
-        if ( !query.filter().isUnfiltered() || query.requireDenseEvidence() ) {
+        // rrf.truncate <= 0 makes the fuser count every lexical rank, so the whole list decides the order.
+        if ( !query.filter().isUnfiltered() || query.requireDenseEvidence() || rrfTruncate <= 0 ) {
             return Bm25Search.UNBOUNDED;
         }
         final long reuseCeiling = ( long ) denseChunkTop / query.chunksPerPage() + 1;
-        final long window = Math.max( ( long ) Math.max( 0, rrfTruncate ) + query.maxPages(), reuseCeiling );
+        final long window = Math.max( ( long ) rrfTruncate + query.maxPages(), reuseCeiling );
         return ( int ) Math.min( window, LuceneSearchProvider.MAX_SEARCH_HITS );
     }
 
     /**
-     * Whether a bounded lexical list may have changed what the page shows. A result the dense pass added from outside
-     * the list takes the place of that page's lexical result (score and snippets), and the page cannot say which
-     * lexical rank it would have held.
+     * The pages in the shown slice that the dense pass added from outside the lexical list. With a cut list some of
+     * them may match the query below the cut; the lexical score and rank of those are looked up by name
+     * ({@link #withLexicalResults}). The order never needs the lookup: RRF reads only the first {@code rrf.truncate}
+     * lexical ranks, and the window is deeper than that.
      */
-    static boolean needsFullList( final List< SearchResult > ordered, final ContextQuery query ) {
+    static List< String > denseOnlyNames( final List< SearchResult > ordered, final ContextQuery query ) {
         final int shown = Math.min( ordered.size(), query.maxPages() );
+        final List< String > names = new ArrayList<>();
         for ( int i = 0; i < shown; i++ ) {
-            if ( HybridReranker.isDenseOnly( ordered.get( i ) ) ) {
-                return true;
+            final SearchResult sr = ordered.get( i );
+            if ( HybridReranker.isDenseOnly( sr ) && sr.getPage() != null ) {
+                names.add( sr.getPage().getName() );
             }
         }
-        return false;
+        return names;
+    }
+
+    /** {@code ordered} with each dense-only result in the shown slice replaced by its lexical result, when it has one. */
+    static List< SearchResult > withLexicalResults( final List< SearchResult > ordered, final ContextQuery query,
+                                                    final Map< String, SearchResult > lexical ) {
+        final List< SearchResult > out = new ArrayList<>( ordered );
+        final int shown = Math.min( out.size(), query.maxPages() );
+        for ( int i = 0; i < shown; i++ ) {
+            final SearchResult sr = out.get( i );
+            if ( HybridReranker.isDenseOnly( sr ) && sr.getPage() != null ) {
+                final SearchResult found = lexical.get( sr.getPage().getName() );
+                if ( found != null ) {
+                    out.set( i, found );
+                }
+            }
+        }
+        return out;
     }
 
 }

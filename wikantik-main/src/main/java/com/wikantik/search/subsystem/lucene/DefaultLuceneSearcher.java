@@ -84,8 +84,6 @@ public class DefaultLuceneSearcher implements LuceneSearcher {
     /** Each further query for a bounded search asks for this many times the previous depth. */
     static final int DEEPEN = 4;
 
-    /** The fewest hits a bounded search loads and permission-checks in one batch. */
-    static final int MIN_BATCH = 8;
 
 
 
@@ -208,16 +206,31 @@ public class DefaultLuceneSearcher implements LuceneSearcher {
     }
 
     @Override
-    @SuppressWarnings( "PMD.CloseResource" ) // TokenStream close is handled implicitly via Lucene's internal lifecycle.
     public Collection<SearchResult> findPages( final String query, final int flags,
                                                 final Context wikiContext, final int maxResults )
+            throws ProviderException {
+        return search( query, flags, wikiContext, Math.max( 0, Math.min( maxResults, MAX_SEARCH_HITS ) ), null );
+    }
+
+    @Override
+    public Collection<SearchResult> findPagesNamed( final String query, final Context wikiContext,
+                                                     final Collection< String > pageNames ) throws ProviderException {
+        if ( pageNames == null || pageNames.isEmpty() ) {
+            return Collections.emptyList();
+        }
+        return search( query, highlightingEnabled ? FLAG_CONTEXTS : 0, wikiContext, pageNames.size(), pageNames );
+    }
+
+    /** The shared search: the first {@code want} permitted hits, restricted to {@code onlyNames} when that is not null. */
+    @SuppressWarnings( "PMD.CloseResource" ) // TokenStream close is handled implicitly via Lucene's internal lifecycle.
+    private Collection<SearchResult> search( final String query, final int flags, final Context wikiContext,
+                                             final int want, final Collection< String > onlyNames )
             throws ProviderException {
         if ( org.apache.commons.lang3.StringUtils.isBlank( query ) ) {
             return Collections.emptyList();
         }
 
         final long startMs = System.currentTimeMillis();
-        final int want = Math.max( 0, Math.min( maxResults, MAX_SEARCH_HITS ) );
         List<SearchResult> list = new ArrayList<>();
         Highlighter highlighter = null;
 
@@ -233,7 +246,7 @@ public class DefaultLuceneSearcher implements LuceneSearcher {
             }
 
             final List< PermittedHitCollector.Hit > permitted = new PermittedHitCollector( pageManager, indexer, engine, this::authorization )
-                    .collect( reader, searcher, luceneQuery, wikiContext.getWikiSession(), want );
+                    .collect( reader, searcher, restrictTo( luceneQuery, onlyNames ), wikiContext.getWikiSession(), want );
             list = new ArrayList<>( permitted.size() );
             for ( final PermittedHitCollector.Hit hit : permitted ) {
                 list.add( toResult( reader, hit, highlighter ) );
@@ -280,6 +293,25 @@ public class DefaultLuceneSearcher implements LuceneSearcher {
         }
 
         return list;
+    }
+
+    /**
+     * The query limited to the named pages, with the same scores: the names are a filter clause, which matches
+     * without scoring. Null names leave the query as it is.
+     */
+    private static Query restrictTo( final Query query, final Collection< String > names ) {
+        if ( names == null ) {
+            return query;
+        }
+        final List< org.apache.lucene.util.BytesRef > ids = new ArrayList<>( names.size() );
+        for ( final String name : names ) {
+            ids.add( new org.apache.lucene.util.BytesRef( name ) );
+        }
+        return new org.apache.lucene.search.BooleanQuery.Builder()
+                .add( query, org.apache.lucene.search.BooleanClause.Occur.MUST )
+                .add( new org.apache.lucene.search.TermInSetQuery( DefaultLuceneIndexer.LUCENE_ID, ids ),
+                        org.apache.lucene.search.BooleanClause.Occur.FILTER )
+                .build();
     }
 
     /** Parses the user's query across the boosted index fields. */

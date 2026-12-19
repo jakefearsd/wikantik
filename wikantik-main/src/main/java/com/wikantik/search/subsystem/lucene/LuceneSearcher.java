@@ -71,4 +71,11 @@ public interface LuceneSearcher {
 
     /** As {@link #findPages(String, Context, int)} with explicit flags. */
     Collection<SearchResult> findPages( String query, int flags, Context wikiContext, int maxResults ) throws ProviderException;
+
+    /**
+     * The results of {@link #findPages(String, Context)} that are among {@code pageNames}, with the scores the full
+     * search gives them, in the same relative order; a named page that does not match the query, or that the session
+     * may not view, is absent. Costs in proportion to the names, not to the matches.
+     */
+    Collection<SearchResult> findPagesNamed( String query, Context wikiContext, Collection< String > pageNames ) throws ProviderException;
 }

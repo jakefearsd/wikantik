@@ -240,14 +240,16 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
         }
         Collection< SearchResult > bm25 = found.get();
         HybridReranker.Result pipeline = hybridReranker.rerank( query.query(), bm25 );
-        if ( window > 0 && bm25.size() >= window && LexicalWindow.needsFullList( pipeline.ordered(), query ) ) {
-            // The window was full and the page shown depends on a lexical result it cut off: take the whole list.
-            found = bm25Search.search( effectiveQuery, ctx, Bm25Search.UNBOUNDED );
-            if ( found.isEmpty() ) {
-                return new RetrievalResult( query.query(), List.of(), 0 );
+        if ( window > 0 && bm25.size() >= window ) {
+            pipeline = withLexicalScoresBeyondWindow( effectiveQuery, ctx, query, pipeline );
+            if ( pipeline == null ) {
+                LOG.debug( "Retrieval window fallback: lookup failed, taking the whole lexical list for [{}]", query.query() );
+                found = bm25Search.search( effectiveQuery, ctx, Bm25Search.UNBOUNDED );
+                if ( found.isEmpty() ) {
+                    return new RetrievalResult( query.query(), List.of(), 0 );
+                }
+                pipeline = hybridReranker.rerank( query.query(), found.get() );
             }
-            bm25 = found.get();
-            pipeline = hybridReranker.rerank( query.query(), bm25 );
         }
         final List< SearchResult > ordered = pipeline.ordered();
         // Plumb the first dense scan's chunks down so fetchContributingChunks
@@ -282,6 +284,25 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
         // nothing reads it for an unfiltered query -- /api/search reports the returned count, the MCP tool omits it).
         return new RetrievalResult( query.query(), pages, selection.totalMatched( ordered.size() ),
             selection.topChunkSimilarity() );
+    }
+
+    /**
+     * The window was full: a page the dense pass promoted from outside the list may match below the cut. Look up the
+     * lexical result of just those pages (their score is part of the answer; the fused order is not affected) and put
+     * it in place of the dense-only stand-in. Null when the lookup failed, so the caller takes the whole list.
+     */
+    private HybridReranker.Result withLexicalScoresBeyondWindow( final String effectiveQuery, final Context ctx,
+                                                                 final ContextQuery query, final HybridReranker.Result pipeline ) {
+        final List< String > names = LexicalWindow.denseOnlyNames( pipeline.ordered(), query );
+        if ( names.isEmpty() ) {
+            return pipeline;
+        }
+        LOG.debug( "Retrieval window full: looking up the lexical result of {} dense-only page(s) for [{}]",
+                names.size(), query.query() );
+        final Optional< Map< String, SearchResult > > lexical = bm25Search.lookup( effectiveQuery, ctx, names );
+        return lexical.isEmpty() ? null
+                : new HybridReranker.Result( LexicalWindow.withLexicalResults( pipeline.ordered(), query, lexical.get() ),
+                        pipeline.reusableChunks() );
     }
 
     private Context buildContext() {

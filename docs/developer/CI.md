@@ -21,7 +21,7 @@ every push to `main`, respectively). `ci-cd.yml`, `codeql.yml`, and
 `staging-deploy.yml` are `workflow_dispatch`-only to conserve GitHub Actions
 minutes. The full IT reactor (Cargo/Postgres/pgvector) is not run in CI, so it
 stays a local pre-commit gate — the canonical command is
-`bin/run-tests.sh --parallel 4` (see [Testing.md](Testing.md)).
+`bin/run-tests.sh --parallel 2` (see [Testing.md](Testing.md)).
 
 `ci-cd.yml` and `staging-deploy.yml` additionally declare `runs-on: self-hosted`
 and describe an older "CI builds the image and SSHes it to production" model.

@@ -23,7 +23,7 @@ To add a repository: hold a `Jdbc`, write the migration first, and test against 
 Run this before you commit:
 
 ```bash
-bin/run-tests.sh --parallel 4
+bin/run-tests.sh --parallel 2
 ```
 
 Phase 1 runs every unit test once (`-T 1C -DskipITs`) and installs the artifacts, including the WAR and the `wikantik-selenide-tests` test-jar. Phase 2 runs the four default IT modules in one `-T 4` reactor with per-module reserved ports and uniquely named pgvector containers. The IT phase does not re-run the unit tests. The script takes a per-checkout run lock (`.run.lock`) and writes a summary to `.test-suite-logs/report.txt`. Parallel IT runs are supported only through this script; do not add `-T` to a raw `mvn ... -Pintegration-tests` command.
@@ -34,7 +34,7 @@ Other modes from `bin/run-tests.sh --help`:
 bin/run-tests.sh                    # default gate with a sequential IT phase
 bin/run-tests.sh --all              # default gate plus the opt-in scim-fullloop
 bin/run-tests.sh --unit             # unit phase only
-bin/run-tests.sh --it --parallel 4  # IT phase only (needs a prior --unit)
+bin/run-tests.sh --it --parallel 2  # IT phase only (needs a prior --unit)
 bin/run-tests.sh --module rest      # one IT module: rest|sso|custom-jdbc|custom-jdbc-editor|dense|scim-fullloop
 bin/run-tests.sh --list             # modules and their gate
 bin/run-tests.sh --all -o both      # stream build output to console and log
@@ -43,7 +43,7 @@ bin/run-tests.sh --all -o both      # stream build output to console and log
 Because a full run exceeds an agent's tool timeout, start it detached:
 
 ```bash
-bin/agent-build.sh start gate -- bin/run-tests.sh --parallel 4
+bin/agent-build.sh start gate -- bin/run-tests.sh --parallel 2
 bin/agent-build.sh wait gate 540
 ```
 

@@ -284,7 +284,7 @@ class LeaseFailoverIT {
      * A whole-host hard restart inside an armed hold window: both JVMs SIGKILLed and Postgres restarted (its container,
      * as a reboot restarts it), then the last active node started at once, with no wait for the lease to expire (its
      * first read may still see the lease valid). The row was last renewed before this Postgres started, so the takeover
-     * is not suppressed and does not restamp the window. Last in order: it leaves one node running.
+     * is not suppressed and does not restamp the window. It leaves one node running; test 9 starts the other.
      */
     @Test
     @Order( 8 )

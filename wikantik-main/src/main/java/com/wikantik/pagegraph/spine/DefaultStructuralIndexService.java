@@ -172,9 +172,9 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
 
         for ( final Page p : pages ) {
             try {
-                final String raw = pageManager.getPureText( p );
-                failed += PageTextReads.failures( pageManager, p, raw );
-                final ParsedPage parsed = FrontmatterParser.parse( raw );
+                final String text = PageTextReads.text( pageManager, p );
+                failed += PageTextReads.failures( text );
+                final ParsedPage parsed = FrontmatterParser.parse( PageTextReads.orEmpty( text ) );
                 final Map< String, Object > fm = parsed.metadata();
 
                 String canonicalId = SpineFrontmatter.asString( fm.get( "canonical_id" ) );
@@ -332,7 +332,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
      * @return whether the page was found, read and indexed (false for a read that failed, so no vouch follows)
      */
     public synchronized boolean refreshPage( final String pageName ) {
-        return !PageTextReads.readFails( pageManager, pageName ) && indexPage( pageName );
+        return indexPage( pageName, true );
     }
 
     /**
@@ -351,23 +351,27 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
 
     /** Called by {@link StructuralIndexEventListener} on save events. */
     synchronized void onPageSaved( final String pageName ) {
-        indexPage( pageName );
+        indexPage( pageName, false );
     }
 
     /**
      * Re-index one page from its current text. Never throws.
      *
+     * @param mustRead whether a page whose text could not be read is left as it is ({@code false} returned); else it
+     *                 is indexed blank
      * @return {@code true} when the page was found and spliced into the projection
      */
-    private boolean indexPage( final String pageName ) {
+    private boolean indexPage( final String pageName, final boolean mustRead ) {
         try {
             final Page page = pageManager.getPage( pageName );
             if ( page == null ) {
                 LOG.warn( "indexPage({}): page not found — projection left unchanged", pageName );
                 return false;
             }
-            applyIncrementalUpdate( page );
-            return true;
+            return PageTextReads.forIndex( pageManager, page, mustRead ).map( text -> {
+                applyIncrementalUpdate( page, text );
+                return true;
+            } ).orElse( false );
         } catch ( final Exception e ) {
             LOG.warn( "indexPage({}) failed: {}", pageName, e.getMessage() );
             return false;
@@ -444,10 +448,9 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
      * a fresh projection — no full corpus re-scan. Authored canonical_ids are
      * persisted; synthesised ones live in memory only and surface in {@code conflicts}.
      */
-    private void applyIncrementalUpdate( final Page page ) {
+    private void applyIncrementalUpdate( final Page page, final String text ) {
         final String slug = page.getName();
-        final String raw = pageManager.getPureText( page );
-        final ParsedPage parsed = FrontmatterParser.parse( raw );
+        final ParsedPage parsed = FrontmatterParser.parse( text );
         final Map< String, Object > fm = parsed.metadata();
 
         String canonicalId = SpineFrontmatter.asString( fm.get( "canonical_id" ) );
@@ -535,7 +538,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
      * invisible to the index until its next save.
      */
     synchronized void onPageRenamed( final String oldName, final String newName ) {
-        if ( !indexPage( newName ) ) {
+        if ( !indexPage( newName, false ) ) {
             LOG.warn( "onPageRenamed({} -> {}): new slug did not index — keeping the old entry", oldName, newName );
             return;
         }
@@ -570,7 +573,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
                 LOG.warn( "onPageDeleted({}): canonical_id {} is also carried by {} — not retiring it",
                           pageName, id, others );
                 applyIncrementalDelete( pageName, id, false );
-                others.forEach( this::indexPage );
+                others.forEach( other -> indexPage( other, false ) );
                 return;
             }
             applyIncrementalDelete( pageName, id, true );

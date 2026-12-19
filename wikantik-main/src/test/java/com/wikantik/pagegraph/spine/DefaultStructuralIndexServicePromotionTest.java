@@ -21,6 +21,7 @@ package com.wikantik.pagegraph.spine;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.pagegraph.Confidence;
+import com.wikantik.api.pagegraph.PageDescriptor;
 import com.wikantik.api.pagegraph.Verification;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,6 +59,7 @@ class DefaultStructuralIndexServicePromotionTest {
 
     private static final String ID_A = "01PROMOTIONPERSIST00000000A";
     private static final String ID_B = "01PROMOTIONPERSIST00000000B";
+    private static final String ID_FLAKY = "01PROMOTIONPERSIST0000000FL";
 
     private PageManager pageManager;
     private PageCanonicalIdsDao dao;
@@ -247,6 +249,48 @@ class DefaultStructuralIndexServicePromotionTest {
         assertFalse( svc.vouchProjection() );
     }
 
+    // ---- an empty first read that a second read contradicts (re-review N1) ----------------------------------------
+    // The first read failed behind "" and the retry got the page: the page is indexed from the retry's text, so the
+    // projection holds it as it is, and nothing is left unread.
+
+    @Test
+    void aRebuildIndexesAPageFromTheSecondReadWhenTheFirstCameBackEmpty() throws Exception {
+        final Page flaky = unreadable( "Flaky" );
+        when( pageManager.getPureText( flaky ) ).thenReturn( "" );
+        when( pageManager.getPageText( eq( "Flaky" ), anyInt() ) ).thenReturn( text( ID_FLAKY, "Flaky title", "flaky" ) );
+
+        svc.rebuild();
+
+        assertEquals( "Flaky title", svc.getByCanonicalId( ID_FLAKY ).map( PageDescriptor::title ).orElse( null ),
+                "the page is indexed from the read that worked, not blank" );
+        assertTrue( svc.vouchProjection(), "and the projection holds it as it is" );
+    }
+
+    @Test
+    void aRefreshIndexesAPageFromTheSecondReadWhenTheFirstCameBackEmpty() throws Exception {
+        svc.rebuild();
+        final Page pageA = pageManager.getPage( "PageA" );
+        when( pageManager.getPureText( pageA ) ).thenReturn( "" );
+        when( pageManager.getPageText( eq( "PageA" ), anyInt() ) ).thenReturn( text( ID_A, "Title A, edited", "flaky" ) );
+
+        assertTrue( svc.refreshPage( "PageA" ) );
+
+        assertEquals( "Title A, edited", svc.getByCanonicalId( ID_A ).map( PageDescriptor::title ).orElse( null ),
+                "the in-place refresh indexed the read that worked, not a blank page" );
+    }
+
+    @Test
+    void aSaveIndexesAPageFromTheSecondReadWhenTheFirstCameBackEmpty() throws Exception {
+        svc.rebuild();
+        final Page pageA = pageManager.getPage( "PageA" );
+        when( pageManager.getPureText( pageA ) ).thenReturn( "" );
+        when( pageManager.getPageText( eq( "PageA" ), anyInt() ) ).thenReturn( text( ID_A, "Title A, saved", "flaky" ) );
+
+        svc.onPageSaved( "PageA" );
+
+        assertEquals( "Title A, saved", svc.getByCanonicalId( ID_A ).map( PageDescriptor::title ).orElse( null ) );
+    }
+
     @Test
     void anIndexNeverRebuiltCannotBeVouchedFor() {
         assertFalse( svc.vouchProjection() );
@@ -308,6 +352,17 @@ class DefaultStructuralIndexServicePromotionTest {
         verify( dao, times( 1 ) ).upsert( anyString(), anyString(), anyString(), anyString(), any() );
     }
 
+    /** A page text with the given frontmatter; the body ends in "body of " for the caller to complete. */
+    private static String text( final String id, final String title, final String verifiedBy ) {
+        final StringBuilder fm = new StringBuilder( "---\n" );
+        if ( id != null ) fm.append( "canonical_id: " ).append( id ).append( '\n' );
+        fm.append( "title: " ).append( title ).append( "\ntype: article\n" );
+        if ( verifiedBy != null ) {
+            fm.append( "verified_at: 2020-01-01T00:00:00Z\nverified_by: " ).append( verifiedBy ).append( '\n' );
+        }
+        return fm.append( "---\nbody of " ).toString();
+    }
+
     /** Adds a page to the store whose text the caller stubs. */
     private Page unreadable( final String name ) {
         final Page p = mock( Page.class );
@@ -324,14 +379,7 @@ class DefaultStructuralIndexServicePromotionTest {
         final Page p = mock( Page.class );
         when( p.getName() ).thenReturn( name );
         when( p.getLastModified() ).thenReturn( new java.util.Date( 1700000000000L ) );
-        final StringBuilder fm = new StringBuilder( "---\n" );
-        if ( id != null ) fm.append( "canonical_id: " ).append( id ).append( '\n' );
-        fm.append( "title: " ).append( title ).append( "\ntype: article\n" );
-        if ( verifiedBy != null ) {
-            fm.append( "verified_at: 2020-01-01T00:00:00Z\nverified_by: " ).append( verifiedBy ).append( '\n' );
-        }
-        fm.append( "---\nbody of " ).append( name );
-        when( pageManager.getPureText( p ) ).thenReturn( fm.toString() );
+        when( pageManager.getPureText( p ) ).thenReturn( text( id, title, verifiedBy ) + name );
         when( pageManager.getPage( name ) ).thenReturn( p );
         store.add( p );
     }

@@ -25,10 +25,13 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 /**
- * Tells a page that is empty from one whose read failed. {@link PageManager#getPureText(Page)} turns a
- * {@link ProviderException} into {@code ""}, so an empty text is checked again through the read that throws. The
- * structural index uses this to know whether its projection holds every page as the store does, which is what a
- * promotion's vouch relies on.
+ * Reads a page's text for the structural index, telling a failed read apart from an empty page.
+ * {@link PageManager#getPureText(Page)} turns a {@link ProviderException} into {@code ""}, so an empty text is read
+ * again through {@link PageManager#getPageText(String, int)}, which throws on failure, and that second read's text is
+ * the one used: {@code ""} is an empty page; any other text means the first read failed and the second got the page
+ * as it is now, so the page is indexed from it and nothing is left unread. Only a second read that throws or finds
+ * nothing counts as a failed read. The index uses this to know whether its projection holds every page as the store
+ * does, which is what a promotion's vouch relies on.
  */
 final class PageTextReads {
 
@@ -38,42 +41,40 @@ final class PageTextReads {
     }
 
     /**
-     * @param raw what {@code getPureText} returned for {@code page}
-     * @return 1 when {@code raw} stands for a failed read rather than the page's text, else 0 (for a count)
+     * @return the page's text, or null when it could not be read
      */
-    static int failures( final PageManager pageManager, final Page page, final String raw ) {
-        return readFailed( pageManager, page, raw ) ? 1 : 0;
-    }
-
-    /**
-     * Reads the named page as {@link DefaultStructuralIndexService#refreshPage} will. Never throws.
-     *
-     * @return true when the page exists and its read failed (a missing page is for the caller to handle)
-     */
-    static boolean readFails( final PageManager pageManager, final String pageName ) {
-        try {
-            final Page page = pageManager.getPage( pageName );
-            return page != null && readFailed( pageManager, page, pageManager.getPureText( page ) );
-        } catch ( final RuntimeException e ) {
-            LOG.warn( "Page {} could not be read: {}", pageName, e.getMessage() );
-            return true;
-        }
-    }
-
-    /**
-     * @param raw what {@code getPureText} returned for {@code page}
-     * @return true when {@code raw} stands for a failed read rather than the page's text
-     */
-    static boolean readFailed( final PageManager pageManager, final Page page, final String raw ) {
-        if ( raw != null && !raw.isEmpty() ) {
-            return false;
+    static String text( final PageManager pageManager, final Page page ) {
+        final String first = pageManager.getPureText( page );
+        if ( first != null && !first.isEmpty() ) {
+            return first;
         }
         try {
-            return pageManager.getPageText( page.getName(), page.getVersion() ) == null;
+            return pageManager.getPageText( page.getName(), page.getVersion() );
         } catch ( final ProviderException | RuntimeException e ) {
-            LOG.warn( "Page {} could not be read, so it was indexed without its text: {}", page.getName(),
+            LOG.warn( "Page {} could not be read, so it is indexed without its text: {}", page.getName(),
                     e.getMessage() );
-            return true;
+            return null;
         }
+    }
+
+    /**
+     * The text to index the page from: as {@link #text}, an unread page indexed blank, unless {@code mustRead}.
+     *
+     * @return empty when {@code mustRead} and the page could not be read
+     */
+    static java.util.Optional< String > forIndex( final PageManager pageManager, final Page page,
+                                                 final boolean mustRead ) {
+        final String text = text( pageManager, page );
+        return mustRead && text == null ? java.util.Optional.empty() : java.util.Optional.of( orEmpty( text ) );
+    }
+
+    /** @return 1 for a text {@link #text} could not read, else 0 (for a count) */
+    static int failures( final String text ) {
+        return text == null ? 1 : 0;
+    }
+
+    /** @return {@code text}, or {@code ""} for one that could not be read (indexed blank, as before) */
+    static String orEmpty( final String text ) {
+        return text == null ? "" : text;
     }
 }

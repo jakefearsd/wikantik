@@ -77,6 +77,22 @@ public class FakeSearchManager implements SearchManager {
         return nextResults;
     }
 
+    private volatile int lastMaxResults = -1;
+
+    /** The {@code maxResults} of the most recent bounded {@code findPages}, or -1 when none was made. */
+    public int lastMaxResults() {
+        return lastMaxResults;
+    }
+
+    /** The bounded search: the same results as the unbounded one, cut to {@code maxResults}, like a real provider. */
+    @Override
+    public Collection< SearchResult > findPages( final String query,
+            final com.wikantik.api.core.Context ctx, final int maxResults ) {
+        lastMaxResults = maxResults;
+        final Collection< SearchResult > all = findPages( query, ctx );
+        return all.size() <= maxResults ? all : all.stream().limit( maxResults ).toList();
+    }
+
     @Override
     public SearchProvider getSearchEngine() {
         throw new UnsupportedOperationException();

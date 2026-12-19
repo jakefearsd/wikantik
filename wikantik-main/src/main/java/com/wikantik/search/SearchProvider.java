@@ -60,4 +60,21 @@ public interface SearchProvider extends WikiProvider {
      */
     Collection< SearchResult > findPages( String query, Context wikiContext ) throws ProviderException, IOException;
 
+    /**
+     * The first {@code maxResults} results of {@link #findPages(String, Context)}, in the same order. A provider
+     * that can stop early overrides this; the default searches in full and trims.
+     *
+     * @param query query to search for
+     * @param wikiContext the context within which to run the search
+     * @param maxResults the most results wanted
+     * @return at most {@code maxResults} pages that match the query
+     * @throws ProviderException if the search provider failed.
+     * @throws IOException if for some reason the query could not be executed.
+     */
+    default Collection< SearchResult > findPages( final String query, final Context wikiContext, final int maxResults )
+            throws ProviderException, IOException {
+        final Collection< SearchResult > all = findPages( query, wikiContext );
+        return all == null || all.size() <= maxResults ? all : all.stream().limit( Math.max( 0, maxResults ) ).toList();
+    }
+
 }

@@ -90,6 +90,11 @@ final class HybridReranker {
         return new Result( out, rerankOut.denseChunks() );
     }
 
+    /** True for a result the dense pass added that the lexical list did not contain (no lexical score, no snippets). */
+    static boolean isDenseOnly( final SearchResult result ) {
+        return result instanceof DenseOnlySearchResult;
+    }
+
     /** Mirrors the DenseOnlySearchResult in SearchResource. */
     private static final class DenseOnlySearchResult implements SearchResult {
         private final Page page;

@@ -37,6 +37,9 @@ final class Bm25Search {
 
     private static final Logger LOG = LogManager.getLogger( DefaultContextRetrievalService.class );
 
+    /** Pass as {@code maxResults} to take every match. */
+    static final int UNBOUNDED = 0;
+
     private final SearchManager searchManager;
 
     Bm25Search( final SearchManager searchManager ) {
@@ -49,9 +52,21 @@ final class Bm25Search {
      * @return the matches, or empty when the search failed
      */
     Optional< Collection< SearchResult > > search( final String effectiveQuery, final Context ctx ) {
+        return search( effectiveQuery, ctx, UNBOUNDED );
+    }
+
+    /**
+     * As {@link #search(String, Context)}, but when {@code maxResults} is positive only the first that many matches
+     * (the same ones, in the same order, as the leading part of the full list), so the lexical search loads and
+     * permission-checks no more hits than the caller will look at.
+     */
+    Optional< Collection< SearchResult > > search( final String effectiveQuery, final Context ctx, final int maxResults ) {
         final String words = asWords( effectiveQuery );
         try {
-            return Optional.of( java.util.Objects.requireNonNullElse( searchManager.findPages( words, ctx ), List.< SearchResult >of() ) );
+            final Collection< SearchResult > found = maxResults > 0
+                    ? searchManager.findPages( words, ctx, maxResults )
+                    : searchManager.findPages( words, ctx );
+            return Optional.of( java.util.Objects.requireNonNullElse( found, List.< SearchResult >of() ) );
         } catch ( final Exception e ) {
             // ParseException-rooted failures are client-class (malformed query
             // from the caller). Log without a stack trace to keep operator logs

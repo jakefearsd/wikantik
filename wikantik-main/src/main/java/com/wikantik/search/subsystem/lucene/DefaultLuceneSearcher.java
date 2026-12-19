@@ -21,17 +21,13 @@ package com.wikantik.search.subsystem.lucene;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.lucene.analysis.TokenStream;
-import org.apache.lucene.document.Document;
 import org.apache.lucene.index.IndexNotFoundException;
 import org.apache.lucene.index.IndexReader;
-import org.apache.lucene.index.StoredFields;
 import org.apache.lucene.queryparser.classic.MultiFieldQueryParser;
 import org.apache.lucene.queryparser.classic.ParseException;
 import org.apache.lucene.queryparser.classic.QueryParser;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.Query;
-import org.apache.lucene.search.ScoreDoc;
-import org.apache.lucene.search.TopDocs;
 import org.apache.lucene.search.highlight.Highlighter;
 import org.apache.lucene.search.highlight.InvalidTokenOffsetsException;
 import org.apache.lucene.search.highlight.QueryScorer;
@@ -40,11 +36,9 @@ import org.apache.lucene.search.highlight.SimpleHTMLFormatter;
 import com.wikantik.api.core.Context;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
-import com.wikantik.api.core.Session;
 import com.wikantik.api.exceptions.ProviderException;
 import com.wikantik.api.livevalues.LiveValues;
 import com.wikantik.api.managers.PageManager;
-import com.wikantik.api.providers.PageProvider;
 import com.wikantik.api.search.SearchResult;
 import com.wikantik.auth.AuthorizationManager;
 import com.wikantik.auth.subsystem.AuthSubsystemBridge;
@@ -59,7 +53,6 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 
@@ -81,6 +74,18 @@ public class DefaultLuceneSearcher implements LuceneSearcher {
 
     /** The maximum number of hits to return from searches. */
     public static final int MAX_SEARCH_HITS = 99_999;
+
+    /** A bounded search first asks Lucene for this many times the results wanted, so a few hidden pages do not force a second query. */
+    static final int OVERFETCH = 2;
+
+    /** The smallest first fetch of a bounded search. */
+    static final int MIN_FETCH = 20;
+
+    /** Each further query for a bounded search asks for this many times the previous depth. */
+    static final int DEEPEN = 4;
+
+    /** The fewest hits a bounded search loads and permission-checks in one batch. */
+    static final int MIN_BATCH = 8;
 
 
 
@@ -122,18 +127,6 @@ public class DefaultLuceneSearcher implements LuceneSearcher {
      * really need snippets can request them directly.</p>
      */
     private final boolean highlightingEnabled;
-
-    /**
-     * Stored-field selector for the common case where we only need the page id
-     * back from a hit (no snippet highlighting). Passing this to
-     * {@link StoredFields#document(int, java.util.Set)} skips materialising the
-     * large {@code contents} stored field — which the search path otherwise
-     * decompresses + UTF-decodes per result and then discards whenever the
-     * Highlighter is off (the default). JFR at moderate load attributed ~17%
-     * of CPU to that wasted stored-field read.
-     */
-    private static final java.util.Set< String > ID_ONLY_FIELDS =
-        java.util.Set.of( DefaultLuceneIndexer.LUCENE_ID );
 
     // Lazily resolved (initialised after SearchManager in engine startup sequence)
     private AuthorizationManager authorizationManager;
@@ -202,16 +195,30 @@ public class DefaultLuceneSearcher implements LuceneSearcher {
     }
 
     @Override
-    @SuppressWarnings( "PMD.CloseResource" ) // TokenStream close is handled implicitly via Lucene's internal lifecycle.
     public Collection<SearchResult> findPages( final String query, final int flags,
                                                 final Context wikiContext )
+            throws ProviderException {
+        return findPages( query, flags, wikiContext, MAX_SEARCH_HITS );
+    }
+
+    @Override
+    public Collection<SearchResult> findPages( final String query, final Context wikiContext, final int maxResults )
+            throws ProviderException {
+        return findPages( query, highlightingEnabled ? FLAG_CONTEXTS : 0, wikiContext, maxResults );
+    }
+
+    @Override
+    @SuppressWarnings( "PMD.CloseResource" ) // TokenStream close is handled implicitly via Lucene's internal lifecycle.
+    public Collection<SearchResult> findPages( final String query, final int flags,
+                                                final Context wikiContext, final int maxResults )
             throws ProviderException {
         if ( org.apache.commons.lang3.StringUtils.isBlank( query ) ) {
             return Collections.emptyList();
         }
 
         final long startMs = System.currentTimeMillis();
-        ArrayList<SearchResult> list = new ArrayList<>();
+        final int want = Math.max( 0, Math.min( maxResults, MAX_SEARCH_HITS ) );
+        List<SearchResult> list = new ArrayList<>();
         Highlighter highlighter = null;
 
         try ( LuceneIndexStore.ReaderLease lease = store.acquire() ) {
@@ -225,16 +232,11 @@ public class DefaultLuceneSearcher implements LuceneSearcher {
                         new QueryScorer( luceneQuery ) );
             }
 
-            final TopDocs hits = searcher.search( luceneQuery, MAX_SEARCH_HITS );
-            // Pass 1 (loadHits) loads each hit's page, within this lease; pass 2 keeps the ones the
-            // session may view, asked of the authorization manager in one batch.
-            final List< Hit > loaded = loadHits( reader, hits, highlighter != null );
-            final Set< String > viewable = filterViewable( wikiContext.getWikiSession(), loaded );
-            list = new ArrayList<>( loaded.size() );
-            for ( final Hit hit : loaded ) {
-                if ( viewable.contains( hit.page().getName() ) ) {
-                    list.add( toResult( hit, highlighter ) );
-                }
+            final List< PermittedHitCollector.Hit > permitted = new PermittedHitCollector( pageManager, indexer, engine, this::authorization )
+                    .collect( reader, searcher, luceneQuery, wikiContext.getWikiSession(), want );
+            list = new ArrayList<>( permitted.size() );
+            for ( final PermittedHitCollector.Hit hit : permitted ) {
+                list.add( toResult( reader, hit, highlighter ) );
             }
         } catch ( final IndexNotFoundException e ) {
             // No committed segments yet. This is NOT an error and must NOT be thrown
@@ -274,7 +276,7 @@ public class DefaultLuceneSearcher implements LuceneSearcher {
         if ( list.isEmpty() ) {
             LOG.warn( "Zero-result search: query='{}' elapsedMs={}", query, elapsedMs );
         } else {
-            LOG.info( "Search: query='{}' results={} elapsedMs={}", query, list.size(), elapsedMs );
+            LOG.debug( "Search: query='{}' results={} elapsedMs={}", query, list.size(), elapsedMs );
         }
 
         return list;
@@ -300,66 +302,29 @@ public class DefaultLuceneSearcher implements LuceneSearcher {
         return qp.parse( query );
     }
 
-    /**
-     * Loads each hit's page. Must run while the reader lease is held: it reads stored fields.
-     * A hit whose page is null is handed to the {@link StaleHitReconciler} and dropped.
-     */
-    private List< Hit > loadHits( final IndexReader reader, final TopDocs hits, final boolean needBody )
-            throws IOException, ProviderException {
-        final StoredFields storedFields = reader.storedFields();
-        final StaleHitReconciler reconciler = new StaleHitReconciler( pageManager, indexer, engine );
-        final List< Hit > loaded = new ArrayList<>( hits.scoreDocs.length );
-        for ( final ScoreDoc hit : hits.scoreDocs ) {
-            // Highlighting off (default): read only the id, and via DocValues so
-            // we never decompress the stored-fields block. Highlighting on: read
-            // the full stored document because we need the body for snippets.
-            final Document doc = needBody ? storedFields.document( hit.doc ) : null;
-            final String pageName = needBody
-                ? doc.get( DefaultLuceneIndexer.LUCENE_ID )
-                : LuceneHitSupport.readPageId( reader, storedFields, hit.doc, ID_ONLY_FIELDS );
-            // Deliberately skips the frontmatter parse: this page is used only for
-            // ACL/permission checks + lastModified below, never for page variables.
-            final Page page = pageManager.getPageWithoutMetadata( pageName, PageProvider.LATEST_VERSION );
-            if ( page != null ) {
-                loaded.add( new Hit( page, hit.score, doc ) );
-            } else {
-                reconciler.reconcile( pageName );
-            }
-        }
-        return loaded;
-    }
-
-    /**
-     * The names of the loaded hits the session may view, in one batch: the authorization manager's
-     * filterViewable fast path is the only no-ACL shortcut, so every rule it applies (inline ACLs,
-     * private clusters) applies here too.
-     */
-    private Set< String > filterViewable( final Session session, final List< Hit > loaded ) {
-        // AuthorizationManager is initialized after SearchManager in the engine
-        // startup sequence, so resolve it lazily from the engine on first use.
+    /** The authorization manager, resolved lazily: it is initialized after SearchManager in the engine startup sequence. */
+    private AuthorizationManager authorization() {
         if ( authorizationManager == null ) {
             authorizationManager = AuthSubsystemBridge.fromLegacyEngine( engine ).authorization();
         }
-        return loaded.isEmpty() ? Set.of()
-                : authorizationManager.filterViewable( session, loaded.stream().map( h -> h.page().getName() ).toList() );
+        return authorizationManager;
     }
-
-    /** A Lucene hit whose page loaded: the page, the raw Lucene score and the stored document (null unless highlighting). */
-    private record Hit( Page page, float score, Document doc ) {}
 
     /** The search result for a hit the session may view: recency-weighted score plus highlight fragments when asked for. */
     @SuppressWarnings( "PMD.CloseResource" ) // TokenStream close is handled implicitly via Lucene's internal lifecycle.
-    private SearchResult toResult( final Hit hit, final Highlighter highlighter )
+    private SearchResult toResult( final IndexReader reader, final PermittedHitCollector.Hit hit, final Highlighter highlighter )
             throws IOException, InvalidTokenOffsetsException {
         final Date lastModified = hit.page().getLastModified();
         final double recency = lastModified == null ? 1.0
                 : LuceneHitSupport.recencyFactor( lastModified.getTime(), System.currentTimeMillis() );
         final int score = ( int ) ( hit.score() * recency * 100 );
 
-        final String text = servedContents( hit.doc() != null ? hit.doc().get( DefaultLuceneIndexer.LUCENE_PAGE_CONTENTS ) : null,
-                liveValuesSource.get() );
         String[] fragments = new String[ 0 ];
-        if ( text != null && highlighter != null ) {
+        // The body is read only for a result that is returned, and only when snippets are wanted.
+        final String text = highlighter == null ? null
+                : servedContents( reader.storedFields().document( hit.docId() ).get( DefaultLuceneIndexer.LUCENE_PAGE_CONTENTS ),
+                        liveValuesSource.get() );
+        if ( text != null ) {
             final TokenStream tokenStream = lifecycle.getAnalyzer().tokenStream(
                     DefaultLuceneIndexer.LUCENE_PAGE_CONTENTS, new StringReader( text ) );
             fragments = highlighter.getBestFragments( tokenStream, text, MAX_FRAGMENTS );

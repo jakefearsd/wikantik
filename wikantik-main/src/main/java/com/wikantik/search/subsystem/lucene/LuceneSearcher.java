@@ -55,4 +55,20 @@ public interface LuceneSearcher {
      * @throws ProviderException if the backend cannot be queried
      */
     Collection<SearchResult> findPages( String query, int flags, Context wikiContext ) throws ProviderException;
+
+    /**
+     * The first {@code maxResults} results of {@link #findPages(String, Context)}, in the same order: loads and
+     * permission-checks only as many hits as it takes to find them, so it costs in proportion to what it returns.
+     * Fewer come back only when fewer permitted matches exist.
+     *
+     * @param query       the Lucene query string
+     * @param wikiContext the current wiki context (session + page)
+     * @param maxResults  the most results wanted (offset plus page size, for a caller that pages)
+     * @return matching search results, ordered by score
+     * @throws ProviderException if the backend cannot be queried
+     */
+    Collection<SearchResult> findPages( String query, Context wikiContext, int maxResults ) throws ProviderException;
+
+    /** As {@link #findPages(String, Context, int)} with explicit flags. */
+    Collection<SearchResult> findPages( String query, int flags, Context wikiContext, int maxResults ) throws ProviderException;
 }

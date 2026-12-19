@@ -69,6 +69,25 @@ public interface SearchManager extends PageFilter, InternalModule, WikiEventList
     }
 
     /**
+     *  As {@link #findPages(String, Context)} but only the first {@code maxResults} results, in the same order, for a
+     *  caller that shows one page of them: the provider loads and permission-checks only as many hits as that takes.
+     *  A caller that needs every match (a count, a full ranking) must use the unbounded form.
+     *
+     * @param query The query.  Null is safe, and is interpreted as an empty query.
+     * @param wikiContext the context within which to run the search
+     * @param maxResults the most results wanted (offset plus page size, for a caller that pages)
+     * @return the first {@code maxResults} pages that matched, or all of them when fewer matched
+     * @throws ProviderException If the provider fails and a search cannot be completed.
+     * @throws IOException If something else goes wrong.
+     */
+    default Collection< SearchResult > findPages( String query, final Context wikiContext, final int maxResults ) throws ProviderException, IOException {
+        if( query == null ) {
+            query = "";
+        }
+        return getSearchEngine().findPages( query, wikiContext, maxResults );
+    }
+
+    /**
      *  Removes the page from the search cache (if any).
      *
      *  @param page  The page to remove

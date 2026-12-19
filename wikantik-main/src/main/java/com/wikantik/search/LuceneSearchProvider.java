@@ -394,6 +394,13 @@ public class LuceneSearchProvider implements SearchProvider {
         return searcher().findPages( query, wikiContext );
     }
 
+    /** {@inheritDoc} */
+    @Override
+    public Collection<SearchResult> findPages( final String query, final Context wikiContext, final int maxResults )
+            throws ProviderException {
+        return searcher().findPages( query, wikiContext, maxResults );
+    }
+
     /**
      * Searches pages using a particular combination of flags.
      *

@@ -88,7 +88,7 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
     private final PageListEngine pageListEngine;
     private final ContributingChunkAssembler contributingChunkAssembler;
     private final Supplier< PublicIdentity > publicIdentity;
-
+    private final LexicalWindow lexicalWindow;
     /**
      * Starts a {@link Builder}; every collaborator except {@code engine}, {@code searchManager} and
      * {@code pageManager} is optional and may be left unset or {@code null}.
@@ -177,6 +177,7 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
             EngineWiring.indexedInlineTags( engine ) );
         this.contributingChunkAssembler = new ContributingChunkAssembler( b.chunkIndex, b.chunkRepo, hybridSearch,
             () -> com.wikantik.livevalues.LiveValuesLookup.of( engine ) );
+        this.lexicalWindow = LexicalWindow.fromProperties( engine.getWikiProperties() );
     }
 
     private static boolean pageStillExists( final PageManager pm, final String name ) {
@@ -232,12 +233,22 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
         // BM25 filters by this context's session: the caller's when given, else a session-less (guest) context.
         final Context ctx = caller != null ? caller : buildContext();
         final String effectiveQuery = EngineWiring.expandWithOntology( ontologyQuery, query.query() );
-        final Optional< Collection< SearchResult > > found = bm25Search.search( effectiveQuery, ctx );
+        final int window = lexicalWindow.sizeFor( query );
+        Optional< Collection< SearchResult > > found = bm25Search.search( effectiveQuery, ctx, window );
         if ( found.isEmpty() ) {
             return new RetrievalResult( query.query(), List.of(), 0 );
         }
-        final Collection< SearchResult > bm25 = found.get();
-        final HybridReranker.Result pipeline = hybridReranker.rerank( query.query(), bm25 );
+        Collection< SearchResult > bm25 = found.get();
+        HybridReranker.Result pipeline = hybridReranker.rerank( query.query(), bm25 );
+        if ( window > 0 && bm25.size() >= window && LexicalWindow.needsFullList( pipeline.ordered(), query ) ) {
+            // The window was full and the page shown depends on a lexical result it cut off: take the whole list.
+            found = bm25Search.search( effectiveQuery, ctx, Bm25Search.UNBOUNDED );
+            if ( found.isEmpty() ) {
+                return new RetrievalResult( query.query(), List.of(), 0 );
+            }
+            bm25 = found.get();
+            pipeline = hybridReranker.rerank( query.query(), bm25 );
+        }
         final List< SearchResult > ordered = pipeline.ordered();
         // Plumb the first dense scan's chunks down so fetchContributingChunks
         // can skip its second full-corpus scan when the first one already
@@ -267,6 +278,8 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
                 chunksByPage.getOrDefault( page.getName(), List.of() ),
                 relatedByPage.getOrDefault( page.getName(), List.of() ) ) );
         }
+        // Unfiltered, totalMatched is the lexical count: exact unless the window cut the list (a lower bound then;
+        // nothing reads it for an unfiltered query -- /api/search reports the returned count, the MCP tool omits it).
         return new RetrievalResult( query.query(), pages, selection.totalMatched( ordered.size() ),
             selection.topChunkSimilarity() );
     }

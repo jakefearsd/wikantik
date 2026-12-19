@@ -6,7 +6,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-- Faster under load (profiling campaign of 2026-12-18), with no change to what search, bundles or the API return:
+- Faster under load (profiling campaign of 2026-12-18). The API shapes are unchanged; dense retrieval results can differ slightly from 2.9.20 (see below):
   - Dense retrieval: the `lucene-hnsw` index is memory-mapped from the work volume instead of held on the heap, kept to one segment, and resolves hits from numeric docvalues; saves no longer wait on a reload, and a standby's promotion applies only the changed chunks instead of reloading.
   - Search and `retrieve_context` read a bounded window of lexical results instead of the whole list, looking up only the pages the dense pass promotes from beyond it.
   - Promotion re-indexes only the pages changed since the standby's last rebuild and skips the structural re-parse when it can vouch for the index.
@@ -14,6 +14,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - HTTP Basic: password verifications in steady use are refreshed in the background (on a dedicated thread), so no request waits on bcrypt.
   - Quieter logs: `Search: query=…` is DEBUG; embedding write failures no longer log the batch SQL, and the delete-race case (SQL state 23503) is one INFO line; the Tomcat TLD scan is off.
 - Operators must know:
+  - Search and bundle results are not byte-identical to 2.9.20. On a production clone, 100 real queries gave the same top result in 91 (`/api/search`) and 95 (bundles) cases; most differences are one result of ten, or the same results in another order. The single-segment dense index is the likely cause; it is not proven, and retrieval quality was not re-evaluated.
+  - An anonymous page view no longer opens a server session or receives a `JSESSIONID` cookie (reading preferences no longer creates one). Login, the attachment servlet and SSO still open sessions.
   - The work volume now holds the dense index under `<wikantik.workDir>/dense-hnsw/` (with the default `lucene-hnsw` backend). It is disposable, swept and rebuilt at every start, and needs disk headroom of about 3× the index while a reload or merge runs; the work directory must be a real disk, not tmpfs. See WikantikOperations §1.2.
   - A Basic-auth request without a session cookie gets no session cookie and holds no server session. A Basic client that keeps a cookie jar therefore now logs in on every request and writes one `login.ok` audit row per request. The SecurityLog `LOGIN_AUTHENTICATED` line for such logins is DEBUG, and they produce no `SESSION_EXPIRED` line.
   - The proxy (Caddy) access log no longer carries response headers, nor request headers other than `User-Agent`, `Referer`, `Cf-Ipcountry`, `Cf-Ray` and `X-Request-Id`; the SA-41 fields jakemon reads are unchanged.

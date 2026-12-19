@@ -729,11 +729,14 @@ printf '%s\n' "${HDRS}" > "${LOGS}/proxy-https-headers.txt"
 CTRL="$(curl -s -o /dev/null -D - -m 40 -A "${UA}-control" -H "CF-Connecting-IP: ${CLIENT_IP}" "${BASE}/wiki/Main" 2>/dev/null | tr -d '\r')"
 printf '%s\n' "${CTRL}" > "${LOGS}/proxy-control-headers.txt"
 [[ "${HDRS}" == "HTTP/1.1 200"* ]] || check_fail "GET /wiki/Main through the proxy did not answer 200: $(head -1 <<<"${HDRS}")"
-COOKIE="$(grep -i '^set-cookie: JSESSIONID=' <<<"${HDRS}" | head -1)"
-CTRL_COOKIE="$(grep -i '^set-cookie: JSESSIONID=' <<<"${CTRL}" | head -1)"
+# An anonymous page view holds no session (since 2.9.21), so the cookie comes from a path that still
+# opens one: the attachment servlet, which answers 404 for a missing file and sets the session cookie.
+COOKIE_PATH="/attach/Main/bge2e-none.png"
+COOKIE="$(curl -s -o /dev/null -D - -m 40 -H "CF-Connecting-IP: ${CLIENT_IP}" -H 'X-Forwarded-Proto: https' "${BASE}${COOKIE_PATH}" 2>/dev/null | tr -d '\r' | grep -i '^set-cookie: JSESSIONID=' | head -1)"
+CTRL_COOKIE="$(curl -s -o /dev/null -D - -m 40 -H "CF-Connecting-IP: ${CLIENT_IP}" "${BASE}${COOKIE_PATH}" 2>/dev/null | tr -d '\r' | grep -i '^set-cookie: JSESSIONID=' | head -1)"
 SECURE_NOTE="cookie with XFP https: ${COOKIE:+${COOKIE#*; }}"
 if [[ -z "${COOKIE}" ]]; then
-    check_fail "no JSESSIONID cookie on GET /wiki/Main; the secure observable is missing"
+    check_fail "no JSESSIONID cookie on GET ${COOKIE_PATH}; the secure observable is missing"
 elif ! grep -qi '; *secure' <<<"${COOKIE}"; then
     check_fail "the JSESSIONID cookie is not Secure although X-Forwarded-Proto was https: ${COOKIE}"
 fi

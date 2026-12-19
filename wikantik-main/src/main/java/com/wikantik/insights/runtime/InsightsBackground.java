@@ -38,6 +38,11 @@ public final class InsightsBackground implements AutoCloseable {
         parts.add( part );
     }
 
+    /** At close, drops the shared insights store of {@code ds} so nothing is retained after engine shutdown. */
+    public void releaseStoreOnClose( final javax.sql.DataSource ds ) {
+        add( () -> com.wikantik.insights.JdbcInsightsStore.release( ds ) );
+    }
+
     boolean isEmpty() {
         return parts.isEmpty();
     }

@@ -39,8 +39,8 @@ public class JdbcInsightsStore implements InsightsStore {
     private final JdbcImportedOpportunities imported;
     private final JdbcCtrCurves ctrCurves;
 
-    private static final Map< DataSource, JdbcInsightsStore > SHARED =
-            java.util.Collections.synchronizedMap( new java.util.WeakHashMap<>() );
+    /** Strong on purpose: a store references its DataSource, so weak keys would never be collected. See {@link #release}. */
+    private static final Map< DataSource, JdbcInsightsStore > SHARED = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * The one store (and so the one aggregate memo) for {@code dataSource} in this JVM. Everything on the request
@@ -49,6 +49,21 @@ public class JdbcInsightsStore implements InsightsStore {
      */
     public static JdbcInsightsStore shared( final DataSource dataSource ) {
         return SHARED.computeIfAbsent( dataSource, JdbcInsightsStore::new );
+    }
+
+    /**
+     * Forgets the shared store of {@code dataSource}; called when the engine that owns the DataSource shuts down, so
+     * nothing is retained after shutdown and a restarted engine (or a new pool) gets a fresh store and memo.
+     */
+    public static void release( final DataSource dataSource ) {
+        if ( dataSource != null ) {
+            SHARED.remove( dataSource );
+        }
+    }
+
+    /** Test seam: how many DataSources currently have a shared store. */
+    static int sharedCount() {
+        return SHARED.size();
     }
 
     /**

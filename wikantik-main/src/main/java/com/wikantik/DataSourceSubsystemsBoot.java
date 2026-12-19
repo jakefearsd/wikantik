@@ -276,6 +276,7 @@ final class DataSourceSubsystemsBoot {
                 final com.wikantik.insights.runtime.InsightsBackground background =
                     new com.wikantik.insights.runtime.InsightsBackground();
                 engine.setManager( com.wikantik.insights.runtime.InsightsBackground.class, background );
+                background.releaseStoreOnClose( env.dataSource() );
                 engine.setContentOpportunityService(
                     com.wikantik.insights.runtime.InsightsWiring.build( env.dataSource(), env.props(),
                         com.wikantik.livevalues.LiveValuesStructuralIndexService.decorate( made.structuralIndex, engine ),

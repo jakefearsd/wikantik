@@ -59,6 +59,11 @@ class InsightsSharedStoreTest {
         ds = PostgresTestDb.createDataSource();
     }
 
+    @org.junit.jupiter.api.AfterEach
+    void release() {
+        com.wikantik.insights.JdbcInsightsStore.release( ds );   // the memo must not leak into the next test
+    }
+
     @BeforeEach
     void clean() {
         PostgresTestDb.truncate( "search_visibility_snapshot" );

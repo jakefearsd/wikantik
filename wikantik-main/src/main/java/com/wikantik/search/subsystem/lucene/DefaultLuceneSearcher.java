@@ -285,6 +285,11 @@ public class DefaultLuceneSearcher implements LuceneSearcher {
         }
 
         final long elapsedMs = System.currentTimeMillis() - startMs;
+        if ( onlyNames != null ) {
+            // A lookup of known pages for a search already counted, not a user search: no metrics, no zero-result warning.
+            LOG.debug( "Lookup of {} named page(s): found={} elapsedMs={}", onlyNames.size(), list.size(), elapsedMs );
+            return list;
+        }
         lifecycle.recordSearchMetrics( elapsedMs, list.isEmpty() );
         if ( list.isEmpty() ) {
             LOG.warn( "Zero-result search: query='{}' elapsedMs={}", query, elapsedMs );

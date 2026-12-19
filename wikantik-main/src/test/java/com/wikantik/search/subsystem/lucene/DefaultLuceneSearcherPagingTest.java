@@ -318,4 +318,18 @@ class DefaultLuceneSearcherPagingTest {
         }
         assertTrue( pagesLoaded.get() <= 4, "loaded " + pagesLoaded.get() + " pages to look up 4 names" );
     }
+
+    @Test
+    void aSearchByNameIsNotCountedAsASearchAndNeverReportsZeroResults() throws Exception {
+        indexRanked( 30 );
+        final DefaultLuceneSearcher searcher = newSearcher();
+
+        assertTrue( searcher.findPagesNamed( "alpha", context, List.of( "NoSuchPage" ) ).isEmpty() );
+        assertEquals( 1, searcher.findPagesNamed( "alpha", context, List.of( pageName( 3 ) ) ).size() );
+
+        org.mockito.Mockito.verify( lifecycle, org.mockito.Mockito.never() ).recordSearchMetrics( org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyBoolean() );
+
+        searcher.findPages( "alpha", 0, context, 5 );
+        org.mockito.Mockito.verify( lifecycle, org.mockito.Mockito.times( 1 ) ).recordSearchMetrics( org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.eq( false ) );
+    }
 }

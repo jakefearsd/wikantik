@@ -217,4 +217,19 @@ class DefaultContextRetrievalServiceWindowTest {
 
         assertEquals( -1, manager.lastMaxResults() );
     }
+
+    @Test
+    void theWindowReadsTheTruncateTheFuserIsWiredWithEvenWhenASystemPropertyDiffers() {
+        final String key = "wikantik.search.hybrid.rrf.truncate";
+        final java.util.Properties props = new java.util.Properties();
+        props.setProperty( key, "20" );
+        System.setProperty( key, "0" );
+        try {
+            final int window = LexicalWindow.fromProperties( props ).sizeFor( new ContextQuery( "q", 5, 3, null ) );
+
+            assertTrue( window > 0, "the fuser is wired from the properties (truncate 20), so the window is bounded: " + window );
+        } finally {
+            System.clearProperty( key );
+        }
+    }
 }

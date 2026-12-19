@@ -22,7 +22,6 @@ import com.wikantik.api.knowledge.ContextQuery;
 import com.wikantik.api.search.SearchResult;
 import com.wikantik.search.LuceneSearchProvider;
 import com.wikantik.search.hybrid.HybridConfig;
-import com.wikantik.util.TextUtil;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +34,8 @@ import java.util.Properties;
  */
 final class LexicalWindow {
 
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager.getLogger( LexicalWindow.class );
+
     /** The RRF depth of the lexical list ({@code wikantik.search.hybrid.rrf.truncate}): ranks past it only fill the tail. */
     private final int rrfTruncate;
     /** The dense chunk fan-out ({@code wikantik.search.hybrid.dense.chunk-top}): bounds how many chunks the first scan yields. */
@@ -45,12 +46,22 @@ final class LexicalWindow {
         this.denseChunkTop = denseChunkTop;
     }
 
+    /**
+     * Reads the depths through {@link HybridConfig}, the parser that wires the fuser, so both see one value (no
+     * system-property or environment override reaches only one of them). A configuration the fuser would reject
+     * leaves hybrid off; the window then reads the whole list.
+     */
     static LexicalWindow fromProperties( final Properties props ) {
-        return props == null
-            ? new LexicalWindow( HybridConfig.DEFAULT_RRF_TRUNCATE, HybridConfig.DEFAULT_DENSE_CHUNK_TOP )
-            : new LexicalWindow(
-                TextUtil.getIntegerProperty( props, HybridConfig.PROP_RRF_TRUNCATE, HybridConfig.DEFAULT_RRF_TRUNCATE ),
-                TextUtil.getIntegerProperty( props, HybridConfig.PROP_DENSE_CHUNK_TOP, HybridConfig.DEFAULT_DENSE_CHUNK_TOP ) );
+        if ( props == null ) {
+            return new LexicalWindow( HybridConfig.DEFAULT_RRF_TRUNCATE, HybridConfig.DEFAULT_DENSE_CHUNK_TOP );
+        }
+        try {
+            final HybridConfig cfg = HybridConfig.fromProperties( props );
+            return new LexicalWindow( cfg.rrfTruncate(), cfg.denseChunkTop() );
+        } catch ( final IllegalArgumentException e ) {
+            LOG.warn( "Invalid hybrid retrieval configuration; the lexical window is off: {}", e.getMessage() );
+            return new LexicalWindow( 0, HybridConfig.DEFAULT_DENSE_CHUNK_TOP );
+        }
     }
 
     /**

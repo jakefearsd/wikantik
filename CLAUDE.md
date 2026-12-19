@@ -83,8 +83,8 @@ Admin `testbot`; credentials in `test.properties` (gitignored; `test.user.login`
 
 ### Testing Commands and Integration Test Parallelism
 ```bash
-bin/run-tests.sh --parallel 2          # CANONICAL pre-commit gate: unit phase, CI static checks, 2-wide parallel IT phase. Width is capped on purpose (4-wide and per-core forks made the workstation unusable): do not raise it unasked
-bin/run-tests.sh --all                 # RELEASE gate: adds the opt-in suites, IT phase at --parallel 2; npm audit becomes fatal (~16 min)
+bin/run-tests.sh --parallel 3          # CANONICAL pre-commit gate: unit phase, CI static checks, 3-wide parallel IT phase. Width is capped on purpose (4-wide and per-core forks made the workstation unusable): do not raise it unasked
+bin/run-tests.sh --all                 # RELEASE gate: adds the opt-in suites, IT phase at --parallel 3; npm audit becomes fatal (~16 min)
 bin/run-tests.sh                       # fallback: sequential IT phase (e.g. diagnosing a cross-module issue)
 bin/run-tests.sh --module dense        # dense IT module alone
 mvn clean install -T 1C -DskipITs      # unit tests only; parallel is fine here

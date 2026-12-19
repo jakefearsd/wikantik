@@ -56,8 +56,8 @@
 #   bin/run-tests.sh --module rest   # IT phase for one module: rest|sso|custom-jdbc|custom-jdbc-editor|dense|scim-fullloop|ha
 #   bin/run-tests.sh --module bluegreen  # ONLY the blue/green end-to-end (bin/e2e/bluegreen-e2e.sh)
 #   bin/run-tests.sh --fullloop      # ONLY the opt-in Authentik full-loop
-#   bin/run-tests.sh --it --parallel 2   # opt-in: default IT modules in one -T 2 reactor
-#                                        # (-p 2 short form; or IT_PARALLELISM=2 env — flag wins)
+#   bin/run-tests.sh --it --parallel 3   # opt-in: default IT modules in one -T 3 reactor
+#                                        # (-p 3 short form; or IT_PARALLELISM=3 env — flag wins)
 #   bin/run-tests.sh --no-cache      # any mode, with the Maven build cache off (a full, real build) and every
 #                                    #   static check run, whatever changed since the last green gate
 #   bin/run-tests.sh --help
@@ -112,7 +112,7 @@ MODES (default, no args: the default gate = unit, then default-gate IT modules)
                          (compat, bluegreen; output in .test-suite-logs/lane-docker.log)
                          (and npm audit findings FAIL the run instead of warning;
                          seeded generator tests run every case on fresh seeds;
-                         the IT phase runs --parallel 2 unless --parallel/IT_PARALLELISM is given)
+                         the IT phase runs --parallel 3 unless --parallel/IT_PARALLELISM is given)
   --deep                 Seeded generator tests run every case on fresh seeds
                          (-Dtests.fuzz=deep; the gate runs a twentieth on fixed seeds)
   --unit                 Unit reactor only (Phase 1)
@@ -150,10 +150,10 @@ OPTIONS
   --help, -h             This help
 
 ENVIRONMENT
-  UNIT_PARALLELISM=2     Unit-phase -T value (modules built at once)
-  UNIT_FORKS=2           Test JVMs per forking module in the unit phase
+  UNIT_PARALLELISM=3     Unit-phase -T value (modules built at once)
+  UNIT_FORKS=4           Test JVMs per forking module in the unit phase
   UNIT_FORK_CPUS=2       Processors each forked test JVM is told it has (0 = all)
-  VITEST_WORKERS=4       vitest worker cap
+  VITEST_WORKERS=8       vitest worker cap
   GATE_NICE=10           Niceness of the whole run (0 = normal priority)
   IT_PARALLELISM=1       Fallback for --parallel (flag wins)
 
@@ -163,7 +163,7 @@ EXAMPLES
   bin/run-tests.sh --all -o both        # everything, streaming build output to console + log
   bin/run-tests.sh --unit               # fast unit-only pass
   bin/run-tests.sh --module rest        # REST + SCIM IT only
-  bin/run-tests.sh --it --parallel 2    # default IT modules, 2-way
+  bin/run-tests.sh --it --parallel 3    # default IT modules, 3-way
   bin/run-tests.sh --module sso -o both # Keycloak SSO IT, output to log AND console
   bin/run-tests.sh --module custom-jdbc --collab   # Selenide editor suite, collaborative editing ON
   bin/run-tests.sh --fullloop           # ONLY the opt-in Authentik full-loop (heavy)
@@ -381,7 +381,7 @@ handle_embed_signal() {
 
 RUN_UNIT=1
 RUN_IT=1
-RUN_ALL=0        # --all given (sets the IT phase to --parallel 2 unless told otherwise)
+RUN_ALL=0        # --all given (sets the IT phase to --parallel 3 unless told otherwise)
 RUN_FULLLOOP=0
 RUN_HA=0         # --all: the opt-in lease-mode two-node IT (-Pha), lane A (Maven), never in --parallel
 RUN_BLUEGREEN=0  # --all: the blue/green end-to-end (bin/e2e/bluegreen-e2e.sh), lane B (Docker), gate image
@@ -404,16 +404,16 @@ ONE_MODULE=""
 # (serial) if debugging a specific test ordering issue.
 #
 # Width is capped, not per-core: -T 1C with the POM's forkCount of 0.5C put 16 module threads and 8 test JVMs per
-# forking module on a 16-core workstation at once and made it unusable. The unit phase now runs 2 modules at a time
+# forking module on a 16-core workstation at once and made it unusable. The unit phase now runs 3 modules at a time
 # and gives each forking module (wikantik-main, wikantik-rest) UNIT_FORKS test JVMs. Raise both on a machine that is
 # doing nothing else: UNIT_PARALLELISM=1C UNIT_FORKS=0.5C restores the old width.
-UNIT_PARALLELISM="${UNIT_PARALLELISM:-2}"
-UNIT_FORKS="${UNIT_FORKS:-2}"
+UNIT_PARALLELISM="${UNIT_PARALLELISM:-3}"
+UNIT_FORKS="${UNIT_FORKS:-4}"
 # Each forked test JVM is told it has this many processors, so its GC and its core-sized thread pools stay small
 # (a JVM that sees 16 cores starts 13 GC threads and 16-wide pools of its own). 0 leaves the JVM's own count.
 UNIT_FORK_CPUS="${UNIT_FORK_CPUS:-2}"
 # vitest worker cap (its default is one worker per core).
-VITEST_WORKERS="${VITEST_WORKERS:-4}"
+VITEST_WORKERS="${VITEST_WORKERS:-8}"
 # The whole run is niced so the desktop stays responsive; GATE_NICE=0 turns it off.
 GATE_NICE="${GATE_NICE:-10}"
 [ "$GATE_NICE" != 0 ] && { renice -n "$GATE_NICE" -p $$ >/dev/null 2>&1 || true; }
@@ -441,8 +441,8 @@ FORK_CPU_MVN=()
 IT_PARALLELISM_SOURCE="default"
 [ -n "${IT_PARALLELISM:-}" ] && IT_PARALLELISM_SOURCE="env"
 IT_PARALLELISM="${IT_PARALLELISM:-1}"
-# --all runs the IT phase as the canonical gate does (--parallel 2) unless --parallel or IT_PARALLELISM says otherwise.
-ALL_IT_PARALLELISM=2
+# --all runs the IT phase as the canonical gate does (--parallel 3) unless --parallel or IT_PARALLELISM says otherwise.
+ALL_IT_PARALLELISM=3
 
 # Build-output routing: file (log only, default) | console (stdout/err only) | both (tee).
 OUTPUT_MODE="${OUTPUT_MODE:-file}"

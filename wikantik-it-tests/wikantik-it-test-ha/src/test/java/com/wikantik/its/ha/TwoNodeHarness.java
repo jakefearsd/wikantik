@@ -112,7 +112,15 @@ public final class TwoNodeHarness implements AutoCloseable {
     }
 
     /** Runs {@code catalina.sh run} for the node in the foreground with its own {@code CATALINA_BASE}. */
-    public synchronized void start( final String node ) throws IOException {
+    public void start( final String node ) throws IOException {
+        start( node, Map.of() );
+    }
+
+    /**
+     * As {@link #start(String)}, with engine properties for this start only, passed as {@code -D} flags (a
+     * {@code wikantik.*} system property overrides the cascade files).
+     */
+    public synchronized void start( final String node, final Map< String, String > properties ) throws IOException {
         final Process running = processes.get( node );
         if ( running != null && running.isAlive() ) {
             throw new IllegalStateException( node + " is already running (pid " + running.pid() + ")" );
@@ -133,7 +141,9 @@ public final class TwoNodeHarness implements AutoCloseable {
                 "--add-modules=jdk.incubator.vector", "-Duser.language=en", "-Duser.region=US",
                 "-Dwikantik.custom.cascade.1=" + cascade, "-Dwikantik.custom.cascade.2=" + base.resolve( "node.properties" ),
                 "-Dwikantik.ha.mode=lease", "-Dwikantik.ha.holderId=" + node,
-                "-Dwikantik.ha.probeUrl=http://127.0.0.1:" + port( node ) + "/api/health" ) );
+                "-Dwikantik.ha.probeUrl=http://127.0.0.1:" + port( node ) + "/api/health" )
+                + properties.entrySet().stream().map( e -> " -D" + e.getKey() + "=" + e.getValue() )
+                        .collect( java.util.stream.Collectors.joining() ) );
         pb.redirectErrorStream( true );
         pb.redirectOutput( ProcessBuilder.Redirect.appendTo( log( node ).toFile() ) );
         try ( OutputStream out = Files.newOutputStream( log( node ), java.nio.file.StandardOpenOption.CREATE,

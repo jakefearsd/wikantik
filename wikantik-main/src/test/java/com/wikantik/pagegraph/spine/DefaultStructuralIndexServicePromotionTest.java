@@ -36,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
@@ -168,6 +169,84 @@ class DefaultStructuralIndexServicePromotionTest {
         assertFalse( svc.vouchProjection() );
     }
 
+    // ---- a rebuild that could not read every page is not complete (review I1) -----------------------------------
+    // Before, promotion's own full rebuild re-read such a page and repaired it; a vouch would skip that re-read.
+
+    @Test
+    void aRebuildThatFailedToIndexAPageCannotBeVouchedFor() {
+        final Page broken = unreadable( "Broken" );
+        when( pageManager.getPureText( broken ) ).thenThrow( new IllegalStateException( "volume hiccup" ) );
+
+        svc.rebuild();
+
+        assertFalse( svc.vouchProjection(), "a page the rebuild failed to index is not in the projection" );
+    }
+
+    @Test
+    void aRebuildThatReadAPageAsEmptyBecauseTheReadFailedCannotBeVouchedFor() throws Exception {
+        // getPureText turns a ProviderException into "": only the throwing read tells it from an empty page.
+        final Page broken = unreadable( "Broken" );
+        when( pageManager.getPureText( broken ) ).thenReturn( "" );
+        when( pageManager.getPageText( eq( "Broken" ), anyInt() ) )
+                .thenThrow( new com.wikantik.api.exceptions.ProviderException( "volume hiccup" ) );
+
+        svc.rebuild();
+
+        assertFalse( svc.vouchProjection(), "the page was indexed blank, not as it is" );
+    }
+
+    @Test
+    void aGenuinelyEmptyPageDoesNotStopTheVouch() throws Exception {
+        final Page empty = unreadable( "Empty" );
+        when( pageManager.getPureText( empty ) ).thenReturn( "" );
+        when( pageManager.getPageText( eq( "Empty" ), anyInt() ) ).thenReturn( "" );
+
+        svc.rebuild();
+
+        assertTrue( svc.vouchProjection() );
+    }
+
+    @Test
+    void aCleanRebuildAfterOneThatFailedAPageCanBeVouchedForAgain() {
+        final Page broken = unreadable( "Broken" );
+        when( pageManager.getPureText( broken ) ).thenThrow( new IllegalStateException( "volume hiccup" ) );
+        svc.rebuild();
+        store.remove( broken );
+
+        svc.rebuild();
+
+        assertTrue( svc.vouchProjection() );
+    }
+
+    @Test
+    void aChangedPageReadAsEmptyBecauseTheReadFailedIsNotRefreshed() throws Exception {
+        svc.rebuild();
+        final Page pageA = pageManager.getPage( "PageA" );
+        when( pageManager.getPureText( pageA ) ).thenReturn( "" );
+        when( pageManager.getPageText( eq( "PageA" ), anyInt() ) )
+                .thenThrow( new com.wikantik.api.exceptions.ProviderException( "volume hiccup" ) );
+
+        assertFalse( svc.refreshPage( "PageA" ), "the in-place refresh must not vouch for a page it could not read" );
+    }
+
+    @Test
+    void aChangedPageWhoseLookupThrowsIsNotRefreshed() {
+        svc.rebuild();
+        when( pageManager.getPage( "PageA" ) ).thenThrow( new IllegalStateException( "volume hiccup" ) );
+
+        assertFalse( svc.refreshPage( "PageA" ) );
+    }
+
+    @Test
+    void aPageWhoseTextComesBackAsNothingCountsAsUnread() {
+        final Page gone = unreadable( "Gone" );
+        when( pageManager.getPureText( gone ) ).thenReturn( "" );   // getPageText answers null: the read found nothing
+
+        svc.rebuild();
+
+        assertFalse( svc.vouchProjection() );
+    }
+
     @Test
     void anIndexNeverRebuiltCannotBeVouchedFor() {
         assertFalse( svc.vouchProjection() );
@@ -227,6 +306,16 @@ class DefaultStructuralIndexServicePromotionTest {
 
         verify( dao, never() ).upsert( eq( ID_A ), anyString(), anyString(), anyString(), any() );
         verify( dao, times( 1 ) ).upsert( anyString(), anyString(), anyString(), anyString(), any() );
+    }
+
+    /** Adds a page to the store whose text the caller stubs. */
+    private Page unreadable( final String name ) {
+        final Page p = mock( Page.class );
+        when( p.getName() ).thenReturn( name );
+        when( p.getLastModified() ).thenReturn( new java.util.Date( 1700000000000L ) );
+        when( pageManager.getPage( name ) ).thenReturn( p );
+        store.add( p );
+        return p;
     }
 
     /** Puts (or replaces) a page in the store; {@code id} null leaves it without an authored canonical_id. */

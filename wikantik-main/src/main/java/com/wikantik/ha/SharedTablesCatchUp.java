@@ -108,6 +108,8 @@ final class SharedTablesCatchUp {
         if ( bm25Dirty ) {
             bm25Dirty = !reloadBm25( before );
         }
+        LOG.info( "Standby catch-up: chunk indexes reloaded (dense still owed: {}, BM25 still owed: {})", denseDirty,
+                bm25Dirty );
         return true;
     }
 

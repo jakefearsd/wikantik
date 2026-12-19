@@ -168,10 +168,12 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
         final Map< String, List< String > > nextAliases = new HashMap<>();
         int missing = 0;
         int indexed = 0;
+        int failed = 0;
 
         for ( final Page p : pages ) {
             try {
                 final String raw = pageManager.getPureText( p );
+                failed += PageTextReads.failures( pageManager, p, raw );
                 final ParsedPage parsed = FrontmatterParser.parse( raw );
                 final Map< String, Object > fm = parsed.metadata();
 
@@ -199,6 +201,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
 
                 indexed++;
             } catch ( final Exception e ) {
+                failed++;
                 LOG.warn( "rebuild(): failed to index page {}: {}", p.getName(), e.getMessage() );
             }
         }
@@ -218,7 +221,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
         final long durationMs = finish.toEpochMilli() - start.toEpochMilli();
         this.health = new IndexHealth( IndexHealth.Status.UP, indexed, missing,
                 start, finish, durationMs, 0L );
-        deferredRows.rebuildCompleted();
+        deferredRows.rebuildCompleted( failed );
         metrics.update( snapshot(), health );
         metrics.recordRebuildMillis( durationMs );
         LOG.info( "Structural index rebuilt: {} pages indexed ({} without canonical_id), in {} ms",
@@ -326,10 +329,10 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
      * Re-indexes one page in place from its current text, exactly as a save of it does (rows written only when
      * persisting is allowed). Never throws.
      *
-     * @return whether the page was found and indexed
+     * @return whether the page was found, read and indexed (false for a read that failed, so no vouch follows)
      */
     public synchronized boolean refreshPage( final String pageName ) {
-        return indexPage( pageName );
+        return !PageTextReads.readFails( pageManager, pageName ) && indexPage( pageName );
     }
 
     /**

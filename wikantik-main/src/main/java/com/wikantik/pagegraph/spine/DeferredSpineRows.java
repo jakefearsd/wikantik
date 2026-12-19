@@ -20,6 +20,9 @@ package com.wikantik.pagegraph.spine;
 
 import com.wikantik.api.pagegraph.PageDescriptor;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -37,6 +40,8 @@ import java.util.function.BooleanSupplier;
  * <p><b>Locking:</b> none of its own; guarded by the monitor of the owning index.</p>
  */
 final class DeferredSpineRows {
+
+    private static final Logger LOG = LogManager.getLogger( DeferredSpineRows.class );
 
     /** The frontmatter fields {@code applyVerification} reads. */
     private static final List< String > VERIFICATION_FIELDS =
@@ -59,9 +64,16 @@ final class DeferredSpineRows {
         projectionComplete = false;
     }
 
-    /** The full rebuild completed. */
-    void rebuildCompleted() {
-        projectionComplete = true;
+    /**
+     * The full rebuild ran to its end. It is complete only when it read every page: one it failed to read (or
+     * indexed blank after a failed read) would be served as it is, so a promotion must then rebuild in full.
+     */
+    void rebuildCompleted( final int unreadPages ) {
+        projectionComplete = unreadPages == 0;
+        if ( !projectionComplete ) {
+            LOG.warn( "Structural index rebuild could not read {} page(s): it is not complete, so a promotion "
+                    + "rebuilds it in full instead of persisting from it", unreadPages );
+        }
     }
 
     /**

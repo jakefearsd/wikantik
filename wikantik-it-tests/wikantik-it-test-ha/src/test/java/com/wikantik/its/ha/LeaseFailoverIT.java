@@ -314,6 +314,118 @@ class LeaseFailoverIT {
                 SqlBinder.NONE, rs -> rs.getTimestamp( 1 ) ).orElse( null ), "the window is not restamped" );
     }
 
+    /**
+     * O5 step 1 end to end: changes the standby has not consumed when the active steps down reach the new active
+     * through the promotion's own catch-up, which applies them in place rather than reloading the chunk indexes and
+     * rebuilding the structural index. The standby is restarted with catch-up passes an hour apart, so its boot-time
+     * pass is the last before the promotion and the writes below reach it only through the promotion.
+     */
+    @Test
+    @Order( 9 )
+    void aPromotionRightAfterAWriteServesItWithoutRepeatingTheStandbysReload() throws Exception {
+        final String active = awaitActive();             // test 8 leaves the other node down
+        final String standby = other( active );
+        if ( ha.isAlive( standby ) ) {
+            ha.term( standby );
+            ha.awaitExit( standby, Duration.ofSeconds( 60 ) );
+        }
+        final long bootLog = ha.logSize( standby );
+        ha.start( standby, Map.of( "wikantik.ha.standby.refreshSeconds", "3600" ) );
+        awaitStandby( standby );
+        awaitLog( standby, bootLog, "Structural index rebuilt: " );
+        awaitLog( standby, bootLog, "Standby catch-up: chunk indexes reloaded (dense still owed: false, "
+                + "BM25 still owed: false)" );
+
+        final String word = "hapromo" + letters( 10 );
+        final String cluster = "ha-promo-" + letters( 6 );
+        final String canonicalId = "01J" + crockford( 23 );
+        final long standbyLog = ha.logSize( standby );
+        final HttpResponse< String > page = ha.send( active, "PUT", "/api/pages/HaPromoPage", GSON.toJson( Map.of(
+                "content", "---\ncanonical_id: " + canonicalId + "\ncluster: " + cluster
+                        + "\nsummary: The page the lease-mode IT saves just before a step-down\n---\n"
+                        + "# Ha promo\n\nThe word " + word + " marks this page.\n",
+                "changeNote", "LeaseFailoverIT" ) ) );
+        assertEquals( 200, page.statusCode(), "save HaPromoPage on " + active + ": " + page.body() );
+        final HttpResponse< String > hub = ha.send( active, "PUT", "/api/pages/HaPromoHub", GSON.toJson( Map.of(
+                "content", "---\ntype: hub\ncluster: " + cluster + "\nsummary: The hub of the IT's promotion cluster\n"
+                        + "---\n# Ha promo hub\n\nSee [HaPromoPage]().\n",
+                "changeNote", "LeaseFailoverIT" ) ) );
+        assertEquals( 200, hub.statusCode(), "save HaPromoHub on " + active + ": " + hub.body() );
+        awaitWithin( CATCH_UP, () -> chunksOf( "HaPromoPage" ) > 0, "HaPromoPage's chunks written on " + active );
+
+        final HttpResponse< String > step = ha.post( active, "/admin/ha/step-down" );
+        assertEquals( 202, step.statusCode(), "step-down on " + active + ": " + step.body() );
+        awaitReady( standby );
+
+        final HttpResponse< String > search = ha.get( standby, "/api/search?q=" + word );
+        assertEquals( 200, search.statusCode(), "search on " + standby + ": " + search.body() );
+        assertTrue( search.body().contains( "HaPromoPage" ), "search for " + word + " finds HaPromoPage: " + search.body() );
+        final HttpResponse< String > bundle = ha.get( standby, "/api/bundle?q=" + word );
+        assertEquals( 200, bundle.statusCode(), "bundle on " + standby + ": " + bundle.body() );
+        assertTrue( bundle.body().contains( "HaPromoPage" ),
+                "the chunk-backed bundle for " + word + " cites HaPromoPage: " + bundle.body() );
+        final HttpResponse< String > clusters = ha.get( standby, "/api/structure/clusters" );
+        assertEquals( 200, clusters.statusCode(), "clusters on " + standby + ": " + clusters.body() );
+        assertTrue( clusters.body().contains( "\"" + cluster + "\"" ), "the " + cluster + " cluster is listed: "
+                + clusters.body() );
+        final HttpResponse< String > byId = ha.get( standby, "/api/pages/by-id/" + canonicalId );
+        assertEquals( 200, byId.statusCode(), "canonical id " + canonicalId + " on " + standby + ": " + byId.body() );
+        assertTrue( byId.body().contains( "\"HaPromoPage\"" ), "it resolves to HaPromoPage: " + byId.body() );
+
+        // ... and it got there by the new path, not by repeating the reload and the rebuild.
+        final String promotion = ha.logSince( standby, standbyLog );
+        assertTrue( count( promotion, "Promotion: the BM25 chunk index is current after applying (\\d+) changed chunk" ) > 0,
+                "the promotion applied the new chunks to BM25 in place:\n" + promotion );
+        assertTrue( count( promotion, "Promotion: the structural index is current after re-indexing (\\d+) page" ) > 0,
+                "the promotion re-indexed the new pages in place:\n" + promotion );
+        assertTrue( promotion.contains( "Structural index persisted from the vouched projection" ),
+                "the deferred persist wrote from the projection:\n" + promotion );
+        assertTrue( !promotion.contains( "Promotion: reloading the BM25 chunk index in full" ),
+                "BM25 was not reloaded in full:\n" + promotion );
+
+        ha.awaitExit( active, Duration.ofSeconds( 60 ) );
+        ha.start( active );
+        awaitStandby( active );
+    }
+
+    /** The number the first match of {@code regex} captured, or -1 when the log has no match. */
+    private static int count( final String log, final String regex ) {
+        final java.util.regex.Matcher m = java.util.regex.Pattern.compile( regex ).matcher( log );
+        return m.find() ? Integer.parseInt( m.group( 1 ) ) : -1;
+    }
+
+    /** Waits until the node's log, from {@code offset} on, contains {@code text}. */
+    private static void awaitLog( final String node, final long offset, final String text ) throws InterruptedException {
+        awaitWithin( PATIENCE, () -> {
+            try {
+                return ha.logSince( node, offset ).contains( text );
+            } catch ( final java.io.IOException e ) {
+                throw new java.io.UncheckedIOException( "cannot read " + node + "'s log", e );
+            }
+        }, node + "'s log to show \"" + text + "\"" );
+    }
+
+    /** A test-fixture read: the chunk rows the active wrote for {@code page}. */
+    private static int chunksOf( final String page ) {
+        try {
+            return db().queryOne( "SELECT count(*) FROM kg_content_chunks WHERE page_name = ?",
+                    ps -> ps.setString( 1, page ), rs -> rs.getInt( 1 ) ).orElse( 0 );
+        } catch ( final java.sql.SQLException e ) {
+            throw new IllegalStateException( "cannot count the chunks of " + page + ": " + e.getMessage(), e );
+        }
+    }
+
+    /** Random Crockford base-32 characters, as a ULID's tail. */
+    private static String crockford( final int n ) {
+        final String alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+        final Random r = new Random();
+        final StringBuilder sb = new StringBuilder( n );
+        for ( int i = 0; i < n; i++ ) {
+            sb.append( alphabet.charAt( r.nextInt( alphabet.length() ) ) );
+        }
+        return sb.toString();
+    }
+
     /** {@code docker restart} of the IT's Postgres container, then waits until it answers again. */
     private static void restartPostgres() throws Exception {
         final String container = System.getProperty( "it.db.container" );

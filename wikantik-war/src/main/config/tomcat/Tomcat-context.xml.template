@@ -33,6 +33,15 @@
          requests are additionally guarded by the CSRF synchronizer-token filter. -->
     <CookieProcessor sameSiteCookies="lax" />
 
+    <!-- No TLD scan of the jars. The webapp has no JSP: no .jsp, .tag or .tld in the WAR, and none in any of
+         its WEB-INF/lib jars or Tomcat's lib (checked 2026-12-18), so Jasper's scan of ~280 jars for tag
+         libraries finds nothing and only costs boot time. tldSkip/tldScan cover the TLD scan alone: the
+         pluggability scan (web-fragment.xml, such as wikantik-http's CSRF filter) still runs. A webapp that
+         adds a JSP tag library must remove this element. -->
+    <JarScanner>
+        <JarScanFilter tldSkip="*" tldScan="" />
+    </JarScanner>
+
     <!-- Uncomment this to enable session persistence across Tomcat restarts -->
     <!--
     <Manager pathname="SESSIONS.ser" />

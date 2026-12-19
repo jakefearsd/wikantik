@@ -57,4 +57,18 @@ public final class ChunkTableFingerprint {
             return Optional.empty();
         }
     }
+
+    /**
+     * Every chunk row's signature (see {@link ChunkTableListing}); empty (with a WARN) when the tables cannot be read.
+     * Costs a scan of both tables, so it is read only around a reload and at promotion, not on every pass.
+     */
+    Optional< ChunkTableListing > listing() {
+        try {
+            return Optional.of( ChunkTableListing.read( jdbc ) );
+        } catch ( final SQLException | RuntimeException e ) {
+            LOG.warn( "Could not list the chunk tables; the chunk indexes are reloaded in full instead: {}",
+                    e.getMessage(), e );
+            return Optional.empty();
+        }
+    }
 }

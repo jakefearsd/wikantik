@@ -39,6 +39,8 @@ final class Bm25ChunkStore {
         "select id, page_name, text from kg_content_chunks";
     private static final String PAGES_FOR_IDS_SQL =
         "select distinct page_name from kg_content_chunks where id = any (?)";
+    private static final String ALL_IDS_SQL =
+        "select id from kg_content_chunks";
     private static final String LOAD_BY_PAGES_SQL =
         "select id, page_name, text from kg_content_chunks where page_name = any (?)";
 
@@ -54,6 +56,11 @@ final class Bm25ChunkStore {
         } catch ( final SQLException e ) {
             throw new IllegalStateException( "Failed to load chunks for BM25 index", e );
         }
+    }
+
+    /** Every chunk id in the table. */
+    Set< UUID > allIds() throws SQLException {
+        return new java.util.HashSet<>( jdbc.query( ALL_IDS_SQL, ps -> { }, rs -> rs.getObject( 1, UUID.class ) ) );
     }
 
     Set< String > pagesFor( final Set< UUID > ids ) throws SQLException {

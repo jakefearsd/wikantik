@@ -178,7 +178,11 @@ public final class LuceneBm25ChunkIndex {
      */
     public void upsertChunks( final Collection< UUID > chunkIds ) {
         if ( store == null || chunkIds == null || chunkIds.isEmpty() ) return;
-        final Set< UUID > targets = new LinkedHashSet<>( chunkIds );
+        upsert( new LinkedHashSet<>( chunkIds ) );
+    }
+
+    /** {@link #upsertChunks}' work; false (WARN logged, prior contents kept) when it failed. */
+    private boolean upsert( final Set< UUID > targets ) {
         try {
             final Set< String > pages = store.pagesFor( targets );
             final List< IndexedChunk > current = pages.isEmpty() ? List.of() : store.loadByPages( pages );
@@ -197,10 +201,26 @@ public final class LuceneBm25ChunkIndex {
             }
             for ( final IndexedChunk c : current ) addDocument( c );
             commitAndRefresh();
+            return true;
         } catch ( final SQLException | IOException e ) {
             LOG.warn( "BM25 chunk upsert failed ({} ids); prior index contents preserved: {}",
                 targets.size(), e.getMessage(), e );
+            return false;
         }
+    }
+
+    /**
+     * Brings the index current for {@code changedChunkIds} and drops every indexed chunk the database no longer holds,
+     * without rewriting the rest: for an index that was complete at some moment and has missed only the changes to
+     * those chunks since, this leaves it as a {@link #reload()} would.
+     *
+     * @param changedChunkIds the chunks added, removed or rewritten since the index was last complete
+     * @return true when the index is now current; false when it could not be brought current (the caller reloads)
+     */
+    public boolean applyDelta( final Collection< UUID > changedChunkIds ) {
+        if ( store == null ) return true;   // in-list (test) instance: nothing to catch up from
+        return LuceneChunkIds.deltaTargets( "BM25", changedChunkIds, searcherManager, F_ID_HI, F_ID_LO,
+                store::allIds ).map( targets -> targets.isEmpty() || upsert( targets ) ).orElse( false );
     }
 
     /**

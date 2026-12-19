@@ -47,6 +47,9 @@ final class HnswDbSync {
       + "WHERE e.model_code = ? AND e.chunk_id = ANY (?)";
 
     /** Receives each decoded row. */
+    private static final String IDS_SQL =
+        "SELECT chunk_id FROM content_chunk_embeddings WHERE model_code = ?";
+
     @FunctionalInterface
     interface ChunkSink {
         void put( UUID chunkId, String pageName, float[] vec );
@@ -72,6 +75,12 @@ final class HnswDbSync {
     }
 
     /** Streams the embeddings of {@code ids} into {@code sink}; returns the ids that were present and usable. */
+    /** Every chunk that has an embedding of the model. */
+    Set< UUID > ids() throws SQLException {
+        return new HashSet<>( jdbc.query( IDS_SQL, ps -> ps.setString( 1, modelCode ),
+            rs -> rs.getObject( 1, UUID.class ) ) );
+    }
+
     Set< UUID > loadByIds( final Collection< UUID > ids, final ChunkSink sink ) throws SQLException {
         final UUID[] arr = ids.toArray( new UUID[ 0 ] );
         final Set< UUID > seen = new HashSet<>();

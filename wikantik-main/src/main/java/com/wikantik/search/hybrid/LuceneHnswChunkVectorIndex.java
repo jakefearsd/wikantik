@@ -460,6 +460,25 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
         if ( needReload ) reload();   // outside the read lock: a read lock cannot be upgraded
     }
 
+    /**
+     * Promotion's catch-up: applies {@code changedChunkIds} and drops every vector whose chunk no longer has an
+     * embedding of this model, under the shared lock like any save. False, with the index as it was or with only
+     * staged changes nobody published, when it could not: the caller reloads in full. A reload running meanwhile
+     * (none should: the standby's own catch-up holds no reload at promotion) also answers false.
+     */
+    @Override
+    public boolean applyDelta( final java.util.Collection< java.util.UUID > changedChunkIds ) {
+        if ( jdbc == null ) return true; // test-only instance
+        if ( !gate.tryEnterShared() ) return false;
+        try {
+            // Nothing to do is an empty load and a no-op commit.
+            return LuceneChunkIds.deltaTargets( "Lucene HNSW (" + modelCode + ")", changedChunkIds, searcherManager,
+                FIELD_CHUNK_ID_HI, FIELD_CHUNK_ID_LO, sync::ids ).map( this::upsertShared ).orElse( false );
+        } finally {
+            gate.exitShared();
+        }
+    }
+
     /** @return false when the index could not be brought current and a full reload is needed */
     private boolean upsertShared( final java.util.Set< java.util.UUID > targets ) {
         try {

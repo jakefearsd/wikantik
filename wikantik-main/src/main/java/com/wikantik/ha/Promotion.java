@@ -32,9 +32,12 @@ import java.util.concurrent.atomic.AtomicReference;
  * hooks' exactly-once argument needs the guard open first); settle the structural index; allow the active-only jobs;
  * mark active, so readiness turns 200; then log {@code ha.promoted}.
  * <p>
- * When the deferred {@value PromotionTasks#STRUCTURAL_INDEX_PERSIST} task is registered it rebuilds the structural
- * index with the guard open, so the final catch-up skips its own rebuild (one full re-parse, not two); the settle
- * step then drops the Page Graph cache, or rebuilds the index itself when that task failed (stage E, task 10).
+ * When the deferred {@value PromotionTasks#STRUCTURAL_INDEX_PERSIST} task is registered it writes the structural
+ * rows with the guard open, so the final catch-up skips its own full rebuild: the catch-up re-indexes the few pages
+ * changed since the standby's last rebuild in place and vouches for the index, and the task then writes the rows from
+ * it without re-parsing the corpus (a full rebuild when nothing was vouched for). The settle step then drops the Page
+ * Graph cache, or rebuilds the index itself when that task failed (stage E, task 10). The final catch-up does not
+ * reload a chunk index whose last successful reload consumed the current tables (O5 step 1).
  * <p>
  * It runs on its own {@code wikantik-ha-promotion} thread, one per acquisition, so the {@code wikantik-ha} thread
  * keeps renewing the lease while the structural index re-parses the corpus. A failing step is logged by name and

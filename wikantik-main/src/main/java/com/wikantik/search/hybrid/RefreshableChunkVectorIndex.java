@@ -47,4 +47,18 @@ public interface RefreshableChunkVectorIndex extends ChunkVectorIndex {
 
     /** @return the number of vectors currently held; {@code 0} when the load failed or nothing is embedded. */
     int size();
+
+    /**
+     * Brings the index current for the chunks named, and drops every vector the database no longer holds for this
+     * index's model, without a full rebuild when the index can. For an index that was complete at some moment and has
+     * missed only the changes to {@code changedChunkIds} since, this leaves it as a {@link #reload()} would.
+     *
+     * <p>The default rebuilds in full.</p>
+     *
+     * @param changedChunkIds the chunks added, removed or rewritten since the index was last complete
+     * @return true when the index is now current; false when it could not be brought current (the caller reloads)
+     */
+    default boolean applyDelta( final Collection< UUID > changedChunkIds ) {
+        return reload();
+    }
 }

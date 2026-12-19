@@ -175,7 +175,8 @@ public final class StandbyCatchUp {
      * @param changed        pages changed since the last run
      * @param added          pages added
      * @param deleted        pages deleted
-     * @param chunksReloaded whether a chunk index reload was attempted
+     * @param chunksReloaded whether a chunk index reload was attempted (or, in promotion's final pass, changed chunks
+     *                       were applied in place)
      */
     public record Result( int changed, int added, int deleted, boolean chunksReloaded ) {
     }
@@ -220,9 +221,11 @@ public final class StandbyCatchUp {
     public StandbyCatchUp( final Deps deps, final PageListingSnapshot bootListing, final Path listingFile ) {
         this.deps = deps;
         this.sharedTables = new SharedTablesCatchUp( deps, steps );
-        this.structure = new StructureCatchUp( deps, steps );
         this.saved = new SavedListing( listingFile, deps.queuesIdle() );
         this.lastListing = saved.lastSaved() != null ? saved.lastSaved() : bootListing;
+        // Either baseline was taken before this container's structural index read the store (the boot listing before
+        // any index read, a saved one at the previous run), so the index is no older than it.
+        this.structure = new StructureCatchUp( deps, steps, lastListing != null );
     }
 
     /** The catch-up for an engine: its collaborators, seeded with the page listing its caching provider took at boot. */
@@ -323,18 +326,23 @@ public final class StandbyCatchUp {
     }
 
     /**
-     * Promotion's final pass (the write guard still closed): as {@link #runOnce()}, but the chunk-index reloads run on
-     * a {@code wikantik-ha-chunk-reload} thread beside the page work, and this returns only once both have finished,
-     * so nothing after the catch-up (the guard opening, readiness) starts before the reloads are done. An area that
-     * fails on either side stays owed, as in any pass. A throw on either side is rethrown once both have finished (the
-     * chunk side's added as suppressed when both threw), so promotion logs it as it would a sequential pass's.
+     * Promotion's final pass (the write guard still closed): as {@link #runOnce()}, but the chunk-index catch-up runs
+     * on a {@code wikantik-ha-chunk-reload} thread beside the page work, and this returns only once both have finished,
+     * so nothing after the catch-up (the guard opening, readiness) starts before the indexes are current. The chunk
+     * indexes are not reloaded again when their last successful reload consumed the current tables; only the chunks
+     * changed since are applied (see {@link SharedTablesCatchUp}). An area that fails on either side stays owed, as in
+     * any pass. A throw on either side is rethrown once both have finished (the chunk side's added as suppressed when
+     * both threw), so promotion logs it as it would a sequential pass's.
      *
-     * @param structureRebuiltLater the deferred {@code structural-index-persist} promotion task rebuilds the structural
-     *                              index after this pass: this pass skips its own structural rebuild (owed until
-     *                              {@link #settleDeferredStructure} is told how that task went)
+     * @param structureRebuiltLater the deferred {@code structural-index-persist} promotion task writes the structural
+     *                              rows after this pass: this pass skips its own full rebuild (owed until
+     *                              {@link #settleDeferredStructure} is told how that task went), and instead, when it
+     *                              knows every page changed since the index's last rebuild and they are few, re-indexes
+     *                              them in place and vouches for the index, so that task need not re-parse the corpus
      */
     public synchronized Result runFinal( final boolean structureRebuiltLater ) {
-        final Alongside< Boolean > chunks = Alongside.start( CHUNK_THREAD, sharedTables::catchUpChunks, chunkThreads );
+        final Alongside< Boolean > chunks = Alongside.start( CHUNK_THREAD, sharedTables::catchUpChunksAtPromotion,
+                chunkThreads );
         final PageListingSnapshot.Diff diff;
         try {
             diff = catchUpPages( !structureRebuiltLater );
@@ -400,7 +408,8 @@ public final class StandbyCatchUp {
 
     /**
      * Steps 1 to 3: diff the listing, re-process each owed page, then rebuild what spans pages (unless
-     * {@code withStructure} is false: then a structural rebuild owed stays owed).
+     * {@code withStructure} is false, in promotion's final pass when the deferred persist follows: then a structural
+     * rebuild owed stays owed, and the index is only prepared for that persist).
      */
     private PageListingSnapshot.Diff catchUpPages( final boolean withStructure ) {
         PageListingSnapshot.Diff diff = PageListingSnapshot.Diff.EMPTY;
@@ -417,6 +426,8 @@ public final class StandbyCatchUp {
         reprocess( pendingDeleted, PageDirectoryWatcher::processExternalDelete, OntologyPageSyncQueue::deleted );
         if ( withStructure ) {
             structure.rebuildIfOwed();
+        } else {
+            structure.prepareDeferred( now.isPresent() );   // the deferred persist writes the structure afterwards
         }
         saved.offerPending( now.orElse( null ), stopping, owed() );
         return diff;
@@ -433,7 +444,7 @@ public final class StandbyCatchUp {
         pendingChanged.removeAll( diff.deleted() );
         pendingDeleted.removeAll( pendingChanged );
         pendingDeleted.addAll( diff.deleted() );
-        structure.owe();
+        structure.owe( diff );
     }
 
     private Optional< PageListingSnapshot > listing() {

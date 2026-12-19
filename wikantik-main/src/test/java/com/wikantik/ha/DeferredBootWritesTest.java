@@ -196,6 +196,13 @@ class DeferredBootWritesTest {
                 assertTrue( during.stream()
                         .anyMatch( e -> "ha.promoted".equals( e.getContextData().getValue( "event.action" ) ) ),
                         "promotion logged ha.promoted" );
+                // The standby's structural index already reflected the store, so promotion wrote its rows from the
+                // projection instead of re-parsing the corpus a second time (O5 step 1).
+                assertTrue( during.stream().anyMatch( e -> e.getMessage().getFormattedMessage()
+                        .startsWith( "Structural index persisted from the vouched projection" ) ),
+                        "promotion persisted the vouched projection" );
+                assertTrue( during.stream().noneMatch( e -> e.getMessage().getFormattedMessage()
+                        .startsWith( "Structural index: no vouched projection" ) ), "and did not rebuild in full" );
                 assertTrue( during.stream().noneMatch( DeferredBootWritesTest::isRefusal ),
                         "no deferred write may be refused: " + during.stream().filter( DeferredBootWritesTest::isRefusal )
                                 .map( e -> e.getMessage().getFormattedMessage() ).toList() );

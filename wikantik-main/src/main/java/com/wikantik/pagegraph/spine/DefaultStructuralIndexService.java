@@ -135,6 +135,12 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
      */
     private volatile BooleanSupplier persistAllowed = () -> true;
 
+    /**
+     * Rows indexed while persisting was not allowed, and the vouch for the projection: what promotion's deferred
+     * persist writes without a rebuild. Guarded by this.
+     */
+    private final DeferredSpineRows deferredRows = new DeferredSpineRows();
+
     /** Installs the persist gate; the default always allows. */
     public void setPersistAllowed( final BooleanSupplier allowed ) {
         this.persistAllowed = java.util.Objects.requireNonNull( allowed, "allowed" );
@@ -143,6 +149,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
     @Override
     public synchronized void rebuild() {
         final Instant start = Instant.now();
+        deferredRows.rebuildStarted();
         this.health = new IndexHealth( IndexHealth.Status.REBUILDING,
                 current.get().pageCount(), unclaimed, start, null, 0L, 0L );
 
@@ -211,6 +218,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
         final long durationMs = finish.toEpochMilli() - start.toEpochMilli();
         this.health = new IndexHealth( IndexHealth.Status.UP, indexed, missing,
                 start, finish, durationMs, 0L );
+        deferredRows.rebuildCompleted();
         metrics.update( snapshot(), health );
         metrics.recordRebuildMillis( durationMs );
         LOG.info( "Structural index rebuilt: {} pages indexed ({} without canonical_id), in {} ms",
@@ -279,6 +287,63 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
             @Override public int tagCount()        { return p.tagCount(); }
             @Override public Instant generatedAt() { return p.generatedAt(); }
         };
+    }
+
+    /**
+     * Promotion's structural step (the deferred {@code structural-index-persist} task, run with the write guard open):
+     * writes the canonical-id and verification rows a standby indexed without writing. When the promotion's final
+     * catch-up vouched for the projection ({@link #vouchProjection()}) and nothing has changed it since, the rows are
+     * written from it, through the same per-page write a {@link #rebuild()} makes (same descriptors, the verification
+     * recomputed now), followed by the same reload of the verification rows: the corpus is not re-parsed. Otherwise
+     * (no vouch, the projection moved after it, or writing is not allowed) this is a full {@link #rebuild()}.
+     */
+    public synchronized void persistOrRebuild() {
+        if ( !deferredRows.takeVouch( revision.get(), persistAllowed ) ) {
+            LOG.info( "Structural index: no vouched projection to persist; rebuilding in full" );
+            rebuild();
+            return;
+        }
+        final long startNanos = System.nanoTime();
+        final int written = deferredRows.writeAll( current.get().allPages(), this::persistCanonicalId );
+        verifications.reload();
+        LOG.info( "Structural index persisted from the vouched projection: {} page(s) written, no re-parse, in {} ms",
+                written, java.time.Duration.ofNanos( System.nanoTime() - startNanos ).toMillis() );
+    }
+
+    /**
+     * Vouches that the projection now reflects the page store, for the next {@link #persistOrRebuild()}: the caller
+     * (promotion's final catch-up) knows every page changed since the projection's last complete rebuild and has
+     * applied each with {@link #refreshPage} or {@link #dropPage}. Refused while the last full rebuild did not
+     * complete (or none ran), since the projection is then not known to cover the store.
+     *
+     * @return whether the vouch was recorded
+     */
+    public synchronized boolean vouchProjection() {
+        return deferredRows.vouch( revision.get() );
+    }
+
+    /**
+     * Re-indexes one page in place from its current text, exactly as a save of it does (rows written only when
+     * persisting is allowed). Never throws.
+     *
+     * @return whether the page was found and indexed
+     */
+    public synchronized boolean refreshPage( final String pageName ) {
+        return indexPage( pageName );
+    }
+
+    /**
+     * Drops a page that is gone from the store from the projection only, as a full rebuild would by not meeting it:
+     * no row is retired here (the container that deleted the page did that), and another page carrying the same
+     * canonical id keeps it. Writes nothing, so only an unexpected runtime failure throws.
+     *
+     * @return true: the projection no longer holds the page
+     */
+    public synchronized boolean dropPage( final String pageName ) {
+        deferredRows.forget( pageName );
+        current.get().resolveCanonicalIdFromSlug( pageName )
+                .ifPresent( id -> applyIncrementalDelete( pageName, id, false ) );
+        return true;
     }
 
     /** Called by {@link StructuralIndexEventListener} on save events. */
@@ -350,11 +415,13 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
      */
     private void persistCanonicalId( final PageDescriptor pd, final Map< String, Object > fm ) {
         if ( !persistAllowed.getAsBoolean() ) {
-            // A standby: no row is written (promotion's rebuild persists), but the in-memory verification view
+            // A standby: no row is written (promotion's persist writes it), but the in-memory verification view
             // follows the page as it would after a write.
+            deferredRows.defer( pd, fm );
             applyVerification( pd.canonicalId(), fm, false );
             return;
         }
+        deferredRows.forget( pd.slug() );
         PageCanonicalIdsDao.UpsertResult upsertResult = null;
         try {
             upsertResult = dao.upsert( pd.canonicalId(), pd.slug(), pd.title(),
@@ -390,6 +457,8 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
 
         if ( authored ) {
             persistCanonicalId( next, fm );
+        } else {
+            deferredRows.forget( slug );
         }
 
         final StructuralProjection proj = current.get();

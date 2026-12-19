@@ -301,6 +301,41 @@ class StandbyCatchUpTest {
         }
     }
 
+    /**
+     * O5 step 1 on the real tables and a real BM25 index: the promotion's final pass does not reload what the
+     * standby's last pass reloaded; it applies only the chunk written since.
+     */
+    @Test
+    void thePromotionAppliesOnlyTheChunksWrittenSinceTheLastReload() throws SQLException {
+        final Builder b = providerOnly();
+        b.chunkFingerprint = new ChunkTableFingerprint( ds );
+        b.bm25Index = org.mockito.Mockito.spy( LuceneBm25ChunkIndex.fromDataSource( ds,
+                LuceneBm25ChunkIndex.analyzerFor( "standard" ) ) );
+        final StandbyCatchUp catchUp = new StandbyCatchUp( b.build() );
+        try {
+            insertChunk( "PromotionChunkPage", 0, "consumed by the standby reload" );
+            catchUp.runOnce();
+            insertChunk( "PromotionChunkPage", 1, "written after it zebracrossing" );
+
+            assertTrue( catchUp.runFinal( false ).chunksReloaded(), "the new chunk was applied" );
+
+            verify( b.bm25Index, times( 1 ) ).reload();
+            assertEquals( 1, b.bm25Index.topKChunks( "zebracrossing", 5 ).size(), "and is searchable" );
+        } finally {
+            Jdbc.unguarded( ds ).update( "DELETE FROM kg_content_chunks WHERE page_name = 'PromotionChunkPage'", ps -> { } );
+        }
+    }
+
+    private void insertChunk( final String page, final int index, final String text ) throws SQLException {
+        Jdbc.unguarded( ds ).update( "INSERT INTO kg_content_chunks (page_name, chunk_index, text, char_count, "
+                + "token_count_estimate, content_hash) VALUES (?, ?, ?, 10, 3, ?)", ps -> {
+                    ps.setString( 1, page );
+                    ps.setInt( 2, index );
+                    ps.setString( 3, text );
+                    ps.setString( 4, "h" + index );
+                } );
+    }
+
     @Test
     void theFirstRunReloadsTheChunkIndexesOnce() {
         // Chunks written between the boot load and the first pass are in the tables but not the indexes.

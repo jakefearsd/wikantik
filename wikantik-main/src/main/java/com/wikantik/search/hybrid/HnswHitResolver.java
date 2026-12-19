@@ -50,6 +50,24 @@ final class HnswHitResolver {
     private HnswHitResolver() {
     }
 
+    static int leafCount( final IndexSearcher searcher ) {
+        return searcher.getIndexReader().leaves().size();
+    }
+
+    static int numDocs( final IndexSearcher searcher ) {
+        return searcher.getIndexReader().numDocs();
+    }
+
+    /** Rejects a null/wrong-sized query vector or a non-positive {@code k}. */
+    static void requireValidQuery( final float[] queryVec, final int k, final int dim ) {
+        if ( queryVec == null ) throw new IllegalArgumentException( "queryVec must not be null" );
+        if ( k <= 0 ) throw new IllegalArgumentException( "k must be positive, got " + k );
+        if ( queryVec.length != dim ) {
+            throw new IllegalStateException( "queryVec length " + queryVec.length
+                + " does not match index dimension " + dim );
+        }
+    }
+
     /**
      * Runs the KNN query and turns its hits into at most {@code k} scored chunks in score order.
      *

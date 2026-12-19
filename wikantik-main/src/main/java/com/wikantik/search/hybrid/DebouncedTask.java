@@ -47,7 +47,7 @@ final class DebouncedTask {
         this.task = task;
     }
 
-    void setDelayMillis( final long delayMillis ) {
+    void delayTo( final long delayMillis ) {
         this.delayMillis = delayMillis;
     }
 

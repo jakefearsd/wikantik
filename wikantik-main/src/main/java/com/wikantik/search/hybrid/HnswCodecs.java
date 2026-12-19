@@ -31,6 +31,12 @@ final class HnswCodecs {
     private HnswCodecs() {
     }
 
+    /** Writer config for the disposable HNSW index: our codec, a bulk-load buffer, no commit on close. */
+    static org.apache.lucene.index.IndexWriterConfig writerConfig( final HnswParams params, final double ramBufferMb ) {
+        return new org.apache.lucene.index.IndexWriterConfig().setCodec( hnswCodec( params ) )
+            .setRAMBufferSizeMB( ramBufferMb ).setCommitOnClose( false );
+    }
+
     /** Codec that forces our HNSW build params on the vector field. */
     static Codec hnswCodec( final HnswParams params ) {
         // Resolved once, outside the anonymous subclass: KnnVectorsFormat instances are

@@ -21,6 +21,7 @@ package com.wikantik.search.hybrid;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.lucene.index.IndexWriter;
+import org.apache.lucene.store.ByteBuffersDirectory;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.Lock;
 import org.apache.lucene.store.MMapDirectory;
@@ -54,6 +55,22 @@ final class HnswIndexDirectory {
     }
 
     /**
+     * As {@link #open} but fail-soft: a {@code null} {@code workDir}, or any failure to create the directory
+     * (logged {@code WARN}), yields a heap {@link ByteBuffersDirectory} with a {@code null} path.
+     */
+    static Mapped openOrHeap( final Path workDir ) {
+        if ( workDir != null ) {
+            try {
+                return open( workDir );
+            } catch ( final IOException | RuntimeException e ) {
+                LOG.warn( "Lucene HNSW: cannot create a memory-mapped index under {} ({}); falling back to the heap",
+                    workDir, e.getMessage(), e );
+            }
+        }
+        return new Mapped( null, new ByteBuffersDirectory() );
+    }
+
+    /**
      * Claims a fresh directory under {@code workDir} and maps it.
      *
      * @throws IOException if the directory cannot be created or mapped (nothing is left claimed)
@@ -61,11 +78,26 @@ final class HnswIndexDirectory {
     static Mapped open( final Path workDir ) throws IOException {
         final Path dir = claim( workDir.resolve( DIR_ROOT_NAME ) );
         try {
-            return new Mapped( dir, new MMapDirectory( dir ) );
+            return new Mapped( dir, new NoSyncDirectory( new MMapDirectory( dir ) ) );
         } catch ( final IOException | RuntimeException e ) {
             release( dir );
             throw e;
         }
+    }
+
+    /**
+     * Closes every resource, each in its own try so one failure cannot skip the rest, then releases the
+     * claimed directory ({@code dir} may be null for a heap index).
+     */
+    static void closeAndRelease( final Path dir, final AutoCloseable... resources ) {
+        for ( final AutoCloseable r : resources ) {
+            try {
+                r.close();
+            } catch ( final Exception e ) {
+                LOG.warn( "Lucene HNSW close failed: {}", e.getMessage(), e );
+            }
+        }
+        if ( dir != null ) release( dir );
     }
 
     /** Gives a claimed directory back: forgets it and deletes its files. */

@@ -28,7 +28,6 @@ import org.apache.lucene.document.NumericDocValuesField;
 import org.apache.lucene.document.SortedDocValuesField;
 import org.apache.lucene.document.StringField;
 import org.apache.lucene.index.IndexWriter;
-import org.apache.lucene.index.IndexWriterConfig;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.index.VectorSimilarityFunction;
 import org.apache.lucene.search.IndexSearcher;
@@ -92,6 +91,10 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
     private final DebouncedTask merger =
         new DebouncedTask( "wikantik-hnsw-merge", DEFAULT_MERGE_DELAY_MILLIS, this::backgroundMerge );
     private volatile boolean closed;
+    /** Write lock: a reload. Read lock: a save's commit, a background merge. */
+    private final ReloadGate gate = new ReloadGate();
+    private HnswDbSync sync;
+    private HnswParams params;
     private volatile long lastRebuildMillis;
     // Live doc count cached on the writer thread in commitAndRefresh() so the
     // hot read path (isReady(), called by DenseRetriever before every query)
@@ -102,18 +105,6 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
     static final long DEFAULT_MERGE_DELAY_MILLIS = 30_000L;
     /** Bulk-load RAM buffer: above the production index size so a reload flushes one segment, still bounded. */
     private static final double BULK_LOAD_RAM_BUFFER_MB = 256.0;
-
-    private static final String LOAD_SQL =
-        "SELECT e.chunk_id, c.page_name, e.dim, e.vec "
-      + "FROM content_chunk_embeddings e "
-      + "JOIN kg_content_chunks c ON c.id = e.chunk_id "
-      + "WHERE e.model_code = ?";
-
-    private static final String LOAD_BY_IDS_SQL =
-        "SELECT e.chunk_id, c.page_name, e.dim, e.vec "
-      + "FROM content_chunk_embeddings e "
-      + "JOIN kg_content_chunks c ON c.id = e.chunk_id "
-      + "WHERE e.model_code = ? AND e.chunk_id = ANY (?)";
 
     /** A read against an acquired searcher. */
     @FunctionalInterface
@@ -131,14 +122,14 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
             searcher = searcherManager.acquire();
             return call.apply( searcher );
         } catch ( final AlreadyClosedException | IOException e ) {
-            LOG.warn( "Lucene HNSW {} failed: {}", what, e.getMessage(), e );
+            LOG.warn( "Lucene HNSW {} failed", what, e );
             return fallback;
         } finally {
             if ( searcher != null ) {
                 try {
                     searcherManager.release( searcher );
                 } catch ( final IOException e ) {
-                    LOG.warn( "Lucene HNSW searcher release failed: {}", e.getMessage(), e );
+                    LOG.warn( "Lucene HNSW searcher release failed", e );
                 }
             }
         }
@@ -146,13 +137,13 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
 
     /** Number of Lucene segments in the currently published searcher (one graph per segment). */
     int segmentCount() {
-        return withSearcher( "segmentCount()", -1, sr -> sr.getIndexReader().leaves().size() );
+        return withSearcher( "segmentCount()", -1, sr -> HnswHitResolver.leafCount( sr ) );
     }
 
     /** Test seam: as {@link #forTesting(int, HnswParams)} with an explicit merge debounce. */
     static LuceneHnswChunkVectorIndex forTesting( final int dim, final HnswParams params, final long mergeDelayMillis ) {
         final LuceneHnswChunkVectorIndex idx = new LuceneHnswChunkVectorIndex( dim, params );
-        idx.merger.setDelayMillis( mergeDelayMillis );
+        idx.merger.delayTo( mergeDelayMillis );
         return idx;
     }
 
@@ -160,8 +151,13 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
     static LuceneHnswChunkVectorIndex forTesting( final int dim, final HnswParams params, final long mergeDelayMillis,
                                                   final Path workDir ) {
         final LuceneHnswChunkVectorIndex idx = new LuceneHnswChunkVectorIndex( dim, params, workDir );
-        idx.merger.setDelayMillis( mergeDelayMillis );
+        idx.merger.delayTo( mergeDelayMillis );
         return idx;
+    }
+
+    /** Test seam: changes the background-merge debounce. */
+    void mergeDelayForTesting( final long millis ) {
+        merger.delayTo( millis );
     }
 
     /** Directory the index is memory-mapped from, or {@code null} when it is on the heap. */
@@ -213,6 +209,7 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
         }
         this.jdbc = new Jdbc( dataSource );
         this.modelCode = modelCode;
+        this.sync = new HnswDbSync( jdbc, modelCode, dim );
         initMachinery( dim, params, workDir );
         reload();
     }
@@ -229,9 +226,8 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
         this.efSearch = params.efSearch();
         try {
             this.directory = openDirectory( workDir );
-            final IndexWriterConfig cfg = new IndexWriterConfig().setCodec( HnswCodecs.hnswCodec( params ) )
-                .setRAMBufferSizeMB( BULK_LOAD_RAM_BUFFER_MB );
-            this.writer = new IndexWriter( directory, cfg );
+            this.params = params;
+            this.writer = newWriter();
             this.writer.commit();
             this.searcherManager = new SearcherManager( directory, null );
         } catch ( final java.io.IOException e ) {
@@ -239,23 +235,15 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
         }
     }
 
-    /**
-     * Opens the index directory: memory-mapped under {@code workDir} when given, else (or when it cannot be
-     * created) the heap. Sets {@link #indexDir} only for the mapped case.
-     */
+    /** Disposable index: no commit on close (it would wait for merges and write a file nobody reads). */
+    private IndexWriter newWriter() throws IOException {
+        return new IndexWriter( directory, HnswCodecs.writerConfig( params, BULK_LOAD_RAM_BUFFER_MB ) );
+    }
+
     private Directory openDirectory( final Path workDir ) {
-        if ( workDir == null ) {
-            return new ByteBuffersDirectory();
-        }
-        try {
-            final HnswIndexDirectory.Mapped mapped = HnswIndexDirectory.open( workDir );
-            this.indexDir = mapped.path();
-            return mapped.directory();
-        } catch ( final IOException | RuntimeException e ) {
-            LOG.warn( "Lucene HNSW: cannot create a memory-mapped index under {} ({}); falling back to the heap",
-                workDir, e.getMessage(), e );
-            return new ByteBuffersDirectory();
-        }
+        final HnswIndexDirectory.Mapped opened = HnswIndexDirectory.openOrHeap( workDir );
+        this.indexDir = opened.path();
+        return opened.directory();
     }
 
     /**
@@ -266,16 +254,8 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
         if ( closed ) return;
         closed = true;
         merger.close();
-        try {
-            searcherManager.close();
-            writer.close();
-            directory.close();
-        } catch ( final IOException | RuntimeException e ) {
-            LOG.warn( "Lucene HNSW close failed: {}", e.getMessage(), e );
-        }
-        if ( indexDir != null ) {
-            HnswIndexDirectory.release( indexDir );
-        }
+        cachedSize = 0;
+        HnswIndexDirectory.closeAndRelease( indexDir, searcherManager, writer, directory );
     }
 
     /** Add or replace the vector for a chunk. Caller must {@link #commitAndRefresh()} to publish. */
@@ -289,22 +269,10 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
             return;
         }
         try {
-            final String safePage = pageName == null ? "" : pageName;
-            final Document doc = new Document();
-            doc.add( new KnnFloatVectorField( FIELD_VEC, vec, VectorSimilarityFunction.COSINE ) );
-            // Indexed (NOT stored) so updateDocument/deleteDocuments by the chunk_id
-            // term still works for upsert/delete.
-            doc.add( new StringField( FIELD_CHUNK_ID, chunkId.toString(), Field.Store.NO ) );
-            // DocValues for cheap per-hit retrieval — columnar, no stored-field LZ4
-            // block decompression on the query path. The id goes in as two longs (see
-            // FIELD_CHUNK_ID_HI); page_name stays sorted, where the low cardinality makes
-            // a shared term dictionary the right structure.
-            doc.add( new NumericDocValuesField( FIELD_CHUNK_ID_HI, chunkId.getMostSignificantBits() ) );
-            doc.add( new NumericDocValuesField( FIELD_CHUNK_ID_LO, chunkId.getLeastSignificantBits() ) );
-            doc.add( new SortedDocValuesField( FIELD_PAGE, new BytesRef( safePage ) ) );
+            final Document doc = HnswDocs.newDocument( chunkId, pageName, vec );
             writer.updateDocument( new Term( FIELD_CHUNK_ID, chunkId.toString() ), doc );
         } catch ( final IOException e ) {
-            LOG.warn( "Lucene HNSW addOrReplace failed for chunk {}: {}", chunkId, e.getMessage(), e );
+            LOG.warn( "Lucene HNSW addOrReplace failed for chunk {}", chunkId, e );
         }
     }
 
@@ -314,7 +282,7 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
         try {
             writer.deleteDocuments( new Term( FIELD_CHUNK_ID, chunkId.toString() ) );
         } catch ( final IOException e ) {
-            LOG.warn( "Lucene HNSW delete failed for chunk {}: {}", chunkId, e.getMessage(), e );
+            LOG.warn( "Lucene HNSW delete failed for chunk {}", chunkId, e );
         }
     }
 
@@ -327,6 +295,21 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
      *         {@code upsertChunks} falls back to a full {@link #reload()}).
      */
     public boolean commitAndRefresh() {
+        if ( !gate.tryEnterShared() ) {
+            return true;   // a reload is running; its final publish includes everything staged
+        }
+        try {
+            return publish();
+        } finally {
+            gate.exitShared();
+        }
+    }
+
+    /**
+     * Commit + refresh with no lock of its own: callers hold the read lock, or the write lock (reload). The
+     * commit is only a point for readers and for {@link #restorePriorIndex()}; the directory never fsyncs it.
+     */
+    private boolean publish() {
         try {
             writer.commit();
             // Blocking: the background merge refreshes too, and a non-blocking maybeRefresh() that loses
@@ -337,45 +320,43 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
             if ( segmentCount() > 1 ) merger.schedule();
             return true;
         } catch ( final IOException e ) {
-            LOG.warn( "Lucene HNSW commit/refresh failed: {}", e.getMessage(), e );
+            LOG.warn( "Lucene HNSW commit/refresh failed", e );
             return false;
         }
     }
 
     /**
-     * Merges every segment into one and publishes it. Runs on the merge thread only. Saves keep flowing through
-     * the same {@link IndexWriter} while this runs, so nothing is blocked or lost; anything that lands during the
-     * merge is a new small segment and reschedules another round.
+     * Merges every segment into one and publishes it. Runs on the merge thread only, under the read lock so a
+     * reload (write lock) can never be published half-built; when a reload is running it tries again later.
+     * Saves keep flowing through the same {@link IndexWriter} while this runs, so nothing is blocked or lost;
+     * anything that lands during the merge is a new small segment and reschedules another round.
      */
     private void backgroundMerge() {
         if ( closed ) return;
+        if ( !gate.tryEnterShared() ) {
+            merger.schedule();
+            return;
+        }
         try {
             writer.forceMerge( 1 );
-            writer.commit();
-            searcherManager.maybeRefreshBlocking();
-            cachedSize = size();
+            publish();
         } catch ( final org.apache.lucene.index.MergePolicy.MergeAbortedException e ) {
-            LOG.info( "Lucene HNSW background merge aborted (index reset underneath it): {}", e.getMessage() );
+            LOG.info( "Lucene HNSW background merge aborted", e );
         } catch ( final AlreadyClosedException e ) {
             LOG.info( "Lucene HNSW background merge stopped: index closed" );
-            return;
         } catch ( final IOException | RuntimeException e ) {
-            LOG.warn( "Lucene HNSW background merge failed: {}", e.getMessage(), e );
+            LOG.warn( "Lucene HNSW background merge failed", e );
+        } finally {
+            gate.exitShared();
         }
-        if ( !closed && segmentCount() > 1 ) merger.schedule();
     }
 
     @Override
     public List< ScoredChunk > topKChunks( final float[] queryVec, final int k ) {
-        if ( queryVec == null ) throw new IllegalArgumentException( "queryVec must not be null" );
-        if ( k <= 0 ) throw new IllegalArgumentException( "k must be positive, got " + k );
-        if ( queryVec.length != dim ) {
-            throw new IllegalStateException( "queryVec length " + queryVec.length
-                + " does not match index dimension " + dim );
-        }
+        HnswHitResolver.requireValidQuery( queryVec, k, dim );
         if ( closed ) return List.of();
         return withSearcher( "topKChunks (k=" + k + ")", List.<ScoredChunk>of(), sr ->
-            sr.getIndexReader().numDocs() == 0
+            HnswHitResolver.numDocs( sr ) == 0
                 ? List.<ScoredChunk>of()
                 : HnswHitResolver.searchAndResolve( sr, queryVec, k, efSearch ) );
     }
@@ -395,7 +376,7 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
     /** Live document count. Intended for metrics/admin. */
     @Override
     public int size() {
-        return withSearcher( "size()", 0, sr -> sr.getIndexReader().numDocs() );
+        return withSearcher( "size()", 0, HnswHitResolver::numDocs );
     }
 
     /** Wall-clock millis of the most recent successful {@link #commitAndRefresh()}. */
@@ -403,34 +384,61 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
         return lastRebuildMillis;
     }
 
-    /** Full rebuild from the database. Fail-closed: SQL errors log WARN and leave the prior contents. */
+    /**
+     * Full rebuild from the database. Fail-closed: a failure logs WARN and leaves the prior complete index
+     * serving.
+     *
+     * <p>Exclusive: holds the write lock, so no save commit and no background merge can publish the wiped or
+     * half-loaded state. A save that arrives meanwhile is parked in {@link ReloadGate} and replayed from the
+     * database afterwards, which also repairs a row the reload streamed from a snapshot older than that save.</p>
+     */
     @Override
     public boolean reload() {
         if ( jdbc == null ) return true; // test-only instance
+        final boolean ok;
+        gate.enterExclusive();
         try {
-            final int[] loadedHolder = { 0 };
+            ok = reloadExclusive();
+        } finally {
+            gate.exitExclusive();
+        }
+        replayDeferred();
+        return ok;
+    }
+
+    private boolean reloadExclusive() {
+        try {
             writer.deleteAll();
-            jdbc.forEachRow( LOAD_SQL, ps -> ps.setString( 1, modelCode ), 500, rs -> {
-                if ( addRow( rs ) ) loadedHolder[ 0 ]++;
-            } );
-            mergeToOneSegment();
-            commitAndRefresh();
-            LOG.info( "Lucene HNSW index loaded: model={} rows={} dim={}", modelCode, loadedHolder[ 0 ], dim );
+            final int loaded = sync.loadAll( this::addOrReplace );
+            writer.forceMerge( 1 );   // a no-op when the load already flushed a single segment
+            if ( !publish() ) throw new IOException( "commit/refresh failed" );
+            LOG.info( "Lucene HNSW index loaded: model={} rows={} dim={}", modelCode, loaded, dim );
             return true;
-        } catch ( final java.sql.SQLException | java.io.IOException e ) {
-            LOG.warn( "Lucene HNSW reload failed (model={}); prior index contents preserved: {}",
-                modelCode, e.getMessage(), e );
+        } catch ( final java.sql.SQLException | IOException | RuntimeException e ) {
+            LOG.warn( "Lucene HNSW reload failed (model={}); prior index contents preserved",
+                modelCode, e );
+            restorePriorIndex();
             return false;
         }
     }
 
     /**
-     * Folds a bulk load that overflowed the RAM buffer into one segment before it is published, so the first
-     * searcher after a (re)load walks a single graph. Blocks only the reloading thread; concurrent saves proceed.
+     * Discards everything staged since the last commit (the reload's wipe and partial load) and reopens the
+     * writer on the last commit, which is the prior complete index: nothing commits while a reload holds the
+     * write lock.
      */
-    private void mergeToOneSegment() throws IOException {
-        writer.commit();
-        writer.forceMerge( 1 );   // a no-op when the load already flushed a single segment
+    private void restorePriorIndex() {
+        if ( closed ) return;
+        try {
+            writer.rollback();
+            writer = newWriter();
+        } catch ( final IOException | RuntimeException e ) {
+            LOG.warn( "Lucene HNSW: could not restore the prior index after a failed reload", e );
+        }
+    }
+
+    private void replayDeferred() {
+        if ( gate.hasDeferred() ) upsertChunks( gate.drain() );
     }
 
     /** Incremental update for a handful of changed chunks (called from the async index listener). */
@@ -438,61 +446,37 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
     public void upsertChunks( final java.util.Collection< java.util.UUID > chunkIds ) {
         if ( jdbc == null || chunkIds == null || chunkIds.isEmpty() ) return;
         final java.util.Set< java.util.UUID > targets = new java.util.HashSet<>( chunkIds );
-        final java.util.UUID[] targetArr = targets.toArray( new java.util.UUID[ 0 ] );
-        try {
-            final java.util.Set< java.util.UUID > seen = new java.util.HashSet<>();
-            jdbc.withConnection( conn -> {
-                jdbc.forEachRow( conn, LOAD_BY_IDS_SQL,
-                    ps -> {
-                        ps.setString( 1, modelCode );
-                        ps.setArray( 2, conn.createArrayOf( "uuid", targetArr ) );
-                    },
-                    0,
-                    rs -> {
-                        final java.util.UUID id = rs.getObject( 1, java.util.UUID.class );
-                        if ( addRow( rs ) ) seen.add( id );
-                    } );
-                return null;
-            } );
-            for ( final java.util.UUID id : targets ) {
-                if ( !seen.contains( id ) ) delete( id );
-            }
-            if ( !commitAndRefresh() ) {
-                // Commit/refresh failed: the staged adds/deletes are not visible.
-                // Recover with a full reload so the index doesn't silently serve a
-                // stale view until the next successful write.
-                LOG.warn( "Lucene HNSW upsert commit failed (model={}, ids={}); rebuilding via reload",
-                    modelCode, targets.size() );
-                reload();
-            }
-        } catch ( final java.sql.SQLException e ) {
-            LOG.warn( "Lucene HNSW upsert failed (model={}, ids={}); falling back to reload: {}",
-                modelCode, targets.size(), e.getMessage(), e );
-            reload();
+        if ( !gate.tryEnterShared() ) {
+            gate.defer( targets );               // a reload is running: it replays these when it ends
+            if ( gate.hasOrphans() ) replayDeferred();   // ...unless it ended just now
+            return;
         }
+        final boolean needReload;
+        try {
+            needReload = !upsertShared( targets );
+        } finally {
+            gate.exitShared();
+        }
+        if ( needReload ) reload();   // outside the read lock: a read lock cannot be upgraded
     }
 
-    /** Decode one result-set row and stage an addOrReplace. Returns false if the row was skipped. */
-    private boolean addRow( final java.sql.ResultSet rs ) throws java.sql.SQLException {
-        final java.util.UUID id = rs.getObject( 1, java.util.UUID.class );
-        final String page = rs.getString( 2 );
-        final int rowDim = rs.getInt( 3 );
-        final byte[] raw = rs.getBytes( 4 );
-        if ( rowDim != dim ) {
-            LOG.warn( "Lucene HNSW: chunk {} dim={} differs from index dim={}, skipping", id, rowDim, dim );
-            return false;
-        }
+    /** @return false when the index could not be brought current and a full reload is needed */
+    private boolean upsertShared( final java.util.Set< java.util.UUID > targets ) {
         try {
-            final float[] v = ChunkVectorBytes.decode( id, raw, rowDim );
-            if ( v == null ) return false;
-            addOrReplace( id, page, v );
-            return true;
-        } catch ( final IllegalStateException e ) {
-            // Corrupt vector bytes (length mismatch) — skip the row rather than let
-            // the unchecked exception escape reload()/the constructor and disable the
-            // whole backend. Fail-closed: one bad row must not block boot.
-            LOG.warn( "Lucene HNSW: skipping chunk {} with corrupt vector bytes: {}", id, e.getMessage() );
-            return false;
+            final java.util.Set< java.util.UUID > seen = sync.loadByIds( targets, this::addOrReplace );
+            final java.util.Set< java.util.UUID > gone = new java.util.HashSet<>( targets );
+            gone.removeAll( seen );
+            gone.forEach( this::delete );
+            if ( publish() ) return true;
+            // Commit/refresh failed: the staged adds/deletes are not visible.
+            // Recover with a full reload so the index doesn't silently serve a
+            // stale view until the next successful write.
+            LOG.warn( "Lucene HNSW upsert commit failed (model={}, ids={}); rebuilding via reload",
+                modelCode, targets.size() );
+        } catch ( final java.sql.SQLException e ) {
+            LOG.warn( "Lucene HNSW upsert failed (model={}, ids={}); falling back to reload",
+                modelCode, targets.size(), e );
         }
+        return false;
     }
 }

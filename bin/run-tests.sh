@@ -751,7 +751,7 @@ if [ "$RUN_UNIT" = 1 ] && [ "$unit_phase_rc" -eq 0 ]; then
     vitest_label="vitest"; vitest_args=()
     if [ "$STRICT_AUDIT" = 1 ]; then vitest_label="vitest --coverage"; vitest_args=(--coverage); fi
     echo ">>> Static: ${vitest_label} (wikantik-frontend)"
-    if ( cd wikantik-frontend && npx --no-install vitest run "--maxWorkers=${VITEST_WORKERS}" "${vitest_args[@]}" ) > "$vitest_log" 2>&1; then
+    if ( cd wikantik-frontend && npx --no-install vitest run "${vitest_args[@]}" "--maxWorkers=${VITEST_WORKERS}" ) > "$vitest_log" 2>&1; then
       echo "PASS  Static: ${vitest_label} ($(grep -Eo 'Tests +[0-9]+ passed' "$vitest_log" | tail -1))" | tee -a "$REPORT"
     else
       overall_rc=1

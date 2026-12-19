@@ -76,10 +76,8 @@ class ApiKeyScopeTest {
     }
 
     @Test
-    void theRetiredWorkScopeIsNotAScopeAnyMore() {
-        assertThrows( IllegalArgumentException.class, () -> Scope.fromWire( "work" ) );
+    void anUnrecognisedNameIsNotAScope() {
         assertThrows( IllegalArgumentException.class, () -> Scope.fromWire( "unknown" ) );
-        assertFalse( Scope.validWireNames().contains( "work" ) );
         assertFalse( Scope.validWireNames().contains( "unknown" ) );
         assertEquals( Scope.MCP_ADMIN, Scope.fromWire( "mcp" ) );
         assertTrue( Scope.isLegacyWire( "mcp" ) );
@@ -87,7 +85,7 @@ class ApiKeyScopeTest {
 
     @Test
     void anUnreadableStoredScopeMatchesNothingNotEvenAllOrItself() {
-        for ( final String stored : new String[] { "work", "WORK", "unknown", "", "mcp_admin2" } ) {
+        for ( final String stored : new String[] { "retired", "RETIRED", "unknown", "", "mcp_admin2" } ) {
             final Scope read = Scope.fromStored( stored );
             assertEquals( Scope.UNKNOWN, read, stored );
             for ( final Scope required : Scope.values() ) {

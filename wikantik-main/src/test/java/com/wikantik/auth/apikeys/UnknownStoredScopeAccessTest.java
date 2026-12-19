@@ -35,16 +35,16 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** A stored key whose scope text this build does not know (the retired {@code work}) is refused on every surface. */
+/** A stored key whose scope text this build does not know is refused on every surface. */
 @RequiresPostgres
 class UnknownStoredScopeAccessTest {
 
-    private static final String TOKEN = ApiKeyService.TOKEN_PREFIX + "retired-work-scope";
+    private static final String TOKEN = ApiKeyService.TOKEN_PREFIX + "retired-scope";
 
     private IsolatedPostgresDb db;
     private ApiKeyService service;
 
-    /** A database of its own, with the scope constraint dropped: the shared schema no longer admits {@code work}. */
+    /** A database of its own, with the scope constraint dropped: the shared schema admits only the scopes this build knows. */
     @BeforeEach
     void setUp() throws Exception {
         db = IsolatedPostgresDb.create();
@@ -55,7 +55,7 @@ class UnknownStoredScopeAccessTest {
         try ( Connection c = ds.getConnection();
               PreparedStatement ps = c.prepareStatement(
                       "INSERT INTO api_keys (key_hash, principal_login, label, scope, created_at, created_by)"
-                      + " VALUES (?, 'alice', 'old', 'work', now(), 'admin')" ) ) {
+                      + " VALUES (?, 'alice', 'old', 'retired', now(), 'admin')" ) ) {
             ps.setString( 1, ApiKeyService.sha256Hex( TOKEN ) );
             ps.executeUpdate();
         }

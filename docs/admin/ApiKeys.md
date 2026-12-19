@@ -44,8 +44,6 @@ CREATE TABLE IF NOT EXISTS api_keys (
 
 `V010` created the `CHECK` as `('mcp', 'tools', 'all')`; `V058` added `mcp_read` and `V061` added
 `mcp_admin` (existing rows are not rewritten; see [Legacy `mcp` scope name](#legacy-mcp-scope-name)).
-`V076` also admitted `work`; `V104` takes it out again, and refuses to apply while a key with that scope exists:
-run `DELETE FROM api_keys WHERE scope = 'work';` first.
 
 ## Admin UI
 

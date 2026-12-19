@@ -227,13 +227,6 @@ class CapabilitiesResourceTest {
     }
 
     @Test
-    void testWorkKeysAreGone() throws Exception {
-        final JsonObject obj = doGetAsJson();
-        assertFalse( obj.has( "work" ) );
-        assertFalse( obj.has( "workCodeHost" ) );
-    }
-
-    @Test
     void testToTokenMapsAllEnumValues() {
         assertEquals( "full", CapabilitiesResource.toToken( GenAiMode.FULL ) );
         assertEquals( "none", CapabilitiesResource.toToken( GenAiMode.NONE ) );

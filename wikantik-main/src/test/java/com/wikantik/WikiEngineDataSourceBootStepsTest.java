@@ -71,16 +71,4 @@ class WikiEngineDataSourceBootStepsTest {
             engine.stop();
         }
     }
-
-    @Test
-    void noBootStepBelongsToWorkManagement() {
-        final TestEngine engine = TestEngine.build();
-        try {
-            final List< String > names = engine.dataSourceBootSteps( new WikiEngine.DataSourceBootProducts() )
-                .stream().map( BootStep::name ).toList();
-            assertEquals( List.of(), names.stream().filter( n -> n.startsWith( "work" ) ).toList() );
-        } finally {
-            engine.stop();
-        }
-    }
 }

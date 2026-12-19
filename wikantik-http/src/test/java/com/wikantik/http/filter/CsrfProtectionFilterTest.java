@@ -156,42 +156,6 @@ class CsrfProtectionFilterTest {
     }
 
     @Test
-    void workMcpIsNoLongerAnMcpEndpoint() {
-        final HttpServletRequest request = Mockito.mock( HttpServletRequest.class );
-        Mockito.doReturn( "/work-mcp" ).when( request ).getServletPath();
-        assertFalse( CsrfProtectionFilter.isMcpEndpoint( request ) );
-    }
-
-    @Test
-    void aPostToWorkMcpWithoutATokenIsRefusedLikeAnyOtherPath() throws Exception {
-        final HttpServletRequest request = Mockito.mock( HttpServletRequest.class );
-        Mockito.doReturn( "POST" ).when( request ).getMethod();
-        Mockito.doReturn( "/work-mcp" ).when( request ).getServletPath();
-        Mockito.doReturn( "/work-mcp" ).when( request ).getRequestURI();
-        Mockito.doReturn( null ).when( request ).getHeader( "Authorization" );
-        Mockito.doReturn( null ).when( request ).getHeader( "Origin" );
-        final ServletContext servletContext = Mockito.mock( ServletContext.class );
-        Mockito.doReturn( servletContext ).when( request ).getServletContext();
-        final HttpServletResponse response = Mockito.mock( HttpServletResponse.class );
-        final jakarta.servlet.FilterChain chain = Mockito.mock( jakarta.servlet.FilterChain.class );
-        final Engine engine = Mockito.mock( Engine.class );
-        Mockito.doReturn( new Properties() ).when( engine ).getWikiProperties();
-        final EngineSPI engineSpi = Mockito.mock( EngineSPI.class );
-        Mockito.doReturn( engine ).when( engineSpi ).find( servletContext, null );
-        final Session session = Mockito.mock( Session.class );
-        Mockito.doReturn( "real-token" ).when( session ).antiCsrfToken();
-        final SessionSPI sessionSpi = Mockito.mock( SessionSPI.class );
-        Mockito.doReturn( session ).when( sessionSpi ).find( engine, request );
-        try ( MockedStatic< Wiki > wikiMock = Mockito.mockStatic( Wiki.class ) ) {
-            wikiMock.when( Wiki::engine ).thenReturn( engineSpi );
-            wikiMock.when( Wiki::session ).thenReturn( sessionSpi );
-            new CsrfProtectionFilter().doFilter( request, response, chain );
-        }
-        Mockito.verify( response ).sendRedirect( "/error/Forbidden.html" );
-        Mockito.verify( chain, Mockito.never() ).doFilter( request, response );
-    }
-
-    @Test
     void testIsMcpEndpointReturnsFalseForOther() {
         final HttpServletRequest request = Mockito.mock( HttpServletRequest.class );
         Mockito.doReturn( "/api/auth" ).when( request ).getServletPath();

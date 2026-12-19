@@ -14,8 +14,6 @@ instead of repeating the numbers.
 | `/knowledge-mcp` | MCP (Streamable HTTP) | 17 tools: 16 read-only plus `file_agent_report` | `McpAccessFilter`, registered as `KnowledgeMcpAccessFilter` (required scope `mcp_read`) | `mcp_read` |
 | `/tools/*` | OpenAPI 3.1 over plain HTTP | 2 | `ToolsAccessFilter` | `tools` |
 
-Work management moved to the separate product WikantikWork (SA-61).
-
 Counts are as of **2.8.3**. The URL patterns come from `web.xml` (`/tools/*`) and the
 MCP bootstrapper (`/wikantik-admin-mcp`, `/knowledge-mcp`).
 

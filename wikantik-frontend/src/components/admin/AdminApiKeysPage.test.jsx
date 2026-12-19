@@ -69,7 +69,7 @@ describe('AdminApiKeysPage', () => {
         expect(screen.getByText('bob')).toBeInTheDocument();
     });
 
-    it('offers no work scope', async () => {
+    it('offers every current scope in the generate form', async () => {
         renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         fireEvent.click(await screen.findByRole('button', { name: /\+ Generate Key/i }));
         const values = Array.from(screen.getByRole('combobox').querySelectorAll('option')).map((o) => o.value);

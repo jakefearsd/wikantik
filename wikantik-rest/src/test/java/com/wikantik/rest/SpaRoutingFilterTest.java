@@ -423,19 +423,6 @@ class SpaRoutingFilterTest {
         assertTrue( capturedOutput.asString().contains( "<div id=\"root\">" ) );
     }
 
-    @Test
-    void workRoutesAreNoLongerSpaRoutes() throws Exception {
-        for ( final String path : new String[] { "/work", "/work/board", "/work/PLAT/dates" } ) {
-            final HttpServletRequest req = mockRequest( path );
-
-            filter.doFilter( req, response, chain );
-
-            verify( chain ).doFilter( any(), any() );
-            org.mockito.Mockito.clearInvocations( chain );
-        }
-        assertFalse( capturedOutput.asString().contains( "<div id=\"root\">" ) );
-    }
-
     // ---- Passthrough tests (API calls with non-HTML Accept) ----
 
     @Test

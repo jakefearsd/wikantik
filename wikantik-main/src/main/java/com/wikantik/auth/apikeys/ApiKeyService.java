@@ -125,9 +125,8 @@ public class ApiKeyService {
      * is orthogonal and matches only itself; {@code ALL} matches everything.</p>
      *
      * <p>{@link #UNKNOWN} is not a scope anyone can hold or request: it is what a stored row whose scope text this
-     * build does not recognise (for example the retired {@code work}) reads as. It exists although V104's constraint
-     * now forbids {@code work}: it keeps a row whose scope this build does not know (a later release's new scope
-     * after a rollback, say) from failing the request that reads it. Such a key matches nothing, itself
+     * build does not recognise reads as. It keeps a row whose scope this build does not know (a later release's new
+     * scope after a rollback, say) from failing the request that reads it. Such a key matches nothing, itself
      * included.</p>
      */
     public enum Scope {

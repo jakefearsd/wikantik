@@ -213,11 +213,11 @@ class AdminApiKeysResourceTest {
     }
 
     @Test
-    void createWithTheRetiredWorkScopeIs400() throws Exception {
+    void createWithAnUnrecognisedScopeIs400() throws Exception {
         final JsonObject body = new JsonObject();
         body.addProperty( "principalLogin", "janne" );
         body.addProperty( "label", "agent" );
-        body.addProperty( "scope", "work" );
+        body.addProperty( "scope", "retired" );
         final HttpServletResponse response = HttpMockFactory.createHttpResponse();
         Mockito.doReturn( new PrintWriter( new StringWriter() ) ).when( response ).getWriter();
 
@@ -714,7 +714,7 @@ class AdminApiKeysResourceTest {
         return request;
     }
 
-    // ----- a stored key whose scope this build does not know (the retired work scope) -----
+    // ----- a stored key whose scope this build does not know -----
 
 
 

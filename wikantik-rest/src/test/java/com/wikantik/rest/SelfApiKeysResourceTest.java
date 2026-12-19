@@ -398,11 +398,11 @@ class SelfApiKeysResourceTest {
     }
 
     @Test
-    void creatingAKeyWithTheRetiredWorkScopeIsRefusedAsAnUnknownScope() throws Exception {
+    void creatingAKeyWithAnUnrecognisedScopeIsRefused() throws Exception {
         final SelfApiKeysResource servlet = newServlet();
         final HttpServletResponse r = mockResponse( new StringWriter() );
 
-        servlet.doPost( postRequest( null, "{\"label\":\"x\",\"scope\":\"work\"}" ), r );
+        servlet.doPost( postRequest( null, "{\"label\":\"x\",\"scope\":\"retired\"}" ), r );
 
         verify( r ).setStatus( HttpServletResponse.SC_BAD_REQUEST );
         verify( mockService, never() ).generate( anyString(), any(), any(), anyString() );

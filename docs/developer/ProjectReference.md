@@ -385,8 +385,6 @@ rate-limit bucket (A8). Plans: [Phase 0](../superpowers/plans/2026-11-06-multied
 
 ### Other subsystems
 
-- **Work management** — moved to the separate product WikantikWork (SA-61).
-
 - **[PageGraphVsKnowledgeGraph.md](../wikantik-pages/PageGraphVsKnowledgeGraph.md)** — Historical explainer contrasting the Page Graph with the Knowledge Graph, which was removed 2026-11; only the Page Graph remains.
 - **[RetrievalExperimentHarness.md](../wikantik-pages/RetrievalExperimentHarness.md)** — Implemented but not yet scheduled; targeted by `AgentGradeContentDesign.md` for CI integration.
 - **[IndexingSupport.md](../admin/IndexingSupport.md)** — Implemented. Raw content + change feed + sitemap for RAG ingestion and SEO.

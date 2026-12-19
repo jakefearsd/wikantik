@@ -74,7 +74,7 @@ describe('MyApiKeys', () => {
     expect(within(toolsCell).queryByText(/legacy/)).toBeNull();
   });
 
-  it('offers a non-admin the self-service scopes, none of them work', async () => {
+  it('offers a non-admin the self-service scopes', async () => {
     expect(await openScopeOptions()).toEqual(['tools', 'mcp_read']);
   });
 

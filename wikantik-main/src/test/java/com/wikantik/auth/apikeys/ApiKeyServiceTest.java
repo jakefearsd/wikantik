@@ -192,12 +192,12 @@ class ApiKeyServiceTest {
     }
 
     // -----------------------------------------------------------------------
-    // A stored scope this build does not know (e.g. the retired "work")
+    // A stored scope this build does not know
     // -----------------------------------------------------------------------
 
     /**
      * A database of its own whose {@code api_keys} scope constraint is dropped, so a row can hold a scope text the
-     * shared schema refuses (V104 removed {@code work}). The shared database is never altered.
+     * shared schema refuses. The shared database is never altered.
      */
     private static IsolatedPostgresDb dbAcceptingAnyScope() throws SQLException {
         final IsolatedPostgresDb db = IsolatedPostgresDb.create();
@@ -232,7 +232,7 @@ class ApiKeyServiceTest {
     void aStoredKeyWithAnUnknownScopeVerifiesAsAKeyThatMatchesNoScope() throws Exception {
         try ( IsolatedPostgresDb db = dbAcceptingAnyScope() ) {
             final ApiKeyService svc = new ApiKeyService( db.dataSource() );
-            final String token = insertRawScope( db.dataSource(), "work" );
+            final String token = insertRawScope( db.dataSource(), "retired" );
 
             final ApiKeyService.Record rec = assertDoesNotThrow( () -> svc.verify( token ) ).orElseThrow();
 
@@ -247,7 +247,7 @@ class ApiKeyServiceTest {
     void anUnknownScopeKeyIsListedAsUnknownAndCanBeRevoked() throws Exception {
         try ( IsolatedPostgresDb db = dbAcceptingAnyScope() ) {
             final ApiKeyService svc = new ApiKeyService( db.dataSource() );
-            final String token = insertRawScope( db.dataSource(), "work" );
+            final String token = insertRawScope( db.dataSource(), "retired" );
             final int id = svc.verify( token ).orElseThrow().id();
 
             final List< ApiKeyService.Record > listed = assertDoesNotThrow( () -> svc.list() );

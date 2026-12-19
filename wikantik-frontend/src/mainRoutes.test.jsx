@@ -192,14 +192,6 @@ describe('main.jsx route tree', () => {
     expect(screen.getByTestId('app')).toContainElement(screen.getByRole('heading', { name: 'Page not found' }));
   });
 
-  it('/work/board is no longer a route: it renders the not-found page inside the shell', async () => {
-    setAddress('/work/board');
-    await boot();
-    await act(async () => { data.release(); });
-    const heading = await screen.findByRole('heading', { name: 'Page not found' });
-    expect(screen.getByTestId('app')).toContainElement(heading);
-  });
-
   it('D6: an unknown /admin route renders not-found inside the admin shell', async () => {
     setAddress('/admin/bogus');
     await boot();

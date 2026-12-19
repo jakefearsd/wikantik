@@ -224,7 +224,10 @@ test_single_topology_refused() {
     setup; FAKE_BG=0 run_pgu
     [[ "${RC}" -eq 2 ]] || fail "expected exit 2, got ${RC}: ${OUT}"
     echo "${OUT}" | grep -q 'blue/green' || fail "refusal does not say blue/green: ${OUT}"
-    echo "${OUT}" | grep -q '1.27' || fail "refusal does not point at the runbook: ${OUT}"
+    local sec
+    sec="$(sed -n 's/^### \(1\.[0-9]*\) Major PostgreSQL upgrade$/\1/p' docs/admin/WikantikOperations.md)"
+    [[ -n "${sec}" ]] || fail "WikantikOperations.md has no 'Major PostgreSQL upgrade' section"
+    echo "${OUT}" | grep -qF "section ${sec}." || fail "refusal does not point at runbook section ${sec}: ${OUT}"
     [[ "$(cmds | wc -l)" -eq 1 ]] || fail "more than the topology query ran: $(cmds)"
     ok "pg_upgrade refuses the single topology"
 }

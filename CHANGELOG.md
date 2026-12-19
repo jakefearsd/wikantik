@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Housekeeping only; the running application is unchanged from 2.9.22:
+  - The last work-module guard tests are gone (`wka_` bearer handling, the sidebar `/work` link), and a CSRF test no longer uses `/work` as its near-miss path.
+  - Build-only `semver` raised to 6.3.2 / 7.8.6 (GHSA-rfgr-cjwv-66j6); the `pg-upgrade` script test reads the runbook section number instead of hard-coding it.
+
 ## [2.9.22] - 2026-12-19
 
 - Housekeeping only; the running application is unchanged from 2.9.21:

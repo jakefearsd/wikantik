@@ -126,9 +126,11 @@ final class EmbeddingRunner {
                 stager.commit( store, modelCode );
             }
         } catch ( final SQLException e ) {
-            LOG.warn( "{} stopped; uncommitted tail dropped (model={}, staged={}): {}",
-                opName, modelCode, upserted[ 0 ], e.getMessage(), e );
-            throw new RuntimeException( opName + " failed for " + modelCode, e );
+            // Without the statement: a batch failure quotes the whole batch SQL, vectors included.
+            final SQLException safe = EmbeddingWriteFailures.withoutStatement( e );
+            LOG.warn( "{} stopped; uncommitted tail dropped (model={}, staged={}, sqlState={}): {}",
+                opName, modelCode, upserted[ 0 ], safe.getSQLState(), safe.getMessage(), safe );
+            throw new RuntimeException( opName + " failed for " + modelCode, safe );
         } catch ( final RuntimeException e ) {
             LOG.warn( "{} stopped on runtime error; uncommitted tail dropped (model={}, staged={}): {}",
                 opName, modelCode, upserted[ 0 ], e.getMessage(), e );
@@ -162,9 +164,10 @@ final class EmbeddingRunner {
             return 0;
         }
         final int[] upserted = { 0 };
+        List< EmbeddingRowStore.ChunkRow > rows = List.of();
         try {
             final UUID[] idArray = chunkIds.toArray( UUID[]::new );
-            final List< EmbeddingRowStore.ChunkRow > rows = store.readChunksByIds( idArray );
+            rows = store.readChunksByIds( idArray );
             final EmbeddingStager stager = newStager( 0 );
 
             // Embed everything with no connection held, then write once: all-or-nothing for the page.
@@ -178,14 +181,33 @@ final class EmbeddingRunner {
                 stager.commit( store, modelCode );
             }
         } catch ( final SQLException e ) {
-            LOG.warn( "indexChunks rolled back (model={}, ids={}): {}",
-                modelCode, chunkIds.size(), e.getMessage(), e );
-            throw new RuntimeException( "indexChunks failed for " + modelCode, e );
+            throw rolledBack( e, EmbeddingWriteFailures.pages( rows ), chunkIds.size(), modelCode );
         } catch ( final RuntimeException e ) {
-            LOG.warn( "indexChunks rolled back on runtime error (model={}, ids={}): {}",
-                modelCode, chunkIds.size(), e.getMessage(), e );
+            LOG.warn( "indexChunks rolled back on runtime error (page={}, chunks={}, model={}): {}",
+                EmbeddingWriteFailures.pages( rows ), chunkIds.size(), modelCode, e.getMessage(), e );
             throw e;
         }
         return upserted[ 0 ];
+    }
+
+    /**
+     * Logs a failed chunk-set write and returns the exception to throw. Never logs the vector or the batch SQL. The
+     * benign race, a newer save of the page deleting these chunks while their vectors were computed (the upsert then
+     * fails its {@code chunk_id} foreign key), is one INFO line with no stack trace; anything else is a WARN with
+     * its stack trace.
+     */
+    private static RuntimeException rolledBack( final SQLException e, final String pages, final int chunks,
+                                                final String modelCode ) {
+        final String sqlState = EmbeddingWriteFailures.sqlState( e );
+        if ( EmbeddingWriteFailures.chunksReplaced( e ) ) {
+            LOG.info( "indexChunks skipped: a newer save replaced the chunks before their embeddings were written "
+                + "(page={}, chunks={}, model={}, sqlState={})", pages, chunks, modelCode, sqlState );
+            return new EmbeddingIndexService.ChunksReplacedException( "indexChunks superseded for page " + pages );
+        }
+        final SQLException safe = EmbeddingWriteFailures.withoutStatement( e );
+        LOG.warn( "indexChunks rolled back (page={}, chunks={}, model={}, sqlState={}): {}",
+            pages, chunks, modelCode, sqlState, safe.getMessage(), safe );
+        return new RuntimeException( "indexChunks failed for " + modelCode + " (page=" + pages + ", sqlState="
+            + sqlState + ")", safe );
     }
 }

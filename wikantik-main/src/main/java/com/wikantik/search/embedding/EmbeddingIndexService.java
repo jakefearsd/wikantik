@@ -309,4 +309,17 @@ public class EmbeddingIndexService {
             throw new IllegalArgumentException( "modelCode must not be blank" );
         }
     }
+
+    /**
+     * Thrown by {@link #indexChunks} when a newer save of the page deleted the chunks while their vectors were being
+     * computed: the newer save re-embeds their successors, so nothing is lost. Already logged, once, where it
+     * happened; carries no stack trace.
+     */
+    public static final class ChunksReplacedException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        ChunksReplacedException( final String message ) {
+            super( message, null, false, false );
+        }
+    }
 }

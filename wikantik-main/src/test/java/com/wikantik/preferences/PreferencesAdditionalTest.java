@@ -77,7 +77,7 @@ class PreferencesAdditionalTest {
         when( session.getAttribute( Preferences.SESSIONPREFS ) ).thenReturn( prefs );
 
         final HttpServletRequest req = mock( HttpServletRequest.class );
-        when( req.getSession() ).thenReturn( session );
+        when( req.getSession( false ) ).thenReturn( session );
         when( req.getLocale() ).thenReturn( Locale.getDefault() );
 
         final Context ctx = mock( Context.class );
@@ -98,7 +98,7 @@ class PreferencesAdditionalTest {
         when( session.getAttribute( Preferences.SESSIONPREFS ) ).thenReturn( prefs );
 
         final HttpServletRequest req = mock( HttpServletRequest.class );
-        when( req.getSession() ).thenReturn( session );
+        when( req.getSession( false ) ).thenReturn( session );
 
         final Context ctx = mock( Context.class );
         when( ctx.getHttpRequest() ).thenReturn( req );
@@ -119,7 +119,7 @@ class PreferencesAdditionalTest {
         when( session.getAttribute( Preferences.SESSIONPREFS ) ).thenReturn( prefs );
 
         final HttpServletRequest req = mock( HttpServletRequest.class );
-        when( req.getSession() ).thenReturn( session );
+        when( req.getSession( false ) ).thenReturn( session );
 
         final Context ctx = mock( Context.class );
         when( ctx.getHttpRequest() ).thenReturn( req );
@@ -178,7 +178,7 @@ class PreferencesAdditionalTest {
     void getLocaleFromRequestLocaleWhenNoPrefs() {
         final HttpServletRequest req = mock( HttpServletRequest.class );
         final HttpSession session = mock( HttpSession.class );
-        when( req.getSession() ).thenReturn( session );
+        when( req.getSession( false ) ).thenReturn( session );
         when( session.getAttribute( Preferences.SESSIONPREFS ) ).thenReturn( null );
         when( req.getLocale() ).thenReturn( Locale.ITALIAN );
 
@@ -240,7 +240,7 @@ class PreferencesAdditionalTest {
         when( session.getAttribute( Preferences.SESSIONPREFS ) ).thenReturn( prefs );
 
         final HttpServletRequest req = mock( HttpServletRequest.class );
-        when( req.getSession() ).thenReturn( session );
+        when( req.getSession( false ) ).thenReturn( session );
         when( req.getLocale() ).thenReturn( Locale.US );
 
         final Context ctx = mock( Context.class );

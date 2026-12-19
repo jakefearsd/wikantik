@@ -175,7 +175,8 @@ public class SessionMonitor implements HttpSessionListener {
         if( request == null ) {
             throw new IllegalArgumentException( "Request cannot be null." );
         }
-        remove( request.getSession() );
+        // Only a session that exists: removing must not create one.
+        java.util.Optional.ofNullable( request.getSession( false ) ).ifPresent( this::remove );
     }
 
     /**

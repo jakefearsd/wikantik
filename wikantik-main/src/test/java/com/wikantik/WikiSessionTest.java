@@ -493,18 +493,19 @@ public class WikiSessionTest {
     }
 
     /**
-     * A Basic-auth request must take the session-creating branch: BasicAuthFilter does
-     * find()-then-login on the returned session, so it must resolve to a persistent
+     * A Basic-auth request that names a session (here a stale cookie) must take the session-creating branch:
+     * BasicAuthFilter does find()-then-login on the returned session, so it must resolve to a persistent
      * registered session, never the shared transient guest (which login would corrupt).
      */
     @Test
-    void basicAuthRequestCreatesSession() {
+    void basicAuthRequestNamingASessionCreatesSession() {
         final HttpSession newSession = Mockito.mock( HttpSession.class );
         Mockito.doReturn( "basic-session-xyz" ).when( newSession ).getId();
 
         final HttpServletRequest request = Mockito.mock( HttpServletRequest.class );
         Mockito.doReturn( null ).when( request ).getSession( false );
         Mockito.doReturn( newSession ).when( request ).getSession();
+        Mockito.doReturn( "stale-session-id" ).when( request ).getRequestedSessionId();
         Mockito.doReturn( null ).when( request ).getUserPrincipal();
         Mockito.doReturn( null ).when( request ).getCookies();
         Mockito.doReturn( "Basic dXNlcjpwYXNz" ).when( request ).getHeader( "Authorization" );
@@ -514,6 +515,72 @@ public class WikiSessionTest {
 
         // Session-creating branch: no-arg getSession() WAS called.
         Mockito.verify( request, Mockito.atLeastOnce() ).getSession();
+    }
+
+    /**
+     * A cookieless Basic request outside BasicAuthFilter's paths authenticates nothing: it resolves to the
+     * anonymous transient guest and creates no HttpSession.
+     */
+    @Test
+    void cookielessBasicRequestWithoutARequestScopedSessionIsAnonymousAndCreatesNoSession() {
+        final HttpServletRequest request = Mockito.mock( HttpServletRequest.class );
+        Mockito.doReturn( null ).when( request ).getSession( false );
+        Mockito.doReturn( null ).when( request ).getRequestedSessionId();
+        Mockito.doReturn( null ).when( request ).getUserPrincipal();
+        Mockito.doReturn( null ).when( request ).getCookies();
+        Mockito.doReturn( "Basic dXNlcjpwYXNz" ).when( request ).getHeader( "Authorization" );
+        Mockito.doReturn( Locale.ROOT ).when( request ).getLocale();
+        final int before = SessionMonitor.getInstance( m_engine ).sessions();
+
+        final Session result = WikiSession.getWikiSession( m_engine, request );
+
+        Assertions.assertFalse( result.isAuthenticated() );
+        Assertions.assertEquals( before, SessionMonitor.getInstance( m_engine ).sessions() );
+        Mockito.verify( request, Mockito.never() ).getSession();
+        Mockito.verify( request, Mockito.never() ).getSession( true );
+    }
+
+    /**
+     * The request-scoped session of a stateless request wins for that request, creates no HttpSession, is
+     * registered nowhere in the session monitor, and leaves the event dispatcher when it is closed.
+     */
+    @Test
+    void requestScopedSessionResolvesForItsRequestOnlyAndLeavesTheDispatcherOnClose() {
+        final java.util.Map< String, Object > attrs = new java.util.HashMap<>();
+        final HttpServletRequest request = Mockito.mock( HttpServletRequest.class );
+        Mockito.doAnswer( inv -> attrs.put( inv.getArgument( 0 ), inv.getArgument( 1 ) ) ).when( request )
+            .setAttribute( Mockito.anyString(), Mockito.any() );
+        Mockito.doAnswer( inv -> attrs.get( ( String ) inv.getArgument( 0 ) ) ).when( request ).getAttribute( Mockito.anyString() );
+        Mockito.doAnswer( inv -> attrs.remove( ( String ) inv.getArgument( 0 ) ) ).when( request ).removeAttribute( Mockito.anyString() );
+        Mockito.doReturn( "Basic dXNlcjpwYXNz" ).when( request ).getHeader( "Authorization" );
+        Mockito.doReturn( Locale.ROOT ).when( request ).getLocale();
+        final int before = SessionMonitor.getInstance( m_engine ).sessions();
+        final com.wikantik.auth.SessionEventDispatcher dispatcher = com.wikantik.auth.SessionEventDispatcher.forEngine(
+            m_engine, m_engine.getManager( com.wikantik.auth.authorize.GroupManager.class ),
+            m_engine.getManager( com.wikantik.auth.AuthenticationManager.class ),
+            m_engine.getManager( com.wikantik.auth.UserManager.class ) );
+
+        final WikiSession scoped = ( WikiSession ) RequestScopedSessions.open( m_engine, request );
+
+        Assertions.assertTrue( RequestScopedSessions.isBoundTo( scoped, request ) );
+        Assertions.assertFalse( scoped.isAuthenticated() );
+        Assertions.assertSame( scoped, WikiSession.getWikiSession( m_engine, request ) );
+        Assertions.assertTrue( dispatcher.isRegistered( scoped ), "a login on it must reach it while the request runs" );
+        final HttpServletRequest otherRequest = Mockito.mock( HttpServletRequest.class );
+        final WikiSession other = ( WikiSession ) RequestScopedSessions.open( m_engine, otherRequest );
+        Assertions.assertNotSame( scoped, other, "every request gets its own session" );
+        Assertions.assertFalse( RequestScopedSessions.isBoundTo( scoped, otherRequest ), "bound to its own request only" );
+        dispatcher.unregister( other );
+
+        RequestScopedSessions.close( request );
+
+        Assertions.assertFalse( dispatcher.isRegistered( scoped ) );
+        Assertions.assertNull( attrs.get( RequestScopedSessions.ATTRIBUTE ) );
+        Assertions.assertFalse( RequestScopedSessions.isBoundTo( scoped, request ) );
+        Assertions.assertEquals( before, SessionMonitor.getInstance( m_engine ).sessions() );
+        Mockito.verify( request, Mockito.never() ).getSession();
+        Mockito.verify( request, Mockito.never() ).getSession( true );
+        RequestScopedSessions.close( request );   // idempotent
     }
 
     // ---------------------------------------------------------------------------

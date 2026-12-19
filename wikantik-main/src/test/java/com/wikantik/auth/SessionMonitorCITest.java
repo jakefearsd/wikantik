@@ -132,12 +132,23 @@ class SessionMonitorCITest {
     // ---- remove(HttpServletRequest): removes session via request ----
 
     @Test
+    void removeByRequestWithoutASessionCreatesNone() {
+        final HttpServletRequest request = mock( HttpServletRequest.class );
+        when( request.getSession( false ) ).thenReturn( null );
+
+        monitor.remove( request );
+
+        org.mockito.Mockito.verify( request, org.mockito.Mockito.never() ).getSession();
+        org.mockito.Mockito.verify( request, org.mockito.Mockito.never() ).getSession( true );
+    }
+
+    @Test
     void removeByRequestRemovesSession() {
         final HttpSession httpSession = mock( HttpSession.class );
         when( httpSession.getId() ).thenReturn( "remove-by-request-" + System.nanoTime() );
 
         final HttpServletRequest request = mock( HttpServletRequest.class );
-        when( request.getSession() ).thenReturn( httpSession );
+        when( request.getSession( false ) ).thenReturn( httpSession );
 
         final Session created = monitor.find( httpSession );
         assertNotNull( created );

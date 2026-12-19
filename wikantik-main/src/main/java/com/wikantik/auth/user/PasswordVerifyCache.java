@@ -20,6 +20,7 @@ package com.wikantik.auth.user;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Ticker;
 import com.github.benmanes.caffeine.cache.stats.CacheStats;
 import com.wikantik.util.CryptoUtil;
 
@@ -29,6 +30,12 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Short-TTL cache of successful bcrypt password verifications — mirrors the pattern
@@ -63,6 +70,11 @@ import java.util.Optional;
  * <p>The cached value is a boolean verdict only; the key is a one-way SHA-256 digest and holds
  * no reversible credential material — the plaintext password is never stored.</p>
  *
+ * <p><b>No caller waits on an expiring entry.</b> A hit in the last quarter of the TTL (after 45 s at the default
+ * 60 s) is served at once and re-verified by one background task (see {@link #refreshAhead}), which rewrites the
+ * entry; before, every caller arriving as the entry expired queued behind one inline bcrypt verify (22 s of blocked
+ * request threads in a 30-minute soak, 2026-12-18). An unused entry still expires at the TTL.</p>
+ *
  * <p>Configurable via the {@value #TTL_PROPERTY} system property (default
  * {@value #DEFAULT_TTL_SECONDS}s); a value {@code <= 0} disables the cache entirely — every
  * call then pays the full bcrypt cost.</p>
@@ -78,15 +90,32 @@ final class PasswordVerifyCache {
     /** {@code null} when the cache is disabled (ttlSeconds <= 0). */
     private final Cache< String, Boolean > cache;
 
+    /** Age at which a hit re-verifies its entry in the background: three quarters of the TTL. */
+    private final long refreshAfterNanos;
+
+    /** Runs the background re-verifications; never the caller's thread. */
+    private final Executor refresher;
+
+    /** Keys with a background re-verification in flight, so a burst of callers starts at most one each. */
+    private final Set< String > refreshing = ConcurrentHashMap.newKeySet();
+
     PasswordVerifyCache() {
         this( resolveTtlSeconds() );
     }
 
     /** Package-private: lets tests exercise a specific TTL without the system property. */
     PasswordVerifyCache( final long ttlSeconds ) {
+        this( ttlSeconds, Ticker.systemTicker(), ForkJoinPool.commonPool() );
+    }
+
+    /** Package-private: lets tests drive the clock and run refreshes when they choose. */
+    PasswordVerifyCache( final long ttlSeconds, final Ticker ticker, final Executor refresher ) {
+        this.refreshAfterNanos = TimeUnit.SECONDS.toNanos( Math.max( ttlSeconds, 0L ) ) / 4L * 3L;
+        this.refresher = refresher;
         this.cache = ttlSeconds <= 0 ? null : Caffeine.newBuilder()
                 .expireAfterWrite( Duration.ofSeconds( ttlSeconds ) )
                 .maximumSize( 10_000 )
+                .ticker( ticker )
                 .recordStats()
                 .build();
     }
@@ -118,8 +147,10 @@ final class PasswordVerifyCache {
      * the authoritative, cached verdict.
      *
      * <p>Uses Caffeine's {@code get(key, loader)}, not {@code getIfPresent} + a later
-     * {@code put}: the loader runs under a per-key lock, so requests that pile up the instant an
-     * entry expires share ONE bcrypt verify instead of each recomputing the same hash.</p>
+     * {@code put}: the loader runs under a per-key lock, so requests that pile up on a missing
+     * entry share ONE bcrypt verify instead of each recomputing the same hash. A hit on an entry
+     * near its expiry schedules a background re-verify ({@link #refreshAhead}) so that, for a
+     * client that keeps calling, the entry never expires under it.</p>
      */
     Optional< Boolean > tryVerify( final String loginName, final String password, final String storedPassword ) {
         if( cache == null ) {
@@ -129,7 +160,47 @@ final class PasswordVerifyCache {
         if( key == null ) {
             return Optional.empty();
         }
-        return Optional.of( cache.get( key, k -> verifyBcrypt( password, storedPassword ) ) != null );
+        final boolean verified = cache.get( key, k -> verifyBcrypt( password, storedPassword ) ) != null;
+        if( verified ) {
+            refreshAhead( key, password, storedPassword );
+        }
+        return Optional.of( verified );
+    }
+
+    /**
+     * Refresh-ahead for an entry in the last quarter of its TTL: the caller is served the cached verdict at once,
+     * and one background task re-runs the bcrypt verify for the same (password, stored hash) pair and rewrites the
+     * entry, so a client that keeps calling never meets an expired entry and never waits on bcrypt. An entry nobody
+     * uses still expires at its TTL, and then its next caller verifies inline exactly as before.
+     *
+     * <p>This changes nothing about what the cache can accept. The verdict is a fact about the pair, and the key
+     * binds the stored hash: a password change gives a new key (a refresh of the old pair writes an entry no lookup
+     * reaches again), while lock, disable and delete are checked by the login module on the profile it fetched for
+     * this very call, never read from here.</p>
+     */
+    private void refreshAhead( final String key, final String password, final String storedPassword ) {
+        final long age = cache.policy().expireAfterWrite()
+                .map( p -> p.ageOf( key, TimeUnit.NANOSECONDS ).orElse( 0L ) ).orElse( 0L );
+        if( age < refreshAfterNanos || !refreshing.add( key ) ) {
+            return;
+        }
+        try {
+            refresher.execute( () -> {
+                try {
+                    final Boolean verdict = verifyBcrypt( password, storedPassword );
+                    if( verdict != null ) {
+                        cache.put( key, verdict );
+                    } else {
+                        cache.invalidate( key );
+                    }
+                } finally {
+                    refreshing.remove( key );
+                }
+            } );
+        } catch( final RejectedExecutionException e ) {
+            refreshing.remove( key );
+            AbstractUserDatabase.LOG.debug( "Password verify refresh not scheduled ({}); the entry expires at its TTL", e.getMessage() );
+        }
     }
 
     /**

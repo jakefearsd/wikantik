@@ -18,6 +18,7 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.RequestScopedSessions;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.spi.Wiki;
@@ -25,6 +26,8 @@ import com.wikantik.auth.AuthenticationManager;
 import com.wikantik.auth.WikiSecurityException;
 import com.wikantik.auth.subsystem.AuthSubsystemBridge;
 
+import jakarta.servlet.AsyncEvent;
+import jakarta.servlet.AsyncListener;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
@@ -71,6 +74,13 @@ import java.util.Base64;
  * <p>Successful Basic logins are not cached — every request re-authenticates.
  * This is fine for REST automation latency and avoids the session-fixation
  * surface area of caching credentials in memory.</p>
+ *
+ * <p>A request that carries no session cookie (stateless automation: curl, cron,
+ * monitoring) creates no container session: it logs in on a request-scoped
+ * {@link WikiSession} that lives only as long as the request (see
+ * {@link RequestScopedSessions}). Before, each such request left a
+ * 60-minute {@code HttpSession} behind. A request that names a session (a session
+ * cookie, live or stale) logs into that session as it always did.</p>
  */
 public class BasicAuthFilter implements Filter {
 
@@ -116,6 +126,11 @@ public class BasicAuthFilter implements Filter {
             return;
         }
 
+        if ( isStateless( req ) ) {
+            serveStateless( req, resp, chain, username, password );
+            return;
+        }
+
         final Session session = Wiki.session().find( engine, req );
         // If the session is already authenticated as this user, don't re-login
         // on every request — saves a full bcrypt verify (~150-250ms at cost
@@ -128,7 +143,71 @@ public class BasicAuthFilter implements Filter {
             chain.doFilter( request, response );
             return;
         }
+        if ( authenticate( session, req, resp, username, password ) ) {
+            chain.doFilter( request, response );
+        }
+    }
 
+    /**
+     * A request with no live HTTP session that names none (no session cookie, no URL session id) authenticates with
+     * its credentials alone, and holds no session afterwards.
+     */
+    private static boolean isStateless( final HttpServletRequest req ) {
+        return req.getRequestedSessionId() == null && req.getSession( false ) == null;
+    }
+
+    /**
+     * Serves a stateless Basic request on its own request-scoped session ({@link RequestScopedSessions}): the
+     * login, the authorisation downstream and the audit trail are those of any session, but no {@link
+     * jakarta.servlet.http.HttpSession} is created, and the session is released when the request ends (when an
+     * asynchronous request completes, if the chain went asynchronous).
+     */
+    private void serveStateless( final HttpServletRequest req, final HttpServletResponse resp, final FilterChain chain,
+                                 final String username, final String password ) throws IOException, ServletException {
+        final Session session = RequestScopedSessions.open( engine, req );
+        try {
+            if ( authenticate( session, req, resp, username, password ) ) {
+                chain.doFilter( req, resp );
+            }
+        } finally {
+            release( req );
+        }
+    }
+
+    private static void release( final HttpServletRequest req ) {
+        if ( req.isAsyncStarted() ) {
+            req.getAsyncContext().addListener( new AsyncListener() {
+                @Override
+                public void onComplete( final AsyncEvent event ) {
+                    RequestScopedSessions.close( req );
+                }
+
+                @Override
+                public void onTimeout( final AsyncEvent event ) {
+                    RequestScopedSessions.close( req );
+                }
+
+                @Override
+                public void onError( final AsyncEvent event ) {
+                    RequestScopedSessions.close( req );
+                }
+
+                @Override
+                public void onStartAsync( final AsyncEvent event ) {
+                    event.getAsyncContext().addListener( this );
+                }
+            } );
+            return;
+        }
+        RequestScopedSessions.close( req );
+    }
+
+    /**
+     * Logs {@code session} in with the Basic credentials. On failure the 401 is written here and {@code false}
+     * returned; the failure is logged and audited exactly as before, whichever session it ran on.
+     */
+    private boolean authenticate( final Session session, final HttpServletRequest req, final HttpServletResponse resp,
+                                  final String username, final String password ) throws IOException {
         final AuthenticationManager authMgr = AuthSubsystemBridge.fromLegacyEngine( engine ).authentication();
         final boolean ok;
         try {
@@ -136,15 +215,14 @@ public class BasicAuthFilter implements Filter {
         } catch ( final WikiSecurityException e ) {
             LOG.warn( "Basic-auth login for '{}' raised: {}", username, e.getMessage() );
             sendUnauthorized( resp, "Authentication failed" );
-            return;
+            return false;
         }
         if ( !ok ) {
             SECURITY.warn( "Basic-auth login failed: user='{}' ip={}", username, req.getRemoteAddr() );
             sendUnauthorized( resp, "Invalid credentials" );
-            return;
+            return false;
         }
-
-        chain.doFilter( request, response );
+        return true;
     }
 
     @Override

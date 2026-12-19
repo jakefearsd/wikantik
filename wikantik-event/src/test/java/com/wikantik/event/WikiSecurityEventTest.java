@@ -172,4 +172,73 @@ class WikiSecurityEventTest {
         assertThrows( IllegalArgumentException.class,
                 () -> new WikiSecurityEvent( null, WikiSecurityEvent.LOGIN_FAILED, TEST_PRINCIPAL, null ) );
     }
+
+    // ---- security log level: a stateless request's login is DEBUG, everything else unchanged ----
+
+    /** Captures the SecurityLog lines (level + message) written while {@code action} runs. */
+    private static java.util.List< String > securityLogDuring( final Runnable action ) {
+        final java.util.List< String > lines = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final org.apache.logging.log4j.core.appender.AbstractAppender capture =
+            new org.apache.logging.log4j.core.appender.AbstractAppender( "SecurityLevelCapture", null, null, true,
+                org.apache.logging.log4j.core.config.Property.EMPTY_ARRAY ) {
+                @Override
+                public void append( final org.apache.logging.log4j.core.LogEvent event ) {
+                    lines.add( event.getLevel() + " " + event.getMessage().getFormattedMessage() );
+                }
+            };
+        final org.apache.logging.log4j.core.LoggerContext ctx =
+            ( org.apache.logging.log4j.core.LoggerContext ) org.apache.logging.log4j.LogManager.getContext( false );
+        final org.apache.logging.log4j.core.config.Configuration config = ctx.getConfiguration();
+        org.apache.logging.log4j.core.config.LoggerConfig own = config.getLoggerConfig( "SecurityLog" );
+        final boolean created = !"SecurityLog".equals( own.getName() );
+        if ( created ) {
+            own = new org.apache.logging.log4j.core.config.LoggerConfig( "SecurityLog", Level.ALL, false );
+            config.addLogger( "SecurityLog", own );
+        }
+        final Level previous = own.getLevel();
+        capture.start();
+        own.addAppender( capture, Level.ALL, null );
+        own.setLevel( Level.ALL );
+        ctx.updateLoggers();
+        try {
+            action.run();
+        } finally {
+            own.removeAppender( capture.getName() );
+            own.setLevel( previous );
+            if ( created ) {
+                config.removeLogger( "SecurityLog" );
+            }
+            ctx.updateLoggers();
+            capture.stop();
+        }
+        return lines;
+    }
+
+    private static java.util.List< String > levels( final java.util.List< String > lines ) {
+        return lines.stream().map( l -> l.substring( 0, l.indexOf( ' ' ) ) ).toList();
+    }
+
+    @Test
+    void aLoginIsLoggedAtInfo() {
+        final java.util.List< String > lines = securityLogDuring(
+            () -> new WikiSecurityEvent( TEST_SOURCE, WikiSecurityEvent.LOGIN_AUTHENTICATED, TEST_PRINCIPAL, "s" ) );
+        assertEquals( java.util.List.of( "INFO", "DEBUG" ), levels( lines ) );
+    }
+
+    @Test
+    void aStatelessRequestsLoginIsLoggedAtDebugOnly() {
+        final java.util.List< String > lines = securityLogDuring( () -> new WikiSecurityEvent( TEST_SOURCE,
+            WikiSecurityEvent.LOGIN_AUTHENTICATED, TEST_PRINCIPAL, "s",
+            java.util.Map.of( WikiSecurityEvent.ATTR_REQUEST_SCOPED, "true" ) ) );
+        assertEquals( java.util.List.of( "DEBUG" ), levels( lines ) );
+        assertTrue( lines.get( 0 ).contains( "LOGIN_AUTHENTICATED" ) && lines.get( 0 ).contains( "TestUser" ), lines.toString() );
+    }
+
+    @Test
+    void aStatelessRequestsFailureKeepsItsLevel() {
+        final java.util.List< String > lines = securityLogDuring( () -> new WikiSecurityEvent( TEST_SOURCE,
+            WikiSecurityEvent.LOGIN_FAILED, TEST_PRINCIPAL, "s",
+            java.util.Map.of( WikiSecurityEvent.ATTR_REQUEST_SCOPED, "true" ) ) );
+        assertEquals( "ERROR", levels( lines ).get( 0 ) );
+    }
 }

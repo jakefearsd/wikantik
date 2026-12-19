@@ -262,6 +262,24 @@ class AuthResourceTest {
         assertTrue( obj.get( "success" ).getAsBoolean() );
     }
 
+    /** A logout without a session (a stateless Basic caller) must not create one just to invalidate it. */
+    @Test
+    void testLogoutWithoutASessionCreatesNone() throws Exception {
+        final HttpServletRequest request = HttpMockFactory.createHttpRequest( "/api/auth/logout" );
+        Mockito.doReturn( "/logout" ).when( request ).getPathInfo();
+        Mockito.doReturn( new BufferedReader( new StringReader( "{}" ) ) ).when( request ).getReader();
+        Mockito.doReturn( null ).when( request ).getSession( false );
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        final StringWriter sw = new StringWriter();
+        Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
+
+        servlet.doPost( request, response );
+
+        assertTrue( gson.fromJson( sw.toString(), JsonObject.class ).get( "success" ).getAsBoolean() );
+        Mockito.verify( request, Mockito.never() ).getSession();
+        Mockito.verify( request, Mockito.never() ).getSession( true );
+    }
+
     @Test
     void testUnknownPostEndpoint() throws Exception {
         final String json = doPost( "unknown", new JsonObject() );

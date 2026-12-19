@@ -109,6 +109,25 @@ class AuditEventListenerTest {
         assertEquals( "user", e.actorType() );
     }
 
+    /** A stateless request's login (marked for the security log only) is audited as one ordinary login.ok row. */
+    @Test
+    void aStatelessRequestsLoginIsAuditedExactlyLikeAnyLogin() {
+        listener.actionPerformed( new WikiSecurityEvent( this, WikiSecurityEvent.LOGIN_AUTHENTICATED, named( "dora" ), null ) );
+        final AuditEntry plain = onlyEntry();
+        svc.recorded.clear();
+
+        listener.actionPerformed( new WikiSecurityEvent( this, WikiSecurityEvent.LOGIN_AUTHENTICATED, named( "dora" ), null,
+            java.util.Map.of( WikiSecurityEvent.ATTR_REQUEST_SCOPED, "true" ) ) );
+
+        final AuditEntry stateless = onlyEntry();
+        assertEquals( plain.eventType(), stateless.eventType() );
+        assertEquals( plain.category(), stateless.category() );
+        assertEquals( plain.outcome(), stateless.outcome() );
+        assertEquals( plain.actorPrincipal(), stateless.actorPrincipal() );
+        assertEquals( plain.actorType(), stateless.actorType() );
+        assertEquals( plain.detail(), stateless.detail() );
+    }
+
     @Test
     void missingPrincipalRecordsAnonymous() {
         listener.actionPerformed(

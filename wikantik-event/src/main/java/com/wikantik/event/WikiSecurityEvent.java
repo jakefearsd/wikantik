@@ -113,6 +113,13 @@ public final class WikiSecurityEvent extends WikiEvent {
     
     /** The security logging service. */
     private static final Logger LOG = LogManager.getLogger( "SecurityLog" );
+
+    /**
+     * Attribute marking a {@link #LOGIN_AUTHENTICATED} that authenticates one stateless request (HTTP Basic with no
+     * session cookie): such a login happens on every request, so the security log records it at DEBUG, not INFO.
+     * Audit listeners see the event unchanged.
+     */
+    public static final String ATTR_REQUEST_SCOPED = "requestScoped";
     
     private final transient Principal principal;
 
@@ -199,10 +206,15 @@ public final class WikiSecurityEvent extends WikiEvent {
             LOG.error( this );
         } else if( LOG.isEnabled( Level.WARN ) && ArrayUtils.contains( WARN_EVENTS, type ) ) {
             LOG.warn( this );
-        } else if( LOG.isEnabled( Level.INFO ) && ArrayUtils.contains( INFO_EVENTS, type ) ) {
+        } else if( LOG.isEnabled( Level.INFO ) && ArrayUtils.contains( INFO_EVENTS, type ) && !isRequestScopedLogin() ) {
             LOG.info( this );
         }
         LOG.debug( this );
+    }
+
+    /** A successful login of one stateless request; see {@link #ATTR_REQUEST_SCOPED}. */
+    private boolean isRequestScopedLogin() {
+        return getType() == LOGIN_AUTHENTICATED && "true".equals( attributes.get( ATTR_REQUEST_SCOPED ) );
     }
 
     /**

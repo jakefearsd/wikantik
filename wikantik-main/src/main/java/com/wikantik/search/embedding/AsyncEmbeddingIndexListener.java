@@ -209,6 +209,11 @@ public class AsyncEmbeddingIndexListener implements Consumer< List< UUID > >, Au
                 LOG.debug( "Async embedding reindex upserted {} of {} chunks (model={})",
                     upserted, chunkIds.size(), modelCode );
             }
+        } catch( final EmbeddingIndexService.ChunksReplacedException e ) {
+            // A newer save of the page replaced these chunks; its own reindex writes their successors. The indexer
+            // logged it once already (INFO, no stack); nothing to index here, and no second line.
+            LOG.trace( "Async embedding reindex superseded (model={}, chunks={}): {}", modelCode, chunkIds.size(),
+                e.getMessage() );
         } catch( final RuntimeException e ) {
             LOG.warn( "Async embedding reindex failed (model={}, chunks={}): {}",
                 modelCode, chunkIds.size(), e.getMessage(), e );

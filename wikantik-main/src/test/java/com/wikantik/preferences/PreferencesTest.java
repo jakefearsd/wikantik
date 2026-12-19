@@ -71,7 +71,7 @@ class PreferencesTest {
     void testGetPreferenceReturnsNullWhenNoPreferencesInSession() {
         final HttpServletRequest mockRequest = mock( HttpServletRequest.class );
         final HttpSession mockSession = mock( HttpSession.class );
-        doReturn( mockSession ).when( mockRequest ).getSession();
+        doReturn( mockSession ).when( mockRequest ).getSession( false );
         doReturn( null ).when( mockSession ).getAttribute( Preferences.SESSIONPREFS );
 
         final Context ctx = mock( Context.class );
@@ -79,6 +79,19 @@ class PreferencesTest {
 
         final String result = Preferences.getPreference( ctx, "SkinName" );
         assertNull( result, "Should return null when preferences not loaded" );
+    }
+
+    /** Rendering for a request without a session (anonymous, stateless Basic) must not create one to read prefs. */
+    @Test
+    void testGetPreferenceNeverCreatesASession() {
+        final HttpServletRequest mockRequest = mock( HttpServletRequest.class );
+        doReturn( null ).when( mockRequest ).getSession( false );
+        final Context ctx = mock( Context.class );
+        doReturn( mockRequest ).when( ctx ).getHttpRequest();
+
+        assertNull( Preferences.getPreference( ctx, "SkinName" ) );
+        org.mockito.Mockito.verify( mockRequest, org.mockito.Mockito.never() ).getSession();
+        org.mockito.Mockito.verify( mockRequest, org.mockito.Mockito.never() ).getSession( true );
     }
 
     @Test
@@ -91,7 +104,7 @@ class PreferencesTest {
         doReturn( prefs ).when( mockSession ).getAttribute( Preferences.SESSIONPREFS );
 
         final HttpServletRequest mockRequest = mock( HttpServletRequest.class );
-        doReturn( mockSession ).when( mockRequest ).getSession();
+        doReturn( mockSession ).when( mockRequest ).getSession( false );
 
         final Context ctx = mock( Context.class );
         doReturn( mockRequest ).when( ctx ).getHttpRequest();

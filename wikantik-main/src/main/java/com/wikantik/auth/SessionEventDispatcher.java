@@ -117,6 +117,20 @@ public final class SessionEventDispatcher implements WikiEventListener {
     }
 
     /**
+     * Remove {@code session} from the alive-set at once, without waiting for it to become unreachable. A
+     * request-scoped session (a stateless Basic-auth request) leaves when its request ends.
+     */
+    public void unregister( final WikiSession session ) {
+        if ( session == null ) return;
+        sessions.remove( session );
+    }
+
+    /** Is {@code session} in the alive-set, so that events naming it reach it? */
+    public boolean isRegistered( final WikiSession session ) {
+        return session != null && sessions.contains( session );
+    }
+
+    /**
      * Route the event to the sessions that can act on it: the one session it
      * names, or every alive session for an event that names none (group
      * changes). Events {@link WikiSession#actionPerformed} ignores outright (not

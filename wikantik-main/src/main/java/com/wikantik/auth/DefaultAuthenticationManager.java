@@ -316,7 +316,7 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
      */
     private void establish( final Session session, final Set< Principal > principals,
                             final LoginOrigin origin ) throws WikiSecurityException {
-        fireEvent( WikiSecurityEvent.LOGIN_AUTHENTICATED, getLoginPrincipal( principals ), session );
+        LoginAuthenticatedEvent.fire( this, getLoginPrincipal( principals ), session, origin.rotatedRequest() );
         for( final Principal principal : principals ) {
             fireEvent( WikiSecurityEvent.PRINCIPAL_ADD, principal, session );
         }
@@ -414,7 +414,7 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
             return;
         }
 
-        final HttpSession session = request.getSession();
+        final HttpSession session = request.getSession( false );
         final String sid = ( session == null ) ? "(null)" : session.getId();
         LOG.debug( "Invalidating Session for session ID= {}", sid );
         // Retrieve the associated Session and clear the Principal set

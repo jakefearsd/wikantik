@@ -27,6 +27,7 @@ import com.wikantik.api.core.Context;
 import com.wikantik.i18n.InternationalizationManager;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -64,7 +65,10 @@ public class Preferences extends HashMap< String,String > {
             return null;
         }
 
-        final Preferences prefs = (Preferences)request.getSession().getAttribute( SESSIONPREFS );
+        // Never create a session to read preferences: a request without one (anonymous, or a stateless Basic
+        // request) has no stored preferences, and rendering must not leave it holding a session.
+        final HttpSession session = request.getSession( false );
+        final Preferences prefs = session != null ? (Preferences)session.getAttribute( SESSIONPREFS ) : null;
         if( prefs != null ) {
             return prefs.get( name );
         }

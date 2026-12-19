@@ -351,8 +351,9 @@ public final class WikiSession implements Session {
         if ( engine == null || request == null ) {
             throw new IllegalArgumentException( "Request or engine cannot be null." );
         }
-        final SessionMonitor monitor = SessionMonitor.getInstance( engine );
-        monitor.remove( request.getSession() );
+        RequestScopedSessions.close( request );
+        // Only a session that exists: looking one up must not create it.
+        java.util.Optional.ofNullable( request.getSession( false ) ).ifPresent( SessionMonitor.getInstance( engine )::remove );
         guestSession.remove();
     }
 
@@ -382,6 +383,13 @@ public final class WikiSession implements Session {
         if ( request == null ) {
             LOG.debug( "Looking up WikiSession for NULL HttpRequest: returning guestSession()" );
             return staticGuestSession( engine );
+        }
+
+        // A stateless Basic-auth request carries its own request-scoped session (BasicAuthFilter): it wins for the
+        // whole request, so no HttpSession is created for it.
+        final Session scoped = RequestScopedSessions.find( engine, request );
+        if ( scoped != null ) {
+            return scoped;
         }
 
         // Fast path: fully-anonymous requests (crawlers, API readers, unauthenticated page views)

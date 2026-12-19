@@ -100,14 +100,10 @@ public class GoogleDriveAuthResource extends RestServletBase {
             final DriveAuthCoordinator coordinator ) throws IOException {
         final String stateParam = request.getParameter( "state" );
         final String code = request.getParameter( "code" );
-        final Object expectedState = request.getSession().getAttribute( STATE_ATTR );
-        final Object connectorId  = request.getSession().getAttribute( CONN_ATTR );
-        final Object returnToAttr = request.getSession().getAttribute( RETURN_TO_ATTR );
-        // single-use: clear regardless of outcome
-        request.getSession().removeAttribute( STATE_ATTR );
-        request.getSession().removeAttribute( CONN_ATTR );
-        request.getSession().removeAttribute( RETURN_TO_ATTR );
-        final String returnTo = returnToAttr != null ? returnToAttr.toString() : null;
+        final PendingAuthorization pending = PendingAuthorization.take( request );
+        final Object expectedState = pending.state();
+        final Object connectorId  = pending.connectorId();
+        final String returnTo = pending.returnTo() != null ? pending.returnTo().toString() : null;
         if ( expectedState == null || stateParam == null || !expectedState.equals( stateParam ) || connectorId == null ) {
             sendError( response, HttpServletResponse.SC_BAD_REQUEST, "Invalid or expired OAuth state" );
             return;
@@ -122,6 +118,25 @@ public class GoogleDriveAuthResource extends RestServletBase {
             rebuildBestEffort();   // fresh refresh token reaches the live connector
         }
         respondWithCallbackOutcome( request, response, result, connectorId, returnTo );
+    }
+
+    /** What {@code /authorize} left in the caller's session for the callback; every field is {@code null} when absent. */
+    private record PendingAuthorization( Object state, Object connectorId, Object returnTo ) {
+
+        /** Reads and clears it (single use, whatever the outcome). A callback without a session has nothing to match
+         *  and must not create a session to find that out. */
+        static PendingAuthorization take( final HttpServletRequest request ) {
+            final jakarta.servlet.http.HttpSession httpSession = request.getSession( false );
+            if ( httpSession == null ) {
+                return new PendingAuthorization( null, null, null );
+            }
+            final PendingAuthorization pending = new PendingAuthorization( httpSession.getAttribute( STATE_ATTR ),
+                httpSession.getAttribute( CONN_ATTR ), httpSession.getAttribute( RETURN_TO_ATTR ) );
+            httpSession.removeAttribute( STATE_ATTR );
+            httpSession.removeAttribute( CONN_ATTR );
+            httpSession.removeAttribute( RETURN_TO_ATTR );
+            return pending;
+        }
     }
 
     /** Builds the callback's response once the token exchange has run: a redirect back to the

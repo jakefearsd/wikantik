@@ -114,4 +114,116 @@ class PasswordVerifyCacheTest {
 
         assertEquals( 0L, cache.stats().hitCount(), "a different stored hash (e.g. after a password change) must miss the cache" );
     }
+
+    // ---- refresh-ahead: an entry about to expire never stalls its callers ----
+
+    /** A hand-driven clock for Caffeine. */
+    private static final class FakeTicker implements com.github.benmanes.caffeine.cache.Ticker {
+        private long nanos;
+
+        @Override
+        public long read() {
+            return nanos;
+        }
+
+        void advanceSeconds( final long seconds ) {
+            nanos += java.util.concurrent.TimeUnit.SECONDS.toNanos( seconds );
+        }
+    }
+
+    /** Holds submitted refreshes until the test runs them. */
+    private static final class QueuedExecutor implements java.util.concurrent.Executor {
+        final java.util.List< Runnable > queued = new java.util.ArrayList<>();
+
+        @Override
+        public void execute( final Runnable task ) {
+            queued.add( task );
+        }
+
+        void runAll() {
+            final java.util.List< Runnable > now = new java.util.ArrayList<>( queued );
+            queued.clear();
+            now.forEach( Runnable::run );
+        }
+    }
+
+    @Test
+    void anEntryNearItsExpiryIsServedAtOnceAndRefreshedOffTheCallersThread() {
+        final FakeTicker clock = new FakeTicker();
+        final QueuedExecutor refresher = new QueuedExecutor();
+        final PasswordVerifyCache cache = new PasswordVerifyCache( 60, clock, refresher );
+        final String password = "refresh-ahead-secret";
+        final String hash = CryptoUtil.getBcryptHash( password.getBytes( StandardCharsets.UTF_8 ) );
+
+        assertEquals( Optional.of( Boolean.TRUE ), cache.tryVerify( "login", password, hash ) );
+        assertEquals( 1L, cache.stats().loadCount() );
+
+        clock.advanceSeconds( 50 );
+        assertEquals( Optional.of( Boolean.TRUE ), cache.tryVerify( "login", password, hash ) );
+        assertEquals( Optional.of( Boolean.TRUE ), cache.tryVerify( "login", password, hash ) );
+        assertEquals( 1L, cache.stats().loadCount(), "no caller verifies inline while the entry is still live" );
+        assertEquals( 1, refresher.queued.size(), "one background refresh, however many callers arrive" );
+
+        refresher.runAll();
+        clock.advanceSeconds( 30 );   // 80 s after the first verify: past the old expiry, 30 s after the refresh
+        assertEquals( Optional.of( Boolean.TRUE ), cache.tryVerify( "login", password, hash ) );
+        assertEquals( 1L, cache.stats().loadCount(), "the refreshed entry serves the caller: nobody waited on bcrypt" );
+        assertEquals( 1L, cache.stats().missCount(), "only the very first call missed" );
+    }
+
+    @Test
+    void aRefreshLandingAfterAPasswordChangeNeverAdmitsTheOldPassword() {
+        final FakeTicker clock = new FakeTicker();
+        final QueuedExecutor refresher = new QueuedExecutor();
+        final PasswordVerifyCache cache = new PasswordVerifyCache( 60, clock, refresher );
+        final String oldPassword = "the-old-password";
+        final String newPassword = "the-new-password";
+        final String oldHash = CryptoUtil.getBcryptHash( oldPassword.getBytes( StandardCharsets.UTF_8 ) );
+        final String newHash = CryptoUtil.getBcryptHash( newPassword.getBytes( StandardCharsets.UTF_8 ) );
+
+        cache.tryVerify( "login", oldPassword, oldHash );
+        clock.advanceSeconds( 50 );
+        cache.tryVerify( "login", oldPassword, oldHash );   // schedules a refresh of the old verdict
+        // The password changes now: the profile's stored hash is newHash from here on.
+        assertEquals( Optional.of( Boolean.FALSE ), cache.tryVerify( "login", oldPassword, newHash ) );
+        refresher.runAll();                                  // the refresh of (old password, old hash) lands late
+
+        assertEquals( Optional.of( Boolean.FALSE ), cache.tryVerify( "login", oldPassword, newHash ),
+            "the old password is refused against the new stored hash, refresh or not" );
+        assertEquals( Optional.of( Boolean.TRUE ), cache.tryVerify( "login", newPassword, newHash ) );
+    }
+
+    @Test
+    void anEntryNobodyUsesStillExpiresAtItsTtl() {
+        final FakeTicker clock = new FakeTicker();
+        final QueuedExecutor refresher = new QueuedExecutor();
+        final PasswordVerifyCache cache = new PasswordVerifyCache( 60, clock, refresher );
+        final String password = "idle-secret";
+        final String hash = CryptoUtil.getBcryptHash( password.getBytes( StandardCharsets.UTF_8 ) );
+
+        cache.tryVerify( "login", password, hash );
+        clock.advanceSeconds( 61 );
+        cache.tryVerify( "login", password, hash );
+
+        assertEquals( 2L, cache.stats().loadCount(), "past the TTL the verdict is recomputed, as before" );
+        assertEquals( 0, refresher.queued.size() );
+    }
+
+    @Test
+    void aRefusedRefreshNeitherFailsTheCallerNorBlocksTheNextAttempt() {
+        final FakeTicker clock = new FakeTicker();
+        final int[] attempts = { 0 };
+        final PasswordVerifyCache cache = new PasswordVerifyCache( 60, clock, task -> {
+            attempts[ 0 ]++;
+            throw new java.util.concurrent.RejectedExecutionException( "pool shut down" );
+        } );
+        final String password = "rejected-refresh";
+        final String hash = CryptoUtil.getBcryptHash( password.getBytes( StandardCharsets.UTF_8 ) );
+
+        cache.tryVerify( "login", password, hash );
+        clock.advanceSeconds( 50 );
+        assertEquals( Optional.of( Boolean.TRUE ), cache.tryVerify( "login", password, hash ) );
+        assertEquals( Optional.of( Boolean.TRUE ), cache.tryVerify( "login", password, hash ) );
+        assertEquals( 2, attempts[ 0 ], "a refused refresh is retried by the next caller" );
+    }
 }

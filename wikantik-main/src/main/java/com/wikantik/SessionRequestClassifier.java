@@ -71,12 +71,15 @@ final class SessionRequestClassifier {
                 && !ApiKeyPrincipalRequest.AUTH_TYPE.equals( request.getAuthType() ) ) {
             return true;
         }
-        // 2b. A Basic-auth request authenticates this request (BasicAuthFilter does
-        //     find()-then-login on the returned session), so it must resolve to a
-        //     persistent session — never the shared transient guest. Bearer/API-key
-        //     is handled above via the API_KEY auth-type and stays stateless.
+        // 2b. A Basic-auth request that names a session (a session cookie, even a stale one) logs into a
+        //     persistent session (BasicAuthFilter does find()-then-login on the returned session), so it must
+        //     resolve to one — never the shared transient guest. A cookieless Basic request never comes here
+        //     to log in: BasicAuthFilter gives it its own request-scoped session (RequestScopedSessions),
+        //     which getWikiSession resolves before this classifier; on a path BasicAuthFilter does not cover,
+        //     its header authenticates nothing and the request is anonymous. Bearer/API-key is handled above
+        //     via the API_KEY auth-type and stays stateless.
         final String authz = request.getHeader( "Authorization" );
-        if ( authz != null && authz.regionMatches( true, 0, "Basic ", 0, 6 ) ) {
+        if ( authz != null && authz.regionMatches( true, 0, "Basic ", 0, 6 ) && request.getRequestedSessionId() != null ) {
             return true;
         }
         // 3. Scan cookies for any identity-bearing name.

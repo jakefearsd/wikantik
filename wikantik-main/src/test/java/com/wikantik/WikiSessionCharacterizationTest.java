@@ -314,10 +314,19 @@ class WikiSessionCharacterizationTest {
     }
 
     @Test
-    void basicAuthorizationHeaderRequiresPersistentSessionCaseInsensitively() {
+    void basicAuthorizationHeaderNamingASessionRequiresPersistentSessionCaseInsensitively() {
         final HttpServletRequest request = anonymousRequest();
         Mockito.doReturn( "bAsIc dXNlcjpwdw==" ).when( request ).getHeader( "Authorization" );
+        Mockito.doReturn( "stale-session-id" ).when( request ).getRequestedSessionId();
         assertFalse( sharesThreadGuest( request ) );
+    }
+
+    /** A cookieless Basic request logs in on its own request-scoped session (BasicAuthFilter), never through here. */
+    @Test
+    void cookielessBasicAuthorizationHeaderAloneStaysAnonymous() {
+        final HttpServletRequest request = anonymousRequest();
+        Mockito.doReturn( "Basic dXNlcjpwdw==" ).when( request ).getHeader( "Authorization" );
+        assertTrue( sharesThreadGuest( request ) );
     }
 
     @Test

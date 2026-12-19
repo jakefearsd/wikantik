@@ -261,6 +261,9 @@ public class AuthResource extends RestServletBase {
         // returns a transient shared guest for cookieless requests; credentials arrive in
         // the body (not detectable as an auth signal), so force the session here — find()
         // then resolves the real, registered WikiSession that login() authenticates.
+        // A cookieless Basic header on this request gave it a request-scoped session; the form login is about the
+        // persistent session, so let find() resolve that one.
+        com.wikantik.RequestScopedSessions.close( request );
         request.getSession( true );
         final Session wikiSession = Wiki.session().find( engine, request );
 
@@ -321,7 +324,12 @@ public class AuthResource extends RestServletBase {
         // silently re-authenticated from it on the next request.
         com.wikantik.auth.login.CookieAuthenticationLoginModule
                 .clearLoginCookie( getEngine(), request, response );
-        request.getSession().invalidate();
+        // Invalidate only a session that exists: creating one just to invalidate it would hand a stateless
+        // (cookieless) caller a session cookie.
+        final var httpSession = request.getSession( false );
+        if ( httpSession != null ) {
+            httpSession.invalidate();
+        }
 
         final Map< String, Object > result = new LinkedHashMap<>();
         result.put( "success", true );

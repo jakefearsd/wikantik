@@ -59,22 +59,33 @@ class InsightsSharedStoreTest {
         ds = PostgresTestDb.createDataSource();
     }
 
+    private com.wikantik.jdbc.guard.WriteGuards.Installed guard;
+
+    private static com.wikantik.jdbc.guard.WriteGuard openButNotTheOpenSingleton() {
+        final com.wikantik.jdbc.guard.WriteGuard g = mock( com.wikantik.jdbc.guard.WriteGuard.class );
+        when( g.isOpen() ).thenReturn( true );
+        return g;
+    }
+
     @org.junit.jupiter.api.AfterEach
     void release() {
+        guard.close();
         com.wikantik.insights.JdbcInsightsStore.release( ds );   // the memo must not leak into the next test
+        com.wikantik.insights.JdbcInsightsStore.open( ds );
     }
 
     @BeforeEach
     void clean() {
+        guard = com.wikantik.jdbc.guard.WriteGuards.install( openButNotTheOpenSingleton() );   // non-OPEN guard, writes allowed: lease mode
         PostgresTestDb.truncate( "search_visibility_snapshot" );
     }
 
     private static final class Reader extends InsightsResource {
-        @Override DataSource dataSource() { return ds; }
+        @Override DataSource dataSource() { return com.wikantik.jdbc.guard.WriteGuards.wrap( ds ); }   // a new wrapper per lookup, as in lease mode
     }
 
     private static final class Ingester extends InsightsIngestResource {
-        @Override DataSource dataSource() { return ds; }
+        @Override DataSource dataSource() { return com.wikantik.jdbc.guard.WriteGuards.wrap( ds ); }   // a new wrapper per lookup, as in lease mode
     }
 
     private static final class Body extends ServletInputStream {

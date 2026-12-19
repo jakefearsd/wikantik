@@ -43,4 +43,22 @@ class InsightsBackgroundReleaseTest {
         assertNotSame( before, after );
         JdbcInsightsStore.release( ds );
     }
+
+    @Test
+    void theStoreIsReleasedOnlyAfterEveryOtherPartHasStopped() {
+        final DataSource ds = mock( DataSource.class );
+        final InsightsBackground background = new InsightsBackground();
+        final JdbcInsightsStore registered = JdbcInsightsStore.shared( ds );
+        // Registered BEFORE the scheduler part, as the boot step does; the release must still run last.
+        background.releaseStoreOnClose( ds );
+        final java.util.concurrent.atomic.AtomicReference< JdbcInsightsStore > seenWhileStopping =
+            new java.util.concurrent.atomic.AtomicReference<>();
+        background.add( () -> seenWhileStopping.set( JdbcInsightsStore.shared( ds ) ) );   // a scheduler's last tick
+
+        background.close();
+
+        assertSame( registered, seenWhileStopping.get(), "a scheduler still stopping must see the live shared store" );
+        JdbcInsightsStore.open( ds );
+        JdbcInsightsStore.release( ds );
+    }
 }

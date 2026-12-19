@@ -34,13 +34,17 @@ public final class InsightsBackground implements AutoCloseable {
 
     private final List< AutoCloseable > parts = new CopyOnWriteArrayList<>();
 
+    /** Closed after every part has stopped, so nothing running still uses what they release. */
+    private final List< AutoCloseable > last = new CopyOnWriteArrayList<>();
+
     void add( final AutoCloseable part ) {
         parts.add( part );
     }
 
     /** At close, drops the shared insights store of {@code ds} so nothing is retained after engine shutdown. */
     public void releaseStoreOnClose( final javax.sql.DataSource ds ) {
-        add( () -> com.wikantik.insights.JdbcInsightsStore.release( ds ) );
+        com.wikantik.insights.JdbcInsightsStore.open( ds );   // a restarted engine shares stores again
+        last.add( () -> com.wikantik.insights.JdbcInsightsStore.release( ds ) );
     }
 
     boolean isEmpty() {
@@ -49,7 +53,12 @@ public final class InsightsBackground implements AutoCloseable {
 
     @Override
     public void close() {
-        for ( final AutoCloseable part : parts ) {
+        closeAll( parts );
+        closeAll( last );
+    }
+
+    private static void closeAll( final List< AutoCloseable > list ) {
+        for ( final AutoCloseable part : list ) {
             try {
                 part.close();
             } catch ( final Exception e ) {
@@ -57,6 +66,6 @@ public final class InsightsBackground implements AutoCloseable {
                         e.getMessage(), e );
             }
         }
-        parts.clear();
+        list.clear();
     }
 }

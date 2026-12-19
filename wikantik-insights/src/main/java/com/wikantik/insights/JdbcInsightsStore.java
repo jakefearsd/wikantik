@@ -20,6 +20,9 @@ package com.wikantik.insights;
 
 import com.wikantik.jdbc.Jdbc;
 
+import com.wikantik.jdbc.guard.GuardedDataSource;
+import com.wikantik.jdbc.guard.WriteGuards;
+
 import javax.sql.DataSource;
 import java.time.LocalDate;
 import java.util.List;
@@ -39,25 +42,63 @@ public class JdbcInsightsStore implements InsightsStore {
     private final JdbcImportedOpportunities imported;
     private final JdbcCtrCurves ctrCurves;
 
-    /** Strong on purpose: a store references its DataSource, so weak keys would never be collected. See {@link #release}. */
+    /**
+     * Keyed on the RAW DataSource. In lease mode every JNDI lookup returns a new {@code GuardedDataSource} over the
+     * same raw pool (it has no equals/hashCode), so keying on the wrapper would register a new store per request.
+     * Strong on purpose: a store references its DataSource, so weak keys would never be collected; the lifetime is
+     * explicit, see {@link #release}.
+     */
     private static final Map< DataSource, JdbcInsightsStore > SHARED = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
-     * The one store (and so the one aggregate memo) for {@code dataSource} in this JVM. Everything on the request
-     * path (the reads, the ingest, the opportunity service) must use this, so an ingest invalidates the memo that
-     * the readers consult and a repeated read hits it; {@code new JdbcInsightsStore(ds)} would be a private memo.
+     * Raw DataSources whose owner has shut down and not been reopened. Weak, so a closed pool can still be collected.
      */
-    public static JdbcInsightsStore shared( final DataSource dataSource ) {
-        return SHARED.computeIfAbsent( dataSource, JdbcInsightsStore::new );
+    private static final java.util.Set< DataSource > RELEASED =
+            java.util.Collections.newSetFromMap( java.util.Collections.synchronizedMap( new java.util.WeakHashMap<>() ) );
+
+    private static DataSource raw( final DataSource dataSource ) {
+        return dataSource instanceof GuardedDataSource g ? g.raw() : dataSource;
     }
 
     /**
-     * Forgets the shared store of {@code dataSource}; called when the engine that owns the DataSource shuts down, so
-     * nothing is retained after shutdown and a restarted engine (or a new pool) gets a fresh store and memo.
+     * The one store (and so the one aggregate memo) for the pool behind {@code dataSource} in this JVM, whichever
+     * guarded wrapper of it the caller holds. Everything on the request path (the reads, the ingest, the opportunity
+     * service) must use this, so an ingest invalidates the memo that the readers consult and a repeated read hits it;
+     * {@code new JdbcInsightsStore(ds)} would be a private memo.
+     *
+     * <p>The store keeps the first caller's DataSource for its queries; a raw one is wrapped in the installed write
+     * guard, so writes are guarded either way. All {@code GuardedDataSource}s share the one process-wide guard
+     * ({@code WriteGuards.current()}, installed once by lease mode and read live by {@code guard.isOpen()}), so which
+     * wrapper is kept does not matter.</p>
+     *
+     * <p>After {@link #release} (engine shutdown) a late request gets a throwaway store that is not registered, so
+     * nothing is retained and nothing needs releasing; {@link #open} (engine boot) lifts that.</p>
+     */
+    public static JdbcInsightsStore shared( final DataSource dataSource ) {
+        final DataSource key = raw( dataSource );
+        if ( RELEASED.contains( key ) ) {
+            return new JdbcInsightsStore( WriteGuards.wrap( dataSource ) );
+        }
+        return SHARED.computeIfAbsent( key, k -> new JdbcInsightsStore( WriteGuards.wrap( dataSource ) ) );
+    }
+
+    /** Called at engine boot: the pool behind {@code dataSource} is in service (again), so stores are shared. */
+    public static void open( final DataSource dataSource ) {
+        if ( dataSource != null ) {
+            RELEASED.remove( raw( dataSource ) );
+        }
+    }
+
+    /**
+     * Forgets the shared store of the pool behind {@code dataSource} (through any wrapper of it) and stops registering
+     * new ones until {@link #open}; called when the owning engine shuts down, so nothing is retained after shutdown
+     * and a restarted engine gets a fresh store and memo.
      */
     public static void release( final DataSource dataSource ) {
         if ( dataSource != null ) {
-            SHARED.remove( dataSource );
+            final DataSource key = raw( dataSource );
+            RELEASED.add( key );
+            SHARED.remove( key );
         }
     }
 

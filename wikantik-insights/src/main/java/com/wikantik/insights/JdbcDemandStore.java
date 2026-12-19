@@ -28,12 +28,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 /**
  * Reads retrieval-query demand, aggregated per query text. Held by {@link JdbcInsightsStore}.
@@ -42,13 +37,40 @@ final class JdbcDemandStore {
 
     private static final Logger LOG = LogManager.getLogger( JdbcDemandStore.class );
 
-    // Grouping (distinct sessions, average result count, coverage mode) happens in Java --
-    // content-intelligence data volumes are small (V054), and a categorical mode plus a
-    // DISTINCT-count is simpler to get right in code than in a single SQL pass.
+    // One pass over the window's rows, grouped in SQL: 596k rows per 10 minutes under load became a few thousand
+    // result rows. The coverage mode is the most frequent non-null value, ties broken alphabetically (COLLATE "C" is
+    // String.compareTo for these ASCII labels); the average is rounded in Java from SUM and COUNT, as it always was.
+    // The CTE is referenced twice, so PostgreSQL materialises it and scans retrieval_query_log once.
     private static final String DEMAND_ROWS_SQL = """
-        SELECT query_text, session_hash, result_count, coverage
-        FROM retrieval_query_log
-        WHERE created_at >= ?
+        WITH base AS (
+            SELECT query_text, session_hash, result_count, coverage
+            FROM retrieval_query_log
+            WHERE created_at >= ?
+        ),
+        agg AS (
+            SELECT query_text,
+                   COUNT(*)                     AS occurrences,
+                   COUNT(DISTINCT session_hash) AS distinct_sessions,
+                   COALESCE(SUM(result_count), 0)::bigint AS result_count_sum,
+                   COUNT(result_count)          AS result_count_count
+            FROM base
+            GROUP BY query_text
+        ),
+        top_coverage AS (
+            SELECT DISTINCT ON (query_text) query_text, coverage
+            FROM (
+                SELECT query_text, coverage, COUNT(*) AS n
+                FROM base
+                WHERE coverage IS NOT NULL
+                GROUP BY query_text, coverage
+            ) per_value
+            ORDER BY query_text, n DESC, coverage COLLATE "C" ASC
+        )
+        SELECT agg.query_text, agg.occurrences, agg.distinct_sessions,
+               agg.result_count_sum, agg.result_count_count, top_coverage.coverage
+        FROM agg
+        LEFT JOIN top_coverage ON top_coverage.query_text = agg.query_text
+        ORDER BY agg.query_text
         """;
 
     private final Jdbc jdbc;
@@ -59,73 +81,18 @@ final class JdbcDemandStore {
 
     List<DemandRow> demandRows( final int sinceDays ) {
         final Instant cutoff = Instant.now().minus( sinceDays, ChronoUnit.DAYS );
-        final Map<String, DemandAggregate> byQuery = new LinkedHashMap<>();
-
         try {
-            jdbc.forEachRow( DEMAND_ROWS_SQL, ps -> ps.setTimestamp( 1, Timestamp.from( cutoff ) ), 0, rs -> {
-                final String queryText = rs.getString( "query_text" );
-                final DemandAggregate agg = byQuery.computeIfAbsent( queryText, k -> new DemandAggregate() );
-
-                agg.occurrences++;
-
-                final String sessionHash = rs.getString( "session_hash" );
-                if ( sessionHash != null ) {
-                    agg.distinctSessions.add( sessionHash );
-                }
-
-                final int resultCount = rs.getInt( "result_count" );
-                if ( !rs.wasNull() ) {
-                    agg.resultCountSum += resultCount;
-                    agg.resultCountCount++;
-                }
-
-                final String coverage = rs.getString( "coverage" );
-                if ( coverage != null ) {
-                    agg.coverageCounts.merge( coverage, 1, Integer::sum );
-                }
+            return jdbc.query( DEMAND_ROWS_SQL, ps -> ps.setTimestamp( 1, Timestamp.from( cutoff ) ), rs -> {
+                final long sum = rs.getLong( "result_count_sum" );
+                final long count = rs.getLong( "result_count_count" );
+                final int avgResultCount = count == 0 ? 0 : (int) Math.round( (double) sum / count );
+                return new DemandRow( rs.getString( "query_text" ), rs.getString( "coverage" ), avgResultCount,
+                        rs.getInt( "occurrences" ), rs.getInt( "distinct_sessions" ) );
             } );
         } catch ( final SQLException e ) {
             LOG.warn( "Failed to read demand rows for the last {} days: {}",
                     sinceDays, e.getMessage(), e );
             throw new IllegalStateException( "demand rows query failed", e );
-        }
-
-        final List<DemandRow> out = new ArrayList<>();
-        for ( final Map.Entry<String, DemandAggregate> entry : byQuery.entrySet() ) {
-            out.add( entry.getValue().toDemandRow( entry.getKey() ) );
-        }
-        return out;
-    }
-
-    /** Accumulator for {@link #demandRows}; one instance per distinct {@code query_text}. */
-    private static final class DemandAggregate {
-        private int occurrences;
-        private final Set<String> distinctSessions = new HashSet<>();
-        private long resultCountSum;
-        private int resultCountCount;
-        private final Map<String, Integer> coverageCounts = new LinkedHashMap<>();
-
-        private DemandRow toDemandRow( final String queryText ) {
-            final int avgResultCount = resultCountCount == 0
-                    ? 0
-                    : (int) Math.round( (double) resultCountSum / resultCountCount );
-            return new DemandRow( queryText, topCoverage(), avgResultCount,
-                    occurrences, distinctSessions.size() );
-        }
-
-        /** The most frequent non-null coverage value seen for this query, or {@code null} if none. */
-        private String topCoverage() {
-            String best = null;
-            int bestCount = 0;
-            for ( final Map.Entry<String, Integer> entry : coverageCounts.entrySet() ) {
-                if ( entry.getValue() > bestCount
-                        || ( entry.getValue() == bestCount && best != null
-                             && entry.getKey().compareTo( best ) < 0 ) ) {
-                    best = entry.getKey();
-                    bestCount = entry.getValue();
-                }
-            }
-            return best;
         }
     }
 }

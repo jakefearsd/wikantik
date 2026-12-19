@@ -150,7 +150,9 @@ final class ContentHealthAdminHandlers {
     /** Block references whose target page exists but has no such block; empty (never an error) on failure. */
     List< Map< String, Object > > brokenBlockRefs() {
         try {
-            return blockRefCache.get( ScanCache.ttlSeconds( resource.getEngine() ), () -> {
+            // Keyed on the page-store version: a save, delete or rename drops the cached result at once.
+            final long version = PageStoreVersion.of( resource.getSubsystems().page().pages() );
+            return blockRefCache.get( ScanCache.ttlSeconds( resource.getEngine() ), version, () -> {
                 final List< BrokenBlockRefs.Entry > entries = resource.blockRefScan != null ? resource.blockRefScan.get()
                         : new BrokenBlockRefs().find( resource.getSubsystems().page().pages(), WikiLinkResolver.forEngine( resource.getEngine() ) );
                 final List< Map< String, Object > > out = new ArrayList<>();

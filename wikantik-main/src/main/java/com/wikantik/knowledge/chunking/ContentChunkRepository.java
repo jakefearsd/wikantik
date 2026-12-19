@@ -116,6 +116,13 @@ public class ContentChunkRepository extends JdbcSupport {
      */
     private final Cache< UUID, MentionableChunk > chunkCache;
 
+    /**
+     * Bumped after every chunk write this JVM makes (each write path ends in {@link #invalidatePage} or
+     * {@link #invalidateAll}), so a memo of {@link #stats()} can drop its value at once for local writes and rely on
+     * a TTL only for the writes of the other container.
+     */
+    private final java.util.concurrent.atomic.AtomicLong mutationEpoch = new java.util.concurrent.atomic.AtomicLong();
+
     public ContentChunkRepository( final DataSource dataSource ) {
         super( dataSource );
         this.chunkCache = Caffeine.newBuilder()
@@ -287,13 +294,20 @@ public class ContentChunkRepository extends JdbcSupport {
      */
     public void invalidatePage( final String pageName ) {
         if( pageName == null ) return;
+        mutationEpoch.incrementAndGet();
         final Map< UUID, MentionableChunk > snap = chunkCache.asMap();
         snap.entrySet().removeIf( e -> pageName.equals( e.getValue().pageName() ) );
     }
 
     /** Evicts the entire cache. Called by {@link #deleteAll}. */
     public void invalidateAll() {
+        mutationEpoch.incrementAndGet();
         chunkCache.invalidateAll();
+    }
+
+    /** A counter that changes whenever this JVM writes chunks; see {@link #mutationEpoch}. */
+    public long mutationEpoch() {
+        return mutationEpoch.get();
     }
 
     /** Cache stats — useful for {@code /metrics} and admin diagnostics. */

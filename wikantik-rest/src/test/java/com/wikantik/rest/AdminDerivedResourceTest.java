@@ -56,7 +56,14 @@ class AdminDerivedResourceTest {
     private static final String STUB_AUTHOR = "root";
 
     /** Test servlet subclass that injects the mocked reflow service and a fixed admin author. */
+    private final java.util.concurrent.atomic.AtomicLong pageStoreVersion = new java.util.concurrent.atomic.AtomicLong( 1 );
+
     private final class Stub extends AdminDerivedResource {
+        @Override
+        protected long pageStoreVersion() {
+            return pageStoreVersion.get();
+        }
+
         @Override
         protected DerivedReflowService buildReflowService() {
             return reflowService;
@@ -126,6 +133,23 @@ class AdminDerivedResourceTest {
         servlet.doGet( req, resp );
 
         verify( reflowService, times( 1 ) ).status();
+    }
+
+    /** A save, delete or rename changes the page-store version, and the counters are never served from before it. */
+    @Test
+    void aPageStoreChangeRecomputesTheCachedStatus() throws Exception {
+        when( req.getPathInfo() ).thenReturn( "/status" );
+        when( reflowService.status() ).thenReturn(
+            new DerivedReflowService.ReflowStatus( 5, 2, DerivedPageIngestionService.CURRENT_EXTRACTOR_VERSION ) );
+        servlet.doGet( req, resp );
+        servlet.doGet( req, resp );
+        verify( reflowService, times( 1 ) ).status();
+
+        pageStoreVersion.incrementAndGet();   // a page was saved
+        servlet.doGet( req, resp );
+        servlet.doGet( req, resp );
+
+        verify( reflowService, times( 2 ) ).status();
     }
 
     /**

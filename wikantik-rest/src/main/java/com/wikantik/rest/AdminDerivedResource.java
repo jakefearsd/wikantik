@@ -83,7 +83,7 @@ public class AdminDerivedResource extends RestServletBase {
      *  a single volatile field, so a reader can never pair a freshly-written snapshot with a
      *  stale timestamp (or vice versa) the way two independently-written volatile fields can.</p>
      */
-    private record CachedStatus( DerivedReflowService.ReflowStatus status, long atMs ) {}
+    private record CachedStatus( DerivedReflowService.ReflowStatus status, long atMs, long pageStoreVersion ) {}
 
     private volatile CachedStatus cachedStatus;
 
@@ -102,6 +102,11 @@ public class AdminDerivedResource extends RestServletBase {
             LOG.warn( "Invalid wikantik.admin.derived.statusCacheTTL='{}' — using 30s", raw );
             return 30L;
         }
+    }
+
+    /** The page-store version the cached counters are valid for; protected so tests can drive it. */
+    protected long pageStoreVersion() {
+        return PageStoreVersion.of( getSubsystems().page().pages() );
     }
 
     /** Drops the cached counters so the next poll recomputes them. */
@@ -135,14 +140,17 @@ public class AdminDerivedResource extends RestServletBase {
      */
     private DerivedReflowService.ReflowStatus statusSnapshot() {
         final long ttl = statusCacheTtlSeconds();
+        // Read before the scan: a page saved meanwhile only costs one extra recomputation, never a stale answer.
+        final long version = pageStoreVersion();
         if ( ttl > 0 ) {
             final CachedStatus cached = cachedStatus;
-            if ( cached != null && System.currentTimeMillis() - cached.atMs() < ttl * 1000L ) {
+            if ( cached != null && cached.pageStoreVersion() == version
+                    && System.currentTimeMillis() - cached.atMs() < ttl * 1000L ) {
                 return cached.status();
             }
         }
         final DerivedReflowService.ReflowStatus fresh = buildReflowService().status();
-        cachedStatus = new CachedStatus( fresh, System.currentTimeMillis() );
+        cachedStatus = new CachedStatus( fresh, System.currentTimeMillis(), version );
         return fresh;
     }
 

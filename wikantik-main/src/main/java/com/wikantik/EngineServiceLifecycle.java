@@ -72,6 +72,10 @@ final class EngineServiceLifecycle {
             if ( engine.getChunkVectorIndex() instanceof com.wikantik.search.hybrid.LuceneHnswChunkVectorIndex hnsw ) {
                 hnsw.close();
             }
+            final com.wikantik.search.subsystem.SearchSubsystem.Services search = engine.getSearchSubsystem();
+            if ( search != null && search.pageSimilarity() != null ) {
+                search.pageSimilarity().close();   // stops its background refresh thread
+            }
             closeQuietly( com.wikantik.search.hybrid.QueryEmbedder.class );
             closeQuietly( com.wikantik.search.embedding.BootstrapEmbeddingIndexer.class );
             closeQuietly( com.wikantik.insights.runtime.InsightsBackground.class );

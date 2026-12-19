@@ -42,6 +42,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * of each page's chunk embeddings — no Knowledge Graph involved.
  */
 @RequiresPostgres
+// The refresh runs inline (Runnable::run) so TTL expiry is observable on the next call; the background path is
+// covered by PageEmbeddingSimilarityRefreshTest.
 class PageEmbeddingSimilarityTest {
 
     private static final String MODEL_CODE = "test-model";
@@ -61,7 +63,7 @@ class PageEmbeddingSimilarityTest {
             c.createStatement().execute( "DELETE FROM content_chunk_embeddings" );
             c.createStatement().execute( "DELETE FROM kg_content_chunks" );
         }
-        similarity = new PageEmbeddingSimilarity( dataSource, MODEL_CODE, clock::get );
+        similarity = new PageEmbeddingSimilarity( dataSource, MODEL_CODE, clock::get, Runnable::run );
     }
 
     @Test
@@ -150,7 +152,7 @@ class PageEmbeddingSimilarityTest {
         chunk( "Alpha", 0, 1f, 0f, 0f, 0f );
         chunk( "Beta", 0, 1f, 0f, 0f, 0f );
         final FaultInjectingDataSource faulty = new FaultInjectingDataSource( dataSource );
-        final PageEmbeddingSimilarity flaky = new PageEmbeddingSimilarity( faulty, MODEL_CODE, clock::get );
+        final PageEmbeddingSimilarity flaky = new PageEmbeddingSimilarity( faulty, MODEL_CODE, clock::get, Runnable::run );
         assertEquals( 1, flaky.similarTo( "Alpha", 5, name -> true ).size() );
 
         faulty.reset();   // the statement counter is cumulative; the first load already used statement 1
@@ -230,7 +232,7 @@ class PageEmbeddingSimilarityTest {
         chunk( "Beta", 0, 1f, 0f, 0f, 0f );
         final FaultInjectingDataSource faulty = new FaultInjectingDataSource( dataSource );
         faulty.failOn( 1, new IllegalStateException( "database unavailable" ) );
-        final PageEmbeddingSimilarity broken = new PageEmbeddingSimilarity( faulty, MODEL_CODE, clock::get );
+        final PageEmbeddingSimilarity broken = new PageEmbeddingSimilarity( faulty, MODEL_CODE, clock::get, Runnable::run );
 
         assertEquals( List.of(), broken.similarTo( "Alpha", 5, name -> true ) );
     }

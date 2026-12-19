@@ -197,4 +197,40 @@ class AdminFrontmatterIssuesResourceTest {
         assertEquals( "Unreadable", issue.get( "pageName" ).getAsString() );
         assertTrue( issue.get( "error" ).getAsString().startsWith( "page read failed: " ) );
     }
+
+    // ------------------------------------------------------------------ cache
+
+    @Test
+    void theScanIsReusedWhileThePageStoreIsUnchangedAndRepeatedAfterASave() throws Exception {
+        final Page a = page( "Alpha" );
+        when( pm.getAllPages() ).thenReturn( List.of( a ) );
+        when( pm.getPureText( a ) ).thenReturn( "---\ntitle: [unclosed\n---\nbody\n" );
+
+        final JsonObject first = callAndParseData();
+        body.getBuffer().setLength( 0 );
+        final JsonObject second = callAndParseData();
+
+        assertEquals( 1, resource.scans.get(), "a second audit of an unchanged page store is served from the cache" );
+        assertEquals( first, second );
+
+        when( a.getVersion() ).thenReturn( 2 );   // the page was saved (fixed)
+        when( pm.getPureText( a ) ).thenReturn( "---\ntitle: Alpha\n---\nbody\n" );
+        body.getBuffer().setLength( 0 );
+        final JsonObject afterSave = callAndParseData();
+
+        assertEquals( 2, resource.scans.get(), "the audit never serves a result from before a save" );
+        assertEquals( 0, afterSave.get( "issue_count" ).getAsInt() );
+    }
+
+    @Test
+    void aFailedEnumerationIsNotCached() throws Exception {
+        org.mockito.Mockito.doThrow( new ProviderException( "down" ) ).when( pm ).getAllPages();
+        resource.doGet( req, resp );
+        final Page a = page( "Alpha" );
+        org.mockito.Mockito.doReturn( List.of( a ) ).when( pm ).getAllPages();
+        when( pm.getPureText( a ) ).thenReturn( "plain" );
+        body.getBuffer().setLength( 0 );
+
+        assertEquals( 1, callAndParseData().get( "scanned" ).getAsInt() );
+    }
 }

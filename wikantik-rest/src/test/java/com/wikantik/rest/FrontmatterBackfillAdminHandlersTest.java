@@ -176,24 +176,38 @@ class FrontmatterBackfillAdminHandlersTest {
     }
 
     @Test
-    void theScanIsReusedWithinTheTtlAndRepeatedWhenCachingIsOff() throws Exception {
-        page( "A", "body", null );
+    void theScanIsReusedWhileThePageStoreIsUnchangedAndRepeatedWhenCachingIsOff() throws Exception {
+        final Page a = page( "A", "body", null );
         props.setProperty( ScanCache.TTL_KEY, "300" );
 
         list( null, null );
-        page( "B", "body", null );
         final Reply cached = list( null, null );
 
-        verify( pm, times( 1 ) ).getAllPages();
-        assertEquals( List.of( "A" ), names( cached ), "a page added inside the TTL is not seen yet" );
+        verify( pm, times( 1 ) ).getPureText( a );
+        assertEquals( List.of( "A" ), names( cached ) );
 
         props.setProperty( ScanCache.TTL_KEY, "0" );
-        final Reply fresh = list( null, null );
-
-        assertEquals( List.of( "A", "B" ), names( fresh ) );
-        verify( pm, times( 2 ) ).getAllPages();
         list( null, null );
-        verify( pm, times( 3 ) ).getAllPages();
+        verify( pm, times( 2 ) ).getPureText( a );
+        list( null, null );
+        verify( pm, times( 3 ) ).getPureText( a );
+    }
+
+    @Test
+    void aSaveInsideTheTtlIsSeenAtOnce() throws Exception {
+        final Page a = page( "A", "body", null );
+        props.setProperty( ScanCache.TTL_KEY, "300" );
+        assertEquals( List.of( "A" ), names( list( null, null ) ) );
+
+        page( "B", "body", null );   // a page created: the store's version moves, the audit must not predate it
+        assertEquals( List.of( "A", "B" ), names( list( null, null ) ) );
+
+        when( a.getVersion() ).thenReturn( 2 );   // a page edited
+        when( pm.getPureText( a ) ).thenReturn( "---\ntitle: A\n---\nbody" );
+        assertEquals( List.of( "B" ), names( list( null, null ) ) );
+
+        pages.remove( 1 );   // a page deleted
+        assertEquals( List.of(), names( list( null, null ) ) );
     }
 
     @Test
@@ -205,7 +219,7 @@ class FrontmatterBackfillAdminHandlersTest {
 
         assertEquals( List.of( "P1", "P2" ), names( list( "2", "0" ) ) );
         assertEquals( List.of( "P3", "P4" ), names( list( "2", "2" ) ) );
-        verify( pm, times( 1 ) ).getAllPages();
+        verify( pm, times( 1 ) ).getPureText( pages.get( 0 ) );
     }
 
     @Test

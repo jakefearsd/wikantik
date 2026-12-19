@@ -33,6 +33,8 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.wikantik.jdbc.TtlMemo;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Collections;
@@ -100,6 +102,17 @@ public class ContentIndexRebuildService {
     private final long luceneDrainPollMs;
 
     private final AtomicReference< State > state = new AtomicReference<>( State.IDLE );
+
+    /**
+     * How long the index-status database aggregates (chunk totals, embedding totals) are reused. They were 73 % of
+     * all database time under admin polling (the 2026-12-18 profile). Writes this JVM makes show at once (the chunk
+     * repository's mutation epoch is part of the key, and every state transition drops the memo); only the other
+     * container's writes wait for this to lapse.
+     */
+    static final Duration STATS_TTL = Duration.ofSeconds( 30 );
+
+    private final TtlMemo< Long, ContentChunkRepository.AggregateStats > chunkStatsMemo = new TtlMemo<>( STATS_TTL, 4 );
+    private final TtlMemo< Long, IndexStatusSnapshot.Embeddings > embeddingStatsMemo = new TtlMemo<>( STATS_TTL, 4 );
 
     // Progress counters — reset on each trigger. Atomic so snapshot() reads are
     // fresh without taking a lock and so the increments are race-safe even
@@ -201,6 +214,13 @@ public class ContentIndexRebuildService {
      */
     public void setEmbeddingHook( final EmbeddingIndexService service, final String modelCode ) {
         embeddingHook.set( service, modelCode );
+        invalidateStats();
+    }
+
+    /** Drops the memoised database aggregates so the next {@link #snapshot()} reads fresh numbers. */
+    public void invalidateStats() {
+        chunkStatsMemo.invalidateAll();
+        embeddingStatsMemo.invalidateAll();
     }
 
     // Micrometer gauge callbacks — kept package-private so the registry can
@@ -224,6 +244,7 @@ public class ContentIndexRebuildService {
             throw new ConflictException( snapshot() );
         }
         state.set( State.STARTING );
+        invalidateStats();
         startedAt = Instant.now();
         resetCounters();
         final Thread t = new Thread( this::runRebuild, "wikantik-rebuild" );
@@ -237,7 +258,11 @@ public class ContentIndexRebuildService {
      * does not block the rebuild thread.
      */
     public IndexStatusSnapshot snapshot() {
-        final ContentChunkRepository.AggregateStats agg = chunkRepo.stats();
+        // While a rebuild runs the numbers move every second and the admin UI is watching them: never memoised then.
+        final boolean live = state.get() != State.IDLE;
+        final long epoch = chunkRepo.mutationEpoch();
+        final ContentChunkRepository.AggregateStats agg = live
+            ? chunkRepo.stats() : chunkStatsMemo.get( epoch, chunkRepo::stats );
 
         int systemPageCount = 0;
         final Collection< Page > all = safeGetAllPages();
@@ -262,7 +287,7 @@ public class ContentIndexRebuildService {
                 agg.avgTokens(),
                 agg.minTokens(),
                 agg.maxTokens() ),
-            embeddingHook.snapshot(),
+            live ? embeddingHook.snapshot() : embeddingStatsMemo.get( epoch, embeddingHook::snapshot ),
             new IndexStatusSnapshot.Rebuild(
                 state.get().name(),
                 startedAt,
@@ -439,6 +464,7 @@ public class ContentIndexRebuildService {
     /** Test/subclass accessor. Also updates the Prometheus state gauge. */
     protected void setState( final State s ) {
         state.set( s );
+        invalidateStats();
         stateMetric.set( s.ordinal() );
     }
 

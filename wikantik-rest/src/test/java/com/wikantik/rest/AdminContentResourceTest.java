@@ -397,6 +397,38 @@ class AdminContentResourceTest {
         assertEquals( 2, calls.get(), "after the TTL the scan runs again" );
     }
 
+    /** A result is never served from before a save: any save, rename or delete drops it inside the TTL. */
+    @Test
+    void testBlockRefScanIsRecomputedAfterASaveRenameOrDelete() throws Exception {
+        final java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        servlet.blockRefScan = () -> {
+            calls.incrementAndGet();
+            return java.util.List.of();
+        };
+        engine.getWikiProperties().setProperty( "wikantik.admin.scanCacheTTL", "300" );
+        try {
+            doGet( "/broken-links" );
+            doGet( "/broken-links" );
+            assertEquals( 1, calls.get(), "unchanged page store: the scan is reused" );
+
+            engine.saveText( "VersionKeyedAudit", "first" );
+            doGet( "/broken-links" );
+            assertEquals( 2, calls.get(), "a created page drops the cached result" );
+            doGet( "/broken-links" );
+            assertEquals( 2, calls.get() );
+
+            engine.saveText( "VersionKeyedAudit", "second, edited" );
+            doGet( "/broken-links" );
+            assertEquals( 3, calls.get(), "an edit drops the cached result" );
+
+            engine.getManager( com.wikantik.api.managers.PageManager.class ).deletePage( "VersionKeyedAudit" );
+            doGet( "/broken-links" );
+            assertEquals( 4, calls.get(), "a delete drops the cached result" );
+        } finally {
+            engine.deleteQuietly( "VersionKeyedAudit" );
+        }
+    }
+
     @Test
     void testBlockRefScanTtlZeroDisablesCache() throws Exception {
         final java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();

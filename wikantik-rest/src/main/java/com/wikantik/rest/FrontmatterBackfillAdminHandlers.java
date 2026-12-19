@@ -91,7 +91,7 @@ public final class FrontmatterBackfillAdminHandlers {
      *  single volatile field, so a reader can never pair a freshly-written snapshot with a
      *  stale timestamp (or vice versa) the way two independently-written volatile fields can.</p>
      */
-    private record CachedScan( List< Map< String, Object > > pages, long atMs ) {}
+    private record CachedScan( List< Map< String, Object > > pages, long atMs, long pageStoreVersion ) {}
 
     private volatile CachedScan cachedPagesWithoutFm;
 
@@ -113,9 +113,12 @@ public final class FrontmatterBackfillAdminHandlers {
     private List< Map< String, Object > > pagesWithoutFrontmatterSnapshot(
             final PageManager pm, final SystemPageRegistry spr ) throws Exception {
         final long ttl = pagesWithoutFrontmatterCacheTtlSeconds();
+        // Read before the scan: a page saved meanwhile only costs one extra recomputation, never a stale answer.
+        final long version = PageStoreVersion.of( pm );
         if ( ttl > 0 ) {
             final CachedScan cached = cachedPagesWithoutFm;
-            if ( cached != null && System.currentTimeMillis() - cached.atMs() < ttl * 1000L ) {
+            if ( cached != null && cached.pageStoreVersion() == version
+                    && System.currentTimeMillis() - cached.atMs() < ttl * 1000L ) {
                 return cached.pages();
             }
         }
@@ -136,7 +139,7 @@ public final class FrontmatterBackfillAdminHandlers {
         }
         pages.sort( Comparator.comparing( m -> ( String ) m.get( "name" ) ) );
         final List< Map< String, Object > > snapshot = List.copyOf( pages );
-        cachedPagesWithoutFm = new CachedScan( snapshot, System.currentTimeMillis() );
+        cachedPagesWithoutFm = new CachedScan( snapshot, System.currentTimeMillis(), version );
         return snapshot;
     }
 

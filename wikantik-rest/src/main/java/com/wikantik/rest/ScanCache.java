@@ -45,8 +45,15 @@ final class ScanCache< T > {
     static final String TTL_KEY = "wikantik.admin.scanCacheTTL";
     static final long DEFAULT_TTL_SECONDS = 30L;
 
-    /** A computed value and the epoch-millis instant it was computed. */
-    record Snapshot< T >( T value, long computedAtMs ) {}
+    /** Version used by callers that do not key on the page store ({@link #get(long, Supplier)}). */
+    private static final long UNVERSIONED = 0L;
+
+    /** A computed value, the epoch-millis instant it was computed and the page-store version it was computed under. */
+    record Snapshot< T >( T value, long computedAtMs, long version ) {
+        Snapshot( final T value, final long computedAtMs ) {
+            this( value, computedAtMs, UNVERSIONED );
+        }
+    }
 
     private final LongSupplier clockMs;
     private volatile Snapshot< T > cached;
@@ -61,14 +68,24 @@ final class ScanCache< T > {
 
     /** Returns the cached snapshot if younger than the TTL, else computes and stores a new one. */
     Snapshot< T > get( final long ttlSeconds, final Supplier< T > compute ) {
+        return get( ttlSeconds, UNVERSIONED, compute );
+    }
+
+    /**
+     * As {@link #get(long, Supplier)}, but a cached snapshot is also discarded when {@code version} (see
+     * {@link PageStoreVersion}) differs from the one it was computed under: a result is never served from before a
+     * save, delete or rename. The version must be read before {@code compute} runs; a change in between only costs
+     * one extra recomputation, never a stale answer.
+     */
+    Snapshot< T > get( final long ttlSeconds, final long version, final Supplier< T > compute ) {
         final long now = clockMs.getAsLong();
         if ( ttlSeconds > 0 ) {
             final Snapshot< T > c = cached;
-            if ( c != null && now - c.computedAtMs() < ttlSeconds * 1000L ) {
+            if ( c != null && c.version() == version && now - c.computedAtMs() < ttlSeconds * 1000L ) {
                 return c;
             }
         }
-        final Snapshot< T > fresh = new Snapshot<>( compute.get(), now );
+        final Snapshot< T > fresh = new Snapshot<>( compute.get(), now, version );
         if ( ttlSeconds > 0 ) {
             cached = fresh;
         }

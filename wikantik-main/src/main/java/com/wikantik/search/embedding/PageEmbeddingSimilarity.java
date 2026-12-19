@@ -23,10 +23,11 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * Page-to-page similarity from the dense retrieval embeddings: each page is represented by the
@@ -41,14 +42,21 @@ import java.util.function.Predicate;
  * time was 44% of all CPU in the 2026-11-13 soak profile. The caller's {@code accept} filter and
  * {@code limit} still apply per call. An empty load (no embeddings yet) or a failed load is retried
  * after {@link #RETRY_TTL}, and a failed refresh keeps serving the previous centroids.
+ *
+ * <p>Stale-while-revalidate: once a non-empty snapshot exists, an expired one is still served while exactly
+ * one refresh runs on a background daemon thread, so no reader ever waits for the ~600 ms reload (the
+ * 2026-12-18 profile saw 22 callers blocked for 445 ms on average every ten minutes). Only the very first
+ * load, or a load after an empty one, has nothing to serve and so blocks (concurrent first callers share
+ * one load). A failed refresh keeps the previous snapshot, logs at WARN, and is retried after
+ * {@link #RETRY_TTL}; staleness is therefore bounded by the retry cadence, never unbounded silence.
  */
-public class PageEmbeddingSimilarity {
+public class PageEmbeddingSimilarity implements AutoCloseable {
 
-    /** How long a loaded centroid snapshot is served before it is rebuilt. */
-    static final Duration CACHE_TTL = Duration.ofMinutes( 10 );
+    /** How long a loaded centroid snapshot is served before it is refreshed in the background. */
+    static final Duration CACHE_TTL = CentroidSnapshotCache.CACHE_TTL;
 
     /** How long an empty or failed load is remembered before the next attempt. */
-    static final Duration RETRY_TTL = Duration.ofSeconds( 60 );
+    static final Duration RETRY_TTL = CentroidSnapshotCache.RETRY_TTL;
 
     /** Upper bound on ranked candidates passed to the accept filter per query. */
     static final int MAX_CANDIDATES_EXAMINED = 200;
@@ -56,38 +64,45 @@ public class PageEmbeddingSimilarity {
     /** A page name with its cosine similarity to the query page. */
     public record ScoredPage( String name, double score ) {}
 
-    /**
-     * Centroids plus when they were loaded and how long they stay fresh, and the per-page rankings
-     * memoised against exactly these centroids (dropped with the snapshot on refresh).
-     */
-    private record Snapshot( Map< String, float[] > centroids, long loadedAtNanos, long ttlNanos,
-                             Map< String, List< ScoredPage > > rankings ) {
-        Snapshot( final Map< String, float[] > centroids, final long loadedAtNanos, final long ttlNanos ) {
-            this( centroids, loadedAtNanos, ttlNanos, new ConcurrentHashMap<>() );
-        }
-    }
-
-    private final PageCentroidLoader loader;
-    private final LongSupplier nanoClock;
+    private final CentroidSnapshotCache snapshots;
     private final AtomicLong rankingsComputed = new AtomicLong();
-    private volatile Snapshot snapshot;
 
     public PageEmbeddingSimilarity( final DataSource dataSource, final String modelCode ) {
         this( dataSource, modelCode, System::nanoTime );
     }
 
     PageEmbeddingSimilarity( final DataSource dataSource, final String modelCode, final LongSupplier nanoClock ) {
+        this( dataSource, modelCode, nanoClock, null );
+    }
+
+    /** {@code refreshExecutor} null means a private daemon executor, closed with {@link #close()}. */
+    PageEmbeddingSimilarity( final DataSource dataSource, final String modelCode, final LongSupplier nanoClock,
+                             final Executor refreshExecutor ) {
+        this( loaderFor( dataSource, modelCode ), nanoClock, refreshExecutor );
+    }
+
+    PageEmbeddingSimilarity( final Supplier< Map< String, float[] > > loader, final LongSupplier nanoClock,
+                             final Executor refreshExecutor ) {
+        this.snapshots = new CentroidSnapshotCache( loader, nanoClock, refreshExecutor );
+    }
+
+    private static Supplier< Map< String, float[] > > loaderFor( final DataSource dataSource, final String modelCode ) {
         if ( dataSource == null ) throw new IllegalArgumentException( "dataSource must not be null" );
         if ( modelCode == null || modelCode.isBlank() ) {
             throw new IllegalArgumentException( "modelCode must not be blank" );
         }
-        this.loader = new PageCentroidLoader( dataSource, modelCode );
-        this.nanoClock = nanoClock;
+        return new PageCentroidLoader( dataSource, modelCode )::load;
+    }
+
+    /** Stops the background refresh thread (engine shutdown). */
+    @Override
+    public void close() {
+        snapshots.close();
     }
 
     /** True iff at least one page has an embedded chunk for the active model. */
     public boolean isReady() {
-        return !current().centroids().isEmpty();
+        return !snapshots.current().centroids().isEmpty();
     }
 
     /**
@@ -98,7 +113,7 @@ public class PageEmbeddingSimilarity {
      */
     public List< ScoredPage > similarTo( final String pageName, final int limit, final Predicate< String > accept ) {
         if ( pageName == null || pageName.isBlank() || limit <= 0 ) return List.of();
-        final Snapshot snap = current();
+        final CentroidSnapshotCache.Snapshot snap = snapshots.current();
         final float[] query = snap.centroids().get( pageName );
         if ( query == null ) return List.of();
 
@@ -124,34 +139,13 @@ public class PageEmbeddingSimilarity {
         return List.copyOf( ranked.subList( 0, Math.min( ranked.size(), MAX_CANDIDATES_EXAMINED ) ) );
     }
 
+    /** Test seam: whether a background refresh is running. */
+    boolean refreshInFlight() {
+        return snapshots.refreshInFlight();
+    }
+
     /** Test seam: how many full rankings have been computed. */
     long rankingsComputed() {
         return rankingsComputed.get();
-    }
-
-    private Snapshot current() {
-        final Snapshot current = snapshot;
-        if ( isFresh( current ) ) return current;
-        synchronized ( this ) {
-            final Snapshot recheck = snapshot;
-            if ( isFresh( recheck ) ) return recheck;
-            final long now = nanoClock.getAsLong();
-            final Map< String, float[] > loaded = loader.load();
-            final Snapshot next;
-            if ( loaded == null ) {
-                // Failure already logged; keep the previous centroids (if any) until the retry window passes.
-                next = new Snapshot( recheck != null ? recheck.centroids() : Map.of(), now, RETRY_TTL.toNanos() );
-            } else if ( loaded.isEmpty() ) {
-                next = new Snapshot( loaded, now, RETRY_TTL.toNanos() );
-            } else {
-                next = new Snapshot( loaded, now, CACHE_TTL.toNanos() );
-            }
-            snapshot = next;
-            return next;
-        }
-    }
-
-    private boolean isFresh( final Snapshot s ) {
-        return s != null && nanoClock.getAsLong() - s.loadedAtNanos() < s.ttlNanos();
     }
 }

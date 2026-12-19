@@ -63,6 +63,16 @@ public class AdminFrontmatterIssuesResource extends RestServletBase {
 
     void setEngineForTesting( final Engine engine ) { setEngine( engine ); }
 
+    /**
+     * The scan's JSON body, memoised against the page-store version ({@link PageStoreVersion}) for at most
+     * {@code wikantik.admin.scanCacheTTL} seconds: the audit parses the YAML of every page, and a result from before
+     * a save, delete or rename is never served. A failed enumeration is not cached.
+     */
+    private final transient ScanCache< String > issuesCache = new ScanCache<>();
+
+    /** Test seam: how many full scans have run. */
+    final transient java.util.concurrent.atomic.AtomicInteger scans = new java.util.concurrent.atomic.AtomicInteger();
+
     @Override
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final PageManager pm = getSubsystems().page().pages();
@@ -73,16 +83,39 @@ public class AdminFrontmatterIssuesResource extends RestServletBase {
             return;
         }
 
+        final long version = PageStoreVersion.of( pm );
+        final String body;
+        try {
+            body = issuesCache.get( ScanCache.ttlSeconds( getEngine() ), version, () -> scan( pm ) ).value();
+        } catch ( final ScanFailed e ) {
+            LOG.error( "frontmatter audit: getAllPages failed: {}", e.getCause().getMessage(), e.getCause() );
+            resp.setStatus( 500 );
+            resp.setContentType( "application/json; charset=UTF-8" );
+            resp.getWriter().write( RestJson.errorBody( "page enumeration failed; see server log" ) );
+            return;
+        }
+        resp.setContentType( "application/json; charset=UTF-8" );
+        resp.setStatus( 200 );
+        resp.getWriter().write( body );
+    }
+
+    /** The page listing could not be read. */
+    private static final class ScanFailed extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        ScanFailed( final ProviderException cause ) {
+            super( cause );
+        }
+    }
+
+    /** One full scan; the serialised response envelope. */
+    private String scan( final PageManager pm ) {
+        scans.incrementAndGet();
         final JsonArray issues = new JsonArray();
         final Collection< Page > allPages;
         try {
             allPages = pm.getAllPages();
         } catch ( final ProviderException e ) {
-            LOG.error( "frontmatter audit: getAllPages failed: {}", e.getMessage(), e );
-            resp.setStatus( 500 );
-            resp.setContentType( "application/json; charset=UTF-8" );
-            resp.getWriter().write( RestJson.errorBody( "page enumeration failed; see server log" ) );
-            return;
+            throw new ScanFailed( e );
         }
         int scanned = 0;
         int errors = 0;
@@ -135,8 +168,6 @@ public class AdminFrontmatterIssuesResource extends RestServletBase {
 
         final JsonObject envelope = new JsonObject();
         envelope.add( "data", data );
-        resp.setContentType( "application/json; charset=UTF-8" );
-        resp.setStatus( 200 );
-        resp.getWriter().write( GSON.toJson( envelope ) );
+        return GSON.toJson( envelope );
     }
 }

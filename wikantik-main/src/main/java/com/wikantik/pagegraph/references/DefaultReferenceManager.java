@@ -183,13 +183,13 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     }
 
     /**
-     * A copy of the index for the snapshot store, which serialises it while other threads keep updating. Taken under
-     * the monitor every mutator holds, so {@code refersTo} and {@code referredBy} are the same moment, and deep, so the
-     * write never walks a set being changed. The copies keep the live types ({@code HashMap} over the same entries, a
+     * A copy of the index for the snapshot store, which serialises it while other threads keep updating. Taken from the
+     * published immutable view, so {@code refersTo} and {@code referredBy} are the same moment, no monitor is taken (a
+     * snapshot write never delays a save), and the write never walks a set being changed. The copies keep the live types ({@code HashMap} over the same entries, a
      * {@code TreeSet} per page), so the file's bytes are what serialising the live maps produced.
      */
-    synchronized ReferenceSnapshotStore.Snapshot currentSnapshot() {
-        return index.snapshot();
+    ReferenceSnapshotStore.Snapshot currentSnapshot() {
+        return index.publishedSnapshot();
     }
 
     /**
@@ -230,6 +230,7 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     /** Removes the outbound references of every snapshot page that is not among {@code pages} (deleted meanwhile). */
     synchronized void dropVanishedReferrers( final Collection< Page > pages ) {
         index.dropVanishedReferrers( pages );
+        index.publish();
     }
 
     /**
@@ -258,6 +259,7 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     /** Replaces the index with a snapshot read from disk. */
     synchronized void adopt( final ReferenceSnapshotStore.Snapshot snapshot ) {
         index.adopt( snapshot );
+        index.publish();
     }
 
     /** Flushes a pending write of the reference database when the filter chain is torn down (engine shutdown). */
@@ -347,6 +349,7 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     /** The index and attribute-cache half of {@link #pageRemoved(String)}. */
     private synchronized void removeFromIndex( final String pageName ) {
         index.remove( pageName );
+        index.publish();
 
         //  Remove any traces from the disk, too
         attributeStore.delete( pageName );
@@ -390,6 +393,7 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
      */
     synchronized void internalUpdateReferences( final String page, final Collection< String > references) {
         index.update( page, references );
+        index.publish();
     }
 
     /**
@@ -419,8 +423,9 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
      *
      * @param pages a Collection containing WikiPage objects.
      */
-    void buildKeyLists( final Collection< Page > pages ) {
+    synchronized void buildKeyLists( final Collection< Page > pages ) {
         index.buildKeyLists( pages );
+        index.publish();
     }
 
     /**
@@ -431,6 +436,7 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     @Override
     public synchronized void clearPageEntries( final String pagename ) {
         index.clearPageEntries( pagename );
+        index.publish();
     }
 
     /**
@@ -439,7 +445,7 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
      *  @return The Collection of Strings (may be incomplete if called before initialization completes)
      */
     @Override
-    public synchronized Collection< String > findUnreferenced() {
+    public Collection< String > findUnreferenced() {
         warnIfNotInitialized();
         return index.findUnreferenced();
     }
@@ -454,7 +460,7 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
      * @return A Collection of Strings (may be incomplete if called before initialization completes)
      */
     @Override
-    public synchronized Collection< String > findUncreated() {
+    public Collection< String > findUncreated() {
         warnIfNotInitialized();
         return index.findUncreated();
     }
@@ -470,10 +476,8 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     @Override
     public Set< String > findReferrers( final String pagename ) {
         warnIfNotInitialized();
-        // A snapshot taken under the update lock: the live TreeSets are mutated by saves and the native rescan.
-        synchronized( this ) {
-            return index.findReferrers( pagename );
-        }
+        // Answered from the immutable published view: no monitor, so a save never blocks a reader.
+        return index.findReferrers( pagename );
     }
 
     /**
@@ -493,9 +497,7 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     public Set< String > findReferredBy( final String pageName ) {
         warnIfNotInitialized();
         final String finalName = getFinalPageName( pageName );
-        synchronized( this ) {
-            return index.findReferredBy( finalName );
-        }
+        return index.findReferredBy( finalName );
     }
 
     /**
@@ -514,9 +516,7 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     public Collection< String > findRefersTo( final String pageName ) {
         warnIfNotInitialized();
         final String finalName = getFinalPageName( pageName );
-        synchronized( this ) {
-            return index.findRefersTo( finalName );
-        }
+        return index.findRefersTo( finalName );
     }
 
     /**

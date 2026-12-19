@@ -20,6 +20,7 @@ package com.wikantik.insights;
 
 import com.wikantik.jdbc.Jdbc;
 import com.wikantik.jdbc.SqlBinder;
+import com.wikantik.jdbc.TtlMemo;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -28,6 +29,7 @@ import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -173,10 +175,29 @@ final class JdbcVisibilityStore {
         GROUP BY s.snapshot_date
         """;
 
+    /**
+     * How long the dashboard aggregates below are reused. They are scans over {@code search_visibility_snapshot}
+     * (12-17 ms each, 11.8 % of database time under admin polling in the 2026-12-18 profile) of data that only changes
+     * when a snapshot is ingested, once a day. Each is keyed by what it was asked for (site, snapshot date, window),
+     * so a new snapshot date is a new key; an ingest through this store drops everything at once, and an ingest by
+     * the other container of an active/standby pair (which this JVM cannot see) shows within this interval.
+     */
+    static final Duration AGGREGATE_TTL = Duration.ofSeconds( 60 );
+
+    private record Key( String kind, String siteHost, Object a, Object b ) {}
+
+    private final TtlMemo< Key, Object > aggregates = new TtlMemo<>( AGGREGATE_TTL, 64 );
+
     private final Jdbc jdbc;
 
     JdbcVisibilityStore( final Jdbc jdbc ) {
         this.jdbc = jdbc;
+    }
+
+    /** A memoised aggregate; lists are returned as fresh copies so a caller may sort or edit its own. */
+    @SuppressWarnings( "unchecked" )
+    private < T > List< T > memoisedList( final Key key, final java.util.function.Supplier< List< T > > load ) {
+        return new ArrayList<>( (List< T >) aggregates.get( key, () -> List.copyOf( load.get() ) ) );
     }
 
     int upsert( final List<VisibilityRow> rows ) {
@@ -209,6 +230,8 @@ final class JdbcVisibilityStore {
         } catch ( final SQLException e ) {
             LOG.warn( "Failed to upsert {} visibility rows: {}", rows.size(), e.getMessage(), e );
             return 0;
+        } finally {
+            aggregates.invalidateAll();   // also after a partial failure: some rows may have landed
         }
     }
 
@@ -228,6 +251,11 @@ final class JdbcVisibilityStore {
     }
 
     List<EngineTotal> engineTotals( final String siteHost, final LocalDate snapshotDate ) {
+        return memoisedList( new Key( "engineTotals", siteHost, snapshotDate, null ),
+                () -> loadEngineTotals( siteHost, snapshotDate ) );
+    }
+
+    private List<EngineTotal> loadEngineTotals( final String siteHost, final LocalDate snapshotDate ) {
         try {
             return jdbc.query( ENGINE_TOTALS_SQL,
                     ps -> {
@@ -245,6 +273,10 @@ final class JdbcVisibilityStore {
     }
 
     List<TrendPoint> trend( final String siteHost, final LocalDate since ) {
+        return memoisedList( new Key( "trend", siteHost, since, null ), () -> loadTrend( siteHost, since ) );
+    }
+
+    private List<TrendPoint> loadTrend( final String siteHost, final LocalDate since ) {
         try {
             return jdbc.query( TREND_SQL,
                     ps -> {
@@ -262,6 +294,11 @@ final class JdbcVisibilityStore {
     }
 
     List<VisibilityRow> latestRowsPerEngine( final String siteHost, final int withinDays ) {
+        return memoisedList( new Key( "latestRows", siteHost, withinDays, null ),
+                () -> loadLatestRowsPerEngine( siteHost, withinDays ) );
+    }
+
+    private List<VisibilityRow> loadLatestRowsPerEngine( final String siteHost, final int withinDays ) {
         try {
             return jdbc.query( LATEST_ROWS_PER_ENGINE_SQL,
                     ps -> {
@@ -287,6 +324,11 @@ final class JdbcVisibilityStore {
     }
 
     int siteImpressions28d( final String siteHost ) {
+        return (Integer) aggregates.get( new Key( "siteImpressions28d", siteHost, null, null ),
+                () -> loadSiteImpressions28d( siteHost ) );
+    }
+
+    private int loadSiteImpressions28d( final String siteHost ) {
         try {
             final List<Integer> rows = jdbc.query( SITE_IMPRESSIONS_28D_SQL,
                     ps -> {

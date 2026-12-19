@@ -90,7 +90,10 @@ final class ReferenceScan {
             res.add( att.getName() );
         }
 
-        owner.internalUpdateReferences( page.getName(), res );
+        // Under the manager's monitor like every update, but not published: load() publishes once at its end.
+        synchronized ( owner ) {
+            index.update( page.getName(), res );
+        }
     }
 
     /**
@@ -99,6 +102,17 @@ final class ReferenceScan {
      * @throws ProviderException If reading of pages fails during a cold rebuild.
      */
     void load( final Collection< Page > pages ) throws ProviderException {
+        try {
+            loadUnpublished( pages );
+        } finally {
+            // The per-page updates below do not publish; readers get the finished index once.
+            synchronized ( owner ) {
+                index.publish();
+            }
+        }
+    }
+
+    private void loadUnpublished( final Collection< Page > pages ) throws ProviderException {
         //  First, try to serialize old data from disk.  If that fails, we'll go and update the entire reference lists (which'll take time)
         try {
             //  Unserialize things.  The loop below cannot be combined with the other loop below, simply because

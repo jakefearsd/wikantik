@@ -203,6 +203,34 @@ class JdbcInsightsStorePostgresTest {
                 "/wiki/A", "", impressions, clicks, position );
     }
 
+    /**
+     * The dashboard aggregates are memoised per request shape and dropped by an ingest through the store: a row
+     * written behind the store's back is not seen inside the TTL (proving the second read did not hit the database),
+     * and the next upsert shows everything.
+     */
+    @Test
+    void visibilityAggregatesAreMemoisedAndAnUpsertShowsFreshNumbers() throws Exception {
+        final JdbcInsightsStore store = new JdbcInsightsStore( ds );
+        final LocalDate date = LocalDate.parse( "2026-08-14" );
+        store.upsert( List.of( rollup( "google", "2026-08-14", 100, 5, 10.0 ) ) );
+        assertEquals( 100L, store.engineTotals( "wiki.wikantik.com", date ).get( 0 ).impressions() );
+        assertEquals( 100, store.siteImpressions28d( "wiki.wikantik.com" ) );
+
+        try ( Connection c = ds.getConnection(); Statement st = c.createStatement() ) {
+            st.execute( "UPDATE search_visibility_snapshot SET impressions = 900" );   // not through the store
+        }
+        assertEquals( 100L, store.engineTotals( "wiki.wikantik.com", date ).get( 0 ).impressions(),
+            "inside the TTL the memoised aggregate is served" );
+        assertEquals( 100, store.siteImpressions28d( "wiki.wikantik.com" ) );
+        final List< EngineTotal > mine = store.engineTotals( "wiki.wikantik.com", date );
+        mine.clear();   // a caller editing its copy must not corrupt the memo
+        assertEquals( 1, store.engineTotals( "wiki.wikantik.com", date ).size() );
+
+        store.upsert( List.of( rollup( "bing", "2026-08-14", 7, 1, 3.0 ) ) );   // an ingest drops the memo
+        assertEquals( 2, store.engineTotals( "wiki.wikantik.com", date ).size() );
+        assertEquals( 907, store.siteImpressions28d( "wiki.wikantik.com" ) );
+    }
+
     @Test
     void engineTotalsReadsOnlyPageRollupRowsNotQueryRows() {
         final JdbcInsightsStore store = new JdbcInsightsStore( ds );
@@ -1166,6 +1194,41 @@ class JdbcInsightsStorePostgresTest {
 
         assertEquals( "strong", coverage.get( "alpha query" ) );
         assertEquals( "strong", coverage.get( "beta query" ) );
+    }
+
+    /**
+     * Pins the whole result for a mixed fixture (repeat sessions, null session/result/coverage, a coverage tie, a
+     * rounding half, an out-of-window row), so the aggregation can move between Java and SQL without changing a
+     * value. Compared as a set: the order of the rows is not part of the contract.
+     */
+    @Test
+    void demandRowsForAMixedFixtureAreExactlyThePinnedValues() throws Exception {
+        insertQueryLogRow( "q-repeat", "s1", 2, "weak" );
+        insertQueryLogRow( "q-repeat", "s1", 3, "weak" );      // same session again: still one distinct session
+        insertQueryLogRow( "q-repeat", "s2", null, "strong" );   // null result count: not averaged
+        insertQueryLogRow( "q-repeat", null, 4, null );          // null session: not a distinct session; null coverage
+        insertQueryLogRow( "q-tie", "s1", 1, "weak" );
+        insertQueryLogRow( "q-tie", "s2", 1, "strong" );        // 1-1 tie: alphabetical -> "strong"
+        insertQueryLogRow( "q-none", null, null, null );
+        insertQueryLogRow( "q-many", "s1", 0, "partial" );
+        insertQueryLogRow( "q-many", "s2", 0, "partial" );
+        insertQueryLogRow( "q-many", "s3", 7, "weak" );
+        insertQueryLogRow( "q-many", "s3", 8, "weak" );
+        insertQueryLogRow( "q-many", "s4", 1, "weak" );         // weak x3 beats partial x2
+        try ( Connection c = ds.getConnection(); Statement st = c.createStatement() ) {
+            st.execute( "INSERT INTO retrieval_query_log (query_text, actor_type, source_surface, "
+                      + "result_count, session_hash, coverage, created_at) VALUES ('q-repeat', 'human', 'api_bundle', 99, "
+                      + "'old', 'weak', NOW() - INTERVAL '90 days')" );
+        }
+
+        final java.util.Set< DemandRow > rows = new java.util.HashSet<>( new JdbcInsightsStore( ds ).demandRows( 28 ) );
+
+        assertEquals( java.util.Set.of(
+            new DemandRow( "q-repeat", "weak", 3, 4, 2 ),   // weak x2 vs strong x1; avg (2+3+4)/3 = 3
+            new DemandRow( "q-tie", "strong", 1, 2, 2 ),
+            new DemandRow( "q-none", null, 0, 1, 0 ),
+            new DemandRow( "q-many", "weak", 3, 5, 4 ) ),    // avg (0+0+7+8+1)/5 = 3.2 -> 3
+            rows );
     }
 
     @Test

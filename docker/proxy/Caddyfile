@@ -36,7 +36,6 @@
 				request>headers>Cache-Control delete
 				request>headers>Cdn-Loop delete
 				request>headers>Cf-Connecting-Ip delete
-				request>headers>Cf-Ray delete
 				request>headers>Cf-Visitor delete
 				request>headers>Cf-Warp-Tag-Id delete
 				request>headers>Connection delete
@@ -63,7 +62,6 @@
 				request>headers>X-Forwarded-For delete
 				request>headers>X-Forwarded-Host delete
 				request>headers>X-Forwarded-Proto delete
-				request>headers>X-Request-Id delete
 				request>headers>X-Requested-With delete
 				request>headers>X-Xsrf-Token delete
 			}
@@ -94,7 +92,6 @@
 				request>headers>Cache-Control delete
 				request>headers>Cdn-Loop delete
 				request>headers>Cf-Connecting-Ip delete
-				request>headers>Cf-Ray delete
 				request>headers>Cf-Visitor delete
 				request>headers>Cf-Warp-Tag-Id delete
 				request>headers>Connection delete
@@ -121,7 +118,6 @@
 				request>headers>X-Forwarded-For delete
 				request>headers>X-Forwarded-Host delete
 				request>headers>X-Forwarded-Proto delete
-				request>headers>X-Request-Id delete
 				request>headers>X-Requested-With delete
 				request>headers>X-Xsrf-Token delete
 			}

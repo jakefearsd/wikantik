@@ -427,7 +427,8 @@ public final class StandbyCatchUp {
         if ( withStructure ) {
             structure.rebuildIfOwed();
         } else {
-            structure.prepareDeferred( now.isPresent() );   // the deferred persist writes the structure afterwards
+            // The deferred persist writes the structure afterwards; it rebuilds in full while any page is still owed.
+            structure.prepareDeferred( now.isPresent(), !pendingChanged.isEmpty() || !pendingDeleted.isEmpty() );
         }
         saved.offerPending( now.orElse( null ), stopping, owed() );
         return diff;

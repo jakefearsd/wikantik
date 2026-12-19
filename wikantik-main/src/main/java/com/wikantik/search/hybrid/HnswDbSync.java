@@ -46,10 +46,10 @@ final class HnswDbSync {
       + "JOIN kg_content_chunks c ON c.id = e.chunk_id "
       + "WHERE e.model_code = ? AND e.chunk_id = ANY (?)";
 
-    /** Receives each decoded row. */
     private static final String IDS_SQL =
         "SELECT chunk_id FROM content_chunk_embeddings WHERE model_code = ?";
 
+    /** Receives each decoded row. */
     @FunctionalInterface
     interface ChunkSink {
         void put( UUID chunkId, String pageName, float[] vec );
@@ -65,22 +65,35 @@ final class HnswDbSync {
         this.dim = dim;
     }
 
-    /** Streams every embedding of the model into {@code sink}; returns how many rows were usable. */
-    int loadAll( final ChunkSink sink ) throws SQLException {
+    /** Thrown out of {@link #loadAll} when {@code stop} turned true: the load was abandoned, not failed. */
+    static final class LoadStoppedException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        LoadStoppedException() {
+            super( "load stopped", null, false, false );
+        }
+    }
+
+    /**
+     * Streams every embedding of the model into {@code sink}; returns how many rows were usable. Checks {@code stop}
+     * before each row and, once it is true, ends the stream with a {@link LoadStoppedException}.
+     */
+    int loadAll( final ChunkSink sink, final java.util.function.BooleanSupplier stop ) throws SQLException {
         final int[] loaded = { 0 };
         jdbc.forEachRow( LOAD_SQL, ps -> ps.setString( 1, modelCode ), 500, rs -> {
+            if ( stop.getAsBoolean() ) throw new LoadStoppedException();
             if ( decode( rs, sink ) != null ) loaded[ 0 ]++;
         } );
         return loaded[ 0 ];
     }
 
-    /** Streams the embeddings of {@code ids} into {@code sink}; returns the ids that were present and usable. */
     /** Every chunk that has an embedding of the model. */
     Set< UUID > ids() throws SQLException {
         return new HashSet<>( jdbc.query( IDS_SQL, ps -> ps.setString( 1, modelCode ),
             rs -> rs.getObject( 1, UUID.class ) ) );
     }
 
+    /** Streams the embeddings of {@code ids} into {@code sink}; returns the ids that were present and usable. */
     Set< UUID > loadByIds( final Collection< UUID > ids, final ChunkSink sink ) throws SQLException {
         final UUID[] arr = ids.toArray( new UUID[ 0 ] );
         final Set< UUID > seen = new HashSet<>();
@@ -100,7 +113,10 @@ final class HnswDbSync {
         return seen;
     }
 
-    /** Decodes one result-set row into the sink. Returns the chunk id, or null if the row was skipped. */
+    /**
+     * Decodes one result-set row into the sink. Returns the chunk id, or null if the row was skipped. Only the decode
+     * is guarded: a failure inside the sink (a closed index, say) is not corruption and propagates to the caller.
+     */
     private UUID decode( final ResultSet rs, final ChunkSink sink ) throws SQLException {
         final UUID id = rs.getObject( 1, UUID.class );
         final String page = rs.getString( 2 );
@@ -110,11 +126,9 @@ final class HnswDbSync {
             LOG.warn( "Lucene HNSW: chunk {} dim={} differs from index dim={}, skipping", id, rowDim, dim );
             return null;
         }
+        final float[] v;
         try {
-            final float[] v = ChunkVectorBytes.decode( id, raw, rowDim );
-            if ( v == null ) return null;
-            sink.put( id, page, v );
-            return id;
+            v = ChunkVectorBytes.decode( id, raw, rowDim );
         } catch ( final IllegalStateException e ) {
             // Corrupt vector bytes (length mismatch) — skip the row rather than let
             // the unchecked exception escape reload()/the constructor and disable the
@@ -122,5 +136,8 @@ final class HnswDbSync {
             LOG.warn( "Lucene HNSW: skipping chunk {} with corrupt vector bytes: {}", id, e.getMessage() );
             return null;
         }
+        if ( v == null ) return null;
+        sink.put( id, page, v );
+        return id;
     }
 }

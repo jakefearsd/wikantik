@@ -135,10 +135,11 @@ done
 ok "Caddyfile has every required directive"
 
 # (g2) Access log fields (SA-41 W1, jakemon's site dashboard): both sinks drop the response headers, and neither
-#      ever drops a request header jakemon reads (User-Agent, Referer) or SA-41 names (Cf-Ipcountry).
+#      ever drops a request header jakemon reads (User-Agent, Referer) or SA-41 names (Cf-Ipcountry), nor the two
+#      that join a proxy line to the audit row (X-Request-Id, the audit correlationId) and to Cloudflare (Cf-Ray).
 [[ "$(grep -c 'resp_headers delete' "${CF}")" == 2 ]] || fail "both access-log sinks must drop resp_headers"
 [[ "$(grep -c 'format filter {' "${CF}")" == 2 ]] || fail "both access-log sinks must use the field filter"
-for kept in User-Agent Referer Cf-Ipcountry; do
+for kept in User-Agent Referer Cf-Ipcountry Cf-Ray X-Request-Id; do
     grep -qiE "request>headers>${kept} " "${CF}" && fail "the access log must keep request header ${kept}"
 done
 grep -qE 'request>(client_ip|method|host|uri) |[[:space:]](status|size|duration|upstream) delete' "${CF}" \

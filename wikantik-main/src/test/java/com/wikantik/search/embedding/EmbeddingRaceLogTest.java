@@ -41,7 +41,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -85,9 +84,6 @@ class EmbeddingRaceLogTest {
 
     @BeforeEach
     void setUp() throws SQLException {
-        try ( Connection c = dataSource.getConnection(); Statement st = c.createStatement() ) {
-            st.execute( "ALTER TABLE content_chunk_embeddings ADD COLUMN IF NOT EXISTS embedding vector(1024)" );
-        }
         page = "RacePage" + UUID.randomUUID().toString().replace( "-", "" ).substring( 0, 8 );
         client = mock( TextEmbeddingClient.class );
         when( client.dimension() ).thenReturn( DIM );

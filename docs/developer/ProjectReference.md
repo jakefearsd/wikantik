@@ -258,7 +258,7 @@ Implemented. BM25 + dense, fused with RRF, with fail-closed BM25 fallback. The K
 
 Dense backend is selectable via `wikantik.search.dense.backend = inmemory | pgvector | lucene-hnsw`.
 **`lucene-hnsw` is the docker1 production default** — an in-process Lucene HNSW
-ANN index (RAM `ByteBuffersDirectory`, rebuilt on boot, metadata read via
+ANN index (memory-mapped under `<wikantik.workDir>/dense-hnsw/`, off the heap; rebuilt on boot, metadata read via
 DocValues not stored fields) that replaced the brute-force `inmemory` scan
 (~60% of search CPU). Knobs: `wikantik.search.dense.lucene.{m=16,ef_construction=64,ef_search=100}`.
 `pgvector` (server-side HNSW on `content_chunk_embeddings.embedding`, V032)

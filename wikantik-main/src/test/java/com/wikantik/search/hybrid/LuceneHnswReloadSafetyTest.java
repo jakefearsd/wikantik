@@ -18,6 +18,9 @@
  */
 package com.wikantik.search.hybrid;
 
+import com.wikantik.testing.LogCapture;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -233,6 +236,86 @@ class LuceneHnswReloadSafetyTest {
         assertTrue( idx.topKChunks( victimVec, 5 ).stream().noneMatch( s -> s.chunkId().equals( victim ) ),
             "the delete was undone by the reload" );
         assertEquals( 40, idx.size() );
+    }
+
+    /**
+     * A1: a reload still streaming rows when the index is closed (a standby's catch-up at shutdown) stops: it does not
+     * log every remaining row as "corrupt vector bytes", it is reported once, and {@code close()} returns promptly.
+     */
+    @Test
+    void closeDuringReloadAbandonsItQuietly( @TempDir final Path work ) throws Exception {
+        final FakeDb db = new FakeDb();
+        fill( db, 40, 6L );
+        final LuceneHnswChunkVectorIndex idx = new LuceneHnswChunkVectorIndex( db.dataSource(), "m", DIM, PARAMS, work );
+        assertEquals( 40, idx.size() );
+
+        db.blockAtRow = 10;
+        try ( LogCapture log = new LogCapture( LuceneHnswChunkVectorIndex.class, Level.DEBUG ) ) {
+            final Thread reload = reloadInThread( idx );
+            assertTrue( db.reached.await( 30, TimeUnit.SECONDS ), "reload never reached the blocked row" );
+            final long[] closeMillis = { -1 };
+            final Thread closer = new Thread( () -> {
+                final long t0 = System.nanoTime();
+                idx.close();
+                closeMillis[ 0 ] = TimeUnit.NANOSECONDS.toMillis( System.nanoTime() - t0 );
+            }, "test-close" );
+            closer.start();
+            Thread.sleep( 300 );                   // close() is now under way while the reload is parked mid-stream
+            db.release.countDown();
+            closer.join( 30_000 );
+            reload.join( 30_000 );
+            assertFalse( closer.isAlive(), "close() never returned" );
+            assertFalse( reload.isAlive(), "the reload never ended" );
+            assertTrue( closeMillis[ 0 ] >= 0 && closeMillis[ 0 ] < 12_000, "close() took " + closeMillis[ 0 ] + " ms" );
+
+            final List< String > lines = log.events().stream()
+                .map( LogEvent::getMessage ).map( org.apache.logging.log4j.message.Message::getFormattedMessage ).toList();
+            assertTrue( lines.stream().noneMatch( l -> l.contains( "corrupt" ) ),
+                "a closed index was reported as corrupt vector bytes: " + lines.size() + " line(s), first " + lines );
+            assertTrue( lines.size() <= 1, "the abandoned reload must log at most one line: " + lines );
+            assertTrue( log.at( Level.WARN ).isEmpty(), "an abandoned reload at shutdown is not a warning: " + lines );
+        }
+    }
+
+    /** A1 rider (Task 1 m-1): a writer that is closed under a live index makes a save's commit answer false, not throw. */
+    @Test
+    void commitOnAClosedWriterAnswersFalse() throws Exception {
+        final LuceneHnswChunkVectorIndex idx = LuceneHnswChunkVectorIndex.forTesting( DIM, PARAMS );
+        idx.addOrReplace( UUID.randomUUID(), "P", randomUnit( new Random( 8 ) ) );
+        assertTrue( idx.commitAndRefresh() );
+        final Field f = LuceneHnswChunkVectorIndex.class.getDeclaredField( "writer" );
+        f.setAccessible( true );
+        ( ( org.apache.lucene.index.IndexWriter ) f.get( idx ) ).rollback();   // as if a reopen had failed
+        assertFalse( idx.commitAndRefresh(), "a closed writer must take the reload fallback" );
+        idx.close();
+    }
+
+    /** A1 guard: a row whose bytes really are corrupt is still skipped with its WARN. */
+    @Test
+    void genuinelyCorruptVectorStillWarns() throws Exception {
+        final UUID bad = UUID.randomUUID();
+        final ResultSet rs = mock( ResultSet.class );
+        when( rs.next() ).thenReturn( true, false );
+        when( rs.getObject( 1, UUID.class ) ).thenReturn( bad );
+        when( rs.getString( 2 ) ).thenReturn( "PageBad" );
+        when( rs.getInt( 3 ) ).thenReturn( DIM );
+        when( rs.getBytes( 4 ) ).thenReturn( new byte[ Float.BYTES ] );   // one float, not DIM
+        final PreparedStatement ps = mock( PreparedStatement.class );
+        when( ps.executeQuery() ).thenReturn( rs );
+        final Connection conn = mock( Connection.class );
+        when( conn.prepareStatement( anyString() ) ).thenReturn( ps );
+        final DataSource ds = mock( DataSource.class );
+        when( ds.getConnection() ).thenReturn( conn );
+
+        try ( LogCapture log = new LogCapture( LuceneHnswChunkVectorIndex.class, Level.WARN ) ) {
+            final LuceneHnswChunkVectorIndex idx = new LuceneHnswChunkVectorIndex( ds, "m", DIM, PARAMS );
+            assertEquals( 0, idx.size() );
+            assertTrue( log.at( Level.WARN ).stream()
+                    .anyMatch( e -> e.getMessage().getFormattedMessage().contains( "corrupt vector bytes" )
+                        && e.getMessage().getFormattedMessage().contains( bad.toString() ) ),
+                "the corrupt row lost its WARN" );
+            idx.close();
+        }
     }
 
     /** I-2: Lucene asks for fsyncs; the directory swallows them, and the commit-on-close write is off. */

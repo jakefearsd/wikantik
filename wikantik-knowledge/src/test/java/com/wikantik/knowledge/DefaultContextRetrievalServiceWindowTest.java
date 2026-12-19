@@ -115,6 +115,21 @@ class DefaultContextRetrievalServiceWindowTest {
         assertEquals( 0, sm.fullSearches(), "only the windowed search and a lookup by name, no full search" );
     }
 
+    /** B8: the lookup's DEBUG line says how many of the looked-up pages had a lexical result at all. */
+    @Test
+    void theWindowLookupLogsHowManyPagesItFound() {
+        final var svc = service( FakeHybridSearch.enabledReturning( List.of( "Page590", "Page0", "Page1" ) ) );
+        try ( com.wikantik.testing.LogCapture log = new com.wikantik.testing.LogCapture(
+                DefaultContextRetrievalService.class, org.apache.logging.log4j.Level.DEBUG ) ) {
+            svc.retrieve( new ContextQuery( "q", 3, 3, null ) );
+            final List< String > lines = log.events().stream()
+                    .map( e -> e.getMessage().getFormattedMessage() )
+                    .filter( m -> m.startsWith( "Retrieval window full" ) ).toList();
+            assertEquals( 1, lines.size(), "one lookup line: " + lines );
+            assertTrue( lines.get( 0 ).contains( "1 found" ), lines.get( 0 ) );
+        }
+    }
+
     @Test
     void aShortListIsNeverCutAndKeepsItsExactCount() {
         pm.addPage( "A", "---\ncluster: x\n---\n\nbody", "a", new Date() );

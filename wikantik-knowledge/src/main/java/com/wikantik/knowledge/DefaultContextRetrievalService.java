@@ -297,9 +297,10 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
         if ( names.isEmpty() ) {
             return pipeline;
         }
-        LOG.debug( "Retrieval window full: looking up the lexical result of {} dense-only page(s) for [{}]",
-                names.size(), query.query() );
         final Optional< Map< String, SearchResult > > lexical = bm25Search.lookup( effectiveQuery, ctx, names );
+        // How many of the looked-up pages matched lexically at all: the measure of how often the window hid a result.
+        LOG.debug( "Retrieval window full: looked up the lexical result of {} dense-only page(s) for [{}]: {}",
+                names.size(), query.query(), lexical.map( m -> m.size() + " found" ).orElse( "lookup failed" ) );
         return lexical.isEmpty() ? null
                 : new HybridReranker.Result( LexicalWindow.withLexicalResults( pipeline.ordered(), query, lexical.get() ),
                         pipeline.reusableChunks() );

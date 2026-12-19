@@ -40,6 +40,13 @@ final class PageCentroidLoader {
 
     private static final int FETCH_SIZE = 500;
 
+    /**
+     * Bounds the centroid query (the full load takes about 600 ms): a query stuck on a lock wait or a half-open socket
+     * fails instead, so the refresh logs it, keeps the previous snapshot and retries, rather than holding the single
+     * refresh slot for the life of the JVM.
+     */
+    static final int QUERY_TIMEOUT_SECONDS = 60;
+
     private static final String SELECT_PAGE_CHUNK_VECTORS_SQL =
         "SELECT c.page_name, e.dim, e.vec "
       + "  FROM content_chunk_embeddings e "
@@ -61,7 +68,10 @@ final class PageCentroidLoader {
         final String[] currentPage = { null };
         final float[][] sum = { null };
         try {
-            jdbc.forEachRow( SELECT_PAGE_CHUNK_VECTORS_SQL, ps -> ps.setString( 1, modelCode ), FETCH_SIZE, rs -> {
+            jdbc.forEachRow( SELECT_PAGE_CHUNK_VECTORS_SQL, ps -> {
+                ps.setString( 1, modelCode );
+                ps.setQueryTimeout( QUERY_TIMEOUT_SECONDS );
+            }, FETCH_SIZE, rs -> {
                 final String page = rs.getString( 1 );
                 final float[] v = decode( page, rs.getBytes( 3 ), rs.getInt( 2 ) );
                 if ( v == null ) return;

@@ -71,8 +71,9 @@ import java.util.UUID;
  * lexical ranking so {@code HybridChunkSectionSource} can RRF-fuse the two
  * (exact terms, rare tokens, acronyms, identifiers — dense retrieval's blind spots).
  *
- * <p>One {@link ByteBuffersDirectory} doc per chunk: analysed {@code text} +
- * stored {@code chunk_id}/{@code page_name}. Queries are built from analysed tokens
+ * <p>One {@link ByteBuffersDirectory} doc per chunk: analysed {@code text}, the
+ * {@code chunk_id} and {@code page_name} as indexed (not stored) terms, and docvalues
+ * for reading a hit back: the id as two numeric halves, the page as a sorted value. Queries are built from analysed tokens
  * (OR of {@link TermQuery}s) so no queryparser dependency is needed. Enabled by
  * {@code wikantik.bundle.bm25.enabled} — see the bundle wiring.
  *

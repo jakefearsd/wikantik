@@ -68,18 +68,21 @@ final class EngineServiceLifecycle {
             filterManager.destroy();
             closeQuietly( com.wikantik.collab.adapter.CollabWiring.class );
             closeQuietly( com.wikantik.search.embedding.AsyncEmbeddingIndexListener.class );
-            // After the listener that feeds it: unmaps the HNSW index and removes its work-dir files.
-            if ( engine.getChunkVectorIndex() instanceof com.wikantik.search.hybrid.LuceneHnswChunkVectorIndex hnsw ) {
-                hnsw.close();
-            }
             final com.wikantik.search.subsystem.SearchSubsystem.Services search = engine.getSearchSubsystem();
             if ( search != null && search.pageSimilarity() != null ) {
                 search.pageSimilarity().close();   // stops its background refresh thread
             }
             closeQuietly( com.wikantik.search.hybrid.QueryEmbedder.class );
             closeQuietly( com.wikantik.search.embedding.BootstrapEmbeddingIndexer.class );
+            // After everything that writes to or reloads it (the embedding listener, the bootstrap indexer; the HA
+            // catch-up was stopped first): unmaps the HNSW index and removes its work-dir files. A reload still
+            // running is abandoned, and close() waits a bounded time for it.
+            if ( engine.getChunkVectorIndex() instanceof com.wikantik.search.hybrid.LuceneHnswChunkVectorIndex hnsw ) {
+                hnsw.close();
+            }
             closeQuietly( com.wikantik.insights.runtime.InsightsBackground.class );
             closeQuietly( com.wikantik.featured.FeaturedEngagementScheduler.class );
+            com.wikantik.auth.user.AbstractUserDatabase.shutdownBackgroundWork();   // the password re-verify thread
             engine.drainAuditQueue();
             WikiEventManager.unregisterListenersFor( engine );
         } finally {

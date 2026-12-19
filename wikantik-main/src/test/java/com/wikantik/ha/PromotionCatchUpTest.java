@@ -328,6 +328,18 @@ class PromotionCatchUpTest {
         verify( s.structural, never() ).vouchProjection();
     }
 
+    /** B5: a page whose external change could not be processed is still owed, so the index is not vouched for. */
+    @Test
+    void aPageWhoseExternalChangeFailedLeavesTheFullRebuildToThePersist() throws Exception {
+        final Stubs s = new Stubs( page( "A", 2 ), page( "B", 2 ) );
+        when( s.watcher.processExternalChange( "A" ) ).thenThrow( new IllegalStateException( "provider read failed" ) );
+        final StandbyCatchUp catchUp = s.catchUp( page( "A", 1 ), page( "B", 1 ) );
+
+        catchUp.runFinal( true );
+
+        verify( s.structural, never() ).vouchProjection();
+    }
+
     @Test
     void tooManyChangedPagesLeaveTheFullRebuildToThePersist() throws Exception {
         final List< Page > before = new ArrayList<>();

@@ -6,6 +6,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Faster under load (profiling campaign of 2026-12-18), with no change to what search, bundles or the API return:
+  - Dense retrieval: the `lucene-hnsw` index is memory-mapped from the work volume instead of held on the heap, kept to one segment, and resolves hits from numeric docvalues; saves no longer wait on a reload, and a standby's promotion applies only the changed chunks instead of reloading.
+  - Search and `retrieve_context` read a bounded window of lexical results instead of the whole list, looking up only the pages the dense pass promotes from beyond it.
+  - Promotion re-indexes only the pages changed since the standby's last rebuild and skips the structural re-parse when it can vouch for the index.
+  - Readers never wait for the "related pages" refresh or the reference snapshot; the admin index-status, search-visibility and full-corpus scan results are cached (the page scans are dropped on any page change).
+  - HTTP Basic: password verifications in steady use are refreshed in the background (on a dedicated thread), so no request waits on bcrypt.
+  - Quieter logs: `Search: query=…` is DEBUG; embedding write failures no longer log the batch SQL, and the delete-race case (SQL state 23503) is one INFO line; the Tomcat TLD scan is off.
+- Operators must know:
+  - The work volume now holds the dense index under `<wikantik.workDir>/dense-hnsw/` (with the default `lucene-hnsw` backend). It is disposable, swept and rebuilt at every start, and needs disk headroom of about 3× the index while a reload or merge runs; the work directory must be a real disk, not tmpfs. See WikantikOperations §1.2.
+  - A Basic-auth request without a session cookie gets no session cookie and holds no server session. A Basic client that keeps a cookie jar therefore now logs in on every request and writes one `login.ok` audit row per request. The SecurityLog `LOGIN_AUTHENTICATED` line for such logins is DEBUG, and they produce no `SESSION_EXPIRED` line.
+  - The proxy (Caddy) access log no longer carries response headers, nor request headers other than `User-Agent`, `Referer`, `Cf-Ipcountry`, `Cf-Ray` and `X-Request-Id`; the SA-41 fields jakemon reads are unchanged.
+
 ## [2.9.20] - 2026-12-18
 
 - Removed: work management (now the separate product WikantikWork, SA-61). `/api/work/*`, `/work-mcp`, the `work` key scope, `wka_` tokens and the `wikantik.work.*` settings are gone, and the `work_*` tables are dropped.

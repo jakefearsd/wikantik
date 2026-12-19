@@ -609,9 +609,10 @@ reader_loop() {  # reader_loop LOG — GET the page every READ interval; "start_
 json_text() { local v="$1"; v="${v//\\/\\\\}"; v="${v//\"/\\\"}"; printf '%s' "${v//$'\n'/\\n}"; }
 curl_cfg()  { local v="$1"; v="${v//\\/\\\\}"; printf '%s' "${v//\"/\\\"}"; }
 
-# One session for the writes: a cookie jar in COOKIE_DIR (mktemp -d, outside the evidence, removed on exit).
-# Basic credentials still go with every write; should the server refuse a write that carries the session
-# (401), that write is sent again without it and the writer goes on without a session (marker no-session).
+# A cookie jar in COOKIE_DIR (mktemp -d, outside the evidence, removed on exit). It normally stays empty: a
+# Basic-authenticated request without a session cookie gets no session, so every write logs in afresh (one
+# login.ok audit row per write). Should the server refuse a write that does carry a session (401), that write
+# is sent again without it and the writer goes on without the jar (marker no-session).
 COOKIE_DIR=""
 write_once() {  # write_once BODY PW USE_JAR — one PUT; prints "code seconds"
     local jar=()

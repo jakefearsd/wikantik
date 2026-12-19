@@ -57,6 +57,14 @@ public abstract class AbstractUserDatabase implements UserDatabase {
      */
     private final PasswordVerifyCache passwordVerifyCache = new PasswordVerifyCache();
 
+    /**
+     * Stops the background password re-verification thread shared by every user database in this JVM. Called at
+     * engine shutdown; a later refresh (an engine started again in the same JVM) starts a fresh thread.
+     */
+    public static void shutdownBackgroundWork() {
+        PasswordVerifyCache.shutdownRefresher();
+    }
+
     /** Test/metrics hook: stats for the password verification cache; empty stats when caching is disabled. */
     public CacheStats passwordVerifyCacheStats() {
         return passwordVerifyCache.stats();

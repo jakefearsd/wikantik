@@ -30,7 +30,6 @@ import org.apache.lucene.document.StringField;
 import org.apache.lucene.index.IndexWriter;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.index.VectorSimilarityFunction;
-import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.SearcherManager;
 import org.apache.lucene.util.BytesRef;
 import org.apache.lucene.store.AlreadyClosedException;
@@ -57,7 +56,8 @@ import java.util.UUID;
  * merged to a single segment. A reload builds into a large RAM buffer and merges before publishing; saves land
  * in small segments that a debounced background merge folds back in. The merge never blocks a save
  * ({@link IndexWriter} accepts writes while it runs) and the save path's own commit-and-refresh makes a save
- * visible immediately, merged or not.</p>
+ * visible immediately, merged or not. The exception is a save that lands during a reload: it is parked and becomes
+ * visible when the reload ends.</p>
  *
  * <p>Fail-closed: query/refresh failures log {@code WARN} and yield an empty
  * result or {@code isReady()==false} so hybrid retrieval degrades to BM25.</p>
@@ -103,36 +103,14 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
 
     /** Debounce before folding the small segments a save leaves behind back into the main graph. */
     static final long DEFAULT_MERGE_DELAY_MILLIS = 30_000L;
+    /** How long {@link #close()} waits for a running reload, delta or merge to let go of the index. */
+    static final long CLOSE_WAIT_SECONDS = 10L;
     /** Bulk-load RAM buffer: above the production index size so a reload flushes one segment, still bounded. */
     private static final double BULK_LOAD_RAM_BUFFER_MB = 256.0;
 
-    /** A read against an acquired searcher. */
-    @FunctionalInterface
-    private interface SearcherCall< T > {
-        T apply( IndexSearcher searcher ) throws IOException;
-    }
-
-    /**
-     * Runs {@code call} on an acquired searcher and always releases it. Fail-closed: an I/O failure or a use
-     * after {@link #close()} logs {@code WARN} and yields {@code fallback}.
-     */
-    private < T > T withSearcher( final String what, final T fallback, final SearcherCall< T > call ) {
-        IndexSearcher searcher = null;
-        try {
-            searcher = searcherManager.acquire();
-            return call.apply( searcher );
-        } catch ( final AlreadyClosedException | IOException e ) {
-            LOG.warn( "Lucene HNSW {} failed", what, e );
-            return fallback;
-        } finally {
-            if ( searcher != null ) {
-                try {
-                    searcherManager.release( searcher );
-                } catch ( final IOException e ) {
-                    LOG.warn( "Lucene HNSW searcher release failed", e );
-                }
-            }
-        }
+    /** As {@link HnswSearchers#withSearcher} on this index's searcher manager. */
+    private < T > T withSearcher( final String what, final T fallback, final HnswSearchers.SearcherCall< T > call ) {
+        return HnswSearchers.withSearcher( searcherManager, what, fallback, call );
     }
 
     /** Number of Lucene segments in the currently published searcher (one graph per segment). */
@@ -249,13 +227,18 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
     /**
      * Stops the background merge and releases the index: the mapped files are unmapped once the last
      * in-flight search has released its searcher, and the on-disk directory is removed. Idempotent.
+     *
+     * <p>A reload, delta or merge still running sees the index closed and stops; this waits for it (the exclusive
+     * side of the gate) for at most {@link #CLOSE_WAIT_SECONDS}, so the index is not torn down underneath it. Past
+     * that it logs a WARN and releases the index anyway: shutdown must finish.</p>
      */
     public void close() {
         if ( closed ) return;
         closed = true;
         merger.close();
         cachedSize = 0;
-        HnswIndexDirectory.closeAndRelease( indexDir, searcherManager, writer, directory );
+        gate.runExclusiveWithin( CLOSE_WAIT_SECONDS, "Lucene HNSW close (model=" + modelCode + ")",
+            () -> HnswIndexDirectory.closeAndRelease( indexDir, searcherManager, writer, directory ) );
     }
 
     /** Add or replace the vector for a chunk. Caller must {@link #commitAndRefresh()} to publish. */
@@ -263,6 +246,7 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
         if ( chunkId == null || vec == null ) {
             throw new IllegalArgumentException( "chunkId and vec must not be null" );
         }
+        if ( closed ) return;
         if ( vec.length != dim ) {
             LOG.warn( "Lucene HNSW: chunk {} dim={} differs from index dim={}, skipping",
                 chunkId, vec.length, dim );
@@ -319,7 +303,9 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
             lastRebuildMillis = System.currentTimeMillis();
             if ( segmentCount() > 1 ) merger.schedule();
             return true;
-        } catch ( final IOException e ) {
+        } catch ( final IOException | AlreadyClosedException e ) {
+            // A closed writer (one that failed to reopen) answers false like any failed commit, so a save takes the
+            // reload fallback instead of throwing.
             LOG.warn( "Lucene HNSW commit/refresh failed", e );
             return false;
         }
@@ -409,12 +395,16 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
     private boolean reloadExclusive() {
         try {
             writer.deleteAll();
-            final int loaded = sync.loadAll( this::addOrReplace );
+            final int loaded = sync.loadAll( this::addOrReplace, () -> closed );   // stops once the index is closed
             writer.forceMerge( 1 );   // a no-op when the load already flushed a single segment
             if ( !publish() ) throw new IOException( "commit/refresh failed" );
             LOG.info( "Lucene HNSW index loaded: model={} rows={} dim={}", modelCode, loaded, dim );
             return true;
         } catch ( final java.sql.SQLException | IOException | RuntimeException e ) {
+            if ( closed ) {
+                LOG.info( "Lucene HNSW reload abandoned: index closed (model={})", modelCode );
+                return false;
+            }
             LOG.warn( "Lucene HNSW reload failed (model={}); prior index contents preserved",
                 modelCode, e );
             restorePriorIndex();
@@ -428,7 +418,7 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
      * write lock.
      */
     private void restorePriorIndex() {
-        if ( closed ) return;
+        // Never reached once the index is closed: reloadExclusive() returns first, and close() waits for the reload.
         try {
             writer.rollback();
             writer = newWriter();
@@ -444,7 +434,7 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
     /** Incremental update for a handful of changed chunks (called from the async index listener). */
     @Override
     public void upsertChunks( final java.util.Collection< java.util.UUID > chunkIds ) {
-        if ( jdbc == null || chunkIds == null || chunkIds.isEmpty() ) return;
+        if ( jdbc == null || closed || chunkIds == null || chunkIds.isEmpty() ) return;
         final java.util.Set< java.util.UUID > targets = new java.util.HashSet<>( chunkIds );
         if ( !gate.tryEnterShared() ) {
             gate.defer( targets );               // a reload is running: it replays these when it ends
@@ -469,7 +459,7 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
     @Override
     public boolean applyDelta( final java.util.Collection< java.util.UUID > changedChunkIds ) {
         if ( jdbc == null ) return true; // test-only instance
-        if ( !gate.tryEnterShared() ) return false;
+        if ( closed || !gate.tryEnterShared() ) return false;
         try {
             // Nothing to do is an empty load and a no-op commit.
             return LuceneChunkIds.deltaTargets( "Lucene HNSW (" + modelCode + ")", changedChunkIds, searcherManager,

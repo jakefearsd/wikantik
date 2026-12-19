@@ -105,9 +105,9 @@ public class ContentIndexRebuildService {
 
     /**
      * How long the index-status database aggregates (chunk totals, embedding totals) are reused. They were 73 % of
-     * all database time under admin polling (the 2026-12-18 profile). Writes this JVM makes show at once (the chunk
-     * repository's mutation epoch is part of the key, and every state transition drops the memo); only the other
-     * container's writes wait for this to lapse.
+     * all database time under admin polling (the 2026-12-18 profile). Chunk writes this JVM makes show at once (the
+     * chunk repository's mutation epoch is part of the key, and every state transition drops the memo); embedding
+     * writes, which do not move that epoch, and the other container's writes wait for this to lapse.
      */
     static final Duration STATS_TTL = Duration.ofSeconds( 30 );
 

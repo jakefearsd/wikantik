@@ -39,7 +39,9 @@ import java.util.function.Supplier;
  * reader ever waits for the ~600 ms reload (the 2026-12-18 profile saw 22 callers blocked for 445 ms on average every
  * ten minutes). Only the very first load, or a load after an empty one, has nothing to serve and so blocks (concurrent
  * first callers share one load). A failed refresh keeps the previous snapshot, logs at WARN, and is retried after
- * {@link #RETRY_TTL}; staleness is therefore bounded by the retry cadence, never unbounded silence.
+ * {@link #RETRY_TTL}. A refresh that hangs rather than fails is ended by the centroid query's timeout
+ * ({@code PageCentroidLoader.QUERY_TIMEOUT_SECONDS}) and then takes the same failed-refresh path, so staleness is
+ * bounded by that timeout plus the retry cadence.
  */
 final class CentroidSnapshotCache implements AutoCloseable {
 

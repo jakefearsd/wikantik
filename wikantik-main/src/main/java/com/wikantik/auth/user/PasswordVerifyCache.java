@@ -33,8 +33,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
-import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -73,7 +74,10 @@ import java.util.concurrent.TimeUnit;
  * <p><b>No caller waits on an expiring entry.</b> A hit in the last quarter of the TTL (after 45 s at the default
  * 60 s) is served at once and re-verified by one background task (see {@link #refreshAhead}), which rewrites the
  * entry; before, every caller arriving as the entry expired queued behind one inline bcrypt verify (22 s of blocked
- * request threads in a 30-minute soak, 2026-12-18). An unused entry still expires at the TTL.</p>
+ * request threads in a 30-minute soak, 2026-12-18). An unused entry still expires at the TTL. The re-verifications
+ * run on one daemon thread of their own ({@value #REFRESH_THREAD}, a small bounded queue; a refresh that does not fit
+ * is dropped and its entry simply expires), never the JVM's common pool, and the thread is stopped at engine
+ * shutdown.</p>
  *
  * <p>Configurable via the {@value #TTL_PROPERTY} system property (default
  * {@value #DEFAULT_TTL_SECONDS}s); a value {@code <= 0} disables the cache entirely — every
@@ -83,6 +87,12 @@ final class PasswordVerifyCache {
 
     /** System property that overrides {@link #DEFAULT_TTL_SECONDS}. */
     static final String TTL_PROPERTY = "wikantik.auth.password.verifyCache.ttlSeconds";
+
+    /** Name of the thread the background re-verifications run on. */
+    static final String REFRESH_THREAD = "wikantik-pwverify-refresh";
+
+    /** Refreshes waiting for the thread; past this a refresh is refused (and its entry expires at its TTL). */
+    private static final int REFRESH_QUEUE = 16;
 
     /** Default TTL, in seconds, for the successful-password-verification cache. */
     static final long DEFAULT_TTL_SECONDS = 60L;
@@ -96,6 +106,14 @@ final class PasswordVerifyCache {
     /** Runs the background re-verifications; never the caller's thread. */
     private final Executor refresher;
 
+    /** The bcrypt verify: {@code TRUE} on a match, {@code null} otherwise (see {@link #verifyBcrypt}). */
+    @FunctionalInterface
+    interface Verifier {
+        Boolean verify( String password, String storedPassword );
+    }
+
+    private final Verifier verifier;
+
     /** Keys with a background re-verification in flight, so a burst of callers starts at most one each. */
     private final Set< String > refreshing = ConcurrentHashMap.newKeySet();
 
@@ -105,11 +123,17 @@ final class PasswordVerifyCache {
 
     /** Package-private: lets tests exercise a specific TTL without the system property. */
     PasswordVerifyCache( final long ttlSeconds ) {
-        this( ttlSeconds, Ticker.systemTicker(), ForkJoinPool.commonPool() );
+        this( ttlSeconds, Ticker.systemTicker(), SharedRefresher.INSTANCE );
     }
 
     /** Package-private: lets tests drive the clock and run refreshes when they choose. */
     PasswordVerifyCache( final long ttlSeconds, final Ticker ticker, final Executor refresher ) {
+        this( ttlSeconds, ticker, refresher, PasswordVerifyCache::verifyBcrypt );
+    }
+
+    /** Package-private: as above, with the verify itself replaced. */
+    PasswordVerifyCache( final long ttlSeconds, final Ticker ticker, final Executor refresher, final Verifier verifier ) {
+        this.verifier = verifier;
         this.refreshAfterNanos = TimeUnit.SECONDS.toNanos( Math.max( ttlSeconds, 0L ) ) / 4L * 3L;
         this.refresher = refresher;
         this.cache = ttlSeconds <= 0 ? null : Caffeine.newBuilder()
@@ -132,6 +156,11 @@ final class PasswordVerifyCache {
                     DEFAULT_TTL_SECONDS );
             return DEFAULT_TTL_SECONDS;
         }
+    }
+
+    /** Test hook: the executor background re-verifications run on. */
+    Executor refresherForTesting() {
+        return refresher;
     }
 
     /** Test/metrics hook: stats for the password verification cache; empty stats when caching is disabled. */
@@ -160,7 +189,7 @@ final class PasswordVerifyCache {
         if( key == null ) {
             return Optional.empty();
         }
-        final boolean verified = cache.get( key, k -> verifyBcrypt( password, storedPassword ) ) != null;
+        final boolean verified = cache.get( key, k -> verifier.verify( password, storedPassword ) ) != null;
         if( verified ) {
             refreshAhead( key, password, storedPassword );
         }
@@ -187,12 +216,17 @@ final class PasswordVerifyCache {
         try {
             refresher.execute( () -> {
                 try {
-                    final Boolean verdict = verifyBcrypt( password, storedPassword );
+                    final Boolean verdict = verifier.verify( password, storedPassword );
                     if( verdict != null ) {
                         cache.put( key, verdict );
                     } else {
                         cache.invalidate( key );
                     }
+                } catch( final RuntimeException e ) {
+                    // Drop the entry: its next caller verifies inline, as if it had expired.
+                    cache.invalidate( key );
+                    AbstractUserDatabase.LOG.warn( "Background password re-verify failed for login '{}'; the cached "
+                        + "verdict was dropped: {}", loginOf( key ), e.toString() );
                 } finally {
                     refreshing.remove( key );
                 }
@@ -200,6 +234,52 @@ final class PasswordVerifyCache {
         } catch( final RejectedExecutionException e ) {
             refreshing.remove( key );
             AbstractUserDatabase.LOG.debug( "Password verify refresh not scheduled ({}); the entry expires at its TTL", e.getMessage() );
+        }
+    }
+
+    /** The login name part of a cache key (never the digest). */
+    private static String loginOf( final String key ) {
+        final int sp = key.lastIndexOf( ' ' );
+        return sp < 0 ? key : key.substring( 0, sp );
+    }
+
+    /** Stops the shared refresh thread (engine shutdown); queued refreshes still finish. See {@link SharedRefresher}. */
+    static void shutdownRefresher() {
+        SharedRefresher.INSTANCE.shutdown();
+    }
+
+    /**
+     * The JVM-wide refresh executor: one daemon thread, a bounded queue, and a refusal (handled by
+     * {@link #refreshAhead}) when the queue is full. Started on first use and again after a {@link #shutdown()}, so an
+     * engine started again in the same JVM keeps its refresh-ahead.
+     */
+    private static final class SharedRefresher implements Executor {
+        static final SharedRefresher INSTANCE = new SharedRefresher();
+
+        private ThreadPoolExecutor pool;   // guarded by this
+
+        @Override
+        public void execute( final Runnable task ) {
+            current().execute( task );
+        }
+
+        private synchronized ThreadPoolExecutor current() {
+            if( pool == null ) {
+                pool = new ThreadPoolExecutor( 1, 1, 0L, TimeUnit.MILLISECONDS,
+                    new ArrayBlockingQueue<>( REFRESH_QUEUE ), r -> {
+                        final Thread t = new Thread( r, REFRESH_THREAD );
+                        t.setDaemon( true );
+                        return t;
+                    }, new ThreadPoolExecutor.AbortPolicy() );
+            }
+            return pool;
+        }
+
+        synchronized void shutdown() {
+            if( pool != null ) {
+                pool.shutdown();
+                pool = null;
+            }
         }
     }
 

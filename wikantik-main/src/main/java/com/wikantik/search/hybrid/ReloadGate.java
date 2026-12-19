@@ -23,6 +23,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
@@ -32,6 +33,9 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * parked here and replayed from the database when the reload ends.
  */
 final class ReloadGate {
+
+    private static final org.apache.logging.log4j.Logger LOG =
+        org.apache.logging.log4j.LogManager.getLogger( LuceneHnswChunkVectorIndex.class );
 
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
     private final Set< UUID > deferred = ConcurrentHashMap.newKeySet();
@@ -47,6 +51,29 @@ final class ReloadGate {
 
     void enterExclusive() {
         lock.writeLock().lock();
+    }
+
+    /**
+     * Runs {@code action} holding the exclusive side, waiting at most {@code seconds} for a reload, delta or merge to
+     * let go. Past that (or on an interrupt, whose flag is kept) it logs a WARN naming {@code what} and runs
+     * {@code action} anyway: it is the index's teardown, and shutdown must finish.
+     */
+    void runExclusiveWithin( final long seconds, final String what, final Runnable action ) {
+        boolean held;
+        try {
+            held = lock.writeLock().tryLock( seconds, TimeUnit.SECONDS );
+        } catch ( final InterruptedException e ) {
+            Thread.currentThread().interrupt();
+            held = false;
+        }
+        if ( !held ) {
+            LOG.warn( "{}: a reload or merge still held the index after {} s; going ahead anyway", what, seconds );
+        }
+        try {
+            action.run();
+        } finally {
+            if ( held ) lock.writeLock().unlock();
+        }
     }
 
     void exitExclusive() {

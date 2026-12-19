@@ -120,7 +120,7 @@ The Lucene HNSW backend is the third selectable value of `wikantik.search.dense.
 
 **When to choose it over `inmemory`:** the brute-force scan is O(N) over every chunk for every query. At a few thousand chunks the cost is negligible, but as the corpus grows the query CPU bill compounds. The HNSW graph visits only a few hundred candidates per query regardless of corpus size (~95%+ recall), recovering CPU without sacrificing meaningful relevance — hybrid BM25 + dense fusion cushions the approximation gap.
 
-**When to choose `pgvector` instead:** if you want to offload the ANN computation to Postgres entirely (e.g. the JVM heap is the bottleneck, or you want the pg stats), use `pgvector`. The `lucene-hnsw` backend keeps the index in the JVM heap, so it increases heap pressure in proportion to `(num_chunks × embedding_dimension × 4 bytes)`.
+**When to choose `pgvector` instead:** if you want to offload the ANN computation to Postgres entirely (e.g. the JVM heap is the bottleneck, or you want the pg stats), use `pgvector`. The `lucene-hnsw` backend keeps the index off the JVM heap, memory-mapped from the work volume: it costs disk (about `num_chunks × embedding_dimension × 4 bytes` plus the graph, up to about 3× that while a reload or merge runs) and page cache rather than heap.
 
 **Tuning knobs** — defaults mirror the pgvector HNSW index:
 
@@ -133,9 +133,9 @@ The Lucene HNSW backend is the third selectable value of `wikantik.search.dense.
 
 All of them are declared in `wikantik.properties` at the defaults shown (parsed by `HnswParams`).
 
-**Lifecycle:** the bytea `vec` column in `content_chunk_embeddings` is always the source of truth. The in-RAM index is a derived cache — if the process restarts, it rebuilds. The initial load runs in the index constructor during engine wiring; a database error there logs WARN and leaves an empty index. While the index holds zero vectors `isReady()` is false and dense retrieval degrades to BM25-only (same behaviour as `inmemory` during bootstrap).
+**Lifecycle:** the bytea `vec` column in `content_chunk_embeddings` is always the source of truth. The memory-mapped index is a derived, disposable cache — if the process restarts, it rebuilds. The initial load runs in the index constructor during engine wiring; a database error there logs WARN and leaves an empty index. While the index holds zero vectors `isReady()` is false and dense retrieval degrades to BM25-only (same behaviour as `inmemory` during bootstrap).
 
-**Scale note:** at the corpus's current scale (on the order of 10⁴ chunks) this backend is well within reason. At tens to hundreds of thousands of chunks the boot-time rebuild and heap footprint may justify switching to a persistent on-disk Lucene directory; revisit when chunk count approaches ~10⁵.
+**Scale note:** at the corpus's current scale (on the order of 10⁴ chunks) this backend is well within reason. At tens to hundreds of thousands of chunks the boot-time rebuild may justify keeping the on-disk Lucene directory across restarts instead of rebuilding it; revisit when chunk count approaches ~10⁵.
 
 Implementation and rationale: the `LuceneHnswChunkVectorIndex` class Javadoc (`wikantik-main/src/main/java/com/wikantik/search/hybrid/`).
 

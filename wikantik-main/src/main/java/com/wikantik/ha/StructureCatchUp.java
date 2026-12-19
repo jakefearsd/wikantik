@@ -105,14 +105,16 @@ final class StructureCatchUp {
      * Promotion's final pass, before the deferred persist: when every page the index may not reflect is known
      * ({@code listed}: this pass listed the store) and there are at most {@link #MAX_PAGES_IN_PLACE}, re-indexes each
      * in place and vouches for the index, so the persist writes from it without re-parsing. Anything else leaves the
-     * full rebuild to the persist. A no-op for an index that is not a {@link DefaultStructuralIndexService}.
+     * full rebuild to the persist, and so does {@code owedPagesRemain}: a page whose external change could not be
+     * processed may still read as its old text, which a vouch would freeze into the new active's index. A no-op for
+     * an index that is not a {@link DefaultStructuralIndexService}.
      */
-    void prepareDeferred( final boolean listed ) {
+    void prepareDeferred( final boolean listed, final boolean owedPagesRemain ) {
         final DefaultStructuralIndexService index = defaultIndex();
         if ( index == null ) {
             return;
         }
-        final String why = whyNotInPlace( listed );
+        final String why = whyNotInPlace( listed, owedPagesRemain );
         if ( why != null ) {
             LOG.info( "Promotion: the structural index is rebuilt in full by the deferred persist: {}", why );
             return;
@@ -133,9 +135,12 @@ final class StructureCatchUp {
         }
     }
 
-    private String whyNotInPlace( final boolean listed ) {
+    private String whyNotInPlace( final boolean listed, final boolean owedPagesRemain ) {
         if ( !listed ) {
             return "this pass could not list the page store";
+        }
+        if ( owedPagesRemain ) {
+            return "external changes still owed";
         }
         if ( !changeSetKnown ) {
             return "the pages changed since its last rebuild are not known";

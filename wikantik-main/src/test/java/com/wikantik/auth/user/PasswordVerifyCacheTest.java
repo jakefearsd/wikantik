@@ -226,4 +226,54 @@ class PasswordVerifyCacheTest {
         assertEquals( Optional.of( Boolean.TRUE ), cache.tryVerify( "login", password, hash ) );
         assertEquals( 2, attempts[ 0 ], "a refused refresh is retried by the next caller" );
     }
+
+    // ---- B2: a refresh that fails is logged and drops its entry; refreshes never use the common pool ----
+
+    @Test
+    void aRefreshThatThrowsIsLoggedAndDropsItsEntry() {
+        final FakeTicker clock = new FakeTicker();
+        final QueuedExecutor refresher = new QueuedExecutor();
+        final int[] calls = { 0 };
+        final PasswordVerifyCache cache = new PasswordVerifyCache( 60, clock, refresher, ( pw, stored ) -> {
+            if ( ++calls[ 0 ] == 2 ) throw new IllegalArgumentException( "bcrypt blew up" );
+            return Boolean.TRUE;
+        } );
+        cache.tryVerify( "login", "pw", "{bcrypt}stored" );
+        clock.advanceSeconds( 50 );
+        cache.tryVerify( "login", "pw", "{bcrypt}stored" );   // schedules the refresh that will throw
+        try ( com.wikantik.testing.LogCapture log =
+                  new com.wikantik.testing.LogCapture( AbstractUserDatabase.class, org.apache.logging.log4j.Level.WARN ) ) {
+            org.junit.jupiter.api.Assertions.assertDoesNotThrow( refresher::runAll,
+                "a refresh failure must not escape to the executor's uncaught handler (stderr)" );
+            org.junit.jupiter.api.Assertions.assertEquals( 1, log.at( org.apache.logging.log4j.Level.WARN ).size(),
+                "the failed refresh is logged once" );
+        }
+        cache.tryVerify( "login", "pw", "{bcrypt}stored" );
+        assertEquals( 3, calls[ 0 ], "the entry was dropped, so the next caller verifies again" );
+    }
+
+    @Test
+    void refreshesRunOnTheirOwnDaemonThreadNotTheCommonPool() throws Exception {
+        final java.util.concurrent.Executor ex = new PasswordVerifyCache( 60 ).refresherForTesting();
+        org.junit.jupiter.api.Assertions.assertNotSame( java.util.concurrent.ForkJoinPool.commonPool(), ex );
+        final java.util.concurrent.CompletableFuture< Thread > ran = new java.util.concurrent.CompletableFuture<>();
+        ex.execute( () -> ran.complete( Thread.currentThread() ) );
+        final Thread t = ran.get( 10, java.util.concurrent.TimeUnit.SECONDS );
+        assertEquals( "wikantik-pwverify-refresh", t.getName() );
+        org.junit.jupiter.api.Assertions.assertTrue( t.isDaemon() );
+    }
+
+    @Test
+    void shuttingTheRefresherDownStopsItsThreadAndALaterRefreshStillRuns() throws Exception {
+        final java.util.concurrent.Executor ex = new PasswordVerifyCache( 60 ).refresherForTesting();
+        final java.util.concurrent.CompletableFuture< Thread > first = new java.util.concurrent.CompletableFuture<>();
+        ex.execute( () -> first.complete( Thread.currentThread() ) );
+        final Thread t = first.get( 10, java.util.concurrent.TimeUnit.SECONDS );
+        AbstractUserDatabase.shutdownBackgroundWork();
+        t.join( 10_000 );
+        org.junit.jupiter.api.Assertions.assertFalse( t.isAlive(), "the refresh thread outlived the engine shutdown" );
+        final java.util.concurrent.CompletableFuture< Boolean > later = new java.util.concurrent.CompletableFuture<>();
+        ex.execute( () -> later.complete( Boolean.TRUE ) );   // an engine started again in this JVM still refreshes
+        org.junit.jupiter.api.Assertions.assertTrue( later.get( 10, java.util.concurrent.TimeUnit.SECONDS ) );
+    }
 }

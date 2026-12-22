@@ -27,7 +27,7 @@ import java.util.Map;
 public interface VerifyCheck {
 
     /**
-     * The internal check name. The four user-facing checks match the values of the tool's {@code checks}
+     * The internal check name. Every name except {@code links} is a value of the tool's {@code checks}
      * argument; {@code links} covers both {@code outbound_links} and {@code broken_links}.
      */
     String name();

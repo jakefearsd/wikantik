@@ -43,8 +43,9 @@ import jakarta.servlet.http.HttpServletResponse;
 public class McpAccessFilter extends AbstractApiAccessFilter {
 
     /**
-     * The endpoint's minimum required scope. The admin endpoint passes {@code MCP} (full admin); the knowledge endpoint passes
-     * {@code MCP_READ}. The two share this class but not their required scope.
+     * The denial payloads and property prefix for the MCP surface. {@code requiredScope} is the endpoint's minimum
+     * key scope: the admin endpoint passes {@code MCP_ADMIN}, the knowledge endpoint {@code MCP_READ}. The two
+     * share this class but not their required scope.
      */
     private static Surface surfaceFor( final ApiKeyService.Scope requiredScope ) {
         return new Surface(

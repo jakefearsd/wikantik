@@ -36,6 +36,7 @@ final class EditText {
             || s.matches( "^\\d+[.)] .*" );
     }
 
+    /** {@code s} without its trailing newlines, spaces and tabs. */
     static String stripTrailingNewlines( final String s ) {
         int end = s.length();
         while ( end > 0 && ( s.charAt( end - 1 ) == '\n' || s.charAt( end - 1 ) == ' ' || s.charAt( end - 1 ) == '\t' ) ) {
@@ -44,6 +45,7 @@ final class EditText {
         return s.substring( 0, end );
     }
 
+    /** {@code s} without leading newlines and without trailing newlines, spaces and tabs. */
     static String trimBlankEdges( final String s ) {
         int start = 0;
         while ( start < s.length() && s.charAt( start ) == '\n' ) {

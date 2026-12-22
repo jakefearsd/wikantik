@@ -47,14 +47,15 @@ import com.wikantik.api.exceptions.ProviderException;
 
 /**
  * Listing, filtering, and frontmatter-metadata access for
- * {@link com.wikantik.knowledge.DefaultContextRetrievalService}. Extracted
- * verbatim from that class (Task 4 decomposition) — no change to filtering
- * semantics or the frontmatter-cache lookup path.
+ * {@link com.wikantik.knowledge.DefaultContextRetrievalService}.
  *
  * <p>{@link #metadataFor} is the single copy shared by every caller that
- * needs frontmatter metadata (list, filter, and per-page retrieval) — it is
- * NOT duplicated between the extracted {@link #listPages} path and the
- * retrieval path that remains on {@code DefaultContextRetrievalService}.</p>
+ * needs frontmatter metadata (list, filter, and per-page retrieval).</p>
+ *
+ * <p>Permissions: this class applies none itself. {@link #listPages(PageListFilter, java.util.function.Predicate)}
+ * drops pages the caller's {@code viewable} predicate refuses before reading their metadata or body;
+ * {@link #matchesFilter} and {@link #metadataFor} act on whatever page they are given. Stateless apart from
+ * its final collaborators; safe for concurrent use.</p>
  */
 public final class PageListEngine {
 
@@ -154,7 +155,7 @@ public final class PageListEngine {
     }
 
     /**
-     * Phase 5: a page matches when ANY membership is the requested cluster or sits beneath
+     * A page matches when ANY membership is the requested cluster or sits beneath
      * it. Comparing the raw frontmatter value would never match a list-valued {@code cluster:}.
      */
     private static boolean clusterMatches( final Map< String, Object > meta, final PageListFilter f ) {

@@ -40,8 +40,8 @@ import java.util.Map;
  *
  * <p><strong>{@code suppressed} is as important as {@code opportunities}.</strong> Three of the
  * four native rules are driven by search volume and sit behind a site-level traffic gate
- * (design section 7.3.0): on a corpus drawing 2,626 impressions per 28 days across 479 pages, a
- * per-page verdict would be built on a median of two impressions. When the gate is closed those
+ * (design section 7.3.0): on a corpus with very little search traffic a per-page verdict would be
+ * built on a median of a couple of impressions. When the gate is closed those
  * rules do not run, and they are reported here with the measured and required values. An empty
  * {@code opportunities} list with entries in {@code suppressed} means "not enough evidence to
  * look", which is a completely different statement from "nothing to do" -- and the difference is
@@ -128,7 +128,7 @@ public class ListContentOpportunitiesTool extends AbstractMcpTool {
 
         final String type = stringArg( arguments, "type" );
         final String site = stringArg( arguments, "site" );
-        final int limit = intArg( arguments, "limit", DEFAULT_LIMIT );
+        final int limit = ToolArgs.intArg( arguments, "limit", DEFAULT_LIMIT );
         final boolean includeSnoozed = boolArg( arguments, "include_snoozed" );
         final Double minPriority = arguments.get( "min_priority" ) instanceof Number n
                 ? n.doubleValue() : null;
@@ -188,22 +188,5 @@ public class ListContentOpportunitiesTool extends AbstractMcpTool {
             return b;
         }
         return v != null && Boolean.parseBoolean( v.toString().strip() );
-    }
-
-    private static int intArg( final Map< String, Object > args, final String key, final int dflt ) {
-        final Object v = args.get( key );
-        if ( v instanceof Number n ) {
-            return n.intValue();
-        }
-        if ( v != null ) {
-            try {
-                return Integer.parseInt( v.toString().strip() );
-            } catch ( final NumberFormatException e ) {
-                // Client-supplied value; falling back to the default is the documented behaviour.
-                LOG.debug( "Argument value '{}' is not an integer; using default {}: {}", v, dflt, e.getMessage() );
-                return dflt;
-            }
-        }
-        return dflt;
     }
 }

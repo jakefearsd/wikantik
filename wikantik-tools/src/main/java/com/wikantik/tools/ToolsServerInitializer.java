@@ -43,14 +43,18 @@ import java.util.EnumSet;
 /**
  * Bootstraps the OpenAPI tool server on application startup.
  *
- * <p>Registers the access filter at {@code /tools/*}, scans the page corpus for view ACLs
- * so operators must acknowledge the bypass risk before keys can query restricted content,
- * and registers the dispatcher servlet with the same URL pattern.</p>
+ * <p>Registers the access filter and the dispatcher servlet at {@code /tools/*}, and wires the tool
+ * metrics and the rate limiter. Without an engine it still registers, and the servlet then serves only
+ * the placeholder spec.</p>
  */
 public class ToolsServerInitializer implements ServletContextListener {
 
     private static final Logger LOG = LogManager.getLogger( ToolsServerInitializer.class );
     private static final String URL_PATTERN = "/tools/*";
+    /** Most distinct clients the rate limiter tracks at once. */
+    private static final int RATE_LIMIT_MAX_CLIENTS = 10_000;
+    /** How long a client's rate-limit bucket may sit unused before it is evicted. */
+    private static final Duration RATE_LIMIT_IDLE_EXPIRY = Duration.ofSeconds( 60 );
 
     @Override
     public void contextInitialized( final ServletContextEvent sce ) {
@@ -67,8 +71,8 @@ public class ToolsServerInitializer implements ServletContextListener {
         try {
             final ToolsConfig config = new ToolsConfig();
             final SlidingWindowRateLimiter rateLimiter = new SlidingWindowRateLimiter(
-                    config.rateLimitGlobal(), config.rateLimitPerClient(), 10_000,
-                    Ticker.systemTicker(), Duration.ofSeconds( 60 ) );
+                    config.rateLimitGlobal(), config.rateLimitPerClient(), RATE_LIMIT_MAX_CLIENTS,
+                    Ticker.systemTicker(), RATE_LIMIT_IDLE_EXPIRY );
             LOG.info( "Tools rate limiting: global={}/s, perClient={}/s",
                     config.rateLimitGlobal(), config.rateLimitPerClient() );
 

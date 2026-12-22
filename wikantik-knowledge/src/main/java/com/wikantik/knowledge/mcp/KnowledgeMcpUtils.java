@@ -89,7 +89,7 @@ final class KnowledgeMcpUtils {
     }
 
     /** Gson type adapter that writes/reads {@link Instant} as ISO-8601 strings. */
-    private static final class InstantAdapter extends TypeAdapter< Instant > {
+    static final class InstantAdapter extends TypeAdapter< Instant > {
         @Override
         public void write( final JsonWriter out, final Instant value ) throws IOException {
             if ( value == null ) {

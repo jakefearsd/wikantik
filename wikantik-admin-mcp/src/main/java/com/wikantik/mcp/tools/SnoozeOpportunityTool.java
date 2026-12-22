@@ -139,9 +139,10 @@ public class SnoozeOpportunityTool extends DefaultAuthorTool {
                     "A snooze is a deferral, not a deletion; re-snooze if it is still not worth doing." );
         }
 
+        final String author = getDefaultAuthor();   // read once: the shared default can change under a concurrent call
         final ContentOpportunityService.SnoozeResult result;
         try {
-            result = service.snooze( type, target, days, reason, getDefaultAuthor() );
+            result = service.snooze( type, target, days, reason, author );
         } catch ( final RuntimeException e ) {
             LOG.warn( "snooze_opportunity failed for {}/{}: {}", type, target, e.getMessage(), e );
             return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON,
@@ -149,9 +150,9 @@ public class SnoozeOpportunityTool extends DefaultAuthorTool {
                     "Check that the database is reachable and migration V053 has been applied." );
         }
 
-        McpAudit.logWrite( TOOL_NAME, "snoozed", type + "/" + target, getDefaultAuthor() );
+        McpAudit.logWrite( TOOL_NAME, "snoozed", type + "/" + target, author );
         LOG.info( "snooze_opportunity: {}/{} until {} by {} ({})",
-                type, target, result.snoozedUntil(), getDefaultAuthor(), reason );
+                type, target, result.snoozedUntil(), author, reason );
 
         final Map< String, Object > out = new LinkedHashMap<>();
         out.put( "snoozedUntil", result.snoozedUntil() == null ? null : result.snoozedUntil().toString() );

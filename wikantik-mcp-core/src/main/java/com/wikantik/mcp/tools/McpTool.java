@@ -25,9 +25,10 @@ import java.util.Map;
 /**
  * Common interface for all MCP tool implementations.
  *
- * <p>Each tool provides a schema definition and an execute method.
- * Tools that need author/user resolution from the MCP exchange should
- * also implement a {@code setDefaultAuthor} or {@code setDefaultUser} method.</p>
+ * <p>Each tool provides a schema definition and an execute method. A tool is shared by concurrent calls, so
+ * its fields must be immutable or safe for concurrent use. A tool that needs the client-derived author
+ * implements the admin module's {@code AuthorConfigurable}; one that needs the session exchange implements
+ * {@link ExchangeAwareMcpTool}.</p>
  */
 public interface McpTool {
 

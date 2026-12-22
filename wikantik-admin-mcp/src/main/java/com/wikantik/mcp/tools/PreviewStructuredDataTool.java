@@ -210,10 +210,7 @@ public class PreviewStructuredDataTool extends AbstractMcpTool {
      * Builds the SEO warning list by running the shared {@link PageChecks#SEO_CHECKS}
      * strategies — the exact set {@code verify_pages}' {@code seo_readiness} runs.
      *
-     * <p>This method used to re-implement those five rules inline, and had drifted: a
-     * whitespace-only summary was reported as a 3-character "too short" summary rather
-     * than a missing one, and the no-tags wording had diverged. {@code SeoWarningParityTest}
-     * now holds the two surfaces together.
+     * <p>{@code SeoWarningParityTest} holds the two surfaces together.
      *
      * <p>The one addition over {@code seo_readiness} is deliberate: {@link PageChecks}
      * only ever emits problems, but a preview is often opened precisely to confirm a
@@ -233,7 +230,7 @@ public class PreviewStructuredDataTool extends AbstractMcpTool {
 
         if ( summary != null ) {
             final int len = summary.strip().length();
-            if ( len >= 50 && len <= 160 ) {
+            if ( len >= PageChecks.MIN_SUMMARY_CHARS && len <= PageChecks.MAX_SUMMARY_CHARS ) {
                 warnings.add( "Summary is " + len + " chars (good: 50-160 range)" );
             }
         }

@@ -56,7 +56,7 @@ public final class PageProjector {
             m.add( subject, m.createProperty( DCT + "creator" ), m.createLiteral( page.author() ) );
         }
         // dct:subject links to tag + cluster concepts. dct:subject is genuinely multi-valued, so
-        // a multi-membership page (ClusterDeclarationDesign Phase 5) gets one triple per cluster,
+        // a multi-membership page (ClusterDeclarationDesign) gets one triple per cluster,
         // not only the primary; clusters() already excludes blanks and duplicates.
         for ( final String tag : page.tags() ) {
             m.add( subject, m.createProperty( DCT + "subject" ), m.createResource( Iris.concept( tag ) ) );

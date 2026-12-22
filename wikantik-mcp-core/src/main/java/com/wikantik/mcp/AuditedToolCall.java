@@ -50,8 +50,9 @@ public final class AuditedToolCall {
      * @param exchange       the session exchange, source of the client name; may be null
      * @param surfaceOrNull  {@code "read"}/{@code "write"} for the admin endpoint; null omits the
      *                       {@code surface=} field
-     * @param call           executes the tool; a runtime exception or any other Error is logged ({@code threw=}) and rethrown; a StackOverflowError is logged and answered with an
-     *                       {@code isError} result, so the client always gets a reply
+     * @param call           executes the tool; a runtime exception or any other Error is logged ({@code threw=})
+     *                       and rethrown; a StackOverflowError is logged and answered with an {@code isError}
+     *                       result, so the client always gets a reply
      */
     public static McpSchema.CallToolResult run( final String logTag, final String server,
                                                 final McpTool tool,
@@ -82,16 +83,15 @@ public final class AuditedToolCall {
             final long ms = ( System.nanoTime() - t0 ) / 1_000_000L;
             final String client = McpCallEvent.clientName( exchange );
             final String surface = surfaceOrNull == null ? "" : " surface=" + surfaceOrNull;
+            final boolean isError = result != null && Boolean.TRUE.equals( result.isError() );
             McpCallEvent.emit( server, tool.name(), client, McpCallEvent.sessionHash( exchange ),
-                    thrown == null && !( result != null && Boolean.TRUE.equals( result.isError() ) ),
+                    thrown == null && !isError,
                     System.nanoTime() - t0, McpCallEvent.responseBytes( result ),
-                    thrown != null ? thrown.getClass().getSimpleName()
-                            : result != null && Boolean.TRUE.equals( result.isError() ) ? "tool_error" : null );
+                    thrown != null ? thrown.getClass().getSimpleName() : isError ? "tool_error" : null );
             if ( thrown != null ) {
                 LOG.info( "{} tools/call name={} client={}{} durationMs={} threw={}",
                         logTag, tool.name(), client, surface, ms, thrown.getClass().getSimpleName() );
             } else {
-                final boolean isError = result != null && Boolean.TRUE.equals( result.isError() );
                 LOG.info( "{} tools/call name={} client={}{} durationMs={} isError={}",
                         logTag, tool.name(), client, surface, ms, isError );
             }

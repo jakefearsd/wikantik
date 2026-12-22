@@ -40,11 +40,15 @@ import java.util.List;
 
 /**
  * Factory that creates and categorises all MCP tools based on their registration
- * requirements. Tools fall into two groups:
+ * requirements. Each tool is built once and shared by every concurrent call, and both lists are
+ * immutable after construction. Tools fall into two groups:
  *
  * <ul>
  *   <li><strong>Read-only tools</strong> ({@link #readOnlyTools()}) &mdash; need no per-request
- *       author resolution; they are registered with a plain exchange handler.</li>
+ *       author resolution; they are registered with a plain exchange handler and audited with
+ *       {@code surface=read}. The group means "not author-configurable", not "never writes":
+ *       {@code delete_pages} and {@code ping_search_engines} are in it, so their audit lines carry no
+ *       author.</li>
  *   <li><strong>Author-configurable tools</strong> ({@link #authorConfigurableTools()}) &mdash;
  *       implement {@link AuthorConfigurable} and require the MCP client name to be
  *       injected as the default author before each invocation.</li>
@@ -126,7 +130,7 @@ public class McpToolRegistry {
                 renamePage, writePages, updatePage, markPageVerified
         ) );
 
-        // Cluster curation (ClusterDeclarationDesign Phase 4). Registered unconditionally: the
+        // Cluster curation (ClusterDeclarationDesign). Registered unconditionally: the
         // advertised tool surface must not vary with wiring, or an agent that read the server
         // instructions finds a tool it was told about simply missing. Without a structural index
         // there is no way to resolve a cluster's members, so the tool refuses at call time with

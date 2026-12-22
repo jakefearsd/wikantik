@@ -44,7 +44,7 @@ public final class McpAudit {
     /**
      * Records a state-changing MCP tool invocation.
      *
-     * @param tool   the tool name (e.g. {@code import_content}, {@code rename_page})
+     * @param tool   the tool name (e.g. {@code write_pages}, {@code rename_page})
      * @param action what the tool did (e.g. {@code created}, {@code updated}, {@code deleted}, {@code renamed})
      * @param target the page name or resource identifier affected
      * @param author the effective author recorded for the write, or {@code null} if unknown

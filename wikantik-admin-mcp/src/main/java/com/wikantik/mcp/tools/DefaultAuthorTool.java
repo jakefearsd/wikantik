@@ -28,7 +28,12 @@ import com.wikantik.mcp.AbstractMcpTool;
  * <p>The initial default of {@code "mcp-agent"} is used until an MCP client
  * {@code initialize} handshake supplies its {@code clientInfo.name}, which
  * {@code McpServerInitializer} then forwards to every
- * {@link AuthorConfigurable} tool.
+ * {@link AuthorConfigurable} tool before each call.
+ *
+ * <p><strong>Thread safety:</strong> one tool instance serves every client, so the author is a single shared
+ * value: the latest client to call wins, and two clients calling concurrently can be credited with each other's
+ * writes. The field is {@code volatile} so a call sees the latest value, nothing more. Attribution that must be
+ * exact reads {@link CallerIdentity} instead.
  *
  * <p>Also extends {@link AbstractMcpTool} so the three write-side tools that need
  * this author mixin ({@code mark_page_verified}, {@code update_page}, {@code write_pages})
@@ -37,7 +42,7 @@ import com.wikantik.mcp.AbstractMcpTool;
  */
 public abstract class DefaultAuthorTool extends AbstractMcpTool implements AuthorConfigurable {
 
-    protected String defaultAuthor = "mcp-agent";
+    private volatile String defaultAuthor = "mcp-agent";
 
     @Override
     public final void setDefaultAuthor( final String author ) {

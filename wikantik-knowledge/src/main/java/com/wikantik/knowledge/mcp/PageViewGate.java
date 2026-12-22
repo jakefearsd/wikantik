@@ -36,8 +36,8 @@ public interface PageViewGate {
 
     /**
      * @param slug the page slug / name
-     * @return {@code true} if a guest may view the page (or {@code slug} is null/blank, which
-     *         callers handle as their own not-found case)
+     * @return {@code true} if a guest may view the page; the production gate answers {@code false} for a
+     *         null or blank slug, while {@link #ALLOW_ALL} answers {@code true} for everything
      */
     boolean canView( String slug );
 

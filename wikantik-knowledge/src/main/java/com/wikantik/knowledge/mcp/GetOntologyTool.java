@@ -26,6 +26,7 @@ import java.util.Map;
 import com.google.gson.Gson;
 import com.wikantik.mcp.AbstractMcpTool;
 import com.wikantik.mcp.tools.McpToolUtils;
+import com.wikantik.ontology.Iris;
 import com.wikantik.ontology.OntologyModelManager;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.apache.jena.rdf.model.Model;
@@ -79,7 +80,7 @@ public class GetOntologyTool extends AbstractMcpTool {
     protected McpSchema.CallToolResult doExecute( final Map< String, Object > arguments ) throws Exception {
         final Model t = manager.tboxSnapshot();
         final Map< String, Object > payload = new LinkedHashMap<>();
-        payload.put( "namespace", "https://wiki.wikantik.com/ns/wikantik#" );
+        payload.put( "namespace", Iris.NS );
 
         final List< Map< String, Object > > classes = new ArrayList<>();
         for ( final StmtIterator it = t.listStatements( null, RDF.type, OWL.Class ); it.hasNext(); ) {

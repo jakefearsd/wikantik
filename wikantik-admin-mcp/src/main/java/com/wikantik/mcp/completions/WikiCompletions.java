@@ -25,6 +25,7 @@ import com.wikantik.api.managers.ReferenceManager;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -65,17 +66,18 @@ public final class WikiCompletions {
                         new McpSchema.CompleteResult.CompleteCompletion( List.of(), 0, false ) );
             }
 
-            final String prefix = argument.value() != null ? argument.value() : "";
+            final String lowerPrefix = ( argument.value() != null ? argument.value() : "" ).toLowerCase( Locale.ROOT );
+            // Every created page is offered, private-cluster pages included: the admin endpoint bypasses the
+            // private-cluster gate by design, and its keys carry the full admin scope.
             final Collection< String > allPages = referenceManager.findCreated();
+            final Predicate< String > matchesPrefix = name -> name.toLowerCase( Locale.ROOT ).startsWith( lowerPrefix );
             final List< String > matches = allPages.stream()
-                    .filter( name -> name.toLowerCase( Locale.ROOT ).startsWith( prefix.toLowerCase( Locale.ROOT ) ) )
+                    .filter( matchesPrefix )
                     .sorted()
                     .limit( MAX_COMPLETIONS )
                     .collect( Collectors.toList() );
 
-            final long totalMatches = allPages.stream()
-                    .filter( name -> name.toLowerCase( Locale.ROOT ).startsWith( prefix.toLowerCase( Locale.ROOT ) ) )
-                    .count();
+            final long totalMatches = allPages.stream().filter( matchesPrefix ).count();
 
             return new McpSchema.CompleteResult(
                     new McpSchema.CompleteResult.CompleteCompletion(

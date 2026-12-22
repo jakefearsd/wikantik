@@ -43,6 +43,11 @@ import java.util.*;
  */
 public final class PageChecks {
 
+    /** Shortest summary that still works as a meta description; shorter is flagged by {@link SummaryCheck}. */
+    static final int MIN_SUMMARY_CHARS = 50;
+    /** Longest summary Google shows as a meta description; longer is flagged by {@link SummaryCheck}. */
+    static final int MAX_SUMMARY_CHARS = 160;
+
     private PageChecks() {
     }
 
@@ -51,9 +56,8 @@ public final class PageChecks {
      *
      * <p>Lives here rather than in any one tool because more than one surface answers the
      * same question: {@code verify_pages}' {@code seo_readiness} check and
-     * {@code preview_structured_data}'s warnings. {@code preview_structured_data} used to
-     * hand-roll its own copy of these five rules and had already drifted from this one —
-     * see {@code SeoWarningParityTest}, which pins the two surfaces together.
+     * {@code preview_structured_data}'s warnings. {@code SeoWarningParityTest} pins the two
+     * surfaces together.
      */
     public static final List< PageCheck > SEO_CHECKS = List.of(
             new SummaryCheck( true ),
@@ -97,11 +101,11 @@ public final class PageChecks {
 
             if ( checkLengthBounds ) {
                 final int len = summary.length();
-                if ( len < 50 ) {
+                if ( len < MIN_SUMMARY_CHARS ) {
                     results.add( new PageCheckResult( ctx.pageName(), Severity.WARNING, "seo",
                             "summary_too_short",
                             "Summary too short (" + len + " chars) — aim for 50-160 characters" ) );
-                } else if ( len > 160 ) {
+                } else if ( len > MAX_SUMMARY_CHARS ) {
                     results.add( new PageCheckResult( ctx.pageName(), Severity.WARNING, "seo",
                             "summary_too_long",
                             "Summary too long (" + len + " chars) — Google will truncate at ~155 characters" ) );
@@ -346,17 +350,11 @@ public final class PageChecks {
             "miscellaneous", "summary", "background", "more", "other", "info" );
 
     /**
-     * The cluster-slug rule, compiled from the schema constant that the SAVE path enforces —
-     * not a second copy of it.
-     *
-     * <p>This used to be an independently written regex that differed from
-     * {@link FrontmatterSchema#CLUSTER_SLUG_PATTERN} in one character: it ended {@code (...)*}
-     * where the schema ends {@code (...)?}, so it silently allowed unlimited sub-cluster depth.
-     * A page with {@code cluster: a/b/c} warned on every save while this audit reported it
-     * clean. CLAUDE.md states the depth limit "lives only in CLUSTER_SLUG_PATTERN"; sourcing it
-     * here keeps that true. See {@code ClusterSlugParityTest}.
+     * The cluster-slug rule, compiled from the schema constant that the SAVE path enforces (including its
+     * one-level sub-cluster limit), so this audit and the save warnings cannot disagree;
+     * {@code ClusterSlugParityTest} pins it.
      */
-    private static final java.util.regex.Pattern KEBAB =
+    private static final java.util.regex.Pattern CLUSTER_SLUG =
             java.util.regex.Pattern.compile( FrontmatterSchema.CLUSTER_SLUG_PATTERN );
 
     private static final java.util.regex.Pattern ATX_HEADING =
@@ -364,6 +362,9 @@ public final class PageChecks {
 
     /** Summary is prepended to every chunk embedding — flag missing, title-restatement, or thin summaries. */
     public static class SummarySpecificityCheck implements PageCheck {
+
+        private static final int MIN_SPECIFIC_SUMMARY_WORDS = 6;
+
         @Override
         public List< PageCheckResult > check( final PageCheckContext ctx ) {
             final Object val = ctx.metadata().get( "summary" );
@@ -381,7 +382,7 @@ public final class PageChecks {
                         "Summary merely restates the title — add concrete concepts/vocabulary so chunk embeddings disambiguate" ) );
             }
             final int words = summary.split( "\\s+" ).length;
-            if ( words < 6 ) {
+            if ( words < MIN_SPECIFIC_SUMMARY_WORDS ) {
                 return List.of( new PageCheckResult( ctx.pageName(), PageCheckResult.Severity.WARNING,
                         "retrieval", "summary_low_specificity",
                         "Summary is only " + words + " words — too thin to disambiguate chunks; name the page's key concepts/vocabulary" ) );
@@ -442,7 +443,7 @@ public final class PageChecks {
     public static class ClusterPresentCheck implements PageCheck {
         @Override
         public List< PageCheckResult > check( final PageCheckContext ctx ) {
-            // Phase 5: `cluster:` may be a list. Lint each membership on its own — the
+            // `cluster:` may be a list. Lint each membership on its own — the
             // stringified list ("[a, b]") would fail the kebab check for every multi-cluster page.
             final List< String > memberships = ClusterPath.memberships( ctx.metadata().get( "cluster" ) );
             if ( memberships.isEmpty() ) {
@@ -452,7 +453,7 @@ public final class PageChecks {
             }
             final List< PageCheckResult > out = new ArrayList<>();
             for ( final String cluster : memberships ) {
-                if ( !KEBAB.matcher( cluster ).matches() ) {
+                if ( !CLUSTER_SLUG.matcher( cluster ).matches() ) {
                     out.add( new PageCheckResult( ctx.pageName(), PageCheckResult.Severity.WARNING,
                             "retrieval", "cluster_not_kebab",
                             "Cluster '" + cluster + "' is not a valid cluster slug — use lowercase "

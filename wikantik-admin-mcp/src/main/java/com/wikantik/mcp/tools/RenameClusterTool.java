@@ -33,7 +33,7 @@ import java.util.Map;
 /**
  *  MCP tool that renames a cluster across every page that names it.
  *
- *  <p>ClusterDeclarationDesign Phase 4. Cluster membership is a path in each member's
+ *  <p>Cluster membership is a path in each member's
  *  frontmatter, so reorganizing the taxonomy is O(member pages) by construction. This tool
  *  makes that one operation instead of N edits — without it, the reorganization cost
  *  <i>is</i> the curation overhead the design exists to minimize.</p>
@@ -146,10 +146,13 @@ public class RenameClusterTool extends DefaultAuthorTool {
             return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, previewOf( plan ) );
         }
 
-        final ClusterRenameResult result = renameService.apply( from, to, getDefaultAuthor() );
+        // Read once: the shared default author can change under a concurrent call, and the write, the audit line
+        // and the log should name the same author.
+        final String author = getDefaultAuthor();
+        final ClusterRenameResult result = renameService.apply( from, to, author );
         McpAudit.logWrite( TOOL_NAME, "renamed", from + "->" + to + " (" + result.renamed().size() + " pages)",
-                          getDefaultAuthor() );
-        LOG.info( "rename_cluster applied: '{}' -> '{}' by {}", from, to, getDefaultAuthor() );
+                          author );
+        LOG.info( "rename_cluster applied: '{}' -> '{}' by {}", from, to, author );
 
         final Map< String, Object > payload = new LinkedHashMap<>();
         payload.put( "applied", true );

@@ -62,6 +62,7 @@ public final class McpProtocolGuardServlet extends HttpServlet {
     private static final int MAX_REQUEST_BYTES = 16 * 1024 * 1024;
     static final int INVALID_REQUEST = McpMessageRules.INVALID_REQUEST;
     static final int INVALID_PARAMS = -32602;
+    private static final int INTERNAL_ERROR = -32603;
 
     private final HttpServlet delegate;
 
@@ -291,7 +292,7 @@ public final class McpProtocolGuardServlet extends HttpServlet {
                 if ( replyId != null && !decided && status == HttpServletResponse.SC_OK && !incoming.isAsyncStarted()
                         && !real.isCommitted() ) {
                     LOG.warn( "MCP transport answered a request with an empty 200; replying with a JSON-RPC error" );
-                    writeError( real, HttpServletResponse.SC_OK, -32603, "Internal error: no reply produced",
+                    writeError( real, HttpServletResponse.SC_OK, INTERNAL_ERROR, "Internal error: no reply produced",
                             replyId.isJsonNull() ? null : replyId );
                 }
                 return;

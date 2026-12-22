@@ -25,7 +25,7 @@ import com.google.gson.JsonParser;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-/** JSON-RPC message inspection and error-body sanitising used by {@link McpProtocolGuardServlet}. */
+/** JSON-RPC message inspection and error-envelope building used by {@link McpProtocolGuardServlet} and {@link McpErrorBodySanitizer}. */
 final class McpMessageRules {
 
     private static final Logger LOG = LogManager.getLogger( McpMessageRules.class );

@@ -52,23 +52,7 @@ final class FrontmatterNormalizer {
      * with {@code options.metadata(merged)}; the save helper composes well-quoted
      * YAML via {@code FrontmatterWriter}.
      */
-    static final class Normalized {
-        private final String body;
-        private final Map< String, Object > metadata;
-
-        Normalized( final String body, final Map< String, Object > metadata ) {
-            this.body = body;
-            this.metadata = metadata;
-        }
-
-        String body() {
-            return body;
-        }
-
-        Map< String, Object > metadata() {
-            return metadata;
-        }
-    }
+    record Normalized( String body, Map< String, Object > metadata ) { }
 
     /**
      * Splits an agent-supplied {@code content} string into a body + merged metadata

@@ -26,7 +26,8 @@ import java.util.function.Supplier;
 
 /**
  * A page under verification: its name, its {@link Page}, and its frontmatter, which is parsed
- * lazily, at most once, and only when a check asks for it.
+ * lazily, at most once, and only when a check asks for it. Not thread-safe: one instance serves one page of
+ * one call.
  */
 public final class PageContext {
 

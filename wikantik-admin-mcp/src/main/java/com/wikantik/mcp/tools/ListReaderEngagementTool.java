@@ -114,8 +114,8 @@ public class ListReaderEngagementTool extends AbstractMcpTool {
                     "Reader analytics is not available",
                     "It needs a configured datasource and the analytics read-back enabled." );
         }
-        final int days = clamp( intArg( arguments, "days", DEFAULT_DAYS ), 1, MAX_DAYS );
-        final int limit = clamp( intArg( arguments, "limit", DEFAULT_LIMIT ), 1, MAX_LIMIT );
+        final int days = clamp( ToolArgs.intArg( arguments, "days", DEFAULT_DAYS ), 1, MAX_DAYS );
+        final int limit = clamp( ToolArgs.intArg( arguments, "limit", DEFAULT_LIMIT ), 1, MAX_LIMIT );
         final Object c = arguments.get( "cluster" );
         final String cluster = c == null || c.toString().isBlank() ? null : c.toString().strip();
 
@@ -140,20 +140,5 @@ public class ListReaderEngagementTool extends AbstractMcpTool {
 
     private static int clamp( final int v, final int lo, final int hi ) {
         return Math.min( hi, Math.max( lo, v ) );
-    }
-
-    private static int intArg( final Map< String, Object > args, final String key, final int dflt ) {
-        final Object v = args.get( key );
-        if ( v instanceof Number n ) {
-            return n.intValue();
-        }
-        if ( v != null ) {
-            try {
-                return Integer.parseInt( v.toString().strip() );
-            } catch ( final NumberFormatException e ) {
-                LOG.debug( "Argument {}='{}' is not an integer; using default {}: {}", key, v, dflt, e.getMessage() );
-            }
-        }
-        return dflt;
     }
 }

@@ -59,10 +59,10 @@ public class ToolsOpenApiServlet extends HttpServlet {
         }
         """;
 
-    @SuppressWarnings( "PMD.UnusedPrivateField" ) // Held as liveness signal; servlet rejects requests when engine is null via the null-check tools below.
-    private final transient Engine engine;
+    /** Null for the placeholder servlet; {@code serveOpenApi} then answers the placeholder spec. */
     private final transient ToolsConfig config;
     private final transient ToolsMetrics metrics;
+    /** Null when the engine or config is missing; the endpoint then answers 503. */
     private final transient SearchWikiTool searchTool;
     private final transient GetPageTool getPageTool;
 
@@ -72,7 +72,6 @@ public class ToolsOpenApiServlet extends HttpServlet {
 
     public ToolsOpenApiServlet( final Engine engine, final ToolsConfig config,
                                 final ToolsMetrics metrics ) {
-        this.engine = engine;
         this.config = config;
         this.metrics = metrics != null ? metrics : new ToolsMetrics();
         this.searchTool = engine != null && config != null ? new SearchWikiTool( engine, config ) : null;
@@ -87,7 +86,6 @@ public class ToolsOpenApiServlet extends HttpServlet {
      */
     ToolsOpenApiServlet( final ToolsConfig config, final ToolsMetrics metrics,
                          final SearchWikiTool searchTool, final GetPageTool getPageTool ) {
-        this.engine = null;
         this.config = config;
         this.metrics = metrics != null ? metrics : new ToolsMetrics();
         this.searchTool = searchTool;

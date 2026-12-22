@@ -136,8 +136,7 @@ public class WritePagesTool extends DefaultAuthorTool {
         final List< Map< String, Object > > results = new ArrayList<>();
         int createdCount = 0;
         for ( final Map< String, Object > p : pages ) {
-            // 'slug' only — the legacy 'pageName' alias is retired; the declared schema
-            // marks slug required and mcp-sdk 2.0.0 enforces that before execute() runs.
+            // 'slug' only: the declared schema marks it required and the SDK enforces that before execute() runs.
             final String pageName = asString( p.get( "slug" ) );
             final Map< String, Object > entry = writeOne( pageName, asString( p.get( "content" ) ),
                 asMap( p.get( "metadata" ) ) );
@@ -168,19 +167,20 @@ public class WritePagesTool extends DefaultAuthorTool {
      */
     private Map< String, Object > writeOne( final String pageName, final String content,
                                             final Map< String, Object > metadata ) {
+        final String author = getDefaultAuthor();   // read once: the shared default can change under a concurrent call
         final Map< String, Object > entry = new LinkedHashMap<>();
         entry.put( "pageName", pageName );
         try {
             NewPageName.requireCreatable( pageName, "slug" );
         } catch ( final IllegalArgumentException iae ) {
-            McpAudit.logWrite( TOOL_NAME, "rejected-invalid-name", String.valueOf( pageName ), defaultAuthor );
+            McpAudit.logWrite( TOOL_NAME, "rejected-invalid-name", String.valueOf( pageName ), author );
             return refused( entry, iae.getMessage() );
         }
         if ( content == null ) {
             return refused( entry, "content must not be null" );
         }
         if ( systemPageRegistry != null && systemPageRegistry.isSystemPage( pageName ) ) {
-            McpAudit.logWrite( TOOL_NAME, "refused-system-page", pageName, defaultAuthor );
+            McpAudit.logWrite( TOOL_NAME, "refused-system-page", pageName, author );
             return refused( entry, "system page — refusing to write via MCP" );
         }
         final Page existing = pageManager.getPage( pageName );
@@ -217,7 +217,7 @@ public class WritePagesTool extends DefaultAuthorTool {
             try {
                 saveHelper.saveText( pageName, normalized.body(),
                     SaveOptions.builder()
-                        .author( defaultAuthor )
+                        .author( author )
                         .changeNote( "write_pages" )
                         .markupSyntax( "markdown" )
                         .metadata( mergedMetadata.isEmpty() ? null : mergedMetadata )
@@ -230,7 +230,7 @@ public class WritePagesTool extends DefaultAuthorTool {
                 entry.put( "version", stored.outcome().version() );
                 extra = java.util.List.of( SaveWarnings.postSaveFailed() );
             }
-            McpAudit.logWrite( TOOL_NAME, "created", pageName, defaultAuthor );
+            McpAudit.logWrite( TOOL_NAME, "created", pageName, author );
             entry.put( "created", true );
             SaveWarnings.attach( entry, pageName, extra );
         } catch ( final ContentValidationException | AccessRuleShapeException | FrontmatterValidationException e ) {

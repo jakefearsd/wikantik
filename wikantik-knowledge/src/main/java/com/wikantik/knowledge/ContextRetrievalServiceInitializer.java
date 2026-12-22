@@ -54,9 +54,8 @@ public class ContextRetrievalServiceInitializer implements ServletContextListene
         }
         if ( engine instanceof com.wikantik.WikiEngine wikiEngine ) {
             wikiEngine.setManager( ContextRetrievalService.class, svc );
-            // Phase 8 Ckpt 1.5: also patch the WikiSubsystems stash so that servlet
-            // callers using getSubsystems().knowledge().contextRetrievalService() see
-            // the live service rather than the null placeholder frozen at engine boot.
+            // The WikiSubsystems stash was frozen at engine boot with a null service; patch it so callers
+            // using getSubsystems().knowledge().contextRetrievalService() see the live one.
             wikiEngine.patchContextRetrievalService( svc );
             LOG.info( "ContextRetrievalService registered" );
         } else {

@@ -34,7 +34,7 @@ import java.util.Map;
  */
 final class StructuredDataBuilders {
 
-    // Keep in sync with NEWS_CUTOFF_DAYS
+    /** Days a page stays news-eligible; keep equal to {@code SitemapServlet.NEWS_CUTOFF_DAYS}, which the live sitemap uses. */
     private static final int NEWS_CUTOFF_DAYS = 2;
 
     private StructuredDataBuilders() {
@@ -69,7 +69,7 @@ final class StructuredDataBuilders {
     }
 
     /**
-     * The frontmatter-derived facts the JSON-LD block is computed from; grouped so {@code buildJsonLd} takes
+     * The frontmatter-derived facts the JSON-LD block is computed from; grouped so {@link #jsonLd} takes
      * one value rather than seven loose parameters whose order is easy to transpose (several are Strings).
      * A null {@code summary}, {@code date} or {@code cluster} means the field is absent; the lists are never null.
      */

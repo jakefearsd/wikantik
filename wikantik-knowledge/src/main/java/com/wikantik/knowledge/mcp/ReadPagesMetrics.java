@@ -34,7 +34,8 @@ public final class ReadPagesMetrics {
 
     private static final Logger LOG = LogManager.getLogger( ReadPagesMetrics.class );
 
-    private MeterRegistry registry;
+    /** Null until {@link #bind} runs; volatile because concurrent tool calls read it. */
+    private volatile MeterRegistry registry;
 
     public void bind( final MeterRegistry registry ) {
         this.registry = registry;

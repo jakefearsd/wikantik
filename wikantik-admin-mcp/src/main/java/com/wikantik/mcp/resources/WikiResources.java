@@ -40,10 +40,15 @@ import java.util.stream.Collectors;
 /**
  * Provides MCP Resource Templates for read-only wiki data access, following the MCP spec
  * recommendation that Resources are for data access while Tools are for actions.
+ *
+ * <p>Like the admin tools, these read every page without an ACL or private-cluster check: the admin endpoint
+ * is outside those gates by design and its API keys carry the full admin scope. The instance holds only
+ * its final collaborators, so concurrent reads are safe.</p>
  */
 public class WikiResources {
 
     private static final Logger LOG = LogManager.getLogger( WikiResources.class );
+    private static final int MAX_RECENT_CHANGES = 50;
 
     private final PageManager pageManager;
     private final ReferenceManager referenceManager;
@@ -198,7 +203,7 @@ public class WikiResources {
                         if ( a.getLastModified() == null ) return 1;
                         return b.getLastModified().compareTo( a.getLastModified() );
                     } )
-                    .limit( 50 )
+                    .limit( MAX_RECENT_CHANGES )
                     .map( p -> {
                         final Map< String, Object > entry = new LinkedHashMap<>();
                         entry.put( "pageName", p.getName() );

@@ -56,6 +56,7 @@ public class McpServerInitializer implements ServletContextListener {
     private static final Logger LOG = LogManager.getLogger( McpServerInitializer.class );
     static final String ATTR_MCP_SERVER = "com.wikantik.mcp.McpSyncServer";
 
+    /** Set once by contextInitialized when startup succeeds; closed by contextDestroyed. */
     private McpSyncServer mcpServer;
     // WikiEventManager holds listeners as WeakReferences — keep a strong reference
     // to the bridge here so it isn't GC'd between save/delete events. Without this,

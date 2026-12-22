@@ -20,9 +20,12 @@ package com.wikantik.mcp.tools;
 
 /**
  * Interface for MCP tools that accept a default author name,
- * typically resolved from the MCP client info.
+ * typically resolved from the MCP client info. {@code McpServerInitializer} calls
+ * {@link #setDefaultAuthor} on the shared tool instance before each call, so an implementation must tolerate
+ * concurrent calls and must not treat the value as belonging to one client.
  */
 public interface AuthorConfigurable {
 
+    /** Sets the author to attribute writes to; a null or blank name must not replace the current author. */
     void setDefaultAuthor( String author );
 }

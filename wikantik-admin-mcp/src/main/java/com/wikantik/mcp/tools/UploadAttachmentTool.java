@@ -44,6 +44,10 @@ public class UploadAttachmentTool extends AbstractMcpTool implements AuthorConfi
     /** Longest base64 text worth decoding: the encoding of MAX_BYTES, plus room for line breaks and a data: prefix. */
     private static final long MAX_ENCODED_CHARS = ( ( MAX_BYTES + 2L ) / 3 ) * 4 + 64 * 1024;
 
+    /** Extensions whose {@code markdown} answer is an image embed ({@code ![..](..)}); any other file gets a plain link. */
+    private static final java.util.Set< String > IMAGE_EXTENSIONS =
+            java.util.Set.of( "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp" );
+
     private final AttachmentWriteService service;
 
     public UploadAttachmentTool( final AttachmentWriteService service ) {
@@ -129,7 +133,7 @@ public class UploadAttachmentTool extends AbstractMcpTool implements AuthorConfi
         result.put( "version", stored.version() );
         result.put( "url", AttachmentToolSupport.url( slug, fileName ) );
         final String ext = fileName.substring( fileName.lastIndexOf( '.' ) + 1 ).toLowerCase( java.util.Locale.ROOT );
-        final boolean image = java.util.Set.of( "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp" ).contains( ext );
+        final boolean image = IMAGE_EXTENSIONS.contains( ext );
         result.put( "markdown", ( image ? "!" : "" ) + "[" + base + "](" + fileName + ")" );
         return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, result );
     }

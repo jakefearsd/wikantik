@@ -69,6 +69,9 @@ class SearchWikiTool {
     private static final Logger LOG = LogManager.getLogger( SearchWikiTool.class );
     private static final int DEFAULT_MAX_RESULTS = 10;
     private static final int MAX_MAX_RESULTS = 25;
+    private static final int CHUNKS_PER_PAGE = 3;
+    /** Longest top-chunk {@code snippet}, in characters, before the ellipsis. */
+    private static final int SNIPPET_MAX_CHARS = 320;
 
     private final Engine engine;
     private final ToolsConfig config;
@@ -95,7 +98,7 @@ class SearchWikiTool {
         try {
             // Over-fetch to the cap: hidden pages are dropped afterwards and the survivors trimmed to
             // maxResults, so restricted hits near the top do not shorten the response.
-            retrieval = ctxService.retrieve( new ContextQuery( query, ContextQuery.MAX_PAGES_CAP, 3, null ) );
+            retrieval = ctxService.retrieve( new ContextQuery( query, ContextQuery.MAX_PAGES_CAP, CHUNKS_PER_PAGE, null ) );
         } catch ( final RuntimeException e ) {
             LOG.warn( "Tool-server search failed for query '{}': {}", query, e.getMessage() );
             return errorResult( query, "search failed: " + e.getMessage() );
@@ -195,10 +198,10 @@ class SearchWikiTool {
         }
         entry.put( "contributingChunks", chunksOut );
 
-        // Back-compat: single snippet from the top chunk, truncated to 320 chars.
+        // Back-compat: single snippet from the top chunk, truncated to SNIPPET_MAX_CHARS.
         final RetrievedChunk c0 = chunks.get( 0 );
-        final String snippet = c0.text().length() > 320
-            ? c0.text().substring( 0, 320 ) + "…"
+        final String snippet = c0.text().length() > SNIPPET_MAX_CHARS
+            ? c0.text().substring( 0, SNIPPET_MAX_CHARS ) + "…"
             : c0.text();
         entry.put( "snippet", snippet );
     }

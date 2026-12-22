@@ -93,11 +93,11 @@ public class ListRetrievalQueriesTool extends AbstractMcpTool {
 
     @Override
     protected McpSchema.CallToolResult doExecute( final Map< String, Object > arguments ) throws Exception {
-        final int sinceDays = intArg( arguments, "since_days", 30 );
-        final int minOccurrences = intArg( arguments, "min_occurrences", 1 );
-        final int limit = intArg( arguments, "limit", 50 );
+        final int sinceDays = ToolArgs.intArg( arguments, "since_days", 30 );
+        final int minOccurrences = ToolArgs.intArg( arguments, "min_occurrences", 1 );
+        final int limit = ToolArgs.intArg( arguments, "limit", 50 );
         final Integer maxAvg = arguments.get( "max_avg_results" ) == null
-                ? null : intArg( arguments, "max_avg_results", 0 );
+                ? null : ToolArgs.intArg( arguments, "max_avg_results", 0 );
 
         ActorType actor = null;
         final Object actorArg = arguments.get( "actor" );
@@ -152,22 +152,5 @@ public class ListRetrievalQueriesTool extends AbstractMcpTool {
         result.put( "queries", rendered );
         result.put( "count", rendered.size() );
         return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, result );
-    }
-
-    private static int intArg( final Map< String, Object > args, final String key, final int dflt ) {
-        final Object v = args.get( key );
-        if ( v instanceof Number n ) {
-            return n.intValue();
-        }
-        if ( v != null ) {
-            try {
-                return Integer.parseInt( v.toString().strip() );
-            } catch ( final NumberFormatException e ) {
-                // Client-supplied value; falling back to the default is the documented behaviour.
-                LOG.debug( "Argument value '{}' is not an integer; using default {}: {}", v, dflt, e.getMessage() );
-                return dflt;
-            }
-        }
-        return dflt;
     }
 }

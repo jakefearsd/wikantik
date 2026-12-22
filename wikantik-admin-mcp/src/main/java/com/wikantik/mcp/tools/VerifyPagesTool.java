@@ -120,6 +120,10 @@ public class VerifyPagesTool extends AbstractMcpTool {
     private static final List< String > VALID_CHECKS = List.of( "existence", "broken_links", "backlinks",
             "outbound_links", "metadata_completeness", "seo_readiness", "retrieval_readiness" );
 
+    /** The checks that run when the caller names none: every valid check except the two readiness audits. */
+    private static final Set< String > DEFAULT_CHECKS =
+            Set.of( "existence", "broken_links", "backlinks", "outbound_links", "metadata_completeness" );
+
     @SuppressWarnings( "unchecked" )
     @Override
     protected McpSchema.CallToolResult doExecute( final Map< String, Object > arguments ) throws Exception {
@@ -143,7 +147,7 @@ public class VerifyPagesTool extends AbstractMcpTool {
 
         final Set< String > activeChecks = checks != null && !checks.isEmpty()
                 ? new HashSet<>( checks )
-                : Set.of( "existence", "broken_links", "backlinks", "outbound_links", "metadata_completeness" );
+                : DEFAULT_CHECKS;
 
         final List< VerifyCheck > verifyChecks = VerifyChecks.active( pageManager, referenceManager, activeChecks );
         final VerifyTotals totals = new VerifyTotals();

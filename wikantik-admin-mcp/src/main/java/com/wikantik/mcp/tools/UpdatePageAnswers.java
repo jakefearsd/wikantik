@@ -31,6 +31,9 @@ final class UpdatePageAnswers {
     /** Above this many characters a hash-mismatch answer omits {@code latestContent} (read_page windows instead). */
     static final int MAX_LATEST_CONTENT_CHARS = 20_000;
 
+    /** Prefix some clients put before a content hash; {@code read_page} returns the bare hex. */
+    private static final String HASH_PREFIX = "sha256:";
+
     static final String SYSTEM_PAGE_HINT = "System pages ship with the wiki, so MCP does not edit them by default. "
         + "An operator can list the page in wikantik.systemPages.mcpEditable to make it editable here.";
 
@@ -43,7 +46,7 @@ final class UpdatePageAnswers {
             return null;
         }
         final String h = raw.strip();
-        return h.regionMatches( true, 0, "sha256:", 0, 7 ) ? h.substring( 7 ).strip() : h;
+        return h.regionMatches( true, 0, HASH_PREFIX, 0, HASH_PREFIX.length() ) ? h.substring( HASH_PREFIX.length() ).strip() : h;
     }
 
     /** Null when every argument is declared in the schema, else a refusal naming the strays and the valid names. */

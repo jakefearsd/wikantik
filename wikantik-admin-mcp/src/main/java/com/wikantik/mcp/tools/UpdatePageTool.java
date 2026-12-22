@@ -244,7 +244,7 @@ public class UpdatePageTool extends DefaultAuthorTool {
         try {
             WikiPageNameValidator.requireValid( pageName, "slug" );
         } catch ( final IllegalArgumentException iae ) {
-            McpAudit.logWrite( TOOL_NAME, "rejected-invalid-name", String.valueOf( pageName ), defaultAuthor );
+            McpAudit.logWrite( TOOL_NAME, "rejected-invalid-name", String.valueOf( pageName ), getDefaultAuthor() );
             return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON, iae.getMessage() );
         }
         if ( edits == null && ( expectedHash == null || expectedHash.isBlank() ) ) {
@@ -262,7 +262,7 @@ public class UpdatePageTool extends DefaultAuthorTool {
             refused.put( "updated", false );
             refused.put( "error", "system page — refusing to edit via MCP" );
             refused.put( "hint", UpdatePageAnswers.SYSTEM_PAGE_HINT );
-            McpAudit.logWrite( TOOL_NAME, "refused-system-page", pageName, defaultAuthor );
+            McpAudit.logWrite( TOOL_NAME, "refused-system-page", pageName, getDefaultAuthor() );
             return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, refused );
         }
         return null;
@@ -371,6 +371,7 @@ public class UpdatePageTool extends DefaultAuthorTool {
         }
 
         SaveWarnings.clear();
+        final String author = getDefaultAuthor();   // read once: the shared default can change under a concurrent call
         // expectedContentHash makes the save itself the lock: PageSaveHelper checks it under the page's
         // save lock, so a write that landed after the read above is refused, never silently overwritten.
         SaveOutcome outcome;
@@ -378,7 +379,7 @@ public class UpdatePageTool extends DefaultAuthorTool {
         try {
             outcome = saveHelper.saveTracked( pageName, normalized.body(),
                 SaveOptions.builder()
-                    .author( defaultAuthor )
+                    .author( author )
                     .changeNote( "update_page" )
                     .markupSyntax( "markdown" )
                     .expectedContentHash( currentHash )
@@ -396,7 +397,7 @@ public class UpdatePageTool extends DefaultAuthorTool {
             LOG.info( "update_page {}: the save changed nothing", pageName );
             return UpdatePageAnswers.unchanged( pageName, currentHash );
         }
-        McpAudit.logWrite( TOOL_NAME, "updated", pageName, defaultAuthor );
+        McpAudit.logWrite( TOOL_NAME, "updated", pageName, author );
 
         // Hash the ACTUAL persisted text — re-read it rather than reconstructing it: save-time
         // filters can rewrite the stored bytes after saveText returns, so newContentHash must come

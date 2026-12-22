@@ -21,7 +21,10 @@ package com.wikantik.mcp.tools.verify;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Aggregates the checks accumulate across all pages, read back when the summary is built. */
+/**
+ * Aggregates the checks accumulate across all pages, read back when the summary is built. One instance per
+ * call, used by one thread; the list accessors return the live accumulators the checks append to.
+ */
 public final class VerifyTotals {
 
     private int brokenLinks;

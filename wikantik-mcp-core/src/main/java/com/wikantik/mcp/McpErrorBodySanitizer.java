@@ -27,6 +27,8 @@ import org.apache.logging.log4j.Logger;
 final class McpErrorBodySanitizer {
 
     private static final Logger LOG = LogManager.getLogger( McpErrorBodySanitizer.class );
+    /** An SDK-supplied JSON-RPC message at or beyond this length is not trusted to be a vetted message. */
+    private static final int MAX_TRUSTED_MESSAGE_CHARS = 200;
 
     private McpErrorBodySanitizer() {
     }
@@ -63,7 +65,7 @@ final class McpErrorBodySanitizer {
 
     private static String rpcMessage( final JsonObject rpc, final String fallback ) {
         final JsonElement m = rpc.get( "message" );
-        if ( m != null && m.isJsonPrimitive() && m.getAsString().length() < 200
+        if ( m != null && m.isJsonPrimitive() && m.getAsString().length() < MAX_TRUSTED_MESSAGE_CHARS
                 && !m.getAsString().contains( "Exception" ) && !m.getAsString().contains( "$" ) ) {
             return m.getAsString();
         }

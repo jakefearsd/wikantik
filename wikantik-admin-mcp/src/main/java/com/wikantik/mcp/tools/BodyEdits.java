@@ -129,7 +129,7 @@ final class BodyEdits {
         if ( !( edit.get( "text" ) instanceof String raw ) || raw.isBlank() ) {
             return Result.failure( index, 0, "text must be a non-blank string with insertAfterHeading" );
         }
-        final String wanted = h.replaceFirst( "^\\s*#+", "" ).strip();
+        final String wanted = PageWindow.wantedHeading( h );
         final List< MarkdownHeadings.Heading > headings = MarkdownHeadings.scan( body );
         final List< MarkdownHeadings.Heading > hits = HeadingLookup.find( body, headings, wanted );
         if ( hits.size() != 1 ) {

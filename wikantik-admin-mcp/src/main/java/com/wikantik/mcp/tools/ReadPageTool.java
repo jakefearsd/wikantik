@@ -34,6 +34,9 @@ import java.util.Map;
  * content hash and version needed by {@code update_page}'s optimistic-locking
  * check. The existing {@code get_page} on the knowledge endpoint returns a
  * retrieval-shaped summary; this tool exists for edit workflows.
+ *
+ * <p>Reads any page, private clusters included: the admin endpoint is outside the private-cluster gate by
+ * design, and its API keys carry the full admin scope.</p>
  */
 public class ReadPageTool extends AbstractMcpTool {
 

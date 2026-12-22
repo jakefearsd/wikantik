@@ -44,7 +44,7 @@ public final class ConceptProjector {
         final Set< String > values = new LinkedHashSet<>();
         for ( final PageRecord p : pages ) {
             values.addAll( p.tags() );
-            // Every declared membership gets its own concept (ClusterDeclarationDesign Phase 5),
+            // Every declared membership gets its own concept (ClusterDeclarationDesign),
             // not only the primary; clusters() already excludes blanks and duplicates.
             values.addAll( p.clusters() );
         }

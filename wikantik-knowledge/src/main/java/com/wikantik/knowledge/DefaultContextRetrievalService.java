@@ -78,7 +78,6 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
     private static final Logger LOG = LogManager.getLogger( DefaultContextRetrievalService.class );
 
     private final Engine engine;
-    private final SearchManager searchManager;
     private final HybridReranker hybridReranker;
     private final Bm25Search bm25Search;
     private final PageManager pageManager;
@@ -89,6 +88,7 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
     private final ContributingChunkAssembler contributingChunkAssembler;
     private final Supplier< PublicIdentity > publicIdentity;
     private final LexicalWindow lexicalWindow;
+
     /**
      * Starts a {@link Builder}; every collaborator except {@code engine}, {@code searchManager} and
      * {@code pageManager} is optional and may be left unset or {@code null}.
@@ -162,7 +162,6 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
         // hybridSearch, chunkIndex, chunkRepo, pageSimilarity, fmCache
         // all nullable: the service degrades rather than failing when optional deps are absent.
         this.engine = engine;
-        this.searchManager = searchManager;
         this.bm25Search = new Bm25Search( searchManager );
         this.hybridReranker = new HybridReranker( hybridSearch, pageManager );
         this.pageManager = pageManager;
@@ -191,17 +190,16 @@ public final class DefaultContextRetrievalService implements ContextRetrievalSer
 
     /**
      * Convenience factory pulling every dependency from the engine. Returns
-     * {@code null} if the engine has no {@link PageManager}, since without
-     * pages there is nothing to retrieve.
+     * {@code null} if the engine has no {@link PageManager} or no {@link SearchManager}, since without
+     * them there is nothing to retrieve.
      */
     public static DefaultContextRetrievalService fromEngine( final Engine engine ) {
         final PageManager pm = PageSubsystemBridge.fromLegacyEngine( engine ).pages();
         if ( pm == null ) return null;
         final SearchManager sm = com.wikantik.search.subsystem.SearchSubsystemBridge.fromLegacyEngine( engine ).searchManager();
         if ( sm == null ) return null;
-        // Phase 1 / Phase 8: Knowledge-flavored services from KnowledgeSubsystem; Search-
-        // flavored services from SearchSubsystem. Both bridges prefer the typed
-        // subsystem record and fall back to engine.getManager() in test fixtures.
+        // Knowledge services come from KnowledgeSubsystem, search services from SearchSubsystem. Both bridges
+        // prefer the typed subsystem record and fall back to engine.getManager() in test fixtures.
         final com.wikantik.knowledge.subsystem.KnowledgeSubsystem.Services kg =
             com.wikantik.knowledge.subsystem.KnowledgeSubsystemBridge.fromLegacyEngine( engine );
         final com.wikantik.search.subsystem.SearchSubsystem.Services search =

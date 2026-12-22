@@ -104,10 +104,11 @@ public class SetFeaturedCurationTool extends DefaultAuthorTool {
                     "Featured curation is not available (no database)",
                     "It needs a configured datasource." );
         }
+        final String author = getDefaultAuthor();   // read once: the shared default can change under a concurrent call
         final FeaturedSelection.UpdateResult result;
         try {
             final CurationUpdate update = FeaturedCurationView.update( arguments, selection );
-            result = selection.update( update, getDefaultAuthor(), "mcp" );
+            result = selection.update( update, author, "mcp" );
         } catch ( final IllegalArgumentException e ) {
             LOG.warn( "set_featured_curation refused: {}", e.getMessage() );
             return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON, e.getMessage(),
@@ -117,7 +118,7 @@ public class SetFeaturedCurationTool extends DefaultAuthorTool {
             return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON, "Failed to update featured pages",
                     "Check that the database is reachable." );
         }
-        McpAudit.logWrite( TOOL_NAME, "updated", "featured_curation", getDefaultAuthor() );
+        McpAudit.logWrite( TOOL_NAME, "updated", "featured_curation", author );
         final CurationConfig config = result.config();
         final Map< String, Object > out = new LinkedHashMap<>();
         out.put( "config", FeaturedCurationView.config( config ) );

@@ -23,12 +23,11 @@ import java.util.List;
 import com.wikantik.api.pagegraph.ClusterPath;
 
 /**
- * Flattened page input for the Page/Concept projectors. Built in Phase 1b from
- * PageCanonicalIdsDao.Row + FrontmatterParser; kept api-free so this module
- * has no wikantik-main dependency (wikantik-api, which owns {@link ClusterPath},
- * is a normal compile dependency of this module already).
+ * Flattened page input for the Page/Concept projectors, built from a page's canonical id row and its parsed
+ * frontmatter. Kept free of wikantik-main so this module does not depend on it (wikantik-api, which owns
+ * {@link ClusterPath}, is a normal compile dependency).
  *
- * <p><b>Cluster membership (ClusterDeclarationDesign Phase 5).</b> A page may belong to
+ * <p><b>Cluster membership (ClusterDeclarationDesign).</b> A page may belong to
  * several clusters, so {@code clusters} holds the full membership set while {@code cluster}
  * remains <b>the primary</b> — the first membership. The two can never disagree: the canonical
  * constructor re-derives {@code cluster} from {@code clusters}, mirroring
@@ -60,7 +59,7 @@ public record PageRecord(
     }
 
     /**
-     *  Single-cluster convenience form — the shape every caller used before multi-membership.
+     *  Single-cluster convenience form: {@code clusters} is derived from {@code cluster}.
      *
      *  @param canonicalId stable ULID
      *  @param slug        page name

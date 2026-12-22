@@ -108,18 +108,20 @@ public class GetPageTool extends AbstractMcpTool {
         }
         final RetrievedPage page = service.getPage( pageName );
         if ( page == null ) {
-            final Map< String, Object > missing = new LinkedHashMap<>();
-            missing.put( "exists", false );
-            missing.put( "pageName", pageName );
-            return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, missing );
+            return notFound( pageName );
         }
         // Guest view-ACL: the MCP surface has no caller identity, so only publicly-viewable pages are returned (see PageViewGate).
         if ( !viewGate.canView( pageName ) ) {
-            final Map< String, Object > missing = new LinkedHashMap<>();
-            missing.put( "exists", false );
-            missing.put( "pageName", pageName );
-            return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, missing );
+            return notFound( pageName );
         }
         return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, page );
+    }
+
+    /** The same answer for a page that does not exist and one the guest gate hides, so the two cannot be told apart. */
+    private static McpSchema.CallToolResult notFound( final String pageName ) {
+        final Map< String, Object > missing = new LinkedHashMap<>();
+        missing.put( "exists", false );
+        missing.put( "pageName", pageName );
+        return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, missing );
     }
 }

@@ -29,16 +29,8 @@ import java.util.Map;
 
 /**
  * GoF Template Method — owns the outer error envelope once, shared by every
- * MCP tool on both {@code /knowledge-mcp} and {@code /wikantik-admin-mcp}.
- *
- * <p>Originally {@code com.wikantik.knowledge.mcp.AbstractKnowledgeMcpTool}, used only by
- * the 19 read-only knowledge-mcp tools. Promoted to {@code wikantik-mcp-core} so the 24
- * admin-mcp tool classes — which had each hand-copied (or, in several cases, entirely
- * omitted) the same outer try/catch — can share it too. Before this promotion a handful
- * of admin-mcp tools (e.g. {@code get_wiki_stats}, {@code get_backlinks}) had no outer
- * catch at all, so an unexpected {@link RuntimeException} escaped the structured
- * {@code {error, suggestion}} envelope entirely instead of coming back as a normal MCP
- * tool error.</p>
+ * MCP tool on both {@code /knowledge-mcp} and {@code /wikantik-admin-mcp}, so an unexpected
+ * {@link Exception} comes back as a normal MCP tool error instead of escaping the tool.
  *
  * <p>Subclasses implement only {@link #doExecute(Map)}; this class supplies the uniform
  * error logging + {@link McpToolUtils#errorResult(Gson, String)} envelope and the shared
@@ -80,5 +72,9 @@ public abstract class AbstractMcpTool implements McpTool {
         return McpToolUtils.SHARED_GSON;
     }
 
+    /**
+     * The tool's work. Any {@link Exception} thrown here is logged and returned as an error result by
+     * {@link #execute(Map)}; catch only where a more specific message or a {@code suggestion} helps the caller.
+     */
     protected abstract McpSchema.CallToolResult doExecute( Map< String, Object > arguments ) throws Exception;
 }

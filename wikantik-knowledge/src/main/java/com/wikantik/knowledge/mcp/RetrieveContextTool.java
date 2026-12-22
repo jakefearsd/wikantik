@@ -176,13 +176,13 @@ public class RetrieveContextTool extends AbstractMcpTool {
                     .filter( p -> viewGate.canView( p.name() ) )
                     .map( this::withViewableRelated )
                     .collect( Collectors.toList() );
-            final double serviceTop = result.topChunkSimilarity();
-            double top = filtered.stream()
+            // A negative service similarity means the dense pass produced no chunk evidence: coverage is unknown.
+            final double top = result.topChunkSimilarity() < 0 ? -1.0
+                    : filtered.stream()
                     .flatMap( p -> p.contributingChunks() == null ? java.util.stream.Stream.< RetrievedChunk >empty()
                             : p.contributingChunks().stream() )
                     .mapToDouble( RetrievedChunk::chunkScore )
-                    .max().orElse( serviceTop < 0 ? -1.0 : 0.0 );
-            if ( serviceTop < 0 ) top = -1.0;
+                    .max().orElse( 0.0 );
             final com.google.gson.JsonArray pages = new com.google.gson.JsonArray();
             for ( int i = 0; i < filtered.size(); i++ ) {
                 final RetrievedPage p = filtered.get( i );

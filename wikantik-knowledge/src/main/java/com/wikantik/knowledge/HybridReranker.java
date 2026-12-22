@@ -56,8 +56,13 @@ final class HybridReranker {
         Optional< List< ScoredChunk > > reusableChunks
     ) {}
 
-    Result rerank( final String query,
-                                                    final Collection< SearchResult > bm25 ) {
+    /**
+     * Fuses the lexical order with the dense one. Pages the dense pass added that the lexical list lacked are wrapped
+     * as dense-only results (see {@link #isDenseOnly}); a fused name that no longer resolves to a page is dropped.
+     *
+     * @param bm25 the lexical matches in rank order; may be null
+     */
+    Result rerank( final String query, final Collection< SearchResult > bm25 ) {
         final List< SearchResult > asList = new ArrayList<>( bm25 == null ? List.of() : bm25 );
         if ( hybridSearch == null || !hybridSearch.isEnabled() ) {
             return new Result( asList, Optional.empty() );

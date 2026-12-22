@@ -39,7 +39,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Phase 1 of the Agent-Grade Content design: mark a set of pages as verified.
+ * Marks a set of pages as verified (Agent-Grade Content design).
  * Writes {@code verified_at = NOW()} and {@code verified_by = <exchange author>}
  * into each page's frontmatter via the standard save pipeline. The
  * {@link com.wikantik.pagegraph.spine.DefaultStructuralIndexService}'s

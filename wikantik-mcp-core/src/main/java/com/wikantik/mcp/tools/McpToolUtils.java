@@ -218,12 +218,10 @@ public final class McpToolUtils {
     /**
      * The singular page identifier: {@code slug}, and only {@code slug}.
      *
-     * <p>These helpers used to accept the legacy aliases {@code pageName}/{@code name}/
-     * {@code page}, which worked because mcp-sdk 1.x never validated tool inputs. Since
-     * 2.0.0 the SDK validates the call against the declared schema first, and every one
-     * of these tools declares {@code slug} required — so an alias-only call is rejected
-     * before {@code execute()} runs. Keeping the aliases here would only leave the two
-     * layers disagreeing about the contract.
+     * <p>No legacy alias ({@code pageName}, {@code name}, {@code page}) is read: the SDK validates a call against
+     * the declared schema before {@code execute()} runs, and every tool declares {@code slug} required, so an
+     * alias-only call is rejected there. Reading aliases here would only leave the two layers disagreeing about
+     * the contract.
      */
     public static String pageSlug( final Map< String, Object > args ) {
         return getStringAny( args, "slug" );

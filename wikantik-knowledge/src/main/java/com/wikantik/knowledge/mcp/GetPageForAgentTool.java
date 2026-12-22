@@ -22,10 +22,6 @@ import com.google.gson.FieldNamingPolicy;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
-import com.google.gson.TypeAdapter;
-import com.google.gson.stream.JsonReader;
-import com.google.gson.stream.JsonToken;
-import com.google.gson.stream.JsonWriter;
 import com.wikantik.api.agent.ForAgentProjection;
 import com.wikantik.api.agent.ForAgentProjectionService;
 import com.wikantik.api.identity.PublicIdentity;
@@ -33,7 +29,6 @@ import com.wikantik.mcp.AbstractMcpTool;
 import com.wikantik.mcp.tools.McpToolUtils;
 import io.modelcontextprotocol.spec.McpSchema;
 
-import java.io.IOException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -58,25 +53,13 @@ public class GetPageForAgentTool extends AbstractMcpTool {
      * than being silently omitted, and all camelCase record fields map to
      * their snake_case wire names (e.g. {@code agentHints} → {@code agent_hints}).
      *
-     * <p>Registers a custom {@link Instant} adapter (same logic as
-     * {@link KnowledgeMcpUtils}) because {@code java.time} is not open to
+     * <p>Registers the {@link Instant} adapter of {@link KnowledgeMcpUtils} because {@code java.time} is not open to
      * Gson's reflective serialiser in Java 21 modules.</p>
      */
     private static final Gson PROJECTION_GSON = new GsonBuilder()
             .setFieldNamingPolicy( FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES )
             .serializeNulls()
-            .registerTypeAdapter( Instant.class, new TypeAdapter< Instant >() {
-                @Override
-                public void write( final JsonWriter out, final Instant value ) throws IOException {
-                    if ( value == null ) out.nullValue();
-                    else                out.value( value.toString() );
-                }
-                @Override
-                public Instant read( final JsonReader in ) throws IOException {
-                    if ( in.peek() == JsonToken.NULL ) { in.nextNull(); return null; }
-                    return Instant.parse( in.nextString() );
-                }
-            } )
+            .registerTypeAdapter( Instant.class, new KnowledgeMcpUtils.InstantAdapter() )
             .create();
 
     private final ForAgentProjectionService service;

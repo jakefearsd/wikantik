@@ -43,19 +43,25 @@ import java.util.function.Supplier;
 /**
  * Assembles the per-page contributing-chunk lists surfaced alongside each
  * {@link com.wikantik.api.knowledge.RetrievedPage} in
- * {@link com.wikantik.knowledge.DefaultContextRetrievalService}. Extracted
- * verbatim from that class (Task 4 decomposition) — no change to the dense
- * scan / reuse guards or chunk shaping.
+ * {@link com.wikantik.knowledge.DefaultContextRetrievalService}.
  *
  * <p>Needs {@link HybridSearchService} in addition to the {@link ChunkVectorIndex}
- * and {@link ContentChunkRepository} named in the extraction plan: the
- * embedding-reuse guard (Guard #2 below) falls back to
- * {@link HybridSearchService#prefetchQueryEmbedding} when the first dense
- * scan's chunks aren't already sufficient.</p>
+ * and {@link ContentChunkRepository}: the embedding-reuse guard (Guard #2 below)
+ * falls back to {@link HybridSearchService#prefetchQueryEmbedding} when the first
+ * dense scan's chunks aren't already sufficient.</p>
+ *
+ * <p>Permissions: only chunks of the pages in the caller-supplied {@code ordered} list are returned, so the
+ * caller's own view filtering of that list is what scopes the chunk text. Stateless apart from its final
+ * collaborators; safe for concurrent use.</p>
  */
 public final class ContributingChunkAssembler {
 
     private static final Logger LOG = LogManager.getLogger( ContributingChunkAssembler.class );
+
+    /** How long the query embedding may take before chunks are served without scoring. */
+    private static final long EMBEDDING_WAIT_MS = 2500;
+    /** How many chunks the second, full dense scan asks the vector index for. */
+    private static final int DENSE_SCAN_TOP_K = 200;
 
     private final ChunkVectorIndex chunkIndex;
     private final ContentChunkRepository chunkRepo;
@@ -109,14 +115,14 @@ public final class ContributingChunkAssembler {
         } else {
             final Optional< float[] > embedding;
             try {
-                embedding = hybridSearch.prefetchQueryEmbedding( query ).get( 2500, TimeUnit.MILLISECONDS );
+                embedding = hybridSearch.prefetchQueryEmbedding( query ).get( EMBEDDING_WAIT_MS, TimeUnit.MILLISECONDS );
             } catch ( final Exception e ) {
                 LOG.info( "Embedding fetch for contributing-chunk scoring failed — continuing with unscored chunks: {}",
                     e.getMessage() );
                 return Map.of();
             }
             if ( embedding.isEmpty() ) return Map.of();
-            topChunks = chunkIndex.topKChunks( embedding.get(), 200 );
+            topChunks = chunkIndex.topKChunks( embedding.get(), DENSE_SCAN_TOP_K );
         }
         if ( topChunks.isEmpty() ) return Map.of();
 

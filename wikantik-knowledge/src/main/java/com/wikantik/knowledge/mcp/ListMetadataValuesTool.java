@@ -32,7 +32,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * MCP tool: distinct frontmatter field values across all pages, with
+ * MCP tool: distinct frontmatter field values across the pages a guest may view, with
  * per-value page counts. Useful for "what clusters exist?" discovery queries.
  */
 public class ListMetadataValuesTool extends AbstractMcpTool {

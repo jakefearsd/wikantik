@@ -6,7 +6,8 @@ If you believe you've found a security vulnerability in Wikantik, **please
 report it privately**. Do not open a public GitHub issue or post to a
 mailing list.
 
-Email `jakefear@gmail.com` with the subject line `[wikantik-security]`. PGP /
+Use GitHub's [private vulnerability report](https://github.com/jakefearsd/wikantik/security/advisories/new),
+or email `jakefear@gmail.com` with the subject line `[wikantik-security]`. PGP /
 GPG-encrypted email is welcomed; ask for the public key in your first message if
 you'd like one.
 

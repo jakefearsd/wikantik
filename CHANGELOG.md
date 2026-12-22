@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Changed: when the knowledge MCP can't create its guest session at startup, it hides every page until the restart that fixes it. It used to show all pages, restricted ones included.
+- Changed: security reports can be sent through GitHub's private vulnerability reporting, as well as by email.
+- Removed: the setting `wikantik.storeUserName`, which had no effect, and the field `relation_issue_count` with its conflict kind `RELATION_ISSUE` in `/admin/page-graph/conflicts`, which was always 0.
+- Removed: unused code, including `SecurityVerifier` and its helpers, `InsightsMetrics` and six methods of the frontend's API client.
+
 ## [2.9.24] - 2026-12-21
 
 - Fixed: an image or file link to a page's own attachment, `![alt](file.png)` or `[text](file.pdf)`, was recorded as a link to a page of that name. `get_broken_links` and `verify_pages` reported it as broken, and `get_orphaned_pages` listed the attachment as an orphan. The first start after the upgrade rescans every page once.

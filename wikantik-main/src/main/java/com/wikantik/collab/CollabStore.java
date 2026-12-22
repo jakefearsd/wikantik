@@ -176,7 +176,7 @@ public interface CollabStore {
     /**
      * When session {@code id}'s newest retained edit (as for {@link #draftEntries}: a logged update or meta op with an
      * author key) was stored, or empty when its log holds none (or the session is gone). A session loaded after a crash
-     * reads it, as its stored {@code lastEditAt} marker may be older than edits only its log records (final review I1).
+     * reads it, as its stored {@code lastEditAt} marker may be older than edits only its log records.
      */
     Optional< Instant > newestLoggedEdit( UUID id );
 

@@ -34,6 +34,7 @@ import java.util.Optional;
  * {@code /wiki/<slug>} is a page, found by current slug and then by a historical (renamed-away)
  * slug. Anything else is not a page. Results are memoised for the life of this instance only,
  * so create one per read-back run; renames made later must not be masked by a stale cache.
+ * Not thread-safe: the memo is a plain {@link HashMap}, so one instance must not be shared between threads.
  */
 public final class WikiPathResolver implements PathResolver {
 

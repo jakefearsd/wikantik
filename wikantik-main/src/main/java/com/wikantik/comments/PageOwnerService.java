@@ -152,6 +152,12 @@ public class PageOwnerService {
         }
     }
 
+    /**
+     * Gives every page owned by {@code fromOwner} to {@code toOwner}, stamping {@code assignedBy} and the time.
+     *
+     * @return rows updated
+     * @throws RuntimeException when the update fails
+     */
     public int bulkReassign( final String fromOwner, final String toOwner, final String assignedBy ) {
         try {
             return jdbc.update( "UPDATE page_owners SET owner_login = ?, assigned_by = ?, " +
@@ -184,6 +190,12 @@ public class PageOwnerService {
         }
     }
 
+    /**
+     * Clears the owner (stored as {@code NULL}) of every page owned by {@code owner}, stamping {@code assignedBy}.
+     *
+     * @return rows updated
+     * @throws RuntimeException when the update fails
+     */
     public int orphanByOwner( final String owner, final String assignedBy ) {
         try {
             return jdbc.update( "UPDATE page_owners SET owner_login = NULL, assigned_by = ?, " +
@@ -198,6 +210,7 @@ public class PageOwnerService {
         }
     }
 
+    /** Pages with no owner, newest assignment first; empty (logged) when the read fails. */
     public List< PageOwnership > listOrphaned( final int limit, final int offset ) {
         try {
             return jdbc.query( "SELECT canonical_id, owner_login, assigned_by, assigned_at FROM page_owners " +
@@ -212,6 +225,7 @@ public class PageOwnerService {
         }
     }
 
+    /** Pages stored as owned by {@code owner}, newest assignment first; empty (logged) when the read fails. */
     public List< PageOwnership > listByOwner( final String owner, final int limit, final int offset ) {
         try {
             return jdbc.query( "SELECT canonical_id, owner_login, assigned_by, assigned_at FROM page_owners " +
@@ -227,10 +241,12 @@ public class PageOwnerService {
         }
     }
 
+    /** How many pages have no owner; 0 (logged) when the read fails. */
     public int countOrphaned() {
         return countQuery( "SELECT COUNT(*) FROM page_owners WHERE owner_login IS NULL", null );
     }
 
+    /** How many pages are stored as owned by {@code owner}; 0 (logged) when the read fails. */
     public int countByOwner( final String owner ) {
         return countQuery( "SELECT COUNT(*) FROM page_owners WHERE owner_login = ?", owner );
     }
@@ -261,8 +277,7 @@ public class PageOwnerService {
 
     private static void upsert( final Jdbc jdbc, final Connection c, final String canonicalId,
                                 final String ownerLogin, final String assignedBy ) throws SQLException {
-        // Portable cross-DB upsert: explicit SELECT then INSERT or UPDATE.
-        // Mirrors the established pattern in PageVerificationDao.
+        // Explicit SELECT then INSERT or UPDATE, in the caller's transaction.
         final boolean exists = jdbc.queryOne( c, "SELECT 1 FROM page_owners WHERE canonical_id = ?",
                 ps -> ps.setString( 1, canonicalId ), rs -> Boolean.TRUE ).isPresent();
         if ( exists ) {

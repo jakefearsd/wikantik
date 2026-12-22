@@ -241,6 +241,7 @@ public final class ImportJobRegistry implements AutoCloseable {
     /** A held job slot for one owner: {@link #start} it once, or {@link #close} it to release the slot. */
     public final class Reservation implements AutoCloseable {
         private final String owner;
+        /** Guarded by the registry's monitor, like {@link #reserved}. */
         private boolean open = true;
 
         private Reservation( final String owner ) {

@@ -87,7 +87,7 @@ public interface UserProfile extends Serializable
      * still active. If the profile is unlocked, this method returns <code>null</code>.
      * Note that calling this method after the expiration date, <em>even if had previously
      * been set explicitly by {@link #setLockExpiry(Date)}</em>, will always return
-     * <code>null</null>.
+     * <code>null</code>.
      * 
      * @return the lock expiration date
      */

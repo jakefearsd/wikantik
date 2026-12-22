@@ -58,11 +58,19 @@ import com.wikantik.util.TextUtil;
  */
 public final class ExportService {
 
+    /** Most pages one export may contain; a larger selection is refused with {@link ExportTooLargeException}. */
     public static final String PROP_MAX_PAGES = "wikantik.export.maxPages";
     public static final int DEFAULT_MAX_PAGES = 2000;
     /** Global cap on simultaneous zip downloads (preview is not gated); excess requests get 429. */
     public static final String PROP_MAX_CONCURRENT = "wikantik.export.maxConcurrent";
     public static final int DEFAULT_MAX_CONCURRENT = 2;
+
+    /** Most tags the export dialog's picker is offered. */
+    private static final int MAX_PICKER_TAGS = 300;
+    /** A tag is offered only when at least this many viewable pages carry it. */
+    private static final int MIN_PAGES_PER_PICKER_TAG = 2;
+    /** Most slugs {@link ExportPreview#sample()} lists. */
+    private static final int PREVIEW_SAMPLE_SIZE = 50;
 
     private static final Logger LOG = LogManager.getLogger( ExportService.class );
     private static final DateTimeFormatter FILE_TIMESTAMP =
@@ -123,8 +131,8 @@ public final class ExportService {
                 .filter( name -> hasViewableMember( session, name ) ).sorted().toList();
         final java.util.Set< String > viewable = permissions.filterViewableQuietly( session,
                 index.sitemap().pages().stream().map( PageDescriptor::slug ).toList() );
-        final List< String > tags = index.listTags( 2, d -> viewable.contains( d.slug() ) ).stream()
-                .map( TagSummary::tag ).limit( 300 ).toList();
+        final List< String > tags = index.listTags( MIN_PAGES_PER_PICKER_TAG, d -> viewable.contains( d.slug() ) ).stream()
+                .map( TagSummary::tag ).limit( MAX_PICKER_TAGS ).toList();
         return new ExportOptions( clusters, tags );
     }
 
@@ -140,12 +148,13 @@ public final class ExportService {
         return !permissions.filterViewableQuietly( session, slugs ).isEmpty();
     }
 
+    /** Sizes the selection without converting anything; the page set is ACL-filtered for {@code session}. */
     public ExportPreview preview( final Session session, final ExportSelection selection ) {
         final ExportCatalog catalog = new EngineExportCatalog( index, pages, refs, permissions, session );
         final ResolvedSelection resolved = new ExportSelectionResolver().resolve( selection, catalog );
         final int unresolvedLinks = countUnresolvedLinks( resolved, catalog );
         final SizeEstimate sizes = estimateSizes( resolved );
-        final List< String > sample = resolved.pages().stream().map( PageDescriptor::slug ).limit( 50 ).toList();
+        final List< String > sample = resolved.pages().stream().map( PageDescriptor::slug ).limit( PREVIEW_SAMPLE_SIZE ).toList();
         return new ExportPreview( resolved.pages().size(), sizes.attachmentCount, sizes.bytes,
                 unresolvedLinks, maxPages, resolved.pages().size() > maxPages, sample );
     }

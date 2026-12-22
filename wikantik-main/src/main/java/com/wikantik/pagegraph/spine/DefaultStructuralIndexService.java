@@ -56,7 +56,7 @@ import java.util.function.BooleanSupplier;
  * {@link StructuralIndexEventListener}. Writes canonical-id state through
  * {@link PageCanonicalIdsDao} for durability and rename-stability.
  *
- * <p>Phase 1 is observe-only. Pages missing {@code canonical_id} frontmatter get a
+ * <p>This service never edits page text. Pages missing {@code canonical_id} frontmatter get a
  * synthesised ULID assigned in memory only (not written to disk); they surface in
  * {@link IndexHealth#unclaimedCanonicalIds} so authors can backfill.</p>
  */
@@ -382,7 +382,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
      *  Maps a page's frontmatter to its structural descriptor.
      *
      *  <p>Shared by the full rebuild and the incremental update so the two can never disagree
-     *  about how a page is read — they previously carried two copies of this mapping.</p>
+     *  about how a page is read.</p>
      *
      *  @param canonicalId the page's canonical id, authored or synthesised
      *  @param page        the page being indexed
@@ -391,7 +391,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
      */
     private PageDescriptor toDescriptor( final String canonicalId, final Page page,
                                           final Map< String, Object > fm, final String body ) {
-        // Phase 5: `cluster:` may be a scalar or a list. ClusterPath.memberships is the one
+        // `cluster:` may be a scalar or a list. ClusterPath.memberships is the one
         // place that difference is resolved; the DAO column keeps the primary.
         final List< String > clusters = ClusterPath.memberships( fm.get( "cluster" ) );
         return new PageDescriptor(
@@ -505,7 +505,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
      * The conflict list after a single-page change: the per-page conflicts (missing canonical_id) of every other
      * page, plus the taxonomy defects recomputed from the current projection. Taxonomy conflicts (duplicate,
      * headless, undeclared clusters, clusterless/multi-cluster hubs) depend on the whole corpus, so a save or
-     * delete can create or clear them; only a full {@link #rebuild()} used to refresh them.
+     * delete can create or clear them, so they are recomputed on every change rather than only by a full {@link #rebuild()}.
      */
     private List< StructuralConflict > withFreshTaxonomyConflicts( final String changedSlug ) {
         final List< StructuralConflict > next = new ArrayList<>();

@@ -32,7 +32,7 @@ import java.util.Set;
  */
 public class WikantikNodeRendererFactory implements DelegatingNodeRendererFactory {
 
-    final Context wikiContext;
+    private final Context wikiContext;
 
     public WikantikNodeRendererFactory( final Context wikiContext ) {
         this.wikiContext = wikiContext;

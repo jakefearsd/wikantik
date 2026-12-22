@@ -129,7 +129,7 @@ public class UserDeletionService {
     public void delete( final Session actorSession, final String loginName )
             throws NoSuchPrincipalException, WikiSecurityException {
         users.findByLoginName( loginName );
-        revokeApiKeys( actorSession, loginName );
+        revokeApiKeys( loginName );
         removeFromAllGroups( actorSession, loginName );
         removeTrustedAuthor( loginName );
         revokeRememberMeCookies( loginName );
@@ -208,7 +208,7 @@ public class UserDeletionService {
         }
     }
 
-    private void revokeApiKeys( final Session actorSession, final String loginName ) throws WikiSecurityException {
+    private void revokeApiKeys( final String loginName ) throws WikiSecurityException {
         if ( apiKeys == null ) {
             LOG.warn( "ApiKeyService not available — skipping API key revocation for '{}'", loginName );
             return;

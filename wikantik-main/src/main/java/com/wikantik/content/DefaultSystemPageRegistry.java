@@ -53,6 +53,9 @@ import java.util.regex.PatternSyntaxException;
  * the same JAR (or directory in dev mode). The {@code .md} suffix is stripped to
  * produce page names.
  *
+ * <p>All state is set once by {@link #initialize} at engine start and only read afterwards; the fields are not
+ * volatile, so the registry must not be reinitialised while in use.
+ *
  * @since 3.0.7
  */
 public class DefaultSystemPageRegistry implements com.wikantik.api.managers.SystemPageRegistry {
@@ -61,6 +64,9 @@ public class DefaultSystemPageRegistry implements com.wikantik.api.managers.Syst
 
     /** The well-known resource used as an anchor to find the wiki pages location. */
     private static final String ANCHOR_RESOURCE = "About.md";
+
+    /** Suffix of a system page resource; stripped to get the page name. */
+    private static final String PAGE_SUFFIX = ".md";
 
     /**
      * System pages that stay editable via MCP {@code update_page} when no
@@ -97,7 +103,7 @@ public class DefaultSystemPageRegistry implements com.wikantik.api.managers.Syst
      * advertises and write-protects a page (e.g. {@code CSSRibbon}) that readers
      * will get a 404 for — usually a sign the page provider directory wasn't
      * seeded from the {@code wikantik-wikipages} JAR. Best-effort: any failure
-     * (PageManager not yet available, provider error) is swallowed at warn level.
+     * (PageManager not yet available, provider error) is logged at debug level and skipped.
      */
     private void warnOnUnreachableSystemPages( final Engine engine ) {
         if ( engine == null || systemPageNames.isEmpty() ) {
@@ -207,9 +213,9 @@ public class DefaultSystemPageRegistry implements com.wikantik.api.managers.Syst
                 while ( entries.hasMoreElements() ) {
                     final JarEntry entry = entries.nextElement();
                     final String name = entry.getName();
-                    if ( !entry.isDirectory() && name.startsWith( prefix ) && name.endsWith( ".md" ) ) {
+                    if ( !entry.isDirectory() && name.startsWith( prefix ) && name.endsWith( PAGE_SUFFIX ) ) {
                         // Strip prefix and .md suffix
-                        final String pageName = name.substring( prefix.length(), name.length() - 3 );
+                        final String pageName = name.substring( prefix.length(), name.length() - PAGE_SUFFIX.length() );
                         if ( !pageName.contains( "/" ) && !pageName.isEmpty() ) {
                             names.add( pageName );
                         }
@@ -239,7 +245,7 @@ public class DefaultSystemPageRegistry implements com.wikantik.api.managers.Syst
                         continue;
                     }
                     final String fileName = fileNamePath.toString();
-                    final String pageName = fileName.substring( 0, fileName.length() - 3 );
+                    final String pageName = fileName.substring( 0, fileName.length() - PAGE_SUFFIX.length() );
                     names.add( pageName );
                 }
             }

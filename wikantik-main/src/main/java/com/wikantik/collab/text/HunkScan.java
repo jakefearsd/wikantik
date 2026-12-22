@@ -48,6 +48,7 @@ final class HunkScan {
         return starts;
     }
 
+    /** The lines of {@code s} that begin at {@code starts}, the last one ending at {@code end}. */
     static String[] lines( final String s, final int[] starts, final int end ) {
         final String[] out = new String[ starts.length ];
         for ( int i = 0; i < starts.length; i++ ) {
@@ -56,6 +57,7 @@ final class HunkScan {
         return out;
     }
 
+    /** The number of equal chars at the start of {@code a[a0, a1)} and {@code b[b0, b1)}. */
     static int commonPrefix( final String a, final int a0, final int a1, final String b, final int b0, final int b1 ) {
         final int max = Math.min( a1 - a0, b1 - b0 );
         int i = 0;
@@ -65,6 +67,7 @@ final class HunkScan {
         return i;
     }
 
+    /** The number of equal chars at the end of {@code a[a0, a1)} and {@code b[b0, b1)}. */
     static int commonSuffix( final String a, final int a0, final int a1, final String b, final int b0, final int b1 ) {
         final int max = Math.min( a1 - a0, b1 - b0 );
         int i = 0;
@@ -74,7 +77,10 @@ final class HunkScan {
         return i;
     }
 
-    /** Widens boundaries off surrogate pairs, then merges hunks the widening made touch or overlap. */
+    /**
+     * Widens boundaries off surrogate pairs, then merges hunks the widening made touch or overlap. The hunks are
+     * {@code {aFrom, aTo, bFrom, bTo}}; the arrays are modified in place and the returned list reuses them.
+     */
     static List< int[] > widenAndMerge( final String a, final String b, final List< int[] > hunks ) {
         final List< int[] > out = new ArrayList<>();
         for ( final int[] h : hunks ) {

@@ -42,8 +42,7 @@ public interface PageRenamer {
     String renamePage( Context context, String renameFrom, String renameTo, boolean changeReferrers ) throws WikiException;
 
     /**
-     * Fires a WikiPageRenameEvent to all registered listeners. Currently not used internally by JSPWiki itself, but you can use it for
-     * something else.
+     * Fires a WikiPageRenameEvent to all registered listeners. {@link #renamePage} calls it after a successful rename.
      *
      * @param oldName the former page name
      * @param newName the new page name

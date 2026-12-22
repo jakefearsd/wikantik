@@ -46,6 +46,8 @@ import org.apache.logging.log4j.Logger;
 public final class OntologyPageSyncQueue implements AutoCloseable {
 
     private static final Logger LOG = LogManager.getLogger( OntologyPageSyncQueue.class );
+    /** How long {@link #close()} waits for the final drain before forcing the scheduler down. */
+    private static final long CLOSE_AWAIT_SECONDS = 5;
 
     private final OntologyPageSync sync;
     private final long coalesceMs;
@@ -211,7 +213,7 @@ public final class OntologyPageSyncQueue implements AutoCloseable {
         }
         scheduler.shutdown();
         try {
-            if ( !scheduler.awaitTermination( 5, TimeUnit.SECONDS ) ) {
+            if ( !scheduler.awaitTermination( CLOSE_AWAIT_SECONDS, TimeUnit.SECONDS ) ) {
                 LOG.warn( "page-sync scheduler did not drain within 5s; forcing shutdown" );
                 scheduler.shutdownNow();
             }

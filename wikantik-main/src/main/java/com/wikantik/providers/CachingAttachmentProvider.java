@@ -49,6 +49,13 @@ import java.util.concurrent.atomic.AtomicLong;
  * Provides a caching attachment provider.  This class rests on top of a real provider class and provides a cache to speed things up.
  * Only the Attachment objects are cached; the actual attachment contents are fetched always from the provider.
  *
+ * <p>Two {@link CachingManager} regions are used: {@code CACHE_ATTACHMENTS_COLLECTION} (page name to that page's
+ * attachment list, what {@code listAttachments} and the latest-version {@code getAttachmentInfo} read) and
+ * {@code CACHE_ATTACHMENTS} (attachment name to attachment, what the {@code listAllChanged} full listing reads).
+ * Older versions are never cached. There is no read-write lock: writes call the real provider and then
+ * invalidate, so a concurrent reader can reload an entry between the two and cache the pre-write value.
+ * That window is closed only by the cache's own expiry.</p>
+ *
  *  @since 2.1.64.
  */
 public class CachingAttachmentProvider implements AttachmentProvider {
@@ -57,7 +64,9 @@ public class CachingAttachmentProvider implements AttachmentProvider {
 
     private AttachmentProvider provider;
     private CachingManager cachingManager;
+    /** True once a full ({@code timestamp == 0}) listing filled {@code CACHE_ATTACHMENTS}; handed to the cache's {@code "expired"} listener (see {@link #initialize}). */
     private final AtomicBoolean allRequested = new AtomicBoolean();
+    /** Rough attachment count (set by a full listing, then moved by saves and deletes); only compared against the cache capacity. */
     private final AtomicLong attachments = new AtomicLong( 0L );
 
     /**

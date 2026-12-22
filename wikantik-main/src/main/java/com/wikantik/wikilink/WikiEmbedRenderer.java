@@ -50,9 +50,12 @@ public final class WikiEmbedRenderer {
 
     private static final Logger LOG = LogManager.getLogger( WikiEmbedRenderer.class );
 
+    /** Property capping the characters of an embedded body; a longer body is cut at a block boundary. */
     public static final String PROP_MAX_CHARS = "wikantik.embed.maxChars";
     public static final int DEFAULT_MAX_CHARS = 20000;
+    /** Embed stack size past which a further embed is refused as a loop (the host page is the stack's first entry). */
     public static final int MAX_DEPTH = 3;
+    /** Context variable holding the {@code List<String>} of page names being rendered, outermost first. */
     public static final String ATTR_EMBED_STACK = "com.wikantik.wikilink.WikiEmbedRenderer.stack";
 
     /** Whether the caller may view a page (silent check, no audit). */
@@ -67,6 +70,11 @@ public final class WikiEmbedRenderer {
         String render( Context context, String markdown ) throws IOException;
     }
 
+    /**
+     * @param missing    the target page or the selected part does not exist
+     * @param restricted the caller may not view the page; the title is then not linked
+     * @param truncated  the body was cut at the character cap and ends with a continue-reading link
+     */
     public record EmbedResult( String title, String href, String bodyHtml,
                                boolean missing, boolean restricted, boolean truncated ) {}
 

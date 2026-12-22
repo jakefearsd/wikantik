@@ -27,12 +27,10 @@ import com.wikantik.core.subsystem.CoreSubsystemBridge;
 import javax.security.auth.spi.LoginModule;
 
 /**
- * Verifies the JAAS login-module configuration. Extracted from
- * {@link SecurityVerifier} as part of Phase 4 Checkpoint 3.
+ * Verifies the JAAS login-module configuration, for {@link SecurityVerifier}.
  *
  * <p>{@link #verifyJaas()} runs eagerly in the constructor, posting
- * messages to the supplied {@link Session} exactly as the original
- * monolith did.</p>
+ * messages to the supplied {@link Session}.</p>
  */
 public final class JaasVerifier {
 
@@ -52,7 +50,7 @@ public final class JaasVerifier {
     }
 
     // -------------------------------------------------------------------------
-    // Package-private verify method (same as original SecurityVerifier)
+    // Package-private verify method
     // -------------------------------------------------------------------------
 
     void verifyJaas() {

@@ -57,11 +57,17 @@ public class DefaultPageRenamer implements PageRenamer {
     private static final Pattern CAMELCASE_PATTERN =
             Pattern.compile( "\\p{Lu}+\\p{Ll}+\\p{Lu}+[\\p{L}\\p{Digit}]*" );
 
-    private boolean camelCase;
-    
     /**
      *  Renames a page.
-     *  
+     *
+     *  <p>Order: validate the names and the collaborative-draft guard; then, holding the save locks of both names,
+     *  move the page file (and its attachment directory when attachments are enabled) and re-save the text under the
+     *  new name with a change note ({@link RenameMove}); then update references, rewrite the links of each referrer
+     *  (each under its own save lock; a referrer that fails is logged and skipped), reindex, evict render caches and
+     *  fire the rename event.  The rename is not transactional: if a step after the provider move throws (for example
+     *  the attachment move), the page stays moved and the exception is thrown to the caller.  Names that fail the
+     *  checks are refused before anything is written.</p>
+     *
      *  @param context The current context.
      *  @param renameFrom The name from which to rename.
      *  @param renameTo The new name.
@@ -124,8 +130,8 @@ public class DefaultPageRenamer implements PageRenamer {
     }
 
     /**
-     * Fires a WikiPageRenameEvent to all registered listeners. Currently not used internally by JSPWiki itself, but you can use it for
-     * something else.
+     * Fires a WikiPageRenameEvent to all registered listeners; {@link #renamePage} calls it as its last step.  Does
+     * nothing when no listener is registered on this renamer.
      *
      * @param oldName the former page name
      * @param newName the new page name
@@ -138,12 +144,12 @@ public class DefaultPageRenamer implements PageRenamer {
     }
 
     /**
-     *  This method finds all the pages which have anything to do with the fromPage and
-     *  change any referrers it can figure out in that page.
-     *  
+     *  Rewrites the links to {@code fromPage} in each of the given referrer pages.
+     *
      *  @param context WikiContext in which we operate
      *  @param fromPage The old page
      *  @param toPage The new page
+     *  @param referrers names of the pages that referred to the old page or its attachments, taken before the move
      */
     private void updateReferrers( final Context context, final Page fromPage, final Page toPage, final Set< String > referrers ) {
         if( referrers.isEmpty() ) { // No referrers
@@ -153,7 +159,7 @@ public class DefaultPageRenamer implements PageRenamer {
         final Engine engine = context.getEngine();
         final PageLifecycle lifecycle = PageSubsystemBridge.fromLegacyEngine( engine ).pageLifecycle();
         for( String pageName : referrers ) {
-            //  In case the page was just changed from under us, let's do this small kludge.
+            //  The page referred to itself: after the move its text lives under the new name.
             if( pageName.equals( fromPage.getName() ) ) {
                 pageName = toPage.getName();
             }
@@ -173,7 +179,7 @@ public class DefaultPageRenamer implements PageRenamer {
         String newText = rewriteMarkdownLinks( sourceText, fromPage.getName(), toPage.getName() );
         newText = rewriteWikiLinks( newText, fromPage.getName(), toPage.getName() );
 
-        camelCase = TextUtil.getBooleanProperty( CoreSubsystemBridge.fromLegacyEngine( engine ).properties().asProperties(), MarkupParser.PROP_CAMELCASELINKS, camelCase );
+        final boolean camelCase = TextUtil.getBooleanProperty( CoreSubsystemBridge.fromLegacyEngine( engine ).properties().asProperties(), MarkupParser.PROP_CAMELCASELINKS, false );
         if( camelCase ) {
             newText = replaceCCReferrerString(newText, fromPage.getName(), toPage.getName() );
         }
@@ -187,6 +193,7 @@ public class DefaultPageRenamer implements PageRenamer {
         return referrerPage;
     }
 
+    /** Names of the pages that link to {@code fromPage} or to any of its attachments; an attachment listing failure is logged and skipped. */
     private Set<String> getReferencesToChange( final Page fromPage, final Engine engine ) {
         final Set< String > referrers = new TreeSet<>();
         referrers.addAll( com.wikantik.pagegraph.subsystem.PageGraphSubsystemBridge.fromLegacyEngine( engine ).referenceManager().findReferrers( fromPage.getName() ) );

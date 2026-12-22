@@ -31,21 +31,12 @@ import jakarta.servlet.ServletContext;
 /**
  * Bundle of every extracted subsystem's {@code Services} record.
  *
- * <p>Phase 1 of the wikantik-main subsystem decomposition. See
- * {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.</p>
- *
  * <p>Stashed on the {@link ServletContext} at engine boot under the
  * {@link #SERVLET_CONTEXT_ATTRIBUTE} attribute so servlets can reach
  * subsystem services without going through the legacy
- * {@code WikiEngine#getManager(Class)} API. The legacy API continues to
- * work during the migration as a bridge; consumers migrate to this bundle
- * one phase at a time.</p>
- *
- * <p>As subsequent phases extract additional subsystems, this record gains
- * fields ({@code core}, {@code persistence}, {@code auth}, {@code page},
- * {@code rendering}, {@code search}, {@code knowledge}, {@code pageGraph}).
- * Adding a field is the trigger to migrate every legacy {@code getManager()}
- * caller for that subsystem's services.</p>
+ * {@code WikiEngine#getManager(Class)} API, which still works as a bridge for
+ * code that has not migrated. Design:
+ * {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.</p>
  */
 public record WikiSubsystems(
     CoreSubsystem.Services core,

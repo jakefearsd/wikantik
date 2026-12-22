@@ -44,8 +44,8 @@ import java.util.concurrent.locks.ReentrantLock;
 /**
  * Default implementation of {@link PageLifecycle}.
  *
- * <p>All logic is moved verbatim from {@code DefaultPageManager#saveText}
- * in Phase 5 Checkpoint 3 of the wikantik-main subsystem decomposition.</p>
+ * <p>Page save locks are per page name, reentrant and reference-counted; a save never holds one while
+ * running post-save filters or events. When two locks are needed they are taken in name order.</p>
  */
 public class DefaultPageLifecycle implements PageLifecycle {
 

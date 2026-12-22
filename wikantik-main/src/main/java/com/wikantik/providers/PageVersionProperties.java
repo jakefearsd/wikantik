@@ -41,7 +41,7 @@ import java.util.function.UnaryOperator;
  *   &lt;name&gt;.txt|.md            the live (latest) page text, owned by the superclass
  *   &lt;name&gt;.properties         "heritage" properties written by FileSystemProvider before the page came
  *                              under versioning; read only, to seed version 1's author
- *   OLD/&lt;name&gt;/N.txt|.md      archived text of version N
+ *   OLD/&lt;name&gt;/N.txt          archived text of version N (always {@code .txt}, see PageVersionArchive)
  *   OLD/&lt;name&gt;/page.properties  one file per page holding every version's metadata as
  *                              N.author, N.changenote, N.markup.syntax, N.ha.epoch and custom keys
  * </pre>
@@ -141,7 +141,11 @@ final class PageVersionProperties {
         return -1;
     }
 
-    /** Reads the page's {@code page.properties} (through the cache), or an empty object if there is none. */
+    /**
+     * Reads the page's {@code page.properties} (through the cache), or an empty object if there is none.
+     * The result is the cached instance, not a copy: the provider edits it in place under its write lock
+     * before {@link #write}, and readers must not modify it.  An unreadable file reads as empty (logged).
+     */
     Properties read( final String page ) throws IOException {
         final File propertyFile = new File( oldPageDir( page ), VersioningFileProvider.PROPERTYFILE );
         if( propertyFile.exists() ) {

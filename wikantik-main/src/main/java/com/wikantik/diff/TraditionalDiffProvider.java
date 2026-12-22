@@ -47,7 +47,8 @@ import java.util.ResourceBundle;
 
 
 /**
- * This is the JSPWiki 'traditional' diff.  It uses an internal diff engine.
+ * This is the JSPWiki 'traditional' diff: a table of changed line ranges, from the internal Myers diff engine.
+ * Both texts are entity-escaped before diffing, so the output carries no markup from the page.
  */
 public class TraditionalDiffProvider implements DiffProvider {
 

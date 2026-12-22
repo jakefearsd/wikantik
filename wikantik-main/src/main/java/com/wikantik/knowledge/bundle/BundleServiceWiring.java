@@ -43,8 +43,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Single derivation point for the {@link BundleAssemblyService}, mirroring how
- * {@code kgCurationOps} is derived inside the knowledge-subsystem snapshot.
+ * Single derivation point for the {@link BundleAssemblyService}.
  *
  * <p>The bundle service is a thin assembly layer whose only post-startup
  * dependency is the {@link ContextRetrievalService} — which is wired into the
@@ -65,10 +64,8 @@ public final class BundleServiceWiring {
     /** Pages whose section anchors stay cached; above the corpus size, so steady state never re-parses. */
     static final int ANCHOR_CACHE_PAGES = 4096;
     /**
-     * Default per-page section shortlist depth. Raised from 5 to 20 on 2026-06-14:
-     * once contextual embeddings made section scores discriminative, the per-page
-     * cap of 5 became the binding constraint and was discarding measured recall
-     * (realized bundle recall@12 0.602 → 0.685 when loosened). Tunable via
+     * Default per-page section shortlist depth. Deep because contextual embeddings made section scores
+     * discriminative, so a tight per-page cap discards measured recall. Tunable via
      * {@code wikantik.bundle.sections_per_page}.
      */
     public static final int SECTIONS_PER_PAGE = 20;
@@ -270,8 +267,8 @@ public final class BundleServiceWiring {
 
     /** Knee retain-ratio, {@code wikantik.bundle.knee.retain_ratio}, default 0.5. */
     static double kneeRetainRatio( final Properties props ) {
-        if ( props == null ) return 0.5;
-        return com.wikantik.util.TextUtil.getDoubleProperty( props, "wikantik.bundle.knee.retain_ratio", 0.5 );
+        if ( props == null ) return KneeCutoff.DEFAULT_RETAIN_RATIO;
+        return com.wikantik.util.TextUtil.getDoubleProperty( props, "wikantik.bundle.knee.retain_ratio", KneeCutoff.DEFAULT_RETAIN_RATIO );
     }
 
     /**

@@ -65,7 +65,7 @@ public final class DefaultBundleAssemblyService implements BundleAssemblyService
     private final Supplier< LiveValues > liveValues;
 
     /**
-     * Page-gated constructor (retained for back-compat): wraps hybrid retrieval +
+     * Page-gated constructor: wraps hybrid retrieval +
      * per-page section shortlist in a {@link RetrievalSectionSource}.
      */
     public DefaultBundleAssemblyService( final ContextRetrievalService retrieval,
@@ -110,8 +110,8 @@ public final class DefaultBundleAssemblyService implements BundleAssemblyService
     /**
      * Map-based constructor — each {@link RetrievalMode} may have its own {@link SectionCandidateSource}.
      * Requests for a mode with no wired source degrade to the default mode's source with a single warn log.
-     * Delegates to the knee-aware canonical constructor with {@link KneeCutoff#disabled()} (fixed
-     * top-N — byte-identical to pre-knee behaviour).
+     * Delegates to the knee-aware canonical constructor with {@link KneeCutoff#disabled()} (a fixed
+     * top-N).
      */
     public DefaultBundleAssemblyService( final Map< RetrievalMode, SectionCandidateSource > sources,
                                          final RetrievalMode defaultMode,

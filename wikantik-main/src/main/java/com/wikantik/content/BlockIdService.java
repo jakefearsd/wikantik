@@ -68,6 +68,11 @@ public final class BlockIdService {
         }
     }
 
+    /**
+     * Striped monitors, chosen by page-name hash, held across the read, tag and save of {@link #assign}: two assignments
+     * on one page cannot interleave inside this JVM (pages whose names collide on a stripe merely share a lock).
+     * They do not protect against another process; the save's expected-version check does.
+     */
     private static final int STRIPES = 64;
     private static final Object[] LOCKS = new Object[ STRIPES ];
     static {

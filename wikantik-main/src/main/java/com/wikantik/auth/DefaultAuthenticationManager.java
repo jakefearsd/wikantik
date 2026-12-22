@@ -64,10 +64,11 @@ import java.util.Set;
  */
 public class DefaultAuthenticationManager implements AuthenticationManager {
 
-    /** How many milliseconds the logins are stored before they're cleaned away. */
-    private static final long LASTLOGINS_CLEANUP_TIME = 10 * 60 * 1_000L; // Ten minutes
+    /** How long a failed login attempt keeps counting towards the throttle delay: ten minutes. */
+    private static final long FAILED_LOGIN_WINDOW_MILLIS = 10 * 60 * 1_000L;
 
-    private static final long MAX_LOGIN_DELAY = 20 * 1_000L; // 20 seconds
+    /** Upper bound of the throttle delay applied to a login: 20 seconds. */
+    private static final long MAX_LOGIN_DELAY_MILLIS = 20 * 1_000L;
 
     private static final Logger LOG = LogManager.getLogger( DefaultAuthenticationManager.class );
 
@@ -87,12 +88,12 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
     /** Empty principal set. */
     private static final Set<Principal> NO_PRINCIPALS = Set.of();
 
-    /** Static Boolean for lazily-initializing the "allows assertions" flag */
+    /** Whether cookies may assert (not prove) an identity; set from {@code PROP_ALLOW_COOKIE_ASSERTIONS} by {@link #initialize}. */
     private volatile boolean allowsCookieAssertions = true;
 
     private volatile boolean throttleLogins = true;
 
-    /** Static Boolean for lazily-initializing the "allows cookie authentication" flag */
+    /** Whether cookies may authenticate a user; set from {@code PROP_ALLOW_COOKIE_AUTH} by {@link #initialize}. */
     private volatile boolean allowsCookieAuthentication;
 
     private Engine engine;
@@ -103,9 +104,9 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
     /** If true, logs the IP address of the editor */
     private boolean storeIPAddress = true;
 
-    /** Keeps a list of the usernames who have attempted a login recently. */
-    private final LoginAttemptTracker lastLoginAttempts =
-            new LoginAttemptTracker( LASTLOGINS_CLEANUP_TIME, MAX_LOGIN_DELAY, Ticker.systemTicker() );
+    /** Recent failed password logins per login name; drives the brute-force throttle delay. */
+    private final LoginAttemptTracker failedLoginAttempts =
+            new LoginAttemptTracker( FAILED_LOGIN_WINDOW_MILLIS, MAX_LOGIN_DELAY_MILLIS, Ticker.systemTicker() );
 
     /**
      * Default no-arg constructor required for SPI/reflection instantiation.
@@ -254,10 +255,9 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
         }
 
         // Protect against brute-force password guessing if configured to do so.
-        // D2: only delay when there have been FAILED attempts. The previous implementation
-        // counted every login (success or failure) and grew the delay to the 20-second
-        // cap after ~14 successful logins, making every subsequent legitimate login take
-        // 20 seconds. The bucket is cleared on a successful authentication below.
+        // Only FAILED attempts count towards the delay (counting successes would grow it to the
+        // 20-second cap after ~14 legitimate logins). The bucket is cleared on a successful
+        // authentication below.
         if ( throttleLogins ) {
             delayLogin( username );
         }
@@ -267,7 +267,7 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
         // Execute the user's specified login module
         final Set< Principal > principals = doJAASLogin( loginModuleClass, handler, loginModuleOptions );
         if(!principals.isEmpty()) {
-            // D2: clear the throttle bucket so subsequent legitimate logins are not delayed.
+            // Clear the throttle bucket so subsequent legitimate logins are not delayed.
             clearLoginAttempts( username );
             establish( session, principals, LoginOrigin.credentials( request ) );
 
@@ -277,8 +277,7 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
         // (type, principal, session) shape used by the success events above; the attempted
         // login name is carried as the principal so listeners have context.
         fireEvent( WikiSecurityEvent.LOGIN_FAILED, new WikiPrincipal( username, WikiPrincipal.LOGIN_NAME ), session );
-        // D2: track only failed attempts so the next try is throttled, but a single
-        // successful login resets the counter.
+        // Track the failure so the next try is throttled; a single successful login resets the counter.
         registerFailedLogin( username );
         return false;
     }
@@ -332,8 +331,7 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
      * ID via {@link HttpServletRequest#changeSessionId()} (which preserves the {@link HttpSession}
      * and its attributes, including the WikiSession) and remaps the {@link SessionMonitor} entry —
      * keyed by session ID — from the old ID to the new one. Without the remap the authenticated
-     * session would be orphaned under the stale ID and the next lookup would mint a fresh guest,
-     * which is why ID rotation was previously disabled.
+     * session would be orphaned under the stale ID and the next lookup would mint a fresh guest.
      *
      * <p>No-ops when there is no request or no active session (e.g. unit-test/mock callers), or
      * when the container cannot rotate the ID.
@@ -359,19 +357,17 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
     }
 
     /**
-     *  This method builds a database of login names that are being attempted, and will try to delay if there are too many requests coming
-     *  in for the same username.
+     *  Sleeps the calling thread when {@code username} has recent failed logins, to slow down password guessing.
      *  <p>
-     *  The current algorithm uses 2^loginattempts as the delay in milliseconds, i.e. at 10 login attempts it'll add 1.024 seconds to the login.
+     *  The delay is 2^failedAttempts milliseconds (1.024 seconds after 10 failures), capped at {@link #MAX_LOGIN_DELAY_MILLIS}.
      *
      *  @param username The username that is being logged in
      */
     private void delayLogin( final String username ) {
         try {
-            // D2: no delay on the first attempt. Only repeated failed attempts (recorded
-            // by registerFailedLogin) accumulate count, so legitimate logins after a
-            // success-cleared bucket take 0ms.
-            final long delay = lastLoginAttempts.delayMillis( username );
+            // No delay on the first attempt: only failed attempts (recorded by registerFailedLogin)
+            // accumulate, so a login after a success-cleared bucket takes 0 ms.
+            final long delay = failedLoginAttempts.delayMillis( username );
             if ( delay > 0 ) {
                 LOG.debug( "Sleeping for {} ms to allow login.", delay );
                 Thread.sleep( delay );
@@ -383,25 +379,25 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
     }
 
     /**
-     * D2: register a failed login attempt for throttling. Called when {@code doJAASLogin}
+     * Registers a failed login attempt for throttling. Called when {@code doJAASLogin}
      * does not produce any principals.
      */
     private void registerFailedLogin( final String username ) {
-        lastLoginAttempts.recordFailure( username );
+        failedLoginAttempts.recordFailure( username );
     }
 
     /**
-     * D2: clear all previously-recorded login attempts for {@code username}. Called
+     * Clears all recorded failed login attempts for {@code username}. Called
      * after a successful authentication so the throttle does not penalise legitimate
      * users whose password is correct on the first try after several failures.
      */
     private void clearLoginAttempts( final String username ) {
-        lastLoginAttempts.clear( username );
+        failedLoginAttempts.clear( username );
     }
 
     /** Visible for testing — returns the current attempt count for {@code username}. */
     int loginAttemptCount( final String username ) {
-        return lastLoginAttempts.count( username );
+        return failedLoginAttempts.count( username );
     }
 
     /**

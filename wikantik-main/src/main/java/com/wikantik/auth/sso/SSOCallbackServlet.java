@@ -191,36 +191,16 @@ public class SSOCallbackServlet extends HttpServlet {
     }
 
     /**
-     * Records the one failure mode this servlet cannot otherwise be diagnosed from: the callback
-     * completes without throwing, yet the WikiSession is still anonymous, so the user lands on the
-     * front page logged out and the log says nothing at all.
+     * Diagnostic for the one failure this servlet cannot otherwise be traced from: the callback completes without
+     * throwing, yet the WikiSession is still anonymous, so the user lands on the front page signed out and the log
+     * says nothing (issue #49, one unreproduced {@code SSOLoginIT} failure).
      *
-     * <p>Written for issue #49 — a single unreproduced {@code SSOLoginIT} failure whose symptom was
-     * exactly this, and which could not be root-caused because the evidence was gone. The state
-     * captured here is what a diagnosis would need:</p>
-     *
-     * <ul>
-     *   <li><b>Whether the response was already committed.</b> The leading hypothesis is a cookie
-     *       that never reaches the browser. This path rotates the HTTP session ID <em>twice</em>:
-     *       {@code callbackLogic.perform(..., renewSession=true, ...)} renews it and sends the
-     *       redirect, then {@code login()} rotates it again for its own fixation defense. The
-     *       second rotation must emit a fresh {@code Set-Cookie}, and a committed response silently
-     *       discards it — leaving the browser holding the pre-rotation ID, which resolves to no
-     *       session and therefore a fresh guest. That fits the symptom exactly. What it does not
-     *       yet explain is the intermittency: {@code sendRedirect} suspends the response without
-     *       necessarily committing it, so whether this bites may depend on buffer state. Hence a
-     *       measurement rather than a fix.</li>
-     *   <li><b>The session ID.</b> Cross-references against the access log to show whether the
-     *       browser's next request presented this ID or a different one.</li>
-     * </ul>
-     *
-     * <p>If the committed flag is ever {@code true} here, the second rotation is the cause and the
-     * fix is to drop it — pac4j has already renewed the session, so it adds no security anyway.</p>
-     *
-     * <p>Update: the landing redirect is now held ({@link HeldRedirectResponse}) until after {@code login()},
-     * so pac4j's redirect can no longer commit the response before the second rotation, and the session cookie
-     * from that rotation reaches the browser with it. The committed flag stays as a measurement: a response a
-     * pac4j content action wrote to still commits early.</p>
+     * <p>The suspected cause is a lost {@code Set-Cookie}. The session ID is rotated twice on this path: by pac4j
+     * ({@code renewSession=true}) and again by {@code login()}, and a response that is already committed silently
+     * discards the second cookie, leaving the browser with a stale ID that resolves to a fresh guest. The landing
+     * redirect is therefore held ({@link HeldRedirectResponse}) until after {@code login()}; the committed flag is
+     * still logged because a response a pac4j content action wrote to commits early. The session ID lets the log
+     * line be matched against the access log.</p>
      */
     private void logIfStillAnonymous( final HttpServletRequest request, final boolean committedBeforeLogin ) {
         try {

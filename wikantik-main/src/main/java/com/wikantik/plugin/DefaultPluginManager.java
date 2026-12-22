@@ -151,7 +151,8 @@ public class DefaultPluginManager extends BaseModuleManager implements PluginMan
     private final ArrayList< String > searchPath = new ArrayList<>();
     private final ArrayList< String > externalJars = new ArrayList<>();
     private final Pattern pluginPattern;
-    private boolean pluginsEnabled = true;
+    /** Global on/off switch: set by {@link #enablePlugins} (an admin action) and read on every render thread. */
+    private volatile boolean pluginsEnabled = true;
 
     /** Keeps a list of all known plugin classes. */
     // ConcurrentHashMap: newWikiPlugin() lazily registers plugins from concurrent
@@ -560,7 +561,7 @@ public class DefaultPluginManager extends BaseModuleManager implements PluginMan
      *
      * @param pluginName plugin's classname
      * @param rb {@link ResourceBundle} with i18ned text for exceptions.
-     * @return a {@link Plugin}.
+     * @return a {@link Plugin}, or {@code null} when the plugin declares itself incompatible with this version
      * @throws PluginException if there is a problem building the {@link Plugin}.
      */
     @Override

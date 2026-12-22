@@ -32,7 +32,7 @@ import java.util.function.Function;
  * Section-reranker selection for the context bundle: which rerank stages
  * {@code wikantik.bundle.rerank.chain} asks for. Split out of {@link BundleServiceWiring},
  * which assembles the service from these parts. All stages are local, deterministic
- * re-orderings (the LLM listwise reranker was removed in 2026-11).
+ * re-orderings.
  */
 final class BundleRerankers {
 
@@ -92,21 +92,23 @@ final class BundleRerankers {
 
     /** MMR λ from {@code wikantik.bundle.rerank.mmr.lambda}, default 0.7 (higher = more relevance-biased). */
     static double mmrLambda( final Properties props ) {
-        if ( props == null ) return 0.7;
-        return com.wikantik.util.TextUtil.getDoubleProperty( props, "wikantik.bundle.rerank.mmr.lambda", 0.7 );
+        if ( props == null ) return MmrSectionReranker.DEFAULT_LAMBDA;
+        return com.wikantik.util.TextUtil.getDoubleProperty( props, "wikantik.bundle.rerank.mmr.lambda", MmrSectionReranker.DEFAULT_LAMBDA );
     }
 
     /** Confidence rank-boost magnitude in positions, {@code wikantik.bundle.rerank.metadata_boost.positions},
      *  default 1.5 (an AUTHORITATIVE section overtakes a STALE one only within 2·positions positions). */
     static double metadataBoostPositions( final Properties props ) {
-        if ( props == null ) return 1.5;
-        return com.wikantik.util.TextUtil.getDoubleProperty( props, "wikantik.bundle.rerank.metadata_boost.positions", 1.5 );
+        if ( props == null ) return MetadataBoostSectionReranker.DEFAULT_POSITIONS;
+        return com.wikantik.util.TextUtil.getDoubleProperty( props, "wikantik.bundle.rerank.metadata_boost.positions",
+            MetadataBoostSectionReranker.DEFAULT_POSITIONS );
     }
 
     /** Top-N candidates the boost may reorder, {@code wikantik.bundle.rerank.metadata_boost.window}, default 24. */
     static int metadataBoostWindow( final Properties props ) {
-        if ( props == null ) return 24;
-        return (int) com.wikantik.util.TextUtil.getDoubleProperty( props, "wikantik.bundle.rerank.metadata_boost.window", 24 );
+        if ( props == null ) return MetadataBoostSectionReranker.DEFAULT_WINDOW;
+        return (int) com.wikantik.util.TextUtil.getDoubleProperty( props, "wikantik.bundle.rerank.metadata_boost.window",
+            MetadataBoostSectionReranker.DEFAULT_WINDOW );
     }
 
     /** Sections per page the {@code page-cap} stage keeps in the head, {@code wikantik.bundle.rerank.page_cap.max}, default 3. */

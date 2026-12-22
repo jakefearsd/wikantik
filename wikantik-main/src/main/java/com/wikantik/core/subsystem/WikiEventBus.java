@@ -25,9 +25,6 @@ import com.wikantik.event.WikiEventListener;
  * Injectable handle to the wiki event bus — interface form of the
  * {@link com.wikantik.event.WikiEventManager} static singleton.
  *
- * <p>Phase 2 of the wikantik-main subsystem decomposition. See
- * {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.</p>
- *
  * <p>Components that fire or subscribe to wiki events should depend on this
  * interface rather than calling {@code WikiEventManager.fireEvent(...)}
  * directly. Tests can pass a fake event bus instead of bringing up the

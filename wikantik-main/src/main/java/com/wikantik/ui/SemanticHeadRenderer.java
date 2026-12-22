@@ -30,9 +30,8 @@ import java.util.Date;
  * structured data (Article or CollectionPage), BreadcrumbList for clustered
  * non-hub pages, canonical link, and Atom feed autodiscovery.
  *
- * <p>This is the React-era replacement for the head block that the old haddock
- * {@code commonheader.jsp} generated via JSTL. The renderer is a pure function
- * of {@code (pageName, rawPageText, baseUrl, appName)} so it can be unit-tested
+ * <p>The renderer is a pure function
+ * of its arguments (page name, page text, base URL, application name, and optionally the modified date and cluster members), so it can be unit-tested
  * in isolation without a servlet container.
  *
  * <p>Crawlers typically do not execute JavaScript, so this head is injected
@@ -51,9 +50,8 @@ public final class SemanticHeadRenderer {
 
     /**
      * Render the full semantic {@code <head>} fragment for a page. Convenience
-     * overload that emits no {@code dateModified} in the JSON-LD — kept for
-     * callers and tests that do not have a {@link Page#getLastModified()}
-     * available.
+     * overload that emits no {@code dateModified} in the JSON-LD, for
+     * callers and tests that have no last-modified date available.
      *
      * @param pageName    the wiki page name (used as the heading and URL slug)
      * @param rawPageText the raw page text, possibly with a YAML frontmatter block
@@ -167,7 +165,7 @@ public final class SemanticHeadRenderer {
             sb.append( NL ).append( "</script>" ).append( NL );
         }
 
-        // WebSite + SearchAction — homepage only
+        // WebSite + SearchAction — homepage only; the page is recognised by the literal name "Main", not by the configured front page
         if ( "Main".equals( model.safePageName() ) ) {
             sb.append( "<script type=\"application/ld+json\">" ).append( NL );
             sb.append( JsonLdEmitter.buildWebSiteJsonLd( model.safeBaseUrl() ) );

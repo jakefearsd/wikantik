@@ -29,7 +29,7 @@ import java.util.Set;
 /**
  * Permission to reach one functional area of the {@code /admin/*} surface.
  *
- * <p><strong>Why this exists.</strong> {@code /admin/*} spans 26 functional areas behind a single
+ * <p><strong>Why this exists.</strong> {@code /admin/*} spans many functional areas behind a single
  * {@link AllPermission} check, so any credential that can reach one can reach all of them --
  * including {@code connector-credentials} (the encrypted GitHub / Confluence / Drive secret store),
  * {@code apikeys} (mint new credentials) and {@code policy} (rewrite the permission model itself).
@@ -136,7 +136,7 @@ public final class AdminPermission extends Permission implements Serializable {
         return area;
     }
 
-    /** The wiki this permission is scoped to, or {@code *}. */
+    /** The wiki this permission is scoped to, {@code *} for any, or {@code null} when the target started with a colon (it then implies nothing). */
     public String getWiki() {
         return wiki;
     }

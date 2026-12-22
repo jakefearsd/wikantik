@@ -73,7 +73,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * lifecycle method live here. Public methods one-line-delegate to the helpers.
  * The three helpers are accessible via {@link #getIndexer()},
  * {@link #getSearcher()}, {@link #getIndexLifecycle()} for callers that need
- * typed access (e.g. {@code SearchSubsystem.Services} in Ckpt 4).</p>
+ * typed access (e.g. {@code SearchSubsystem.Services}).</p>
  *
  * <p><strong>Test-path note:</strong> the package-private constructors bypass
  * {@link #initialize(Engine, Properties)}. Helpers are therefore created lazily
@@ -293,7 +293,7 @@ public class LuceneSearchProvider implements SearchProvider {
     }
 
     // -------------------------------------------------------------------------
-    // Public accessors for Ckpt 4 (SearchSubsystem.Services wiring)
+    // Public accessors for the SearchSubsystem.Services wiring
     // -------------------------------------------------------------------------
 
     /** @return the write-side helper */
@@ -324,9 +324,7 @@ public class LuceneSearchProvider implements SearchProvider {
         this.systemPageRegistry = CoreSubsystemBridge.fromLegacyEngine( engine ).systemPageRegistry();
         // NOTE: this provider does NOT permission-filter results. View-ACL filtering of
         // search hits happens at the REST layer (SearchResource -> RestServletBase.filterViewable
-        // -> PermissionFilter.filterViewableQuietly). It previously held AuthorizationManager and
-        // AclManager fields for an internal filter that was never implemented; they were removed
-        // rather than left to imply a control that does not live here.
+        // -> PermissionFilter.filterViewableQuietly), so no ACL manager is held here.
         searchExecutor = newSearchExecutor();
 
         luceneDirectory = engine.getWorkDir() + File.separator + LUCENE_DIR;
@@ -623,8 +621,11 @@ public class LuceneSearchProvider implements SearchProvider {
     private static final class LuceneUpdater extends WikiBackgroundThread {
         private final LuceneSearchProvider provider;
 
+        /** Seconds to wait after startup before the first full reindex. */
         private final int initialDelay;
+        /** Seconds between checks for pages missing from the index; 0 or less disables the check. */
         private final int missingPageCheckInterval;
+        /** Epoch milliseconds of the last full reindex or missing-page check. */
         private volatile long lastMissingPageCheck;
 
         private WatchDog watchdog;

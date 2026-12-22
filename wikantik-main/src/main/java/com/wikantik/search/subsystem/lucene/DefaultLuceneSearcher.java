@@ -87,11 +87,19 @@ public class DefaultLuceneSearcher implements LuceneSearcher {
 
 
 
-    /**
-     * Per-field weights applied to {@link MultiFieldQueryParser}. Order mirrors the
-     * {@code queryfields} array in {@link #findPages(String, int, Context)}:
-     * contents, name, author, attachment, keywords, tags, cluster, summary.
-     */
+    /** The fields a query is parsed across, in the order of {@link #FIELD_BOOSTS}. */
+    private static final String[] QUERY_FIELDS = {
+            DefaultLuceneIndexer.LUCENE_PAGE_CONTENTS,
+            DefaultLuceneIndexer.LUCENE_PAGE_NAME,
+            DefaultLuceneIndexer.LUCENE_AUTHOR,
+            DefaultLuceneIndexer.LUCENE_ATTACHMENTS,
+            DefaultLuceneIndexer.LUCENE_PAGE_KEYWORDS,
+            DefaultLuceneIndexer.LUCENE_PAGE_TAGS,
+            DefaultLuceneIndexer.LUCENE_PAGE_CLUSTER,
+            DefaultLuceneIndexer.LUCENE_PAGE_SUMMARY
+    };
+
+    /** Per-field weights applied to {@link MultiFieldQueryParser}, index-aligned with {@link #QUERY_FIELDS}. */
     private static final float[] FIELD_BOOSTS = {
             1.0f,  // contents (body)
             4.0f,  // name (title)
@@ -126,7 +134,8 @@ public class DefaultLuceneSearcher implements LuceneSearcher {
      */
     private final boolean highlightingEnabled;
 
-    // Lazily resolved (initialised after SearchManager in engine startup sequence)
+    // Lazily resolved (initialised after SearchManager in engine startup sequence). Unsynchronised:
+    // concurrent first searches may each resolve it, and every resolution returns the same manager.
     private AuthorizationManager authorizationManager;
 
     /**
@@ -252,21 +261,13 @@ public class DefaultLuceneSearcher implements LuceneSearcher {
                 list.add( toResult( reader, hit, highlighter ) );
             }
         } catch ( final IndexNotFoundException e ) {
-            // No committed segments yet. This is NOT an error and must NOT be thrown
-            // from a best-effort read: two transient/empty states raise it, and both
-            // legitimately have zero results *available right now* —
+            // No committed segments yet: not an error. Two transient states raise it, and both mean
+            // "no results available right now" (a caller waiting on the index just retries):
             //   * nothing has ever been indexed (a fresh install), and
             //   * a writer is mid-build (Lucene writes pending_segments_N and only
             //     renames it to segments_N on commit).
-            // The right contract for a caller waiting on the index (a poller, the
-            // Search plugin, a warm-up probe) is "no results yet, come back" — which
-            // an empty result expresses, and which a retry loop handles naturally.
-            // Throwing a checked/runtime "not ready" here instead was the wrong tool:
-            // it turned a transient state into a hard failure that every caller and
-            // test had to special-case, and it made a genuinely-empty query counted
-            // by the metrics path throw instead. So fall through to the metrics +
-            // empty-result tail. (A genuine I/O fault is a DIFFERENT exception —
-            // IOException below — and that one DOES propagate.)
+            // Fall through to the metrics + empty-result tail. A genuine I/O fault is an
+            // IOException below, and that one propagates.
             LOG.debug( "Search '{}' ran against an index with no committed segments yet - "
                        + "returning no results for now", query );
         } catch ( final IOException e ) {
@@ -321,21 +322,11 @@ public class DefaultLuceneSearcher implements LuceneSearcher {
 
     /** Parses the user's query across the boosted index fields. */
     private Query buildQuery( final String query ) throws ParseException {
-        final String[] queryfields = {
-                DefaultLuceneIndexer.LUCENE_PAGE_CONTENTS,
-                DefaultLuceneIndexer.LUCENE_PAGE_NAME,
-                DefaultLuceneIndexer.LUCENE_AUTHOR,
-                DefaultLuceneIndexer.LUCENE_ATTACHMENTS,
-                DefaultLuceneIndexer.LUCENE_PAGE_KEYWORDS,
-                DefaultLuceneIndexer.LUCENE_PAGE_TAGS,
-                DefaultLuceneIndexer.LUCENE_PAGE_CLUSTER,
-                DefaultLuceneIndexer.LUCENE_PAGE_SUMMARY
-        };
         final Map<String, Float> boosts = new HashMap<>();
-        for ( int i = 0; i < queryfields.length; i++ ) {
-            boosts.put( queryfields[ i ], FIELD_BOOSTS[ i ] );
+        for ( int i = 0; i < QUERY_FIELDS.length; i++ ) {
+            boosts.put( QUERY_FIELDS[ i ], FIELD_BOOSTS[ i ] );
         }
-        final QueryParser qp = new MultiFieldQueryParser( queryfields, lifecycle.getAnalyzer(), boosts );
+        final QueryParser qp = new MultiFieldQueryParser( QUERY_FIELDS.clone(), lifecycle.getAnalyzer(), boosts );
         return qp.parse( query );
     }
 

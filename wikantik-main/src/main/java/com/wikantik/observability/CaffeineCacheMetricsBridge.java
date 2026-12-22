@@ -63,13 +63,16 @@ public final class CaffeineCacheMetricsBridge {
 
     private static final Logger LOG = LogManager.getLogger( CaffeineCacheMetricsBridge.class );
 
-    /** Common prefix matching {@code HybridMetricsBridge}'s {@code wikantik_search.*}. */
+    /** Meter names; Prometheus renders the dots as underscores ({@code wikantik_cache_size} and so on). */
     private static final String SIZE_NAME      = "wikantik_cache.size";
     private static final String HITS_NAME      = "wikantik_cache.hits";
     private static final String MISSES_NAME    = "wikantik_cache.misses";
     private static final String EVICTIONS_NAME = "wikantik_cache.evictions";
 
-    /** Cache names already registered, by registry identity, to dedup. */
+    /**
+     * Cache names already registered, by registry identity, to dedup. Entries are never removed (the map
+     * holds each registry strongly for the life of the JVM); only {@link #resetForTest()} clears it.
+     */
     private static final ConcurrentMap< MeterRegistry, ConcurrentMap< String, Boolean > > REGISTERED =
         new ConcurrentHashMap<>();
 
@@ -92,8 +95,7 @@ public final class CaffeineCacheMetricsBridge {
         final ConcurrentMap< String, Boolean > seen =
             REGISTERED.computeIfAbsent( registry, r -> new ConcurrentHashMap<>() );
         if ( seen.putIfAbsent( name, Boolean.TRUE ) != null ) {
-            // Already registered — silently no-op. Used to be a hard error,
-            // but tests that re-init the engine legitimately re-register.
+            // Already registered — silently no-op: tests that re-init the engine legitimately re-register.
             return;
         }
 

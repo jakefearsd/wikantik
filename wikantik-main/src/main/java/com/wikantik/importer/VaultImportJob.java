@@ -60,6 +60,7 @@ public final class VaultImportJob implements Runnable {
     private final Instant createdAt = Instant.now();
     private final int total;
 
+    // Progress state: written by the job thread, read by request threads through view(); guarded by this.
     private final List< ItemResult > results = new ArrayList<>();
     private JobState state = JobState.RUNNING;
     private int done;

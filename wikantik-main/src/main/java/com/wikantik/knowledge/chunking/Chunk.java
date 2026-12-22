@@ -20,6 +20,13 @@ package com.wikantik.knowledge.chunking;
 
 import java.util.List;
 
+/**
+ * One chunk of a page, as stored in {@code kg_content_chunks}.
+ *
+ * @param headingPath       titles of the headings above the chunk, outermost first; never null
+ * @param tokenCountEstimate estimate from {@link ChunkFactory}, not a model tokenizer count
+ * @param contentHash       {@link ChunkFactory}'s hash of heading path and text; the embeddings store keys on it
+ */
 public record Chunk(
     String pageName,
     int chunkIndex,

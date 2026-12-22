@@ -101,7 +101,7 @@ public class JDBCGroupDatabase extends AbstractJDBCDatabase implements GroupData
 
     /**
      * Looks up and deletes a {@link Group} from the group database. If the
-     * group database does not contain the supplied Group. this method throws a
+     * group database does not contain the supplied Group, this method throws a
      * {@link NoSuchPrincipalException}. The method commits the results of the
      * delete to persistent storage.
      *
@@ -176,7 +176,7 @@ public class JDBCGroupDatabase extends AbstractJDBCDatabase implements GroupData
      * proposed group is the same name as one of the built-in Roles: e.g.,
      * Admin, Authenticated, etc. The database is responsible for setting
      * create/modify timestamps, upon a successful save, to the Group. The
-     * method commits the results of the delete to persistent storage.
+     * method commits the results of the save to persistent storage.
      *
      * @param group the Group to save
      * @param modifier the user who saved the Group
@@ -320,15 +320,7 @@ public class JDBCGroupDatabase extends AbstractJDBCDatabase implements GroupData
         final List< Group > matches;
         try
         {
-            matches = jdbc.query( FIND_GROUP, ps -> ps.setString( 1, index ), rs -> {
-                final Group group = new Group( index, engine.getApplicationName() );
-                group.setCreated( rs.getTimestamp( "created" ) );
-                group.setCreator( rs.getString( "creator" ) );
-                group.setLastModified( rs.getTimestamp( "modified" ) );
-                group.setModifier( rs.getString( "modifier" ) );
-                populateGroup( group );
-                return group;
-            } );
+            matches = jdbc.query( FIND_GROUP, ps -> ps.setString( 1, index ), rs -> groupFromRow( index, rs ) );
         }
         catch( final SQLException e )
         {
@@ -355,7 +347,13 @@ public class JDBCGroupDatabase extends AbstractJDBCDatabase implements GroupData
             LOG.warn( "Detected null group name in JDBCGroupDataBase. Check your group database." );
             return null;
         }
-        final Group group = new Group( groupName, engine.getApplicationName() );
+        return groupFromRow( groupName, rs );
+    }
+
+    /** The group {@code name} with the audit columns of the current {@code groups} row, and its members read from the database. */
+    private Group groupFromRow( final String name, final java.sql.ResultSet rs ) throws SQLException
+    {
+        final Group group = new Group( name, engine.getApplicationName() );
         group.setCreated( rs.getTimestamp( "created" ) );
         group.setCreator( rs.getString( "creator" ) );
         group.setLastModified( rs.getTimestamp( "modified" ) );

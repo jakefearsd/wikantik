@@ -33,7 +33,7 @@ final class SessionSlot {
 
     /**
      * The safety-net settle of a session with participants: the page listener delivers saves at once, so the tick
-     * reads the page only this often, for a missed event (Phase 1 Task 5 ruling, after Phase 2's listener).
+     * reads the page only this often, for a missed event.
      */
     static final Duration SETTLE_EVERY = Duration.ofSeconds( 15 );
 

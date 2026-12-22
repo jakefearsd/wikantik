@@ -49,9 +49,6 @@ import java.util.Properties;
  * {@link KnowledgeSubsystemFactory#create} returns: {@link ForAgentProjectionService},
  * {@link ContentIndexRebuildService} and the chunk lifecycle listener.
  *
- * <p>Phase 9 Ckpt 4c of the wikantik-main decomposition. These methods were
- * previously private helpers on {@link WikiEngine}.</p>
- *
  * <p>Each method registers services via {@code engine.setManager(X.class, foo)}.</p>
  */
 public final class KnowledgeWiringHelper {
@@ -118,12 +115,7 @@ public final class KnowledgeWiringHelper {
         ContentIndexRebuildService rebuildService = null;
         if ( searchMgr != null && searchMgr.getSearchEngine() instanceof LuceneSearchProvider lsp ) {
             final LuceneReindexQueue queue = new LuceneSearchProviderAdapter( lsp );
-            final ContentChunker rebuildChunker = new ContentChunker(
-                new ContentChunker.Config(
-                    TextUtil.getIntegerProperty( props, "wikantik.chunker.max_tokens", 512 ),
-                    TextUtil.getIntegerProperty( props, "wikantik.chunker.merge_forward_tokens", 150 ),
-                    TextUtil.getIntegerProperty( props, "wikantik.chunker.fragment_floor_tokens", 24 ),
-                    TextUtil.getIntegerProperty( props, "wikantik.chunker.overlap_tokens", 40 ) ) );
+            final ContentChunker rebuildChunker = KnowledgeSubsystemFactory.chunkerFrom( props );
             rebuildService = meterRegistry != null
                 ? new ContentIndexRebuildService(
                     pageManager,

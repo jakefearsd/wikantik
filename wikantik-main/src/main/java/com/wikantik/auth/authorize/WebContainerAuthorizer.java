@@ -86,7 +86,8 @@ public class WebContainerAuthorizer implements WebAuthorizer  {
     }
 
     /**
-     * Initializes the authorizer for.
+     * Initializes the authorizer: reads {@code web.xml} and, when the container constrains {@code /delete} and
+     * {@code /login}, collects the container roles.
      * @param engine the current wiki engine
      * @param props the wiki engine initialization properties
      */
@@ -186,8 +187,9 @@ public class WebContainerAuthorizer implements WebAuthorizer  {
 
     /**
      * <p>
-     * Protected method that identifies whether a particular webapp URL is
-     * constrained to a particular Role. The resource is considered constrained
+     * Identifies whether a particular webapp URL is
+     * constrained to a particular Role. Only valid after {@link #initialize}; the URL is placed into an XPath
+     * expression, so callers must pass a fixed pattern, never request data. The resource is considered constrained
      * if:
      * </p>
      * <ul>
@@ -238,14 +240,10 @@ public class WebContainerAuthorizer implements WebAuthorizer  {
      * Returns <code>true</code> if the web container is configured to protect
      * certain JSPWiki resources by requiring authentication. Specifically, this
      * method parses JSPWiki's web application descriptor (<code>web.xml</code>)
-     * and identifies whether the string representation of
-     * {@link com.wikantik.auth.authorize.Role#AUTHENTICATED} is required
-     * to access <code>/Delete.jsp</code> and <code>LoginRedirect.jsp</code>.
-     * If the administrator has uncommented the large
-     * <code>&lt;security-constraint&gt;</code> section of <code>web.xml</code>,
-     * this will be true. This is admittedly an indirect way to go about it, but
+     * and identifies whether a <code>&lt;security-constraint&gt;</code> covers both <code>/delete</code> and
+     * <code>/login</code>. This is admittedly an indirect way to go about it, but
      * it should be an accurate test for default installations, and also in 99%
-     * of customized installations.
+     * of customized installations. The flag is computed once, by {@link #initialize}.
      *
      * @return <code>true</code> if the container protects resources, <code>false</code> otherwise
      */

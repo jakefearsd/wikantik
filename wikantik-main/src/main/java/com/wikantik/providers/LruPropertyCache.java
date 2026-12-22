@@ -32,13 +32,10 @@ import java.util.function.Supplier;
  * effective than single-entry caching when alternating between different
  * pages.</p>
  *
- * <p><strong>Concurrency:</strong> Caffeine internally uses segment-level
- * striped locks (no instance-wide monitor), so concurrent readers + writers
- * to different keys proceed without contention. Replaces the prior
- * {@link java.util.LinkedHashMap}-backed implementation whose methods were
- * all {@code synchronized} on the instance — at N=650 the JFR recorded
- * ~1,400 {@code jdk.JavaMonitorEnter} events on {@link #get} from threads
- * queueing for the one mutex.</p>
+ * <p><strong>Concurrency:</strong> Caffeine takes no instance-wide monitor, so concurrent
+ * readers and writers of different keys proceed without contention. {@link #get} is a
+ * check-then-load-then-put, not an atomic compute: two threads missing the same page may both
+ * load it, and the later put wins.</p>
  *
  * @since 2.12.3
  */

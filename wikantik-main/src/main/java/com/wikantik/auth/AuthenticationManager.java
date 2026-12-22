@@ -38,10 +38,10 @@ import java.util.Set;
  * Manages authentication activities for a Engine: user login, logout, and credential refreshes. This class uses JAAS to determine how
  * users log in.
  * <p>
- * The login procedure is protected in addition by a mechanism which prevents a hacker to try and force-guess passwords by slowing down
- * attempts to log in into the same account.  Every login attempt is recorded, and stored for a while (currently ten minutes), and each
- * login attempt during that time incurs a penalty of 2^login attempts milliseconds - that is, 10 login attempts incur a login penalty
- * of 1.024 seconds. The delay is currently capped to 20 seconds.
+ * The login procedure is protected in addition by a mechanism which slows down password guessing against the same account
+ * (unless {@link #PROP_LOGIN_THROTTLING} is off). Each failed password login is recorded for ten minutes, and a login
+ * attempt during that time incurs a penalty of 2^failed attempts milliseconds - that is, 10 failures incur a login penalty
+ * of 1.024 seconds. The delay is capped at 20 seconds, and a successful login clears the record.
  * 
  * @since 2.3
  */
@@ -81,8 +81,8 @@ public interface AuthenticationManager extends Initializable {
      * </p>
      * <ul>
      * <li>If the Session had previously been unauthenticated, check to see if user has subsequently authenticated. To be considered
-     * "authenticated," the request must supply one of the following (in order of preference): the container <code>userPrincipal</code>,
-     * container <code>remoteUser</code>, or authentication cookie. If the user is authenticated, this method fires event
+     * "authenticated," the request must supply one of the following (in order of preference): a single sign-on identity (when SSO is
+     * enabled), the container <code>userPrincipal</code>, container <code>remoteUser</code>, or authentication cookie. If the user is authenticated, this method fires event
      * {@link com.wikantik.event.WikiSecurityEvent#LOGIN_AUTHENTICATED} with two parameters: a Principal representing the login principal,
      * and the current Session. In addition, if the authorizer is of type WebContainerAuthorizer, this method iterates through the
      * container roles returned by {@link com.wikantik.auth.authorize.WebContainerAuthorizer#getRoles()}, tests for membership in each
@@ -124,11 +124,11 @@ public interface AuthenticationManager extends Initializable {
     boolean login( Session session, HttpServletRequest request, String username, String password ) throws WikiSecurityException;
 
     /**
-     * Logs the user out by retrieving the Session associated with the HttpServletRequest and unbinding all of the Subject's Principals,
-     * except for {@link Role#ALL}, {@link Role#ANONYMOUS}. is a cheap-and-cheerful way to do it without invoking JAAS LoginModules.
-     * The logout operation will also flush the JSESSIONID cookie from the user's browser session, if it was set.
+     * Logs the user out without invoking JAAS LoginModules: invalidates the wiki Session associated with the request (which
+     * unbinds its Principals), drops it from the session cache, invalidates the HTTP session, and fires
+     * {@link com.wikantik.event.WikiSecurityEvent#LOGOUT} for the principal that was logged in.
      *
-     * @param request the current HTTP request
+     * @param request the current HTTP request; a {@code null} request is logged and ignored
      */
     void logout( HttpServletRequest request );
 

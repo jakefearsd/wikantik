@@ -40,6 +40,9 @@ public class PageCanonicalIdsDao extends JdbcSupport {
 
     private static final Logger LOG = LogManager.getLogger( PageCanonicalIdsDao.class );
 
+    /** The columns {@link #readRow} reads, in the order of {@link Row}. */
+    private static final String ROW_COLUMNS = "canonical_id, current_slug, title, type, cluster, created_at, updated_at";
+
     public PageCanonicalIdsDao( final DataSource ds ) {
         super( ds );
     }
@@ -178,14 +181,14 @@ public class PageCanonicalIdsDao extends JdbcSupport {
     }
 
     private Optional< Row > findBySlug( final Connection c, final String slug ) throws SQLException {
-        return queryOne( c, "SELECT canonical_id, current_slug, title, type, cluster, created_at, updated_at " +
+        return queryOne( c, "SELECT " + ROW_COLUMNS + " " +
                 "FROM page_canonical_ids WHERE current_slug = ?",
                 ps -> ps.setString( 1, slug ), PageCanonicalIdsDao::readRow );
     }
 
     public Optional< Row > findByCanonicalId( final String canonicalId ) {
         try {
-            return queryOne( "SELECT canonical_id, current_slug, title, type, cluster, created_at, updated_at " +
+            return queryOne( "SELECT " + ROW_COLUMNS + " " +
                     "FROM page_canonical_ids WHERE canonical_id = ?",
                     ps -> ps.setString( 1, canonicalId ), PageCanonicalIdsDao::readRow );
         } catch ( final SQLException e ) {
@@ -204,14 +207,14 @@ public class PageCanonicalIdsDao extends JdbcSupport {
     }
 
     private Optional< Row > findByCanonicalId( final Connection c, final String id ) throws SQLException {
-        return queryOne( c, "SELECT canonical_id, current_slug, title, type, cluster, created_at, updated_at " +
+        return queryOne( c, "SELECT " + ROW_COLUMNS + " " +
                 "FROM page_canonical_ids WHERE canonical_id = ?",
                 ps -> ps.setString( 1, id ), PageCanonicalIdsDao::readRow );
     }
 
     public Optional< Row > findBySlug( final String slug ) {
         try {
-            return queryOne( "SELECT canonical_id, current_slug, title, type, cluster, created_at, updated_at " +
+            return queryOne( "SELECT " + ROW_COLUMNS + " " +
                     "FROM page_canonical_ids WHERE current_slug = ?",
                     ps -> ps.setString( 1, slug ), PageCanonicalIdsDao::readRow );
         } catch ( final SQLException e ) {
@@ -237,7 +240,7 @@ public class PageCanonicalIdsDao extends JdbcSupport {
 
     public List< Row > findAll() {
         try {
-            return query( "SELECT canonical_id, current_slug, title, type, cluster, created_at, updated_at " +
+            return query( "SELECT " + ROW_COLUMNS + " " +
                     "FROM page_canonical_ids ORDER BY canonical_id",
                     ps -> {}, PageCanonicalIdsDao::readRow );
         } catch ( final SQLException e ) {

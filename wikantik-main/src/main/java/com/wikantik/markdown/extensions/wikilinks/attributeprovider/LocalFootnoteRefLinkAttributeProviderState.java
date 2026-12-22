@@ -30,7 +30,7 @@ import com.wikantik.parser.MarkupParser;
  */
 public class LocalFootnoteRefLinkAttributeProviderState implements NodeAttributeProviderState< WikantikLink > {
 
-    final Context wikiContext;
+    private final Context wikiContext;
 
     public LocalFootnoteRefLinkAttributeProviderState( final Context wikiContext ) {
         this.wikiContext = wikiContext;

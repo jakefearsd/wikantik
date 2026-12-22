@@ -32,7 +32,7 @@ import java.util.function.Predicate;
  *  against {@code topSimilarity * retainRatio}; that comparison is only meaningful when both
  *  sides are cosines. The pure {@link DenseChunkSectionSource} path sets this true. The default
  *  {@link HybridChunkSectionSource} path also sets this true (denseScore = the maximum real dense
- *  cosine over the section's fused chunks, 0.0 if BM25-only; the section text is the first-fused chunk's). {@link RetrievalSectionSource} leaves it false
+ *  cosine over the section's fused chunks, 0.0 if BM25-only). {@link RetrievalSectionSource} leaves it false
  *  via the 2-arg {@link #of} — the safe default so the knee no-ops rather than truncating on a
  *  scale it can't compare.</p>
  *

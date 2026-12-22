@@ -58,7 +58,7 @@ final class MermaidUrlRules {
         final StringBuilder sb = new StringBuilder();
         for ( int i = 0; i < url.length(); i++ ) {
             final char c = url.charAt( i );
-            if ( c > 0x20 && !( c >= 0x7f && c <= 0x9f ) && c != '​' && c != '­' ) {
+            if ( c > 0x20 && !( c >= 0x7f && c <= 0x9f ) && c != '\u200B' && c != '\u00AD' ) {
                 sb.append( c );
             }
         }

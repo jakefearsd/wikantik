@@ -43,11 +43,12 @@ import java.util.stream.Collectors;
 
 /**
  * Save-time guard that enforces the server-authoritative frontmatter schema on every save path.
- * Replaces the old {@code FrontmatterValidationPageFilter}: it folds in the strict-YAML parse (a
- * {@code __yaml__} violation on failure) and adds {@link SchemaDrivenFrontmatterValidator} field
- * checks. {@code ERROR} violations throw {@link FrontmatterValidationException} (the page is not
- * written); {@code WARNING} violations are stashed on {@link FrontmatterWarningSink} for the REST layer
- * to return on the successful response.
+ * It does a strict-YAML parse (a {@code __yaml__} violation on failure) and then the
+ * {@link SchemaDrivenFrontmatterValidator} field checks. {@code ERROR} violations throw
+ * {@link FrontmatterValidationException} (the page is not written); {@code WARNING} violations are stashed
+ * on {@link FrontmatterWarningSink}, keyed by page name, for the REST layer to return on the successful
+ * response. Content without a leading {@code ---} frontmatter fence is passed through unchecked, and the
+ * content is never modified.
  *
  * <p>Runs after {@code StructuralSpinePageFilter} (higher priority number runs first), so
  * {@code canonical_id} is present. Gated by {@link #PROP_ENFORCEMENT_ENABLED} (default {@code true}).</p>

@@ -123,16 +123,21 @@ import java.util.Properties;
  *  {@link #putPageText(Page, String)} to handle your metadata format.  Call through to
  *  {@code super} for the file I/O skeleton.</p>
  *
- *  <P>
- *  All files have ".txt" appended to make life easier for those who insist on using Windows
- *  or other software which makes assumptions on the files contents based on its name.
+ *  <h3>On disk</h3>
+ *  <p>A page is one file in the page directory named {@code <mangled name>.md} or {@code .txt}
+ *  ({@link #mangleName(String)}); {@code .md} wins when both exist and is used for every new page.
+ *  Text is written with {@link com.wikantik.util.AtomicFileWriter}, so a crash leaves the complete old or the
+ *  complete new text, never a truncated file.  This base class takes no lock: concurrency control belongs
+ *  to the subclass or the {@link CachingProvider} above it.</p>
  *
  *  @since 2.1.21.
  */
 public abstract class AbstractFileProvider implements PageProvider {
 
     private static final Logger LOG = LogManager.getLogger(AbstractFileProvider.class);
+    /** Canonical page directory; the {@code /tmp/} placeholder is replaced by {@link #initialize}. */
     private String pageDirectory = "/tmp/";
+    /** Charset of page files and of {@link #mangleName}'s URL encoding; set by {@link #initialize}. */
     protected String encoding;
 
     protected Engine engine;
@@ -320,6 +325,11 @@ public abstract class AbstractFileProvider implements PageProvider {
     /**
      *  {@inheritDoc}
      *
+     *  <p>Failure modes: an existing {@code .txt} file of a page whose markup syntax is {@code markdown} is first
+     *  renamed to {@code .md} (a failed rename is logged and the text is written to the {@code .txt} file); then the
+     *  text is replaced atomically.  A crash between the two leaves the old text under the new name.  A refused write
+     *  guard or an I/O error throws {@link ProviderException} with the previous text intact.</p>
+     *
      *  @implNote <b>Hook method.</b> Writes raw page text to disk.  Subclasses override this
      *  to add metadata persistence: {@code FileSystemProvider} calls {@code super.putPageText()}
      *  then writes a {@code .properties} file; {@code VersioningFileProvider} archives the
@@ -345,7 +355,7 @@ public abstract class AbstractFileProvider implements PageProvider {
         ProviderWriteGuard.check( "write page file " + page.getName() );
         PageTextFile.write( file, page.getName(), text, encoding );
 
-        // Update cache with the extension used for this page
+        // Remember the extension just written
         final String actualExtension = file.getName().endsWith( MARKDOWN_EXT ) ? MARKDOWN_EXT : FILE_EXT;
         fileExtensionCache.remember( page.getName(), actualExtension );
     }

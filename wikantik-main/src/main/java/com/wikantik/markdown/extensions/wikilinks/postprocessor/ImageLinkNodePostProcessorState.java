@@ -51,8 +51,8 @@ public class ImageLinkNodePostProcessorState implements NodePostProcessorState< 
         final WikiHtmlInline img = WikiHtmlInline.of( "<img class=\"inline\" " +
                                                                "src=\"" + quoteAttribute( urlRef ) + "\" " +
                                                                "alt=\"" + quoteAttribute( link.getText().toString() ) + "\" />" );
-        if( ( isLinkFromText && linkOperations.isExternalLink( link.getText().toString() ) ) ||
-                ( isLinkFromText && linkOperations.linkExists( link.getText().toString() ) ) ) {
+        if( isLinkFromText && ( linkOperations.isExternalLink( link.getText().toString() )
+                || linkOperations.linkExists( link.getText().toString() ) ) ) {
             link.setUrl( CharSubSequence.of( urlRef ) );
             link.removeChildren();
             link.appendChild( img );

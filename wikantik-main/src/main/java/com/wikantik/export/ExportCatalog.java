@@ -31,6 +31,7 @@ import com.wikantik.api.pagegraph.PageDescriptor;
  * ACL implementation.
  */
 public interface ExportCatalog {
+    /** Every page in the wiki, before any ACL filtering. */
     List< PageDescriptor > allPages();
 
     /** Frontmatter {@code status} of the page, if any. */

@@ -117,9 +117,9 @@ final class DataSourceSubsystemsBoot {
     }
 
     /**
-     * The datasource-backed subsystems in their load-bearing start order, each with the failure policy its old
-     * position in a try/catch implied: only connectors and collaboration (each with its own catch
-     * before) continue past a failure; every other step's failure abandons the rest. The steps read collaborators
+     * The datasource-backed subsystems in their load-bearing start order, each with its failure policy: the
+     * login-tokens, connectors, collaboration, agent-reports, reader-readback and featured steps log a failure and
+     * the sequence continues; any other step's failure abandons the rest. The steps read collaborators
      * from the {@link WiringEnv} only — never {@code getManager}, which inside a lambda would be a new frozen-rule
      * violation.
      *
@@ -175,7 +175,7 @@ final class DataSourceSubsystemsBoot {
             // can be rebuilt on the next legacy getManager lookup). Assigning the snapshot before the helpers means it
             // would be wiped to null before initialize() reaches rebuildKnowledgeSubsystemWithPostConstructionServices,
             // and the WikiSubsystems stash would be skipped — leaving REST endpoints to fall through to the synthetic
-            // bridge. (Phase 9 Ckpt 4c-fix.)
+            // bridge.
             BootStep.abortRestOnFailure( "knowledge-core", env -> {
                 made.knowledge = com.wikantik.knowledge.subsystem.KnowledgeSubsystemFactory.create(
                     new com.wikantik.knowledge.subsystem.KnowledgeSubsystem.Deps(
@@ -326,7 +326,7 @@ final class DataSourceSubsystemsBoot {
     }
 
     /**
-     * Adds the datasource-backed save-time filters to the filter chain, in their original order.
+     * Adds the datasource-backed save-time filters to the filter chain.
      *
      * <p>PageOwnershipSaveFilter's postSave hook ensures every saved page has a page_owners row, using
      * StructuralIndexService::resolveCanonicalIdFromSlug and PageOwnerService::getOwner (find-or-create). Gated by

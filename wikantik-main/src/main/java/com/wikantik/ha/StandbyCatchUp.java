@@ -44,13 +44,16 @@ import org.apache.logging.log4j.Logger;
 
 import javax.sql.DataSource;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ThreadFactory;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -183,6 +186,7 @@ public final class StandbyCatchUp {
 
     private final Deps deps;
     private final SavedListing saved;
+    // The listing and the owed-page sets below belong to the passes, which run under this object's monitor.
     private PageListingSnapshot lastListing;
     /** Pages whose re-processing is still owed (a failure is retried on the next run). */
     private final Set< String > pendingChanged = new TreeSet<>();
@@ -196,7 +200,7 @@ public final class StandbyCatchUp {
     private final SharedTablesCatchUp sharedTables;
     private final StructureCatchUp structure;
     /** Where promotion's final pass gets the thread its chunk reloads run on; a seam for tests. */
-    private volatile java.util.concurrent.ThreadFactory chunkThreads = Alongside.daemonThreads( CHUNK_THREAD );
+    private volatile ThreadFactory chunkThreads = Alongside.daemonThreads( CHUNK_THREAD );
 
     public StandbyCatchUp( final Deps deps ) {
         this( deps, null );
@@ -259,7 +263,7 @@ public final class StandbyCatchUp {
      *
      * @param budget the most time the wait for idle queues may take (capped at 5 s)
      */
-    public void saveCurrentListing( final java.time.Duration budget ) {
+    public void saveCurrentListing( final Duration budget ) {
         captureListingForSave().accept( budget );
     }
 
@@ -270,8 +274,8 @@ public final class StandbyCatchUp {
      * may promote and write to the shared store, and a listing taken then could claim a version this container's
      * indexes never applied. A no-op without a listing file.
      */
-    public synchronized java.util.function.Consumer< java.time.Duration > captureListingForSave() {
-        final java.util.function.Consumer< java.time.Duration > nothing = budget -> { };
+    public synchronized Consumer< Duration > captureListingForSave() {
+        final Consumer< Duration > nothing = budget -> { };
         if ( !saved.enabled() || deps.realProvider() == null ) {
             return nothing;
         }
@@ -289,7 +293,7 @@ public final class StandbyCatchUp {
     }
 
     /** Runs under the catch-up's monitor, as the state of {@link SavedListing} is guarded by it. */
-    private synchronized void saveCaptured( final PageListingSnapshot captured, final java.time.Duration budget ) {
+    private synchronized void saveCaptured( final PageListingSnapshot captured, final Duration budget ) {
         saved.saveWhenIdle( captured, budget );
     }
 
@@ -377,7 +381,7 @@ public final class StandbyCatchUp {
     }
 
     /** Replaces the thread source of the final pass's chunk reloads; for tests. */
-    void chunkThreadsForTests( final java.util.concurrent.ThreadFactory threads ) {
+    void chunkThreadsForTests( final ThreadFactory threads ) {
         chunkThreads = threads;
     }
 
@@ -407,7 +411,7 @@ public final class StandbyCatchUp {
     }
 
     /**
-     * Steps 1 to 3: diff the listing, re-process each owed page, then rebuild what spans pages (unless
+     * Diffs the listing, re-processes each owed page, then rebuilds what spans pages (unless
      * {@code withStructure} is false, in promotion's final pass when the deferred persist follows: then a structural
      * rebuild owed stays owed, and the index is only prepared for that persist).
      */

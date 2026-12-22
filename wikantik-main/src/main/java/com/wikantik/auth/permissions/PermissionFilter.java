@@ -49,9 +49,8 @@ import java.util.List;
  *   <li>asking {@link AuthorizationManager#checkPermission} to decide.</li>
  * </ol>
  *
- * <p>This logic previously lived as a pair of protected helpers on
- * {@code RestServletBase}. Extracting it lets search, MCP tools, and future
- * retrieval services apply identical rules from non-servlet call sites.
+ * <p>Search, MCP tools and retrieval services apply the same rules from non-servlet call sites through
+ * this class.
  */
 public class PermissionFilter {
 
@@ -75,8 +74,8 @@ public class PermissionFilter {
      *
      * <p>JFR on a production-shaped host (2026-09-25 campaign) attributed <b>13.65% of all
      * CPU</b> to {@code refreshMetadata}, 88% of it reached from permission checks. This
-     * mirrors what {@code DefaultAuthorizationManager.filterViewable} already does on the
-     * batch path, so the two are now consistent.</p>
+     * mirrors what {@code DefaultAuthorizationManager.filterViewable} does on the
+     * batch path, so the two agree.</p>
      */
     private Permission permissionFor( final String pageName, final String action ) {
         final Page page = PageSubsystemBridge.fromLegacyEngine( engine ).pages()

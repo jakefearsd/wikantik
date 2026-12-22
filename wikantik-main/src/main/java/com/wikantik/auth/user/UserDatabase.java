@@ -130,7 +130,7 @@ public interface UserDatabase {
      * Looks up and returns the first {@link UserProfile} in the user database that matches a profile having a given full name. If the user
      * database does not contain a user with a matching attribute, throws a {@link NoSuchPrincipalException}.
      *
-     * @param index the fill name of the desired user profile
+     * @param index the full name of the desired user profile
      * @return the user profile
      */
     UserProfile findByFullName( String index ) throws NoSuchPrincipalException;
@@ -314,7 +314,7 @@ public interface UserDatabase {
      * and full name must be unique. The implementation is not required to check for validity of passwords or e-mail addresses. Special
      * case: if the profile already exists and the password is null, it should retain its previous value, rather than being set to null.
      * </p>
-     * <p>Implementations are <em>required</em> to time-stamp the creation or modification fields of the UserProfile./p>
+     * <p>Implementations are <em>required</em> to time-stamp the creation or modification fields of the UserProfile.</p>
      * <p>This method is intended to be atomic; results cannot be partially committed. If the commit fails, it should roll back its state
      * appropriately. Implementing classes that persist to the file system may wish to make this method <code>synchronized</code>.</p>
      *

@@ -52,14 +52,12 @@ import java.util.Properties;
  * Wiring helpers for the Search subsystem's optional services: hybrid retrieval
  * and the retrieval-quality runner.
  *
- * <p>Phase 9 Ckpt 4c of the wikantik-main decomposition. These methods were
- * previously private helpers on {@link WikiEngine}. Moving them here reduces
- * {@code WikiEngine.java} toward the <1500 LOC target and collocates the
- * construction logic with the subsystem that owns it.</p>
+ * <p>Keeps the construction logic with the subsystem that owns it rather than in
+ * {@link WikiEngine}.</p>
  *
  * <p>Each method takes a {@link WikiEngine} reference and calls
  * {@code engine.setManager(X.class, foo)} to register services in the legacy
- * registry. The registry is not deleted in this checkpoint (that is Ckpt 4d).</p>
+ * registry.</p>
  */
 public final class SearchWiringHelper {
 
@@ -164,7 +162,7 @@ public final class SearchWiringHelper {
         final com.wikantik.search.hybrid.ChunkVectorIndex vectorIndex = dense.vectorIndex();
 
         // Register the single canonical ChunkVectorIndex instance for EVERY backend
-        // (not just inmemory, as before this fix) so SearchSubsystemFactory — which
+        // so SearchSubsystemFactory — which
         // runs later in WikiEngine.initialize() (buildSearchSubsystem(), after
         // wireHybridRetrieval inside initDataSourceSubsystems()) — can resolve and reuse
         // *this* instance via engine.getChunkVectorIndex() instead of constructing
@@ -328,7 +326,7 @@ public final class SearchWiringHelper {
                     () -> refreshable.size() == 0, refreshable::upsertChunks );
             } else {
                 // pgvector keeps its HNSW index in sync via the dual-write INSERT
-                // in EmbeddingRowStore.UPSERT_SQL (Task 7) — no in-memory
+                // in EmbeddingRowStore.UPSERT_SQL — no in-memory
                 // snapshot to refresh, so the bootstrap reload hook is a no-op.
                 wiring = new DenseWiring( vectorIndex, () -> {}, () -> false, null );
             }
@@ -448,7 +446,7 @@ public final class SearchWiringHelper {
      *
      * <p>Returns {@code null} — never throws — when the feature is off or the build fails, so a
      * BM25 problem costs the lexical half of the fusion rather than the whole retrieval stack.
-     * Split out of {@code buildBundleSourceMap} because the index now has a second consumer:
+     * Separate from {@code buildBundleSourceMap} because the index has a second consumer:
      * the incremental refresh wired onto {@code AsyncEmbeddingIndexListener}, which is
      * constructed earlier in startup than the bundle sources.</p>
      */

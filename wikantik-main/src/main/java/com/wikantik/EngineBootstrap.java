@@ -155,22 +155,21 @@ final class EngineBootstrap {
     }
 
     /**
-     *  Initializes every manager in dependency order. Any exception aborts
+     *  Initializes every manager, on the calling thread, in dependency order. Any exception aborts
      *  startup — see {@link #managerStartFailure}, whose specific diagnostics
      *  rely on the checked exceptions declared here.
      *
      *  Initialization order matters due to dependencies between managers:
      *  - Phase 1: Core infrastructure (CommandResolver, URLConstructor, CachingManager)
      *  - Phase 2: Storage providers (PageManager, AttachmentManager) - depend on CachingManager
-     *  - Phase 3: Utility and security managers - all run on main thread because:
-     *      * Security managers (Auth*, UserManager, GroupManager) require JNDI context
-     *      * UserManager eagerly initializes UserDatabase which needs JNDI for JDBCUserDatabase
-     *      * Utility managers (Plugin, Difference, Variable, Search) are fast and don't benefit from parallelization
-     *  - Phase 4: Dependent managers (Editor, Progress, Acl, Workflow, etc.)
-     *  - Phase 5: RenderingManager (depends on FilterManager)
-     *  - Phase 6: ReferenceManager - initialized asynchronously in background thread
-     *      * This is the key optimization: ReferenceManager scans all pages which is expensive
-     *      * Running it async allows the wiki to start serving requests immediately
+     *  - Phase 3: Utility and security managers; the security managers (Auth*, UserManager, GroupManager)
+     *    need the JNDI context, and UserManager eagerly initializes its UserDatabase
+     *  - Phase 4: Dependent managers (Progress, Acl, InternationalizationManager, FilterManager, PageRenamer)
+     *  - Phase 5: RenderingManager (depends on FilterManager events)
+     *  - Phases 6 and 7: SystemPageRegistry and RecentArticlesManager
+     *  - Phase 8: ReferenceManager, which scans every page and attachment synchronously, so start-up
+     *    does not finish until the scan has; a provider that cannot list pages is only logged
+     *    (see {@link #initReferenceManager})
      */
     void initManagers( final Properties props ) throws Exception {
         final String aclClassName = settings.properties().getProperty( Engine.PROP_ACL_MANAGER_IMPL, ClassUtil.getMappedClass( AclManager.class.getName() ).getName() );
@@ -219,6 +218,8 @@ final class EngineBootstrap {
     /**
      *  Builds the reference manager, when none is registered yet, and scans all existing pages and attachments for
      *  internal links. The managers are the engine's current registrations, looked up by the caller.
+     *  A {@link ProviderException} while listing the pages is logged at FATAL and does not stop start-up;
+     *  the reference manager is then unregistered or registered without having scanned the pages.
      *
      *  @throws WikiException If the reference manager initialization fails.
      */

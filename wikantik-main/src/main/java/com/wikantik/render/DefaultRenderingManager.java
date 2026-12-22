@@ -70,6 +70,11 @@ import java.util.function.Supplier;
  *  This class also delegates to a rendering cache, i.e. documents are stored between calls. You may control the cache by
  *  tweaking the ehcache configuration file.
  *  <p>
+ *  Two invariants hold across the render entry points. A render that consults the viewer flags itself with
+ *  {@link Context#VAR_VIEWER_SENSITIVE}, and {@link RenderCacheLayer} then keeps it out of the shared, principal-less
+ *  document and HTML caches. Server-drawn fences (PlantUML) are resolved from placeholders to drawings once, by the
+ *  outermost {@link #textToHTML(Context, String)} ({@link RenderDepth}), so the caches only ever hold placeholders.
+ *  <p>
  *
  *  @since  2.4
  */
@@ -140,16 +145,15 @@ public class DefaultRenderingManager implements RenderingManager {
     /**
      * Constructor that accepts all dependencies directly for testability.
      * <p>
-     * Note: {@link ReferenceManager} is NOT injected here because it is Phase 8
-     * (DefaultRenderingManager is Phase 5). It is resolved lazily via
-     * {@link #getReferenceManager()}.
+     * Note: {@link ReferenceManager} is NOT injected here: it is created after this manager, so it is resolved lazily
+     * via {@link #getReferenceManager()}.
      *
      * @param engine              the wiki engine
-     * @param cachingManager      cache facade (Phase 1)
-     * @param filterManager       filter pipeline (Phase 4)
-     * @param pageManager         page storage (Phase 2)
-     * @param attachmentManager   attachment storage (Phase 2)
-     * @param variableManager     variable resolution (Phase 3)
+     * @param cachingManager      cache facade
+     * @param filterManager       filter pipeline
+     * @param pageManager         page storage
+     * @param attachmentManager   attachment storage
+     * @param variableManager     accepted for signature compatibility; not used
      */
     public DefaultRenderingManager( final Engine engine,
                                     final CachingManager cachingManager,
@@ -174,8 +178,8 @@ public class DefaultRenderingManager implements RenderingManager {
     }
 
     /**
-     * Lazy accessor for {@link ReferenceManager} — it is Phase 8, so it is not available at
-     * construction time (Phase 5). Resolved on first use in {@link #actionPerformed}.
+     * Lazy accessor for {@link ReferenceManager}, which is created after this manager and so is not available at
+     * construction time. Resolved on first use by the render cache layer.
      */
     private ReferenceManager getReferenceManager() {
         return com.wikantik.pagegraph.subsystem.PageGraphSubsystemBridge.fromLegacyEngine( engine ).referenceManager();

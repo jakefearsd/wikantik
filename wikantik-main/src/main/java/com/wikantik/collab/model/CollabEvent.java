@@ -31,7 +31,7 @@ import java.util.Objects;
  * {@code participant-left} ({@code participantId}, {@code reason}: left, timeout or evicted), {@code evicted}
  * ({@code participantId}, {@code reason}: lost-edit, signed-out or account-deleted), {@code page-renamed}
  * ({@code to}), {@code page-deleted} and {@code draft-discarded}. {@code fields} never holds a login: people are named by their public
- * display name.
+ * display name. It is copied unmodifiable and so may not hold a null key or value.
  */
 public record CollabEvent( long seq, String type, Map< String, Object > fields ) {
     public CollabEvent {

@@ -33,8 +33,9 @@ import com.wikantik.api.core.Engine;
  *
  * <p>Fields whose corresponding manager is not registered come back as
  * {@code null}, mirroring the legacy {@code getManager()} behavior. The
- * four spam-helper fields stay {@code null} in Phase 6 Ckpt 1 — Ckpt 4
- * will extract them off the live {@code SpamFilter} instance.</p>
+ * four spam-helper fields are taken off the registered {@code SpamFilter}
+ * (see {@link RenderingSubsystemFactory}), so they are {@code null} when none
+ * is registered.</p>
  */
 public final class RenderingSubsystemBridge {
 

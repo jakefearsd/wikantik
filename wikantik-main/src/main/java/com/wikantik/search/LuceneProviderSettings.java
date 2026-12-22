@@ -35,7 +35,7 @@ import java.util.Properties;
  * two start-up steps that depend only on it: building the configured analyzer and checking the index directory.
  *
  * <p>Split from the provider so that it stays a facade: the property names, defaults and fallbacks live here.
- * Property keys and defaults are unchanged; log messages keep the provider's logger name.</p>
+ * Log messages use the provider's logger name.</p>
  *
  * @param initialDelay             seconds the updater waits before the first full reindex
  * @param indexDelay               seconds between drains of the update queue
@@ -106,8 +106,8 @@ record LuceneProviderSettings( int initialDelay, int indexDelay, int missingPage
     }
 
     /**
-     * Creates the index directory if need be and checks it is usable. A failure is logged and swallowed, as it
-     * always was: the provider carries on and its first index operation reports the real problem.
+     * Creates the index directory if need be and checks it is usable. A failure is logged and swallowed: the provider
+     * carries on and its first index operation reports the real problem.
      *
      * @param dir the Lucene index directory
      */

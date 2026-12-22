@@ -24,6 +24,7 @@ import java.time.Duration;
 /** The shared lease row. Every time comparison happens in the database, never against the app's clock. */
 public interface LeaseStore {
 
+    /** The row as the database sees it now. */
     LeaseRow read() throws SQLException;
 
     /**
@@ -38,6 +39,7 @@ public interface LeaseStore {
     /** Extends the lease; succeeds even when it has expired, as long as holder and epoch still match. */
     boolean renew( String holder, long epoch, Duration lease ) throws SQLException;
 
+    /** Releases the lease (the row becomes free at once); true when holder and epoch still matched. */
     boolean release( String holder, long epoch ) throws SQLException;
 
     /**
@@ -47,5 +49,6 @@ public interface LeaseStore {
      */
     boolean handBack( String holder, long epoch, String previousVersion ) throws SQLException;
 
+    /** Sets or clears the failover hold that suppresses an unplanned takeover. */
     void setHold( boolean hold ) throws SQLException;
 }

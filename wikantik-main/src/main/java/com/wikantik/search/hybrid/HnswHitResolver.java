@@ -78,11 +78,9 @@ final class HnswHitResolver {
      * and it measured as the single largest allocator in the process (TermsDict.&lt;init&gt; = 11% of ALL
      * allocation samples; topKChunks = 41% overall).</p>
      *
-     * <p>The previous per-hit acquisition existed because {@code advanceExact} is forward-only while KNN
-     * hits arrive in SCORE order, so one shared iterator would seek backwards. Walking a docid-SORTED
-     * batch fixes that properly: a single iterator per leaf only ever moves forward. Results are then
-     * emitted in the original score order, so the returned list is byte-identical to what the per-hit
-     * version produced; this is purely an allocation fix and cannot move the nDCG parity gate.</p>
+     * <p>{@code advanceExact} is forward-only while KNN hits arrive in SCORE order, so one shared iterator
+     * would have to seek backwards. Walking a docid-SORTED batch avoids that: a single iterator per leaf only
+     * ever moves forward. Results are then emitted in the original score order.</p>
      *
      * <p>Batching by remaining-needed keeps the work O(k), not O(fetch): normally one batch of k resolves
      * cleanly and the loop exits. Extra batches only happen in the should-never-happen case of a hit with
@@ -116,8 +114,7 @@ final class HnswHitResolver {
             cursor = end;
         }
 
-        // Emit in the original SCORE order, taking the first k that resolved -
-        // exactly the selection the per-hit loop made.
+        // Emit in the original SCORE order, taking the first k that resolved.
         final List< ScoredChunk > out = new ArrayList<>( Math.min( k, hitCount ) );
         for ( int i = 0; i < hitCount && out.size() < k; i++ ) {
             if ( !resolved[ i ] ) continue;
@@ -133,9 +130,8 @@ final class HnswHitResolver {
      *
      * <p>Because the batch is ordered by docid, a single docvalues iterator per leaf only ever
      * moves forward, which is the whole point of the batching: {@code advanceExact} is
-     * forward-only, so the previous per-hit acquisition had to construct a fresh iterator for
-     * every hit. Extracted from {@link LuceneHnswChunkVectorIndex#topKChunks} to keep that method under the
-     * cognitive-complexity ratchet; the logic is unchanged.</p>
+     * forward-only, so visiting hits in score order would need a fresh iterator for
+     * every hit.</p>
      *
      * @return the number of hits in this batch whose docvalues resolved
      */

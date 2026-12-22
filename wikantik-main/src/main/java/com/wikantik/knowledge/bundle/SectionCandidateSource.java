@@ -27,9 +27,8 @@ import java.util.function.Predicate;
  * Supplies the candidate sections for a context bundle, before rerank → dedup →
  * cite → top-N. Two implementations: {@link RetrievalSectionSource} (the original
  * page-gated hybrid path) and {@link DenseChunkSectionSource} (global dense-chunk
- * retrieval — the 2026-06-14 measurement showed it beats the page-gated path,
- * recall@12 0.735 vs 0.685, because the page pre-select discards retrievable
- * sections).
+ * retrieval — measured to beat the page-gated path (recall@12 0.735 vs 0.685),
+ * because the page pre-select discards retrievable sections).
  */
 @FunctionalInterface
 public interface SectionCandidateSource {

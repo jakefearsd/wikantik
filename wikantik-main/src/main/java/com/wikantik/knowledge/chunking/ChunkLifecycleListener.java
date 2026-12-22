@@ -27,7 +27,7 @@ import org.apache.logging.log4j.Logger;
 /**
  * Keeps {@code kg_content_chunks} in step with page deletes and renames, which the save-time
  * {@link ChunkProjector} filter never sees. Chunks are keyed by page name, so a delete drops them
- * and a rename re-keys them; until this existed a deleted page's chunks stayed retrievable (dense
+ *. Without it a deleted page's chunks would stay retrievable (dense
  * retrieval, bundles) until an admin content rebuild swept them.
  */
 public final class ChunkLifecycleListener extends PageLifecycleListener {

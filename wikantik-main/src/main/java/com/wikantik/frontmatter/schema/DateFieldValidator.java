@@ -40,6 +40,10 @@ final class DateFieldValidator {
     private DateFieldValidator() {
     }
 
+    /**
+     * @param allowInstant {@code true} for {@code DATETIME} fields, which also accept an ISO instant or offset
+     *                     date-time; {@code false} accepts only a plain ISO date
+     */
     static void validate( final FieldSpec spec, final Object raw,
                                final List< FieldViolation > out, final boolean allowInstant ) {
         if ( raw == null ) {

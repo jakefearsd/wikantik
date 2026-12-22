@@ -103,16 +103,16 @@ public final class TextDiff {
             right++;
         }
         int best = 0;
-        Slide bestSlide = Slide.of( a, a0, a1, avoid );
+        Slide bestReading = Slide.of( a, a0, a1, avoid );
         for ( int shift = left; shift <= right; shift++ ) {
             if ( shift == 0 || splitsPair( a, a0 + shift ) || splitsPair( a, a1 + shift ) ) {
                 continue;
             }
             final Slide slide = Slide.of( a, a0 + shift, a1 + shift, avoid );
-            final int cmp = slide.compareTo( bestSlide );
+            final int cmp = slide.compareTo( bestReading );
             if ( cmp > 0 || cmp == 0 && Math.abs( shift ) < Math.abs( best ) ) {
                 best = shift;
-                bestSlide = slide;
+                bestReading = slide;
             }
         }
         return best;

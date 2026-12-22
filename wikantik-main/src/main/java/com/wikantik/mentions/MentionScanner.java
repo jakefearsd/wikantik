@@ -67,6 +67,7 @@ import java.util.stream.Collectors;
  */
 public final class MentionScanner {
 
+    /** The most mentions a caller is meant to show; {@link #scan} itself returns every one it finds. */
     public static final int MAX_RESULTS = 50;
     static final int MIN_PHRASE_CHARS = 4;
     private static final int CONTEXT_CHARS = 30;
@@ -91,6 +92,14 @@ public final class MentionScanner {
 
     private MentionScanner() {}
 
+    /**
+     * The first eligible occurrence of each other page's phrase in {@code text}, in text order, each with how many
+     * further occurrences it has ({@code Mention.more}).
+     *
+     * @param selfPage the page being edited, never suggested as a target of itself
+     * @param entries  the pages and phrases to look for; a page already linked from {@code text} is skipped
+     * @return the mentions, empty for blank or null text
+     */
     public static List< Mention > scan( final String text, final String selfPage, final List< TitleEntry > entries ) {
         if ( text == null || text.isBlank() ) {
             return List.of();

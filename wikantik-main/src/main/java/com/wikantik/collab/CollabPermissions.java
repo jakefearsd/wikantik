@@ -20,12 +20,14 @@ package com.wikantik.collab;
 
 /**
  * Port to the wiki's authorization. {@code participantSession} is the wiki {@code Session} (A5); it is typed
- * {@code Object} so this port stays engine-free, and the Phase 1 adapter casts.
+ * {@code Object} so this port stays engine-free, and {@code WikiCollabPermissions} casts.
  */
 public interface CollabPermissions {
 
+    /** Whether the participant may edit the existing page {@code pageName} (its own or the wiki's policy decides). */
     boolean canEdit( Object participantSession, String pageName );
 
+    /** Whether the participant may create the page {@code pageName}, which has no saved version yet. */
     boolean canCreate( Object participantSession, String pageName );
 
     /**

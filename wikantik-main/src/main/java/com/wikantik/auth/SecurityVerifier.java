@@ -159,7 +159,7 @@ public final class SecurityVerifier {
         this.session               = session;
         this.authorizationManager  = authorizationManager;
         session.clearMessages();
-        new JaasVerifier( engine, session );
+        new JaasVerifier( engine, session );   // checks run in the constructor and report through the session messages
         this.policyVerifier        = new PolicyVerifier( engine, session, authorizationManager, groupManager, userManager );
         this.containerRoleVerifier = new ContainerRoleVerifier( engine, authorizationManager );
     }

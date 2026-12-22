@@ -27,7 +27,7 @@ import java.util.List;
 /**
  * A12 selection mapping. A selection is in the coordinates of the client's document: the document at its synced
  * {@code version} plus its {@code unconfirmed} local updates. With no unconfirmed updates the server maps it exactly
- * through the updates since {@code version}; otherwise it is kept as sent, and its receivers map it (Task 9). A kept
+ * through the updates since {@code version}; otherwise it is kept as sent, and its receivers map it. A kept
  * selection with no unconfirmed updates that sits at the head follows the head: every accepted text or server update
  * maps it to the new head ({@link #follow}), so a receiver can always place it exactly.
  */

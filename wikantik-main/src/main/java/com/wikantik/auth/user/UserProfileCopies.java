@@ -36,8 +36,8 @@ final class UserProfileCopies {
     }
 
     /**
-     * Copies {@code src} into the fresh {@code target}, field by field, and returns {@code target}. Each source
-     * getter is called exactly as the original {@code copyOf} called it (the date getters twice when non-null).
+     * Copies {@code src} into the fresh {@code target}, field by field, and returns {@code target}. A date is
+     * copied into a new {@link Date}, so the target never shares one with the source; the attribute values are shared.
      */
     static DefaultUserProfile copyInto( final UserProfile src, final DefaultUserProfile target ) {
         target.setUid( src.getUid() );

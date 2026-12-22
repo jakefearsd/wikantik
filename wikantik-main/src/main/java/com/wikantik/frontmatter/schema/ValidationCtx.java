@@ -26,11 +26,13 @@ import java.util.function.Predicate;
  * Side inputs the validator needs without dragging in heavy services. Supplied by the save filter
  * (engine-backed) and by tests (in-memory).
  *
- * @param pageResolves              {@code true} if a page name/title/canonical_id resolves to a page.
+ * @param pageResolves              {@code true} if a page name resolves to an existing page.
  * @param isTrustedAuthor           {@code true} if a {@code verified_by} value is a trusted author.
  * @param nonCanonicalEnumSeverity  severity for non-canonical values of curated-open enums
  *                                  ({@code type}/{@code status}); {@link Severity#WARNING} until the
  *                                  corpus is normalized, then escalatable to {@link Severity#ERROR}.
+ * @param clusterIsDeclared         {@code true} if a hub page declares the named cluster; a miss is only
+ *                                  a warning.
  */
 public record ValidationCtx(
         Predicate< String > pageResolves,

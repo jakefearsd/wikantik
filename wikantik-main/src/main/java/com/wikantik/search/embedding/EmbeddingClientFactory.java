@@ -36,6 +36,9 @@ public final class EmbeddingClientFactory {
 
     private static final Logger LOG = LogManager.getLogger( EmbeddingClientFactory.class );
 
+    /** Ceiling on the HTTP connect timeout, in milliseconds, however long the request timeout is. */
+    private static final int MAX_CONNECT_TIMEOUT_MS = 10_000;
+
     private EmbeddingClientFactory() {}
 
     /** Creates a client using a default {@link HttpClient} sized to the config timeout. */
@@ -71,7 +74,7 @@ public final class EmbeddingClientFactory {
 
     private static HttpClient defaultHttpClient( final EmbeddingConfig config ) {
         return HttpClient.newBuilder()
-            .connectTimeout( Duration.ofMillis( Math.min( config.timeoutMs(), 10_000 ) ) )
+            .connectTimeout( Duration.ofMillis( Math.min( config.timeoutMs(), MAX_CONNECT_TIMEOUT_MS ) ) )
             .build();
     }
 }

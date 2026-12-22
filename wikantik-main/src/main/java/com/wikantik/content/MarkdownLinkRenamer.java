@@ -113,13 +113,8 @@ final class MarkdownLinkRenamer {
 
         realLink = MarkupParser.cleanLink( realLink );
         final String oldStyleRealLink = MarkupParser.wikifyLink( realLink );
-        
-        //WikiPage realPage  = context.getEngine().getPage( reallink );
-        // WikiPage p2 = context.getEngine().getPage( from );
 
-        //
-        //  Yes, these point to the same page.
-        //
+        //  Any of the three spellings may name the page being renamed.
         if( realLink.equals( from ) || original.equals( from ) || oldStyleRealLink.equals( from ) ) {
             return newlink + ( suffixStart > 0 ? original.substring( suffixStart ) : "" );
         }

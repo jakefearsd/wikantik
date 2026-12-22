@@ -38,13 +38,13 @@ import java.util.function.BiConsumer;
  *
  * <p><b>Removal</b>, shared by purge and retention, never publishes. A live session is removed under its slot lock:
  * the draft is deleted, then every participant is evicted with {@link CollabSessionRegistry#PURGED} (their parked
- * pulls answer 403 {@code evicted}), and the slot is closed and unmapped; a failed delete evicts nobody. A stored draft is removed under its
- * page's slot lock too, so a join cannot load it meanwhile (a join waiting on that slot retries from a fresh slot). A
- * session that is publishing, or holds a pending-publish marker, is refused (423 {@code publish-in-progress}); the
- * check, the delete and the evictions are one step under the session lock, so nobody is evicted when it refuses. A
- * store failure answers 503 {@code store} and keeps the draft: a live one stays in memory with its participants, and
- * one already out of memory reloads on the next join. A rename
- * still owed out of a removed draft's page is harmless: its retry finds no draft to move and is settled.</p>
+ * pulls answer 403 {@code evicted}), and the slot is closed and unmapped; a failed delete evicts nobody. A stored
+ * draft is removed under its page's slot lock too, so a join cannot load it meanwhile (a join waiting on that slot
+ * retries from a fresh slot). A session that is publishing, or holds a pending-publish marker, is refused (423
+ * {@code publish-in-progress}); the check, the delete and the evictions are one step under the session lock, so
+ * nobody is evicted when it refuses. A store failure answers 503 {@code store} and keeps the draft: a live one stays
+ * in memory with its participants, and one already out of memory reloads on the next join. A rename still owed out
+ * of a removed draft's page is harmless: its retry finds no draft to move and is settled.</p>
  *
  * <p><b>Retention</b> ({@code wikantik.collab.draft.retentionDays}; 0 keeps drafts for ever): at most every
  * {@link #RETENTION_EVERY}, every stored draft idle for longer than the retention is removed, unless it has live
@@ -58,6 +58,7 @@ final class DraftAdmin {
     private static final Logger LOG = LogManager.getLogger( DraftAdmin.class );
     /** How often the retention sweep runs at most. */
     static final Duration RETENTION_EVERY = Duration.ofHours( 1 );
+    /** The {@code reason} of a purge answered 404: no such draft. */
     static final String UNKNOWN = "unknown";
     /** Internal only: retention found a reason to keep the draft. */
     private static final String SPARED = "spared";
@@ -249,7 +250,7 @@ final class DraftAdmin {
             return refused;
         }
         // the publish check, the delete and the evictions are one step: nobody is told "purged" for a draft that a
-        // publish keeps, nor for one the store failed to delete (final review M1: the session then stays as it was)
+        // publish keeps, nor for one the store failed to delete
         try {
             if( !CollabSession.Hooks.deleteThenEvictAllUnlessPublishing( s, CollabSessionRegistry.PURGED,
                     () -> store.deleteSession( s.id() ) ) ) {

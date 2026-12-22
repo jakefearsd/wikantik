@@ -53,7 +53,13 @@ final class EmbeddingRunner {
     /** Rows to accumulate before committing; see {@link EmbeddingIndexService#DEFAULT_COMMIT_BATCH_SIZE}. */
     private final int commitBatchSize;
 
-    /** Rows read per short keyset-paged read in {@link #drain}; no connection is held while embedding. */
+    /** Rows between INFO progress lines in {@link #drain}. */
+    private static final int PROGRESS_LOG_STEP_ROWS = 200;
+
+    /**
+     * Rows read per short keyset-paged read in {@link #drain}; no connection is held while embedding.
+     * Only {@link EmbeddingIndexService}'s test hook changes it, before any run starts.
+     */
     private int readPageSize = EmbeddingIndexService.DEFAULT_READ_PAGE_SIZE;
 
     EmbeddingRunner( final EmbeddingRowStore store, final ChunkEmbedder embedder, final int batchSize,
@@ -67,6 +73,7 @@ final class EmbeddingRunner {
         this.commitBatchSize = commitBatchSize;
     }
 
+    /** Sets {@link #readPageSize}; call before the first run, the field is not synchronised. */
     void setReadPageSize( final int rows ) {
         this.readPageSize = rows;
     }
@@ -89,7 +96,7 @@ final class EmbeddingRunner {
         final int[] upserted = { 0 };
         final EmbeddingStager stager = newStager( commitBatchSize );
         try {
-            final int[] progressThreshold = { 200 };
+            final int[] progressThreshold = { PROGRESS_LOG_STEP_ROWS };
             String cursorPage = EmbeddingRowStore.CURSOR_START_PAGE;
             int cursorIndex = EmbeddingRowStore.CURSOR_START_INDEX;
 
@@ -155,7 +162,7 @@ final class EmbeddingRunner {
                                           final int upserted, final int[] progressThreshold ) {
         if ( upserted >= progressThreshold[ 0 ] ) {
             LOG.info( "  {}: {} rows committed so far (model={})", progressLabel, upserted, modelCode );
-            progressThreshold[ 0 ] += 200;
+            progressThreshold[ 0 ] += PROGRESS_LOG_STEP_ROWS;
         }
     }
 

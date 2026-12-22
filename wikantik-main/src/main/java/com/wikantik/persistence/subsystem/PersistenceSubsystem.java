@@ -37,9 +37,6 @@ import java.util.function.Predicate;
 /**
  * Namespace for the Persistence subsystem's input and output contracts.
  *
- * <p>Phase 3 of the wikantik-main subsystem decomposition. See
- * {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.</p>
- *
  * <p>Persistence owns the {@link DataSource} and every JDBC repository / DAO.
  * Downstream subsystems (Knowledge, Page-graph spine, retrieval quality)
  * consume narrow repository references off {@link Services} instead of
@@ -81,7 +78,7 @@ public final class PersistenceSubsystem {
         Function< String, Optional< String > > loginForUserIdLookup
     ) {
 
-        /** Four-closure form kept for callers that predate mention tokens: tokens are ignored. */
+        /** Four-closure form without a mention-token resolver: tokens are ignored. */
         public Deps( final DataSource dataSource, final WikiProperties properties,
                      final Predicate< String > userExistsLookup,
                      final Function< String, Optional< String > > pageAuthorLookup ) {

@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 /**
  * Self-contained validation strategies for {@link InputValidator}. Each constant carries
  * its regex, match semantics, i18n message key and the extra argument (if any) passed to
- * the message — eliminating the switch that previously lived in {@code validate()}.
+ * the message, so {@link InputValidator#validate} needs no switch on the type.
  */
 public enum ValidationType {
 

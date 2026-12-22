@@ -150,7 +150,8 @@ public class Preferences extends HashMap< String,String > {
      *
      * @param context WikiContext to use for rendering.
      * @param tf Which version of the dateformat you are looking for?
-     * @return A SimpleTimeFormat object which you can use to render
+     * @return A SimpleTimeFormat object which you can use to render, or {@code null} if the pattern (which may come from the
+     *         user's DateFormat preference) is not a valid date pattern
      * @since 2.8
      */
     public static SimpleDateFormat getDateFormat( final Context context, final TimeFormat tf ) {
@@ -177,8 +178,6 @@ public class Preferences extends HashMap< String,String > {
             final SimpleDateFormat fmt = new SimpleDateFormat( prefDateFormat, clientLocale );
             if( prefTimeZone != null ) {
                 final TimeZone tz = TimeZone.getTimeZone( prefTimeZone );
-                // TimeZone tz = TimeZone.getDefault();
-                // tz.setRawOffset(Integer.parseInt(prefTimeZone));
                 fmt.setTimeZone( tz );
             }
 

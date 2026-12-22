@@ -21,7 +21,7 @@ package com.wikantik.providers;
 import com.wikantik.api.exceptions.ProviderException;
 
 /**
- *  Indicates that an non-existing version was specified.
+ *  Indicates that a version which does not exist was requested.
  */
 public class NoSuchVersionException
     extends ProviderException
@@ -29,7 +29,7 @@ public class NoSuchVersionException
     private static final long serialVersionUID = 0L;
 
     /**
-     *  Creates a ProviderException.
+     *  Creates a NoSuchVersionException.
      *
      *  @param msg the exception message.
      */

@@ -215,7 +215,7 @@ final class Roster {
         if( participants.values().stream().anyMatch( p -> p.authorKey.equals( authorKey ) ) ) {
             return true;
         }
-        // an author evicted for losing edit is no participant any more (re-review c): none of its tombstones or retired
+        // an author evicted for losing edit is no participant any more: none of its tombstones or retired
         // clientIDs counts, whichever tab they came from
         final boolean revoked = retiredClients.values().stream().anyMatch( r -> r.revoked()
                 && r.authorKey().equals( authorKey ) )

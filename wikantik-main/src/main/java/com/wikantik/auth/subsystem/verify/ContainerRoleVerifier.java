@@ -30,7 +30,7 @@ import java.security.Principal;
 
 /**
  * Verifies which web-container roles map to which servlet URL patterns.
- * Extracted from {@link SecurityVerifier} as part of Phase 4 Checkpoint 3.
+ * Used by {@link SecurityVerifier}.
  *
  * <p>This helper is stateless beyond its constructor arguments and has no
  * eager verification side-effects; callers invoke

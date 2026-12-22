@@ -30,6 +30,11 @@ import java.util.Map;
 public final class FrontmatterPatcher {
     private FrontmatterPatcher() {}
 
+    /**
+     * Returns {@code raw} with the keys of {@code replaceOrAdd} removed from its frontmatter and appended again
+     * with their new values. A text without a frontmatter block gains one. Values are written double-quoted; a
+     * {@link List} value becomes a block list. A {@code null} {@code raw} is treated as empty.
+     */
     public static String patch( final String raw, final Map< String, Object > replaceOrAdd ) {
         final String text = raw == null ? "" : raw;
         final Split split = splitFrontmatter( text, replaceOrAdd );
@@ -46,8 +51,8 @@ public final class FrontmatterPatcher {
 
     /**
      * Locates the {@code ---}-delimited block (if any) and splits it into the lines this patch
-     * doesn't own plus the trailing body. Extracted from {@link #patch(String, Map)} to keep that
-     * method's complexity low — this is the "is there even a frontmatter block" branch.
+     * doesn't own plus the trailing body. A text with no opening {@code ---} or no closing {@code ---}
+     * has no block: it is all body and nothing is kept.
      */
     private static Split splitFrontmatter( final String text, final Map< String, Object > replaceOrAdd ) {
         if ( !text.startsWith( "---\n" ) && !text.startsWith( "---\r\n" ) ) {
@@ -107,6 +112,7 @@ public final class FrontmatterPatcher {
         }
     }
 
+    /** Offset of the first line at or after {@code from} that is exactly {@code ---}, or -1. */
     private static int findClose( final String text, final int from ) {
         int idx = from;
         while ( idx < text.length() ) {

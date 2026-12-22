@@ -27,13 +27,10 @@ import com.wikantik.api.exceptions.RedirectException;
  *
  * <p>Aggregates the three collaborators ({@link SpamRateLimiter},
  * {@link SpamPatternMatcher}, {@link SpamExternalSignals}) according to the
- * configured strategy (eager-stop or score accumulation).
- * Extracted from {@code SpamFilter} in Phase 6 Checkpoint 3 of the
- * wikantik-main subsystem decomposition.</p>
+ * configured strategy (eager-stop or score accumulation).</p>
  */
 public class DefaultSpamPolicy implements SpamPolicy {
 
-    private static final String ATTR_SPAMFILTER_SCORE = "spamfilter.score";
     private static final int    SCORE_LIMIT           = 1;
 
     private final SpamRateLimiter      rateLimiter;
@@ -67,7 +64,7 @@ public class DefaultSpamPolicy implements SpamPolicy {
         patternMatcher.checkPageName( context );
 
         if( !stopAtFirstMatch ) {
-            final Integer score = context.getVariable( ATTR_SPAMFILTER_SCORE );
+            final Integer score = context.getVariable( AbstractSpamStrategy.ATTR_SPAMFILTER_SCORE );
             if( score != null && score >= SCORE_LIMIT ) {
                 throw new RedirectException(
                         "Herb says you got too many points",

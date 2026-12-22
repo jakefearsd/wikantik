@@ -100,7 +100,7 @@ final class Draft {
     /**
      * Memory only: this session saw its page deleted (a freeze was attempted, or the orphan sweep found the page missing
      * with no rename owed). A merge that then finds the page back at the base version with other content is a recreate,
-     * and guards the draft (security re-review 1).
+     * and guards the draft.
      */
     boolean deleteSeen;
     /** The guard a publish in its save was allowed past (an administrator's, F3); only that guard is lifted. */
@@ -187,7 +187,7 @@ final class Draft {
     }
 
     /**
-     * A seed's text, LF-normalised, held to a push's rules before anything is stored (final review item 4): no lone
+     * A seed's text, LF-normalised, held to a push's rules before anything is stored: no lone
      * surrogate (400), and no more than {@code max(maxPageBytes, current size)} UTF-8 bytes ({@link SeedTooLarge}, 413).
      */
     private String seedTextChecked( final String initialText ) {
@@ -202,7 +202,7 @@ final class Draft {
     }
 
     /**
-     * A seed's frontmatter as meta ops, held to a push's rules (final review item 4): every field must be one a meta edit
+     * A seed's frontmatter as meta ops, held to a push's rules: every field must be one a meta edit
      * may set, set-field items are stored as strings (ruling Q7), and no resolved value may exceed
      * {@link MetaEdits#MAX_VALUE_BYTES} (ruling Q8); else 400.
      */

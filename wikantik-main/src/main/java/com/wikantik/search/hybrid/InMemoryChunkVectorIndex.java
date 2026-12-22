@@ -53,6 +53,10 @@ import java.util.UUID;
  * triple-array state, so a concurrent {@link #reload()} either publishes the
  * new arrays atomically or the caller sees the previous complete generation.
  * No lock is taken on the query path.</p>
+ *
+ * <p>Writers ({@link #reload()}, {@link #upsertChunks}) are not serialised with each other: each reads the
+ * current snapshot, builds a new one and publishes it, so two concurrent upserts could lose one update. The
+ * caller must run them from one thread at a time (the async index listener runs its upserts on a single executor thread).</p>
  */
 public final class InMemoryChunkVectorIndex implements RefreshableChunkVectorIndex {
 
@@ -249,8 +253,7 @@ public final class InMemoryChunkVectorIndex implements RefreshableChunkVectorInd
         // pattern in EmbeddingIndexService rather than PreparedStatement#getConnection().
         final UUID[] idArr = ids.toArray( new UUID[ 0 ] );
         jdbc.withConnection( conn -> {
-            // fetchSize 0 matches the pre-migration code, which never called
-            // setFetchSize on this statement (0 is the JDBC "no hint" default).
+            // fetchSize 0 is the JDBC "no hint" default; the id batch is small, so no streaming is needed.
             jdbc.forEachRow( conn, LOAD_BY_IDS_SQL,
                 ps -> {
                     ps.setString( 1, modelCode );
@@ -343,8 +346,8 @@ public final class InMemoryChunkVectorIndex implements RefreshableChunkVectorInd
          * No defensive copy: {@code flatVectors} can be the entire dense index (N x 1024
          * floats), so copying it on every snapshot swap would double peak memory. Both
          * call sites build these arrays fresh right before constructing a Snapshot and
-         * never hold or mutate them afterward, and this class is package-private
-         * ({@code private static final}), so no outside caller can violate that contract.
+         * never hold or mutate them afterward, and this class is private to
+         * the index, so no outside caller can violate that contract.
          */
         @SuppressWarnings( "PMD.ArrayIsStoredDirectly" )
         Snapshot( final UUID[] chunkIds, final String[] pageNames,

@@ -31,24 +31,18 @@ import com.wikantik.parser.MarkupParser;
  */
 class NodePostProcessorStateCommonOperations {
 
+    /**
+     * Replaces {@code node} with {@code content}, which adopts {@code node}'s children. The content is inserted after the
+     * node's previous sibling or, when it has none, after its next sibling (so it follows that sibling); a node with no
+     * sibling at all is replaced in place.
+     */
     static void addContent( final NodeTracker state, final Node node, final Node content ) {
         final Node previous = node.getPrevious() != null ? node.getPrevious() : node.getNext();
-        if( previous != null ) {
-            previous.insertAfter( content );
-            node.unlink();
-            state.nodeRemoved( node );
-            content.takeChildren( node );
-            state.nodeAddedWithChildren( content );
-        } else {
-            // Node is the only child of its parent — replace it with the content.
-            // The old code appended content without unlinking the original node,
-            // causing both the unresolved link and the resolved value to appear.
-            node.insertAfter( content );
-            node.unlink();
-            state.nodeRemoved( node );
-            content.takeChildren( node );
-            state.nodeAddedWithChildren( content );
-        }
+        ( previous != null ? previous : node ).insertAfter( content );
+        node.unlink();
+        state.nodeRemoved( node );
+        content.takeChildren( node );
+        state.nodeAddedWithChildren( content );
     }
 
     static void addOutlinkImage( final NodeTracker state, final Node node, final Context wikiContext, final boolean useOutlinkImage ) {
@@ -56,8 +50,8 @@ class NodePostProcessorStateCommonOperations {
         final boolean wysiwygEditorMode = wysiwygVariable != null && wysiwygVariable;
 
         if( useOutlinkImage && !wysiwygEditorMode ) {
-            final String m_outlinkImageURL = wikiContext.getURL( ContextEnum.PAGE_NONE.getRequestContext(), MarkupParser.OUTLINK_IMAGE );
-            final WikiHtmlInline img = WikiHtmlInline.of( "<img class=\""+ MarkupParser.OUTLINK + "\" " + "alt=\"\" src=\""+ m_outlinkImageURL + "\" />" ) ;
+            final String outlinkImageUrl = wikiContext.getURL( ContextEnum.PAGE_NONE.getRequestContext(), MarkupParser.OUTLINK_IMAGE );
+            final WikiHtmlInline img = WikiHtmlInline.of( "<img class=\""+ MarkupParser.OUTLINK + "\" " + "alt=\"\" src=\""+ outlinkImageUrl + "\" />" ) ;
             node.insertAfter( img );
             state.nodeAdded( img );
         }

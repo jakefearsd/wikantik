@@ -41,11 +41,11 @@ import java.util.regex.PatternSyntaxException;
 
 
 /**
- *  Displays the pages referring to the current page.
+ *  Displays the pages the current page refers to, as a tree followed to {@code depth} levels.
  *
  *  <p>Parameters</p>
  *  <ul>
- *    <li><b>name</b> - Name of the root page. Default name of calling page
+ *    <li><b>page</b> - Name of the root page. Default name of calling page
  *    <li><b>type</b> - local|externalattachment
  *    <li><b>depth</b> - How many levels of pages to be parsed.
  *    <li><b>include</b> - Include only these pages. (eg. include='UC.*|BP.*' )

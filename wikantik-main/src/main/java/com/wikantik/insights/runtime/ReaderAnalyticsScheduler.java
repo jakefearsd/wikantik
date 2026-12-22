@@ -44,6 +44,7 @@ public final class ReaderAnalyticsScheduler implements AutoCloseable {
     private final long initialDelay;
     private final long period;
     private final TimeUnit unit;
+    /** Guarded by this: set by {@link #start()}, cleared by {@link #stop()}. */
     private ScheduledExecutorService executor;
     /** Role gate (blue/green stage C): checked per run; {@code Ha::isActive} in production. */
     private volatile BooleanSupplier mayRun = () -> true;

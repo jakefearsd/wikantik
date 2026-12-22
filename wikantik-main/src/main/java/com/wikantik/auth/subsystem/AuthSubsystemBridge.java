@@ -39,6 +39,11 @@ public final class AuthSubsystemBridge {
 
     private AuthSubsystemBridge() {}
 
+    /**
+     * @param engine any engine
+     * @return the engine's typed bundle; for an engine that is not a {@code WikiEngine} a record whose members are all
+     *         {@code null}. Never {@code null} itself.
+     */
     public static AuthSubsystem.Services fromLegacyEngine( final Engine engine ) {
         if ( !( engine instanceof com.wikantik.WikiEngine wikiEngine ) ) {
             // Non-WikiEngine callers cannot reach getManager — return a fully-null record.

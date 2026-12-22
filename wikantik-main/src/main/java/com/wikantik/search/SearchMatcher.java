@@ -38,7 +38,10 @@ import java.util.Locale;
  * @since 2.1.5
  */
 public class SearchMatcher {
-	
+
+    /** Points added to a query word's score when the page name contains the word. */
+    private static final int NAME_MATCH_BONUS = 5;
+
     private final QueryItem[] queries;
     private final Engine engine;
 
@@ -132,9 +135,8 @@ public class SearchMatcher {
         int totalscore = 0;
 
         for( int j = 0; j < scores.length; j++ ) {
-            // Give five points for each occurrence of the word in the wiki name.
             if( lowerWikiname.contains( queries[ j ].word ) && queries[j].type != QueryItem.FORBIDDEN ) {
-                scores[j] += 5;
+                scores[j] += NAME_MATCH_BONUS;
             }
 
             //  Filter out pages if the search word is marked 'required' but they have no score.

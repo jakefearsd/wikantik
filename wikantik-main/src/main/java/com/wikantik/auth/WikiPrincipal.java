@@ -39,8 +39,7 @@ public final class WikiPrincipal implements Principal, Comparable< Principal >, 
     private static final long serialVersionUID = 1L;
 
     /**
-     * Represents an anonymous user. WikiPrincipals may be created with an optional type designator:
-     * LOGIN_NAME, WIKI_NAME, FULL_NAME or UNSPECIFIED.
+     * The principal of an anonymous user, named "Guest", of type {@link #UNSPECIFIED}.
      */
     public static final Principal GUEST = new WikiPrincipal( "Guest" );
 
@@ -87,11 +86,11 @@ public final class WikiPrincipal implements Principal, Comparable< Principal >, 
     
     /**
      * Constructs a new WikiPrincipal with a given name and optional type designator. If the supplied <code>type</code> parameter is not
-     * {@link #LOGIN_NAME}, {@link #FULL_NAME}, {@link #WIKI_NAME} or {@link #WIKI_NAME}, this method throws
+     * {@link #LOGIN_NAME}, {@link #FULL_NAME}, {@link #WIKI_NAME} or {@link #UNSPECIFIED}, this method throws
      * an {@link IllegalArgumentException}.
      *
      * @param name the name of the Principal
-     * @param type the type for this principal, which may be {@link #LOGIN_NAME}, {@link #FULL_NAME}, {@link #WIKI_NAME} or {@link #WIKI_NAME}.
+     * @param type the type for this principal, which may be {@link #LOGIN_NAME}, {@link #FULL_NAME}, {@link #WIKI_NAME} or {@link #UNSPECIFIED}.
      */
     public WikiPrincipal( final String name, final String type ) {
         this.name = name;
@@ -133,7 +132,7 @@ public final class WikiPrincipal implements Principal, Comparable< Principal >, 
     }
     
     /**
-     * Returns the Principal "type": {@link #LOGIN_NAME}, {@link #FULL_NAME}, {@link #WIKI_NAME} or {@link #WIKI_NAME}
+     * Returns the Principal "type": {@link #LOGIN_NAME}, {@link #FULL_NAME}, {@link #WIKI_NAME} or {@link #UNSPECIFIED}
      *
      * @return the type
      */

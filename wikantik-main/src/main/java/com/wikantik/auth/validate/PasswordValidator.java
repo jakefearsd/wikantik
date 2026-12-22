@@ -132,7 +132,8 @@ public final class PasswordValidator {
     }
 
     /**
-     * Returns the lazily-loaded blocklist. Thread-safe via double-checked locking.
+     * Returns the lazily-loaded blocklist. Thread-safe via double-checked locking. If the resource is missing or
+     * unreadable the blocklist is empty (logged at WARN) and no password is rejected as common: that is fail-open.
      */
     static Set<String> getBlocklist() {
         if ( blocklist == null ) {
@@ -171,7 +172,8 @@ public final class PasswordValidator {
 
     /**
      * Converts an i18n message key to a plain-English description suitable for REST API
-     * error responses (where no ResourceBundle is available from a WikiContext).
+     * error responses (where no ResourceBundle is available from a WikiContext). The length messages quote the
+     * default limits, not any configured ones.
      *
      * @param key the i18n message key
      * @return a human-readable description

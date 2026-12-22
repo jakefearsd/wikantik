@@ -39,6 +39,12 @@ final class MetadataBoostSectionReranker implements SectionReranker {
 
     private static final Logger LOG = LogManager.getLogger( MetadataBoostSectionReranker.class );
 
+    /** Rank-boost magnitude used when the configured one is outside {@code [0, MAX_POSITIONS]}. */
+    static final double DEFAULT_POSITIONS = 1.5;
+    /** Candidates the boost may reorder when the configured window is not positive. */
+    static final int DEFAULT_WINDOW = 24;
+    private static final double MAX_POSITIONS = 10.0;
+
     private final Function< String, Confidence > confidenceOf;
     private final double positions;
     private final int window;
@@ -46,8 +52,8 @@ final class MetadataBoostSectionReranker implements SectionReranker {
     MetadataBoostSectionReranker( final Function< String, Confidence > confidenceOf,
                                   final double positions, final int window ) {
         this.confidenceOf = confidenceOf;
-        this.positions = ( positions < 0.0 || positions > 10.0 ) ? 1.5 : positions;
-        this.window = window > 0 ? window : 24;
+        this.positions = ( positions < 0.0 || positions > MAX_POSITIONS ) ? DEFAULT_POSITIONS : positions;
+        this.window = window > 0 ? window : DEFAULT_WINDOW;
     }
 
     @Override

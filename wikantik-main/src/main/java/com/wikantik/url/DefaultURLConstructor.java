@@ -38,7 +38,7 @@ public class DefaultURLConstructor implements URLConstructor {
 
     protected Engine engine;
 
-    /** Contains the absolute path of the Wikantik web application without the actual servlet (which is the m_urlPrefix). */
+    /** Contains the absolute path of the Wikantik web application without the actual servlet (which ShortURLConstructor adds as its urlPrefix). Set by {@link #initialize}. */
     protected String pathPrefix = "";
 
     /**

@@ -63,6 +63,12 @@ public final class ObsidianVaultWriter implements Closeable {
         return writeStream( path, new ByteArrayInputStream( content.getBytes( StandardCharsets.UTF_8 ) ) );
     }
 
+    /**
+     * Writes {@code in} as the zip entry {@code path} and returns its lowercase hex SHA-256. Does not close {@code in}.
+     *
+     * @throws IllegalArgumentException if {@code path} fails {@link #requireSafeEntryName} (zip-slip guard)
+     * @throws IllegalStateException    if an entry of that name was already written
+     */
     public String writeStream( final String path, final InputStream in ) throws IOException {
         requireSafeEntryName( path );
         if ( !written.add( path ) ) {

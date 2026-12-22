@@ -20,7 +20,7 @@ package com.wikantik.featured;
 
 import java.util.Optional;
 
-/** Live page facts the selection needs; implemented over the structural index and eligibility rule in Task 4. */
+/** Live page facts the selection needs; {@code EnginePageCatalog} implements it over the structural index and the eligibility rule. */
 public interface PageCatalog {
 
     /** The current slug, title and summary for a canonical id, or empty. */

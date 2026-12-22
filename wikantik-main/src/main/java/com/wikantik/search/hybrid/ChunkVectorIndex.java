@@ -21,11 +21,13 @@ package com.wikantik.search.hybrid;
 import java.util.List;
 
 /**
- * Placeholder interface pending the Phase 2 implementation. Defines the
- * minimal API the {@link DenseRetriever} needs from a chunk-level vector
+ * The minimal API the {@link DenseRetriever} needs from a chunk-level vector
  * index: cosine top-k over all indexed chunks, a readiness probe, and the
- * expected query-vector dimension. Phase 2's real implementation will adapt
- * to this contract so nothing here needs to change when it lands.
+ * expected query-vector dimension.
+ *
+ * <p>Implementations are queried from request threads concurrently and must not
+ * block them on a reload. Scores are cosine similarity (at most 1, larger is
+ * better) when the query vector has unit length.</p>
  */
 public interface ChunkVectorIndex {
 

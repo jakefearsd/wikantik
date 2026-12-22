@@ -120,13 +120,11 @@ public class VersioningFileProvider extends AbstractFileProvider {
     private PageVersionArchive archive;
 
     /**
-     * Read-write lock guarding the page-text / page-metadata read &amp; write paths.
-     * Replaces the previous method-level {@code synchronized} so concurrent
-     * readers proceed without serialising through one mutex. Writers
-     * ({@link #putPageText}, {@link #deletePage}, {@link #deleteVersion},
-     * {@link #movePage}) acquire the exclusive write lock; readers acquire the
-     * shared read lock. Non-fair — wiki workloads are dominated by reads, and
-     * non-fair gives better throughput under that mix.
+     * Guards the page file, {@code OLD/} and {@code page.properties} together. Writers
+     * ({@link #putPageText}, {@link #deletePage}, {@link #deleteVersion}, {@link #movePage}) take the exclusive
+     * write lock; {@link #getPageText}, {@link #getVersionHistory} and {@link #getAllPages} take the shared read
+     * lock. {@link #getPageInfo} and {@link #pageExists} take no lock of their own, so called directly they can see
+     * a save half done (new text, old properties). Non-fair: wiki workloads are dominated by reads.
      */
     private final java.util.concurrent.locks.ReentrantReadWriteLock rwLock =
         new java.util.concurrent.locks.ReentrantReadWriteLock( /*fair*/ false );
@@ -255,10 +253,6 @@ public class VersioningFileProvider extends AbstractFileProvider {
         return result;
     }
 
-    // Not transactional: the previous text is copied into OLD/ first, then the new text is written, then the
-    // version properties are updated, so a failure part-way leaves the earlier steps in place. Writes are
-    // serialised by the write lock.
-
     /*
       This is how the page directory should look like:
 
@@ -270,6 +264,13 @@ public class VersioningFileProvider extends AbstractFileProvider {
     */
     /**
      *  {@inheritDoc}
+     *
+     *  <p>Holds the write lock.  Not transactional: after validation the steps are (1) copy the live text to
+     *  {@code OLD/<n>.txt}, (2) replace the live text, (3) replace {@code page.properties}, each file atomically.
+     *  A failure or crash after step 1 leaves a harmless identical copy that a retry accepts.  After step 2 and
+     *  before step 3 the live text is the new one while the properties still name the old latest version, so
+     *  the next save finds {@code OLD/<n>.txt} holding different bytes and is refused until the page is repaired by hand.
+     *  Every failure is thrown as a {@link ProviderException} with the cause logged.</p>
      */
     @Override
     public void putPageText( final Page page, final String text ) throws ProviderException {
@@ -314,7 +315,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
 
             if( oldFile != null && oldFile.exists() ) {
                 PageVersionArchive.archiveLiveVersion( page, oldFile, pageDir, versionNumber, latest, preflight );
-                // Kludge to make the property code to work properly.
+                // The live text just archived is version versionNumber; the text about to be written is the next.
                 versionNumber++;
             }
 
@@ -342,7 +343,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
 
         String authorFirst = null;
         // if the following file exists, we are NOT migrating from FileSystemProvider
-        final File pagePropFile = new File( versions.oldPageDir( page.getName() ), "page" + FileSystemProvider.PROP_EXT );
+        final File pagePropFile = new File( versions.oldPageDir( page.getName() ), PROPERTYFILE );
         if( firstUpdate && ! pagePropFile.exists() ) {
             // we might not yet have a versioned author because the old page was last maintained by FileSystemProvider
             final Properties props2 = versions.readHeritage( page.getName() );

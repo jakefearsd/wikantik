@@ -48,13 +48,13 @@ import java.util.function.Supplier;
  * the searcher's reader refreshed by every commit.</p>
  *
  * <p>Synchronisation for all mutating operations is on {@code this} (the
- * indexer's own monitor), preserving the semantics that were previously on
- * {@code LuceneSearchProvider.this}.</p>
+ * indexer's own monitor).</p>
  */
 public class DefaultLuceneIndexer implements LuceneIndexer {
 
     private static final Logger LOG = LogManager.getLogger( DefaultLuceneIndexer.class );
 
+    /** A drain that takes at least this many pages in one batch logs a backpressure WARN. */
     public static final int QUEUE_DEPTH_WARN_THRESHOLD = 1000;
 
     /** Drains a page may fail in before it is dropped from the queue (a failure of the index itself never counts). */

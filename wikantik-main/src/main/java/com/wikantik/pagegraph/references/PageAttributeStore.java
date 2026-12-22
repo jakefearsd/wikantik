@@ -47,7 +47,7 @@ import java.util.function.Supplier;
  * and new code read each other's files.
  * <p>
  * Split out of {@link DefaultReferenceManager}; it holds no state beyond the work-directory lookup and does no
- * locking: the manager calls {@link #read}, {@link #write} and {@link #delete} under its monitor, as before.
+ * locking: the manager calls {@link #read}, {@link #write} and {@link #delete} under its monitor.
  * Logs under the manager's logger name.
  */
 final class PageAttributeStore {
@@ -198,7 +198,7 @@ final class PageAttributeStore {
     void delete( final String pageName ) {
         final String hashName = hashFileName( pageName );
         if( hashName != null ) {
-            final File f = fileFor( hashFileName( pageName ) );
+            final File f = fileFor( hashName );
             if( f.exists() && !f.delete() ) {
                 LOG.warn( "Failed to delete reference serialization file: {}", f.getAbsolutePath() );
             }

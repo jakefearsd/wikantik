@@ -39,6 +39,11 @@ public final class AgentReportsWiring {
 
     private AgentReportsWiring() {}
 
+    /**
+     * @param ds the report store's datasource, or {@code null} when the wiki runs without one
+     * @param props the engine properties, read for {@link #KEY_MAX_PER_HOUR}
+     * @return the service, or {@code null} when {@code ds} is {@code null}
+     */
     public static AgentReportService build( final DataSource ds, final Properties props ) {
         if ( ds == null ) {
             return null;

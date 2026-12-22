@@ -39,14 +39,10 @@ import java.util.Objects;
 /**
  * Builds {@link AuthSubsystem.Services} from {@link AuthSubsystem.Deps}.
  *
- * <p>Phase 4 of the wikantik-main subsystem decomposition. See
- * {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.</p>
- *
- * <p>The four core auth managers are still constructed by
- * {@code WikiEngine.initialize} via {@code initComponent} — this factory
- * locates them on the engine's legacy registry. Once Phase 4 lands the
- * remaining auth migration, the engine-internal construction will move
- * here.</p>
+ * <p>The four core auth managers are constructed by
+ * {@code WikiEngine.initialize} via {@code initComponent}; this factory
+ * only locates them on the engine's legacy registry, so a manager that is
+ * not registered comes back {@code null} in the result.</p>
  */
 public final class AuthSubsystemFactory {
 
@@ -54,6 +50,11 @@ public final class AuthSubsystemFactory {
 
     private AuthSubsystemFactory() {}
 
+    /**
+     * @param deps the upstream services; {@code core} and {@code engine} are required, {@code persistence} may be {@code null}
+     * @return the typed bundle; never {@code null}, with a {@code null} member for each manager the engine has not registered
+     * @throws NullPointerException if {@code deps}, its {@code core} or its {@code engine} is {@code null}
+     */
     public static AuthSubsystem.Services create( final AuthSubsystem.Deps deps ) {
         Objects.requireNonNull( deps, "deps" );
         Objects.requireNonNull( deps.core(), "core" );
@@ -88,7 +89,7 @@ public final class AuthSubsystemFactory {
             groups,
             webAuthorizer,
             apiKeys,
-            /* securityVerifier — wired in Ckpt 3 */ null,
+            /* securityVerifier — session-scoped, never part of the bundle */ null,
             aclManager,
             users == null ? null : publicIdentityFor( engine, users )
         );

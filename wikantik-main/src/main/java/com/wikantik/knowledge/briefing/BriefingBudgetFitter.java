@@ -77,18 +77,25 @@ public final class BriefingBudgetFitter {
         }
     }
 
+    private static boolean isCited( final BriefingItem item ) {
+        return ItemAssembler.ORIGIN_CITED.equals( item.origin() );
+    }
+
+    private static boolean isElsewhere( final BriefingItem item ) {
+        return ItemAssembler.ORIGIN_ELSEWHERE.equals( item.origin() );
+    }
+
+    /** A pin or cluster-member item (neither cited nor elsewhere) whose full body is included. */
     private static boolean isStanding( final BriefingItem item ) {
-        return item.included() && !ItemAssembler.ORIGIN_CITED.equals( item.origin() )
-            && !ItemAssembler.ORIGIN_ELSEWHERE.equals( item.origin() );
+        return item.included() && !isCited( item ) && !isElsewhere( item );
     }
 
     private static boolean dropNext( final List< BundleSection > sections, final List< BriefingItem > items ) {
-        return dropLast( items, item -> !item.included() && !ItemAssembler.ORIGIN_CITED.equals( item.origin() )
-                && !ItemAssembler.ORIGIN_ELSEWHERE.equals( item.origin() ) )
-            || dropLast( items, item -> ItemAssembler.ORIGIN_ELSEWHERE.equals( item.origin() ) )
-            || dropLast( items, item -> ItemAssembler.ORIGIN_CITED.equals( item.origin() ) && !item.included() )
+        return dropLast( items, item -> !item.included() && !isCited( item ) && !isElsewhere( item ) )
+            || dropLast( items, BriefingBudgetFitter::isElsewhere )
+            || dropLast( items, item -> isCited( item ) && !item.included() )
             || dropLastSection( sections )
-            || dropLast( items, item -> ItemAssembler.ORIGIN_CITED.equals( item.origin() ) )
+            || dropLast( items, BriefingBudgetFitter::isCited )
             || dropLast( items, BriefingBudgetFitter::isStanding );
     }
 

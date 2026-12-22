@@ -28,7 +28,7 @@ import java.util.UUID;
  *
  * <p>Invariant: results are best-first by dot-product score; on equal scores the heap keeps the
  * earlier row (a later row must be strictly greater to displace the minimum), so ordering is
- * deterministic and identical to the pre-extraction implementation.</p>
+ * deterministic.</p>
  */
 final class FlatVectorTopK {
 
@@ -130,11 +130,10 @@ final class FlatVectorTopK {
      * species length — for the 1024-dim embeddings we ship, the tail is zero
      * iterations on every common architecture.
      *
-     * <p>The accumulator is a {@code FloatVector} rather than a {@code double},
-     * which is the only behavioural difference from the previous scalar path:
-     * precision drops from double to float. Cosine-similarity ranking against
-     * other floats (and pgvector itself, which is float-native) does not care
-     * about the lost sub-{@code 1e-7} bits; ordering is stable.</p>
+     * <p>The accumulator is a {@code FloatVector}, so precision is float, not
+     * double. Cosine-similarity ranking against other floats (and pgvector itself,
+     * which is float-native) does not care about the lost sub-{@code 1e-7} bits;
+     * ordering is stable.</p>
      */
     static double dotAt( final float[] flat, final int offset, final float[] queryVec, final int dim ) {
         final int upperBound = SPECIES.loopBound( dim );

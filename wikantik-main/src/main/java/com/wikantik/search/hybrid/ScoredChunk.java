@@ -20,5 +20,11 @@ package com.wikantik.search.hybrid;
 
 import java.util.UUID;
 
-/** A single chunk with its similarity score and owning page. */
+/**
+ * One retrieved chunk.
+ *
+ * @param chunkId  the chunk's identifier
+ * @param pageName the page that owns the chunk
+ * @param score    similarity to the query; higher is closer (cosine for the vector indexes)
+ */
 public record ScoredChunk( UUID chunkId, String pageName, double score ) {}

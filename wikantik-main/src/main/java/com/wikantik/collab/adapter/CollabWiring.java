@@ -34,6 +34,7 @@ import com.wikantik.collab.CollabPorts;
 import com.wikantik.collab.CollabSessionRegistry;
 import com.wikantik.collab.CollabStore;
 import com.wikantik.event.WikiEventManager;
+import com.wikantik.ha.Ha;
 import com.wikantik.jdbc.Jdbc;
 import com.wikantik.page.subsystem.PageSubsystemBridge;
 import com.wikantik.render.subsystem.RenderingSubsystemBridge;
@@ -62,14 +63,13 @@ import java.util.concurrent.TimeUnit;
  * session and participant gauges); with no registry installed the metrics are a no-op and one WARN says so.</p>
  *
  * <p>Wiring happens whenever a datasource exists; with {@code wikantik.collab.enabled} false (the default) the registry
- * is present but {@link CollabSessionRegistry#isEnabled() disabled}; the tick thread runs regardless, as the flag can change. With no datasource nothing
- * is wired and {@link #registryFor} is empty.</p>
+ * is present but {@link CollabSessionRegistry#isEnabled() disabled}; the tick thread runs regardless, as the flag can
+ * change. With no datasource nothing is wired and {@link #registryFor} is empty.</p>
  */
 public final class CollabWiring implements AutoCloseable {
 
     private static final Logger LOG = LogManager.getLogger( CollabWiring.class );
     private static final String PROP_MAX_PAGE_BYTES = "wikantik.api.maxPageBytes";
-    private static final long DEFAULT_MAX_PAGE_BYTES = 256L * 1024;
 
     private final CollabSessionRegistry registry;
     /** Held strongly: {@link WikiEventManager} keeps listeners by weak reference. */
@@ -114,7 +114,7 @@ public final class CollabWiring implements AutoCloseable {
             meters.bindGauges( registry );
         }
         final CollabPageEventListener listener = new CollabPageEventListener( registry, writer );
-        listener.setMayWrite( com.wikantik.ha.Ha::mayWrite );
+        listener.setMayWrite( Ha::mayWrite );
         final AuthSubsystem.Services auth = AuthSubsystemBridge.fromLegacyEngine( engine );
         listener.register( pages, RenderingSubsystemBridge.fromLegacyEngine( engine ).filterManager(),
                 PageSubsystemBridge.fromLegacyEngine( engine ).pageRenamer(),
@@ -125,7 +125,7 @@ public final class CollabWiring implements AutoCloseable {
             t.setDaemon( true );
             return t;
         } );
-        ticker.scheduleAtFixedRate( guarded( registry::tick, com.wikantik.ha.Ha::isActive ), 1, 1, TimeUnit.SECONDS );
+        ticker.scheduleAtFixedRate( guarded( registry::tick, Ha::isActive ), 1, 1, TimeUnit.SECONDS );
         final CollabWiring wiring = new CollabWiring( registry, listener, ticker );
         engine.setManager( CollabWiring.class, wiring );
         LOG.info( "Collaboration wired (enabled={})", config.enabled() );
@@ -184,15 +184,15 @@ public final class CollabWiring implements AutoCloseable {
     private static long maxPageBytes( final Properties props ) {
         final String raw = props.getProperty( PROP_MAX_PAGE_BYTES );
         if( raw == null || raw.isBlank() ) {
-            return DEFAULT_MAX_PAGE_BYTES;
+            return CollabSessionRegistry.DEFAULT_MAX_PAGE_BYTES;
         }
         try {
             final long v = Long.parseLong( raw.trim() );
-            return v > 0 ? v : DEFAULT_MAX_PAGE_BYTES;
+            return v > 0 ? v : CollabSessionRegistry.DEFAULT_MAX_PAGE_BYTES;
         } catch( final NumberFormatException e ) {
-            LOG.warn( "{} = '{}' is not an integer; using {}: {}", PROP_MAX_PAGE_BYTES, raw, DEFAULT_MAX_PAGE_BYTES,
-                    e.getMessage() );
-            return DEFAULT_MAX_PAGE_BYTES;
+            LOG.warn( "{} = '{}' is not an integer; using {}: {}", PROP_MAX_PAGE_BYTES, raw,
+                    CollabSessionRegistry.DEFAULT_MAX_PAGE_BYTES, e.getMessage() );
+            return CollabSessionRegistry.DEFAULT_MAX_PAGE_BYTES;
         }
     }
 
@@ -208,7 +208,7 @@ public final class CollabWiring implements AutoCloseable {
         if( ticker != null ) {
             stopTicking();
         }
-        if( com.wikantik.ha.Ha.mayWrite() ) {
+        if( Ha.mayWrite() ) {
             registry.close();
         } else {
             LOG.info( "Collaboration: not storing the draft markers on shutdown: the write guard is closed" );

@@ -39,7 +39,7 @@ import java.util.Properties;
 import java.util.function.Predicate;
 
 /**
- * Phase 3 enforcement filter for runbook pages. Runs in {@code preSave};
+ * Enforcement filter for runbook pages. Runs in {@code preSave};
  * when the page declares {@code type: runbook}, the {@code runbook:} block
  * must satisfy {@link FrontmatterRunbookValidator}'s schema rules. Failures
  * abort the save with {@link FilterException}.

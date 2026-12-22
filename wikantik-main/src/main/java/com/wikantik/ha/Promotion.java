@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * rows with the guard open, so the final catch-up skips its own full rebuild: the catch-up re-indexes the few pages
  * changed since the standby's last rebuild in place and vouches for the index, and the task then writes the rows from
  * it without re-parsing the corpus (a full rebuild when nothing was vouched for). The settle step then drops the Page
- * Graph cache, or rebuilds the index itself when that task failed (stage E, task 10). The final catch-up does not
+ * Graph cache, or rebuilds the index itself when that task failed. The final catch-up does not
  * reload a chunk index whose last successful reload consumed the current tables (O5 step 1).
  * <p>
  * It runs on its own {@code wikantik-ha-promotion} thread, one per acquisition, so the {@code wikantik-ha} thread
@@ -48,6 +48,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class Promotion implements RoleListener {
 
     private static final Logger LOG = LogManager.getLogger( Promotion.class );
+    /** A promotion slower than this logs a WARN (design C7's 10 s target). */
     private static final long TARGET_NANOS = Duration.ofSeconds( 10 ).toNanos();
 
     private final RoleMachine machine;
@@ -212,8 +213,8 @@ public final class Promotion implements RoleListener {
 
     /**
      * Runs one step through {@link RoleMachine#runPromotionStep} (it does not start once the container began stopping,
-     * and the lease is never handed back while it runs); a failure is logged with the step's name and the next step still runs (an {@code Error} too, at
-     * ERROR: the container must not stay promoting while it holds the lease).
+     * and the lease is never handed back while it runs); a failure is logged with the step's name and the next step still
+     * runs (an {@code Error} too, at ERROR: the container must not stay promoting while it holds the lease).
      *
      * @return whether promotion goes on: the role is still PROMOTING and the lease was not lost
      */

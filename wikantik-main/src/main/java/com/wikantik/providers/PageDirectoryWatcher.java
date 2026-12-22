@@ -67,7 +67,9 @@ import java.util.function.Consumer;
  * </ul>
  *
  * <p>A self-modification guard prevents double-processing when pages are saved
- * through JSPWiki's own API.
+ * through JSPWiki's own API: for {@code internalSaveGuardMillis} after {@link #notifyInternalSave}, file events for
+ * that page are dropped, so an external edit landing in the same window is not noticed until the next all-pages
+ * refresh. Only the page directory itself is watched, not its subdirectories (so not {@code OLD/}).
  *
  * <p>Its processing is also used without the thread: a lease-mode standby's catch-up
  * ({@code com.wikantik.ha.StandbyCatchUp}) finds the pages the active container changed and hands each to
@@ -108,11 +110,13 @@ public class PageDirectoryWatcher extends WikiBackgroundThread {
     private final long internalSaveGuardMillis;
     private final long guardCleanupIntervalMillis;
 
+    /** Created by {@link #startupTask} and used only on the watcher thread; null when the page directory never appeared. */
     private WatchService watchService;
 
     /** Pages recently saved through JSPWiki's API, with timestamp. Used to avoid double-processing. */
     private final ConcurrentHashMap<String, Long> recentInternalSaves = new ConcurrentHashMap<>();
 
+    /** Epoch millis of the last guard cleanup; touched only by the watcher thread. */
     private long lastGuardCleanup = System.currentTimeMillis();
 
     /** Brings the caching provider's page listing in line with the page folder for one page. */
@@ -363,7 +367,7 @@ public class PageDirectoryWatcher extends WikiBackgroundThread {
     }
 
     /**
-     * Invalidates file extension cache, EhCache entries, and fires a POST_SAVE_BEGIN
+     * Invalidates the file extension cache and the page, text and history cache entries, relists the page, and fires a POST_SAVE_BEGIN
      * event to flush the rendering cache. Shared by both create/modify and delete paths.
      */
     private void invalidateCaches( final String pageName ) {

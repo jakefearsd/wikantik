@@ -38,6 +38,11 @@ public final class AttachmentUploadPolicy {
     private final String[] forbiddenPatterns;
     private final long maxSize;
 
+    /**
+     * @param allowedPatterns   suffixes (matched case-insensitively) a name must end with; null or empty allows every non-forbidden name
+     * @param forbiddenPatterns suffixes (matched case-insensitively) that always reject a name
+     * @param maxSize           largest permitted upload, in bytes
+     */
     public AttachmentUploadPolicy( final String[] allowedPatterns, final String[] forbiddenPatterns, final long maxSize ) {
         this.allowedPatterns = allowedPatterns != null ? lower( allowedPatterns ) : new String[ 0 ];
         this.forbiddenPatterns = forbiddenPatterns != null ? lower( forbiddenPatterns ) : new String[ 0 ];
@@ -66,6 +71,7 @@ public final class AttachmentUploadPolicy {
         return out;
     }
 
+    /** The largest permitted upload, in bytes. */
     public long maxSize() {
         return maxSize;
     }
@@ -74,6 +80,7 @@ public final class AttachmentUploadPolicy {
         return size <= maxSize;
     }
 
+    /** Whether a file name passes the forbidden and allowed suffix lists; a null or empty name never does. */
     public boolean isTypeAllowed( final String name ) {
         if ( name == null || name.isEmpty() ) {
             return false;

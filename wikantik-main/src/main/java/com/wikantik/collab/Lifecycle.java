@@ -31,7 +31,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The session lifecycle (Phase 2, docs/MultiEdit.MD A1, A5, A13 and section 7.4's delete and rename), apart from
+ * The session lifecycle (docs/MultiEdit.MD A1, A5, A13 and section 7.4's delete and rename), apart from
  * {@link CollabSession} so its logic stays small: participant events, departures (left, timed out, evicted with a
  * reason and a tombstone, dropped when the session leaves memory, replaced by its own rejoin), rename and freeze.
  * Every method runs under the session lock; rename and freeze also under the base lock (the caller takes both). The
@@ -213,7 +213,7 @@ final class Lifecycle {
         if( d.frozen() ) {
             return;
         }
-        d.deleteSeen = true;   // even if the store write below fails: a later recreate still guards (re-review 1)
+        d.deleteSeen = true;   // even if the store write below fails: a later recreate still guards
         final SessionRecord next = d.record.frozenGuarded();   // the deleted page's rules keep guarding (F2)
         d.store.updateSession( next );
         d.record = next;

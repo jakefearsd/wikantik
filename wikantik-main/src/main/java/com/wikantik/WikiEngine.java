@@ -86,11 +86,7 @@ public class WikiEngine implements Engine {
     /** Property-derived settings and the servlet binding. Declared first: the constructor binds into it. */
     private final EngineSettings settings = new EngineSettings();
 
-    /**
-     * The late-bound service registry: replaces the former 78 per-class typed backing
-     * fields and their class-to-writer/reader dispatch maps. New services
-     * register here via setManager — never as a WikiEngine field.
-     */
+    /** The late-bound service registry behind {@link #getManager} and {@link #setManager}. New services register here, never as a WikiEngine field. */
     private final com.wikantik.core.registry.EngineServiceRegistry serviceRegistry = EngineSubsystems.newServiceRegistry();
 
     /** The typed subsystem snapshots and their rebuild-on-swap rules. */
@@ -108,14 +104,11 @@ public class WikiEngine implements Engine {
     /** The post-boot ContextRetrievalService seam. */
     private final ContextRetrievalPatcher retrievalPatcher = new ContextRetrievalPatcher( this, subsystems, settings );
 
-    /** engine is up and running or not */
+    /** Set once, as the last step of a successful {@link #initialize}; never cleared, not even by {@link #shutdown}. */
     private volatile boolean isConfigured;
 
     /** Stores wikiengine attributes. */
     private final Map< String, Object > attributes = new ConcurrentHashMap<>();
-
-    // Ckpt A2: managers Map deleted. 2026-07-02 (ADR-0008): the 78 typed mgr_* fields
-    // deleted too — all service reads/writes now go through the EngineServiceRegistry.
 
     /** Audit wired holder (service, writer, read policy, listeners); null when no datasource. Retains strong listener refs. */
     private volatile com.wikantik.audit.AuditWiringHelper.Wired auditWired;
@@ -138,12 +131,12 @@ public class WikiEngine implements Engine {
     private volatile com.wikantik.api.querylog.QueryLogReader queryLogReader;
 
     /** Content-opportunity engine facade (content-intelligence design §7.5.1); set at startup,
-     *  read by the read surfaces (MCP tools / admin page) once they exist. Null when disabled or
+     *  read by the MCP tools and the admin page. Null when disabled or
      *  not yet wired (callers no-op). A plain field — carries no snapshot machinery, matching
      *  {@code queryLogReader}'s pattern (DecompositionArchTest R-2: not a manager). */
     private volatile com.wikantik.insights.runtime.ContentOpportunityService contentOpportunityService;
 
-    /** Briefing-request log; set at startup, read by nothing yet (write-only telemetry). Null
+    /** Briefing-request log; set at startup, read by the briefing REST resource and the knowledge MCP. Null
      *  when disabled or not yet wired (callers no-op). A plain field — carries no snapshot
      *  machinery. */
     private volatile com.wikantik.api.briefing.BriefingLogService briefingLogService;
@@ -256,7 +249,7 @@ public class WikiEngine implements Engine {
                     getManager( SystemPageRegistry.class ),
                     getManager( RecentArticlesManager.class ) );
 
-                // Phase 9: Knowledge subsystem (optional — requires datasource
+                // Knowledge subsystem (optional — requires datasource
                 // configuration). Builds the persistence snapshot internally.
                 initDataSourceSubsystems( props );
 
@@ -272,7 +265,7 @@ public class WikiEngine implements Engine {
 
             bootstrap.initExtraComponents( ClassUtil.getExtraClassMappings() );
 
-            // Phase 8 Ckpt 1.5: rebuild the KnowledgeSubsystem.Services record with the post-construction services
+            // Rebuild the KnowledgeSubsystem.Services record with the post-construction services
             // wired into the manager registry by the datasource boot after KnowledgeSubsystemFactory.create() returned.
             // ContextRetrievalService is wired even later by ContextRetrievalServiceInitializer (a servlet listener);
             // patchContextRetrievalService() fills it in once the servlet listener fires.
@@ -549,8 +542,7 @@ public class WikiEngine implements Engine {
      * record by copying the core fields and filling in the post-construction services that were registered
      * into the manager registry after {@code KnowledgeSubsystemFactory.create()} returned.
      *
-     * <p>Phase 8 Ckpt 1.5 of the wikantik-main decomposition. Called once
-     * from {@code initialize()} just before the {@code WikiSubsystems} bundle
+     * <p>Called once from {@code initialize()} just before the {@code WikiSubsystems} bundle
      * is stashed on the {@code ServletContext}. The retrieval trio is
      * installed later into the shared set-once holder by
      * {@code patchContextRetrievalService}.</p>
@@ -580,8 +572,7 @@ public class WikiEngine implements Engine {
      * the subsystem failed to initialize or the engine ran without a
      * datasource.
      *
-     * <p>Phase 1 of the wikantik-main subsystem decomposition. New code
-     * should obtain Knowledge services this way; legacy code uses
+     * <p>New code should obtain Knowledge services this way; legacy code uses
      * {@link #getManager(Class)} until migrated.</p>
      */
     public com.wikantik.knowledge.subsystem.KnowledgeSubsystem.Services getKnowledgeSubsystem() {
@@ -614,8 +605,7 @@ public class WikiEngine implements Engine {
      * Returns the Core subsystem's services bundle, or {@code null} when the
      * engine has not yet completed initialization.
      *
-     * <p>Phase 2 of the wikantik-main subsystem decomposition. New code
-     * should obtain typed properties, the event bus, the metrics registry,
+     * <p>New code should obtain typed properties, the event bus, the metrics registry,
      * and the leaf managers (SystemPageRegistry, RecentArticlesManager)
      * through this accessor.</p>
      */
@@ -628,8 +618,7 @@ public class WikiEngine implements Engine {
      * when the engine booted without a configured datasource (unit-test
      * paths).
      *
-     * <p>Phase 3 of the wikantik-main subsystem decomposition. New code
-     * should obtain JDBC repositories / DAOs through this accessor; legacy
+     * <p>New code should obtain JDBC repositories / DAOs through this accessor; legacy
      * code constructs them inline until migrated.</p>
      */
     public com.wikantik.persistence.subsystem.PersistenceSubsystem.Services getPersistenceSubsystem() {
@@ -640,8 +629,7 @@ public class WikiEngine implements Engine {
      * Returns the Auth subsystem's services bundle, or {@code null} when
      * the engine has not yet completed initialization.
      *
-     * <p>Phase 4 of the wikantik-main subsystem decomposition. New code
-     * should obtain the auth managers, web-container authorizer, and
+     * <p>New code should obtain the auth managers, web-container authorizer, and
      * API-key service through this accessor.</p>
      */
     public com.wikantik.auth.subsystem.AuthSubsystem.Services getAuthSubsystem() {
@@ -652,8 +640,7 @@ public class WikiEngine implements Engine {
      * Returns the Page subsystem's services bundle, or {@code null} when
      * the engine has not yet completed initialization.
      *
-     * <p>Phase 5 of the wikantik-main subsystem decomposition. New code
-     * should obtain {@link com.wikantik.api.managers.PageManager},
+     * <p>New code should obtain {@link com.wikantik.api.managers.PageManager},
      * {@link com.wikantik.api.managers.AttachmentManager},
      * {@link com.wikantik.content.PageRenamer}, the page-save helper, and
      * the underlying {@link com.wikantik.api.providers.PageProvider} chain
@@ -667,13 +654,10 @@ public class WikiEngine implements Engine {
      * Returns the Rendering subsystem's services bundle, or {@code null}
      * when the engine has not yet completed initialization.
      *
-     * <p>Phase 6 of the wikantik-main subsystem decomposition. New code
-     * should obtain {@link com.wikantik.render.RenderingManager},
+     * <p>New code should obtain {@link com.wikantik.render.RenderingManager},
      * {@link com.wikantik.plugin.PluginManager},
      * {@link com.wikantik.filters.FilterManager}, and
-     * {@link com.wikantik.diff.DifferenceManager} through this accessor.
-     * Phase 6 Ckpt 4 will additionally expose the four decomposed
-     * SpamFilter helpers on the same record.</p>
+     * {@link com.wikantik.diff.DifferenceManager} through this accessor.</p>
      */
     public com.wikantik.render.subsystem.RenderingSubsystem.Services getRenderingSubsystem() {
         return subsystems.rendering();
@@ -683,12 +667,9 @@ public class WikiEngine implements Engine {
      * Returns the Search subsystem's services bundle, or {@code null}
      * when the engine has not yet completed initialization.
      *
-     * <p>Phase 7 of the wikantik-main subsystem decomposition. New code
-     * should obtain {@link com.wikantik.search.SearchManager},
+     * <p>New code should obtain {@link com.wikantik.search.SearchManager},
      * {@link com.wikantik.search.SearchProvider}, hybrid retrieval
-     * services, and the embedding pipeline through this accessor. Phase 7
-     * Ckpt 4 will additionally expose the three decomposed Lucene helpers
-     * on the same record.</p>
+     * services, and the embedding pipeline through this accessor.</p>
      */
     public com.wikantik.search.subsystem.SearchSubsystem.Services getSearchSubsystem() {
         return subsystems.search();
@@ -698,8 +679,7 @@ public class WikiEngine implements Engine {
      * Returns the Page Graph subsystem's services bundle, or {@code null}
      * when the engine has not yet completed initialization.
      *
-     * <p>Phase 9 Checkpoint 1 of the wikantik-main subsystem decomposition. New
-     * code should obtain {@link com.wikantik.api.pagegraph.StructuralIndexService},
+     * <p>New code should obtain {@link com.wikantik.api.pagegraph.StructuralIndexService},
      * {@link com.wikantik.api.pagegraph.PageGraphService},
      * {@link com.wikantik.api.managers.ReferenceManager}, and
      * {@link com.wikantik.admin.ContentIndexRebuildService} through this

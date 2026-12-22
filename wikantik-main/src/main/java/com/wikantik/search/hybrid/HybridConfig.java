@@ -26,6 +26,15 @@ import java.util.Properties;
  * resolved from a {@link Properties} bag with documented defaults; any value
  * that is present but malformed causes {@link #fromProperties(Properties)} to
  * throw {@link IllegalArgumentException}.
+ *
+ * @param enabled          whether hybrid retrieval runs at all; when false search is BM25-only
+ * @param pageAggregation  how chunk scores combine into one page score
+ * @param rrfK             reciprocal-rank-fusion smoothing constant, at least 1
+ * @param bm25Weight       weight of the BM25 list in fusion, 0 or more
+ * @param denseWeight      weight of the dense list in fusion, 0 or more
+ * @param rrfTruncate      leading items of each list that take part in fusion; 0 means the whole list
+ * @param denseChunkTop    nearest chunks fetched from the vector index per query (a count)
+ * @param densePageTop     pages kept after aggregating those chunks (a count)
  */
 public record HybridConfig(
     boolean enabled,

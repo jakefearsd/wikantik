@@ -49,6 +49,12 @@ public final class CitationRepository {
 
     private static final Logger LOG = LogManager.getLogger( CitationRepository.class );
 
+    /** Every column of a {@link CitationRow}, in the order {@link #rowFrom} reads them by name. */
+    private static final String SELECT_COLUMNS =
+            "id, source_canonical_id, target_canonical_id, target_heading_path, "
+          + "span_text, span_hash, claim_text, ordinal, pinned_target_version, status, "
+          + "first_seen, last_checked, last_status_change";
+
     private final Jdbc jdbc;
 
     public CitationRepository( final DataSource dataSource ) {
@@ -126,9 +132,7 @@ public final class CitationRepository {
     }
 
     public List< CitationRow > findAll() {
-        final String sql = "SELECT id, source_canonical_id, target_canonical_id, target_heading_path, "
-                         + "span_text, span_hash, claim_text, ordinal, pinned_target_version, status, "
-                         + "first_seen, last_checked, last_status_change FROM citations ORDER BY id";
+        final String sql = "SELECT " + SELECT_COLUMNS + " FROM citations ORDER BY id";
         try {
             return jdbc.query( sql, SqlBinder.NONE, CitationRepository::rowFrom );
         } catch ( final SQLException e ) {
@@ -187,10 +191,7 @@ public final class CitationRepository {
 
     private Map< String, CitationRow > loadExisting( final Connection conn,
                                                       final String sourceCanonicalId ) throws SQLException {
-        final String sql = "SELECT id, source_canonical_id, target_canonical_id, target_heading_path, "
-                         + "span_text, span_hash, claim_text, ordinal, pinned_target_version, status, "
-                         + "first_seen, last_checked, last_status_change "
-                         + "FROM citations WHERE source_canonical_id = ?";
+        final String sql = "SELECT " + SELECT_COLUMNS + " FROM citations WHERE source_canonical_id = ?";
         final List< CitationRow > rows = jdbc.query( conn, sql, ps -> ps.setString( 1, sourceCanonicalId ),
                 CitationRepository::rowFrom );
         final Map< String, CitationRow > map = new HashMap<>();
@@ -238,10 +239,7 @@ public final class CitationRepository {
     }
 
     private List< CitationRow > findBy( final String column, final String value ) {
-        final String sql = "SELECT id, source_canonical_id, target_canonical_id, target_heading_path, "
-                         + "span_text, span_hash, claim_text, ordinal, pinned_target_version, status, "
-                         + "first_seen, last_checked, last_status_change "
-                         + "FROM citations WHERE " + column + " = ? ORDER BY id";
+        final String sql = "SELECT " + SELECT_COLUMNS + " FROM citations WHERE " + column + " = ? ORDER BY id";
         try {
             return jdbc.query( sql, ps -> ps.setString( 1, value ), CitationRepository::rowFrom );
         } catch ( final SQLException e ) {

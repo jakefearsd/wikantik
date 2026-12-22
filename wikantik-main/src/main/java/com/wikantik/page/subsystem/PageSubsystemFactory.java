@@ -37,21 +37,17 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Properties;
 
 /**
  * Builds {@link PageSubsystem.Services} from {@link PageSubsystem.Deps}.
  *
- * <p>Phase 5 of the wikantik-main subsystem decomposition. See
- * {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.</p>
+ * <p>See {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.</p>
  *
- * <p>Phase 5 Checkpoint 1 locates the four manager-level objects on the
- * engine's legacy registry, mirroring the Auth pattern. Construction of
- * {@code DefaultPageManager} stays in {@code WikiEngine.initComponent}
- * for now; Ckpt 2 lifts the page-provider chain construction here, and
- * Ckpt 3 lifts the manager construction itself.</p>
+ * <p>{@link #create} locates the manager-level objects on the engine's legacy
+ * registry; {@code DefaultPageManager} itself is still constructed in
+ * {@code WikiEngine.initComponent}. {@link #buildProvider} builds the page-provider chain.</p>
  */
 public final class PageSubsystemFactory {
 
@@ -67,22 +63,19 @@ public final class PageSubsystemFactory {
     /**
      * Builds the {@link PageProvider} chain — caching wrapper (if enabled)
      * around the configured base provider (typically
-     * {@code VersioningFileProvider}). Lifted from {@code DefaultPageManager}'s
-     * constructor in Phase 5 Checkpoint 2 so the chain is owned by the
-     * subsystem boundary rather than the manager impl.
+     * {@code VersioningFileProvider}).
      *
-     * <p>Behaviour matches the original construction: read
-     * {@code CachingManager.CACHE_PAGES} to decide whether to wrap with
-     * {@code CachingProvider}; otherwise instantiate the class named by
-     * {@code wikantik.pageProvider}. The returned provider has been
-     * {@code initialize(engine, props)}-ed and is ready to use.</p>
+     * <p>When {@code CachingManager.CACHE_PAGES} is enabled the class is
+     * {@code CachingProvider}, which wraps the provider it builds from {@code wikantik.pageProvider};
+     * otherwise the class named by {@code wikantik.pageProvider} is used directly. The returned provider
+     * has been {@code initialize(engine, props)}-ed and is ready to use.</p>
      */
     public static PageProvider buildProvider( final Engine engine, final Properties props ) throws WikiException {
         Objects.requireNonNull( engine, "engine" );
         Objects.requireNonNull( props, "props" );
 
         final com.wikantik.cache.CachingManager cm = com.wikantik.core.subsystem.CoreSubsystemBridge.fromLegacyEngine( engine ).cachingManager();
-        final boolean useCache = cm != null ? cm.enabled( com.wikantik.cache.CachingManager.CACHE_PAGES ) : false;
+        final boolean useCache = cm != null && cm.enabled( com.wikantik.cache.CachingManager.CACHE_PAGES );
         final String classname = useCache
             ? "com.wikantik.providers.CachingProvider"
             : TextUtil.getRequiredProperty( props, PROP_PAGEPROVIDER );
@@ -105,8 +98,6 @@ public final class PageSubsystemFactory {
             // LOG.error justified: provider IO failure during boot is a fatal startup condition.
             LOG.error( "An I/O exception occurred while creating page provider {}: {}", classname, e.getMessage(), e );
             throw new WikiException( "Unable to start page provider: " + e.getMessage(), e );
-        } catch ( final NoSuchElementException e ) {
-            throw e;
         }
     }
 

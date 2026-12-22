@@ -63,7 +63,12 @@ final class RenameMove {
     }
 
     /**
+     * Moves the page, re-saves its text under the new name and returns what the rest of the rename needs. Not
+     * transactional: the page move and the attachment move are two steps, and a failure of the second (or of the
+     * re-save) leaves the page moved; only the collaboration registry is told whether the move happened.
+     *
      * @param referrersOf the pages whose links to the old page (or its attachments) the rename rewrites
+     * @throws WikiException when a page is missing or already exists, the text cannot be read, or a step fails
      */
     static Moved move( final Context context, final String renameFrom, final String renameTo,
                        final Function< Page, Set< String > > referrersOf ) throws WikiException {

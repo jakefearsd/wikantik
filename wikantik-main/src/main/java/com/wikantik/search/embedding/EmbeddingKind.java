@@ -26,6 +26,8 @@ package com.wikantik.search.embedding;
  * are embedding.
  */
 public enum EmbeddingKind {
+    /** A user search query. */
     QUERY,
+    /** A corpus text (page chunk) being indexed. */
     DOCUMENT
 }

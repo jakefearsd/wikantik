@@ -75,7 +75,7 @@ public abstract class AbstractLoginModule implements LoginModule {
     {
         removePrincipals( principals );
 
-        // Clear the principals/principalsToRemove sets
+        // Forget this module's principals: a later commit or logout must not touch the Subject again
         principals.clear();
 
         return true;
@@ -110,7 +110,7 @@ public abstract class AbstractLoginModule implements LoginModule {
         // If login did not succeed, clean up after ourselves
         removePrincipals( principals );
 
-        // Clear the principals/principalsToRemove sets
+        // Forget this module's principals: a later commit or logout must not touch the Subject again
         principals.clear();
 
         return false;
@@ -166,7 +166,7 @@ public abstract class AbstractLoginModule implements LoginModule {
     public final boolean logout() {
         removePrincipals( principals );
 
-        // Clear the principals/principalsToRemove sets
+        // Forget this module's principals: a later commit or logout must not touch the Subject again
         principals.clear();
 
         return true;

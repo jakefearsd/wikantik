@@ -22,12 +22,9 @@ import com.wikantik.api.core.Context;
 import com.wikantik.api.exceptions.RedirectException;
 
 /**
- * Word/IP regex blacklist + URL-count + page-name-length + UTF-8 trap bucket
- * of the decomposed SpamFilter.
+ * Word/IP regex blacklist and page-name-length bucket of the decomposed SpamFilter.
  *
- * <p>Owns the regex collections and their wiki-page-driven reload path.
- * Extracted from {@code SpamFilter} in Phase 6 Checkpoint 3 of the
- * wikantik-main subsystem decomposition.</p>
+ * <p>Owns the regex collections and their wiki-page-driven reload path.</p>
  */
 public interface SpamPatternMatcher {
 

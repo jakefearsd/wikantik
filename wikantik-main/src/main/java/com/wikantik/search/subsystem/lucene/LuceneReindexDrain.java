@@ -34,7 +34,7 @@ import java.util.Map;
  * the shared writer, committing once, and re-queueing or dropping pages that failed.
  *
  * <p>Split from {@link DefaultLuceneIndexer}. The queue list is the one the indexer (and, through it,
- * {@code LuceneSearchProvider.updates}) shares, and every queue field is guarded by it. A drain still runs
+ * {@code LuceneSearchProvider.updates}) shares, and every queue field is guarded by it. A drain runs
  * under the owning indexer's monitor, so it stays mutually exclusive with {@code pageRemoved},
  * {@code clearIndex} and {@code updateLuceneIndex}.</p>
  */
@@ -48,6 +48,11 @@ final class LuceneReindexDrain {
     private final DefaultLuceneIndexer owner;
     private final LuceneIndexStore store;
     private final LuceneIndexLifecycle lifecycle;
+    /**
+     * The shared queue. Each entry is {@code { Page page, String text, Long sequence }}: the page to write, its text
+     * at enqueue time, and its position in the save/removal order (see {@link #sequence}). Tests inject entries by
+     * reflection, so the {@code Object[]} shape is a contract.
+     */
     private final List<Object[]> updates;
 
     /** Pages taken off {@link #updates} by the running drain and not yet committed. Guarded by {@link #updates}. */
@@ -134,7 +139,7 @@ final class LuceneReindexDrain {
         }
     }
 
-    /** The body of {@link #indexBatch}; runs under the owning indexer's monitor, as the whole method did before the split. */
+    /** The body of {@link #indexBatch}; runs under the owning indexer's monitor. */
     private LuceneIndexer.DrainStats indexBatchLocked( final List<Object[]> batch, final List<Object[]> retry ) {
         final List<Object[]> toWrite = new ArrayList<>( batch.size() );
         for ( final Object[] item : batch ) {

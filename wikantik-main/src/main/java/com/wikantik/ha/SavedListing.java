@@ -41,6 +41,11 @@ final class SavedListing {
 
     private static final Logger LOG = LogManager.getLogger( SavedListing.class );
 
+    /** The longest {@link #saveWhenIdle} waits for the queues, whatever budget it is given. */
+    private static final Duration MAX_IDLE_WAIT = Duration.ofSeconds( 5 );
+    /** The queues must read idle on two checks this far apart. */
+    private static final long IDLE_CHECK_MILLIS = 100;
+
     private final Path file;
     private final BooleanSupplier queuesIdle;
     /** The last listing written to {@link #file} (or read from it at boot); an equal one is not written again. */
@@ -93,11 +98,11 @@ final class SavedListing {
     }
 
     /**
-     * Waits for idle queues (two checks 100 ms apart, within {@code budget} capped at 5 s) and saves {@code captured};
+     * Waits for idle queues (two checks 100 ms apart, within {@code budget}, capped at {@code MAX_IDLE_WAIT}, 5 s) and saves {@code captured};
      * otherwise WARN and the older file stays.
      */
     void saveWhenIdle( final PageListingSnapshot captured, final Duration budget ) {
-        final long limit = Math.min( Math.max( budget.toNanos(), 0L ), Duration.ofSeconds( 5 ).toNanos() );
+        final long limit = Math.min( Math.max( budget.toNanos(), 0L ), MAX_IDLE_WAIT.toNanos() );
         final long deadline = System.nanoTime() + limit;
         if ( !awaitIdleTwice( deadline ) ) {
             LOG.warn( "Not saving the page listing at shutdown: the search and ontology queues did not empty within "
@@ -118,11 +123,11 @@ final class SavedListing {
             } else {
                 idleChecks = 0;
             }
-            if ( System.nanoTime() + 100_000_000L > deadline ) {
+            if ( System.nanoTime() + IDLE_CHECK_MILLIS * 1_000_000L > deadline ) {
                 return false;
             }
             try {
-                Thread.sleep( 100 );
+                Thread.sleep( IDLE_CHECK_MILLIS );
             } catch ( final InterruptedException e ) {
                 Thread.currentThread().interrupt();
                 LOG.warn( "Interrupted while waiting for the index queues to empty before saving the page listing" );

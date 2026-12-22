@@ -37,10 +37,6 @@ import jakarta.servlet.http.HttpServletRequest;
  * Facade class for storing, retrieving and managing wiki groups on behalf of AuthorizationManager, JSPs and other presentation-layer
  * classes. GroupManager works in collaboration with a back-end {@link GroupDatabase}, which persists groups to permanent storage.
  * </p>
- * <p>
- * <em>Note: prior to JSPWiki 2.4.19, GroupManager was an interface; it is now a concrete, final class. The aspects of GroupManager
- * which previously extracted group information from storage (e.g., wiki pages) have been refactored into the GroupDatabase interface.</em>
- * </p>
  * @since 2.4.19
  */
 public interface GroupManager extends Initializable, Authorizer, WikiEventListener {
@@ -209,7 +205,7 @@ public interface GroupManager extends Initializable, Authorizer, WikiEventListen
      *
      * @param context the wiki context
      * @param name the Group name to test
-     * @throws WikiSecurityException if <code>session</code> is <code>null</code> or the Group name is illegal
+     * @throws WikiSecurityException if the Group name is a restricted name
      * @see Group#RESTRICTED_GROUPNAMES
      */
     void checkGroupName( final Context context, final String name ) throws WikiSecurityException;

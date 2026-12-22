@@ -72,6 +72,7 @@ final class UpdateRing {
         return out;
     }
 
+    /** A copy of the held updates, oldest first. */
     List< StoredUpdate > asList() {
         return List.copyOf( updates );
     }

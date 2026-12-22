@@ -54,6 +54,9 @@ import java.util.PropertyPermission;
  *  <p>When a WikiContext is created, it automatically associates a {@link WikiSession} object with the user's HttpSession. The
  *  WikiSession contains information about the user's authentication status, and is consulted by {@link #getCurrentUser()} object.</p>
  *  <p>Do not cache the page object that you get from the WikiContext; always use getPage()!</p>
+ *  <p>A WikiContext belongs to the one request or render that created it and is not thread-safe: its variables are a plain
+ *  {@link HashMap} and its page, command and template change as the request is processed. Use {@link #clone()} or
+ *  {@link #deepClone()} to hand a copy to another thread.</p>
  *
  *  <p>Internally, state is split across three scoped sub-objects:
  *  {@link RequestScope} (HTTP request, session, variables, command resolver),
@@ -539,7 +542,7 @@ public class WikiContext implements Context, Command {
     // -----------------------------------------------------------------------
 
     /**
-     *  Convenience method that gets the current user. Delegates the lookup to the WikiSession associated with this WikiContect.
+     *  Convenience method that gets the current user. Delegates the lookup to the WikiSession associated with this WikiContext.
      *  May return null, in case the current user has not yet been determined; or this is an internal system. If the WikiSession has not
      *  been set, <em>always</em> returns null.
      *
@@ -574,8 +577,8 @@ public class WikiContext implements Context, Command {
     }
 
     /**
-     *  Returns a URL from a page. It this WikiContext instance was constructed with an actual HttpServletRequest, we will attempt to
-     *  construct the URL using HttpUtil, which preserves the HTTPS portion if it was used.
+     *  Returns a URL for a page in the given request context, as built by the engine's URLConstructor; the request this
+     *  context was constructed with plays no part.
      *
      *  @param context The request context (e.g. WikiContext.UPLOAD)
      *  @param page The page to which to link

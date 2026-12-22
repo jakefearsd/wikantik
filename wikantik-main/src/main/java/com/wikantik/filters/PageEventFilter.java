@@ -126,8 +126,8 @@ public class PageEventFilter implements PageFilter {
     }
 
     /**
-     *  Fires a WikiPageEvent of the provided type and page name to all registered listeners. Only <tt>PAGE_LOCK</tt> and
-     *  <tt>PAGE_UNLOCK</tt> event types will fire an event; other event types are ignored.
+     *  Fires a WikiPageEvent of the provided type and page name to all registered listeners. Nothing is fired when no listener
+     *  is registered or when {@code type} is not a valid {@link WikiPageEvent} type.
      *
      * @see com.wikantik.event.WikiPageEvent
      * @param type      the WikiPageEvent type to be fired.

@@ -46,14 +46,16 @@ final class BootPreference {
     static final Duration YOUNG = Duration.ofMinutes( 5 );
 
     private final String version;
-    private final long lease;
+    /** The lease period, in nanoseconds. */
+    private final long leaseNanos;
+    /** The {@code System.nanoTime()}-scale instant this machine started; the {@code now} arguments are on the same clock. */
     private final long startedNanos;
     /** The database's now() at this machine's first successful lease read; null until then. */
     private Instant firstReadAt;
 
     BootPreference( final String version, final Duration lease, final long startedNanos ) {
         this.version = version;
-        this.lease = lease.toNanos();
+        this.leaseNanos = lease.toNanos();
         this.startedNanos = startedNanos;
     }
 
@@ -76,9 +78,9 @@ final class BootPreference {
     long need( final LeaseRow row, final long now ) {
         final boolean defer = defers( row, now );
         if ( row.released() ) {
-            return defer ? lease : 0;
+            return defer ? leaseNanos : 0;
         }
-        return defer ? 2 * lease : lease;
+        return defer ? 2 * leaseNanos : leaseNanos;
     }
 
     /**

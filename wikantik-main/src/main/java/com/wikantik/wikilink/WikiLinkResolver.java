@@ -54,6 +54,10 @@ public final class WikiLinkResolver {
 
     private record Folded( PageTitleLookup source, Map< String, String > byName, Map< String, String > byPhrase ) {}
 
+    /**
+     * One-entry cache of the case-folded index of the latest {@link PageTitleLookup} seen, shared by every resolver in
+     * the process and rebuilt when the lookup instance changes (the structural index hands out the same instance until a title or alias changes).
+     */
     private static final AtomicReference< Folded > FOLDED = new AtomicReference<>();
 
     private final ExactLookup exact;

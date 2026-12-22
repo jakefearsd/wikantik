@@ -72,14 +72,16 @@ import java.util.TimeZone;
  *       "excerpt": "First paragraph of content...",
  *       "changeNote": "Updated section X",
  *       "version": 5,
- *       "url": "/wiki/PageName"
+ *       "url": "/wiki/PageName",
+ *       "size": 1234
  *     }
  *   ],
- *   "total": 50,
  *   "returned": 10,
  *   "query": {
  *     "count": 10,
- *     "sinceDays": 30
+ *     "sinceDays": 30,
+ *     "includeExcerpt": true,
+ *     "excerptLength": 200
  *   }
  * }
  * }</pre>

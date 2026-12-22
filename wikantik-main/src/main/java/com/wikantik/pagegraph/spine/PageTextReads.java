@@ -73,7 +73,7 @@ final class PageTextReads {
         return text == null ? 1 : 0;
     }
 
-    /** @return {@code text}, or {@code ""} for one that could not be read (indexed blank, as before) */
+    /** @return {@code text}, or {@code ""} for one that could not be read (indexed blank) */
     static String orEmpty( final String text ) {
         return text == null ? "" : text;
     }

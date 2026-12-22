@@ -41,7 +41,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * Computes live values lazily, once per structural-index revision (never per request or per viewer), and expands
  * tokens against them. Expansion never throws: a source that fails on recompute is logged and its names resolve
- * unwired; a NotReadyException means "not ready yet" and the revision is not recorded, so the next call retries. When disabled, every token is served verbatim.
+ * unwired; a NotReadyException means "not ready yet" and the revision is not recorded, so the next call retries.
+ * When disabled, every token is served verbatim.
  */
 public final class DefaultLiveValues implements LiveValues {
 

@@ -55,11 +55,7 @@ public final class KnowledgeSubsystemFactory {
         final var meterReg    = core.meterRegistry();
 
         final ContentChunkRepository contentChunkRepo = persistence.contentChunks();
-        final ContentChunker chunker = new ContentChunker( new ContentChunker.Config(
-            TextUtil.getIntegerProperty( props, "wikantik.chunker.max_tokens", 512 ),
-            TextUtil.getIntegerProperty( props, "wikantik.chunker.merge_forward_tokens", 150 ),
-            TextUtil.getIntegerProperty( props, "wikantik.chunker.fragment_floor_tokens", 24 ),
-            TextUtil.getIntegerProperty( props, "wikantik.chunker.overlap_tokens", 40 ) ) );
+        final ContentChunker chunker = chunkerFrom( props );
         final ChunkProjector chunkProjector = meterReg != null
             ? new ChunkProjector( chunker, contentChunkRepo,
                 () -> TextUtil.getBooleanProperty( props, "wikantik.chunker.enabled", true ),
@@ -84,6 +80,15 @@ public final class KnowledgeSubsystemFactory {
             /*retrievalQualityRunner=*/    null,
             /*retrieval=*/                 new AtomicReference<>()
         );
+    }
+
+    /** A chunker sized by the {@code wikantik.chunker.*} keys; the one place their defaults live. */
+    static ContentChunker chunkerFrom( final java.util.Properties props ) {
+        return new ContentChunker( new ContentChunker.Config(
+            TextUtil.getIntegerProperty( props, "wikantik.chunker.max_tokens", 512 ),
+            TextUtil.getIntegerProperty( props, "wikantik.chunker.merge_forward_tokens", 150 ),
+            TextUtil.getIntegerProperty( props, "wikantik.chunker.fragment_floor_tokens", 24 ),
+            TextUtil.getIntegerProperty( props, "wikantik.chunker.overlap_tokens", 40 ) ) );
     }
 
     // -------------------------------------------------------------------------

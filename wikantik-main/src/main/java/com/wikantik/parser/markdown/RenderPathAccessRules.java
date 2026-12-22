@@ -72,7 +72,8 @@ public final class RenderPathAccessRules {
     /**
      * What the render path's parse makes of a page text: its access rules, and where it sees code, HTML, math and links
      * that carry a target. Every range is {@code {start, end}} in the page text (frontmatter included), half open, in
-     * document order per kind; nothing here is ever in the frontmatter, which the renderer never reads.
+     * document order per kind; nothing here is ever in the frontmatter, which the renderer never reads. The lists are
+     * filled by {@code ReaderStructure} while it reads the parse and are read-only for every other caller.
      *
      * @param rules the access rules the render path reads (see {@link #find})
      * @param code  inline code spans and code blocks the author wrote (a {@code $$} block's generated fence is math)

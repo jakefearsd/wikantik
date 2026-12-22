@@ -60,8 +60,8 @@ import java.util.Objects;
  * <li><code>modify</code>&nbsp;implies&nbsp;<code>edit</code>&nbsp;and&nbsp;<code>upload</code></li>
  * <li><code>edit</code>&nbsp;implies&nbsp;<code>comment</code>&nbsp;and&nbsp;<code>view</code></li>
  * <li><code>comment</code>&nbsp;and&nbsp;<code>upload</code>&nbsp;imply&nbsp;<code>view</code></li>
- * Targets that do not include a wiki prefix <i>never </i> imply others.
  * </ul>
+ * <p>Targets that do not include a wiki prefix <i>never </i> imply others.</p>
  * @since 2.3
  */
 public final class PagePermission extends Permission implements Serializable
@@ -255,7 +255,7 @@ public final class PagePermission extends Permission implements Serializable
 
     /**
      * Returns the name of the wiki containing the page represented by
-     * this permission; may return the wildcard string.
+     * this permission; may return the wildcard string, or {@code null} when the target names no wiki.
      * @return the wiki
      */
     public String getWiki()

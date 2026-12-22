@@ -28,7 +28,9 @@ import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 /**
  * The planned handover (design C7): the active container drains, closes its co-editing sessions, flushes the audit
@@ -52,7 +54,6 @@ import java.util.function.IntSupplier;
  *   <li>Co-editing: every live session stores its draft markers and every parked pull is answered.</li>
  *   <li>Active-only jobs off.</li>
  *   <li>The audit queue drains (gated on {@code Ha::mayWrite}, so it must run before the release closes the guard).</li>
-
  *   <li>{@link RoleMachine#release()}: the guard closes, the lease is handed back. A release that is not recorded
  *       (the row no longer names this holder at this epoch, or the database did not answer) is a lost lease: WARN,
  *       {@code ha.lease_lost}, no {@code ha.stepped_down}, {@link Outcome#LEASE_LOST}, and for a step-down
@@ -61,11 +62,11 @@ import java.util.function.IntSupplier;
  *   <li>Only if the in-flight wait ended with no write left and the lease was neither lost nor unreleased: the page
  *       listing the indexes reflect is captured just before the release (afterwards the other slot may promote and write
  *       the shared store; the capture adds a listing of the page store to the write pause) and saved after it, for the
- *       next start's catch-up ({@link
- *       StandbyCatchUp#saveCurrentListing}), after the lease is released so the takeover is never delayed by it, within
- *       what remains of the drain bound (at most 5 s). Residual window: an active-only job already running when the
- *       jobs flag was cleared can store a page between the listing's capture and its own enqueue; the guard, closed by
- *       the release, bounds it. A skipped save leaves the older file, which is always safe.</li>
+ *       next start's catch-up ({@link StandbyCatchUp#saveCurrentListing}), so the takeover is never delayed by the
+ *       save. It gets what remains of the drain bound, at most {@code MAX_LISTING_SAVE} (5 s). Residual window: an
+ *       active-only job already running when the jobs flag was cleared can store a page between the listing's capture
+ *       and its own enqueue; the guard, closed by the release, bounds it. A skipped save leaves the older file, which
+ *       is always safe.</li>
  *   <li>For a step-down, {@code HaExit.exit(0)}; a SIGTERM drain returns, as Tomcat is already stopping.</li>
  * </ol>
  * A failing step, an {@code Error} included, is logged by name and never stops the ones after it, and the release,
@@ -78,6 +79,8 @@ public final class Drain {
     private static final Logger LOG = LogManager.getLogger( Drain.class );
     private static final long POLL_MILLIS = 50;
     private static final long SLOW_CAPTURE_MILLIS = 2_000;
+    /** The most time the page-listing save may take, whatever is left of the drain bound. */
+    private static final Duration MAX_LISTING_SAVE = Duration.ofSeconds( 5 );
 
     /** What a call to {@link #stepDown} did. */
     public enum Outcome { DRAINED, NOT_ACTIVE, HOLD_SET, ALREADY_DRAINING, SINGLE_MODE, LEASE_LOST }
@@ -95,12 +98,13 @@ public final class Drain {
      * @param collab stores the co-editing markers and answers the parked pulls
      * @param jobsOff stops the active-only jobs
      * @param audit drains the audit queue
-     * @param listing captures the page listing the indexes reflect (before the release) and returns the saver to run after it (lease mode, D3.7)
+     * @param listing captures the page listing the indexes reflect (before the release) and returns the saver to run
+     *        after it (lease mode, D3.7)
      * @param clock measures the drain bound
      */
     public record Deps( RoleMachine machine, LeaseStore store, Duration drain, Duration readinessGrace,
                         IntSupplier inFlight, Runnable collab, Runnable jobsOff, Runnable audit,
-                        java.util.function.Supplier< java.util.function.Consumer< Duration > > listing,
+                        Supplier< Consumer< Duration > > listing,
                         MonotonicClock clock ) {
 
         /** A drain that saves no page listing, with no readiness grace. */
@@ -132,8 +136,9 @@ public final class Drain {
     private final CountDownLatch finished = new CountDownLatch( 1 );
     /** An interrupt seen during the sequence (only the one thread that won {@link #started} runs it). */
     private boolean interrupted;
-    /** Set by {@link #awaitInFlight}: no request that can write was left when the wait ended. */
+    /** Set by {@link #awaitInFlight}: no request that can write was left when the wait ended. Same thread only. */
     private boolean writesStopped;
+    /** The {@link MonotonicClock} reading at the drain's start, from which the drain bound counts. Same thread only. */
     private long drainStartNanos;
 
     public Drain( final Deps deps ) {
@@ -233,7 +238,7 @@ public final class Drain {
                             final boolean exitAfter, final boolean saveListing ) {
         final boolean[] released = new boolean[ 1 ];
         // Captured before the release: afterwards the other slot may promote and write the shared store.
-        final java.util.function.Consumer< Duration >[] saver = newSaverHolder();
+        final Consumer< Duration >[] saver = newSaverHolder();
         if ( saveListing ) {
             captureListing( saver );
         }
@@ -258,7 +263,7 @@ public final class Drain {
     }
 
     /** Captures the page listing into {@code saver[0]}, timing it: a slow capture lengthens the write pause. */
-    private void captureListing( final java.util.function.Consumer< Duration >[] saver ) {
+    private void captureListing( final Consumer< Duration >[] saver ) {
         final long captureStart = deps.clock().nanoTime();
         step( "capture the page listing", () -> saver[ 0 ] = deps.listing().get() );
         final long captureMillis = ( deps.clock().nanoTime() - captureStart ) / 1_000_000L;
@@ -270,8 +275,11 @@ public final class Drain {
         }
     }
 
-    /** Saves a captured listing within what is left of the drain bound (at most 5 s); no saver means none was captured. */
-    private void saveListing( final java.util.function.Consumer< Duration > saver ) {
+    /**
+     * Saves a captured listing within what is left of the drain bound (at most {@code MAX_LISTING_SAVE}); a null
+     * {@code saver} means none was captured.
+     */
+    private void saveListing( final Consumer< Duration > saver ) {
         if ( saver == null ) {
             LOG.warn( "Not saving the page listing: writes may still have been in flight or the capture failed; "
                     + "the older listing stays" );
@@ -283,12 +291,12 @@ public final class Drain {
             return;
         }
         step( "save the page listing", () -> saver.accept(
-                remaining.compareTo( Duration.ofSeconds( 5 ) ) > 0 ? Duration.ofSeconds( 5 ) : remaining ) );
+                remaining.compareTo( MAX_LISTING_SAVE ) > 0 ? MAX_LISTING_SAVE : remaining ) );
     }
 
     @SuppressWarnings( "unchecked" )
-    private static java.util.function.Consumer< Duration >[] newSaverHolder() {
-        return new java.util.function.Consumer[ 1 ];
+    private static Consumer< Duration >[] newSaverHolder() {
+        return new Consumer[ 1 ];
     }
 
     /**

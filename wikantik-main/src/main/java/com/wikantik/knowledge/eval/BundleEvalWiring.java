@@ -37,11 +37,18 @@ public final class BundleEvalWiring {
 
     private static final Logger LOG = LogManager.getLogger( BundleEvalWiring.class );
 
+    private static final String DEFAULT_CORPUS = "eval/bundle-corpus/queries.csv";
+    private static final int DEFAULT_PRECISION_K = 12;
     private static final String DEFAULT_EXTRA_CORPORA =
         "eval/bundle-corpus/queries-external.csv,eval/bundle-corpus/queries-absent.csv";
 
     private BundleEvalWiring() {}
 
+    /**
+     * @return a scheduler for the live bundle service, to be started by the caller; {@code null} when
+     *         {@code bundleService} is null. Its write seam is the {@link BundleEvalRunDao#insert} method
+     *         reference, so the DAO itself stays final and unseen by the scheduler.
+     */
     public static BundleEvalScheduler build( final BundleAssemblyService bundleService, final DataSource dataSource,
                                              final Properties props ) {
         if ( bundleService == null ) {
@@ -49,9 +56,9 @@ public final class BundleEvalWiring {
             return null;
         }
         final long interval = (long) TextUtil.getDoubleProperty( props, "wikantik.bundle.eval.interval.hours", 0 );
-        final int precisionK = (int) TextUtil.getDoubleProperty( props, "wikantik.bundle.eval.precision_k", 12 );
-        final String corpus = props == null ? "eval/bundle-corpus/queries.csv"
-            : props.getProperty( "wikantik.bundle.eval.corpus", "eval/bundle-corpus/queries.csv" );
+        final int precisionK = (int) TextUtil.getDoubleProperty( props, "wikantik.bundle.eval.precision_k", DEFAULT_PRECISION_K );
+        final String corpus = props == null ? DEFAULT_CORPUS
+            : props.getProperty( "wikantik.bundle.eval.corpus", DEFAULT_CORPUS );
         final List< Path > extraCorpora = Arrays.stream( TextUtil.getStringProperty( props,
                 "wikantik.bundle.eval.extra_corpora", DEFAULT_EXTRA_CORPORA ).split( "," ) )
             .map( String::trim ).filter( x -> !x.isEmpty() ).map( Path::of ).toList();
@@ -63,8 +70,6 @@ public final class BundleEvalWiring {
             thresholds, new BundleEvalRunDao( dataSource )::insert, configId, precisionK, interval );
         scheduler.setMayRun( com.wikantik.ha.Ha::isActive );
         return scheduler;
-        // NB: the 4th arg is a Consumer< BundleEvalRun > (the Task-4 write seam); the DAO stays final
-        // and we pass its ::insert method reference, not the DAO itself.
     }
 
     /** Loads thresholds from the sibling thresholds.properties next to the corpus; floors default to 0.0. */

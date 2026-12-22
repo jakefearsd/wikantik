@@ -64,8 +64,12 @@ public final class HaRuntime implements AutoCloseable {
     private final HaTicker ticker;
     private volatile StandbyCatchUp catchUp;
     private volatile Drain drain;
+    /** Guarded by this runtime's monitor, with {@link #watchingStopped}. */
     private CatchUpTicker catchUpTicker;
+    /** Set by {@link #stopWatching}: {@link #startWatching} then starts no catch-up thread. */
     private boolean watchingStopped;
+    // The chain links below are read and written only under Chain's lock (see Chain).
+    /** The guard that was installed when this runtime was, restored when it is removed from the chain. */
     private WriteGuard previousGuard;
     private HaRuntime previous;
     private HaRuntime next;

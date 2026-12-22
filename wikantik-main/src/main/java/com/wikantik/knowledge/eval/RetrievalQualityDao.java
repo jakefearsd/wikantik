@@ -48,6 +48,9 @@ public final class RetrievalQualityDao {
 
     private static final Logger LOG = LogManager.getLogger( RetrievalQualityDao.class );
 
+    /** Upper bound of {@link #recentRuns}' {@code limit}. */
+    private static final int MAX_RECENT_RUNS = 1000;
+
     /** A single (query_text, expected_ids) pair from the seed table. */
     public record EvalQuery( String queryId, String queryText, Set< String > expectedIds ) {}
 
@@ -120,12 +123,12 @@ public final class RetrievalQualityDao {
     /**
      * Recent runs in reverse-chronological order. {@code querySetId} and
      * {@code mode} are optional filters; pass {@code null} to skip either.
-     * {@code limit} is clamped to {@code [1, 1000]}.
+     * {@code limit} is clamped to {@code [1, MAX_RECENT_RUNS]} (1000).
      */
     public List< RetrievalRunResult > recentRuns( final String querySetId,
                                                   final RetrievalMode mode,
                                                   final int limit ) {
-        final int clamped = Math.max( 1, Math.min( limit, 1000 ) );
+        final int clamped = Math.max( 1, Math.min( limit, MAX_RECENT_RUNS ) );
         final StringBuilder sql = new StringBuilder(
             "SELECT run_id, query_set_id, started_at, finished_at, mode, "
                 + "ndcg_at_5, ndcg_at_10, recall_at_20, mrr FROM retrieval_runs " );

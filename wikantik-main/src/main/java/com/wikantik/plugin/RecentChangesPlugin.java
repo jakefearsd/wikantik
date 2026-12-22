@@ -263,7 +263,7 @@ public class RecentChangesPlugin extends AbstractReferralPlugin implements Plugi
     }
 
     
-    private boolean isSameDay( final Date a, final Date b ) {
+    private static boolean isSameDay( final Date a, final Date b ) {
         final Calendar aa = Calendar.getInstance(); aa.setTime( a );
         final Calendar bb = Calendar.getInstance(); bb.setTime( b );
 
@@ -294,7 +294,8 @@ public class RecentChangesPlugin extends AbstractReferralPlugin implements Plugi
         return new SimpleDateFormat( formatString, Locale.ROOT );
     }
     
-    private String get( final Map< String, String > params, final String defaultValue, final String paramName ) {
+    /** The parameter value, or {@code defaultValue} when it is absent (an empty value is kept, not defaulted). */
+    private static String get( final Map< String, String > params, final String defaultValue, final String paramName ) {
         final String value = params.get( paramName );
         return value == null ? defaultValue : value;
     }

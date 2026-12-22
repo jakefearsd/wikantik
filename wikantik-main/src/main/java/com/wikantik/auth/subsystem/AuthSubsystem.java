@@ -35,15 +35,10 @@ import jakarta.servlet.ServletContext;
 /**
  * Namespace for the Auth subsystem's input and output contracts.
  *
- * <p>Phase 4 of the wikantik-main subsystem decomposition. See
- * {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.</p>
- *
  * <p>Auth wraps the four core security managers (authentication,
- * authorization, users, groups) plus the web-container authorizer and
- * the API-key service behind a typed surface. Phase 4 Checkpoint 1
- * keeps {@link SecurityVerifier} as a single field; Checkpoint 3
- * decomposes it into {@code PolicyVerifier}, {@code ContainerRoleVerifier},
- * and {@code JaasVerifier}.</p>
+ * authorization, users, groups) plus the web-container authorizer, the
+ * API-key service, the ACL manager and the public-identity resolver behind a
+ * typed surface.</p>
  */
 public final class AuthSubsystem {
 
@@ -73,7 +68,7 @@ public final class AuthSubsystem {
      * What the Auth subsystem exposes to downstream consumers.
      *
      * <p>Every field is non-null after a successful
-     * {@link AuthSubsystemFactory#create} call, except:</p>
+     * {@link AuthSubsystemFactory#create} call on a fully wired engine, except:</p>
      *
      * <ul>
      *   <li>{@code webAuthorizer} is {@code null} when the configured
@@ -85,8 +80,7 @@ public final class AuthSubsystem {
      *       session-scoped (a fresh {@link SecurityVerifier} per admin
      *       request) and does not fit the engine-scoped typed-services
      *       bundle. Callers must instantiate {@link SecurityVerifier}
-     *       directly as before. This field is retained so that Checkpoint 5
-     *       can remove it cleanly if it remains unused.</li>
+     *       directly.</li>
      *   <li>{@code publicIdentity} is the stored-principal to display-name resolver
      *       ({@link PublicIdentity}); non-null from {@link AuthSubsystemFactory#create}
      *       (database-less when the user manager has none) but {@code null} when no

@@ -59,11 +59,12 @@ public final class LegacyScopeUseLog {
         }
         final Instant now = clock.instant();
         final String ip = request.getRemoteAddr();
-        final Instant previous = lastReported.get( key.id() + "|" + ip );
+        final String keyAndAddress = key.id() + "|" + ip;
+        final Instant previous = lastReported.get( keyAndAddress );
         if ( previous != null && now.isBefore( previous.plus( INTERVAL ) ) ) {
             return;
         }
-        lastReported.put( key.id() + "|" + ip, now );
+        lastReported.put( keyAndAddress, now );
         if ( lastReported.size() > PRUNE_THRESHOLD ) {
             lastReported.values().removeIf( at -> !now.isBefore( at.plus( INTERVAL ) ) );
         }

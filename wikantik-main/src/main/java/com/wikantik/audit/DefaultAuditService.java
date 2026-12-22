@@ -26,6 +26,18 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.atomic.AtomicLong;
 
+/**
+ * Bounded in-memory queue between the threads that record audit events and the single
+ * {@link AuditWriterThread} that persists them.
+ *
+ * <p>{@link #record} never blocks and never throws: when the queue is full the entry is dropped,
+ * counted in {@link #droppedCount()} and logged at WARN. Entries are therefore lost, not delayed, while
+ * the writer cannot keep up, for instance during a database outage (the writer itself retries a failed
+ * batch a few times before it too drops it). While this node is a standby the writer does not poll,
+ * so entries wait in the queue and overflow is counted as dropped. The queue is not persisted:
+ * entries still queued when the JVM dies are lost. {@link #drainTo}, {@link #pollOne} and
+ * {@link #queued} are for the writer thread.</p>
+ */
 public final class DefaultAuditService implements AuditService {
 
     private static final Logger LOG = LogManager.getLogger( DefaultAuditService.class );

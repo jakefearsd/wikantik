@@ -45,9 +45,8 @@ import java.util.Optional;
  * during a full rebuild; exposed through {@link DefaultStructuralIndexService} as the query
  * substrate. All list results are defensively copied at construction time.
  *
- * <p>Cluster, tag, page-descriptor, and canonical-id state are maintained here.
- * Typed-relation edges were removed in Tasks 7–9 (2026-05-02) when the upstream
- * consumers were deleted.
+ * <p>Cluster, tag, page-descriptor, and canonical-id state are maintained here; page-to-page
+ * links are the Page Graph's concern, not this projection's.
  */
 public final class StructuralProjection {
 
@@ -105,7 +104,7 @@ public final class StructuralProjection {
      *  {@code machine-learning-ops} is never a member of {@code machine-learning}.</p>
      */
     private List< PageDescriptor > membersOf( final String cluster ) {
-        // De-duplicated by canonical_id: since Phase 5 one page may name both a parent and its
+        // De-duplicated by canonical_id: one page may name both a parent and its
         // own sub-cluster, in which case it is reached twice — directly and through the
         // descendant walk — and would inflate every member count a curator reads.
         final Map< String, PageDescriptor > out = new LinkedHashMap<>();
@@ -142,7 +141,7 @@ public final class StructuralProjection {
                       p.slug(), p.canonicalId(), StructuralConflict.Kind.CLUSTERLESS_HUB,
                       "hub page declares no cluster, so it declares nothing" ) ) );
 
-        // Phase 5: hubs stay scalar. A hub naming several clusters declares only the first;
+        // Hubs stay scalar. A hub naming several clusters declares only the first;
         // the rest are ordinary memberships, and the discrepancy is burned down on /admin/drift.
         byType.getOrDefault( PageType.HUB, List.of() ).stream()
               .filter( p -> p.clusters().size() > 1 )
@@ -212,8 +211,7 @@ public final class StructuralProjection {
                 hubByCluster.get( name ),
                 pages,
                 tagDist,
-                pages.stream().map( PageDescriptor::updated ).filter( Objects::nonNull )
-                     .max( Instant::compareTo ).orElse( null ) ) );
+                lastUpdated( pages ) ) );
     }
 
     public List< TagSummary > listTags( final int minPages ) {
@@ -227,7 +225,7 @@ public final class StructuralProjection {
     public List< PageDescriptor > listPagesByFilter( final StructuralFilter filter ) {
         return byCanonicalId.values().stream()
                 .filter( p -> filter.type().map( t -> t == p.type() ).orElse( true ) )
-                // Phase 5: a page matches if ANY of its memberships is the cluster or beneath it.
+                // A page matches if ANY of its memberships is the cluster or beneath it.
                 .filter( p -> filter.cluster()
                         .map( c -> p.clusters().stream()
                                     .anyMatch( m -> ClusterPath.isSelfOrDescendant( m, c ) ) )

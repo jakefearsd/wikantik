@@ -29,8 +29,8 @@ import java.util.Objects;
  * name resolves the answer is null (ruling R14), so the session's own labels apply: a participant's {@code "Editor <n>"},
  * which keeps several nameless authors apart, and the {@code "Unknown contributor"} of the contributor list. No name
  * resolves when {@link PublicIdentity} answers blank, one of its placeholders ({@link PublicIdentity#UNKNOWN},
- * {@link PublicIdentity#UNKNOWN_CONTRIBUTOR}), the key itself (it passes an unknown principal through unchanged, and
- * that is the login), or fails. {@link PublicIdentity#FORMER_MEMBER} is a public label and is kept.
+ * {@link PublicIdentity#UNKNOWN_CONTRIBUTOR}), the key itself while no account has that login (it passes an unknown principal through
+ * unchanged, and that is the login), or fails. {@link PublicIdentity#FORMER_MEMBER} is a public label and is kept.
  */
 public final class PublicIdentityCollabIdentity implements CollabIdentity {
 

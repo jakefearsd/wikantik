@@ -41,9 +41,8 @@ public class MarkdownRenderer extends WikiRenderer {
 	public MarkdownRenderer( final Context context, final WikiDocument doc ) {
 		super( context, doc );
 		this.allowHtml = context.getBooleanWikiProperty( MarkupParser.PROP_ALLOWHTML, false );
-		// The previous implementation instantiated a full throwaway MarkdownParser
-		// (building a second flexmark Parser) just to read the image-inlining
-		// default and the engine-cached pattern list. Read both directly.
+		// Reads the image-inlining default and the engine-cached pattern list directly: a MarkdownParser would
+		// build a second flexmark Parser just to report them.
 		renderer = HtmlRenderer.builder( MarkdownDocument.options( context,
 				MarkupParser.DEFAULT_IMAGE_INLINING,
 				MarkupParser.inlineImagePatterns( context.getEngine() ) ) ).build();

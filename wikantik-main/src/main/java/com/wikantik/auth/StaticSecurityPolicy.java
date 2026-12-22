@@ -33,6 +33,7 @@ import java.security.Permission;
 import java.security.Principal;
 import java.security.ProtectionDomain;
 import java.security.cert.Certificate;
+import java.util.Collections;
 import java.util.Map;
 import java.util.Properties;
 import java.util.WeakHashMap;
@@ -54,8 +55,8 @@ final class StaticSecurityPolicy {
 
     private static final Logger LOG = LogManager.getLogger( DefaultAuthorizationManager.class );
 
-    /** Cache for storing ProtectionDomains used to evaluate the local policy. */
-    private final Map< Principal, ProtectionDomain > cachedPds = new WeakHashMap<>();
+    /** ProtectionDomains per principal for the file policy; consulted by concurrent permission checks, hence synchronized. */
+    private final Map< Principal, ProtectionDomain > cachedPds = Collections.synchronizedMap( new WeakHashMap<>() );
 
     private volatile LocalPolicy localPolicy;
 
@@ -128,7 +129,7 @@ final class StaticSecurityPolicy {
             return false;
         }
 
-        // File-based policy path (existing behavior)
+        // File-based policy path
         final LocalPolicy currentPolicy = localPolicy;
         if ( currentPolicy == null ) {
             LOG.warn( "Local security policy not yet initialized - denying access for permission: {}", permission );

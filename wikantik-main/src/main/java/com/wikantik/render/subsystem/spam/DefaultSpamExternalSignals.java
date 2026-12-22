@@ -36,9 +36,7 @@ import java.util.function.BiFunction;
  * Default implementation of {@link SpamExternalSignals}.
  *
  * <p>Owns the Akismet client (lazy-initialised on first use) and the two
- * request-field traps (bot-trap + UTF-8 sentinel).
- * Moved verbatim from {@code SpamFilter} in Phase 6 Checkpoint 3 of the
- * wikantik-main subsystem decomposition.</p>
+ * request-field traps (bot-trap + UTF-8 sentinel).</p>
  */
 public class DefaultSpamExternalSignals extends AbstractSpamStrategy implements SpamExternalSignals {
 

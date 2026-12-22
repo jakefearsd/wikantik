@@ -37,8 +37,8 @@ import java.util.concurrent.locks.ReentrantLock;
  * base as one server update and the meta restored by server meta ops, stored together with a snapshot of the reset draft
  * in one all-or-nothing step ({@link CollabStore#appendWithSnapshot}) and only then applied in memory (the base itself
  * does not change). The diff runs outside the session lock (as publish's does); a push landing meanwhile moves the head
- * and the diff is taken again, under the lock after {@value #ATTEMPTS} tries. A discard clears the contributors (its snapshot carries none, durably) and emits
- * {@code draft-state} after {@code draft-discarded}.
+ * and the diff is taken again, under the lock after {@value #ATTEMPTS} tries. A discard clears the contributors
+ * (its snapshot carries none, durably) and emits {@code draft-state} after {@code draft-discarded}.
  */
 final class DraftDiscard {
 
@@ -56,6 +56,11 @@ final class DraftDiscard {
         this.audit = audit;
     }
 
+    /**
+     * Discards the draft on behalf of {@code by}, called with the session's base lock held and the session lock not
+     * held; the answer is 200 (accepted), 423 while a publish is pending or 503 when the store failed. Stores and
+     * state changes happen under the session lock; {@code completions} collects what runs after it is released.
+     */
     PushResponse reset( final Participant by, final Answers answers, final List< Runnable > completions ) {
         for( int attempt = 1; attempt <= ATTEMPTS; attempt++ ) {
             final String doc;

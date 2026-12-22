@@ -21,6 +21,7 @@ package com.wikantik.modules;
 import java.util.Collection;
 
 
+/** Registry of the modules (plugins and filters) one manager knows, with their compatibility rules. */
 public interface ModuleManager {
 
     /** Location of the property-files of plugins. (Each plugin should include this property-file in its jar-file) */
@@ -37,8 +38,8 @@ public interface ModuleManager {
     /**
      * Returns the {@link WikiModuleInfo} information about the provided moduleName.
      *
-     * @param moduleName
-     * @return The wikiModuleInfo
+     * @param moduleName the module's common name, see {@link WikiModuleInfo#getName()}
+     * @return The wikiModuleInfo, or {@code null} if the manager has no such module
      */
     WikiModuleInfo getModuleInfo( String moduleName );
 

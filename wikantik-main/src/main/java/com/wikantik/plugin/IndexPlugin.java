@@ -46,7 +46,7 @@ import java.util.stream.Collectors;
  *  The default is to include all pages.
  *  <p>
  *  This is a rewrite of the earlier JSPWiki IndexPlugin using JDOM2.
- 8  </p>
+ *  </p>
  *  <p>
  *  Parameters (from AbstractReferralPlugin):
  *  </p>
@@ -61,7 +61,7 @@ public class IndexPlugin extends AbstractReferralPlugin implements Plugin {
 
     private static final Logger LOG = LogManager.getLogger(IndexPlugin.class);
 
-    private final Namespace xmlns_XHTML = Namespace.getNamespace("http://www.w3.org/1999/xhtml");
+    private static final Namespace XHTML_NAMESPACE = Namespace.getNamespace("http://www.w3.org/1999/xhtml");
     
     /**
      * {@inheritDoc}
@@ -78,7 +78,7 @@ public class IndexPlugin extends AbstractReferralPlugin implements Plugin {
             final List<String> pages = listPages(context,include,exclude);
             PageSubsystemBridge.fromLegacyEngine( context.getEngine() ).pages().getPageSorter().sort(pages);
             char initialChar = ' ';
-            Element currentDiv = new Element("div",xmlns_XHTML);            
+            Element currentDiv = new Element("div",XHTML_NAMESPACE);
             for( final String name : pages ) {
                 if( StringUtils.isNotBlank( name ) &&  name.charAt(0) != initialChar ) {
                     if ( initialChar != ' ' ) {
@@ -105,7 +105,7 @@ public class IndexPlugin extends AbstractReferralPlugin implements Plugin {
     }
 
     private Element getLink( final String href, final String content ) {
-        final Element a = new Element( "a", xmlns_XHTML );
+        final Element a = new Element( "a", XHTML_NAMESPACE );
         a.setAttribute( "href", href );
         a.addContent( content );
         return a;
@@ -113,7 +113,7 @@ public class IndexPlugin extends AbstractReferralPlugin implements Plugin {
 
     private Element makeHeader( final String initialChar ) {
         final Element span = getElement( "span", "section" );
-        final Element a = new Element( "a", xmlns_XHTML );
+        final Element a = new Element( "a", XHTML_NAMESPACE );
         a.setAttribute( "id", initialChar );
         a.addContent( initialChar );
         span.addContent( a );
@@ -121,7 +121,7 @@ public class IndexPlugin extends AbstractReferralPlugin implements Plugin {
     }
 
     private Element getElement( final String gi, final String classValue ) {
-        final Element elt = new Element( gi, xmlns_XHTML );
+        final Element elt = new Element( gi, XHTML_NAMESPACE );
         elt.setAttribute( "class", classValue );
         return elt;
     }

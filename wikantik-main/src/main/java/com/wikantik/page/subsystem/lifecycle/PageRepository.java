@@ -32,9 +32,7 @@ import java.util.Set;
  * Storage-access façade over {@link PageProvider}.
  *
  * <p>Owns every read / write / exists / version / delete / sort operation
- * that touches the underlying page store. Extracted from
- * {@code DefaultPageManager} in Phase 5 Checkpoint 3 of the wikantik-main
- * subsystem decomposition.</p>
+ * that touches the underlying page store; {@code DefaultPageManager} delegates to it.</p>
  */
 public interface PageRepository {
 

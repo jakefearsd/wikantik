@@ -30,24 +30,23 @@ import java.util.Arrays;
  * <p>Resolves special pages, JSPs and Commands on behalf of a Engine. CommandResolver will automatically resolve page names
  * with singular/plural variants. It can also detect the correct Command based on parameters supplied in an HTTP request, or due to the
  * JSP being accessed.</p>
- * <p>
  * <p>CommandResolver's static {@link #findCommand(String)} method is the simplest method; it looks up and returns the Command matching
- * a supplied wiki context. For example, looking up the request context <code>view</code> returns {@link PageCommand#VIEW}. Use this method
+ * a supplied wiki context. For example, looking up the request context <code>view</code> returns {@link GenericCommand#PAGE_VIEW}. Use this method
  * to obtain static Command instances that aren't targeted at a particular page or group.</p>
  * <p>For more complex lookups in which the caller supplies an HTTP request, {@link #findCommand(HttpServletRequest, String)} will
  * look up and return the correct Command. The String parameter <code>defaultContext</code> supplies the request context to use
  * if it cannot be detected. However, note that the default wiki context may be overridden if the request was for a "special page."</p>
  * <p>For example, suppose the Engine's properties specify a special page called <code>UserPrefs</code> that redirects to
  * <code>UserPreferences.jsp</code>. The ordinary lookup method {@linkplain #findCommand(String)} using a supplied context <code>view</code>
- * would return {@link PageCommand#VIEW}. But the {@linkplain #findCommand(HttpServletRequest, String)} method, when passed the same context
+ * would return {@link GenericCommand#PAGE_VIEW}. But the {@linkplain #findCommand(HttpServletRequest, String)} method, when passed the same context
  * (<code>view</code>) and an HTTP request containing the page parameter value <code>UserPrefs</code>, will instead return
- * {@link WikiCommand#PREFS}.</p>
+ * {@link GenericCommand#WIKI_PREFS}.</p>
  *
  * @since 2.4.22
  */
 public interface CommandResolver {
 
-    /** Prefix in jspwiki.properties signifying special page keys. */
+    /** Prefix in wikantik.properties signifying special page keys. */
     String PROP_SPECIALPAGE = "wikantik.specialPage.";
 
     /**
@@ -76,7 +75,7 @@ public interface CommandResolver {
      * this method will return a "targeted" Command that includes the resolved WikiPage as the target. (See {@link #resolvePage(HttpServletRequest, String)}
      * for the resolution algorithm). Specifically, the Command will return a non-<code>null</code> value for
      * its {@link Command#getTarget()} method.</p>
-     * <p><em>Note: if this method determines that the Command is the VIEW PageCommand, then the Command returned will always be targeted to
+     * <p><em>Note: if this method determines that the Command is the VIEW page command, then the Command returned will always be targeted to
      * the front page.</em></p>
      *
      * @param request the HTTP request; if <code>null</code>, delegates to {@link #findCommand(String)}

@@ -47,9 +47,6 @@ import java.util.Properties;
 /**
  * Builds {@link SearchSubsystem.Services} from {@link SearchSubsystem.Deps}.
  *
- * <p>Phase 7 Checkpoint 1 of the wikantik-main subsystem decomposition.
- * See {@code docs/superpowers/plans/2026-05-07-decomposition-phase-7-search-subsystem.md}.</p>
- *
  * <p>Pulls every Search-owned service off the engine's legacy manager
  * registry. Every field is constructed earlier in
  * {@code WikiEngine.initialize()} (specifically
@@ -60,10 +57,8 @@ import java.util.Properties;
  * shape as a missing legacy manager.</p>
  *
  * <p>The three Lucene helper slots ({@code luceneIndexer},
- * {@code luceneSearcher}, {@code luceneIndexLifecycle}) are
- * unconditionally {@code null} in Checkpoint 1. Checkpoint 3 decomposes
- * {@code LuceneSearchProvider}; Checkpoint 4 populates them off the live
- * provider via accessors.</p>
+ * {@code luceneSearcher}, {@code luceneIndexLifecycle}) are read off the
+ * live {@code LuceneSearchProvider} through its accessors.</p>
  *
  * <p>Extraction constraint: every {@code engine.getManager(...)} call must
  * stay lexically inside {@link #create} — the frozen
@@ -80,6 +75,11 @@ public final class SearchSubsystemFactory {
 
     private SearchSubsystemFactory() {}
 
+    /**
+     * Assembles the search slots from managers the engine has already registered; null slots mean the
+     * feature is not wired (embeddings off, no DataSource). The {@code getManager} calls stay in this
+     * method on purpose: {@code DecompositionArchTest} pins their location.
+     */
     public static SearchSubsystem.Services create( final SearchSubsystem.Deps deps ) {
         Objects.requireNonNull( deps, "deps" );
         // deps.core(), deps.persistence(), deps.page(), deps.knowledge() are reserved for future
@@ -203,7 +203,7 @@ public final class SearchSubsystemFactory {
      * disabled, wireHybridRetrieval failed, or direct factory use in tests) — and even then,
      * a null DataSource must degrade (matching SearchWiringHelper's own catch-and-warn
      * behaviour) rather than throw and crash engine boot. "inmemory" stays the fallback
-     * default here (unchanged from before this fix) — it is the one backend that never
+     * default here — it is the one backend that never
      * needs a DataSource, so it is the safest thing to fall back to when properties
      * aren't even available (e.g. a bare mocked Engine in a unit test).</p>
      */
@@ -244,8 +244,7 @@ public final class SearchSubsystemFactory {
     }
 
     /**
-     * Phase 7 Ckpt 4: pull the three Lucene helpers off the decomposed
-     * LuceneSearchProvider facade (Ckpt 3) when the configured provider
+     * Pulls the three Lucene helpers off the LuceneSearchProvider facade when the configured provider
      * is in fact Lucene. A non-Lucene SearchProvider (e.g. a future
      * alternative impl, or a test mock) leaves the slots null — same
      * shape as a missing legacy manager — and we LOG.warn so the gap
@@ -273,7 +272,7 @@ public final class SearchSubsystemFactory {
         return new LuceneHelperRefs( luceneIndexer, luceneSearcher, luceneIndexLifecycle );
     }
 
-    /** Bundles the three decomposed-Lucene helper slots (Ckpt 4). */
+    /** Bundles the three Lucene helper slots. */
     private record LuceneHelperRefs(
         LuceneIndexer        luceneIndexer,
         LuceneSearcher       luceneSearcher,

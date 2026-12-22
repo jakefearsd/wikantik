@@ -29,8 +29,10 @@ import com.wikantik.api.pages.SaveOutcome;
  * Orchestrates the page-save lifecycle: pre-save filtering, persistence,
  * post-save filtering, and search re-indexing.
  *
- * <p>Extracted from {@code DefaultPageManager} in Phase 5 Checkpoint 3 of the
- * wikantik-main subsystem decomposition.</p>
+ * <p>Order of a save: a guard pre-check (an identical text ends the save here as unchanged), the
+ * pre-save filters (a {@code FilterException} refuses the save before anything is written), then under the
+ * page's save lock the authoritative guard check, the access-rule shape check and the write, and after the
+ * lock is released the post-save filters and the search re-index.</p>
  */
 public interface PageLifecycle {
 

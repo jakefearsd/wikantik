@@ -27,7 +27,8 @@ import java.util.Optional;
 
 /**
  * Re-extracts derived wiki pages from their retained source attachments, clobbering the
- * machine-owned body while preserving human curation (tags, type, verification, etc.).
+ * machine-owned body (ADR-0004: hand edits to the body are lost) while preserving human curation
+ * in the frontmatter (tags, type, verification, etc.).
  *
  * <p>Reflow delegates entirely to {@link DerivedPageIngestionService#ingest} with
  * {@code force=true}, so all extraction + metadata-merge semantics are DRY (no
@@ -224,7 +225,7 @@ public class DerivedReflowService {
             .filter( Optional::isPresent )
             .map( Optional::get )
             .filter( DerivedPage::isDerived )
-            .filter( meta -> isStale( meta ) )
+            .filter( this::isStale )
             .count();
     }
 

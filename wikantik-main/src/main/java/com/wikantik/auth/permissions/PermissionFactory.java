@@ -27,7 +27,7 @@ import com.wikantik.api.core.Page;
  *  Provides a factory for Permission objects.  Since the Permissions are immutable,
  *  and creating them takes a bit of time, caching them makes sense.
  *  <p>
- *  This class stores the permissions in a static HashMap.
+ *  This class stores the permissions in a static bounded cache (50,000 entries).
  *  @since 2.5.54
  */
 public final class PermissionFactory
@@ -38,12 +38,9 @@ public final class PermissionFactory
     private PermissionFactory() {}
 
     /**
-     * Bounded, lock-free-on-hit cache of immutable PagePermission objects.
-     * Replaces the legacy synchronized(WeakHashMap) keyed by XOR'd hashcodes,
-     * which (a) took a process-global monitor on every permission check and
-     * (b) could return the wrong permission on a hashcode collision.
-     * Keyed by a value-based {@link CacheKey} record (not a delimiter-joined
-     * String) so a wiki/page boundary such as ("My Wiki","Test") can never
+     * Bounded, lock-free-on-hit cache of immutable PagePermission objects: no global monitor on a permission check,
+     * and no wrong hit on a hashcode collision, because it is keyed by a value-based {@link CacheKey} record (not a delimiter-joined
+     * String), so a wiki/page boundary such as ("My Wiki","Test") can never
      * collide with ("My","Wiki Test").
      */
     private static final Cache< CacheKey, PagePermission > CACHE =

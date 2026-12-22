@@ -33,7 +33,6 @@ public interface InternationalizationManager {
 
     /** The name of the ResourceBundle which contains any and all JSPWiki core resource strings.  It's value is {@value}. */
     String CORE_BUNDLE = "CoreResources";
-    // public static final String JSPWIKI_BUNDLE = "jspwiki";
 
     /**
      *  Returns a String from the CORE_BUNDLE using English as the default locale.
@@ -51,8 +50,8 @@ public interface InternationalizationManager {
      *
      *  @param bundle The ResourceBundle to find.  Must exist.
      *  @param locale The Locale to use.  Set to null to get the default locale.
-     *  @return A localized string
-     *  @throws MissingResourceException If the key cannot be located at all, even from the default locale.
+     *  @return The bundle for the locale
+     *  @throws MissingResourceException If the bundle cannot be located at all, even for the default locale.
      */
     default ResourceBundle getBundle( final String bundle, Locale locale ) throws MissingResourceException {
         if( locale == null ) {

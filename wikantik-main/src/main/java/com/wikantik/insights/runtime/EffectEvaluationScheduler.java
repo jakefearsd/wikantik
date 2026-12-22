@@ -48,6 +48,7 @@ public final class EffectEvaluationScheduler implements AutoCloseable {
     private final EffectEvaluator evaluator;
     private final long intervalHours;
     private final Clock clock;
+    /** Guarded by this: set by {@link #start()}, shut down by {@link #stop()}. */
     private ScheduledExecutorService executor;
     /** Role gate (blue/green stage C): checked per run; {@code Ha::isActive} in production. */
     private volatile BooleanSupplier mayRun = () -> true;
@@ -68,7 +69,7 @@ public final class EffectEvaluationScheduler implements AutoCloseable {
     }
 
     /** Starts the timer (no-op when the evaluator is absent or intervalHours &lt;= 0). */
-    public void start() {
+    public synchronized void start() {
         if ( evaluator == null || intervalHours <= 0 ) {
             LOG.info( "effect evaluation scheduler disabled (interval={}h, evaluator={})",
                     intervalHours, evaluator == null ? "absent" : "present" );
@@ -99,7 +100,7 @@ public final class EffectEvaluationScheduler implements AutoCloseable {
         }
     }
 
-    public void stop() {
+    public synchronized void stop() {
         if ( executor != null ) {
             executor.shutdownNow();
         }

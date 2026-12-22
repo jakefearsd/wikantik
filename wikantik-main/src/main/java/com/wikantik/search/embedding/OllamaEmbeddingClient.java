@@ -182,7 +182,7 @@ public class OllamaEmbeddingClient implements TextEmbeddingClient {
 
         if( resp.statusCode() / 100 != 2 ) {
             final int status = resp.statusCode();
-            final boolean isTransient = status == 503 || status == 429 || status >= 500;
+            final boolean isTransient = isTransientStatus( status );
             LOG.warn( "Ollama embed returned HTTP {} for model {}: {}",
                       status, config.resolvedOllamaTag(), resp.body() );
             throw new EmbeddingException( "Ollama embed HTTP " + status + ": " + resp.body(), isTransient );
@@ -216,7 +216,7 @@ public class OllamaEmbeddingClient implements TextEmbeddingClient {
                 }
                 if( resp.statusCode() / 100 != 2 ) {
                     final int status = resp.statusCode();
-                    final boolean isTransient = status == 503 || status == 429 || status >= 500;
+                    final boolean isTransient = isTransientStatus( status );
                     LOG.warn( "Ollama embed returned HTTP {} for model {}: {}",
                               status, config.resolvedOllamaTag(), resp.body() );
                     throw new CompletionException(
@@ -224,6 +224,11 @@ public class OllamaEmbeddingClient implements TextEmbeddingClient {
                 }
                 return parseEmbeddings( resp.body(), batch.size() );
             } );
+    }
+
+    /** Whether an HTTP status is worth retrying: 429 (rate limited) or any 5xx (the backend is loading or overloaded). */
+    private static boolean isTransientStatus( final int status ) {
+        return status == 429 || status >= 500;
     }
 
     /** Parses and validates the top-level response shape: valid JSON, a JSON object,

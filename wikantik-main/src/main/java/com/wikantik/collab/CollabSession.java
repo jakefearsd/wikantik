@@ -93,7 +93,7 @@ import java.util.function.Function;
  * ({@code published}, {@code publish-failed}, {@code external-change}, {@code oversize}) ride on pull the same way
  * ({@link PullCursor}).</p>
  *
- * <p><b>Lifecycle</b> (Phase 2, {@link Lifecycle}): joins, leaves, timeouts and evictions emit participant events; an
+ * <p><b>Lifecycle</b> ({@link Lifecycle}): joins, leaves, timeouts and evictions emit participant events; an
  * eviction carries a reason ({@link #LOST_EDIT}, {@link #SIGNED_OUT}, {@link #ACCOUNT_DELETED}) and leaves a bounded
  * tombstone, so the participant's later calls answer 403 {@code evicted} with that reason. {@link #rekey} follows a
  * rename ({@code page-renamed}; former names still resolve) and {@link #freeze} a delete ({@code page-deleted}): a
@@ -161,7 +161,7 @@ public final class CollabSession {
     /** The audit and metrics ports (section 9, 12.3); guarded, so neither throws. */
     private final CollabAudit audit;
     private final CollabMetrics metrics;
-    /** Created here and not yet joined: the first join may seed initial text (A11). */
+    /** Created here and not yet joined: the first join may seed initial text (A11). Guarded by {@link #lock}. */
     private boolean fresh;
 
     private CollabSession( final SessionRecord record, final CollabPorts ports, final CollabConfig config,
@@ -241,7 +241,7 @@ public final class CollabSession {
         d.meta = MetaJson.normalise( l.meta() );
         d.metaSeq = l.record().metaSeq();
         // the stored marker can be older than edits only the log records (a crash before the markers were stored):
-        // later markers, and the truncations they allow, must carry the newest (final review I1)
+        // later markers, and the truncations they allow, must carry the newest
         d.lastEditAt = SessionLoader.later( l.record().lastEditAt(), ports.store().newestLoggedEdit( id ).orElse( null ) );
         d.lastSnapshotVersion = l.snapshotVersion();
         d.contributors = l.contributors();
@@ -768,8 +768,8 @@ public final class CollabSession {
      * Section 7.4: merges the page's versions after the base up to {@code latest}, each diffed against its predecessor,
      * detected by content hash (A1), so a repeated or stale event merges nothing, an overwrite without a new version is
      * still merged, and a page recreated under the draft (its versions restarted below the base) is merged. While a
-     * publish is in its save the change is queued and merged when the publish ends (A3). Called by the page listener
-     * (Phase 2), by {@link #load} and by publish (the backstop). Participants who lost {@code edit} are evicted afterwards
+     * publish is in its save the change is queued and merged when the publish ends (A3). Called by the page listener,
+     * by {@link #load} and by publish (the backstop). Participants who lost {@code edit} are evicted afterwards
      * (A5). A failure is logged and retried by {@link #settle}.
      */
     public void reconcile( final PageState latest ) {
@@ -893,7 +893,7 @@ public final class CollabSession {
         }
     }
 
-    // ---- registry hooks (Task 5) -------------------------------------------------------------------------------
+    // ---- registry hooks -------------------------------------------------------------------------------
 
     /**
      * What {@link CollabSessionRegistry} needs from a session beyond the request API: its participants, whether it has
@@ -1038,8 +1038,8 @@ public final class CollabSession {
          * 403 {@code evicted}), in one step under the session lock, unless a publish is running or its marker is stored:
          * then nothing runs, nobody is evicted and false is returned. No publish can start in between, so a purge never
          * tells clients {@code purged} and then keeps the draft for a publish that started meanwhile; and a
-         * {@code delete} that throws evicts nobody (the exception propagates), so nobody is told a kept draft was removed
-         * (final review M1). Completions run after the lock is released.
+         * {@code delete} that throws evicts nobody (the exception propagates), so nobody is told a kept draft was removed.
+         * Completions run after the lock is released.
          */
         static boolean deleteThenEvictAllUnlessPublishing( final CollabSession s, final String reason,
                                                            final Runnable delete ) {
@@ -1146,7 +1146,7 @@ public final class CollabSession {
         }
 
         /**
-         * Plan decision 7, after a publish's re-check (A5): when it answered 200, evicted {@code lost} participants and
+         * After a publish's re-check (A5): when it answered 200, evicted {@code lost} participants and
          * left nobody while unpublished changes remain, the draft is orphaned: audited, not frozen (an administrator
          * can purge it; anyone with {@code edit} can still open it).
          */
@@ -1177,7 +1177,7 @@ public final class CollabSession {
         }
 
         /**
-         * Final review item 6: whether {@code r}'s author may take a seat. True while it holds fewer than {@code max}
+         * Whether {@code r}'s author may take a seat. True while it holds fewer than {@code max}
          * (its stale entry that {@code r} replaces not counted); else its longest-idle seat, when last seen before
          * {@code idleBefore}, leaves as timed out (its next request rejoins) and true; else false.
          */

@@ -33,8 +33,8 @@ import java.util.function.Predicate;
 
 /**
  * Shared post-assembly ACL gate for the REST and MCP briefing surfaces, and the <b>single source of
- * pin warnings</b>. The assembler is ACL-agnostic (like {@code DefaultBundleAssemblyService}) and no
- * longer emits {@code "unknown pin: ..."} warnings; this gate owns them entirely, applied AFTER the
+ * pin warnings</b>. The assembler is ACL-agnostic (like {@code DefaultBundleAssemblyService}) and emits
+ * no {@code "unknown pin: ..."} warnings; this gate owns them entirely, applied AFTER the
  * view filter so restricted pages are indistinguishable from nonexistent ones.
  *
  * <p><b>Existence-oracle defence.</b> Without this gate an anonymous caller could distinguish three
@@ -120,8 +120,8 @@ public final class BriefingAclGate {
             }
         }
 
-        // Non-pin warnings (cluster, cap, degraded, ...) pass through unchanged; the assembler no
-        // longer emits any pin warnings, so pin warnings are appended here in request order.
+        // Non-pin warnings (cluster, cap, degraded, ...) pass through unchanged; the assembler emits no
+        // pin warnings, so pin warnings are appended here in request order.
         final List< String > warnings = new ArrayList<>( original.warnings() );
         final Set< String > seen = new LinkedHashSet<>();
         if ( requestedPins != null ) {

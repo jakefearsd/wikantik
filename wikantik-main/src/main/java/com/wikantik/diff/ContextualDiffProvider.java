@@ -60,7 +60,9 @@ public class ContextualDiffProvider implements DiffProvider {
      */
     public static final String PROP_UNCHANGED_CONTEXT_LIMIT = "wikantik.contextualDiffProvider.unchangedContextLimit";
 
-    // These fields are public and configured in code rather than via wikantik.properties.
+    // The markup fields below are public, non-final and not read from wikantik.properties: a caller (the tests, for one)
+    // replaces them before the first diff is made and never afterwards, because makeDiffHtml reads them without
+    // synchronisation beyond its own lock. Making them private would need the tests that set them to change.
     // Spans could carry a title= attribute to give hover info; they currently do not.
 
     public boolean emitChangeNextPreviousHyperlinks = true;
@@ -88,8 +90,9 @@ public class ContextualDiffProvider implements DiffProvider {
     public String LINE_BREAK_HTML = "<br />";
     public String ALTERNATING_SPACE_HTML = "&nbsp;";
 
-    // This one, I will make property file based...
+    /** "No limit" for the unchanged context: half of {@code Integer.MAX_VALUE}, so {@code 2 * limit} cannot overflow an int. */
     private static final int LIMIT_MAX_VALUE = (Integer.MAX_VALUE /2) - 1;
+    /** How many elements of unchanged text are shown on each side of a change; set from {@link #PROP_UNCHANGED_CONTEXT_LIMIT}. */
     private int unchangedContextLimit = LIMIT_MAX_VALUE;
 
 

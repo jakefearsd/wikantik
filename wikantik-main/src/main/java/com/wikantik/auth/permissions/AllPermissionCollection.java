@@ -40,10 +40,10 @@ public class AllPermissionCollection extends PermissionCollection
     protected final Map<Permission, Permission> permissions    = new ConcurrentHashMap<>();
 
     /**
-     * Adds an AllPermission object to this AllPermissionCollection. If this
-     * collection was previously marked read-only, or if the permission supplied
-     * is not of type {@link AllPermission}, a {@link SecurityException} is
-     * thrown.
+     * Adds a permission to this collection. If this collection was previously marked read-only a
+     * {@link SecurityException} is thrown; if the permission supplied is not one of the JSPWiki permission types
+     * ({@link PermissionChecks#isJSPWikiPermission}) an {@link IllegalArgumentException} is thrown. The read-only
+     * check comes second, so a read-only collection also refuses a foreign type with the latter.
      * @see java.security.PermissionCollection#add(java.security.Permission)
      * 
      * @param permission {@inheritDoc}

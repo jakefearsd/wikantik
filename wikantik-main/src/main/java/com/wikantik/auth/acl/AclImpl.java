@@ -63,6 +63,12 @@ public class AclImpl implements com.wikantik.api.core.Acl, Serializable {
         return principals.toArray( new Principal[0] );
     }
 
+    /**
+     * Whether the ACL already holds an entry for the same principal name. A principal's name, not its type, identifies
+     * an entry, so a user and a group of the same name collide.
+     *
+     * @throws IllegalArgumentException if {@code entry} or any held entry has no principal
+     */
     private boolean hasEntry( final AclEntry entry ) {
         if( entry == null ) {
             return false;

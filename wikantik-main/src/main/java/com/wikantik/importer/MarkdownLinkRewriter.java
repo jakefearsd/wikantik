@@ -36,11 +36,17 @@ final class MarkdownLinkRewriter {
      */
     private static final Pattern LINK = Pattern.compile(
             "(!?)\\[([^\\[\\]\\n]*)\\]\\((?:<([^>\\[\\n]+)>|([^)\\[\\s]+))(?:\\s+\"[^\"\\n]*\")?\\)" );
+    private static final String NOTE_SUFFIX = ".md";
     private static final Pattern SCHEME = Pattern.compile( "^(?:[A-Za-z][A-Za-z0-9+.-]*:|//|www\\.).*", Pattern.DOTALL );
 
     private MarkdownLinkRewriter() {
     }
 
+    /**
+     * Rewrites links and images in {@code prose} (code is already excluded by the caller): external, scheme-less
+     * {@code //} and {@code #anchor} destinations and links that do not resolve to a vault note or file are left as
+     * written; the rest become {@code [[wikilinks]]} / {@code ![[embeds]]}.
+     */
     static String rewrite( final String prose, final RewriteCtx ctx ) {
         final Matcher m = LINK.matcher( prose );
         final StringBuilder sb = new StringBuilder();
@@ -69,14 +75,14 @@ final class MarkdownLinkRewriter {
         final int hash = decoded.indexOf( '#' );
         final String path = hash < 0 ? decoded : decoded.substring( 0, hash );
         final String frag = hash < 0 ? null : RewriteCtx.blockFragment( decoded.substring( hash + 1 ) );
-        final String out = path.toLowerCase( java.util.Locale.ROOT ).endsWith( ".md" )
+        final String out = path.toLowerCase( java.util.Locale.ROOT ).endsWith( NOTE_SUFFIX )
                 ? note( bang, aliasPart, path, frag, ctx ) : file( bang, aliasPart, path, frag, ctx );
         return out == null ? whole : out;
     }
 
     private static String note( final String bang, final String aliasPart, final String path, final String frag,
                                 final RewriteCtx ctx ) {
-        final String page = path.substring( 0, path.length() - 3 );
+        final String page = path.substring( 0, path.length() - NOTE_SUFFIX.length() );
         final LinkTarget lt = ctx.targets.page( page, ctx.fromPath, true );
         final String name;
         switch ( lt.kind() ) {

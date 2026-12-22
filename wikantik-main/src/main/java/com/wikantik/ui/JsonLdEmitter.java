@@ -31,9 +31,8 @@ import java.util.TimeZone;
  * Builds the JSON-LD structured-data blocks emitted by
  * {@link SemanticHeadRenderer#renderHead}: the main Article/CollectionPage
  * document, the BreadcrumbList for clustered non-hub pages, and the
- * homepage-only WebSite + SearchAction block. Split out of
- * {@code SemanticHeadRenderer} — the field-emission order and string content
- * are copied verbatim, so output is byte-identical to before the split.
+ * homepage-only WebSite + SearchAction block. The field-emission order and
+ * string content are the page's structured-data output, so change them only on purpose.
  */
 final class JsonLdEmitter {
 
@@ -60,11 +59,10 @@ final class JsonLdEmitter {
     }
 
     private static void appendTypeAndHubParts( final StringBuilder sb, final PageSeoModel model ) {
+        sb.append( "\"@type\":" ).append( jsonStr( model.schemaType() ) ).append(',');
         if ( !model.isHub() ) {
-            sb.append( "\"@type\":" ).append( jsonStr( model.schemaType() ) ).append(',');
             return;
         }
-        sb.append( "\"@type\":" ).append( jsonStr( model.schemaType() ) ).append(',');
         sb.append( "\"name\":" ).append( jsonStr( model.safePageName() ) ).append(',');
         // hasPart describes what the cluster actually contains, so it is sourced from real
         // cluster membership. Frontmatter `related` is the fallback for when the structural
@@ -133,7 +131,7 @@ final class JsonLdEmitter {
             appendRelatedLinks( sb, model.related(), model.safeBaseUrl() );
         }
         appendVideos( sb, model.videos() );
-        // Additive: link the schema.org entity to its dereferenceable RDF resource (Phase 6).
+        // Link the schema.org entity to its dereferenceable RDF resource.
         final String canonicalId = model.canonicalId();
         if ( canonicalId != null && !canonicalId.isBlank() ) {
             sb.append( ",\"sameAs\":" ).append( jsonStr( Iris.page( canonicalId ) ) );

@@ -22,16 +22,18 @@ import java.util.List;
 
 /** Dynamic-N selector: count of candidates whose denseScore ≥ topSimilarity·retainRatio
  *  (order-independent), clamped [1, maxSections]. Disabled, or a non-dense path
- *  ({@code topSimilarity < 0}), or an empty list all return {@code maxSections} (the fixed cut —
- *  byte-identical to pre-knee behaviour). */
+ *  ({@code topSimilarity < 0}), or an empty list all return {@code maxSections} (the fixed cut). */
 record KneeCutoff( boolean enabled, double retainRatio ) {
 
+    /** Retain ratio used when none (or an out-of-range one) is configured. */
+    static final double DEFAULT_RETAIN_RATIO = 0.5;
+
     static KneeCutoff disabled() {
-        return new KneeCutoff( false, 0.5 );
+        return new KneeCutoff( false, DEFAULT_RETAIN_RATIO );
     }
 
     static KneeCutoff of( final boolean enabled, final double retainRatio ) {
-        final double r = ( retainRatio > 0.0 && retainRatio <= 1.0 ) ? retainRatio : 0.5;
+        final double r = ( retainRatio > 0.0 && retainRatio <= 1.0 ) ? retainRatio : DEFAULT_RETAIN_RATIO;
         return new KneeCutoff( enabled, r );
     }
 

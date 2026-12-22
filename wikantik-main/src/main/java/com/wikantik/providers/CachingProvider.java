@@ -61,7 +61,15 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  *  <p>
  *  Heavily based on ideas by Chris Brooking.
  *  <p>
- *  Since 2.10 uses the Ehcache library.
+ *  <b>Locking.</b> One read-write lock orders cache loads against writes: a miss loads under the read lock; every
+ *  write ({@code putPageText}, {@code deletePage}, {@code deleteVersion}, {@code movePage}) and the all-pages refresh
+ *  hold the write lock across the underlying provider call and the cache invalidation that follows it, so no load
+ *  can store a pre-write value after the invalidation.  A cache hit takes no lock.  The write lock does not make a
+ *  write atomic on disk: that is the guarantee of the underlying provider.  If the provider throws, {@code putPageText}
+ *  leaves the caches as they were, while {@code deletePage} (which clears first) and {@code movePage} (which clears in
+ *  a finally) have already emptied theirs, so the next read reloads from the store.
+ *  The caches themselves are {@link CachingManager} regions ({@code CACHE_PAGES}, {@code CACHE_PAGES_TEXT},
+ *  {@code CACHE_PAGES_HISTORY}).
  *
  *  @since 1.6.4
  */
@@ -101,6 +109,7 @@ public class CachingProvider implements PageProvider {
     private CachingManager cachingManager;
     private PageProvider provider;
     private Engine engine;
+    /** The running directory watcher; null when the watcher is disabled or the real provider is not file-based. */
     private PageDirectoryWatcher pageDirectoryWatcher;
     /** The external-change processing for a file-based store: the watcher, started only when it is enabled. */
     private PageDirectoryWatcher externalChanges;
@@ -113,7 +122,11 @@ public class CachingProvider implements PageProvider {
     /** Timestamp when the all-pages cache was last populated */
     private final AtomicLong allPagesLastRefresh = new AtomicLong( 0L );
 
-    /** Count of pages in the cache */
+    /**
+     * Rough page count, set from the provider at each all-pages refresh and then moved by this provider's own saves
+     * and deletes. Only {@link #pageExists(String)} reads it, to decide whether the page cache could have evicted
+     * an entry; it is not a reliable count (every save adds one, whether or not the page was new).
+     */
     private final AtomicLong pages = new AtomicLong( 0L );
 
     /**

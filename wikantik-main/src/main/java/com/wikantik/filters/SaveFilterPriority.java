@@ -36,7 +36,8 @@ package com.wikantik.filters;
  *   <li>{@link #SCHEMA_VALIDATION} (-1006)</li>
  *   <li>{@link #MATH_VALIDATION} (-1007)</li>
  * </ol>
- * Filters configured from XML register at 0, ahead of everything here except the first two.
+ * Filters configured from XML register at {@code FilterManager.USER_FILTER_PRIORITY} (0), so they run
+ * after {@link #CITATION_LINK_RENDERING} and ahead of every other filter listed here.
  */
 public final class SaveFilterPriority {
 

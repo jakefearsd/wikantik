@@ -24,12 +24,11 @@ import java.util.function.Supplier;
 /**
  * Single-entry property cache implementation.
  * <p>
- * This is the original cache behavior - it only caches the last accessed
- * page's properties. When iterating through version history for a single page,
+ * Caches only the last accessed page's properties. When iterating through version history for a single page,
  * this provides excellent performance because the same property file is read
  * repeatedly. However, alternating between different pages causes cache misses.
  * <p>
- * Thread-safe through atomic reference updates.
+ * Thread-safe: the entry is an immutable record held in a volatile field, replaced whole.
  *
  * @since 2.12.3
  */

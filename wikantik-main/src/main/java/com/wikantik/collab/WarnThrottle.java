@@ -26,8 +26,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Keeps collaboration's per-request refusal WARNs (a malformed or oversize body, a malformed push or seed, a join of a
- * page a rename is moving into) to one a minute per key (a participant, an author, or a client address): a client stuck repeating a refused request, several times a
- * second, would otherwise flood the log. {@link #admit} says whether this one warns, and how many were kept quiet since
+ * page a rename is moving into) to one a minute per key (a participant, an author, or a client address): a client
+ * stuck repeating a refused request, several times a second, would otherwise flood the log. {@link #admit} says whether this one warns, and how many were kept quiet since
  * the last; callers log the quiet ones at DEBUG. The map is bounded: past {@link #MAX_KEYS} keys, expired windows are
  * dropped.
  */

@@ -32,10 +32,14 @@ import java.util.Optional;
  * Stores a source document as an attachment, extracts its body via a {@link SourceExtractor},
  * and saves (or updates) a derived wiki page carrying {@code derived_from} provenance frontmatter.
  *
- * <p>The service is designed for unit-testability through three narrow functional seams:
- * {@link AttachmentStore}, {@link PageReader}, and {@link PageWriter}.  Production wiring
- * (a later task) binds these to the real {@code AttachmentManager} and {@code PageSaveHelper};
- * tests supply lightweight fakes.
+ * <p>The body of a derived page is owned by the extractor (ADR-0004): every ingest that is not
+ * deduplicated by SHA replaces the whole body, discarding hand edits. Only frontmatter survives
+ * an update (see {@code buildMetadata}).
+ *
+ * <p>The extraction and storage steps are reached through narrow functional seams:
+ * {@link AttachmentStore}, {@link PageReader}, {@link PageWriter} and {@link PageDeleter}.
+ * {@link DerivedIngestionServiceFactory} binds them to the real {@code AttachmentManager} and
+ * {@code PageSaveHelper}; tests supply lightweight fakes.
  */
 public class DerivedPageIngestionService {
 
@@ -117,13 +121,16 @@ public class DerivedPageIngestionService {
      *
      * <ol>
      *   <li>Compute the SHA-256 of {@code source} and derive the stable page name from {@code filename}.</li>
+     *   <li>If the page exists but is not derived, return {@link IngestResult#failed}: a human-authored
+     *       page is never overwritten.</li>
      *   <li>If the page already exists as a derived page with the same SHA and {@code opts.force()} is false,
      *       return {@link IngestResult#unchanged}.</li>
-     *   <li>Store the raw bytes as an attachment on the page.</li>
      *   <li>Extract the markdown body via {@link SourceExtractor}; return {@link IngestResult#failed} on empty.</li>
      *   <li>Build frontmatter metadata (preserve existing body-independent curation on update;
      *       set {@code type} / {@code title} only when not already present).</li>
-     *   <li>Write the page.</li>
+     *   <li>Write the page (it must exist before an attachment can be stored against it).</li>
+     *   <li>Store the raw bytes as an attachment on the page; if that fails, a newly created page is
+     *       deleted again and the result is {@link IngestResult#failed}.</li>
      *   <li>Return {@link IngestResult#created} or {@link IngestResult#updated}.</li>
      * </ol>
      *
@@ -145,7 +152,7 @@ public class DerivedPageIngestionService {
         final String pageName = DerivedPage.pageNameFor( filename );
 
         try {
-            // Step 2 — overwrite guard + dedup check
+            // Overwrite guard + dedup check
             final Optional< Map< String, Object > > existing = pageReader.readMetadata( pageName );
             final boolean pageExists = existing.isPresent();
 
@@ -165,7 +172,7 @@ public class DerivedPageIngestionService {
                 }
             }
 
-            // Step 3 — extract (performed before page write and attachment; no I/O side-effects)
+            // Extract before any write, so a failed extraction leaves the wiki untouched
             final ExtractionResult er = extractor.extract(
                 new ByteArrayInputStream( source ), contentType, filename );
             if ( er.isEmpty() ) {
@@ -174,10 +181,10 @@ public class DerivedPageIngestionService {
                 return IngestResult.failed( pageName, "empty extraction" );
             }
 
-            // Step 4 — build metadata
+            // Build metadata
             final Map< String, Object > metadata = buildMetadata( existing, filename, sha, er, opts );
 
-            // Step 5 — write page first.
+            // Write the page first.
             // The page must exist before an attachment can be stored against it (the
             // attachment manager enforces that the parent page exists). Writing first
             // ensures the parent is present regardless of whether it is a new page or
@@ -185,7 +192,7 @@ public class DerivedPageIngestionService {
             // step below subsequently fails.
             pageWriter.write( pageName, er.markdownBody(), metadata, opts.author() );
 
-            // Step 6 — store attachment (parent page now exists).
+            // Store the attachment (the parent page now exists).
             // If storage fails on a NEW page, roll back the page write so we don't
             // leave a page without its source attachment.  On an UPDATE we preserve
             // the pre-existing page content.
@@ -210,7 +217,7 @@ public class DerivedPageIngestionService {
                 }
             }
 
-            // Step 7 — return outcome
+            // Outcome
             return pageExists ? IngestResult.updated( pageName ) : IngestResult.created( pageName );
 
         } catch ( final Exception e ) {

@@ -47,8 +47,8 @@ import java.util.Set;
  * title/summary pointer. Only {@code cluster} (tier 1) pointers are capped at {@code pointersMax};
  * {@code cited} pointers are bounded by the scope's own cited cap and pins are never capped.
  * Out-of-scope retrieval hits become {@code elsewhere} pointers with their own cap. It owns only
- * the pin/scope/elsewhere → {@link BriefingItem} concern, split out of
- * {@code DefaultBriefingAssemblyService.Assembly} (God Class burn-down).</p>
+ * the pin/scope/elsewhere → {@link BriefingItem} concern; {@code DefaultBriefingAssemblyService.Assembly}
+ * drives it. One instance serves one briefing on one thread.</p>
  */
 final class ItemAssembler {
 

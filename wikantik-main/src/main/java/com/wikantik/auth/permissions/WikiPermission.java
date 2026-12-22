@@ -25,7 +25,7 @@ import java.util.Arrays;
 import java.util.Locale;
 
 /**
- * <p> Permission to perform an global wiki operation, such as self-registering
+ * <p> Permission to perform a global wiki operation, such as self-registering
  * or creating new pages. Permission actions include: <code>createGroups</code>,
  * <code>createPages</code>, <code>editPreferences</code>,
  * <code>editProfile</code>, <code>login</code> and <code>export</code>. </p> <p>The target is
@@ -154,8 +154,8 @@ public final class WikiPermission extends Permission implements Serializable
     }
 
     /**
-     * Returns the name of the wiki containing the page represented by this
-     * permission; may return the wildcard string.
+     * Returns the name of the wiki this permission applies to; the wildcard string
+     * when it applies to all wikis (also when constructed with a {@code null} wiki).
      * @return the wiki
      */
     public String getWiki()

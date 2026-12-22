@@ -31,7 +31,7 @@ import com.wikantik.markdown.nodes.WikantikLink;
  */
 public class LocalFootnoteLinkNodePostProcessorState implements NodePostProcessorState< WikantikLink > {
 
-    final Context wikiContext;
+    private final Context wikiContext;
 
     public LocalFootnoteLinkNodePostProcessorState( final Context wikiContext ) {
         this.wikiContext = wikiContext;

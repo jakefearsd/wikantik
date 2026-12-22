@@ -48,7 +48,7 @@ import java.util.function.Function;
  * <p>It runs after callouts are built and {@code {…}} attributes are attached (so the block structure is the one
  * {@code BlockIds} parses) and before the native-wikilink post-processor replaces an embed-only paragraph by its embed.
  * That paragraph's ordinal is then simply absent from the HTML; every later block keeps its own. The plugin / link
- * post-processor is left unordered against it (it runs first, as before): it only changes inline content, never which
+ * post-processor is left unordered against it (it runs first): it only changes inline content, never which
  * blocks there are, and making it run after the attributes post-processor would orphan a link's {@code {.cls}}.
  *
  * <p>An orphan standalone marker (nothing before it to tag) becomes an empty {@code <span id="^id"

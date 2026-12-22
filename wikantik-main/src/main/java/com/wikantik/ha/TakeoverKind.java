@@ -24,10 +24,12 @@ import java.util.Locale;
 public enum TakeoverKind {
     PLANNED, UNPLANNED;
 
+    /** The lowercase value stored in the lease row. */
     public String column() {
         return name().toLowerCase( Locale.ROOT );
     }
 
+    /** The kind stored as {@code value}, or null when the column is null; unknown text throws {@link IllegalArgumentException}. */
     public static TakeoverKind fromColumn( final String value ) {
         return value == null ? null : valueOf( value.toUpperCase( Locale.ROOT ) );
     }

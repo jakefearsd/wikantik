@@ -33,7 +33,7 @@ import java.util.Properties;
  *
  * <p>Extracted from {@link WikiEngine} so the engine class stays a facade. Invariant: it is only called from the
  * {@code static synchronized} {@code getInstance} overloads, so the check-then-create below runs under the
- * {@code WikiEngine} class lock. Logs under the {@code WikiEngine} logger, as before the move.</p>
+ * {@code WikiEngine} class lock. Logs under the {@code WikiEngine} logger.</p>
  */
 final class WikiEngineInstances {
 
@@ -63,7 +63,6 @@ final class WikiEngineInstances {
 
                 engine = new WikiEngine( context, appid );
                 try {
-                    //  Note: May be null, if JSPWiki has been deployed in a WAR file.
                     engine.start( effective );
                     LOG.info( "Root path for this Wiki is: '{}'", engine.getRootPath() );
                 } catch( final Exception e ) {

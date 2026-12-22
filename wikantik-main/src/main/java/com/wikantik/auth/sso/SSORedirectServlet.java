@@ -45,7 +45,10 @@ import java.util.Optional;
  * <p>
  * This servlet is mapped to {@code /sso/login} and accepts an optional
  * {@code client_name} parameter to select the SSO client (e.g., "OidcClient"
- * or "SAML2Client"). If not specified, the first configured client is used.
+ * or "SAML2Client"). If not specified, the first configured client is used. An optional {@code return}
+ * parameter names the page to land on afterwards; it is kept only if {@link SsoReturnPath#sanitize} accepts it.
+ * The servlet answers 404 when SSO is not enabled, and sends the user to {@code /login?error=...} when no client
+ * can be found or the redirect cannot be built.
  * </p>
  *
  * @since 3.1

@@ -21,8 +21,6 @@ package com.wikantik.render.subsystem.spam;
 /**
  * Internal value type representing a tracked host (IP address) entry used for
  * temporary banning and rate-limit tracking.
- * Extracted from {@code SpamFilter} in Phase 6 Checkpoint 3 of the
- * wikantik-main subsystem decomposition.
  */
 public record SpamHost( String address, SpamChange change, long addedTime, long releaseTime ) {
 

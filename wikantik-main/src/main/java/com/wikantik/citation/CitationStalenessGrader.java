@@ -38,6 +38,13 @@ public final class CitationStalenessGrader {
         this.sectionExtractor = sectionExtractor;
     }
 
+    /**
+     * @param targetCanonicalId canonical_id of the cited page
+     * @param headingPath       {@code " > "}-joined heading path, or blank for the whole page
+     * @param spanText          the cited span, or blank when the citation quotes nothing
+     * @return TARGET_MISSING when the page or its body is gone, STALE when the heading is gone or the span no longer
+     *         appears under it (whitespace-insensitive), otherwise CURRENT
+     */
     public CitationStatus grade( final String targetCanonicalId, final String headingPath, final String spanText ) {
         final Optional< String > slug = structuralIndex.resolveSlugFromCanonicalId( targetCanonicalId );
         if ( slug.isEmpty() ) { return CitationStatus.TARGET_MISSING; }

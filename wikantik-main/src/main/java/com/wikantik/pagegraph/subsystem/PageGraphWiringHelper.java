@@ -45,13 +45,7 @@ import java.util.Properties;
 /**
  * Wiring helper for Page Graph structural-spine services.
  *
- * <p>Phase 9 Ckpt 4c of the wikantik-main decomposition. The structural-spine
- * wiring block previously lived inline in {@code WikiEngine.initDataSourceSubsystems}.
- * Moving it here reduces {@code WikiEngine.java} toward the &lt;1500 LOC target
- * and collocates the construction logic with the Page Graph subsystem.</p>
- *
- * <p>Registers services via {@code engine.setManager(X.class, foo)}.
- * The registry is not deleted in this checkpoint (that is Ckpt 4d).</p>
+ * <p>Registers services via {@code engine.setManager(X.class, foo)}.</p>
  */
 public final class PageGraphWiringHelper {
 
@@ -198,14 +192,14 @@ public final class PageGraphWiringHelper {
     }
 
     /**
-     * Registers the save-time filters that depend on the structural index:
-     * {@link StructuralSpinePageFilter} (canonical_id assignment),
-     * {@link com.wikantik.knowledge.agent.RunbookValidationPageFilter}, and
-     * {@link com.wikantik.frontmatter.schema.SchemaValidationPageFilter} (schema-driven
-     * frontmatter validation, which subsumes the old strict-YAML-only filter).
+     * Registers the save-time filters around the structural index, each at its {@link SaveFilterPriority}:
+     * {@link StructuralSpinePageFilter} (canonical_id assignment and cluster-declaration guard),
+     * {@link com.wikantik.knowledge.agent.RunbookValidationPageFilter},
+     * {@link com.wikantik.frontmatter.schema.SchemaValidationPageFilter} (schema-driven frontmatter validation),
+     * {@link com.wikantik.markdown.extensions.math.MathValidationPageFilter} and
+     * {@link CitationLinkRenderingFilter}.
      *
-     * <p>Called after all three validation components are instantiated so
-     * they see a fully-built structural index.</p>
+     * <p>Called once the structural index is built, so the filters see a fully-built index.</p>
      */
     public static void wireSpineFilters(
             final Properties props,

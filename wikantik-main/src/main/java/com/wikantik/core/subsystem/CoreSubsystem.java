@@ -35,9 +35,6 @@ import java.util.Properties;
 /**
  * Namespace for the Core subsystem's input and output contracts.
  *
- * <p>Phase 2 of the wikantik-main subsystem decomposition. See
- * {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.</p>
- *
  * <p>Core is the foundation that every other subsystem depends on: typed
  * properties access, the wiki event bus, the shared metrics registry, and
  * the small leaf managers ({@link SystemPageRegistry},
@@ -56,8 +53,8 @@ public final class CoreSubsystem {
      * engines (test harnesses). {@code meterRegistry} may be {@code null};
      * the factory falls back to an in-process {@code SimpleMeterRegistry}
      * that won't be scraped at {@code /observability/metrics}. {@code engine}
-     * is the legacy manager registry seam — used to pull {@link CachingManager}
-     * which is initialized early in Phase 1 of {@code WikiEngine.initialize()}.</p>
+     * is the legacy manager registry seam — the factory reads {@link CachingManager} and
+     * the other bundled managers from it, so they must be registered before the factory runs.</p>
      */
     public record Deps(
         Properties rawProperties,
@@ -71,9 +68,9 @@ public final class CoreSubsystem {
     /**
      * What the Core subsystem exposes to downstream consumers.
      *
-     * <p>Every field is non-null after a successful
-     * {@link CoreSubsystemFactory#create} call. The {@code cachingManager}
-     * field is added in Phase 9 Ckpt 2.</p>
+     * <p>{@code properties}, {@code eventBus} and {@code meterRegistry} are non-null after a successful
+     * {@link CoreSubsystemFactory#create} call; the others are bundled as the engine's registry held them, so
+     * {@code systemPageRegistry} and {@code recentArticlesManager} are null when the caller supplied none.</p>
      */
     public record Services(
         WikiProperties properties,

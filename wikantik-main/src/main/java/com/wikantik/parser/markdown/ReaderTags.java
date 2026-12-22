@@ -42,6 +42,9 @@ public final class ReaderTags {
 
     private static final Logger LOG = LogManager.getLogger( ReaderTags.class );
 
+    /** Marks "size the budget from the prepared text" (see {@link ReaderParser#parse}). */
+    private static final long STANDARD_BUDGET = -1L;
+
     /** Per-thread parse count: a test seam (tests run in parallel forks and threads). */
     private static final ThreadLocal< long[] > PARSES = ThreadLocal.withInitial( () -> new long[ 1 ] );
 
@@ -59,7 +62,7 @@ public final class ReaderTags {
      *         character (no parse is run)
      */
     public static List< String > written( final String body ) {
-        return List.copyOf( byNormalised( body, -1L ).values() );
+        return List.copyOf( byNormalised( body, STANDARD_BUDGET ).values() );
     }
 
     /**
@@ -67,7 +70,7 @@ public final class ReaderTags {
      * @return the normalised tags in first-seen order, duplicates removed; empty when no {@code #} is directly followed by a tag character (no parse is run)
      */
     public static Set< String > normalised( final String body ) {
-        return new LinkedHashSet<>( byNormalised( body, -1L ).keySet() );
+        return new LinkedHashSet<>( byNormalised( body, STANDARD_BUDGET ).keySet() );
     }
 
     /** As {@link #normalised(String)} with an explicit parse budget (a test seam). */

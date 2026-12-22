@@ -50,7 +50,6 @@ public class WikantikLink extends Link {
             hasRef = true;
         }
         // keep in step with wikiLinkOf(), which reads the same thing from a plain Link
-
         wikiLink = getUrl().toString();
     }
 

@@ -44,7 +44,7 @@ import java.util.UUID;
  * rows differ ({@code applyDelta}, which also drops every chunk the index holds that the database no longer has, the
  * case of a row a reload read and that was deleted before this listing). With no difference that is the whole cost:
  * the reload the standby has just finished is not repeated. An index without a record, a difference larger than
- * {@link #MAX_DELTA}, a delta that fails, or tables that cannot be listed: a full reload, as before.</p>
+ * {@link #MAX_DELTA}, a delta that fails, or tables that cannot be listed: a full reload.</p>
  *
  * <p><b>Locking:</b> no lock of its own. Its state is guarded by the monitor of the owning {@link StandbyCatchUp},
  * whose synchronized passes are the only callers; nothing here calls back into the catch-up. Promotion's final pass

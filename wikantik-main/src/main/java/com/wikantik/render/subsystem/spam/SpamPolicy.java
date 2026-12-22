@@ -26,8 +26,7 @@ import com.wikantik.api.exceptions.RedirectException;
  *
  * <p>Runs all checks via the three collaborators ({@link SpamRateLimiter},
  * {@link SpamPatternMatcher}, {@link SpamExternalSignals}) according to the
- * configured strategy (eager or score). Extracted from {@code SpamFilter} in
- * Phase 6 Checkpoint 3 of the wikantik-main subsystem decomposition.</p>
+ * configured strategy (eager or score).</p>
  */
 public interface SpamPolicy {
 

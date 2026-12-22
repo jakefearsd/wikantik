@@ -34,8 +34,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * JDBC gateway for {@code page_verification}. Phase 1 of the Agent-Grade
- * Content design owns this; later phases consume it through
+ * JDBC gateway for {@code page_verification} (Agent-Grade Content design). Readers consume it through
  * {@link com.wikantik.api.pagegraph.PageDescriptor} and the {@code /for-agent}
  * projection.
  */

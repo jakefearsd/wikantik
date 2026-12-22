@@ -47,7 +47,7 @@ import java.util.Set;
 /**
  * Assembles a session-start context briefing from explicit pins/clusters plus an optional
  * retrieval-driven section widening. Never synthesizes answers (ADR-0001) and is ACL-agnostic
- * like {@code DefaultBundleAssemblyService} — the REST/MCP surfaces (Tasks 6-7) gate visibility.
+ * like {@code DefaultBundleAssemblyService}: the REST and MCP surfaces gate visibility with {@link BriefingAclGate}.
  *
  * <p>{@code bundleService}, {@code structuralIndex} and {@code referenceManager} are nullable: the
  * assembler degrades with a warning rather than failing. {@code pageManager} is required.</p>
@@ -56,6 +56,7 @@ public final class DefaultBriefingAssemblyService implements BriefingAssemblySer
 
     private static final Logger LOG = LogManager.getLogger( DefaultBriefingAssemblyService.class );
 
+    /** Smallest token budget a briefing runs with; a smaller requested budget is raised to it. */
     private static final int BUDGET_FLOOR = 200;
 
     private final BundleAssemblyService bundleService;   // nullable
@@ -127,9 +128,8 @@ public final class DefaultBriefingAssemblyService implements BriefingAssemblySer
     /**
      * Per-request mutable working state — keeps the assembly steps small and free of tuple
      * returns. Delegates pin/cluster-member/cited-page and {@code elsewhere}-pointer handling to
-     * {@link ItemAssembler} and shares the token-budget ledger with it via {@link SectionBudget}
-     * (God Class burn-down: this class now owns only orchestration + the prompt-driven
-     * section-retrieval step and its in/out-of-scope partition).
+     * {@link ItemAssembler} and shares the token-budget ledger with it via {@link SectionBudget}; this class
+     * owns only orchestration, the prompt-driven section-retrieval step and its in/out-of-scope partition.
      */
     private final class Assembly {
 

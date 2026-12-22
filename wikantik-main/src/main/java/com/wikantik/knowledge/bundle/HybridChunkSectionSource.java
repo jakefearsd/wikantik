@@ -91,7 +91,7 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
         this.bm25Index = bm25Index;
         this.chunkRepo = chunkRepo;
         this.fuser = fuser;
-        this.topK = topK > 0 ? topK : 300;
+        this.topK = topK > 0 ? topK : DenseChunkSectionSource.DEFAULT_TOP_K;
         this.lexicalOnly = lexicalOnly;
         this.shortQuery = shortQuery == null ? ShortQueryFusion.disabled() : shortQuery;
     }
@@ -178,10 +178,10 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
 
     /**
      * Group the fused chunk order to sections, keeping the first (best-fused) chunk per
-     * {@code (slug, heading-path)}. Returns sections in fused order; the section score is
-     * its highest dense cosine over every fused chunk in it ({@code 0.0} if none had a dense
-     * score, e.g. BM25-only matches); its text is the first-fused chunk's — the same cosine scale as {@code topSimilarity}, so {@link KneeCutoff}
-     * can compare the two. Package-private + static so the fusion/grouping is unit-tested
+     * {@code (slug, heading-path)}. Returns sections in fused order; a section's text is its
+     * first-fused chunk's, and its score is the highest dense cosine over every fused chunk in it
+     * ({@code 0.0} if none had a dense score, e.g. BM25-only matches). That is the same cosine scale
+     * as {@code topSimilarity}, so {@link KneeCutoff} can compare the two. Package-private + static so the fusion/grouping is unit-tested
      * without a live embedder or Lucene index.
      */
     static List< CandidateSection > groupToSections( final List< String > fusedIds,

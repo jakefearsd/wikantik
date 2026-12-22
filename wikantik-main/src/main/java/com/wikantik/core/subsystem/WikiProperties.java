@@ -24,21 +24,16 @@ import java.util.Properties;
  * Typed configuration accessor — the public face of wiki properties for code
  * that lives inside extracted subsystems.
  *
- * <p>Phase 2 of the wikantik-main subsystem decomposition. See
- * {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.</p>
- *
  * <p>Every {@code get*} method below mirrors the precedence already in use
  * via {@code com.wikantik.util.TextUtil#get*Property}: a Java system
  * property of the same name wins, then an environment variable with
  * dots replaced by underscores, then the property in this object, then
  * the supplied default. This keeps behavior identical to the legacy
- * direct-{@code Properties} reads as consumers migrate.</p>
+ * direct-{@code Properties} reads.</p>
  *
  * <p>{@link #asProperties()} is a deliberate escape hatch for code that
  * passes the raw {@link Properties} instance through to a third-party
- * library. New code should not use it; the migration tracker counts
- * remaining {@code asProperties()} callers as a debt to retire in
- * later phases.</p>
+ * library or legacy API. New code should not use it.</p>
  */
 public interface WikiProperties {
 

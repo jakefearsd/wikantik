@@ -51,11 +51,9 @@ import java.util.function.BooleanSupplier;
  * Singleton orchestrator for asynchronously rebuilding the combined Lucene
  * search index and the {@code kg_content_chunks} projection.
  *
- * <p>This class is the state machine plus trigger contract. The actual
- * rebuild body ({@link #runRebuild()}) is a stub in this scaffold and is
- * filled in by a follow-up task. The seam is left {@code protected} so tests
- * can subclass and block, and so the full implementation can simply replace
- * the stub in-place without changing the public contract.</p>
+ * <p>This class is the state machine plus trigger contract; the rebuild body
+ * ({@link #runRebuild()}) runs on its own daemon thread. {@code runRebuild} is
+ * {@code protected} so tests can subclass and block.</p>
  *
  * <p><b>Concurrency:</b> {@link #triggerRebuild()} is {@code synchronized} and
  * consults an {@link AtomicReference} state guard; only one rebuild can be
@@ -116,8 +114,8 @@ public class ContentIndexRebuildService {
 
     // Progress counters — reset on each trigger. Atomic so snapshot() reads are
     // fresh without taking a lock and so the increments are race-safe even
-    // though only the rebuild thread writes in the current design. Protected
-    // so subclass tests (Task 10's run-loop body) can mutate directly.
+    // though only the rebuild thread writes. Protected so subclass tests can
+    // mutate them directly.
     protected volatile Instant startedAt;
     protected volatile int pagesTotal;
     protected final AtomicInteger pagesIterated = new AtomicInteger();
@@ -127,7 +125,7 @@ public class ContentIndexRebuildService {
     protected final AtomicInteger chunksWritten = new AtomicInteger();
     protected final List< IndexStatusSnapshot.RebuildError > errors = new CopyOnWriteArrayList<>();
 
-    // --- embedding hook (Phase 1 of hybrid retrieval) --------------------
+    // --- embedding hook --------------------------------------------------
     // Optional collaborators: when both are set, the rebuild thread invokes
     // EmbeddingIndexService.indexStale(modelCode) after chunks are rewritten but
     // before DRAINING_LUCENE exits. Left null in tests and in deployments that
@@ -346,12 +344,7 @@ public class ContentIndexRebuildService {
             final Collection< ? extends Page > all;
             try {
                 all = pages.getAllPages();
-            } catch ( final ProviderException e ) {
-                // LOG.error justified: page provider unreachable after indexes already cleared; rebuild cannot continue.
-                LOG.error( "getAllPages failed: {}", e.getMessage(), e );
-                recordError( "<get-all-pages>", e );
-                return;
-            } catch ( final RuntimeException e ) {
+            } catch ( final ProviderException | RuntimeException e ) {
                 // LOG.error justified: page provider unreachable after indexes already cleared; rebuild cannot continue.
                 LOG.error( "getAllPages failed: {}", e.getMessage(), e );
                 recordError( "<get-all-pages>", e );

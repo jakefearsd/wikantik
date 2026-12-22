@@ -51,7 +51,7 @@ import java.util.function.Predicate;
  * A page store that cannot tell ({@link PageReadException}) means "try again later", never "drop". The delete of an owed
  * rename's target likewise drops it ({@link #dropInto}); the registry freezes the draft where it is.</p>
  *
- * <p><b>The rename window</b> (final review item 3). The engine's renamer records the rename as owed under its page
+ * <p><b>The rename window.</b> The engine's renamer records the rename as owed under its page
  * locks, before the page moves ({@link #starting}), and marks it landed or forgotten as it releases them
  * ({@link #ended}); its rename event, and so {@link #rekey}, comes only after the referrers are rewritten and the page
  * reindexed. A join of the new name in between follows the owed rename into the moved draft instead of opening a fresh

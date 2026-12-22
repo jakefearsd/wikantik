@@ -45,8 +45,7 @@ import java.util.UUID;
  * In-process Lucene HNSW dense-retrieval backend. Holds a Lucene index (memory-mapped under the instance's
  * work directory when one is supplied, off the Java heap; otherwise a heap {@link ByteBuffersDirectory})
  * with one document per chunk carrying a {@link KnnFloatVectorField}. Built at boot from
- * {@code content_chunk_embeddings} (see the DataSource constructor, added in a
- * later task) and kept current via {@code upsertChunks}.
+ * {@code content_chunk_embeddings} (the DataSource constructors) and kept current via {@code upsertChunks}.
  *
  * <p>Score: Lucene's {@link VectorSimilarityFunction#COSINE} score is
  * {@code (1 + cos) / 2}; we map back to raw cosine ({@code 2*score - 1}) so the
@@ -58,6 +57,10 @@ import java.util.UUID;
  * ({@link IndexWriter} accepts writes while it runs) and the save path's own commit-and-refresh makes a save
  * visible immediately, merged or not. The exception is a save that lands during a reload: it is parked and becomes
  * visible when the reload ends.</p>
+ *
+ * <p>Thread safety: queries ({@link #topKChunks}, {@link #isReady}) take no lock; they read the published
+ * searcher and a volatile size. Writes and the merge go through the one {@link IndexWriter}; the {@link ReloadGate}
+ * decides who may publish, and {@code writer} is only replaced while a reload holds the exclusive side.</p>
  *
  * <p>Fail-closed: query/refresh failures log {@code WARN} and yield an empty
  * result or {@code isReady()==false} so hybrid retrieval degrades to BM25.</p>
@@ -95,6 +98,7 @@ public final class LuceneHnswChunkVectorIndex implements RefreshableChunkVectorI
     private final ReloadGate gate = new ReloadGate();
     private HnswDbSync sync;
     private HnswParams params;
+    /** Epoch milliseconds of the last successful publish; 0 until one happens. */
     private volatile long lastRebuildMillis;
     // Live doc count cached on the writer thread in commitAndRefresh() so the
     // hot read path (isReady(), called by DenseRetriever before every query)

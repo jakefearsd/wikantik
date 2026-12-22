@@ -65,8 +65,10 @@ import java.util.concurrent.atomic.LongAdder;
  * </ul>
  *
  * <p><strong>{@link #embed(String)} never throws.</strong> Every failure mode
- * collapses to {@link Optional#empty()}. Phase 5 consumes this as the signal to
+ * collapses to {@link Optional#empty()}, which callers read as the signal to
  * drop back to BM25-only ranking.</p>
+ *
+ * <p>Returned vectors are shared with the cache: callers must treat them as read-only.</p>
  *
  * <p>All state is thread-safe: counters use {@link LongAdder}, breaker mutations
  * are guarded inside {@link Breaker}, and the Caffeine cache is lock-free.</p>
@@ -86,7 +88,7 @@ public final class QueryEmbedder implements AutoCloseable {
     /** Optional latency Timer — injected by HybridMetricsBridge, null in tests/unwired. */
     private volatile Timer latencyTimer;
 
-    /* Counters — mutated from many threads, snapshot-read from admin. */
+    /* Counters — mutated from many threads, snapshot-read from admin. The sums are not read atomically as a set. */
     private final LongAdder callSuccess = new LongAdder();
     private final LongAdder callFailure = new LongAdder();
     private final LongAdder callTimeout = new LongAdder();
@@ -104,6 +106,7 @@ public final class QueryEmbedder implements AutoCloseable {
         this( Objects.requireNonNull( client, "client" ), config, clock, true );
     }
 
+    /** Shared constructor; {@code client} may be null only for {@link #disabled()}. {@code marker} only distinguishes this overload from the public one. */
     private QueryEmbedder( final TextEmbeddingClient client,
                            final QueryEmbedderConfig config,
                            final Clock clock,

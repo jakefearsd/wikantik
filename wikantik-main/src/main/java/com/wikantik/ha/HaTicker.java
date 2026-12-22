@@ -33,6 +33,7 @@ final class HaTicker {
 
     private final RoleMachine machine;
     private final HaConfig config;
+    /** Both fields are guarded by this ticker's monitor; {@link #stop} reads them under it too. */
     private ScheduledExecutorService executor;
     private boolean stopped;
 

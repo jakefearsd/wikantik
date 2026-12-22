@@ -26,12 +26,9 @@ import org.apache.logging.log4j.Logger;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.ConcurrentModificationException;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
@@ -79,10 +76,12 @@ final class ReferenceIndex {
         this.view = new ReferenceView( Map.of(), Map.of(), pageManager, matchEnglishPlurals );
     }
 
+    /** The live {@code refersTo} map, for the manager's debug accessor; callers must not mutate it. */
     Map< String, Collection< String > > refersToMap() {
         return refersTo;
     }
 
+    /** The live {@code referredBy} map, for the manager's debug accessor; callers must not mutate it. */
     Map< String, Set< String > > referredByMap() {
         return referredBy;
     }
@@ -176,7 +175,7 @@ final class ReferenceIndex {
         //  which particular references were removed...)
         cleanReferredBy( page, oldRefTo );
 
-        //  Notify all referred pages of their referinesshoodicity.
+        //  Record 'page' as a referrer of every page it now links to.
         for( final String referredPageName : cleanedRefs ) {
             updateReferredBy( finalPageName.apply( referredPageName ), page );
         }
@@ -220,15 +219,10 @@ final class ReferenceIndex {
     }
 
     /**
-     * Cleans the 'referred by' list, removing references by 'referrer' to any other page. Called after 'referrer' is removed.
-     *
-     * Two ways to go about this. One is to look up all pages previously referred by referrer and remove referrer
-     * from their lists, and let the update put them back in (except possibly removed ones).
-     *
-     * The other is to get the old referred-to list, compare to the new, and tell the ones missing in the latter to remove referrer from
-     * their list.
-     *
-     * We'll just try the first for now. Need to come back and optimize this a bit.
+     * Removes {@code referrer} from the referredBy set of every page in {@code oldReferred} (what it used to link
+     * to) and forgets a page's entry once nobody refers to it and it does not exist. {@link #update} then re-adds
+     * the referrer for the links it still has (diffing old against new targets is not done).
+     * A {@code null} {@code oldReferred} does nothing.
      */
     private void cleanReferredBy( final String referrer,
                                   final Collection< String > oldReferred ) {

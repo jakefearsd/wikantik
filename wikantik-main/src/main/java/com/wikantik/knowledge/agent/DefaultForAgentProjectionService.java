@@ -76,6 +76,8 @@ public class DefaultForAgentProjectionService implements ForAgentProjectionServi
     private static final Logger LOG = LogManager.getLogger( DefaultForAgentProjectionService.class );
 
     private static final int RECENT_CHANGES_LIMIT = 5;
+    /** Fixed share of the projection's size estimate that the variable-length fields do not cover. */
+    private static final int BASE_SIZE_ESTIMATE_BYTES = 256;
 
     private final StructuralIndexService index;
     private final PageManager pageManager;
@@ -389,7 +391,7 @@ public class DefaultForAgentProjectionService implements ForAgentProjectionServi
 
     /**
      * Runbook block — only when this page declares type: runbook.
-     * Phase 3: re-runs the same validator the save-time filter uses, so
+     * Re-runs the same validator the save-time filter uses, so
      * corpus drift (or saves made while enforcement was disabled) doesn't
      * pollute the projection. Invalid blocks degrade gracefully.
      */
@@ -538,7 +540,7 @@ public class DefaultForAgentProjectionService implements ForAgentProjectionServi
         // The REST/MCP layer can record the actual serialised byte count for hot paths;
         // both feed the same histogram so cached-only callers and live-build callers
         // both contribute samples.
-        final int estimate = 256
+        final int estimate = BASE_SIZE_ESTIMATE_BYTES
                 + nullSafeLen( p.summary() )
                 + nullSafeLen( p.title() )
                 + p.keyFacts().stream().mapToInt( kf -> kf.text().length() ).sum()

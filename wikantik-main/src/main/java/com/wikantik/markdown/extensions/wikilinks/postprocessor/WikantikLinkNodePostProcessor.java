@@ -51,12 +51,12 @@ import java.util.regex.Pattern;
  */
 public class WikantikLinkNodePostProcessor extends NodePostProcessor {
 
-    protected final Context context;
-    protected final LinkParsingOperations linkOperations;
+    private final Context context;
+    private final LinkParsingOperations linkOperations;
     private final boolean isImageInlining;
     private final List< Pattern > inlineImagePatterns;
-    protected boolean useOutlinkImage = true;
-    protected final Document document;
+    private final boolean useOutlinkImage;
+    private final Document document;
     private static final Pattern WEB_URL = Pattern.compile( "(?i)https?://|www\\." );
     private static final Pattern RAW_ANCHOR_OPEN = Pattern.compile( "(?i)<a[\\s>/]" );
     private static final Pattern RAW_ANCHOR_CLOSE = Pattern.compile( "(?i)</a\\s*>" );
@@ -70,7 +70,7 @@ public class WikantikLinkNodePostProcessor extends NodePostProcessor {
         linkOperations = new LinkParsingOperations( context );
         this.isImageInlining = isImageInlining;
         this.inlineImagePatterns = inlineImagePatterns;
-        useOutlinkImage = context.getBooleanWikiProperty( MarkupParser.PROP_USEOUTLINKIMAGE, useOutlinkImage );
+        useOutlinkImage = context.getBooleanWikiProperty( MarkupParser.PROP_USEOUTLINKIMAGE, true );
     }
 
     /**

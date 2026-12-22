@@ -22,15 +22,16 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 
 /**
- * Generic, map-backed store for WikiEngine's late-bound services. Replaces the
- * 78 typed {@code mgr_*} fields and the two 78-entry static dispatch maps
- * (TYPED_FIELD_WRITERS/TYPED_FIELD_READERS) that used to live on
- * {@link com.wikantik.WikiEngine}.
+ * Generic, map-backed store for WikiEngine's late-bound services.
  *
- * <p>Holds {@code Object} keyed by exact {@code Class<?>} (identity semantics,
- * matching the former IdentityHashMap dispatch). Deliberately references no
- * concrete service type — the coupling this extraction removes does not come
- * back here. Snapshot-rebuild policy stays in WikiEngine (SNAPSHOT_REBUILDERS).</p>
+ * <p>Holds {@code Object} keyed by exact {@code Class<?>} (identity semantics: a subtype
+ * or supertype key does not match). Deliberately references no
+ * concrete service type. Snapshot-rebuild policy stays with the engine
+ * ({@code EngineSubsystems.SNAPSHOT_REBUILDERS}).</p>
+ *
+ * <p>Not thread-safe: the backing map is a plain {@link IdentityHashMap}. Services are put on the
+ * boot thread (and by {@code setManager} in tests); other threads may only read, after boot has
+ * published the engine.</p>
  */
 public final class EngineServiceRegistry {
 

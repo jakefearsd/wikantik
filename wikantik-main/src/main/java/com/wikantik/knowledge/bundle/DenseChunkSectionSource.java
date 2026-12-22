@@ -41,7 +41,7 @@ import java.util.function.Predicate;
  * hydrates them, and groups to sections by {@code (slug, heading-path)} keeping the
  * best-scoring chunk per section.
  *
- * <p>The 2026-06-14 measurement showed this global path realises the section-recall
+ * <p>Measured, this global path realises the section-recall
  * ceiling (recall@12 ≈ 0.735) where the page-gated {@link RetrievalSectionSource}
  * only reaches ~0.685 — the hybrid page pre-select drops retrievable sections whose
  * page ranks outside the top-N. Degrades to an empty list (never throws) when the
@@ -51,6 +51,9 @@ import java.util.function.Predicate;
 public final class DenseChunkSectionSource implements SectionCandidateSource {
 
     private static final Logger LOG = LogManager.getLogger( DenseChunkSectionSource.class );
+
+    /** Chunks retrieved when the configured {@code topK} is not positive. */
+    static final int DEFAULT_TOP_K = 300;
 
     private final QueryEmbedder embedder;
     private final ChunkVectorIndex index;
@@ -62,7 +65,7 @@ public final class DenseChunkSectionSource implements SectionCandidateSource {
         this.embedder = embedder;
         this.index = index;
         this.chunkRepo = chunkRepo;
-        this.topK = topK > 0 ? topK : 300;
+        this.topK = topK > 0 ? topK : DEFAULT_TOP_K;
     }
 
     @Override

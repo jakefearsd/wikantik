@@ -32,8 +32,8 @@ final class MapSet {
     private final boolean before;
     private final SectionBuilder out = new SectionBuilder();
     /**
-     * For changes in A processed piece by piece: the section index ({@link SectionIter#i}) whose content has been
-     * inserted already.
+     * For changes in A processed piece by piece: the {@link SectionIter#i} value (not a section number) of the A
+     * section whose inserted text has already been written; {@code -1} before any.
      */
     private int inserted = -1;
 
@@ -61,7 +61,11 @@ final class MapSet {
         }
     }
 
-    /** Ordered by start position, then length, then the {@code before} flag. */
+    /**
+     * Whether B's change (a section with {@code ins >= 0}) is skipped before A's current section is handled: when A
+     * is on a kept span, when A's inserted text for this section is already written, or when A is at the start of
+     * its section and B's replaced span is shorter than A's, or equally long and {@code before} is false.
+     */
     private boolean changeInBComesFirst() {
         return b.ins >= 0 && ( a.ins < 0 || inserted == a.i
                 || a.off == 0 && ( b.len < a.len || b.len == a.len && !before ) );

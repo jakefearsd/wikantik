@@ -50,12 +50,14 @@ import java.util.Set;
 
 /**
  * Verifies the Java security policy, policy-to-container-role alignment,
- * the group database, and the user database. Extracted from
- * {@link SecurityVerifier} as part of Phase 4 Checkpoint 3.
+ * the group database, and the user database, for {@link SecurityVerifier}.
  *
  * <p>All {@code verify*} methods run eagerly in the constructor, posting
- * messages to the supplied {@link Session} exactly as the original
- * monolith did.</p>
+ * messages to the supplied {@link Session}.</p>
+ *
+ * <p>Side effects: the group and user database checks write to the live stores. Each saves a throw-away
+ * {@code TestGroup<millis>} group and a {@code TestUser<millis>} account, then deletes it again; if the
+ * delete fails the test record stays behind (the test account with the password {@code password}).</p>
  */
 public final class PolicyVerifier {
 
@@ -110,9 +112,7 @@ public final class PolicyVerifier {
 
     /**
      * Formats and returns an HTML table containing sample permissions and what
-     * roles are allowed to have them. Delegates to {@link PolicyRoleTable} — split out
-     * (2026-09, complexity burn-down) so the table-rendering helpers don't count against this
-     * class's own WMC/cohesion.
+     * roles are allowed to have them. Delegates to {@link PolicyRoleTable}.
      *
      * @return the formatted HTML table
      */
@@ -121,7 +121,7 @@ public final class PolicyVerifier {
     }
 
     // -------------------------------------------------------------------------
-    // Package-private verify* methods (same as original SecurityVerifier)
+    // Package-private verify* methods
     // -------------------------------------------------------------------------
 
     void verifyPolicyAndContainerRoles() throws WikiException {

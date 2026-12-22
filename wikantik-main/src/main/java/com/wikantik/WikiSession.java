@@ -47,9 +47,12 @@ import java.util.UUID;
 
 /**
  * <p>Default implementation for {@link Session}.</p>
- * <p>In addition to methods for examining individual <code>WikiSession</code> objects, this class also contains a number of static
- * methods for managing WikiSessions for an entire wiki. These methods allow callers to find, query and remove WikiSession objects, and
- * to obtain a list of the current wiki session users.</p>
+ * <p>In addition to methods for examining individual <code>WikiSession</code> objects, this class also contains the static
+ * factories that resolve the session of a request ({@link #getWikiSession}), create a guest session ({@link #guestSession}) and
+ * remove a request's session ({@link #removeWikiSession}).</p>
+ * <p>Thread safety: the principals live in the {@link Subject}'s own synchronized set and the messages in a concurrent map;
+ * the status, the login and user principals, the locale and the anti-CSRF token are plain fields, so concurrent requests on one
+ * HTTP session can see them stale. The transient guest returned for anonymous requests is per thread and never shared.</p>
  */
 public final class WikiSession implements Session {
 
@@ -65,10 +68,10 @@ public final class WikiSession implements Session {
     private Engine engine;
 
     // Managers stored at construction time to avoid repeated engine.getManager() lookups.
-    private GroupManager groupManager;
-    private UserManager userManager;
+    private final GroupManager groupManager;
+    private final UserManager userManager;
     @SuppressWarnings( "PMD.UnusedPrivateField" ) // Held for upcoming event-registration work; wiring lands in the next auth refactor.
-    private AuthenticationManager authenticationManager;
+    private final AuthenticationManager authenticationManager;
 
     private String antiCsrfToken;
     private String status            = ANONYMOUS;
@@ -87,14 +90,8 @@ public final class WikiSession implements Session {
      * @param group the group to test
      * @return the result
      */
-    protected boolean isInGroup( final Group group ) {
+    boolean isInGroup( final Group group ) {
         return SessionProfilePrincipals.isLoginMember( isAuthenticated(), loginPrincipal, group );
-    }
-
-    /**
-     * Private constructor to prevent WikiSession from being instantiated directly.
-     */
-    private WikiSession() {
     }
 
     /**
@@ -199,8 +196,6 @@ public final class WikiSession implements Session {
     @Override
     public Principal[] getPrincipals() {
 
-        // Take the first non Role as the main Principal
-
         return subject.getPrincipals().stream().filter(AuthenticationManager::isUserPrincipal).toArray(Principal[]::new);
     }
 
@@ -289,7 +284,7 @@ public final class WikiSession implements Session {
      * This method should generally be called after a user's {@link com.wikantik.auth.user.UserProfile} is saved. If the wiki session
      * is null, or there is no matching user profile, the method returns silently.
      */
-    protected void injectGroupPrincipals() {
+    void injectGroupPrincipals() {
         SessionProfilePrincipals.injectGroups( subject,
                 () -> groupManager != null ? groupManager : AuthSubsystemBridge.fromLegacyEngine( engine ).groups(), this );
     }
@@ -299,7 +294,7 @@ public final class WikiSession implements Session {
      * and login name. These Principals will be WikiPrincipals, and they will replace all other WikiPrincipals in the Subject. <em>Note:
      * this method is never called during anonymous or asserted sessions.</em>
      */
-    protected void injectUserProfilePrincipals() {
+    void injectUserProfilePrincipals() {
         // Search for the user profile
         final String searchId = loginPrincipal.getName();
         if ( searchId == null ) {
@@ -436,13 +431,11 @@ public final class WikiSession implements Session {
 
         // Register the session with the per-engine SessionEventDispatcher. The
         // dispatcher is registered as a listener on the three managers EXACTLY
-        // ONCE per engine; this `register` call is a single weak-set add. Before
-        // this change, every guest session installed three separate manager-side
-        // listener entries — which (post WeakHashMap rewrite) was O(1) per call
-        // but still grew a per-session listener list monotonically with
-        // anonymous HTTP traffic. The dispatcher routes an event that names a
-        // session (login/principal target, profile source) to that session alone
-        // and broadcasts only group events; see actionPerformed for the invariant.
+        // ONCE per engine; this `register` call is a single weak-set add, so the
+        // managers' listener lists do not grow with anonymous HTTP traffic. The
+        // dispatcher routes an event that names a session (login/principal target,
+        // profile source) to that session alone and broadcasts only group events;
+        // see actionPerformed for the invariant.
         com.wikantik.auth.SessionEventDispatcher
             .forEngine( engine, groupMgr, authMgr, userMgr )
             .register( session );

@@ -39,6 +39,7 @@ public final class OntologyRebuildCoordinator {
 
     private static final Logger LOG = LogManager.getLogger( OntologyRebuildCoordinator.class );
 
+    /** Busy state shared by rebuild and compaction; anything but {@code IDLE} refuses a new trigger. */
     public enum State { IDLE, STARTING, RUNNING, COMPACTING }
 
     public static final class ConflictException extends RuntimeException {
@@ -82,6 +83,12 @@ public final class OntologyRebuildCoordinator {
         this.enabled = enabled;
     }
 
+    /**
+     * Starts a full rebuild on a daemon thread and returns the status as of the {@code STARTING} transition.
+     *
+     * @throws DisabledException if the ontology is disabled by configuration
+     * @throws ConflictException if a rebuild or compaction is already running
+     */
     public synchronized OntologyRebuildStatus triggerRebuild() {
         if ( !enabled ) {
             throw new DisabledException();
@@ -224,6 +231,7 @@ public final class OntologyRebuildCoordinator {
         }
     }
 
+    /** The rebuild state, the named-graph count the last rebuild wrote ({@code -1} before any) and its last error. */
     public OntologyRebuildStatus status() {
         return new OntologyRebuildStatus( state.get().name(), enabled, graphCount, lastError );
     }

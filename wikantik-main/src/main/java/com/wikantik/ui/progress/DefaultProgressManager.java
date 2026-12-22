@@ -30,6 +30,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *  In addition, this manager provides a JSON interface for finding remotely what the progress is.  The JSON object name is
  *  JSON_PROGRESSTRACKER = "{@value #JSON_PROGRESSTRACKER}".
  *
+ *  <p>Thread-safe: the items are held in a concurrent map. The state and progress of an item are the item's own business.</p>
+ *
  *  @since  2.6
  */
 public class DefaultProgressManager implements ProgressManager {
@@ -63,7 +65,7 @@ public class DefaultProgressManager implements ProgressManager {
      */
     @Override
     public void startProgress( final ProgressItem pi, final String id ) {
-        LOG.debug( "Adding " + id + " to progress queue" );
+        LOG.debug( "Adding {} to progress queue", id );
         progressingTasks.put( id, pi );
         pi.setState( ProgressItem.STARTED );
     }
@@ -76,7 +78,7 @@ public class DefaultProgressManager implements ProgressManager {
      */
     @Override
     public void stopProgress( final String id ) {
-        LOG.debug( "Removed " + id + " from progress queue" );
+        LOG.debug( "Removed {} from progress queue", id );
         final ProgressItem pi = progressingTasks.remove( id );
         if( pi != null ) {
             pi.setState( ProgressItem.STOPPED );

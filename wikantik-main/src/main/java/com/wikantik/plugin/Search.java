@@ -47,7 +47,6 @@ import java.util.Map;
  *  <li><b>max</b> - Integer. How many search results are shown at maximum.</li>
  *  </ul>
  *
- *  @since
  */
 public class Search implements Plugin {
 
@@ -72,6 +71,10 @@ public class Search implements Plugin {
     public String execute( final Context context, final Map<String, String> params ) throws PluginException {
         int maxItems = Integer.MAX_VALUE;
         final Collection< SearchResult > results;
+
+        // Search results are filtered by what the caller may view, so the render must stay out of the shared,
+        // principal-less caches (PluginContent flags every executed plugin; this keeps the guarantee local).
+        context.setVariable( Context.VAR_VIEWER_SENSITIVE, Boolean.TRUE );
 
         final String queryString = params.get( PARAM_QUERY );
         String set               = params.get( PARAM_SET );

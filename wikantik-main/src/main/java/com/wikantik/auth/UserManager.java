@@ -39,14 +39,14 @@ import java.security.Principal;
  */
 public interface UserManager extends Initializable {
 
-    /** Message key for the "save profile" message. */
+    /** Property naming the {@link UserDatabase} implementation class. */
     String PROP_DATABASE = "wikantik.userdatabase";
 
     String JSON_USERS = "users";
 
     /**
      * Returns the UserDatabase employed by this Engine. The UserDatabase is lazily initialized by this method, if it does
-     * not exist yet. If the initialization fails, this method will use the inner class DummyUserDatabase as a default (which
+     * not exist yet. If the initialization fails, this method will use {@code DummyUserDatabase} as a default (which
      * is enough to get JSPWiki running).
      *
      * @return the dummy user database
@@ -99,6 +99,14 @@ public interface UserManager extends Initializable {
      */
     void setUserProfile( Context context, UserProfile profile ) throws DuplicateUserException, WikiException;
 
+    /**
+     * Saves a brand-new profile to the user database and sends the welcome and administrator notification e-mails.
+     * Does not check permissions or duplicates; {@link #setUserProfile} does that before calling it.
+     *
+     * @param context the wiki context
+     * @param profile the new profile
+     * @throws WikiException if the profile cannot be saved
+     */
     void startUserProfileCreationWorkflow( Context context, UserProfile profile ) throws WikiException;
 
     /**

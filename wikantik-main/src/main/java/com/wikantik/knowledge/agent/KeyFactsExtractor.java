@@ -48,6 +48,8 @@ public final class KeyFactsExtractor {
     public static final int MAX_FACTS = 6;
     public static final int MAX_PARAGRAPHS = 3;
     private static final int MAX_FACT_CHARS = 240;
+    /** Shortest sentence that can count as a fact. */
+    private static final int MIN_FACT_CHARS = 20;
 
     private static final Pattern SENTENCE_SPLIT = Pattern.compile( "(?<=[.!?])\\s+" );
     private static final Pattern PARAGRAPH_SPLIT = Pattern.compile( "\\r?\\n\\s*\\r?\\n" );
@@ -109,7 +111,7 @@ public final class KeyFactsExtractor {
 
     /** A "definite-sounding" sentence: long enough, verb-shaped, and carrying a number or capitalised word. */
     private static boolean isFactSentence( final String s ) {
-        return s.length() >= 20
+        return s.length() >= MIN_FACT_CHARS
                 && HAS_VERB.matcher( s ).find()
                 && ( HAS_NUMBER.matcher( s ).find() || HAS_CAPITAL_WORD.matcher( s ).find() );
     }

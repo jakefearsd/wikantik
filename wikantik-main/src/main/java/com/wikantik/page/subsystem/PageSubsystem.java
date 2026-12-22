@@ -34,18 +34,14 @@ import com.wikantik.persistence.subsystem.PersistenceSubsystem;
 /**
  * Namespace for the Page subsystem's input and output contracts.
  *
- * <p>Phase 5 of the wikantik-main subsystem decomposition. See
- * {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.</p>
+ * <p>See {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.</p>
  *
  * <p>Page owns the page lifecycle (read / save / delete / version /
- * rename) and attachments behind a typed surface. Phase 5 Checkpoint 1
- * exposes the existing manager-level objects ({@link PageManager},
- * {@link AttachmentManager}, {@link PageRenamer}, {@link PageSaveHelper},
- * {@link PageProvider}) without changing how they are constructed. Ckpt 2
- * lifts {@link PageProvider} chain construction into
- * {@link PageSubsystemFactory}; Ckpt 3 decomposes {@code DefaultPageManager}
- * into {@code PageRepository} / {@code PageLifecycle}
- * helpers and adds them as additional {@link Services} fields.</p>
+ * rename) and attachments behind a typed surface: the manager-level objects
+ * ({@link PageManager}, {@link AttachmentManager}, {@link PageRenamer},
+ * {@link PageSaveHelper}), the {@link PageProvider} chain built by
+ * {@link PageSubsystemFactory}, and the {@code PageRepository} /
+ * {@code PageLifecycle} helpers {@code DefaultPageManager} delegates to.</p>
  */
 public final class PageSubsystem {
 
@@ -79,9 +75,8 @@ public final class PageSubsystem {
      * is initialized asynchronously after the rest of the page subsystem so
      * that the large page-scan it performs does not block engine startup.</p>
      *
-     * <p>Phase 5 Ckpt 3 will extend this record with the decomposed
-     * {@code PageRepository} and {@code PageLifecycle}
-     * helpers.</p>
+     * <p>{@code pageRepository} and {@code pageLifecycle} are null unless the registered
+     * page manager is a {@code DefaultPageManager}.</p>
      */
     public record Services(
         PageManager       pages,

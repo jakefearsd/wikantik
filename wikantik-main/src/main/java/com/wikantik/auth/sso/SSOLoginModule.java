@@ -36,7 +36,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -180,12 +179,7 @@ public class SSOLoginModule extends AbstractLoginModule {
     UserProfile extractProfile( final HttpSession session ) {
         // pac4j stores profiles as a LinkedHashMap<String, UserProfile> under Pac4jConstants.USER_PROFILES
         final Object profilesObj = session.getAttribute( Pac4jConstants.USER_PROFILES );
-        if( profilesObj instanceof LinkedHashMap ) {
-            final Map< String, UserProfile > profiles = ( LinkedHashMap< String, UserProfile > ) profilesObj;
-            if( !profiles.isEmpty() ) {
-                return profiles.values().iterator().next();
-            }
-        } else if( profilesObj instanceof Map ) {
+        if( profilesObj instanceof Map ) {
             final Map< String, UserProfile > profiles = ( Map< String, UserProfile > ) profilesObj;
             if( !profiles.isEmpty() ) {
                 return profiles.values().iterator().next();

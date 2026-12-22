@@ -30,13 +30,18 @@ import java.util.Map;
  * {@code weight / (k + r)} to its fused score. Items missing from a list
  * contribute nothing from that list; duplicates across lists sum. When
  * {@code truncate > 0}, only the first {@code truncate} items of each list
- * contribute — ranks beyond that are ignored entirely.
+ * contribute — ranks beyond that are ignored entirely. Null lists and null
+ * entries are skipped; items with equal fused scores come out in no defined order.
+ *
+ * <p>Immutable, so safe to share between threads.</p>
  */
 public final class HybridFuser {
 
+    /** The RRF smoothing constant: larger values flatten the gap between neighbouring ranks. */
     private final int k;
     private final double bm25Weight;
     private final double denseWeight;
+    /** Leading items of each list that count; 0 or less means the whole list. */
     private final int truncate;
 
     public HybridFuser( final int k, final double bm25Weight, final double denseWeight, final int truncate ) {
@@ -47,6 +52,7 @@ public final class HybridFuser {
         this.truncate = truncate;
     }
 
+    /** All page names from both lists, best fused score first. Does not modify its arguments. */
     public List< String > fuse( final List< String > bm25Ranked, final List< String > denseRanked ) {
         final Map< String, Double > scores = new HashMap<>();
         contribute( scores, bm25Ranked, bm25Weight );

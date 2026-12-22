@@ -32,8 +32,7 @@ import java.util.function.ToIntFunction;
 /**
  * The registry's server-side participant removals: the presence timeout (E13, {@link Hooks#expirePresence}, no
  * tombstone), lost {@code edit} (A5/E30), a signed-out wiki session (A13) and a deleted user (evictions with a reason
- * and a tombstone,
- * {@link CollabSession#evict(String, String)}), and a session leaving memory ({@link Hooks#dropAll}, no
+ * and a tombstone, {@link CollabSession#evict(String, String)}), and a session leaving memory ({@link Hooks#dropAll}, no
  * tombstone). Each answers the participant's parked pull.
  */
 final class SessionSweeps {

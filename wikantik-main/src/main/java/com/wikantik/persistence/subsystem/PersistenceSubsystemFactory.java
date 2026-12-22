@@ -37,10 +37,7 @@ import java.util.function.Predicate;
 /**
  * Builds {@link PersistenceSubsystem.Services} from {@link PersistenceSubsystem.Deps}.
  *
- * <p>Phase 3 of the wikantik-main subsystem decomposition. See
- * {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.</p>
- *
- * <p>Pure: every repository receives the {@link DataSource} from {@link
+ * <p>Every repository receives the {@link DataSource} from {@link
  * PersistenceSubsystem.Deps}. Tests build {@link PersistenceSubsystem.Services}
  * against a Testcontainers Postgres without {@code TestEngine}.</p>
  */

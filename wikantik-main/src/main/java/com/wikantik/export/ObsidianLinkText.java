@@ -48,6 +48,7 @@ final class ObsidianLinkText {
         }
     }
 
+    /** {@code [[target]]}, or {@code [[target|alias]]} when the cleaned alias differs; inside a table the pipe is escaped. */
     static String wikiLink( final String target, final String alias, final boolean inTable ) {
         final String clean = stripAliasChars( alias );
         if ( clean.equals( target ) ) {
@@ -56,6 +57,7 @@ final class ObsidianLinkText {
         return "[[" + target + ( inTable ? "\\|" : "|" ) + clean + "]]";
     }
 
+    /** Removes the characters that would break a wikilink alias: {@code [}, {@code ]} and {@code |}. */
     static String stripAliasChars( final String alias ) {
         final StringBuilder sb = new StringBuilder( alias.length() );
         for ( int i = 0; i < alias.length(); i++ ) {

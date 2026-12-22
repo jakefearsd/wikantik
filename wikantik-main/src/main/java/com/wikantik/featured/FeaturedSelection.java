@@ -66,6 +66,7 @@ public final class FeaturedSelection {
         this.audit = audit;
     }
 
+    /** At most {@code max} pages (clamped to 1..{@link #MAX_CAP}) from the cached selection; the result is immutable. */
     public List< FeaturedPage > select( final int max ) {
         final int n = Math.max( 1, Math.min( MAX_CAP, max ) );
         final List< FeaturedPage > all = cached();
@@ -96,7 +97,9 @@ public final class FeaturedSelection {
 
     /**
      * Applies a curation change. Refuses (saving and auditing nothing) on an unknown canonical id, a bad source or
-     * bad engagement bounds; an id that exists but is not eligible is kept with a warning.
+     * bad engagement bounds; an id that exists but is not eligible is kept with a warning. A successful update is
+     * saved, the cache dropped and one {@code featured.curation.update} entry (category ADMIN, actor and channel in
+     * the entry) handed to the audit sink, which is fire and forget.
      */
     public UpdateResult update( final CurationUpdate u, final String actor, final String channel ) {
         final CurationConfig current = store.load();
@@ -183,7 +186,7 @@ public final class FeaturedSelection {
         if ( c != null ) {
             return c;
         }
-        synchronized( this ) {
+        synchronized( this ) {   // one recompute at a time; lock order is this, then stateLock
             final List< FeaturedPage > existing = cache;
             if ( existing != null ) {
                 return existing;

@@ -43,8 +43,8 @@ import java.util.regex.Pattern;
  */
 public class WikantikLinkAttributeProvider implements AttributeProvider {
 
-    protected final Context wikiContext;
-    protected final LinkParsingOperations linkOperations;
+    private final Context wikiContext;
+    private final LinkParsingOperations linkOperations;
     private final boolean isImageInlining;
     private final List< Pattern > inlineImagePatterns;
     private final boolean useRelNofollow;

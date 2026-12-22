@@ -43,6 +43,7 @@ import com.wikantik.util.TextUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import java.security.Permission;
 import java.security.Principal;
+import java.util.Collections;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Properties;
@@ -67,10 +68,15 @@ public class DefaultUserManager implements UserManager {
 
     private static final Logger LOG = LogManager.getLogger( DefaultUserManager.class);
 
-    /** Associates wiki sessions with profiles */
-    private final Map< Session, UserProfile > profiles = new WeakHashMap<>();
+    /** Associates wiki sessions with profiles; shared by every request thread, hence synchronized. */
+    private final Map< Session, UserProfile > profiles = Collections.synchronizedMap( new WeakHashMap<>() );
 
-    /** The user database loads, manages and persists user identities */
+    /**
+     * The user database loads, manages and persists user identities. Built on first use ({@link #getUserDatabase}),
+     * which {@link #initialize} forces on the main thread; never {@code null} afterwards. When the configured class
+     * cannot be loaded or initialised it is a {@link DummyUserDatabase}, so the wiki starts with no real accounts.
+     * Not volatile: callers rely on the eager build in {@link #initialize}.
+     */
     private UserDatabase database;
 
     /** Validates profiles on save — extracted collaborator, see {@link UserProfileValidator}. */

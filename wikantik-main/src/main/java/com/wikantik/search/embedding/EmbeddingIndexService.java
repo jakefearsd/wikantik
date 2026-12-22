@@ -36,8 +36,7 @@ import java.util.function.IntConsumer;
  * (V009) via idempotent upserts so both full rebuilds and incremental page
  * saves converge on the same invariant.
  *
- * <p>The batch-with-per-item-fallback pattern is lifted directly from
- * {@code ExperimentIndexer} (retrieval-experiment harness, test scope): when a
+ * <p>Batches fall back to per-item calls: when a
  * batch call to the embedding backend fails (the concrete reason we saw in the
  * offline harness was bge-m3 returning HTTP 500 with NaN in the response for
  * specific inputs — deterministic per input), we retry item-by-item. Items that

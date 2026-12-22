@@ -70,7 +70,10 @@ public class SessionMonitor implements HttpSessionListener {
         return monitors.computeIfAbsent( engine, SessionMonitor::new );
     }
 
-    /** Construct the SessionListener */
+    /**
+     * For the servlet container, which instantiates the listener declared in {@code web.xml}. This instance is bound to no
+     * engine and tracks nothing useful; sessions are tracked by the per-engine instance from {@link #getInstance(Engine)}.
+     */
     public SessionMonitor() {
     }
 
@@ -201,11 +204,8 @@ public class SessionMonitor implements HttpSessionListener {
     }
 
     /**
-     * <p>Returns the current wiki users as a sorted array of Principal objects. The principals are those returned by
-     * each WikiSession's {@link Session#getUserPrincipal()}'s method.</p>
-     * <p>To obtain the list of current WikiSessions, we iterate through our session Map and obtain the list of values,
-     * which are WikiSessions wrapped in {@link java.lang.ref.WeakReference} objects. Those <code>WeakReference</code>s
-     * whose <code>get()</code> method returns non-<code>null</code> values are valid sessions.</p>
+     * <p>Returns the current wiki users as a sorted array of Principal objects: one {@link Session#getUserPrincipal()}
+     * per tracked session (guests included), so the same user in two sessions appears twice.</p>
      *
      * @return the array of user principals
      */

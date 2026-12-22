@@ -28,7 +28,7 @@ import com.vladsch.flexmark.util.data.DataHolder;
 
 import java.util.Set;
 
-/** Renders {@link CalloutBlock}/{@link CalloutTitle} as the shared callout HTML (see the plan / fixture). */
+/** Renders {@link CalloutBlock}/{@link CalloutTitle} as the shared callout HTML, pinned by the frontend fixture {@code wikantik-frontend/src/utils/__fixtures__/callouts.json}. */
 public class CalloutNodeRenderer implements NodeRenderer {
 
     @Override

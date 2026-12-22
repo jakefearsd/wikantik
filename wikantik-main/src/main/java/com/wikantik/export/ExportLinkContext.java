@@ -22,11 +22,13 @@ import java.util.Optional;
 
 /**
  * What {@link ObsidianPageConverter} needs to know about link targets while rewriting a page's
- * markdown into Obsidian form. Implemented by {@code ExportService} against the live wiki; faked
- * in tests.
+ * markdown into Obsidian form. Implemented by {@code ExportZipBuilder} against the live wiki; faked
+ * in tests. Targets outside the export are answered only for pages the exporting caller may view, so a
+ * restricted page's headings and canonical id never leak into the vault.
  */
 public interface ExportLinkContext {
 
+    /** Whether {@code pageName} is one of the pages being exported. */
     boolean inExport( String pageName );
 
     /** Heading text on {@code pageName} whose slug is {@code slug}, if any. */
@@ -35,6 +37,7 @@ public interface ExportLinkContext {
     /** Obsidian link target for an attachment ("file.png" or "_attachments/Page/file.png"); empty if not an attachment. */
     Optional< String > attachmentTarget( String pageName, String fileName );
 
+    /** The page name for a canonical id, empty when unknown or neither exported nor viewable by the caller. */
     Optional< String > slugForCanonicalId( String canonicalId );
 
     /**
@@ -44,7 +47,9 @@ public interface ExportLinkContext {
      */
     Optional< String > vaultBasename( String pageName );
 
+    /** Absolute URL of the page on the live wiki. */
     String liveUrl( String pageName );
 
+    /** How links to pages outside the export are rendered. */
     UnresolvedLinkMode unresolvedMode();
 }

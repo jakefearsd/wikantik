@@ -75,7 +75,7 @@ public class DefaultSearchManager implements PageFilter, SearchManager {
     }
 
     private void loadSearchProvider( final Properties properties ) {
-        // See if we're using Lucene, and if so, ensure that its index directory is up-to-date.
+        // The provider class comes from wikantik.searchProvider (default: Lucene).
         final String providerClassName = TextUtil.getStringProperty( properties, PROP_SEARCHPROVIDER, DEFAULT_SEARCHPROVIDER );
 
         try {

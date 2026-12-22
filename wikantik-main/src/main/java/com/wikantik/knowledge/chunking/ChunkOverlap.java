@@ -28,6 +28,9 @@ import java.util.List;
  */
 final class ChunkOverlap {
 
+    /** Token-to-character conversion of the overlap window; part of the hashed arithmetic, so fixed. */
+    private static final int CHARS_PER_TOKEN = 4;
+
     private ChunkOverlap() {
     }
 
@@ -35,10 +38,10 @@ final class ChunkOverlap {
      * Prepends the tail of each chunk to the next chunk under the SAME heading_path, so a
      * fact that straddles a chunk boundary appears whole in at least one chunk. Each chunk's
      * tail is taken from the ORIGINAL (un-overlapped) text, so overlap does not compound.
-     * Off when {@code overlapTokens <= 0}. The 2026-06-14 probe showed a small @5/@20 gain.
+     * Off when {@code overlapTokens <= 0}.
      */
     static List<Chunk> apply(List<Chunk> chunks, int overlapTokens) {
-        final int overlapChars = overlapTokens * 4;
+        final int overlapChars = overlapTokens * CHARS_PER_TOKEN;
         if (overlapChars <= 0 || chunks.size() < 2) {
             return chunks;
         }

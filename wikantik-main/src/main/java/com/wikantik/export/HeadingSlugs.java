@@ -57,6 +57,7 @@ public final class HeadingSlugs {
         return new TextCollectingVisitor().collectAndGetText( h ).trim();
     }
 
+    /** The view's slug of a heading's text: lower-cased, whitespace to hyphens, anything but {@code a-z0-9-} dropped. */
     public static String slug( final String headingText ) {
         String s = headingText.toLowerCase( Locale.ROOT );
         s = WHITESPACE.matcher( s ).replaceAll( "-" );

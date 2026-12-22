@@ -241,6 +241,9 @@ public class ApiKeyService {
     /**
      * Generates a new random token, persists its hash, and returns both the
      * plaintext (for one-time display to the operator) and the stored record.
+     *
+     * @throws IllegalArgumentException if {@code scope} is null or {@link Scope#UNKNOWN}, or {@code principalLogin} is blank
+     * @throws IllegalStateException if the key cannot be stored
      */
     public Generated generate( final String principalLogin,
                                final String label,
@@ -470,7 +473,7 @@ public class ApiKeyService {
         }
     }
 
-    /** Public so filters can precompute constant-time hash comparisons if needed. */
+    /** Lower-case hex SHA-256 of a plaintext token: the form stored in {@code key_hash} and used as the verify-cache key. */
     public static String sha256Hex( final String input ) {
         try {
             final MessageDigest md = MessageDigest.getInstance( "SHA-256" );

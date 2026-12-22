@@ -31,8 +31,7 @@ import javax.security.auth.login.FailedLoginException;
 /**
  * The local-account rules {@link SSOLoginModule} applies after it has read an IdP assertion: the adoption
  * (collision) guard, the account-lock check and auto-provisioning. Kept apart from claim parsing so the
- * security invariants about the local user store live in one place. Behaviour and log output are those of the
- * former private methods of {@code SSOLoginModule}.
+ * security invariants about the local user store live in one place.
  */
 final class SSOAccountRules {
 
@@ -87,6 +86,9 @@ final class SSOAccountRules {
      * yet, or the existing profile is SSO-linked to the same {@code subject}.
      * This stops a hostile IdP from asserting a name that matches a local
      * account and inheriting its identity.
+     *
+     * <p>Without an engine or a user database there is nothing to collide with, so the link is allowed
+     * (the latter is logged); an existing profile with no stored subject never matches.</p>
      */
     static boolean isLinkAllowed( final Engine engine, final String loginName, final String subject ) {
         if( engine == null ) {

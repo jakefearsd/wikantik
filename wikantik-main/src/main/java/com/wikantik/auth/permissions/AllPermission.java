@@ -89,7 +89,7 @@ public final class AllPermission extends Permission implements Serializable {
     }
 
     /**
-     * Returns the hash code for this WikiPermission.
+     * Returns the hash code of the wiki; consistent with {@link #equals}.
      *
      * @return {@inheritDoc}
      * @see java.lang.Object#hashCode()
@@ -100,10 +100,9 @@ public final class AllPermission extends Permission implements Serializable {
     }
 
     /**
-     * WikiPermission can only imply other WikiPermissions; no other permission
-     * types are implied. One WikiPermission implies another if all of the other
-     * WikiPermission's actions are equal to, or a subset of, those for this
-     * permission.
+     * An AllPermission implies every JSPWiki permission type ({@link AllPermission}, {@link PagePermission},
+     * {@link WikiPermission}, {@link GroupPermission}, {@link AdminPermission}) whose wiki is the same as, or
+     * inside, this permission's wiki; actions play no part. A permission of any other type is never implied.
      *
      * @param permission the permission which may (or may not) be implied by
      *                   this instance

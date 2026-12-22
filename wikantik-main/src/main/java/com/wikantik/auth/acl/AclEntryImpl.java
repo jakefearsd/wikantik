@@ -31,7 +31,9 @@ import java.util.stream.Collectors;
 
 
 /**
- * Implementation of a JSPWiki AclEntry.
+ * Implementation of a JSPWiki AclEntry: one principal and the {@link PagePermission}s granted to it. The principal can be
+ * set once. Mutators are synchronized; the read-only methods are not, so an entry is meant to be filled in by one thread
+ * and then shared unchanged (see {@link ReadOnlyAcl}).
  *
  * @since 2.3
  */

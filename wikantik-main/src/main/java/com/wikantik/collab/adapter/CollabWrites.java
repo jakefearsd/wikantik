@@ -80,6 +80,7 @@ final class CollabWrites {
         }
     }
 
+    /** As {@link #appendUpdatesTx}, for meta ops: contiguity from {@code metaSeq}, then the guarded {@code meta_seq} bump. */
     void appendMetaOpsTx( final Connection conn, final UUID id, final long metaSeq,
                                   final List< StoredMetaOp > ops ) throws SQLException {
         if( ops.isEmpty() ) {
@@ -119,6 +120,7 @@ final class CollabWrites {
         }
     }
 
+    /** Inserts the snapshot, or replaces the one already stored at the same version. */
     void writeSnapshotTx( final Connection conn, final UUID id, final Snapshot s ) throws SQLException {
         jdbc.update( conn, "INSERT INTO collab_snapshot ( session_id, version, meta_seq, base_page_version, body, meta,"
             + " local_changes, contributors ) VALUES ( ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb )"

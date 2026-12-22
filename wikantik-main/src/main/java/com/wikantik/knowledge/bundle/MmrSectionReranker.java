@@ -34,6 +34,9 @@ final class MmrSectionReranker implements SectionReranker {
 
     private static final Logger LOG = LogManager.getLogger( MmrSectionReranker.class );
 
+    /** Relevance/novelty balance used when the configured λ is outside {@code [0, 1]}. */
+    static final double DEFAULT_LAMBDA = 0.7;
+
     private final double lambda;
     private final BiFunction< Map< String, Integer >, Map< String, Integer >, Double > similarity;
 
@@ -43,7 +46,7 @@ final class MmrSectionReranker implements SectionReranker {
 
     MmrSectionReranker( final double lambda,
                         final BiFunction< Map< String, Integer >, Map< String, Integer >, Double > similarity ) {
-        this.lambda = ( lambda < 0.0 || lambda > 1.0 ) ? 0.7 : lambda;
+        this.lambda = ( lambda < 0.0 || lambda > 1.0 ) ? DEFAULT_LAMBDA : lambda;
         this.similarity = similarity;
     }
 

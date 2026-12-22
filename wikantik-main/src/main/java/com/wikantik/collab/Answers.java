@@ -134,7 +134,8 @@ final class Answers {
 
     /**
      * Answers every parked pull after {@code batch} was applied, from memory only: the ring, or the batch itself when it
-     * was longer than the ring (amendment: no store read after a commit). Every waiter parked at the previous head.
+     * was longer than the ring (amendment: no store read after a commit). Every parked pull is answered (all of them are
+     * at or behind the previous head); a pull behind the ring and the batch gets 410 {@code resync}.
      * With an empty batch, only the pulls behind on meta ops or events are answered.
      */
     void wakeAll( final List< StoredUpdate > batch, final List< Runnable > completions ) {

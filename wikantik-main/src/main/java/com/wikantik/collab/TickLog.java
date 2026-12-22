@@ -27,11 +27,11 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Runs the registry's tick steps so that nothing escapes and a failing step stays quiet (Phase 3 Task 4, tick log
- * hygiene): each step has its own warning clock, so one step's warning never mutes another's, and a step that keeps
- * failing logs once per {@link #EVERY} (DEBUG in between). An {@link Error} is logged at ERROR, also once per window,
- * with a clock of its own per error class: a different error in the same step is logged at once. One instance per
- * session slot, plus one for the registry-wide steps; tick thread only.
+ * Runs the registry's tick steps so that nothing escapes and a failing step stays quiet: each step has its own warning
+ * clock, so one step's warning never mutes another's, and a step that keeps failing logs once per {@link #EVERY}
+ * (DEBUG in between). An {@link Error} is logged at ERROR, also once per window, with a clock of its own per error
+ * class: a different error in the same step is logged at once. One instance per session slot, plus one for the
+ * registry-wide steps; tick thread only.
  */
 final class TickLog {
 

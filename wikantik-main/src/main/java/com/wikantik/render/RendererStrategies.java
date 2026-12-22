@@ -30,7 +30,7 @@ import java.util.Map;
 /**
  * Resolves and instantiates the configured {@link WikiRenderer} implementations for {@link DefaultRenderingManager}
  * (GoF Strategy: one registered constructor per rendering mode). Stateless: the mode map stays owned by the manager.
- * Failures are logged under the manager's logger name, as before the split.
+ * Failures are logged under the manager's logger name.
  */
 final class RendererStrategies {
 

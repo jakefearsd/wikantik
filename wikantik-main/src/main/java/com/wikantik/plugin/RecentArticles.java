@@ -139,7 +139,7 @@ public class RecentArticles implements Plugin {
      * Builds a query from plugin parameters. Only parameters that are present override the query's own
      * defaults; empty include/exclude patterns are treated as absent.
      */
-    private RecentArticlesQuery buildQuery( final Map<String, String> params ) {
+    private static RecentArticlesQuery buildQuery( final Map<String, String> params ) {
         final RecentArticlesQuery query = new RecentArticlesQuery();
 
         // Parse count
@@ -182,9 +182,10 @@ public class RecentArticles implements Plugin {
     }
 
     /**
-     * Renders articles as HTML.
+     * Renders articles as HTML. Every author-supplied string is escaped; the modification date is the
+     * {@code ArticleSummary} text as given.
      */
-    private String renderHtml( final List<ArticleSummary> articles, final String cssClass ) {
+    private static String renderHtml( final List<ArticleSummary> articles, final String cssClass ) {
         if ( articles == null || articles.isEmpty() ) {
             return "<p class=\"no-articles\">No recent articles found.</p>";
         }

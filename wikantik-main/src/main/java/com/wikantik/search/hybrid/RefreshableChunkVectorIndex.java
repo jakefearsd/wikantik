@@ -26,8 +26,9 @@ import java.util.UUID;
  * and so must be told when the database changes underneath it. pgvector, which reads
  * through to the database on every query, is deliberately NOT one of these.
  *
- * <p>Contract: both mutators fail closed (a SQL error is logged and the prior contents
- * stay live) and never throw to the caller.
+ * <p>Contract: the mutators fail closed (a SQL error is logged and the prior contents
+ * stay live) and do not throw to the caller. The one exception is
+ * {@link InMemoryChunkVectorIndex#reload()}, which throws when the load fails.
  */
 public interface RefreshableChunkVectorIndex extends ChunkVectorIndex {
 

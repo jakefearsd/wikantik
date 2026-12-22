@@ -231,7 +231,7 @@ final class BriefingScope {
      * densely (a cluster's incident runbooks cross-reference as a set), which would otherwise give them the
      * highest in-degree and push the cluster's contracts and reference pages behind them. A runbook is
      * demoted within tier 1, never removed from it, and a cluster made only of runbooks is ordered by the
-     * remaining keys exactly as before.</p>
+     * remaining keys alone.</p>
      */
     private static Comparator< PageDescriptor > byRank( final Map< String, Integer > inDegree ) {
         return Comparator

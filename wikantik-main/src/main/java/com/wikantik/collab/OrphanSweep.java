@@ -39,8 +39,8 @@ import java.util.function.Consumer;
  * only). A read that throws propagates to the tick step, which logs it; no settle is recorded, so the next tick reads
  * again.</p>
  *
- * <p><b>Orphan sweep</b> ({@link #sweep}; Phase 2 Task 3 review, binding a): uses what the settle read on the same tick,
- * never a read of its own. A draft based on a page that existed (base version above 0, not frozen), whose page has been
+ * <p><b>Orphan sweep</b> ({@link #sweep}): uses what the settle read on the same tick, never a read of its own. A
+ * draft based on a page that existed (base version above 0, not frozen), whose page has been
  * missing on every sweep for {@link #GRACE} with no rename out of it owed ({@link Renames#owedFrom}), is frozen. That is
  * the only way a delete whose event was missed, or a draft that a dropped rename left behind, is ever frozen; without
  * it a publish there is answered 409 {@code publish-merged-retry} forever. A new page's draft (base 0) has no page by

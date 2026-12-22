@@ -28,7 +28,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.List;
 
 /**
- * Pure, deterministic, LLM-free bundle-quality metrics for Phase 0:
+ * Pure, deterministic, LLM-free bundle-quality metrics:
  * context recall, context precision@K, and citation faithfulness. A gold
  * section is "covered" when a bundle section shares its canonical_id and a
  * heading-path that equals or extends (starts-with) the gold heading-path.

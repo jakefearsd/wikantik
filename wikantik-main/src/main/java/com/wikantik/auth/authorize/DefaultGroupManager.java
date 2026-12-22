@@ -48,10 +48,6 @@ import java.util.stream.Collectors;
  * Facade class for storing, retrieving and managing wiki groups on behalf of AuthorizationManager, JSPs and other presentation-layer
  * classes. GroupManager works in collaboration with a back-end {@link GroupDatabase}, which persists groups to permanent storage.
  * </p>
- * <p>
- * <em>Note: prior to JSPWiki 2.4.19, GroupManager was an interface; it is now a concrete, final class. The aspects of GroupManager
- * which previously extracted group information from storage (e.g., wiki pages) have been refactored into the GroupDatabase interface.</em>
- * </p>
  * @since 2.4.19
  */
 public class DefaultGroupManager implements GroupManager, Authorizer, WikiEventListener {
@@ -117,22 +113,20 @@ public class DefaultGroupManager implements GroupManager, Authorizer, WikiEventL
         }
 
         // Load all groups from the database into the cache
-        final Group[] groups = groupDatabase.groups();
-        synchronized( groups ) {
-            for( final Group group : groups ) {
-                // Add new group to cache; fire GROUP_ADD event
-                this.groups.put( group.getPrincipal(), group );
-                fireEvent( WikiSecurityEvent.GROUP_ADD, group );
-            }
+        final Group[] loaded = groupDatabase.groups();
+        for( final Group group : loaded ) {
+            // Add new group to cache; fire GROUP_ADD event
+            groups.put( group.getPrincipal(), group );
+            fireEvent( WikiSecurityEvent.GROUP_ADD, group );
         }
 
         // Make the GroupManager listen for WikiEvents (WikiSecurityEvents for changed user profiles)
         final UserManager users = com.wikantik.auth.subsystem.AuthSubsystemBridge.fromLegacyEngine( engine ).users();
         users.addWikiEventListener( this );
-        GroupMemberLoginCheck.report( groups, users );
+        GroupMemberLoginCheck.report( loaded, users );
 
         // Success!
-        LOG.info( "Authorizer GroupManager initialized successfully; loaded {} group(s).", groups.length );
+        LOG.info( "Authorizer GroupManager initialized successfully; loaded {} group(s).", loaded.length );
     }
 
     /**

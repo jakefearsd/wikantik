@@ -49,8 +49,8 @@ import java.util.TreeSet;
 /**
  * Default implementation of {@link PageRepository}.
  *
- * <p>All logic is moved verbatim from {@code DefaultPageManager} in
- * Phase 5 Checkpoint 3 of the wikantik-main subsystem decomposition.</p>
+ * <p>The events it fires ({@code PAGE_DELETE_REQUEST}, {@code PAGE_DELETED}, {@code PAGE_REINDEX}) carry
+ * no actor, so a page deletion is audited as a system action.</p>
  */
 public class DefaultPageRepository implements PageRepository {
 
@@ -90,7 +90,7 @@ public class DefaultPageRepository implements PageRepository {
      * Constructor used by {@code DefaultPageManager}.
      *
      * @param engine          Engine instance
-     * @param commandResolver Phase 1 CommandResolver
+     * @param commandResolver resolves special page references
      * @param provider        Pre-built PageProvider chain
      * @param pageSorter      Shared PageSorter instance (initialised by the facade)
      * @param eventSource     Object used as the event source for {@link WikiEventManager} registration
@@ -107,7 +107,7 @@ public class DefaultPageRepository implements PageRepository {
         this.eventSource     = eventSource;
     }
 
-    // --- Lazy manager accessors (same ordering / comments as original facade) ---
+    // --- Lazy manager accessors (looked up on use; they are initialised after the page manager) ---
 
     private AttachmentManager getAttachmentManager() {
         return PageSubsystemBridge.fromLegacyEngine( engine ).attachments();

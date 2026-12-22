@@ -107,7 +107,7 @@ public final class ChangeSet {
         return result;
     }
 
-    /** False when there are actual changes in this set. */
+    /** True when this set changes nothing: it has no sections, or one kept span. */
     public boolean empty() {
         return sections.length == 0 || sections.length == 2 && sections[ 1 ] < 0;
     }
@@ -159,7 +159,8 @@ public final class ChangeSet {
 
     /**
      * Maps this set, which starts in the same document as {@code other}, over {@code other} so it can be applied after
-     * it. When {@code before} is true, insertions at the same position order as if this set came first.
+     * it. When {@code before} is true, an insertion of this set at the same position as one of {@code other}'s is ordered
+     * before it; otherwise after it.
      *
      * @throws IllegalArgumentException when the two sets do not start in documents of the same length
      */
@@ -173,7 +174,9 @@ public final class ChangeSet {
 
     /**
      * Maps a position in the old document to the new one ({@code MapMode.Simple}). {@code assoc} below zero keeps a
-     * position at an insertion before the inserted text; otherwise it moves after it.
+     * position at an insertion before the inserted text; otherwise it moves after it. For a replaced span,
+     * its start maps before the inserted text, its end maps after it, and a position strictly inside it maps before
+     * the text when {@code assoc < 0} and after it otherwise.
      *
      * @throws IllegalArgumentException when {@code pos} is outside {@code [0, length()]}
      */

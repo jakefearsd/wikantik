@@ -76,7 +76,7 @@ public final class CollabPageEventListener implements WikiEventListener {
     private final CollabSessionRegistry registry;
     private final CollabPageWriter writer;
 
-    /** Role gate for the shared write (blue/green stage C): {@code Ha::mayWrite} in production. */
+    /** Role gate for writes to shared state: {@code Ha::mayWrite} in production. */
     private volatile BooleanSupplier mayWrite = () -> true;
 
     public CollabPageEventListener( final CollabSessionRegistry registry, final CollabPageWriter writer ) {
@@ -142,7 +142,7 @@ public final class CollabPageEventListener implements WikiEventListener {
         }
     }
 
-    /** Settling writes collab rows and may publish: skipped while this container may not write (audit row L1). */
+    /** Settling writes collab rows and may publish: skipped while this container may not write. */
     private void settle( final String pageName ) {
         if( !mayWrite.getAsBoolean() ) {
             LOG.debug( "collab: not settling {} on its save event: this container may not write", pageName );

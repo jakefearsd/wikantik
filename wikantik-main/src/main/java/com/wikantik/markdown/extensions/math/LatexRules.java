@@ -58,7 +58,7 @@ public final class LatexRules {
     private static final Pattern RIGHT_TOKEN = Pattern.compile("\\\\right(?![a-zA-Z])");
 
     /**
-     * Token-form {@code \left}/{\code \right} mismatch. Only counts the delimiter tokens — not
+     * Token-form {@code \left}/{@code \right} mismatch. Only counts the delimiter tokens — not
      * followed by a letter — so {@code \rightarrow}, {@code \Rightarrow} etc. are excluded.
      *
      * @return {@code true} if the counts of {@code \left} and {@code \right} tokens differ
@@ -69,14 +69,15 @@ public final class LatexRules {
         return lefts != rights;
     }
 
+    private static final Pattern ENVIRONMENT_TOKEN = Pattern.compile("\\\\(begin|end)\\{([^}]*)\\}");
+
     /**
      * Begin/end environment mismatch using a name-stack.
      *
-     * @return {@code true} if any {@code \begin}/{\code \end} pair is unmatched or mis-named
+     * @return {@code true} if any {@code \begin}/{@code \end} pair is unmatched or mis-named
      */
     public static boolean beginEndMismatch(final String s) {
-        final Pattern env = Pattern.compile("\\\\(begin|end)\\{([^}]*)\\}");
-        final Matcher m = env.matcher(s);
+        final Matcher m = ENVIRONMENT_TOKEN.matcher(s);
         final Deque<String> stack = new ArrayDeque<>();
         while (m.find()) {
             if ("begin".equals(m.group(1))) {
@@ -132,14 +133,15 @@ public final class LatexRules {
     // WARNING-severity rules (high confidence, savable)
     // -----------------------------------------------------------------------
 
+    private static final Pattern ENVIRONMENT_OR_AMP = Pattern.compile("\\\\(begin|end)\\{[^}]*\\}|&");
+
     /**
      * Bare {@code &} used when not inside any {@code \begin…\end} block.
      *
      * @return {@code true} if {@code &} appears outside any environment
      */
     public static boolean ampOutsideEnv(final String s) {
-        final Pattern envPat = Pattern.compile("\\\\(begin|end)\\{[^}]*\\}|&");
-        final Matcher m = envPat.matcher(s);
+        final Matcher m = ENVIRONMENT_OR_AMP.matcher(s);
         int depth = 0;
         while (m.find()) {
             final String hit = m.group();

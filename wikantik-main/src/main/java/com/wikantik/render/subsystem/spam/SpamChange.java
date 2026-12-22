@@ -22,8 +22,6 @@ import java.util.Objects;
 
 /**
  * Internal value type representing a page-content change for spam inspection.
- * Extracted from {@code SpamFilter} in Phase 6 Checkpoint 3 of the
- * wikantik-main subsystem decomposition.
  */
 public final class SpamChange {
 

@@ -44,7 +44,7 @@ public record HnswParams( int m, int efConstruction, int efSearch, Quantization 
      * why it is opt-in rather than on by default.</p>
      */
     public enum Quantization {
-        /** Raw float32 — the historical behaviour. */
+        /** Raw float32: the default. */
         NONE,
         /** 7-bit scalar quantization: ~4x smaller vector reads. */
         SEVEN_BIT,
@@ -84,8 +84,7 @@ public record HnswParams( int m, int efConstruction, int efSearch, Quantization 
     }
 
     /**
-     * Unquantized (float32) form. Kept so every pre-existing call site — production wiring
-     * and roughly a dozen tests — compiles unchanged and keeps its original behaviour.
+     * Unquantized (float32) form.
      */
     public HnswParams( final int m, final int efConstruction, final int efSearch ) {
         this( m, efConstruction, efSearch, Quantization.NONE );

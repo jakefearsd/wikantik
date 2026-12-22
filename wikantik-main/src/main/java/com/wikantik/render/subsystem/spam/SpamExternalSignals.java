@@ -26,8 +26,7 @@ import com.wikantik.api.exceptions.RedirectException;
  * decomposed SpamFilter.
  *
  * <p>Owns the Akismet client (lazy-initialised on first use) and the two
- * request-field traps. Extracted from {@code SpamFilter} in Phase 6 Checkpoint 3
- * of the wikantik-main subsystem decomposition.</p>
+ * request-field traps.</p>
  */
 public interface SpamExternalSignals {
 

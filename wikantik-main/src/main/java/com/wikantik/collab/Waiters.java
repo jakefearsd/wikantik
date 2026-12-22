@@ -72,14 +72,18 @@ final class Waiters {
         };
     }
 
-    /** Parks {@code w}; a pull the participant already had parked is displaced and answered {@code displacedAnswer}. */
+    /**
+     * Parks {@code w}; a pull the participant already had parked is displaced and answered {@code displacedAnswer}.
+     *
+     * @return the displaced pull's completion, or null when the participant had none parked
+     */
     Runnable park( final String participantId, final PullCursor cursor, final Instant deadline, final PullWaiter w,
                    final PullResponse displacedAnswer ) {
         final Parked old = parked.put( participantId, new Parked( cursor, deadline, w ) );
         return old == null ? null : completion( participantId, old.waiter(), displacedAnswer );
     }
 
-    /** Removes the participant's parked pull, answered {@code answer}; null when it had none. */
+    /** Removes the participant's parked pull, answered {@code answer}; returns its completion, or null when it had none. */
     Runnable remove( final String participantId, final PullResponse answer ) {
         final Parked old = parked.remove( participantId );
         return old == null ? null : completion( participantId, old.waiter(), answer );

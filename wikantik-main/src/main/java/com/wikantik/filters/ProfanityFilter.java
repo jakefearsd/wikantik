@@ -42,9 +42,11 @@ public class ProfanityFilter implements PageFilter {
     private static final Logger LOG = LogManager.getLogger( ProfanityFilter.class );
     
     private static final String PROPERTYFILE = "org/apache/wiki/filters/profanity.properties";
-    private static String[] profanities = new String[0];
-    
-    static {
+
+    /** Words to mask, loaded once; empty when the property file cannot be read. */
+    private static final String[] PROFANITIES = loadProfanities();
+
+    private static String[] loadProfanities() {
         final ClassLoader loader = ProfanityFilter.class.getClassLoader();
         try( InputStream in = loader.getResourceAsStream( PROPERTYFILE ) ) {
             if( in == null ) {
@@ -53,13 +55,14 @@ public class ProfanityFilter implements PageFilter {
             try( BufferedReader br =  new BufferedReader( new InputStreamReader( in, StandardCharsets.UTF_8 ) ) ) {
 
                 // allow comments on profanities file
-                profanities = br.lines().filter(str -> !str.isEmpty() && !str.startsWith("#")).toArray(String[]::new);
+                return br.lines().filter(str -> !str.isEmpty() && !str.startsWith("#")).toArray(String[]::new);
             }
         } catch( final IOException e ) {
             LOG.error( "Unable to load profanities from {}", PROPERTYFILE, e );
         } catch( final Exception e ) {
             LOG.error( "Unable to initialize Profanity Filter", e );
         }
+        return new String[0];
     }
 
     /**
@@ -67,7 +70,7 @@ public class ProfanityFilter implements PageFilter {
      */
     @Override
     public String preTranslate( final Context context, String content ) {
-        for( final String word : profanities ) {
+        for( final String word : PROFANITIES ) {
             final String replacement = word.charAt( 0 ) + "*" + word.charAt( word.length() - 1 );
             content = TextUtil.replaceStringCaseUnsensitive( content, word, replacement );
         }

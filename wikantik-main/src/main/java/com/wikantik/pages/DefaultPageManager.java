@@ -58,12 +58,11 @@ import java.util.Set;
 
 
 /**
- * Manages the WikiPages. This class functions as a thin façade that delegates to three
+ * Manages the WikiPages. This class functions as a thin façade that delegates to two
  * internal helpers: {@link PageRepository} (storage access) and {@link PageLifecycle}
  * (save orchestration).
  *
- * <p>Phase 5 Checkpoint 3 of the wikantik-main subsystem decomposition extracted
- * all implementation logic into those helpers; this class retains only wiring,
+ * <p>All implementation logic lives in those helpers; this class holds only wiring,
  * the {@code actionPerformed} ACL-update listener, and {@link #renamedAcl}.</p>
  *
  * @since 2.0
@@ -94,8 +93,7 @@ public class DefaultPageManager implements com.wikantik.api.managers.PageManager
     }
 
     /**
-     * Production constructor used by the engine boot path. Phase 5 Ckpt 2
-     * lifted the {@link PageProvider} chain construction into
+     * Constructor used by the engine boot path. The {@link PageProvider} chain is built by
      * {@link com.wikantik.page.subsystem.PageSubsystemFactory#buildProvider};
      * this constructor receives the pre-built chain and just wires the
      * page-manager state around it.
@@ -119,7 +117,7 @@ public class DefaultPageManager implements com.wikantik.api.managers.PageManager
      * Accepts a pre-built PageProvider so tests can use mocks without hitting the filesystem.
      *
      * @param newEngine         Engine instance (may be a mock)
-     * @param commandResolver   Phase 1 CommandResolver (may be a mock)
+     * @param commandResolver   the CommandResolver (may be a mock)
      * @param pageProvider      Pre-built PageProvider (may be a mock)
      */
     DefaultPageManager( final Engine newEngine,
@@ -131,7 +129,7 @@ public class DefaultPageManager implements com.wikantik.api.managers.PageManager
     }
 
     // -------------------------------------------------------------------------
-    // Package-private accessors for PageSubsystemFactory (Ckpt 3 wiring)
+    // Accessors for PageSubsystemFactory
     // -------------------------------------------------------------------------
 
     /** Returns the internal {@link PageRepository}. */

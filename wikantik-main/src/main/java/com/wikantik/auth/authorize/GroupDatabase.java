@@ -33,7 +33,7 @@ public interface GroupDatabase {
 
     /**
      * Looks up and deletes a {@link Group} from the group database. If the
-     * group database does not contain the supplied Group. this method throws a
+     * group database does not contain the supplied Group, this method throws a
      * {@link com.wikantik.auth.NoSuchPrincipalException}. The method commits the results
      * of the delete to persistent storage.
      * @param group the group to remove
@@ -58,7 +58,7 @@ public interface GroupDatabase {
      * proposed group is the same name as one of the built-in Roles: e.g.,
      * Admin, Authenticated, etc. The database is responsible for setting
      * create/modify timestamps, upon a successful save, to the Group.
-     * The method commits the results of the delete to persistent storage.
+     * The method commits the results of the save to persistent storage.
      * @param group the Group to save
      * @param modifier the user who saved the Group
      * @throws WikiSecurityException if the Group could not be saved successfully

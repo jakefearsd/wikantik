@@ -132,8 +132,8 @@ public final class GroupPermission extends Permission implements Serializable
     /**
      * Creates a new GroupPermission for a specified group and set of actions.
      * Group should include a prepended wiki name followed by a colon (:). If
-     * the wiki name is not supplied or starts with a colon, the group refers to
-     * all wikis.
+     * there is no colon, the group refers to all wikis. If the target starts with a colon the permission
+     * has no wiki ({@link #getWiki()} is {@code null}) and never implies, nor equals, any permission.
      * @param group the wiki group
      * @param actions the allowed actions for this group
      */
@@ -175,8 +175,9 @@ public final class GroupPermission extends Permission implements Serializable
     }
 
     /**
-     * Two PagePermission objects are considered equal if their actions (after
-     * normalization), wiki and target are equal.
+     * Two GroupPermission objects are considered equal if their actions (after
+     * normalization), wiki and group are equal. A permission with no wiki (a target that starts with a colon)
+     * is equal to nothing, itself included, which is consistent with it implying nothing.
      * @param obj the object to compare
      * @return the result of the comparison
      * @see java.lang.Object#equals(java.lang.Object)
@@ -216,7 +217,7 @@ public final class GroupPermission extends Permission implements Serializable
 
     /**
      * Returns the name of the wiki containing the group represented by this
-     * permission; may return the wildcard string.
+     * permission; may return the wildcard string, or {@code null} when the target started with a colon.
      * @return the wiki
      */
     public String getWiki()
@@ -382,21 +383,10 @@ public final class GroupPermission extends Permission implements Serializable
      * "TestGroup" only if the Subject is a member of TestGroup.
      * </p>
      * <p>
-     * We make this determination by obtaining the current {@link Thread}&#8217;s
-     * {@link java.security.AccessControlContext} and requesting the
-     * {@link javax.security.auth.SubjectDomainCombiner}. If the combiner is
-     * not <code>null</code>, then we know that the access check was
-     * requested using a {@link javax.security.auth.Subject}; that is, that an
-     * upstream caller caused a Subject to be associated with the Thread&#8217;s
-     * ProtectionDomain by executing a
-     * {@link javax.security.auth.Subject#doAs(Subject, java.security.PrivilegedAction)}
-     * operation.
-     * </p>
-     * <p>
-     * If a SubjectDomainCombiner exists, determining group membership is
-     * simple: just iterate through the Subject&#8217;s Principal set and look for all
-     * Principals of type {@link com.wikantik.auth.GroupPrincipal}. If the
-     * name of any Principal matches the value of the implied Permission&#8217;s
+     * We make this determination from {@link Subject#current()}, the Subject bound to the calling thread by
+     * {@code Subject.callAs}. If there is none, the answer is <code>false</code>. Otherwise we iterate through the
+     * Subject&#8217;s Principal set and look for all Principals of type {@link com.wikantik.auth.GroupPrincipal}. If
+     * the name of any Principal matches the value of the implied Permission&#8217;s
      * {@link GroupPermission#getGroup()} value, then the Subject is a member of
      * this group -- and therefore this <code>impliesMember</code> call
      * returns <code>true</code>.
@@ -443,14 +433,14 @@ public final class GroupPermission extends Permission implements Serializable
      * <td><code>GroupPermission ("&lt;groupmember&gt;")</code></td>
      * <td><code>GroupPermission ("*:TestGroup")</code></td>
      * <td>-</td>
-     * <td><code>false</code> - <code>Subject.doAs()</code> not called
+     * <td><code>false</code> - no Subject bound to the thread
      * upstream</td>
      * </tr>
      * </table>
      * <p>
      * Note that JSPWiki&#8217;s access control checks are made inside of
      * {@link com.wikantik.auth.AuthorizationManager#checkPermission(com.wikantik.api.core.Session, Permission)},
-     * which performs a <code>Subject.doAs()</code> call. Thus, this
+     * which runs the check as the session&#8217;s Subject. Thus, this
      * Permission functions exactly the way it should during normal
      * operations.
      * </p>

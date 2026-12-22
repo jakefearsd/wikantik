@@ -30,6 +30,13 @@ public final class CitationMarkupParser {
 
     private static final String SCHEME = "cite://";
 
+    /**
+     * @param body page body; {@code null} or empty yields an empty list
+     * @return the citations in document order. {@code headingPath} joins the percent-decoded heading segments with
+     *         {@code " > "}, and {@code ordinal} counts earlier citations with the same target, heading path and
+     *         span hash (0 for the first), so repeated identical citations stay distinguishable. The span hash is a
+     *         stored value ({@link Spans#hash}); do not change how it is computed.
+     */
     public List< ParsedCitation > parse( final String body ) {
         final List< ParsedCitation > out = new ArrayList<>();
         if ( body == null || body.isEmpty() ) { return out; }

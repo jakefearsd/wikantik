@@ -95,6 +95,9 @@ public class InsertPage implements Plugin {
         }
 
         final Engine engine = context.getEngine();
+        // What is inserted depends on whether the viewer may view the included page, so the render must stay out of the
+        // shared, principal-less caches (PluginContent flags every executed plugin; this keeps the guarantee local).
+        context.setVariable( Context.VAR_VIEWER_SENSITIVE, Boolean.TRUE );
         final Page page;
         try {
             page = resolvePage( engine, includedPage );

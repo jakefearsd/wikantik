@@ -28,6 +28,11 @@ public final class ChunkDiff {
 
     private ChunkDiff() {}
 
+    /**
+     * Compares the stored chunks of a page with freshly produced ones, matching by chunk index: a produced chunk
+     * with no stored one is inserted, one whose content hash differs replaces the stored chunk's content in place,
+     * and a stored chunk whose index was not produced is deleted. The result lists are immutable.
+     */
     public static Diff compute(List<Stored> existing, List<Chunk> produced) {
         Map<Integer, Stored> byIndex = new HashMap<>();
         for (Stored s : existing) byIndex.put(s.chunkIndex(), s);

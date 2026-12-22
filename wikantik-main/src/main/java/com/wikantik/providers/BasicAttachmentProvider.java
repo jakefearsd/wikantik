@@ -55,42 +55,45 @@ import java.util.regex.Pattern;
  *  <PRE>
  *   Structure is as follows:
  *      attachment_dir/
- *         ThisPage/
- *            attachment.doc/
+ *         ThisPage-att/
+ *            attachment.doc-dir/
  *               attachment.properties
  *               1.doc
  *               2.doc
  *               3.doc
- *            picture.png/
+ *            picture.png-dir/
  *               attachment.properties
  *               1.png
  *               2.png
- *         ThatPage/
- *            picture.png/
+ *         ThatPage-att/
+ *            picture.png-dir/
  *               attachment.properties
  *               1.png
  *
  *  </PRE>
  *
- *  The names of the directories will be URLencoded.
+ *  The names of the directories are URL-encoded; directories of older layouts without the {@code -dir} suffix are
+ *  still found.
  *  <p>
  *  "attachment.properties" consists of the following items:
  *  <UL>
  *   <LI>1.author = author name for version 1 (etc)
+ *   <LI>1.changenote = change note of version 1, when it had one
  *  </UL>
  *
  *  The directory and file naming lives in {@link AttachmentStorage}; the page-rename move in
  *  {@link AttachmentDirectoryMover}.
+ *
+ *  <p>No lock is held anywhere in this class. The next version number is the highest version file on disk plus one,
+ *  so two uploads of one attachment racing each other pick the same number and the later replaces the earlier file.
+ *  Each file is replaced atomically, but a version file and the properties naming its author are two separate writes.</p>
  */
 public class BasicAttachmentProvider implements AttachmentProvider {
 
     private Engine engine;
     private AttachmentStorage storage;
 
-    /*
-     * Disable client cache for files with patterns
-     * since 2.5.96
-     */
+    /** Attachments whose name matches are marked not cacheable by the client; null when {@link #PROP_DISABLECACHE} is unset. */
     private Pattern disableCache;
 
     /** The property name for specifying which attachments are not cached.  Value is <tt>{@value}</tt>. */
@@ -156,6 +159,11 @@ public class BasicAttachmentProvider implements AttachmentProvider {
 
     /**
      *  {@inheritDoc}
+     *
+     *  <p>Writes {@code N.<ext>} (N = latest + 1) atomically from {@code data}, then rewrites
+     *  {@code attachment.properties} with that version's author and change note. A crash or failure between the two leaves
+     *  a version file that has no author entry; it still counts as the latest version and the next upload becomes N+1.
+     *  I/O failures are logged and rethrown as the original {@link IOException}.</p>
      */
     @Override
     public void putAttachmentData( final Attachment att, final InputStream data ) throws ProviderException, IOException {
@@ -481,9 +489,7 @@ public class BasicAttachmentProvider implements AttachmentProvider {
     /**
      *  {@inheritDoc}
      *
-     *  D9: previously a failed rename merely logged a {@code WARN} and the API
-     *  reported success — leaving attachments orphaned under the old page
-     *  directory while the page itself moved. Now:
+     *  <p>Delegates to {@link AttachmentDirectoryMover}; a failed move is never reported as success:</p>
      *  <ul>
      *    <li>If the source attachment directory does not exist there's nothing
      *        to move and we silently succeed (the typical case for pages

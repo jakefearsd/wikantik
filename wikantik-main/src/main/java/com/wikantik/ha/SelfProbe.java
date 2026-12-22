@@ -21,5 +21,6 @@ package com.wikantik.ha;
 /** The active container's check on its own request path; the lease is renewed only after a good probe. */
 public interface SelfProbe {
 
+    /** True when the request path answered well; a RuntimeException counts as a failed probe. */
     boolean ok();
 }

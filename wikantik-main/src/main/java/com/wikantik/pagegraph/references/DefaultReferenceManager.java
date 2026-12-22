@@ -132,7 +132,7 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
         snapshots.setIntervalMillis( millis );
     }
 
-    /** The refersTo / referredBy maps; every call into it is made under this manager's monitor, as before the split. */
+    /** The refersTo / referredBy maps; every mutating call into it is made under this manager's monitor. */
     private final transient ReferenceIndex index;
 
     /** Reads, writes and deletes the per-page attribute files. */
@@ -161,8 +161,8 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     /**
      *  Builds a new ReferenceManager with all dependencies injected directly.
      *  This is the preferred constructor for testability and is safe to use
-     *  because ReferenceManager is initialized in Phase 8 (last), so all
-     *  managers are already available.
+     *  because the ReferenceManager is initialized last, once all
+     *  managers it depends on are available.
      *
      *  @param newEngine The Engine to which this is managing references to.
      *  @param pageManager The page manager for page lookups.
@@ -397,18 +397,19 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     }
 
     /**
-     * Returns the refers-to list. For debugging.
+     * Returns the live refers-to map. For debugging and tests only: it is mutated under the manager's monitor, so
+     * readers should use {@link #findRefersTo(String)}.
      *
-     * @return The refers-to list.
+     * @return The refers-to map.
      */
     protected Map< String, Collection< String > > getRefersTo() {
         return index.refersToMap();
     }
 
     /**
-     * Returns the referred-by list. For debugging.
+     * Returns the live referred-by map. For debugging and tests only; see {@link #getRefersTo()}.
      *
-     * @return Referred-by lists.
+     * @return The referred-by map.
      */
     protected Map< String, Set< String > > getReferredBy() {
         return index.referredByMap();
@@ -481,12 +482,11 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     }
 
     /**
-     *  Returns all pages that refer to this page.  Note that this method returns an unmodifiable Map, which may be abruptly changed.
-     *  So any access to any iterator may result in a ConcurrentModificationException.
+     *  Returns all pages that refer to this page, as a copy the caller may modify, taken from the published immutable view
+     *  (no monitor is held).
      *  <p>
-     *  The advantages of using this method over findReferrers() is that it is very fast, as it does not create a new object.
-     *  The disadvantages are that it does not do any mapping between plural names, and you may end up getting a
-     *  ConcurrentModificationException.
+     *  Unlike {@link #findReferrers(String)} it does not map between English plural names, and it distinguishes a page
+     *  with no entry (null) from one with no referrers (empty set).
      *
      * @param pageName Page name to query.
      * @return A Set of Strings containing the names of all the pages that refer to this page.  May return null, if the page does

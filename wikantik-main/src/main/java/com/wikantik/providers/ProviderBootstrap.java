@@ -33,11 +33,9 @@ import java.util.Properties;
 /**
  * Resolves the real provider that a caching decorator wraps.
  *
- * <p>{@link CachingProvider} and {@link CachingAttachmentProvider} each carried their own
- * copy of this — read a class name from a property, instantiate it, initialise it, and map
- * the two failure modes — differing only in which property names the class. Both copies
- * were correct and identical in behaviour; this exists so there is one of them rather than
- * two that could drift.
+ * <p>Used by {@link CachingProvider} and {@link CachingAttachmentProvider}: read a class name from a property,
+ * instantiate it (an unqualified name resolves against {@code com.wikantik.providers}), initialise it, and map the
+ * two failure modes. The two decorators differ only in which property names the class.
  *
  * <p>Deliberately narrow: it serves the two caching decorators only. The other places that
  * call {@link ClassUtil#buildInstance} look similar but are not the same operation — they

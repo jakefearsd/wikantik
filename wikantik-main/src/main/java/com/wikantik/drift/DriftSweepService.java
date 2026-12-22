@@ -45,8 +45,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * snapshots via {@link DriftSnapshotRepository}. Single-flight: one sweep at a time.
  *
  * <p>Family {@code frontmatter} uses the validator's violation codes plus {@code yaml.parse}
- * for whole-block parse failures (same code the save path emits). The former {@code shacl} family
- * (conformance of the retired Knowledge Graph's edge shapes) is gone.</p>
+ * for whole-block parse failures (same code the save path emits).</p>
+ *
+ * <p>Thread-safe: the in-flight flag is atomic, and progress and the last error are volatile fields read
+ * without a lock, so {@link #progress()} can mix values from the end of one phase and the start of the next.</p>
  */
 public final class DriftSweepService {
 
@@ -72,6 +74,7 @@ public final class DriftSweepService {
     private final ValidationCtx ctx;
     private final DriftSnapshotRepository repository;
     private final AtomicBoolean running = new AtomicBoolean( false );
+    /** Progress of the in-flight sweep, written by the sweeping thread; all reset when the sweep ends. */
     private volatile String progressPhase;
     private volatile int progressScanned;
     private volatile int progressTotal;

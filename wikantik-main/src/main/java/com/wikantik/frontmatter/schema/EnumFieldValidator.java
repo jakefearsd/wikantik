@@ -29,7 +29,7 @@ import java.util.Locale;
 /**
  * Validates {@code ENUM} frontmatter fields: open enums warn (at the context's severity) on a non-canonical
  * value, closed enums error on any token outside the canonical set. Split out of
- * {@link SchemaDrivenFrontmatterValidator}; messages, codes and violation order are unchanged.
+ * {@link SchemaDrivenFrontmatterValidator}.
  */
 final class EnumFieldValidator {
 

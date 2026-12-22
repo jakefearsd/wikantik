@@ -39,9 +39,8 @@ import java.util.Map;
  * chains (summary &gt; description &gt; generic; frontmatter image &gt; default), the
  * title/app-name dedup, and the ontology-sourced schema.org type.
  *
- * <p>{@link #from} is a pure function of the same five inputs {@code renderHead} takes, copied
- * verbatim from its former inline derivation block — same order, same null-guards — so emission
- * built on top of this model is behaviorally identical to before the split.
+ * <p>{@link #from} is a pure function of the inputs {@code renderHead} takes; null inputs are
+ * treated as empty rather than rejected.
  *
  * @param safePageName         {@code pageName}, or {@code ""} if {@code null}
  * @param safeAppName          {@code appName}, or {@code ""} if {@code null}
@@ -178,12 +177,12 @@ record PageSeoModel(
         final String description = strOrEmpty( meta.get( "description" ) );
         final String pageType = strOrEmpty( meta.get( "type" ) );
         final String cluster = strOrEmpty( meta.get( "cluster" ) );
-        final String pageDate = dateOrString( meta.get( "date" ) );
+        final String pageDate = strOrEmpty( meta.get( "date" ) );
         final List< String > tags = stringList( meta.get( "tags" ) );
         final List< String > related = stringList( meta.get( "related" ) );
         final boolean isHub = PageType.fromFrontmatter( pageType ) == PageType.HUB;
-        // schema.org @type re-sourced from the ontology's page-type mapping (Phase 6): the SEO
-        // classification and the ontology projection share one source. Upgrade-only.
+        // schema.org @type comes from the ontology's page-type mapping: the SEO
+        // classification and the ontology projection share one source.
         final String schemaType = NodeTypeMapping.schemaOrgType( pageType );
         final String canonicalId = strOrEmpty( meta.get( "canonical_id" ) );
 
@@ -236,19 +235,10 @@ record PageSeoModel(
         return safeBaseUrl + "/" + ( fmImage.startsWith( "/" ) ? fmImage.substring( 1 ) : fmImage );
     }
 
-    // -------- type coercion helpers (derivation-only; moved from SemanticHeadRenderer) --------
+    // -------- type coercion helpers --------
 
+    /** The value as text, {@code ""} for null; a {@link Date} (what SnakeYAML makes of a bare date) as {@code yyyy-MM-dd}. */
     private static String strOrEmpty( final Object value ) {
-        if ( value == null ) {
-            return "";
-        }
-        if ( value instanceof Date date ) {
-            return formatFrontmatterDate( date );
-        }
-        return value.toString();
-    }
-
-    private static String dateOrString( final Object value ) {
         if ( value == null ) {
             return "";
         }

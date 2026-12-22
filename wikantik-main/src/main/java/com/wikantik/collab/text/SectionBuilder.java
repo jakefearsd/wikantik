@@ -37,7 +37,11 @@ final class SectionBuilder {
         return size;
     }
 
-    /** CodeMirror's {@code addSection}. */
+    /**
+     * CodeMirror's {@code addSection}: appends a section of old length {@code len} and {@code ins} (kept, a deletion
+     * when 0, or the inserted length), merging it into the last one where CodeMirror would; a section with no length
+     * and no insertion is dropped. {@code forceJoin} adds to the last section and requires one to exist.
+     */
     void addSection( final int len, final int ins, final boolean forceJoin ) {
         if ( len == 0 && ins <= 0 ) {
             return;

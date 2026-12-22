@@ -31,6 +31,7 @@ import java.util.function.Supplier;
  * render emits at most {@link #MAX_EMBEDS} embed blocks however the embeds fan out, and a repeated
  * (embedding stack, target, section) reuses the first rendering instead of loading and rendering it again.
  * A memo hit is charged the full number of blocks its HTML contains, so reuse can never multiply the output.
+ * Not thread-safe: a render runs on one thread.
  */
 public final class EmbedRenderBudget {
 

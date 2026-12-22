@@ -27,7 +27,8 @@ import java.util.Map;
  * @param priorClientId the clientID the caller held before (a rejoin after its participant expired), or null. It is
  *                      reissued when the session still knows it as this author's and no live participant holds it
  * @param wikiSession   the caller's wiki {@code Session} (A5), opaque to the session core; may be null in tests
- * @param displayName   the public name shown to other participants; null shows the author key
+ * @param displayName   the public name shown to other participants when the identity port has none for the author;
+ *                      when neither has one the session shows a neutral {@code "Editor <n>"}, never the author key
  * @param initialText   a template or restored text (A11), used only when this join is the first into a freshly
  *                      created session; null otherwise
  * @param initialMeta   the frontmatter that goes with {@code initialText}, under the same rule; null otherwise

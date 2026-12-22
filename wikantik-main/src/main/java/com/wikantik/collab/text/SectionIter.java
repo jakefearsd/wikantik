@@ -42,6 +42,7 @@ final class SectionIter {
         next();
     }
 
+    /** Moves to the next section of the set, or to {@link #DONE} past the last; the offset restarts at 0. */
     void next() {
         final int[] sections = set.rawSections();
         if ( i < sections.length ) {
@@ -58,18 +59,22 @@ final class SectionIter {
         return ins == DONE;
     }
 
+    /** The length of the current section in the new document: its remaining span if kept, else its inserted text. */
     int len2() {
         return ins < 0 ? len : ins;
     }
 
+    /** The whole inserted text of the current section (not the unconsumed part: see {@link #textBit}). */
     String text() {
         return set.insertedAt( ( i - 2 ) >> 1 );
     }
 
+    /** The next {@code length} chars of the current section's inserted text, from the current offset. */
     String textBit( final int length ) {
         return length == 0 ? "" : text().substring( off, off + length );
     }
 
+    /** Consumes {@code length} of the old-document span; moves to the next section when it reaches the span's end. */
     void forward( final int length ) {
         if ( length == len ) {
             next();
@@ -79,6 +84,7 @@ final class SectionIter {
         }
     }
 
+    /** As {@link #forward}, but counting in the new document: a replaced section is consumed by its inserted length. */
     void forward2( final int length ) {
         if ( ins == ChangeSet.KEPT ) {
             forward( length );

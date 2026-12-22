@@ -35,7 +35,10 @@ import com.wikantik.frontmatter.schema.SchemaDrivenFrontmatterValidator;
 import com.wikantik.frontmatter.schema.ValidationCtx;
 import com.wikantik.importer.VaultClusterPlanner.NoteRef;
 
-/** The state of one planning pass; see {@link VaultImportPlanner}. */
+/**
+ * The state of one planning pass; see {@link VaultImportPlanner}. Single-use and not thread-safe: the stages of
+ * {@link #execute} fill the maps in order and later stages read what earlier ones recorded.
+ */
 final class PlanRun {
 
     private final FrontmatterSchema schema;

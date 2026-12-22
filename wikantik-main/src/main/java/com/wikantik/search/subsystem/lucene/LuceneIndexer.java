@@ -29,7 +29,7 @@ import java.util.Set;
 /**
  * Write-side seam for {@code LuceneSearchProvider}.
  *
- * <p>Owns the reindex queue, the background drain thread, per-page indexing,
+ * <p>Owns the reindex queue and its drain (driven by the provider's updater thread), per-page indexing,
  * attachment content helpers, and index-clearing operations.</p>
  */
 public interface LuceneIndexer {

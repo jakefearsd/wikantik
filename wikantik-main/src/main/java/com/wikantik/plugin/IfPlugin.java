@@ -205,12 +205,9 @@ public class IfPlugin implements Plugin {
     }
 
     /**
-     * GoF Strategy (lambda form): the one implementation of the pipe-separated,
-     * {@code !}-negatable OR-match shared by the group/user/IP conditions. Each
-     * token may start with {@code !} to invert its test; the result is the OR
-     * over all tokens. Replaces three hand-copied loops — one of which had
-     * drifted into checking the whole list's length instead of the token's when
-     * stripping the {@code !} prefix.
+     * The one implementation of the pipe-separated, {@code !}-negatable OR-match shared by the group/user/IP
+     * conditions (the test is passed in as a lambda). Each token may start with {@code !} to invert its test; the
+     * result is the OR over all tokens. A token that is just {@code !} inverts the test of the literal {@code "!"}.
      */
     private static boolean matchesAny( final String pipeList, final Predicate< String > test ) {
         boolean include = false;

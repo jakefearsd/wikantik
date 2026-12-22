@@ -39,10 +39,8 @@ import java.util.function.Consumer;
 
 /**
  * Save-time {@link PageFilter} that drives {@link ContentChunker} and persists
- * the resulting chunks via {@link ContentChunkRepository}. Registered by the
- * engine after the legacy frontmatter projector (now retired) so the graph is
- * updated first, then content chunks are diffed against what's in the database
- * and applied transactionally.
+ * the resulting chunks via {@link ContentChunkRepository}: content chunks are
+ * diffed against what's in the database and applied transactionally.
  *
  * <p>Failure-isolated: any exception during chunking or persistence is caught
  * and logged at {@code warn} with context so a chunking bug cannot block page
@@ -72,7 +70,7 @@ public class ChunkProjector implements PageFilter {
     private final DistributionSummary chunkSizeTokens;
 
     /**
-     * Backwards-compatible constructor — wires a no-op in-process Micrometer
+     * Convenience constructor — wires a no-op in-process Micrometer
      * registry so callers that don't own a shared {@link MeterRegistry} still
      * get working metric increments (observable via
      * {@link #meterRegistry()} for tests).
@@ -123,13 +121,10 @@ public class ChunkProjector implements PageFilter {
      * background executor. This keeps ChunkProjector itself free of thread
      * pools while honouring the "don't block the save path" contract.</p>
      *
-     * <p>A list rather than a single slot because registration happens from two
-     * unrelated points in startup — the search wiring and the entity-extraction
-     * wiring — which ran in an order neither controlled. With one slot the later
-     * registration silently replaced the earlier one, and the only thing keeping
-     * that from dropping work was a hand-rolled chain in the second caller that
-     * had to know about the first. Copy-on-write because registration happens a
-     * handful of times at startup and iteration happens on every save.</p>
+     * <p>A list rather than a single slot because registration happens from unrelated points in startup
+     * (the search wiring and the entity-extraction wiring), in an order neither controls: with one slot the
+     * later registration would silently replace the earlier one. Copy-on-write because registration happens
+     * a handful of times at startup and iteration happens on every save.</p>
      */
     private final java.util.List< Consumer< List< UUID > > > postChunkSinks =
         new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -270,7 +265,7 @@ public class ChunkProjector implements PageFilter {
                 && diff.updates().isEmpty()
                 && diff.deletes().isEmpty();
             if ( !diffEmpty ) {
-                notifyPostChunkSink( pageName );
+                notifyPostChunkSinks( pageName );
             }
             // The post-chunk sinks are only told the ids the page still has; the ones this save
             // dropped must reach the in-process indexes separately or they are served until a reload.
@@ -293,7 +288,7 @@ public class ChunkProjector implements PageFilter {
      * back into the save path (which has already committed) and never stops
      * the remaining sinks from running.
      */
-    private void notifyPostChunkSink( final String pageName ) {
+    private void notifyPostChunkSinks( final String pageName ) {
         if ( postChunkSinks.isEmpty() ) {
             return;
         }

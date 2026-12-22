@@ -56,8 +56,9 @@ import java.util.function.ToIntFunction;
  * on a page that does not exist, so it needs {@code createPages}; and the deleted page's protection outlives it (ruling
  * F1): the draft of a missing page, frozen or not yet, is joined only by its existing participants, by administrators,
  * and by callers whom the access rules of the draft's base text (the page's last-known text) would let view and edit
- * it, else 403 {@code forbidden} ({@link JoinRefusals#refuseGuarded}; a draft once frozen stays guarded by its deleted page's text through the page's recreation, until it is published again (ruling F2)). A frozen join is answered with the
- * draft's text, its pushes are 409 {@code frozen}, and its first pull is told {@code page-deleted} (the join's
+ * it, else 403 {@code forbidden} ({@link JoinRefusals#refuseGuarded}; a draft once frozen stays guarded by its deleted
+ * page's text through the page's recreation, until it is published again, ruling F2). A frozen join is answered with
+ * the draft's text, its pushes are 409 {@code frozen}, and its first pull is told {@code page-deleted} (the join's
  * {@code eventSeq} stops just before it).</p>
  *
  * <p><b>Tick</b> (driven every second by the wiring): answers long-polls past their timeout, evicts participants not
@@ -108,7 +109,7 @@ public final class CollabSessionRegistry {
     /** How long the orphan sweep must find a draft's page missing before it freezes the draft ({@link OrphanSweep}). */
     public static final Duration ORPHAN_GRACE = OrphanSweep.GRACE;
     /**
-     * The seats one author may hold in a session (final review item 6): a further join of that author reclaims its own
+     * The seats one author may hold in a session: a further join of that author reclaims its own
      * longest-idle seat, or is refused 429 {@code session-full}, so no author can lock the others out.
      */
     public static final int MAX_SEATS_PER_AUTHOR = 4;
@@ -602,11 +603,11 @@ public final class CollabSessionRegistry {
     }
 
     /**
-     * A rename of {@code from} to {@code to} is starting, under the renamer's page locks and before the page moves
-     * (final review item 3): the rename is owed from now on, so a join of {@code to} while the referrers are rewritten
-     * and the page reindexed (the rename event comes after both) follows it into the moved draft, rather than opening a
-     * fresh draft there that the event would then refuse to move onto. Until {@link #renameEnded} a join of {@code to}
-     * finds it in flight: refused (503 {@code store}) while {@code to} does not exist yet, else the draft is moved first.
+     * A rename of {@code from} to {@code to} is starting, under the renamer's page locks and before the page moves:
+     * the rename is owed from now on, so a join of {@code to} while the referrers are rewritten and the page reindexed
+     * (the rename event comes after both) follows it into the moved draft, rather than opening a fresh draft there that
+     * the event would then refuse to move onto. Until {@link #renameEnded} a join of {@code to} finds it in flight:
+     * refused (503 {@code store}) while {@code to} does not exist yet, else the draft is moved first.
      */
     public void renameStarting( final String from, final String to ) {
         renames.starting( from, to );

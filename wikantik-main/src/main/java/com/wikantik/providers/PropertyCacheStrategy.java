@@ -27,6 +27,10 @@ import java.util.function.Supplier;
  * Different implementations can provide different caching strategies
  * (single-entry, LRU, no-op) based on configuration and use case.
  *
+ * <p>The cache stores and returns the very {@link Properties} instance it was given, never a copy, so
+ * a caller that mutates a result also changes what later callers see.  Implementations must be safe for
+ * concurrent use.</p>
+ *
  * @since 2.12.3
  */
 public interface PropertyCacheStrategy {

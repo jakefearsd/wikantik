@@ -21,7 +21,7 @@ package com.wikantik.markdown.extensions.math;
 import java.util.Locale;
 
 /**
- * Marks the byte offsets of a Markdown body that fall inside code — fenced code blocks
+ * Marks the character offsets of a Markdown body that fall inside code — fenced code blocks
  * ({@code ```} / {@code ~~~}, but NOT {@code ```math}, which is display math) and inline
  * {@code `code`} spans. Math delimiters inside these regions are literal examples, not math,
  * and must be ignored by every validator. This is the primary false-positive defense.

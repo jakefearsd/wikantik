@@ -46,9 +46,11 @@ import java.util.function.UnaryOperator;
  * for all pages, the pages changed since a date, a page count or a brute-force text search. Split out of the
  * provider; the provider passes its own {@code getPageInfo} hook as the {@link PageLoader}.
  *
- * <p>Invariant: a file is a wiki page file only if it passes {@link AbstractFileProvider.WikiFileFilter};
+ * <p>A file is a wiki page file only if it passes {@link AbstractFileProvider.WikiFileFilter};
  * a page name is the file name minus its {@code .md}/{@code .txt} extension, then unmangled; the
- * listing is never cached.
+ * listing is never cached and is a plain directory listing, so a page that has both an {@code .md} and a
+ * {@code .txt} file is counted and listed once per file. A scanner holds no state beyond its two constructor
+ * arguments and takes no lock.
  */
 final class PageDirectoryScanner {
 
@@ -100,12 +102,16 @@ final class PageDirectoryScanner {
         return filename.substring( 0, cutpoint );
     }
 
+    /** The number of wiki files (not distinct pages) in the page directory; 0 when the directory is missing. */
     int count() {
         final File[] wikipages = wikiFiles();
         return wikipages != null ? wikipages.length : 0;
     }
 
-    /** All pages; a missing page directory is a {@link ProviderException}, a page that vanished is skipped. */
+    /**
+     * All pages; a missing page directory is a {@link ProviderException}, a page that vanished is skipped. A loader
+     * that throws aborts the listing (unlike {@link #changedSince}, which logs it and goes on).
+     */
     Collection< Page > all( final PageLoader loader ) throws ProviderException {
         final var set = new ArrayList< Page >();
         final File[] wikipages = wikiFiles();

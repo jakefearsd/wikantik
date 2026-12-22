@@ -20,7 +20,7 @@ package com.wikantik.ontology.runtime;
 
 /** Immutable snapshot of the ontology rebuild coordinator's state. */
 public record OntologyRebuildStatus(
-        String state,        // "IDLE" | "STARTING" | "RUNNING"
+        String state,        // "IDLE" | "STARTING" | "RUNNING" | "COMPACTING"
         boolean enabled,
         long graphCount,     // named graphs after the last successful rebuild (-1 if never)
         String lastError     // null when healthy

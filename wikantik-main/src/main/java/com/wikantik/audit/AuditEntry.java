@@ -60,6 +60,11 @@ public final class AuditEntry {
 
     /** Deterministic, versioned, fixed-order serialization used for hashing.
      *
+     * <p><strong>The exact output is a stored contract.</strong> Every {@code row_hash} in
+     * {@code audit_log} was computed over these bytes, so the {@code v1} tag, the field order, the
+     * {@code |} separator (fields are not escaped) and the null-to-empty-string mapping must never
+     * change; a new layout needs a new version tag and a verifier that handles both.
+     *
      * <p>The {@code eventTime} is normalised to microsecond precision before
      * serialisation so that the hash computed at write time matches the hash
      * recomputed during chain verification — PostgreSQL {@code TIMESTAMPTZ}

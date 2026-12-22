@@ -51,7 +51,7 @@ import java.util.regex.Pattern;
 
 
 /**
- * Simple placeholder for Markdown Nodes
+ * A page's parsed Markdown tree, and the parser and renderer option sets every Markdown parse in the wiki starts from.
  */
 public class MarkdownDocument extends WikiDocument {
 
@@ -70,9 +70,9 @@ public class MarkdownDocument extends WikiDocument {
     private static final com.vladsch.flexmark.util.misc.Extension GITLAB_EXT = GitLabExtension.create();
     private static final com.vladsch.flexmark.util.misc.Extension RENDERED_FENCE_EXT =
             RenderedFenceExtension.create( RenderedFenceRegistry.defaults() );
-    // GFM strikethrough: double tilde only (StrikethroughExtension), so a single "~x~" stays literal prose.
     private static final com.vladsch.flexmark.util.misc.Extension HIGHLIGHT_EXT = HighlightExtension.create();
     private static final com.vladsch.flexmark.util.misc.Extension INLINE_TAG_EXT = InlineTagExtension.create();
+    // GFM strikethrough: double tilde only (StrikethroughExtension), so a single "~x~" stays literal prose.
     private static final com.vladsch.flexmark.util.misc.Extension STRIKETHROUGH_EXT = StrikethroughExtension.create();
     private static final com.vladsch.flexmark.util.misc.Extension TASKLIST_EXT = TaskListExtension.create();
     private static final com.vladsch.flexmark.util.misc.Extension TABLES_EXT = TablesExtension.create();

@@ -42,6 +42,12 @@ import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
 
 
+/**
+ * Servlet-context listener that brackets the web application. {@link #contextInitialized} loads the SPI
+ * implementations and configures Log4j2 from the wiki properties; it does not build the engine, which is created
+ * on the first {@code WikiEngine.getInstance}. {@link #contextDestroyed} stops the engine and the known background
+ * threads and then shuts Log4j2 down; a failing step is logged and the later steps still run.
+ */
 public class WikiBootstrapServletContextListener implements ServletContextListener {
 
     private static final Logger LOG = LogManager.getLogger( WikiBootstrapServletContextListener.class );

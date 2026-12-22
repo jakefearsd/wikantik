@@ -36,6 +36,7 @@ import java.io.IOException;
  * performed. Barring a mis-configuration or I/O error, this LoginModule
  * <em>always</em> succeeds.
  * </p>
+ * <p>
  * This module must be used with a CallbackHandler (such as
  * {@link WebContainerCallbackHandler}) that supports the following Callback
  * types:
@@ -47,8 +48,8 @@ import java.io.IOException;
  * <p>
  * After authentication, a generic WikiPrincipal based on the IP address will be
  * created and associated with the Subject.
+ * </p>
  * @see javax.security.auth.spi.LoginModule#commit()
- *      </p>
  * @since 2.3
  */
 public class AnonymousLoginModule extends AbstractLoginModule

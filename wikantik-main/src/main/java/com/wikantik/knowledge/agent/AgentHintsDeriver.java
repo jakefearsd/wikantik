@@ -44,9 +44,9 @@ import java.util.function.Predicate;
 
 /**
  * Derives the {@link AgentHintsBlock} for a wiki page from existing
- * graph/metadata signals: the page's authored {@code mcp_tool_hints}, the
- * cluster hub's authored hints, and (in the prefer_pages half — Task 5)
- * intra-cluster wikilink centrality.
+ * Page Graph and metadata signals: the page's authored {@code mcp_tool_hints}, the
+ * cluster hub's authored hints, and (for {@code prefer_pages}) intra-cluster
+ * wikilink centrality.
  *
  * <p>Stateless. Never throws — internal failures degrade to empty fields, and
  * the caller (the projection service) wraps {@link #derive} in a try/catch
@@ -227,7 +227,7 @@ public final class AgentHintsDeriver {
             if ( cand.slug().equals( self.slug() ) ) continue;
             if ( hub != null && cand.slug().equals( hub.slug() ) ) continue;
 
-            // Order matters: referrers are looked up before verification, as before.
+            // Order matters: referrers are looked up before verification.
             final int inbound = countClusterInbound( cand, clusterSlugs );
             final boolean authoritative = isAuthoritative( cand );
             final double score = inbound * ( authoritative ? VERIFIED_AUTHORITATIVE_BONUS : 1.0 );

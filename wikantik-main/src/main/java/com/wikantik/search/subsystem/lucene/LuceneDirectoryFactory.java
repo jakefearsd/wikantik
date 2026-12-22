@@ -32,7 +32,7 @@ import org.apache.lucene.store.NIOFSDirectory;
  * <p>Two valid values for the {@code kind} parameter:</p>
  * <ul>
  *   <li>{@code "nio"} — {@link NIOFSDirectory}. Per-read {@code FileChannel.read()}
- *       + buffer copy. Conservative default; matches all pre-flag deploys.</li>
+ *       + buffer copy. Conservative default.</li>
  *   <li>{@code "mmap"} — {@link MMapDirectory}. Maps index files into virtual
  *       memory; reads become memory accesses served by the OS page cache.
  *       Lucene's recommended default on 64-bit Linux. Failure mode of a
@@ -60,7 +60,7 @@ public final class LuceneDirectoryFactory {
      */
     public static final String PROP_KIND = "wikantik.search.lucene.directory.kind";
 
-    /** Default property value: {@code "nio"} (conservative, matches pre-flag behaviour). */
+    /** Default property value: {@code "nio"} (conservative). */
     public static final String DEFAULT_KIND = "nio";
 
     /**

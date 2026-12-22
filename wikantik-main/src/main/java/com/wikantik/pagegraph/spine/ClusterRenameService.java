@@ -45,7 +45,7 @@ import java.util.Set;
 /**
  *  Renames a cluster across every page that names it, carrying its sub-clusters along.
  *
- *  <p>ClusterDeclarationDesign Phase 4. Membership is a path held in each member's
+ *  <p>See ClusterDeclarationDesign. Membership is a path held in each member's
  *  frontmatter, so reorganizing the taxonomy is O(member pages) by construction — this turns
  *  that into one operation. Without it, the path form's reorganization cost <i>is</i> the
  *  curation overhead the design exists to minimize.</p>
@@ -62,20 +62,23 @@ public final class ClusterRenameService {
     private final PageManager pageManager;
     private final StructuralIndexService structuralIndex;
     private final PageSaveHelper saveHelper;
-    /** Members fetched per index query (the filter's own cap is 1000). */
+    /** The most members one index query may return: the filter's own cap. */
+    private static final int MAX_PAGE_SIZE = 1000;
+
+    /** Members fetched per index query. */
     private final int pageSize;
 
     public ClusterRenameService( final PageManager pageManager,
                                   final StructuralIndexService structuralIndex,
                                   final PageSaveHelper saveHelper ) {
-        this( pageManager, structuralIndex, saveHelper, 1000 );
+        this( pageManager, structuralIndex, saveHelper, MAX_PAGE_SIZE );
     }
 
     ClusterRenameService( final PageManager pageManager,
                           final StructuralIndexService structuralIndex,
                           final PageSaveHelper saveHelper,
                           final int pageSize ) {
-        if ( pageSize < 1 || pageSize > 1000 ) {
+        if ( pageSize < 1 || pageSize > MAX_PAGE_SIZE ) {
             throw new IllegalArgumentException( "pageSize must be between 1 and 1000: " + pageSize );
         }
         this.pageManager = pageManager;
@@ -118,7 +121,7 @@ public final class ClusterRenameService {
         final Set< String > movingSlugs = new LinkedHashSet<>();
         final Set< String > targetPaths = new LinkedHashSet<>();
         for ( final PageDescriptor p : members ) {
-            // A multi-membership page (ClusterDeclarationDesign Phase 5) may match this
+            // A multi-membership page (see ClusterDeclarationDesign) may match this
             // subtree through any of its memberships, not just the primary — mirrors the
             // ANY-membership match listPagesByFilter already used to select `members`.
             final String matched = matchingMembership( p, from );
@@ -219,7 +222,7 @@ public final class ClusterRenameService {
     /**
      *  Rewrites one page's {@code cluster:} frontmatter for a rename.
      *
-     *  <p>A scalar value stays a scalar (rewritten wholesale, exactly as before Phase 5). A
+     *  <p>A scalar value stays a scalar (rewritten wholesale). A
      *  list value (multi-membership) is rewritten entry-by-entry through {@link ClusterPath#reparent}:
      *  every membership inside the {@code from} subtree moves, every other membership is
      *  preserved verbatim and in order. Re-deriving from the page's own raw frontmatter — rather

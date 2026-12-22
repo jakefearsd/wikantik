@@ -32,6 +32,9 @@ final class WikiInlineConverter {
     private static final Pattern ITALIC_SYNTAX = Pattern.compile( "''([^']+?)''" );
     private static final Pattern LINE_BREAK = Pattern.compile( "\\\\\\\\" );
 
+    /** Parks an escaped {@code [[} while the link rules run, so it cannot be read as a link; restored as a backslash and {@code [}. */
+    private static final String ESCAPED_BRACKET = "\u0000ESC_BRACKET\u0000";
+
     private WikiInlineConverter() {
     }
 
@@ -42,7 +45,6 @@ final class WikiInlineConverter {
         String result = line;
 
         // 0. Escape sequences: [[ → placeholder (restored at end)
-        final String ESCAPED_BRACKET = "\u0000ESC_BRACKET\u0000";
         result = result.replace( "[[", ESCAPED_BRACKET );
 
         // 1. Plugin/ACL/variable syntax: [{...}] → [{...}]()

@@ -47,6 +47,7 @@ final class SessionFeed {
         addMetaOps( recentMetaOps );
     }
 
+    /** Appends {@code ops} (ascending seq), dropping the oldest beyond the capacity. */
     void addMetaOps( final List< StoredMetaOp > ops ) {
         for( final StoredMetaOp op : ops ) {
             metaOps.addLast( op );
@@ -82,6 +83,7 @@ final class SessionFeed {
         return eventSeq;
     }
 
+    /** Appends an event numbered one past the last, dropping the oldest beyond the capacity; returns it. */
     CollabEvent emit( final String type, final Map< String, Object > fields ) {
         final CollabEvent e = new CollabEvent( ++eventSeq, type, fields );
         events.addLast( e );

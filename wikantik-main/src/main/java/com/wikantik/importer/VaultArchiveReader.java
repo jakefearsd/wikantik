@@ -41,12 +41,15 @@ import java.util.zip.ZipInputStream;
  * written to disk, so zip-slip cannot escape; unsafe names are rejected anyway. The compression ratio is
  * measured from a byte-counting stream beneath the zip stream, never from header-declared sizes. Only
  * markdown notes within the per-page byte limit are buffered; every other entry is drained and counted.</p>
+ *
+ * <p>Not thread-safe: the budget is per-read state, so use one reader per read.</p>
  */
 public final class VaultArchiveReader {
 
     private static final Logger LOG = LogManager.getLogger( VaultArchiveReader.class );
 
     private final ImportLimits limits;
+    /** Running totals of the current {@link #read}; replaced at the start of every read. */
     private ArchiveBudget budget;
 
     public VaultArchiveReader( final ImportLimits limits ) {
@@ -197,6 +200,6 @@ public final class VaultArchiveReader {
 
     private static String decode( final byte[] bytes ) {
         final String text = new String( bytes, StandardCharsets.UTF_8 );
-        return !text.isEmpty() && text.charAt( 0 ) == '﻿' ? text.substring( 1 ) : text;
+        return !text.isEmpty() && text.charAt( 0 ) == '\uFEFF' ? text.substring( 1 ) : text;
     }
 }

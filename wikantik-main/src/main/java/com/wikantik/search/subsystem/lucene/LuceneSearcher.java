@@ -36,7 +36,8 @@ public interface LuceneSearcher {
     int FLAG_CONTEXTS = 0x01;
 
     /**
-     * Searches the index using the default flag set ({@link #FLAG_CONTEXTS}).
+     * Searches the index with the default flags: {@link #FLAG_CONTEXTS} only when snippet highlighting is enabled
+     * ({@code wikantik.search.highlighter.enabled}, off by default), otherwise none.
      *
      * @param query       the Lucene query string
      * @param wikiContext the current wiki context (session + page)

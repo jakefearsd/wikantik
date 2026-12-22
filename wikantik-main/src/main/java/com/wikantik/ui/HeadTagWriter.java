@@ -21,9 +21,9 @@ package com.wikantik.ui;
 /**
  * Writes the non-JSON-LD {@code <head>} tags for a page: title, canonical
  * link, meta description/keywords/robots, Open Graph, Twitter Card, and Atom
- * feed autodiscovery. Split out of {@link SemanticHeadRenderer#renderHead} —
- * the emission logic (append order and string content) is copied verbatim,
- * so output is byte-identical to before the split.
+ * feed autodiscovery. Called by {@link SemanticHeadRenderer#renderHead}; the
+ * append order and string content are the page's SEO output, so change them
+ * only on purpose.
  */
 final class HeadTagWriter {
 

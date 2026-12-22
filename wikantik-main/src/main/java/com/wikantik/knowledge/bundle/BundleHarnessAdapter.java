@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Bridges {@link BundleAssemblyService} onto the Phase-0 eval harness as a
+ * Bridges {@link BundleAssemblyService} onto the eval harness as a
  * {@link BundleEvalRunner.BundleRetriever}. Calls {@code assemble(query)} and
  * maps each {@link com.wikantik.api.bundle.BundleSection} to its
  * {@link com.wikantik.api.eval.BundleSection} counterpart, preserving

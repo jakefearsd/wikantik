@@ -27,7 +27,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** Writes deferred from a standby boot, run in registration order when this container is promoted. */
+/**
+ * Writes deferred from a standby boot, run in registration order when this container is promoted. The list is
+ * copy-on-write, so a task may be registered from any thread (boot) while another reads or runs the list.
+ */
 public final class PromotionTasks {
 
     private static final Logger LOG = LogManager.getLogger( PromotionTasks.class );
@@ -39,10 +42,12 @@ public final class PromotionTasks {
 
     private final List< Task > tasks = new CopyOnWriteArrayList<>();
 
+    /** Queues {@code task} under {@code name}; names are not required to be unique. */
     public void register( final String name, final Runnable task ) {
         tasks.add( new Task( name, task ) );
     }
 
+    /** The registered names, in registration order, as a new list. */
     public List< String > names() {
         final List< String > names = new ArrayList<>();
         for ( final Task t : tasks ) names.add( t.name() );

@@ -49,7 +49,7 @@ import java.util.Properties;
  * <p>Extracted from {@link WikiEngine} so the engine stays a facade over cohesive collaborators; the {@code Engine}
  * accessors on {@code WikiEngine} delegate here. Invariant: apart from the servlet binding made by the constructor,
  * every field is written by {@link #begin} and {@link #configure} during {@code initialize}, before the engine
- * reports itself configured. Logs under the {@code WikiEngine} logger, as the code did before it moved.</p>
+ * reports itself configured. Logs under the {@code WikiEngine} logger.</p>
  */
 final class EngineSettings {
 
@@ -58,7 +58,7 @@ final class EngineSettings {
     /** The wiki properties the engine was initialized with. */
     private Properties properties;
 
-    /** Should the user info be saved with the page data as well? */
+    /** Read from {@code wikantik.storeUserName} but consulted by nothing: no accessor exists. */
     private boolean saveUserInfo = true;
 
     /** If true, uses UTF8 encoding for all data */

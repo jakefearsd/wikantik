@@ -30,6 +30,7 @@ final class Oversize {
 
     private final long maxPageBytes;
     private boolean active;
+    /** While {@link #active}: the largest document size, in UTF-8 bytes, a push may leave; 0 otherwise. */
     private long ceiling;
 
     Oversize( final long maxPageBytes ) {

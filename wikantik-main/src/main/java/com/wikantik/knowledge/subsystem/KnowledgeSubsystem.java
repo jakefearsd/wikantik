@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * chunking, frontmatter defaulting, the agent projection, retrieval-quality CI and
  * the retrieval-derived services (context retrieval, bundle, briefing).
  *
- * <p>Phase 1 of the wikantik-main subsystem decomposition. See
+ * <p>Part of the wikantik-main subsystem decomposition; see
  * {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.
  *
  * <p>The {@link Deps} record names exactly what this subsystem consumes from
@@ -44,8 +44,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * contract that {@link KnowledgeSubsystemFactory} produces and that callers
  * depend on — instead of {@code WikiEngine#getManager(Class)}.</p>
  *
- * <p>The LLM-extracted Knowledge Graph that used to live here was deleted
- * (2026-11-09); the package name is historical.</p>
+ * <p>The package name is historical: the LLM-extracted Knowledge Graph it once held was removed.</p>
  */
 public final class KnowledgeSubsystem {
 

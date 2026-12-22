@@ -58,9 +58,7 @@ import java.util.regex.PatternSyntaxException;
  * Default implementation of {@link SpamPatternMatcher}.
  *
  * <p>Owns the regex collections ({@code spamPatterns}, {@code IPPatterns}) and
- * their wiki-page-driven reload path, plus the page-name-length check.
- * Moved verbatim from {@code SpamFilter} in Phase 6 Checkpoint 3 of the
- * wikantik-main subsystem decomposition.</p>
+ * their wiki-page-driven reload path, plus the page-name-length check.</p>
  */
 public class DefaultSpamPatternMatcher extends AbstractSpamStrategy implements SpamPatternMatcher {
 
@@ -255,7 +253,7 @@ public class DefaultSpamPatternMatcher extends AbstractSpamStrategy implements S
         return errorPage;
     }
 
-    // ---- private helpers (verbatim from SpamFilter) ----
+    // ---- private helpers ----
 
     private Collection<Pattern> parseWordList( final Page source, final String list ) {
         final var compiledpatterns = new ArrayList<Pattern>();

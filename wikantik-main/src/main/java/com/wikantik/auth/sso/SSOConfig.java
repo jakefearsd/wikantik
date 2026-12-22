@@ -126,7 +126,10 @@ public class SSOConfig {
     private final Config pac4jConfig;
 
     /**
-     * Constructs a new SSOConfig from wiki properties.
+     * Constructs a new SSOConfig from wiki properties. When SSO is enabled, a client whose required properties are
+     * missing or invalid is logged at ERROR and left out, and an unrecognised {@link #PROP_SSO_TYPE} builds none,
+     * so SSO stays enabled with fewer (possibly zero) clients and logins through the missing one cannot start;
+     * construction itself never fails for that reason.
      *
      * @param props the wiki properties
      * @param callbackUrl the full URL for the SSO callback endpoint (e.g., "http://localhost:8080/JSPWiki/sso/callback")

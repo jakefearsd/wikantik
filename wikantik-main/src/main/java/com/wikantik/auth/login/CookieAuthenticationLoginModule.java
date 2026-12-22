@@ -102,7 +102,7 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
      */
     @Override
     public boolean login() throws LoginException {
-        // Otherwise, let's go and look for the cookie!
+        // Look for the remember-me cookie on the request.
         final HttpRequestCallback hcb = new HttpRequestCallback();
         final WikiEngineCallback wcb = new WikiEngineCallback();
         final Callback[] callbacks = { hcb, wcb };
@@ -247,7 +247,7 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
             return false;
         }
         store.scrubExpiredHourly( now );
-        final Cookie userId = getLoginCookie( token, secure );
+        final Cookie userId = buildLoginCookie( token, secure );
         userId.setMaxAge( ( int ) Math.min( Integer.MAX_VALUE, life.toSeconds() ) );
         response.addCookie( userId );
         LOG.debug( "Created login cookie for user {} for {}", username, life );
@@ -265,7 +265,7 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
         // Match the live cookie's attributes (Secure follows the request scheme,
         // Path=/) so the browser actually overwrites/expires it.
         final boolean secure = request != null && request.isSecure();
-        final Cookie userId = getLoginCookie( "", secure );
+        final Cookie userId = buildLoginCookie( "", secure );
         userId.setMaxAge( 0 );
         response.addCookie( userId );
 
@@ -289,11 +289,10 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
     }
 
     /**
-     * Helper function to get secure LOGIN cookie
-     *
-     * @param value of the cookie
+     * Builds the remember-me cookie carrying {@code value}: HttpOnly, path {@code /}, SameSite=Lax, and {@code Secure}
+     * as given. The caller sets the max age.
      */
-    private static Cookie getLoginCookie( final String value, final boolean secure ) {
+    private static Cookie buildLoginCookie( final String value, final boolean secure ) {
         final Cookie loginCookie = new Cookie( LOGIN_COOKIE_NAME, value );
         loginCookie.setHttpOnly( true );
         // Secure follows the request scheme: true behind HTTPS (prod, via the

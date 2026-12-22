@@ -114,7 +114,7 @@ public abstract class MarkupParser {
    /** The value for anchor element <tt>class</tt> attributes when used for footnote links. The value is "footnote". */
    public static final String CLASS_FOOTNOTE = "footnote";
 
-   /** The value for anchor element <tt>class</tt> attributes when used for footnote links. The value is "footnote". */
+   /** The value for anchor element <tt>class</tt> attributes when used for footnote reference links. The value is "footnoteref". */
    public static final String CLASS_FOOTNOTE_REF = "footnoteref";
 
    /** The value for anchor element <tt>class</tt> attributes when used for external links. The value is "external". */

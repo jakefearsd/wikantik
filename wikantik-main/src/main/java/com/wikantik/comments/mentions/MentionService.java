@@ -18,6 +18,7 @@
  */
 package com.wikantik.comments.mentions;
 
+import com.wikantik.api.comments.AgentAuthors;
 import com.wikantik.api.comments.Mention;
 import com.wikantik.jdbc.Jdbc;
 import com.wikantik.jdbc.SqlBinder;
@@ -77,7 +78,7 @@ public class MentionService {
     public void recordCreate( final Connection c, final UUID commentId,
                               final String mentioningLogin, final String body,
                               final Optional< String > owner ) throws SQLException {
-        final Set< String > direct = directMentionsFor( body, mentioningLogin );
+        final Set< String > direct = directMentionsFor( body );
         for ( final String m : direct ) insertIfAbsent( c, commentId, m, mentioningLogin, false );
         if ( owner.isPresent() ) {
             final String o = owner.get();
@@ -90,7 +91,7 @@ public class MentionService {
     /** Reply or any non-opening comment. Direct mentions only. */
     public void recordReply( final Connection c, final UUID commentId,
                              final String mentioningLogin, final String body ) throws SQLException {
-        for ( final String m : directMentionsFor( body, mentioningLogin ) ) {
+        for ( final String m : directMentionsFor( body ) ) {
             insertIfAbsent( c, commentId, m, mentioningLogin, false );
         }
     }
@@ -100,8 +101,8 @@ public class MentionService {
     public void recordEdit( final Connection c, final UUID commentId,
                             final String mentioningLogin,
                             final String oldBody, final String newBody ) throws SQLException {
-        final Set< String > oldSet = directMentionsFor( oldBody, mentioningLogin );
-        final Set< String > newSet = directMentionsFor( newBody, mentioningLogin );
+        final Set< String > oldSet = directMentionsFor( oldBody );
+        final Set< String > newSet = directMentionsFor( newBody );
         final Set< String > added = new HashSet<>( newSet ); added.removeAll( oldSet );
         final Set< String > removed = new HashSet<>( oldSet ); removed.removeAll( newSet );
         for ( final String m : added ) insertIfAbsent( c, commentId, m, mentioningLogin, false );
@@ -121,7 +122,8 @@ public class MentionService {
     /** An agent's comment notifies the thread's creator, when that is an existing member (never another agent). */
     public void recordAgentResponse( final Connection c, final UUID commentId,
                                      final String agentAuthor, final String threadCreator ) throws SQLException {
-        if ( threadCreator == null || threadCreator.startsWith( com.wikantik.api.comments.AgentAuthors.PREFIX ) || !userExists.test( threadCreator ) ) {
+        if ( threadCreator == null || threadCreator.startsWith( AgentAuthors.PREFIX )
+                || !userExists.test( threadCreator ) ) {
             return;
         }
         insertIfAbsent( c, commentId, threadCreator, agentAuthor, false );
@@ -178,7 +180,7 @@ public class MentionService {
      *  {@code @login}. A uid that no longer resolves is ignored.
      *  Self-mentions are kept — users can intentionally @-mention themselves
      *  (e.g., as a personal todo marker). */
-    private Set< String > directMentionsFor( final String body, final String author ) {
+    private Set< String > directMentionsFor( final String body ) {
         final MentionExtractor.Mentions found = MentionExtractor.extract( body );
         final Set< String > logins = new HashSet<>( MentionExtractor.resolve( found.legacyLogins(), userExists ) );
         for ( final String uid : found.userIds() ) {
@@ -200,8 +202,8 @@ public class MentionService {
     }
 
     /** Insert one row; no-op if the (comment_id, mentioned_login) pair already
-     *  exists. Uses an explicit SELECT-then-INSERT branch (portable across H2
-     *  PostgreSQL mode and PostgreSQL — no MERGE, no ON CONFLICT). */
+     *  exists. The check and the insert are separate statements, so a concurrent insert of the same pair
+     *  in another transaction is caught only by the table's {@code uq_comment_mentions} constraint. */
     private void insertIfAbsent( final Connection c, final UUID commentId,
                                  final String mentionedLogin, final String mentioningLogin,
                                  final boolean isOwnerMention ) throws SQLException {

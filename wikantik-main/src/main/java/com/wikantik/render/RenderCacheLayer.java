@@ -41,8 +41,7 @@ import java.util.function.Supplier;
  * Split out so the rendering manager is about rendering and this class is about when a cached render is allowed and
  * when it must go. Invariants: the document cache is keyed without a principal, so a viewer-sensitive render is never
  * stored (see {@link HtmlViewCache#isViewerSensitive}); server-fence drawings are never held here (the outermost
- * render splices them in); keys and eviction are exactly those the manager used before the split. It logs under the
- * manager's logger name.
+ * render splices them in). It logs under the manager's logger name.
  */
 final class RenderCacheLayer {
 

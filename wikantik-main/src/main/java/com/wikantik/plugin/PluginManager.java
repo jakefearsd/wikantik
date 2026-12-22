@@ -29,6 +29,10 @@ import java.util.ResourceBundle;
 import java.util.regex.Pattern;
 
 
+/**
+ * Finds, instantiates and runs the plugins page authors call as {@code [{Name param=value}]}. Plugin names and
+ * parameters are written into stored pages, so what they accept is a contract with the content.
+ */
 public interface PluginManager extends ModuleManager {
 
     /** The property name defining which external jars will be added to the classpath when searching for plugin classes. */
@@ -124,7 +128,7 @@ public interface PluginManager extends ModuleManager {
      * 
      * @param pluginName plugin's classname
      * @param rb {@link ResourceBundle} with i18ned text for exceptions.
-     * @return a {@link Plugin}.
+     * @return a {@link Plugin}, or {@code null} when the plugin declares itself incompatible with this version
      * @throws PluginException if there is a problem building the {@link Plugin}.
      */
     Plugin newWikiPlugin( String pluginName, ResourceBundle rb ) throws PluginException;

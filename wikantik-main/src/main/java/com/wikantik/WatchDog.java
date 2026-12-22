@@ -32,8 +32,9 @@ import java.util.concurrent.ConcurrentHashMap;
  *  WatchDog is a general system watchdog.  You can attach any Watchable or a Thread object to it, and it will notify you
  *  if a timeout has been exceeded.
  *  <p>
- *  The notification of the timeouts is done from a separate WatchDog thread, of which there is one per watched thread.
- *  This Thread is named 'WatchDog for XXX', where XXX is your Thread name.
+ *  The notification of the timeouts is done from one shared watcher thread (a {@link WikiBackgroundThread} that checks every
+ *  30 seconds), started by the first WatchDog created and named 'WatchDog for 'XXX'', where XXX is the application name of the
+ *  engine that created it. The shared thread and the kennel of watchdogs are static, so they are common to every engine in the JVM.
  *  <p>
  *  The suggested method of obtaining a WatchDog is via the static factory method, since it will return you the correct
  *  watchdog for the current thread.  However, we do not prevent you from creating your own watchdogs either.
@@ -119,7 +120,7 @@ public final class WatchDog {
     }
 
     /**
-     *  Hopefully finalizes this properly.  This is rather untested for now...
+     *  Removes the kennel entries whose WatchDog has been garbage collected.
      */
     private static void scrub() {
         //  During finalization, the object may already be cleared (depending on the finalization order). Therefore, it's
@@ -181,13 +182,13 @@ public final class WatchDog {
      *  WatchDog.  For example:
      *
      *  <code>
-     *     WatchDog w = engine.getCurrentWatchDog();
+     *     WatchDog w = WatchDog.getCurrentWatchDog( engine );
      *     w.enterState("Processing Foobar", 60);
      *     foobar();
      *     w.exitState();
      *  </code>
      *
-     *  If the call to foobar() takes more than 60 seconds, you will receive an ERROR in the log stream.
+     *  If the call to foobar() takes more than 60 seconds, an INFO line is logged when the watcher thread next checks.
      *
      *  @param state A free-form string description of the state
      *  @param expectedCompletionTime The timeout in seconds.
@@ -287,11 +288,7 @@ public final class WatchDog {
         for ( final Map.Entry< Thread, StackTraceElement[] > entry : stackTraces.entrySet() ) {
             final Thread t = entry.getKey();
             if( t.getName().equals( watchable.getName() ) ) {
-                if( t.getName().equals( watchable.getName() ) ) {
-                    stacktrace.append( "dumping stacktrace for too long running thread : " ).append( t );
-                } else {
-                    stacktrace.append( "dumping stacktrace for other running thread : " ).append( t );
-                }
+                stacktrace.append( "dumping stacktrace for too long running thread : " ).append( t );
                 final StackTraceElement[] ste = entry.getValue();
                 for( final StackTraceElement stackTraceElement : ste ) {
                     stacktrace.append('\n').append( stackTraceElement );

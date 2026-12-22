@@ -30,6 +30,10 @@ import java.util.Map;
 /**
  * Default implementation for representing wiki user information, such as the login name, full name, wiki name, and e-mail address.
  *
+ * <p>Not thread-safe: a profile is a plain mutable value, handed to one caller at a time (the user cache copies it
+ * with {@link #copyOf}). {@link #getAttributes()} is the live map, not a copy. {@link #equals} compares the password
+ * (the stored hash) as well as the names and the lower-cased e-mail address.</p>
+ *
  * @since 2.3
  */
 public final class DefaultUserProfile implements UserProfile {
@@ -393,6 +397,8 @@ public final class DefaultUserProfile implements UserProfile {
 
     /**
      * {@inheritDoc}
+     *
+     * <p>Side effect: an expired lock is cleared, so afterwards {@link #getLockExpiry()} stays {@code null}.</p>
      */
     @Override
     public boolean isLocked() {

@@ -85,7 +85,7 @@ final class MermaidTextRules {
         while ( i < text.length() ) {
             final char c = text.charAt( i );
             if ( Character.isWhitespace( c ) || Character.isSpaceChar( c ) || Character.isISOControl( c )
-                    || Character.getType( c ) == Character.FORMAT || c == '﻿' ) {
+                    || Character.getType( c ) == Character.FORMAT || c == '\uFEFF' ) {
                 i++;
             } else {
                 break;

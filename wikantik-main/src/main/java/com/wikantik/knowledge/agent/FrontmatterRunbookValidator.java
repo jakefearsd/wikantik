@@ -28,7 +28,7 @@ import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
- * Validates the {@code runbook:} frontmatter block per the Phase 3 schema in
+ * Validates the {@code runbook:} frontmatter block per the runbook schema in
  * {@code docs/wikantik-pages/AgentGradeContentDesign.md}. Pure function — no
  * I/O. Two predicates are injected so the validator stays unit-testable
  * without dragging in {@code StructuralIndexService} or {@code PageManager}.

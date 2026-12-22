@@ -27,9 +27,10 @@ import java.util.Comparator;
 import java.util.Date;
 
 /**
- *  Compares the lastModified date of its arguments.  Both o1 and o2 MUST be WikiPage objects, or else you will receive a ClassCastException.
+ *  Orders pages by lastModified date, most recent first. A page with no lastModified date sorts after every dated page.
  *  <p>
- *  If the lastModified date is the same, then the next key is the page name. If the page name is also equal, then returns 0 for equality.
+ *  If the dates are the same (or both missing), the order is that of {@link Page#compareTo}: page name, then version.
+ *  A null argument compares as equal to anything.
  */
 public class PageTimeComparator implements Comparator< Page >, Serializable {
 	

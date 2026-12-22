@@ -86,12 +86,12 @@ final class AttachmentUploadSupport {
     }
 
     /**
-     *  Provides tracking for upload progress.
-     *
+     * Tracks upload progress. The upload thread calls {@link #update}; the progress poller reads
+     * {@link #getProgress()} from another thread, hence the volatile counters.
      */
     static final class UploadListener extends ProgressItem implements ProgressListener {
-        public long currentBytes;
-        public long totalBytes;
+        private volatile long currentBytes;
+        private volatile long totalBytes;
 
         @Override
         public void update( final long recvdBytes, final long totalBytes, final int item) {

@@ -25,10 +25,9 @@ import com.wikantik.api.exceptions.RedirectException;
 /**
  * Shared base for the spam-strategy components ({@code DefaultSpam*}). Holds the
  * common {@code stopAtFirstMatch}/{@code errorPage} configuration and the
- * strategy helpers that were previously copy-pasted (verbatim from the legacy
- * SpamFilter) into each implementation: {@link #checkStrategy}, redirect-page
+ * strategy helpers every implementation needs: {@link #checkStrategy}, redirect-page
  * resolution, and the {@link SpamLog} delegate. Keeping them here ensures the
- * three components score and redirect identically.
+ * components score and redirect identically.
  */
 // Stateful base meant only to be extended by each DefaultSpam* strategy; no abstract
 // method is needed since every subclass shares this class's checkStrategy/redirect

@@ -25,8 +25,7 @@ import com.wikantik.api.exceptions.RedirectException;
  * Rate-limit + IP-ban bucket of the decomposed SpamFilter.
  *
  * <p>Owns the in-memory temporary ban list and the per-IP page-changes-per-minute
- * window. Extracted from {@code SpamFilter} in Phase 6 Checkpoint 3 of the
- * wikantik-main subsystem decomposition.</p>
+ * window.</p>
  */
 public interface SpamRateLimiter {
 
@@ -57,9 +56,9 @@ public interface SpamRateLimiter {
     void checkSinglePageChange( Context context, SpamChange change ) throws RedirectException;
 
     /**
-     * Records a modification in the recent-modifications window AFTER all checks pass.
-     * Must be called at the end of {@link #checkSinglePageChange} internally.
-     * (Exposed so {@code DefaultSpamRateLimiter} can call it at the right point.)
+     * Adds a modification to the recent-modifications window on its own. {@link #checkSinglePageChange} already
+     * records the change it checks, once its limit checks have passed, so a caller needs this only to record a
+     * modification that was not checked.
      */
     void recordModification( String addr, SpamChange change );
 }

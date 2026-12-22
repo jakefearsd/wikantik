@@ -36,13 +36,13 @@ import java.util.ResourceBundle;
  *  The time format is exactly like in the java.text.SimpleDateFormat class.
  *
  *  <p>Parameters : </p>
- *  NONE
+ *  <ul>
+ *  <li><b>format</b> - a {@code SimpleDateFormat} pattern; by default the viewer's date-and-time preference</li>
+ *  </ul>
  *  @since 1.7.8
  *  @see java.text.SimpleDateFormat
  */
 public class CurrentTimePlugin implements Plugin {
-
-    // private static Logger log = LogManager.getLogger( CurrentTimePlugin.class );
 
     /**
      *  {@inheritDoc}

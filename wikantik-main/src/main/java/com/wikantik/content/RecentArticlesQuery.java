@@ -24,7 +24,8 @@ import java.util.Objects;
 /**
  * Query parameters for retrieving recent articles.
  *
- * <p>This class uses the builder pattern for flexible query construction:
+ * <p>A mutable value object with a fluent setter style, not safe for concurrent modification; it is a cache key
+ * of {@link DefaultRecentArticlesManager} through {@link #hashCode()}, so do not change a query after passing it in:
  * <pre>{@code
  * RecentArticlesQuery query = new RecentArticlesQuery()
  *     .count(20)

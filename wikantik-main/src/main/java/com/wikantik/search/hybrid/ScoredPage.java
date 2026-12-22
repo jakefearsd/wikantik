@@ -18,5 +18,10 @@
  */
 package com.wikantik.search.hybrid;
 
-/** A page with its aggregated page-level score. */
+/**
+ * One retrieved page.
+ *
+ * @param pageName the page's name
+ * @param score    the page-level score aggregated from its chunk scores; higher ranks first
+ */
 public record ScoredPage( String pageName, double score ) {}

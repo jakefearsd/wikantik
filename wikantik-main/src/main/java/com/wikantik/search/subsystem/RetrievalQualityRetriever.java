@@ -56,7 +56,7 @@ final class RetrievalQualityRetriever {
      */
     // Package-private (not private) purely so the branch-heavy retriever lambda can be unit
     // tested directly, without standing up the DAO/DefaultRetrievalQualityRunner.runNow()
-    // machinery just to invoke it. No behavior change.
+    // machinery just to invoke it.
     static DefaultRetrievalQualityRunner.Retriever build(
             final WikiEngine engine,
             final SearchManager searchManager,

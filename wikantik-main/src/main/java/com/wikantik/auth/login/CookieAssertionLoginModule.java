@@ -75,7 +75,7 @@ public class CookieAssertionLoginModule extends AbstractLoginModule {
      */
     @Override
     public boolean login() throws LoginException {
-        // Otherwise, let's go and look for the cookie!
+        // Look for the asserted-name cookie on the request.
         final HttpRequestCallback hcb = new HttpRequestCallback();
         final Callback[] callbacks = { hcb };
         try {

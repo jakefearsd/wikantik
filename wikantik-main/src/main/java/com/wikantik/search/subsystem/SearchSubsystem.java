@@ -43,19 +43,14 @@ import javax.sql.DataSource;
 /**
  * Namespace for the Search subsystem's input and output contracts.
  *
- * <p>Phase 7 of the wikantik-main subsystem decomposition. See
- * {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}
- * and {@code docs/superpowers/plans/2026-05-07-decomposition-phase-7-search-subsystem.md}.</p>
+ * <p>See {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.</p>
  *
  * <p>Search walls off Lucene + hybrid retrieval + the embedding pipeline
- * behind a typed {@link Services} surface. Checkpoint 1 (this file)
- * exposes the manager / provider / hybrid services / embedding services /
- * cache slots produced by the existing {@code WikiEngine.initialize}
- * wiring; Checkpoint 2 migrates the eight production callsites of
- * {@code SearchManager}; Checkpoint 3 decomposes
- * {@code LuceneSearchProvider} into {@link LuceneIndexer},
- * {@link LuceneSearcher}, and {@link LuceneIndexLifecycle}; Checkpoint 4
- * wires those three helpers into {@link Services}.</p>
+ * behind a typed {@link Services} surface: the manager / provider / hybrid
+ * services / embedding services / cache slots produced by the
+ * {@code WikiEngine.initialize} wiring, plus the {@link LuceneIndexer},
+ * {@link LuceneSearcher} and {@link LuceneIndexLifecycle} helpers that
+ * {@code LuceneSearchProvider} delegates to.</p>
  */
 public final class SearchSubsystem {
 
@@ -67,9 +62,8 @@ public final class SearchSubsystem {
      * <p>{@code engine} is the legacy seam — every service in
      * {@link Services} is constructed by {@code WikiEngine.initialize}
      * (specifically {@code wireHybridRetrieval}) and registered via
-     * {@code managers.put(...)}. The Phase 7 Ckpt 1
-     * factory pulls each one off the engine's manager registry. Subsequent
-     * checkpoints narrow this seam.</p>
+     * {@code managers.put(...)}. The
+     * factory pulls each one off the engine's manager registry.</p>
      *
      * <p>{@code dataSource} is the raw JDBC handle, used by
      * {@link SearchSubsystemFactory} to construct
@@ -98,17 +92,16 @@ public final class SearchSubsystem {
      * {@code getManager(...)} return for an unregistered class.</p>
      *
      * <p>The three Lucene helper slots ({@code luceneIndexer},
-     * {@code luceneSearcher}, {@code luceneIndexLifecycle}) are populated
-     * in Ckpt 3 after {@code LuceneSearchProvider} decomposition; null
-     * until then.</p>
+     * {@code luceneSearcher}, {@code luceneIndexLifecycle}) are taken from
+     * the configured provider and stay null when it is not a
+     * {@code LuceneSearchProvider}.</p>
      */
     public record Services(
         // Manager + provider:
         SearchManager  searchManager,
         SearchProvider searchProvider,
 
-        // Decomposed Lucene helpers (populated in Ckpt 3 after
-        // LuceneSearchProvider decomposition; null until then):
+        // Lucene helpers taken from LuceneSearchProvider (null for any other provider):
         LuceneIndexer        luceneIndexer,
         LuceneSearcher       luceneSearcher,
         LuceneIndexLifecycle luceneIndexLifecycle,

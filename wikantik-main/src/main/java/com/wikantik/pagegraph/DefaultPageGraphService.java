@@ -64,6 +64,7 @@ public class DefaultPageGraphService implements PageGraphService {
     private final PageGraphSnapshotBuilder snapshotBuilder;
 
     private volatile Engine engine;
+    /** The unredacted snapshot, its build time and the redaction salt drawn with it; cleared by {@link #invalidateCache()}. */
     private volatile PageGraphSnapshot cachedSnapshot;
     private volatile Instant cacheTimestamp;
     private volatile long cachedSalt;
@@ -125,7 +126,7 @@ public class DefaultPageGraphService implements PageGraphService {
     }
 
     private PageGraphSnapshot emptySnapshot() {
-        return new PageGraphSnapshot( Instant.now().toString(), 0, 0, 10,
+        return new PageGraphSnapshot( Instant.now().toString(), 0, 0, PageGraphSnapshotBuilder.MIN_HUB_THRESHOLD,
                 List.of(), List.of() );
     }
 
@@ -195,9 +196,8 @@ public class DefaultPageGraphService implements PageGraphService {
 
     private boolean isViewable( final String pageName, final Session viewer,
                                   final AuthorizationManager authMgr ) {
-        // Policy (D27): a null viewer
-        // means anonymous public access; the ACL check below decides whether
-        // the page is visible to the unauthenticated principal.
+        // Policy (D27): a null viewer means anonymous public access; the ACL check below
+        // decides whether the page is visible to the unauthenticated principal.
         if ( authMgr == null ) {
             return true;
         }

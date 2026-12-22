@@ -37,14 +37,10 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Per-engine fan-out point for WikiSession event listeners.
  *
- * <p>Before this class, every {@link WikiSession} created by
- * {@link WikiSession#guestSession(Engine)} registered itself as a listener on
- * three managers ({@code GroupManager}, {@code AuthenticationManager},
- * {@code UserManager}) — under stress that produced thousands of per-session
- * registrations per second. Even after the
- * {@code WikiEventManager.WikiEventDelegate} mutex / O(1) rewrite, each
- * registration still cost three map ops and (more importantly) the listener
- * list grew monotonically with anonymous HTTP traffic.</p>
+ * <p>Sessions do not register themselves as listeners on the three managers
+ * ({@code GroupManager}, {@code AuthenticationManager}, {@code UserManager}):
+ * per-session registrations would cost map operations on every new anonymous
+ * session and make the listener lists grow with HTTP traffic.</p>
  *
  * <p>This dispatcher is registered <strong>once per engine</strong> on each of
  * the three managers. New {@link WikiSession}s call {@link #register} to join a
@@ -59,9 +55,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * acts on such an event only in the session it names. Only events that may
  * concern any session (group changes) fan out to every alive session. A login
  * therefore costs O(1) whatever the number of live sessions; broadcasting each
- * login to every session made a stateless Basic-auth soak, which keeps one live
- * session per request for the HTTP session timeout, quadratic (2026-12-05
- * blue/green campaign, finding 2). Other listeners on the managers (audit,
+ * login to every session would make a stateless Basic-auth load, which keeps one live
+ * session per request for the HTTP session timeout, quadratic. Other listeners on the managers (audit,
  * last-login, metrics) are registered separately and are untouched.</p>
  */
 public final class SessionEventDispatcher implements WikiEventListener {

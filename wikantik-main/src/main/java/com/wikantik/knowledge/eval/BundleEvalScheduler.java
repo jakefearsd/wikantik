@@ -47,6 +47,7 @@ public final class BundleEvalScheduler {
     private final String configId;
     private final int precisionK;
     private final long intervalHours;
+    /** Guarded by {@code this}: set by {@link #start}, cleared by {@link #stop}. */
     private ScheduledExecutorService executor;
     /** Role gate (blue/green stage C): checked per run; {@code Ha::isActive} in production. */
     private volatile BooleanSupplier mayRun = () -> true;
@@ -78,7 +79,7 @@ public final class BundleEvalScheduler {
     }
 
     /** Starts the timer (no-op when {@code intervalHours <= 0}). First run is one interval out. */
-    public void start() {
+    public synchronized void start() {
         if ( intervalHours <= 0 ) {
             LOG.info( "bundle-eval scheduler disabled (interval={}h)", intervalHours );
             return;
@@ -132,7 +133,7 @@ public final class BundleEvalScheduler {
         }
     }
 
-    public void stop() {
+    public synchronized void stop() {
         if ( executor != null ) {
             executor.shutdownNow();
             executor = null;

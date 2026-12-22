@@ -31,19 +31,26 @@ public final class DerivedPage {
 
     /** Presence of this key marks a page as derived; value is the source attachment filename. */
     public static final String DERIVED_FROM            = "derived_from";
+    /** Name of the extractor that produced the body. */
     public static final String DERIVED_EXTRACTOR       = "derived_extractor";
+    /** Extractor version that produced the body; compared with {@link DerivedPageIngestionService#CURRENT_EXTRACTOR_VERSION} to find stale pages. */
     public static final String DERIVED_EXTRACTOR_VERSION = "derived_extractor_version";
+    /** SHA-256 of the source bytes; ingest of an identical source is skipped. */
     public static final String DERIVED_SOURCE_SHA      = "derived_source_sha";
+    /** Id of the connector that created the page; absent for manual ingests. */
     public static final String DERIVED_CONNECTOR       = "derived_connector";
+    /** Human-followable URL of the source item, when the connector supplies one. */
     public static final String DERIVED_SOURCE_URL      = "derived_source_url";
     /** Stamped by {@link DerivedPageOrphanStamper} when a page's connector is removed without cascading delete. */
     public static final String DERIVED_ORPHANED        = "derived_orphaned";
 
+    /** True when the metadata carries a non-blank {@link #DERIVED_FROM}; null metadata is not derived. */
     public static boolean isDerived( final Map< String, Object > metadata ) {
         return metadata != null && metadata.get( DERIVED_FROM ) != null
             && !metadata.get( DERIVED_FROM ).toString().isBlank();
     }
 
+    /** The non-blank {@link #DERIVED_FROM} value (the source attachment filename or URI), if any. */
     public static Optional< String > derivedFrom( final Map< String, Object > metadata ) {
         if ( metadata == null ) { return Optional.empty(); }
         final Object v = metadata.get( DERIVED_FROM );

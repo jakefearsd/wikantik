@@ -144,7 +144,8 @@ public final class PlantUmlFenceDrawer implements ServerFenceDrawer {
 
     /** @return the most drawing text one page response carries */
     public static long pageMaxBytes( final Properties p ) {
-        return getLong( p, "wikantik.fences.plantuml.pageMaxBytes", 8388608L );
+        return getLong( p, "wikantik.fences.plantuml.pageMaxBytes",
+                ServerFenceResolver.DEFAULT_PAGE_MAX_BYTES );
     }
 
     /** @return the wall-clock budget one page response shares across its diagrams */

@@ -40,6 +40,7 @@ final class CatchUpTicker {
     private final Supplier< HaRole > role;
     private final StandbyCatchUp catchUp;
     private final Duration every;
+    /** Guarded by this ticker's monitor. */
     private ScheduledExecutorService executor;
     private volatile boolean stopped;
 

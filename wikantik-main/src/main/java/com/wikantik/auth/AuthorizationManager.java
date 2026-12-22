@@ -29,7 +29,6 @@ import com.wikantik.event.WikiSecurityEvent;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.security.AccessController;
 import java.security.Permission;
 import java.security.Principal;
 import java.util.Collection;
@@ -52,7 +51,7 @@ import java.util.Set;
  * <p>For WikiPermissions, the decision criteria is relatively simple: the caller either possesses the permission, as granted by the wiki
  * security policy -- or not.</p>
  * <p>For PagePermissions, the logic is exactly the same if the page being checked does not have an access control list. However, if the
- * page does have an ACL, the authorization decision is made based the <em>union</em> of the permissions granted in the ACL and in the
+ * page does have an ACL, the authorization decision is made on the <em>intersection</em> of the permissions granted in the ACL and in the
  * security policy. In other words, the user must be named in the ACL (or belong to a group or role that is named in the ACL) <em>and</em>
  * be granted (at least) the same permission in the security policy. We do this to prevent a user from gaining more permissions than they
  * already have, based on the security policy.</p>
@@ -79,11 +78,14 @@ public interface AuthorizationManager extends Initializable {
      * Returns <code>true</code> or <code>false</code>, depending on whether a Permission is allowed for the Subject associated with
      * a supplied Session. The access control algorithm works this way:
      * <ol>
-     * <li>The {@link com.wikantik.api.core.Acl} for the page is obtained</li>
-     * <li>The Subject associated with the current {@link com.wikantik.api.core.Session} is obtained</li>
-     * <li>If the Subject's Principal set includes the Role Principal that is the administrator group, always allow the Permission</li>
+     * <li>A {@code null} session or permission is denied.</li>
+     * <li>The configured bootstrap administrator, and any Subject holding {@code AllPermission}, are always allowed.</li>
      * <li>For all permissions, check to see if the Permission is allowed according to the default security policy. If it isn't, deny
-     * the permission and halt further processing.</li>
+     * the permission and halt further processing. A non-page permission that passes is allowed.</li>
+     * <li>For a page permission: a write to an admin-edit-only page is denied, then a page hidden by a private cluster is denied
+     * (before the page's own ACL is read, so an ACL can only narrow access further).</li>
+     * <li>The {@link com.wikantik.api.core.Acl} for the page is obtained. If the page does not exist or its Acl is empty, the
+     * Permission is allowed.</li>
      * <li>If there is an Acl, get the list of Principals assigned this Permission in the Acl: these will be role, group or user Principals,
      * or {@link com.wikantik.auth.acl.UnresolvedPrincipal}s (see below). Then iterate through the Subject's Principal set and determine
      * whether the user (Subject) possesses any one of these specified Roles or Principals.</li>
@@ -98,7 +100,7 @@ public interface AuthorizationManager extends Initializable {
      * definition (the Subject should never contain UnresolvedPrincipals).
      * </p>
      * <p>
-     * If security not set to JAAS, will return true.
+     * Fires {@code ACCESS_ALLOWED} or {@code ACCESS_DENIED} (with the denial reason); use {@link #isPermitted} for a silent check.
      * </p>
      *
      * @param session the current wiki session
@@ -169,7 +171,7 @@ public interface AuthorizationManager extends Initializable {
 
     /**
      * <p>Determines if the Subject associated with a supplied Session contains a desired Role or GroupPrincipal. The algorithm
-     * simply checks to see if the Subject possesses the Role or GroupPrincipal it in its Principal set. Note that any user (anonymous,
+     * simply checks to see if the Subject possesses the Role or GroupPrincipal in its Principal set. Note that any user (anonymous,
      * asserted, authenticated) can possess a built-in role. But a user <em>must</em> be authenticated to possess a role other than one
      * of the built-in ones. We do this to prevent privilege escalation.</p>
      * <p>For all other cases, this method returns <code>false</code>.</p>
@@ -270,14 +272,11 @@ public interface AuthorizationManager extends Initializable {
     boolean allowedByLocalPolicy( Principal[] principals, Permission permission );
 
     /**
-     * Determines whether a Subject possesses a given "static" Permission as defined in the security policy file. This method uses standard
-     * Java 2 security calls to do its work. Note that the current access control context's <code>codeBase</code> is effectively <em>this
-     * class</em>, not that of the caller. Therefore, this method will work best when what matters in the policy is <em>who</em> makes the
-     * permission check, not what the caller's code source is. Internally, this method works by executing <code>Subject.doAsPrivileged</code>
-     * with a privileged action that simply calls {@link AccessController#checkPermission(Permission)}.
+     * Determines whether a Subject possesses a given "static" Permission as defined in the security policy (the
+     * {@code policy_grants} table, or the policy file). Only the wiki's local policy is consulted, for the session's roles
+     * and, for an authenticated session, its user principals; a permission that is not a wiki permission is always granted.
+     * Ignores page ACLs, the bootstrap administrator and private clusters: use {@link #checkPermission} for a real decision.
      *
-     * @see AccessController#checkPermission(Permission) . A caught exception (or lack thereof) determines whether the
-     *       privilege is absent (or present).
      * @param session the Session whose permission status is being queried
      * @param permission the Permission the Subject must possess
      * @return <code>true</code> if the Subject possesses the permission, <code>false</code> otherwise

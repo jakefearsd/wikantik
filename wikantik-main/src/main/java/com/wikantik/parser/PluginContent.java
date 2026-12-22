@@ -47,6 +47,9 @@ import java.util.regex.Matcher;
  * This allows an HTML editor to work without rendering the plugin each time as well.
  * <p/>
  * If Context.VAR_EXECUTE_PLUGINS is set to Boolean.FALSE, then the plugin is not executed.
+ * <p/>
+ * Executing a plugin marks the render {@link Context#VAR_VIEWER_SENSITIVE}, because any plugin's output may depend on the
+ * viewer; the HTML caches skip such a render (see {@link #invoke}).
  *
  * @since 2.4
  */
@@ -129,10 +132,7 @@ public class PluginContent extends Text implements PluginElement {
     public String invoke( final Context context ) {
 		String result;
 		final Boolean wysiwygVariable = context.getVariable( Context.VAR_WYSIWYG_EDITOR_MODE );
-        boolean wysiwygEditorMode = false;
-        if( wysiwygVariable != null ) {
-            wysiwygEditorMode = wysiwygVariable;
-        }
+        final boolean wysiwygEditorMode = Boolean.TRUE.equals( wysiwygVariable );
 
         try {
             //

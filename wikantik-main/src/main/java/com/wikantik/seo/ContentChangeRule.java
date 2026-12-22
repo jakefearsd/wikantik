@@ -62,21 +62,23 @@ public record ContentChangeRule( int minPercent, int minWords ) {
         if( oldNorm.isEmpty() ) {
             return !newNorm.isEmpty();
         }
-        final Map< String, Integer > counts = new HashMap<>();
+        // Per distinct word: occurrences in the new text minus occurrences in the old text. The sum of the
+        // absolute values is the number of words added or removed (a replaced word counts twice).
+        final Map< String, Integer > netChange = new HashMap<>();
         for( final String w : oldNorm.split( " " ) ) {
-            counts.merge( w, -1, Integer::sum );
+            netChange.merge( w, -1, Integer::sum );
         }
         int oldWordCount = 0;
-        for( final int c : counts.values() ) {
-            oldWordCount -= c;
+        for( final int c : netChange.values() ) {
+            oldWordCount -= c;   // at this point every entry is minus the word's old occurrence count
         }
         if( !newNorm.isEmpty() ) {
             for( final String w : newNorm.split( " " ) ) {
-                counts.merge( w, 1, Integer::sum );
+                netChange.merge( w, 1, Integer::sum );
             }
         }
         long changed = 0;
-        for( final int c : counts.values() ) {
+        for( final int c : netChange.values() ) {
             changed += Math.abs( c );
         }
         final long threshold = Math.max( 1, Math.min( (long) Math.ceil( oldWordCount * minPercent / 100.0 ), minWords ) );

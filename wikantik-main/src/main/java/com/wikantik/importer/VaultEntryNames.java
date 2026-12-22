@@ -31,6 +31,13 @@ final class VaultEntryNames {
     private VaultEntryNames() {
     }
 
+    /**
+     * The zip-slip guard: refuses an entry name that is empty, absolute, drive-lettered, contains a backslash, NUL or
+     * control character, or has an empty, {@code .} or {@code ..} segment. The reader never writes entries to disk,
+     * so this is defence in depth and keeps hostile names out of page titles and warnings.
+     *
+     * @throws VaultArchiveException naming the entry and the reason
+     */
     static void requireSafe( final String name ) throws VaultArchiveException {
         final String why = unsafeReason( name );
         if ( why != null ) {
@@ -77,6 +84,11 @@ final class VaultEntryNames {
         return null;
     }
 
+    /**
+     * The single top-level folder every visible entry lives under (with a trailing {@code /}), as produced by zipping a
+     * folder; {@code ""} when entries sit at the root or under several folders. Directories, macOS metadata and
+     * dot-files do not count.
+     */
     static String wrapperPrefix( final List< String > names ) {
         String first = null;
         for ( final String name : names ) {
@@ -92,6 +104,7 @@ final class VaultEntryNames {
         return first == null ? "" : first + "/";
     }
 
+    /** {@code name} with the wrapper {@code prefix} removed, or unchanged when it does not start with it. */
     static String relative( final String name, final String prefix ) {
         return name.startsWith( prefix ) ? name.substring( prefix.length() ) : name;
     }
@@ -110,6 +123,7 @@ final class VaultEntryNames {
         return !couldBeMarker;
     }
 
+    /** True for directories, macOS metadata, the export marker file and any path with a dot-prefixed segment. */
     static boolean ignored( final String name, final String rel ) {
         if ( name.endsWith( "/" ) || name.startsWith( MACOSX ) || EXPORT_MARKER.equals( rel ) ) {
             return true;

@@ -29,8 +29,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Shared logging + UID utilities for the spam-filter subsystem.
- * Extracted in Phase 6 Checkpoint 3 of the wikantik-main decomposition to
- * avoid duplication across the four helper impls and the {@code SpamFilter} facade.
+ * Shared by the helper implementations and the {@code SpamFilter} facade.
  */
 public final class SpamLog {
 

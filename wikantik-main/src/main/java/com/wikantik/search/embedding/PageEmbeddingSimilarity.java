@@ -41,14 +41,10 @@ import java.util.function.Supplier;
  * context retrieval asks for every result page on every request, and re-scoring the whole corpus each
  * time was 44% of all CPU in the 2026-11-13 soak profile. The caller's {@code accept} filter and
  * {@code limit} still apply per call. An empty load (no embeddings yet) or a failed load is retried
- * after {@link #RETRY_TTL}, and a failed refresh keeps serving the previous centroids.
+ * after {@link #RETRY_TTL}, and a failed refresh keeps serving the previous centroids.</p>
  *
- * <p>Stale-while-revalidate: once a non-empty snapshot exists, an expired one is still served while exactly
- * one refresh runs on a background daemon thread, so no reader ever waits for the ~600 ms reload (the
- * 2026-12-18 profile saw 22 callers blocked for 445 ms on average every ten minutes). Only the very first
- * load, or a load after an empty one, has nothing to serve and so blocks (concurrent first callers share
- * one load). A failed refresh keeps the previous snapshot, logs at WARN, and is retried after
- * {@link #RETRY_TTL}; staleness is therefore bounded by the retry cadence, never unbounded silence.
+ * <p>Thread-safe. The snapshot is served stale-while-revalidate by {@link CentroidSnapshotCache}, which
+ * documents the refresh and blocking rules; readers never mutate a published snapshot's centroids.</p>
  */
 public class PageEmbeddingSimilarity implements AutoCloseable {
 

@@ -44,6 +44,8 @@ public final class BundleEvalRunner {
 
     /** Cut-off for the headline recall@6 figure. */
     static final int RECALL_K = 6;
+    /** Share of gold-bearing queries the logged suggested partial-similarity threshold may label weak. */
+    private static final double SUGGESTED_MAX_FALSE_WEAK = 0.05;
 
     /** A retrieved bundle: its ordered sections plus the coverage signal it carried. */
     public record BundleResult( List< BundleSection > sections, double topSimilarity, String confidence ) {
@@ -153,7 +155,7 @@ public final class BundleEvalRunner {
 
     /** One INFO line with the headline figures and the inputs for calibrating the coverage thresholds. */
     private void logFigures( final BundleEvalReport report, final int questions ) {
-        final OptionalDouble suggested = report.suggestedPartialThreshold( 0.05 );
+        final OptionalDouble suggested = report.suggestedPartialThreshold( SUGGESTED_MAX_FALSE_WEAK );
         LOG.info( "bundle-eval figures: questions={} baselineScored={} recall={} recall@{}={} precision@{}={} "
             + "meanSectionTokens={} tokensPerGoldHit={} absentWeakRate={} suggestedPartialThreshold(0.05)={} "
             + "maxAbsentTopSimilarity={} recallByCategory={}",

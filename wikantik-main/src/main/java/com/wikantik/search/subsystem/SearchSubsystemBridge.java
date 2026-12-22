@@ -32,9 +32,7 @@ import com.wikantik.api.core.Engine;
  * the typed bundle stashed on the {@link jakarta.servlet.ServletContext}.</p>
  *
  * <p>Fields whose corresponding manager is not registered come back as
- * {@code null}, mirroring the legacy {@code getManager()} behaviour. The
- * three Lucene helper fields stay {@code null} in Phase 7 Ckpt 1 — Ckpt 4
- * will extract them from the decomposed {@code LuceneSearchProvider}.</p>
+ * {@code null}, mirroring the legacy {@code getManager()} behaviour.</p>
  */
 public final class SearchSubsystemBridge {
 

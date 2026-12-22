@@ -110,7 +110,7 @@ public final class PageRecordBuilder {
         } catch ( final RuntimeException e ) {
             LOG.warn( "frontmatter parse failed for {}: {}", row.currentSlug(), e.getMessage() );
         }
-        // Phase 5: the DB row carries only the primary cluster, but the ontology projects one
+        // The DB row carries only the primary cluster, but the ontology projects one
         // dct:subject per membership — so the full set is read from the page's own frontmatter.
         return new PageRecord(
                 row.canonicalId(), row.currentSlug(), row.title(), row.type(), row.cluster(),

@@ -78,8 +78,8 @@ public final class BootstrapEmbeddingIndexer implements AutoCloseable {
     static final int DEFAULT_STALE_ATTEMPTS = 4;
     static final Duration DEFAULT_STALE_RETRY_DELAY = Duration.ofSeconds( 45 );
 
-    private int staleAttempts = DEFAULT_STALE_ATTEMPTS;
-    private Duration staleRetryDelay = DEFAULT_STALE_RETRY_DELAY;
+    private final int staleAttempts;
+    private final Duration staleRetryDelay;
 
     private static final String COUNT_CHUNKS_SQL = "SELECT COUNT(*) FROM kg_content_chunks";
 
@@ -136,7 +136,7 @@ public final class BootstrapEmbeddingIndexer implements AutoCloseable {
     /** Extra reload trigger for the stale pass, e.g. "the dense index is empty" after a failed boot load. */
     private volatile java.util.function.BooleanSupplier reloadWhen = () -> false;
 
-    /** How long {@link #close()} waits for the worker to drain before forcing shutdown. */
+    /** How long {@link #close()} waits for the worker to drain before forcing shutdown, in milliseconds. */
     private volatile long closeGraceMillis = 5_000L;
 
     private final AtomicReference< Progress > progress = new AtomicReference<>( Progress.idle() );
@@ -155,7 +155,7 @@ public final class BootstrapEmbeddingIndexer implements AutoCloseable {
                                       final String modelCode,
                                       final Runnable postRunCallback ) {
         this( dataSource, indexService, modelCode, postRunCallback,
-            defaultExecutor(), /*ownsExecutor*/ true );
+            defaultExecutor(), /*ownsExecutor*/ true, DEFAULT_STALE_ATTEMPTS, DEFAULT_STALE_RETRY_DELAY );
     }
 
     /** DI-friendly constructor used by tests to supply a deterministic executor. */
@@ -164,7 +164,8 @@ public final class BootstrapEmbeddingIndexer implements AutoCloseable {
                                       final String modelCode,
                                       final Runnable postRunCallback,
                                       final ExecutorService executor ) {
-        this( dataSource, indexService, modelCode, postRunCallback, executor, /*ownsExecutor*/ false );
+        this( dataSource, indexService, modelCode, postRunCallback, executor, /*ownsExecutor*/ false,
+            DEFAULT_STALE_ATTEMPTS, DEFAULT_STALE_RETRY_DELAY );
     }
 
     /** As above, with the stale-reconcile retry policy overridden so tests need not wait minutes. */
@@ -175,10 +176,13 @@ public final class BootstrapEmbeddingIndexer implements AutoCloseable {
                                final ExecutorService executor,
                                final int staleAttempts,
                                final Duration staleRetryDelay ) {
-        this( dataSource, indexService, modelCode, postRunCallback, executor, /*ownsExecutor*/ false );
+        this( dataSource, indexService, modelCode, postRunCallback, executor, /*ownsExecutor*/ false,
+            requireAtLeastOneAttempt( staleAttempts ), staleRetryDelay );
+    }
+
+    private static int requireAtLeastOneAttempt( final int staleAttempts ) {
         if ( staleAttempts < 1 ) throw new IllegalArgumentException( "staleAttempts must be >= 1" );
-        this.staleAttempts = staleAttempts;
-        this.staleRetryDelay = staleRetryDelay;
+        return staleAttempts;
     }
 
     private BootstrapEmbeddingIndexer( final DataSource dataSource,
@@ -186,7 +190,9 @@ public final class BootstrapEmbeddingIndexer implements AutoCloseable {
                                        final String modelCode,
                                        final Runnable postRunCallback,
                                        final ExecutorService executor,
-                                       final boolean ownsExecutor ) {
+                                       final boolean ownsExecutor,
+                                       final int staleAttempts,
+                                       final Duration staleRetryDelay ) {
         if ( dataSource == null ) throw new IllegalArgumentException( "dataSource must not be null" );
         if ( indexService == null ) throw new IllegalArgumentException( "indexService must not be null" );
         if ( modelCode == null || modelCode.isBlank() ) {
@@ -199,6 +205,8 @@ public final class BootstrapEmbeddingIndexer implements AutoCloseable {
         this.postRunCallback = postRunCallback;
         this.executor = executor;
         this.ownsExecutor = ownsExecutor;
+        this.staleAttempts = staleAttempts;
+        this.staleRetryDelay = staleRetryDelay;
     }
 
     /** Overrides the {@link #close()} grace period so a test need not wait out the production five seconds. */

@@ -22,8 +22,8 @@ import com.wikantik.api.core.Engine;
 
 /**
  * Delegates to {@link KnowledgeSubsystemFactory#rebuildFromExisting} for snapshot
- * rebuild. Matches the structural pattern of the other 7 {@code *SubsystemBridge}
- * classes after Phase 12 closed the asymmetry — see
+ * rebuild. Follows the structural pattern of the other {@code *SubsystemBridge}
+ * classes — see
  * {@code docs/superpowers/specs/2026-05-14-subsystem-bridge-retirement-design.md}.
  *
  * <p>Used by {@code RestServletBase.getSubsystems()} when a test harness

@@ -38,7 +38,7 @@ import java.util.function.Predicate;
  * </ol>
  *
  * <p>This is the single source of truth for confidence — every other component
- * (rebuild, REST, the Phase 2 {@code /for-agent} projection) consumes the same
+ * (rebuild, REST, the {@code /for-agent} projection) consumes the same
  * answer.</p>
  */
 public final class ConfidenceComputer {

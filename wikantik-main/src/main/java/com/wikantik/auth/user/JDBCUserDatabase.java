@@ -126,7 +126,7 @@ public class JDBCUserDatabase extends AbstractUserDatabase {
 
     private boolean supportsCommits;
 
-    /** ResultSet-row mapping + PreparedStatement parameter binding, split out for complexity. */
+    /** ResultSet-row mapping + PreparedStatement parameter binding. */
     private final JdbcUserProfileRowMapper rowMapper = new JdbcUserProfileRowMapper( this );
 
     /**
@@ -135,7 +135,8 @@ public class JDBCUserDatabase extends AbstractUserDatabase {
      * each time. Cache the resolved profile by login name with a short TTL to absorb that
      * per-request read. Mutators (save / delete / rename) evict the affected login(s) so an
      * admin edit (including a password change) is reflected immediately. Only the DB read is
-     * cached; {@code login()}/bcrypt are unaffected.
+     * cached; password verification is unaffected. Entries are private copies in both directions, so a caller
+     * that mutates a returned profile never changes what the next caller sees.
      */
     private static final long USER_TTL_SECONDS = 60L;
     private final Cache< String, UserProfile > byLoginCache = Caffeine.newBuilder()
@@ -153,7 +154,7 @@ public class JDBCUserDatabase extends AbstractUserDatabase {
      * roll back its state appropriately. Implementing classes that persist to
      * the file system may wish to make this method <code>synchronized</code>.
      *
-     * @param newLoginName the login name of the user profile that shall be deleted
+     * @param loginNameToDelete the login name of the user profile that shall be deleted
      */
     @Override
     public void deleteByLoginName( final String loginNameToDelete ) throws WikiSecurityException {
@@ -275,7 +276,7 @@ public class JDBCUserDatabase extends AbstractUserDatabase {
     }
 
     /**
-     * @see com.wikantik.auth.user.UserDatabase#findByWikiName(String)
+     * @see com.wikantik.auth.user.UserDatabase#findByUid(String)
      */
     @Override
     public UserProfile findByUid( final String uidToFind ) throws NoSuchPrincipalException {

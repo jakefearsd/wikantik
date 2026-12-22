@@ -302,6 +302,7 @@ public class SitemapServlet extends HttpServlet {
      *
      * @param out the PrintWriter
      * @param page the recently modified page
+     * @param changed the page's content-changed instant, emitted as the publication date
      * @param pageManager the page manager for reading page text
      * @param publicationName the publication name (wiki application name)
      * @param dateFormat the date formatter for publication date
@@ -365,9 +366,8 @@ public class SitemapServlet extends HttpServlet {
      * {@code CachingProvider -> FileSystemProvider/VersioningFileProvider}
      * </p>
      * <p>
-     * This method traverses the entire chain to find the actual storage provider, ensuring
-     * that sitemap generation reads directly from the filesystem rather than potentially
-     * stale cache data.
+     * This method unwraps the one {@link CachingProvider} layer, if present, so that sitemap
+     * generation reads directly from the storage provider rather than potentially stale cache data.
      * </p>
      *
      * @param pageManager the page manager to get the provider from

@@ -54,7 +54,8 @@ public class StructuralIndexMetrics {
     private final AtomicLong unclaimed  = new AtomicLong( 0 );
     private final AtomicLong lagSeconds = new AtomicLong( 0 );
 
-    private Timer rebuildTimer;
+    /** Written once by {@link #bind}, read by the rebuilding thread: volatile for safe publication. */
+    private volatile Timer rebuildTimer;
 
     public void bind( final MeterRegistry registry ) {
         if ( registry == null ) return;

@@ -129,11 +129,10 @@ public abstract class WikiBackgroundThread extends Thread implements WikiEventLi
     }
     
     /**
-     * Runs the background thread's {@link #backgroundTask()} method at the interval specified at construction.
-     * The thread will initially pause for a full sleep interval before starting, after which it will execute 
-     * {@link #startupTask()}. This method will cleanly terminate the thread if it has previously been marked as 
-     * dead, before which it will execute {@link #shutdownTask()}. If any of the three methods return an exception, 
-     * it will be re-thrown as a {@link com.wikantik.InternalWikiException}.
+     * Runs {@link #startupTask()} at once, then repeats {@link #backgroundTask()} with a sleep of the constructor's
+     * interval after each run, until shutdown is requested; then runs {@link #shutdownTask()}. Nothing is rethrown:
+     * an exception from any of the three methods ends the loop and is logged (at DEBUG when it happens during
+     * shutdown, at ERROR otherwise). On exit the thread's thread-local guest session is released.
      * 
      * @see java.lang.Thread#run()
      */

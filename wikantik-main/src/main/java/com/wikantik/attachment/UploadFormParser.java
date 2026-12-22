@@ -28,9 +28,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Extracts attachment-upload form fields from a parsed multipart request. Each known form
- * field is bound to a small handler (Strategy), replacing the prior switch on
- * {@code item.getFieldName()} inside {@link AttachmentServlet#upload}.
+ * Extracts attachment-upload form fields from a parsed multipart request for
+ * {@link AttachmentServlet#upload}. Each known form field is bound to a small handler;
+ * unknown form fields are ignored.
  */
 final class UploadFormParser {
 
@@ -63,8 +63,8 @@ final class UploadFormParser {
     }
 
     private static void handlePage( final FileItem item, final Builder out ) throws IOException {
-        // Kludge alert (preserved): if uploading a new revision of an existing attachment,
-        // 'page' arrives as "Parent/attachment" — strip to just the parent.
+        // When uploading a new revision of an existing attachment, 'page' arrives as
+        // "Parent/attachment"; keep only the parent page name.
         String wikipage = item.getString( StandardCharsets.UTF_8 );
         final int slashIndex = wikipage.indexOf( '/' );
         if ( slashIndex != -1 ) {

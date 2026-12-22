@@ -307,7 +307,7 @@ public class SpamFilter implements PageFilter {
         return hash != null ? hash : hashName;
     }
 
-    // ---- Accessors for Ckpt 4 wiring ----
+    // ---- Accessors read by RenderingSubsystemFactory ----
 
     /** Returns the {@link SpamRateLimiter} used by this filter instance. */
     public SpamRateLimiter getRateLimiter() {

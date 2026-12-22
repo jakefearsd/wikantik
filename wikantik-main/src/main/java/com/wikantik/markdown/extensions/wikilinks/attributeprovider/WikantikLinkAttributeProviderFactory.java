@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
  */
 public class WikantikLinkAttributeProviderFactory extends IndependentAttributeProviderFactory {
 
-    final Context wikiContext;
+    private final Context wikiContext;
     private final boolean isImageInlining;
     private final List< Pattern > inlineImagePatterns;
 

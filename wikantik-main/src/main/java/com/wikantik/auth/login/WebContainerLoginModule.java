@@ -46,6 +46,11 @@ import java.security.Principal;
  * <code>userPrincipal</code> nor <code>remoteUser</code> exist in the request, the login fails.
  * </p>
  * <p>
+ * The container's assertion is trusted for identity, but not for account state: when the engine is available and
+ * the user database holds a profile for the login name, a locked account is refused. A name with no local profile
+ * is accepted on the container's word.
+ * </p>
+ * <p>
  * This module must be used with a CallbackHandler that supports the following
  * Callback types:
  * </p>

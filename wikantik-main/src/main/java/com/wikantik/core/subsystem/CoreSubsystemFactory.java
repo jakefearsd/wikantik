@@ -33,12 +33,10 @@ import java.util.Objects;
 /**
  * Builds {@link CoreSubsystem.Services} from {@link CoreSubsystem.Deps}.
  *
- * <p>Phase 2 of the wikantik-main subsystem decomposition. See
- * {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.</p>
- *
- * <p>Pure: no static engine lookups, no servlet-context reads beyond what
- * arrives via {@link CoreSubsystem.Deps}. Tests build it without
- * {@code TestEngine}.</p>
+ * <p>No static engine lookups and no servlet-context reads beyond what
+ * arrives via {@link CoreSubsystem.Deps}; the six leaf managers it bundles are read from the
+ * engine in {@code Deps} with {@code getManager}, so they must already be registered
+ * (an unregistered one is bundled as null).</p>
  */
 public final class CoreSubsystemFactory {
 

@@ -124,22 +124,10 @@ public final class EmbeddingTextBuilder {
      * root-level chunks aren't padded with a stray delimiter.
      */
     public static String forDocument(final List<String> headingPath, final String body) {
-        if (headingPath == null || headingPath.isEmpty()) {
+        final String path = joinHeadings(headingPath);
+        if (path.isEmpty()) {
             return body == null ? "" : body;
         }
-        final StringBuilder sb = new StringBuilder();
-        boolean first = true;
-        for (final String h : headingPath) {
-            if (h == null || h.isBlank()) continue;
-            if (!first) sb.append(SEP);
-            sb.append(h.strip());
-            first = false;
-        }
-        if (sb.length() == 0) {
-            return body == null ? "" : body;
-        }
-        sb.append("\n\n");
-        if (body != null) sb.append(body);
-        return sb.toString();
+        return body == null ? path + "\n\n" : path + "\n\n" + body;
     }
 }

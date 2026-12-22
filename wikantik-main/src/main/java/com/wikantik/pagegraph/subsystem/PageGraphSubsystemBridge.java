@@ -25,9 +25,6 @@ import com.wikantik.api.core.Engine;
  * record from {@link Engine#getManager(Class)} lookups, mirroring the
  * other subsystem bridges.
  *
- * <p>Phase 9 Checkpoint 1 of the wikantik-main subsystem decomposition. See
- * {@code docs/superpowers/plans/2026-05-07-decomposition-phase-9-engine-simplification.md}.</p>
- *
  * <p>Used by non-servlet callers (plugins, providers, internal managers)
  * and by test fixtures that build the engine via
  * {@code TestEngine.setManager(...)} rather than a full

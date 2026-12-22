@@ -44,10 +44,6 @@ import java.util.List;
  * <li>Groups cannot have the same name as an existing user</li>
  * </ul>
  * <p>
- * <em>Note: prior to JSPWiki 2.4.19, Group was an interface; it
- * is now a concrete, final class.</em>
- * </p>
- * <p>
  * Groups are related to {@link GroupPrincipal}s. A GroupPrincipal, when
  * injected into the Principal set of a Session's Subject, means that the
  * user is a member of a Group of the same name -- it is, in essence, an
@@ -116,7 +112,7 @@ public class Group {
     }
 
     /**
-     * Two DefaultGroups are equal if they contain identical member Principals
+     * Two Groups are equal if they contain identical member Principals
      * and have the same name.
      * @param o the object to compare
      * @return the comparison
@@ -220,7 +216,7 @@ public class Group {
      * @param principal the principal about whom membership status is sought
      * @return the result of the operation
      */
-    public boolean isMember( final Principal principal ) {
+    public synchronized boolean isMember( final Principal principal ) {
         return findMember( principal.getName() ) != null;
     }
 
@@ -229,7 +225,7 @@ public class Group {
      *
      * @return the members
      */
-    public Principal[] members() {
+    public synchronized Principal[] members() {
         return members.toArray( new Principal[0] );
     }
 

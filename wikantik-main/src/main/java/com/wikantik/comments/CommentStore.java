@@ -38,10 +38,21 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** JDBC gateway for {@code comment_threads} and {@code comments}. */
+/**
+ * JDBC gateway for {@code comment_threads} and {@code comments}. Every write that spans tables (a thread with its
+ * first comment and mentions, a reply, an edit, an agent response) is one transaction, and a failed write is logged
+ * and rethrown as a {@code RuntimeException}. A failed read is logged and answers empty, except
+ * {@link #listAgentInbox}, which rethrows.
+ */
 public class CommentStore {
 
     private static final Logger LOG = LogManager.getLogger( CommentStore.class );
+    /** The columns of {@code comments} that {@link #readComment} maps. */
+    private static final String COMMENT_COLUMNS =
+            "id, thread_id, author, body, created_at, edited_at, via_agent, author_could_edit";
+    /** The columns of {@code comment_threads} that {@link #readThreadRow} maps. */
+    private static final String THREAD_COLUMNS = "id, canonical_id, anchor_exact, anchor_prefix, anchor_suffix, status, "
+            + "created_by, created_at, resolved_by, resolved_at, agent_available";
 
     private final Jdbc jdbc;
 
@@ -222,8 +233,7 @@ public class CommentStore {
 
     public List< CommentThread > listByCanonicalId( final String canonicalId, final String statusFilter ) {
         final StringBuilder sql = new StringBuilder(
-                "SELECT id, canonical_id, anchor_exact, anchor_prefix, anchor_suffix, status, " +
-                "created_by, created_at, resolved_by, resolved_at, agent_available FROM comment_threads WHERE canonical_id = ?" );
+                "SELECT " + THREAD_COLUMNS + " FROM comment_threads WHERE canonical_id = ?" );
         final boolean byStatus = CommentThread.OPEN.equals( statusFilter ) || CommentThread.RESOLVED.equals( statusFilter )
                 || CommentThread.DISMISSED.equals( statusFilter );
         if ( byStatus ) sql.append( " AND status = ?" );
@@ -322,7 +332,7 @@ public class CommentStore {
                     }
                 }
                 final Comment saved = jdbc.queryOne( c,
-                        "SELECT id, thread_id, author, body, created_at, edited_at, via_agent, author_could_edit " +
+                        "SELECT " + COMMENT_COLUMNS + " " +
                         "FROM comments WHERE id = ?",
                         ps -> ps.setObject( 1, commentId ), CommentStore::readComment ).orElseThrow(
                         () -> new IllegalStateException( "agent comment vanished after insert: " + commentId ) );
@@ -355,8 +365,7 @@ public class CommentStore {
         final String wanted = CommentThread.RESOLVED.equals( status ) || CommentThread.DISMISSED.equals( status )
                 ? status : CommentThread.OPEN;
         final StringBuilder sql = new StringBuilder(
-                "SELECT id, canonical_id, anchor_exact, anchor_prefix, anchor_suffix, status, " +
-                "created_by, created_at, resolved_by, resolved_at, agent_available, " +
+                "SELECT " + THREAD_COLUMNS + ", " +
                 "EXISTS ( SELECT 1 FROM comments k WHERE k.thread_id = comment_threads.id " +
                 "AND NOT k.via_agent AND k.author_could_edit ) AS trusted " +
                 "FROM comment_threads WHERE agent_available AND status = ?" );
@@ -377,7 +386,7 @@ public class CommentStore {
                     final ThreadRow row = inboxRow.row();
                     // One more than the cap, so truncation is exact rather than a guess.
                     final List< Comment > recent = jdbc.query( c,
-                            "SELECT id, thread_id, author, body, created_at, edited_at, via_agent, author_could_edit " +
+                            "SELECT " + COMMENT_COLUMNS + " " +
                             "FROM comments WHERE thread_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
                             ps -> {
                                 ps.setObject( 1, row.id() );
@@ -402,8 +411,7 @@ public class CommentStore {
         try {
             return jdbc.inTransaction( c -> {
                 final Optional< ThreadRow > row = jdbc.queryOne( c,
-                        "SELECT id, canonical_id, anchor_exact, anchor_prefix, anchor_suffix, status, " +
-                        "created_by, created_at, resolved_by, resolved_at, agent_available FROM comment_threads WHERE id = ?",
+                        "SELECT " + THREAD_COLUMNS + " FROM comment_threads WHERE id = ?",
                         ps -> ps.setObject( 1, threadId ), CommentStore::readThreadRow );
                 if ( row.isEmpty() ) return Optional.< CommentThread >empty();
                 return Optional.of( toThread( row.get(), loadComments( c, threadId ) ) );
@@ -416,7 +424,7 @@ public class CommentStore {
 
     public Optional< Comment > findComment( final UUID commentId ) {
         try {
-            return jdbc.queryOne( "SELECT id, thread_id, author, body, created_at, edited_at, via_agent, author_could_edit " +
+            return jdbc.queryOne( "SELECT " + COMMENT_COLUMNS + " " +
                     "FROM comments WHERE id = ?",
                     ps -> ps.setObject( 1, commentId ), CommentStore::readComment );
         } catch ( final SQLException e ) {
@@ -426,7 +434,7 @@ public class CommentStore {
     }
 
     private List< Comment > loadComments( final Connection c, final UUID threadId ) throws SQLException {
-        return jdbc.query( c, "SELECT id, thread_id, author, body, created_at, edited_at, via_agent, author_could_edit " +
+        return jdbc.query( c, "SELECT " + COMMENT_COLUMNS + " " +
                 "FROM comments WHERE thread_id = ? ORDER BY created_at",
                 ps -> ps.setObject( 1, threadId ), CommentStore::readComment );
     }

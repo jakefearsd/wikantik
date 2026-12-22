@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 final class ArticleTextExtractor {
 
     /** Regex to match Markdown H1 headings ({@code # Title}). */
-    private static final Pattern H1_WIKI_PATTERN = Pattern.compile( "^\\s*#\\s+(.+?)\\s*$", Pattern.MULTILINE );
+    private static final Pattern H1_MARKDOWN_PATTERN = Pattern.compile( "^\\s*#\\s+(.+?)\\s*$", Pattern.MULTILINE );
 
     /** Regex to match H1 in rendered HTML. */
     private static final Pattern H1_HTML_PATTERN = Pattern.compile( "<h1[^>]*>([^<]+)</h1>", Pattern.CASE_INSENSITIVE );
@@ -53,7 +53,7 @@ final class ArticleTextExtractor {
     static String title( final String pageText, final String renderedHtml ) {
         // Try to find H1 in wiki markup first
         if ( pageText != null ) {
-            final var matcher = H1_WIKI_PATTERN.matcher( pageText );
+            final var matcher = H1_MARKDOWN_PATTERN.matcher( pageText );
             if ( matcher.find() ) {
                 final String h1 = matcher.group( 1 ).trim();
                 if ( !h1.isEmpty() ) {

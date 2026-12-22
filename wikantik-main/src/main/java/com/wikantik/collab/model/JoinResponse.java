@@ -31,7 +31,7 @@ import java.util.UUID;
  * {@code frozen} is true when the draft's page was deleted (pushes answer 409 {@code frozen}; a publish with
  * {@code createPages} recreates it), so the client never depends on a {@code page-deleted} event still being held.
  * {@code contributors} are the public names of the authors with unpublished contributions, in first-contribution order
- * (Phase 3, ruling R2).
+ * (ruling R2).
  */
 public record JoinResponse( UUID sessionId, String participantId, String clientId, int version, String doc,
                             long metaSeq, Map< String, Object > metadata, int basePageVersion, List< Peer > participants,

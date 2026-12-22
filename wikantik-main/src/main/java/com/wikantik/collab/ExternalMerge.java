@@ -192,8 +192,8 @@ final class ExternalMerge {
     /**
      * Under the lock: the record on the merged version's base (active again for a recreated page), with its markers. A
      * draft whose page was deleted and is now back (a recreate, or a delete seen and the base version back with other
-     * content than the base, {@code same} false) is guarded by the pre-merge base's full text when the freeze never stored a guard (its write
-     * failed, or the delete event was missed): the recreator inherits nothing (security re-review 1, ruling F2).
+     * content than the base, {@code same} false) is guarded by the pre-merge base's full text when the freeze never
+     * stored a guard (its write failed, or the delete event was missed): the recreator inherits nothing.
      */
     private SessionRecord rebased( final PageState st, final String body, final boolean same, final boolean recreated,
                                    final ChangeSet localAfter, final Map< String, Object > theirs ) {

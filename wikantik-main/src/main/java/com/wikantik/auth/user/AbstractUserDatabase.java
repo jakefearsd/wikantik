@@ -276,7 +276,7 @@ public abstract class AbstractUserDatabase implements UserDatabase {
         // Keep generating UUIDs until we find one that doesn't collide
         String uid;
         boolean collision;
-        
+
         do {
             uid = UUID.randomUUID().toString();
             collision = true;
@@ -285,8 +285,8 @@ public abstract class AbstractUserDatabase implements UserDatabase {
             } catch ( final NoSuchPrincipalException e ) {
                 collision = false;
             }
-        } 
-        while ( collision || uid == null );
+        }
+        while ( collision );
         return uid;
     }
     

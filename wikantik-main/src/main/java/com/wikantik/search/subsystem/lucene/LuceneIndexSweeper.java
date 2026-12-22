@@ -49,7 +49,7 @@ import static com.wikantik.search.subsystem.lucene.DefaultLuceneIndexer.LUCENE_I
  * <p>Split from {@link DefaultLuceneIndexer} so the per-page queue and commit machinery is not entangled
  * with the startup passes. Stateless apart from the services it reads; every write goes back through the
  * owning indexer ({@code luceneIndexPage}) and the shared {@link LuceneIndexStore}, and each pass commits
- * once, exactly as before the split.</p>
+ * once.</p>
  */
 final class LuceneIndexSweeper {
 
@@ -71,6 +71,11 @@ final class LuceneIndexSweeper {
         this.attachmentManager = attachmentManager;
     }
 
+    /**
+     * Indexes every page and attachment when the index directory is empty, otherwise only what is missing
+     * ({@link #indexMissingPages()}). Index I/O failures are logged and swallowed; a page-provider failure
+     * is rethrown as {@link IllegalArgumentException}.
+     */
     void doFullLuceneReindex() throws IOException {
         final File dirFile = new File( store.path() );
         if ( !dirFile.exists() && !dirFile.mkdirs() ) {
@@ -150,6 +155,7 @@ final class LuceneIndexSweeper {
         LOG.info( "Indexed {} attachments", attachmentsIndexed );
     }
 
+    /** Writes the pages and attachments the index lacks and commits once; returns how many pages (not attachments) were added. */
     int indexMissingPages() {
         if ( owner.indexDirectoryEmpty() ) {
             LOG.debug( "No Lucene index exists, skipping missing page check" );

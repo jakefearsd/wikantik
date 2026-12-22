@@ -28,14 +28,9 @@ import java.security.Permission;
 import java.security.Principal;
 
 /**
- * Renders the sample-permission HTML table used by {@link PolicyVerifier#policyRoleTable()}.
- * Split out of {@link PolicyVerifier} (2026-09, complexity burn-down): once the table-building
- * logic outgrew a single method and was broken into several private helpers, those helpers'
- * sheer count started tripping PMD's class-level GodClass rule on {@code PolicyVerifier} even
- * though every individual method was within its own complexity budget — moving the whole
- * cohesive table-rendering concern to its own class (a pure function of roles/wiki
- * name/authorization manager, no other state) fixes that at the source instead of re-merging
- * methods back together.
+ * Renders the sample-permission HTML table used by {@link PolicyVerifier#policyRoleTable()}: a pure function of the
+ * roles, the wiki name and the authorization manager, with no other state. It is a class of its own so that the
+ * count of table-building helpers does not trip PMD's GodClass rule on {@link PolicyVerifier}.
  */
 final class PolicyRoleTable {
 

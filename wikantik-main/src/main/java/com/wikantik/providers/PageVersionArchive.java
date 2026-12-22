@@ -40,8 +40,8 @@ import java.util.Properties;
  * removes a page's history and moves it on a rename. The sibling of {@link PageVersionProperties}, which
  * owns the {@code page.properties} half of the same directory.
  *
- * <p>Invariant: file names, copy order and the write-guard checks are exactly those the provider used
- * before the split. This class takes no lock; the provider's read-write lock guards every call.
+ * <p>Archive files are always named {@code N.txt}, whatever the extension of the live file. This class takes no
+ * lock; the provider's read-write lock guards every call.
  */
 final class PageVersionArchive {
 
@@ -108,24 +108,20 @@ final class PageVersionArchive {
 
     /** Whether {@code OLD/<page>/<version>.txt} exists. */
     boolean hasArchivedVersion( final String page, final int version ) {
-        final File dir = versions.oldPageDir( page );
-        if( !dir.exists() || !dir.isDirectory() ) {
-            return false;
-        }
-
-        return new File( dir, version + AbstractFileProvider.FILE_EXT ).exists();
+        return archivedVersionFile( page, version ) != null;
     }
 
     /**
      *  Removes the page's directory under "OLD", but not any extra subdirectories in it: only the files that
      *  look like wiki pages, the property file and then the (by now hopefully empty) directory.
+     *
+     *  <p>Not atomic: each removal that fails is logged at warn level and skipped, so a partly removed history can be
+     *  left behind without the caller being told; only a refused write guard throws.</p>
      */
     void deleteHistory( final String page ) throws ProviderException {
         final File dir = versions.oldPageDir( page );
         if( dir.exists() && dir.isDirectory() ) {
             ProviderWriteGuard.check( "delete version history of " + page );
-        }
-        if( dir.exists() && dir.isDirectory() ) {
             final File[] files = dir.listFiles( new AbstractFileProvider.WikiFileFilter() );
             if( files == null ) {
                 LOG.warn( "Could not list old version files for deleted page '{}' in {}", page, dir.getAbsolutePath() );
@@ -150,14 +146,17 @@ final class PageVersionArchive {
 
     /**
      *  Deletes the latest version's property entries (author and HA epoch) ahead of promoting the previous
-     *  version. {@code latest} is the page's latest version, or -1 when the page has none recorded.
+     *  version. {@code latest} is the page's latest version, or -1 when the page has none recorded (version 1's
+     *  entries are then removed). Only {@code author} and the epoch go: the change note and markup syntax of the
+     *  removed version stay in {@code page.properties}.
      */
     void removeLatestVersionProperties( final String page, final int latest ) throws ProviderException {
         ProviderWriteGuard.check( "delete version properties of " + page );
         try {
             final Properties props = versions.read( page );
-            props.remove( ((latest > 0) ? latest : 1)+".author" );
-            props.remove( ((latest > 0) ? latest : 1)+"." + StaleWriteDetector.EPOCH_KEY );
+            final int versionToRemove = ( latest > 0 ) ? latest : 1;
+            props.remove( versionToRemove + ".author" );
+            props.remove( versionToRemove + "." + StaleWriteDetector.EPOCH_KEY );
             versions.write( page, props );
         } catch( final IOException e ) {
             LOG.error("Unable to modify page properties",e);
@@ -184,10 +183,13 @@ final class PageVersionArchive {
         }
     }
 
-    /** Deletes the archived file of one non-latest version; a missing file is a {@link NoSuchVersionException}. */
+    /**
+     *  Deletes the archived file of one non-latest version; a missing file is a {@link NoSuchVersionException}.
+     *  A file that exists but cannot be deleted is only logged, and the call returns normally.
+     */
     void deleteArchivedVersion( final String page, final int version ) throws ProviderException {
         final File dir = versions.oldPageDir( page );
-        final File pageFile = new File( dir, ""+version+AbstractFileProvider.FILE_EXT );
+        final File pageFile = new File( dir, version + AbstractFileProvider.FILE_EXT );
         if( pageFile.exists() ) {
             ProviderWriteGuard.check( "delete version " + version + " of " + page );
             if( !pageFile.delete() ) {

@@ -32,6 +32,11 @@ import org.owasp.html.PolicyFactory;
  * {@code <iframe>}, {@code <object>}, {@code <embed>}, {@code <form>},
  * event-handler attributes ({@code onclick=}, {@code onerror=}, …), and
  * URL schemes outside {@code http/https/mailto}.</p>
+ *
+ * <p>Server-drawn fences (PlantUML) never pass through here as drawings: the render caches hold only the placeholder
+ * figure, whose {@code data-fence-drawing} token survives only in its signed {@code hex64.hex64} shape, and
+ * {@code ServerFenceResolver} splices the SVG in after this sanitizer, at the outermost {@code textToHTML}. So
+ * hand-written SVG is still stripped.</p>
  */
 public final class WikantikHtmlSanitizer {
 

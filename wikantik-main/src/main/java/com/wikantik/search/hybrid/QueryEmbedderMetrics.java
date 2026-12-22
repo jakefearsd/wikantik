@@ -20,7 +20,7 @@ package com.wikantik.search.hybrid;
 
 /**
  * Immutable snapshot of {@link QueryEmbedder} counters. Exposed so the admin
- * panel (Phase 7) can surface them without pulling in Micrometer; a separate
+ * panel can surface them without pulling in Micrometer; a separate
  * bridge can translate the snapshot to registry meters when needed.
  *
  * <p>All counters are monotonic increments over the embedder's lifetime.</p>

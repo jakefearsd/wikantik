@@ -38,9 +38,10 @@ public final class ForAgentMetrics {
 
     private static final Logger LOG = LogManager.getLogger( ForAgentMetrics.class );
 
-    private DistributionSummary responseBytes;
-    private Counter hintsDerivationFailures;
-    private Counter hubSummaryOverlay;
+    // Written once by bind() at wiring time, read from request threads: volatile for safe publication.
+    private volatile DistributionSummary responseBytes;
+    private volatile Counter hintsDerivationFailures;
+    private volatile Counter hubSummaryOverlay;
 
     public void bind( final MeterRegistry registry ) {
         if ( registry == null ) return;

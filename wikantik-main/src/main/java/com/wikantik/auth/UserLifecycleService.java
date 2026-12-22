@@ -95,35 +95,29 @@ public final class UserLifecycleService {
      *  included as an ISO-8601 {@code "until"} field in the detail JSON. */
     private void emitDeactivate( final UserProfile p, final String actor, final String source,
                                  final Date until ) {
-        try {
-            final String detail;
-            if ( until != null ) {
-                final String iso = DateTimeFormatter.ISO_INSTANT
-                        .format( until.toInstant().atOffset( ZoneOffset.UTC ) );
-                detail = "{\"source\":\"" + ( source == null ? "" : source )
-                        + "\",\"until\":\"" + iso + "\"}";
-            } else {
-                detail = "{\"source\":\"" + ( source == null ? "" : source ) + "\"}";
-            }
-            audit.record( AuditEntry.builder()
-                    .eventTime( Instant.now() )
-                    .category( AuditCategory.ADMIN )
-                    .eventType( "user.deactivate" )
-                    .outcome( AuditOutcome.SUCCESS )
-                    .actorPrincipal( actor )
-                    .actorType( actor == null ? "system" : "user" )
-                    .targetType( "user" )
-                    .targetId( p.getLoginName() )
-                    .targetLabel( p.getLoginName() )
-                    .detail( detail )
-                    .build() );
-        } catch ( final RuntimeException e ) {
-            // Auditing is best-effort; the lifecycle change already persisted.
-            LOG.warn( "Failed to record user.deactivate audit for user={}: {}", p.getLoginName(), e.getMessage(), e );
+        final String detail;
+        if ( until != null ) {
+            final String iso = DateTimeFormatter.ISO_INSTANT
+                    .format( until.toInstant().atOffset( ZoneOffset.UTC ) );
+            detail = "{\"source\":\"" + ( source == null ? "" : source )
+                    + "\",\"until\":\"" + iso + "\"}";
+        } else {
+            detail = sourceDetail( source );
         }
+        record( "user.deactivate", p, actor, detail );
     }
 
     private void emit( final String eventType, final UserProfile p, final String actor, final String source ) {
+        record( eventType, p, actor, sourceDetail( source ) );
+    }
+
+    /** The detail JSON of an audit entry that only names its trigger; {@code source} is not escaped, so it must be a fixed token. */
+    private static String sourceDetail( final String source ) {
+        return "{\"source\":\"" + ( source == null ? "" : source ) + "\"}";
+    }
+
+    /** Writes one {@code ADMIN} audit entry about {@code p}; best-effort, because the lifecycle change already persisted. */
+    private void record( final String eventType, final UserProfile p, final String actor, final String detail ) {
         try {
             audit.record( AuditEntry.builder()
                     .eventTime( Instant.now() )
@@ -135,7 +129,7 @@ public final class UserLifecycleService {
                     .targetType( "user" )
                     .targetId( p.getLoginName() )
                     .targetLabel( p.getLoginName() )
-                    .detail( "{\"source\":\"" + ( source == null ? "" : source ) + "\"}" )
+                    .detail( detail )
                     .build() );
         } catch ( final RuntimeException e ) {
             // Auditing is best-effort; the lifecycle change already persisted.

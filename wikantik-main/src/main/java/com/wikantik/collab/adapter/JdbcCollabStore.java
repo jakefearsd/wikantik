@@ -33,6 +33,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -62,7 +63,7 @@ public final class JdbcCollabStore implements CollabStore {
     private final DraftQueries drafts;
 
     public JdbcCollabStore( final Jdbc jdbc ) {
-        this.jdbc = java.util.Objects.requireNonNull( jdbc, "jdbc" );
+        this.jdbc = Objects.requireNonNull( jdbc, "jdbc" );
         this.writes = new CollabWrites( jdbc );
         this.ledger = new ContributorLedger( jdbc );
         this.drafts = new DraftQueries( jdbc );

@@ -24,6 +24,7 @@ import java.util.Objects;
 /**
  * Result of a publish: the version now latest and the body/meta as actually saved (filters may alter them).
  * {@code savedBody} is the stored text (CRLF line endings, trailing CRLF); callers apply {@code CollabText.toLf}.
+ * {@code unchanged} is true when the save stored no new version (normalising or a save filter made the text the latest version's); {@code version} is then that latest.
  */
 public record PublishOutcome( int version, String savedBody, Map< String, Object > savedMeta, boolean unchanged ) {
     public PublishOutcome {

@@ -55,6 +55,9 @@ public class ContentChunkRepository extends JdbcSupport {
 
     private static final Logger LOG = LogManager.getLogger( ContentChunkRepository.class );
 
+    private static final int CACHE_MAX_ENTRIES = 50_000;
+    private static final Duration CACHE_TTL = Duration.ofMinutes( 10 );
+
     /**
      * Aggregate statistics over {@code kg_content_chunks}.
      *
@@ -106,13 +109,10 @@ public class ContentChunkRepository extends JdbcSupport {
      * <p><strong>Invalidation contract:</strong> {@link #apply} calls
      * {@link #invalidatePage} after a successful chunk write, and
      * {@link #deleteAll} calls {@link #invalidateAll}. Cache misses always
-     * fall through to the same SQL query as before — no new failure mode is
-     * introduced.</p>
+     * fall through to the SQL query, so the cache adds no failure mode.</p>
      *
-     * <p>Maximum size of 50,000 entries × ~5 KB per chunk text ≈ 250 MB
-     * worst case; in practice the corpus has ~12 K chunks today (so the
-     * cache plateaus at ~60 MB) but the headroom accommodates 4× corpus
-     * growth without re-tuning.</p>
+     * <p>Maximum size of {@value #CACHE_MAX_ENTRIES} entries × ~5 KB per chunk text ≈ 250 MB
+     * worst case; the cap leaves several times the corpus's chunk count as headroom.</p>
      */
     private final Cache< UUID, MentionableChunk > chunkCache;
 
@@ -126,8 +126,8 @@ public class ContentChunkRepository extends JdbcSupport {
     public ContentChunkRepository( final DataSource dataSource ) {
         super( dataSource );
         this.chunkCache = Caffeine.newBuilder()
-            .maximumSize( 50_000 )
-            .expireAfterWrite( Duration.ofMinutes( 10 ) )
+            .maximumSize( CACHE_MAX_ENTRIES )
+            .expireAfterWrite( CACHE_TTL )
             .recordStats()
             .build();
     }
@@ -264,7 +264,7 @@ public class ContentChunkRepository extends JdbcSupport {
     }
 
     /**
-     * Raw DB fetch — the pre-cache code path. Package-private for unit tests
+     * Raw DB fetch that bypasses the cache. Package-private for unit tests
      * that want to exercise the SQL without the cache short-circuit.
      */
     List< MentionableChunk > fetchByIdsFromDb( final List< UUID > ids ) {
@@ -436,10 +436,7 @@ public class ContentChunkRepository extends JdbcSupport {
      * @param diff     the computed diff to apply
      */
     public void apply( final String pageName, final ChunkDiff.Diff diff ) {
-        // Both the original inner (per-statement failure, post-rollback) and outer
-        // (connection-acquisition failure) catch blocks logged the identical message
-        // and wrapped the identical exception, so a single try/catch around the whole
-        // inTransaction() call is a faithful merge — not a behavior collapse.
+        // One catch covers both a statement failure (after rollback) and a connection-acquisition failure.
         try {
             inTransaction( conn -> {
                 for( final UUID id : diff.deletes() ) {

@@ -86,7 +86,7 @@ public class Image implements Plugin {
      *  Raw parameter value. Each value is HTML-escaped exactly once, where it is written into the markup
      *  (quotation marks a malicious user could use to stop processing and insert javascript).
      */
-    private static String getCleanParameter( final Map< String, String > params, final String paramId ) {
+    private static String rawParameter( final Map< String, String > params, final String paramId ) {
         return params.get( paramId );
     }
 
@@ -95,18 +95,18 @@ public class Image implements Plugin {
      */
     @Override
     public String execute( final Context context, final Map<String, String> params ) throws PluginException {
-        String src           = getCleanParameter( params, PARAM_SRC );
-        final String align   = getCleanParameter( params, PARAM_ALIGN );
-        final String ht      = getCleanParameter( params, PARAM_HEIGHT );
-        final String wt      = getCleanParameter( params, PARAM_WIDTH );
-        final String alt     = getCleanParameter( params, PARAM_ALT );
-        final String caption = getCleanParameter( params, PARAM_CAPTION );
-        final String link    = getCleanParameter( params, PARAM_LINK );
-        String target        = getCleanParameter( params, PARAM_TARGET );
-        final String style   = getCleanParameter( params, PARAM_STYLE );
-        final String cssclass= getCleanParameter( params, PARAM_CLASS );
-        final String border  = getCleanParameter( params, PARAM_BORDER );
-        final String title   = getCleanParameter( params, PARAM_TITLE );
+        String src           = rawParameter( params, PARAM_SRC );
+        final String align   = rawParameter( params, PARAM_ALIGN );
+        final String ht      = rawParameter( params, PARAM_HEIGHT );
+        final String wt      = rawParameter( params, PARAM_WIDTH );
+        final String alt     = rawParameter( params, PARAM_ALT );
+        final String caption = rawParameter( params, PARAM_CAPTION );
+        final String link    = rawParameter( params, PARAM_LINK );
+        String target        = rawParameter( params, PARAM_TARGET );
+        final String style   = rawParameter( params, PARAM_STYLE );
+        final String cssclass= rawParameter( params, PARAM_CLASS );
+        final String border  = rawParameter( params, PARAM_BORDER );
+        final String title   = rawParameter( params, PARAM_TITLE );
 
         if( src == null ) {
             throw new PluginException("Parameter 'src' is required for Image plugin");
@@ -214,13 +214,13 @@ public class Image implements Plugin {
         }
     }
 
-    private boolean validTargetValue( final String s ) {
+    private static boolean validTargetValue( final String s ) {
         if( "_blank".equals(s)
             || "_self".equals(s)
             || "_parent".equals(s)
             || "_top".equals(s) ) {
             return true;
-        } else if( !s.isEmpty() ) { // check [a-zA-z]
+        } else if( !s.isEmpty() ) { // a named frame must start with a letter
             final char c = s.charAt(0);
             return Character.isLowerCase(c) || Character.isUpperCase(c);
         }

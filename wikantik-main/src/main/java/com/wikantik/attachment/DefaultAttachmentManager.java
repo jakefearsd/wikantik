@@ -57,7 +57,7 @@ import java.util.Properties;
  */
 public class DefaultAttachmentManager implements com.wikantik.api.managers.AttachmentManager {
 
-    /** List of attachment types which are forced to be downloaded */
+    /** Lower-cased file-name suffixes (or {@code *}) of attachments that are never shown inline; see {@link #forceDownload}. */
     private final String[] forceDownloadPatterns;
 
     private static final Logger LOG = LogManager.getLogger( DefaultAttachmentManager.class );

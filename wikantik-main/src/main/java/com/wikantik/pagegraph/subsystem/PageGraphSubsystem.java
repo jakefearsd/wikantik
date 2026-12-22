@@ -35,16 +35,14 @@ import com.wikantik.persistence.subsystem.PersistenceSubsystem;
 /**
  * Namespace for the Page Graph subsystem's input and output contracts.
  *
- * <p>Phase 9 Checkpoint 1 of the wikantik-main subsystem decomposition. See
- * {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}
- * and {@code docs/superpowers/plans/2026-05-07-decomposition-phase-9-engine-simplification.md}.</p>
+ * <p>Part of the wikantik-main subsystem decomposition; see
+ * {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.</p>
  *
  * <p>The Page Graph subsystem owns the structural index (canonical IDs, hub
  * clusters), the page graph service (wikilink traversal), the reference
  * manager (page-to-page wikilink tracking), and the content-index rebuild
- * service (admin-triggered re-crawl). It is distinct from the Knowledge
- * Graph subsystem per the Page Graph vs Knowledge Graph design documented at
- * {@code docs/wikantik-pages/PageGraphVsKnowledgeGraph.md}.</p>
+ * service (admin-triggered re-crawl). The Page Graph's edges are page-to-page
+ * wikilinks only; see {@code docs/wikantik-pages/PageGraphVsKnowledgeGraph.md}.</p>
  *
  * <p>The {@link Deps} record names exactly what this subsystem consumes from
  * upstream subsystems. The {@link Services} record names exactly what this
@@ -60,8 +58,8 @@ public final class PageGraphSubsystem {
      *
      * <p>{@code engine} is the legacy seam — the services are still
      * constructed inline in {@code WikiEngine.initialize()} and stored in
-     * the managers registry. Subsequent phases narrow this dependency as
-     * service construction moves into this factory.</p>
+     * the managers registry. {@code core}, {@code persistence} and {@code page} are
+     * reserved for when service construction moves into the factory.</p>
      */
     public record Deps(
         CoreSubsystem.Services       core,
@@ -73,7 +71,7 @@ public final class PageGraphSubsystem {
     /**
      * What the Page Graph subsystem exposes to downstream consumers.
      *
-     * <p>All four fields are non-null when the services have been registered
+     * <p>Every field is non-null when its service has been registered
      * in the engine's manager registry by {@code WikiEngine.initialize()}.
      * {@code structuralIndexService} and {@code pageGraphService} are null
      * when the engine boots without a configured datasource (some unit-test

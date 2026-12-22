@@ -36,8 +36,10 @@ import java.nio.file.attribute.BasicFileAttributes;
  * {@link BasicAttachmentProvider}; the rules are documented on
  * {@link BasicAttachmentProvider#moveAttachmentsForPage(String, String)}.
  *
- * <p>Invariant: a failed move never leaves attachments in two places; a partial copy is rolled back
- * before the {@link ProviderException} is thrown, and the source is deleted only after a full copy.
+ * <p>The fast path is one {@code renameTo}.  When that fails, the directory is copied and then the source is deleted;
+ * any {@link IOException} in either step deletes the destination again and surfaces as a {@link ProviderException}.
+ * A copy that fails part-way is therefore undone, but a source delete that fails part-way also removes the complete
+ * copy, leaving only what the delete had not yet reached in the source.  The caller holds no lock here.
  */
 final class AttachmentDirectoryMover {
 
@@ -47,7 +49,11 @@ final class AttachmentDirectoryMover {
     private AttachmentDirectoryMover() {
     }
 
-    /** Moves {@code srcDir} to {@code destDir}: a rename, else copy + delete with rollback on failure. */
+    /**
+     * Moves {@code srcDir} to {@code destDir}: a rename, else copy + delete with rollback on failure.
+     * Does nothing when {@code srcDir} is absent; refuses (error logged, {@link ProviderException}) when {@code destDir}
+     * already exists, so an existing attachment directory is never merged into or overwritten.
+     */
     static void move( final File srcDir, final File destDir, final String oldParent, final String newParent ) throws ProviderException {
         LOG.debug( "Trying to move all attachments from {} to {}", srcDir, destDir );
 

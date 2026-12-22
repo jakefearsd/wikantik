@@ -45,17 +45,20 @@ import java.util.regex.Pattern;
 import java.util.function.Predicate;
 
 /**
- * Phase 4 enforcement filter for the structural spine. Runs in {@code preSave}
- * with one responsibility:
+ * Enforcement filter for the structural spine. Runs in {@code preSave} and does three things, in this order:
  *
  * <ol>
+ *   <li><b>Re-key guard.</b> A page whose slug is already bound to a {@code canonical_id} but is saved with a
+ *       different, unknown one gets the bound id written back (see {@link #restoreBoundCanonicalId}).</li>
  *   <li><b>Auto-assign canonical_id.</b> Pages saved without a {@code canonical_id}
- *       in frontmatter get a fresh ULID injected at the top of the block. This
- *       keeps the structural spine intact even when content reaches the wiki
+ *       in frontmatter get the id already bound to their slug, else a fresh ULID, injected at the top of the
+ *       block. This keeps the structural spine intact even when content reaches the wiki
  *       through a save path that wasn't routed through the backfill CLI.</li>
+ *   <li><b>Duplicate cluster declaration.</b> Refuses a hub that declares a cluster another hub already declares,
+ *       only when {@link #PROP_DUPLICATE_DECLARATION_ENFORCED} is on (default off).</li>
  * </ol>
  *
- * <p>This behaviour is gated by {@link #PROP_ENFORCEMENT_ENABLED} (default
+ * <p>All of it is gated by {@link #PROP_ENFORCEMENT_ENABLED} (default
  * {@code true}). System pages (registry-determined) are exempt — they are
  * managed by the engine itself and don't flow through the structural spine.</p>
  *
@@ -67,11 +70,11 @@ public class StructuralSpinePageFilter implements PageFilter {
 
     private static final Logger LOG = LogManager.getLogger( StructuralSpinePageFilter.class );
 
-    /** Master flag; default {@code true}. Setting to {@code false} reverts to Phase 2 warn-only behaviour. */
+    /** Master flag; default {@code true}. Setting to {@code false} turns the whole filter into a no-op. */
     public static final String PROP_ENFORCEMENT_ENABLED = "wikantik.structural_spine.enforcement.enabled";
 
     /**
-     *  Gates the duplicate-cluster-declaration ERROR (ClusterDeclarationDesign Phase 2).
+     *  Gates the duplicate-cluster-declaration ERROR (see ClusterDeclarationDesign).
      *
      *  <p>Defaults to <b>false</b> so the rule can ship dark and be switched on only once a
      *  corpus verifies clean — enabling it against a corpus that still has duplicates would
@@ -130,13 +133,13 @@ public class StructuralSpinePageFilter implements PageFilter {
 
         final boolean rewritten = assignCanonicalIdIfMissing( pageName, metadata );
 
-        // -- duplicate cluster declaration (Phase 2) --
+        // -- duplicate cluster declaration --
         if ( duplicateDeclarationEnforced ) {
             rejectDuplicateDeclaration( pageName, metadata );
         }
 
-        // kg_include is no longer validated: the Knowledge Graph is retired (2026-11-08) and a legacy value of any
-        // shape is inert, so it must never block a save.
+        // kg_include is deliberately not validated: the Knowledge Graph is retired, so a value of any shape is inert
+        // and must never block a save.
 
         return rewritten ? FrontmatterWriter.writeLike( guarded, metadata, parsed.body() ) : guarded;
     }

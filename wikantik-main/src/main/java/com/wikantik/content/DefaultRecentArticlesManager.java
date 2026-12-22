@@ -85,14 +85,21 @@ public class DefaultRecentArticlesManager implements RecentArticlesManager {
     private PageManager pageManager;
     private RenderingManager renderingManager;
     private SystemPageRegistry systemPageRegistry;
+    /** Seconds a cached result list stays valid; 0 until {@link #initialize} runs, which means nothing is reused. */
     private int cacheTTL;
+    /** Page-name patterns excluded from every list ({@link #PROP_EXCLUDE_PATTERNS}); set by {@link #initialize}. */
     private List<Pattern> excludePatterns;
     /** Test seam: replaces the engine-backed anonymous view check. */
     private Predicate< String > guestCanViewOverride;
     /** Test seam: replaces the engine-backed identity lookup. */
     private Supplier< PublicIdentity > publicIdentityOverride;
 
-    // Simple cache: query hash -> (timestamp, results)
+    /**
+     * Results by {@link RecentArticlesQuery#hashCode()} (two queries with the same hash share an entry), shared by every
+     * caller and every context: results are built for an anonymous reader so one list serves all. An entry lives
+     * {@code cacheTTL} seconds from when it was built; expired entries are replaced on the next request for the same
+     * hash, never swept, and {@link #clearCache()} drops them all.
+     */
     private final ConcurrentHashMap<Integer, CacheEntry> cache = new ConcurrentHashMap<>();
 
     /**

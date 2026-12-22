@@ -92,14 +92,14 @@ public interface VariableManager {
      *        that pages could not override certain constants.
      *    <li>WikiContext local variable.  This allows a programmer to
      *        set a parameter which cannot be overridden by user.
-     *    <li>HTTP Session
-     *    <li>HTTP Request parameters
-     *    <li>WikiPage variable.  As set by the user with the SET directive.
-     *    <li>wikantik.properties
+     *    <li>WikiPage variable.  As set by the user with the SET directive,
+     *        on the page being rendered and then on the real page.
+     *    <li>wikantik.properties (only keys starting with "wikantik.", and never one that looks secret-bearing)
+     *    <li>The well-known {@link #VAR_ERROR} and {@link #VAR_MSG}, which are empty when nothing set them
      *  </ol>
      *
-     *  Use this method only whenever you really need to have a parameter that
-     *  can be overridden by anyone using the wiki.
+     *  HTTP session attributes and request parameters are deliberately not consulted: the expansion is cached for
+     *  every viewer and inserted as HTML, so a request parameter would inject content for everyone.
      *
      *  @param context The WikiContext
      *  @param varName Name of the variable.

@@ -83,8 +83,8 @@ public final class WikiToMarkdownConverter {
 
     /**
      * Memoised cache for {@link #isLikelyWikiSyntax(String, String)}, keyed by
-     * the page's content hash. The heuristic runs six multiline regexes over
-     * the full body and is invoked on every {@code GET /api/pages/{name}} to
+     * the page's content hash. The heuristic scans the full body (four
+     * regexes and two {@link WikiSyntaxProbe} passes) and is invoked on every {@code GET /api/pages/{name}} to
      * set a UI hint — but the answer only changes when the body changes, and
      * for a markdown-native corpus it is almost always {@code false}. Keying on
      * the content hash gives a near-100 % hit rate; the value flips only when

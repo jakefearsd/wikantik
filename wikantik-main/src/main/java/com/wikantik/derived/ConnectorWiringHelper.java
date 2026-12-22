@@ -71,6 +71,9 @@ public final class ConnectorWiringHelper {
     private static final Logger LOG = LogManager.getLogger( ConnectorWiringHelper.class );
     private static final String PREFIX = "wikantik.connectors.";
 
+    /** HTTP User-Agent the web crawler, sitemap and feed connectors send unless the block sets {@code user_agent}. */
+    private static final String DEFAULT_CRAWLER_USER_AGENT = "WikantikCrawler/1.0 (+https://wiki.wikantik.com)";
+
     private ConnectorWiringHelper() {}
 
     public static Optional< ConnectorRuntime > wireConnectors( final WikiEngine engine, final Properties props,
@@ -81,8 +84,8 @@ public final class ConnectorWiringHelper {
         final CredentialStore credStore = new JdbcCredentialStore( ds, cipherFrom( props ) );
         engine.setManager( CredentialStore.class, credStore );
 
-        // Kill switch: default flipped to enabled — an operator now opts OUT
-        // (wikantik.connectors.enabled=false) instead of opting in. Disabled still wires
+        // Kill switch: enabled unless an operator opts out (wikantik.connectors.enabled=false).
+        // Disabled still wires
         // everything below (DB-backed config CRUD keeps working from /admin) but suppresses actual
         // syncing: ConnectorRuntime.syncNow throws ConnectorsDisabledException and the due-tick
         // scheduler is never started. An empty registry (no properties connectors, no DB rows) is
@@ -238,7 +241,7 @@ public final class ConnectorWiringHelper {
                 parseInt( props, idPrefix + "max_pages", 100 ),
                 parseInt( props, idPrefix + "max_depth", 3 ),
                 parseLongValue( props, idPrefix + "delay_ms", 1000L ),
-                props.getProperty( idPrefix + "user_agent", "WikantikCrawler/1.0 (+https://wiki.wikantik.com)" ).trim(),
+                props.getProperty( idPrefix + "user_agent", DEFAULT_CRAWLER_USER_AGENT ).trim(),
                 Boolean.parseBoolean( props.getProperty( idPrefix + "respect_robots", "true" ).trim() ) ) );
         } );
     }
@@ -255,7 +258,7 @@ public final class ConnectorWiringHelper {
                 sitemapUrls,
                 parseInt( props, idPrefix + "max_pages", 500 ),
                 parseLongValue( props, idPrefix + "delay_ms", 1000L ),
-                props.getProperty( idPrefix + "user_agent", "WikantikCrawler/1.0 (+https://wiki.wikantik.com)" ).trim(),
+                props.getProperty( idPrefix + "user_agent", DEFAULT_CRAWLER_USER_AGENT ).trim(),
                 Boolean.parseBoolean( props.getProperty( idPrefix + "respect_robots", "true" ).trim() ),
                 Boolean.parseBoolean( props.getProperty( idPrefix + "same_host_only", "true" ).trim() ) ) );
         } );
@@ -274,7 +277,7 @@ public final class ConnectorWiringHelper {
                 parseInt( props, idPrefix + "max_items", 100 ),
                 Boolean.parseBoolean( props.getProperty( idPrefix + "fetch_full_articles", "true" ).trim() ),
                 parseLongValue( props, idPrefix + "delay_ms", 1000L ),
-                props.getProperty( idPrefix + "user_agent", "WikantikCrawler/1.0 (+https://wiki.wikantik.com)" ).trim(),
+                props.getProperty( idPrefix + "user_agent", DEFAULT_CRAWLER_USER_AGENT ).trim(),
                 Boolean.parseBoolean( props.getProperty( idPrefix + "respect_robots", "true" ).trim() ),
                 Boolean.parseBoolean( props.getProperty( idPrefix + "same_host_only", "true" ).trim() ) ) );
         } );

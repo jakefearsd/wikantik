@@ -37,7 +37,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -52,7 +51,7 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>The runner depends on narrow functional seams so unit tests can drive it
  * without a real search stack or database. Production wiring lives in
- * {@code WikiEngine.initDataSourceSubsystems}.</p>
+ * {@code SearchWiringHelper}.</p>
  */
 public final class DefaultRetrievalQualityRunner implements RetrievalQualityRunner, AutoCloseable {
 
@@ -68,6 +67,11 @@ public final class DefaultRetrievalQualityRunner implements RetrievalQualityRunn
     private static final List< RetrievalMode > NIGHTLY_MODES = Arrays.stream( RetrievalMode.values() )
         .filter( m -> !m.retired() )
         .toList();
+
+    /** Hour (UTC) of the nightly run when none is given. */
+    private static final int DEFAULT_NIGHTLY_HOUR_UTC = 3;
+    /** The one curated query set the nightly sweep evaluates. */
+    private static final String NIGHTLY_QUERY_SET = "core-agent-queries";
 
     /** Run a single query through one mode and return ordered page-names. */
     @FunctionalInterface
@@ -87,6 +91,7 @@ public final class DefaultRetrievalQualityRunner implements RetrievalQualityRunn
     private final RetrievalQualityMetrics metrics;
     private final int nightlyHourUtc;
 
+    /** Both guarded by {@code this}: set by {@link #scheduleNightlyGated}, cleared by {@link #close()}. */
     private ScheduledExecutorService scheduler;
     private boolean scheduleStarted;
 
@@ -94,7 +99,7 @@ public final class DefaultRetrievalQualityRunner implements RetrievalQualityRunn
                                           final Retriever retriever,
                                           final CanonicalIdResolver resolver,
                                           final RetrievalQualityMetrics metrics ) {
-        this( dao, retriever, resolver, metrics, 3 );
+        this( dao, retriever, resolver, metrics, DEFAULT_NIGHTLY_HOUR_UTC );
     }
 
     public DefaultRetrievalQualityRunner( final RetrievalQualityDao dao,
@@ -152,10 +157,9 @@ public final class DefaultRetrievalQualityRunner implements RetrievalQualityRunn
      */
     void runAllForNightly() {
         try {
-            // Stub set list — Phase 5 ships only one curated set, "core-agent-queries".
-            // A future migration that adds more sets only needs to tag them as
+            // Only one curated set exists. A future migration that adds more sets only needs to tag them as
             // nightly-scheduled here (or extend the DAO with a flag).
-            final String[] sets = { "core-agent-queries" };
+            final String[] sets = { NIGHTLY_QUERY_SET };
             for ( final String setId : sets ) {
                 if ( !dao.querySetExists( setId ) ) {
                     LOG.debug( "Nightly: query set '{}' not present; skipping", setId );
@@ -286,11 +290,5 @@ public final class DefaultRetrievalQualityRunner implements RetrievalQualityRunn
             nextRun = targetToday.plusDays( 1 ).atZone( ZoneOffset.UTC );
         }
         return Math.max( 1L, Duration.between( nowUtc, nextRun ).toSeconds() );
-    }
-
-    /** Helper for tests that want to assert the runner's expected_ids are unchanged across modes. */
-    @SuppressWarnings( "unused" ) // visible for tests
-    Set< String > expectedIdsFor( final RetrievalQualityDao.EvalQuery q ) {
-        return q.expectedIds();
     }
 }

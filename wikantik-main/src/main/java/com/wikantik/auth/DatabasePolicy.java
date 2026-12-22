@@ -121,7 +121,6 @@ public class DatabasePolicy
         }
         catch( final SQLException e )
         {
-            // LOG.error justified: SQL failure loading policy grants makes authorization unreliable
             // The previous snapshot stays in force; before the first successful load that snapshot is
             // empty, i.e. fail-closed.
             // LOG.error justified: SQL failure loading policy grants makes authorization unreliable
@@ -245,9 +244,8 @@ public class DatabasePolicy
                                 String permissionType, String target, String actions ) { }
 
     /**
-     * Lists every row in the policy grants table, ordered by id. Moved here from
-     * {@code AdminPolicyResource} — the servlet reads through this method instead of
-     * running its own SQL.
+     * Lists every row in the policy grants table, ordered by id. Reads the table directly, not the cached
+     * snapshot, so rows this build cannot interpret are listed too.
      *
      * @throws SQLException if the query fails
      */
@@ -358,10 +356,12 @@ public class DatabasePolicy
     /**
      * Builds a Permission object from the database row values.
      *
-     * @param permType the permission type: "all" (AllPermission), "page", "wiki", or "group"
+     * @param permType the permission type: "all" (AllPermission), "page", "wiki", "group" or "admin"
      * @param target   the permission target (e.g. "*", "*:&lt;groupmember&gt;")
      * @param actions  the comma-separated actions, or "*" for AllPermission
-     * @return the constructed Permission, or {@code null} if the type is unrecognized
+     * @return the constructed Permission, or {@code null} (with a WARN) if the type is unrecognized or the row is a
+     *         wildcard action on a non-wildcard target; throws {@link IllegalArgumentException} for actions the
+     *         permission class rejects
      */
     private Permission buildPermission( final String permType, final String target, final String actions )
     {

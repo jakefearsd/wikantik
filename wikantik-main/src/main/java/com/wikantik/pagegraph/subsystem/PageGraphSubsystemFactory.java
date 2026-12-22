@@ -31,14 +31,11 @@ import java.util.Objects;
 /**
  * Builds {@link PageGraphSubsystem.Services} from {@link PageGraphSubsystem.Deps}.
  *
- * <p>Phase 9 Checkpoint 1 of the wikantik-main subsystem decomposition. See
- * {@code docs/superpowers/plans/2026-05-07-decomposition-phase-9-engine-simplification.md}.</p>
- *
  * <p>Pulls each Page Graph service off the engine's legacy manager registry,
  * mirroring the convention established by the Search and Rendering subsystem
- * factories. All four services ({@link StructuralIndexService},
+ * factories. The services ({@link StructuralIndexService},
  * {@link PageGraphService}, {@link ReferenceManager},
- * {@link ContentIndexRebuildService}) are registered by
+ * {@link ContentIndexRebuildService} and the rest of {@link PageGraphSubsystem.Services}) are registered by
  * {@code WikiEngine.initialize()} (specifically the
  * {@code initPageGraphServices} section) before this factory is called.
  * When a service was not registered (disabled path, no datasource, or

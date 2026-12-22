@@ -64,7 +64,7 @@ final class ReferenceSnapshotStore implements AutoCloseable {
 
     /**
      * Version stamp at the head of the file. Bumped 4 to 5 when Mermaid diagram {@code click} targets began feeding
-     * the reference graph, and 5 to 6 when {@code ![alt](file)} began resolving to the page's own attachment. A
+     * the Page Graph's references, and 5 to 6 when {@code ![alt](file)} began resolving to the page's own attachment. A
      * mismatch makes {@link #load()} return empty, so the manager rescans every page once at the first startup after
      * deploy and existing pages pick up the new references.
      */
@@ -72,6 +72,8 @@ final class ReferenceSnapshotStore implements AutoCloseable {
 
     private static final Logger LOG = LogManager.getLogger( ReferenceSnapshotStore.class );
     private static final String FILE_NAME = "refmgr.ser";
+    /** Default for how long {@link #close()} waits for a write in progress. */
+    private static final long DEFAULT_CLOSE_WAIT_NANOS = TimeUnit.SECONDS.toNanos( 30 );
 
     /** One daemon thread for every store's deferred write (a write is at most one interval late). */
     private static final ScheduledExecutorService FLUSHER = Executors.newSingleThreadScheduledExecutor( r -> {
@@ -147,7 +149,7 @@ final class ReferenceSnapshotStore implements AutoCloseable {
     /** Test seam: run at the start of {@link #saveNow()}, after a request registered and before it hands the write over. */
     private volatile Runnable handOffHook;
     /** How long {@link #close()} waits for a write in progress before giving up on it. */
-    private volatile long closeWaitNanos = TimeUnit.SECONDS.toNanos( 30 );
+    private volatile long closeWaitNanos = DEFAULT_CLOSE_WAIT_NANOS;
 
     /**
      * @param workDir       directory holding {@code refmgr.ser}

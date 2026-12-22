@@ -24,7 +24,7 @@ import java.util.UUID;
 /**
  * Port recording collaborative editing's audit entries (docs/MultiEdit.MD section 9): session open, join, publish (with
  * the credited contributors' author keys), discard, eviction, an administrator's purge, retention's expiry and an
- * orphaned draft (plan decision 7). Keystrokes are never audited. Keys are author keys (logins): the audit log is an
+ * orphaned draft. Keystrokes are never audited. Keys are author keys (logins): the audit log is an
  * administrator surface.
  *
  * <p>The core calls these after the session lock is released, through a guard ({@link GuardedAudit}), so a failing
@@ -67,7 +67,7 @@ public interface CollabAudit {
     default void purged( final UUID session, final String page, final String adminKey, final boolean expired ) {
     }
 
-    /** A publish left no participant with {@code edit} while unpublished changes remain (plan decision 7). */
+    /** A publish left no participant with {@code edit} while unpublished changes remain. */
     default void orphaned( final UUID session, final String page ) {
     }
 }

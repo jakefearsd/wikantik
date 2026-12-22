@@ -41,7 +41,7 @@ import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Section 7.3, publish, as amended by A1 (reconcile by content hash before the save), A2 (the pending-publish marker
- * and its recovery rule, E39), A3 (external changes queue during the save) and the Phase 1 publish details (meta ops
+ * and its recovery rule, E39), A3 (external changes queue during the save) and the publish details (meta ops
  * before the base change, a snapshot of the live head, the base's original typed meta values). Runs with the session's
  * base lock held and takes the session lock only around state: the page-store reads and the diff N happen outside it,
  * and the page save itself runs with neither lock held (the caller does it between {@link #start} and
@@ -168,13 +168,13 @@ final class PublishFlow {
             d.metaSeq, b,
             new PublishRequest( d.pageName(), d.doc, MetaMerge.published( d.meta, original ), b, p.authorKey, note,
                 markupSyntax ) );
-        // fresh draft markers ride on the marker write (final review I1): the snapshot below lets the log be cut through
+        // fresh draft markers ride on the marker write: the snapshot below lets the log be cut through
         // V, and the logged edit times go with it, so a publish that never commits must not leave the old ones stored
         final SessionRecord marked = SessionLoader.draftMarkers( d.record.withPending( d.head, b, p.authorKey ),
             d.hasUnpublished(), d.lastEditAt );
         try {
             // M_V made durable before the marker (A10: a snapshot at the publish point): the pending-publish rule reads
-            // it back, so a recovered fold never takes meta edits made during the save for filter changes (review M5).
+            // it back, so a recovered fold never takes meta edits made during the save for filter changes.
             // Labelled with the draft's base, not B: a recreate saves on B = 0, but local is relative to the base
             d.store.writeSnapshot( d.id, new Snapshot( d.head, d.metaSeq, d.record.basePageVersion(), d.doc, d.meta,
                 d.local, d.contributors.snapshot() ) );
@@ -397,7 +397,7 @@ final class PublishFlow {
     }
 
     /**
-     * The save adapter's page-gone conflict (Phase 2 Task 4: {@code expectedVersion > 0} on a missing page):
+     * The save adapter's page-gone conflict ({@code expectedVersion > 0} on a missing page):
      * {@link VersionConflictException#isPageGone()}.
      */
     static boolean isPageGone( final Exception e ) {

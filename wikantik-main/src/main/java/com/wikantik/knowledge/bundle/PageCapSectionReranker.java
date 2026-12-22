@@ -28,6 +28,7 @@ import java.util.Map;
  *  within the overflow. Reorder-only; returns its input when the order would not change (nothing overflows, or one page only). */
 final class PageCapSectionReranker implements SectionReranker {
 
+    /** Sections per page kept in the head when the configured cap is below 1. */
     static final int DEFAULT_MAX = 3;
 
     private final int max;

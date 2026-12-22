@@ -22,7 +22,4 @@ import java.time.Instant;
 
 public record PersistedAuditEntry(
         long seq, Instant createdAt, String prevHash, String rowHash, AuditEntry entry ) {
-
-    public String prevHash() { return prevHash; }
-    public String rowHash()  { return rowHash; }
 }

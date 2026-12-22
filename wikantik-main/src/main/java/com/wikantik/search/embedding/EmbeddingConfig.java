@@ -40,6 +40,9 @@ import com.wikantik.api.config.GenAiMode;
  * @param ollamaTagOverride optional override of {@link EmbeddingModel#defaultOllamaTag()} ({@link #PROP_OLLAMA_TAG})
  * @param timeoutMs      per-request HTTP timeout in milliseconds ({@link #PROP_TIMEOUT_MS})
  * @param batchSize      maximum number of texts per backend round-trip ({@link #PROP_BATCH_SIZE})
+ * @param commitBatchSize embedded rows accumulated before a bulk run commits them ({@link #PROP_COMMIT_BATCH_SIZE})
+ * @param profile        hardware profile, {@link #PROFILE_CPU} or {@link #PROFILE_GPU}; it only picks the default
+ *                       {@code batchSize} ({@link #PROP_PROFILE})
  */
 public record EmbeddingConfig(
     boolean enabled,

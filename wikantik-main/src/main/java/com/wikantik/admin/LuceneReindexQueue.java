@@ -28,8 +28,7 @@ import java.time.Instant;
  * pages, observe queue depth, and wipe the index without depending on the
  * concrete search-provider implementation.
  *
- * <p>Task 11 wires this interface onto {@code LuceneSearchProvider}; until
- * then only in-memory test fakes implement it.</p>
+ * <p>The production implementation is {@link LuceneSearchProviderAdapter}.</p>
  */
 public interface LuceneReindexQueue {
 

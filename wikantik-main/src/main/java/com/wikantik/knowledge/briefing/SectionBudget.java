@@ -31,13 +31,13 @@ import java.util.List;
  *
  * <p>Shared, by reference, between {@code DefaultBriefingAssemblyService.Assembly} (which fills
  * it from the retrieval pass) and {@link ItemAssembler} (whose pin-supersedes-its-own-sections
- * rule removes sections and recounts coverage) — extracted purely to keep those two concerns
- * out of one class (God Class burn-down); the fields and their invariants are unchanged from the
- * pre-extraction {@code Assembly} class.</p>
+ * rule removes sections and recounts coverage). Not thread-safe: one assembly, one thread.</p>
  */
 final class SectionBudget {
 
+    /** Token budget the sections and item bodies are charged against. */
     final int budget;
+    /** Tokens charged so far. */
     int used;
     final List< BundleSection > sections = new ArrayList<>();
     BundleCoverage bundleCoverage;             // original retrieval coverage, for recount

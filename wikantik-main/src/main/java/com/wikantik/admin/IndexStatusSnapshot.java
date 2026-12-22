@@ -28,8 +28,8 @@ import java.util.List;
  * {@link ContentIndexRebuildService#triggerRebuild()} so callers can poll
  * rebuild progress without holding a lock.
  *
- * <p>The nested records mirror the JSON shape emitted by the admin REST
- * endpoint in a later task — keep field names stable.</p>
+ * <p>The admin REST handler ({@code IndexAdminHandlers.snapshotToMap}) maps these
+ * records to its JSON contract component by component.</p>
  */
 public record IndexStatusSnapshot( Pages pages,
                                    Lucene lucene,
@@ -38,8 +38,7 @@ public record IndexStatusSnapshot( Pages pages,
                                    Rebuild rebuild ) {
 
     /**
-     * Backwards-compatible constructor for callers that pre-date the
-     * embedding index (Phase 1 of hybrid retrieval). Fills
+     * Constructor for callers with no embedding index; fills
      * {@link #embeddings()} with an empty snapshot.
      */
     public IndexStatusSnapshot( final Pages pages, final Lucene lucene,

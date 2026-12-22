@@ -33,6 +33,9 @@ import java.util.regex.Pattern;
  */
 public final class HubSummarySynthesizer {
 
+    /** Pages named in a synthesised summary. */
+    private static final int TOP_TITLES = 3;
+
     private static final Pattern GENERIC =
             Pattern.compile( "^\\s*(an?\\s+)?index of (pages?|articles?|content)\\s+(on|about|covering|for)\\b",
                              Pattern.CASE_INSENSITIVE );
@@ -48,7 +51,7 @@ public final class HubSummarySynthesizer {
                 || derivedHints.prefer_pages().isEmpty() )       return Optional.empty();
 
         final List< String > topTitles = derivedHints.prefer_pages().stream()
-                .limit( 3 )
+                .limit( TOP_TITLES )
                 .map( PreferredPage::title )
                 .toList();
         return Optional.of( "Cluster hub. Highest-signal pages: " + String.join( ", ", topTitles ) + "." );

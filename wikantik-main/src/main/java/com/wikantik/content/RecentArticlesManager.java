@@ -35,7 +35,9 @@ import java.util.List;
  *   <li>JSP tags for traditional template rendering</li>
  * </ul>
  *
- * <p>Results are cached with a configurable TTL to improve performance on high-traffic wikis.
+ * <p>Results are cached with a configurable TTL to improve performance on high-traffic wikis. The list is built
+ * for an anonymous reader (only pages a guest may view, with public author names) and the one cached list serves every
+ * caller, whatever the caller's own permissions.
  *
  * @since 3.0.7
  */
@@ -59,7 +61,7 @@ public interface RecentArticlesManager extends Initializable {
     /**
      * Retrieves a list of recent articles matching the specified query criteria.
      *
-     * @param context The wiki context for permission checking and URL generation.
+     * @param context The wiki context for URL generation (visibility is judged for an anonymous reader, not this context).
      * @param query The query parameters specifying count, date range, filters, etc.
      * @return A list of ArticleSummary objects, ordered by last modification date (most recent first).
      */

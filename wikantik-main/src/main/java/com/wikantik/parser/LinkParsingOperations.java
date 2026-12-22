@@ -47,7 +47,7 @@ public class LinkParsingOperations {
      *
      *  This array is sorted during class load, so you can just dump here whatever you want in whatever order you want.
      */
-    static final String[] EXTERNAL_LINKS = {
+    private static final String[] EXTERNAL_LINKS = {
         "http:", "ftp:", "https:", "mailto:",
         "news:", "file:", "rtsp:", "mms:", "ldap:",
         "gopher:", "nntp:", "telnet:", "wais:",
@@ -125,8 +125,10 @@ public class LinkParsingOperations {
     }
 
     /**
-     * Returns true, if this Link represents an InterWiki link (of the form wiki:page).
+     * Returns true, if this Link represents an InterWiki link (of the form wiki:page): any link holding a {@code :}.
+     * Callers test external links first, which is what keeps {@code http:} and the like from counting as InterWiki.
      *
+     * @param page the link text
      * @return {@code true}, if this Link represents an InterWiki link, {@code false} otherwise.
      */
     public boolean isInterWikiLink( final String page ) {
@@ -134,9 +136,10 @@ public class LinkParsingOperations {
     }
 
     /**
-     * Returns true, if this Link represents an InterWiki link (of the form wiki:page).
+     * Locates the {@code :} that separates the wiki name from the page name of an InterWiki link ({@code wiki:page}).
      *
-     * @return {@code true}, if this Link represents an InterWiki link, {@code false} otherwise.
+     * @param page the link text
+     * @return the index of the first {@code :}, or -1 when there is none
      */
     public int interWikiLinkAt( final String page ) {
         return page.indexOf( ':' );

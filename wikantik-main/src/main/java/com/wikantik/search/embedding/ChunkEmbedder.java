@@ -41,10 +41,16 @@ final class ChunkEmbedder {
 
     private final TextEmbeddingClient client;
 
-    /** Maximum whole-batch retries on a transient failure before aborting. Default 3. */
+    /** First retry delay, in milliseconds; each further retry doubles it. */
+    private static final long BACKOFF_BASE_MILLIS = 500L;
+
+    /**
+     * Maximum whole-batch retries on a transient failure before aborting. Default 3. Not synchronised:
+     * {@link #configureTransientRetry} (a test hook) must run before the first batch.
+     */
     private int maxTransientRetries = 3;
 
-    /** Sleeper used for exponential backoff between transient-retry attempts. */
+    /** Sleeper used for exponential backoff between transient-retry attempts; see {@link #maxTransientRetries}. */
     private EmbeddingIndexService.Sleeper sleeper = Thread::sleep;
 
     ChunkEmbedder( final TextEmbeddingClient client ) {
@@ -112,7 +118,7 @@ final class ChunkEmbedder {
                 }
             } catch( final RuntimeException batchFailed ) {
                 // Non-EmbeddingException (legacy or third-party exception): treat as non-transient,
-                // fall through to per-item retry (preserves existing behaviour for bge-m3 NaN cases).
+                // fall through to per-item retry (bge-m3 returns NaN for some inputs).
                 LOG.warn( "Embedding batch of {} failed, retrying per-item: {}",
                     texts.size(), batchFailed.getMessage() );
                 return null;
@@ -124,7 +130,7 @@ final class ChunkEmbedder {
     /** Sleeps 500 ms, 1000 ms, 2000 ms, ... before retry {@code attempt}; an interrupt aborts as a transient failure. */
     private void backoffBeforeRetry( final int attempt ) {
         try {
-            sleeper.sleep( 500L << attempt );
+            sleeper.sleep( BACKOFF_BASE_MILLIS << attempt );
         } catch( final InterruptedException ie ) {
             Thread.currentThread().interrupt();
             throw new EmbeddingException(
@@ -167,7 +173,7 @@ final class ChunkEmbedder {
             logSkippedChunk( id, text, perItem );
             return null;
         } catch( final RuntimeException perItem ) {
-            // Non-EmbeddingException per-item failure: mark poisoned (existing behaviour).
+            // Non-EmbeddingException per-item failure: mark poisoned.
             logSkippedChunk( id, text, perItem );
             return null;
         }

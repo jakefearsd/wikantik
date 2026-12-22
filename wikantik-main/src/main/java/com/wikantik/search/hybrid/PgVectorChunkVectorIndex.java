@@ -29,8 +29,8 @@ import java.util.UUID;
 
 /**
  * Dense-vector index backed by pgvector's HNSW index on the
- * {@code content_chunk_embeddings.embedding} column. Stateless beyond the
- * supplied {@link DataSource} and {@code modelCode} — every {@link #topKChunks}
+ * {@code content_chunk_embeddings.embedding} column. Thread-safe; holds no state beyond the
+ * supplied {@link DataSource}, {@code modelCode} and the cached {@link #size()} — every {@link #topKChunks}
  * call dispatches a single SELECT to PostgreSQL with a {@code SET LOCAL
  * hnsw.ef_search} guard so the recall/latency knob is per-query.
  *
@@ -48,14 +48,15 @@ public final class PgVectorChunkVectorIndex implements ChunkVectorIndex {
     /**
      * Dimension of the {@code content_chunk_embeddings.embedding} column
      * (pgvector type {@code vector(1024)}). Referenced by {@link #dimension()},
-     * the query-vector length check in {@link #topKChunks} (Task 3), and the
-     * dual-write UPSERT in {@code EmbeddingIndexService} (Task 7). One constant
+     * the query-vector length check in {@link #topKChunks}, and the
+     * dual-write UPSERT in {@code EmbeddingIndexService}. One constant
      * so a future model-dimension swap touches one line. Public so sibling
      * backends (e.g. the Lucene HNSW index) and the subsystem wiring in another
      * package can share this single source of truth rather than re-hardcoding 1024.
      */
     public static final int EMBEDDING_DIM = 1024;
 
+    /** How long {@link #size()} reuses its last COUNT result, in milliseconds. */
     private static final long SIZE_CACHE_MILLIS = 5L * 60L * 1000L;
 
     private final Jdbc jdbc;

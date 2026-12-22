@@ -186,9 +186,13 @@ public abstract class AbstractApiAccessFilter implements Filter {
     }
 
     /**
-     * Authorises a single HTTP request against the configured policy. Pure function: no
-     * response writes happen here. Callers (production: {@link #doFilter}; tests: directly)
-     * inspect the returned {@link Outcome}.
+     * Authorises a single HTTP request against the configured policy, in this order: fail-closed (nothing configured)
+     * denies everything; unrestricted mode allows everything; a DB-minted bearer key wins when it verifies (and is
+     * refused with 403 when its scope does not cover the surface, even if the caller's IP is allowlisted); otherwise
+     * the source IP must match the CIDR allowlist. An unreachable key store answers the fail-closed response.
+     *
+     * <p>Writes nothing to the response (only security log lines and legacy-scope usage tracking are side effects).
+     * Callers (production: {@link #doFilter}; tests: directly) inspect the returned {@link Outcome}.</p>
      */
     public Outcome authorize( final HttpServletRequest httpReq ) {
         final String remoteAddr = httpReq.getRemoteAddr();
@@ -275,6 +279,7 @@ public abstract class AbstractApiAccessFilter implements Filter {
         return false;
     }
 
+    /** True when {@code addr} (raw IPv4 or IPv6 bytes) lies inside {@code cidr}; an address of the other family never matches. */
     public static boolean matches( final byte[] addr, final CidrEntry cidr ) {
         if ( addr.length != cidr.network().length ) {
             return false;
@@ -295,6 +300,12 @@ public abstract class AbstractApiAccessFilter implements Filter {
         return true;
     }
 
+    /**
+     * Parses a comma-separated list of {@code address/prefix} entries. A malformed entry is logged and skipped, never
+     * fatal, so a typo narrows the allowlist rather than widening it.
+     *
+     * @return the parsed entries (unmodifiable); empty for a null or blank property
+     */
     public static List< CidrEntry > parseCidrs( final String cidrsProperty ) {
         return parseCidrs( cidrsProperty, LogManager.getLogger( AbstractApiAccessFilter.class ) );
     }

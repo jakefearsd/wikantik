@@ -34,21 +34,14 @@ import com.wikantik.render.subsystem.spam.SpamRateLimiter;
 /**
  * Namespace for the Rendering subsystem's input and output contracts.
  *
- * <p>Phase 6 of the wikantik-main subsystem decomposition. See
- * {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}
- * and {@code docs/superpowers/plans/2026-05-07-decomposition-phase-6-rendering-subsystem.md}.</p>
+ * <p>See {@code docs/superpowers/specs/2026-05-05-wikantik-main-decomposition-design.md}.</p>
  *
  * <p>Rendering walls off the parser / plugin / filter / diff pipeline
- * behind a typed {@link Services} surface. Checkpoint 1 exposes the four
- * existing manager-level objects ({@link RenderingManager},
- * {@link PluginManager}, {@link FilterManager}, {@link DifferenceManager})
- * without changing how they are constructed and reserves four typed-but-
- * null slots for the SpamFilter helpers; Checkpoint 2 migrates 35
- * production callsites of those managers to this surface; Checkpoint 3
- * decomposes {@code SpamFilter} into {@link SpamRateLimiter},
- * {@link SpamPatternMatcher}, {@link SpamExternalSignals}, and
- * {@link SpamPolicy}; Checkpoint 4 wires those four helpers into
- * {@link Services}.</p>
+ * behind a typed {@link Services} surface: the four manager-level objects
+ * ({@link RenderingManager}, {@link PluginManager}, {@link FilterManager},
+ * {@link DifferenceManager}) and the four helpers {@code SpamFilter} is
+ * decomposed into ({@link SpamRateLimiter}, {@link SpamPatternMatcher},
+ * {@link SpamExternalSignals}, {@link SpamPolicy}).</p>
  */
 public final class RenderingSubsystem {
 
@@ -75,8 +68,7 @@ public final class RenderingSubsystem {
      * {@code pluginManager}, {@code filterManager},
      * {@code differenceManager}) are non-null after a successful
      * {@link RenderingSubsystemFactory#create} call. The four spam helper
-     * fields are stubbed {@code null} in Phase 6 Ckpt 1 and populated by
-     * Phase 6 Ckpt 4 once {@code SpamFilter} has been decomposed.</p>
+     * fields come from the registered {@code SpamFilter} and are {@code null} when there is none.</p>
      */
     public record Services(
         // Manager-level interfaces:
@@ -85,7 +77,7 @@ public final class RenderingSubsystem {
         FilterManager      filterManager,
         DifferenceManager  differenceManager,
 
-        // Decomposed SpamFilter helpers (Phase 6 Ckpt 3 / Ckpt 4):
+        // Decomposed SpamFilter helpers:
         SpamRateLimiter     spamRateLimiter,
         SpamPatternMatcher  spamPatternMatcher,
         SpamExternalSignals spamExternalSignals,

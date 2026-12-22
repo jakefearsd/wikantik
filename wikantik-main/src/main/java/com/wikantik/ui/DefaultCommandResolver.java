@@ -70,7 +70,7 @@ public class DefaultCommandResolver implements CommandResolver {
     /** If true, we'll also consider english plurals (+s) a match. */
     private final boolean matchEnglishPlurals;
 
-    /** Stores special page names as keys, and Commands as values. */
+    /** Stores special page names as keys, and Commands as values. Filled by the constructor and only read afterwards, so one resolver serves all request threads. */
     private final Map<String, Command> specialPages;
 
     /**
@@ -122,7 +122,7 @@ public class DefaultCommandResolver implements CommandResolver {
 
         final Command command = selectCommand( request, defaultContext, pageName );
 
-        // For PageCommand.VIEW, default to front page if a page wasn't supplied
+        // For GenericCommand.PAGE_VIEW, default to front page if a page wasn't supplied
         if( GenericCommand.PAGE_VIEW.equals( command ) && pageName == null ) {
             pageName = engine.getFrontPage();
         }

@@ -36,17 +36,13 @@ import org.apache.logging.log4j.Logger;
 /**
  * Builds {@link RenderingSubsystem.Services} from {@link RenderingSubsystem.Deps}.
  *
- * <p>Phase 6 of the wikantik-main subsystem decomposition. See
- * {@code docs/superpowers/plans/2026-05-07-decomposition-phase-6-rendering-subsystem.md}.</p>
- *
- * <p>Phase 6 Checkpoint 1 locates the four manager-level objects on the
- * engine's legacy registry, mirroring the Page pattern. The four
+ * <p>Locates the four manager-level objects on the engine's legacy registry. The four
  * {@code SpamFilter} helper slots ({@link com.wikantik.render.subsystem.spam.SpamRateLimiter},
  * {@link com.wikantik.render.subsystem.spam.SpamPatternMatcher},
  * {@link com.wikantik.render.subsystem.spam.SpamExternalSignals},
- * {@link com.wikantik.render.subsystem.spam.SpamPolicy}) are populated as
- * {@code null} in Ckpt 1; Ckpt 4 extracts them off the live
- * {@code SpamFilter} instance once it has been decomposed in Ckpt 3.</p>
+ * {@link com.wikantik.render.subsystem.spam.SpamPolicy}) are taken off the {@code SpamFilter} instance in the
+ * filter list, and stay {@code null} when there is none (test fixtures that do not register the page-save
+ * filters).</p>
  */
 public final class RenderingSubsystemFactory {
     private static final Logger LOG = LogManager.getLogger( RenderingSubsystemFactory.class );
@@ -66,10 +62,8 @@ public final class RenderingSubsystemFactory {
         final FilterManager     filterManager     = engine.getManager( FilterManager.class );
         final DifferenceManager differenceManager = engine.getManager( DifferenceManager.class );
 
-        // Phase 6 Ckpt 4: pull the decomposed helpers off the registered
-        // SpamFilter instance. When SpamFilter is absent (test fixtures
-        // that don't register the page-save filters) the four slots stay
-        // null — same shape as Ckpt 1.
+        // Pull the decomposed helpers off the registered SpamFilter instance. When SpamFilter is absent
+        // (test fixtures that don't register the page-save filters) the four slots stay null.
         final SpamFilter spam = findSpamFilter( filterManager );
         final SpamRateLimiter     spamRateLimiter     = spam != null ? spam.getRateLimiter()     : null;
         final SpamPatternMatcher  spamPatternMatcher  = spam != null ? spam.getPatternMatcher()  : null;

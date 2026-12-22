@@ -29,6 +29,7 @@ public final class EmbeddingCall {
 
     private final long seq;
     private final Instant startedAt;
+    /** {@link System#nanoTime()} at the start: meaningful only as a difference from a later reading. */
     private final long startedNanos;
     private final Subsystem subsystem;
     private final String backend;
@@ -37,6 +38,7 @@ public final class EmbeddingCall {
     private final String promptPreview;
 
     private volatile CallStatus status = CallStatus.IN_FLIGHT;
+    /** Elapsed milliseconds; -1 while the call is in flight. */
     private volatile long durationMs = -1L;
     private volatile String responsePreview;
     private volatile Integer inputTokens;

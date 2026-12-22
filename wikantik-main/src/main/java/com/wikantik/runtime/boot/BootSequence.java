@@ -31,11 +31,16 @@ import java.util.List;
  * A {@link FailurePolicy#CONTINUE} step's failure is reported through {@link BootStep#reportContinuedFailure} and the
  * next step starts. A {@link FailurePolicy#ABORT_REST} step's failure ends {@link #start}: no later step runs and
  * the exception propagates to the caller, which logs it once. An {@link Error} is never absorbed, whatever the
- * policy.</p>
+ * policy. One failure is absorbed whatever the policy: a refusal by the write guard (see
+ * {@code isWriteRefusal}), which a standby container's boot writes are expected to hit; it is logged at WARN and the
+ * next step starts.</p>
  */
 public final class BootSequence {
 
     static final Logger LOG = LogManager.getLogger( BootSequence.class );
+
+    /** How many links of a failure's cause chain {@link #isWriteRefusal} follows, bounding a cyclic chain. */
+    private static final int MAX_CAUSE_DEPTH = 20;
 
     private final List< BootStep > steps;
 
@@ -84,7 +89,7 @@ public final class BootSequence {
     /** True when the cause chain holds a guard refusal: a standby container's boot writes are expected to fail. */
     private static boolean isWriteRefusal( final Throwable failure ) {
         int depth = 0;
-        for ( Throwable t = failure; t != null && depth < 20; t = t.getCause(), depth++ ) {
+        for ( Throwable t = failure; t != null && depth < MAX_CAUSE_DEPTH; t = t.getCause(), depth++ ) {
             if ( t instanceof com.wikantik.jdbc.guard.WriteRefusedException ) {
                 return true;
             }

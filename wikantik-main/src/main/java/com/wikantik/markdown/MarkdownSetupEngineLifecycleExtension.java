@@ -27,7 +27,7 @@ import java.util.Properties;
 
 /**
  * {@link EngineLifecycleExtension} that ensures Markdown parser and renderer properties are set.
- * Markdown is the only supported syntax — the old JSPWiki parser/renderer have been removed.
+ * Markdown is the only supported syntax.
  */
 public class MarkdownSetupEngineLifecycleExtension implements EngineLifecycleExtension {
 

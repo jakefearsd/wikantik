@@ -65,7 +65,7 @@ import java.util.Properties;
  *
  *    &lt;filter>
  *      &lt;class>com.wikantik.filters.ProfanityFilter&lt;/class>
- *    &lt;filter>
+ *    &lt;/filter>
  *
  *    &lt;filter>
  *      &lt;class>com.wikantik.filters.TestFilter&lt;/class>
@@ -134,7 +134,7 @@ public class DefaultFilterManager extends BaseModuleManager implements FilterMan
                 return;
             }
 
-            final int priority = 0;
+            final int priority = USER_FILTER_PRIORITY;
             final PageFilter filter = ClassUtil.buildInstance( "com.wikantik.filters", className );
             filter.initialize( engine, props );
 
@@ -283,7 +283,15 @@ public class DefaultFilterManager extends BaseModuleManager implements FilterMan
         String apply( PageFilter filter, Context context, String data ) throws FilterException;
     }
 
-    /** Fires {@code beginEvt}, threads {@code data} through every filter via {@code step}, fires {@code endEvt}. */
+    /**
+     * Fires {@code beginEvt}, threads {@code data} through every filter via {@code step} in list order
+     * (highest priority first), fires {@code endEvt}.
+     *
+     * <p>A {@link FilterException} (or any runtime exception) from a filter aborts the chain: later filters
+     * do not run, {@code endEvt} is not fired, and the exception reaches the caller. For
+     * {@link #doPostSaveFiltering} that means no {@code POST_SAVE_END} event, and so no {@code page.save}
+     * audit row, when a post-save filter fails.</p>
+     */
     private String chain( final int beginEvt, final int endEvt, final Context context, final String data,
                           final FilterStep step ) throws FilterException {
         fireEvent( beginEvt, context );

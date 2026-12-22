@@ -64,6 +64,11 @@ public class FileSystemProvider extends AbstractFileProvider {
 
     /**
      *  {@inheritDoc}
+     *
+     *  <p>Order of writes: custom properties are validated first, then the page text is replaced atomically, then
+     *  the {@code .properties} file is replaced atomically.  Each file is crash-safe on its own, but the pair is not:
+     *  a crash or I/O failure between the two leaves the new text with the previous author and change note.
+     *  No lock is held; concurrent saves of one page can interleave their two writes.</p>
      */
     @Override
     public void putPageText( final Page page, final String text ) throws ProviderException {
@@ -199,6 +204,10 @@ public class FileSystemProvider extends AbstractFileProvider {
 
     /**
      *  {@inheritDoc}
+     *
+     *  <p>Renames the page file, then the {@code .properties} file; when the second rename fails the first is
+     *  undone (and logged at error level if even that fails), so the move succeeds or fails whole barring a crash
+     *  between the two renames.  The extension caches are not touched here.</p>
      */
     @Override
     public void movePage( final String from, final String to ) throws ProviderException {

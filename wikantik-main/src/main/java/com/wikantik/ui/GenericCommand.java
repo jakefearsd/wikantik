@@ -33,8 +33,9 @@ import java.util.Locale;
 import java.util.function.Function;
 
 /**
- * Consolidated, immutable Command implementation that replaces AbstractCommand, PageCommand, WikiCommand, GroupCommand,
- * RedirectCommand, and AllCommands. All fields are {@code final}; instances are thread-safe.
+ * The immutable {@link Command} implementation for every kind of command: page, wiki, group and redirect (see
+ * {@link CommandKind}). The static constants are the untargeted commands; {@link #targetedCommand(Object)} makes a new
+ * instance bound to a target. All fields are {@code final}; instances are thread-safe as long as their target is.
  *
  * @since 2.12
  */
@@ -57,6 +58,7 @@ public final class GenericCommand implements Command {
     public static final Command PAGE_UPLOAD   = pageCmd( ContextEnum.PAGE_UPLOAD, PagePermission.UPLOAD_ACTION );
     public static final Command PAGE_VIEW     = pageCmd( ContextEnum.PAGE_VIEW, PagePermission.VIEW_ACTION );
     public static final Command PAGE_NONE     = pageCmd( ContextEnum.PAGE_NONE, null );
+    /** The same command as {@link #PAGE_NONE}; the name only says that the page is of no interest. */
     public static final Command PAGE_OTHER    = PAGE_NONE;
 
     // ---- static command constants: wiki commands ----
@@ -126,7 +128,7 @@ public final class GenericCommand implements Command {
         this.urlPattern = urlPattern;
     }
 
-    // ---- removeSubstitutions (same algorithm as AbstractCommand) ----
+    // ---- removeSubstitutions: drops each %-substitution marker (a '%' followed by a letter or digit) from a URL pattern ----
 
     private static String removeSubstitutions( final String path ) {
         final StringBuilder newPath = new StringBuilder( path.length() );

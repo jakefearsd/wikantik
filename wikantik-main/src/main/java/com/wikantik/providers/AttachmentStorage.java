@@ -155,7 +155,12 @@ final class AttachmentStorage {
         return version;
     }
 
-    /** The file holding the attachment's requested version inside {@code dir}. */
+    /**
+     * The file holding the attachment's requested version inside {@code dir}: {@code N.<ext>}, or for an attachment
+     * with no extension also the legacy {@code N.} name.
+     *
+     * @throws FileNotFoundException when neither exists
+     */
     File versionFile( final File dir, final Attachment att ) throws FileNotFoundException, ProviderException {
         int version = att.getVersion();
         if( version == WikiProvider.LATEST_VERSION ) {
@@ -188,7 +193,10 @@ final class AttachmentStorage {
                                 out -> properties.store( out, " JSPWiki page properties for " + att.getName() + ". DO NOT MODIFY!" ) );
     }
 
-    /** Reads the attachment's properties; empty when there is no property file. */
+    /**
+     * Reads the attachment's properties; empty when there is no property file. A file that exists but cannot be read is
+     * logged and also reads as empty, so the caller cannot tell the two apart.
+     */
     Properties readProperties( final Attachment att ) throws IOException, ProviderException {
         final Properties props = new Properties();
         final File propertyFile = new File( attachmentDir( att ), BasicAttachmentProvider.PROPERTY_FILE );

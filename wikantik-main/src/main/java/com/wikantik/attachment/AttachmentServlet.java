@@ -91,12 +91,6 @@ public class AttachmentServlet extends HttpServlet {
     /** Size/type policy for uploads (shared with the REST upload path). */
     private AttachmentUploadPolicy uploadPolicy = new AttachmentUploadPolicy( null, null, Integer.MAX_VALUE );
 
-    //
-    // Not static as DateFormat objects are not thread safe.
-    // Used to handle the RFC date format = Sat, 13 Apr 2002 13:23:01 GMT
-    //
-    //private final DateFormat rfcDateFormat = new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss z");
-
     /**
      *  Package-private constructor that accepts manager dependencies directly,
      *  allowing unit tests to inject mocks without booting a full engine.
@@ -284,9 +278,9 @@ public class AttachmentServlet extends HttpServlet {
         }
         LOG.debug( "Attachment {} sent to {} on {}", att.getFileName(), req.getRemoteUser(), HttpUtil.getRemoteAddress(req) );
         if( nextPage != null ) {
-            // Validate the RAW value first — encoding it beforehand (as this used to do) lets a
-            // protocol-relative "//evil.com" survive, since the encoder keeps '/' unescaped and
-            // only ':' gets encoded, so an "://" denylist check never sees it.
+            // Validate the RAW value first: encoding it beforehand would let a protocol-relative
+            // "//evil.com" through, since the encoder keeps '/' unescaped and only ':' gets
+            // encoded. The encoded form is used only when validation accepted the value unchanged.
             final String validated = safeNextPage( nextPage );
             res.sendRedirect( validated.equals( nextPage ) ? TextUtil.urlEncodeUTF8( validated ) : validated );
         }
@@ -427,16 +421,17 @@ public class AttachmentServlet extends HttpServlet {
     }
 
     /**
+     * Validates and stores one uploaded file as an attachment of {@code parentPage}.
      *
      * @param context the wiki context
-     * @param data the input stream data
+     * @param data the uploaded bytes; {@code null} is refused
      * @param filename the name of the file to upload
-     * @param errorPage the place to which you want to get a redirection
+     * @param errorPage where a {@link RedirectException} sends the user; {@link #upload} passes its next page
      * @param parentPage the page to which the file should be attached
-     * @param changenote The change note
-     * @param contentLength The content length
-     * @return <code>true</code> if upload results in the creation of a new page;
-     * <code>false</code> otherwise
+     * @param changenote the change note; ignored when null or empty
+     * @param contentLength the upload size in bytes, checked against the upload policy
+     * @return <code>true</code> if upload results in the creation of a new attachment;
+     * <code>false</code> if it added a version to an existing one
      * @throws RedirectException If the content needs to be redirected
      * @throws IOException       If there is a problem in the upload.
      * @throws ProviderException If there is a problem in the backend.

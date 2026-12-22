@@ -42,7 +42,7 @@ import java.util.TreeSet;
  * <p><b>Promotion</b> ({@link #prepareDeferred}): when that set is known and small, its pages are re-indexed in place
  * (memory only: the write guard is still closed) and the index is vouched for, so the deferred persist writes the rows
  * from the projection instead of re-parsing the corpus. Otherwise nothing is vouched and the deferred persist
- * rebuilds in full, as before.</p>
+ * rebuilds in full.</p>
  *
  * <p><b>Locking:</b> no lock of its own; its state is guarded by the monitor of the owning {@link StandbyCatchUp},
  * which is its only caller.</p>

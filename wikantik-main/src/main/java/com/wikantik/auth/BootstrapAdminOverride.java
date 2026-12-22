@@ -44,8 +44,12 @@ final class BootstrapAdminOverride {
 
     private static final Logger LOG = LogManager.getLogger( DefaultAuthorizationManager.class );
 
-    private String admin;
+    /** The override's login name; null when none is configured. Volatile: read on every permission check, set at start-up. */
+    private volatile String admin;
+
+    /** Instant (clock millis) from which the override no longer matches; 0 when none is configured. */
     private volatile long expiresAt;
+
     private LongSupplier clock = System::currentTimeMillis;
 
     /** Applies the override from wiki properties, normalizing a blank value to "no override". */
@@ -99,13 +103,14 @@ final class BootstrapAdminOverride {
 
     /** True when {@code session} is the bootstrap administrator and the override has not expired. */
     boolean matches( final Session session ) {
-        if ( admin == null || clock.getAsLong() >= expiresAt ) {
+        final String overrideAdmin = admin;
+        if ( overrideAdmin == null || clock.getAsLong() >= expiresAt ) {
             return false;
         }
         if ( !session.isAuthenticated() ) {
             return false;
         }
         final Principal login = session.getLoginPrincipal();
-        return login != null && admin.equals( login.getName() );
+        return login != null && overrideAdmin.equals( login.getName() );
     }
 }

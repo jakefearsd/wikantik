@@ -45,6 +45,9 @@ final class SessionPush {
 
     private static final Logger LOG = LogManager.getLogger( SessionPush.class );
 
+    /** Longest meta field name written to a log line, in characters. */
+    private static final int MAX_LOGGED_FIELD_LENGTH = 128;
+
     private final Draft d;
     private final Roster roster;
     private final Answers answers;
@@ -131,9 +134,10 @@ final class SessionPush {
         }
     }
 
-    /** A field name as logged: at most 128 characters (a refused name may be longer). */
+    /** A field name as logged: at most {@link #MAX_LOGGED_FIELD_LENGTH} characters (a refused name may be longer). */
     private static String clip( final String field ) {
-        return field == null || field.length() <= 128 ? field : field.substring( 0, 128 ) + "...";
+        return field == null || field.length() <= MAX_LOGGED_FIELD_LENGTH ? field
+            : field.substring( 0, MAX_LOGGED_FIELD_LENGTH ) + "...";
     }
 
     /**

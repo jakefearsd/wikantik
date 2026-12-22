@@ -40,6 +40,7 @@ public final class EngagementSource implements CurationSource {
 
     private final RankingFn fn;
     private final String siteHost;
+    // Both guarded by this; always replaced together.
     private List< String > cached;
     private EngagementSettings cachedSettings;
 
@@ -62,7 +63,7 @@ public final class EngagementSource implements CurationSource {
         return cached.subList( 0, Math.min( Math.max( 0, limit ), cached.size() ) );
     }
 
-    /** Recomputes the ranking with the given settings. */
+    /** Recomputes the ranking with the given settings. A failing query is logged and caches an empty ranking until the next refresh or settings change. */
     public synchronized void refresh( final EngagementSettings settings ) {
         compute( settings );
     }

@@ -43,6 +43,8 @@ public record HaConfig( HaMode mode, String holderId, Duration lease, Duration r
     static final Duration DEFAULT_READINESS_GRACE = Duration.ofMillis( 2_000 );
     public static final String KEY_HOLD = "wikantik.ha.failover.holdMinutes";
     public static final String KEY_PROBE = "wikantik.ha.probeUrl";
+    /** The declared default of {@value #KEY_PROBE}: the container probes its own health endpoint. */
+    private static final String DEFAULT_PROBE_URL = "http://127.0.0.1:8080/api/health";
 
     public static final String KEY_VERSION = "wikantik.ha.version";
 
@@ -65,7 +67,7 @@ public record HaConfig( HaMode mode, String holderId, Duration lease, Duration r
      */
     public static final HaConfig SINGLE_MODE = new HaConfig( HaMode.SINGLE, "single", Duration.ofSeconds( 30 ),
             Duration.ofSeconds( 10 ), Duration.ofSeconds( 20 ), Duration.ofSeconds( 1 ), Duration.ofSeconds( 30 ),
-            Duration.ofSeconds( 10 ), Duration.ofMinutes( 30 ), URI.create( "http://127.0.0.1:8080/api/health" ),
+            Duration.ofSeconds( 10 ), Duration.ofMinutes( 30 ), URI.create( DEFAULT_PROBE_URL ),
             DEFAULT_READINESS_GRACE );
 
     /** Looks up this host's name for the holder id; a seam for tests. */
@@ -99,7 +101,7 @@ public record HaConfig( HaMode mode, String holderId, Duration lease, Duration r
             throw new IllegalArgumentException( "Require " + KEY_RENEW + " < " + KEY_DEADLINE + " < " + KEY_LEASE
                     + " but got " + renew.toSeconds() + " / " + deadline.toSeconds() + " / " + lease.toSeconds() );
         }
-        final String probe = p.getProperty( "wikantik.ha.probeUrl", "http://127.0.0.1:8080/api/health" ).trim();
+        final String probe = p.getProperty( KEY_PROBE, DEFAULT_PROBE_URL ).trim();
         return new HaConfig( mode, holderId( p.getProperty( KEY_HOLDER_ID, "" ), hostName ), lease, renew, deadline,
                 seconds( p, KEY_POLL, 1 ), seconds( p, KEY_REFRESH, 30 ), seconds( p, KEY_DRAIN, 10 ),
                 Duration.ofMinutes( number( p, KEY_HOLD, 30 ) ),

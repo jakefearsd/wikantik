@@ -91,15 +91,14 @@ public class ContentChunker {
      *       same heading_path, so a boundary-straddling fact appears whole in one
      *       chunk. The tail is cut at a clean boundary (line break, sentence end or
      *       whitespace) so it may be shorter than configured, never longer.
-     *       {@code 0} disables overlap (the historical behaviour).</li>
+     *       {@code 0} disables overlap.</li>
      * </ul>
-     *
-     * <p>Earlier releases also exposed {@code targetTokens} and {@code
-     * minTokens}. Those knobs were never wired to any behaviour in this class;
-     * they have been removed to stop advertising levers that do nothing.</p>
      */
     public record Config(int maxTokens, int mergeForwardTokens, int fragmentFloorTokens,
                          int overlapTokens) {}
+
+    /** A list within this many times {@code maxTokens} is kept whole as an atomic block (see {@link #isAtomic}). */
+    private static final int ATOMIC_LIST_BUDGET_FACTOR = 4;
 
     private final Config config;
 
@@ -261,7 +260,7 @@ public class ContentChunker {
             // large (> maxTokens*4), fall through so the non-atomic path can split
             // it on item-terminating sentence boundaries rather than emit one
             // chunk larger than the embedder's window.
-            return estimateTokens(block.getChars().toString()) <= config.maxTokens() * 4;
+            return estimateTokens(block.getChars().toString()) <= config.maxTokens() * ATOMIC_LIST_BUDGET_FACTOR;
         }
         return TABLE_BLOCK_CLASS != null && TABLE_BLOCK_CLASS.isInstance(block);
     }

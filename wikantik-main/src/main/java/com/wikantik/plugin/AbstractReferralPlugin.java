@@ -70,6 +70,8 @@ import java.util.regex.Pattern;
  *  'human', 'java', 'locale' or a <code>RuleBasedCollator</code> rule string. (since 2.8.3)</li>
  *  </ul>
  *
+ *  <p>A plugin is instantiated afresh for every execution ({@code DefaultPluginManager#newWikiPlugin}), so the fields
+ *  {@link #initialize} fills in belong to one invocation and need no synchronisation.</p>
  */
 public abstract class AbstractReferralPlugin implements Plugin {
 
@@ -132,7 +134,7 @@ public abstract class AbstractReferralPlugin implements Plugin {
     protected boolean includeSystemPages;
     protected PageSorter sorter;
 
-    protected String show = "pages";
+    protected String show = PARAM_SHOW_VALUE_PAGES;
     protected boolean lastModified;
     // the last modified date of the page that has been last modified:
     protected Date dateLastModified = new Date(0);
@@ -193,15 +195,14 @@ public abstract class AbstractReferralPlugin implements Plugin {
         include = ReferralPatterns.compile( params.get( PARAM_INCLUDE ), PARAM_INCLUDE );
         includeSystemPages = TextUtil.isPositive( params.get( PARAM_INCLUDE_SYSTEM_PAGES ) );
 
-        // LOG.debug( "Requested maximum width is "+maxwidth );
         s = params.get( PARAM_SHOW );
-        if ( "count".equalsIgnoreCase( s ) ) {
-            show = "count";
+        if ( PARAM_SHOW_VALUE_COUNT.equalsIgnoreCase( s ) ) {
+            show = PARAM_SHOW_VALUE_COUNT;
         }
 
         s = params.get( PARAM_LASTMODIFIED );
         if ( "true".equalsIgnoreCase( s ) ) {
-            if ( "count".equals( show ) ) {
+            if ( PARAM_SHOW_VALUE_COUNT.equals( show ) ) {
                 lastModified = true;
             } else {
                 throw new PluginException( "showLastModified=true is only valid if show=count is also specified" );

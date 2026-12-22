@@ -35,9 +35,7 @@ import java.util.regex.Pattern;
  * Default implementation of {@link SpamRateLimiter}.
  *
  * <p>Owns the in-memory temporary ban list, the per-IP page-changes-per-minute
- * window, and the similar-modifications counter. Moved verbatim from
- * {@code SpamFilter} in Phase 6 Checkpoint 3 of the wikantik-main subsystem
- * decomposition.</p>
+ * window, and the similar-modifications counter.</p>
  */
 public class DefaultSpamRateLimiter extends AbstractSpamStrategy implements SpamRateLimiter {
 

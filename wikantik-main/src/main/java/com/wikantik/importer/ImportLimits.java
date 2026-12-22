@@ -54,6 +54,7 @@ public record ImportLimits( long maxUploadBytes, long maxUncompressedBytes, int 
     public static final int DEFAULT_MAX_PAGES = 2000;
     public static final String PROP_MAX_CONCURRENT = "wikantik.import.maxConcurrent";
     public static final int DEFAULT_MAX_CONCURRENT = 1;
+    /** Shared with the page-save size limit, not an import-only key. */
     public static final String PROP_MAX_PAGE_BYTES = "wikantik.api.maxPageBytes";
     public static final int DEFAULT_MAX_PAGE_BYTES = 262144;
     public static final String PROP_MAX_NOTE_TEXT_BYTES = "wikantik.import.maxNoteTextBytes";
@@ -61,7 +62,7 @@ public record ImportLimits( long maxUploadBytes, long maxUncompressedBytes, int 
     public static final String PROP_MAX_CONCURRENT_PLANS = "wikantik.import.maxConcurrentPlans";
     public static final int DEFAULT_MAX_CONCURRENT_PLANS = 2;
 
-    /** The six original limits, with the note-text budget and plan concurrency at their defaults. */
+    /** The first six limits, with the note-text budget and plan concurrency at their defaults. */
     public ImportLimits( final long maxUploadBytes, final long maxUncompressedBytes, final int maxEntries,
                          final int maxPages, final int maxConcurrent, final int maxPageBytes ) {
         this( maxUploadBytes, maxUncompressedBytes, maxEntries, maxPages, maxConcurrent, maxPageBytes,

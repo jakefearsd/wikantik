@@ -46,8 +46,10 @@ import java.util.function.Consumer;
  * <p>Extracted from {@link WikiEngine}, which delegates its {@code get*Subsystem()} accessors, {@code getManager} and
  * {@code setManager} here. Invariants: a snapshot is null until its factory runs at the right moment in
  * {@code initialize}; {@link #afterManagerSwap} never builds a snapshot that does not yet exist (a partial boot-time
- * snapshot would poison later initializers), it only rebuilds one that does. Logs under the {@code WikiEngine}
- * logger.</p>
+ * snapshot would poison later initializers), it only rebuilds one that does. Thread safety: the snapshots are written
+ * on the boot thread (and by {@link #afterManagerSwap}) and, apart from the volatile Knowledge one, are plain fields; a
+ * thread that starts before boot finishes may see a snapshot as null, so start-up paths must not rely on one.
+ * Logs under the {@code WikiEngine} logger.</p>
  */
 final class EngineSubsystems {
 
@@ -211,9 +213,8 @@ final class EngineSubsystems {
         final T fromRegistry = registry.get( manager );
         if ( fromRegistry != null ) return fromRegistry;
 
-        // 2. Fall through to typed subsystem services. Phase 2 of the
-        //    wikantik-main decomposition removed SystemPageRegistry and
-        //    RecentArticlesManager from the registered-service set;
+        // 2. Fall through to typed subsystem services. SystemPageRegistry and
+        //    RecentArticlesManager are not in the registered-service set;
         //    this bridge keeps getManager(X.class) returning them transparently.
         //    New code should reach the typed accessor directly: getCoreSubsystem().xxx().
         if ( coreSubsystem != null ) {

@@ -61,9 +61,10 @@ public final class RetrievalQualityMetrics {
     private static final String DURATION  = "wikantik_retrieval_run_duration_seconds";
     private static final String FAILED    = "wikantik_retrieval_run_failed_total";
 
-    private MeterRegistry registry;
-    private Timer durationTimer;
-    private Counter failedCounter;
+    // Written once by bind() at wiring time, read from the runner's threads: volatile for safe publication.
+    private volatile MeterRegistry registry;
+    private volatile Timer durationTimer;
+    private volatile Counter failedCounter;
 
     /** (metricName, set, mode) -> mutable holder publishing the latest value. */
     private final Map< String, AtomicReference< Double > > gauges = new ConcurrentHashMap<>();

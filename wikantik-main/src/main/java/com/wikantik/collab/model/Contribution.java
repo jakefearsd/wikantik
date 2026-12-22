@@ -19,7 +19,7 @@
 package com.wikantik.collab.model;
 
 /**
- * One author's contribution to a draft since the last publish (Phase 3 attribution): the range of collab versions of
+ * One author's contribution to a draft since the last publish: the range of collab versions of
  * their accepted text updates and the range of meta sequence numbers of their accepted meta ops. Versions and sequence
  * numbers are 1-based, so {@link #NONE} (0) in both bounds of a kind means "no contribution of this kind"; at least one
  * kind is set.

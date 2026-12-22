@@ -34,6 +34,9 @@ import java.util.Map;
 
 /**
  *  Simple wrapper class for the Wiki page attributes.  The Wiki page content is moved around in Strings, though.
+ *
+ *  <p>Not thread-safe: the attributes live in a plain {@link HashMap} and no field is synchronized or volatile, so an instance
+ *  shared between threads must be {@link #clone() cloned} before it is changed.</p>
  */
 // Note: author and date are first-class fields here, separate from the free-form metadata attributes.
 public class WikiPage implements Page {
@@ -45,6 +48,7 @@ public class WikiPage implements Page {
     private long             fileSize = -1;
     private int              version = PageProvider.LATEST_VERSION;
     private String           author;
+    /** Replaced, not just cleared, by {@link #clone()}, so a clone never shares the map. */
     private Map< String, Object > attributes = new HashMap<>();
 
     private Acl accessList;
@@ -301,7 +305,7 @@ public class WikiPage implements Page {
             if( lastModified != null ) {
                 p.lastModified = (Date) lastModified.clone();
             }
-            // Clone the attributes map (shallow copy of values, same as before)
+            // Copy the attributes map itself; the values are shared with the original
             p.attributes = new HashMap<>( attributes );
 
             if( accessList != null ) {

@@ -50,6 +50,13 @@ final class PageGraphSnapshotBuilder {
 
     private static final Logger LOG = LogManager.getLogger( PageGraphSnapshotBuilder.class );
 
+    /** Floor of the hub threshold: a node is a hub from this many links (in plus out) even in a sparse Page Graph. */
+    static final int MIN_HUB_THRESHOLD = 10;
+
+    /** Slots of the {@code int[2]} degree tally kept per node id. */
+    private static final int IN = 0;
+    private static final int OUT = 1;
+
     private final StructuralIndexService structural;
     private final ReferenceManager refMgr;
 
@@ -95,7 +102,7 @@ final class PageGraphSnapshotBuilder {
         return new NameMaps( nameToId, nameToDescriptor );
     }
 
-    /** Page-link edges plus the per-node in/out degree tally accumulated alongside them. */
+    /** Page-link edges plus the per-node degree tally ({@code [IN, OUT]} by canonical id) accumulated alongside them. */
     private record EdgeCollection( List< PageGraphEdge > edges, Map< String, int[] > degrees ) {}
 
     /** Collects edges (only between known pages) and tallies degrees in one pass. */
@@ -126,8 +133,8 @@ final class PageGraphSnapshotBuilder {
                 edges.add( new PageGraphEdge(
                         "pl-" + key,
                         srcId, tgtId, "page-link", "HUMAN_AUTHORED" ) );
-                degrees.computeIfAbsent( srcId, k -> new int[2] )[1]++;
-                degrees.computeIfAbsent( tgtId, k -> new int[2] )[0]++;
+                degrees.computeIfAbsent( srcId, k -> new int[2] )[OUT]++;
+                degrees.computeIfAbsent( tgtId, k -> new int[2] )[IN]++;
             }
         }
         return new EdgeCollection( edges, degrees );
@@ -146,9 +153,9 @@ final class PageGraphSnapshotBuilder {
                     : null;
             final String cluster = ( desc != null ) ? desc.cluster() : null;
             final List< String > tags = ( desc != null ) ? desc.tags() : List.of();
-            final String role = classifyRole( deg[0], deg[1], hubThreshold );
+            final String role = classifyRole( deg[IN], deg[OUT], hubThreshold );
             nodes.add( new PageGraphNode( id, name, type, role, name,
-                    deg[0], deg[1], false, cluster, tags ) );
+                    deg[IN], deg[OUT], false, cluster, tags ) );
         }
         return nodes;
     }
@@ -174,19 +181,20 @@ final class PageGraphSnapshotBuilder {
         return "normal";
     }
 
+    /** The 95th percentile of total degree (in plus out), never below {@link #MIN_HUB_THRESHOLD}. */
     private static int computeHubThreshold( final int nodeCount,
                                               final Collection< String > nodeIds,
                                               final Map< String, int[] > degrees ) {
-        if ( nodeCount == 0 ) return 10;
+        if ( nodeCount == 0 ) return MIN_HUB_THRESHOLD;
         final int[] totals = nodeIds.stream()
                 .mapToInt( id -> {
                     final int[] d = degrees.getOrDefault( id, new int[2] );
-                    return d[0] + d[1];
+                    return d[IN] + d[OUT];
                 } )
                 .sorted()
                 .toArray();
         final int p95Index = (int) Math.ceil( totals.length * 0.95 ) - 1;
         final int p95 = totals[Math.max( 0, p95Index )];
-        return Math.max( 10, p95 );
+        return Math.max( MIN_HUB_THRESHOLD, p95 );
     }
 }

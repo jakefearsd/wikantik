@@ -21,13 +21,13 @@ package com.wikantik.url;
 import com.wikantik.api.core.ContextEnum;
 
 /**
- *  A specific URL constructor that returns easy-to-grok URLs for VIEW and ATTACH contexts, but delegates to the default constructor otherwise.
+ *  A specific URL constructor that returns easy-to-grok URLs for the VIEW, EDIT, DIFF, FIND and PREFS contexts, but delegates to the default constructor's patterns otherwise.
  *
  *  @since 2.2
  */
 public class ShortViewURLConstructor extends ShortURLConstructor {
 
-    private String makeURL( final String context, final String name ) {
+    private String makeUrlWithoutParameters( final String context, final String name ) {
         final String viewurl = "%p" + urlPrefix + "%n";
         if( context.equals( ContextEnum.PAGE_VIEW.getRequestContext() ) ) {
             if( name == null ) {
@@ -63,7 +63,7 @@ public class ShortViewURLConstructor extends ShortURLConstructor {
         } else {
             parameters = "";
         }
-        return makeURL( context, name ) + parameters;
+        return makeUrlWithoutParameters( context, name ) + parameters;
     }
 
 }

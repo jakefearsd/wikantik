@@ -35,9 +35,9 @@ import org.apache.logging.log4j.Logger;
 /**
  * {@code users} row ↔ {@link UserProfile} mapping for {@link JDBCUserDatabase}: builds a
  * {@code UserProfile} from a {@link ResultSet} row, and binds a {@code UserProfile}'s fields
- * onto the parameters of an insert/update {@link PreparedStatement}. Split out of
- * {@code JDBCUserDatabase} purely to keep that class's design-complexity metrics in check —
- * no behaviour changed, including the exact log messages emitted on a malformed row.
+ * onto the parameters of an insert/update {@link PreparedStatement}. A row with a corrupt
+ * attributes column is still mapped (without attributes) and logged; a row with no wiki name is skipped by the
+ * {@code ...OrSkip...} methods, and logged.
  *
  * @see JDBCUserDatabase
  */
@@ -115,19 +115,21 @@ final class JdbcUserProfileRowMapper {
     String mapWikiNameOrWarnAndSkip( final ResultSet rs ) throws SQLException {
         final String wikiNameValue = rs.getString( "wiki_name" );
         if( StringUtils.isEmpty( wikiNameValue ) ) {
-            AbstractUserDatabase.LOG.warn( "Detected null or empty wiki name for {} in JDBCUserDataBase. Check your user database.",
-                    rs.getString( "login_name" ) );
+            warnEmptyWikiName( rs );
             return null;
         }
         return wikiNameValue;
+    }
+    private static void warnEmptyWikiName( final ResultSet rs ) throws SQLException {
+        AbstractUserDatabase.LOG.warn( "Detected null or empty wiki name for {} in JDBCUserDataBase. Check your user database.",
+                rs.getString( "login_name" ) );
     }
 
     /** {@link #mapProfileRow} unless {@code wiki_name} is null/empty, in which case {@code null} (logged, mirroring {@link #mapWikiNameOrWarnAndSkip}). */
     UserProfile mapProfileRowOrSkipEmptyWikiName( final ResultSet rs ) throws SQLException {
         final String wikiNameValue = rs.getString( "wiki_name" );
         if ( StringUtils.isEmpty( wikiNameValue ) ) {
-            AbstractUserDatabase.LOG.warn( "Detected null or empty wiki name for {} in JDBCUserDataBase. Check your user database.",
-                    rs.getString( "login_name" ) );
+            warnEmptyWikiName( rs );
             return null;
         }
         return mapProfileRow( rs );

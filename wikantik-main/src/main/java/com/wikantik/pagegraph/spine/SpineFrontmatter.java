@@ -36,6 +36,7 @@ final class SpineFrontmatter {
 
     private SpineFrontmatter() { }
 
+    /** A {@code Date}, {@code Instant} or ISO-8601 string (zone optional, UTC assumed) as an instant; {@code null} when absent or unparseable. */
     static Instant parseInstant( final Object raw ) {
         if ( raw == null ) {
             return null;
@@ -64,16 +65,19 @@ final class SpineFrontmatter {
         }
     }
 
+    /** The value's trimmed text, or {@code null} when absent or blank. */
     static String asString( final Object o ) {
         if ( o == null ) return null;
         final String s = o.toString().trim();
         return s.isEmpty() ? null : s;
     }
 
+    /** {@code a} unless it is null or blank, else {@code b}. */
     static String firstNonBlank( final String a, final String b ) {
         return ( a == null || a.isBlank() ) ? b : a;
     }
 
+    /** A list value's non-null entries as strings, a scalar as a one-element list, nothing as an empty list. */
     @SuppressWarnings( "unchecked" )
     static List< String > stringList( final Object o ) {
         if ( o == null ) return List.of();

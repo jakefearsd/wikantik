@@ -52,11 +52,15 @@ import java.util.stream.Collectors;
  * <p>Every overridable step ({@code checkStaticPermission}, {@code isPermitted}, {@code hasRoleOrPrincipal},
  * {@code resolvePrincipal}, {@code isPrivateClusterText}) is called on the {@code owner} passed in, the manager
  * whose public method is running, never on a captured reference, so a subclass or a test spy of the manager sees
- * exactly the calls it saw before this logic moved here.</p>
+ * every one of those calls.</p>
  */
 final class AccessDecider {
 
-    /** Outcome of a pure (event-free) authorization evaluation; {@code reason} is null when allowed. */
+    /**
+     * Outcome of a pure (event-free) authorization evaluation. {@code reason} is null when allowed; otherwise one of
+     * {@code no-session}, {@code policy-denied}, {@code admin-edit-only}, {@code private-cluster} or {@code acl-denied},
+     * recorded as the {@code reason} attribute of the {@code ACCESS_DENIED} event (so these values are audit contract).
+     */
     record Decision( boolean allowed, String reason ) {}
 
     private static final Decision ALLOWED = new Decision( true, null );
@@ -138,14 +142,10 @@ final class AccessDecider {
         // runs a full flexmark parse (plus a second inside collectLinks) to populate [{SET}]
         // page variables that no part of an authorization decision reads; inline
         // [{ALLOW ...}] ACLs are resolved by DefaultAclManager from the raw page text behind
-        // its own version-keyed cache. filterViewable() below already loads this way --
-        // decide() was simply the un-migrated sibling.
+        // its own version-keyed cache. filterViewable() loads pages the same way.
         //
-        // The 2026-09-25 profiling campaign measured refreshMetadata at 13.65% of ALL CPU and
-        // the full caller chains put ~90% of it through THIS line: 74% via checkPermission,
-        // 12% via isPermitted, and 3% via DefaultLuceneSearcher.findPages -- which had
-        // already been migrated to the metadata-free accessor only for decide() to undo it
-        // on the very next call.
+        // Profiling (2026-09-25) measured refreshMetadata at 13.65% of ALL CPU, ~90% of it
+        // reached through this line (checkPermission, isPermitted and DefaultLuceneSearcher.findPages).
         final Page page = managers.pageManager().getPageWithoutMetadata( pageName, PageProvider.LATEST_VERSION );
         // The private-cluster rule comes before the page's own rules, so a page rule can only narrow it (the
         // effective access is the intersection). AllPermission and the bootstrap admin returned above.

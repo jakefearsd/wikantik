@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Tests for the backup tooling: backup.sh manifest/metrics emission and
-# nas-pull.sh dry-run. Pure filesystem + grep style — no real PG, no real
-# ssh. Stubs pg_dump/psql/rsync/curl on PATH so the scripts run offline.
+# Tests for the backup tooling: docker/backup/backup.sh manifest and metrics emission, and
+# bin/backup/nas-pull.sh (dry run, and the textfile heartbeat of a full pull). No real PostgreSQL, ssh or NAS.
+# Stubs on PATH: pg_dump (prints a two-line fake dump), psql (prints 0, whatever it is asked) and rsync (exits 0;
+# the dry-run case reads the command line nas-pull.sh prints instead of running it). None of them reads or
+# writes a database or a remote host. Usage: bin/tests/test-backup.sh   Output: `ok:` lines, then ALL BACKUP TESTS PASSED.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -154,5 +156,58 @@ EOF
 }
 
 test_nas_pull_textfile_heartbeat
+
+# make_nas_sandbox -> a pull sandbox: a valid LATEST daily snapshot, one old daily snapshot (mtime 200 days ago), an
+# rsync stub that exits $RSYNC_RC (default 0) and an env file. Echoes the directory.
+make_nas_sandbox() {
+    local tmp; tmp="$(mktemp -d)"; TMPS+=("${tmp}")
+    mkdir -p "${tmp}/bin" "${tmp}/dest/daily/2026-05-23" "${tmp}/dest/daily/2025-01-01" "${tmp}/textfile"
+    ( cd "${tmp}/dest/daily/2026-05-23" \
+        && echo db > db.sql && sha256sum db.sql > checksums.sha256 )
+    printf '2026-05-23\n' > "${tmp}/dest/daily/LATEST"
+    touch -d '200 days ago' "${tmp}/dest/daily/2025-01-01"
+    # shellcheck disable=SC2016  # the stub expands this when it runs
+    printf '#!/bin/sh\nexit "${RSYNC_RC:-0}"\n' > "${tmp}/bin/rsync"
+    chmod +x "${tmp}/bin/rsync"
+    cat > "${tmp}/nas-pull.env" <<EOF
+DOCKER1_HOST=docker1.invalid
+DOCKER1_USER=backup-reader
+DOCKER1_BACKUP_DIR=/srv/backups
+NAS_DEST=${tmp}/dest
+TEXTFILE_DIR=${tmp}/textfile
+EOF
+    echo "${tmp}"
+}
+
+# A failed rsync must stop the run before anything is pruned or reported as a success: pruning after an incomplete
+# pull would delete the only older copies while the newest could not be fetched.
+test_nas_pull_rsync_failure_keeps_snapshots() {
+    local tmp rc=0; tmp="$(make_nas_sandbox)"
+    RSYNC_RC=23 PATH="${tmp}/bin:${PATH}" bin/backup/nas-pull.sh --env "${tmp}/nas-pull.env" >/dev/null 2>&1 || rc=$?
+    [[ "${rc}" == 23 ]] || fail "a failed rsync must end the run with rsync's status, got ${rc}"
+    [[ -d "${tmp}/dest/daily/2025-01-01" ]] || fail "snapshots were pruned although the pull failed"
+    [[ ! -e "${tmp}/textfile/wikantik_backup_offsite.prom" ]] || fail "a heartbeat was written although the pull failed"
+    ok "nas-pull: a failed rsync prunes nothing and writes no heartbeat"
+}
+test_nas_pull_rsync_failure_keeps_snapshots
+
+# A snapshot whose checksums do not match fails the run (exit 1) and the heartbeat says so without moving the
+# last-success time; an old snapshot is still pruned and the newest is kept.
+test_nas_pull_checksum_failure() {
+    local tmp rc=0 prom; tmp="$(make_nas_sandbox)"
+    prom="${tmp}/textfile/wikantik_backup_offsite.prom"
+    printf 'wikantik_backup_offsite_last_success_timestamp_seconds 1234\n' > "${prom}"
+    echo tampered > "${tmp}/dest/daily/2026-05-23/db.sql"
+    PATH="${tmp}/bin:${PATH}" bin/backup/nas-pull.sh --env "${tmp}/nas-pull.env" >"${tmp}/out" 2>&1 || rc=$?
+    [[ "${rc}" == 1 ]] || fail "a checksum failure must exit 1, got ${rc}: $(cat "${tmp}/out")"
+    grep -q "checksum verification FAILED" "${tmp}/out" || fail "the failure was not reported: $(cat "${tmp}/out")"
+    grep -q "wikantik_backup_offsite_last_exit_status 1" "${prom}" || fail "the heartbeat does not report the failure"
+    grep -q "wikantik_backup_offsite_last_success_timestamp_seconds 1234$" "${prom}" \
+        || fail "a failed run moved the last-success time: $(cat "${prom}")"
+    [[ -d "${tmp}/dest/daily/2026-05-23" ]] || fail "the newest snapshot was removed"
+    [[ ! -d "${tmp}/dest/daily/2025-01-01" ]] || fail "the snapshot older than the retention was not pruned"
+    ok "nas-pull: a checksum failure exits 1, keeps the last-success time, still prunes only what is old"
+}
+test_nas_pull_checksum_failure
 
 echo "ALL BACKUP TESTS PASSED"

@@ -32,7 +32,9 @@
 #   JAVA_HOME                           JDK 25+ used for the version check
 #   POSTGRES_USER / POSTGRES_PASSWORD   app role for migrate.sh (default wikantik / empty)
 #   POSTGRES_HOST                       database host (default localhost)
-# Migrations are skipped silently when bin/db/migrate.sh or ROOT.xml is absent.
+# A missing ROOT.xml stops the run before Tomcat is touched (no datasource, so nothing
+# to migrate and nothing that could serve); a missing bin/db/migrate.sh is a WARNING and
+# Tomcat is started anyway, because whether migrations are pending cannot be known.
 # Exit codes: 0 success · 1 any precondition, shutdown or migration failure
 
 set -euo pipefail
@@ -52,6 +54,12 @@ CONTEXT_XML="${TOMCAT_DIR}/conf/Catalina/localhost/ROOT.xml"
 if [[ ! -d "${TOMCAT_DIR}" ]]; then
     echo "ERROR: ${TOMCAT_DIR} does not exist." >&2
     echo "       Run bin/deploy-local.sh for first-time setup." >&2
+    exit 1
+fi
+
+if [[ ! -f "${CONTEXT_XML}" ]]; then
+    echo "ERROR: ${CONTEXT_XML} not found: the app has no datasource, so there is nothing to migrate and it could not run." >&2
+    echo "       Run bin/deploy-local.sh, which renders it from .env." >&2
     exit 1
 fi
 
@@ -148,7 +156,9 @@ echo "WAR redeployed."
 # the app role (POSTGRES_USER from .env, default wikantik) exactly like
 # deploy-local.sh — the local setup has no separate `migrate` role.
 MIGRATE_SH="${REPO_ROOT}/bin/db/migrate.sh"
-if [[ -f "${MIGRATE_SH}" && -f "${CONTEXT_XML}" ]]; then
+if [[ ! -f "${MIGRATE_SH}" ]]; then
+    echo "WARNING: ${MIGRATE_SH} not found: pending migrations were NOT applied. Tomcat is started on the schema as it is." >&2
+else
     # Source .env for DB credentials (gitignored; the same file deploy-local.sh reads).
     ENV_FILE="${REPO_ROOT}/.env"
     if [[ -f "${ENV_FILE}" ]]; then

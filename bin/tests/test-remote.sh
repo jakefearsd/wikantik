@@ -1,6 +1,22 @@
 #!/usr/bin/env bash
-# Smoke tests for bin/remote.sh and the prod compose change.
-# Pure dry-run + grep style — no real ssh, no real docker.
+# Tests for bin/remote.sh (deploy, rollback, restore, status, schema check, pg handoff hints, LOCAL_ENV_FILE) in
+# both topologies, and for the prod compose changes it depends on. Nothing leaves this machine.
+#
+# Three styles, all against a COPY of remote.sh in a scratch sandbox with a made-up remote.env
+# (REMOTE_HOST=test.example.invalid; the real remote.env and .env are never read):
+#   - dry-run: remote.sh --dry-run prints each ssh/rsync command instead of running it; the output is grepped.
+#     For the single topology it is compared exactly with the recorded traces in bin/tests/remote-single-traces/
+#     (<subcommand>.trace, the dry-run output with the sandbox path replaced by @SANDBOX@ and the lines that ship
+#     the blue/green tooling removed); to change one on purpose, replace it with the new `_trace` output.
+#   - stubbed run: PATH-first stubs `docker` (a tag table: save/load/tag/image/inspect/run/compose/rmi, no daemon),
+#     `ssh` (runs the remote command LOCALLY with bash -c, except flock, `bash -s` pruning and the knobs
+#     PROBE_FAIL/DROP_SSH/PRUNE_RC, which it answers), `rsync` (logs its argv, copies nothing), `curl` (exit
+#     $CURL_RC, the health check) and a logging container.sh/bluegreen.sh in the sandbox repo. They record call
+#     order in order.log; each case sets the knobs it needs (CHECK_RC, TEST_RCS, BG, NOIMAGE, ...) in its environment.
+#     The stubs do not model a registry, image layers, real health or a real database.
+#   - real `docker compose config` on the checked-in compose files, with an empty scratch .env (see below);
+#     it renders configuration only and never starts a container.
+# Usage: bin/tests/test-remote.sh   Output: `ok:` per case; the first failure exits 1. Needs docker with compose.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -95,10 +111,8 @@ test_prod_pages_bind_mount() {
 test_prod_pages_bind_mount
 
 # --- compose: the base compose must carry the wikantik build context ---
-# Regression guard. The build context used to live only in
-# docker-compose.prod.yml; both `container.sh build` and `remote.sh deploy`
-# build against the *base* compose, so a base with no wikantik `build:` makes
-# the build a silent no-op ("No services to build") that ships a stale image.
+# Both `container.sh build` and `remote.sh deploy` build against the *base* compose (docker-compose.yml), so a
+# base with no wikantik `build:` makes the build a silent no-op ("No services to build") that ships a stale image.
 test_base_compose_has_wikantik_build() {
     local out
     # Asserting the context resolves to ${COMPOSE_TMP} is NOT a tautology: the
@@ -109,7 +123,7 @@ test_base_compose_has_wikantik_build() {
     out="$(docker compose --project-directory "${COMPOSE_TMP}" \
            -f docker-compose.yml config 2>/dev/null)" \
         || fail "docker compose config rejected the base compose"
-    echo "${out}" | grep -q "context: ${COMPOSE_TMP}" \
+    grep -q "context: ${COMPOSE_TMP}" <<<"${out}" \
         || fail "base docker-compose.yml has no relative wikantik build context"
     ok "base compose carries the wikantik build context"
 }
@@ -140,7 +154,7 @@ test_connection_budget() {
         || fail "docker compose config rejected prod overlay"
     local pc; pc="$(check_budget prod "${prod}" "docker-compose.yml + docker-compose.prod.yml")"
     for want in shared_buffers=256MB work_mem=32MB maintenance_work_mem=128MB; do
-        echo "${pc}" | grep -qx "${want}" || fail "prod db command lost ${want}"
+        grep -qx "${want}" <<<"${pc}" || fail "prod db command lost ${want}"
     done
     cloud="$(WIKANTIK_IMAGE=example.invalid/wikantik:0 \
              docker compose --project-directory "${COMPOSE_TMP}" --profile bundled-db \
@@ -205,7 +219,7 @@ test_remote_sh_help_lists_subcommands() {
     out="$(bin/remote.sh --help 2>&1)" || fail "remote.sh --help returned non-zero"
     for sub in bootstrap deploy rollback up down restart logs shell psql migrate \
                status pages-push pages-pull backup-trigger backup-pull restore pg-upgrade pg-rollback; do
-        echo "${out}" | grep -qw "${sub}" \
+        grep -qw "${sub}" <<<"${out}" \
             || fail "--help did not mention subcommand ${sub}"
     done
     ok "--help lists all subcommands"
@@ -218,7 +232,7 @@ _body_missing_env() {
     local out exit_code=0
     out="$("${FAKE_ENV}/bin/remote.sh" status 2>&1)" || exit_code=$?
     [[ "${exit_code}" -ne 0 ]] || fail "status with no remote.env returned 0; expected non-zero"
-    echo "${out}" | grep -q "remote.env" \
+    grep -q "remote.env" <<<"${out}" \
         || fail "missing-env error did not mention remote.env: ${out}"
 }
 test_missing_env_clear_error() {
@@ -232,7 +246,7 @@ _body_missing_required_var() {
     local out exit_code=0
     out="$("${FAKE_ENV}/bin/remote.sh" status 2>&1)" || exit_code=$?
     [[ "${exit_code}" -ne 0 ]] || fail "expected non-zero on empty remote.env"
-    echo "${out}" | grep -q "REMOTE_HOST" \
+    grep -q "REMOTE_HOST" <<<"${out}" \
         || fail "missing-var error did not name REMOTE_HOST: ${out}"
 }
 test_missing_required_var_clear_error() {
@@ -250,9 +264,9 @@ _body_helpers_emit_ssh() {
     local out exit_code=0
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run __selftest 2>&1)" || exit_code=$?
     [[ "${exit_code}" -eq 0 ]] || fail "__selftest dry-run exit ${exit_code}: ${out}"
-    echo "${out}" | grep -q "ControlMaster=auto" \
+    grep -q "ControlMaster=auto" <<<"${out}" \
         || fail "_ssh did not include ControlMaster=auto: ${out}"
-    echo "${out}" | grep -q "tester@test.example.invalid" \
+    grep -q "tester@test.example.invalid" <<<"${out}" \
         || fail "_ssh did not target REMOTE_USER@REMOTE_HOST: ${out}"
 }
 test_helpers_emit_ssh_with_controlmaster() {
@@ -266,13 +280,13 @@ _body_passthrough_dry_run() {
     for cmd in up down restart "logs -f" "shell" "psql -- -c \\dt" "migrate"; do
         out="$(eval "${FAKE_ENV}/bin/remote.sh --dry-run ${cmd}" 2>&1)" \
             || fail "dry-run ${cmd} non-zero"
-        echo "${out}" | grep -q "container.sh -e prod" \
+        grep -q "container.sh -e prod" <<<"${out}" \
             || fail "dry-run ${cmd} did not invoke remote container.sh -e prod: ${out}"
     done
 
     # logs default service: wikantik
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run logs 2>&1)"
-    echo "${out}" | grep -q "logs wikantik" \
+    grep -q "logs wikantik" <<<"${out}" \
         || fail "default logs target should be wikantik: ${out}"
 }
 test_passthrough_dry_run() {
@@ -287,22 +301,22 @@ _body_bootstrap_dry_run() {
         || fail "bootstrap dry-run non-zero: ${out}"
 
     # Must check for docker on remote
-    echo "${out}" | grep -q "command -v docker" \
+    grep -q "command -v docker" <<<"${out}" \
         || fail "bootstrap did not check for remote docker: ${out}"
     # Must create the three remote dirs
-    echo "${out}" | grep -q "mkdir -p" \
+    grep -q "mkdir -p" <<<"${out}" \
         || fail "bootstrap did not create remote dirs: ${out}"
-    echo "${out}" | grep -q "/tmp/pages" \
+    grep -q "/tmp/pages" <<<"${out}" \
         || fail "bootstrap did not reference REMOTE_PAGES_DIR: ${out}"
-    echo "${out}" | grep -q "/tmp/backups" \
+    grep -q "/tmp/backups" <<<"${out}" \
         || fail "bootstrap did not reference REMOTE_BACKUP_DIR: ${out}"
     # Must rsync compose files
-    echo "${out}" | grep -q "docker-compose.yml" \
+    grep -q "docker-compose.yml" <<<"${out}" \
         || fail "bootstrap did not rsync compose files: ${out}"
-    echo "${out}" | grep -q "docker-compose.prod.yml" \
+    grep -q "docker-compose.prod.yml" <<<"${out}" \
         || fail "bootstrap did not rsync prod overlay: ${out}"
     # Must NOT run up -d
-    if echo "${out}" | grep -q "container.sh -e prod up"; then
+    if grep -q "container.sh -e prod up" <<<"${out}"; then
         fail "bootstrap must NOT run up -d (that's deploy's job): ${out}"
     fi
 }
@@ -320,21 +334,21 @@ _body_deploy_dry_run_shape() {
 
     # Prior-image snapshot (promoted to :rollback post-load; see
     # test_deploy_rollback_guard for the same-image case).
-    echo "${out}" | grep -q "docker tag wikantik:latest wikantik:__deploy_prev" \
+    grep -q "docker tag wikantik:latest wikantik:__deploy_prev" <<<"${out}" \
         || fail "deploy did not snapshot the prior image: ${out}"
     # Image stream
-    echo "${out}" | grep -q "docker save wikantik:latest" \
+    grep -q "docker save wikantik:latest" <<<"${out}" \
         || fail "deploy did not docker-save the image: ${out}"
-    echo "${out}" | grep -q "docker load" \
+    grep -q "docker load" <<<"${out}" \
         || fail "deploy did not docker-load on the remote: ${out}"
     # Remote up
-    echo "${out}" | grep -q "container.sh -e prod up" \
+    grep -q "container.sh -e prod up" <<<"${out}" \
         || fail "deploy did not up -d on remote: ${out}"
     # Lock acquisition
-    echo "${out}" | grep -q "flock" \
+    grep -q "flock" <<<"${out}" \
         || fail "deploy did not acquire flock: ${out}"
     # rsync .env + compose
-    echo "${out}" | grep -q "docker-compose.prod.yml" \
+    grep -q "docker-compose.prod.yml" <<<"${out}" \
         || fail "deploy did not rsync prod overlay: ${out}"
     # The release's compose files always land: --update would keep a host copy whose mtime is newer
     # (e.g. one shipped from a fresh checkout), silently leaving the previous release's image pins.
@@ -351,7 +365,7 @@ _body_deploy_help() {
     local out
     out="$("${FAKE_ENV}/bin/remote.sh" deploy --help 2>&1)" \
         || fail "deploy --help non-zero"
-    echo "${out}" | grep -q "health-timeout" \
+    grep -q "health-timeout" <<<"${out}" \
         || fail "deploy --help does not document --health-timeout"
 }
 test_deploy_help() {
@@ -366,9 +380,9 @@ _body_deploy_dry_run_builds() {
     local out
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run deploy 2>&1)" \
         || fail "deploy dry-run (with build) non-zero: ${out}"
-    echo "${out}" | grep -q "mvn clean install" \
+    grep -q "mvn clean install" <<<"${out}" \
         || fail "deploy did not run the Maven build: ${out}"
-    echo "${out}" | grep -q "container.sh build" \
+    grep -q "container.sh build" <<<"${out}" \
         || fail "deploy did not build the image via container.sh: ${out}"
 }
 test_deploy_dry_run_builds() {
@@ -381,11 +395,11 @@ _body_rollback_dry_run() {
     local out
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run rollback 2>&1)" \
         || fail "rollback dry-run non-zero: ${out}"
-    echo "${out}" | grep -q "docker tag wikantik:rollback wikantik:latest" \
+    grep -q "docker tag wikantik:rollback wikantik:latest" <<<"${out}" \
         || fail "rollback did not re-promote :rollback: ${out}"
-    echo "${out}" | grep -q "force-recreate wikantik" \
+    grep -q "force-recreate wikantik" <<<"${out}" \
         || fail "rollback did not force-recreate wikantik: ${out}"
-    echo "${out}" | grep -q "flock" \
+    grep -q "flock" <<<"${out}" \
         || fail "rollback did not acquire deploy lock: ${out}"
 }
 test_rollback_dry_run() {
@@ -399,12 +413,12 @@ _body_pages_push_no_delete() {
     mkdir -p "${FAKE_ENV}/some-pages"
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run pages-push "${FAKE_ENV}/some-pages" 2>&1)" \
         || fail "pages-push dry-run non-zero: ${out}"
-    echo "${out}" | grep -q "rsync" \
+    grep -q "rsync" <<<"${out}" \
         || fail "pages-push did not call rsync: ${out}"
-    if echo "${out}" | grep -q -- "--delete"; then
+    if grep -q -- "--delete" <<<"${out}"; then
         fail "pages-push must NOT pass --delete by default: ${out}"
     fi
-    echo "${out}" | grep -q ":/tmp/pages" \
+    grep -q ":/tmp/pages" <<<"${out}" \
         || fail "pages-push did not target REMOTE_PAGES_DIR: ${out}"
 }
 test_pages_push_no_delete_by_default() {
@@ -421,10 +435,10 @@ _body_pages_push_keeps_remote_dir_perms() {
     line="${line//\'*\'/}"   # drop the quoted -e 'ssh -o …' string; only rsync's own flags matter
     # -a implies -p/-g/-o: rsync would copy the LOCAL dir's mode onto the remote pages dir and
     # strip its setgid bit, so files Tomcat writes afterwards come out root:root 0640 (2026-11-09).
-    if echo "${line}" | grep -qE -- ' -[a-zA-Z]*[apgo][a-zA-Z]* '; then
+    if grep -qE -- ' -[a-zA-Z]*[apgo][a-zA-Z]* ' <<<"${line}"; then
         fail "pages-push must not preserve perms/group/owner (-a/-p/-g/-o): ${line}"
     fi
-    echo "${line}" | grep -q -- ' -rltvz ' \
+    grep -q -- ' -rltvz ' <<<"${line}" \
         || fail "pages-push should sync with -rltvz: ${line}"
 }
 test_pages_push_keeps_remote_dir_perms() {
@@ -438,7 +452,7 @@ _body_pages_push_mirror() {
     # --mirror --yes skips the confirmation prompt in scripted use.
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run pages-push "${FAKE_ENV}/some-pages" --mirror --yes 2>&1)" \
         || fail "pages-push --mirror dry-run non-zero: ${out}"
-    echo "${out}" | grep -q -- "--delete" \
+    grep -q -- "--delete" <<<"${out}" \
         || fail "pages-push --mirror must pass --delete: ${out}"
 }
 test_pages_push_mirror_passes_delete() {
@@ -450,9 +464,9 @@ _body_pages_pull_dry_run() {
     local out
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run pages-pull "${FAKE_ENV}/dest" 2>&1)" \
         || fail "pages-pull dry-run non-zero: ${out}"
-    echo "${out}" | grep -q ":/tmp/pages/" \
+    grep -q ":/tmp/pages/" <<<"${out}" \
         || fail "pages-pull did not read from REMOTE_PAGES_DIR: ${out}"
-    if echo "${out}" | grep -q -- "--delete"; then
+    if grep -q -- "--delete" <<<"${out}"; then
         fail "pages-pull must never pass --delete (read-only): ${out}"
     fi
 }
@@ -469,21 +483,21 @@ _body_backup_subcommands() {
     local out
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run backup-trigger 2>&1)" \
         || fail "backup-trigger dry-run non-zero: ${out}"
-    echo "${out}" | grep -q "container.sh -e prod backup" \
+    grep -q "container.sh -e prod backup" <<<"${out}" \
         || fail "backup-trigger did not invoke remote backup: ${out}"
-    echo "${out}" | grep -q "daily" \
+    grep -q "daily" <<<"${out}" \
         || fail "backup-trigger default tier should be daily: ${out}"
 
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run backup-pull 2026-05-14 2>&1)" \
         || fail "backup-pull dry-run non-zero: ${out}"
-    echo "${out}" | grep -q "/tmp/backups/" \
+    grep -q "/tmp/backups/" <<<"${out}" \
         || fail "backup-pull did not source REMOTE_BACKUP_DIR: ${out}"
 
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run restore /backups/daily/2026-05-14 2>&1)" \
         || fail "restore dry-run non-zero: ${out}"
-    echo "${out}" | grep -q "container.sh -e prod restore" \
+    grep -q "container.sh -e prod restore" <<<"${out}" \
         || fail "restore did not invoke remote restore: ${out}"
-    echo "${out}" | grep -q "flock" \
+    grep -q "flock" <<<"${out}" \
         || fail "restore did not acquire deploy lock: ${out}"
 }
 test_backup_subcommands_dry_run() {
@@ -497,7 +511,7 @@ _body_status_dry_run() {
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run status 2>&1)" \
         || fail "status dry-run non-zero: ${out}"
     for needle in "container.sh -e prod ps" "/api/health" "df " "du " "logs --tail"; do
-        echo "${out}" | grep -qF "${needle}" \
+        grep -qF "${needle}" <<<"${out}" \
             || fail "status missing '${needle}': ${out}"
     done
 }
@@ -507,15 +521,15 @@ test_status_dry_run() {
 }
 test_status_dry_run
 
-# --- Error-path tests (Phase 6, Task C) ---
+# --- Error paths: unknown subcommand, missing or incomplete remote.env, failed steps ---
 
 _body_unknown_subcommand() {
     local out exit_code=0
     out="$("${FAKE_ENV}/bin/remote.sh" foobar 2>&1)" || exit_code=$?
     [[ "${exit_code}" -eq 2 ]] || fail "unknown subcommand should exit 2, got ${exit_code}: ${out}"
-    echo "${out}" | grep -q "foobar" \
+    grep -q "foobar" <<<"${out}" \
         || fail "unknown-subcommand error did not echo the bad name: ${out}"
-    echo "${out}" | grep -qi "unknown subcommand" \
+    grep -qi "unknown subcommand" <<<"${out}" \
         || fail "unknown-subcommand error did not say 'unknown subcommand': ${out}"
 }
 test_unknown_subcommand_errors() {
@@ -528,7 +542,7 @@ _body_pages_push_missing_local_dir() {
     local out exit_code=0
     out="$("${FAKE_ENV}/bin/remote.sh" pages-push 2>&1)" || exit_code=$?
     [[ "${exit_code}" -eq 2 ]] || fail "pages-push (no LOCAL_DIR) should exit 2, got ${exit_code}: ${out}"
-    echo "${out}" | grep -q "missing LOCAL_DIR" \
+    grep -q "missing LOCAL_DIR" <<<"${out}" \
         || fail "pages-push error did not mention 'missing LOCAL_DIR': ${out}"
 }
 test_pages_push_missing_local_dir() {
@@ -541,7 +555,7 @@ _body_pages_push_not_a_directory() {
     local out exit_code=0
     out="$("${FAKE_ENV}/bin/remote.sh" pages-push /nonexistent/path 2>&1)" || exit_code=$?
     [[ "${exit_code}" -eq 2 ]] || fail "pages-push (bad dir) should exit 2, got ${exit_code}: ${out}"
-    echo "${out}" | grep -q "not a directory" \
+    grep -q "not a directory" <<<"${out}" \
         || fail "pages-push error did not mention 'not a directory': ${out}"
 }
 test_pages_push_not_a_directory() {
@@ -554,7 +568,7 @@ _body_restore_missing_path() {
     local out exit_code=0
     out="$("${FAKE_ENV}/bin/remote.sh" restore 2>&1)" || exit_code=$?
     [[ "${exit_code}" -eq 2 ]] || fail "restore (no path) should exit 2, got ${exit_code}: ${out}"
-    echo "${out}" | grep -q "missing REMOTE_PATH" \
+    grep -q "missing REMOTE_PATH" <<<"${out}" \
         || fail "restore error did not mention 'missing REMOTE_PATH': ${out}"
 }
 test_restore_missing_path_errors() {
@@ -568,7 +582,7 @@ _body_deploy_health_timeout_equals() {
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build --health-timeout=120 2>&1)" \
         || fail "deploy --health-timeout=120 dry-run non-zero: ${out}"
     # cmd_deploy emits a "[dry-run] poll ... up to <N>s" line — assert 120 lands there.
-    echo "${out}" | grep -qE "up to 120s" \
+    grep -qE "up to 120s" <<<"${out}" \
         || fail "deploy did not propagate --health-timeout=120 (no 'up to 120s' line): ${out}"
 }
 test_deploy_health_timeout_flag_equals() {
@@ -581,7 +595,7 @@ _body_deploy_health_timeout_space() {
     local out
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build --health-timeout 120 2>&1)" \
         || fail "deploy --health-timeout 120 dry-run non-zero: ${out}"
-    echo "${out}" | grep -qE "up to 120s" \
+    grep -qE "up to 120s" <<<"${out}" \
         || fail "deploy did not propagate --health-timeout 120 (no 'up to 120s' line): ${out}"
 }
 test_deploy_health_timeout_flag_space() {
@@ -590,29 +604,47 @@ test_deploy_health_timeout_flag_space() {
 }
 test_deploy_health_timeout_flag_space
 
+# A health timeout that is not a whole number of seconds, or a flag without its value, is a usage error (exit 2)
+# before anything runs; it used to reach the shell's arithmetic or die with an unbound variable (exit 1).
+_body_deploy_health_timeout_invalid() {
+    local out rc
+    local -a cases=("--health-timeout=abc" "--health-timeout" "--health-timeout --skip-build")
+    local args
+    for args in "${cases[@]}"; do
+        local -a argv=(); read -r -a argv <<< "${args}"
+        rc=0; out="$("${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build "${argv[@]}" 2>&1)" || rc=$?
+        [[ "${rc}" == 2 ]] || fail "deploy ${args}: expected exit 2, got ${rc}: ${out}"
+        grep -q "health timeout" <<<"${out}" || fail "deploy ${args}: the error does not name the health timeout: ${out}"
+    done
+    rc=0; out="$(HEALTH_TIMEOUT=soon "${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build 2>&1)" || rc=$?
+    [[ "${rc}" == 2 ]] || fail "HEALTH_TIMEOUT=soon: expected exit 2, got ${rc}: ${out}"
+}
+test_deploy_health_timeout_invalid() {
+    with_fake_env _body_deploy_health_timeout_invalid
+    ok "deploy refuses a non-numeric or missing health timeout with exit 2"
+}
+test_deploy_health_timeout_invalid
+
 # --- rollback target must survive a repeat deploy of the same image ---
 #
-# Regression guard for the 2.3.12 deploy: step 5 used to run an unconditional
-# `docker tag wikantik:latest wikantik:rollback` *before* loading the new image.
-# Re-running a deploy (retry, double-invoke, idempotent re-deploy) therefore
-# copied the just-deployed image onto :rollback, destroying the only rollback
-# target — prod ended up with :rollback == :latest == 2.3.12 and nothing to
-# roll back to. The prior image is now parked under a temp tag and promoted to
+# Re-running a deploy (retry, double-invoke, idempotent re-deploy) must not copy the just-deployed image onto
+# :rollback, which would destroy the only rollback target (:rollback == :latest, nothing to roll back to).
+# The prior image is parked under a temp tag and promoted to
 # :rollback only once the new image's ID is known to differ.
 _body_deploy_rollback_guard() {
     local out
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build 2>&1)" \
         || fail "deploy dry-run non-zero: ${out}"
 
-    echo "${out}" | grep -q "wikantik:__deploy_prev" \
+    grep -q "wikantik:__deploy_prev" <<<"${out}" \
         || fail "deploy did not park the prior image under a temp tag: ${out}"
     # The promote decision must be conditional on the IDs differing.
-    echo "${out}" | grep -q 'rollback target left unchanged' \
+    grep -q 'rollback target left unchanged' <<<"${out}" \
         || fail "deploy has no same-image branch that preserves :rollback: ${out}"
-    echo "${out}" | grep -q "docker tag wikantik:__deploy_prev wikantik:rollback" \
+    grep -q "docker tag wikantik:__deploy_prev wikantik:rollback" <<<"${out}" \
         || fail "deploy never promotes the prior image to :rollback: ${out}"
     # The old unconditional pre-load tagging must be gone.
-    echo "${out}" | grep -q "docker tag wikantik:latest wikantik:rollback" \
+    grep -q "docker tag wikantik:latest wikantik:rollback" <<<"${out}" \
         && fail "deploy still unconditionally tags :latest as :rollback: ${out}"
     return 0
 }
@@ -632,9 +664,9 @@ _body_deploy_verifies_running_image() {
     local out
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build 2>&1)" \
         || fail "deploy dry-run non-zero: ${out}"
-    echo "${out}" | grep -q "deployed image is not the running image" \
+    grep -q "deployed image is not the running image" <<<"${out}" \
         || fail "deploy does not verify the running container matches :latest: ${out}"
-    echo "${out}" | grep -q "container.sh -e prod ps -q wikantik" \
+    grep -q "container.sh -e prod ps -q wikantik" <<<"${out}" \
         || fail "deploy does not resolve the running container via compose: ${out}"
 }
 test_deploy_verifies_running_image() {
@@ -652,16 +684,16 @@ _body_deploy_prunes_old_releases() {
     local out up_line prune_line
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build 2>&1)" \
         || fail "deploy dry-run non-zero: ${out}"
-    echo "${out}" | grep -q "org.opencontainers.image.version" \
+    grep -q "org.opencontainers.image.version" <<<"${out}" \
         || fail "deploy does not read the version label to tag the image: ${out}"
-    echo "${out}" | grep -q "bash -s -- --keep 2 --image wikantik --image ghcr.io/jakefearsd/wikantik" \
+    grep -q "bash -s -- --keep 2 --image wikantik --image ghcr.io/jakefearsd/wikantik" <<<"${out}" \
         || fail "deploy does not prune the target to 2 backups: ${out}"
     up_line="$(echo "${out}" | grep -n "container.sh -e prod up -d" | head -1 | cut -d: -f1)"
     prune_line="$(echo "${out}" | grep -n "bash -s -- --keep" | head -1 | cut -d: -f1)"
     [[ "${prune_line}" -gt "${up_line}" ]] || fail "deploy prunes before the new image is up: ${out}"
     out="$(ROLLBACK_KEEP=1 "${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build 2>&1)" \
         || fail "deploy dry-run with ROLLBACK_KEEP non-zero: ${out}"
-    echo "${out}" | grep -q "bash -s -- --keep 1 " || fail "ROLLBACK_KEEP is not honored: ${out}"
+    grep -q "bash -s -- --keep 1 " <<<"${out}" || fail "ROLLBACK_KEEP is not honored: ${out}"
     local exit_code=0
     out="$(ROLLBACK_KEEP='1; reboot' "${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build 2>&1)" || exit_code=$?
     [[ "${exit_code}" -eq 2 ]] || fail "a malformed ROLLBACK_KEEP should exit 2, got ${exit_code}: ${out}"
@@ -817,9 +849,9 @@ _body_rollback_to_version() {
     local out exit_code=0
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run rollback --to 2.3.10 2>&1)" \
         || fail "rollback --to dry-run non-zero: ${out}"
-    echo "${out}" | grep -q "wikantik:2.3.10" \
+    grep -q "wikantik:2.3.10" <<<"${out}" \
         || fail "rollback --to 2.3.10 did not target the version tag: ${out}"
-    echo "${out}" | grep -q "force-recreate wikantik" \
+    grep -q "force-recreate wikantik" <<<"${out}" \
         || fail "rollback --to did not force-recreate: ${out}"
 
     # A malformed version must be rejected before any ssh happens.
@@ -1005,10 +1037,10 @@ _body_rollback_two_steps() {
 _body_schema_check_dry_run() {
     local out
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build 2>&1)" || fail "deploy dry-run: ${out}"
-    echo "${out}" | grep -q 'contract-check deploy' || fail "deploy dry-run does not show the check: ${out}"
-    echo "${out}" | grep -q -- 'run --rm --no-deps -T wikantik' || fail "deploy dry-run check is not a one-off run: ${out}"
+    grep -q 'contract-check deploy' <<<"${out}" || fail "deploy dry-run does not show the check: ${out}"
+    grep -q -- 'run --rm --no-deps -T wikantik' <<<"${out}" || fail "deploy dry-run check is not a one-off run: ${out}"
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run rollback 2>&1)" || fail "rollback dry-run: ${out}"
-    echo "${out}" | grep -q 'contract-check rollback' || fail "rollback dry-run does not show the check: ${out}"
+    grep -q 'contract-check rollback' <<<"${out}" || fail "rollback dry-run does not show the check: ${out}"
     "${FAKE_ENV}/bin/remote.sh" deploy --help | grep -q 'schema check' || fail "deploy --help does not mention the schema check"
     "${FAKE_ENV}/bin/remote.sh" rollback --help | grep -q 'schema check' || fail "rollback --help does not mention the schema check"
     local cmd
@@ -1082,8 +1114,7 @@ test_schema_check
 # --- blue/green topology (spec D5) ---
 #
 # 1. Single topology must not change in any observable way: the dry-run trace of each subcommand equals the one
-#    captured BEFORE this feature (bin/tests/remote-single-traces/), apart from the rsync lines that ship the
-#    blue/green tooling. @SANDBOX@ stands for the throwaway directory the script runs from.
+#    recorded in bin/tests/remote-single-traces/, apart from the rsync lines that ship the blue/green tooling. @SANDBOX@ stands for the throwaway directory the script runs from.
 _trace() { # _trace ARGS...  -> dry-run output, sandbox path normalised, shipping lines removed
     PATH="${FAKE_ENV}/trace-shim:${PATH}" "${FAKE_ENV}/bin/remote.sh" --dry-run "$@" 2>&1 | sed "s#${FAKE_ENV}#@SANDBOX@#g" \
         | grep -v -e 'bin/bluegreen.sh' -e 'docker-compose.bluegreen.yml' || true

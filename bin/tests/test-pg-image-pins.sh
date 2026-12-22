@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# Guards the PostgreSQL major pins: the pom tag drives every other pin.
+# Guards the PostgreSQL major pins: the <pgvector.image> tag in pom.xml (pgvector/pgvector:<ver>-pg<major>) drives
+# every other pin, which must agree with it: the db image digest and pgdata<major> volume in docker-compose.yml,
+# PostgresTestDb.java, the VERIFY_PG_IMAGE default in bin/backup/verify-restore.sh and the backup sidecar image
+# (postgres:<major>.N-alpine@sha256:...) in docker-compose.prod.yml and docker-compose.cloud.yml.
+# Reads files only: no stubs, no docker, no network. Run from anywhere; it changes to the repository root.
+# Output: the pin found, then PASS or one FAIL line per disagreement (exit 1).
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "${ROOT}" || exit 1

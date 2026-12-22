@@ -11,6 +11,8 @@
 #   BASE_URL env var overrides the default (docker1 prod).
 set -uo pipefail
 
+case "${1:-}" in -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+
 DUR="${1:?duration seconds required}"
 OUT="${2:?output prefix required (path without .log)}"
 BASE="${BASE_URL:-http://docker1:8080}"

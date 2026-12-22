@@ -46,6 +46,16 @@ for f in lib/wikantik-custom.properties lib/wikantik-mcp.properties conf/Catalin
 done
 ok "all-unset and all-empty optional env render identical ${#OPTIONAL[@]}-var output"
 
+# ROOT.xml must stay well-formed, and give the value back, whatever the database credentials contain.
+SPECIAL='a&b<c>"d$e\f'
+render "${TMP}/special" POSTGRES_USER="${SPECIAL}" POSTGRES_PASSWORD="${SPECIAL}"
+python3 -I - "${TMP}/special/conf/Catalina/localhost/ROOT.xml" "${SPECIAL}" <<'PY' || fail "ROOT.xml does not carry credentials with XML characters"
+import sys, xml.etree.ElementTree as ET
+resource = ET.parse(sys.argv[1]).getroot().find("Resource")
+sys.exit(not (resource.get("username") == resource.get("password") == sys.argv[2]))
+PY
+ok "ROOT.xml escapes database credentials"
+
 # Baseline must not carry any opt-in block.
 PROPS="${TMP}/unset/lib/wikantik-custom.properties"
 for key in 'embedding.batch-size' 'embedding.commit-batch-size' 'wikantik.sso.' \

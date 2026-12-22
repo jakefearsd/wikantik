@@ -10,7 +10,8 @@
 #
 # Style: PATH-shimmed `docker`/`curl` (like test-backup.sh) — no containers
 # are started. The two compose `config` checks use the real docker CLI but
-# never bring anything up.
+# never bring anything up. Blue/green cases run a sandbox copy of container.sh with a stub bin/bluegreen.sh.
+# Usage: bin/tests/test-container.sh   Output: one `ok:` line per case, then ALL PASSED; the first failure exits 1.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -20,7 +21,8 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 ok()   { echo "ok: $*"; }
 
 TMP="$(mktemp -d)"
-trap 'rm -rf "${TMP}"' EXIT
+COMPOSE_TMP="$(mktemp -d)"
+trap 'rm -rf "${TMP}" "${COMPOSE_TMP}"' EXIT
 
 # --- hermetic stand-in for the real docker-compose.yml's `env_file: .env` ---
 #
@@ -44,7 +46,6 @@ trap 'rm -rf "${TMP}"' EXIT
 # now resolves against that scratch dir, so a declared `context: .` surfaces
 # as ${COMPOSE_TMP}. The build-context assertion below relies on exactly that
 # — see the comment there.
-COMPOSE_TMP="$(mktemp -d)"
 : > "${COMPOSE_TMP}/.env"
 
 # --- shim: record every docker/curl call (args + WIKANTIK_HOST_PORT), succeed ---
@@ -108,11 +109,11 @@ test_smoke_test_invocation() {
     local up_call
     up_call="$(grep -E '(^| )up( |$)' "${TMP}/docker.calls")" \
         || fail "smoke-test never invoked docker compose up"
-    echo "${up_call}" | grep -q -- "-f docker-compose.yml" \
+    grep -q -- "-f docker-compose.yml" <<<"${up_call}" \
         || fail "smoke-test up is missing the BASE compose file (overlay is not standalone)"
-    echo "${up_call}" | grep -q -- "-f docker-compose.test.yml" \
+    grep -q -- "-f docker-compose.test.yml" <<<"${up_call}" \
         || fail "smoke-test up is missing the test overlay"
-    echo "${up_call}" | grep -q -- "-p wikantik-test" \
+    grep -q -- "-p wikantik-test" <<<"${up_call}" \
         || fail "smoke-test up is missing -p wikantik-test (down -v could hit dev/prod volumes)"
 
     grep -q "^18080$" "${TMP}/docker.env" \
@@ -123,9 +124,9 @@ test_smoke_test_invocation() {
     local down_call
     down_call="$(grep -E '(^| )down( |$)' "${TMP}/docker.calls")" \
         || fail "smoke-test never tore the stack down"
-    echo "${down_call}" | grep -q -- "-f docker-compose.yml" \
+    grep -q -- "-f docker-compose.yml" <<<"${down_call}" \
         || fail "smoke-test down is missing the base compose file"
-    echo "${down_call}" | grep -q -- "-p wikantik-test" \
+    grep -q -- "-p wikantik-test" <<<"${down_call}" \
         || fail "smoke-test down is missing -p wikantik-test"
     ok "smoke-test runs base + overlay under -p wikantik-test on 18080"
 }
@@ -141,16 +142,28 @@ test_smoke_test_respects_port_override() {
 }
 test_smoke_test_respects_port_override
 
+# --- -e / --env without a value is a usage error (exit 2), not an unbound variable (exit 1) ---
+test_env_flag_without_value() {
+    local flag rc
+    for flag in -e --env; do
+        rc=0; run_shimmed -- "${flag}" >"${TMP}/envflag.out" 2>&1 || rc=$?
+        [[ "${rc}" == 2 ]] || fail "${flag} without a value: expected exit 2, got ${rc}: $(cat "${TMP}/envflag.out")"
+        grep -q "needs a value" "${TMP}/envflag.out" || fail "${flag} without a value: no explanation: $(cat "${TMP}/envflag.out")"
+    done
+    ok "-e / --env without a value exits 2"
+}
+test_env_flag_without_value
+
 # --- -e test must select base + overlay + project, same as smoke-test ---
 test_env_test_invocation() {
     run_shimmed -- -e test ps >/dev/null || fail "-e test ps returned non-zero under shims"
     local call
     call="$(cat "${TMP}/docker.calls")"
-    echo "${call}" | grep -q -- "-f docker-compose.yml" \
+    grep -q -- "-f docker-compose.yml" <<<"${call}" \
         || fail "-e test is missing the base compose file"
-    echo "${call}" | grep -q -- "-f docker-compose.test.yml" \
+    grep -q -- "-f docker-compose.test.yml" <<<"${call}" \
         || fail "-e test is missing the test overlay"
-    echo "${call}" | grep -q -- "-p wikantik-test" \
+    grep -q -- "-p wikantik-test" <<<"${call}" \
         || fail "-e test is missing -p wikantik-test"
     ok "-e test selects base + overlay under -p wikantik-test"
 }
@@ -163,11 +176,11 @@ test_combined_config_resolves_alt_ports() {
            --project-directory "${COMPOSE_TMP}" \
            -f docker-compose.yml -f docker-compose.test.yml config 2>/dev/null)" \
         || fail "combined base + test overlay was rejected by docker compose config"
-    echo "${out}" | grep -q 'published: "18080"' \
+    grep -q 'published: "18080"' <<<"${out}" \
         || fail "combined config does not publish wikantik on 18080"
-    echo "${out}" | grep -q 'published: "15432"' \
+    grep -q 'published: "15432"' <<<"${out}" \
         || fail "combined config does not publish db on 15432"
-    echo "${out}" | grep -q 'published: "8080"' \
+    grep -q 'published: "8080"' <<<"${out}" \
         && fail "combined config still publishes something on 8080 (bare-metal Tomcat collision)"
     ok "combined test stack publishes 18080/15432 only"
 }

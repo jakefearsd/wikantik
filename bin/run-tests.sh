@@ -254,7 +254,7 @@ EMBED_PORT=11435
 if [[ -z "${IT_EMBED_URL+set}" && -f "${REPO_DIR}/.env" ]]; then  # set-but-empty = use the container
   IT_EMBED_URL="$(grep -E '^IT_EMBED_URL=' "${REPO_DIR}/.env" | tail -1 | cut -d= -f2- | tr -d "\"'" )"
 fi
-IT_EMBED_URL="${IT_EMBED_URL%/}"
+IT_EMBED_URL="${IT_EMBED_URL:-}"; IT_EMBED_URL="${IT_EMBED_URL%/}"   # unset (no .env either) = use the container
 EMBED_URL="${IT_EMBED_URL:-http://localhost:${EMBED_PORT}}"
 # Handed to the IT reactor so the dense module's wikantik-custom.properties (resource
 # filtering) and DenseBundleIT's readiness probe (failsafe system property) both derive

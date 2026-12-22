@@ -51,7 +51,7 @@
 #                                (admin/admin123, must-change-on-first-login)
 #                                via bin/db/seed-users.sql (dev only)
 #   WIKANTIK_DENSE_BACKEND       dense retrieval backend override:
-#                                  inmemory | pgvector | lucene-hnsw (default: ini bundle default = inmemory)
+#                                  inmemory | pgvector | lucene-hnsw (default: ini bundle default = lucene-hnsw)
 #   WIKANTIK_DENSE_EF_SEARCH     pgvector HNSW ef_search knob (default 100; only used when
 #                                WIKANTIK_DENSE_BACKEND=pgvector). The lucene-hnsw backend's
 #                                knobs (m / ef_construction / ef_search) use HnswParams defaults
@@ -599,6 +599,9 @@ POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-CHANGEME}"
 
 JDBC_URL="jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}"
 
+# xml_escape VALUE -> VALUE as XML attribute text: a password with & < > or " must not break ROOT.xml.
+xml_escape() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g'; }
+
 mkdir -p "${CATALINA_HOME}/conf/Catalina/localhost"
 cat > "${CATALINA_HOME}/conf/Catalina/localhost/ROOT.xml" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -614,9 +617,9 @@ cat > "${CATALINA_HOME}/conf/Catalina/localhost/ROOT.xml" <<EOF
               type="javax.sql.DataSource"
               factory="org.apache.tomcat.dbcp.dbcp2.BasicDataSourceFactory"
               driverClassName="org.postgresql.Driver"
-              url="${JDBC_URL}"
-              username="${POSTGRES_USER}"
-              password="${POSTGRES_PASSWORD}"
+              url="$(xml_escape "${JDBC_URL}")"
+              username="$(xml_escape "${POSTGRES_USER}")"
+              password="$(xml_escape "${POSTGRES_PASSWORD}")"
               maxTotal="90"
               maxIdle="30"
               maxWaitMillis="5000"

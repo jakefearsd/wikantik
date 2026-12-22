@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Tests for bin/db/contract-check.sh ("expand, then contract"). Offline: builds
 # a scratch git repository (tags v2.8.13 and v2.9.0, project 2.9.1-SNAPSHOT)
-# and feeds it fixture migrations. Starts no container, reaches no database.
+# and feeds it fixture migrations. Starts no container, reaches no database. The last case runs the check on the
+# real bin/db/migrations, and one reads bin/run-tests.sh to see that the gate runs this suite.
+# Usage: bin/tests/test-migration-contract.sh   Output: one `ok:` line per case; the first failure exits 1.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

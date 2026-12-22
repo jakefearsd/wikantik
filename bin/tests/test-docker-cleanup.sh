@@ -9,6 +9,8 @@
 # test-backup.sh) — no real container, compose stack, or volume is ever
 # started or removed. The stub answers docker with fixture files the test
 # controls; every assertion is against the recorded argv the script issued.
+# Usage: bin/tests/test-docker-cleanup.sh   Output: one `ok:` line per case, then "all passed"; exit 1 on any FAIL.
+# (No `set -e`: a failing case is counted and the run goes on to the next one.)
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -139,8 +141,8 @@ test_dry_run_is_default_and_nondestructive() {
     grep -qE '(^| )rm( |$)' "${CALLS}" && { fail "dry-run issued a docker rm"; return; }
     grep -q "volume rm" "${CALLS}" && { fail "dry-run issued a docker volume rm"; return; }
     grep -q " down" "${CALLS}" && { fail "dry-run issued a docker compose down"; return; }
-    echo "${out}" | grep -q -- "--apply" || fail "dry-run output doesn't mention --apply"
-    echo "${out}" | grep -q "${ALLOWED_PG}" || fail "dry-run output doesn't name the stale container it found"
+    grep -q -- "--apply" <<<"${out}" || fail "dry-run output doesn't mention --apply"
+    grep -q "${ALLOWED_PG}" <<<"${out}" || fail "dry-run output doesn't name the stale container it found"
     ok "dry-run (default, no --apply) issues no destructive docker command"
 }
 test_dry_run_is_default_and_nondestructive
@@ -214,9 +216,9 @@ test_ollama_models_and_dev_embedder_untouched() {
     [[ -n "${stop_call}" ]] || { fail "expected embedder compose stop was never called"; return; }
     grep -q " down" "${CALLS}" \
         && { fail "the sweep 'down'ed the embedder — that orphans the cached-model volume"; return; }
-    echo "${stop_call}" | grep -q -- "-v" \
+    grep -q -- "-v" <<<"${stop_call}" \
         && { fail "compose stop was called WITH -v (would delete the cached model volume): ${stop_call}"; return; }
-    echo "${stop_call}" | grep -q "wikantik-embed-test" \
+    grep -q "wikantik-embed-test" <<<"${stop_call}" \
         || { fail "compose stop did not target project wikantik-embed-test: ${stop_call}"; return; }
 
     grep -q "wikantik-embed-dev" "${CALLS}" \
@@ -233,8 +235,7 @@ test_ollama_models_and_dev_embedder_untouched() {
 test_ollama_models_and_dev_embedder_untouched
 
 # ===========================================================================
-# 5. An anonymous dangling volume whose PG_VERSION does not match the IT
-#    major version is not selected.
+# 5. The Keycloak and Authentik sidecar names come from each module's own pom.
 # ===========================================================================
 test_kc_and_authentik_sidecars_are_per_module() {
     reset_fixtures
@@ -257,6 +258,10 @@ test_kc_and_authentik_sidecars_are_per_module() {
 }
 test_kc_and_authentik_sidecars_are_per_module
 
+# ===========================================================================
+# 5b. An anonymous dangling volume whose PG_VERSION does not match the IT
+#     major version is not selected.
+# ===========================================================================
 test_pg_version_mismatch_not_selected() {
     reset_fixtures
     add_anon_volume "wrongversionvol" "${MISMATCH_MAJOR}"
@@ -322,7 +327,7 @@ test_help_and_usage_error() {
     local out rc=0
     out="$(run_cleanup --help)" || rc=$?
     [[ "${rc}" -eq 0 ]] || fail "--help exited ${rc}"
-    echo "${out}" | grep -q -- "--apply" || fail "--help output doesn't document --apply"
+    grep -q -- "--apply" <<<"${out}" || fail "--help output doesn't document --apply"
 
     rc=0
     run_cleanup --bogus-flag >/dev/null 2>&1 || rc=$?
@@ -339,9 +344,9 @@ test_no_blanket_prune_in_source() {
     # names these commands to document that the script never calls them.
     local code_only
     code_only="$(grep -v '^[[:space:]]*#' "${SCRIPT}")"
-    echo "${code_only}" | grep -qE 'docker (volume prune|system prune)' \
+    grep -qE 'docker (volume prune|system prune)' <<<"${code_only}" \
         && fail "bin/docker-cleanup.sh calls a blanket docker prune"
-    echo "${code_only}" | grep -qE 'docker container prune' \
+    grep -qE 'docker container prune' <<<"${code_only}" \
         && fail "bin/docker-cleanup.sh calls docker container prune"
     ok "no blanket docker prune anywhere in the script's executable code"
 }

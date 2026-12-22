@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Tests for bin/replica-env.sh: it turns a production env file into a replica's env file. Runs on a made-up
-# fixture only; never reads a real .env, .env.prod or remote.env.
+# fixture only; never reads a real .env, .env.prod or remote.env. Nothing is stubbed: the script is pure text
+# processing, and the JVM-option cases also run a sandbox copy of it beside a modified replica.properties.
+# Usage: bin/tests/test-replica-env.sh   Output: one `ok:` line per case; the first failure exits 1.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

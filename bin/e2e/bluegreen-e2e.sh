@@ -33,7 +33,7 @@
 # Everything it created is removed on every exit (success, failure, Ctrl-C): `down -v` of its own
 # project, the scratch folder, and the image tags it set (put back as they were).
 #
-# Real-tool notes (observed on Docker 29.1.3, Compose 5.1.0; see the task-7 report):
+# Real-tool notes (observed on Docker 29.1.3, Compose 5.1.0):
 #   - `docker kill` is a manual stop for Docker's restart policy: the container stays exited (137,
 #     RestartCount 0) and never comes back. A crash is therefore simulated by SIGKILLing the slot's
 #     JVM from the host PID namespace (`docker run --rm --pid=host … kill -9 <pid>`, after checking that

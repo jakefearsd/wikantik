@@ -20,7 +20,7 @@
 #                 > Manual Testing Credentials.
 #
 # Exit: 0 request sent (the rebuild-indexes HTTP status is printed, not checked);
-#       1 login rejected; 2 test.properties or its credentials missing.
+#       1 login rejected; 2 test.properties or its credentials missing, or jq not installed.
 # Changes the target wiki's state (starts the async rebuild); writes only temp files,
 # removed on exit.
 
@@ -42,13 +42,17 @@ if [[ ! -f "${TEST_PROPS}" ]]; then
 fi
 
 WIKI_URL="${WIKI_URL:-http://localhost:8080}"
-WIKI_USER=$(grep '^test.user.login=' "${TEST_PROPS}" | cut -d= -f2)
-WIKI_PASSWORD=$(grep '^test.user.password=' "${TEST_PROPS}" | cut -d= -f2)
+# A value is everything after the first "=" (a password may hold more of them); the last line of a key wins.
+prop() { sed -n "s/^$1=//p" "${TEST_PROPS}" | tail -1 | tr -d '\r'; }
+WIKI_USER="$(prop test\\.user\\.login)"
+WIKI_PASSWORD="$(prop test\\.user\\.password)"
 
 if [[ -z "${WIKI_USER}" || -z "${WIKI_PASSWORD}" ]]; then
     echo "test.properties missing test.user.login / test.user.password" >&2
     exit 2
 fi
+
+command -v jq >/dev/null || { echo "jq is required to build the login request" >&2; exit 2; }
 
 COOKIE_JAR="$(mktemp)"
 LOGIN_RESPONSE="$(mktemp)"
@@ -60,7 +64,7 @@ login() {
     local code
     code=$(curl -sS -c "${COOKIE_JAR}" \
         -H "Content-Type: application/json" \
-        -d "{\"username\":\"${WIKI_USER}\",\"password\":\"${WIKI_PASSWORD}\"}" \
+        -d "$(jq -nc --arg u "${WIKI_USER}" --arg p "${WIKI_PASSWORD}" '{username:$u,password:$p}')" \
         -o "${LOGIN_RESPONSE}" -w "%{http_code}" \
         "${WIKI_URL}/api/auth/login")
     if [[ "${code}" != "200" ]]; then

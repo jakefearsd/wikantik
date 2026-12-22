@@ -120,8 +120,11 @@ fi
 PROD_HOST=""
 [ -f remote.env ] && PROD_HOST="$(grep -E '^REMOTE_HOST=' remote.env | cut -d= -f2 | tr -d '[:space:]')"
 if [ -n "${PROD_HOST}" ]; then
-    resolve() { getent hosts "$1" 2>/dev/null | awk '{print $1; exit}'; }
+    # A name the resolver does not know (an ssh config alias, say) gives an empty address, not a stop: getent exits 2
+    # for it and pipefail would end the script without a word. The refusal by name below needs no address.
+    resolve() { getent hosts "$1" 2>/dev/null | awk '{print $1; exit}' || true; }
     t_ip="$(resolve "${TARGET}")"; p_ip="$(resolve "${PROD_HOST}")"
+    [ -n "${t_ip}" ] || log "WARNING: could not resolve '${TARGET}'; the production-host check compared names only"
     if [ "${TARGET}" = "${PROD_HOST}" ] || { [ -n "${t_ip}" ] && [ "${t_ip}" = "${p_ip}" ]; }; then
         [ "${FORCE}" -eq 1 ] || die "TARGET '${TARGET}' is the production host (${PROD_HOST}). Refusing. Use --force only if you really mean it."
         log "WARNING: --force set; targeting the production host ${TARGET}"

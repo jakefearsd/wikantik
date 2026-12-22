@@ -237,6 +237,7 @@ while [[ $# -gt 0 ]]; do
             exit 0
             ;;
         -e|--env)
+            if [[ $# -lt 2 ]]; then echo "container.sh: $1 needs a value (dev | prod | test | base)" >&2; exit 2; fi
             ENV="$2"
             shift 2
             ;;

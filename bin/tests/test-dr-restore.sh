@@ -129,3 +129,43 @@ printf 'export WIKANTIK_REPLICA="true"\n' > "${SB}/quoted.env"
 run_dr "${SB}" replica.invalid --dry-run --env-file "${SB}/quoted.env"
 [[ "${RC}" == 0 ]] || fail "export WIKANTIK_REPLICA=\"true\" should count as a replica file: $(cat "${SB}/out")"
 ok "--env-file without WIKANTIK_REPLICA=true exits 2 before any call unless --force"
+
+# --- never restore over the production host (REMOTE_HOST of remote.env), by name or by address, unless --force ---
+# make_prod_sandbox -> a sandbox whose remote.env names prod.invalid and whose `getent hosts` maps
+# prod.invalid and prod-alias.invalid to one address and other.invalid to another. Every other name is left
+# unresolvable, which a real getent reports with exit 2.
+make_prod_sandbox() {
+    local sb; sb="$(make_sandbox)"
+    printf 'REMOTE_HOST=prod.invalid\n' > "${sb}/remote.env"
+    # shellcheck disable=SC2016  # the shim expands $2 when it runs
+    printf '#!/bin/sh\ncase "$2" in prod.invalid|prod-alias.invalid) echo "192.0.2.9 $2" ;; other.invalid) echo "192.0.2.10 $2" ;; *) exit 2 ;; esac\n' > "${sb}/shim/getent"
+    chmod +x "${sb}/shim/getent"
+    echo "${sb}"
+}
+for target in prod.invalid prod-alias.invalid; do
+    SB="$(make_prod_sandbox)"
+    run_dr "${SB}" "${target}" --snapshot-path /snap/2026-12-01
+    [[ "${RC}" != 0 && ! -s "${SB}/calls.log" ]] || fail "${target} is the production host: it must be refused before any call (rc=${RC}): $(cat "${SB}/calls.log")"
+    grep -q 'is the production host' "${SB}/out" || fail "${target}: the refusal does not say why: $(cat "${SB}/out")"
+done
+SB="$(make_prod_sandbox)"
+run_dr "${SB}" other.invalid --snapshot-path /snap/2026-12-01
+[[ "${RC}" == 0 ]] || fail "a host that is not production should be accepted: rc=${RC} $(cat "${SB}/out") $(cat "${SB}/calls.log")"
+SB="$(make_prod_sandbox)"
+run_dr "${SB}" prod-alias.invalid --snapshot-path /snap/2026-12-01 --force
+[[ "${RC}" == 0 ]] || fail "--force should allow the production host: $(cat "${SB}/out")"
+grep -q 'WARNING: --force set; targeting the production host' "${SB}/out" || fail "--force did not warn: $(cat "${SB}/out")"
+ok "the production host is refused by name and by address unless --force"
+
+# A target the resolver does not know (an ssh config alias) goes on, with a warning that only the name was compared.
+SB="$(make_prod_sandbox)"
+run_dr "${SB}" ssh-alias-only --snapshot-path /snap/2026-12-01
+[[ "${RC}" == 0 ]] || fail "an unresolvable target name must not end the script (rc=${RC}): $(cat "${SB}/out")"
+grep -q "could not resolve 'ssh-alias-only'" "${SB}/out" || fail "no warning for the unresolvable target: $(cat "${SB}/out")"
+# The refusal by name does not depend on resolution: a production host nobody can resolve is still refused.
+SB="$(make_prod_sandbox)"
+printf 'REMOTE_HOST=unresolvable-prod\n' > "${SB}/remote.env"
+run_dr "${SB}" unresolvable-prod --snapshot-path /snap/2026-12-01
+[[ "${RC}" != 0 && ! -s "${SB}/calls.log" ]] || fail "the production host must be refused by name even when it does not resolve (rc=${RC})"
+grep -q 'is the production host' "${SB}/out" || fail "refusal by name does not say why: $(cat "${SB}/out")"
+ok "an unresolvable target is warned about and continues; the refusal by name stays"

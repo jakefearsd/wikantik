@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Tests for bin/loadtest.sh's settings precedence: a value the caller exports
-# (BASE_URL, K6_PROMETHEUS_RW_SERVER_URL) must win over loadtest.env, which
-# only fills in what the caller left unset. Before this, sourcing loadtest.env
-# silently replaced a caller's BASE_URL, so bin/profile-iteration.sh
-# --base-url drove k6 at whatever host loadtest.env named while JFR recorded
-# the requested one.
+# Tests for bin/loadtest.sh's settings precedence: a value the caller exports (BASE_URL,
+# K6_PROMETHEUS_RW_SERVER_URL) must win over loadtest.env, which only fills in what the caller left unset (an
+# exported empty value counts as set: it switches remote write off). It also checks that bin/profile-iteration.sh
+# --base-url points both the JFR start and the k6 load at the requested host, not at the one loadtest.env names.
 #
-# Style: PATH-shimmed `k6` and --dry-run — no load is ever generated. The
-# env file is a fixture passed via LOADTEST_ENV_FILE.
+# Stubbed: `k6` (exits 0, logging its argv in the profile-iteration case) and, for that case only, `curl`
+# (logs its argv and answers the JFR start with a recording id; the run then stops at the report step, which is
+# after everything asserted here). The loadtest cases run `loadtest.sh smoke --dry-run`, which prints the k6
+# command instead of running it; the env file is a fixture passed via LOADTEST_ENV_FILE. No load is generated.
+# Usage: bin/tests/test-loadtest.sh   Output: `ok:` lines; exits 1 and prints the failure count if any FAILed.
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

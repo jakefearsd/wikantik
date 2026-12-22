@@ -40,16 +40,18 @@ if [[ ! -f "${CONTEXT_XML}" ]]; then
 fi
 
 DB_PASSWORD=$(grep -oE 'password="[^"]+"' "${CONTEXT_XML}" | head -1 \
-              | sed -E 's/password="([^"]+)"/\1/')
+              | sed -E 's/password="([^"]+)"/\1/' \
+              | sed -e 's/&quot;/"/g' -e 's/&lt;/</g' -e 's/&gt;/>/g' -e 's/&amp;/\&/g')
 if [[ -z "${DB_PASSWORD}" ]]; then
     echo "Could not extract DB password from ${CONTEXT_XML}" >&2
     exit 1
 fi
 
-# test.properties holds test.user.login / test.user.password; stripping the prefix and quoting the
-# values turns them into the shell variables `login` and `password` used below.
-# shellcheck disable=SC1091
-source <(grep -v '^#' test.properties | sed 's/^test.user.//' | sed 's/=/="/' | sed 's/$/"/')
+# test.properties holds test.user.login / test.user.password. A value is read as data: everything after the
+# first "=" (a password may hold more of them), never sourced, so $, backticks and quotes stay text.
+prop() { sed -n "s/^$1=//p" test.properties | tail -1 | tr -d '\r'; }
+login="$(prop test\\.user\\.login)"
+password="$(prop test\\.user\\.password)"
 
 export DB_PASSWORD
 export WIKI_USER="${login}"

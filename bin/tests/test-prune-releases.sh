@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
-# Tests for bin/prune-releases.sh. `docker` is a stub over a flat image table — no daemon.
+# Tests for bin/prune-releases.sh. `docker` is a stub over a flat table of image rows under $STATE (no daemon).
+# The stub imitates `images` (listing by repository, and the dangling listing, which it only answers when scoped by
+# the source label), `image inspect` (id by repo:tag, creation time by id), `ps -aq` + `inspect` (the images that
+# containers use) and `rmi` (logs each removal; fails for refs in $STATE/refuse). It treats any forced `rmi`,
+# an unscoped dangling listing and any other docker call as a test failure (exit 99). It does not model layers or the
+# real `rmi` refusal of an image that a container uses.
+# Each case runs the script (also piped to `bash -s`, as remote.sh does) and compares the sorted list of removals.
+# The last check reads Dockerfile: every stage must carry the source label the script filters untagged builds on.
+# Usage: bin/tests/test-prune-releases.sh   Output: one `ok:` line per case; the first failure exits 1.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -132,6 +140,10 @@ for bad in x -1 ''; do
     [[ ${rc} -eq 2 ]] || fail "--keep '${bad}' should exit 2, got ${rc}"
 done
 expect_removed "" "a malformed --keep is a usage error"
+
+reset; five_releases; rc=0; timeout 10 bash "${SCRIPT}" --bogus >/dev/null 2>&1 || rc=$?
+[[ ${rc} -eq 2 ]] || fail "an unknown argument should exit 2, got ${rc}"
+expect_removed "" "an unknown argument is a usage error and removes nothing"
 
 # Untagged builds are only prunable if every stage carries the label the script filters on.
 stages="$(grep -c '^FROM ' "${REPO_ROOT}/Dockerfile")"

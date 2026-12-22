@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
-# Tests for bin/bluegreen-probe.sh: ssh is a shim that answers from canned fixtures; no real ssh or docker.
+# Tests for bin/bluegreen-probe.sh: the PASS/WARN/FAIL lines, the written report and the exit codes (0 no FAIL, 1 a FAIL, 2 cannot probe).
+# Stubbed: `ssh` is a shim first on PATH that never connects. It logs the remote command (the last argument) to
+# $SSH_LOG and answers each probe command (docker ps/version/inspect/logs, daemon.json, systemd TimeoutStopUSec,
+# NTP, .topology, df, free, api/health) from FIX_* variables with healthy defaults; FIX_SSH_DOWN=1 and
+# FIX_DOCKER_DOWN=1 make it fail. Like docker, it answers `inspect` only for the containers named in the command
+# and refuses a bare slot name for `logs`/`inspect` ("No such container"; real names are compose-generated), and
+# it rejects `.HostConfig.StopTimeout` (the stop timeout lives in .Config). It exits 97 for any command it does
+# not know, so a new remote command fails here until it is added. It does not parse or run the remote command.
+# Usage: bin/tests/test-bluegreen-probe.sh   Output: one `ok:` line per case; the first failure exits 1.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

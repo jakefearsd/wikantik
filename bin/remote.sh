@@ -688,7 +688,7 @@ EOF
         case "$1" in
             --skip-build) skip_build=1; shift ;;
             --health-timeout=*) health_timeout="${1#*=}"; shift ;;
-            --health-timeout)   health_timeout="$2"; shift 2 ;;
+            --health-timeout)   health_timeout="${2:-}"; shift $(( $# > 1 ? 2 : 1 )) ;;
             --pull=*)
                 pull_tag="${1#*=}"
                 if [[ -z "${pull_tag}" ]]; then
@@ -708,6 +708,10 @@ EOF
             *) echo "deploy: unknown flag: $1" >&2; exit 2 ;;
         esac
     done
+    if ! [[ "${health_timeout}" =~ ^[0-9]+$ ]]; then
+        echo "deploy: health timeout '${health_timeout}' (--health-timeout or HEALTH_TIMEOUT) is not a whole number of seconds." >&2
+        exit 2
+    fi
 
     # ---------- 1+2: local build ----------
     if [[ -n "${pull_tag}" ]]; then

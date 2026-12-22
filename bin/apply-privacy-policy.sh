@@ -51,7 +51,7 @@ mkdir -p "$STAGE/push"
 
 # New prod text: drop a leading HTML-comment note, fill the email, CRLF.
 sed '1{/^<!--.*-->$/d}' "$DRAFT" \
-  | sed "s/{{CONTACT_EMAIL}}/${EMAIL}/g" \
+  | sed "s/{{CONTACT_EMAIL}}/$(printf '%s' "$EMAIL" | sed 's/[\\&/]/\\&/g')/g" \
   | sed 's/\r$//; s/$/\r/' > "$STAGE/push/PrivacyPolicy.md"
 if grep -q '{{' "$STAGE/push/PrivacyPolicy.md"; then
   echo "draft still has {{...}} placeholders:" >&2; grep -n '{{' "$STAGE/push/PrivacyPolicy.md" >&2; exit 1

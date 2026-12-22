@@ -17,7 +17,7 @@
 #   bin/deploy-local.sh --upgrade-tomcat    # In-place upgrade Tomcat to ${TOMCAT_VERSION}
 #                                           #   (preserves all managed configs + data)
 #   bin/deploy-local.sh --help              # Show this help
-#   (Only the first argument is read; anything else is ignored.)
+#   (Options may come in any order; --help wins. An unknown option stops the script, exit 1.)
 #
 # Acts on: this machine only (tomcat/tomcat-11 under the repo, local Docker for the
 # embedder, the PostgreSQL named in .env / ROOT.xml). Not for a remote host.
@@ -36,7 +36,7 @@
 # WIKANTIK_LOCAL_EMBEDDINGS (default true), WIKANTIK_EMBEDDING_BASE_URL (default
 # http://localhost:11434), WIKANTIK_EMBEDDING_MODEL_TAG (default qwen3-embedding:0.6b).
 #
-# Exit codes: 0 deployed (a failed migration or seed only warns) · 1 a prerequisite or
+# Exit codes: 0 deployed (a failed migration or seed only warns) · 1 an unknown option, a prerequisite or
 # download failed, or POSTGRES_PASSWORD is not set; any other failure aborts under set -e.
 #
 
@@ -228,12 +228,15 @@ do_tomcat_upgrade() {
 
 # Parse arguments
 UPGRADE_MODE=0
-if [[ "$1" == "--help" || "$1" == "-h" ]]; then
-    show_help
-fi
-if [[ "$1" == "--upgrade-tomcat" ]]; then
-    UPGRADE_MODE=1
-fi
+for arg in "$@"; do
+    [[ "${arg}" == "--help" || "${arg}" == "-h" ]] && show_help
+done
+for arg in "$@"; do
+    case "${arg}" in
+        --upgrade-tomcat) UPGRADE_MODE=1 ;;
+        *) print_error "unknown option '${arg}' (see --help)"; exit 1 ;;
+    esac
+done
 
 echo "==========================================="
 echo "Wikantik Local Deployment Script"
@@ -454,6 +457,11 @@ if [[ -z "${POSTGRES_PASSWORD:-}" || "${POSTGRES_PASSWORD}" == "CHANGEME" ]]; th
     exit 1
 fi
 
+# sed_escape VALUE -> VALUE as the replacement text of an s|||g command (backslash, & and the | delimiter escaped).
+sed_escape() { printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'; }
+# xml_escape VALUE -> VALUE as XML attribute text.
+xml_escape() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g'; }
+
 # Create context directory if needed
 mkdir -p "${TOMCAT_DIR}/conf/Catalina/localhost"
 
@@ -461,11 +469,11 @@ mkdir -p "${TOMCAT_DIR}/conf/Catalina/localhost"
 # substitution is bash parameter-substitution against env vars sourced
 # from .env above — no hand-edit step.
 if [[ ! -f "${CONTEXT_DEST}" ]]; then
-    sed -e "s|@@POSTGRES_HOST@@|${POSTGRES_HOST}|g" \
-        -e "s|@@POSTGRES_PORT@@|${POSTGRES_PORT}|g" \
-        -e "s|@@POSTGRES_DB@@|${POSTGRES_DB}|g" \
-        -e "s|@@POSTGRES_USER@@|${POSTGRES_USER}|g" \
-        -e "s|@@POSTGRES_PASSWORD@@|${POSTGRES_PASSWORD}|g" \
+    sed -e "s|@@POSTGRES_HOST@@|$(sed_escape "$(xml_escape "${POSTGRES_HOST}")")|g" \
+        -e "s|@@POSTGRES_PORT@@|$(sed_escape "$(xml_escape "${POSTGRES_PORT}")")|g" \
+        -e "s|@@POSTGRES_DB@@|$(sed_escape "$(xml_escape "${POSTGRES_DB}")")|g" \
+        -e "s|@@POSTGRES_USER@@|$(sed_escape "$(xml_escape "${POSTGRES_USER}")")|g" \
+        -e "s|@@POSTGRES_PASSWORD@@|$(sed_escape "$(xml_escape "${POSTGRES_PASSWORD}")")|g" \
         "${CONFIG_DIR}/Wikantik-context.xml.template" > "${CONTEXT_DEST}"
     print_status "Rendered ${CONTEXT_DEST} from .env"
 else
@@ -480,12 +488,12 @@ fi
 # untouched" behaviour instead of baking in a URL nothing is serving.
 if [[ ! -f "${PROPS_DEST}" ]]; then
     if [[ "${WIKANTIK_LOCAL_EMBEDDINGS}" == "true" ]]; then
-        sed -e "s|@@REPO_ROOT@@|${PROJECT_ROOT}|g" \
-            -e "s|@@EMBEDDING_BASE_URL@@|${WIKANTIK_EMBEDDING_BASE_URL}|g" \
+        sed -e "s|@@REPO_ROOT@@|$(sed_escape "${PROJECT_ROOT}")|g" \
+            -e "s|@@EMBEDDING_BASE_URL@@|$(sed_escape "${WIKANTIK_EMBEDDING_BASE_URL}")|g" \
             "${CONFIG_DIR}/wikantik-custom-postgresql.properties.template" \
             > "${PROPS_DEST}"
     else
-        sed -e "s|@@REPO_ROOT@@|${PROJECT_ROOT}|g" \
+        sed -e "s|@@REPO_ROOT@@|$(sed_escape "${PROJECT_ROOT}")|g" \
             -e "/@@EMBEDDING_BASE_URL@@/s/^/#/" \
             -e "s|@@EMBEDDING_BASE_URL@@|(unset — WIKANTIK_LOCAL_EMBEDDINGS=false; falls back to the ini-bundle default)|" \
             "${CONFIG_DIR}/wikantik-custom-postgresql.properties.template" \
@@ -652,17 +660,21 @@ fi
 # don't keep the password in env.
 echo ""
 echo "Seeding user accounts..."
+# psql's errors go to a file instead of away, so a failing seed shows why when every attempt has failed.
+SEED_ERR="$(mktemp)"
+trap 'rm -f "${SEED_ERR}"' EXIT
 if PGPASSWORD="${POSTGRES_PASSWORD}" psql \
        -h "${POSTGRES_HOST}" -p "${POSTGRES_PORT}" \
        -U "${POSTGRES_USER}" -d "${WIKI_DB}" \
-       -f "${SEED_SQL}" -q 2>/dev/null; then
+       -f "${SEED_SQL}" -q 2>>"${SEED_ERR}"; then
     print_status "Admin account ensured in ${WIKI_DB} (admin/admin123 — first login requires choosing a new password)"
-elif psql -d "${WIKI_DB}" -f "${SEED_SQL}" -q 2>/dev/null; then
+elif psql -d "${WIKI_DB}" -f "${SEED_SQL}" -q 2>>"${SEED_ERR}"; then
     print_status "User accounts seeded via peer-auth in ${WIKI_DB}"
-elif psql -U postgres -d "${WIKI_DB}" -f "${SEED_SQL}" -q 2>/dev/null; then
+elif psql -U postgres -d "${WIKI_DB}" -f "${SEED_SQL}" -q 2>>"${SEED_ERR}"; then
     print_status "User accounts seeded as postgres in ${WIKI_DB}"
 else
     print_warning "Could not seed user accounts automatically."
+    sed 's/^/         psql: /' "${SEED_ERR}" | sort -u | head -5
     echo "         Run manually: PGPASSWORD=\"\${POSTGRES_PASSWORD}\" \\"
     echo "             psql -h \${POSTGRES_HOST} -U \${POSTGRES_USER} -d ${WIKI_DB} -f ${SEED_SQL}"
 fi
@@ -670,16 +682,18 @@ fi
 # Optional local-only accounts (personal logins, testbot). Gitignored; absent
 # on fresh clones — that's fine.
 LOCAL_SEED_SQL="${SCRIPT_DIR}/db/seed-users.local.sql"
+: > "${SEED_ERR}"
 if [[ -f "${LOCAL_SEED_SQL}" ]]; then
     if PGPASSWORD="${POSTGRES_PASSWORD}" psql \
            -h "${POSTGRES_HOST}" -p "${POSTGRES_PORT}" \
            -U "${POSTGRES_USER}" -d "${WIKI_DB}" \
-           -f "${LOCAL_SEED_SQL}" -q 2>/dev/null \
-       || psql -d "${WIKI_DB}" -f "${LOCAL_SEED_SQL}" -q 2>/dev/null \
-       || psql -U postgres -d "${WIKI_DB}" -f "${LOCAL_SEED_SQL}" -q 2>/dev/null; then
+           -f "${LOCAL_SEED_SQL}" -q 2>>"${SEED_ERR}" \
+       || psql -d "${WIKI_DB}" -f "${LOCAL_SEED_SQL}" -q 2>>"${SEED_ERR}" \
+       || psql -U postgres -d "${WIKI_DB}" -f "${LOCAL_SEED_SQL}" -q 2>>"${SEED_ERR}"; then
         print_status "Local user accounts seeded from seed-users.local.sql"
     else
         print_warning "seed-users.local.sql present but could not be applied — run it manually."
+        sed 's/^/         psql: /' "${SEED_ERR}" | sort -u | head -5
     fi
 fi
 

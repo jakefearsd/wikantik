@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
-# bin/tests/test-check-md-links.sh — exercises bin/check-md-links.py against a throwaway git repo.
+# Tests for bin/check-md-links.py. Not stubbed: the real checker runs against a throwaway git repository
+# built here (needs git and python3; no network, nothing outside the temp directory is read or written).
+#
+# Covers what the checker reports (broken relative, image and reference-definition links, with file:line) and
+# what it must skip (external, mailto, anchor-only, data:/javascript:, directory and footnote targets, code
+# fences and inline code), the default scope (docs/archive and src/site are left out; --all includes them and
+# only reports), and the exit status (1 with broken links, 0 on a clean tree).
+# Usage: bin/tests/test-check-md-links.sh   Output: one PASS:/FAIL: line per check; exits 1 if any FAILed.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHECKER="${HERE}/check-md-links.py"

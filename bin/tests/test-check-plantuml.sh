@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
-# bin/tests/test-check-plantuml.sh — exercises bin/check-plantuml.sh's launch logic (class jar, AOT cache,
-# JVM flags, fallbacks) in a throwaway tree with `java` and `jar` stubbed on PATH. No real JVM runs.
+# Tests for bin/check-plantuml.sh's launch logic: the class jar, the AOT cache (trained on the first run and
+# again when the classes or the dependency classpath are newer), the JVM flags, and the fallbacks when training
+# or the jar tool fails. Runs a copy of the script in a throwaway tree with `java` and `jar` stubbed on PATH.
+# The stubs imitate only what the script observes: `java` records its argv, writes the file named by
+# -XX:AOTCacheOutput= (or fails when STUB_TRAIN_FAIL=1) and otherwise prints `[]` on stdout and noise on stderr;
+# `jar cf` writes its target. They do not parse a class, train a real cache or run PlantUML, so the check
+# itself is not exercised here. No real JVM runs.
+# Usage: bin/tests/test-check-plantuml.sh   Output: one PASS:/FAIL: line per check; exits 1 if any FAILed.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fail=0
@@ -22,11 +28,16 @@ cat > "${tree}/stubs/java" <<'EOF'
 echo "java $*" >> "${CALLS}"
 for a in "$@"; do
   case "$a" in
-    -XX:AOTCacheOutput=*) cat >/dev/null; [ "${STUB_TRAIN_FAIL:-0}" = 1 ] && { echo "training boom" >&2; exit 1; }
+    -XX:AOTCacheOutput=*) cat >/dev/null
+                          if [ "${STUB_TRAIN_FAIL:-0}" = 1 ]; then
+                            echo partial > "${a#-XX:AOTCacheOutput=}"   # a JVM that dies mid-write leaves this behind
+                            echo "training boom" >&2; exit 1
+                          fi
                           echo aot > "${a#-XX:AOTCacheOutput=}"; exit 0 ;;
   esac
 done
 cat >/dev/null
+if [ "${STUB_NOCLASS:-0}" = 1 ]; then echo "java.lang.NoClassDefFoundError: com/example/Gone" >&2; exit 1; fi
 echo "plantuml noise" >&2
 echo '[]'
 EOF
@@ -79,6 +90,16 @@ out="$(STUB_TRAIN_FAIL=1 check)"; rc=$?
 grep -q -- "-XX:AOTCache=" <<<"$(tail -1 "${CALLS}")" && bad "used a cache that was never written" || pass "runs without a cache"
 grep -q "AOT cache" "${tree}/err.log" && pass "failed training is reported on stderr" || bad "silent training failure: $(cat "${tree}/err.log")"
 [ -e "${T}/plantuml-check.aot" ] && bad "left a partial cache" || pass "no partial cache left behind"
+if ls "${T}"/*.tmp >/dev/null 2>&1; then bad "left a temporary file: $(ls "${T}"/*.tmp)"; else pass "no temporary file left behind"; fi
+
+# 5b. A cache that is out of date must not survive a failed retraining: it would be used with a changed classpath.
+check >/dev/null   # trains a good cache
+sleep 1; touch "${T}/plantuml-check.classpath"
+: > "${CALLS}"
+out="$(STUB_TRAIN_FAIL=1 check)"; rc=$?
+if [ "${rc}" = 0 ] && [ "${out}" = '[]' ]; then pass "failed retraining still checks"; else bad "failed retraining rc=${rc} out=${out}"; fi
+if grep -q -- "-XX:AOTCache=" <<<"$(tail -1 "${CALLS}")"; then bad "used a stale cache"; else pass "a stale cache is not used"; fi
+if [ -e "${T}/plantuml-check.aot" ]; then bad "left the stale cache in place"; else pass "the stale cache is deleted"; fi
 
 # 6. The jar tool fails: falls back to the classes directory, without a cache, and leaves no partial jar.
 rm -f "${T}/plantuml-check.jar" "${T}/plantuml-check.aot"
@@ -89,5 +110,17 @@ out="$(check)"; rc=$?
   && pass "a failing jar tool falls back to the classes directory" || bad "jar fallback rc=${rc}: $(cat "${CALLS}")"
 grep -q -- "-XX:AOTCache" "${CALLS}" && bad "trained or used a cache over the classes directory" || pass "no cache without a class jar"
 [ -e "${T}/plantuml-check.jar" ] && bad "left a partial jar" || pass "no partial jar left behind"
+
+# 7. A missing class at run time (a stale dependency classpath) is reported with the hint, exit 2.
+rm -f "${T}/plantuml-check.aot"
+rc=0; out="$(STUB_NOCLASS=1 check)" || rc=$?
+if [ "${rc}" = 2 ]; then pass "a missing class exits 2"; else bad "NoClassDefFoundError rc=${rc}"; fi
+if grep -q "delete .*plantuml-check.classpath" "${tree}/err.log"; then pass "the hint names the classpath file"; else bad "no classpath hint: $(cat "${tree}/err.log")"; fi
+
+# 8. No compiled classes: exit 2 with the build hint, before anything else (Maven is never reached).
+empty="$(mktemp -d)"; mkdir -p "${empty}/bin"; cp "${HERE}/check-plantuml.sh" "${empty}/bin/"
+rc=0; msg="$("${empty}/bin/check-plantuml.sh" - <<<'x' 2>&1)" || rc=$?
+rm -rf "${empty}"
+if [ "${rc}" = 2 ] && grep -q "mvn compile -pl wikantik-main" <<<"${msg}"; then pass "missing classes exit 2 with the build hint"; else bad "missing classes rc=${rc}: ${msg}"; fi
 
 exit "${fail}"

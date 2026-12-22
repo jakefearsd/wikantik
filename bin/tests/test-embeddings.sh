@@ -15,8 +15,20 @@
 # KIND, either express or implied.  See the License for the
 # specific language governing permissions and limitations
 # under the License.
-# Tests for docker/docker-compose.embeddings.yml. Pure YAML/config assertions —
-# does not start a container, so it runs anywhere.
+# Tests for the embedder tooling:
+#   1. docker/docker-compose.embeddings.yml (grep assertions: image, parameterised port and model tag, volume,
+#      healthcheck, idempotent pull) and its wiring in the deploy template, bin/deploy-local.sh and .env.example;
+#   2. bin/lib/embeddings.sh: embeddings_model_ready() and repair_embedding_base_url(), sourced into this shell
+#      with `curl` stubbed;
+#   3. how bin/run-tests.sh manages the shared IT embedder (compose project wikantik-embed-test, port 11435):
+#      readiness gate, stale-embedder pre-clean, SIGINT/SIGTERM teardown, process-cleanup scoped to this checkout,
+#      the Docker-leak sweep before the embedder starts, and the external-embedder path (IT_EMBED_URL).
+# Nothing here starts a container or reaches a network. Part 3 runs a copy of the real run-tests.sh with `docker`,
+# `curl`, `mvn` and (where needed) `pgrep` shims first on PATH and WIKANTIK_TEST_SUITE_LOG_DIR pointed at a scratch
+# folder, so the developer's .test-suite-logs is untouched. The shims record their argv and answer just enough
+# (an embedder that is up and has the model; a Maven that prints `Tests run: 1, Failures: 0`); they model no
+# real container, model download or build. Some cases signal shim processes started by the test itself.
+# Usage: bin/tests/test-embeddings.sh   Output: `ok:`/`FAIL:` lines; exits 1 when any FAILed.
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # Every run-tests.sh call below exercises the LOCAL-container path, so pin IT_EMBED_URL set-but-empty: otherwise a
@@ -328,12 +340,12 @@ rm -f "$PROPSFILE"
 
 
 # =============================================================================
-# Task 3: run-tests.sh manages one shared embedder for the whole IT phase.
-# Static assertions per spec, plus a behavioural check (docker + curl shimmed
+# run-tests.sh manages one shared embedder for the whole IT phase.
+# Static assertions, plus a behavioural check (docker + curl shimmed
 # on PATH, same style as bin/tests/test-container.sh) proving the readiness
 # gate really reuses embeddings_model_ready() (bin/lib/embeddings.sh) instead
 # of a third bare `curl .../api/tags` HTTP-200 probe — that probe is exactly
-# the trap Tasks 1 and 2 both had to fix: it reports ready while the model is
+# the trap the deploy path avoids: it reports ready while the model is
 # still downloading in the background.
 # =============================================================================
 RUNTESTS="${REPO_DIR}/bin/run-tests.sh"
@@ -511,7 +523,7 @@ fi
 
 # The shim dir must have absorbed run-tests.sh's logs. If this fails, the suite is
 # writing into the developer's real .test-suite-logs and destroying evidence — the
-# exact damage this whole block used to do. Keyed on report.txt, which run-tests.sh
+# exact damage a leaking run does. Keyed on report.txt, which run-tests.sh
 # truncates immediately after taking the lock, so this stays a true statement about
 # WHERE logs went no matter how far the dispatch under test got.
 if [ -f "${RTLOGDIR}/report.txt" ]; then
@@ -574,9 +586,9 @@ else
 fi
 
 # =============================================================================
-# Fix round 2: stale-embedder pre-clean + explicit SIGINT/SIGTERM handling.
+# Stale-embedder pre-clean and explicit SIGINT/SIGTERM handling.
 #
-# Gap 1 — no pre-start sweep. Every IT module's own pom runs a
+# Pre-start sweep: every IT module's own pom runs a
 # pg-cleanup-stale sweep at `initialize` for its pgvector container; nothing
 # equivalent exists for the shared embedder, so a container left behind by a
 # previously killed run sits on port 11435 forever. run-tests.sh must issue a
@@ -586,7 +598,7 @@ fi
 # the ~600 MB qwen3-embedding model; wiping it forces a multi-minute
 # re-download on the very next run.
 #
-# Gap 2 — only EXIT is trapped. `set -uo pipefail` (no -e) installs no signal
+# Signals: only EXIT is trapped. `set -uo pipefail` (no -e) installs no signal
 # handling on its own. Reuses the $RTSHIM/docker/curl shims + WIKANTIK_TEST_SUITE_LOG_DIR
 # redirection already proven above (mvn is swapped per-block below since these
 # cases need a SLOW mvn so a signal can land mid-build).
@@ -754,7 +766,10 @@ exit 0
 EOF
   chmod +x "${SIGSHIM}/mvn"
 
+  # python3 puts SIGINT back to its default before it execs run-tests.sh: a SIGINT that THIS test inherited as ignored
+  # (run under nohup, or from a backgrounded job) would otherwise be inherited too, and bash cannot trap it.
   PATH="${SIGSHIM}:${PATH}" WIKANTIK_TEST_SUITE_LOG_DIR="${RTLOGDIR}" \
+    python3 -I -c 'import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execv(sys.argv[1], sys.argv[1:])' \
     "$RUNTESTS" --module dense >"${SIGSHIM}/out-${sig}.log" 2>&1 &
   local rt_pid=$!
 
@@ -800,7 +815,7 @@ run_signal_case TERM 143
 # =============================================================================
 # clean_zombies must not kill builds belonging to OTHER checkouts.
 #
-# The original sweep was `pkill -9 -f "surefire.*booter|plexus.classworlds|
+# A blanket sweep such as `pkill -9 -f "surefire.*booter|plexus.classworlds|
 # org.codehaus.cargo"`. `plexus.classworlds` is Maven's launcher class, so that
 # marker is on the command line of EVERY mvn on the machine — another repo's
 # build, another checkout of this one, or a concurrent build in this tree all

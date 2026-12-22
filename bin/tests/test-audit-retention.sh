@@ -18,10 +18,14 @@
 # Tests for bin/db/audit-retention.sh. Pure filesystem + stubbed
 # psql/pg_dump/pg_restore on PATH — no real PostgreSQL. The stubs log every
 # invocation to $CMDLOG so assertions can inspect what SQL/commands were issued.
+# Stub behaviour: psql answers only the partition-listing query (with $PARTLIST) and succeeds for every other
+# statement; pg_dump writes a one-line fake dump to its -f file and exits $PGDUMP_RC (default 0); pg_restore exits $PGRESTORE_RC (default 0).
+# None of them parses SQL or keeps state, so what is tested is the sequence and text the script issues.
+# Usage: bin/tests/test-audit-retention.sh   Output: PASS lines; the first failure exits 1.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SCRIPT="${ROOT}/bin/db/audit-retention.sh"
+SCRIPT="${AUDIT_RETENTION_SCRIPT:-${ROOT}/bin/db/audit-retention.sh}"   # the override lets a mutated copy be tested
 TMPS=()
 cleanup() { local d; for d in "${TMPS[@]+"${TMPS[@]}"}"; do [[ -d "$d" ]] && rm -rf "$d"; done; return 0; }
 trap cleanup EXIT
@@ -29,7 +33,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 # Build a sandbox: stub psql/pg_dump/pg_restore on PATH.
 # - psql: SELECT (list partitions) prints $PARTLIST; CREATE/DROP are logged.
-# - pg_dump: writes a non-empty fake dump file + logs.
+# - pg_dump: writes a non-empty fake dump file + logs; exits $PGDUMP_RC (default 0) AFTER writing it.
 # - pg_restore --list: exits per $PGRESTORE_RC (default 0).
 make_sandbox() {
     local tmp; tmp="$(mktemp -d)"; TMPS+=("$tmp"); mkdir -p "${tmp}/bin" "${tmp}/archive"
@@ -52,7 +56,7 @@ out=""; prev=""
 for a in "$@"; do if [ "$prev" = "-f" ]; then out="$a"; fi; prev="$a"; done
 echo "pg_dump:$*" >> "$CMDLOG"
 [ -n "$out" ] && echo "FAKEDUMP" > "$out"
-exit 0
+exit "${PGDUMP_RC:-0}"
 STUB
     cat > "${tmp}/bin/pg_restore" <<'STUB'
 #!/usr/bin/env bash
@@ -73,7 +77,7 @@ run() {  # run the script with the sandbox PATH + a fresh CMDLOG
 # Extract just the function body (not the whole script — that would run the
 # live top-level psql logic) and eval it into this shell so we can call it
 # directly. This is what actually exercises the GNU-vs-BSD split on whatever
-# platform the suite runs on (BSD/macOS here, GNU on prod's Linux CI).
+# platform the suite runs on (GNU date on Linux; the BSD form is the fallback).
 month_shift_src="$(sed -n '/^month_shift()/,/^}/p' "$SCRIPT")"
 [ -n "$month_shift_src" ] || fail "month_shift() function not found in $SCRIPT"
 eval "$month_shift_src"
@@ -135,4 +139,20 @@ PGRESTORE_RC=1 run "$sb" >/dev/null || true
 grep -q 'pg_dump:.*audit_log_2000_01' "$CMDLOG" || fail "expected pg_dump attempt"
 grep -q 'DROP TABLE audit_log_2000_01' "$CMDLOG" && fail "must not DROP when pg_restore verify fails"
 
-echo "PASS: test-audit-retention.sh (7 cases)"
+# --- Case 7: only managed monthly partitions (audit_log_YYYY_MM) are ever archived or dropped ---
+# These names sort before the cutoff as plain strings, so only the name filter keeps them.
+sb="$(make_sandbox)"
+PARTLIST="audit_log_1999 audit_log_1999_1 audit_log_1999_01_old audit_log_2000_01" run "$sb" >/dev/null
+grep -q 'DROP TABLE audit_log_2000_01' "$CMDLOG" || fail "the managed partition 2000_01 should still be dropped"
+grep -E 'pg_dump:|DROP TABLE' "$CMDLOG" | grep -q 'audit_log_1999' && fail "a partition that is not audit_log_YYYY_MM was archived or dropped"
+
+# --- Case 8: a pg_dump that fails stops the run before any DROP, even though it left a dump file that verifies ---
+# Without `set -e` in the script the run would go on, find a non-empty file that pg_restore accepts, and drop a
+# partition whose archive is incomplete. Run the script with `set -e` taken out to see this case fail.
+sb="$(make_sandbox)"
+rc=0; PGDUMP_RC=1 run "$sb" >/dev/null 2>&1 || rc=$?
+[ "$rc" -ne 0 ] || fail "a failing pg_dump must make the run fail"
+grep -q 'pg_dump:.*audit_log_2000_01' "$CMDLOG" || fail "expected a pg_dump attempt"
+grep -q 'DROP TABLE' "$CMDLOG" && fail "must not DROP after a failed pg_dump"
+
+echo "PASS: test-audit-retention.sh (9 cases)"

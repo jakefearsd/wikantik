@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-adsense-account" content="ca-pub-5083997587716933">
   <title>Enterprise wiki: SSO, SCIM, audit &amp; RBAC | Wikantik</title>
-  <meta name="description" content="Wikantik is ready for the security review: SSO, SCIM, a tamper-evident audit log, access control down to private clusters, hardened defaults, and self-hosting you control.">
+  <meta name="description" content="SSO, SCIM, a hash-chained audit log, access control down to private clusters, secure defaults and self-hosting. With the limits spelled out.">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://www.wikantik.com/enterprise/">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -14,13 +14,13 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://www.wikantik.com/enterprise/">
   <meta property="og:title" content="Enterprise wiki: SSO, SCIM, audit &amp; RBAC | Wikantik">
-  <meta property="og:description" content="Wikantik is ready for the security review: SSO, SCIM, a tamper-evident audit log, access control down to private clusters, hardened defaults, and self-hosting you control.">
+  <meta property="og:description" content="SSO, SCIM, a hash-chained audit log, access control down to private clusters, secure defaults and self-hosting. With the limits spelled out.">
   <meta property="og:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Enterprise wiki: SSO, SCIM, audit &amp; RBAC | Wikantik">
-  <meta name="twitter:description" content="Wikantik is ready for the security review: SSO, SCIM, a tamper-evident audit log, access control down to private clusters, hardened defaults, and self-hosting you control.">
+  <meta name="twitter:description" content="SSO, SCIM, a hash-chained audit log, access control down to private clusters, secure defaults and self-hosting. With the limits spelled out.">
   <meta name="twitter:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <link rel="stylesheet" href="/styles.css">
@@ -49,6 +49,7 @@
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to content</a>
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="/" aria-label="Wikantik home">
@@ -76,38 +77,38 @@
       <div class="container">
         <p class="eyebrow center">Enterprise</p>
         <h1 class="section-title center">Enterprise-ready, security-review-ready</h1>
-        <p class="hero-sub center">SSO, SCIM provisioning, a tamper-evident audit log, fine-grained access control, hardened defaults, and self-hosting you own — everything your security team will ask about.</p>
+        <p class="hero-sub center">SSO, SCIM provisioning, a tamper-evident audit log, fine-grained access control, hardened defaults, and self-hosting you own. This is what your security team will ask about, with the limits stated.</p>
 
         <div class="hub-grid">
           <a class="hub-card" href="/enterprise/sso-saml-oidc.html">
-            <div class="hub-icon" aria-hidden="true">🔐</div>
+            <div class="hub-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#key"/></svg></div>
             <h3>SSO (SAML / OIDC)</h3>
-            <p>Log in with your IdP — SAML 2.0, OIDC, Google. Session rotation, an immutable-subject binding by default, and no takeover of local accounts. Sign-in returns you to the page you started from.</p>
+            <p>Log in with your IdP — SAML 2.0, OIDC, Google. The session is replaced at login, accounts bind to the IdP's immutable subject by default, and SSO never takes over an existing local account. Sign-in returns you to the page you started from.</p>
           </a>
           <a class="hub-card" href="/enterprise/scim-provisioning.html">
-            <div class="hub-icon" aria-hidden="true">👤</div>
+            <div class="hub-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#person"/></svg></div>
             <h3>SCIM provisioning</h3>
             <p>Automate user and group lifecycle from your IdP. Bearer-authed SCIM 2.0 with soft-delete and discovery, display-name rules, and no write path to the Admin group.</p>
           </a>
           <a class="hub-card" href="/enterprise/audit-log.html">
-            <div class="hub-icon" aria-hidden="true">🧾</div>
+            <div class="hub-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#receipt"/></svg></div>
             <h3>Tamper-evident audit log</h3>
-            <p>SHA-256 hash-chained audit trail covering logins, access denials, admin and agent-registry changes. Query, verify, and export from the admin UI or REST API.</p>
+            <p>SHA-256 hash-chained audit trail of logins, access denials, content saves and admin changes. Query, verify, and export (newest 1,000 rows as CSV) from the admin UI or REST API.</p>
           </a>
           <a class="hub-card" href="/enterprise/access-control-rbac.html">
-            <div class="hub-icon" aria-hidden="true">🛡️</div>
+            <div class="hub-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#shield"/></svg></div>
             <h3>RBAC &amp; access control</h3>
             <p>Database-backed policy grants, page ACLs, managed groups, private clusters, and scoped agent keys — enforced on every surface, agents included.</p>
           </a>
           <a class="hub-card" href="/enterprise/security-hardening.html">
-            <div class="hub-icon" aria-hidden="true">🔒</div>
+            <div class="hub-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#lock"/></svg></div>
             <h3>Security hardening</h3>
-            <p>NIST 800-63B passwords, CSRF/CORS/CSP headers, single-reader access rules, sandboxed diagrams, SSRF guard, and display names instead of logins.</p>
+            <p>Passwords checked by NIST 800-63B-style rules (length and a blocklist, no forced rotation), CSRF/CORS/CSP headers, single-reader access rules, sandboxed diagrams, SSRF guard, and display names instead of logins.</p>
           </a>
           <a class="hub-card" href="/enterprise/self-hosting-and-backup.html">
-            <div class="hub-icon" aria-hidden="true">🗄️</div>
+            <div class="hub-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#server"/></svg></div>
             <h3>Self-hosting &amp; backup</h3>
-            <p>Docker + PostgreSQL 18, or one-command AWS/GCP. Plain markdown you own. 3-2-1 backup, tested disaster recovery, search-engine controls, and one switch that caps embedding use.</p>
+            <p>Docker + PostgreSQL, or a Terraform reference deployment for AWS or GCP. Plain markdown you own. A tiered backup sidecar, an off-site pull script, a disaster-recovery script, search-engine controls, and one switch that caps embedding use.</p>
           </a>
         </div>
       </div>

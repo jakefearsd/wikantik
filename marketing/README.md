@@ -19,6 +19,8 @@ and upload the bundle to the static host serving the `www` domain.
 - `styles.css` — the single shared stylesheet for every page (token system at the top,
   page-type components in the "Multi-page additions" block).
 - `favicon.svg`, `assets/wikantik-logo-512.png` — brand.
+- `assets/icons.svg` — the line icons, one `<symbol>` each. Use one with
+  `<svg class="icon"><use href="/assets/icons.svg#name"/></svg>`; don't use emoji as icons.
 - `form-backend/Code.gs` — Google Apps Script for the contact form.
 - `form-helper.mjs` + `test/form.test.mjs` — unit-tested form serialization (kept in
   sync with the inline copy in `index.html`).
@@ -28,6 +30,9 @@ and upload the bundle to the static host serving the `www` domain.
 2. Fill the head slots (`{{TITLE}}`, `{{DESCRIPTION}}`, `{{CANONICAL}}`, `{{OG_TYPE}}`,
    `{{PAGE_JSONLD}}`), the `{{BREADCRUMB}}`, and `{{CONTENT}}`. Leave nav and footer
    identical to the template.
+   An article also has an "On this page" list (`<nav class="toc">`, before `doc-body`): one
+   entry per `<h2>` in the body, with the heading's `id`. Update it when you add, rename or
+   remove a section.
 3. All internal links and assets are **root-absolute** (`/styles.css`, `/platform/…`).
 4. Outbound links to the live wiki are allowed ONLY if the exact URL is in
    `verified-wiki-links.json` (each entry was confirmed to return 200). Otherwise link
@@ -41,7 +46,8 @@ and upload the bundle to the static host serving the `www` domain.
 
 ## Tests
 The SEO-lint / sitemap / link tests enforce the per-page invariants and a sitemap
-bijection. Run the full suite (use the glob form — Node 24's `--test` does not accept a
+bijection. `visual.test.mjs` checks that every icon exists, that each "On this page" list
+matches its article, and that header and footer match the template. Run the full suite (use the glob form — Node 24's `--test` does not accept a
 bare directory argument):
 
     node --test marketing/test/*.test.mjs

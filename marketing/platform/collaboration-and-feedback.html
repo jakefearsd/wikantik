@@ -135,6 +135,7 @@
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to content</a>
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="/" aria-label="Wikantik home">
@@ -165,9 +166,20 @@
           <h1>Collaborative editing, reader comments and a feedback loop for agents</h1>
           <p class="doc-lede">Several people can edit one page in a shared draft and publish it as a single credited version. Readers can comment on any passage. Agents that publish pages can read those comments and answer them, under a trust rule that keeps unverified text from closing a thread.</p>
         </header>
+        <nav class="toc" aria-label="On this page">
+          <p class="toc-title">On this page</p>
+          <ul>
+            <li><a href="#edit-together-in-a-shared-draft">Edit together in a shared draft</a></li>
+            <li><a href="#publishing-and-attribution">Publishing and attribution</a></li>
+            <li><a href="#reader-comment-threads">Reader comment threads</a></li>
+            <li><a href="#the-agent-comment-feedback-loop">The agent comment feedback loop</a></li>
+            <li><a href="#display-names-as-public-identity">Display names as public identity</a></li>
+            <li><a href="#frequently-asked-questions">Frequently asked questions</a></li>
+          </ul>
+        </nav>
         <div class="doc-body">
 
-          <h2>Edit together in a shared draft</h2>
+          <h2 id="edit-together-in-a-shared-draft">Edit together in a shared draft</h2>
           <p>With collaborative editing turned on, choosing <strong>Edit</strong> on a page joins that page's shared draft. Nobody invites anyone or starts a session. Everyone editing types into the same text, and a status bar shows <strong>Live</strong>, <strong>Reconnecting</strong> or <strong>Resync needed</strong>. It is controlled by <code>wikantik.collab.enabled</code>, which defaults to off; the live Wikantik instance has run with it on since 2026-11-07. When it is off the editor works as it always has: you edit alone and <strong>Save</strong> writes a new version.</p>
 
           <h3>Presence</h3>
@@ -179,18 +191,18 @@
           <h3>Outside writers merge in</h3>
           <p>A page can change while you edit it: an agent saves it through MCP or REST, someone renames a cluster, a link is rewritten. Those changes merge into the live draft as they happen, with a notice of who made them. You get no conflict and lose no edits. If the page is renamed, the editor follows it to the new name. If it is deleted, the editor goes read-only and anyone allowed to create pages can recreate it from the draft.</p>
 
-          <h2>Publishing and attribution</h2>
+          <h2 id="publishing-and-attribution">Publishing and attribution</h2>
           <p>Any editor can <strong>Publish</strong>. The dialog shows what changed in the text since the last published version, which frontmatter fields changed, who contributed, and a change note box. Publishing writes one new page version for everyone. The page history then credits the publisher and the other contributors, for example "v8 — Ana +2", and lists the other contributors by name in the change note. <strong>Discard</strong> resets the draft to the published page for everyone in it, after a confirmation that says how many people are editing.</p>
           <p>Operators get audit-log entries for joins, publishes, discards, purges and evictions, <code>wikantik_collab_*</code> metrics, and an admin list of stored drafts (<code>GET /admin/collab/drafts</code>) with an audited removal (<code>DELETE /admin/collab/drafts/{id}</code>). The editor itself is described on the <a href="/platform/rich-editor.html">Rich editor</a> page.</p>
 
-          <h2>Reader comment threads</h2>
+          <h2 id="reader-comment-threads">Reader comment threads</h2>
           <p>Readers select a passage on a rendered page and comment on it, Google-Docs style. Each thread is anchored to that passage, holds replies, and can be open or resolved. Threads are keyed to the page's canonical id, so they survive a rename; a thread whose anchor text has been edited away is grouped as Detached. A <strong>Comments (N)</strong> button opens a drawer with Open, Resolved and All filters.</p>
           <ul>
             <li><strong>Permissions.</strong> Anyone with the page <code>comment</code> permission can post, reply, resolve and reopen. Deleting a thread needs the page <code>delete</code> permission. Anonymous visitors cannot comment.</li>
             <li><strong>Mentions.</strong> Typing <code>@</code> in a comment offers matching people by display name. A mention notifies the person in a per-user inbox at <code>/me/mentions</code>, with an unread badge. The first comment on a page also notifies the page owner. Mentions work in comment boxes, not in the page editor.</li>
           </ul>
 
-          <h2>The agent comment feedback loop</h2>
+          <h2 id="the-agent-comment-feedback-loop">The agent comment feedback loop</h2>
           <p>Publishing agents write pages. Readers react to them. The loop closes when the agent can read that reaction and answer it, with rules on what it may do. It uses two admin-MCP tools on <code>/wikantik-admin-mcp</code> (see <a href="/platform/mcp-for-ai-agents.html">MCP for AI agents</a>):</p>
           <ul>
             <li><code>list_comment_threads</code> returns the threads readers made available to agents, by page or cluster. Each comment is marked <code>trusted</code> or not, and comment bodies reach the agent as data.</li>
@@ -208,11 +220,11 @@
             <li>Existing threads become available to agents, but none carries a trusted comment until an editor replies.</li>
           </ul>
 
-          <h2>Display names as public identity</h2>
+          <h2 id="display-names-as-public-identity">Display names as public identity</h2>
           <p>People are shown to each other by display name, not login name. That matters when logins are email addresses, as with Google sign-in. Display names are unique, ignoring case, and checked against naming rules. The login shows only to its owner and to admin surfaces. Page history, comments, mentions and search author fields all show the current display name; mentions are stored by opaque user id, so they keep pointing at the right person after a rename. A deleted account shows as "former member", and its login cannot be registered again.</p>
 
           <section class="faq">
-            <h2>Frequently asked questions</h2>
+            <h2 id="frequently-asked-questions">Frequently asked questions</h2>
             <details>
               <summary>Is collaborative editing on by default?</summary>
               <p>No. It is controlled by <code>wikantik.collab.enabled</code>, which defaults to off. When it is off the editor works as a single-author editor with a Save button. The live Wikantik instance runs with it on.</p>

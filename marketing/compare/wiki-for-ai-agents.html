@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-adsense-account" content="ca-pub-5083997587716933">
   <title>What is an AI-native wiki? A wiki for LLMs &amp; agents | Wikantik</title>
-  <meta name="description" content="An AI-native wiki serves humans and machines from one source: native MCP, hybrid retrieval, a Page Graph of real links, and agent-grade projections. Here's what that means and why it matters.">
+  <meta name="description" content="What an AI-native wiki is: one source for humans and agents, with native MCP, hybrid retrieval, a Page Graph of real links and agent-ready page views.">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://www.wikantik.com/compare/wiki-for-ai-agents.html">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -14,13 +14,13 @@
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://www.wikantik.com/compare/wiki-for-ai-agents.html">
   <meta property="og:title" content="What is an AI-native wiki? A wiki for LLMs &amp; agents | Wikantik">
-  <meta property="og:description" content="An AI-native wiki serves humans and machines from one source: native MCP, hybrid retrieval, a Page Graph of real links, and agent-grade projections. Here's what that means and why it matters.">
+  <meta property="og:description" content="What an AI-native wiki is: one source for humans and agents, with native MCP, hybrid retrieval, a Page Graph of real links and agent-ready page views.">
   <meta property="og:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="What is an AI-native wiki? A wiki for LLMs &amp; agents | Wikantik">
-  <meta name="twitter:description" content="An AI-native wiki serves humans and machines from one source: native MCP, hybrid retrieval, a Page Graph of real links, and agent-grade projections. Here's what that means and why it matters.">
+  <meta name="twitter:description" content="What an AI-native wiki is: one source for humans and agents, with native MCP, hybrid retrieval, a Page Graph of real links and agent-ready page views.">
   <meta name="twitter:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <link rel="stylesheet" href="/styles.css">
@@ -44,7 +44,7 @@
   <script type="application/ld+json">
   { "@context": "https://schema.org", "@type": "TechArticle",
     "headline": "What is an AI-native wiki? A wiki for LLMs and agents",
-    "description": "An AI-native wiki serves humans and machines from one source: native MCP, hybrid retrieval, a Page Graph of real links, and agent-grade projections. Here's what that means and why it matters.",
+    "description": "What an AI-native wiki is: one source for humans and agents, with native MCP, hybrid retrieval, a Page Graph of real links and agent-ready page views.",
     "datePublished": "2026-06-07", "dateModified": "2026-11-23",
     "author": { "@type": "Person", "name": "Jacob Fear" },
     "publisher": { "@id": "https://www.wikantik.com/#org" },
@@ -73,6 +73,7 @@
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to content</a>
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="/" aria-label="Wikantik home">
@@ -104,20 +105,30 @@
           <h1>What is an AI-native wiki?</h1>
           <p class="doc-lede">An AI-native wiki is a knowledge base designed from the ground up to serve two kinds of readers simultaneously — humans and machines — from a single authoritative source of truth. It exposes native query interfaces for AI agents (not scraped HTML), hybrid retrieval that handles natural-language questions, a structure of real links, stable identifiers and citations that survives renames, and agent-grade projections that summarize pages to a token budget. A wiki that does not have these properties is not AI-native; adding a chatbot in front of it does not change that.</p>
         </header>
+        <nav class="toc" aria-label="On this page">
+          <p class="toc-title">On this page</p>
+          <ul>
+            <li><a href="#why-classic-wikis-fail-agents">Why classic wikis fail agents</a></li>
+            <li><a href="#the-six-things-that-make-a-wiki-ai-native">The six things that make a wiki AI-native</a></li>
+            <li><a href="#how-wikantik-implements-each-of-these">How Wikantik implements each of these</a></li>
+            <li><a href="#beyond-reading-a-wiki-agents-can-write-to">Beyond reading: a wiki agents can write to</a></li>
+            <li><a href="#frequently-asked-questions">Frequently asked questions</a></li>
+          </ul>
+        </nav>
         <div class="doc-body">
 
-          <h2>Why classic wikis fail agents</h2>
-          <p>A classic wiki — MediaWiki, Confluence, a static site, even a well-maintained Notion space — is optimized for the human reading experience: clean HTML, navigation, search that returns a list of links. When an AI agent needs to retrieve information from one of these systems, it faces a pile of obstacles.</p>
+          <h2 id="why-classic-wikis-fail-agents">Why classic wikis fail agents</h2>
+          <p>A classic wiki (MediaWiki, Confluence, a static site, even a well-maintained Notion space) is optimized for the human reading experience: clean HTML, navigation, search that returns a list of links. Several of these systems now have MCP servers or APIs, but an agent still faces obstacles.</p>
           <ul>
-            <li><strong>No structured query interface.</strong> Agents have to scrape rendered HTML, fight pagination, and parse navigation markup. There is no endpoint that returns a page as structured data.</li>
-            <li><strong>Keyword-only search.</strong> Classic wiki search is Lucene BM25 at best. An agent asking "what is our retry policy for the payments service?" will get nothing useful if the relevant page uses different words.</li>
+            <li><strong>No agent-shaped query interface.</strong> Most have a REST API, but it hands back pages or search hits for applications, not ranked, cited sections for an agent, so teams end up writing glue code or scraping rendered HTML.</li>
+            <li><strong>Mostly keyword search.</strong> Classic wiki search is largely keyword matching (BM25-style ranking). An agent asking "what is our retry policy for the payments service?" will get nothing useful if the relevant page uses different words.</li>
             <li><strong>No durable structure.</strong> A classic wiki has pages and links, but not identifiers that survive a rename, clusters an agent can navigate, or embeddings that surface related pages. Rename a page and every external reference breaks.</li>
             <li><strong>No token-budgeted projections.</strong> Every page is rendered at full length. An agent retrieving ten pages to answer a question blows its context window before it can synthesize an answer.</li>
-            <li><strong>No change feed.</strong> External vector stores cannot stay in sync without a change feed. A classic wiki has no incremental export; you batch-crawl or you go stale.</li>
+            <li><strong>No simple change feed.</strong> External vector stores need to know what changed. Some wikis offer a recent-changes API, but you build and maintain the sync yourself, or you batch-crawl and go stale.</li>
           </ul>
           <p>The practical result is that teams either build bespoke infrastructure on top of their wiki (custom connectors, scrapers, ETL pipelines), or their agents simply do not use the team's knowledge base. Both outcomes are worse than they should be.</p>
 
-          <h2>The six things that make a wiki AI-native</h2>
+          <h2 id="the-six-things-that-make-a-wiki-ai-native">The six things that make a wiki AI-native</h2>
 
           <h3>1. A native protocol for agent queries (MCP)</h3>
           <p>The most direct way for an AI agent to query a knowledge base is via a purpose-built protocol — not HTTP scraping, not a search API that returns HTML links. The Model Context Protocol (MCP) is an open standard that lets agents discover and call tools exposed by a server over a standardized interface. An AI-native wiki exposes its retrieval capabilities — page lookup, semantic search, Page Graph navigation, structural navigation — as native MCP tools. The agent calls a tool, gets structured data back, cites it, and moves on. No connector to build. No middleware to maintain.</p>
@@ -127,7 +138,7 @@
           <p>Reliability matters too: an AI-native wiki's retrieval does not silently degrade when one component fails. If the dense backend is unavailable, the system fails closed to BM25 — agents still get results, not an error.</p>
 
           <h3>3. Structure that survives renames</h3>
-          <p>A bare link graph breaks the moment someone renames a page. An AI-native wiki keeps a Page Graph of the real, author-written links between pages, gives every page a rename-stable canonical identifier, and groups pages into clusters declared by a hub page. Agents can follow backlinks and one-hop neighbors, and semantic similarity over dense embeddings surfaces related pages the author never linked. Inline citations tie claims to a specific section of a specific page version, so stale grounding can be detected.</p>
+          <p>A bare set of links breaks the moment someone renames a page. An AI-native wiki keeps a Page Graph of the real, author-written links between pages, gives every page a rename-stable canonical identifier, and groups pages into clusters declared by a hub page. Agents can follow backlinks and one-hop neighbors, and semantic similarity over dense embeddings surfaces related pages the author never linked. Inline citations tie claims to a specific section of a specific page version, so stale grounding can be detected.</p>
 
           <h3>4. Agent-grade page projections</h3>
           <p>Agents work within token budgets. A 10,000-word runbook is not useful to an agent that needs a 500-token summary of the most operationally relevant facts. An AI-native wiki serves a token-budgeted projection of each page — the most retrieval-relevant content, structured for machine consumption — alongside the full human-readable version. Pages can carry metadata that marks them as runbooks, specifies their verification status, and surfaces derived agent hints. The source of truth is one page; the rendering is adapted per consumer.</p>
@@ -138,11 +149,11 @@
           <h3>6. Assembled, cited context — not just search results</h3>
           <p>A search interface hands back a list of hits and leaves the hard part to the agent: rank them, drop the duplicates, pick the sections that matter, trim to a token budget, and track where each fact came from. An AI-native wiki does that assembly server-side and returns a <em>context bundle</em> — ranked, de-duplicated, section-level, with a version-pinned citation on every passage and a coverage signal that tells the agent how well the knowledge base actually covered the question. Crucially, it stops at assembly: it never synthesizes the answer, so grounding stays auditable and nothing is hallucinated on the wiki's behalf. The same machinery produces a session <em>briefing</em> — a budgeted block of context injected at the start of an agent session so it begins already grounded in the team's conventions.</p>
 
-          <h2>How Wikantik implements each of these</h2>
+          <h2 id="how-wikantik-implements-each-of-these">How Wikantik implements each of these</h2>
           <p>Wikantik is built around these six properties. On protocol: it ships two native MCP servers — <code>/knowledge-mcp</code> with 16 read-only tools (hybrid retrieval, context bundles, session briefings, structural navigation including 1-hop Page Graph neighbors, agent projections, batched page reads, ontology/SPARQL access, stale-citation listing) and <code>/wikantik-admin-mcp</code> with 30 write and analytics tools (including <code>list_comment_threads</code> and <code>respond_to_comment_thread</code>) — plus an OpenAPI 3.1 tool server at <code>/tools/*</code> with two tools, <code>search_wiki</code> and <code>get_page</code>, for non-MCP clients. On retrieval: BM25 + dense embeddings (pluggable backend: in-memory, pgvector, or Lucene HNSW) fused with weighted RRF, fail-closed to BM25. On structure: a Page Graph of real wikilinks with rename-stable <code>canonical_id</code>s and hub-declared <code>cluster:</code> membership, page-embedding similarity for related pages, version-pinned <code>cite://</code> citations with stale-citation detection, and an RDF/OWL ontology layer with public read-only SPARQL access. On projections: <code>/api/pages/for-agent/{id}</code> returns a token-budgeted projection with derived agent hints; pages carry <code>type: runbook</code> and verification metadata. On change feed: <code>/api/changes?since=…</code> exposes an incremental feed for sync pipelines; <code>/wiki/{slug}?format=md|json</code> provides raw content for direct RAG ingestion. On assembled context: <code>assemble_bundle</code> (and <code>GET /api/bundle</code>) returns ranked, de-duplicated, version-pinned-cited sections with a coverage signal, and <code>get_briefing</code> (and <code>GET /api/briefing</code>) returns a budgeted session briefing — retrieval assembled, never an answer synthesized.</p>
-          <p>None of this requires an open-ended inference bill: a single <code>wikantik.genai.mode</code> property acts as a cost ceiling, from BM25-only retrieval with zero inference infrastructure to hybrid retrieval over a CPU-only embedding model. Wikantik never calls a chat model, so an embedding model is the most it will ever ask you to run.</p>
+          <p>None of this requires an open-ended inference bill: a single <code>wikantik.genai.mode</code> property acts as a cost ceiling, from BM25-only retrieval with zero inference infrastructure to hybrid retrieval over a CPU-only embedding model. Wikantik never calls a chat model, so an embedding model is the most it asks you to run.</p>
 
-          <h2>Beyond reading: a wiki agents can write to</h2>
+          <h2 id="beyond-reading-a-wiki-agents-can-write-to">Beyond reading: a wiki agents can write to</h2>
           <p>The six properties are about agents reading. A knowledge base that agents also help maintain needs two more things, and Wikantik has both of them.</p>
           <ul>
             <li><strong>Writing that people can still edit.</strong> Pages are plain Markdown in both a Rich and a Source editor, with Obsidian-style block references, highlights and tags, and Mermaid and PlantUML diagrams drawn from fenced code. With collaborative editing enabled, several people edit one shared draft, and an agent's save arrives in that draft instead of causing a conflict.</li>
@@ -159,7 +170,7 @@
           </div>
 
           <section class="faq">
-            <h2>Frequently asked questions</h2>
+            <h2 id="frequently-asked-questions">Frequently asked questions</h2>
             <details>
               <summary>Does an AI-native wiki replace RAG pipelines?</summary>
               <p>Not exactly — it makes them better and simpler. An AI-native wiki provides the structured retrieval layer (hybrid search, Page Graph, MCP tools) that a RAG pipeline needs to function well, so you are not building that infrastructure from scratch. The wiki becomes the authoritative source; the RAG pipeline queries it. A change-feed endpoint lets sync pipelines keep external vector stores up to date incrementally.</p>

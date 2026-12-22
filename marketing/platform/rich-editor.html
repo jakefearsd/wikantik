@@ -135,6 +135,7 @@
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to content</a>
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="/" aria-label="Wikantik home">
@@ -165,9 +166,24 @@
           <h1>A Markdown wiki editor with Rich and Source modes, diagrams and Obsidian syntax</h1>
           <p class="doc-lede">Wikantik edits plain Markdown in two modes: Rich, which reads like the finished page, and Source, which shows the text. Underneath is one file. Around it are grid tables, paste from Google Docs and Word, Obsidian syntax and vault import, sandboxed Mermaid and PlantUML diagrams, and math.</p>
         </header>
+        <nav class="toc" aria-label="On this page">
+          <p class="toc-title">On this page</p>
+          <ul>
+            <li><a href="#two-modes-one-markdown-file">Two modes, one Markdown file</a></li>
+            <li><a href="#tables-as-a-grid">Tables as a grid</a></li>
+            <li><a href="#link-embed-and-image-cards">Link, embed and image cards</a></li>
+            <li><a href="#toolbar-menus-and-the-slash-command">Toolbar, menus and the slash command</a></li>
+            <li><a href="#a-preview-that-stays-level-with-you">A preview that stays level with you</a></li>
+            <li><a href="#paste-as-markdown-including-images">Paste as Markdown, including images</a></li>
+            <li><a href="#the-obsidian-dialect">The Obsidian dialect</a></li>
+            <li><a href="#diagrams-mermaid-and-plantuml">Diagrams: Mermaid and PlantUML</a></li>
+            <li><a href="#math">Math</a></li>
+            <li><a href="#frequently-asked-questions">Frequently asked questions</a></li>
+          </ul>
+        </nav>
         <div class="doc-body">
 
-          <h2>Two modes, one Markdown file</h2>
+          <h2 id="two-modes-one-markdown-file">Two modes, one Markdown file</h2>
           <p>The editor has two modes. <strong>Rich</strong> shows the page much as it will read and lets you build it from the toolbar without typing Markdown. <strong>Source</strong> shows the Markdown itself. The page text is plain Markdown in both, and switching modes never changes it. Opening a page in Rich and saving it changes nothing.</p>
           <ul>
             <li>Switch with the <strong>Rich / Source</strong> control at the end of the toolbar, or with <code>Mod+E</code> (Ctrl on Windows and Linux, Cmd on a Mac).</li>
@@ -176,14 +192,14 @@
             <li>A page still written in legacy wiki syntax opens in Source only, with a <strong>Convert to Markdown</strong> button.</li>
           </ul>
 
-          <h2>Tables as a grid</h2>
+          <h2 id="tables-as-a-grid">Tables as a grid</h2>
           <p>In Rich mode a Markdown table is a grid you edit cell by cell. <code>Tab</code> and <code>Shift+Tab</code> move between cells, <code>Enter</code> moves down, and <strong>+ row</strong>, <strong>+ col</strong> and a menu add, move, align and delete rows and columns (<code>Alt+T</code> reaches them from the keyboard). Each cell edit rewrites only that cell. That matters when two people edit different cells of one table in a <a href="/platform/collaboration-and-feedback.html">shared draft</a>: both edits survive.</p>
           <p>Tables the grid cannot represent safely, such as rows with different cell counts or a table inside a list, stay editable as Markdown rows. For several cells at once, switch to Source.</p>
 
-          <h2>Link, embed and image cards</h2>
+          <h2 id="link-embed-and-image-cards">Link, embed and image cards</h2>
           <p>Click a link, a page embed or an image in Rich mode and a small card opens with its details: the page, heading and text of a wiki link, the address and text of a web link, the source and alt text of an image. Change a field and press <code>Enter</code> to apply it; <code>Escape</code> changes nothing. <code>Mod+K</code> opens the same card, and nothing is written to the page until you confirm it. Typing <code>[[</code> completes page names, and <code>[[Page#</code> completes that page's headings.</p>
 
-          <h2>Toolbar, menus and the slash command</h2>
+          <h2 id="toolbar-menus-and-the-slash-command">Toolbar, menus and the slash command</h2>
           <p>Toolbar buttons, the <code>/</code> menu and the command palette all run commands from one registry, so they stay consistent. Buttons light up for the formatting at the cursor.</p>
           <ul>
             <li>A <strong>Heading</strong> menu (Heading 1 to 4, or Paragraph).</li>
@@ -191,10 +207,10 @@
             <li>Numbered list, task list, quote and strikethrough, plus language and callout-type lists on code blocks and callouts, reachable from the keyboard.</li>
           </ul>
 
-          <h2>A preview that stays level with you</h2>
+          <h2 id="a-preview-that-stays-level-with-you">A preview that stays level with you</h2>
           <p>The rendered preview sits beside the editor and re-parses as you type. It stays level block by block: a heading, paragraph, formula, picture or table sits at the same height in both panes, and scrolling either pane scrolls the other. The preview lightly marks the block the cursor is in. A <strong>Preview</strong> button hides or shows the pane, and the browser remembers the choice. In Rich mode the pane can instead show a read-only Markdown source view that follows the cursor, so you can watch the Markdown your clicks produce.</p>
 
-          <h2>Paste as Markdown, including images</h2>
+          <h2 id="paste-as-markdown-including-images">Paste as Markdown, including images</h2>
           <p>Text copied from Google Docs, Word, Confluence, GitHub, a web page or another wiki page arrives as Markdown: headings, emphasis, links, nested and task lists, tables, quotes, code blocks (with their language when the source names one) and images. One undo removes the whole paste.</p>
           <ul>
             <li>Images that arrive embedded in the clipboard as <code>data:</code> URIs upload as page attachments, named <code>pasted-image-…</code> and linked where they appeared. A paste brings in at most 20 images, each at most 25 MiB decoded, and the whole paste at most 64 MiB. SVG, <code>blob:</code>, <code>file:</code> and <code>cid:</code> images are dropped, and a message says how many.</li>
@@ -202,7 +218,7 @@
             <li>Paste a URL over selected text to make it a link.</li>
           </ul>
 
-          <h2>The Obsidian dialect</h2>
+          <h2 id="the-obsidian-dialect">The Obsidian dialect</h2>
           <p>Teams that keep notes in Obsidian can write the way they already do. The reader, the editor preview and the server agree on this syntax, because tags and comments are read from the same parse the page renders from.</p>
           <ul>
             <li><strong>Block references.</strong> End a paragraph or list item with <code>^id</code>. <code>[[Page#^id]]</code> links to that block and <code>![[Page#^id]]</code> embeds just that block. A gutter button on each block copies the link and adds an id if the block has none and you can edit the page. Block markers are stripped from excerpts, search, chunk text, embeddings, <code>?format=md|json</code> and the agent projection, and kept in page source.</li>
@@ -215,7 +231,7 @@
           <p><strong>Import</strong> a zipped vault from the sidebar. It is a dry run first: you review a per-page plan with warnings, and the apply step refuses if the vault or the wiki changed since you reviewed it. Folders can become clusters, a folder note becomes the cluster hub, and existing pages are never overwritten. Links, embeds, block ids, comments, aliases and tags carry over, and referenced attachments are imported. Size limits are configurable and a refusal names the setting.</p>
           <p><strong>Export</strong> a selection (clusters, tags, type, status, optionally pages linked 0 to 2 hops away) as a vault zip with wikilinks, embeds, attachments, a manifest and a README. Only pages the exporter can view are included. Scripts can drive both directions over REST. Import and export need the <code>createPages</code> and <code>export</code> permissions respectively.</p>
 
-          <h2>Diagrams: Mermaid and PlantUML</h2>
+          <h2 id="diagrams-mermaid-and-plantuml">Diagrams: Mermaid and PlantUML</h2>
           <p>A <code>```mermaid</code> or <code>```plantuml</code> fence draws as a diagram in the reader, in server-rendered pages, in embeds and in both editor previews. Add the word <code>example</code> after the language to keep a fence as code. The diagram source stays in the page, in <code>?format=md</code> and in the agent view, with a Show source toggle. A <code>click Node "/wiki/Page"</code> in Mermaid, or a <code>[[/wiki/Page]]</code> link in PlantUML, makes a real page reference that counts in backlinks and the Page Graph.</p>
           <ul>
             <li><strong>Mermaid</strong> is drawn in the browser at <code>antiscript</code> security level, with forms and inline styles stripped from labels.</li>
@@ -226,11 +242,11 @@
           </div>
           <p>Two command-line checkers, <code>bin/check-plantuml.sh</code> and <code>check-mermaid.mjs</code>, validate every diagram in a file or folder, which is useful before a bulk content push.</p>
 
-          <h2>Math</h2>
+          <h2 id="math">Math</h2>
           <p>LaTeX math renders with KaTeX. Inline math is <code>$E = mc^2$</code> (no spaces just inside the dollars), and display math is a <code>$$</code> pair on their own lines. Math is checked when you save: glued or unterminated display blocks block the save with a Jump-to-error panel, while likely currency dollars and empty blocks are warnings. Write <code>\$5</code> for a dollar amount. Math copied from a KaTeX-rendered page pastes back as <code>$…$</code>.</p>
 
           <section class="faq">
-            <h2>Frequently asked questions</h2>
+            <h2 id="frequently-asked-questions">Frequently asked questions</h2>
             <details>
               <summary>What is the difference between Rich and Source mode?</summary>
               <p>Rich shows the page much as it will read and is built from the toolbar. Source shows the Markdown. Both edit the same plain Markdown text, so switching modes never changes the page. Press <code>Mod+E</code> to switch.</p>

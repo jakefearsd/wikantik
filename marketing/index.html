@@ -33,7 +33,7 @@
     "applicationCategory": "BusinessApplication",
     "operatingSystem": "Web, Docker",
     "description": "A knowledge base for people and AI agents: a markdown wiki with a rich editor, collaborative editing and reader comments, and native MCP and cited retrieval for agents.",
-    "dateModified": "2026-11-23",
+    "dateModified": "2026-12-21",
     "url": "https://www.wikantik.com/",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "author": { "@type": "Person", "name": "Jacob Fear" }
@@ -41,6 +41,7 @@
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to content</a>
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="#top" aria-label="Wikantik home">
@@ -80,30 +81,30 @@
   <section class="section" id="why">
     <div class="container">
       <p class="eyebrow center">Why Wikantik</p>
-      <h2 class="section-title center">Six things your current wiki doesn't do</h2>
+      <h2 class="section-title center">Five things your current wiki doesn't do</h2>
       <div class="pillars">
         <article class="pillar">
-          <div class="pillar-icon" aria-hidden="true">📝</div>
+          <div class="pillar-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#document"/></svg></div>
           <h3>Markdown in, freedom out</h3>
           <p>Plain markdown, self-hostable. Write in a Rich editor or in Source, with Obsidian-style links, highlights and tags, and Mermaid and PlantUML diagrams from text. Import an Obsidian vault; export one. No lock-in, no hostage situation.</p>
         </article>
         <article class="pillar">
-          <div class="pillar-icon" aria-hidden="true">🎯</div>
+          <div class="pillar-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#search"/></svg></div>
           <h3>Search that actually finds it</h3>
-          <p>Hybrid retrieval — BM25 + dense embeddings, RRF-fused, fail-closed to BM25. Ask in plain language, get the right page. Not keyword roulette.</p>
+          <p>Hybrid retrieval: keyword matching (BM25) and embedding similarity, merged by rank (reciprocal rank fusion, RRF). Ask in plain language and get the page. If the embedding service is down, you still get keyword results.</p>
         </article>
         <article class="pillar" id="agents">
-          <div class="pillar-icon" aria-hidden="true">🤖</div>
+          <div class="pillar-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#agent"/></svg></div>
           <h3>Your AI's favorite coworker</h3>
           <p>Native MCP servers mean your agents query, retrieve, and cite your wiki directly. Page Graph navigation and token-budgeted page projections hand them structure, not a wall of HTML.</p>
         </article>
         <article class="pillar">
-          <div class="pillar-icon" aria-hidden="true">👥</div>
+          <div class="pillar-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#people"/></svg></div>
           <h3>Built for two readers</h3>
           <p>Every page serves humans (clean, fast reading) and machines (token-budgeted projections, runbooks, verification metadata). Write once; both get the good version.</p>
         </article>
         <article class="pillar">
-          <div class="pillar-icon" aria-hidden="true">💬</div>
+          <div class="pillar-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#comments"/></svg></div>
           <h3>Edit together, hear from readers</h3>
           <p>Several people edit one shared draft with live cursors, then publish. Readers comment on a passage; an agent can answer the thread, under a trust rule that keeps an unvetted comment from closing it.</p>
         </article>
@@ -116,14 +117,14 @@
       <h2 class="section-title center">A knowledge base your people write in and your agents work from</h2>
       <p class="hosting-sub center">Native MCP servers, hybrid retrieval and version-pinned citations over your own content — plus the editor and collaboration that keep it current.</p>
       <div class="hub-grid">
-        <a class="hub-card" href="/platform/mcp-for-ai-agents.html"><div class="hub-icon" aria-hidden="true">🔌</div><h3>MCP for AI agents</h3><p>Your agents query, retrieve, and cite your wiki over the Model Context Protocol.</p></a>
-        <a class="hub-card" href="/platform/hybrid-retrieval.html"><div class="hub-icon" aria-hidden="true">🎯</div><h3>Hybrid retrieval</h3><p>BM25 + dense embeddings, RRF-fused, fail-closed to BM25. Ask in plain language.</p></a>
-        <a class="hub-card" href="/platform/rag-context-bundles.html"><div class="hub-icon" aria-hidden="true">📦</div><h3>RAG context bundles</h3><p>Ranked, de-duplicated, cited context and agent briefings — assembled for you, never synthesized.</p></a>
-        <a class="hub-card" href="/platform/ontology.html"><div class="hub-icon" aria-hidden="true">🌐</div><h3>Ontology &amp; SPARQL</h3><p>Your whole wiki as queryable linked data — SPARQL, dereferenceable IRIs, a formal ontology of your pages.</p></a>
-        <a class="hub-card" href="/platform/rich-editor.html"><div class="hub-icon" aria-hidden="true">✍️</div><h3>Rich editor &amp; diagrams</h3><p>Rich and Source modes, Obsidian dialect, paste as Markdown, Mermaid and PlantUML diagrams.</p></a>
-        <a class="hub-card" href="/platform/collaboration-and-feedback.html"><div class="hub-icon" aria-hidden="true">💬</div><h3>Collaboration &amp; feedback</h3><p>Shared drafts with presence, reader comment threads, and an agent feedback loop with a trust rule.</p></a>
+        <a class="hub-card" href="/platform/mcp-for-ai-agents.html"><div class="hub-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#plug"/></svg></div><h3>MCP for AI agents</h3><p>Your agents query, retrieve, and cite your wiki over the Model Context Protocol.</p></a>
+        <a class="hub-card" href="/platform/hybrid-retrieval.html"><div class="hub-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#search"/></svg></div><h3>Hybrid retrieval</h3><p>Keyword (BM25) and embedding search, merged by rank, with keyword results as the fallback. Ask in plain language.</p></a>
+        <a class="hub-card" href="/platform/rag-context-bundles.html"><div class="hub-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#bundle"/></svg></div><h3>RAG context bundles</h3><p>Ranked, de-duplicated, cited context and agent briefings — assembled for you, never synthesized.</p></a>
+        <a class="hub-card" href="/platform/ontology.html"><div class="hub-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#globe"/></svg></div><h3>Ontology &amp; SPARQL</h3><p>Pages, clusters and tags as queryable linked data: SPARQL, stable page addresses, and a formal ontology.</p></a>
+        <a class="hub-card" href="/platform/rich-editor.html"><div class="hub-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#edit"/></svg></div><h3>Rich editor &amp; diagrams</h3><p>Rich and Source modes, Obsidian dialect, paste as Markdown, Mermaid and PlantUML diagrams.</p></a>
+        <a class="hub-card" href="/platform/collaboration-and-feedback.html"><div class="hub-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#comments"/></svg></div><h3>Collaboration &amp; feedback</h3><p>Shared drafts with presence, reader comment threads, and an agent feedback loop with a trust rule.</p></a>
       </div>
-      <div class="center" style="margin-top: 22px;"><a class="btn btn-ghost" href="/platform/">Explore the platform →</a></div>
+      <div class="center section-more"><a class="btn btn-ghost" href="/platform/">Explore the platform →</a></div>
     </div>
   </section>
 
@@ -131,13 +132,13 @@
     <div class="container">
       <p class="eyebrow center">Enterprise</p>
       <h2 class="section-title center">Ready for the security review</h2>
-      <p class="hosting-sub center">SSO, SCIM provisioning, a tamper-evident audit log, role-based access control, and self-hosting with your own backups. Own your data; pass the questionnaire.</p>
+      <p class="hosting-sub center">SSO, SCIM provisioning, a tamper-evident audit log, role-based access control, and self-hosting with your own backups. Own your data; answer the questionnaire.</p>
       <div class="hub-grid">
-        <a class="hub-card" href="/enterprise/sso-saml-oidc.html"><div class="hub-icon" aria-hidden="true">🔐</div><h3>SSO (SAML / OIDC)</h3><p>Log in with your IdP — SAML, OIDC, Google. Session-fixation hardened.</p></a>
-        <a class="hub-card" href="/enterprise/scim-provisioning.html"><div class="hub-icon" aria-hidden="true">👤</div><h3>SCIM provisioning</h3><p>Automated onboarding and offboarding driven by your identity provider.</p></a>
-        <a class="hub-card" href="/enterprise/audit-log.html"><div class="hub-icon" aria-hidden="true">🧾</div><h3>Tamper-evident audit</h3><p>A verifiable, exportable trail of every privileged action.</p></a>
+        <a class="hub-card" href="/enterprise/sso-saml-oidc.html"><div class="hub-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#key"/></svg></div><h3>SSO (SAML / OIDC)</h3><p>Log in with your identity provider: SAML 2.0, OIDC or Google. The session is replaced at every login.</p></a>
+        <a class="hub-card" href="/enterprise/scim-provisioning.html"><div class="hub-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#person"/></svg></div><h3>SCIM provisioning</h3><p>Automated onboarding and offboarding driven by your identity provider.</p></a>
+        <a class="hub-card" href="/enterprise/audit-log.html"><div class="hub-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#receipt"/></svg></div><h3>Tamper-evident audit</h3><p>A hash-chained trail of logins, access denials and admin changes, with a verify call and CSV export.</p></a>
       </div>
-      <div class="center" style="margin-top: 22px;"><a class="btn btn-ghost" href="/enterprise/">See enterprise features →</a></div>
+      <div class="center section-more"><a class="btn btn-ghost" href="/enterprise/">See enterprise features →</a></div>
     </div>
   </section>
 
@@ -170,19 +171,19 @@
             </tr>
           </thead>
           <tbody>
-            <tr><th scope="row">Plain markdown, you own your data</th><td class="col-us"><span role="img" aria-label="Yes">✅</span></td><td><span role="img" aria-label="Partial">⚠️</span></td><td><span role="img" aria-label="Yes">✅</span></td></tr>
-            <tr><th scope="row">Hybrid AI search built in</th><td class="col-us"><span role="img" aria-label="Yes">✅</span></td><td><span role="img" aria-label="Partial">⚠️</span></td><td><span role="img" aria-label="No">❌</span></td></tr>
-            <tr><th scope="row">Agents read it over MCP, from your own server</th><td class="col-us"><span role="img" aria-label="Yes">✅</span></td><td><span role="img" aria-label="Partial">⚠️</span></td><td><span role="img" aria-label="No">❌</span></td></tr>
-            <tr><th scope="row">Cited context bundles for agents</th><td class="col-us"><span role="img" aria-label="Yes">✅</span></td><td><span role="img" aria-label="No">❌</span></td><td><span role="img" aria-label="No">❌</span></td></tr>
-            <tr><th scope="row">Version-pinned citations with staleness detection</th><td class="col-us"><span role="img" aria-label="Yes">✅</span></td><td><span role="img" aria-label="No">❌</span></td><td><span role="img" aria-label="No">❌</span></td></tr>
-            <tr><th scope="row">Rich and Source editor with Obsidian dialect</th><td class="col-us"><span role="img" aria-label="Yes">✅</span></td><td><span role="img" aria-label="Partial">⚠️</span></td><td><span role="img" aria-label="Partial">⚠️</span></td></tr>
-            <tr><th scope="row">Mermaid and PlantUML diagrams from text</th><td class="col-us"><span role="img" aria-label="Yes">✅</span></td><td><span role="img" aria-label="Partial">⚠️</span></td><td><span role="img" aria-label="Partial">⚠️</span></td></tr>
-            <tr><th scope="row">Real-time collaborative editing</th><td class="col-us"><span role="img" aria-label="Yes">✅</span></td><td><span role="img" aria-label="Yes">✅</span></td><td><span role="img" aria-label="No">❌</span></td></tr>
-            <tr><th scope="row">Reader comment threads agents can answer under a trust rule</th><td class="col-us"><span role="img" aria-label="Yes">✅</span></td><td><span role="img" aria-label="Partial">⚠️</span></td><td><span role="img" aria-label="No">❌</span></td></tr>
+            <tr><th scope="row">Plain markdown, you own your data</th><td class="col-us"><span class="mark mark--yes" role="img" aria-label="Yes"><svg class="icon"><use href="/assets/icons.svg#yes"/></svg></span></td><td><span class="mark mark--partial" role="img" aria-label="Partial"><svg class="icon"><use href="/assets/icons.svg#partial"/></svg></span></td><td><span class="mark mark--partial" role="img" aria-label="Partial"><svg class="icon"><use href="/assets/icons.svg#partial"/></svg></span></td></tr>
+            <tr><th scope="row">Hybrid AI search built in</th><td class="col-us"><span class="mark mark--yes" role="img" aria-label="Yes"><svg class="icon"><use href="/assets/icons.svg#yes"/></svg></span></td><td><span class="mark mark--partial" role="img" aria-label="Partial"><svg class="icon"><use href="/assets/icons.svg#partial"/></svg></span></td><td><span class="mark mark--no" role="img" aria-label="No"><svg class="icon"><use href="/assets/icons.svg#no"/></svg></span></td></tr>
+            <tr><th scope="row">Agents read it over MCP, from your own server</th><td class="col-us"><span class="mark mark--yes" role="img" aria-label="Yes"><svg class="icon"><use href="/assets/icons.svg#yes"/></svg></span></td><td><span class="mark mark--partial" role="img" aria-label="Partial"><svg class="icon"><use href="/assets/icons.svg#partial"/></svg></span></td><td><span class="mark mark--no" role="img" aria-label="No"><svg class="icon"><use href="/assets/icons.svg#no"/></svg></span></td></tr>
+            <tr><th scope="row">Cited context bundles for agents</th><td class="col-us"><span class="mark mark--yes" role="img" aria-label="Yes"><svg class="icon"><use href="/assets/icons.svg#yes"/></svg></span></td><td><span class="mark mark--no" role="img" aria-label="No"><svg class="icon"><use href="/assets/icons.svg#no"/></svg></span></td><td><span class="mark mark--no" role="img" aria-label="No"><svg class="icon"><use href="/assets/icons.svg#no"/></svg></span></td></tr>
+            <tr><th scope="row">Version-pinned citations with staleness detection</th><td class="col-us"><span class="mark mark--yes" role="img" aria-label="Yes"><svg class="icon"><use href="/assets/icons.svg#yes"/></svg></span></td><td><span class="mark mark--no" role="img" aria-label="No"><svg class="icon"><use href="/assets/icons.svg#no"/></svg></span></td><td><span class="mark mark--no" role="img" aria-label="No"><svg class="icon"><use href="/assets/icons.svg#no"/></svg></span></td></tr>
+            <tr><th scope="row">Rich and Source editor with Obsidian dialect</th><td class="col-us"><span class="mark mark--yes" role="img" aria-label="Yes"><svg class="icon"><use href="/assets/icons.svg#yes"/></svg></span></td><td><span class="mark mark--partial" role="img" aria-label="Partial"><svg class="icon"><use href="/assets/icons.svg#partial"/></svg></span></td><td><span class="mark mark--partial" role="img" aria-label="Partial"><svg class="icon"><use href="/assets/icons.svg#partial"/></svg></span></td></tr>
+            <tr><th scope="row">Mermaid and PlantUML diagrams from text</th><td class="col-us"><span class="mark mark--yes" role="img" aria-label="Yes"><svg class="icon"><use href="/assets/icons.svg#yes"/></svg></span></td><td><span class="mark mark--partial" role="img" aria-label="Partial"><svg class="icon"><use href="/assets/icons.svg#partial"/></svg></span></td><td><span class="mark mark--partial" role="img" aria-label="Partial"><svg class="icon"><use href="/assets/icons.svg#partial"/></svg></span></td></tr>
+            <tr><th scope="row">Real-time collaborative editing</th><td class="col-us"><span class="mark mark--yes" role="img" aria-label="Yes"><svg class="icon"><use href="/assets/icons.svg#yes"/></svg></span></td><td><span class="mark mark--yes" role="img" aria-label="Yes"><svg class="icon"><use href="/assets/icons.svg#yes"/></svg></span></td><td><span class="mark mark--no" role="img" aria-label="No"><svg class="icon"><use href="/assets/icons.svg#no"/></svg></span></td></tr>
+            <tr><th scope="row">Reader comment threads agents can answer under a trust rule</th><td class="col-us"><span class="mark mark--yes" role="img" aria-label="Yes"><svg class="icon"><use href="/assets/icons.svg#yes"/></svg></span></td><td><span class="mark mark--partial" role="img" aria-label="Partial"><svg class="icon"><use href="/assets/icons.svg#partial"/></svg></span></td><td><span class="mark mark--no" role="img" aria-label="No"><svg class="icon"><use href="/assets/icons.svg#no"/></svg></span></td></tr>
           </tbody>
         </table>
       </div>
-      <p class="compare-note center" style="margin-top: 14px;">⚠️ means partial or not native. Confluence and Notion each offer hosted MCP connectors for their own content; Wikantik's difference is cited bundles, pinned citations and staleness detection. <a href="/compare/">Read the full comparisons →</a></p>
+      <p class="compare-note compare-legend center"><span class="mark mark--partial" role="img" aria-label="The wave mark"><svg class="icon"><use href="/assets/icons.svg#partial"/></svg></span> means partial or not native. Confluence and Notion each offer hosted MCP connectors for their own content; Wikantik's difference is cited bundles, pinned citations and staleness detection. Obsidian stores Markdown; MediaWiki stores its own wikitext. <a href="/compare/">Read the full comparisons →</a></p>
     </div>
   </section>
 
@@ -193,20 +194,20 @@
       <p class="hosting-sub center">Wikantik is yours either way. Host it yourself, or let us keep it alive while you get on with your life.</p>
       <div class="host-cards">
         <article class="host-card">
-          <div class="host-icon" aria-hidden="true">🛠</div>
+          <div class="host-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#server"/></svg></div>
           <h3>Self-managed</h3>
-          <p>Docker up, point it at Postgres, done. Runs on your infra, your rules. Open and yours forever — no asterisks, no seat counter.</p>
-          <p class="host-price">Free. It's just software.</p>
+          <p>Docker up, point it at Postgres, done. Runs on your infra, your rules. Open source under the Apache License 2.0, with no seat counter.</p>
+          <p class="host-price">Free software. You pay for your own servers.</p>
         </article>
         <article class="host-card host-card--featured">
           <span class="host-badge">Easiest</span>
-          <div class="host-icon" aria-hidden="true">☁️</div>
+          <div class="host-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#cloud"/></svg></div>
           <h3>Fully managed</h3>
           <p>We run it, patch it, back it up, and keep it fast. You write pages and point your agents at it.</p>
           <p class="host-price">Priced on compute, not per seat — lightly marked up. Add your whole team for free.</p>
         </article>
       </div>
-      <div class="center" style="margin-top: 28px;">
+      <div class="center section-more">
         <a class="btn btn-primary" href="#learn-more">Learn more →</a>
       </div>
     </div>

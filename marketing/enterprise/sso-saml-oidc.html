@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-adsense-account" content="ca-pub-5083997587716933">
   <title>SSO for your wiki: SAML, OIDC &amp; Google | Wikantik</title>
-  <meta name="description" content="Single sign-on for Wikantik via SAML and OIDC (pac4j), including Google. Configurable identity claim, session-fixation hardening, and fail-closed account binding.">
+  <meta name="description" content="Single sign-on for Wikantik via SAML 2.0 and OIDC (pac4j), including Google: configurable identity claim, session rotation and fail-closed account binding.">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://www.wikantik.com/enterprise/sso-saml-oidc.html">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -14,13 +14,13 @@
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://www.wikantik.com/enterprise/sso-saml-oidc.html">
   <meta property="og:title" content="SSO for your wiki: SAML, OIDC &amp; Google | Wikantik">
-  <meta property="og:description" content="Single sign-on for Wikantik via SAML and OIDC (pac4j), including Google. Configurable identity claim, session-fixation hardening, and fail-closed account binding.">
+  <meta property="og:description" content="Single sign-on for Wikantik via SAML 2.0 and OIDC (pac4j), including Google: configurable identity claim, session rotation and fail-closed account binding.">
   <meta property="og:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="SSO for your wiki: SAML, OIDC &amp; Google | Wikantik">
-  <meta name="twitter:description" content="Single sign-on for Wikantik via SAML and OIDC (pac4j), including Google. Configurable identity claim, session-fixation hardening, and fail-closed account binding.">
+  <meta name="twitter:description" content="Single sign-on for Wikantik via SAML 2.0 and OIDC (pac4j), including Google: configurable identity claim, session rotation and fail-closed account binding.">
   <meta name="twitter:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <link rel="stylesheet" href="/styles.css">
@@ -43,7 +43,7 @@
   <script type="application/ld+json">
   { "@context": "https://schema.org", "@type": "TechArticle",
     "headline": "SSO for your wiki: SAML, OIDC &amp; Google",
-    "description": "Single sign-on for Wikantik via SAML and OIDC (pac4j), including Google. Configurable identity claim, session-fixation hardening, and fail-closed account binding.",
+    "description": "Single sign-on for Wikantik via SAML 2.0 and OIDC (pac4j), including Google: configurable identity claim, session rotation and fail-closed account binding.",
     "datePublished": "2026-06-07", "dateModified": "2026-11-23",
     "author": { "@type": "Person", "name": "Jacob Fear" },
     "publisher": { "@id": "https://www.wikantik.com/#org" },
@@ -61,7 +61,7 @@
   { "@context": "https://schema.org", "@type": "FAQPage",
     "mainEntity": [
       { "@type": "Question", "name": "Which identity providers are supported for SSO?",
-        "acceptedAnswer": { "@type": "Answer", "text": "Wikantik supports any SAML 2.0 IdP and any OIDC-compliant provider via pac4j. Google OIDC is used in production. Local database authentication runs alongside SSO — all methods are additive." } },
+        "acceptedAnswer": { "@type": "Answer", "text": "Wikantik uses the pac4j library to talk to SAML 2.0 and OIDC providers. Google OIDC is the configuration used in production. Local database authentication runs alongside SSO — all methods are additive." } },
       { "@type": "Question", "name": "Can I trust preferred_username instead of sub as the identity claim?",
         "acceptedAnswer": { "@type": "Answer", "text": "Yes, by setting wikantik.sso.identityClaim = preferred_username. Be aware that preferred_username is a mutable claim — if the IdP changes it, the account link breaks. The default sub is the immutable IdP subject and is safer for most deployments." } },
       { "@type": "Question", "name": "What stops an attacker from taking over an existing account via SSO name collision?",
@@ -70,6 +70,7 @@
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to content</a>
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="/" aria-label="Wikantik home">
@@ -99,15 +100,27 @@
         <header class="doc-head">
           <p class="eyebrow">Enterprise</p>
           <h1>SSO for your wiki: SAML, OIDC &amp; Google</h1>
-          <p class="doc-lede">Wikantik delegates authentication to your identity provider — SAML 2.0, OpenID Connect, or Google — via the pac4j library. Every SSO login rotates the HTTP session, fails closed on account-name collisions, and runs alongside local password auth.</p>
+          <p class="doc-lede">Wikantik delegates authentication to your identity provider (SAML 2.0, OpenID Connect, or Google) through the pac4j library. Every SSO login rotates the HTTP session, fails closed on account-name collisions, and runs alongside local password auth.</p>
         </header>
+        <nav class="toc" aria-label="On this page">
+          <p class="toc-title">On this page</p>
+          <ul>
+            <li><a href="#sso-that-fits-your-idp">SSO that fits your IdP</a></li>
+            <li><a href="#saml-2-0-and-oidc-how-they-re-configured">SAML 2.0 and OIDC — how they're configured</a></li>
+            <li><a href="#identity-binding-and-the-claim-config">Identity binding and the claim config</a></li>
+            <li><a href="#security-session-rotation-fail-closed-binding-csrf">Security: session rotation, fail-closed binding, CSRF</a></li>
+            <li><a href="#names-and-where-you-land-after-sign-in">Names, and where you land after sign-in</a></li>
+            <li><a href="#how-sso-pairs-with-scim-provisioning">How SSO pairs with SCIM provisioning</a></li>
+            <li><a href="#frequently-asked-questions">Frequently asked questions</a></li>
+          </ul>
+        </nav>
         <div class="doc-body">
 
-          <h2>SSO that fits your IdP</h2>
-          <p>Most enterprise wikis treat SSO as an afterthought — a plugin that breaks on every upgrade. Wikantik builds it into the authentication stack from the start. The SSO implementation uses <strong>pac4j</strong>, a mature Java security library, so it speaks whatever your IdP speaks: SAML 2.0 metadata XML, OIDC discovery documents, or the Google-specific quirks that trip up most implementations (Google omits <code>preferred_username</code>, so Wikantik maps the login name from <code>email</code> instead).</p>
+          <h2 id="sso-that-fits-your-idp">SSO that fits your IdP</h2>
+          <p>Wikantik builds SSO into the authentication stack rather than adding it as a plugin. The SSO implementation uses <strong>pac4j</strong>, a mature Java security library, so it speaks whatever your IdP speaks: SAML 2.0 metadata XML, OIDC discovery documents, or the Google-specific quirks that trip up most implementations (Google omits <code>preferred_username</code>, so Wikantik maps the login name from <code>email</code> instead).</p>
           <p>SSO is purely additive. When enabled, the login page shows a provider button alongside the local form. Your local admin account keeps working during the rollout, and you can run SAML and OIDC simultaneously with <code>wikantik.sso.type = both</code>.</p>
 
-          <h2>SAML 2.0 and OIDC — how they're configured</h2>
+          <h2 id="saml-2-0-and-oidc-how-they-re-configured">SAML 2.0 and OIDC — how they're configured</h2>
           <p>Both protocols are configured in <code>wikantik-custom.properties</code> (or injected as environment variables in Docker via <code>WIKANTIK_SSO_*</code> — secrets never land in git).</p>
 
           <h3>OIDC quick start (Google)</h3>
@@ -124,10 +137,10 @@ wikantik.sso.claimMapping.loginName = email</code></pre>
           <p>Provide the IdP metadata XML path and your SP entity ID. Wikantik supports only the HTTP-Redirect binding for the authentication request (not HTTP-POST), so set the binding accordingly in your IdP. With <code>type = saml</code> the Assertion Consumer Service URL is exactly <code>/sso/callback</code>; with <code>type = both</code> the two clients share that endpoint and the ACS URL carries <code>?client_name=SAML2Client</code>, which is the URL to register with the IdP.</p>
 
           <div class="callout">
-            <p><strong>Google OIDC is live in production</strong> at <a href="https://wiki.wikantik.com/login">wiki.wikantik.com</a> using this exact configuration. It works cleanly behind Cloudflare Tunnel with no extra header gymnastics.</p>
+            <p><strong>Google OIDC is live</strong> at <a href="https://wiki.wikantik.com/login">wiki.wikantik.com</a> using this configuration. We have not published tests against other identity providers; pac4j handles any standards-compliant SAML 2.0 or OIDC provider, but try yours in a staging copy first.</p>
           </div>
 
-          <h2>Identity binding and the claim config</h2>
+          <h2 id="identity-binding-and-the-claim-config">Identity binding and the claim config</h2>
           <p>The trickiest part of any SSO integration is deciding which IdP claim to use as the account-link key. Wikantik makes this explicit with <code>wikantik.sso.identityClaim</code>:</p>
           <ul>
             <li><strong>Default: <code>sub</code></strong> — the IdP's immutable subject identifier. Safe even if the user changes their email or username.</li>
@@ -135,7 +148,7 @@ wikantik.sso.claimMapping.loginName = email</code></pre>
           </ul>
           <p>Claim values are sanitised before use: multi-valued claims are normalised to their first scalar element, and blank or control-character login names are rejected outright. The configured <code>claimMapping.*</code> properties are automatically bridged into the JAAS LoginModule — you set them once under <code>wikantik.sso.*</code> and they take effect.</p>
 
-          <h2>Security: session rotation, fail-closed binding, CSRF</h2>
+          <h2 id="security-session-rotation-fail-closed-binding-csrf">Security: session rotation, fail-closed binding, CSRF</h2>
           <p>These three properties are non-negotiable for a production SSO deployment, so Wikantik handles them without configuration:</p>
 
           <h3>Session fixation defense</h3>
@@ -145,20 +158,20 @@ wikantik.sso.claimMapping.loginName = email</code></pre>
           <p>Auto-provisioned SSO profiles carry an <code>sso.subject</code> marker attribute. When an SSO login arrives for a name that already exists locally, Wikantik checks for that marker. If it's absent — meaning the account was created by a human admin, not SSO auto-provisioning — the login is <strong>refused</strong>. The attacker cannot claim the admin account by registering a matching Google identity. The user and admin are notified with a clear error code at <code>/login?error=</code>.</p>
 
           <h3>CSRF handling for SAML</h3>
-          <p>The SAML HTTP-POST callback at <code>/sso/callback</code> is exempt from Wikantik's synchronizer-token CSRF filter. This is correct: the IdP-signed assertion is its own CSRF defense — the signature over the assertion timestamp and audience makes replaying the POST useless. OIDC uses the standard authorization-code flow, which is protected by the <code>state</code> parameter.</p>
+          <p>The SAML HTTP-POST callback at <code>/sso/callback</code> is exempt from Wikantik's synchronizer-token CSRF filter. The reasoning: the IdP-signed assertion is its own CSRF defense, because an attacker cannot forge a valid signature. OIDC uses the standard authorization-code flow, which is protected by the <code>state</code> parameter.</p>
 
-          <h2>Names, and where you land after sign-in</h2>
+          <h2 id="names-and-where-you-land-after-sign-in">Names, and where you land after sign-in</h2>
           <p>People are shown to each other by display name, never by login. With <code>claimMapping.loginName = email</code> the login is an email address, and it stays private to its owner and administrators. When SSO creates an account it takes the display name from the IdP's name claim if that passes the display-name rules (2 to 64 characters, no <code>@</code>, not reserved, not already taken), adds a number if it is taken ("Jane Doe 2"), and falls back to "Member N". The email address is never used as a name, and provisioning never fails on a name conflict.</p>
           <p>Signing in from a page returns you to that page rather than the front page. Only a page path on this wiki is accepted as the place to return to. If an account was deleted, its login cannot be re-registered: an SSO sign-in with that login is refused until an administrator releases the name.</p>
 
-          <h2>How SSO pairs with SCIM provisioning</h2>
+          <h2 id="how-sso-pairs-with-scim-provisioning">How SSO pairs with SCIM provisioning</h2>
           <p>SSO handles the login flow and auto-provisions local profiles on first successful login. If your IdP also manages group membership or needs to create and deactivate accounts out-of-band, <a href="/enterprise/scim-provisioning.html">SCIM provisioning</a> is the complementary path: SCIM-created accounts authenticate via SSO by default (a random password is generated at creation and never revealed).</p>
 
           <section class="faq">
-            <h2>Frequently asked questions</h2>
+            <h2 id="frequently-asked-questions">Frequently asked questions</h2>
             <details>
               <summary>Which identity providers are supported for SSO?</summary>
-              <p>Any SAML 2.0 IdP and any OIDC-compliant provider via pac4j. Google OIDC is used in production. Local database authentication runs alongside SSO — all authentication methods are additive. You can run SAML and OIDC simultaneously with <code>wikantik.sso.type = both</code>.</p>
+              <p>Wikantik uses the pac4j library to talk to SAML 2.0 and OIDC providers. Google OIDC is the configuration used in production. Local database authentication runs alongside SSO — all authentication methods are additive. You can run SAML and OIDC simultaneously with <code>wikantik.sso.type = both</code>.</p>
             </details>
             <details>
               <summary>Can I trust <code>preferred_username</code> instead of <code>sub</code> as the identity claim?</summary>

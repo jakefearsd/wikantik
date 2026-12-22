@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-adsense-account" content="ca-pub-5083997587716933">
   <title>A Notion alternative for engineering teams | Wikantik</title>
-  <meta name="description" content="Wikantik is a Notion alternative built for engineering knowledge: plain markdown you own, git-friendly, with hybrid AI search and native MCP so your agents can use it too.">
+  <meta name="description" content="Wikantik is a Notion alternative built for engineering knowledge: plain markdown you own, git-friendly, with hybrid AI search and native MCP for your agents.">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://www.wikantik.com/compare/notion-alternative.html">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -14,13 +14,13 @@
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://www.wikantik.com/compare/notion-alternative.html">
   <meta property="og:title" content="A Notion alternative for engineering teams | Wikantik">
-  <meta property="og:description" content="Wikantik is a Notion alternative built for engineering knowledge: plain markdown you own, git-friendly, with hybrid AI search and native MCP so your agents can use it too.">
+  <meta property="og:description" content="Wikantik is a Notion alternative built for engineering knowledge: plain markdown you own, git-friendly, with hybrid AI search and native MCP for your agents.">
   <meta property="og:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="A Notion alternative for engineering teams | Wikantik">
-  <meta name="twitter:description" content="Wikantik is a Notion alternative built for engineering knowledge: plain markdown you own, git-friendly, with hybrid AI search and native MCP so your agents can use it too.">
+  <meta name="twitter:description" content="Wikantik is a Notion alternative built for engineering knowledge: plain markdown you own, git-friendly, with hybrid AI search and native MCP for your agents.">
   <meta name="twitter:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <link rel="stylesheet" href="/styles.css">
@@ -44,7 +44,7 @@
   <script type="application/ld+json">
   { "@context": "https://schema.org", "@type": "TechArticle",
     "headline": "A Notion alternative for engineering teams",
-    "description": "Wikantik is a Notion alternative built for engineering knowledge: plain markdown you own, git-friendly, with hybrid AI search and native MCP so your agents can use it too.",
+    "description": "Wikantik is a Notion alternative built for engineering knowledge: plain markdown you own, git-friendly, with hybrid AI search and native MCP for your agents.",
     "datePublished": "2026-06-07", "dateModified": "2026-11-23",
     "author": { "@type": "Person", "name": "Jacob Fear" },
     "publisher": { "@id": "https://www.wikantik.com/#org" },
@@ -66,11 +66,12 @@
       { "@type": "Question", "name": "Does Wikantik support databases and views like Notion?",
         "acceptedAnswer": { "@type": "Answer", "text": "Not in the Notion sense. Wikantik is a wiki, not a database tool: it has no relational databases, linked views or calendar. Wikantik's strength is structured, searchable, agent-readable documentation, not general-purpose relational data." } },
       { "@type": "Question", "name": "Can I self-host Wikantik when I cannot self-host Notion?",
-        "acceptedAnswer": { "@type": "Answer", "text": "Yes. Notion is a hosted SaaS with no self-host option. Wikantik is open software that runs on Docker and PostgreSQL on your own infrastructure. Your content stays on your servers, under your control, exportable as plain Markdown files at any time." } }
+        "acceptedAnswer": { "@type": "Answer", "text": "Yes. Notion is a hosted SaaS with no self-host option. Wikantik is open source (Apache License 2.0) and runs on Docker and PostgreSQL on your own infrastructure. Your content stays on your servers, under your control, exportable as plain Markdown files at any time." } }
     ] }
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to content</a>
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="/" aria-label="Wikantik home">
@@ -100,27 +101,36 @@
         <header class="doc-head">
           <p class="eyebrow">Compare</p>
           <h1>A Notion alternative for engineering teams</h1>
-          <p class="doc-lede">Notion is a genuinely impressive product — flexible, polished, and easy to love for a wide range of tasks. But when engineering teams outgrow it, the pain is usually the same: content lives in a hosted SaaS in a block format that is not plain Markdown, cannot be self-hosted, and cannot be queried by an AI agent without a bespoke integration. Wikantik is built for exactly that gap.</p>
+          <p class="doc-lede">Notion is a genuinely impressive product — flexible, polished, and easy to love for a wide range of tasks. But when engineering teams outgrow it, the pain is usually the same: content lives in a hosted SaaS in a block format that is not plain Markdown, cannot be self-hosted, and gives AI agents pages as they are rather than cited context. Wikantik is built for exactly that gap.</p>
         </header>
+        <nav class="toc" aria-label="On this page">
+          <p class="toc-title">On this page</p>
+          <ul>
+            <li><a href="#where-notion-stops-for-engineering-teams">Where Notion stops for engineering teams</a></li>
+            <li><a href="#wikantik-s-answer-for-engineering-teams">Wikantik's answer for engineering teams</a></li>
+            <li><a href="#honest-trade-offs-where-notion-is-genuinely-stronger">Honest trade-offs: where Notion is genuinely stronger</a></li>
+            <li><a href="#frequently-asked-questions">Frequently asked questions</a></li>
+          </ul>
+        </nav>
         <div class="doc-body">
 
-          <h2>Where Notion stops for engineering teams</h2>
+          <h2 id="where-notion-stops-for-engineering-teams">Where Notion stops for engineering teams</h2>
           <p>Notion's block model is powerful for flexible note-taking and project management, but it creates friction for teams whose primary workflow is writing technical documentation alongside code. Plain-text Markdown has a natural home in a code review, a pull request, or a git commit — Notion's internal block representation does not. And because Notion is hosted SaaS with no self-host option, your content lives on Notion's servers under Notion's terms, which is a real consideration for teams with data residency or compliance requirements.</p>
-          <p>The AI readiness gap is equally real: Notion does not ship a native Model Context Protocol server for your content, and it does not give agents version-pinned citations or a rename-stable graph of your pages. Notion offers its own hosted MCP connector for your workspace, but your assistant still gets pages as they are, not an assembled, cited context bundle, and nothing flags a citation when the cited text changes.</p>
+          <p>The AI readiness gap is equally real: Notion offers its own hosted MCP connector for your workspace, but it does not give agents version-pinned citations or a rename-stable Page Graph of your pages. With that connector, your assistant still gets pages as they are, not an assembled, cited context bundle, and nothing flags a citation when the cited text changes.</p>
 
-          <h2>Wikantik's answer for engineering teams</h2>
+          <h2 id="wikantik-s-answer-for-engineering-teams">Wikantik's answer for engineering teams</h2>
 
           <h3>Plain Markdown, git-friendly, your infra</h3>
           <p>Every Wikantik page is a <code>.md</code> file with YAML frontmatter. You can grep it, diff it, version it in git alongside your code, and import or export it with standard tools. Self-hosting runs on Docker and PostgreSQL — you control the database, the backups, and the data. There is no proprietary block format to escape from when you eventually want to move or archive content.</p>
 
           <h3>Hybrid AI search that understands natural language</h3>
-          <p>Wikantik's search combines Lucene BM25 keyword matching with dense vector embeddings, fused via weighted Reciprocal Rank Fusion, fail-closed to BM25. Ask a question in plain English — "how does the payments service handle retries?" — and the retrieval pipeline finds the right page even if it does not contain the exact words you used. Notion's built-in search is keyword-based; semantic search over Notion content requires third-party tooling. See the <a href="/platform/hybrid-retrieval.html">hybrid retrieval</a> page for the technical details.</p>
+          <p>Wikantik's search combines Lucene BM25 keyword matching with dense vector embeddings, fused via weighted Reciprocal Rank Fusion, fail-closed to BM25. Ask a question in plain English — "how does the payments service handle retries?" — and the retrieval pipeline finds the right page even if it does not contain the exact words you used. See the <a href="/platform/hybrid-retrieval.html">hybrid retrieval</a> page for the technical details.</p>
 
           <h3>Native MCP: your agents can read your wiki</h3>
           <p>Wikantik ships native Model Context Protocol servers. The <code>/knowledge-mcp</code> endpoint exposes 16 read-only retrieval and navigation tools; the <code>/wikantik-admin-mcp</code> endpoint exposes 30 write and analytics tools. An MCP-compatible AI agent — Claude, a custom LLM assistant, any client that speaks MCP — can query your wiki directly, retrieve the relevant page, and cite it in its response. No middleware. No custom connector to maintain. Notion offers an MCP connector of its own for Notion content; Wikantik's differences are cited context bundles, pinned citations and a Page Graph. Learn more on the <a href="/platform/mcp-for-ai-agents.html">MCP for AI agents</a> page.</p>
 
           <h3>A Page Graph and cited context</h3>
-          <p>Wikantik keeps a Page Graph of the real wikilinks between your pages, with rename-stable canonical IDs, backlinks and one-hop neighbors, and surfaces semantically similar pages from dense embeddings. Agents can follow those connections and get version-pinned citations back. Notion does not give agents this structure natively. More detail on the <a href="/platform/page-graph.html">Page Graph</a> page.</p>
+          <p>Wikantik keeps a Page Graph of the real wikilinks between your pages, with rename-stable canonical IDs, backlinks and one-hop neighbors, and surfaces semantically similar pages from dense embeddings. Agents can follow those connections and get version-pinned citations back. We are not aware of Notion giving agents this structure natively. More detail on the <a href="/platform/page-graph.html">Page Graph</a> page.</p>
 
           <h3>Sync in the content you already have elsewhere</h3>
           <p>Teams migrating off Notion rarely have <em>all</em> their documentation in Notion — Google Drive folders and GitHub repos usually hold a chunk of it too. Wikantik ships native <a href="/platform/connectors.html">connectors</a> for both: point one at a Drive folder or a GitHub repo and it syncs continuously, landing provenance-marked pages that are searchable and citable alongside everything else. There is no direct Notion connector today, so Notion content itself still needs an export-and-convert pass, but it does not have to be a single all-or-nothing migration — Drive and GitHub sources can start flowing in immediately while you work through the Notion export separately.</p>
@@ -132,14 +142,14 @@
           <p>Notion's real-time editing is excellent. Wikantik has it too when an administrator turns on collaborative editing: several people edit one shared draft with live cursors and publish it as one page version, with contributors named in the history. Readers can anchor comment threads to a passage, and an agent on the admin MCP can reply, resolve or dismiss them under a trust rule: it may resolve a thread only if a signed-in person who could edit the page commented in it. See <a href="/platform/collaboration-and-feedback.html">collaboration and feedback</a>.</p>
 
           <h3>Enterprise-grade access control</h3>
-          <p>For teams with real security requirements: Wikantik has SSO (SAML/OIDC via pac4j, Google live in production), SCIM 2.0 provisioning for automated onboarding and offboarding, a tamper-evident audit log, and RBAC with fine-grained page-level ACLs. Notion's permission model is less granular, and enterprise SSO/SCIM is a higher-tier feature. The full picture is on the <a href="/enterprise/">enterprise</a> page.</p>
+          <p>For teams with real security requirements: Wikantik has SSO (SAML/OIDC via pac4j, Google live in production), SCIM 2.0 provisioning for automated onboarding and offboarding, a tamper-evident audit log, and RBAC with fine-grained page-level ACLs. Notion's SAML single sign-on is available on its Business and Enterprise plans (check Notion's current plan pages), so compare the tier you would need. The full picture is on the <a href="/enterprise/">enterprise</a> page.</p>
 
-          <h2>Honest trade-offs: where Notion is genuinely stronger</h2>
-          <p>Notion's UX polish is best-in-class. The block editor, inline databases, linked views and calendar features are things Wikantik does not have and does not try to replicate. For non-technical contributors, product managers, and design teams, Notion's flexible canvas is more approachable than a Markdown editor. Notion also has a large and well-maintained third-party integration ecosystem that Wikantik, being newer, does not match.</p>
+          <h2 id="honest-trade-offs-where-notion-is-genuinely-stronger">Honest trade-offs: where Notion is genuinely stronger</h2>
+          <p>Notion's UX polish is hard to beat. The block editor, inline databases, linked views and calendar features are things Wikantik does not have and does not try to replicate. For non-technical contributors, product managers, and design teams, Notion's flexible canvas is more approachable than a Markdown editor. Notion also has a large and well-maintained third-party integration ecosystem that Wikantik, being newer, does not match.</p>
           <p>Wikantik is strongest when the authors are engineers, the content is technical documentation, and the priorities are ownership, searchability, and machine-readability. It is not a Notion replacement for every use case — it is a focused tool for a specific job.</p>
 
           <section class="faq">
-            <h2>Frequently asked questions</h2>
+            <h2 id="frequently-asked-questions">Frequently asked questions</h2>
             <details>
               <summary>Can Wikantik replace Notion for personal or non-technical use?</summary>
               <p>Wikantik is designed for team knowledge bases, primarily engineering and technical content. Notion's flexible block model and polished UI make it a strong choice for personal use, project tracking, and non-technical documentation. If your primary use case is personal notes or product management rather than engineering knowledge, Notion may remain the better fit.</p>
@@ -150,7 +160,7 @@
             </details>
             <details>
               <summary>Can I self-host Wikantik when I cannot self-host Notion?</summary>
-              <p>Yes. Notion is a hosted SaaS with no self-host option. Wikantik is open software that runs on Docker and PostgreSQL on your own infrastructure. Your content stays on your servers, under your control, exportable as plain Markdown files at any time.</p>
+              <p>Yes. Notion is a hosted SaaS with no self-host option. Wikantik is open source (Apache License 2.0) and runs on Docker and PostgreSQL on your own infrastructure. Your content stays on your servers, under your control, exportable as plain Markdown files at any time.</p>
             </details>
           </section>
         </div>

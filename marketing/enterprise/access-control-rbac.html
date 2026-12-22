@@ -70,6 +70,7 @@
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to content</a>
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="/" aria-label="Wikantik home">
@@ -101,13 +102,28 @@
           <h1>RBAC &amp; access control: policy grants, ACLs, groups</h1>
           <p class="doc-lede">Wikantik enforces access control at four layers — role-level policy grants stored in the database, page-level ACLs written inline in page content, managed groups, and private clusters that hide whole sections of the wiki — all checked consistently across the UI, REST API, search, agent endpoints, and every admin surface.</p>
         </header>
+        <nav class="toc" aria-label="On this page">
+          <p class="toc-title">On this page</p>
+          <ul>
+            <li><a href="#layers-of-access-control">Layers of access control</a></li>
+            <li><a href="#the-permission-model">The permission model</a></li>
+            <li><a href="#policy-grants-database-backed-ui-managed">Policy grants — database-backed, UI-managed</a></li>
+            <li><a href="#page-level-acls">Page-level ACLs</a></li>
+            <li><a href="#private-clusters">Private clusters</a></li>
+            <li><a href="#groups">Groups</a></li>
+            <li><a href="#enforced-everywhere">Enforced everywhere</a></li>
+            <li><a href="#keys-and-scopes-for-agents">Keys and scopes for agents</a></li>
+            <li><a href="#people-are-shown-by-display-name">People are shown by display name</a></li>
+            <li><a href="#frequently-asked-questions">Frequently asked questions</a></li>
+          </ul>
+        </nav>
         <div class="doc-body">
 
-          <h2>Layers of access control</h2>
+          <h2 id="layers-of-access-control">Layers of access control</h2>
           <p>Most wiki platforms have one or two access knobs: "can edit" and "can admin." Wikantik has a full permission model because the situations that enterprise teams actually face — restricting a sensitive runbook to a single team, granting an external user read-only access, letting a bot write without giving it delete rights — require genuine granularity.</p>
           <p>The layers compose: policy grants set the baseline for each role, page ACLs narrow it for individual pages, groups make it practical to assign permissions to teams rather than individuals, and private clusters close off a whole topic area at once.</p>
 
-          <h2>The permission model</h2>
+          <h2 id="the-permission-model">The permission model</h2>
           <p>Wikantik uses JAAS-based authorization with two sets of named permissions:</p>
 
           <h3>Page permissions</h3>
@@ -128,7 +144,7 @@
             <li><code>createPages</code>, <code>createGroups</code>, <code>editPreferences</code>, <code>editProfile</code>, <code>login</code></li>
           </ul>
 
-          <h2>Policy grants — database-backed, UI-managed</h2>
+          <h2 id="policy-grants-database-backed-ui-managed">Policy grants — database-backed, UI-managed</h2>
           <p>Default role permissions are stored in the <code>policy_grants</code> table in PostgreSQL. The admin UI at <strong>Admin → Security</strong> (<code>/admin/security</code>) exposes a grid for managing these grants: which roles get which permissions by default.</p>
           <p>Because the grants live in the database rather than a config file, changes take effect immediately — no redeploy required. An admin can tighten or loosen role defaults at runtime, and every change is visible to any query on the <code>policy_grants</code> table. Database-backed grants are always active when a datasource is configured, which is the default for all production deployments.</p>
           <p>Grants can also be scoped to one admin area. A grant of permission type <code>admin</code> with a target such as <code>insights</code> opens only <code>/admin/insights/*</code>; everything else under <code>/admin</code> keeps requiring <code>AllPermission</code>, so a shipper or service account does not need to be a full administrator.</p>
@@ -137,33 +153,33 @@
             <p><strong>Bootstrap admin override.</strong> The <code>wikantik.admin.bootstrap</code> property gives the named user <code>AllPermission</code> for a limited window after startup (<code>wikantik.admin.bootstrap.maxAgeSeconds</code>, default 24 hours) so a fresh or locked-out installation can be recovered. Leave it blank once a real admin account is confirmed working.</p>
           </div>
 
-          <h2>Page-level ACLs</h2>
+          <h2 id="page-level-acls">Page-level ACLs</h2>
           <p>Individual pages can restrict themselves with inline ACL directives. The syntax is embedded directly in the page body:</p>
           <pre><code>[{ALLOW view Admin}]
 [{ALLOW edit Engineering}]</code></pre>
           <p>When a page carries an ACL, a user needs both the matching role or group grant and an ACL entry that names one of their principals. Name groups rather than people: a user entry in an ACL matches only the session whose login is exactly that name, and a display name or wiki name grants nobody anything.</p>
-          <p>The REST API enforces these ACLs on every request via <code>RestServletBase.checkPagePermission()</code>, and <code>/wiki/{slug}?format=md|json</code> answers a restricted page with a 404.</p>
+          <p>The REST API enforces these ACLs on every request via <code>RestServletBase.checkPagePermission()</code>, What a reader who may not view a page sees: the page, history and diff endpoints answer 403 Forbidden, so a signed-out reader is sent to log in, and the denial is written to the <a href="/enterprise/audit-log.html">audit log</a>. Search results, listings, feeds and agent retrieval simply leave the page out. The raw <code>/wiki/{slug}?format=md|json</code> view answers 404, so crawlers cannot tell a restricted page from a missing one.</p>
 
           <h3>One reader, and an unreadable rule locks the page</h3>
           <p>A page's access rules are read from its text exactly once per version. A render never sets them, so what is enforced no longer depends on whether the page was rendered first. Plain rules are honoured as written: a one-line directive, a rule wrapped over several lines, <code>ALLOW</code> or the permission in any case. Directive-shaped text the reader cannot interpret with confidence (a <code>DENY</code>, a rule in frontmatter or in an HTML block, a wrapped rule where a line break falls inside a name) <strong>locks the page to administrators</strong> until it is fixed. Commenting a rule out with <code>%%comment%%</code> does not disable it.</p>
           <p>A save cannot lock a page by accident: the save pipeline (editor, REST, MCP and the importer) refuses text that adds a rule the reader cannot read, with an <code>ACCESS_RULE_SHAPE</code> violation that says which line and how to write it instead. Administrators see a banner on a locked page listing each reason, and <code>GET /admin/content/locked-pages</code> lists every locked page.</p>
           <p>The rules name people by login, so their text is removed from what readers without <code>edit</code> on the page can see: the page API, <code>?format=</code> output, diffs, vault exports and <code>/tools/get_page</code>. Chunks, embeddings, the search index and the agent projection never contain them.</p>
 
-          <h2>Private clusters</h2>
+          <h2 id="private-clusters">Private clusters</h2>
           <p>Set <code>wikantik.access.privateClusters</code> to a list of cluster paths and every page in those clusters, sub-clusters and each cluster's hub page included, becomes visible only to administrators and to the groups named in <code>wikantik.access.privateClusters.viewers</code>. It applies to every page action, not just viewing.</p>
           <ul>
             <li><strong>One gate.</strong> The rule lives in a single class, <code>PrivateClusterGate</code>, inside the authorization manager, so it applies on every surface: pages, <code>?format=</code>, search, sitemap and feeds, <code>/api/changes</code>, the Page Graph, structure, ontology and SPARQL, context bundles and briefings.</li>
             <li><strong>A page ACL can only narrow further.</strong> It cannot re-open a private page.</li>
             <li><strong>New pages are private from the first save,</strong> because the cluster comes from the stored frontmatter.</li>
-            <li>The admin MCP bypasses page permissions by design, so administrator-equivalent tooling keeps working. Readers outside the viewer set get a 404 on a link to a private page.</li>
+            <li>The admin MCP bypasses page permissions by design, so administrator-equivalent tooling keeps working. A reader outside the viewer set who follows a link to a private page gets the same 403 as for any page they may not view, and the private pages are left out of every list and search.</li>
             <li>Both lists are read at startup, so a change needs a restart followed by an ontology rebuild.</li>
           </ul>
 
-<h2>Groups</h2>
+<h2 id="groups">Groups</h2>
           <p>Database-backed groups (stored in <code>groups</code> + <code>group_members</code> tables) let you assign permissions to teams. You can reference a group name in a page ACL the same way you reference a role. Members are stored by login name, and the group editor rejects an entry that is not an existing login. Groups are managed through the admin UI and can be provisioned via <a href="/enterprise/scim-provisioning.html">SCIM</a> from your IdP.</p>
           <p>One explicit boundary: administrator access is membership of the wiki group named <code>Admin</code> (the default policy grants it <code>AllPermission</code>), and SCIM never writes that group — a SCIM create, replace, patch or delete aimed at <code>Admin</code> is refused with HTTP 403 and audited. All other groups, SCIM-provisioned or manual, route through <code>GroupManager</code> only and never modify the <code>roles</code> table; they carry only what policy grants and page ACLs give them. The Admin group is managed in the admin UI.</p>
 
-          <h2>Enforced everywhere</h2>
+          <h2 id="enforced-everywhere">Enforced everywhere</h2>
           <p>The access control model is applied at every surface:</p>
           <ul>
             <li><strong>UI</strong> — the React SPA checks permissions before rendering edit controls; the server also enforces them independently.</li>
@@ -172,7 +188,7 @@
             <li><strong>Retrieval and agent surfaces</strong> — the knowledge MCP, <code>/api/bundle</code>, briefings and search run candidates through the same view gate, so a page a caller cannot see never reaches an agent's context.</li>
           </ul>
 
-          <h2>Keys and scopes for agents</h2>
+          <h2 id="keys-and-scopes-for-agents">Keys and scopes for agents</h2>
           <p>Programmatic callers use API keys, SHA-256 hashed at rest and shown once. Each key carries a scope, and the narrowest one that does the job is the right one:</p>
           <ul>
             <li><code>mcp_read</code> — <code>/knowledge-mcp</code> only, read-only.</li>
@@ -182,11 +198,11 @@
           </ul>
           <p>Non-administrators can mint only <code>tools</code> and <code>mcp_read</code> keys; <code>mcp_admin</code> and <code>all</code> are issued by an administrator. Key issuance and revocation are written to the <a href="/enterprise/audit-log.html">audit log</a>. The older <code>mcp</code> scope name is still accepted as an alias for <code>mcp_admin</code>, and every use of it is logged as a warning.</p>
 
-          <h2>People are shown by display name</h2>
+          <h2 id="people-are-shown-by-display-name">People are shown by display name</h2>
           <p>Public identity is the display name. Login names (an email address under Google sign-in) are shown only to their owner and to administrators, and authorship is stored by login but resolved to a display name on every reader surface, the public ontology included. Display names are unique and cannot impersonate a login, role or group. When an account is deleted its content shows "former member", and the login cannot be registered again.</p>
 
           <section class="faq">
-            <h2>Frequently asked questions</h2>
+            <h2 id="frequently-asked-questions">Frequently asked questions</h2>
             <details>
               <summary>How are default role permissions managed?</summary>
               <p>Default role permissions are stored in the <code>policy_grants</code> table in PostgreSQL and managed through the admin UI at <code>/admin/security</code>. Changes take effect immediately without redeploying the application, and the full grant configuration is auditable.</p>

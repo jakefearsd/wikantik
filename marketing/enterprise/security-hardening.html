@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-adsense-account" content="ca-pub-5083997587716933">
   <title>Security hardening: NIST passwords, CSP, safe deserialization | Wikantik</title>
-  <meta name="description" content="Wikantik ships hardened by default: NIST 800-63B password validation with a breach blocklist, CSRF/CORS/CSP and security headers, and deserialization filtering on every input stream.">
+  <meta name="description" content="Secure defaults: NIST 800-63B-style password rules with a blocklist, CSRF, CORS and CSP protection, security headers and deserialization filtering.">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://www.wikantik.com/enterprise/security-hardening.html">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -14,13 +14,13 @@
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://www.wikantik.com/enterprise/security-hardening.html">
   <meta property="og:title" content="Security hardening: NIST passwords, CSP, safe deserialization | Wikantik">
-  <meta property="og:description" content="Wikantik ships hardened by default: NIST 800-63B password validation with a breach blocklist, CSRF/CORS/CSP and security headers, and deserialization filtering on every input stream.">
+  <meta property="og:description" content="Secure defaults: NIST 800-63B-style password rules with a blocklist, CSRF, CORS and CSP protection, security headers and deserialization filtering.">
   <meta property="og:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Security hardening: NIST passwords, CSP, safe deserialization | Wikantik">
-  <meta name="twitter:description" content="Wikantik ships hardened by default: NIST 800-63B password validation with a breach blocklist, CSRF/CORS/CSP and security headers, and deserialization filtering on every input stream.">
+  <meta name="twitter:description" content="Secure defaults: NIST 800-63B-style password rules with a blocklist, CSRF, CORS and CSP protection, security headers and deserialization filtering.">
   <meta name="twitter:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <link rel="stylesheet" href="/styles.css">
@@ -43,7 +43,7 @@
   <script type="application/ld+json">
   { "@context": "https://schema.org", "@type": "TechArticle",
     "headline": "Security hardening: NIST passwords, CSP, safe deserialization",
-    "description": "Wikantik ships hardened by default: NIST 800-63B password validation with a breach blocklist, CSRF/CORS/CSP and security headers, and deserialization filtering on every input stream.",
+    "description": "Secure defaults: NIST 800-63B-style password rules with a blocklist, CSRF, CORS and CSP protection, security headers and deserialization filtering.",
     "datePublished": "2026-06-07", "dateModified": "2026-11-23",
     "author": { "@type": "Person", "name": "Jacob Fear" },
     "publisher": { "@id": "https://www.wikantik.com/#org" },
@@ -70,6 +70,7 @@
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to content</a>
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="/" aria-label="Wikantik home">
@@ -99,34 +100,52 @@
         <header class="doc-head">
           <p class="eyebrow">Enterprise</p>
           <h1>Security hardening: NIST passwords, CSP, safe deserialization</h1>
-          <p class="doc-lede">Security that requires constant tuning isn't really secure — it just moves the risk to whoever forgot to tune it. Wikantik ships hardened by default: password validation grounded in NIST 800-63B, HTTP security headers active on every response, and deserialization filtered at the JVM level before any object graph is inflated.</p>
+          <p class="doc-lede">Security that requires constant tuning isn't really secure — it just moves the risk to whoever forgot to tune it. Wikantik ships with these defaults on: password validation based on NIST 800-63B, HTTP security headers, and deserialization filtering at the JVM level before any object is built.</p>
         </header>
+        <nav class="toc" aria-label="On this page">
+          <p class="toc-title">On this page</p>
+          <ul>
+            <li><a href="#secure-by-default">Secure by default</a></li>
+            <li><a href="#passwords-done-right-nist-800-63b">Passwords done right: NIST 800-63B</a></li>
+            <li><a href="#no-default-credential-past-first-login">No default credential past first login</a></li>
+            <li><a href="#deserialization-filtering">Deserialization filtering</a></li>
+            <li><a href="#csrf-cors-csp-and-security-headers">CSRF, CORS, CSP, and security headers</a></li>
+            <li><a href="#session-management">Session management</a></li>
+            <li><a href="#access-control-enforced-on-the-read-path-including-the-agent-surface">Access control enforced on the read path — including the agent surface</a></li>
+            <li><a href="#access-rules-you-can-trust">Access rules you can trust</a></li>
+            <li><a href="#identity-display-names-and-former-members">Identity: display names and former members</a></li>
+            <li><a href="#bounded-work-on-untrusted-content">Bounded work on untrusted content</a></li>
+            <li><a href="#risky-features-ship-off-or-fenced-in">Risky features ship off or fenced in</a></li>
+            <li><a href="#defense-in-depth">Defense in depth</a></li>
+            <li><a href="#frequently-asked-questions">Frequently asked questions</a></li>
+          </ul>
+        </nav>
         <div class="doc-body">
 
-          <h2>Secure by default</h2>
+          <h2 id="secure-by-default">Secure by default</h2>
           <p>The <code>wikantik-http</code> module is a dedicated servlet filter chain that sits in front of every request. CSRF protection, CORS, Content Security Policy, and a standard set of security headers are active without any configuration. There is no "enable security mode" switch to forget to flip.</p>
           <p>This section covers each hardening layer: what it is, how it is implemented in Wikantik, and what threat it addresses.</p>
 
-          <h2>Passwords done right: NIST 800-63B</h2>
+          <h2 id="passwords-done-right-nist-800-63b">Passwords done right: NIST 800-63B</h2>
           <p>NIST Special Publication 800-63B is the US government's digital identity guideline. Its key insight is that the password rules that organizations traditionally enforced — mandatory rotation every 90 days, required special characters, maximum length restrictions — actually make passwords weaker, not stronger. Users respond to burdensome rules with predictable patterns: <code>Password1!</code>, <code>Summer2024#</code>.</p>
           <p>Wikantik's password validation follows the current NIST guidance:</p>
           <ul>
-            <li><strong>Minimum length</strong> is enforced.</li>
+            <li><strong>Minimum length</strong> is enforced (8 characters by default, <code>wikantik.password.minLength</code>).</li>
             <li><strong>Common-password blocklist</strong> — new passwords are checked against a list of known breached and trivially guessable passwords. <code>password</code>, <code>123456</code>, and their obvious variants are rejected.</li>
             <li>Mandatory rotation and arbitrary complexity rules are <em>not</em> enforced — NIST explicitly recommends against them.</li>
             <li><strong>Stored as bcrypt</strong> — passwords are hashed with bcrypt (work factor tuned to roughly a quarter-second per hash), never reversible encryption or a bare digest. Installs upgraded from older builds re-hash legacy salted SHA-256 hashes to bcrypt transparently on the owner's next login; salted SHA-1 hashes are no longer accepted.</li>
           </ul>
           <p>This means your team's passwords are longer and more unique in practice, because they weren't forced into a corner by rules that reward gaming the system.</p>
 
-          <h2>No default credential past first login</h2>
+          <h2 id="no-default-credential-past-first-login">No default credential past first login</h2>
           <p>The most common way a self-hosted application gets compromised isn't an exotic exploit — it's a shipped default password that nobody changed. Wikantik closes that gap by construction. A fresh install seeds exactly one account, and that account is flagged so its <em>first</em> login requires choosing a new password before anything else works.</p>
-          <p>Until the password is changed, a <code>MustChangePasswordFilter</code> gates <code>/api/*</code> and <code>/admin/*</code> with <code>403 PASSWORD_CHANGE_REQUIRED</code>, exempting only the auth surface needed to fix the situation. The replacement is validated against the same NIST 800-63B rules and blocklist as any other password, so the seeded default cannot simply be re-chosen. The net effect: no Wikantik deployment runs with a known default credential past initial setup.</p>
+          <p>Until the password is changed, a <code>MustChangePasswordFilter</code> gates <code>/api/*</code> and <code>/admin/*</code> with <code>403 PASSWORD_CHANGE_REQUIRED</code>, exempting only the auth surface needed to fix the situation. The replacement is validated against the same NIST 800-63B rules and blocklist as any other password, so the seeded default cannot simply be re-chosen. The net effect: the seeded account cannot be used past its first login without choosing a new password.</p>
 
-          <h2>Deserialization filtering</h2>
+          <h2 id="deserialization-filtering">Deserialization filtering</h2>
           <p>Java deserialization vulnerabilities have enabled remote code execution in countless Java applications over the past decade — not because the applications were poorly written, but because Java's <code>ObjectInputStream</code> will inflate any class on the classpath if you ask it to, and a sufficiently clever chain of objects can trigger arbitrary code execution.</p>
           <p>Wikantik applies <code>ObjectInputFilter</code> whitelists to every <code>ObjectInputStream</code> usage. Only an explicit allowlist of classes can be deserialized. Any attempt to deserialize a class outside the allowlist is rejected before the object is constructed. This closes the gadget-chain attack surface at the JVM level, independent of what's on the classpath.</p>
 
-          <h2>CSRF, CORS, CSP, and security headers</h2>
+          <h2 id="csrf-cors-csp-and-security-headers">CSRF, CORS, CSP, and security headers</h2>
           <p>The <code>wikantik-http</code> servlet filter chain applies the following on every response:</p>
 
           <h3>CSRF — synchronizer token pattern</h3>
@@ -148,23 +167,23 @@
             <li><code>Cross-Origin-Resource-Policy: same-origin</code> — keeps other origins from embedding your resources. <code>Cross-Origin-Embedder-Policy</code> is not sent, because it would block the embedded YouTube player; the CSP <code>frame-src</code> allows only <code>youtube-nocookie.com</code></li>
           </ul>
 
-          <h2>Session management</h2>
+          <h2 id="session-management">Session management</h2>
           <p>Wikantik rotates the HTTP session on every authentication event — both local password login and SSO callback. The old session ID is invalidated and a fresh one is issued before any privileged state is written. This closes the session fixation attack, where an attacker tricks a user into using a pre-seeded session token.</p>
-          <p>The session cookie is <code>HttpOnly</code>, cookie-only (no URL rewriting) and issued <code>SameSite=Lax</code>; the optional remember-me cookie is <code>HttpOnly</code>, <code>SameSite=Lax</code> and holds an opaque, server-validated token. Requests that authenticate with an API key or a work agent's token carry no principal and never become a session, so a credential cannot be turned into a browser login.</p>
+          <p>The session cookie is <code>HttpOnly</code>, cookie-only (no URL rewriting) and issued <code>SameSite=Lax</code>; the optional remember-me cookie is <code>HttpOnly</code>, <code>SameSite=Lax</code> and holds an opaque, server-validated token. Requests that authenticate with an API key carry no principal and never become a session, so a key cannot be turned into a browser login.</p>
           <p>Authentication is JAAS-based. Pluggable login modules support local database, SSO (pac4j), and container-managed authentication. All modules coexist and can be active simultaneously.</p>
 
-          <h2>Access control enforced on the read path — including the agent surface</h2>
+          <h2 id="access-control-enforced-on-the-read-path-including-the-agent-surface">Access control enforced on the read path — including the agent surface</h2>
           <p>View ACLs are not just a UI concern. Wikantik enforces page view permissions on every read surface: the REST read endpoints (page fetch, diff, history, backlinks, recent-changes, search, and the agent projection) and — critically — the machine surfaces an AI agent uses. The <code>/knowledge-mcp</code> retrieval and navigation tools and the <code>/api/bundle</code> context bundle all run candidate results through the same session view gate.</p>
-          <p>The practical guarantee: a page a caller is not permitted to see never appears in their search results, their retrieval, or an agent's assembled context bundle — restricted content cannot leak into a RAG pipeline through a side door. Restricted hub descriptors are likewise redacted from cluster listings.</p>
+          <p>In practice: a page a caller may not view is left out of their search results, retrieval and assembled context bundles, so restricted content does not reach a RAG pipeline through a side door. The admin MCP is the exception: it is administrator-level and is not filtered. Restricted hub descriptors are likewise redacted from cluster listings.</p>
 
-          <h2>Access rules you can trust</h2>
+          <h2 id="access-rules-you-can-trust">Access rules you can trust</h2>
           <p>Page access rules (<code>[{ALLOW view Admin}]</code>) have exactly one reader. The rules come only from the page text, read once per version, and a render never sets them, so what is enforced no longer depends on whether a page was rendered first. If the text contains directive-shaped content the reader cannot interpret with confidence (a <code>DENY</code>, a rule in frontmatter, math or an HTML block, a wrapped rule with an ambiguous name), the page <strong>locks to administrators</strong> until it is fixed. Commenting a rule out does not disable it. A save that would add such a rule is refused with a message saying how to write it, so an editor cannot lock a page by accident, and administrators see why any locked page is locked. Details are on the <a href="/enterprise/access-control-rbac.html">access control</a> page.</p>
           <p>Whole clusters can be closed off with <code>wikantik.access.privateClusters</code>: one gate, inside the authorization manager, applied to every surface from pages and search to feeds, the Page Graph, SPARQL and context bundles. A page ACL can only narrow it further.</p>
 
-          <h2>Identity: display names and former members</h2>
+          <h2 id="identity-display-names-and-former-members">Identity: display names and former members</h2>
           <p>People are shown to each other by display name. Login names (an email address under Google sign-in) are visible only to their owner and to administrators, across the page, history, search, comment, feed, MCP, <code>/tools/*</code> and ontology surfaces. Access-rule text, which names people by login, is stripped from anything returned to a caller who cannot edit the page, and never reaches the search index, chunks, embeddings or agent projections. When an account is deleted, the login is recorded so old content shows "former member" and nobody can register that login again, whether by self-registration, an admin, SCIM, a rename or SSO.</p>
 
-          <h2>Bounded work on untrusted content</h2>
+          <h2 id="bounded-work-on-untrusted-content">Bounded work on untrusted content</h2>
           <ul>
             <li><strong>Markdown render cost is bounded.</strong> A crafted run of braces could once make parsing quadratic or overflow the stack, and a very long paragraph could take minutes to parse. Parses now run under a budget; over budget, a page is re-parsed without attributes or shown as escaped text, and every parser is built through one class that an architecture test enforces.</li>
             <li><strong>Diagrams are sandboxed.</strong> <code>```mermaid</code> fences are validated fail-closed on the server and in the browser and run at Mermaid's <code>antiscript</code> level. <code>```plantuml</code> fences are drawn server-side in PlantUML's SANDBOX profile with Graphviz unreachable: no file, URL or environment access, output SVG scrubbed to an allow-list and added after the HTML sanitizer, with a per-diagram timeout and per-page limits. A source that fails validation is shown as source, with the reason.</li>
@@ -172,7 +191,7 @@
             <li><strong>Rate limiting.</strong> Per-client sliding-window limits cover <code>/api/*</code>, <code>/export/*</code> and <code>/sparql</code>, with a tighter tier for the expensive search, bundle and SPARQL paths. <code>/metrics</code> and <code>/api/health</code> answer only on loopback and private networks.</li>
           </ul>
 
-          <h2>Risky features ship off or fenced in</h2>
+          <h2 id="risky-features-ship-off-or-fenced-in">Risky features ship off or fenced in</h2>
           <ul>
             <li><strong>JDBC plugin disabled by default.</strong> The <code>[{JDBCPlugin}]</code> plugin, which runs page-authored SQL against the wiki's datasource, is off (<code>wikantik.plugin.jdbc.enabled</code>) and is checked before anything else. Enable it only if you accept that a high-privilege database role will run editor-supplied SQL.</li>
             <li><strong>SSRF protection on connector fetches.</strong> An <code>EgressGuard</code> validates every outbound HTTP(S) request a connector makes: non-http(s) schemes are rejected, and any host resolving to loopback, private, link-local (including the <code>169.254.169.254</code> cloud metadata address), multicast, or IPv6 unique-local addresses is blocked by default. Every redirect hop is re-validated. An operator can allow an internal crawl deliberately with a JVM system property.</li>
@@ -180,7 +199,7 @@
             <li><strong>Admin areas can be granted one at a time.</strong> A scoped <code>admin</code> policy grant opens a single <code>/admin/*</code> area without making the holder a full administrator.</li>
           </ul>
 
-          <h2>Defense in depth</h2>
+          <h2 id="defense-in-depth">Defense in depth</h2>
           <p>The hardening described here is one layer of a broader stack. For a complete picture, see:</p>
           <ul>
             <li><a href="/enterprise/sso-saml-oidc.html">SSO (SAML / OIDC)</a> — session rotation, fail-closed account binding, CSRF handling for SAML</li>
@@ -190,7 +209,7 @@
           </ul>
 
           <section class="faq">
-            <h2>Frequently asked questions</h2>
+            <h2 id="frequently-asked-questions">Frequently asked questions</h2>
             <details>
               <summary>What is NIST 800-63B password validation?</summary>
               <p>NIST SP 800-63B is the US government's digital identity guideline. Its password rules focus on real-world security: minimum length matters, complexity rules don't. Wikantik enforces a minimum length requirement and checks new passwords against a common-password blocklist. Mandatory rotation and special-character rules are not enforced, as NIST 800-63B explicitly recommends against them.</p>

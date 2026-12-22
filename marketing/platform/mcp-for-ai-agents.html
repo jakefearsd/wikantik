@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-adsense-account" content="ca-pub-5083997587716933">
   <title>Knowledge base MCP server — your wiki as tools for AI agents | Wikantik</title>
-  <meta name="description" content="Wikantik exposes native Model Context Protocol servers so your AI agents query, retrieve, and cite your wiki directly — read-only retrieval plus admin curation tools.">
+  <meta name="description" content="Wikantik runs native MCP servers so AI agents can query, retrieve and cite your wiki: 16 read-only retrieval tools and 30 admin curation tools.">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://www.wikantik.com/platform/mcp-for-ai-agents.html">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -14,13 +14,13 @@
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://www.wikantik.com/platform/mcp-for-ai-agents.html">
   <meta property="og:title" content="Knowledge base MCP server — your wiki as tools for AI agents | Wikantik">
-  <meta property="og:description" content="Wikantik exposes native Model Context Protocol servers so your AI agents query, retrieve, and cite your wiki directly — read-only retrieval plus admin curation tools.">
+  <meta property="og:description" content="Wikantik runs native MCP servers so AI agents can query, retrieve and cite your wiki: 16 read-only retrieval tools and 30 admin curation tools.">
   <meta property="og:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Knowledge base MCP server — your wiki as tools for AI agents | Wikantik">
-  <meta name="twitter:description" content="Wikantik exposes native Model Context Protocol servers so your AI agents query, retrieve, and cite your wiki directly — read-only retrieval plus admin curation tools.">
+  <meta name="twitter:description" content="Wikantik runs native MCP servers so AI agents can query, retrieve and cite your wiki: 16 read-only retrieval tools and 30 admin curation tools.">
   <meta name="twitter:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <link rel="stylesheet" href="/styles.css">
@@ -43,8 +43,8 @@
   <script type="application/ld+json">
   { "@context": "https://schema.org", "@type": "TechArticle",
     "headline": "Knowledge base MCP server — your wiki as tools for AI agents",
-    "description": "Wikantik exposes native Model Context Protocol servers so your AI agents query, retrieve, and cite your wiki directly — read-only retrieval plus admin curation tools.",
-    "datePublished": "2026-06-07", "dateModified": "2026-11-23",
+    "description": "Wikantik runs native MCP servers so AI agents can query, retrieve and cite your wiki: 16 read-only retrieval tools and 30 admin curation tools.",
+    "datePublished": "2026-06-07", "dateModified": "2026-12-21",
     "author": { "@type": "Person", "name": "Jacob Fear" },
     "publisher": { "@id": "https://www.wikantik.com/#org" },
     "mainEntityOfPage": "https://www.wikantik.com/platform/mcp-for-ai-agents.html" }
@@ -61,15 +61,16 @@
   { "@context": "https://schema.org", "@type": "FAQPage",
     "mainEntity": [
       { "@type": "Question", "name": "Which MCP clients work with Wikantik?",
-        "acceptedAnswer": { "@type": "Answer", "text": "Any client that speaks the Model Context Protocol over Streamable HTTP will work — Claude Desktop, Claude Code, and compatible agent frameworks. For clients that use OpenAPI rather than MCP, the /tools/* endpoint exposes search_wiki and get_page as standard JSON tools." } },
+        "acceptedAnswer": { "@type": "Answer", "text": "Any client that speaks the Model Context Protocol over Streamable HTTP and can send a bearer token, such as Claude Code or an agent framework with MCP support. For clients that use OpenAPI rather than MCP, the /tools/* endpoint exposes search_wiki and get_page as standard JSON tools." } },
       { "@type": "Question", "name": "Is the MCP server read-only?",
-        "acceptedAnswer": { "@type": "Answer", "text": "The /knowledge-mcp server is strictly read-only — 16 retrieval and navigation tools with no write surface. The /wikantik-admin-mcp server adds 30 write and analytics tools for curators who need to create, update, and audit content, including answering reader comment threads. You choose which server to expose to which agent." } },
+        "acceptedAnswer": { "@type": "Answer", "text": "The /knowledge-mcp server has 16 retrieval and navigation tools that only read. Its 17th tool, file_agent_report, lets an agent file a short field report about its work; it writes to a separate report store and never to a page. The /wikantik-admin-mcp server adds 30 write and analytics tools for curators who need to create, update, and audit content, including answering reader comment threads. You choose which server to expose to which agent." } },
       { "@type": "Question", "name": "How is MCP access controlled?",
-        "acceptedAnswer": { "@type": "Answer", "text": "Both MCP servers sit behind access filters that require a bearer token (a database-minted API key) or a source IP on a configured CIDR allowlist, and they fail closed when neither is configured. No credential, no tool calls. The same page-level ACLs that protect the web UI are enforced on retrieval results." } }
+        "acceptedAnswer": { "@type": "Answer", "text": "Both MCP servers sit behind access filters that require a bearer token (a database-minted API key) or a source IP on a configured CIDR allowlist, and they fail closed (HTTP 503) until a key or allowlist is configured, unless the operator explicitly allows unrestricted access. No credential, no tool calls. The knowledge server applies the same page-level ACLs as the web UI, evaluated as for a signed-out reader, and private clusters stay hidden." } }
     ] }
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to content</a>
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="/" aria-label="Wikantik home">
@@ -101,19 +102,31 @@
           <h1>A knowledge base MCP server: your wiki as a tool surface for AI agents</h1>
           <p class="doc-lede">Wikantik exposes native Model Context Protocol servers over Streamable HTTP — one for reading and retrieval and one for curation and analytics — so your AI agents can query, cite, and manage your knowledge base without scraping HTML or parsing sitemaps. If you are looking for a knowledge base MCP server your whole team can write to, this is the built-in kind: the wiki is the MCP server.</p>
         </header>
+        <nav class="toc" aria-label="On this page">
+          <p class="toc-title">On this page</p>
+          <ul>
+            <li><a href="#what-is-mcp-and-why-does-it-matter-for-a-wiki">What is MCP, and why does it matter for a wiki?</a></li>
+            <li><a href="#the-servers-read-and-curate">The servers: read and curate</a></li>
+            <li><a href="#how-an-agent-uses-it">How an agent uses it</a></li>
+            <li><a href="#closing-the-loop-on-reader-comments">Closing the loop on reader comments</a></li>
+            <li><a href="#retrieval-as-a-tool-call-bundles-and-briefings">Retrieval as a tool call: bundles and briefings</a></li>
+            <li><a href="#beyond-mcp-openapi-tools-and-raw-content">Beyond MCP: OpenAPI tools and raw content</a></li>
+            <li><a href="#frequently-asked-questions">Frequently asked questions</a></li>
+          </ul>
+        </nav>
         <div class="doc-body">
 
-          <h2>What is MCP, and why does it matter for a wiki?</h2>
+          <h2 id="what-is-mcp-and-why-does-it-matter-for-a-wiki">What is MCP, and why does it matter for a wiki?</h2>
           <p>The Model Context Protocol is a standard that lets AI agents call tools on a server and get structured, actionable results — no web scraping, no parsing prose, no guessing at content structure. When your knowledge base exposes an MCP server, an agent can ask "what does this wiki say about hybrid retrieval?" and get a cited answer rather than a wall of search-result URLs to follow.</p>
-          <p>Most wikis have no agent interface at all. Agents that need to cite knowledge have to scrape the rendered HTML, hope the layout is consistent, and strip the navigation from the content. Wikantik was designed with this problem in mind from the start.</p>
+          <p>Many wikis give agents nothing beyond rendered HTML or a generic search API. An agent that needs to cite knowledge has to scrape the page, hope the layout is consistent, and strip the navigation from the content. Wikantik was designed with this problem in mind from the start.</p>
 
-          <h2>The servers: read and curate</h2>
+          <h2 id="the-servers-read-and-curate">The servers: read and curate</h2>
           <p>Wikantik ships distinct MCP servers, each with a different trust boundary. One is read-only and one is for curators:</p>
 
-          <h3>/knowledge-mcp — 16 read-only tools</h3>
-          <p>The <code>/knowledge-mcp</code> endpoint is the safe, read-only interface for retrieval agents, coding assistants, and any other tool that needs to find and cite your content. Its 16 tools cover:</p>
+          <h3>/knowledge-mcp — 16 read-only tools, plus one report tool</h3>
+          <p>The <code>/knowledge-mcp</code> endpoint is the safe, read-only interface for retrieval agents, coding assistants, and any other tool that needs to find and cite your content. Its 16 tools cover the list below. A 17th tool, <code>file_agent_report</code>, lets an agent file a short field report; it goes to a separate report store, never to a page.</p>
           <ul>
-            <li>Hybrid retrieval (BM25 + dense embeddings, RRF-fused, fail-closed to BM25)</li>
+            <li>Hybrid retrieval (keyword BM25 plus dense embeddings, merged by Reciprocal Rank Fusion, with keyword results as the fallback)</li>
             <li>Context bundles via <code>assemble_bundle</code> — ranked, de-duplicated, version-pinned-cited sections assembled server-side (see <a href="/platform/rag-context-bundles.html">RAG context bundles</a>)</li>
             <li>Session briefings via <code>get_briefing</code> — a budgeted, injection-ready context block for coding agents at session start</li>
             <li>Page Graph navigation — structural spine queries, cluster membership, canonical ID lookup, and 1-hop neighborhoods via <code>get_page_neighbors</code> (wikilinks in and out plus cluster siblings, no page bodies)</li>
@@ -123,7 +136,7 @@
             <li>Stale-citation curation via <code>list_stale_citations</code> — inline <code>cite://</code> claims are version-pinned and graded <code>current</code>, <code>stale</code> or <code>target_missing</code> at save time, and this tool surfaces the ones that drifted</li>
             <li>Session briefings, retrieval and every page listing respect private clusters (<code>wikantik.access.privateClusters</code>) — a cluster hidden from a caller is not listed, retrieved, or counted for that caller</li>
           </ul>
-          <p>Access is controlled by the <code>KnowledgeMcpAccessFilter</code> filter (an <code>McpAccessFilter</code> requiring the <code>mcp_read</code> scope) — a bearer token (database-minted API key) or a source IP on a configured CIDR allowlist is required, and it fails closed when neither is configured. The same page-level ACLs that protect the web UI apply here.</p>
+          <p>Access is controlled by the <code>KnowledgeMcpAccessFilter</code> filter (an <code>McpAccessFilter</code> requiring the <code>mcp_read</code> scope) — a bearer token (database-minted API key) or a source IP on a configured CIDR allowlist is required, and it fails closed when neither is configured (unless the operator explicitly allows unrestricted access). Keys carry no user identity, so page-level ACLs are applied as for a signed-out reader.</p>
 
           <h3>/wikantik-admin-mcp — 30 write and analytics tools</h3>
           <p>The <code>/wikantik-admin-mcp</code> endpoint is for curator agents and admin workflows. Its 30 tools add:</p>
@@ -139,37 +152,37 @@
           <p>The same access scheme applies, with scoped keys: an <code>mcp_read</code> key is confined to the read-only <code>/knowledge-mcp</code> endpoint, while an <code>mcp_admin</code> key (formerly just <code>mcp</code>, which is still accepted as an alias) unlocks the admin surface. You decide which agents get admin access. Treat an <code>mcp_admin</code> key as an admin credential: the admin tools are fully privileged and are not filtered by page ACLs or private clusters.</p>
 
           <div class="callout">
-            <p>These tool counts reflect a fully-configured deployment (as on the live Wikantik instance): <strong>16 read-only tools</strong> (plus <code>file_agent_report</code>) on <code>/knowledge-mcp</code>, and <strong>30 tools</strong> on <code>/wikantik-admin-mcp</code>; minimal installs with retrieval disabled register fewer. The design principle is compound operations — fewer, higher-level tool calls rather than chatty per-field round trips. See the <a href="https://wiki.wikantik.com/wiki/GoodMcpDesign">Good MCP Design</a> article for the reasoning.</p>
+            <p>These tool counts reflect a fully-configured deployment (as on the live Wikantik instance): <strong>16 read-only tools</strong> (plus <code>file_agent_report</code>, 17 in all) on <code>/knowledge-mcp</code>, and <strong>30 tools</strong> on <code>/wikantik-admin-mcp</code>; minimal installs with retrieval disabled register fewer. The design principle is compound operations — fewer, higher-level tool calls rather than chatty per-field round trips. See the <a href="https://wiki.wikantik.com/wiki/GoodMcpDesign">Good MCP Design</a> article for the reasoning.</p>
           </div>
 
-          <h2>How an agent uses it</h2>
-          <p>In a typical retrieval session, an agent receives a user question, calls the <code>/knowledge-mcp</code> search tool with a natural-language query, gets back a ranked list of pages with content snippets and metadata, selects the most relevant pages, fetches their full content via <code>read_pages</code> if needed, and returns a cited answer. The entire loop completes in a handful of tool calls rather than dozens of HTTP fetches.</p>
+          <h2 id="how-an-agent-uses-it">How an agent uses it</h2>
+          <p>In a typical retrieval session, an agent receives a user question, calls the <code>/knowledge-mcp</code> search tool with a natural-language query, gets back a ranked list of pages with content snippets and metadata, selects the most relevant pages, fetches their full content via <code>read_pages</code> if needed, and returns a cited answer. The loop usually takes a few tool calls instead of many HTTP fetches.</p>
           <p>For a curator agent publishing a cluster of articles, the flow looks like: draft content, call <code>/wikantik-admin-mcp</code> batch write tools to create multiple pages in one call, verify the cluster with the <code>verify_pages</code> tool, and get a structured per-page report back without further round trips.</p>
 
-          <h2>Closing the loop on reader comments</h2>
+          <h2 id="closing-the-loop-on-reader-comments">Closing the loop on reader comments</h2>
           <p>Readers anchor comment threads to passages of a page. A new comment carries an "Agents may respond to this comment" checkbox, ticked by default. A curator agent calls <code>list_comment_threads</code> (by page or by cluster) to read the threads open to it, and <code>respond_to_comment_thread</code> to reply, resolve or dismiss with a required written body. A thread closes once: the first agent to resolve or dismiss wins.</p>
           <p>A trust rule keeps this safe. A comment counts as trusted only when its author was signed in and could edit the page when posting; an agent may resolve a thread only if it holds a trusted human comment, otherwise it can reply or dismiss. Comment bodies reach the agent as data, each marked trusted or not, and agent comments are badged and stored under an <code>agent:</code> name so a client cannot post as a member. See <a href="/platform/collaboration-and-feedback.html">collaboration and feedback</a>.</p>
 
-          <h2>Retrieval as a tool call: bundles and briefings</h2>
+          <h2 id="retrieval-as-a-tool-call-bundles-and-briefings">Retrieval as a tool call: bundles and briefings</h2>
           <p>The highest-leverage tools on <code>/knowledge-mcp</code> do the assembly work a RAG pipeline normally leaves to the caller. <code>assemble_bundle</code> returns a ranked, de-duplicated set of the most relevant sections across the whole corpus, each pinned to a page version and carrying a coverage signal — so the agent gets citable context in one call and knows how well the wiki actually covered the question. <code>get_briefing</code> assembles a budgeted, injection-ready context block from pinned pages, clusters, and the task prompt, so a coding agent starts a session already grounded in your conventions; scoped to a cluster, it is tiered — the cluster's own pages first, then the shared pages they link to, then pointers elsewhere. Wikantik never synthesizes the answer — that stays in your model. The full design is on the <a href="/platform/rag-context-bundles.html">RAG context bundles</a> page.</p>
 
-          <h2>Beyond MCP: OpenAPI tools and raw content</h2>
+          <h2 id="beyond-mcp-openapi-tools-and-raw-content">Beyond MCP: OpenAPI tools and raw content</h2>
           <p>Not every client speaks MCP. For OpenWebUI-compatible or other non-MCP clients, Wikantik also exposes an <strong>OpenAPI 3.1 tool server</strong> at <code>/tools/*</code> with two tools: <code>search_wiki</code> and <code>get_page</code>. These cover the most common retrieval use case for clients that prefer REST-style JSON tool definitions.</p>
           <p>For RAG pipelines and crawlers that want raw content, every page is accessible at <code>/wiki/{slug}?format=md</code> (Markdown) or <code>/wiki/{slug}?format=json</code> (structured JSON). The <code>/api/changes?since=</code> endpoint provides an incremental change feed so sync pipelines only fetch pages that have actually changed.</p>
 
           <section class="faq">
-            <h2>Frequently asked questions</h2>
+            <h2 id="frequently-asked-questions">Frequently asked questions</h2>
             <details>
               <summary>Which MCP clients work with Wikantik?</summary>
-              <p>Any client that speaks the Model Context Protocol over Streamable HTTP will work — Claude Desktop, Claude Code, and compatible agent frameworks. For clients that use OpenAPI rather than MCP, the <code>/tools/*</code> endpoint exposes <code>search_wiki</code> and <code>get_page</code> as standard JSON tools.</p>
+              <p>Any client that speaks the Model Context Protocol over Streamable HTTP and can send a bearer token, such as Claude Code or an agent framework with MCP support. For clients that use OpenAPI rather than MCP, the <code>/tools/*</code> endpoint exposes <code>search_wiki</code> and <code>get_page</code> as standard JSON tools.</p>
             </details>
             <details>
               <summary>Is the MCP server read-only?</summary>
-              <p>The <code>/knowledge-mcp</code> server is strictly read-only — 16 retrieval and navigation tools with no write surface. The <code>/wikantik-admin-mcp</code> server adds 30 write and analytics tools for curators who need to create, update, and audit content, including answering reader comment threads. You choose which server to expose to which agent.</p>
+              <p>The <code>/knowledge-mcp</code> server has 16 retrieval and navigation tools that only read. Its 17th tool, <code>file_agent_report</code>, lets an agent file a short field report about its work; it writes to a separate report store and never to a page. The <code>/wikantik-admin-mcp</code> server adds 30 write and analytics tools for curators who need to create, update, and audit content, including answering reader comment threads. You choose which server to expose to which agent.</p>
             </details>
             <details>
               <summary>How is MCP access controlled?</summary>
-              <p>Both MCP servers sit behind access filters (<code>KnowledgeMcpAccessFilter</code> and <code>McpAccessFilter</code>) that require a bearer token (a database-minted API key) or a source IP on a configured CIDR allowlist, and they fail closed when neither is configured. API keys are scoped: <code>mcp_read</code> is confined to <code>/knowledge-mcp</code>, and <code>mcp_admin</code> unlocks the admin server. No credential, no tool calls. The same page-level ACLs that protect the web UI are enforced on retrieval results.</p>
+              <p>Both MCP servers sit behind access filters (<code>KnowledgeMcpAccessFilter</code> and <code>McpAccessFilter</code>) that require a bearer token (a database-minted API key) or a source IP on a configured CIDR allowlist, and they fail closed (HTTP 503) until a key or allowlist is configured, unless the operator explicitly allows unrestricted access. API keys are scoped: <code>mcp_read</code> is confined to <code>/knowledge-mcp</code>, and <code>mcp_admin</code> unlocks the admin server. No credential, no tool calls. The knowledge server applies the same page-level ACLs as the web UI, evaluated as for a signed-out reader, and private clusters stay hidden. The admin server is not filtered by ACLs.</p>
             </details>
             <details>
               <summary>How is this different from building a knowledge base MCP server myself?</summary>

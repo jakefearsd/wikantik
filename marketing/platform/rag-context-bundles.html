@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-adsense-account" content="ca-pub-5083997587716933">
   <title>RAG as a Service — cited context bundles &amp; agent briefings | Wikantik</title>
-  <meta name="description" content="Wikantik assembles retrieval into a ranked, de-duplicated, version-pinned-cited context bundle — and a session-start briefing for coding agents. Context, not synthesized answers.">
+  <meta name="description" content="Wikantik assembles retrieval into a ranked, de-duplicated, version-pinned-cited context bundle and a session briefing for coding agents. Context, not answers.">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://www.wikantik.com/platform/rag-context-bundles.html">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -14,13 +14,13 @@
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://www.wikantik.com/platform/rag-context-bundles.html">
   <meta property="og:title" content="RAG as a Service — cited context bundles &amp; agent briefings | Wikantik">
-  <meta property="og:description" content="Wikantik assembles retrieval into a ranked, de-duplicated, version-pinned-cited context bundle — and a session-start briefing for coding agents. Context, not synthesized answers.">
+  <meta property="og:description" content="Wikantik assembles retrieval into a ranked, de-duplicated, version-pinned-cited context bundle and a session briefing for coding agents. Context, not answers.">
   <meta property="og:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="RAG as a Service — cited context bundles &amp; agent briefings | Wikantik">
-  <meta name="twitter:description" content="Wikantik assembles retrieval into a ranked, de-duplicated, version-pinned-cited context bundle — and a session-start briefing for coding agents. Context, not synthesized answers.">
+  <meta name="twitter:description" content="Wikantik assembles retrieval into a ranked, de-duplicated, version-pinned-cited context bundle and a session briefing for coding agents. Context, not answers.">
   <meta name="twitter:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <link rel="stylesheet" href="/styles.css">
@@ -43,8 +43,8 @@
   <script type="application/ld+json">
   { "@context": "https://schema.org", "@type": "TechArticle",
     "headline": "RAG as a Service — cited context bundles and agent briefings",
-    "description": "Wikantik assembles retrieval into a ranked, de-duplicated, version-pinned-cited context bundle — and a session-start briefing for coding agents. Context, not synthesized answers.",
-    "datePublished": "2026-07-05", "dateModified": "2026-11-23",
+    "description": "Wikantik assembles retrieval into a ranked, de-duplicated, version-pinned-cited context bundle and a session briefing for coding agents. Context, not answers.",
+    "datePublished": "2026-07-05", "dateModified": "2026-12-21",
     "author": { "@type": "Person", "name": "Jacob Fear" },
     "publisher": { "@id": "https://www.wikantik.com/#org" },
     "mainEntityOfPage": "https://www.wikantik.com/platform/rag-context-bundles.html" }
@@ -61,7 +61,7 @@
   { "@context": "https://schema.org", "@type": "FAQPage",
     "mainEntity": [
       { "@type": "Question", "name": "Does Wikantik answer questions for my agent?",
-        "acceptedAnswer": { "@type": "Answer", "text": "No — and that is deliberate. Wikantik assembles a ranked, de-duplicated context bundle of the most relevant sections with version-pinned citations, then hands it to your model. Your model does the reasoning and writes the answer. The wiki never synthesizes prose, so there is nothing to hallucinate and every claim traces back to a cited page and version." } },
+        "acceptedAnswer": { "@type": "Answer", "text": "No — and that is deliberate. Wikantik assembles a ranked, de-duplicated context bundle of the most relevant sections with version-pinned citations, then hands it to your model. Your model does the reasoning and writes the answer. The wiki never writes prose, so it cannot make anything up; your model still can, which is why every section carries a citation to a page and version that you can check." } },
       { "@type": "Question", "name": "How is a context bundle different from a plain search API?",
         "acceptedAnswer": { "@type": "Answer", "text": "A search API returns a list of pages and leaves ranking, de-duplication, section selection, and citation to you. A context bundle does that assembly server-side: it retrieves at the section level across the whole corpus, fuses keyword and dense-embedding scores, removes near-duplicate sections, pins each one to a page version, and returns a coverage signal telling the agent how well the knowledge base actually covered the question." } },
       { "@type": "Question", "name": "What is a session briefing?",
@@ -72,6 +72,7 @@
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to content</a>
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="/" aria-label="Wikantik home">
@@ -103,17 +104,28 @@
           <h1>RAG as a Service: cited context bundles, not answers</h1>
           <p class="doc-lede">Most retrieval stacks make you build the hard part yourself — rank the hits, drop the duplicates, pick the right sections, trim to a token budget, and keep track of where every fact came from. Wikantik does that assembly server-side and hands your agent a ready-to-use context bundle: ranked, de-duplicated, and version-pinned-cited. It never writes the answer — your model does. Context, with receipts.</p>
         </header>
+        <nav class="toc" aria-label="On this page">
+          <p class="toc-title">On this page</p>
+          <ul>
+            <li><a href="#the-line-wikantik-will-not-cross-no-synthesis">The line Wikantik will not cross: no synthesis</a></li>
+            <li><a href="#the-context-bundle">The context bundle</a></li>
+            <li><a href="#session-briefings-grounded-before-the-first-prompt">Session briefings: grounded before the first prompt</a></li>
+            <li><a href="#citations-that-repair-themselves">Citations that repair themselves</a></li>
+            <li><a href="#access-control-comes-along-for-free">Access control comes along for free</a></li>
+            <li><a href="#frequently-asked-questions">Frequently asked questions</a></li>
+          </ul>
+        </nav>
         <div class="doc-body">
 
-          <h2>The line Wikantik will not cross: no synthesis</h2>
+          <h2 id="the-line-wikantik-will-not-cross-no-synthesis">The line Wikantik will not cross: no synthesis</h2>
           <p>A lot of "RAG platforms" quietly answer for you. You send a question, they run retrieval, feed it to a model they chose, and return prose. That is convenient right up until the answer is wrong — and now the hallucination is coming from your knowledge base, with no way to see which passage it came from or whether that passage still says what the model claimed.</p>
           <p>Wikantik draws the line at assembly. It retrieves, ranks, de-duplicates, and cites — and then it stops. The synthesized answer is your model's job, in your agent, under your control. Every section in the bundle carries a citation to a specific page <em>and version</em>, so anything your agent asserts can be traced back to a source you can open. That is the whole point of grounding: not a confident paragraph, but a confident paragraph you can <em>check</em>.</p>
 
-          <h2>The context bundle</h2>
+          <h2 id="the-context-bundle">The context bundle</h2>
           <p>The context bundle is Wikantik's core retrieval product. Ask for one over the <code>assemble_bundle</code> MCP tool or the <code>GET /api/bundle?q=</code> endpoint, and you get back a compact, ordered set of the most relevant <em>sections</em> across your entire wiki — not whole pages, and not a list of links to go fetch yourself. Assembly does the work that RAG pipelines normally push onto the caller:</p>
           <ul>
-            <li><strong>Section-level, whole-corpus retrieval.</strong> Candidates are drawn from a global pool of content chunks, so a highly relevant section is never dropped just because its page ranked outside the top-N. No page pre-selection to lose good passages behind.</li>
-            <li><strong>Hybrid scoring.</strong> Keyword (BM25) and dense-embedding similarity are fused with weighted Reciprocal Rank Fusion — the same fail-closed hybrid engine described on the <a href="/platform/hybrid-retrieval.html">hybrid retrieval</a> page — so plain-language questions and domain jargon both land.</li>
+            <li><strong>Section-level, whole-corpus retrieval.</strong> Candidates are drawn from a global pool of content chunks, so a highly relevant section is not dropped just because its page ranked outside the top-N. No page pre-selection to lose good passages behind.</li>
+            <li><strong>Hybrid scoring.</strong> Keyword (BM25) and dense-embedding similarity are fused with weighted Reciprocal Rank Fusion (RRF), which merges two rankings by rank rather than by score — the same fail-closed hybrid engine described on the <a href="/platform/hybrid-retrieval.html">hybrid retrieval</a> page — so plain-language questions and domain jargon both land.</li>
             <li><strong>De-duplication.</strong> Near-duplicate sections are collapsed, so the bundle spends its token budget on distinct information instead of the same paragraph three times.</li>
             <li><strong>Version-pinned citations.</strong> Each section is stamped with its source page and the exact version it came from — the grounding your agent cites, and the anchor the self-healing loop watches. Each section also carries a <code>url</code> deep link to the matching anchor in the page view, so a reader can open exactly the passage that was cited.</li>
             <li><strong>A coverage signal.</strong> Every bundle carries a small coverage block — how many sections and distinct pages it drew from, the top similarity, and a confidence rating. If the wiki did not really cover the question, the agent is told so up front, and can say "I don't know" or route elsewhere instead of confidently answering from three weak hits.</li>
@@ -124,22 +136,22 @@
             <p>Coverage is a routing tool, not just telemetry. A <strong>strong</strong> bundle means answer from it; a <strong>partial</strong> or thin bundle is the agent's cue to widen the search, ask a clarifying question, or fall back to a structural query (clusters, tags, the <a href="/platform/ontology.html">ontology / SPARQL</a> surface) instead of guessing.</p>
           </div>
 
-          <h2>Session briefings: grounded before the first prompt</h2>
+          <h2 id="session-briefings-grounded-before-the-first-prompt">Session briefings: grounded before the first prompt</h2>
           <p>Retrieval mid-task is reactive — the agent already has to know what to ask. A lot of the value of a team wiki is the context an agent should have <em>before</em> it starts: the conventions, the runbooks, the design decisions for the area it is about to work in. Wikantik packages that as a <strong>session briefing</strong>.</p>
           <p>A coding agent — Claude Code, or any compatible assistant — requests a briefing at session start via the <code>get_briefing</code> MCP tool or <code>GET /api/briefing</code>, passing any combination of pinned pages, clusters, and the task prompt. Wikantik assembles a budgeted, de-duplicated block of the most relevant context and returns it as injection-ready Markdown (or structured JSON), which the agent drops in as opening context. When you scope a briefing to clusters, it is tiered: the cluster&rsquo;s own pages come first, then the shared pages those members link to (the ones the project has effectively adopted), then a short list of pointers elsewhere in the wiki; every briefing is logged to a <code>briefing_log</code> table for telemetry. The agent starts the task already knowing how your team does things — no "read these ten pages first" ritual, no blank-slate first draft that ignores your conventions. Small client shims make wiring it into an agent runtime a copy-paste.</p>
 
-          <h2>Citations that repair themselves</h2>
+          <h2 id="citations-that-repair-themselves">Citations that repair themselves</h2>
           <p>Grounding is only worth something if it stays true. In Wikantik, an author (or a curator agent) marks a claim's source inline in the page body as a Markdown link, <code>[the claim](cite://&lt;canonical_id&gt;/Heading/Path "quoted span")</code>, and at save time that becomes a first-class citation edge — version-pinned and span-hashed to the exact passage it grounds. The target is named by its rename-stable <code>canonical_id</code>, so renaming the cited page does not break the citation.</p>
           <p>When a cited page is later edited, Wikantik does not just invalidate everything that pointed at it. It grades each citation at the span level — did the cited passage actually change, or just something elsewhere on the page? — as <code>current</code>, <code>stale</code> (the heading is gone or the quoted span no longer appears in it) or <code>target_missing</code>, re-grading whenever the target is saved and again after each search-index rebuild. It surfaces what genuinely drifted through the <code>list_stale_citations</code> tool, the <code>stale_citations</code> section of the for-agent page projection, and an admin drift report. Readers never see staleness; it is a curator signal. Stale groundings get found and fixed instead of quietly rotting. This is the self-healing half of RAG-as-a-Service: the same version pins that make a bundle citable also make the corpus tell you when a citation has gone out of date.</p>
 
-          <h2>Access control comes along for free</h2>
+          <h2 id="access-control-comes-along-for-free">Access control comes along for free</h2>
           <p>Bundles and briefings are assembled from the same retrieval candidates as the rest of the platform, so the same page-level ACLs apply. A section from a restricted page never appears in a bundle or briefing for an agent whose session cannot view it — grounding is filtered to what the caller is actually allowed to read, with no separate policy to keep in sync. Pages in a private cluster (<code>wikantik.access.privateClusters</code>) are hidden from everyone but Admin and the configured viewer groups, so they never reach a bundle or briefing for anyone else.</p>
 
           <section class="faq">
-            <h2>Frequently asked questions</h2>
+            <h2 id="frequently-asked-questions">Frequently asked questions</h2>
             <details>
               <summary>Does Wikantik answer questions for my agent?</summary>
-              <p>No — and that is deliberate. Wikantik assembles a ranked, de-duplicated context bundle of the most relevant sections with version-pinned citations, then hands it to your model. Your model does the reasoning and writes the answer. The wiki never synthesizes prose, so there is nothing to hallucinate and every claim traces back to a cited page and version.</p>
+              <p>No — and that is deliberate. Wikantik assembles a ranked, de-duplicated context bundle of the most relevant sections with version-pinned citations, then hands it to your model. Your model does the reasoning and writes the answer. The wiki never writes prose, so it cannot make anything up; your model still can, which is why every section carries a citation to a page and version that you can check.</p>
             </details>
             <details>
               <summary>How is a context bundle different from a plain search API?</summary>

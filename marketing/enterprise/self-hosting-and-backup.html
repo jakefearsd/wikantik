@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-adsense-account" content="ca-pub-5083997587716933">
   <title>Self-hosted wiki: Docker, one-command AWS/GCP, backup &amp; DR | Wikantik</title>
-  <meta name="description" content="Run Wikantik on your own infrastructure — Docker Compose, or a one-command AWS/GCP Terraform reference deployment — with a 3-2-1 backup strategy, tested disaster recovery, and a single switch that caps embedding use.">
+  <meta name="description" content="Run Wikantik on Docker or an AWS/GCP Terraform reference deployment, with tiered backups, an off-site pull script, a restore script and an embedding cost cap.">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://www.wikantik.com/enterprise/self-hosting-and-backup.html">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -14,13 +14,13 @@
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://www.wikantik.com/enterprise/self-hosting-and-backup.html">
   <meta property="og:title" content="Self-hosted wiki: Docker, one-command AWS/GCP, backup &amp; DR | Wikantik">
-  <meta property="og:description" content="Run Wikantik on your own infrastructure — Docker Compose, or a one-command AWS/GCP Terraform reference deployment — with a 3-2-1 backup strategy, tested disaster recovery, and a single switch that caps embedding use.">
+  <meta property="og:description" content="Run Wikantik on Docker or an AWS/GCP Terraform reference deployment, with tiered backups, an off-site pull script, a restore script and an embedding cost cap.">
   <meta property="og:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Self-hosted wiki: Docker, one-command AWS/GCP, backup &amp; DR | Wikantik">
-  <meta name="twitter:description" content="Run Wikantik on your own infrastructure — Docker Compose, or a one-command AWS/GCP Terraform reference deployment — with a 3-2-1 backup strategy, tested disaster recovery, and a single switch that caps embedding use.">
+  <meta name="twitter:description" content="Run Wikantik on Docker or an AWS/GCP Terraform reference deployment, with tiered backups, an off-site pull script, a restore script and an embedding cost cap.">
   <meta name="twitter:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <link rel="stylesheet" href="/styles.css">
@@ -43,7 +43,7 @@
   <script type="application/ld+json">
   { "@context": "https://schema.org", "@type": "TechArticle",
     "headline": "Self-hosted wiki: Docker, one-command AWS/GCP, backup and disaster recovery",
-    "description": "Run Wikantik on your own infrastructure — Docker Compose, or a one-command AWS/GCP Terraform reference deployment — with a 3-2-1 backup strategy, tested disaster recovery, and a single switch that caps embedding use.",
+    "description": "Run Wikantik on Docker or an AWS/GCP Terraform reference deployment, with tiered backups, an off-site pull script, a restore script and an embedding cost cap.",
     "datePublished": "2026-06-07", "dateModified": "2026-11-23",
     "author": { "@type": "Person", "name": "Jacob Fear" },
     "publisher": { "@id": "https://www.wikantik.com/#org" },
@@ -61,7 +61,7 @@
   { "@context": "https://schema.org", "@type": "FAQPage",
     "mainEntity": [
       { "@type": "Question", "name": "What does the 3-2-1 backup strategy mean in practice?",
-        "acceptedAnswer": { "@type": "Answer", "text": "Three independent copies of your data exist at all times: the live production database and page tree on your server; tiered local snapshots (daily, weekly, monthly) on the same host; and an off-site archive pulled by a NAS on a daily schedule. The NAS always initiates the pull over a read-only SSH key — your production server cannot write to or delete from the off-site archive, which is the primary ransomware control." } },
+        "acceptedAnswer": { "@type": "Answer", "text": "The stack gives you the live data and tiered local snapshots (daily, weekly, monthly) on the same host. The repository also ships a pull script, bin/backup/nas-pull.sh, that you run on a separate machine of your own: it reaches into the server over a read-only SSH key, so the server holds no credentials that can write to or delete from the off-site copy. With that in place you have the three copies of a 3-2-1 plan; the off-site machine is yours to provide." } },
       { "@type": "Question", "name": "How do I restore from a backup?",
         "acceptedAnswer": { "@type": "Answer", "text": "For disaster recovery to a fresh host, bin/dr-restore.sh automates the full stand-up: it stages the compose files, pulls or transfers the Docker image, copies and verifies a backup snapshot, restores the database, and runs a smoke test. For a manual in-place restore, stop the app, pick a snapshot, run the restore.sh script in the backup sidecar (which verifies checksums before proceeding), and start the app. The search index rebuilds automatically on startup." } },
       { "@type": "Question", "name": "Can I deploy Wikantik to AWS or GCP without hand-configuring servers?",
@@ -69,11 +69,12 @@
       { "@type": "Question", "name": "Can I control how much I spend on AI model inference?",
         "acceptedAnswer": { "@type": "Answer", "text": "Yes. Wikantik never runs chat-model inference, so the only model it calls is an embedding model. A single wikantik.genai.mode property sets the ceiling: none runs BM25 search only with zero inference infrastructure, and full adds dense-embedding hybrid search through an Ollama-served embedding model that you run. The public /api/capabilities endpoint reports exactly which features are active so you can verify the ceiling is enforced." } },
       { "@type": "Question", "name": "Is there a per-seat pricing difference between self-hosted and fully-managed?",
-        "acceptedAnswer": { "@type": "Answer", "text": "No. Wikantik is not priced per seat. Self-managed is free software — run it yourself at no licensing cost. Fully-managed is priced on compute, not headcount, so your cost scales with usage, not with how many people you onboard." } }
+        "acceptedAnswer": { "@type": "Answer", "text": "No. Wikantik is not priced per seat. Self-managed is free software under the Apache License 2.0: no licensing cost, you pay for your own infrastructure. Fully-managed is priced on compute, not per seat; ask us for current terms." } }
     ] }
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to content</a>
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="/" aria-label="Wikantik home">
@@ -103,31 +104,46 @@
         <header class="doc-head">
           <p class="eyebrow">Enterprise</p>
           <h1>Self-hosted wiki on Docker, with backup &amp; disaster recovery</h1>
-          <p class="doc-lede">Wikantik runs on Docker and PostgreSQL on your own infrastructure — no vendor lock-in, no per-seat licensing, no third party holding your knowledge base. Your pages are plain Markdown files in a git-trackable directory. Stand it up with Docker Compose on any Linux host, or with a one-command Terraform reference deployment to your own AWS or GCP account. A 3-2-1 backup strategy with off-site pull, automated disaster recovery testing, and a single switch that caps all model use (embeddings only) mean you can prove you can recover — and prove what you're spending — not just hope.</p>
+          <p class="doc-lede">Wikantik runs on Docker and PostgreSQL on your own infrastructure — no vendor lock-in, no per-seat licensing, no third party holding your knowledge base. Your pages are plain Markdown files in a git-trackable directory. Stand it up with Docker Compose on any Linux host, or with a one-command Terraform reference deployment to your own AWS or GCP account. Tiered backups, an off-site pull script, a restore script you can rehearse on a spare host, and a single switch that caps model use (embeddings only) let you test recovery and bound what you spend.</p>
         </header>
+        <nav class="toc" aria-label="On this page">
+          <p class="toc-title">On this page</p>
+          <ul>
+            <li><a href="#own-your-data">Own your data</a></li>
+            <li><a href="#run-it-on-docker-and-postgresql">Run it on Docker and PostgreSQL</a></li>
+            <li><a href="#cloud-reference-deployments-one-command-to-aws-or-gcp">Cloud reference deployments: one command to AWS or GCP</a></li>
+            <li><a href="#cost-governance-a-ceiling-on-model-spend">Cost governance: a ceiling on model spend</a></li>
+            <li><a href="#operator-controls-for-search-engines">Operator controls for search engines</a></li>
+            <li><a href="#no-lock-in-plain-markdown-exportable-anytime">No lock-in: plain Markdown, exportable anytime</a></li>
+            <li><a href="#backup-3-2-1-with-off-site-pull">Backup: 3-2-1 with off-site pull</a></li>
+            <li><a href="#disaster-recovery">Disaster recovery</a></li>
+            <li><a href="#self-managed-vs-fully-managed">Self-managed vs. fully-managed</a></li>
+            <li><a href="#frequently-asked-questions">Frequently asked questions</a></li>
+          </ul>
+        </nav>
         <div class="doc-body">
 
-          <h2>Own your data</h2>
+          <h2 id="own-your-data">Own your data</h2>
           <p>The single most common regret when leaving a SaaS wiki: "I wish I'd owned the data." Export tools break, vendor formats are opaque, and the migration project that was going to be a weekend turns into months.</p>
           <p>Wikantik stores your pages as plain Markdown files in a directory you control. Your PostgreSQL database holds structured metadata, embeddings, user accounts, groups, policy grants, the audit log, and citations — but the content itself is readable and portable without any Wikantik tooling. You can check the page directory into git, back it up with <code>rsync</code>, or export it as a tarball at any time. There is no lock-in step.</p>
 
-          <h2>Run it on Docker and PostgreSQL</h2>
-          <p>The production deployment is a Docker Compose stack of three services: the Wikantik application container (Tomcat 11 on Java 25), a PostgreSQL 18 + pgvector database, and a backup sidecar. The application is released as a <code>linux/amd64</code> Docker image to GitHub Container Registry. Deploying a new version is a pull-and-restart, and rolling back is the same operation in the other direction.</p>
-          <p>The stack bundles no embedding service. Dense search needs an embedding model served over Ollama's API, by default <code>qwen3-embedding</code>. Production runs it as a separate container on the same host, using the host's integrated GPU; the cloud overlay offers an optional CPU-only sidecar. Any Ollama endpoint that serves the model works, set through <code>WIKANTIK_EMBEDDING_BASE_URL</code>. If it is unreachable or busy, search answers from BM25 keyword results instead of failing.</p>
+          <h2 id="run-it-on-docker-and-postgresql">Run it on Docker and PostgreSQL</h2>
+          <p>The production deployment is a Docker Compose stack of three services: the Wikantik application container (Tomcat 11 on Java 25), a PostgreSQL 19 + pgvector database, and a backup sidecar. The application is released as a <code>linux/amd64</code> Docker image to GitHub Container Registry. Deploying a new version is a pull-and-restart, and rolling back is the same operation in the other direction.</p>
+          <p>The stack bundles no embedding service. Dense search needs an embedding model served over Ollama's API, by default <code>qwen3-embedding</code>. You can run it as a separate container on the same host; the cloud overlay offers an optional CPU-only sidecar. Any Ollama endpoint that serves the model works, set through <code>WIKANTIK_EMBEDDING_BASE_URL</code>. If it is unreachable or busy, search answers from BM25 keyword results instead of failing.</p>
           <p>The stack requires no special hardware or managed cloud services. A single Linux host with Docker installed is sufficient for a production deployment. Wikantik runs in production at <a href="https://wiki.wikantik.com/wiki/DockerDeployment">wiki.wikantik.com</a> on this exact stack.</p>
           <p>Configuration is injected via environment variables from a <code>.env.prod</code> file (never checked into git). SSO credentials, database passwords, MCP access keys, and SCIM tokens all live there. The <code>docker/entrypoint.sh</code> script maps them to the properties the application reads at startup.</p>
 
-          <h2>Cloud reference deployments: one command to AWS or GCP</h2>
+          <h2 id="cloud-reference-deployments-one-command-to-aws-or-gcp">Cloud reference deployments: one command to AWS or GCP</h2>
           <p>If you'd rather not hand-provision a Linux box, Wikantik ships Terraform reference deployments for both AWS and GCP. Each is a single <code>terraform apply</code> that stands up one VM (EC2 or Compute Engine), a persistent data volume with automated daily snapshots, a security group or firewall, a static IP, and secrets stored in your own account (SSM Parameter Store on AWS, Secret Manager on GCP) — all inside your existing cloud project, under your billing, under your control. This is still self-hosting: it is a reference deployment you run yourself, not a service Wikantik operates on your behalf.</p>
-          <p>Both modules are deliberately minimal — one VM, no load balancer, no managed Kubernetes, no multi-AZ — because Wikantik is a single-instance app by design (filesystem page storage, in-JVM locks, an in-RAM search index). A fancier topology would add cost and failure modes without buying you anything. The application itself ships as a prebuilt Docker image on GitHub Container Registry (GHCR); the Terraform module pulls it directly, so there is no local image build step.</p>
+          <p>Both modules are deliberately minimal — one VM, no load balancer, no managed Kubernetes, no multi-AZ — because Wikantik has one active writer by design (filesystem page storage, in-JVM locks, a local search index). If you want fewer interruptions at release time, a blue/green mode is available as an opt-in on one host: a standby container takes over under a database lease, and a planned handover paused writes for about 8 seconds when measured by the maintainer. The application itself ships as a prebuilt Docker image on GitHub Container Registry (GHCR); the Terraform module pulls it directly, so there is no local image build step.</p>
           <p>Two ingress options ship with the cloud overlay: <strong>Caddy</strong>, which terminates TLS automatically via Let's Encrypt on a domain you point at the deployment, or a <strong>Cloudflare Tunnel</strong>, which needs no public inbound ports and no domain of your own — outbound-only, behind Cloudflare's edge. Pick whichever matches how your network is already set up.</p>
           <p>Routine version upgrades use a pull-based, in-place update script (<code>wikantik-update</code>, installed on the VM by the cloud-init bootstrap) rather than re-running Terraform: it pulls the new image tag, retags the currently running image as a rollback point, brings the stack up, health-polls the result, and automatically rolls back if the health check fails. A bad update self-heals instead of leaving the wiki down.</p>
 
-          <h2>Cost governance: a ceiling on model spend</h2>
+          <h2 id="cost-governance-a-ceiling-on-model-spend">Cost governance: a ceiling on model spend</h2>
           <p>Self-hosting your data is only half the ownership story if an AI feature can run up an unbounded inference bill. A single property, <code>wikantik.genai.mode</code>, acts as a ceiling on model use with two settings. <strong>none</strong> runs BM25 keyword search only, with no embedding client running anywhere — zero inference infrastructure to pay for. <strong>full</strong> (the default) adds dense-embedding hybrid search through the embedding host you run. That is the whole bill: Wikantik never calls a chat model. Context bundles are assembled by retrieval and ranking, not generated.</p>
           <p>The mode is a ceiling, not a switch: it never turns a feature on by itself, it only caps what an already-enabled feature is allowed to do, and every gated call site logs a warning when the ceiling suppresses something that was explicitly enabled. The wiki runs fully, search included, in either mode. Under load the embedding concurrency adapts to what your embedder can sustain, and a search over the limit gets keyword results at once rather than waiting. The public <code>GET /api/capabilities</code> endpoint reports the ceiling-adjusted effective state (not just the raw configuration flags), so you can verify from the outside exactly what's active before you trust a spend estimate.</p>
 
-          <h2>Operator controls for search engines</h2>
+          <h2 id="operator-controls-for-search-engines">Operator controls for search engines</h2>
           <p>If your wiki is public, three settings decide how it appears to search engines. They are plain properties, not code changes:</p>
           <ul>
             <li><code>wikantik.seo.noindexClusters</code> — clusters (and their sub-clusters) that get <code>noindex, follow</code> and an <code>X-Robots-Tag</code> header and stay out of the sitemap and Atom feed. This is not access control: pages remain readable. For real restriction use <a href="/enterprise/access-control-rbac.html">private clusters</a>.</li>
@@ -135,12 +151,12 @@
             <li><strong>Content dates</strong> — sitemap <code>lastmod</code> and JSON-LD <code>dateModified</code> move only on a substantial body edit, so a typo fix does not look like fresh content.</li>
           </ul>
 
-          <h2>No lock-in: plain Markdown, exportable anytime</h2>
+          <h2 id="no-lock-in-plain-markdown-exportable-anytime">No lock-in: plain Markdown, exportable anytime</h2>
           <p>Your pages live in a bind-mounted directory on the host. The format is standard CommonMark Markdown with YAML frontmatter — readable in any text editor, importable into any other system that accepts Markdown. If you ever decide to move to a different wiki, your content goes with you in a format that doesn't require a decoder ring.</p>
           <p>The database contains structured data — user accounts, groups, policy grants, the audit log, citations, embeddings — that is Wikantik-specific. But a standard <code>pg_dump</code> produces a portable SQL file, and the restore script handles the full schema rebuild. There are no proprietary blob columns or binary-only formats.</p>
 
-          <h2>Backup: 3-2-1 with off-site pull</h2>
-          <p>The 3-2-1 backup model is a standard: three copies, two different storage types, one off-site. Wikantik implements this with a backup sidecar container that runs on a three-tier schedule:</p>
+          <h2 id="backup-3-2-1-with-off-site-pull">Backup: 3-2-1 with off-site pull</h2>
+          <p>The 3-2-1 backup model is a standard: three copies, two different storage types, one off-site. Wikantik's backup sidecar container covers the on-host part on a three-tier schedule:</p>
           <ul>
             <li><strong>Daily snapshots</strong> — retained for 30 days on the production host</li>
             <li><strong>Weekly snapshots</strong> — retained for 12 weeks</li>
@@ -149,11 +165,11 @@
           <p>Each snapshot is a self-contained timestamped directory with a full PostgreSQL dump (gzip-compressed), a page-tree tarball, a SHA-256 checksum manifest, and a JSON status manifest. The checksum manifest is verified before any restore proceeds — the restore script will abort rather than load a corrupt snapshot.</p>
 
           <h3>Off-site pull: the ransomware control</h3>
-          <p>An off-site NAS pulls the snapshot archive daily via rsync over a read-only SSH key. The key is restricted by a forced <code>rrsync</code> command: the NAS can read the backup directory and nothing else. Your production server holds no credentials that can write to or delete from the NAS. A ransomwared or compromised production host cannot reach the off-site archive.</p>
-          <p>The NAS independently verifies checksums after each pull and writes a Prometheus heartbeat metric. If the off-site pull fails or the checksums don't match, a missed heartbeat triggers a monitoring alert.</p>
+          <p>The pull script, run daily from a separate machine such as a NAS, copies the snapshot archive with rsync over a read-only SSH key. Restrict the key with a forced <code>rrsync</code> command so it can read the backup directory and nothing else. Your production server then holds no credentials that can write to or delete from the off-site copy, so a compromised production host cannot rewrite that archive.</p>
+          <p>The pull script verifies checksums after each pull and writes a heartbeat metric for Prometheus. If a pull fails or the checksums don't match, the heartbeat stops, which your monitoring can alert on.</p>
 
-          <h2>Disaster recovery</h2>
-          <p>A backup system you've never tested is a backup system you don't trust. Wikantik includes a disaster recovery script (<code>bin/dr-restore.sh</code>) that automates a full stand-up on a fresh host from a backup snapshot:</p>
+          <h2 id="disaster-recovery">Disaster recovery</h2>
+          <p>A backup you have never restored is a hope, not a backup. Wikantik includes a disaster recovery script (<code>bin/dr-restore.sh</code>) that automates a full stand-up on a fresh host from a backup snapshot:</p>
           <ol>
             <li>Stages the compose files on the target host</li>
             <li>Pulls or transfers the Docker image (from GHCR or a live source host)</li>
@@ -167,15 +183,15 @@
             <p><strong>Search rebuilds automatically.</strong> The Lucene search index and in-memory caches are not included in the backup — they are derived state. After a restore, the application rebuilds the search index from the restored pages on startup. No manual intervention is required.</p>
           </div>
 
-          <h2>Self-managed vs. fully-managed</h2>
-          <p>If you want to run Wikantik yourself, the software is yours. If you'd rather have someone else handle the ops, fully-managed is available, priced on compute — not per seat. Your team can grow without a per-user licensing conversation.</p>
+          <h2 id="self-managed-vs-fully-managed">Self-managed vs. fully-managed</h2>
+          <p>If you want to run Wikantik yourself, the software is yours. If you'd rather have someone else handle the ops, ask us about the managed option, which is priced on compute, not per seat.</p>
           <p>Either way, the data is yours. Fully-managed doesn't mean your content lives in a system you can't export from.</p>
 
           <section class="faq">
-            <h2>Frequently asked questions</h2>
+            <h2 id="frequently-asked-questions">Frequently asked questions</h2>
             <details>
               <summary>What does the 3-2-1 backup strategy mean in practice?</summary>
-              <p>Three independent copies of your data exist at all times: the live production database and page tree on your server; tiered local snapshots (daily, weekly, monthly) on the same host; and an off-site archive pulled by a NAS on a daily schedule. The NAS always initiates the pull over a read-only SSH key — your production server cannot write to or delete from the off-site archive, which is the primary ransomware control.</p>
+              <p>The stack gives you the live data and tiered local snapshots (daily, weekly, monthly) on the same host. The repository also ships a pull script, <code>bin/backup/nas-pull.sh</code>, that you run on a separate machine of your own: it reaches into the server over a read-only SSH key, so the server holds no credentials that can write to or delete from the off-site copy. With that in place you have the three copies of a 3-2-1 plan; the off-site machine is yours to provide.</p>
             </details>
             <details>
               <summary>How do I restore from a backup?</summary>
@@ -191,7 +207,7 @@
             </details>
             <details>
               <summary>Is there a per-seat pricing difference between self-hosted and fully-managed?</summary>
-              <p>No. Wikantik is not priced per seat. Self-managed is free software — run it yourself at no licensing cost. Fully-managed is priced on compute, not headcount, so your cost scales with usage, not with how many people you onboard.</p>
+              <p>No. Wikantik is not priced per seat. Self-managed is free software under the Apache License 2.0: no licensing cost, you pay for your own infrastructure. Fully-managed is priced on compute, not per seat; ask us for current terms.</p>
             </details>
           </section>
         </div>

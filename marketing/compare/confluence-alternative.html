@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-adsense-account" content="ca-pub-5083997587716933">
   <title>A self-hosted Confluence alternative you actually own | Wikantik</title>
-  <meta name="description" content="Looking for a Confluence alternative? Wikantik is a self-hosted, plain-markdown wiki with hybrid AI search and native MCP for agents — your data, your infra, no per-seat pricing.">
+  <meta name="description" content="A self-hostable Confluence alternative: plain Markdown you own, hybrid AI search and native MCP for agents. No per-seat pricing; an honest look at both.">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://www.wikantik.com/compare/confluence-alternative.html">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -14,13 +14,13 @@
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://www.wikantik.com/compare/confluence-alternative.html">
   <meta property="og:title" content="A self-hosted Confluence alternative you actually own | Wikantik">
-  <meta property="og:description" content="Looking for a Confluence alternative? Wikantik is a self-hosted, plain-markdown wiki with hybrid AI search and native MCP for agents — your data, your infra, no per-seat pricing.">
+  <meta property="og:description" content="A self-hostable Confluence alternative: plain Markdown you own, hybrid AI search and native MCP for agents. No per-seat pricing; an honest look at both.">
   <meta property="og:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="A self-hosted Confluence alternative you actually own | Wikantik">
-  <meta name="twitter:description" content="Looking for a Confluence alternative? Wikantik is a self-hosted, plain-markdown wiki with hybrid AI search and native MCP for agents — your data, your infra, no per-seat pricing.">
+  <meta name="twitter:description" content="A self-hostable Confluence alternative: plain Markdown you own, hybrid AI search and native MCP for agents. No per-seat pricing; an honest look at both.">
   <meta name="twitter:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <link rel="stylesheet" href="/styles.css">
@@ -44,7 +44,7 @@
   <script type="application/ld+json">
   { "@context": "https://schema.org", "@type": "TechArticle",
     "headline": "A self-hosted Confluence alternative you actually own",
-    "description": "Looking for a Confluence alternative? Wikantik is a self-hosted, plain-markdown wiki with hybrid AI search and native MCP for agents — your data, your infra, no per-seat pricing.",
+    "description": "A self-hostable Confluence alternative: plain Markdown you own, hybrid AI search and native MCP for agents. No per-seat pricing; an honest look at both.",
     "datePublished": "2026-06-07", "dateModified": "2026-11-23",
     "author": { "@type": "Person", "name": "Jacob Fear" },
     "publisher": { "@id": "https://www.wikantik.com/#org" },
@@ -71,6 +71,7 @@
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to content</a>
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="/" aria-label="Wikantik home">
@@ -100,27 +101,38 @@
         <header class="doc-head">
           <p class="eyebrow">Compare</p>
           <h1>A self-hosted Confluence alternative you actually own</h1>
-          <p class="doc-lede">Confluence is a capable, well-established team wiki. Wikantik is a different kind of bet: plain Markdown files you host and own, hybrid AI search that works in plain language, and native MCP servers your agents can query directly. No per-seat pricing. No lock-in. Here's an honest look at both.</p>
+          <p class="doc-lede">Confluence is a capable, well-established team wiki. Wikantik is a different kind of bet: plain Markdown files you host and own, hybrid AI search that works in plain language, and native MCP servers your agents can query directly. No per-seat pricing. Plain files you can take with you. Here's an honest look at both.</p>
         </header>
+        <nav class="toc" aria-label="On this page">
+          <p class="toc-title">On this page</p>
+          <ul>
+            <li><a href="#why-teams-start-looking-for-a-confluence-alternative">Why teams start looking for a Confluence alternative</a></li>
+            <li><a href="#what-wikantik-does-differently">What Wikantik does differently</a></li>
+            <li><a href="#can-you-still-self-host-confluence-server-and-data-center-end-of-life-and-your-options">Can you still self-host Confluence? Server and Data Center end of life, and your options</a></li>
+            <li><a href="#honest-trade-offs-where-confluence-is-genuinely-stronger">Honest trade-offs: where Confluence is genuinely stronger</a></li>
+            <li><a href="#migration-thoughts">Migration thoughts</a></li>
+            <li><a href="#frequently-asked-questions">Frequently asked questions</a></li>
+          </ul>
+        </nav>
         <div class="doc-body">
 
-          <h2>Why teams start looking for a Confluence alternative</h2>
-          <p>For most teams the breaking point is one of three things. Pricing: Confluence (both Atlassian Cloud and self-managed Data Center editions) is priced per seat, so costs scale linearly with headcount. Markdown friction: Confluence has its own rich-text editor and a proprietary storage format — it is not a plain-Markdown wiki, which matters if your team edits docs alongside code in the same workflow. And increasingly, AI readiness: Atlassian offers a hosted MCP connector for Confluence, but it exposes your pages to an agent as they are. It does not hand back ranked, de-duplicated, version-pinned-cited context, or tell the agent when a cited passage has since changed.</p>
+          <h2 id="why-teams-start-looking-for-a-confluence-alternative">Why teams start looking for a Confluence alternative</h2>
+          <p>For most teams the breaking point is one of three things. Pricing: Confluence (both Atlassian Cloud and self-managed Data Center editions) is priced by user count, so costs grow with headcount. Markdown friction: Confluence has its own rich-text editor and a proprietary storage format — it is not a plain-Markdown wiki, which matters if your team edits docs alongside code in the same workflow. And increasingly, AI readiness: Atlassian offers a hosted MCP server (Rovo) that covers Confluence, but it gives an agent your pages as they are. It does not hand back ranked, de-duplicated, version-pinned-cited context, or tell the agent when a cited passage has since changed.</p>
           <p>None of these are reasons to trash Confluence — it is a mature product with a large ecosystem. But they are real constraints, and worth naming clearly.</p>
 
-          <h2>What Wikantik does differently</h2>
+          <h2 id="what-wikantik-does-differently">What Wikantik does differently</h2>
 
           <h3>Plain Markdown, stored as files you own</h3>
-          <p>Every Wikantik page is a Markdown file with YAML frontmatter. That means your content lives in a form that git can track, grep can search, and any editor can open. There is no proprietary storage format to escape from. If you ever want to leave, you export a directory of <code>.md</code> files and walk away.</p>
+          <p>Every Wikantik page is a Markdown file with YAML frontmatter. That means your content lives in a form that git can track, grep can search, and any editor can open. There is no proprietary storage format to escape from. If you ever want to leave, copy the directory of <code>.md</code> files; the database holds accounts, metadata and embeddings, not your page text.</p>
 
           <h3>Hybrid AI search — BM25 + dense embeddings, RRF-fused</h3>
           <p>Wikantik's search combines Lucene BM25 keyword matching with dense embedding similarity via weighted Reciprocal Rank Fusion. The result is search that handles natural-language questions, not just keyword matches. If the vector store is unavailable for any reason, the system fails closed to BM25 — you always get results. Learn more on the <a href="/platform/hybrid-retrieval.html">hybrid retrieval</a> page.</p>
 
           <h3>Native MCP for AI agents</h3>
-          <p>Wikantik ships two Model Context Protocol servers: <code>/knowledge-mcp</code> with 16 read-only retrieval and navigation tools, and <code>/wikantik-admin-mcp</code> with 30 write and analytics tools. Your AI agents — whether Claude, a custom LLM assistant, or any MCP-compatible client — can query your wiki directly, retrieve pages, and cite sources, without a bespoke integration layer. Atlassian's own MCP connector covers Confluence content; what Wikantik adds is cited context bundles, structure that survives renames, and staleness detection on citations. See the full <a href="/platform/mcp-for-ai-agents.html">MCP for AI agents</a> overview.</p>
+          <p>Wikantik ships two Model Context Protocol servers: <code>/knowledge-mcp</code> with 16 read-only retrieval and navigation tools, and <code>/wikantik-admin-mcp</code> with 30 write and analytics tools. Your AI agents — whether Claude, a custom LLM assistant, or any MCP-compatible client — can query your wiki directly, retrieve pages, and cite sources, without a bespoke integration layer. Atlassian's own MCP server covers Confluence content; what Wikantik adds is cited context bundles, structure that survives renames, and staleness detection on citations. See the full <a href="/platform/mcp-for-ai-agents.html">MCP for AI agents</a> overview.</p>
 
           <h3>Version-pinned citations and a Page Graph</h3>
-          <p>Wikantik keeps a Page Graph of the real wikilinks between your pages, with rename-stable canonical IDs, and lets pages cite specific sections of other pages with version-pinned citations that are flagged when the cited text changes. Neither Confluence nor its ecosystem ships this natively. Read more about the <a href="/platform/page-graph.html">Page Graph</a>.</p>
+          <p>Wikantik keeps a Page Graph of the real wikilinks between your pages, with rename-stable canonical IDs, and lets pages cite specific sections of other pages with version-pinned citations that are flagged when the cited text changes. We are not aware of Confluence shipping this natively. Read more about the <a href="/platform/page-graph.html">Page Graph</a>.</p>
 
           <h3>A Rich editor over plain Markdown, with diagrams</h3>
           <p>The editor has a <strong>Rich</strong> mode that shows the page much as it will read and lets you build it from a toolbar, and a <strong>Source</strong> mode that shows the Markdown (<code>Mod+E</code> switches). The text is plain Markdown in both. Tables are a grid you edit cell by cell, and text copied from Google Docs, Word, Confluence or GitHub is pasted as Markdown. It understands Obsidian-style block references, <code>==highlights==</code>, <code>%%comments%%</code> and inline <code>#tags</code>, and draws Mermaid and PlantUML diagrams from fenced code. Confluence's editor is more polished for non-technical writers and has a macro ecosystem Wikantik does not; this is not a clone of it. See <a href="/platform/rich-editor.html">Rich editor</a>.</p>
@@ -134,18 +146,18 @@
           <h3>A live Confluence connector, not just a one-time export</h3>
           <p>Wikantik ships a native <a href="/platform/connectors.html">Confluence connector</a> that syncs a space, page by page, on a recurring schedule through the Confluence API — set up through a guided admin wizard with a dry-run connection test, with your API token encrypted at rest. Synced pages are clearly marked with where they came from and stay current as the source changes, so you can run Wikantik and Confluence side by side during an evaluation instead of committing to a big-bang cutover up front. It is a sync connector, not a pixel-perfect migration tool: it carries over page content, not Confluence's macro ecosystem, so heavily macro-laden pages still want a human pass.</p>
 
-          <h2>Can you still self-host Confluence? Server and Data Center end of life, and your options</h2>
-          <p>Many teams land here after discovering that self-hosting Confluence got harder. Atlassian ended support for Confluence Server in February 2024, which left <strong>Confluence Data Center</strong> as the only self-managed edition. Data Center is now on its way out too: Atlassian stopped selling new Data Center licences on March 30, 2026, and Data Center products reach end of life on March 28, 2029, after which they become read-only. The practical choices today are: move to hosted Confluence on Atlassian Cloud (per-seat, your data in Atlassian's cloud), ride an existing Data Center licence until 2029, or adopt a self-hosted Confluence alternative built for single-team scale. Wikantik is squarely the third option: Docker Compose on any Linux host, PostgreSQL underneath, free self-managed licensing, and a <a href="/platform/connectors.html">live Confluence connector</a> so the move can be gradual rather than a cliff.</p>
+          <h2 id="can-you-still-self-host-confluence-server-and-data-center-end-of-life-and-your-options">Can you still self-host Confluence? Server and Data Center end of life, and your options</h2>
+          <p>Many teams land here after discovering that self-hosting Confluence got harder. Atlassian ended support for Confluence Server in February 2024, which left <strong>Confluence Data Center</strong> as the only self-managed edition. Data Center is now on its way out too: Atlassian stopped selling Data Center to new customers on March 30, 2026, and Data Center products reach end of life on March 28, 2029, after which licences expire and they become read-only (Atlassian's Data Center end-of-life page). The practical choices today are: move to hosted Confluence on Atlassian Cloud (per-seat, your data in Atlassian's cloud), ride an existing Data Center licence until 2029, or adopt a self-hosted Confluence alternative built for single-team scale. Wikantik is the third option: Docker Compose on any Linux host, PostgreSQL underneath, free software under the Apache License 2.0, and a <a href="/platform/connectors.html">live Confluence connector</a> so the move can be gradual rather than a cliff.</p>
 
-          <h2>Honest trade-offs: where Confluence is genuinely stronger</h2>
+          <h2 id="honest-trade-offs-where-confluence-is-genuinely-stronger">Honest trade-offs: where Confluence is genuinely stronger</h2>
           <p>Confluence has a large, mature ecosystem of third-party plugins and integrations. If your team depends on specific Confluence macros, deep Jira integration, or any of the hundreds of Marketplace add-ons, those do not exist in Wikantik. Wikantik now has a Rich editing mode, but Confluence's editor and macros are still the more polished experience for non-technical contributors. And Confluence's install base means most enterprise tools have Confluence connectors already — Wikantik is newer and has a smaller ecosystem by definition.</p>
           <p>If your team is already all-in on the Atlassian suite and non-technical contributors are the primary writers, Confluence may remain the better fit. Wikantik is strongest when the primary authors are engineers, the content is technical, and AI-assisted retrieval and data ownership are first-class concerns.</p>
 
-          <h2>Migration thoughts</h2>
+          <h2 id="migration-thoughts">Migration thoughts</h2>
           <p>Two paths, and they are not mutually exclusive. If you want Wikantik to start mirroring a Confluence space today with no export step, point the <a href="/platform/connectors.html">Confluence connector</a> at it — it syncs pages on a schedule, so content is live in Wikantik (searchable, citable, provenance-marked as synced from Confluence) while you evaluate, without committing to a cutover date. If you are doing a full, one-time migration away from Confluence entirely, Confluence can still export spaces as HTML or XML, and tools like Pandoc convert that to Markdown for a final import. Either way, the main friction is Confluence macros: anything rendered by a macro needs manual attention, since neither the connector nor an HTML export preserves macro behavior. Most teams find that structured technical documentation migrates cleanly; design notes and heavily formatted pages take more work.</p>
 
           <section class="faq">
-            <h2>Frequently asked questions</h2>
+            <h2 id="frequently-asked-questions">Frequently asked questions</h2>
             <details>
               <summary>Does Wikantik support the same rich-text editing as Confluence?</summary>
               <p>Wikantik is a Markdown-first wiki. It does not replicate Confluence's rich-text macro ecosystem, but it has a Rich editing mode over plain Markdown (toolbar, grid tables, diagrams, paste from Google Docs, Word and Confluence as Markdown) and a Source mode. Teams already comfortable with Markdown, git, and plain-text workflows find the transition straightforward.</p>

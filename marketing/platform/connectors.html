@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-adsense-account" content="ca-pub-5083997587716933">
   <title>Connectors — sync Confluence, Drive, GitHub &amp; more into your wiki | Wikantik</title>
-  <meta name="description" content="Seven connector types continuously sync external content into provenance-marked wiki pages that flow into hybrid search, RAG bundles, and the Page Graph.">
+  <meta name="description" content="Seven connector types sync external content into provenance-marked wiki pages that flow into hybrid search, RAG bundles, and the Page Graph.">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://www.wikantik.com/platform/connectors.html">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -14,13 +14,13 @@
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://www.wikantik.com/platform/connectors.html">
   <meta property="og:title" content="Connectors — sync Confluence, Drive, GitHub &amp; more into your wiki | Wikantik">
-  <meta property="og:description" content="Seven connector types continuously sync external content into provenance-marked wiki pages that flow into hybrid search, RAG bundles, and the Page Graph.">
+  <meta property="og:description" content="Seven connector types sync external content into provenance-marked wiki pages that flow into hybrid search, RAG bundles, and the Page Graph.">
   <meta property="og:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Connectors — sync Confluence, Drive, GitHub &amp; more into your wiki | Wikantik">
-  <meta name="twitter:description" content="Seven connector types continuously sync external content into provenance-marked wiki pages that flow into hybrid search, RAG bundles, and the Page Graph.">
+  <meta name="twitter:description" content="Seven connector types sync external content into provenance-marked wiki pages that flow into hybrid search, RAG bundles, and the Page Graph.">
   <meta name="twitter:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <link rel="stylesheet" href="/styles.css">
@@ -43,8 +43,8 @@
   <script type="application/ld+json">
   { "@context": "https://schema.org", "@type": "TechArticle",
     "headline": "Connectors: sync external content into your wiki, with provenance",
-    "description": "Seven connector types continuously sync external content into provenance-marked wiki pages that flow into hybrid search, RAG bundles, and the Page Graph.",
-    "datePublished": "2026-07-17", "dateModified": "2026-11-23",
+    "description": "Seven connector types sync external content into provenance-marked wiki pages that flow into hybrid search, RAG bundles, and the Page Graph.",
+    "datePublished": "2026-07-17", "dateModified": "2026-12-21",
     "author": { "@type": "Person", "name": "Jacob Fear" },
     "publisher": { "@id": "https://www.wikantik.com/#org" },
     "mainEntityOfPage": "https://www.wikantik.com/platform/connectors.html" }
@@ -61,7 +61,7 @@
   { "@context": "https://schema.org", "@type": "FAQPage",
     "mainEntity": [
       { "@type": "Question", "name": "What sources can a Wikantik connector sync from?",
-        "acceptedAnswer": { "@type": "Answer", "text": "Seven connector types today: a local filesystem, a web crawler, an XML sitemap, RSS/Atom feeds, Google Drive (OAuth2), GitHub, and Confluence. Each is a continuous sync, not a one-time import — content is re-pulled on a schedule and kept current." } },
+        "acceptedAnswer": { "@type": "Answer", "text": "Seven connector types today: a local filesystem, a web crawler, an XML sitemap, RSS/Atom feeds, Google Drive (OAuth2), GitHub, and Confluence. Each is a recurring sync, not a one-time import: content is re-pulled on the schedule you set." } },
       { "@type": "Question", "name": "Will readers know a page came from an external source?",
         "acceptedAnswer": { "@type": "Answer", "text": "Yes. Every synced page carries a provenance banner naming the source and connector, plus a small badge in search results and the sidebar. Nothing is silently absorbed into the wiki as if a human wrote it." } },
       { "@type": "Question", "name": "Are connector credentials stored securely?",
@@ -72,6 +72,7 @@
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to content</a>
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="/" aria-label="Wikantik home">
@@ -101,12 +102,25 @@
         <header class="doc-head">
           <p class="eyebrow">Platform</p>
           <h1>Connectors: sync external content into your wiki, with provenance</h1>
-          <p class="doc-lede">Most of what a team "knows" doesn't live in the wiki — it's scattered across Confluence spaces, GitHub repos, Google Drive folders, RSS feeds, and internal sites nobody remembers to copy over. Wikantik connectors close that gap: seven source types sync continuously into ordinary wiki pages, clearly marked with where they came from, so that content is searchable, citable, and part of the Page Graph — without turning the wiki into an opaque mirror of somewhere else.</p>
+          <p class="doc-lede">Most of what a team "knows" doesn't live in the wiki — it's scattered across Confluence spaces, GitHub repos, Google Drive folders, RSS feeds, and internal sites nobody remembers to copy over. Wikantik connectors close that gap: seven source types sync on a schedule into ordinary wiki pages, clearly marked with where they came from, so that content is searchable, citable, and part of the Page Graph — without turning the wiki into an opaque mirror of somewhere else.</p>
         </header>
+        <nav class="toc" aria-label="On this page">
+          <p class="toc-title">On this page</p>
+          <ul>
+            <li><a href="#seven-sources-one-sync-model">Seven sources, one sync model</a></li>
+            <li><a href="#derived-pages-real-wiki-pages-honestly-labeled">Derived pages: real wiki pages, honestly labeled</a></li>
+            <li><a href="#synced-content-is-first-class-in-retrieval-and-the-page-graph">Synced content is first-class in retrieval and the Page Graph</a></li>
+            <li><a href="#documents-without-a-connector-batch-ingest">Documents without a connector: batch ingest</a></li>
+            <li><a href="#a-guided-admin-experience">A guided admin experience</a></li>
+            <li><a href="#credentials-stay-encrypted-never-echoed">Credentials stay encrypted, never echoed</a></li>
+            <li><a href="#sync-scheduling-per-connector">Sync scheduling, per connector</a></li>
+            <li><a href="#frequently-asked-questions">Frequently asked questions</a></li>
+          </ul>
+        </nav>
         <div class="doc-body">
 
-          <h2>Seven sources, one sync model</h2>
-          <p>A connector is a continuous sync, not a one-time import. Once configured, it runs on its own schedule and keeps the corresponding wiki pages current as the source changes:</p>
+          <h2 id="seven-sources-one-sync-model">Seven sources, one sync model</h2>
+          <p>A connector is a recurring sync, not a one-time import. Once you give it a sync interval in hours (the default, 0, means manual only), it re-pulls the source on that schedule and updates the corresponding wiki pages:</p>
           <ul>
             <li><strong>Filesystem</strong> — a local or mounted directory of documents.</li>
             <li><strong>Web crawler</strong> — a seeded crawl with depth limits, robots.txt respect, and a path-prefix scope.</li>
@@ -116,36 +130,36 @@
             <li><strong>GitHub</strong> — a repository path, synced by branch and path prefix.</li>
             <li><strong>Confluence</strong> — a space, synced page by page via the Confluence API.</li>
           </ul>
-          <p>Every connector shares the same sync engine underneath: content is fetched, hashed, and compared against what is already there. Unchanged items are skipped, changed items update the existing page, and items removed from the source are tombstoned rather than silently vanishing. A sync that fails partway never leaves the wiki in a worse state than before it started.</p>
+          <p>Every connector shares the same sync engine underneath: content is fetched, hashed, and compared against what is already there. Unchanged items are skipped, changed items update the existing page, and items removed from the source are tombstoned rather than silently vanishing. Removal needs a complete listing: if a source's listing is cut off by its limit, the run does not remove any pages and shows the status <code>incomplete</code>, and the next run tries again. A batch that fails is not marked done, so the next run retries it.</p>
 
-          <h2>Derived pages: real wiki pages, honestly labeled</h2>
+          <h2 id="derived-pages-real-wiki-pages-honestly-labeled">Derived pages: real wiki pages, honestly labeled</h2>
           <p>A page created by a connector is not a special second-class object — it is a normal Markdown page with YAML frontmatter, stored the same way as anything a human wrote. What makes it a <em>derived</em> page is a <code>derived_from</code> field recording the retained source, plus <code>derived_connector</code> and <code>derived_source_url</code> naming which connector produced it and where the content originated.</p>
           <p>Readers are never left guessing. Every derived page carries a provenance banner — "Synced from <em>[source]</em> · last synced [date] · via connector <em>[name]</em>" — and a compact badge appears next to derived pages in search results and the sidebar. If a connector is later deleted but its pages are kept, the banner says so plainly: the source is no longer syncing.</p>
           <div class="callout">
             <p><strong>The body is machine-owned, the metadata is yours.</strong> A derived page's body is regenerated on every sync — editing it by hand will be overwritten on the next run, and the editor says so. Curation you add in frontmatter (cluster, tags, summary, related pages) survives reflow; only the machine-managed body gets replaced.</p>
           </div>
 
-          <h2>Synced content is first-class in retrieval and the Page Graph</h2>
+          <h2 id="synced-content-is-first-class-in-retrieval-and-the-page-graph">Synced content is first-class in retrieval and the Page Graph</h2>
           <p>A derived page is indexed exactly like any other page: it participates in <a href="/platform/hybrid-retrieval.html">hybrid retrieval</a>, is eligible to appear in a <a href="/platform/rag-context-bundles.html">context bundle</a> with the same version-pinned citations as hand-written content, and takes part in the <a href="/platform/page-graph.html">Page Graph</a> and the <a href="/platform/ontology.html">ontology</a> the same as any other page. Connecting an external source is a way to widen what your agents and search can actually find, not a side channel that content has to "graduate" out of.</p>
 
-          <h2>Documents without a connector: batch ingest</h2>
+          <h2 id="documents-without-a-connector-batch-ingest">Documents without a connector: batch ingest</h2>
           <p>For files that are not behind a live source — a folder of PDF, Word, PowerPoint, Excel, text and Markdown files — the <code>IngestDocumentsCli</code> command-line tool walks a folder and posts each file to <code>POST /api/ingest</code>. Text is extracted with Apache Tika and converted to Markdown, and the result is a derived page like any other: provenance-marked, machine-owned body, curated frontmatter.</p>
 
-          <h2>A guided admin experience</h2>
+          <h2 id="a-guided-admin-experience">A guided admin experience</h2>
           <p>Setting up a connector is a stepped wizard in the admin panel, not a properties file and a restart: pick a source type — six of the seven are configurable this way, with the filesystem connector set up via properties file given the server-path access it requires — fill in its settings with inline guidance (down to the exact GitHub token scopes or the Confluence API-token walkthrough), authorize where needed (Google Drive is a real OAuth consent redirect), and run a <strong>dry-run connection test</strong> before saving anything. The test reuses the connector's own fetch path — so "success" means the real sync will work too — and reports what it found in plain language, not a raw API response.</p>
           <p>Once saved, the connector's detail page shows its last runs, sync status, and the pages it has produced, with a one-click "Sync Now" alongside its schedule. A <code>wikantik.connectors.enabled</code> kill switch (on by default) lets an operator turn off all automatic syncing if something looks wrong. Outbound fetches also pass an SSRF egress guard that refuses non-HTTP(S) schemes and loopback, private and link-local addresses, re-checked on every redirect; an operator can opt a deliberate internal crawl back in with <code>wikantik.connectors.egress.allowPrivate=true</code>. A connector's configuration is applied without a restart.</p>
 
-          <h2>Credentials stay encrypted, never echoed</h2>
+          <h2 id="credentials-stay-encrypted-never-echoed">Credentials stay encrypted, never echoed</h2>
           <p>GitHub personal access tokens, Confluence API tokens, and Google Drive OAuth client secrets and refresh tokens are encrypted at rest (AES-256-GCM) in a dedicated credential store (enabled by setting a 32-byte <code>wikantik.connectors.crypto.key</code>; without one, credential storage stays off) — connector configuration rows themselves hold no secret fields. The admin UI shows only whether a credential is set, never its value, and the dry-run test endpoint can use a freshly entered credential without ever persisting or logging it. Filesystem connectors — the one type that reads arbitrary server paths — are deliberately not creatable from the web UI at all.</p>
 
-          <h2>Sync scheduling, per connector</h2>
+          <h2 id="sync-scheduling-per-connector">Sync scheduling, per connector</h2>
           <p>Each connector has its own sync interval, in hours, editable from its settings — zero or blank means manual-only. A due-tick scheduler checks every connector against its own interval rather than running everything on one fixed clock, so a fast-moving GitHub repo and a slow-changing sitemap can each be scheduled sensibly. Every run — scheduled or manually triggered — is recorded with its timing, counts of created/updated/unchanged/deleted items, and any error text, so a connector's recent history is always visible on its detail page.</p>
 
           <section class="faq">
-            <h2>Frequently asked questions</h2>
+            <h2 id="frequently-asked-questions">Frequently asked questions</h2>
             <details>
               <summary>What sources can a Wikantik connector sync from?</summary>
-              <p>Seven connector types today: a local filesystem, a web crawler, an XML sitemap, RSS/Atom feeds, Google Drive (OAuth2), GitHub, and Confluence. Each is a continuous sync, not a one-time import — content is re-pulled on a schedule and kept current.</p>
+              <p>Seven connector types today: a local filesystem, a web crawler, an XML sitemap, RSS/Atom feeds, Google Drive (OAuth2), GitHub, and Confluence. Each is a recurring sync, not a one-time import: content is re-pulled on the schedule you set.</p>
             </details>
             <details>
               <summary>Will readers know a page came from an external source?</summary>

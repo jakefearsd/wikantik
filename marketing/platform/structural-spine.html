@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-adsense-account" content="ca-pub-5083997587716933">
   <title>Structural spine: a machine-queryable wiki index | Wikantik</title>
-  <meta name="description" content="Wikantik's structural spine is a small set of first-class APIs, persistent canonical IDs, and cluster-hub membership that let agents navigate your wiki by shape, not just keywords.">
+  <meta name="description" content="The structural spine: structure APIs, persistent canonical IDs and cluster-hub membership that let agents navigate your wiki by shape, not just keywords.">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://www.wikantik.com/platform/structural-spine.html">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -14,13 +14,13 @@
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://www.wikantik.com/platform/structural-spine.html">
   <meta property="og:title" content="Structural spine: a machine-queryable wiki index | Wikantik">
-  <meta property="og:description" content="Wikantik's structural spine is a small set of first-class APIs, persistent canonical IDs, and cluster-hub membership that let agents navigate your wiki by shape, not just keywords.">
+  <meta property="og:description" content="The structural spine: structure APIs, persistent canonical IDs and cluster-hub membership that let agents navigate your wiki by shape, not just keywords.">
   <meta property="og:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Structural spine: a machine-queryable wiki index | Wikantik">
-  <meta name="twitter:description" content="Wikantik's structural spine is a small set of first-class APIs, persistent canonical IDs, and cluster-hub membership that let agents navigate your wiki by shape, not just keywords.">
+  <meta name="twitter:description" content="The structural spine: structure APIs, persistent canonical IDs and cluster-hub membership that let agents navigate your wiki by shape, not just keywords.">
   <meta name="twitter:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <link rel="stylesheet" href="/styles.css">
@@ -43,8 +43,8 @@
   <script type="application/ld+json">
   { "@context": "https://schema.org", "@type": "TechArticle",
     "headline": "Structural spine: a machine-queryable wiki index",
-    "description": "Wikantik's structural spine is a small set of first-class APIs, persistent canonical IDs, and cluster-hub membership that let agents navigate your wiki by shape, not just keywords.",
-    "datePublished": "2026-06-07", "dateModified": "2026-11-23",
+    "description": "The structural spine: structure APIs, persistent canonical IDs and cluster-hub membership that let agents navigate your wiki by shape, not just keywords.",
+    "datePublished": "2026-06-07", "dateModified": "2026-12-21",
     "author": { "@type": "Person", "name": "Jacob Fear" },
     "publisher": { "@id": "https://www.wikantik.com/#org" },
     "mainEntityOfPage": "https://www.wikantik.com/platform/structural-spine.html" }
@@ -70,6 +70,7 @@
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to content</a>
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="/" aria-label="Wikantik home">
@@ -101,14 +102,27 @@
           <h1>The structural spine: navigate your wiki by shape, not keywords</h1>
           <p class="doc-lede">Wikantik's structural spine is a small set of first-class APIs, a persistent <code>canonical_id</code> per page, and cluster-hub membership — the machinery that lets agents ask "what does this wiki contain?" and get a structured answer instead of a keyword search guess.</p>
         </header>
+        <nav class="toc" aria-label="On this page">
+          <p class="toc-title">On this page</p>
+          <ul>
+            <li><a href="#the-problem-structural-blindness">The problem: structural blindness</a></li>
+            <li><a href="#first-class-structural-apis">First-class structural APIs</a></li>
+            <li><a href="#canonical-ids-rename-stable-page-identity">Canonical IDs: rename-stable page identity</a></li>
+            <li><a href="#cluster-hubs-the-entry-points-agents-use">Cluster hubs: the entry points agents use</a></li>
+            <li><a href="#renaming-a-cluster">Renaming a cluster</a></li>
+            <li><a href="#the-front-page-an-ordinary-page-protected">The front page: an ordinary page, protected</a></li>
+            <li><a href="#fail-closed-behaviour">Fail-closed behaviour</a></li>
+            <li><a href="#frequently-asked-questions">Frequently asked questions</a></li>
+          </ul>
+        </nav>
         <div class="doc-body">
 
-          <h2>The problem: structural blindness</h2>
-          <p>A wiki with 1,000+ pages and no structural API forces every agent to rediscover the wiki's shape via full-text search. An agent asked "what does this wiki know about retrieval?" must BM25-search for "retrieval", hope the top hit is a hub page, then parse prose to find sub-articles. An agent asked "show me every hub page" has no endpoint to call — it must enumerate all pages and re-parse their frontmatter client-side.</p>
+          <h2 id="the-problem-structural-blindness">The problem: structural blindness</h2>
+          <p>A wiki with a thousand pages and no structural API forces every agent to rediscover the wiki's shape via full-text search. An agent asked "what does this wiki know about retrieval?" must BM25-search for "retrieval", hope the top hit is a hub page, then parse prose to find sub-articles. An agent asked "show me every hub page" has no endpoint to call — it must enumerate all pages and re-parse their frontmatter client-side.</p>
           <p>This is expensive in tokens and brittle in practice. The structural spine solves it by exposing the taxonomy as queryable data: clusters, tags, types, canonical IDs, and sitemap — all available as structured API responses, not prose that needs to be parsed.</p>
           <p>The full design is documented in <a href="https://wiki.wikantik.com/wiki/StructuralSpineDesign">Structural Spine Design</a> in the live wiki.</p>
 
-          <h2>First-class structural APIs</h2>
+          <h2 id="first-class-structural-apis">First-class structural APIs</h2>
           <p>The <code>/api/structure/*</code> REST endpoints expose the structural index:</p>
           <ul>
             <li><code>GET /api/structure/clusters</code> — all clusters with hub page, article count, and last-updated timestamp</li>
@@ -119,29 +133,29 @@
           </ul>
           <p>The same data, filtered to the pages the caller may view (a cluster with no viewable member is not listed, and private clusters are hidden from everyone but Admin and the configured viewer groups), is available via the <code>/knowledge-mcp</code> MCP server's structural spine tools (<code>list_clusters</code>, <code>list_tags</code>, <code>list_pages_by_filter</code>, <code>get_page_by_id</code>, plus <code>get_page_neighbors</code> for a page's one-hop wikilink neighborhood), so MCP-native and REST-native agents share one surface.</p>
 
-          <h2>Canonical IDs: rename-stable page identity</h2>
+          <h2 id="canonical-ids-rename-stable-page-identity">Canonical IDs: rename-stable page identity</h2>
           <p>Every page carries a <code>canonical_id</code>: a 26-character ULID assigned at first save by <code>StructuralSpinePageFilter</code> and stored in the page's YAML frontmatter and in the <code>page_canonical_ids</code> database table. The canonical ID is immutable — renaming the page does not change it.</p>
           <p>This means external systems that reference pages by canonical ID instead of slug are rename-proof. The endpoint <code>GET /api/pages/by-id/{canonical_id}</code> always resolves to the current page, even through multiple renames. Slug history is tracked in <code>page_slug_history</code> for auditing.</p>
           <p>Canonical ID assignment is enforced at save time: if a page lacks a <code>canonical_id</code>, <code>StructuralSpinePageFilter</code> automatically assigns one before the save completes. You cannot accidentally save a page without a stable identity.</p>
 
-          <h2>Cluster hubs: the entry points agents use</h2>
+          <h2 id="cluster-hubs-the-entry-points-agents-use">Cluster hubs: the entry points agents use</h2>
           <p>A page joins a cluster by naming it in <code>cluster:</code> in its frontmatter. Within each cluster, one page is the hub — the entry point that links to all cluster articles. The structural index tracks hub designation per cluster, so <code>list_clusters</code> returns not just cluster names but the hub page's canonical ID, slug, and title.</p>
           <p>A cluster's existence is a declaration, not a folder: it exists once exactly one page carries <code>type: hub</code> with a matching <code>cluster:</code> path, and that hub is the single source of truth for the cluster — not just a landing page. Sub-clusters nest one level deep as <code>parent/child</code> paths, and an individual page can belong to more than one cluster at once, with its first listing as the primary that drives breadcrumbs and the article section. A hub declares exactly one cluster; a hub with a list-valued <code>cluster:</code> is an error.</p>
           <p>Clusters are compared as paths, never as string prefixes, so <code>machine-learning-ops</code> is never mistaken for a child of <code>machine-learning</code>. The checks are deliberately gentle: a page that names a cluster no hub declares, or a hub whose parent does not exist, raises a warning on the admin drift page and never blocks a save. The one blocking rule, a second hub declaring a cluster that already has one (HTTP 422), ships off by default (<code>wikantik.cluster_declaration.enforcement.enabled</code>). See the <a href="https://wiki.wikantik.com/wiki/ClusterDeclarationDesign">Cluster Declaration Design</a>.</p>
 
-          <h2>Renaming a cluster</h2>
+          <h2 id="renaming-a-cluster">Renaming a cluster</h2>
           <p>Because membership lives in each page's frontmatter, renaming a cluster means rewriting <code>cluster:</code> on every member. The <code>rename_cluster</code> tool on <code>/wikantik-admin-mcp</code> (and <code>POST /admin/clusters/rename</code>) does that in one operation and carries sub-clusters along: <code>machine-learning</code> to <code>ml</code> also moves <code>machine-learning/mlops</code> to <code>ml/mlops</code>. Without <code>confirm=true</code> it only returns the plan — page count and every change — and writes nothing. It refuses a target another hub already declares, and it edits frontmatter only: page names, canonical IDs and URLs do not change.</p>
-          <p>For agents navigating a large wiki, the pattern is: call <code>list_clusters</code> to get a map of the wiki's topic areas; pick the relevant cluster; call <code>list_pages_by_filter</code> with that cluster to get its article list; then read specific articles via <code>read_pages</code> or <code>get_page_by_id</code>. This is three to four tool calls to fully orient an agent in any topic area, versus unbounded keyword search iterations.</p>
+          <p>For agents navigating a large wiki, the pattern is: call <code>list_clusters</code> to get a map of the wiki's topic areas; pick the relevant cluster; call <code>list_pages_by_filter</code> with that cluster to get its article list; then read specific articles via <code>read_pages</code> or <code>get_page_by_id</code>. That is typically three or four tool calls to orient an agent in a topic area, instead of repeated keyword searches.</p>
 
-          <h2>The front page: an ordinary page, protected</h2>
-          <p>Wikantik's front page, <code>Main</code>, is an ordinary wiki page written in the same Markdown as every other page. It cannot be deleted or renamed, and only an administrator may change it (<code>wikantik.systemPages.adminEditOnly</code>).</p>
+          <h2 id="the-front-page-an-ordinary-page-protected">The front page: an ordinary page, protected</h2>
+          <p>Wikantik's front page, <code>Main</code>, is an ordinary wiki page written in the same Markdown as every other page. Only an administrator may edit, rename or delete it (<code>wikantik.systemPages.adminEditOnly</code>).</p>
           <p>AI agents with admin access edit it through the MCP <code>update_page</code> tool, so a curator agent can feature new work without a release, and every change goes through the normal save path: version history, the audit log, search and the Page Graph.</p>
 
-          <h2>Fail-closed behaviour</h2>
+          <h2 id="fail-closed-behaviour">Fail-closed behaviour</h2>
           <p>The structural index follows the same fail-closed principle as hybrid retrieval. If the structural index is unavailable, <code>/api/structure/*</code> returns HTTP 503 rather than silently returning empty data, and <code>get_page_neighbors</code> returns a retry-shortly error while the link index is still scanning at startup. An agent that gets a 503 from a structural endpoint knows to retry — it does not get silently wrong data.</p>
 
           <section class="faq">
-            <h2>Frequently asked questions</h2>
+            <h2 id="frequently-asked-questions">Frequently asked questions</h2>
             <details>
               <summary>What problem does the structural spine solve?</summary>
               <p>Without a structural spine, an agent asked "what does this wiki contain?" must run a full-text search and hope for a useful hub page. The structural spine exposes the wiki's taxonomy — clusters, tags, types, canonical IDs — as queryable data. An agent can enumerate clusters, filter pages by type or tag, and resolve canonical IDs without guessing at keywords.</p>
@@ -162,7 +176,7 @@
           <div class="related-cards">
             <a class="related-card" href="/platform/page-graph.html">
               <strong>Page graph</strong>
-              <span>The wikilink graph that the structural spine is a sub-area of.</span>
+              <span>The Page Graph that the structural spine is a sub-area of.</span>
             </a>
             <a class="related-card" href="/platform/agent-grade-content.html">
               <strong>Agent-grade content</strong>

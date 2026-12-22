@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-adsense-account" content="ca-pub-5083997587716933">
   <title>SCIM 2.0 provisioning for your wiki | Wikantik</title>
-  <meta name="description" content="Automate user lifecycle with SCIM 2.0: bearer-authed Users and Groups CRUD, PATCH active, soft-delete, and discovery — IdP-driven onboarding and offboarding for Wikantik.">
+  <meta name="description" content="SCIM 2.0 provisioning for Wikantik: bearer-token Users and Groups, PATCH active, soft-delete and discovery, so your IdP handles onboarding and offboarding.">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://www.wikantik.com/enterprise/scim-provisioning.html">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -14,13 +14,13 @@
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://www.wikantik.com/enterprise/scim-provisioning.html">
   <meta property="og:title" content="SCIM 2.0 provisioning for your wiki | Wikantik">
-  <meta property="og:description" content="Automate user lifecycle with SCIM 2.0: bearer-authed Users and Groups CRUD, PATCH active, soft-delete, and discovery — IdP-driven onboarding and offboarding for Wikantik.">
+  <meta property="og:description" content="SCIM 2.0 provisioning for Wikantik: bearer-token Users and Groups, PATCH active, soft-delete and discovery, so your IdP handles onboarding and offboarding.">
   <meta property="og:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="SCIM 2.0 provisioning for your wiki | Wikantik">
-  <meta name="twitter:description" content="Automate user lifecycle with SCIM 2.0: bearer-authed Users and Groups CRUD, PATCH active, soft-delete, and discovery — IdP-driven onboarding and offboarding for Wikantik.">
+  <meta name="twitter:description" content="SCIM 2.0 provisioning for Wikantik: bearer-token Users and Groups, PATCH active, soft-delete and discovery, so your IdP handles onboarding and offboarding.">
   <meta name="twitter:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <link rel="stylesheet" href="/styles.css">
@@ -43,7 +43,7 @@
   <script type="application/ld+json">
   { "@context": "https://schema.org", "@type": "TechArticle",
     "headline": "SCIM 2.0 provisioning for your wiki",
-    "description": "Automate user lifecycle with SCIM 2.0: bearer-authed Users and Groups CRUD, PATCH active, soft-delete, and discovery — IdP-driven onboarding and offboarding for Wikantik.",
+    "description": "SCIM 2.0 provisioning for Wikantik: bearer-token Users and Groups, PATCH active, soft-delete and discovery, so your IdP handles onboarding and offboarding.",
     "datePublished": "2026-06-07", "dateModified": "2026-11-23",
     "author": { "@type": "Person", "name": "Jacob Fear" },
     "publisher": { "@id": "https://www.wikantik.com/#org" },
@@ -61,7 +61,7 @@
   { "@context": "https://schema.org", "@type": "FAQPage",
     "mainEntity": [
       { "@type": "Question", "name": "Which IdPs work with Wikantik's SCIM endpoint?",
-        "acceptedAnswer": { "@type": "Answer", "text": "Any IdP that supports SCIM 2.0 (RFC 7643/7644) with bearer-token authentication. Okta, Azure AD / Entra ID, OneLogin, and JumpCloud all support this standard. Point the IdP at /scim/v2/* with the configured bearer token and it will provision users and groups automatically." } },
+        "acceptedAnswer": { "@type": "Answer", "text": "Any IdP that can call a SCIM 2.0 service (RFC 7643/7644) with a bearer token. Okta, Entra ID, OneLogin and JumpCloud offer that, but we have not certified Wikantik with each, so test in a staging copy. Point the IdP at /scim/v2/* with the configured bearer token. Malformed requests get HTTP 400 with a SCIM error body." } },
       { "@type": "Question", "name": "Does offboarding via SCIM actually lock access immediately?",
         "acceptedAnswer": { "@type": "Answer", "text": "Yes. A SCIM DELETE or PATCH active=false routes through UserLifecycleService.deactivate(), which locks the account. Every login module — including the database authenticator and the remember-me token filter — checks isLocked() and refuses access for locked accounts. The account row is preserved for audit history and can be reactivated if needed." } },
       { "@type": "Question", "name": "Can a SCIM group escalate a user to the Admin role?",
@@ -70,6 +70,7 @@
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to content</a>
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="/" aria-label="Wikantik home">
@@ -99,15 +100,25 @@
         <header class="doc-head">
           <p class="eyebrow">Enterprise</p>
           <h1>SCIM 2.0 provisioning for your wiki</h1>
-          <p class="doc-lede">Wikantik implements a full SCIM 2.0 server (RFC 7643/7644) at <code>/scim/v2/*</code> — bearer-token authenticated, with Users and Groups CRUD, PATCH for active state, soft-delete, and all three discovery endpoints. Point your IdP at it and your user lifecycle runs automatically.</p>
+          <p class="doc-lede">Wikantik implements the core of SCIM 2.0 (RFC 7643/7644), the standard IdPs use to create, update and deactivate accounts, at <code>/scim/v2/*</code>: bearer-token authenticated, with Users and Groups, PATCH, soft-delete and the three discovery endpoints. Bulk operations, sorting, ETags and password change are not supported. Point your IdP at it and your user lifecycle runs automatically.</p>
         </header>
+        <nav class="toc" aria-label="On this page">
+          <p class="toc-title">On this page</p>
+          <ul>
+            <li><a href="#provisioning-without-tickets">Provisioning without tickets</a></li>
+            <li><a href="#what-scim-2-0-covers-in-wikantik">What SCIM 2.0 covers in Wikantik</a></li>
+            <li><a href="#onboarding-and-offboarding-lifecycle">Onboarding and offboarding lifecycle</a></li>
+            <li><a href="#security-boundaries">Security boundaries</a></li>
+            <li><a href="#frequently-asked-questions">Frequently asked questions</a></li>
+          </ul>
+        </nav>
         <div class="doc-body">
 
-          <h2>Provisioning without tickets</h2>
+          <h2 id="provisioning-without-tickets">Provisioning without tickets</h2>
           <p>The standard enterprise onboarding story is: someone joins, IT opens a ticket, an admin creates accounts in five separate systems, the ticket closes three days later. Offboarding is worse — the ticket to revoke access sits in a queue while the former employee's session token keeps working.</p>
-          <p>SCIM replaces that queue with an API. Your identity provider — Okta, Azure AD / Entra ID, OneLogin, JumpCloud — speaks SCIM 2.0 natively. Tell it where the endpoint lives and give it a bearer token, and it will create accounts when someone joins, update them when roles change, and deactivate them the moment they leave.</p>
+          <p>SCIM replaces that queue with an API. Identity providers such as Okta, Entra ID, OneLogin and JumpCloud can speak SCIM 2.0. Tell yours where the endpoint lives and give it a bearer token, and it can create accounts when someone joins, update them when details change, and deactivate them when they leave.</p>
 
-          <h2>What SCIM 2.0 covers in Wikantik</h2>
+          <h2 id="what-scim-2-0-covers-in-wikantik">What SCIM 2.0 covers in Wikantik</h2>
 
           <h3>Users (<code>/scim/v2/Users</code>)</h3>
           <p>The full CRUD set plus soft-delete:</p>
@@ -137,12 +148,12 @@
             <li><code>GET /scim/v2/ResourceTypes</code> — User and Group resource types.</li>
           </ul>
 
-          <h2>Onboarding and offboarding lifecycle</h2>
-          <p>The typical pattern pairs SCIM with SSO: the IdP uses SCIM to create accounts and maintain group membership, while SSO handles the actual login flow. SCIM-provisioned accounts authenticate via SSO by default — a random password is generated at creation time and never revealed, so there is no credential to phish.</p>
+          <h2 id="onboarding-and-offboarding-lifecycle">Onboarding and offboarding lifecycle</h2>
+          <p>The typical pattern pairs SCIM with SSO: the IdP uses SCIM to create accounts and maintain group membership, while SSO handles the actual login flow. SCIM-provisioned accounts authenticate via SSO by default — a random password is generated at creation time and never revealed, so nobody knows a password for the account.</p>
           <p>When an employee leaves, the IdP sends a SCIM DELETE or a <code>PATCH active=false</code>. Both routes call <code>UserLifecycleService.deactivate()</code>, which sets a lock expiry and prevents any further login. The account row is retained, so audit history, page ownership records, and any attribution metadata remain intact.</p>
           <p>All SCIM user and group operations are recorded in the <a href="/enterprise/audit-log.html">tamper-evident audit log</a> under category <code>ADMIN</code> with event types such as <code>scim.user.create</code>, <code>scim.user.update</code>, and <code>scim.group.update</code>. (Deactivations route through the shared lifecycle path and are recorded as <code>user.deactivate</code>, as described above.) Your security team can see exactly when each account was provisioned or deprovisioned.</p>
 
-          <h2>Security boundaries</h2>
+          <h2 id="security-boundaries">Security boundaries</h2>
 
           <h3>SCIM Groups never grant the Admin role</h3>
           <p>This is an explicit security boundary, not an accident. SCIM groups route exclusively through <code>GroupManager</code> and the <code>groups</code>/<code>group_members</code> tables. The <code>roles</code> table — which holds the <code>Admin</code> role assignment — is never touched by any SCIM operation. Because administrator access is membership of the wiki group named <code>Admin</code> (which the default policy grants <code>AllPermission</code>), SCIM never writes that group either: <code>POST</code> with displayName <code>Admin</code>, and <code>PUT</code>, <code>PATCH</code> and <code>DELETE</code> on <code>/scim/v2/Groups/Admin</code>, are refused with HTTP 403 (matched case-insensitively) and recorded in the audit log as <code>DENIED</code>. Reads are unaffected. The Admin group is changed in the admin UI only.</p>
@@ -160,10 +171,10 @@
           </div>
 
           <section class="faq">
-            <h2>Frequently asked questions</h2>
+            <h2 id="frequently-asked-questions">Frequently asked questions</h2>
             <details>
               <summary>Which IdPs work with Wikantik's SCIM endpoint?</summary>
-              <p>Any IdP that supports SCIM 2.0 (RFC 7643/7644) with bearer-token authentication. Okta, Azure AD / Entra ID, OneLogin, and JumpCloud all support this standard. Point the IdP at <code>/scim/v2/*</code> with the configured bearer token and it will provision users and groups automatically.</p>
+              <p>Any IdP that can call a SCIM 2.0 service (RFC 7643/7644) with a bearer token. Okta, Entra ID, OneLogin and JumpCloud offer that, but we have not certified Wikantik with each, so test in a staging copy. Point the IdP at <code>/scim/v2/*</code> with the configured bearer token. Malformed requests get HTTP 400 with a SCIM error body.</p>
             </details>
             <details>
               <summary>Does offboarding via SCIM actually lock access immediately?</summary>

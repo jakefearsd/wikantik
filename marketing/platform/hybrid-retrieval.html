@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-adsense-account" content="ca-pub-5083997587716933">
   <title>Hybrid retrieval: BM25 + dense, RRF-fused | Wikantik</title>
-  <meta name="description" content="How Wikantik search works: Lucene BM25 fused with dense embedding similarity via weighted Reciprocal Rank Fusion — with a fail-closed BM25 fallback and pluggable dense backend.">
+  <meta name="description" content="How Wikantik search works: Lucene BM25 keyword ranking merged with embedding similarity by weighted Reciprocal Rank Fusion, with a BM25 fallback.">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://www.wikantik.com/platform/hybrid-retrieval.html">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -14,13 +14,13 @@
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://www.wikantik.com/platform/hybrid-retrieval.html">
   <meta property="og:title" content="Hybrid retrieval: BM25 + dense, RRF-fused | Wikantik">
-  <meta property="og:description" content="How Wikantik search works: Lucene BM25 fused with dense embedding similarity via weighted Reciprocal Rank Fusion — with a fail-closed BM25 fallback and pluggable dense backend.">
+  <meta property="og:description" content="How Wikantik search works: Lucene BM25 keyword ranking merged with embedding similarity by weighted Reciprocal Rank Fusion, with a BM25 fallback.">
   <meta property="og:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Hybrid retrieval: BM25 + dense, RRF-fused | Wikantik">
-  <meta name="twitter:description" content="How Wikantik search works: Lucene BM25 fused with dense embedding similarity via weighted Reciprocal Rank Fusion — with a fail-closed BM25 fallback and pluggable dense backend.">
+  <meta name="twitter:description" content="How Wikantik search works: Lucene BM25 keyword ranking merged with embedding similarity by weighted Reciprocal Rank Fusion, with a BM25 fallback.">
   <meta name="twitter:image" content="https://www.wikantik.com/assets/wikantik-logo-512.png">
 
   <link rel="stylesheet" href="/styles.css">
@@ -43,8 +43,8 @@
   <script type="application/ld+json">
   { "@context": "https://schema.org", "@type": "TechArticle",
     "headline": "Hybrid retrieval: BM25 + dense, RRF-fused",
-    "description": "How Wikantik search works: Lucene BM25 fused with dense embedding similarity via weighted Reciprocal Rank Fusion — with a fail-closed BM25 fallback and pluggable dense backend.",
-    "datePublished": "2026-06-07", "dateModified": "2026-11-23",
+    "description": "How Wikantik search works: Lucene BM25 keyword ranking merged with embedding similarity by weighted Reciprocal Rank Fusion, with a BM25 fallback.",
+    "datePublished": "2026-06-07", "dateModified": "2026-12-21",
     "author": { "@type": "Person", "name": "Jacob Fear" },
     "publisher": { "@id": "https://www.wikantik.com/#org" },
     "mainEntityOfPage": "https://www.wikantik.com/platform/hybrid-retrieval.html" }
@@ -61,15 +61,16 @@
   { "@context": "https://schema.org", "@type": "FAQPage",
     "mainEntity": [
       { "@type": "Question", "name": "What embedding backends are supported?",
-        "acceptedAnswer": { "@type": "Answer", "text": "Three backends are available via the wikantik.search.dense.backend property: inmemory (brute-force cosine scan; a dev/small-corpus fallback), pgvector (delegates to PostgreSQL HNSW), and lucene-hnsw (in-process Lucene HNSW index, the shipped default). All three share the same fail-closed BM25 fallback." } },
+        "acceptedAnswer": { "@type": "Answer", "text": "Three backends are available via the wikantik.search.dense.backend property: inmemory (brute-force cosine scan; a dev/small-corpus fallback), pgvector (delegates to a pgvector HNSW index in PostgreSQL), and lucene-hnsw (in-process Lucene HNSW index, the shipped default). All three share the same fail-closed BM25 fallback." } },
       { "@type": "Question", "name": "What happens if the embedding service is slow or down?",
-        "acceptedAnswer": { "@type": "Answer", "text": "Wikantik hybrid retrieval is fail-closed: every failure path in the dense retrieval stack returns the unmodified BM25 result list. The circuit breaker trips OPEN when the embedding failure rate over a sliding window crosses a threshold, and automatically re-probes after a cooldown; during the OPEN period, search continues returning BM25 results. When the embedder is merely busy, an adaptive concurrency limit sheds the excess searches to BM25 immediately instead of letting them queue. Search never goes dark." } },
+        "acceptedAnswer": { "@type": "Answer", "text": "Wikantik hybrid retrieval is fail-closed: every failure path in the dense retrieval stack returns the unmodified BM25 result list. The circuit breaker trips OPEN when the embedding failure rate over a sliding window crosses a threshold, and automatically re-probes after a cooldown; during the OPEN period, search continues returning BM25 results. When the embedder is merely busy, an adaptive concurrency limit sheds the excess searches to BM25 immediately instead of letting them queue. Keyword search keeps working through an embedding outage." } },
       { "@type": "Question", "name": "Does hybrid retrieval work for agents and humans?",
         "acceptedAnswer": { "@type": "Answer", "text": "Yes. The same hybrid pipeline serves the web UI (/api/search), the MCP retrieval tools, and direct API callers. Agents benefit from the same BM25 + dense RRF pipeline that humans use, plus the structured JSON response format that makes results easy to process programmatically." } }
     ] }
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to content</a>
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="/" aria-label="Wikantik home">
@@ -99,19 +100,28 @@
         <header class="doc-head">
           <p class="eyebrow">Platform</p>
           <h1>Hybrid retrieval: BM25 + dense embeddings, RRF-fused</h1>
-          <p class="doc-lede">Wikantik's search stack fuses Lucene BM25 with dense embedding cosine similarity using weighted Reciprocal Rank Fusion — and falls back cleanly to BM25 alone if any upstream component is unavailable.</p>
+          <p class="doc-lede">Wikantik's search stack fuses Lucene BM25 (classic keyword ranking) with dense embedding similarity (ranking by meaning) using weighted Reciprocal Rank Fusion (RRF), and falls back to BM25 alone if the embedding side is unavailable.</p>
         </header>
+        <nav class="toc" aria-label="On this page">
+          <p class="toc-title">On this page</p>
+          <ul>
+            <li><a href="#the-problem-with-keyword-only-search">The problem with keyword-only search</a></li>
+            <li><a href="#how-it-works-two-stages">How it works: two stages</a></li>
+            <li><a href="#why-it-matters-for-rag-and-agents">Why it matters for RAG and agents</a></li>
+            <li><a href="#frequently-asked-questions">Frequently asked questions</a></li>
+          </ul>
+        </nav>
         <div class="doc-body">
 
-          <h2>The problem with keyword-only search</h2>
-          <p>Classic BM25 keyword search is fast and reliable, but it is fundamentally a vocabulary-matching exercise. A query for "index funds for retirement" will miss a page titled "Passive Investing Fundamentals" unless it happens to contain those exact terms. For a wiki used by both humans exploring topics and AI agents answering questions, that gap is not a cosmetic issue — it is a retrieval failure that produces hallucinated or missing citations.</p>
+          <h2 id="the-problem-with-keyword-only-search">The problem with keyword-only search</h2>
+          <p>Classic BM25 keyword search is fast and reliable, but it is fundamentally a vocabulary-matching exercise. A query for "index funds for retirement" will miss a page titled "Passive Investing Fundamentals" unless it happens to contain those exact terms. For a wiki used by both humans exploring topics and AI agents answering questions, that gap is not cosmetic: a missed page means a missing citation, or an agent answering without the right source.</p>
           <p>Dense embedding search solves the vocabulary problem by mapping both queries and documents into a shared semantic vector space. But dense search on its own can be brittle: it rewards topical similarity over exact relevance, and it fails silently when the embedding backend is unavailable.</p>
-          <p>Hybrid retrieval takes the best of both worlds.</p>
+          <p>Hybrid retrieval runs both and merges the results.</p>
 
-          <h2>How it works: two stages</h2>
+          <h2 id="how-it-works-two-stages">How it works: two stages</h2>
 
           <h3>Stage 1 — BM25 + dense fusion with weighted RRF</h3>
-          <p>At query time, Wikantik runs two retrieval passes in parallel: a Lucene BM25 pass and a dense cosine-similarity pass against chunk embeddings. The two ranked lists are then merged using <strong>weighted Reciprocal Rank Fusion (RRF)</strong> — a rank-based combination method that is robust to score-scale differences between the two signals.</p>
+          <p>At query time, Wikantik runs two retrieval passes in parallel: a Lucene BM25 pass and a dense cosine-similarity pass against chunk embeddings. The two ranked lists are then merged using <strong>weighted Reciprocal Rank Fusion (RRF)</strong> — each page scores 1/(k + rank) in each list, weighted and added up, so the two signals never have to share a score scale.</p>
           <p>The key configuration properties are:</p>
           <ul>
             <li><code>wikantik.search.hybrid.rrf.bm25-weight</code> — weight applied to BM25 ranks (default <code>1.5</code>)</li>
@@ -124,34 +134,34 @@
           <p>Every abnormal path in the dense retrieval stage returns the BM25 result list unchanged rather than failing. If the embedding backend times out, the circuit breaker trips OPEN and the embedder returns empty — and BM25 takes over seamlessly. This is not an afterthought; it is a design invariant enforced in <code>HybridSearchService</code>.</p>
 
           <h3>Search under load: adaptive embedding concurrency</h3>
-          <p>Every search embeds its query, so the embedding service is the one shared resource a burst of searches can saturate. Wikantik caps how many query embeddings run at once, and by default (<code>wikantik.search.hybrid.embedder.concurrency.mode = adaptive</code>) it learns that cap from the embedder itself. It measures the throughput each extra parallel embedding buys and settles where one more stops paying, so the limit follows your GPU, your Ollama parallelism and the load from background re-embedding, with no load test. It rises only while searches are being turned away, halves on a timeout, and re-checks itself every 30 seconds. Set the mode to <code>fixed</code> to keep a cap you have measured.</p>
-          <p>A search whose query embedding would exceed the cap does not queue. It gets BM25 results at once, the call is counted as shed, and shedding never opens the circuit breaker. On a copy of production, this stopped the breaker opening under overload, gave three times as many searches dense results, and cut the slowest searches from about 1.7 s to about 0.25 s (release notes, 2.7.6). Repeat queries are served from a query-vector cache (four hours by default). The limit and the shed count are exported as metrics and shown on the admin index-status page.</p>
+          <p>Every search embeds its query, so the embedding service is the one shared resource a burst of searches can saturate. Wikantik caps how many query embeddings run at once, and by default (<code>wikantik.search.hybrid.embedder.concurrency.mode = adaptive</code>) it learns that cap from the embedder itself. It measures the throughput each extra parallel embedding buys and settles where one more stops paying, so the limit follows your hardware, your Ollama parallelism and the load from background re-embedding. It rises only while searches are being turned away, halves on a timeout, and re-probes levels it has not measured lately. Set the mode to <code>fixed</code> to keep a cap you have measured.</p>
+          <p>A search whose query embedding would exceed the cap does not queue. It gets BM25 results at once, the call is counted as shed, and shedding never opens the circuit breaker. On a copy of production, this stopped the breaker opening under overload, gave three times as many searches dense results, and cut the 95th-percentile search time from about 1.5 to 1.9 seconds to about 0.22 to 0.28 seconds. That was measured on a copy of production (about 1,160 pages) under a synthetic burst of 125 to 625 requests per second with half the queries new, so the cache could not help (2.7.6 release notes and the load-test campaign of 2026-11-20 in the repository). It is a load-test result, not a promise for your corpus. Repeat queries are served from a query-vector cache (four hours by default). The limit and the shed count are exported as metrics and shown on the admin index-status page.</p>
 
           <h3>Access control and private clusters</h3>
           <p>Search and retrieval results are filtered to what the caller may view, on the web UI, the REST API and every agent surface. Pages in a cluster listed in <code>wikantik.access.privateClusters</code> are visible only to Admin and the configured viewer groups: they do not appear in results, bundles, briefings or cluster listings for anyone else.</p>
 
-          <h3>Removed experiment: graph-proximity rerank</h3>
-          <p>An experimental third stage once reranked the fused list using an LLM-extracted entity graph, boosting pages whose mentioned entities were close to entities resolved from the query. <strong>It was removed after measurement</strong>, along with the entity graph itself. Repeated experiments found no net ranking lift &mdash; even with a high-quality graph &mdash; because which entities are related is not the same signal as which passage answers the question. Production search is BM25 + dense only. Wikantik calls an embedding model and nothing else: no chat model rewrites, reranks or answers anything.</p>
+          <h3>Removed experiment: entity-proximity rerank</h3>
+          <p>An experimental third stage once reranked the fused list using entities an LLM had extracted from the pages, boosting pages whose entities were close to entities found in the query. <strong>It was removed after measurement</strong>, along with the extracted entity store. Repeated experiments found no net ranking lift, because which entities are related is not the same signal as which passage answers the question. Production search is BM25 + dense only. Wikantik calls an embedding model and nothing else: no chat model rewrites, reranks or answers anything.</p>
 
           <div class="callout">
-            <p><strong>Production note:</strong> the dense backend on docker1 (the live Wikantik deployment) is <code>lucene-hnsw</code> — an in-process Lucene <a href="https://wiki.wikantik.com/wiki/HNSW">HNSW (Hierarchical Navigable Small Worlds)</a> approximate nearest-neighbour index held in JVM RAM. It is faster than the brute-force <code>inmemory</code> backend on large corpora and avoids the extra database load of the <code>pgvector</code> backend. Switch backends with a single property: <code>wikantik.search.dense.backend = inmemory | pgvector | lucene-hnsw</code>.</p>
-            <p>Dense retrieval sits under the same cost ceiling as the rest of the platform: an operator running the <code>none</code> <code>wikantik.genai.mode</code> tier gets BM25 only, with zero embedding infrastructure to run or pay for, while <code>full</code> (the default) enables dense fusion through an embedding service such as a CPU-only or on-host Ollama running <code>qwen3-embedding</code>. See <a href="/enterprise/self-hosting-and-backup.html">self-hosting &amp; backup</a> for the details.</p>
+            <p><strong>Production note:</strong> the default dense backend, and the one the live Wikantik site uses, is <code>lucene-hnsw</code> — an in-process Lucene <a href="https://wiki.wikantik.com/wiki/HNSW">HNSW (Hierarchical Navigable Small Worlds)</a> approximate nearest-neighbour index. Since 2.9.21 it is memory-mapped from the work directory and rebuilt from the stored embeddings at every start. The brute-force <code>inmemory</code> backend scans the whole corpus per query and is meant for small corpora. Switch backends with a single property: <code>wikantik.search.dense.backend = inmemory | pgvector | lucene-hnsw</code>.</p>
+            <p>Dense retrieval sits under the same cost ceiling as the rest of the platform: an operator running the <code>none</code> <code>wikantik.genai.mode</code> tier gets BM25 only, with zero embedding infrastructure to run or pay for, while <code>full</code> (the default) enables dense fusion through an embedding service you run: an Ollama endpoint serving <code>qwen3-embedding</code>, which the Compose files can start on CPU. See <a href="/enterprise/self-hosting-and-backup.html">self-hosting &amp; backup</a> for the details.</p>
           </div>
 
-          <h2>Why it matters for RAG and agents</h2>
-          <p>Retrieval-Augmented Generation (RAG) systems are only as good as their retrieval step. An agent that gets the wrong page returns a wrong or hallucinated answer. Hybrid retrieval dramatically reduces the chance of a retrieval miss compared to either BM25 or dense alone — particularly for queries that combine exact terminology with broader semantic intent, which is exactly how humans and agents tend to ask questions about a technical knowledge base.</p>
+          <h2 id="why-it-matters-for-rag-and-agents">Why it matters for RAG and agents</h2>
+          <p>Retrieval-Augmented Generation (RAG) systems are only as good as their retrieval step. An agent that gets the wrong page returns a wrong or hallucinated answer. Neither signal alone covers both kinds of question: exact terminology (an error code, a product name) and loose, plain-language intent. Merging the two rankings is how one search box handles both.</p>
           <p>The same hybrid pipeline that powers <code>/api/search</code> and the search box in the wiki UI also backs the MCP retrieval tools. Agents get first-class search, not a stripped-down API.</p>
           <p>For deeper reading on the implementation, see the <a href="https://wiki.wikantik.com/wiki/HybridRetrieval">Hybrid Retrieval design doc</a> in the live wiki.</p>
 
           <section class="faq">
-            <h2>Frequently asked questions</h2>
+            <h2 id="frequently-asked-questions">Frequently asked questions</h2>
             <details>
               <summary>What embedding backends are supported?</summary>
-              <p>Three backends are available via the <code>wikantik.search.dense.backend</code> property: <code>inmemory</code> (brute-force cosine scan; a dev/small-corpus fallback), <code>pgvector</code> (delegates to PostgreSQL HNSW index), and <code>lucene-hnsw</code> (in-process Lucene HNSW index, the shipped default). All three share the same fail-closed BM25 fallback.</p>
+              <p>Three backends are available via the <code>wikantik.search.dense.backend</code> property: <code>inmemory</code> (brute-force cosine scan; a dev/small-corpus fallback), <code>pgvector</code> (delegates to a pgvector HNSW index in PostgreSQL), and <code>lucene-hnsw</code> (in-process Lucene HNSW index, the shipped default). All three share the same fail-closed BM25 fallback.</p>
             </details>
             <details>
               <summary>What happens if the embedding service is slow or down?</summary>
-              <p>Wikantik hybrid retrieval is fail-closed: every failure path in the dense retrieval stack returns the unmodified BM25 result list. The circuit breaker trips OPEN when the embedding failure rate over a sliding window crosses a threshold, and automatically re-probes after a cooldown; during the OPEN period, search continues returning BM25 results. When the embedder is merely busy, the adaptive concurrency limit sheds the excess searches to BM25 immediately instead of letting them queue. Search never goes dark because of an embedding outage.</p>
+              <p>Wikantik hybrid retrieval is fail-closed: every failure path in the dense retrieval stack returns the unmodified BM25 result list. The circuit breaker trips OPEN when the embedding failure rate over a sliding window crosses a threshold, and automatically re-probes after a cooldown; during the OPEN period, search continues returning BM25 results. When the embedder is merely busy, the adaptive concurrency limit sheds the excess searches to BM25 immediately instead of letting them queue. Keyword search keeps working through an embedding outage.</p>
             </details>
             <details>
               <summary>Does hybrid retrieval work for both agents and humans?</summary>

@@ -12,17 +12,11 @@ interactions route through MCP server tools directly.
 > bash — so this skill runs identically under Claude Code and Antigravity. The live bundle check is the
 > `assemble_bundle` MCP tool, never `GET /api/bundle`. Do not add client-specific mechanisms.
 
-> **Tool surface reconciled 2026-11-26 against the live servers** (admin-mcp = 28 tools, knowledge-mcp
-> = 17 tools; the Knowledge Graph is retired and its tools — `propose_knowledge`, `curate_edges`,
-> `curate_nodes`, `list_proposals`, `inspect_proposals`, `review_proposals`, `query_nodes`,
-> `search_knowledge`, `list_orphaned_kg_nodes`, `discover_schema`, `get_node`, `traverse`,
-> `find_similar` — are not registered, do not call them). Note that knowledge-mcp registers several tools
-> *conditionally* on what is wired in a given deployment (`get_page_for_agent`, `assemble_bundle`,
-> `get_briefing`, `get_ontology`/`sparql_query`, `list_stale_citations`), so a leaner
-> deployment legitimately advertises fewer. The old compound tools (`publish_cluster`, `extend_cluster`, `get_cluster_map`,
-> `audit_cluster`, `update_metadata`, `patch_page`, `write_page`, `batch_*`, `query_metadata`,
-> `scan_markdown_links`) **no longer exist** — do not call them. The real tools are listed at the
-> bottom. Authoring is on the **admin-mcp** server; discovery + retrieval checks are on the
+> **Tool surface:** the tools each server advertises are the source of truth; the tables at the bottom
+> cover the ones this skill uses. Knowledge-mcp registers several tools *conditionally* on what is wired
+> in a given deployment (`get_page_for_agent`, `assemble_bundle`, `get_briefing`,
+> `get_ontology`/`sparql_query`, `list_stale_citations`), so a leaner deployment legitimately advertises
+> fewer. Authoring is on the **admin-mcp** server; discovery + retrieval checks are on the
 > **knowledge-mcp** server.
 
 ## ⚠️ The two golden rules (sandbox-verified)
@@ -57,7 +51,7 @@ write_pages(pages: [
                 tags: ["a","b"], summary: "<50–160 char, vocabulary-rich>", date: "2026-06-20" } }
 ])
 ```
-`write_pages` does NOT auto-derive `type`/`cluster`/`related` (the retired `publish_cluster` did) — set
+`write_pages` does NOT auto-derive `type`/`cluster`/`related` — set
 every field explicitly. For a cluster, create the hub (`type: hub`) and articles (`type: article`,
 same `cluster`) and write the cross-links into each body yourself (hub links to all; each article
 links back to the hub in a "See Also" section).
@@ -103,7 +97,7 @@ mismatch answer omits `latestContent` (`latestContentOmitted: true`); refetch th
 ### Bulk edits (a corpus-wide search/SEO pass)
 
 - **Pace your calls.** The MCP endpoint rate-limits to ~50 req/sec per client (1-sec sliding window;
-  raised 5x from 10/s on 2026-08-08, global cap 500/s) —
+  global cap 500/s) —
   a tight loop fails with `429` past ~50 calls. On a `429` wait the `Retry-After` header (seconds; the
   JSON body also carries `retryAfterMs`), taken from the limiter's live window, then retry.
 - **Re-indexing is async.** Each save re-chunks + re-embeds off-thread; retrieval reflects the change
@@ -263,7 +257,7 @@ Frontmatter drives search-engine, social, feed, and news outputs:
   `pagesWithNoBacklinks=[]`, `metadataIssues=[]`, `retrievalIssues=[]`, `seoIssues=[]`.
 - Then run the live `assemble_bundle` check (the static lint passing is not proof of retrievability).
 
-## Available MCP tools (live, reconciled 2026-11-15)
+## MCP tools this skill uses
 
 ### Authoring — admin-mcp
 | Tool | Purpose |

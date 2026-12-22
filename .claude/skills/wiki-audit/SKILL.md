@@ -7,25 +7,14 @@ description: Use when auditing wiki health, running maintenance checks, or gener
 
 Audit the wiki's structural integrity, metadata completeness, and SEO readiness. Auto-fix trivial issues, produce a prioritized Markdown report for follow-up via the wiki-content skill.
 
-> **⚠️ STALE PIPELINE (verify before use):** the four compound tools this skill was written
-> against (`get_cluster_map`, `audit_cluster`, `audit_cross_cluster`, `apply_audit_fixes`) were
-> **retired in the 2026-06-20 MCP tool reconciliation** and are absent from the live admin-mcp
-> server. Until this skill is rewritten, implement the legacy steps with live tools:
-> `list_clusters` + `list_pages_by_filter` (map), `verify_pages` with all checks (per-cluster
-> structural/metadata/SEO lint), `get_broken_links` + `get_orphaned_pages` (wiki-wide rollup),
-> and individual `update_page` calls for fixes (respecting the Auto-Fix Policy below).
-> The **Demand and Freshness Checks** section below is current and uses only live tools.
-
-## Demand and Freshness Checks (current — run on every audit)
-
-Two checks added 2026-08-08 per the content-program policy (see memory: practice-content-program).
+## Demand and Freshness Checks (run on every audit)
 
 ### D1 — Under-served real queries
 
 ```
 misses = list_retrieval_queries(max_avg_results=1, since_days=<days since last audit>)   # admin-mcp
 for each miss:
-    bundle = assemble_bundle(query=miss.query)          # knowledge-mcp — confirm the miss is real
+    bundle = assemble_bundle(query=miss.query)          # knowledge-mcp, one at a time — confirm the miss is real
     if confirmed: add to report → either fix an existing page's summary/headings
                   (wiki-content retrieval loop) or queue a new page (project-anchored writing)
 ```
@@ -40,6 +29,7 @@ Tool-versioned content decays in ~a year; decision-rule content decays slowly. F
 ```
 for cluster in [operations-research, data-science-practice, software-engineering-practices]:
     pages = list_pages_by_filter(cluster=cluster)
+    verify_pages(slugs=<those pages>, checks=["metadata_completeness"])   # admin-mcp; returns verified_at
     flag pages where verified_at is absent OR older than 12 months
 ```
 
@@ -47,65 +37,43 @@ Flagged pages go in the report under **Suggestion** as re-verification candidate
 fast-decaying claims (versions, licensing, maintenance status, API spellings), fix, then
 `mark_page_verified`. Never re-verify by rereading alone — the point is checking against the world.
 
-## Pipeline
+Run the `assemble_bundle` calls one at a time, not in parallel. `topSimilarity: -1.0` means dense search did
+not run, so that answer proves nothing: run the query again alone. An empty answer can also mean that the
+matching pages are hidden from the knowledge MCP's key. Check with `verify_pages` (admin-mcp) whether the page
+exists before you call it a content gap.
 
-```
-get_cluster_map  -->  audit_cluster x N  -->  audit_cross_cluster  -->  apply_audit_fixes  -->  write report
-     (1 call)          (N calls)                  (1 call)                 (1 call)             (file write)
-```
+## Structural audit
 
 ### Step 1 — Map the wiki
 
-```
-clusterMap = get_cluster_map()
-```
+`list_clusters` (knowledge-mcp) gives the clusters; `list_pages_by_filter(cluster=…)` gives each
+cluster's pages. For a **scoped audit**, do this for the one cluster only.
 
-Gives you: `clusters` (with hubs, pages, sub-clusters), `unclusteredPages`, `metadataConventions`, `pageMetadata`.
+### Step 2 — Lint each cluster
 
-For **scoped mode** (single cluster): `get_cluster_map(cluster="the-cluster")`.
-
-### Step 2 — Audit each cluster
-
-Iterate clusters. Accumulate summaries and broken links across iterations.
+Run `verify_pages` (admin-mcp) over each cluster's pages. `seo_readiness` and `retrieval_readiness` run
+only when requested, so pass the full list:
 
 ```
-allSummaries = []
-allBrokenLinks = []
-clusterResults = {}
-
-for each cluster in clusterMap.clusters:
-    result = audit_cluster(
-        cluster = cluster.name,
-        allSummaries = allSummaries
-    )
-    clusterResults[cluster.name] = result
-    allSummaries += result.summaries
-    allBrokenLinks += [s.detail for s in result.structural if s.issue == "broken_link"]
+verify_pages(slugs=<cluster's pages>, checks=["existence", "broken_links", "backlinks", "outbound_links",
+             "metadata_completeness", "seo_readiness", "retrieval_readiness"])
 ```
 
-Each result contains: `structural`, `metadata`, `seo`, `staleness`, `autoFixable`, `summaries`, `summary` (counts).
+Keep each page's `summary` as you go; Step 3 compares them across clusters.
 
-If `audit_cluster` fails for a cluster, log the error and continue — never abort the entire audit.
+`verify_pages` does not report a missing hub backlink. Find them yourself: every page in the cluster whose
+`outboundLinks` lacks the cluster's hub. For a sub-cluster that is the sub-cluster's own hub, not the parent's.
 
 ### Step 3 — Wiki-wide rollup
 
-```
-crossResult = audit_cross_cluster(
-    allSummaries = allSummaries,
-    perClusterBrokenLinks = allBrokenLinks
-)
-```
-
-Returns: `orphanedPages`, `crossClusterGaps`, `duplicateSummaries`, `mainPageGaps`, `globalBrokenLinks`.
+- `get_orphaned_pages` and `get_broken_links` (admin-mcp) for the whole wiki.
+- From the Step 1 and 2 data: identical summaries, cluster pairs that share tags but do not link to each
+  other, and hubs not linked from `Main` (`get_outbound_links`).
 
 ### Step 4 — Apply auto-fixes
 
-Collect all `autoFixable` items from every cluster result. Review against the policy below, then apply in a single call:
-
-```
-fixes = [collect autoFixable items that pass review]
-fixResults = apply_audit_fixes(fixes=fixes, author="wiki-audit", changeNote="Weekly audit auto-fix")
-```
+Apply the fixes the policy below allows with `update_page`, one page at a time: `metadata` for a missing
+field, `edits` for a link or a hub backlink. Log each one for the report.
 
 ### Step 5 — Write report
 
@@ -114,18 +82,18 @@ Write to `docs/audits/YYYY-MM-DD-wiki-audit.md`. Rotate: if >52 files in `docs/a
 ## Auto-Fix Policy
 
 **Always apply:**
-- `set_metadata` for missing `status` (default "active")
-- `set_metadata` for missing `date` (uses last-modified date)
-- `set_metadata` for missing `cluster` (page already linked from hub)
-- `add_hub_backlink` (adds link to known hub in existing See Also section)
-- `fix_typo_link` (tool only proposes this when exactly 1 candidate exists)
+- Missing `status`: set `active`
+- Missing `date`: set the last-modified date (`get_page_history`)
+- Missing `cluster`, when the page is already linked from the hub
+- Missing hub backlink: add the link to an existing See Also section
+- Typo in a link, when exactly one candidate page exists
 
 **Never auto-fix:**
 - Summary text, tags, author, related — require editorial judgment
 - Adding/removing pages from clusters
 - Cross-cluster links
 - Body content beyond hub backlinks
-- Anything ambiguous (tool already filters these out)
+- Anything ambiguous
 
 ## Report Format
 
@@ -138,7 +106,7 @@ Write to `docs/audits/YYYY-MM-DD-wiki-audit.md`. Rotate: if >52 files in `docs/a
 
 | Page | Action | Detail | Previous |
 |------|--------|--------|----------|
-(one row per applied fix from apply_audit_fixes results)
+(one row per applied fix)
 
 ## Cluster: {cluster name}
 
@@ -175,29 +143,11 @@ Write to `docs/audits/YYYY-MM-DD-wiki-audit.md`. Rotate: if >52 files in `docs/a
 ## Recommended Tasks
 
 (consolidated, prioritized checklist — critical first, then warnings, then suggestions)
-(each task maps to a wiki-content workflow: Extend Cluster, Wiki Maintenance, Cross-Cluster Linking)
+(each task names the wiki-content section that covers it, e.g. Update an existing page, Rename / reorganize)
 ```
-
-## Scoped Mode
-
-When auditing a single cluster:
-1. `get_cluster_map(cluster="X")` — scoped discovery
-2. `audit_cluster(cluster="X")` — one cluster
-3. `audit_cross_cluster(clusters=["X"])` — cross-references involving X only
-4. `apply_audit_fixes(fixes)` — only fixes from cluster X
-5. Write a scoped report (same format, just one cluster section)
 
 ## Error Handling
 
 - If an MCP call fails for a cluster, log the error and continue with remaining clusters
 - Always produce a report, even if partial — include a **Failures** section listing what couldn't be checked
 - Do not retry failed calls — the next run will catch it
-
-## MCP Tools
-
-| Tool | Purpose | Calls |
-|------|---------|-------|
-| `get_cluster_map` | Full wiki organization map | 1 |
-| `audit_cluster` | Per-cluster structural/metadata/SEO/staleness checks | N |
-| `audit_cross_cluster` | Wiki-wide orphans, gaps, duplicates, Main completeness | 1 |
-| `apply_audit_fixes` | Batch-apply trivial fixes | 1 |

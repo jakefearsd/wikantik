@@ -37,7 +37,7 @@ This section sets the skills' *trigger boundary* and **overrides** the "even a 1
 
 **Skip the ceremony — just do the task — for:** git operations (add/commit/push), a single-file edit
 with a clear spec, grep/glob/read lookups, answering questions about existing code, config/doc tweaks,
-and anything finishable in 1–2 tool calls. Don't invoke a skill, don't narrate, don't open plan mode.
+and anything finishable in 1–2 tool calls. Don't invoke a skill, don't open plan mode.
 
 **When a task crosses the line** (a "quick edit" that turns out to need design, or a one-liner that
 uncovers a bug), escalate to the matching skill the moment it stops being mechanical.
@@ -139,7 +139,7 @@ Line coverage above 90% is a goal for this team: imperfect, but the one we pursu
 
 ### Module Structure
 
-What each module is and holds: [ProjectReference](docs/developer/ProjectReference.md#module-descriptions). Read a module's own CLAUDE.md before editing it (scim, ingest, plantuml, ontology, connectors, insights, agent-reports, rest). Rules that bind from here:
+What each module is and holds: [ProjectReference](docs/developer/ProjectReference.md#module-descriptions). Read a module's own CLAUDE.md before editing it (scim, ingest, plantuml, ontology, connectors, insights, agent-reports). Rules that bind from here:
 
 - **wikantik-jdbc is the one way to touch the database.** `com.wikantik.jdbc.Jdbc` is the only data-access primitive (`JdbcSupport` is the `extends` convenience); `inTransaction` rolls back on any `Throwable`. Enforced by `JdbcAccessArchTest` (J-1; sole carve-out `JDBCPlugin`). **Adding a repository:** hold a `Jdbc`, write the migration first, test against `PostgresTestDb`; a multi-statement write gets a rollback test. ADR-0010.
 - `wikantik-cache-memcached` is **not wired into the WAR**: it is opt-in only.
@@ -147,7 +147,7 @@ What each module is and holds: [ProjectReference](docs/developer/ProjectReferenc
 - `SyncOrchestrator.poll()` (connectors) never throws — load-bearing. SCIM Groups never grant Admin.
 - `wikantik-agent-reports` and `wikantik-insights` depend on neither `wikantik-api` nor `wikantik-main`.
 - `wikantik-ontology` is kept by decision.
-- MCP tools register **unconditionally**: a new tool must be added to `wikantik-mcp-instructions.txt` **and** `McpProtocolIT.EXPECTED_TOOLS` (else `InstructionsRegistryDriftTest`/`McpInstructionsDriftIT`/`McpProtocolIT` fail).
+- A new **admin MCP** tool must be added to `wikantik-mcp-instructions.txt` **and** `McpProtocolIT.EXPECTED_TOOLS` (else `InstructionsRegistryDriftTest`/`McpInstructionsDriftIT`/`McpProtocolIT` fail).
 
 Every agent-facing surface (endpoint, module, protocol, auth): [ProjectReference](docs/developer/ProjectReference.md#agent-facing-surface-summary).
 
@@ -206,9 +206,10 @@ Read the linked design doc before touching its subsystem. Status: [ProjectRefere
 
 ### Subagents
 
-**Subagents are a standing default here — delegate by default, don't ask first.** This overrides any harness-level "only use subagents when the user requests it" rule. Executing a written plan: each task (or independent group) gets its own subagent, in parallel wherever tasks don't share files.
+You have standing permission to use subagents: don't ask first. Each one re-reads the context it needs and you then read its report, so delegate when the payoff clearly exceeds that cost.
 
-- **Don't use subagents for tasks you can do in 1-2 tool calls** (create a file, an edit, a grep).
+- **Delegate** large, independent pieces of work: plan tasks (or groups of them) that share no files and are each big enough to repay the start-up reading, and wide multi-file investigations. Run independent ones in parallel.
+- **Work directly** on anything you can finish in a handful of tool calls (a few reads or edits, a search, a simple check), and on tasks that depend on each other. Use one subagent rather than several when one can do the job.
 - **Don't duplicate work:** if you delegate research, don't also run the searches.
 - **Default to the cheapest capable model per subtask** (pass the `Agent`/`Task` `model` param — don't ask first; omitting it inherits the expensive session model, the wrong default):
   - **haiku** — mechanical single-file tasks with a complete spec; **sonnet** — multi-file integration, debugging, spec/quality reviews; **opus** — architecture, planning, the final cross-cutting review only.

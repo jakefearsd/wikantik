@@ -6,7 +6,12 @@
 #   1. Coverage build: produce jacoco.exec + surefire XML (unit; + Cargo IT
 #      under -Pcoverage for the aggregate unit+IT coverage number).
 #   2. Site: `mvn site site:stage -Pcoverage` — aggregate dashboard + per-module
-#      drill-down assembled into target/staging/.
+#      drill-down assembled into target/staging/. Before it runs, the module
+#      coupling graph (depgraph) is copied into target/generated-site/ (SVG too
+#      when graphviz `dot` is installed).
+#
+# Exit: 0 site staged; 1 a detached build failed; 2 unknown argument.
+# Writes only under target/. Publishing the result is bin/deploy-marketing.sh.
 #
 # Long build → always via bin/agent-build.sh (detached, survives harness kills).
 #
@@ -71,7 +76,7 @@ if [[ "${SKIP_BUILD}" -eq 0 ]]; then
     # each IT module build-helper-reserved ports + a uniquely-named pgvector
     # container. A raw `mvn -Pintegration-tests -T N` reactor over the IT modules
     # does NOT — concurrent modules would collide on ports/containers (see the
-    # "Critical: Integration Test Parallelism" rule in CLAUDE.md). run-tests.sh's
+    # "Testing Commands and Integration Test Parallelism" section of CLAUDE.md). run-tests.sh's
     # arg parser rejects a trailing -Pcoverage, so the coverage profile is folded
     # in via Maven's MAVEN_ARGS env var (Maven 3.9+ folds it into every `mvn`
     # invocation run-tests.sh makes), matching the "run the IT modules with
@@ -88,7 +93,7 @@ if [[ "${SKIP_BUILD}" -eq 0 ]]; then
   fi
 fi
 
-# Module coupling graph (folded in from old Task 5). depgraph writes the reactor
+# Module coupling graph. depgraph writes the reactor
 # graph to target/dependency-graph.dot; copy it into the site's generated
 # resources and render an SVG when graphviz is available (graphviz-optional).
 echo "==> Module coupling graph"

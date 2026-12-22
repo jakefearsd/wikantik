@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """Bulk-convert JSPWiki .txt files to Markdown .md files.
 
-Scans a directory for .txt files, checks each for wiki syntax using the same
-heuristic as WikiToMarkdownConverter.java, converts wiki syntax to Markdown,
-writes a .md file, and deletes the original .txt file.
+Scans one directory (not recursive) for .txt files and checks each for wiki
+syntax using the same heuristic as WikiToMarkdownConverter.java:
 
-Files that are already Markdown (or score below the heuristic threshold) are
-skipped.  Files that already have a corresponding .md file are also skipped.
+  * scores at or above the threshold: converted to Markdown, written as a .md
+    file, and the original .txt file is deleted;
+  * scores below it (already Markdown): the .txt file is renamed to .md unchanged;
+  * a .md file with the same name already exists: the .txt file is left alone.
+
+Prints one line per file and a summary. Exit status is 0 even when some files
+failed (see the error count in the summary); it is 1 only when the argument is
+not a directory.
 
 Usage:
     python wiki2markdown.py <directory>
@@ -14,7 +19,6 @@ Usage:
 """
 
 import argparse
-import os
 import re
 import sys
 from pathlib import Path
@@ -142,6 +146,7 @@ def _flush_table(rows: list[list[str]], has_header: bool) -> str:
 
 
 def _table_row(cells: list[str], max_cols: int) -> str:
+    """Render one Markdown table row, padding short rows with empty cells up to *max_cols*."""
     parts = []
     for c in range(max_cols):
         parts.append(cells[c] if c < len(cells) else '')

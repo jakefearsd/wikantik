@@ -27,12 +27,11 @@
 
 # Splits an embedding base URL into "<host> <port>" on stdout.
 #
-# This lives here, as a function, rather than inline in deploy-local.sh because
-# the naive `${url##*:}` it replaces was wrong in two ordinary cases and the
-# consequence was disproportionate: it returns "//localhost" for a URL with no
-# port and "11434/" for one with a trailing slash, and deploy-local.sh runs
-# under `set -e`, so the port-parse error that then came out of `docker compose`
-# aborted the entire deploy before Tomcat was ever configured.
+# A function rather than inline `${url##*:}`, which is wrong in two ordinary
+# cases: it yields "//localhost" for a URL with no port and "11434/" for one
+# with a trailing slash. deploy-local.sh runs under `set -e`, so the resulting
+# `docker compose` port-parse error would abort the whole deploy before Tomcat
+# was configured.
 #
 # Port defaults to 11434 (Ollama's own default) when the URL names none. A port
 # that is not all digits is passed through unchanged so the caller can detect it
@@ -63,8 +62,7 @@ embedding_host_is_local() {
 # ${2}. Deliberately NOT "the daemon answered HTTP 200" — Ollama returns 200
 # with an empty model list while a pull is still running, so a bare
 # reachability probe reports ready before the wiki can actually embed
-# anything (the same weakness the container's own healthcheck was hardened
-# against in Task 1).
+# anything. (The container's own healthcheck avoids the same weakness.)
 embeddings_model_ready() {
     local base_url="$1" model_tag="$2"
     # Match the tag QUOTE-BOUNDED, not as a bare substring: /api/tags renders each
@@ -77,7 +75,8 @@ embeddings_model_ready() {
 }
 
 # Ensures ${1} (an ALREADY-EXISTING wikantik-custom.properties file) doesn't
-# silently keep a stale embedding base-url. Two cases, checked in order:
+# silently keep a stale embedding base-url. Two cases, checked in order; an
+# existing value is never rewritten:
 #
 #   1. Key entirely absent       -> append it. First time this setting has
 #                                    ever existed on this install; nothing to

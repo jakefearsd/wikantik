@@ -22,6 +22,18 @@
 #
 # For first-time setup, Tomcat upgrades, or anything that touches templates,
 # secrets, or seed users, run bin/deploy-local.sh instead.
+#
+# Usage: bin/redeploy.sh [-h|--help]
+#
+# Acts on: this machine only (tomcat/tomcat-11 under the repo, port 8080, the
+# database named in ROOT.xml on POSTGRES_HOST). Replaces webapps/ROOT.war, so a
+# run that fails after step 1 leaves Tomcat stopped.
+# Env (all optional; read from the environment or the repo's .env):
+#   JAVA_HOME                           JDK 25+ used for the version check
+#   POSTGRES_USER / POSTGRES_PASSWORD   app role for migrate.sh (default wikantik / empty)
+#   POSTGRES_HOST                       database host (default localhost)
+# Migrations are skipped silently when bin/db/migrate.sh or ROOT.xml is absent.
+# Exit codes: 0 success · 1 any precondition, shutdown or migration failure
 
 set -euo pipefail
 

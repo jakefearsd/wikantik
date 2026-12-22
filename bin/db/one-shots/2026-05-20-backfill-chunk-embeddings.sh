@@ -31,6 +31,10 @@
 # Idempotent — re-running without --force is a no-op once the backfill has
 # completed for a given model. Run once per model code in use.
 #
+# Exit: 0 done; 1 java or mvn missing; 2 unknown option; otherwise Maven's/the CLI's status.
+# The CLI runs through `mvn -pl wikantik-main exec:java` from the repo root, so wikantik-main
+# must already be built and its dependencies installed in ~/.m2.
+#
 # Examples:
 #   PGPASSWORD=... bin/db/one-shots/2026-05-20-backfill-chunk-embeddings.sh
 #   PGPASSWORD=... bin/db/one-shots/2026-05-20-backfill-chunk-embeddings.sh --force

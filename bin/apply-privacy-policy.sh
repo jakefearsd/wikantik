@@ -14,6 +14,13 @@
 #        4. rewrite docs/wikantik-pages/PrivacyPolicy.md (repo frontmatter kept,
 #        date bumped, body replaced, no prod-only footer, CRLF); 5. verify.
 # PrivacyPolicy is a shipped system page, so the admin MCP refuses to edit it.
+#
+# Needs remote.env at the repo root (REMOTE_USER, REMOTE_HOST, REMOTE_PAGES_DIR), ssh access to the
+# prod host, python3, and bin/remote.sh. --dry-run is forwarded to `remote.sh pages-push`: nothing is
+# pushed and the repo page is left alone, but the prod copy is still read over ssh and saved to
+# ${TMPDIR:-/tmp}/PrivacyPolicy.prod-backup.<timestamp>.md (kept, not removed on exit).
+# Exit: 0 done (or dry run); 1 placeholders left, no frontmatter, declined, or prod differs after
+# the push; 2 bad arguments, missing draft, or no contact email.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

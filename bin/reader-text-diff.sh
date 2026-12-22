@@ -6,8 +6,9 @@
 # (a character hidden at <git-ref> is visible at HEAD; exact, by comment ranges, when the body is unchanged)
 # or GROWS (the reader sees MORE text at HEAD, the fallback when the body differs).
 #
-# Exit codes: 0 nothing exposes or grows; 3 at least one page EXPOSES or GROWS; 1 or 2 usage / build / IO failure (64 bad
-# arguments). A final line `reader-text-diff: N changed, E expose, G grow, S shrink` is printed on 0 and 3.
+# Exit codes: 0 nothing exposes or grows; 3 at least one page EXPOSES or GROWS; 64 bad arguments;
+# any other non-zero value is the exit status of the step that failed (Maven build, javac, or the diff
+# itself). A final line `reader-text-diff: N changed, E expose, G grow, S shrink` is printed on 0 and 3.
 #
 # How: <git-ref> and HEAD are each built (mvn -o package, so ~/.m2 is never overwritten) in their own
 # temporary git worktree, so the working tree is never touched (uncommitted changes are NOT included in
@@ -40,10 +41,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-snapshot_with() {   # <worktree> <label>
-    local wt="$1" label="$2" jar classes
-    git -C "$ROOT" worktree add --detach "$wt" "${3}" >/dev/null
-    echo "building $label ($3) ..." >&2
+# Build <ref> in a fresh worktree, then write $WORK/<label>.json: the reader-visible text of every page.
+snapshot_with() {   # <worktree> <label> <git-ref>
+    local wt="$1" label="$2" ref="$3" jar classes
+    git -C "$ROOT" worktree add --detach "$wt" "$ref" >/dev/null
+    echo "building $label ($ref) ..." >&2
     ( cd "$wt" && mvn -q -o package -DskipTests -pl wikantik-extract-cli -am >&2 )
     jar="$wt/wikantik-extract-cli/target/wikantik-extract-cli.jar"
     classes="$WORK/classes-$label"

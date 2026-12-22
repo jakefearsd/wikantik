@@ -26,6 +26,9 @@
 #   Rebuilds wikantik-extract-cli if target/wikantik-extract-cli.jar is
 #   missing or older than any Java source in the module.
 #
+# Exit status is the Java CLI's; 1 when java/mvn is missing or the jar rebuild fails.
+# A wall-clock summary line is printed on exit.
+#
 # Everything logs to stdout. Pipe to tee for a file copy:
 #   bin/ingest-documents.sh … 2>&1 | tee ingest-$(date +%Y%m%d-%H%M).log
 

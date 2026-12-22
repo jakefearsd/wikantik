@@ -13,6 +13,9 @@
 # runs the build in its own session (survives process-group kills) and
 # appends an EXIT=<code> sentinel to the log, so completion is one grep.
 # It also unsets WIKANTIK_* env vars in the child (WikiTest counts them).
+# `status` always exits 0 once the build is known (the state is in its first output word);
+# only an unknown name or bad usage exits 2. `start` exits 2 for a bad name/arguments or when
+# a build of that name is still running.
 # On `start` it prunes logs/pid files older than 7 days (AGENT_BUILD_RETENTION_DAYS) for builds
 # that are not running, so .build-logs/ stays bounded.
 
@@ -94,11 +97,9 @@ case "$cmd" in
       echo "REFUSED: build '$name' already RUNNING (pid $(cat "$pidf")) — pick another name or wait"
       exit 2
     fi
-    # Rotate rather than delete. Re-running a build under the same name is the
-    # normal way to retry a failure, and `rm -f "$log"` threw away the evidence
-    # of what had just failed at precisely the moment it was wanted. One
-    # generation is kept as <name>.log.prev; `tail`/`status` still read the
-    # live log, so nothing downstream changes.
+    # Rotate rather than delete: re-running under the same name is how a failed
+    # build is retried, and the previous log is the evidence of what failed. One
+    # generation is kept as <name>.log.prev; `tail`/`status` read only the live log.
     if [[ -f "$log" ]]; then
       mv -f "$log" "$log.prev"
     fi

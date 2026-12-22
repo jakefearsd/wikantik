@@ -13,7 +13,9 @@
 #   bin/run-experiment-local.sh --help            # show this help
 #
 # All flags after the script name are forwarded to
-# bin/run-embedding-experiment.sh.
+# bin/run-embedding-experiment.sh, which this script exec's (its exit status is ours).
+# Exits 1 when test.properties, the Tomcat context file or the DB password is missing.
+# Exports DB_PASSWORD, WIKI_USER and WIKI_PASSWORD for the child only; writes no files.
 
 set -euo pipefail
 
@@ -44,6 +46,8 @@ if [[ -z "${DB_PASSWORD}" ]]; then
     exit 1
 fi
 
+# test.properties holds test.user.login / test.user.password; stripping the prefix and quoting the
+# values turns them into the shell variables `login` and `password` used below.
 # shellcheck disable=SC1091
 source <(grep -v '^#' test.properties | sed 's/^test.user.//' | sed 's/=/="/' | sed 's/$/"/')
 

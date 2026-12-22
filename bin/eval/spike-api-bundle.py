@@ -9,6 +9,9 @@ a heading-path that equals-or-extends the gold's). The bundle returns its top-N 
 rank order, so recall@5/@12 = coverage within the first 5/12.
 
 Usage: python3 bin/eval/spike-api-bundle.py [BASE_URL]   (default http://localhost:8080)
+Run from the repository root: the corpus is eval/bundle-corpus/queries.csv. Read-only, no login.
+The "prior bundle" row printed in the table is a fixed reference from an earlier run, not
+recomputed. Record of a finished spike; kept as run.
 """
 import sys
 from bundle_eval_common import load_corpus_pairs, fetch_bundle, section_hit

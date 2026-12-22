@@ -47,10 +47,24 @@
 # as the remote .env (default: .env.prod if present, else .env), so a replica
 # host gets its own file (bin/replica-env.sh), never docker1's.
 #
+# Environment (from the env file, or the calling shell where the file leaves it unset):
+#   REMOTE_HOST, REMOTE_USER, REMOTE_REPO_DIR, REMOTE_PAGES_DIR, REMOTE_BACKUP_DIR  required
+#   SSH_KEY, SSH_CONTROL_DIR (default ~/.ssh/cm)   ssh identity; ControlMaster socket folder
+#   HEALTH_URL (default http://REMOTE_HOST:8080/api/health), HEALTH_TIMEOUT (default 90, seconds)
+#   WIKANTIK_IMAGE (default ghcr.io/jakefearsd/wikantik)   registry image for deploy --pull
+#   ROLLBACK_KEEP (default 2)   backup images deploy keeps besides the current one
+#   RESTORE_ACTIVE_WAIT (default 420, seconds)   blue/green restore: wait for an active slot
+#   DRY_RUN_TOPOLOGY   topology a --dry-run assumes instead of asking the host (default single)
+#
+# Acts on REMOTE_HOST over ssh (and, for deploy, on the local Docker daemon and Maven build).
+# State-changing subcommands (deploy, rollback, restore, topology, pg-upgrade, pg-rollback)
+# take a deploy lock on the host first, so two runs cannot interleave.
+#
 # Exit codes:
 #   0   success
 #   1   subcommand error (build failed, deploy failed, health timeout, …)
-#   2   usage error (unknown subcommand, missing required env, lock held)
+#   2   usage error, or a refusal before any change (unknown subcommand, missing required env,
+#       lock held, a pg-upgrade or pg-rollback preflight refusal)
 
 set -euo pipefail
 
@@ -93,7 +107,7 @@ load_env() {
     . "${source_path}"
     set +a
 
-    local missing=()
+    local missing=() v
     for v in "${REQUIRED_VARS[@]}"; do
         if [[ -z "${!v:-}" ]]; then
             missing+=("${v}")
@@ -193,6 +207,7 @@ _ssh_opts() {
 _ssh() {
     mkdir -p "${SSH_CONTROL_DIR}" && chmod 700 "${SSH_CONTROL_DIR}"
     local opts=()
+    local opt
     while IFS= read -r -d '' opt; do opts+=("${opt}"); done < <(_ssh_opts)
     _run ssh "${opts[@]}" "${REMOTE_USER}@${REMOTE_HOST}" "$@"
 }
@@ -1665,7 +1680,7 @@ EOF
 
     # ---- 5/9 backup ----
     echo "pg-upgrade 5/9: taking a fresh daily backup (replaces today's UTC-dated daily snapshot) and copying it aside"
-    local date="<date>" snap
+    local backup_date="<date>" snap
     snap="/backups/pg-upgrade-snapshot/$(date -u +%Y%m%dT%H%M%SZ)"
     if ! _remote_container backup daily; then
         echo "pg-upgrade: the backup failed; nothing was changed. Starting the apps again." >&2
@@ -1674,21 +1689,21 @@ EOF
     fi
     if [[ "${DRY_RUN}" -eq 1 ]]; then
         _ssh "${PGU_DC} exec -T backup sh -c 'cat /backups/daily/LATEST'"
-        _ssh "${PGU_DC} exec -T backup sh -c 'cd /backups/daily/${date} && sha256sum -c checksums.sha256'"
+        _ssh "${PGU_DC} exec -T backup sh -c 'cd /backups/daily/${backup_date} && sha256sum -c checksums.sha256'"
     else
-        date="$(_ssh "${PGU_DC} exec -T backup sh -c 'cat /backups/daily/LATEST'" | tr -d '[:space:]')" || date=""
-        if [[ ! "${date}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
-            echo "pg-upgrade: /backups/daily/LATEST is unreadable ('${date}'); nothing was changed. Starting the apps again." >&2
+        backup_date="$(_ssh "${PGU_DC} exec -T backup sh -c 'cat /backups/daily/LATEST'" | tr -d '[:space:]')" || backup_date=""
+        if [[ ! "${backup_date}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "pg-upgrade: /backups/daily/LATEST is unreadable ('${backup_date}'); nothing was changed. Starting the apps again." >&2
             _start_apps_after_restore "${topology}"; exit 1
         fi
-        if ! _ssh "${PGU_DC} exec -T backup sh -c 'cd /backups/daily/${date} && sha256sum -c checksums.sha256'"; then
-            echo "pg-upgrade: the checksums of /backups/daily/${date} do not verify; nothing was changed. Starting the apps again." >&2
+        if ! _ssh "${PGU_DC} exec -T backup sh -c 'cd /backups/daily/${backup_date} && sha256sum -c checksums.sha256'"; then
+            echo "pg-upgrade: the checksums of /backups/daily/${backup_date} do not verify; nothing was changed. Starting the apps again." >&2
             _start_apps_after_restore "${topology}"; exit 1
         fi
     fi
     # A cron run of the sidecar rewrites /backups/daily/<date>; the restore reads a private copy instead.
-    if ! _ssh "${PGU_DC} exec -T backup sh -c 'mkdir -p /backups/pg-upgrade-snapshot && test ! -e ${snap} && cp -a /backups/daily/${date} ${snap} && cd ${snap} && sha256sum -c checksums.sha256'"; then
-        echo "pg-upgrade: copying /backups/daily/${date} to ${snap} (or verifying the copy) failed; the database was not changed. Starting the apps again." >&2
+    if ! _ssh "${PGU_DC} exec -T backup sh -c 'mkdir -p /backups/pg-upgrade-snapshot && test ! -e ${snap} && cp -a /backups/daily/${backup_date} ${snap} && cd ${snap} && sha256sum -c checksums.sha256'"; then
+        echo "pg-upgrade: copying /backups/daily/${backup_date} to ${snap} (or verifying the copy) failed; the database was not changed. Starting the apps again." >&2
         _start_apps_after_restore "${topology}"; exit 1
     fi
     PGU_SNAPSHOT="${snap}"
@@ -1704,7 +1719,7 @@ EOF
         echo "pg-upgrade: the old server reports no tables in public; refusing to continue. Starting the apps again." >&2
         _start_apps_after_restore "${topology}"; exit 1
     fi
-    printf '%s\n' "${before}" | _pgu_save "${PGU_ART_DIR}/${date}-before.txt" \
+    printf '%s\n' "${before}" | _pgu_save "${PGU_ART_DIR}/${backup_date}-before.txt" \
         || { echo "pg-upgrade: could not save the counts; nothing was changed. Starting the apps again." >&2
              _start_apps_after_restore "${topology}"; exit 1; }
 
@@ -1719,14 +1734,14 @@ EOF
         echo "pg-upgrade: pg_dumpall --globals-only returned nothing; nothing was changed. Starting the apps again." >&2
         _start_apps_after_restore "${topology}"; exit 1
     fi
-    printf '%s\n' "${globals}" | _pgu_save "${PGU_ART_DIR}/${date}-globals.sql" \
+    printf '%s\n' "${globals}" | _pgu_save "${PGU_ART_DIR}/${backup_date}-globals.sql" \
         || { echo "pg-upgrade: could not save the globals; nothing was changed. Starting the apps again." >&2
              _start_apps_after_restore "${topology}"; exit 1; }
     if ! roles_before="$(_pgu_roles)"; then
         echo "pg-upgrade: reading the roles failed; nothing was changed. Starting the apps again." >&2
         _start_apps_after_restore "${topology}"; exit 1
     fi
-    printf '%s\n' "${roles_before}" | _pgu_save "${PGU_ART_DIR}/${date}-roles.txt" \
+    printf '%s\n' "${roles_before}" | _pgu_save "${PGU_ART_DIR}/${backup_date}-roles.txt" \
         || { echo "pg-upgrade: could not save the role facts; nothing was changed. Starting the apps again." >&2
              _start_apps_after_restore "${topology}"; exit 1; }
 
@@ -1759,7 +1774,7 @@ EOF
     fi
 
     echo "pg-upgrade 7/9: applying the global roles to the new server"
-    local gfile="${PGU_ART_DIR}/${date}-globals.sql"
+    local gfile="${PGU_ART_DIR}/${backup_date}-globals.sql"
     if ! _ssh "cd $(printf '%q' "${REMOTE_REPO_DIR}") && test -s $(printf '%q' "${gfile}") && cat $(printf '%q' "${gfile}") | ${PGU_COMPOSE} exec -T db sh -c 'psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -v ON_ERROR_STOP=1 -q'"; then
         _pgu_after_swap_failure "applying ${gfile} (global roles) to the new server failed"
     fi
@@ -1769,7 +1784,7 @@ EOF
     _remote_container restore "${PGU_SNAPSHOT}" || _pgu_after_swap_failure "the restore failed"
     echo "pg-upgrade: ignore restore.sh's \"next step\" above; pg-upgrade starts the apps itself after the checks."
     after="$(_pgu_counts)" || _pgu_after_swap_failure "counting the restored tables failed"
-    printf '%s\n' "${after}" | _pgu_save "${PGU_ART_DIR}/${date}-after.txt" \
+    printf '%s\n' "${after}" | _pgu_save "${PGU_ART_DIR}/${backup_date}-after.txt" \
         || _pgu_after_swap_failure "could not save the after-counts"
     if [[ "${DRY_RUN}" -eq 0 ]]; then
         if ! diff <(printf '%s\n' "${before}") <(printf '%s\n' "${after}") >&2; then

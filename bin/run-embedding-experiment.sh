@@ -24,12 +24,20 @@
 #
 # Optional env:
 #   MODELS            — space-separated list; default all three candidates
-#   DB_HOST/DB_NAME/DB_USER — defaults localhost/wikantik/jspwiki
+#   DB_HOST/DB_NAME/DB_USER — defaults localhost/wikantik/jspwiki (port 5432 is fixed)
 #   WIKI_URL          — default http://localhost:8080
 #   OUTPUT_DIR        — where reports land; default eval
 #   SKIP_DDL=1        — skip step 1
 #   SKIP_INDEX=1      — skip step 2 (re-evaluate existing embeddings)
 #   MVN_QUIET=1       — suppress Maven chatter (passes -q)
+#   EMBED_TIMEOUT_MS  — per-request embedding timeout; default 120000
+#   EMBED_BATCH_SIZE  — chunks per embedding request; default 16
+#
+# Writes: the experiment tables created by eval/experiment-embeddings.sql (in $DB_NAME),
+# $OUTPUT_DIR/report-<model>.txt per model and the compare report. Maven runs offline-capable
+# but uses the installed wikantik-main dependencies from ~/.m2. Must run from the repo root
+# (relative paths to wikantik-main/ and eval/). Exit: 0 done; non-zero on a missing required
+# variable (1) or any failing step.
 #
 # Usage:
 #   DB_PASSWORD=... WIKI_USER=testbot WIKI_PASSWORD=... \

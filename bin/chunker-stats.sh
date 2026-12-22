@@ -7,7 +7,13 @@
 #   bin/chunker-stats.sh                                           # defaults (docs/wikantik-pages)
 #   bin/chunker-stats.sh --pages-dir docs/wikantik-pages
 #   bin/chunker-stats.sh --chunker-max-tokens 1024 --chunker-merge-forward-tokens 200
-#   bin/chunker-stats.sh --help
+#   bin/chunker-stats.sh --help                                    # this text
+#   bin/chunker-stats.sh --jar-help                                # the CLI's own option list
+#
+# Builds wikantik-extract-cli (mvn install -DskipTests) when its jar is missing or older than
+# any Java source in the module, then runs com.wikantik.extractcli.ChunkerStatsCli with the
+# arguments unchanged. Reads the pages directory only; no database, no network.
+# Exit status is the CLI's (or Maven's when the build fails).
 
 set -euo pipefail
 

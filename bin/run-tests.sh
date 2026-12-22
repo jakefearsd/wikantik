@@ -63,7 +63,9 @@
 #   bin/run-tests.sh --help
 #
 # Exit code: 0 only if every phase/module that ran reached BUILD SUCCESS with no
-# test failures; non-zero otherwise. A per-run summary is written to
+# test failures; 1 otherwise; 2 for a bad argument or an unknown --module; 3 when another
+# run holds the checkout's lock (.test-suite-logs/.run.lock); 130/143 after INT/TERM while the
+# embedder is up. A per-run summary is written to
 # .test-suite-logs/report.txt (WIKANTIK_TEST_SUITE_LOG_DIR overrides the directory)
 # and printed at the end.
 set -uo pipefail   # NOT -e: we want to run every module and aggregate, not bail early.
@@ -223,10 +225,9 @@ fi
 # A reader looking for "the last run" then reports a result that never happened.
 rm -f "${LOG_DIR}"/phase1-unit.log "${LOG_DIR}"/it-*.log "$REPORT" "${LOG_DIR}"/.manifest-start.*
 
-# Short --module name for the dense IT module (Task 4 creates
-# wikantik-it-tests/wikantik-it-test-dense). Single source of truth: used to
-# build its IT_MODULES entry below AND to gate the shared embedder further
-# down — only a dense run, or the full IT phase, actually needs it started.
+# Short --module name of the dense IT module (wikantik-it-tests/wikantik-it-test-dense).
+# Single source of truth: used to build its IT_MODULES entry below AND to gate the
+# shared embedder further down — only a dense run, or the full IT phase, needs it started.
 DENSE_MODULE="dense"
 
 # IT modules, longest first (custom-jdbc and custom-jdbc-editor run the two halves of the Selenide
@@ -265,21 +266,19 @@ EMBED_PROJECT="wikantik-embed-test"
 EMBED_COMPOSE="${REPO_DIR}/docker/docker-compose.embeddings.yml"
 
 # embeddings_model_ready() lives in bin/lib/embeddings.sh (shared with
-# deploy-local.sh) precisely so both callers use the same readiness gate: a bare
+# deploy-local.sh) so both callers use the same readiness gate: a bare
 # `curl .../api/tags` HTTP-200 check reports ready while the model pull is still
-# running in the background (Ollama answers 200 with an empty model list mid-pull)
-# — Tasks 1 and 2 both had to fix that exact trap. Sourcing has no side effects
-# beyond defining functions/constants.
+# running in the background (Ollama answers 200 with an empty model list mid-pull).
+# Sourcing has no side effects beyond defining functions/constants.
 # shellcheck disable=SC1091
 source "${REPO_DIR}/bin/lib/embeddings.sh"
 
 # Readiness budget. A warm machine (model already in the ollama-models volume)
 # is ready in seconds; the long pole is a COLD machine, where the first run
-# downloads ~600 MB before /api/tags ever lists the tag. The PREVIOUS 360s budget
-# was tight enough that a household broadband link (~20 Mbit) could lose the race, and
-# losing it fails the whole gate for a reason that is not a test failure — so the
-# budget is 900s. It costs nothing on a warm machine, which exits the loop on
-# the first iteration; only a genuinely-stuck pull ever pays it.
+# downloads ~600 MB before /api/tags ever lists the tag. A household broadband link
+# (~20 Mbit) can lose a shorter race, and losing it fails the whole gate for a reason
+# that is not a test failure, hence 900s. It costs nothing on a warm machine, which
+# exits the loop on the first iteration; only a genuinely-stuck pull ever pays it.
 EMBED_READY_TRIES=450     # x 2s sleep = 900s
 EMBED_READY_SLEEP=2
 
@@ -333,23 +332,20 @@ embed_stop() {
 }
 
 # Sweep a leftover embedder container from a PREVIOUSLY KILLED run before
-# starting a fresh one. Every IT module's own pom already runs a
-# pg-cleanup-stale sweep at `initialize` for its pgvector container; nothing
-# equivalent existed for the shared embedder, so a run that was cancelled
-# hard enough to skip embed_stop (e.g. SIGKILL, or a crash before the INT/TERM
-# traps below were even installed) left a `wikantik-embed-test` container
-# running forever, quietly bound to port 11435. `docker compose … stop` is
-# idempotent (exits 0 with nothing to stop), so `|| true` here is purely
-# defensive; either way this must never fail the script.
+# starting a fresh one. Every IT module's own pom runs a pg-cleanup-stale sweep
+# at `initialize` for its pgvector container, but nothing else covers the shared
+# embedder: a run cancelled hard enough to skip embed_stop (SIGKILL, or a crash
+# before the INT/TERM traps below were installed) leaves a `wikantik-embed-test`
+# container running, bound to port 11435. `docker compose … stop` is idempotent
+# (exits 0 with nothing to stop), so `|| true` is purely defensive; this must
+# never fail the script.
 #
-# Deliberately the SAME invocation as embed_stop. It used to be `down`, which
-# looked equivalent because neither passes `-v` so the ~600 MB
-# wikantik-embed-test_ollama-models cache survives either way — but `down`
-# REMOVES the container, and removing the last container referencing a named
-# volume leaves that volume DANGLING, which is exactly what `docker volume
-# prune` collects. Stopping releases port 11435 just the same while keeping the
-# volume referenced, and the following `up -d` restarts the existing container
-# rather than recreating it.
+# Deliberately the SAME invocation as embed_stop, and `stop` rather than `down`,
+# for the same reason: `down` REMOVES the container, and removing the last
+# container referencing a named volume leaves that volume DANGLING, which is what
+# `docker volume prune` collects (here, the ~600 MB wikantik-embed-test_ollama-models
+# cache). Stopping releases port 11435 just the same while keeping the volume
+# referenced, and the following `up -d` restarts the existing container.
 embed_preclean() {
   [[ -n "${IT_EMBED_URL}" ]] && return 0
   echo ">>> Sweeping any stale embedder container from a previous run"
@@ -393,15 +389,8 @@ CACHE_MVN=(-Dmaven.build.cache.enabled=true)  # Maven build cache (.mvn/); empti
 NO_CACHE=0       # --no-cache
 ONE_MODULE=""
 
-# Unit-phase build parallelism. It was 1C (one thread per core) until 2026-12-19. The prior
-# cap at 0.5C worked around intermittent "ForkStarter IOException: No value
-# present" crashes caused by a race condition in maven-surefire-junit5-tree-reporter
-# (ConsoleTreeReporter.testSetCompleted calling Optional.get() on an empty
-# Optional under parallel load). The reporter has been removed from the surefire
-# configuration (replaced by surefire's built-in plain reporter) and the TCP
-# fork-node (SurefireForkNodeFactory) added. Seven consecutive -T 1C runs produced
-# zero ForkStarter IOExceptions after the fix. Override with UNIT_PARALLELISM=1
-# (serial) if debugging a specific test ordering issue.
+# Unit-phase build parallelism. Override with UNIT_PARALLELISM=1 (serial) when debugging a test
+# ordering problem.
 #
 # Width is capped, not per-core: -T 1C with the POM's forkCount of 0.5C put 16 module threads and 8 test JVMs per
 # forking module on a 16-core workstation at once and made it unusable. The unit phase now runs 3 modules at a time
@@ -423,21 +412,18 @@ FORK_CPU_MVN=()
 # IT-phase parallelism (opt-in). Default 1 = the safe sequential per-module loop
 # (one module at a time). Set via --parallel N (preferred) or the IT_PARALLELISM
 # env var as a fallback default; an explicit --parallel flag wins. N>1 runs a
+# SINGLE `mvn install -Pintegration-tests -T N` reactor over all IT modules at
+# once; each module reserves its own free ports + uniquely-named pgvector
+# container (build-helper reserve-network-port), so they do not collide.
+#
 # Every IT invocation below runs `clean install`, never a bare `install`. An IT
 # module builds by OVERLAYING wikantik-war, and the war plugin will happily reuse
 # an exploded overlay left in target/ from a previous build instead of rebuilding
 # it. The module then deploys a WAR whose jars are older than the code under test:
-# observed 2026-09-09 on the opt-in Authentik suite, where a pre-2.4.18
-# ApiKeyService (no MCP_READ constant) made KnowledgeMcpInitializer throw
-# NoSuchFieldError at context init. The context never started, so every request —
-# including Authentik's SCIM sync — got Tomcat's HTML 404, and the suite failed
-# 60s later with a timeout that named none of that. Re-running the same module
-# with `clean` passed in 3.5s. A stale overlay can just as easily produce a false
-# PASS against code that is no longer in the tree, which is the worse outcome.
-# SINGLE `mvn install -Pintegration-tests -T N` reactor over all IT modules at
-# once; each module reserves its own free ports + uniquely-named pgvector
-# container (build-helper reserve-network-port), so they no longer collide.
-# One Maven process, so the surefire/failsafe fork-node fix handles the forks.
+# the context fails at startup (e.g. a NoSuchFieldError from an outdated class), every
+# request gets Tomcat's HTML 404, and the suite fails later with a timeout that names
+# none of that. A stale overlay can just as easily produce a false PASS against code
+# that is no longer in the tree, which is the worse outcome.
 IT_PARALLELISM_SOURCE="default"
 [ -n "${IT_PARALLELISM:-}" ] && IT_PARALLELISM_SOURCE="env"
 IT_PARALLELISM="${IT_PARALLELISM:-1}"
@@ -501,16 +487,13 @@ COLLAB_MVN=()
 # Kill only OUR stray maven/surefire/cargo JVMs — never the dev Tomcat or app.jar,
 # and never a build that belongs to a DIFFERENT checkout.
 #
-# This used to be a single `pkill -9 -f "surefire.*booter|plexus.classworlds|
-# org.codehaus.cargo"`, which did not do what its comment claimed:
-# `plexus.classworlds` is Maven's launcher class, so it is on the command line
-# of every mvn on the machine. Since run_step calls this before every phase and
-# every module, a run of this suite repeatedly SIGKILLed unrelated builds —
-# another repo's, another checkout of this one, or a concurrent build in this
-# tree (observed 2026-08-19: an `mvn clean install` died exit 137 mid-cyclonedx
-# while the shell suite was exercising `--module dense`).
+# A blanket `pkill -f` on the markers below would be wrong: `plexus.classworlds`
+# is Maven's launcher class, so it is on the command line of every mvn on the
+# machine, and run_step calls this before every phase and every module, so it
+# would SIGKILL unrelated builds (another repo's, another checkout of this one,
+# or a concurrent build in this tree).
 #
-# The markers still select candidates, but a candidate is only killed when its
+# The markers select candidates, but a candidate is only killed when its
 # own command line also names THIS checkout. All three carry that evidence:
 # maven has -Dmaven.multiModuleProjectDirectory=$REPO_DIR, a surefire booter
 # has the module's target path, cargo has a catalina.base under the repo.
@@ -808,10 +791,10 @@ fi
 
 # --all: build ONE image of this checkout for the Docker suites (compat, blue/green) from the WAR Phase 1 just
 # built and tested: the Dockerfile's runtime stage plus that WAR (docker/Dockerfile.prebuilt-war), not a second
-# Maven build inside Docker. Before this, compat compiled the tree again (twice) and blue/green tested whatever
-# wikantik:latest happened to be, which on a release gate was the previous release. Tags are per checkout and
-# overwritten by the next run (the base is kept as the layer cache). No image (Phase 1 failed, or the build
-# failed): compat builds from source as before and blue/green uses wikantik:latest, warning when it is stale.
+# Maven build inside Docker, so both suites test the code that just passed Phase 1 rather than whatever
+# wikantik:latest happens to be. Tags are per checkout and overwritten by the next run (the base is kept as
+# the layer cache). No image (Phase 1 failed, or the build failed): compat builds from source and blue/green
+# uses wikantik:latest, warning when it is stale.
 GATE_IMAGE=""
 build_gate_image() {
   local id base img log ctx t0 rc=0 dur
@@ -851,9 +834,7 @@ fi
 # --module runs (rest, sso, custom-jdbc, scim-fullloop, ha)
 # have nothing to do with embeddings — starting it for e.g. --fullloop would
 # add up to the full embed_start readiness budget (EMBED_READY_TRIES x
-# EMBED_READY_SLEEP, above) of dead wait for no reason. Named rather than
-# numbered on purpose: this comment previously hard-coded 360s and went stale
-# the moment that budget was raised.
+# EMBED_READY_SLEEP, above) of dead wait for no reason.
 if [ "$RUN_IT" = 1 ] || [ "$ONE_MODULE" = "$DENSE_MODULE" ]; then
   embed_preclean         # sweep a leftover container from a previously killed run
   embed_start || true   # the dense module fails loudly on its own if this did not work

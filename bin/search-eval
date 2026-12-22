@@ -4,7 +4,13 @@ search-eval — retrieval quality evaluation for Wikantik.
 
 Reads a CSV of (query, ideal_page, notes) and measures how well the wiki's
 /api/search endpoint ranks the ideal page. Reports recall@5, recall@20, MRR,
-and a per-category breakdown. Tests whatever retriever is currently deployed.
+and a per-category breakdown ("notes" is the category). Tests whatever retriever
+is currently deployed. Read-only against the wiki; queries that error are listed
+in the report and excluded from the metrics.
+
+The CSV needs no header row; lines starting with "#" are comments. The default
+file is eval/retrieval-queries.csv under the repository root; a relative
+--queries path is resolved against that root, not the current directory.
 
 Usage:
     bin/search-eval
@@ -116,6 +122,7 @@ def load_test_properties(path: Path) -> tuple[str | None, str | None]:
 # --- Queries ---------------------------------------------------------------
 
 def load_queries(path: Path) -> list[EvalCase]:
+    """Parse the queries CSV; rows missing the query or the ideal page are dropped."""
     cases: list[EvalCase] = []
     with path.open(newline="") as fh:
         reader = csv.reader(fh)
@@ -152,6 +159,7 @@ def rank_of(results: list[dict], ideal_page: str) -> int:
 
 def evaluate(client: WikiClient, cases: list[EvalCase], limit: int,
              progress: bool = True) -> list[EvalResult]:
+    """Run every case against /api/search. A failing request becomes a rank -2 result, never an exception."""
     results: list[EvalResult] = []
     for i, case in enumerate(cases, start=1):
         if progress:
@@ -174,6 +182,7 @@ def evaluate(client: WikiClient, cases: list[EvalCase], limit: int,
 # --- Metrics ---------------------------------------------------------------
 
 def summarize(results: list[EvalResult]) -> Summary:
+    """Recall and MRR over answered queries (hits and misses); errored queries (rank -2) are left out."""
     valid = [r for r in results if r.rank >= 0 or r.rank == -1]  # include misses
     n = len(valid)
     if n == 0:

@@ -10,12 +10,22 @@
 # Usage:
 #   nas-pull.sh [--env FILE] [--dry-run]
 #     --env FILE   config file to source (default: ./nas-pull.env)
-#     --dry-run    print the rsync command (with --dry-run) and skip prune/heartbeat
+#     --dry-run    print the rsync command that would run and exit; nothing is pulled,
+#                  pruned or reported
 #   nas-pull.sh --help
 #
 # Config (see nas-pull.env.example): DOCKER1_HOST, DOCKER1_USER,
-# DOCKER1_BACKUP_DIR, SSH_KEY, NAS_DEST, NAS_RETAIN_*_DAYS, LOKI_URL,
-# PUSHGATEWAY_URL.
+# DOCKER1_BACKUP_DIR (required, but only checked for being set), SSH_KEY,
+# REMOTE_SRC_PATH, NAS_DEST, NAS_RETAIN_{DAILY,WEEKLY,MONTHLY}_DAYS,
+# TEXTFILE_DIR, LOKI_URL, PUSHGATEWAY_URL.
+#
+# Steps: rsync the backup tree into NAS_DEST; check checksums.sha256 of the
+# newest snapshot (LATEST) in each tier; delete snapshot directories older than
+# the tier's retention (by mtime); publish the heartbeat (textfile, then Loki or
+# Pushgateway, each optional). A failed heartbeat push only warns.
+# Exit: 0 pulled and verified; 1 env file missing or a checksum failed (the
+# heartbeat is still written, reporting the failure); 2 unknown argument;
+# otherwise the failing command's status (rsync error, unset required variable).
 set -euo pipefail
 
 case "${1:-}" in
@@ -87,8 +97,9 @@ for tier in daily weekly monthly; do
 done
 
 # --- Prune to NAS retention ---
+# prune_tier <tier> <days>: remove snapshot directories of NAS_DEST/<tier> not modified for more than <days> days.
 prune_tier() {
-    tier="$1"; days="$2"
+    local tier="$1" days="$2" pruned
     [ -d "${NAS_DEST}/${tier}" ] || return 0
     pruned=$(find "${NAS_DEST}/${tier}" -mindepth 1 -maxdepth 1 -type d -mtime "+${days}" 2>/dev/null | wc -l)
     find "${NAS_DEST}/${tier}" -mindepth 1 -maxdepth 1 -type d -mtime "+${days}" -exec rm -rf {} + 2>/dev/null || true

@@ -15,7 +15,7 @@
 #   DB_NAME              wikantik        target database
 #   DB_APP_USER          wikantik        application role (created if absent)
 #   DB_APP_PASSWORD      (required)      password set on the application role
-#                                        (no default — must be specified before creating the role)
+#                                        (no default; needed only while the role does not exist yet)
 #   DB_MIGRATE_USER      migrate         migration role (created if absent)
 #   DB_MIGRATE_PASSWORD  (required)      password for the migration role.
 #                                        Required when bootstrapping the
@@ -29,7 +29,12 @@
 #
 # This script MUST be run by a PostgreSQL superuser because it creates
 # the database, creates the application role, and installs the pgvector
-# extension.
+# extension (the latter inside migration V004, run by migrate.sh).
+#
+# Changes: the database, the application role, its CONNECT/USAGE grants, every
+# schema migration (via migrate.sh) and, unless --no-migrate-role, the migrate
+# role (via create-migrate-user.sh). Exit: 0 done; 1 a required password is
+# missing or any psql/migrate step failed (set -e).
 set -euo pipefail
 
 NO_MIGRATE_ROLE=0

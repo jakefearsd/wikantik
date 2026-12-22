@@ -17,6 +17,27 @@
 #   bin/deploy-local.sh --upgrade-tomcat    # In-place upgrade Tomcat to ${TOMCAT_VERSION}
 #                                           #   (preserves all managed configs + data)
 #   bin/deploy-local.sh --help              # Show this help
+#   (Only the first argument is read; anything else is ignored.)
+#
+# Acts on: this machine only (tomcat/tomcat-11 under the repo, local Docker for the
+# embedder, the PostgreSQL named in .env / ROOT.xml). Not for a remote host.
+#
+# What it changes, in order: downloads Tomcat (fresh install, or --upgrade-tomcat, which
+# moves the old install to tomcat/tomcat-11.bak.<version>.<time> and prunes older
+# backups); installs the PostgreSQL JDBC driver; sources .env; may start the embeddings
+# container (compose project wikantik-embed-dev); renders the Tomcat config files that
+# are missing (existing ones are never overwritten, except a stale SameSite cookie
+# setting in conf/context.xml); stops Tomcat, rotates catalina.out, replaces
+# webapps/ROOT.war; runs bin/db/migrate.sh; seeds the dev admin account; starts Tomcat.
+# A failure after the stop leaves Tomcat down.
+#
+# Environment (usually from .env): POSTGRES_HOST/PORT/DB/USER (defaults localhost, 5432,
+# wikantik, wikantik), POSTGRES_PASSWORD (required, not CHANGEME), JAVA_HOME (JDK 25+),
+# WIKANTIK_LOCAL_EMBEDDINGS (default true), WIKANTIK_EMBEDDING_BASE_URL (default
+# http://localhost:11434), WIKANTIK_EMBEDDING_MODEL_TAG (default qwen3-embedding:0.6b).
+#
+# Exit codes: 0 deployed (a failed migration or seed only warns) · 1 a prerequisite or
+# download failed, or POSTGRES_PASSWORD is not set; any other failure aborts under set -e.
 #
 
 set -e
@@ -374,10 +395,8 @@ source "${SCRIPT_DIR}/lib/embeddings.sh"
 : "${WIKANTIK_EMBEDDING_BASE_URL:=http://localhost:11434}"
 : "${WIKANTIK_EMBEDDING_MODEL_TAG:=qwen3-embedding:0.6b}"
 
-# Host/port split and the is-this-machine test both live in bin/lib/embeddings.sh
-# so bin/tests/test-embeddings.sh can exercise them against real URLs rather than
-# a copy of the parsing. `${url##*:}` used to be inlined here and was wrong for a
-# URL with no port ("//localhost") and one with a trailing slash ("11434/").
+# Host/port split and the is-this-machine test live in bin/lib/embeddings.sh so
+# bin/tests/test-embeddings.sh can exercise them against real URLs.
 read -r EMBEDDING_HOST EMBEDDING_PORT <<< "$(embedding_url_split "${WIKANTIK_EMBEDDING_BASE_URL}")"
 if embedding_host_is_local "${EMBEDDING_HOST}"; then
     EMBEDDING_IS_LOCAL=true
@@ -478,8 +497,8 @@ else
     # An existing install predates the embedding setting and is never rewritten
     # wholesale, so a missing/stale value would otherwise persist silently.
     # repair_embedding_base_url (bin/lib/embeddings.sh) appends when the key is
-    # absent, auto-corrects only the one known-dead ini default, and otherwise
-    # warns rather than clobbering a value the operator may have set on purpose.
+    # absent, and otherwise only warns, never overwriting a value the operator
+    # may have set on purpose.
     if [[ "${WIKANTIK_LOCAL_EMBEDDINGS}" == "true" ]]; then
         repair_embedding_base_url "${PROPS_DEST}" "${WIKANTIK_EMBEDDING_BASE_URL}" "${WIKANTIK_EMBEDDING_MODEL_TAG}"
     fi
@@ -533,9 +552,7 @@ elif ! diff -q "${TOMCAT_CONTEXT_DEST}" "${CONFIG_DIR}/Tomcat-context.xml.templa
     # contents are clearly the stock file — any other state means the operator
     # has it the way they want — EXCEPT a stale sameSiteCookies value: a Strict
     # (or any non-template) SameSite policy silently breaks browser sessions
-    # (random logouts), so we always correct it to the template's value. This
-    # guard previously matched any sameSiteCookies line and so never fixed a
-    # stale Strict left over from an older template.
+    # (random logouts), so we always correct it to the template's value.
     tmpl_samesite="$(grep -oP 'sameSiteCookies="\K[^"]+' "${CONFIG_DIR}/Tomcat-context.xml.template" 2>/dev/null || true)"
     dest_samesite="$(grep -oP 'sameSiteCookies="\K[^"]+' "${TOMCAT_CONTEXT_DEST}" 2>/dev/null || true)"
     if ! grep -q "CookieProcessor sameSiteCookies" "${TOMCAT_CONTEXT_DEST}" 2>/dev/null; then

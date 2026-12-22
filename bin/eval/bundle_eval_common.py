@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Shared helpers for the bundle-retrieval eval harnesses in bin/eval/.
 
-Extracted to kill the copy-paste the 2026-06-19 code-quality pass flagged
-(norm 18x, the contiguous-sublist match 20x, load_corpus 18x, fetch_bundle 4x,
-load_chunk_section_map 2x, RRF fuse 2x, group_to_sections 2x, cid2slug 13x).
+Provides corpus loading (eval/bundle-corpus/queries.csv rows: query_id, query,
+category, gold_canonical_id, gold_heading_path), the live /api/bundle fetch, the
+gold-matching rule, and the offline RRF fusion and section grouping used by the sweeps.
+Paths such as DEFAULT_MAP and PAGES_DIR are relative, so run the harnesses from the
+repository root. The module has no side effects on import.
 
-Every function here reproduces the behaviour the harnesses already relied on:
+The matching rule everything shares:
 - gold/section heading-paths are matched as *contiguous sublists* (sublist),
   list/tuple-agnostic so callers can mix the two freely;
-- a "gold is covered" when a returned section shares its canonical_id AND its
+- a gold is "covered" when a returned section shares its canonical_id AND its
   heading-path is matched by sublist.
 """
 import csv

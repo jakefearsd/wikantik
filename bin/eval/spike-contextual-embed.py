@@ -11,6 +11,9 @@ comparable to the raw baseline on the current fixed index: 0.397@5 / 0.603@12 / 
 The context is built purely from frontmatter + heading_path (zero LLM calls) — the research
 prediction is that our structured metadata is exactly the disambiguation missing from raw
 chunk embeddings. Requires PG* env + the embedder. Pure Python.
+Optional argument `nosummary` drops the page summary from the context. Record of a finished spike:
+the embedder host (EMB1/EMBN) and the "RAW baseline" row are hard-coded from that run. Run from the
+repository root; psql reads the PG* variables.
 """
 import csv, glob, json, math, os, re, subprocess, sys, time, urllib.request
 from operator import mul

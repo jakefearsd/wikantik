@@ -14,8 +14,15 @@
 #                 key counts whether written flat, "log.level": ..., or nested,
 #                 {"log": {"level": ...}}). Optional: event.*, transaction.id,
 #                 trace.id.
+#                 At least JSON_COVERAGE_PASS percent of the sampled lines must parse
+#                 as JSON for a PASS; between JSON_COVERAGE_WARN and that is a WARN,
+#                 below it a FAIL. Without a log source both log checks are SKIP.
 #   4. (informational) whether trace.id appears at all in the sample (result
-#                 name: logs-trace-id).
+#                 name: logs-trace-id; WARN when absent, never FAIL).
+#
+# Result names, as printed and as keyed in --json output: health, metrics,
+# metrics-cardinality, logs-format, logs-trace-id. Each is PASS, FAIL, WARN or SKIP.
+# Read-only against the instance (two GETs); --log-cmd runs the given command via bash.
 #
 # Full contract text and rationale live on the wiki:
 #   - SimpleAgilityTelemetryContract  (the contract itself)

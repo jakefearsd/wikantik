@@ -13,6 +13,10 @@ the cycles went. This produces four views from one recording:
   monitor.txt       contended monitors (jdk.JavaMonitorEnter), by blocking site
 
 Usage: jfr-cpu-report.py <recording.jfr> <out_dir>
+
+Needs the JDK's `jfr` tool on PATH; creates out_dir if absent and overwrites the
+four files. Exit status: 0 on success (a missing event type only warns and gives
+an empty table), 2 on a wrong argument count.
 """
 import collections
 import pathlib
@@ -31,13 +35,10 @@ APP_PREFIX = 'com.wikantik.'
 def stream_jfr(jfr_bin, path, event, depth):
     """Yield `jfr print` stdout LINE BY LINE for one event type.
 
-    Streams deliberately. The previous version used subprocess.run(
-    capture_output=True), which holds the entire expansion of the recording in
-    one Python string — at --stack-depth 40 an allocation pass over ~23k events
-    is hundreds of MB of text, and it lands at the END of a profiling run when
-    the box is already loaded. That OOM-killed a 3-minute iteration on
-    2026-09-25 after the load phase had already completed, losing the run.
-    Memory is now bounded by one line regardless of recording size.
+    Streams deliberately, never capture_output=True: at --stack-depth 40 an
+    allocation pass over ~23k events expands to hundreds of MB of text, and the
+    report runs at the END of a profiling run when the box is already loaded.
+    Memory stays bounded by one line regardless of recording size.
     """
     try:
         proc = subprocess.Popen(
@@ -63,8 +64,8 @@ def split_samples(lines):
     """Yield the ordered frame list for each event in `jfr print` output.
 
     Events are separated by a line starting with the event name and '{'. Frames
-    are the indented lines inside the stackTrace block, outermost-first as JFR
-    prints them (leaf first).
+    are the indented lines inside the stackTrace block, in the order JFR prints
+    them: leaf first, outermost caller last.
     """
     frames = []
     in_stack = False

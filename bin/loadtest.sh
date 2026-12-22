@@ -26,6 +26,16 @@
 #
 # Credentials: loadtest/loadtest.env (copy from loadtest.env.example), with
 # admin credentials falling back to test.properties. No secrets are embedded.
+#
+# Environment (the caller's exports win over loadtest.env): BASE_URL (default
+# http://localhost:8080), LOADTEST_ENV_FILE, LOADTEST_ADMIN_USER / LOADTEST_ADMIN_PASS,
+# LOADTEST_MCP_KEY, LOADTEST_TOOLS_KEY, K6_PROMETHEUS_RW_SERVER_URL (set: also stream k6
+# metrics to Prometheus), GRAFANA_URL + GRAFANA_TOKEN (both set: post start/end annotations).
+#
+# Exit: k6's own exit status (non-zero when a threshold is broken); 2 for a bad profile or
+# option, k6 not installed, or credentials missing for --writes / --admin. --dry-run exits 0.
+# Runs k6 from loadtest/ against BASE_URL: it generates real load and, with --writes or --admin,
+# changes wiki content and settings there.
 set -euo pipefail
 
 REPO_ROOT="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"

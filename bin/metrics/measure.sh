@@ -7,6 +7,13 @@
 #
 #   bin/metrics/measure.sh                              # print to stdout
 #   bin/metrics/measure.sh --label phase_1 > out.json   # named snapshot
+#   bin/metrics/measure.sh --help
+#
+# Output (stdout): {"<label>": {captured_at, loc_main, registered_managers,
+# get_manager_callers_repo_wide, get_manager_callers_in_main, god_classes_over_800,
+# god_class_top10, test_engine_references_in_production, archunit_frozen_violations}}.
+# --label NAME sets the key (default baseline_<YYYY_MM_DD>). Always runs from the repo root,
+# reads sources only, writes nothing. Exit 2 on an unknown argument.
 #
 # Requires: bash, find, grep, awk, sort, wc. No jq dependency.
 # `head -n` legitimately closes its upstream early; pipefail would turn that
@@ -72,8 +79,8 @@ test_engine_references_in_production=$( grep -rln "TestEngine" \
     --include='*.java' wikantik-main/src/main 2>/dev/null | wc -l )
 
 archunit_frozen_violations=$( find wikantik-main/src/test/resources/archunit_store \
-    -type f ! -name 'stored.rules' 2>/dev/null \
-    -exec wc -l {} \; \
+    -type f ! -name 'stored.rules' \
+    -exec wc -l {} \; 2>/dev/null \
     | awk '{ sum += $1 } END { print sum+0 }' )
 
 # --- emit JSON -------------------------------------------------------------

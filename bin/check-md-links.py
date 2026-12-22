@@ -6,6 +6,12 @@ Usage: bin/check-md-links.py [--all] [--root DIR]
 Default scope is the maintained documentation: every tracked *.md except the
 wiki corpus, historical/design records and generated or third-party trees.
 --all widens to every tracked *.md except the wiki corpus and only reports.
+
+Output: one `<file>:<line>: broken link -> <target>` line per problem on stdout (--all adds a
+count line on stderr). Exit 1 when the default scope has any broken link; 0 otherwise, and always
+0 under --all. Only relative targets are resolved against the filesystem (a leading "/" means the
+repository root); anchors, query strings, external schemes and in-page "#" links are not checked,
+and links inside code fences or inline code are ignored. Reads `git ls-files`; writes nothing.
 """
 import argparse
 import re
@@ -27,6 +33,7 @@ INLINE_CODE = re.compile(r"`[^`]*`")
 
 
 def in_scope(rel: str, widen: bool) -> bool:
+    """Whether the repo-relative path is checked; `widen` is the --all scope."""
     if any(rel.startswith(p) for p in EXCLUDE_ALWAYS):
         return False
     if widen:
@@ -39,6 +46,7 @@ def is_external(target: str) -> bool:
 
 
 def targets(text: str):
+    """Yield (line number, link target) for each inline link and reference definition outside code."""
     in_fence = False
     for lineno, line in enumerate(text.splitlines(), start=1):
         if FENCE.match(line):

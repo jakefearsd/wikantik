@@ -16,6 +16,14 @@
 # inside a Claude session) so the prompt is answerable. Both halves are copied
 # inside that ONE session, so you are prompted once, not twice.
 #
+# What it changes on MKT_HOST: rsyncs the two trees to the unprivileged staging
+# dirs, then, in the one sudo session, `cp -r`s marketing into the docroot (never
+# deleting, since /site lives beneath it), removes the pages named in
+# RETIRED_PATHS, `rsync --delete`s the code-health site into ${MKT_DOCROOT}/site/
+# and chowns the docroot to MKT_OWNER. It finishes by curling key paths on the
+# origin (MKT_ORIGIN_PORT, Host: www.wikantik.com) and fails unless each is 200.
+# A run that dies mid-way can leave staging updated but the docroot half-copied.
+#
 # The code-health site is only published if it has been built. If
 # target/staging/ is absent this script publishes marketing, prints a loud
 # SKIPPED notice, and still exits 0 — a missing local build must not block a

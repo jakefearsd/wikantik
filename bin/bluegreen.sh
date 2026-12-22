@@ -102,6 +102,8 @@ SLOTS=(wikantik-blue wikantik-green)
 SUPPORT_LABEL="com.wikantik.ha.lease-supported"
 VERSION_LABEL="org.opencontainers.image.version"
 COMPOSE_FILES=(docker-compose.yml docker-compose.prod.yml docker-compose.bluegreen.yml)
+# The same compose command as `dc`, spelled out for the by-hand recovery steps that messages tell an operator to run.
+COMPOSE_HINT="docker compose -f ${COMPOSE_FILES[0]} -f ${COMPOSE_FILES[1]} -f ${COMPOSE_FILES[2]}"
 
 # The lease row (migration V101). Clearing the hold is the app's own statement (JdbcLeaseStore
 # SET_HOLD with false): the hold window resets only when the hold was set. `hold` on the right is
@@ -464,7 +466,7 @@ wait_standby() {
             if holds_lease_row "${svc}"; then WAITED=active; return 0; fi
             err "${svc} answers readiness 200 but does not hold the lease (it is not a lease-mode standby): removing it now."
             if ! remove_svc "${svc}"; then
-                die "${svc} answers readiness 200 beside the active container and could NOT be removed: two writers. Remove it by hand: docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.bluegreen.yml rm -s -f ${svc}"
+                die "${svc} answers readiness 200 beside the active container and could NOT be removed: two writers. Remove it by hand: ${COMPOSE_HINT} rm -s -f ${svc}"
             fi
             WAITED=rogue
             return 0
@@ -572,7 +574,7 @@ enable_undo_blue() {
     local ok=1
     say "removing wikantik-blue and clearing the hold; the single container keeps serving."
     if ! remove_svc wikantik-blue; then
-        die "enable failed: $1. wikantik-blue could NOT be removed, so the hold stays set (cleared, wikantik-blue would take the lease beside the single wikantik container: two writers); wikantik never stopped and serves. Remove it by hand: docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.bluegreen.yml rm -s -f wikantik-blue; then, with no slot container left, clear the hold: bin/bluegreen.sh clear-hold"
+        die "enable failed: $1. wikantik-blue could NOT be removed, so the hold stays set (cleared, wikantik-blue would take the lease beside the single wikantik container: two writers); wikantik never stopped and serves. Remove it by hand: ${COMPOSE_HINT} rm -s -f wikantik-blue; then, with no slot container left, clear the hold: bin/bluegreen.sh clear-hold"
     fi
     clear_hold || { err "could not clear the hold; clear it with: bin/bluegreen.sh clear-hold"; ok=0; }
     (( ok )) || die "enable failed: $1. Restoring was incomplete (see above); wikantik never stopped."
@@ -611,7 +613,7 @@ cmd_enable() {
     for s in "${SLOTS[@]}" proxy; do
         ctr_info "${s}"
         if [[ "${C_STATE}" != absent ]]; then
-            die "a ${s} container exists (${C_STATE}) although the topology is single; refusing. Remove it first: docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.bluegreen.yml rm -s -f ${s}"
+            die "a ${s} container exists (${C_STATE}) although the topology is single; refusing. Remove it first: ${COMPOSE_HINT} rm -s -f ${s}"
         fi
     done
     ctr_info wikantik
@@ -919,7 +921,7 @@ cmd_clear_hold() {
         done
     fi
     if (( ${#slots[@]} )); then
-        die "refusing: the single wikantik container is ${single} beside ${slots[*]} (an interrupted enable); cleared, the hold would let a slot take the lease and write beside it. Remove the slot first: bin/bluegreen.sh disable when the topology is blue/green, otherwise docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.bluegreen.yml rm -s -f <slot>. Never clear the hold beside the single container."
+        die "refusing: the single wikantik container is ${single} beside ${slots[*]} (an interrupted enable); cleared, the hold would let a slot take the lease and write beside it. Remove the slot first: bin/bluegreen.sh disable when the topology is blue/green, otherwise ${COMPOSE_HINT} rm -s -f <slot>. Never clear the hold beside the single container."
     fi
     say "clearing the hold (and the hold window, when the hold was set): a slot may take the lease again."
     clear_hold || die "could not clear the hold (is the db up, and is there an ha_lease 'active' row? migration V101)."

@@ -23,12 +23,22 @@
 # the audit hash chain re-anchors on the oldest surviving row automatically.
 #
 # Usage: audit-retention.sh [--dry-run] [--status] [--help]
+#   --dry-run  print the partition DDL and the archive+drop list; run nothing that changes the database
+#   --status   print the cutoff month and the existing partitions; change nothing
 #
 # Env (defaults):
 #   DB_NAME=wikantik  PGHOST=localhost  PGPORT=5432  PGUSER=migrate  PGPASSWORD=
 #   AUDIT_RETENTION_MONTHS=84      keep this many months; older partitions purged
 #   AUDIT_PARTITION_LOOKAHEAD=3    months of future partitions to pre-create
 #   AUDIT_ARCHIVE_DIR=            dir the off-box backup captures (required to drop)
+#
+# Changes: creates audit_log_YYYY_MM partitions (current month through LOOKAHEAD ahead); for each
+# managed partition older than the cutoff, pg_dump's it to $AUDIT_ARCHIVE_DIR/<partition>_<UTC stamp>.dump,
+# checks the dump with pg_restore --list, and only then DROPs the table. A failed or unverifiable
+# archive leaves the partition in place and the run continues (a pg_dump error aborts the run, set -e);
+# without AUDIT_ARCHIVE_DIR nothing is dropped.
+# Exit: 0 done (also when the drop phase is skipped because RETENTION_MONTHS < 1); 2 unknown argument;
+# any other non-zero is the failing psql/pg_dump/date call (set -e).
 set -euo pipefail
 
 DB_NAME="${DB_NAME:-wikantik}"
@@ -43,7 +53,7 @@ DRY_RUN=0; STATUS=0
 case "${1:-}" in
   --dry-run) DRY_RUN=1 ;;
   --status)  STATUS=1 ;;
-  --help) sed -n '18,35p' "$0"; exit 0 ;;
+  --help) sed -n '18,41p' "$0"; exit 0 ;;
   "" ) ;;
   *) echo "unknown argument: $1 (try --help)" >&2; exit 2 ;;
 esac

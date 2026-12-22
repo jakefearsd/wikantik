@@ -23,6 +23,9 @@
 # Usage:
 #   ./create-migrate-user.sh
 #
+# Exit: 0 done; 1 cannot connect as the superuser, or the database does not exist;
+# 2 DB_MIGRATE_PASSWORD is unset; any other failing psql call exits non-zero (set -e).
+#
 # Environment variables (with defaults):
 #   DB_NAME              wikantik     target database (must already exist)
 #   DB_MIGRATE_USER      migrate      role to create

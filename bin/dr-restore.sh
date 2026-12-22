@@ -41,6 +41,17 @@
 # Environment:
 #   WIKANTIK_IMAGE   registry image (default: ghcr.io/jakefearsd/wikantik)
 #
+# Prod guard: when remote.env in the repo root names REMOTE_HOST, a TARGET that
+# is that name, or resolves to the same address, is refused unless --force.
+#
+# What it changes: on TARGET it writes ~/wikantik/{repo,pages,backups} (or the
+# paths in --env-file), loads the image, starts Postgres and the app with
+# docker compose, and overwrites the database and pages from the snapshot. On
+# the snapshot host and on this box it only reads (docker pull/tag/save).
+#
+# Exit codes: 0 restored and smoke-tested (or dry run) · 1 any step failed ·
+# 2 --env-file is not a replica's (before any remote call)
+#
 # Teardown afterwards (on the target):
 #   cd ~/wikantik/repo && docker compose -f docker-compose.yml \
 #       -f docker-compose.prod.yml down -v

@@ -10,6 +10,8 @@ canonical_id and a heading-path that contains the gold's segments as a sublist).
 Usage:
   python3 bin/eval/spike-kg-rerank.py <base_url> [--slice ids.txt] [--out out.json] [--label off|on]
   default base_url: http://localhost:8080 ; default slice: all RELATIONAL questions
+Record of a finished experiment: the KG graph rerank it measured was removed, so there is
+no longer a graph.boost setting to flip. Run from the repository root (corpus path is relative).
 """
 import json
 import sys

@@ -7,6 +7,14 @@ survivors  every SURVIVED / NO_COVERAGE mutant, grouped by class, with the sourc
 tests      per test class: mutants it kills, mutants only it kills, and its surefire run time;
            then the test methods that cover mutants but kill none, and a greedy minimum test set
 classes    mutation score per class, worst first
+all        (default) classes, then survivors, then tests
+
+Reads <module>/target/<reports>/mutations.xml (written by bin/mutation-test.sh; <reports> is
+pit-reports unless --reports=NAME names a per-package directory such as pit-reports-auth),
+source lines from <module>/src/main/java, and surefire timings from <module>/target/surefire-reports.
+--desc adds PIT's mutation description under each survivor. Prints to stdout, writes nothing.
+Run from the repository root. Exit: 2 with no module argument (usage is printed); a missing
+mutations.xml raises.
 """
 import collections
 import os
@@ -54,6 +62,7 @@ def load(module):
 
 
 def source_line(module, cls, file, line, cache={}):
+    # `cache` is a deliberate memo shared across calls: each source file is read once per run.
     pkg = cls.rsplit('.', 1)[0].replace('.', '/')
     p = os.path.join(module, 'src', 'main', 'java', pkg, file)
     if p not in cache:
@@ -167,6 +176,7 @@ def tests(module, ms):
             print(f'    {c}')
 
 
+# Report directory under <module>/target; main() overrides it from --reports=. Read by load().
 REPORTS = 'pit-reports'
 
 

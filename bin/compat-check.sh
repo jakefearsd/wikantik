@@ -268,7 +268,8 @@ port_of() {   # port_of CONTAINER -> host port Docker chose for 8080
     docker port "$1" 8080/tcp 2>/dev/null | head -1 | sed -E 's/.*:([0-9]+)$/\1/'
 }
 
-# wait_up CONTAINER BASE_VAR : poll /api/health. Returns 0 up, 1 container stopped, 2 timed out.
+# wait_up CONTAINER : poll /api/health on the host port Docker published. Returns 0 up (and sets
+# BASE to its URL), 1 container stopped, 2 timed out.
 wait_up() {
     local c="$1" deadline=$(( SECONDS + HEALTH_TIMEOUT )) port body
     while (( SECONDS < deadline )); do
@@ -319,13 +320,13 @@ if [[ -n "${COMPAT_NEW_IMAGE:-}" ]]; then
     docker image inspect "${NEW_IMAGE}" >/dev/null 2>&1 || cannot_run "COMPAT_NEW_IMAGE ${NEW_IMAGE} is not a local image"
     say "using ${NEW_IMAGE} as the new build (COMPAT_NEW_IMAGE; not built here, not removed)"
 else
-say "building ${NEW_IMAGE} from ${ROOT} (this takes several minutes)"
-bounded "${BUILD_TIMEOUT}" docker build --rm --force-rm --target build -t "${BUILD_IMAGE}" "${ROOT}" >"${WORK}/build-stage.log" 2>&1 \
-    || { tail -30 "${WORK}/build-stage.log" >&2; cannot_run "the build stage failed or timed out (log: ${WORK}/build-stage.log)"; }
-IMAGES+=("${BUILD_IMAGE}")
-bounded "${BUILD_TIMEOUT}" docker build --rm --force-rm -t "${NEW_IMAGE}" "${ROOT}" >"${WORK}/build.log" 2>&1 \
-    || { tail -30 "${WORK}/build.log" >&2; cannot_run "the image build failed or timed out (log: ${WORK}/build.log)"; }
-IMAGES+=("${NEW_IMAGE}")
+    say "building ${NEW_IMAGE} from ${ROOT} (this takes several minutes)"
+    bounded "${BUILD_TIMEOUT}" docker build --rm --force-rm --target build -t "${BUILD_IMAGE}" "${ROOT}" >"${WORK}/build-stage.log" 2>&1 \
+        || { tail -30 "${WORK}/build-stage.log" >&2; cannot_run "the build stage failed or timed out (log: ${WORK}/build-stage.log)"; }
+    IMAGES+=("${BUILD_IMAGE}")
+    bounded "${BUILD_TIMEOUT}" docker build --rm --force-rm -t "${NEW_IMAGE}" "${ROOT}" >"${WORK}/build.log" 2>&1 \
+        || { tail -30 "${WORK}/build.log" >&2; cannot_run "the image build failed or timed out (log: ${WORK}/build.log)"; }
+    IMAGES+=("${NEW_IMAGE}")
 fi
 
 # ---- 1. database, pages -----------------------------------------------------------------------

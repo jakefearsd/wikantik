@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Verify every gold (canonical_id + heading-path sublist) in a corpus CSV resolves to a
 real section in chunk-section-map.tsv. Fails loudly on any unresolvable gold.
-Usage: python3 bin/eval/verify-golds.py eval/bundle-corpus/queries-identifiers.csv"""
+Usage: python3 bin/eval/verify-golds.py eval/bundle-corpus/queries-identifiers.csv
+Run from the repository root (the section map path is relative). Reads files only.
+Exit: 0 all golds resolve; 1 at least one is listed as UNRESOLVABLE; a missing corpus
+argument raises IndexError."""
 import csv, sys
 from bundle_eval_common import norm, sublist, load_chunk_section_map
 CORPUS = sys.argv[1]

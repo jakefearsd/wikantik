@@ -20,6 +20,15 @@
 #   --no-load        record JFR without driving load (idle baseline)
 #   -h | --help      this help
 #
+# Environment (same precedence as bin/loadtest.sh; the caller's exports win over loadtest.env):
+#   LOADTEST_ENV_FILE        settings file (default loadtest/loadtest.env)
+#   BASE_URL                 target when --base-url is not given
+#   LOADTEST_ADMIN_USER/_PASS  admin login for /admin/profiling/jfr/*; default from test.properties
+#   LOADTEST_REMOTE_HOST     run k6 over ssh on that host instead of here (see the comment below)
+#   SLUGS_FILE               page-slug list passed to the local k6 run (default ./slugs.local.txt)
+# Exit: 0 done; 1 JFR could not be started or the downloaded recording is empty; 2 bad option.
+# The k6 run's own exit status is ignored, so a failed load still yields a recording and report.
+#
 # Output lands in loadtest/results/<label>/:
 #   k6.log            full k6 output
 #   <label>.jfr       the recording

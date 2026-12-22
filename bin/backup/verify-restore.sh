@@ -2,19 +2,25 @@
 #
 # verify-restore.sh — prove a backup snapshot is restorable.
 #
-# Spins up a throwaway PostgreSQL (pgvector) container, loads db.sql from a
-# snapshot, extracts pages.tar.gz to a temp dir, asserts core-table row counts
-# and that the page count matches backup-status.json, then tears everything
-# down. Touches no real database or page tree.
+# Checks the snapshot's checksums, spins up a throwaway PostgreSQL (pgvector)
+# container, loads db.sql.gz (or a legacy db.sql) from it, asserts the users,
+# kg_content_chunks and page_canonical_ids tables exist and users is non-empty,
+# extracts pages.tar.gz to a temp dir and checks the page count against
+# backup-status.json, then removes the container (with its anonymous volume) and
+# the temp dir. Touches no real database or page tree.
 #
 # Usage:
 #   verify-restore.sh /path/to/backups/daily/2026-05-23   # explicit snapshot
 #   verify-restore.sh /path/to/backups/daily              # uses LATEST
 #   verify-restore.sh --help
 #
-# Exit status: 0 if the snapshot restores and verifies; non-zero otherwise.
+# Environment: VERIFY_PG_IMAGE  image for the throwaway database (default pgvector/pgvector:0.8.7-pg19);
+#              keep it at the major version the dump was taken from.
 #
-# Requires: docker, and a snapshot dir containing db.sql, pages.tar.gz,
+# Exit status: 0 if the snapshot restores and verifies; non-zero otherwise
+# (1 for a failed check, with the reason on stdout; a missing argument exits 1 too).
+#
+# Requires: docker, and a snapshot dir containing db.sql.gz (or db.sql), pages.tar.gz,
 # checksums.sha256, and (optionally) backup-status.json.
 set -euo pipefail
 

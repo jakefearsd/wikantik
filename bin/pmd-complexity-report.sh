@@ -18,6 +18,11 @@
 #   bin/pmd-complexity-report.sh                 # whole default reactor (needs `mvn install -DskipTests` once)
 #   bin/pmd-complexity-report.sh wikantik-scim   # one or more modules (-pl list)
 #
+# Output (stdout): one `<rule> <file>:<line> <message>` line per finding, grouped by rule and worst
+# score first, then `N violations`; with no module arguments, also the stale baseline entries.
+# Reads each module's target/pmd.xml; modules without one are skipped silently. Changes no tracked
+# file (the empty baseline is a temp file, removed on exit). Exit status: Maven's, else Python's.
+#
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

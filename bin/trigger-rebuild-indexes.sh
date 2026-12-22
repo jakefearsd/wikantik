@@ -18,6 +18,11 @@
 #   credentials   read from test.properties at the repo root
 #                 (test.user.login + test.user.password). See CLAUDE.md
 #                 > Manual Testing Credentials.
+#
+# Exit: 0 request sent (the rebuild-indexes HTTP status is printed, not checked);
+#       1 login rejected; 2 test.properties or its credentials missing.
+# Changes the target wiki's state (starts the async rebuild); writes only temp files,
+# removed on exit.
 
 set -euo pipefail
 
@@ -46,37 +51,36 @@ if [[ -z "${WIKI_USER}" || -z "${WIKI_PASSWORD}" ]]; then
 fi
 
 COOKIE_JAR="$(mktemp)"
-trap 'rm -f "${COOKIE_JAR}" /tmp/login.json' EXIT
+LOGIN_RESPONSE="$(mktemp)"
+trap 'rm -f "${COOKIE_JAR}" "${LOGIN_RESPONSE}"' EXIT
+
+# POST /api/auth/login; leaves the session cookie in ${COOKIE_JAR} and exits 1 (printing the
+# response body) on any status other than 200.
+login() {
+    local code
+    code=$(curl -sS -c "${COOKIE_JAR}" \
+        -H "Content-Type: application/json" \
+        -d "{\"username\":\"${WIKI_USER}\",\"password\":\"${WIKI_PASSWORD}\"}" \
+        -o "${LOGIN_RESPONSE}" -w "%{http_code}" \
+        "${WIKI_URL}/api/auth/login")
+    if [[ "${code}" != "200" ]]; then
+        echo "Login failed (HTTP ${code}):" >&2
+        cat "${LOGIN_RESPONSE}" >&2; echo >&2
+        exit 1
+    fi
+}
 
 # `status` subcommand polls index-status. Login still required because the
 # admin endpoint is auth-gated.
 if [[ "${1:-}" == "status" ]]; then
-    LOGIN_CODE=$(curl -sS -c "${COOKIE_JAR}" \
-        -H "Content-Type: application/json" \
-        -d "{\"username\":\"${WIKI_USER}\",\"password\":\"${WIKI_PASSWORD}\"}" \
-        -o /tmp/login.json -w "%{http_code}" \
-        "${WIKI_URL}/api/auth/login")
-    if [[ "${LOGIN_CODE}" != "200" ]]; then
-        echo "Login failed (HTTP ${LOGIN_CODE}):" >&2
-        cat /tmp/login.json >&2; echo >&2
-        exit 1
-    fi
+    login
     curl -sS -b "${COOKIE_JAR}" "${WIKI_URL}/admin/content/index-status"
     echo
     exit 0
 fi
 
 echo "POST ${WIKI_URL}/api/auth/login"
-LOGIN_CODE=$(curl -sS -c "${COOKIE_JAR}" \
-    -H "Content-Type: application/json" \
-    -d "{\"username\":\"${WIKI_USER}\",\"password\":\"${WIKI_PASSWORD}\"}" \
-    -o /tmp/login.json -w "%{http_code}" \
-    "${WIKI_URL}/api/auth/login")
-if [[ "${LOGIN_CODE}" != "200" ]]; then
-    echo "Login failed (HTTP ${LOGIN_CODE}):" >&2
-    cat /tmp/login.json >&2; echo >&2
-    exit 1
-fi
+login
 echo "  login OK"
 
 echo "POST ${WIKI_URL}/admin/content/rebuild-indexes"

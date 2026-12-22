@@ -11,6 +11,8 @@ Configs isolate the two axes:
   (240, 60)  coarser, with overlap -> vs (120,*) tests size
 
 A section is covered if any of its windows ranks in top-N. Requires PG* env + embedder. Pure Python.
+Record of a finished spike: the embedder host (EMB1/EMBN) and the "CURRENT (Java)" comparison row
+are hard-coded from that run. Run from the repository root; psql reads the PG* variables.
 """
 import csv, glob, json, math, os, re, subprocess, time, urllib.request
 from operator import mul

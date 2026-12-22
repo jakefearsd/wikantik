@@ -129,7 +129,7 @@ fi
 REMOVED_CONTAINERS=()
 REMOVED_VOLUMES=()
 RECLAIMED_VOLUME_BYTES=0
-EMBEDDER_TORN_DOWN=0
+EMBEDDER_STOPPED=0
 
 # ---------------------------------------------------------------------------
 # 1. Stale IT containers
@@ -197,7 +197,7 @@ if [[ -n "${embed_present}" ]]; then
     # ~600 MB model cache DANGLING for `docker volume prune` — the very cost
     # this sweep exists to avoid. A stopped container still references it.
     if _run docker compose -p wikantik-embed-test -f "${EMBED_COMPOSE_FILE}" stop; then
-        EMBEDDER_TORN_DOWN=1
+        EMBEDDER_STOPPED=1
     else
         echo "  WARNING: failed to tear down wikantik-embed-test (continuing sweep)" >&2
     fi
@@ -262,7 +262,7 @@ echo
 echo "== Summary =="
 echo "  containers removed: ${#REMOVED_CONTAINERS[@]}"
 echo "  volumes removed:    ${#REMOVED_VOLUMES[@]} ($(human_bytes "${RECLAIMED_VOLUME_BYTES}"))"
-echo "  embedder torn down: $([[ ${EMBEDDER_TORN_DOWN} -eq 1 ]] && echo yes || echo no)"
+echo "  embedder torn down: $([[ ${EMBEDDER_STOPPED} -eq 1 ]] && echo yes || echo no)"
 if [[ "${APPLY}" -eq 0 ]]; then
     echo "  (dry-run — pass --apply to actually remove)"
 fi

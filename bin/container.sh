@@ -2,8 +2,10 @@
 #
 # bin/container.sh — top-level wrapper around docker compose for the
 # Wikantik container stack. Drives build, run, logs, exec, backup, and
-# restore against the canonical service set (db, wikantik, backup) defined
-# under the four docker-compose*.yml files at the repo root.
+# restore against the canonical service set (db, wikantik, backup; wikantik-blue
+# and wikantik-green under blue/green) defined in the docker-compose*.yml files
+# at the repo root. Acts on the local Docker daemon only (it never uses ssh);
+# bin/remote.sh runs it on the production host.
 #
 # Subcommands:
 #   build [--no-cache] [--pull]   build the wikantik image
@@ -18,9 +20,10 @@
 #   backup [TIER]                 trigger a backup via the prod backup sidecar
 #                                 (TIER ∈ daily|weekly|monthly, default daily)
 #   restore PATH                  restore from /backups/<tier>/<date>/ via sidecar
-#   smoke-test                    bring up the test stack (base + test overlay,
+#   smoke-test [--keep]           bring up the test stack (base + test overlay,
 #                                 project wikantik-test), hit /api/health, tear
-#                                 down. Verifies the build before a release.
+#                                 down (--keep leaves it running). Verifies the
+#                                 build before a release.
 #
 # Environments (-e / --env):
 #   dev    (default) base + docker-compose.dev.yml — local dev overlays
@@ -48,6 +51,9 @@
 #   .env at repo root provides POSTGRES_*, WIKANTIK_*, MCP_* variables that
 #   docker compose substitutes into the compose files. Copy from
 #   .env.example for a starting point.
+#   WIKANTIK_HOST_PORT  host port for the wikantik service; -e test and
+#                       smoke-test default it to 18080 (an explicit value wins).
+#   POSTGRES_USER / POSTGRES_DB  used by `psql` (default wikantik / wikantik).
 #
 # Exit codes:
 #   0   success
@@ -104,7 +110,7 @@ Usage: bin/container.sh [-e ENV] down [--volumes]
 
 Options:
   --volumes     also remove pgdata, wikantik-pages, wikantik-work, etc.
-                ⚠ DESTROYS local content. Operator confirmation prompt.
+                ⚠ DESTROYS local content. There is no confirmation prompt.
 EOF
             ;;
         restart)    cat <<'EOF'

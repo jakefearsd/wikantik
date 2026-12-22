@@ -11,6 +11,11 @@
 #   boot-to-first-lease-read from the slot logs (blue/green; the time between Tomcat's start
 #   line and the first HA lease log line), or boot-to-health under a WARN "single mode".
 #
+# Verdict thresholds: FAIL for a restart policy other than always/unless-stopped, NTP not
+# synchronised, under 5 GB free disk or under 1000 MB available memory; WARN for a daemon
+# shutdown-timeout or container stop grace under 30 s, live-restore off, under 20 GB disk,
+# under 2000 MB memory, or boot-to-first-lease-read over 120 s or unmeasurable.
+#
 # Nothing is written on the host: every remote command only reads. The report is printed and
 # also written to DIR/probe-<host>-<UTC timestamp>.md (DIR defaults to the current folder).
 #

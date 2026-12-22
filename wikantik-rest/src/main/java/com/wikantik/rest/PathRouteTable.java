@@ -25,34 +25,22 @@ import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
- * First-match-wins route table shared by the admin REST servlets that
- * hand-roll a GoF Command/Registry dispatch idiom: {@link AdminContentResource}.
- * Each of
- * those independently declared its own record pairing a match test (a plain
- * exact-match string key, or a {@link Predicate} over the raw path) with an
- * action, plus its own lookup loop; this class is the one place that plumbing
- * lives now.
+ * First-match-wins route table keyed on a raw path string. Each route pairs a match test (an exact string, a regex
+ * or any {@link Predicate}) with an action; {@link #match(String)} only resolves which action applies and returns it,
+ * and the caller invokes it and writes its own "not found" response.
  *
- * <p>Generic over the action type {@code A} on purpose: the three servlets'
- * actions take different arguments — one closes over a resolved domain
- * service, one takes the matched raw path plus request/response, one takes
- * only request/response — so forcing them behind one shared functional
- * interface would need lossy adapters. Instead {@link #match(String)} only
- * resolves *which* action applies and hands it back for the caller to invoke;
- * each servlet keeps its own action type, its own invocation, and — because
- * it writes the "not found" response itself rather than this class doing it —
- * its own not-found status code and message wording exactly as before.
+ * <p>Generic over the action type {@code A} on purpose: callers' actions take different arguments (some close over a
+ * resolved domain service, some take the matched path plus request/response), so one shared functional interface would
+ * need lossy adapters. Used by {@link AdminContentResource}, {@link AdminUserResource} and {@link AuthResource}.
  *
  * <p><b>Which table.</b> This class matches a raw path string, so a servlet whose path carries a name that
  * contains {@code /} can use it. A servlet whose every path is literal segments and ids should use
  * {@link SegmentRouteTable}, which captures {@code {}} segments and matches by method.
  *
- * <p><b>Serialization.</b> These servlets are {@link java.io.Serializable}
- * (that's inherited from {@code HttpServlet}), but a table built from method
- * references/lambdas that close over live subsystem accessors is not. Java
- * resets {@code transient} fields to {@code null} on deserialization and does
- * <em>not</em> re-run field initializers, so the table must be rebuilt lazily
- * on first use rather than assumed present:
+ * <p><b>Serialization.</b> Servlets are {@link java.io.Serializable} (inherited from {@code HttpServlet}), but a table
+ * built from method references/lambdas that close over live subsystem accessors is not. Java resets
+ * {@code transient} fields to {@code null} on deserialization and does <em>not</em> re-run field initializers, so the
+ * table must be rebuilt lazily on first use rather than assumed present:
  * <pre>{@code
  * private transient PathRouteTable<MyAction> routes;
  *

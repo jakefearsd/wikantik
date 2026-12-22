@@ -25,8 +25,7 @@ import java.util.Map;
 
 /**
  * GoF Builder for the standard bulk-action result envelope shared by the admin
- * bulk endpoints (users, API keys). Three resources previously
- * re-implemented the same shape by hand:
+ * bulk endpoints (users, API keys, and others that use {@link BulkActions}):
  *
  * <pre>{ "succeeded": [ids…], "failed": [{"id":…, "error":…}…],
  *   "status": "completed", "message": "N of M &lt;noun phrase&gt;" }</pre>
@@ -34,7 +33,7 @@ import java.util.Map;
  * Field ORDER is part of the wire contract of these endpoints — the envelope is
  * built on a {@link LinkedHashMap}; callers may append extra resource-specific
  * fields (e.g. {@code warnings_by_proposal}) to the returned map, which keeps
- * them after {@code message} exactly as before.
+ * them after {@code message}.
  */
 public final class BulkActionResult {
 

@@ -79,9 +79,7 @@ public final class FrontmatterBackfillAdminHandlers {
      *  <p>The handler walks every page and runs {@code getPureText} plus a full YAML parse
      *  just to test {@code parsed.metadata().isEmpty()}. {@code getAllPages()} and the page
      *  text are both already cached by {@code CachingProvider}, so the cost is purely the
-     *  per-page SnakeYAML parse — roughly 1,200 of them per request on this corpus. Once the
-     *  sibling derived-status endpoint was memoised, the 2026-09-26 profiling campaign put
-     *  this handler at 46% of {@code FrontmatterParser.parseYaml} and 62% of {@code split}.</p>
+     *  per-page SnakeYAML parse, one per page on every uncached request.</p>
      *
      *  <p>The SCAN RESULT is cached, not the response: {@code limit}/{@code offset} must
      *  still paginate per request. Held as a plain volatile snapshot rather than a Caffeine

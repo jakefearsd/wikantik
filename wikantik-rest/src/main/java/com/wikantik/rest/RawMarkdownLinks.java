@@ -47,8 +47,7 @@ final class RawMarkdownLinks {
     static String rewriteWikiLinks( final String body, final String baseUrl, final String currentPage,
                                     final UnaryOperator< String > resolvePage,
                                     final Predicate< String > isCurrentPageAttachment ) {
-        final String base = baseUrl == null ? ""
-                : ( baseUrl.endsWith( "/" ) ? baseUrl.substring( 0, baseUrl.length() - 1 ) : baseUrl );
+        final String base = withoutTrailingSlash( baseUrl );
         return WikiLinkSyntax.replaceAll( body, ref -> {
             if ( !ref.isSamePage() && ( ref.isAttachment() || isCurrentPageAttachment.test( ref.target() ) ) ) {
                 return attachmentMarkdown( ref, base, currentPage );
@@ -60,6 +59,12 @@ final class RawMarkdownLinks {
                     : ref.isSamePage() && ref.alias() == null ? ref.heading() : ref.displayText();
             return "[" + escapeLabel( label ) + "](" + url + ")";
         } );
+    }
+
+    /** {@code baseUrl} without one trailing {@code /}; the empty string for null. */
+    private static String withoutTrailingSlash( final String baseUrl ) {
+        return baseUrl == null ? ""
+                : ( baseUrl.endsWith( "/" ) ? baseUrl.substring( 0, baseUrl.length() - 1 ) : baseUrl );
     }
 
     private static String resolvedPage( final UnaryOperator< String > resolvePage, final String target ) {
@@ -92,9 +97,12 @@ final class RawMarkdownLinks {
         return sb.toString();
     }
 
+    /**
+     * Prefixes relative {@code [text](Page)} link targets with {@code baseUrl/wiki/}. A target is internal when it is
+     * non-empty and holds no {@code /} or {@code :} and does not start with {@code #}; image links are left as they are.
+     */
     static String rewriteInternalLinks( final String body, final String baseUrl ) {
-        final String base = baseUrl == null ? ""
-                : ( baseUrl.endsWith( "/" ) ? baseUrl.substring( 0, baseUrl.length() - 1 ) : baseUrl );
+        final String base = withoutTrailingSlash( baseUrl );
         final StringBuilder out = new StringBuilder( body.length() + 64 );
         int i = 0;
         while ( i < body.length() ) {

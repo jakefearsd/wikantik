@@ -54,6 +54,10 @@ public final class AgentGradeAuditResource {
     private static final Pattern GENERIC = Pattern.compile(
             "^\\s*(an?\\s+)?index of (pages?|articles?|content)\\s+(on|about|covering|for)\\b",
             Pattern.CASE_INSENSITIVE );
+
+    private static final int DEFAULT_LIMIT = 50;
+    private static final int MAX_LIMIT = 200;
+
     private final StructuralIndexService index;
     private final ReferenceManager refs;
     private final ConfidenceComputer confidence;
@@ -68,8 +72,8 @@ public final class AgentGradeAuditResource {
 
     /** JSON body for {@code GET /admin/agent-grade-audit}. */
     public String audit( int limit, int offset ) {
-        if ( limit < 1 ) limit = 50;
-        if ( limit > 200 ) limit = 200;
+        if ( limit < 1 ) limit = DEFAULT_LIMIT;
+        if ( limit > MAX_LIMIT ) limit = MAX_LIMIT;
         if ( offset < 0 ) offset = 0;
 
         // sitemap() enumerates the whole corpus; listPagesByFilter is capped at 1000 pages.

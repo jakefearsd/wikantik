@@ -29,7 +29,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
-import java.security.Principal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -125,8 +124,7 @@ final class BulkActions {
             return;
         }
 
-        final Principal principal = req.getUserPrincipal();
-        final String actor = principal != null ? principal.getName() : null;
+        final String actor = RestAuditSupport.currentLogin( req );
         final BulkActionResult result = new BulkActionResult();
         for ( final JsonElement idEl : ids ) {
             applyOne( action, idEl, actor, result );

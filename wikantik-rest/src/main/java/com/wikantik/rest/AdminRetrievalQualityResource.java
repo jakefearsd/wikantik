@@ -87,7 +87,7 @@ public class AdminRetrievalQualityResource extends RestServletBase {
             }
             mode = parsed.get();
         }
-        final int limit = clamp( parseIntOr( req.getParameter( "limit" ), 50 ), 1, 1000 );
+        final int limit = clamp( parseIntParam( req, "limit", 50 ), 1, 1000 );
 
         final List< RetrievalRunResult > rows = runner.recentRuns( setId, mode, limit );
 
@@ -190,15 +190,6 @@ public class AdminRetrievalQualityResource extends RestServletBase {
         resp.setStatus( 503 );
         resp.setContentType( "application/json; charset=UTF-8" );
         resp.getWriter().write( "{\"error\":\"retrieval-quality runner unavailable\"}" );
-    }
-
-    private static int parseIntOr( final String raw, final int fallback ) {
-        if ( raw == null || raw.isBlank() ) return fallback;
-        try { return Integer.parseInt( raw ); } catch ( final NumberFormatException e ) {
-            // Client-supplied parameter; falling back to the default is the documented behaviour.
-            LOG.debug( "'{}' is not an integer; using fallback {}: {}", raw, fallback, e.getMessage() );
-            return fallback;
-        }
     }
 
     private static int clamp( final int value, final int lo, final int hi ) {

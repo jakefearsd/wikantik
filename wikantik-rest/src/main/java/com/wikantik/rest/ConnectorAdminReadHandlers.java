@@ -40,20 +40,15 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * GET-side handlers for {@link ConnectorAdminResource}, extracted verbatim (mirroring the
- * handler-decomposition precedent) to bring
- * the facade back under the CI complexity gate (GodClass / class-level CyclomaticComplexity):
- * list/detail/runs/pages/status plus the list/detail payload-building helpers those routes — and
- * the write-side {@code ConnectorAdminWriteHandlers#respondDetail} after a successful mutation —
- * all share.
+ * GET-side handlers for {@link ConnectorAdminResource}, kept out of the servlet to hold it under
+ * the CI complexity gate (GodClass / class-level CyclomaticComplexity): list/detail/runs/pages/status
+ * plus the list/detail payload-building helpers those routes, and the write-side
+ * {@code ConnectorAdminWriteHandlers#respondDetail} after a successful mutation, all share.
  * <p>
- * Package-private: constructed fresh per request by {@link ConnectorAdminResource#doGet}, holding
- * only a reference back to the owning servlet so it can reach the inherited
- * {@link RestServletBase} JSON/error helpers and the {@code resolveXxx} manager-resolution seams.
- * Both are {@code protected} and reachable here because this class shares the
- * {@code com.wikantik.rest} package with {@link RestServletBase} and {@link ConnectorAdminResource}
- * — no separate IO-duplication helper (unlike {@code AdminKnowledgeIo}) is needed for that reason.
- * Not part of any documented public API of {@code wikantik-rest}.
+ * Package-private and stateless: constructed fresh per request by {@link ConnectorAdminResource#doGet},
+ * holding only a reference back to the owning servlet so it can reach the inherited
+ * {@link RestServletBase} JSON/error helpers and the {@code resolveXxx} manager-resolution seams
+ * (all {@code protected}, reachable because this class is in the same package).
  */
 final class ConnectorAdminReadHandlers {
 
@@ -66,10 +61,8 @@ final class ConnectorAdminReadHandlers {
     }
 
     /** Single entry point for {@link ConnectorAdminResource#doGet} — routes on path shape to the
-     *  list/detail/runs/pages/status handlers below. Keeping the whole GET route table behind one
-     *  call site (rather than {@code doGet} branching directly) is what keeps the facade's own
-     *  God-Class/ATFD score down: from the facade's perspective this is a single foreign method
-     *  call, not five. */
+     *  list/detail/runs/pages/status handlers below; any other shape is a 404. Keeping the route
+     *  table behind one call keeps the facade's own God-Class/ATFD score down. */
     void handle( final ConnectorRuntime runtime, final String path, final HttpServletRequest request,
                  final HttpServletResponse response ) throws IOException {
         if ( path == null || path.isEmpty() ) {

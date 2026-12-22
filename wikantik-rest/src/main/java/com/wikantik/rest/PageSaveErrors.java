@@ -66,9 +66,9 @@ final class PageSaveErrors {
     }
 
     /**
-     * D5: returns a client-safe error message for a failed page save. Stringifies the
-     * cause for logging callers but never reveals filesystem paths, JDBC URLs, or
-     * stack frames in the response body.
+     * D5: returns a client-safe error message for a failed page save. Never reveals filesystem
+     * paths, JDBC URLs, class names or stack frames: an I/O failure anywhere in the cause chain
+     * gets a fixed message, and the top-level message is passed through only if it looks free of them.
      */
     static String sanitizeSaveErrorMessage( final Throwable t ) {
         // Walk the cause chain looking for a recognisable validation reason; if we

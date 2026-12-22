@@ -37,7 +37,7 @@ import java.time.Clock;
 final class CollabRequests {
 
     private static final Logger LOG = LogManager.getLogger( CollabRequests.class );
-    /** One WARN a minute per client address and kind of refusal (final review item 5); the rest at DEBUG. */
+    /** At most one WARN a minute per client address and kind of refusal; the rest log at DEBUG. */
     private static final WarnThrottle WARNS = new WarnThrottle( Clock.systemUTC() );
 
     private CollabRequests() {

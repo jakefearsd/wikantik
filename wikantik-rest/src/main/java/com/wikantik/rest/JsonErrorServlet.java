@@ -40,10 +40,10 @@ import java.util.Map;
  * validation rejecting encoded slashes or null bytes): Tomcat falls back to the
  * web.xml error-page mappings for container-level errors too.
  *
- * <p>Reproduces D10 — was: Tomcat HTML error pages (with {@code Apache Tomcat/11.0.14}
- * version footer) leaked through {@code /api/*} and {@code /admin/*} on malformed
- * inputs (e.g. {@code GET /api/pages/..%2F..%2Fetc%2Fpasswd}, encoded slashes,
- * null bytes, or 404s under {@code /api/*} that didn't match a servlet).
+ * <p>Without it, Tomcat's HTML error pages (with the {@code Apache Tomcat/<version>} footer) would leak
+ * through {@code /api/*} and {@code /admin/*} on malformed inputs (e.g.
+ * {@code GET /api/pages/..%2F..%2Fetc%2Fpasswd}, encoded slashes, null bytes, or 404s under {@code /api/*}
+ * that match no servlet) (D10).
  */
 public class JsonErrorServlet extends HttpServlet {
 

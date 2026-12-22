@@ -54,6 +54,7 @@ final class RawPageMetadata {
         return page.getName();
     }
 
+    /** The {@code summary}, else {@code description} frontmatter, else the body's first paragraph (headings skipped), cut to 300 characters. */
     static String extractSummary( final ParsedPage parsed ) {
         final Object summary = parsed.metadata().get( "summary" );
         if ( summary != null && !summary.toString().isBlank() ) {
@@ -140,6 +141,7 @@ final class RawPageMetadata {
         return page.getLastModified();
     }
 
+    /** {@code body} without its first line when that is a {@code # } heading equal to {@code title}; otherwise unchanged. */
     static String stripLeadingH1( final String body, final String title ) {
         final String trimmed = body.stripLeading();
         if ( !trimmed.startsWith( "# " ) ) {

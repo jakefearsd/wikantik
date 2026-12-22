@@ -44,8 +44,7 @@ import java.util.function.Function;
  * deployment, so the React SPA can gate its own navigation/UI before the
  * user has even logged in.
  *
- * <p>Mapped to <code>/api/changes</code>&mdash;style public endpoint
- * <code>GET /api/capabilities</code>. Deliberately anonymous: capability
+ * <p>Mapped to <code>GET /api/capabilities</code>, a public endpoint. Deliberately anonymous: capability
  * booleans are not secrets, and the SPA needs them pre-login to avoid a
  * flash of navigation for features it will immediately have to hide.
  *

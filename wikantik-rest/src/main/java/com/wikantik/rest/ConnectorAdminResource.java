@@ -97,9 +97,7 @@ import java.util.Set;
  * <p>This class only owns routing (parsing the path, dispatching to a handler) and the
  * test-overridable manager-resolution seams below; the route bodies themselves live in
  * {@link ConnectorAdminReadHandlers} (GET) and {@link ConnectorAdminWriteHandlers}
- * (POST/PUT/DELETE) — extracted verbatim, mirroring the
- * handler-decomposition precedent, to keep
- * this facade under the CI complexity gate.
+ * (POST/PUT/DELETE), to keep this facade under the CI complexity gate.
  */
 public class ConnectorAdminResource extends RestServletBase {
 

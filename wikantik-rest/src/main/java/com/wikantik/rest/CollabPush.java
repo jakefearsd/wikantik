@@ -47,7 +47,7 @@ import java.util.function.BiConsumer;
 final class CollabPush {
 
     private static final Logger LOG = LogManager.getLogger( CollabPush.class );
-    /** One refusal WARN a minute per participant (final review item 5); the rest at DEBUG. */
+    /** At most one refusal WARN a minute per participant; the rest log at DEBUG. */
     private static final WarnThrottle WARNS = new WarnThrottle( Clock.systemUTC() );
 
     /** Either {@code refusal} (a message) or the parsed push. */

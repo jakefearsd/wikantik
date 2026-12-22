@@ -27,6 +27,8 @@ import jakarta.servlet.http.HttpServletResponse;
 /** The transport name rules and list shapes for an attachment upload, split out of {@link AttachmentResource}. */
 final class AttachmentUploadRules {
 
+    private static final String MULTIPART_PREFIX = "multipart/";
+
     private AttachmentUploadRules() { }
 
     /** Why the optional {@code name} form field is unusable for this upload, or null when it is fine or absent. */
@@ -54,7 +56,8 @@ final class AttachmentUploadRules {
     /** Why a request cannot carry an upload (not multipart), or null. Checked before {@code getPart}, which throws. */
     static AttachmentRefusal multipartRefusal( final HttpServletRequest request ) {
         final String contentType = request.getContentType();
-        if ( contentType == null || !contentType.regionMatches( true, 0, "multipart/", 0, 10 ) ) {
+        if ( contentType == null
+                || !contentType.regionMatches( true, 0, MULTIPART_PREFIX, 0, MULTIPART_PREFIX.length() ) ) {
             return new AttachmentRefusal( HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE,
                     "Attachment upload requires a multipart/form-data request" );
         }

@@ -50,7 +50,7 @@ import org.apache.logging.log4j.Logger;
  *
  * <p>"Authored" means {@link Page#getAuthor()} <em>equals</em> the caller's login — the value every writer
  * records via {@link AuthorKeys#authorKeyFor}. Full names (legacy authorship) and other spellings of the login
- * never match, so users who share a display name no longer see each other's pages. This is the author of the
+ * never match, so users who share a display name never see each other's pages. This is the author of the
  * current version (the last person to save), so a page someone else last edited will not appear; full version
  * history is not walked. Backed by {@link PageManager#getRecentChanges()}, which already returns pages ordered
  * most-recently-modified-first and carries author + last-modified on each {@link Page} (the same scan that

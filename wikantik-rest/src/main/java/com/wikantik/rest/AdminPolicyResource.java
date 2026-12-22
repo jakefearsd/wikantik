@@ -230,14 +230,11 @@ public class AdminPolicyResource extends RestServletBase {
      * never fails a mutation that already succeeded.
      *
      * <p>{@code targetId} is ALWAYS the grant id, for create as much as for update and
-     * delete. It used to be the composite descriptor on the create path, which filed the
-     * create event under a different key from the rest of that grant's history and made it
-     * invisible when auditing the grant by id. {@code AdminPolicyAuditTest} pins this.
+     * delete, so one grant's whole history is found under one key. {@code AdminPolicyAuditTest} pins this.
      *
-     * <p>NOTE: the create path still reports eventType {@code "policy.grant.update"}. That
-     * predates this change and is preserved deliberately rather than silently altering the
-     * meaning of existing audit rows; see {@code AdminPolicyAuditTest}, which pins it so a
-     * future correction is a deliberate act.
+     * <p>NOTE: the create path reports eventType {@code "policy.grant.update"}, not a create type. This is
+     * deliberate: existing audit rows carry that type, and changing it would change their meaning;
+     * {@code AdminPolicyAuditTest} pins it so a correction is a deliberate act.
      */
     private void recordGrantAudit( final HttpServletRequest request, final String eventType,
                                     final String targetId, final String targetLabel ) {

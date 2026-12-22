@@ -30,9 +30,8 @@ import com.wikantik.export.ExportSelection;
 import com.wikantik.export.UnresolvedLinkMode;
 
 /**
- * Pure request-parsing helpers for {@link ExportResource}, split out so the servlet stays
- * focused on routing/streaming (PMD {@code GodClass} — the parsing methods are all static
- * and share no state with the servlet, so they don't belong on it).
+ * Pure request-parsing helpers for {@link ExportResource}: all static and sharing no state with the
+ * servlet, which keeps to routing and streaming.
  */
 final class ExportRequestParser {
 

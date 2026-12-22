@@ -32,17 +32,13 @@ import java.io.IOException;
 import java.util.Map;
 
 /**
- * Static JSON/request helper bodies shared by {@link RestServletBase} (whose {@code protected}
- * instance methods delegate here) and by servlet-adjacent helper classes in sub-packages — e.g.
- * helper classes — that cannot reach {@code protected}
- * members declared on {@code RestServletBase} because they neither share its package nor extend
- * it. Before this class existed, that second call site kept its own hand-maintained "verbatim
- * copy" of each method body; the two implementations could silently drift apart. Extracting the
- * logic here gives both call sites exactly one implementation.
+ * Static JSON/request helpers: the one implementation behind {@link RestServletBase}'s {@code protected}
+ * instance methods, also callable by helper classes (including those in sub-packages) that neither extend
+ * {@code RestServletBase} nor share its package.
  * <p>
  * Uses {@link RestServletBase#GSON} directly (this class lives in the same package, so the
- * {@code protected} field is visible) rather than constructing a second {@code Gson} instance —
- * this guarantees byte-identical JSON serialization at both call sites.
+ * {@code protected} field is visible) so every caller gets byte-identical JSON serialization.
+ * Stateless apart from immutable Gson instances, so safe for concurrent use.
  */
 public final class RestJson {
 
@@ -83,10 +79,14 @@ public final class RestJson {
             throws IOException {
         response.setContentType( "application/json" );
         response.setCharacterEncoding( "UTF-8" );
-        response.getWriter().write( RestServletBase.GSON.newBuilder().serializeNulls().create().toJson( tree ) );
+        response.getWriter().write( PRETTY_NULL_KEEPING_GSON.toJson( tree ) );
     }
 
-    /** Compact Gson that keeps nulls: the shape the admin status endpoints have always emitted. */
+    /** {@link RestServletBase#GSON} (pretty printing, UTC dates) that also keeps nulls. */
+    private static final com.google.gson.Gson PRETTY_NULL_KEEPING_GSON =
+            RestServletBase.GSON.newBuilder().serializeNulls().create();
+
+    /** Compact Gson that keeps nulls, for the admin status endpoints. */
     private static final com.google.gson.Gson NULL_KEEPING_GSON = new com.google.gson.GsonBuilder().serializeNulls().create();
 
     /**

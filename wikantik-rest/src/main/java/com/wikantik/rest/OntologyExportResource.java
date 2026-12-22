@@ -26,7 +26,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFDataMgr;
 
-/** Bulk RDF dumps for ingestion: /export/ontology.ttl (T-Box) + /export/graph.nt (public A-Box+T-Box). */
+/**
+ * Bulk RDF dumps for ingestion: /export/ontology.ttl (T-Box) + /export/graph.nt (public A-Box+T-Box).
+ * Public and unauthenticated by design (see {@link PublicRdfServletBase}); 503 while the ontology is not wired,
+ * 404 for any other path.
+ */
 public class OntologyExportResource extends PublicRdfServletBase {
 
     private static final long serialVersionUID = 1L;

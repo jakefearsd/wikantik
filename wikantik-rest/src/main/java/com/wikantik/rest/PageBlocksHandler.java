@@ -78,7 +78,11 @@ final class PageBlocksHandler {
         this.servlet = servlet;
     }
 
-    /** {@code GET}: the block list; see the spec for the JSON shape. */
+    /**
+     * {@code GET}: {@code {version, canAssign, blocks: [{index, id, kind, text}]}}, filtered by {@code q} and capped by
+     * {@code limit} (default {@value #DEFAULT_LIMIT}, at most {@value #MAX_LIMIT}). {@code canAssign} is true for an
+     * editor of a page that is not derived.
+     */
     void handleGet( final HttpServletRequest request, final HttpServletResponse response, final String pageName )
             throws IOException {
         final PageManager pm = servlet.getSubsystems().page().pages();

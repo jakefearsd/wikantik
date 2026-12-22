@@ -39,12 +39,16 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * REST servlet for converting legacy JSPWiki wiki syntax to Markdown.
+ * REST servlet for converting legacy JSPWiki wiki syntax to Markdown and for previewing Markdown as HTML.
  * <p>
  * Mapped to {@code /api/convert/*}. Handles:
  * <ul>
  *   <li>{@code POST /api/convert/wiki-to-markdown} — Convert wiki syntax content to Markdown</li>
+ *   <li>{@code POST /api/convert/markdown-to-html} — Render content as the wiki would, with plugins disabled</li>
  * </ul>
+ * Body {@code {content}}. Any authenticated caller may use both: they transform text the caller supplied and
+ * touch no stored page, so there is no page permission to check. Anonymous is 401, an unknown action 404 (checked
+ * first), a body that is not a JSON object 400, a failed render 500.
  */
 public class ConvertResource extends RestServletBase {
 

@@ -32,6 +32,8 @@ import org.apache.jena.riot.RDFDataMgr;
  * Per-resource RDF dereferencing: GET /id/{type}/{id} -> the resource's named graph. Only the
  * {@code page} and {@code concept} types exist; the Knowledge Graph's {@code entity} type was
  * retired and 404s like any other unknown type, even if a stale entity graph is still in the store.
+ * Public and unauthenticated by design (see {@link PublicRdfServletBase}); 400 for a path without a type,
+ * 503 while the ontology is not wired. JSON-LD when {@code Accept} contains {@code json}, else Turtle.
  */
 public class OntologyResourceResource extends PublicRdfServletBase {
 

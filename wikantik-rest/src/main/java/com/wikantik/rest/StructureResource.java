@@ -42,12 +42,19 @@ import java.util.Optional;
 
 /**
  * {@code /api/structure/*} — machine-queryable wiki structure for agents.
- * Mirrors the {@link StructuralIndexService} surface over REST.
+ * Mirrors the {@link StructuralIndexService} surface over REST. Public and unauthenticated: every listing is filtered
+ * to the pages the caller may view (silently, see {@link #viewableOnly}), and a cluster with no viewable member is a 404.
+ * An unavailable index is a 503, an unknown path a 404, a malformed {@code updated_since} a 400.
  */
 public class StructureResource extends RestServletBase {
 
     private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( StructureResource.class );
+
+    private static final int DEFAULT_PAGE_LIMIT = 100;
+    private static final int MAX_PAGE_LIMIT = 1000;
+    /** Matches per {@code listPagesByFilter} call; the service clamps larger values (see {@link #allMatching}). */
+    private static final int FILTER_BATCH_SIZE = 1000;
 
     void setEngineForTesting( final Engine engine ) { setEngine( engine ); }
 
@@ -148,7 +155,7 @@ public class StructureResource extends RestServletBase {
 
     private void writePages( final HttpServletResponse resp, final StructuralIndexService svc,
                               final HttpServletRequest req ) throws IOException {
-        final int limit = Math.max( 1, Math.min( 1000, parseIntOr( req.getParameter( "limit" ), 100 ) ) );
+        final int limit = Math.max( 1, Math.min( MAX_PAGE_LIMIT, parseIntOr( req.getParameter( "limit" ), DEFAULT_PAGE_LIMIT ) ) );
         final String cursor = req.getParameter( "cursor" );
         final StructuralFilter filter = new StructuralFilter(
                 Optional.ofNullable( req.getParameter( "type" ) ).map( PageType::fromFrontmatter ),
@@ -156,7 +163,7 @@ public class StructureResource extends RestServletBase {
                 Arrays.asList( Optional.ofNullable( req.getParameter( "tag" ) )
                         .map( t -> t.split( "," ) ).orElse( new String[ 0 ] ) ),
                 Optional.ofNullable( req.getParameter( "updated_since" ) ).map( Instant::parse ),
-                1000,
+                FILTER_BATCH_SIZE,
                 Optional.empty()
         );
         // Every match the caller may view, in canonical-id order; `total` counts all of them, `cursor` pages through them.

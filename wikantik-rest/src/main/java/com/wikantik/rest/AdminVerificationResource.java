@@ -34,8 +34,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 
 /**
  * {@code GET /admin/verification} — admin triage of page verification state.
@@ -47,7 +45,6 @@ import org.apache.logging.log4j.Logger;
  * triage is left.</p>
  */
 public class AdminVerificationResource extends RestServletBase {
-    private static final Logger LOG = LogManager.getLogger( AdminVerificationResource.class );
 
 
     private static final long serialVersionUID = 1L;
@@ -66,8 +63,8 @@ public class AdminVerificationResource extends RestServletBase {
 
         final Optional< Confidence > confidenceFilter = Optional.ofNullable( req.getParameter( "confidence" ) )
                 .flatMap( Confidence::fromWire );
-        final int minDaysStale = parseIntOr( req.getParameter( "min_days_stale" ), 0 );
-        final int limit = clamp( parseIntOr( req.getParameter( "limit" ), 200 ), 1, 1000 );
+        final int minDaysStale = parseIntParam( req, "min_days_stale", 0 );
+        final int limit = clamp( parseIntParam( req, "limit", 200 ), 1, 1000 );
 
         final Instant now = Instant.now();
         // Aggregate confidence mix comes from the shared StructuralIndexService
@@ -132,15 +129,6 @@ public class AdminVerificationResource extends RestServletBase {
         resp.setContentType( "application/json; charset=UTF-8" );
         resp.setStatus( 200 );
         resp.getWriter().write( GSON.toJson( envelope ) );
-    }
-
-    private static int parseIntOr( final String raw, final int fallback ) {
-        if ( raw == null || raw.isBlank() ) return fallback;
-        try { return Integer.parseInt( raw ); } catch ( final NumberFormatException e ) {
-            // Client-supplied parameter; falling back to the default is the documented behaviour.
-            LOG.debug( "'{}' is not an integer; using fallback {}: {}", raw, fallback, e.getMessage() );
-            return fallback;
-        }
     }
 
     private static int clamp( final int value, final int lo, final int hi ) {

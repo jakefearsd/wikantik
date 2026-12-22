@@ -36,7 +36,12 @@ import org.apache.jena.riot.RDFDataMgr;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-/** Public read-only SPARQL endpoint over the materialized public ontology dataset. */
+/**
+ * Public read-only SPARQL endpoint over the materialized public ontology dataset. Unauthenticated by design, so
+ * a query is bounded: updates and {@code SERVICE}/{@code java:} constructs are refused (400), the result is capped
+ * at {@value #RESULT_CAP} rows and the execution at {@value #TIMEOUT_MS} ms (a failed or timed-out execution is
+ * 400 {@code query execution failed}). 503 while the ontology is not wired.
+ */
 public class OntologySparqlResource extends PublicRdfServletBase {
 
     private static final long serialVersionUID = 1L;

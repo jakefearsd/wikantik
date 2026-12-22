@@ -46,6 +46,7 @@ import java.util.Optional;
  * GET  /admin/drift/pages?family=F&amp;code=C — live offender list (never persisted)
  * GET  /admin/drift/live-values — pages whose {{wiki:...}} tokens name nothing that resolves (admin only)
  * GET  /admin/drift/status — live sweep progress
+ * GET  /admin/drift/citations[?page=P] — citation counts by status, plus P's outbound and non-current inbound citations
  * POST /admin/drift/sweep — manual async trigger (202 / 409)
  */
 public class AdminDriftResource extends RestServletBase {

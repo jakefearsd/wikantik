@@ -48,7 +48,7 @@ import java.util.Map;
 
 /**
  * The {@code /preview} (link-preview card) and {@code /embed} (transclusion body) sub-resources of
- * {@code /api/pages/{name}}. Split out of {@link PageReadHandler}; behaviour unchanged.
+ * {@code /api/pages/{name}}, dispatched by {@link PageReadHandler}.
  */
 final class PagePreviewHandler {
 

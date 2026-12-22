@@ -32,13 +32,9 @@ import java.security.Principal;
 import java.time.Instant;
 
 /**
- * Shared audit-recording helpers for the admin surfaces.
- *
- * <p>Originally extracted from the byte-identical {@code recordAudit}/{@code currentLogin}
- * methods duplicated across {@link ConnectorCredentialsResource} and
- * {@code ConnectorAdminWriteHandlers}; the same skeleton had since been hand-copied into
- * the policy-grant and API-key resources too, so {@link #recordAdminAudit} now serves all
- * of them and {@link #recordConnectorAudit} is a thin alias for the connector target type.
+ * Shared audit-recording helpers for the admin surfaces. {@link #recordAdminAudit} is the one
+ * recording path; {@link #recordConnectorAudit} and {@link #recordApiKeyAudit} fix the target
+ * convention for connectors and API keys.
  */
 final class RestAuditSupport {
 

@@ -43,10 +43,12 @@ import java.util.Optional;
  * {@code GET /api/pages/for-agent/{canonical_id}} — token-budgeted projection
  * of a wiki page for agent consumption. Wraps {@link ForAgentProjectionService}.
  *
- * <p>URL deviation from the design doc: the spec named this
- * {@code /api/pages/{id}/for-agent} but that collides with
- * {@code PageResource}'s {@code /api/pages/*} mapping. Same shape, different
- * prefix order — see Structural Spine Phase 1's {@code /api/pages/by-id/*}.</p>
+ * <p>The id comes before the verb ({@code for-agent/{id}}, like {@code /api/pages/by-id/*}) because
+ * {@code /api/pages/{id}/for-agent} would fall under {@code PageResource}'s {@code /api/pages/*} mapping.</p>
+ *
+ * <p>Access: 400 without an id, 503 when the projection service is unavailable, 404 for an unknown id, 403 (audited,
+ * via {@link #checkPagePermission}) when the caller may not view the page. Fields derived from other pages hold only
+ * pages the caller may view.</p>
  */
 public class PageForAgentResource extends RestServletBase {
 
@@ -54,8 +56,8 @@ public class PageForAgentResource extends RestServletBase {
 
     /**
      * Override the parent's GSON to enable {@code serializeNulls()} — the
-     * for-agent payload promises {@code "runbook": null} as a stable contract
-     * (Phase 3 will populate it), and the default GSON would silently drop it.
+     * for-agent payload promises {@code "runbook": null} as a stable contract,
+     * and the default GSON would silently drop it.
      */
     private static final Gson AGENT_GSON = new GsonBuilder()
             .setPrettyPrinting()

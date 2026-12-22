@@ -46,6 +46,9 @@ public class AdminOverviewResource extends RestServletBase {
 
     private static final long serialVersionUID = 1L;
 
+    /** How many of the latest embedding calls the {@code recent} card lists. */
+    private static final int RECENT_CALLS_SHOWN = 8;
+
     /** Test seam — {@code doGet} is protected on the servlet base. */
     void doGetForTesting( final HttpServletRequest req, final HttpServletResponse resp )
             throws IOException {
@@ -101,7 +104,7 @@ public class AdminOverviewResource extends RestServletBase {
         // users — user count, active API keys.
         c.put( "users", this::usersCard );
 
-        // recent — top 8 LLM call summaries as strings.
+        // recent — the latest RECENT_CALLS_SHOWN LLM call summaries as strings.
         c.put( "recent", this::recentCard );
 
         // renderCache (metric-backed)
@@ -223,7 +226,7 @@ public class AdminOverviewResource extends RestServletBase {
 
     /** The {@code recent} overview card; may throw, the assembler degrades just this card. */
     private JsonObject recentCard( ) {
-        final var snap = com.wikantik.search.embedding.activity.EmbeddingActivityLogHolder.get().snapshot( 8, null, null );
+        final var snap = com.wikantik.search.embedding.activity.EmbeddingActivityLogHolder.get().snapshot( RECENT_CALLS_SHOWN, null, null );
         final JsonArray items = new JsonArray();
         for ( final var v : snap.calls() ) {
             items.add( v.operation() + " " + v.subsystem() );

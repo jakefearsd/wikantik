@@ -257,13 +257,13 @@ final class PageSaveHandler {
         final Session wikiSession = Wiki.session().find( engine, request );
         optionsBuilder.author( wikiSession.isAuthenticated() ? AuthorKeys.authorKeyFor( wikiSession ) : bodyAuthor );
 
-        final PageSaveHelper helper = new PageSaveHelper( engine, servlet.getSubsystems().page().pages() );
+        final PageManager pm = servlet.getSubsystems().page().pages();
+        final PageSaveHelper helper = new PageSaveHelper( engine, pm );
         // Clear any stale warnings before the save; the SchemaValidationPageFilter stashes this
         // request's frontmatter warnings on the sink during saveText for us to return below.
         // Also clear the math-content warning sink.
         FrontmatterWarningSink.clear();
         ContentWarningSink.clear();
-        final PageManager pm = servlet.getSubsystems().page().pages();
         final String before = pm.getPureText( pageName, PageProvider.LATEST_VERSION );
         final Saved outcome = saveReportingPostSaveFailure( helper, pageName, content, optionsBuilder.build() );
         final Page saved = outcome.page();
@@ -402,7 +402,6 @@ final class PageSaveHandler {
 
         LOG.debug( "PATCH page: {}", pageName );
 
-        final Engine engine = servlet.getEngine();
         final PageManager pm = servlet.getSubsystems().page().pages();
         final Page page = servlet.requirePage( request, response, pageName );
         if ( page == null ) return;

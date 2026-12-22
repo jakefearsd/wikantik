@@ -71,16 +71,16 @@ import java.util.Base64;
  *       the chain still fire.</li>
  * </ul>
  *
- * <p>Successful Basic logins are not cached — every request re-authenticates.
- * This is fine for REST automation latency and avoids the session-fixation
- * surface area of caching credentials in memory.</p>
+ * <p>Credentials are never cached: a request re-authenticates every time, except
+ * that one whose session cookie already names an authenticated session for the same
+ * user skips the password check (see {@code doFilter}). Credentials are never held
+ * in memory between requests, which avoids the session-fixation surface of caching them.</p>
  *
  * <p>A request that carries no session cookie (stateless automation: curl, cron,
  * monitoring) creates no container session: it logs in on a request-scoped
  * {@link WikiSession} that lives only as long as the request (see
- * {@link RequestScopedSessions}). Before, each such request left a
- * 60-minute {@code HttpSession} behind. A request that names a session (a session
- * cookie, live or stale) logs into that session as it always did.</p>
+ * {@link RequestScopedSessions}), so it leaves no {@code HttpSession} behind. A request
+ * that names a session (a session cookie, live or stale) logs into that session.</p>
  */
 public class BasicAuthFilter implements Filter {
 

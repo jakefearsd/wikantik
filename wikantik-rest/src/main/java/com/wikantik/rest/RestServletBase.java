@@ -52,20 +52,24 @@ import com.google.gson.JsonParser;
 /**
  * Base class for all REST/JSON servlets. Provides JSON serialization,
  * CORS headers, error helpers, and engine lookup.
+ *
+ * <p><b>What a subclass gets.</b> {@link #service} applies the CORS headers before any {@code doXxx} runs, and
+ * {@code OPTIONS} answers 200 with no body and no access check (a preflight carries no credentials). Nothing else is
+ * enforced: this class does <em>not</em> authenticate the caller or check any permission. Every endpoint that serves
+ * or changes page content must call {@link #checkPagePermission} (enforcing, audited 403) for a single page, or
+ * {@link #filterViewable} (silent) for a listing; {@link #hasPagePermission} is a silent query for UI affordances
+ * only. Error bodies are produced by {@link #sendError}/{@link #sendNotFound}.</p>
+ *
+ * <p><b>Thread safety.</b> One instance serves all requests. The engine is set once in {@link #init} (or by
+ * {@link #setEngine} in tests, before any request) and only read afterwards, so it needs no further synchronization;
+ * subclasses must keep request state in locals, not in fields.</p>
  */
 public abstract class RestServletBase extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( RestServletBase.class );
 
-    /**
-     * Shared, immutable ISO-8601-UTC formatter. {@link DateTimeFormatter} is
-     * thread-safe, so one static instance serves every request — unlike the old
-     * per-call {@code new SimpleDateFormat(...)} + {@code TimeZone.getTimeZone("UTC")},
-     * which allocated a formatter and locked the {@code TimeZone.class} cache on
-     * every Date serialized (a contention hotspot under load). The literal
-     * {@code 'Z'} plus the UTC zone reproduce the previous output exactly.
-     */
+    /** Shared ISO-8601-UTC formatter ({@link DateTimeFormatter} is thread-safe); the literal {@code 'Z'} matches the UTC zone. */
     private static final DateTimeFormatter UTC_ISO_FORMAT =
         DateTimeFormatter.ofPattern( "yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT ).withZone( ZoneOffset.UTC );
 
@@ -136,8 +140,7 @@ public abstract class RestServletBase extends HttpServlet {
      * Returns the {@link com.wikantik.WikiSubsystems} bundle stashed on the
      * {@link jakarta.servlet.ServletContext} at engine boot.
      *
-     * <p>Phase 1 of the wikantik-main subsystem decomposition. Servlets
-     * obtain subsystem-owned services via this accessor instead of
+     * <p>Servlets obtain subsystem-owned services via this accessor instead of
      * calling {@code getEngine().getManager(...)}.</p>
      *
      * <p><b>Fallback for legacy tests:</b> when the servlet context does
@@ -151,9 +154,7 @@ public abstract class RestServletBase extends HttpServlet {
      * {@code null}, which mirrors the legacy {@code getManager()} behavior
      * and keeps existing test assertions valid.</p>
      *
-     * <p>The synthetic bridge will be removed in Phase 9 alongside the
-     * legacy {@code managers} registry. Returns {@code null} only when no
-     * engine is available at all (e.g. during early servlet
+     * <p>Returns {@code null} only when no engine is available at all (e.g. during early servlet
      * initialization).</p>
      */
     protected com.wikantik.WikiSubsystems getSubsystems() {
@@ -412,9 +413,10 @@ public abstract class RestServletBase extends HttpServlet {
      *
      * @param request the HTTP request
      * @return the parsed JSON object
-     * @throws IOException if reading or parsing fails
+     * @throws IOException if reading fails; a malformed body or one that is not a JSON object throws an unchecked
+     *         Gson exception or {@link IllegalStateException} (use {@link #parseJsonBody} to answer 400 instead)
      */
-    protected JsonObject readJsonBody( HttpServletRequest request ) throws IOException {
+    protected JsonObject readJsonBody( final HttpServletRequest request ) throws IOException {
         try ( BufferedReader reader = request.getReader() ) {
             return JsonParser.parseReader( reader ).getAsJsonObject();
         }
@@ -490,9 +492,6 @@ public abstract class RestServletBase extends HttpServlet {
      */
     protected String formatDate( final Date date ) {
         if ( date == null ) return null;
-        // Shared UTC formatter — also fixes a latent bug here: the old
-        // SimpleDateFormat had no setTimeZone, so it emitted JVM-default-TZ digits
-        // with a 'Z' suffix (wrong on any non-UTC host).
         return UTC_ISO_FORMAT.format( date.toInstant() );
     }
 

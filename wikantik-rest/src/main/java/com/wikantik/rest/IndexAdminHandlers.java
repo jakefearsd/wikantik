@@ -338,8 +338,7 @@ final class IndexAdminHandlers {
             "min_tokens", s.chunks().minTokens(),
             "max_tokens", s.chunks().maxTokens() ) );
 
-        // Embedding index status (Phase 1 of hybrid retrieval). When the
-        // embedding subsystem is disabled the record carries empty defaults,
+        // When the embedding subsystem is disabled the record carries empty defaults,
         // which still render to a stable JSON shape so UI can drive off them.
         final Map< String, Object > embeddings = new LinkedHashMap<>();
         embeddings.put( "model_code", s.embeddings().modelCode() );
@@ -351,8 +350,7 @@ final class IndexAdminHandlers {
         embeddings.put( "embedder", embedderMap() );
         out.put( "embeddings", embeddings );
 
-        // Rebuild block now has 10 numeric fields plus state/started_at/errors —
-        // well past Map.of's 10-entry cap, so LinkedHashMap (also gives stable JSON ordering).
+        // More than Map.of's 10-entry cap, so a LinkedHashMap (which also gives stable JSON ordering).
         final Map< String, Object > rebuild = new LinkedHashMap<>();
         rebuild.put( "state", s.rebuild().state() );
         rebuild.put( "started_at",

@@ -45,6 +45,9 @@ import java.util.Map;
  * <ul>
  *   <li>{@code GET /api/diff/PageName?from=1&to=3} - Diff between two versions</li>
  * </ul>
+ * Needs {@code view} on the page (an unknown page is 404 before that check). Rule directives and
+ * {@code %%comments%%} show only to a caller who may {@code edit}. {@code from} and {@code to} are required
+ * integers (400); any failure while diffing is a 500.
  */
 public class DiffResource extends RestServletBase {
 

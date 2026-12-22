@@ -199,10 +199,6 @@ final class PageReadHandler {
     }
 
     /**
-     * Audits sensitive reads only when the page opts in (default: no-op). The policy guard short-circuits cheaply —
-     * the normal path is allocation-free. A failing audit is logged and never breaks the read.
-     */
-    /**
      * The page's latest frontmatter for the read-audit policy, so the policy does not load and parse the page a
      * second time; {@code null} (let the policy look it up) when this request read an older version. The policy
      * must see the page's real frontmatter, not the reader's view of it: comment stripping never touches the YAML
@@ -218,6 +214,10 @@ final class PageReadHandler {
         return aclVisible == rawText ? parsedVisible.metadata() : FrontmatterParser.parse( rawText ).metadata();
     }
 
+    /**
+     * Audits sensitive reads only when the page opts in (default: no-op). The policy guard short-circuits cheaply —
+     * the normal path is allocation-free. A failing audit is logged and never breaks the read.
+     */
     private void auditRead( final HttpServletRequest request, final String pageName,
                             final Map< String, Object > latestFrontmatter ) {
         final Engine engine = servlet.getEngine();

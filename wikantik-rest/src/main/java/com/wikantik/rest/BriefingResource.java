@@ -117,8 +117,8 @@ public class BriefingResource extends RestServletBase {
      *  fails — in every failure case this method has already written the {@code 400} error
      *  response itself (mirrors the {@code parseJsonBody}-returns-null-after-already-sending-400
      *  idiom used elsewhere in {@code wikantik-rest}), so the caller only needs to check for {@code
-     *  null} and return. Extracted from {@link #doGet} purely to keep that method's cyclomatic
-     *  complexity under the CI gate — behavior is unchanged. */
+     *  null} and return. Kept apart from {@link #doGet} so that method stays under the
+     *  cyclomatic-complexity gate. */
     private ValidatedBriefingRequest parseAndValidate( final HttpServletRequest req, final HttpServletResponse resp )
             throws IOException {
         final List< String > pins = splitCsv( req.getParameter( "pins" ) );

@@ -51,6 +51,7 @@ final class SelfProfile {
 
     /** Profile attribute holding the user's preferred editor mode. */
     static final String EDITOR_MODE_ATTRIBUTE = "wikantik.editor.mode";
+    private static final int MAX_BIO_CHARS = 1000;
     private static final java.util.Set< String > VALID_EDITOR_MODES = java.util.Set.of( "source", "live" );
 
     private final AuthResource servlet;
@@ -127,10 +128,10 @@ final class SelfProfile {
         return bio == null || applyBio( response, profile, bio );
     }
 
-    /** Sets the bio unless it exceeds 1000 characters, in which case a 400 is written and {@code false} returned. */
+    /** Sets the bio unless it exceeds {@value #MAX_BIO_CHARS} characters, in which case a 400 is written and {@code false} returned. */
     private boolean applyBio( final HttpServletResponse response, final UserProfile profile, final String bio )
             throws IOException {
-        if ( bio.length() > 1000 ) {
+        if ( bio.length() > MAX_BIO_CHARS ) {
             servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, "Bio must be 1000 characters or fewer" );
             return false;
         }
@@ -139,7 +140,9 @@ final class SelfProfile {
     }
 
     /**
-     * Updates the authenticated user's own profile (self-service).
+     * Updates the authenticated user's own profile (self-service). 401 when anonymous; 400 for a malformed field or a
+     * weak new password; 403 for a wrong current password; 409/400 from the display-name rules; 404 when the account has
+     * no stored profile.
      */
     void update( final HttpServletRequest request, final HttpServletResponse response )
             throws IOException {

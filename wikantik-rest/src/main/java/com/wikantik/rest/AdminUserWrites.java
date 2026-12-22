@@ -45,6 +45,9 @@ final class AdminUserWrites {
 
     private static final Logger LOG = LogManager.getLogger( AdminUserResource.class );
 
+    /** The longest bio, in characters, create and update accept. */
+    private static final int MAX_BIO_LENGTH = 1000;
+
     private final AdminUserResource servlet;
 
     AdminUserWrites( final AdminUserResource servlet ) {
@@ -106,9 +109,9 @@ final class AdminUserWrites {
             ProfileNameRules.applyFullName( servlet.getEngine(), db, profile, fullName );
             if ( email != null ) profile.setEmail( email );
             if ( bio != null ) {
-                if ( bio.length() > 1000 ) {
+                if ( bio.length() > MAX_BIO_LENGTH ) {
                     servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                            "Bio must be 1000 characters or fewer" );
+                            "Bio must be " + MAX_BIO_LENGTH + " characters or fewer" );
                     return;
                 }
                 profile.setBio( bio );
@@ -161,9 +164,9 @@ final class AdminUserWrites {
             }
             if ( email != null ) profile.setEmail( email );
             if ( bio != null ) {
-                if ( bio.length() > 1000 ) {
+                if ( bio.length() > MAX_BIO_LENGTH ) {
                     servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST,
-                            "Bio must be 1000 characters or fewer" );
+                            "Bio must be " + MAX_BIO_LENGTH + " characters or fewer" );
                     return;
                 }
                 profile.setBio( bio );

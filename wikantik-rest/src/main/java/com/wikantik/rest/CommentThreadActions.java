@@ -33,10 +33,10 @@ import java.util.UUID;
 
 /**
  * The mutating sub-routes of {@link CommentThreadResource} (create thread, reply, resolve/reopen, edit
- * and delete), split out so the servlet keeps only routing, the read path and the overridable seams.
+ * and delete); the servlet keeps only routing, the read path and the overridable seams.
  * It reaches storage, identity and permission checks only through the owning servlet, so test
- * subclasses that override those seams still take effect. Invariant: permission checks run in the
- * same order as before the split (authorize thread, then body parse, then store call).
+ * subclasses that override those seams still take effect. Every route checks in the same order:
+ * authorize the thread (404 unknown, then the page permission), then parse the body, then call the store.
  */
 final class CommentThreadActions {
 

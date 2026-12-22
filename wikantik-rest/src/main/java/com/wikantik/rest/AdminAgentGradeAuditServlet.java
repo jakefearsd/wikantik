@@ -51,7 +51,7 @@ public class AdminAgentGradeAuditServlet extends RestServletBase {
     private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminAgentGradeAuditServlet.class );
 
-    /** Guarded by {@code this}. */
+    /** Built on first use by {@link #resolveDelegate}: written under {@code this}, read lock-free (double-checked). */
     private volatile AgentGradeAuditResource delegate;
 
     @Override

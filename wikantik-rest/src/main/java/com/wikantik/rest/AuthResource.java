@@ -55,7 +55,11 @@ import java.util.Optional;
  *   <li>{@code POST /api/auth/logout} - Invalidate session</li>
  *   <li>{@code POST /api/auth/reset-password} - Send password reset email</li>
  *   <li>{@code PUT /api/auth/profile} - Update authenticated user's own profile</li>
+ *   <li>{@code DELETE /api/auth/profile} - Delete the caller's own account</li>
+ *   <li>{@code GET /api/auth/me}, {@code /session}, {@code /status} - Compact session summary (same body for all three)</li>
  * </ul>
+ * Anonymous callers may reach {@code user}, the three summary aliases, {@code login}, {@code logout} and
+ * {@code reset-password}; the profile routes answer 401 unless the session is authenticated.
  */
 public class AuthResource extends RestServletBase {
 

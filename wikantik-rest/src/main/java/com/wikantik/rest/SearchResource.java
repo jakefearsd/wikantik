@@ -49,10 +49,14 @@ import java.util.Map;
  *   <li>{@code GET /api/search?q=...&limit=20} - Full-text search</li>
  * </ul>
  * <p>
- * Retrieval logic (BM25 + hybrid rerank + graph rerank) is delegated to
+ * Retrieval logic (BM25, then dense rerank fused by RRF) is delegated to
  * {@link ContextRetrievalService}. The {@code contexts} field in the JSON
  * response carries chunk text with heading-path context rather than Lucene
- * highlight fragments — intentional change; chunks are higher-signal.
+ * highlight fragments.
+ *
+ * <p>Access: public; results are filtered to the pages the caller may view ({@link #filterViewable}). A missing
+ * {@code q}, an out-of-range {@code limit} or a Lucene parse error is a 400; a missing or failing retrieval service
+ * is a 500.</p>
  */
 public class SearchResource extends RestServletBase {
 
@@ -159,10 +163,9 @@ public class SearchResource extends RestServletBase {
 
         // Harvest the query for corpus-grounding (async + fail-open; never affects the response
         // above). Only *submitted* queries are logged — the SPA's search-as-you-type box hits
-        // this same endpoint on every keystroke and marks each request `typeahead=true`, so a
-        // 20-character search no longer produces twenty rows reading "P", "Pe", "Per", ...
-        // (design §6.2). Requests with no `typeahead` param (the SPA's real submit, curl, MCP/
-        // tools callers) are treated as submitted, matching prior behavior exactly.
+        // this same endpoint on every keystroke and marks each request `typeahead=true`, which keeps
+        // "P", "Pe", "Per", ... out of the log. Requests with no `typeahead` param (the SPA's real
+        // submit, curl, MCP/tools callers) count as submitted.
         if ( !isTypeahead( request ) ) {
             ReaderEvents.searchPerformed( query, resultList.size(),
                     "spa".equals( request.getParameter( "surface" ) ) ? "spa" : "api" );
@@ -200,9 +203,7 @@ public class SearchResource extends RestServletBase {
         if ( p.author() != null ) entry.put( "author", p.author() );
         if ( p.lastModified() != null ) entry.put( "lastModified", p.lastModified() );
         if ( p.derived() ) entry.put( "derived", true );
-        // contexts: previously Lucene highlight fragments; now chunk text.
-        // Intentional change — chunks carry heading-path context and are
-        // higher-signal than Lucene snippets.
+        // contexts: chunk text, which carries heading-path context (not Lucene highlight fragments).
         if ( !p.contributingChunks().isEmpty() ) {
             entry.put( "contexts", p.contributingChunks().stream()
                 .map( com.wikantik.api.knowledge.RetrievedChunk::text ).toList() );

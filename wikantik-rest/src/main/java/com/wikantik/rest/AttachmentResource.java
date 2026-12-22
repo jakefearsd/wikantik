@@ -52,6 +52,13 @@ import java.io.InputStream;
  * Path parsing handles hierarchical page names (e.g. {@code docs/admin/ReleaseNotes}):
  * the last path segment containing a period is treated as a filename; everything before
  * it is the page name. If no segment contains a period, the entire path is the page name.
+ *
+ * <p>Who may call: {@code AttachmentApiKeyFilter} turns a bearer {@code mcp_admin} (or legacy {@code mcp}/{@code all})
+ * key into a request with no user principal; such a key skips the page ACL (see {@link #authorize}) and is bound by
+ * {@code AttachmentWriteService}'s agent rules instead. Every other caller is checked per page through
+ * {@link #checkPagePermission}: {@code view} for list and download, {@code upload}, {@code edit} for rename,
+ * {@code delete}. Status codes: 400 bad path or name, 403 refused, 404 unknown page or attachment, 409 conflict,
+ * 413 too large, 415 not multipart or a refused type, 500 storage failure (the cause stays in the log).</p>
  */
 public class AttachmentResource extends RestServletBase {
 

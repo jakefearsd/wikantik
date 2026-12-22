@@ -85,9 +85,8 @@ public class PageListResource extends RestServletBase {
         final String namesParam = request.getParameter( "names" );
         final List< String > wantedNames = PageNameQuery.parseNames( namesParam );
 
-        // D8: previously the negative limit (-1) propagated all the way to Stream.limit(-1)
-        // which throws IllegalArgumentException — surfacing as a 500 with a stack trace.
-        // Validate explicitly and return a 400 with a helpful message.
+        // D8: a negative limit would reach Stream.limit() and throw IllegalArgumentException (a 500);
+        // validate here and answer 400 instead.
         if ( limit < 0 ) {
             sendError( response, HttpServletResponse.SC_BAD_REQUEST,
                     "limit must be >= 0 (got " + limit + ")" );

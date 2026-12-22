@@ -46,6 +46,8 @@ import java.util.TreeSet;
  * <ul>
  *   <li>{@code GET /api/history/PageName} - Get version history for a page</li>
  * </ul>
+ * Needs {@code view} on the page (an unknown page is 404 before that check). Authors and contributors go out as
+ * display names, never as logins or ledger keys.
  */
 public class HistoryResource extends RestServletBase {
 
@@ -97,12 +99,13 @@ public class HistoryResource extends RestServletBase {
         } else {
             versionList = versions.stream()
                     .map( v -> {
+                        final int version = Math.max( v.getVersion(), 1 );
                         final Map< String, Object > entry = new LinkedHashMap<>();
-                        entry.put( "version", Math.max( v.getVersion(), 1 ) );
-                        entry.put( "author", authorName( identity, ledger, Math.max( v.getVersion(), 1 ), v.getAuthor() ) );
+                        entry.put( "version", version );
+                        entry.put( "author", authorName( identity, ledger, version, v.getAuthor() ) );
                         entry.put( "lastModified", v.getLastModified() );
                         entry.put( "changeNote", IdentityDisplay.changeNote( identity, v.getAttribute( Page.CHANGENOTE ) ) );
-                        entry.put( "contributors", contributors( identity, ledger, Math.max( v.getVersion(), 1 ), v.getAuthor() ) );
+                        entry.put( "contributors", contributors( identity, ledger, version, v.getAuthor() ) );
                         return entry;
                     } )
                     .toList();

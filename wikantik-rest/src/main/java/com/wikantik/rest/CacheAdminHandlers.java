@@ -41,7 +41,7 @@ final class CacheAdminHandlers {
 
     private static final Logger LOG = LogManager.getLogger( CacheAdminHandlers.class );
 
-    static final String[] CACHE_NAMES = {
+    private static final String[] CACHE_NAMES = {
         CachingManager.CACHE_PAGES,
         CachingManager.CACHE_PAGES_TEXT,
         CachingManager.CACHE_PAGES_HISTORY,
@@ -114,7 +114,7 @@ final class CacheAdminHandlers {
         resource.sendJson( response, Map.of( "flushed", true, "entriesRemoved", flushed ) );
     }
 
-    String shortCacheName( final String fullName ) {
+    private static String shortCacheName( final String fullName ) {
         return fullName.replace( "wikantik.", "" );
     }
 }

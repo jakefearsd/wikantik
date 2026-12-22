@@ -35,8 +35,7 @@ import java.util.Map;
 
 /**
  * Computes the derived {@code cluster_status} block of the page payload ({@link PageReadHandler}): whether a
- * page's cluster has a declaring hub and how many members the caller may see. Split out of the read handler;
- * behaviour unchanged.
+ * page's cluster has a declaring hub and how many members the caller may see.
  */
 final class ClusterStatusResolver {
 
@@ -64,7 +63,7 @@ final class ClusterStatusResolver {
      *  declared path with no hub, which the UI renders as an undeclared cluster.</p>
      */
     JsonObject resolve( final HttpServletRequest request, final Map< String, Object > metadata ) {
-        // Phase 5: `cluster:` is a scalar or a list. The FIRST entry is the primary and keeps
+        // `cluster:` is a scalar or a list. The FIRST entry is the primary and keeps
         // driving placement — breadcrumbs, sidebar, JSON-LD — so `path` never changes meaning.
         final List< String > memberships =
                 ClusterPath.memberships( metadata == null ? null : metadata.get( "cluster" ) );
@@ -81,7 +80,7 @@ final class ClusterStatusResolver {
         out.addProperty( "member_count", status.memberCount() );
 
         // Emitted only when there is genuinely more than one home, so a single-cluster page's
-        // payload is byte-identical to what pre-Phase-5 clients already handle.
+        // payload carries no extra key and older clients are unaffected.
         if ( memberships.size() > 1 ) {
             final JsonArray all = new JsonArray();
             for ( final String path : memberships ) {

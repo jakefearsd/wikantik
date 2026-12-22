@@ -257,10 +257,8 @@ public class ConnectorCredentialsResource extends RestServletBase {
             "Credential store is not available (no master key configured or not yet wired)" );
     }
 
-    /** Records a {@code category=ADMIN} audit entry mirroring {@link ConnectorAdminResource}'s
-     *  idiom exactly: {@code getEngine() instanceof WikiEngine} to reach {@link
-     *  com.wikantik.WikiEngine#getAuditService()}, wrapped in try/catch so a broken audit backend
-     *  never fails the mutation itself (mutation already succeeded by the time this runs).
+    /** Records a {@code category=ADMIN} audit entry through {@link RestAuditSupport}, which never lets
+     *  a broken audit backend fail the request (the mutation has already succeeded by now).
      *  {@code targetLabel} is the credential NAME — never its value. */
     private void recordAudit( final String eventType, final String actorLogin, final String connectorId,
                                final String targetLabel ) {

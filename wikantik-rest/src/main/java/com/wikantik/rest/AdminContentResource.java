@@ -59,14 +59,14 @@ public class AdminContentResource extends RestServletBase {
     /** Test seam: replaces the real block-ref scan when set. Read by {@link ContentHealthAdminHandlers}. */
     java.util.function.Supplier< List< com.wikantik.references.BrokenBlockRefs.Entry > > blockRefScan;
 
-    /** One action for one HTTP verb on one endpoint. Same idiom as the admin REST. */
+    /** What a route runs for one HTTP verb. */
     @FunctionalInterface
     private interface RouteAction {
         void invoke( HttpServletRequest request, HttpServletResponse response )
                 throws ServletException, IOException;
     }
 
-    /** Per-verb slots; a {@code null} slot 404s ("Unknown content endpoint"), matching pre-refactor behavior. */
+    /** Per-verb slots; a {@code null} slot answers 404 "Unknown content endpoint", as an unknown path does. */
     private record Route( RouteAction get, RouteAction post ) {
         static Route get( final RouteAction a )  { return new Route( a, null ); }
         static Route post( final RouteAction a ) { return new Route( null, a ); }

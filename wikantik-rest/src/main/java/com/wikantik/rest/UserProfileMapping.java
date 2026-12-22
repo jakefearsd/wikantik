@@ -26,15 +26,12 @@ import java.util.Map;
 import java.util.function.Function;
 
 /**
- * Shared core {@link UserProfile} field mapping, extracted from the byte-identical prefix
- * previously duplicated between {@code AdminUserResource#profileToMap} and
- * {@code AuthResource#profileToMap}. {@code AdminUserResource}'s version layers admin-only
- * fields (lastLogin, locked/lockExpiry, passwordMustChange) on top of this core; those extra
- * fields are NOT part of this shared helper — only the fields both callers emit identically.
+ * The {@link UserProfile} fields that {@code AdminUserResource} and {@code AuthResource} emit identically.
+ * {@code AdminUserResource} layers its admin-only fields (lastLogin, locked/lockExpiry, passwordMustChange)
+ * on top of this core.
  *
- * <p>{@code formatDate} is a {@code protected} instance method on {@link RestServletBase} (not
- * touched by this change), so callers pass their own {@code this::formatDate} reference rather
- * than this utility taking a dependency on the servlet base class.
+ * <p>Callers pass their own {@code this::formatDate} (a {@code protected} instance method of
+ * {@link RestServletBase}) so this utility does not depend on the servlet base class.
  */
 final class UserProfileMapping {
 
@@ -42,7 +39,7 @@ final class UserProfileMapping {
     }
 
     /**
-     * Builds the fields common to both callers, in the original field order: loginName,
+     * Builds the fields common to both callers, in this order: loginName,
      * fullName, email, bio, wikiName, created, lastModified. Returns a mutable,
      * insertion-ordered map so callers can append their own additional fields afterward.
      */

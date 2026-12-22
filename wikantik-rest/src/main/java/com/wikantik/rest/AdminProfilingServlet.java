@@ -60,7 +60,10 @@ public class AdminProfilingServlet extends RestServletBase {
     private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminProfilingServlet.class );
 
-    /** Guarded by {@code this}. Lazily constructed so servlet init can't fail on missing dirs. */
+    /**
+     * Built on first use by {@link #resolveDelegate} (written under {@code this}, read lock-free), so servlet init
+     * cannot fail on a missing profiling directory.
+     */
     private volatile ProfilingResource delegate;
 
     @Override

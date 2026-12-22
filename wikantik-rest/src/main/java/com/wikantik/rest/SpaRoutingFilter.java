@@ -41,15 +41,13 @@ import java.nio.charset.StandardCharsets;
  *
  * <p>Handles three concerns:
  * <ol>
- *   <li><b>Redirects</b> — {@code /}, {@code /wiki}, and {@code /wiki/} redirect
- *       to {@code /wiki/Main} so the wiki always has a concrete page.
- *       {@code /graph} redirects 301 to {@code /page-graph} (renamed SPA route).
- *       </li>
- *   <li><b>SPA forwarding</b> — known SPA prefixes ({@code /wiki/}, {@code /edit/},
- *       {@code /diff/}) and exact SPA routes ({@code /search}, {@code /page-graph},
- *       {@code /preferences}, {@code /reset-password}, {@code /admin/*} tab routes)
- *       are served the React app's {@code /index.html}. Admin API endpoints like
- *       {@code /admin/content/stats} pass through to their servlets.</li>
+ *   <li><b>Redirects</b> — {@code /wiki} and {@code /wiki/} redirect 301 to the site root,
+ *       which serves the front page in place. {@code /graph} redirects 301 to {@code /page-graph}
+ *       (renamed SPA route).</li>
+ *   <li><b>SPA forwarding</b> — the route lists are in {@link SpaRoutes} and must match this filter's
+ *       {@code web.xml} mappings. {@code /wiki/*} always gets the React app's {@code /index.html} (server-rendered
+ *       for the page); the other SPA routes only when the request accepts {@code text/html}, so admin API
+ *       endpoints like {@code /admin/content/stats} pass through to their servlets.</li>
  *   <li><b>Static assets</b> — requests containing a file extension (other than
  *       {@code .html}) pass through to Tomcat's default servlet.</li>
  * </ol>

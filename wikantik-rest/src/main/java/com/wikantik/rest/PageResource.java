@@ -47,7 +47,12 @@ import java.util.Map;
  *   <li>{@code PATCH /api/pages/PageName} - Update metadata only (merge or replace)</li>
  *   <li>{@code DELETE /api/pages/PageName} - Delete a page</li>
  *   <li>{@code POST /api/pages/PageName/rename} - Rename a page</li>
+ *   <li>{@code GET /api/pages/PageName/similar|preview|blocks|embed} and
+ *       {@code POST /api/pages/PageName/blocks[/draft]} - sub-resources, dispatched by path suffix</li>
  * </ul>
+ * Every operation is delegated to a handler ({@link PageReadHandler}, {@link PageSaveHandler},
+ * {@link PagePreviewHandler}, {@link PageBlocksHandler}, {@link PageRenameHandler}) that checks the page permission
+ * itself; DELETE checks it here.
  */
 public class PageResource extends RestServletBase {
 

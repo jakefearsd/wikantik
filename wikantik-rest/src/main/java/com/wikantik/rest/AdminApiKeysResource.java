@@ -35,7 +35,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
-import java.security.Principal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -140,7 +139,7 @@ public class AdminApiKeysResource extends RestServletBase {
             return;
         }
 
-        final String createdBy = currentLogin( request );
+        final String createdBy = RestAuditSupport.currentLogin( request );
         try {
             final ApiKeyService.Generated generated = svc.generate( principal, label, scope, createdBy );
             LOG.info( "API key generated: id={}, principal={}, scope={}, by={}",
@@ -185,7 +184,7 @@ public class AdminApiKeysResource extends RestServletBase {
             sendError( response, HttpServletResponse.SC_BAD_REQUEST, "Key id must be numeric" );
             return;
         }
-        final String revokedBy = currentLogin( request );
+        final String revokedBy = RestAuditSupport.currentLogin( request );
         final String label = labelOf( svc, id );
         final boolean revoked = svc.revoke( id, revokedBy );
         if ( !revoked ) {
@@ -215,7 +214,7 @@ public class AdminApiKeysResource extends RestServletBase {
     private void doBulkAction( final HttpServletRequest request,
             final HttpServletResponse response, final ApiKeyService svc )
             throws IOException {
-        final String actor = currentLogin( request );
+        final String actor = RestAuditSupport.currentLogin( request );
         BulkActions.handle( request, response, "apikeys", List.of(
                 new BulkActions.Action( "revoke", "keys revoked",
                         ( id, result ) -> revokeOneBulkId( id, svc, actor, result ),
@@ -251,11 +250,6 @@ public class AdminApiKeysResource extends RestServletBase {
     /** The key's label for the audit entry (looked up before the revoke), or {@code null} if it has none. */
     private static String labelOf( final ApiKeyService svc, final int id ) {
         return svc.findById( id ).map( ApiKeyService.Record::label ).orElse( null );
-    }
-
-    private static String currentLogin( final HttpServletRequest request ) {
-        final Principal p = request.getUserPrincipal();
-        return p != null ? p.getName() : null;
     }
 
     /**

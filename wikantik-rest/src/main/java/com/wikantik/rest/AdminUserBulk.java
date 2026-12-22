@@ -57,7 +57,7 @@ final class AdminUserBulk {
 
     /** Handles the whole bulk request, sending the response itself. */
     void handle( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
-        final String actor = currentLogin( request );
+        final String actor = RestAuditSupport.currentLogin( request );
         final BulkTarget target = new BulkTarget();
         BulkActions.handle( request, response, "users", List.of(
                 userAction( "lock", "users locked", id -> servlet.tryLockUser( id, actor ) ),
@@ -68,11 +68,6 @@ final class AdminUserBulk {
                         "id must be a non-blank string",
                         body -> " group=" + servlet.getJsonString( body, "group" ) ) ),
                 ( action, body, resp ) -> prepareBulk( action, request, body, resp, target ) );
-    }
-
-    private static String currentLogin( final HttpServletRequest request ) {
-        final Principal p = request.getUserPrincipal();
-        return p != null ? p.getName() : null;
     }
 
     private static BulkActions.Action userAction( final String name, final String pastTense,
@@ -135,7 +130,7 @@ final class AdminUserBulk {
             return false;
         } catch ( final Exception e ) {
             LOG.warn( "bulk add-to-group: could not resolve group actor={}: {}",
-                    currentLogin( request ), e.getMessage(), e );
+                    RestAuditSupport.currentLogin( request ), e.getMessage(), e );
             servlet.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Failed to resolve group" );
             return false;

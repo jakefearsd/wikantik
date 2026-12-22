@@ -20,7 +20,6 @@ package com.wikantik.rest;
 
 import com.google.gson.JsonObject;
 import com.wikantik.audit.AuditService;
-import com.wikantik.auth.WikiSecurityException;
 import com.wikantik.auth.user.UserDatabase;
 import com.wikantik.auth.user.UserProfile;
 import jakarta.servlet.http.HttpServletRequest;
@@ -29,7 +28,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
-import java.security.Principal;
 import java.util.Date;
 import java.util.Map;
 import java.util.Optional;
@@ -71,9 +69,6 @@ final class AdminUserLocks {
                 new com.wikantik.auth.UserLifecycleService( servlet.getUserDatabase(), audit )
                         .deactivate( loginName, actor, "admin-ui" );
                 return Optional.empty();
-            } catch ( final WikiSecurityException e ) {
-                LOG.warn( "tryLockUser: failed to deactivate user={}: {}", loginName, e.getMessage(), e );
-                return Optional.of( messageOr( e, "Failed to lock user" ) );
             } catch ( final Exception e ) {
                 LOG.warn( "tryLockUser: failed to deactivate user={}: {}", loginName, e.getMessage(), e );
                 return Optional.of( messageOr( e, "Failed to lock user" ) );
@@ -104,9 +99,6 @@ final class AdminUserLocks {
                 new com.wikantik.auth.UserLifecycleService( servlet.getUserDatabase(), audit )
                         .reactivate( loginName, actor, "admin-ui" );
                 return Optional.empty();
-            } catch ( final WikiSecurityException e ) {
-                LOG.warn( "tryUnlockUser: failed to reactivate user={}: {}", loginName, e.getMessage(), e );
-                return Optional.of( messageOr( e, "Failed to unlock user" ) );
             } catch ( final Exception e ) {
                 LOG.warn( "tryUnlockUser: failed to reactivate user={}: {}", loginName, e.getMessage(), e );
                 return Optional.of( messageOr( e, "Failed to unlock user" ) );
@@ -125,18 +117,13 @@ final class AdminUserLocks {
         }
     }
 
-    private static String currentLogin( final HttpServletRequest request ) {
-        final Principal p = request.getUserPrincipal();
-        return p != null ? p.getName() : null;
-    }
-
     /** {@code POST /admin/users/{login}/lock}: a timed lock when the body carries {@code expiry}, else indefinite. */
     void handleLock( final HttpServletRequest request, final HttpServletResponse response, final String loginName )
             throws IOException {
         final JsonObject body = servlet.parseJsonBody( request, response );
         if ( body == null ) return;
 
-        final String actor = currentLogin( request );
+        final String actor = RestAuditSupport.currentLogin( request );
         final String expiryStr = servlet.getJsonString( body, "expiry" );
 
         if ( expiryStr != null && !expiryStr.isBlank() ) {
@@ -210,7 +197,7 @@ final class AdminUserLocks {
     /** {@code POST /admin/users/{login}/unlock}. */
     void handleUnlock( final HttpServletRequest request, final HttpServletResponse response, final String loginName )
             throws IOException {
-        final String actor = currentLogin( request );
+        final String actor = RestAuditSupport.currentLogin( request );
         final Optional< String > err = servlet.tryUnlockUser( loginName, actor );
         if ( err.isEmpty() ) {
             LOG.info( "Unlocked user: {}", loginName );

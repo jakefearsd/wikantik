@@ -41,20 +41,16 @@ import java.util.Optional;
 import java.util.Properties;
 
 /**
- * POST/PUT/DELETE-side handlers for {@link ConnectorAdminResource}, extracted verbatim (mirroring
- * the handler-decomposition precedent) to bring
- * the facade back under the CI complexity gate (GodClass / class-level CyclomaticComplexity):
- * create/update/delete/import, the two test-probe dry-runs, sync, and the audit + validation-error
- * response helpers those routes share.
+ * POST/PUT/DELETE-side handlers for {@link ConnectorAdminResource}, kept out of the servlet to hold it
+ * under the CI complexity gate (GodClass / class-level CyclomaticComplexity): create/update/delete/import,
+ * the two test-probe dry-runs, sync, and the audit + validation-error response helpers those routes share.
  * <p>
- * Package-private: constructed fresh per request by {@link ConnectorAdminResource#doPost}
- * (and {@code doPut}/{@code doDelete}), holding a reference back to the owning servlet — for the
- * inherited {@link RestServletBase} JSON/error helpers and the {@code resolveXxx}/{@code
- * probeUnsaved} seams, both reachable here because this class shares the {@code com.wikantik.rest}
- * package with {@link RestServletBase} and {@link ConnectorAdminResource} — and to the sibling
- * {@link ConnectorAdminReadHandlers} for {@link ConnectorAdminReadHandlers#detailPayload}, reused
- * by {@link #respondDetail} after every successful mutation. Not part of any documented public API
- * of {@code wikantik-rest}.
+ * Package-private and stateless: constructed fresh per request by {@link ConnectorAdminResource#doPost}
+ * (and {@code doPut}/{@code doDelete}), holding a reference back to the owning servlet, for the
+ * inherited {@link RestServletBase} JSON/error helpers and the {@code resolveXxx}/{@code probeUnsaved}
+ * seams, and to the sibling {@link ConnectorAdminReadHandlers}, whose
+ * {@link ConnectorAdminReadHandlers#detailPayload} {@link #respondDetail} reuses after every successful
+ * mutation.
  */
 final class ConnectorAdminWriteHandlers {
 
@@ -69,10 +65,8 @@ final class ConnectorAdminWriteHandlers {
     }
 
     /** Single entry point for {@link ConnectorAdminResource#doPost} — routes on path shape to the
-     *  create/test/sync/import handlers below. Keeping the whole POST route table behind one call
-     *  site (rather than {@code doPost} branching directly) is what keeps the facade's own
-     *  God-Class/ATFD score down: from the facade's perspective this is a single foreign method
-     *  call, not five. */
+     *  create/test/sync/import handlers below; any other shape is a 404. Keeping the route table
+     *  behind one call keeps the facade's own God-Class/ATFD score down. */
     void handle( final ConnectorRuntime runtime, final String path, final HttpServletRequest request,
                  final HttpServletResponse response ) throws IOException {
         if ( path == null || path.isEmpty() ) {
@@ -402,10 +396,8 @@ final class ConnectorAdminWriteHandlers {
         resource.sendJsonWithNulls( response, readHandlers.detailPayload( resource.resolveRuntime(), view.get() ) );
     }
 
-    /** Records a {@code category=ADMIN} audit entry mirroring {@code AdminApiKeysResource}'s idiom
-     *  exactly: {@code getEngine() instanceof WikiEngine} to reach
-     *  {@link com.wikantik.WikiEngine#getAuditService()}, wrapped in try/catch so a broken audit
-     *  backend never fails the mutation itself (mutation already succeeded by the time this runs).
+    /** Records a {@code category=ADMIN} audit entry through {@link RestAuditSupport}, which never lets
+     *  a broken audit backend fail the request (the mutation has already succeeded by now).
      *  Only called on success paths — a validation/404/409 rejection is not an auditable connector
      *  mutation. */
     private void recordAudit( final String eventType, final String actorLogin, final String connectorId,

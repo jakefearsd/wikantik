@@ -23,7 +23,7 @@ import java.util.List;
 /**
  * A wiki page surfaced as a retrieval hit. Carries its own top contributing
  * chunks (from the chunk-level score pass) and a small list of
- * mention-co-occurrence neighbors as {@link RelatedPage} hints. All list
+ * embedding-similar neighbors as {@link RelatedPage} hints. All list
  * fields default to empty when {@code null} is passed; name must be
  * non-blank.
  *

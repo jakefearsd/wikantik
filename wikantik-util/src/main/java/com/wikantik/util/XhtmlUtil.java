@@ -55,7 +55,10 @@ public final class XhtmlUtil {
 
     private XhtmlUtil() {}
 
-    /** to print <td></td> instead of <td /> */
+    /**
+     * To print <td></td> instead of <td />. JDOM {@code Format} objects are mutable: treat this shared instance as
+     * read-only and hand it to {@link #serialize(Element, Format)}, which copies it into the outputter.
+     */
     public static final Format EXPAND_EMPTY_NODES = Format.getCompactFormat().setExpandEmptyElements( true );
 
     /**
@@ -136,6 +139,7 @@ public final class XhtmlUtil {
      *  Return an XHTML link target with a required 'id' attribute value.
      *
      * @param id    the required 'id' link target value.
+     * @param content the optional link (PCDATA) content.
      * @return a JDOM2 Element.
      */
     public static Element target(final String id, final String content ) {
@@ -210,6 +214,7 @@ public final class XhtmlUtil {
         return input;
     }
 
+    /** Sets the 'class' attribute of {@code element}; {@code classValue} must not be {@code null}. */
     public static void setClass(final Element element, final String classValue ) {
         if( classValue == null ) {
             throw new IllegalArgumentException( "missing 'class' attribute value." );

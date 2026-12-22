@@ -21,8 +21,8 @@ package com.wikantik.api.pagegraph;
 /**
  * One directed edge in the Page Graph snapshot — a wikilink from {@code source}
  * to {@code target}, both keyed by {@link PageGraphNode#id()}.
- * {@code relationshipType} is always {@code "page-link"} (typed relations were
- * removed 2026-05-02 — see PageGraphVsKnowledgeGraph) and {@code provenance}
+ * {@code relationshipType} is always {@code "page-link"} (the Page Graph has no typed
+ * relations — see PageGraphVsKnowledgeGraph) and {@code provenance}
  * is always {@code "HUMAN_AUTHORED"} since wikilinks are extracted from
  * page bodies. Both fields are kept on the wire for compatibility with the
  * existing cytoscape-based viewer.

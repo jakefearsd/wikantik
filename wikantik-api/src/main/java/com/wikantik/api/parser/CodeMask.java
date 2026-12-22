@@ -31,7 +31,6 @@ public final class CodeMask {
 
     /** A line that cannot continue a paragraph's inline code: an ATX heading. */
     private static final Pattern HEADING = Pattern.compile( "^ {0,3}#{1,6}(\\s.*)?$" );
-    /** A thematic break or setext underline: closes the paragraph it follows. */
 
     private final String body;
     private final boolean[] masked;
@@ -62,12 +61,22 @@ public final class CodeMask {
         this.fenced = new boolean[ body.length() ];
     }
 
-    /** Marks every offset inside code: fenced blocks, indented code blocks and inline backtick spans. */
+    /**
+     * Marks every offset inside code: fenced blocks, indented code blocks and inline backtick spans.
+     *
+     * @param body the Markdown body; offsets are {@code char} indexes into it, and lines are split at {@code \n}
+     * @return a new array of {@code body.length()} flags, true for a masked offset; the caller owns it
+     */
     public static boolean[] of( final String body ) {
         return scan( body ).masked;
     }
 
-    /** Marks only the offsets inside fenced code blocks (fence lines included); indented code and inline spans are not marked. */
+    /**
+     * Marks only the offsets inside fenced code blocks (fence lines included); indented code and inline spans are not marked.
+     *
+     * @param body the Markdown body
+     * @return a new array of {@code body.length()} flags, true inside a fence; the caller owns it
+     */
     public static boolean[] fenced( final String body ) {
         return scan( body ).fenced;
     }

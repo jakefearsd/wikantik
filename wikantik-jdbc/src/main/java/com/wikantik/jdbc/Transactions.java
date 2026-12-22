@@ -26,11 +26,12 @@ import java.sql.SQLException;
 /**
  * Transaction helpers for the hand-rolled JDBC write paths.
  *
- * <p>{@link JdbcSupport#inTransaction} is the preferred way to run a transaction, but it is a
- * base class, so classes that already extend something else cannot use it. Those write their
- * own begin/commit/rollback, and this is the one piece they should not each re-implement.
+ * <p>{@link Jdbc#inTransaction} is the one way to run a transaction; {@code Jdbc} is composed, not
+ * inherited, so any class can use it. This helper is the piece of that primitive that a caller
+ * managing its own begin/commit/rollback (for example {@link Jdbc#forEachRow}'s read transaction)
+ * should not re-implement.
  *
- * @see JdbcSupport#inTransaction
+ * @see Jdbc#inTransaction
  */
 public final class Transactions {
 

@@ -95,6 +95,9 @@ final class ValueParsing {
      *  Returns true, if the argument contains a number, otherwise false. In a quick test this is roughly the same
      *  speed as Integer.parseInt() if the argument is a number, and roughly ten times the speed, if the argument
      *  is NOT a number.
+     *  <p>"A number" here means an optional leading {@code -} followed by digits (any Unicode digit, per
+     *  {@link Character#isDigit(char)}), with no range check. The empty string is reported as a number (nothing in it
+     *  is a non-digit); a lone {@code "-"} is not.
      *
      *  @since 2.4
      *  @param s String to check

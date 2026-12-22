@@ -43,6 +43,15 @@ final class ClasspathScanner {
 
     private ClasspathScanner() {}
 
+    /**
+     * Lists the resources under {@code rootPackage} (a slash-separated resource path) on the class path, from
+     * directories and jars alike. Directory entries come back as {@code rootPackage/<path below the directory>},
+     * jar entries under their jar entry name, and an I/O failure is logged and skips that class path element
+     * rather than throwing. An empty {@code rootPackage} yields an empty list.
+     *
+     * @param rootPackage resource path to scan beneath, e.g. {@code com/wikantik/templates}
+     * @return the matching entries, never {@code null}
+     */
     static List< String > classpathEntriesUnder( final String rootPackage ) {
         final List< String > results = new ArrayList<>();
         Enumeration< URL > en = null;
@@ -71,7 +80,7 @@ final class ClasspathScanner {
     }
     
     /**
-     * Searchs for all the files in classpath under a given package, for a given {@link File}. If the 
+     * Searches for all the files in classpath under a given package, for a given {@link File}. If the
      * {@link File} is a directory all files inside it are stored, otherwise the {@link File} itself is
      * stored
      * 
@@ -95,7 +104,7 @@ final class ClasspathScanner {
     }
     
     /**
-     * Searchs for all the files in classpath under a given package, for a given {@link JarURLConnection}.
+     * Searches for all the files in classpath under a given package, for a given {@link JarURLConnection}.
      * 
      * @param results collection in which the found entries are stored
      * @param jurlcon given {@link JarURLConnection} to search in.

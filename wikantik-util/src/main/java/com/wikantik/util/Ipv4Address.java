@@ -22,19 +22,21 @@ package com.wikantik.util;
 import org.apache.commons.lang3.StringUtils;
 
 /**
- * Allocation-free IPv4 dotted-quad validation behind {@link HttpUtil#isIPV4Address}. Stateless.
+ * Validation of IPv4 dotted-quad strings (no regex, no substring allocation) behind {@link HttpUtil#isIPV4Address}. Stateless.
  */
 final class Ipv4Address {
 
-    private static final int ONE  = 48;
-    private static final int NINE = 57;
-    private static final int DOT  = 46;
+    private static final int ZERO_CHAR = '0';
+    private static final int NINE_CHAR = '9';
+    private static final int DOT       = '.';
 
     private Ipv4Address() {
     }
 
     /**
-     * Verifies whether a String represents an IPv4 address. The algorithm is extremely efficient and does not allocate any objects.
+     * Verifies whether a String represents an IPv4 address: four dot-separated decimal octets, each 0-255,
+     * with nothing else in the string. Leading zeros are accepted ({@code 01.2.3.4}). Efficient: one pass, only a four-int
+     * scratch array is allocated.
      *
      * @param name the address to test
      * @return the result
@@ -51,13 +53,13 @@ final class Ipv4Address {
                 return false;
             }
             final int ch = name.charAt( i );
-            final boolean isDigit = ch >= ONE && ch <= NINE;
+            final boolean isDigit = ch >= ZERO_CHAR && ch <= NINE_CHAR;
             final boolean isDot = ch == DOT;
             if( !isDigit && !isDot ) {
                 return false;
             }
             if( isDigit ) {
-                addr[ currentOctet ] = 10 * addr[ currentOctet ] + ( ch - ONE );
+                addr[ currentOctet ] = 10 * addr[ currentOctet ] + ( ch - ZERO_CHAR );
                 if( addr[ currentOctet ] > 255 ) {
                     return false;
                 }

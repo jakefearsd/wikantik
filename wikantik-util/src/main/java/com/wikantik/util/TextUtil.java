@@ -39,7 +39,7 @@ public final class TextUtil {
     /** Pick from some letters that won't be easily mistaken for each other to compose passwords. So, for example, omit o, O and 0, or 1, l and L.*/
     static final String PWD_BASE = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789+@";
 
-    /** Length of password. {@link #generateRandomPassword() */
+    /** Length of a password made by {@link #generateRandomPassword()}. */
     public static final int PASSWORD_LENGTH = 8;
 
     /** Lists all punctuation characters allowed in WikiMarkup. These will not be cleaned away. This is for compatibility for older versions
@@ -144,7 +144,9 @@ public final class TextUtil {
     }
 
     /**
-     *  Replaces a string with another string. Case-insensitive matching is used
+     *  Replaces a string with another string. Case-insensitive matching is used (on the {@link Locale#ROOT} lower-cased
+     *  text, so a character whose lower-case form has a different length can shift the match positions).
+     *  {@code src} must not be empty.
      *
      *  @param orig Original string.  Null is safe.
      *  @param src  The string to find.
@@ -498,7 +500,8 @@ public final class TextUtil {
 
     /**
      *  Converts a string from the Unicode representation into something that can be embedded in a java
-     *  properties file.  All references outside the ASCII range are replaced with \\uXXXX.
+     *  properties file.  Every char outside the printable ASCII range (0x20 to 0x7E, so control characters such as
+     *  newline too) is replaced with an upper-case-hex \\uXXXX escape.
      *
      *  @param s The string to convert
      *  @return the ASCII string
@@ -522,10 +525,7 @@ public final class TextUtil {
     }
 
     private static char toHex( final int nibble ) {
-        final char[] hexDigit = {
-            '0','1','2','3','4','5','6','7','8','9','A','B','C','D','E','F'
-        };
-        return hexDigit[ nibble & 0xF ];
+        return HEX_DIGITS.charAt( nibble & 0xF );
     }
 
     /**

@@ -21,7 +21,7 @@ package com.wikantik.api.eval;
 import java.util.List;
 
 /**
- * Phase 5 of the Agent-Grade Content design — scheduled retrieval-quality
+ * Scheduled retrieval-quality
  * CI. Runs the curated query sets stored in {@code retrieval_query_sets}
  * against each {@link RetrievalMode}, persists per-run aggregates to
  * {@code retrieval_runs}, and publishes Prometheus metrics.

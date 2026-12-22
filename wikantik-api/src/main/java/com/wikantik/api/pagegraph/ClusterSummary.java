@@ -20,7 +20,14 @@ package com.wikantik.api.pagegraph;
 
 import java.time.Instant;
 
-/** Compact summary of a cluster — its name, hub page (nullable), article count, and freshness. */
+/**
+ * Compact summary of a cluster.
+ *
+ * @param name         the cluster path
+ * @param hubPage      the page declaring the cluster, or {@code null} when no hub does
+ * @param articleCount members of the cluster and of its sub-clusters, each once, hub included
+ * @param updatedAt    the latest {@code updated} among the members, or {@code null} when none has one
+ */
 public record ClusterSummary(
         String name,
         PageDescriptor hubPage,

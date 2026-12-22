@@ -79,7 +79,7 @@ public interface AclEntry {
     boolean removePermission( Permission permission );
 
     /**
-     * Specifies the principal for which permissions are granted or denied by this ACL entry. If a principal was already set for
+     * Specifies the principal for which permissions are granted by this ACL entry. If a principal was already set for
      * this ACL entry, false is returned, otherwise true is returned.
      *
      * @param user the principal to be set for this entry

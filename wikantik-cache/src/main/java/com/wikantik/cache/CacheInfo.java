@@ -19,29 +19,33 @@
 
 package com.wikantik.cache;
 
+import java.util.concurrent.atomic.LongAdder;
+
 /**
- * Simple pojo that holds cache information.
+ * Usage counters of one cache, as reported by {@link CachingManager#info}. The counters are updated by the cache
+ * manager from any thread (and are safe to read from any thread); they are statistics, so a read of
+ * several counters is not one atomic snapshot.
  */
 public class CacheInfo {
 
     private final String name;
     private final long maxElementsAllowed;
-    private long misses;
-    private long hits;
+    private final LongAdder misses = new LongAdder();
+    private final LongAdder hits = new LongAdder();
 
     public CacheInfo( final String name, final long maxElementsAllowed ) {
         this.name = name;
         this.maxElementsAllowed = maxElementsAllowed;
-        this.hits = 0L;
-        this.misses = 0L;
     }
 
+    /** Counts a lookup answered from the cache. */
     public void hit() {
-        hits++;
+        hits.increment();
     }
 
+    /** Counts a lookup the cache could not answer and that was then loaded from the supplier (a load that found nothing is not counted). */
     public void miss() {
-        misses++;
+        misses.increment();
     }
 
     public String getName() {
@@ -49,13 +53,14 @@ public class CacheInfo {
     }
 
     public long getMisses() {
-        return misses;
+        return misses.sum();
     }
 
     public long getHits() {
-        return hits;
+        return hits.sum();
     }
 
+    /** The configured heap-entry limit of the cache; for a cache manager that does not enforce one, only the figure it reports. */
     public long getMaxElementsAllowed() {
         return maxElementsAllowed;
     }

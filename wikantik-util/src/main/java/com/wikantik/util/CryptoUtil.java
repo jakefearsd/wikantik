@@ -84,11 +84,11 @@ public final class CryptoUtil {
 
     private static final int DEFAULT_SALT_SIZE = 8;
 
-    private static final Object HELP = "--help";
+    private static final String HELP = "--help";
 
-    private static final Object HASH = "--hash";
+    private static final String HASH = "--hash";
 
-    private static final Object VERIFY = "--verify";
+    private static final String VERIFY = "--verify";
 
     /**
      * Private constructor to prevent direct instantiation.
@@ -171,6 +171,8 @@ public final class CryptoUtil {
      * </p>
      *
      * @param password the password to be digested
+     * @param algorithm the algorithm marker, braces included ({@code {SHA-256}}); the name between the braces is
+     *                  handed to {@link MessageDigest}
      * @return the Base64-encoded password hash, prepended by <code>{SHA-256}</code>.
      * @throws NoSuchAlgorithmException If your JVM does not supply the necessary algorithm. Should not happen.
      * @throws IllegalArgumentException if {@code algorithm} is {@code {SSHA}} — salted SHA-1 is no longer supported.
@@ -197,6 +199,7 @@ public final class CryptoUtil {
      *
      * @param password the password to be digested
      * @param salt the random salt
+     * @param algorithm the algorithm marker, braces included ({@code {SHA-256}})
      * @return the Base64-encoded password hash, prepended by <code>{SHA-256}</code>.
      * @throws NoSuchAlgorithmException If your JVM does not supply the necessary algorithm. Should not happen.
      * @throws IllegalArgumentException if {@code algorithm} is {@code {SSHA}} — salted SHA-1 is no longer supported.
@@ -273,12 +276,13 @@ public final class CryptoUtil {
     }
 
     /**
-     * Helper method that extracts the hashed password fragment from a supplied salted SHA-1 or SHA-256 digest
-     * by taking all the characters before position 20 or 32 depending on algorithm.
+     * Helper method that extracts the hashed password fragment from a supplied salted digest by taking the
+     * first {@code hashLength} bytes.
      * 
      * @param digest the salted digest, which is assumed to have been previously decoded from Base64.
+     * @param hashLength the length of the bare hash in bytes (32 for SHA-256)
      * @return the password hash
-     * @throws IllegalArgumentException if the length of the supplied digest is less than or equal to 20 bytes
+     * @throws IllegalArgumentException if the supplied digest is shorter than {@code hashLength}
      */
     static byte[] extractPasswordHash( final byte[] digest, final int hashLength ) throws IllegalArgumentException {
         if( digest.length < hashLength ) {
@@ -296,8 +300,9 @@ public final class CryptoUtil {
      * Helper method that extracts the salt from supplied salted digest by taking all the characters after a given index.
      * 
      * @param digest the salted digest, which is assumed to have been previously decoded from Base64.
+     * @param hashLength the length of the bare hash in bytes; the salt is everything after it
      * @return the salt
-     * @throws IllegalArgumentException if the length of the supplied digest is less than given length.
+     * @throws IllegalArgumentException if the supplied digest is not longer than {@code hashLength} (no salt).
      */
     static byte[] extractSalt( final byte[] digest, final int hashLength ) throws IllegalArgumentException {
         if( digest.length <= hashLength ) {

@@ -58,16 +58,16 @@ public interface AttachmentManager {
     String PROP_PROVIDER = "wikantik.attachment.provider";
 
 
-    /** The maximum size of attachments that can be uploaded. */
+    /** The maximum size of attachments that can be uploaded, in bytes. Blank means no limit. */
     String PROP_MAXSIZE  = "wikantik.attachment.maxsize";
 
-    /** A space-separated list of attachment types which can be uploaded */
+    /** A space-separated list of file suffixes (such as {@code .png}) which can be uploaded. Blank allows all. */
     String PROP_ALLOWEDEXTENSIONS = "wikantik.attachment.allowed";
 
-    /** A space-separated list of attachment types which cannot be uploaded */
+    /** A space-separated list of file suffixes (such as {@code .exe}) which cannot be uploaded */
     String PROP_FORBIDDENEXTENSIONS = "wikantik.attachment.forbidden";
 
-    /** A space-separated list of attachment types which will never open in the browser. */
+    /** A space-separated list of file suffixes which will never open in the browser; {@code *} means every attachment. */
     String PROP_FORCEDOWNLOAD = "wikantik.attachment.forceDownload";
 
     /**
@@ -80,7 +80,7 @@ public interface AttachmentManager {
     /**
      *  Gets info on a particular attachment, latest version.
      *
-     *  @param name A full attachment name.
+     *  @param name A full attachment name, <em>parentPage/fileName</em>.
      *  @return Attachment, or null, if no such attachment exists.
      *  @throws ProviderException If something goes wrong.
      */
@@ -91,9 +91,9 @@ public interface AttachmentManager {
     /**
      *  Gets info on a particular attachment with the given version.
      *
-     *  @param name A full attachment name.
-     *  @param version A version number.
-     *  @return Attachment, or null, if no such attachment or version exists.
+     *  @param name A full attachment name, <em>parentPage/fileName</em>; null gives null.
+     *  @param version A version number, or {@link WikiProvider#LATEST_VERSION}.
+     *  @return Attachment, or null, if no such attachment or version exists, or attachments are disabled.
      *  @throws ProviderException If something goes wrong.
      */
 
@@ -106,10 +106,11 @@ public interface AttachmentManager {
     }
 
     /**
-     *  Figures out the full attachment name from the context and attachment name.
+     *  Finds an attachment from the context and attachment name: a name containing a slash is a full name, otherwise the
+     *  attachment is looked up on the context's page. Dynamic attachments are found as well.
      *
-     *  @param context The current WikiContext
-     *  @param attachmentname The file name of the attachment.
+     *  @param context The current WikiContext; may be null if the name is a full name
+     *  @param attachmentname The file name of the attachment, or its full name.
      *  @return Attachment, or null, if no such attachment exists.
      *  @throws ProviderException If something goes wrong.
      */
@@ -118,12 +119,12 @@ public interface AttachmentManager {
     }
 
     /**
-     *  Figures out the full attachment name from the context and attachment name.
+     *  Finds an attachment from the context and attachment name, as {@link #getAttachmentInfo(Context, String)}, in a given version.
      *
-     *  @param context The current WikiContext
-     *  @param attachmentname The file name of the attachment.
-     *  @param version A particular version.
-     *  @return Attachment, or null, if no such attachment or version exists.
+     *  @param context The current WikiContext; may be null if the name is a full name
+     *  @param attachmentname The file name of the attachment, or its full name.
+     *  @param version A particular version, or {@link WikiProvider#LATEST_VERSION}.
+     *  @return Attachment, or null, if no such attachment or version exists, or attachments are disabled.
      *  @throws ProviderException If something goes wrong.
      */
     Attachment getAttachmentInfo( Context context, String attachmentname, int version ) throws ProviderException;
@@ -133,7 +134,8 @@ public interface AttachmentManager {
      *
      *  @param context The current WikiContext
      *  @param attachmentname The file name of the attachment.
-     *  @return Attachment, or null, if no such attachment exists.
+     *  @return The full name of the attachment; a name that already contains a slash is returned as given even when no such
+     *          attachment exists. Null if it cannot be resolved or the provider fails (logged).
      */
     String getAttachmentInfoName( Context context, String attachmentname );
 
@@ -141,13 +143,15 @@ public interface AttachmentManager {
      *  Returns the list of attachments associated with a given wiki page. If there are no attachments, returns an empty Collection.
      *
      *  @param wikipage The wiki page from which you are seeking attachments for.
-     *  @return a valid collection of attachments.
+     *  @return a new list of attachments sorted by name with the {@link PageManager#getPageSorter() page sorter}, which the
+     *          caller may modify; empty when attachments are disabled.
      *  @throws ProviderException If there was something wrong in the backend.
      */
     List< Attachment > listAttachments( Page wikipage ) throws ProviderException;
 
     /**
-     *  Returns true, if the page has any attachments at all.  This is a convenience method.
+     *  Returns true, if the page has any attachments at all.  This is a convenience method; a failure to list them
+     *  is logged and counts as none.
      *
      *  @param wikipage The wiki page from which you are seeking attachments for.
      *  @return True, if the page has attachments, else false.
@@ -163,9 +167,10 @@ public interface AttachmentManager {
     }
 
     /**
-     *  Check if attachement link should force a download iso opening the attachment in the browser.
+     *  Check if attachment link should force a download instead of opening the attachment in the browser. The test is
+     *  against the {@link #PROP_FORCEDOWNLOAD} suffixes; a name without any dot is always forced.
      *
-     *  @param name  Name of attachment to be checked
+     *  @param name  Name of attachment to be checked; null or empty is not forced
      *  @return true, if the attachment should be downloaded when clicking the link
      *  @since 2.11.0 M4
     */
@@ -187,7 +192,7 @@ public interface AttachmentManager {
      *  Returns an attachment stream using the particular WikiContext. This method should be used instead of
      *  {@link #getAttachmentStream(Attachment)}, since it also allows the DynamicAttachments to function.
      *
-     *  @param ctx The Wiki Context
+     *  @param ctx The Wiki Context; may be null for a real attachment
      *  @param att The Attachment to find
      *  @return An InputStream.  May return null, if attachments are disabled.  You must take care of closing it.
      *  @throws ProviderException If the backend fails due to some reason
@@ -196,7 +201,8 @@ public interface AttachmentManager {
     InputStream getAttachmentStream( Context ctx, Attachment att ) throws ProviderException, IOException;
 
     /**
-     *  Stores a dynamic attachment.  Unlike storeAttachment(), this just stores the attachment in the memory.
+     *  Stores a dynamic attachment.  Unlike storeAttachment(), this just stores the attachment in the memory (a cache, so
+     *  it may be evicted).
      *
      *  @param ctx A WikiContext
      *  @param att An attachment to store
@@ -233,10 +239,14 @@ public interface AttachmentManager {
      *  Stores an attachment directly from a stream. If the attachment did not exist previously, this method will create it.
      *  If it did exist, it stores a new version.
      *
+     *  The file name is checked first and an unsafe one is refused. Nothing is stored when attachments are disabled. The
+     *  attachment is then reindexed and the render caches of its page and its referrers are evicted.
+     *
      *  @param att Attachment to store this under.
      *  @param in  InputStream from which the attachment contents will be read.
      *  @throws IOException If writing the attachment failed.
-     *  @throws ProviderException If something else went wrong.
+     *  @throws ProviderException If something else went wrong, including a missing parent page (message
+     *          {@code attach.parent.not.exist}, an i18n key).
      */
     void storeAttachment( Attachment att, InputStream in ) throws IOException, ProviderException;
 
@@ -245,8 +255,8 @@ public interface AttachmentManager {
      *
      *  @param attachmentName A fully qualified name of the attachment.
      *
-     *  @return A list of Attachments.  May return null, if attachments are
-     *          disabled.
+     *  @return A list of Attachments, newest version first; empty if the attachment is unknown or attachments are
+     *          disabled. Never null.
      *  @throws ProviderException If the provider fails for some reason.
      */
     List< Attachment > getVersionHistory( String attachmentName ) throws ProviderException;
@@ -284,7 +294,8 @@ public interface AttachmentManager {
     void deleteVersion( Attachment att ) throws ProviderException;
 
     /**
-     *  Deletes all versions of the given attachment.
+     *  Deletes all versions of the given attachment, removes it from the search index and forgets its references.
+     *  Does nothing if attachments are disabled.
      *
      *  @param att The Attachment to delete.
      *  @throws ProviderException if something goes wrong with the backend.
@@ -303,11 +314,13 @@ public interface AttachmentManager {
     );
 
     /**
-     *  Validates the filename and makes sure it is legal.  It trims and splits and replaces bad characters.
+     *  Validates the filename and makes sure it is legal.  It keeps only the part after the last slash or backslash, trims
+     *  it, strips trailing dots, and replaces {@code # ? " '} with underscores.
      *
      *  @param filename file name to validate.
      *  @return A validated name with annoying characters replaced.
-     *  @throws WikiException If the filename is not legal (e.g. empty)
+     *  @throws WikiException If the filename is not legal. The message is an i18n key: {@code attach.empty.file} for a blank
+     *          name, {@code attach.unwanted.file} for an extension in {@link #BLOCKED_UPLOAD_EXTENSIONS} (compared ignoring case).
      */
     static String validateFileName( String filename ) throws WikiException {
         if( filename == null || filename.isBlank() ) {

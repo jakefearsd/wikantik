@@ -47,9 +47,10 @@ public interface SystemPageRegistry extends Initializable {
     String PROP_MCP_EDITABLE = "wikantik.systemPages.mcpEditable";
 
     /**
-     * Returns {@code true} if the given page name refers to a system/template page.
+     * Returns {@code true} if the given page name refers to a system/template page: one of
+     * {@link #getSystemPageNames()}, or a name that fully matches one of the {@link #PROP_EXTRA_PATTERNS} patterns.
      *
-     * @param pageName the wiki page name to check
+     * @param pageName the wiki page name to check; null is not a system page
      * @return true if the page is a system page
      */
     boolean isSystemPage( String pageName );
@@ -63,8 +64,8 @@ public interface SystemPageRegistry extends Initializable {
      * system pages regardless of this flag, so the discovery anchor cannot be
      * removed or renamed.
      *
-     * <p>The default contract exempts nothing; {@link #isSystemPage(String)}
-     * implementations opt specific pages in.
+     * <p>The default method exempts nothing; an implementation names the exempt pages, as configured by
+     * {@link #PROP_MCP_EDITABLE}. The answer does not depend on {@link #isSystemPage(String)}.
      *
      * @param pageName the wiki page name to check
      * @return true if the page is exempt from the MCP edit block
@@ -74,9 +75,10 @@ public interface SystemPageRegistry extends Initializable {
     }
 
     /**
-     * Returns the set of all discovered system page names.
+     * Returns the set of all discovered system page names. Pages that only match a {@link #PROP_EXTRA_PATTERNS} pattern are
+     * not listed.
      *
-     * @return unmodifiable set of system page names
+     * @return unmodifiable set of system page names; empty until the registry is initialized
      */
     Set< String > getSystemPageNames();
 }

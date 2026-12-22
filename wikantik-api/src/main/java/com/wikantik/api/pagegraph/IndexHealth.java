@@ -20,7 +20,17 @@ package com.wikantik.api.pagegraph;
 
 import java.time.Instant;
 
-/** Snapshot of the structural index's liveness, lag, and last-rebuild metrics. */
+/**
+ * Snapshot of the structural index's liveness, lag, and last-rebuild metrics.
+ *
+ * @param status                    whether the index is serving
+ * @param pages                     pages in the projection
+ * @param unclaimedCanonicalIds     pages indexed under a synthesised canonical_id because their frontmatter has none
+ * @param lastRebuildStartedAt      when the latest full rebuild began, or {@code null} if none has run
+ * @param lastRebuildFinishedAt     when it ended, or {@code null} while it runs or if it failed to enumerate the pages
+ * @param lastRebuildDurationMillis how long it took, in milliseconds
+ * @param lagSeconds                how far, in seconds, the index is behind the page store
+ */
 public record IndexHealth(
         Status status,
         int pages,
@@ -30,5 +40,6 @@ public record IndexHealth(
         long lastRebuildDurationMillis,
         long lagSeconds
 ) {
+    /** {@code DOWN} until the first rebuild starts; {@code DEGRADED} when a rebuild could not list the pages. */
     public enum Status { UP, REBUILDING, DEGRADED, DOWN }
 }

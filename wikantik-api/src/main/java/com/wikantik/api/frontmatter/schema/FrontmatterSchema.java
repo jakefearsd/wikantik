@@ -53,7 +53,7 @@ public final class FrontmatterSchema {
         return fields.stream().filter( f -> f.key().equals( key ) ).findFirst();
     }
 
-    /** The default schema encoding the §3 field inventory. */
+    /** @return the default schema encoding the §3 field inventory; a new instance on each call */
     public static FrontmatterSchema defaultSchema() {
         final List< FieldSpec > f = List.of(
                 FieldSpec.readonly( "canonical_id", "Canonical ID" ),

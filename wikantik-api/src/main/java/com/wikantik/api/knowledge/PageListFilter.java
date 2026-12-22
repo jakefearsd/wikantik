@@ -27,7 +27,8 @@ import java.util.List;
  * null-tolerant; the two bounded numerics are validated.
  *
  * <p>Limit is bounded at 200 to avoid runaway JSON responses. Callers that
- * genuinely need more should paginate via {@code offset}.</p>
+ * genuinely need more should paginate via {@code offset}. A limit of 0 is accepted here, but the
+ * service returns at least one page for it.</p>
  */
 public record PageListFilter(
     String cluster,

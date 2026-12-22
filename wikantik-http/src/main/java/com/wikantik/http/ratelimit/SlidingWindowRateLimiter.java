@@ -29,14 +29,18 @@ import java.util.concurrent.ConcurrentLinkedDeque;
  * Sliding-window rate limiter with global and per-client limits.
  *
  * <p>Each bucket tracks request timestamps within a 1-second window. Per-client
- * buckets live in a Caffeine cache with a hard size cap and configurable idle TTL (default 1 hour) after
- * the last write — replacing the previous {@code ConcurrentHashMap} +
- * probabilistic-cleanup pattern with deterministic eviction.</p>
+ * buckets live in a Caffeine cache with a hard size cap and a configurable idle TTL (default 1 hour) measured from
+ * the last time the client's bucket was looked up; evicted clients simply start with an empty window.
+ * A limit of zero or less switches that kind of limit off, and the limiter is a no-op when both are off.</p>
+ *
+ * <p>Thread safety: safe to share, but the check and the recording of a request are separate steps, so under
+ * heavy concurrency a limit can be overshot by about the number of racing threads. It is a throttle, not a quota.</p>
  */
 public class SlidingWindowRateLimiter {
 
     private static final Duration DEFAULT_IDLE_EXPIRY = Duration.ofHours( 1 );
     private static final long WINDOW_NS = 1_000_000_000L;
+    private static final int DEFAULT_MAX_CLIENTS = 10_000;
 
     private final int globalLimit;
     private final int perClientLimit;
@@ -47,7 +51,7 @@ public class SlidingWindowRateLimiter {
     private final Cache< String, ConcurrentLinkedDeque< Long > > clientBuckets;
 
     public SlidingWindowRateLimiter( final int globalLimit, final int perClientLimit ) {
-        this( globalLimit, perClientLimit, 10000, Ticker.systemTicker() );
+        this( globalLimit, perClientLimit, DEFAULT_MAX_CLIENTS, Ticker.systemTicker() );
     }
 
     public SlidingWindowRateLimiter( final int globalLimit, final int perClientLimit,

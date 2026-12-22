@@ -29,6 +29,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *  <p>
  *  Priority is an integer, and the list is sorted in descending order
  *  (that is, 100 is before 10 is before 0 is before -40).
+ *  <p>
+ *  Reads are safe while another thread adds (the backing store is copy-on-write), but each {@code add} first scans
+ *  for its position and then inserts, so concurrent adds are not atomic and can land out of priority order. The
+ *  list is add-only: the inherited {@code set} and {@code remove} are not supported.
  */
 public class PriorityList<E>
     extends AbstractList<E>
@@ -62,11 +66,7 @@ public class PriorityList<E>
             }
         }
 
-        final Item<E> newItem = new Item<>();
-        newItem.priority = priority;
-        newItem.object   = o;
-
-        elements.add( i, newItem );
+        elements.add( i, new Item<>( priority, o ) );
     }
 
     /**
@@ -109,9 +109,15 @@ public class PriorityList<E>
     /**
      *  Provides a holder for the priority-object 2-tuple.
      */
-    private static class Item<E>
+    private static final class Item<E>
     {
-        public int     priority;
-        public E       object;
+        final int priority;
+        final E   object;
+
+        Item( final int priority, final E object )
+        {
+            this.priority = priority;
+            this.object   = object;
+        }
     }
 }

@@ -51,7 +51,7 @@ public final class FormUtil
      * (e.g. an HttpRequest / FORM checkbox).</p>
      * @param params the Map container form parameters
      * @param key the key to look up
-     * @return the List of keys
+     * @return the List of values: the single direct value, else the numbered values, else empty
      */
     public static List< ? > getValues(final Map< ? , ? > params, final String key )
     {

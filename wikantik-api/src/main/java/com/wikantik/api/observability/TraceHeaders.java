@@ -36,7 +36,13 @@ public final class TraceHeaders {
 
     private TraceHeaders() {}
 
-    /** Headers to add to an outbound call; empty when no trace id is in scope. */
+    /**
+     * Headers to add to an outbound call; empty when no trace id is in scope. The trace id travels as
+     * {@link #HEADER_CORRELATION_ID}; when it is 32 lower-case hex digits it also yields a W3C {@link #HEADER_TRACEPARENT}
+     * (sampled flag set) with a fresh random span id on each call.
+     *
+     * @return an immutable map, possibly empty
+     */
     public static Map< String, String > outbound() {
         final String id = ThreadContext.get( TRACE_ID_KEY );
         if ( id == null || id.isEmpty() ) {

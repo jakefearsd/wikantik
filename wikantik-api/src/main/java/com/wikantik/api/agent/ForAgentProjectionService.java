@@ -34,8 +34,7 @@ import java.util.function.Predicate;
  * extractor failure — the per-field try/catch surfaces the failure on the
  * {@link ForAgentProjection#missingFields()} list instead.</p>
  *
- * <p>Phase 2 of the Agent-Grade Content design — see
- * {@code docs/wikantik-pages/AgentGradeContentDesign.md}.</p>
+ * <p>See {@code docs/wikantik-pages/AgentGradeContentDesign.md}.</p>
  */
 public interface ForAgentProjectionService {
 

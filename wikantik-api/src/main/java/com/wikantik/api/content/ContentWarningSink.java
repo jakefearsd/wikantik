@@ -22,8 +22,9 @@ import java.util.List;
 
 /**
  * Request-scoped hand-off for non-blocking {@code WARNING} {@link ContentViolation}s from
- * the save filter to the REST layer. Mirrors {@link com.wikantik.api.frontmatter.schema.FrontmatterWarningSink}
- * exactly.
+ * the save filter to the REST layer. Follows {@link com.wikantik.api.frontmatter.schema.FrontmatterWarningSink},
+ * except that it holds one list per thread and is not keyed by page name: a save nested inside another save on the
+ * same thread replaces the outer save's warnings.
  *
  * <p>Contract: {@code PageResource} {@link #clear()}s before saving and {@link #drain()}s
  * after (drain also clears), so a pooled thread never leaks warnings between requests.</p>

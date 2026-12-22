@@ -45,7 +45,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 
 /**
- * Ehcache 3.x-based {@link CachingManager}.
+ * Ehcache 3.x-based {@link CachingManager}. With {@link CachingManager#PROP_CACHE_ENABLE} false no cache is
+ * registered, so every cache reports {@linkplain #enabled disabled}. Entries are held on the heap and expire 24 hours after
+ * being written unless the configuration file says otherwise.
  */
 public class EhcacheCachingManager implements CachingManager, Initializable {
 
@@ -140,12 +142,7 @@ public class EhcacheCachingManager implements CachingManager, Initializable {
 
         if( cache == null ) {
             LOG.info( "cache with name {} not found in ehcache configuration file, creating it with defaults.", cacheName );
-            cache = cacheManager.createCache( cacheName,
-                    CacheConfigurationBuilder.newCacheConfigurationBuilder(
-                                    Serializable.class, Object.class,
-                                    ResourcePoolsBuilder.heap( DEFAULT_CACHE_SIZE ) )
-                            .withExpiry( ExpiryPolicyBuilder.timeToLiveExpiration( Duration.ofSeconds( DEFAULT_CACHE_EXPIRY_PERIOD ) ) )
-                            .build() );
+            cache = cacheManager.createCache( cacheName, getDefaultCacheConfig() );
         } else {
             // Try to get max entries from runtime configuration
             try {
@@ -188,11 +185,7 @@ public class EhcacheCachingManager implements CachingManager, Initializable {
             final List< String > keys = new ArrayList<>();
             final Cache< Serializable, Object > cache = cacheMap.get( cacheName );
             for( final Cache.Entry< Serializable, Object > entry : cache ) {
-                if( entry.getKey() instanceof String ) {
-                    keys.add( ( String ) entry.getKey() );
-                } else {
-                    keys.add( entry.getKey().toString() );
-                }
+                keys.add( entry.getKey().toString() );
             }
             return keys;
         }
@@ -243,7 +236,10 @@ public class EhcacheCachingManager implements CachingManager, Initializable {
         }
     }
 
-    /** {@inheritDoc} */
+    /**
+     * Accepts only {@code "expired"} on an enabled cache, answering {@code true}, but registers nothing: expiry is not
+     * observed through a listener here. The return value does <em>not</em> mean a callback will ever fire.
+     */
     @Override
     public boolean registerListener( final String cacheName, final String listener, final Object... args ) {
         if( enabled( cacheName ) && "expired".equals( listener ) ) {

@@ -31,8 +31,8 @@ import java.util.Set;
  * wikilinks ({@code [[Page]]}) from raw wiki page text
  * without invoking the full rendering pipeline.
  *
- * <p>Used by the {@link com.wikantik.pagegraph.references.DefaultReferenceManager} for fast
- * link extraction during reference graph updates, and by MCP audit/verification
+ * <p>Used by the reference manager's link scanner for fast
+ * link extraction during reference updates, and by MCP audit/verification
  * tools for structural analysis.
  *
  * <p>This class operates on raw Markdown text with a linear scan — no AST construction,
@@ -130,7 +130,8 @@ public final class MarkdownLinkScanner {
      * Scans the given text and returns all links outside code with their classification.
      *
      * @param text the Markdown text to scan
-     * @return list of link entries, each with keys: target, text, type
+     * @return a new list, in document order, of link entries, each a map with keys {@code target} (as written, title not
+     *         stripped), {@code text} and {@code type} (see {@link #classifyLink}); empty for null or empty text
      */
     public static List< Map< String, String > > scanAll( final String text ) {
         final List< Map< String, String > > links = new ArrayList<>();
@@ -152,6 +153,10 @@ public final class MarkdownLinkScanner {
 
     /**
      * Classifies a link target as external, anchor, or local.
+     *
+     * @param target the link target as written
+     * @return {@code "external"} for an {@code http://}, {@code https://}, {@code ftp://} or {@code mailto:} target (case-sensitive),
+     *         {@code "anchor"} for one that starts with {@code #}, else {@code "local"}
      */
     public static String classifyLink( final String target ) {
         if ( target.startsWith( "http://" ) || target.startsWith( "https://" )

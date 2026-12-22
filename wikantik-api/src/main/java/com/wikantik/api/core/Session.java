@@ -53,9 +53,8 @@ import java.util.concurrent.Callable;
  * to a wiki group, that user <em>immediately</em> gains the privileges associated with that group; he or she does not need to
  * re-authenticate.
  * </p>
- * <p>In addition to methods for examining individual <code>Session</code> objects, this class also contains a number of static
- * methods for managing Sessions for an entire wiki. These methods allow callers to find, query and remove Session objects, and
- * to obtain a list of the current wiki session users.</p>
+ * <p>The only static method is {@link #doPrivileged(Session, PrivilegedAction)}; finding and removing sessions is the job of
+ * the session manager, not of this interface.</p>
  */
 public interface Session extends WikiEventListener {
 
@@ -142,17 +141,19 @@ public interface Session extends WikiEventListener {
 
     /**
      * Adds a message to the generic list of messages associated with the session. These messages retain their order of insertion and
-     * remain until the {@link #clearMessages()} method is called.
+     * remain until the {@link #clearMessages()} method is called. A message already present is not added twice, and
+     * a <code>null</code> message is stored as the empty string. These messages are separate from those of any topic.
      *
-     * @param message the message to add; if <code>null</code> it is ignored.
+     * @param message the message to add
      */
     void addMessage( String message );
 
     /**
      * Adds a message to the specific set of messages associated with the session. These messages retain their order of insertion and
-     * remain until the {@link #clearMessages()} method is called.
+     * remain until the {@link #clearMessages()} method is called. A message already present under the topic is not added
+     * twice, and a <code>null</code> message is stored as the empty string.
      *
-     * @param topic the topic to associate the message to;
+     * @param topic the topic to associate the message to; not null (else IllegalArgumentException)
      * @param message the message to add
      */
     void addMessage( String topic, String message );
@@ -170,10 +171,10 @@ public interface Session extends WikiEventListener {
     void clearMessages( String topic );
 
     /**
-     * Returns all generic messages associated with this session. The messages stored with the session persist throughout the
-     * session unless they have been reset with {@link #clearMessages()}.
+     * Returns all generic messages associated with this session (those added without a topic). The messages stored with
+     * the session persist throughout the session unless they have been reset with {@link #clearMessages()}.
      *
-     * @return the current messages.
+     * @return a new array of the current messages in insertion order; empty, never null.
      */
     String[] getMessages();
 
@@ -181,7 +182,7 @@ public interface Session extends WikiEventListener {
      * Returns all messages associated with a session topic. The messages stored with the session persist throughout the
      * session unless they have been reset with {@link #clearMessages(String)}.
      *
-     * @return the current messages.
+     * @return a new array of the topic's messages in insertion order; empty, never null.
      * @param topic The topic
      */
     String[] getMessages( String topic );
@@ -190,7 +191,7 @@ public interface Session extends WikiEventListener {
      * Returns all user Principals associated with this session. User principals are those in the Subject's principal collection that
      * aren't of type Role or of type GroupPrincipal. This is a defensive copy.
      *
-     * @return Returns the user principal
+     * @return a new array of the user principals, in no particular order
      * @see com.wikantik.auth.AuthenticationManager#isUserPrincipal(Principal)
      */
     Principal[] getPrincipals();
@@ -211,7 +212,7 @@ public interface Session extends WikiEventListener {
      * request and inspect the JAAS subject.
      *
      * @param principal the Principal to test
-     * @return the result
+     * @return true if the Subject's principal set contains it (by {@code equals})
      */
     boolean hasPrincipal( Principal principal );
 

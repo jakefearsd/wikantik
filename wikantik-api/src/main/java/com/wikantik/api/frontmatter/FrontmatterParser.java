@@ -66,10 +66,12 @@ public final class FrontmatterParser {
         ThreadLocal.withInitial( () -> new Yaml( hardenedLoaderOptions() ) );
 
     /**
-     * Parses a page text that may contain YAML frontmatter.
+     * Parses a page text that may contain YAML frontmatter. Never throws: text with no closed block, a YAML error, a
+     * self-referencing alias, or a block that is not a mapping all give empty metadata (the error cases are logged at WARN),
+     * and the body is then the whole text for the first case and the text after the block for the others.
      *
      * @param text the raw page text (may be null)
-     * @return a ParsedPage with metadata map and body text
+     * @return a ParsedPage with an immutable metadata map and the body text; the body is never null
      */
     public static ParsedPage parse( final String text ) {
         if ( text == null || text.isEmpty() ) {
@@ -140,8 +142,10 @@ public final class FrontmatterParser {
      * <p>Pages without a frontmatter block, or with empty {@code ---\n---\n} blocks, return
      * a {@link ParsedPage} with empty metadata — those are valid states, not parse errors.</p>
      *
-     * @throws FrontmatterParseException when the YAML block is malformed (carries SnakeYAML
-     *         message + best-effort line/column).
+     * @param text the raw page text (may be null)
+     * @return the same result as {@link #parse(String)} for every input that parses
+     * @throws FrontmatterParseException when the block is unclosed, the YAML is malformed, or an alias refers to itself
+     *         (carries the SnakeYAML message and best-effort line/column, {@code -1} when unknown).
      */
     public static ParsedPage parseStrict( final String text ) throws FrontmatterParseException {
         if ( text == null || text.isEmpty() ) {

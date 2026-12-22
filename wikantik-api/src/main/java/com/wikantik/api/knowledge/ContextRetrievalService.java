@@ -22,10 +22,9 @@ import java.util.List;
 
 /**
  * The single entry point for agent-facing retrieval. Owns the composition of
- * BM25 + dense retrieval + graph rerank + chunk/relatedPages shaping so every
+ * BM25 + dense retrieval (hybrid rerank) + chunk/relatedPages shaping so every
  * caller — REST {@code /api/search}, OpenAPI tool-server {@code search_wiki},
- * and the forthcoming MCP {@code retrieve_context} — produces consistent
- * results from the same pipeline.
+ * and MCP {@code retrieve_context} — produces consistent results from the same pipeline.
  *
  * <p>Implementations are thread-safe and stateless; obtain one from the
  * engine's manager registry.</p>

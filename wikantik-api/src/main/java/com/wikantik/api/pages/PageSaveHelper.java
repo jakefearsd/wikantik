@@ -73,6 +73,10 @@ public class PageSaveHelper {
     /**
      * As {@link #saveText}, but reports the version this call wrote (not whatever is latest by the time it returns), and
      * evaluates the optimistic-locking checks atomically with the write.
+     *
+     * @return what the save wrote; {@link SaveOutcome#unchanged()} is true when the text was identical to the stored text
+     * @throws VersionConflictException if an optimistic-locking check of {@code options} fails
+     * @throws SavedButPostSaveFailedException when the page was written but the post-save handling failed
      */
     public SaveOutcome saveTracked( final String pageName, final String text, final SaveOptions options )
             throws WikiException {
@@ -156,7 +160,13 @@ public class PageSaveHelper {
 
     /**
      * Merges caller-supplied metadata with existing page frontmatter.
-     * Caller fields take precedence over existing fields.
+     * Caller fields take precedence over existing fields; existing fields the caller does not name are kept.
+     *
+     * @param pageManager    the page manager to read the latest stored text from
+     * @param pageName       the page whose frontmatter is merged
+     * @param callerMetadata the new fields
+     * @return {@code callerMetadata} itself when the page has no text or no frontmatter, else a new ordered map: the
+     *         existing fields followed by the caller's
      */
     public Map< String, Object > mergeMetadata( final PageManager pageManager,
                                                   final String pageName,
@@ -178,6 +188,9 @@ public class PageSaveHelper {
 
     /**
      * Computes a SHA-256 hex digest of the given content string.
+     *
+     * @param content the text to hash; hashed as UTF-8, so the digest is the one {@link SaveOptions#expectedContentHash()} compares against
+     * @return the digest as lower-case hex
      */
     public static String computeContentHash( final String content ) {
         try {

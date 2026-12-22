@@ -26,8 +26,9 @@ import java.util.List;
 /**
  * A set of half-open character ranges {@code [start, end)} with a fast "is this offset inside any of them" question:
  * the ranges are sorted and merged once, then each query is a binary search. Checking every candidate against every
- * range instead is quadratic on a large page with many code spans and many candidates, and that check now runs on
- * every read.
+ * range instead is quadratic on a large page with many code spans and many candidates.
+ *
+ * <p>Immutable once built, so safe to share between threads.
  *
  * <p>The ranges need not be sorted, disjoint or non-empty on the way in — a Markdown parser reports them in tree order
  * and a hand scanner in whatever order it found them.

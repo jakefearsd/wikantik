@@ -42,7 +42,9 @@ public final class HttpUtil {
     
     /**
      * returns the remote address by looking into {@code x-forwarded-for} header or, if unavailable, 
-     * into {@link HttpServletRequest#getRemoteAddr()}.
+     * into {@link HttpServletRequest#getRemoteAddr()}. With a comma-separated {@code X-Forwarded-For} the first
+     * (client-most) entry is used. The header is taken at face value, so it is only as trustworthy as the proxy
+     * in front of the wiki; do not use the result for access control unless that proxy overwrites the header.
      * 
      * @param req http request
      * @return remote address associated to the request.
@@ -64,9 +66,9 @@ public final class HttpUtil {
      * or is in a given IP range
      *
      * @param req http request
-     * @param ipOrRange IP address or IP range to test against
+     * @param ipOrRange IP address (compared as text) or, when it contains a {@code /}, a CIDR range such as {@code 10.0.0.0/8}
      * @since 3.0.0
-     * @return
+     * @return {@code true} if the request's {@linkplain #getRemoteAddress remote address} equals or lies within {@code ipOrRange}
      */
     public static boolean ipIsInRange(final HttpServletRequest req, final String ipOrRange) {
         String requestIP = getRemoteAddress(req);
@@ -158,10 +160,12 @@ public final class HttpUtil {
 	}
 
     /**
-     *  Returns the query string (the portion after the question mark).
+     *  Returns the query string (the portion after the question mark), re-decoded from the container's ISO-8859-1
+     *  reading into {@code contentEncoding}, with the {@code page=...} parameter removed.
      *
-     *  @param request The HTTP request to parse.
-     *  @return The query string. If the query string is null, returns an empty string.
+     *  @param request The HTTP request to parse; {@code null} gives an empty string.
+     *  @param contentEncoding The charset the query string was actually sent in.
+     *  @return The query string; {@code null} if the request has none (an empty string only for a {@code null} request).
      *  @since 2.1.3 (method moved from WikiEngine on 2.11.0.M6)
      */
     public static String safeGetQueryString( final HttpServletRequest request, final Charset contentEncoding ) {
@@ -201,6 +205,7 @@ public final class HttpUtil {
         return Ipv4Address.isIPV4Address( name );
     }
 
+    /** Expires the named cookie on the client: an empty, immediately-expiring, HttpOnly, Secure, SameSite=Strict cookie. */
     public static void clearCookie( final HttpServletResponse response, final String cookieName ) {
         final Cookie cookie = new Cookie( cookieName, "" );
         cookie.setMaxAge( 0 );

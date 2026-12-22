@@ -28,6 +28,11 @@ import java.util.Optional;
  * Filter criteria for {@link StructuralIndexService#listPagesByFilter}. All fields
  * optional; empty optionals mean "no constraint". A null value in the static
  * factories means "not specified".
+ *
+ * <p>The constructor normalises its arguments: {@code tags} are normalised and de-duplicated, and a page must carry all of
+ * them; {@code cluster} also matches pages in sub-clusters; {@code limit} below 1 becomes 100 and above 1000 becomes 1000.
+ * {@code cursor} is the canonical id of the last page of the previous batch: a listing is ordered by canonical id and
+ * resumes after that id.</p>
  */
 public record StructuralFilter(
         Optional< PageType > type,
@@ -54,6 +59,7 @@ public record StructuralFilter(
         }
     }
 
+    /** @return a filter with no constraint, the default limit of 100 and no cursor */
     public static StructuralFilter none() {
         return new StructuralFilter( null, null, null, null, 100, null );
     }

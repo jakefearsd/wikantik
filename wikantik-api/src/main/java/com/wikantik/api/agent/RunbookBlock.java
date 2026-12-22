@@ -27,9 +27,8 @@ import java.util.List;
  *
  * <p>Field names use the snake_case wire form so default Gson serialisation
  * produces the on-the-wire shape ({@code when_to_use}, {@code related_tools},
- * etc.) without a per-instance naming policy. Phase 2's
- * {@code ForAgentProjection.runbook} field is typed {@code Object} precisely
- * so this type can land here in Phase 3 without an API change.</p>
+ * etc.) without a per-instance naming policy. A list that is null is stored as empty.
+ * {@code ForAgentProjection.runbook} is typed {@code Object} and holds an instance of this type.</p>
  */
 @SuppressWarnings( "checkstyle:MemberName" )
 public record RunbookBlock(

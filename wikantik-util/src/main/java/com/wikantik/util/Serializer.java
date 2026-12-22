@@ -96,9 +96,13 @@ public final class Serializer
     /**
      * Deserializes a Base64-encoded String into a HashMap. Both the keys and values
      * must implement {@link java.io.Serializable}.
+     * Only the JDK collection and value classes in an allow-list may appear in the stream; anything else is rejected
+     * by the {@link ObjectInputFilter} and surfaces as an {@link java.io.InvalidClassException} (an {@code IOException}).
      * @param rawString the String contents containing the map to be deserialized
      * @return the attributes, parsed into a Map
-     * @throws IOException if the contents cannot be parsed for any reason
+     * @throws IOException if the stream is corrupt or holds a class outside the allow-list
+     * @throws IllegalArgumentException if {@code rawString} is not valid Base64
+     * @throws ClassCastException if the stream's root object is not a {@code HashMap}
      */
     @SuppressWarnings("unchecked")
     public static Map< String, ? extends Serializable > deserializeFromBase64(final String rawString ) throws IOException {

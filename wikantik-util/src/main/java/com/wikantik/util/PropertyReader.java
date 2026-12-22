@@ -61,9 +61,9 @@ public final class PropertyReader {
     public static final String DEFAULT_WIKANTIK_CONFIG = "/ini/wikantik.properties";
 
     /**
-     * The servlet context parameter (from web.xml)  that defines where the config file is to be found. If it is not defined, checks
-     * the Java System Property, if that is not defined either, uses the default as defined by DEFAULT_PROPERTYFILE.
-     * {@value #DEFAULT_WIKANTIK_CONFIG}
+     * The servlet context parameter (from web.xml) that defines the file path of the custom properties file. If it is not
+     * defined, the Java System Property of the same name is checked; if that is not defined either, the class path resource
+     * {@value #CUSTOM_WIKANTIK_CONFIG} is looked for instead.
      */
     public static final String PARAM_CUSTOMCONFIG = "wikantik.custom.config";
 
@@ -74,6 +74,7 @@ public final class PropertyReader {
      */
     public static final String PARAM_CUSTOMCONFIG_CASCADEPREFIX = "wikantik.custom.cascade.";
 
+    /** Class path name of the custom properties file used when {@value #PARAM_CUSTOMCONFIG} is not set. */
     public static final String  CUSTOM_WIKANTIK_CONFIG = "/wikantik-custom.properties";
 
     private static final String PARAM_VAR_DECLARATION = "var.";
@@ -121,8 +122,8 @@ public final class PropertyReader {
      *  wikantik.custom.cascade.2
      *  wikantik.custom.cascade.3
      *  </pre>
-     *  and so on. You have to number your cascade in a descending way starting
-     *  with "1". This means you cannot leave out numbers in your cascade. This
+     *  and so on. You have to number your cascade consecutively, counting up from
+     *  "1": reading stops at the first number that is missing, so later ones are ignored. This
      *  method is based on an idea by Olaf Kaus, see [JSPWiki:MultipleWikis].
      *
      *  @param context A Servlet Context which is used to find the properties
@@ -175,6 +176,11 @@ public final class PropertyReader {
         return null;
     }
 
+    /**
+     * The entries of {@code map} whose key starts with {@code wikantik} (any case), with every {@code _} in the key turned
+     * into {@code .}. Two keys that collide after that rewrite make {@code Collectors.toMap} throw
+     * {@link IllegalStateException}.
+     */
     static Map< String, String > collectPropertiesFrom( final Map< String, String > map ) {
         return map.entrySet().stream()
                   .filter( entry -> entry.getKey().toLowerCase( Locale.ROOT ).startsWith( "wikantik" ) )
@@ -186,9 +192,10 @@ public final class PropertyReader {
      * Figure out where our properties lie.
      *
      * @param context servlet context
-     * @param propertyFile property file
-     * @return InputStream holding the properties file
-     * @throws FileNotFoundException properties file not found
+     * @param propertyFile path of the custom properties file, or {@code null} for the default class path resource
+     * @return InputStream holding the properties file, or {@code null} if the default resource does not exist
+     * @throws IOException the file named by {@code propertyFile} cannot be opened. Without a {@code propertyFile} the
+     *         class path is searched and a missing resource gives a {@code null} stream, not an exception.
      */
     static InputStream loadCustomPropertiesFile( final ServletContext context, final String propertyFile ) throws IOException {
         final InputStream propertyStream;
@@ -309,10 +316,8 @@ public final class PropertyReader {
     /**
      * Resolves every {@code ${...}} placeholder in a single property's value against system
      * properties then environment variables, writing each successful expansion straight back
-     * to {@code properties} (mirroring the original inline loop's side effect). Stops as soon
-     * as a placeholder can't be resolved, leaving the remainder of the value untouched.
-     * Extracted from {@link #propertyExpansion(Properties)} to keep that method a flat loop
-     * over the property names.
+     * to {@code properties}. Stops as soon as a placeholder can't be resolved, leaving the
+     * remainder of the value untouched.
      *
      * @param propertyName the property whose value is being expanded (used for logging + the write-back)
      * @param value the property's current value
@@ -355,6 +360,8 @@ public final class PropertyReader {
      *
      *  <p>For example, you could declare a base directory for all your files like this and use it in all your other property definitions with
      *  a {@code $basedir}. Note that it does not matter if you define the variable before its usage.
+     *  Substitution is a plain text replace of {@code $name}, applied in no defined order, so avoid variable names
+     *  that are a prefix of one another (such as {@code base} and {@code basedir}).
      *  <pre>
      *  var.basedir = /p/mywiki; # var.basedir = ${TOMCAT_HOME} would also be fine
      *  wikantik.fileSystemProvider.pageDir =         $basedir/www/
@@ -496,8 +503,8 @@ public final class PropertyReader {
      * <p>
      * This method is package-private to allow for unit testing.
      *
-     * @param properties     the JSPWiki properties
      * @param servletContext the Servlet context from which to fetch the tempdir if needed
+     * @param properties     the JSPWiki properties, updated in place
      * @since JSPWiki 2.11.1
      */
     static void setWorkDir( final ServletContext servletContext, final Properties properties ) {

@@ -26,6 +26,10 @@ package com.wikantik.api.pagegraph;
 public enum PageType {
     HUB, ARTICLE, REFERENCE, RUNBOOK, DESIGN, UNKNOWN;
 
+    /**
+     * @param raw the frontmatter {@code type:} value; compared ignoring case and surrounding blanks; may be null
+     * @return the matching type, or {@link #UNKNOWN} for null, a blank or an unsupported value
+     */
     public static PageType fromFrontmatter( final Object raw ) {
         if ( raw == null ) {
             return UNKNOWN;
@@ -41,6 +45,7 @@ public enum PageType {
         };
     }
 
+    /** @return the lower-case spelling written in frontmatter, such as {@code runbook} */
     public String asFrontmatterValue() {
         return name().toLowerCase( java.util.Locale.ROOT );
     }

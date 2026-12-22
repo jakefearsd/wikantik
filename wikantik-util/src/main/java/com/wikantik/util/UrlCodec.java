@@ -32,9 +32,11 @@ final class UrlCodec {
     }
 
     /**
-     *  java.net.URLEncoder.encode() method in JDK < 1.4 is buggy.  This duplicates its functionality.
+     *  Percent-encodes raw bytes like {@code java.net.URLEncoder}, which cannot take a {@code byte[]}. Letters, digits
+     *  and {@code _ . * - /} pass through, a space becomes {@code +}, every other byte becomes {@code %XX} (upper-case hex).
+     *  Note that {@code /} is <em>not</em> escaped, unlike {@code URLEncoder}.
      *
-     *  @param rs the string to encode
+     *  @param rs the bytes to encode
      *  @return the URL-encoded string
      */
     static String encode( final byte[] rs ) {
@@ -78,7 +80,9 @@ final class UrlCodec {
      *  @param encoding The encoding in which the string should be interpreted
      *  @return A decoded String
      *
-     *  @throws IllegalArgumentException If the byte array is not a valid string.
+     *  @throws IllegalArgumentException If the input ends inside a {@code %XX} escape. A {@code %} followed by
+     *          characters that are not upper-case hex digits is not detected: the bad digit counts as -1 and a
+     *          garbage byte is produced.
      */
     static String decode( final byte[] bytes, final String encoding ) throws  IllegalArgumentException {
         if( bytes == null ) {

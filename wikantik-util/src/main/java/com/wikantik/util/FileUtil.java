@@ -88,11 +88,12 @@ public final class FileUtil {
 
 
     /**
-     *  Just copies all characters from <I>in</I> to <I>out</I>.  The copying is performed using a buffer of bytes.
+     *  Just copies all characters from <I>in</I> to <I>out</I>.  The copying is performed using a buffer of chars.
+     *  Neither stream is closed; <I>out</I> is flushed.
      *
      *  @since 1.5.8
      *  @param in The reader to copy from
-     *  @param out The reader to copy to
+     *  @param out The writer to copy to
      *  @throws IOException If reading or writing failed.
      */
     public static void copyContents( final Reader in, final Writer out ) throws IOException {
@@ -107,6 +108,7 @@ public final class FileUtil {
 
     /**
      *  Just copies all bytes from <I>in</I> to <I>out</I>.  The copying is performed using a buffer of bytes.
+     *  Neither stream is closed; <I>out</I> is flushed.
      *
      *  @since 1.9.31
      *  @param in The inputstream to copy from
@@ -127,7 +129,7 @@ public final class FileUtil {
      *  Reads in file contents.
      *  <P>
      *  This method is smart and falls back to ISO-8859-1 if the input stream does not
-     *  seem to be in the specified encoding.
+     *  seem to be in the specified encoding.  The whole stream is read into memory; it is not closed.
      *
      *  @param input The InputStream to read from.
      *  @param encoding The encoding to assume at first.

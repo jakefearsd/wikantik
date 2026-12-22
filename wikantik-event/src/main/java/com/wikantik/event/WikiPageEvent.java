@@ -164,13 +164,16 @@ public non-sealed class WikiPageEvent extends WikiEvent {
      * @since 2.4.65 */
     public static final int PAGE_DELETED         = 27;
 
-    /** Indicates a wiki page reindex event (a page was changed when requested to a provided) */
+    /**
+     * Indicates a wiki page reindex event (a page was changed when requested to a provided). Note that this
+     * number is also {@link WikiPageRenameEvent#PAGE_RENAMED}'s: tell the two apart by the event's class, not by
+     * {@link #getType()} alone. It is outside {@link #isValidType}'s range and has no name or description here.
+     */
     public static final int PAGE_REINDEX         = 28;
 
     private final String pagename;
 
     /** Login name of the authenticated user who caused the event, or {@code null} (system or anonymous). */
-
     private final String actor;
 
     // ............

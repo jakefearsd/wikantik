@@ -20,7 +20,15 @@ package com.wikantik.api.connectors;
 
 import java.util.List;
 
-/** One batch from {@link SourceConnector#poll}: changed items, deletions, next cursor, drain flag. */
+/**
+ * One batch from {@link SourceConnector#poll}: changed items, deletions, next cursor, drain flag.
+ *
+ * @param items          items that are new or changed since the cursor
+ * @param tombstonedUris source URIs known to be gone, to be deleted with their derived pages
+ * @param nextCursor     the checkpoint to persist after the batch is ingested
+ * @param complete       true when this batch is a trustworthy and complete snapshot, so that an absent item may be
+ *                       treated as deleted; see {@link SourceConnector#poll}
+ */
 public record SyncBatch(
     List< SourceItem > items, List< String > tombstonedUris,
     SyncCursor nextCursor, boolean complete ) {}

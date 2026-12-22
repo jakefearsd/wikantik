@@ -39,11 +39,18 @@ import java.io.IOException;
  * CSRF protection Filter which uses the synchronizer token pattern – an anti-CSRF token is created and stored in the
  * user session and in a hidden field on subsequent form submits. At every submit the server checks the token from the
  * session matches the one submitted from the form.
+ *
+ * <p>Only state-changing methods ({@link #isStateChanging}) are checked, and these are exempt: the two MCP endpoints,
+ * {@code /tools/*}, {@code /sso/callback}, and any request with an {@code Authorization: Bearer} header. Of the rest,
+ * REST endpoints ({@link #isRestApiEndpoint}) are protected by an {@code Origin} check against the request's own origin
+ * and {@link #PROP_ALLOWED_ORIGINS} (refused with a JSON 403); everything else needs a valid {@link #ANTICSRF_PARAM}
+ * parameter or is redirected to the Forbidden page.</p>
  */
 public class CsrfProtectionFilter implements Filter {
 
     private static final Logger LOG = LogManager.getLogger( CsrfProtectionFilter.class );
 
+    /** Name of the request parameter that carries the session's anti-CSRF token. */
     public static final String ANTICSRF_PARAM = "X-XSRF-TOKEN";
 
     /** Property listing comma-separated browser origins that are allowed to submit state-changing requests. */

@@ -35,7 +35,7 @@ import java.util.Set;
  * frontmatter carries a {@code derived_from} key) — see {@code DerivedPage}
  * in wikantik-main.</p>
  *
- * <p><b>Cluster membership (ClusterDeclarationDesign Phase 5).</b> A page may belong to
+ * <p><b>Cluster membership.</b> A page may belong to
  * several clusters, so {@code clusters} holds the full membership set while {@code cluster}
  * remains <b>the primary</b> — the first membership, which drives breadcrumbs, JSON-LD
  * {@code articleSection}/{@code isPartOf}, the embedding prefix, and sidebar placement.
@@ -44,7 +44,7 @@ import java.util.Set;
  * {@code cluster()}; only consumers asking "is this page a member of X?" need
  * {@code clusters()}.</p>
  *
- * <p><b>Tags (Obsidian phase 4).</b> {@code tags} is the frontmatter {@code tags} <em>as written</em> and every
+ * <p><b>Tags.</b> {@code tags} is the frontmatter {@code tags} <em>as written</em> and every
  * display, ontology, hint and SEO consumer keeps reading it. The body's inline {@code #tags} (as written) ride along
  * in {@code inlineTags}. Tag <em>comparison and aggregation</em> (filters, the tag view, counts) go through
  * {@link #findableTags()}, the normalised union.</p>
@@ -86,7 +86,7 @@ public record PageDescriptor(
         inlineTags = inlineTags == null ? List.of() : List.copyOf( inlineTags );
     }
 
-    /** Form without inline tags — every caller that predates Obsidian phase 4. */
+    /** Form without inline tags: {@code inlineTags} is empty. */
     @SuppressWarnings( "PMD.ExcessiveParameterList" )
     public PageDescriptor( final String canonicalId, final String slug, final String title,
                            final PageType type, final String cluster, final List< String > clusters,
@@ -137,7 +137,7 @@ public record PageDescriptor(
     }
 
     /**
-     *  Single-cluster convenience form — the shape every caller used before multi-membership.
+     *  Single-cluster convenience form: {@code cluster} becomes the only membership and there are no inline tags.
      *
      *  @param canonicalId stable ULID
      *  @param slug        page name

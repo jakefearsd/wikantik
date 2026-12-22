@@ -88,7 +88,7 @@ public final class ClusterPath {
     /**
      *  Normalises a raw {@code cluster:} frontmatter value into its list of memberships.
      *
-     *  <p>ClusterDeclarationDesign Phase 5. A non-hub page may name more than one cluster,
+     *  <p>A non-hub page may name more than one cluster,
      *  so the value is either a scalar (one membership) or a list (several). This is the one
      *  place that difference is resolved — every consumer downstream sees a list, and a page
      *  authored either way behaves identically.</p>

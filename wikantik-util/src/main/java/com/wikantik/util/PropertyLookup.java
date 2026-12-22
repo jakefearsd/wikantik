@@ -39,9 +39,14 @@ final class PropertyLookup {
     private PropertyLookup() {
     }
 
+    /** System property, else environment variable (dots in {@code key} replaced by underscores); may return null. */
+    private static String systemOrEnvironment( final String key ) {
+        return System.getProperties().getProperty( key, System.getenv( key.replace( ".", "_" ) ) );
+    }
+
     /** System property, else environment variable, else the supplied properties (not null); may return null. */
     private static String raw( final Properties props, final String key ) {
-        final String val = System.getProperties().getProperty( key, System.getenv( key.replace( ".", "_" ) ) );
+        final String val = systemOrEnvironment( key );
         return val != null ? val : props.getProperty( key );
     }
 
@@ -75,7 +80,7 @@ final class PropertyLookup {
      *  @return The property value as a double (or {@code defVal}).
      */
     static double getDoubleProperty( final Properties props, final String key, final double defVal ) {
-        String val = System.getProperties().getProperty( key, System.getenv( key.replace( ".", "_" ) ) );
+        String val = systemOrEnvironment( key );
         if( val == null ) {
             val = props == null ? null : props.getProperty( key );
         }
@@ -174,6 +179,7 @@ final class PropertyLookup {
      *  if not we check an environment variable with that (almost) same name, almost meaning we replace dots with underscores.
      *
      *  If the implementation fails to create the canonical path it just returns the original value of the property which is a bit doggy.
+     *  A blank or missing property falls back to {@code defval}, which must then not be {@code null}.
      *
      *  @param props The Properties to search through
      *  @param key   The property key

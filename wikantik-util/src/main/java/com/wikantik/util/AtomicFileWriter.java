@@ -37,8 +37,23 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  *  Crash-safe file replacement: the content goes to a sibling temp file, is fsynced, and is then
  *  moved over the target with {@code ATOMIC_MOVE}.  A reader (or a crash) therefore sees either the
- *  complete old content or the complete new content, never a truncated file.  Every failure is
- *  reported as an {@link IOException} and the temp file is deleted.
+ *  complete old content or the complete new content, never a truncated file.  Every failure of the
+ *  write, the file fsync or the move is reported as an {@link IOException} and the temp file is deleted.
+ *
+ *  <p>What is and is not guaranteed:
+ *  <ul>
+ *    <li>The new content is on stable storage before the move, so a crash never exposes a partial file.</li>
+ *    <li>When the filesystem refuses {@code ATOMIC_MOVE} the replace falls back to a plain
+ *        {@code REPLACE_EXISTING} move (logged at WARN), which is <em>not</em> atomic: a concurrent reader
+ *        or a crash can then observe a missing target.</li>
+ *    <li>After the move the parent directory is fsynced so that the rename itself survives a power loss.
+ *        That fsync is <em>best effort</em>: if the directory cannot be opened or forced (some
+ *        filesystems and platforms do not allow it) the failure is logged at DEBUG and ignored, and
+ *        {@link #write} still returns normally.  In that case a crash shortly after the call may leave
+ *        the old content (never a mixture) in place of the new.</li>
+ *    <li>No locking: concurrent writers to the same target each use their own temp file and the last
+ *        move wins.</li>
+ *  </ul>
  */
 public final class AtomicFileWriter {
 
@@ -76,7 +91,7 @@ public final class AtomicFileWriter {
      *
      *  @param target file to create or replace
      *  @param content bytes to write
-     *  @throws IOException if the write, fsync or move fails; the previous target content is intact
+     *  @throws IOException if the write, file fsync or move fails; the previous target content is intact
      */
     public static void write( final Path target, final byte[] content ) throws IOException {
         write( target, out -> out.write( content ) );
@@ -127,7 +142,11 @@ public final class AtomicFileWriter {
         }
     }
 
-    /** Makes the rename itself durable: without a directory fsync a crash can still lose the new entry. */
+    /**
+     *  Makes the rename itself durable: without a directory fsync a crash can still lose the new entry.
+     *  Best effort by design: a failure is only logged at DEBUG, because the move has already happened
+     *  and cannot be undone, so reporting it would make a completed write look failed.
+     */
     private static void syncDirectory( final Path dir ) {
         if( dir == null ) {
             return;

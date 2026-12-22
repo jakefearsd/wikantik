@@ -49,11 +49,13 @@ public interface Acl {
     /**
      * Adds an ACL entry to this ACL. An entry associates a principal (e.g., an individual or a group) with a set of permissions.
      * Each principal can have at most one positive ACL entry, specifying permissions to be granted to the principal. If there is
-     * already an ACL entry already in the ACL, false is returned.
+     * already an ACL entry in the ACL, false is returned.
+     * <p>
+     * An Acl may be read-only, as the one that the ACL manager returns for a page is; then this method throws
+     * {@link UnsupportedOperationException}, and so does {@link #removeEntry(AclEntry)}.
      *
      * @param entry - the ACL entry to be added to this ACL
-     * @return true on success, false if an entry of the same type (positive or negative) for the same principal is already present
-     *         in this ACL
+     * @return true on success, false if an entry for the same principal is already present in this ACL
      */
     boolean addEntry( AclEntry entry );
 

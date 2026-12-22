@@ -66,7 +66,13 @@ public final class AesGcmCipher {
         }
     }
 
-    /** @throws GeneralSecurityException on a tampered token or wrong key (GCM auth-tag mismatch). */
+    /**
+     * @param token a value produced by {@link #encrypt}
+     * @return the plaintext
+     * @throws GeneralSecurityException on a tampered token, a wrong key (GCM auth-tag mismatch) or a token too short
+     *         to hold an IV
+     * @throws IllegalArgumentException if {@code token} is not valid base64
+     */
     public String decrypt( final String token ) throws GeneralSecurityException {
         final byte[] all = Base64.getDecoder().decode( token );
         if ( all.length <= IV_BYTES ) {

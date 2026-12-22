@@ -32,7 +32,8 @@ public final class FrontmatterWriter {
     }
 
     /**
-     * Combines metadata and body into a page text string with YAML frontmatter.
+     * Combines metadata and body into a page text string with YAML frontmatter. The block uses LF line endings, block
+     * style, the iteration order of {@code metadata}, and SnakeYAML's default folding of long scalars.
      *
      * @param metadata the frontmatter fields (null or empty means no frontmatter block)
      * @param body     the page body text (may be null)

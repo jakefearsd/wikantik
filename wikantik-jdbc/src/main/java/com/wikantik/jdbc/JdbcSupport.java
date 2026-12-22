@@ -27,14 +27,12 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Shared JDBC scaffolding for repositories/DAOs (the content-chunk repository, the
- * {@code com.wikantik.pagegraph.spine} structural-spine DAOs, ...), factored out during
- * the GoF Template Method boilerplate consolidation into a neutral package so
- * subsystems can share it without depending on each other.
+ * Shared JDBC scaffolding for repositories/DAOs, in a neutral package so subsystems can share it
+ * without depending on each other.
  *
  * <p>A thin {@code extends}-convenience wrapper: every protected method here is a one-line
- * delegate to a private {@link Jdbc} instance, kept only so the existing subclasses go on
- * compiling unchanged. New code should prefer holding a {@link Jdbc} field directly over
+ * delegate to a private {@link Jdbc} instance (built over {@link #dataSource}, so write-guard
+ * behaviour is the same). New code should prefer holding a {@link Jdbc} field directly over
  * extending this class. These deliberately do NOT decide the exception policy (log level,
  * wrap-vs-swallow, message text) — that varies per call site across the repositories (some
  * log-and-rethrow, some log-and-return-a-default, some include the stack trace and some don't).

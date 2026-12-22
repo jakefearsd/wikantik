@@ -25,8 +25,8 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 /**
- * Ceiling control for model-backed operations. Wikantik performs no chat inference (the last
- * chat-LLM paths were removed in 2026-11), so the only model use is embeddings:
+ * Ceiling control for model-backed operations. Wikantik performs no chat inference,
+ * so the only model use is embeddings:
  * <ul>
  *   <li>{@link #FULL} — embeddings allowed (default)</li>
  *   <li>{@link #NONE} — all model-backed operations disabled</li>

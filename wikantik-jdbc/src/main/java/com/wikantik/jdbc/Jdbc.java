@@ -53,10 +53,23 @@ import java.util.Optional;
  * {@code AssertionError} from an invariant, an {@code OutOfMemoryError} — skips the {@code catch}
  * entirely, falls straight to {@code finally}, and silently commits whatever writes happened
  * before the failure. That exact shape has shipped as a real defect more than once in this
- * codebase (see the plan this class implements). {@link #inTransaction} catches
- * {@code SQLException}, {@code RuntimeException}, <em>and</em> {@code Error} in one branch, rolls
- * back unconditionally, and only then restores auto-commit — so the restore can never run before
- * the transaction has been resolved one way or the other.</p>
+ * codebase (ADR-0010, {@code docs/adr/0010-one-data-access-primitive.md}). {@link #inTransaction}
+ * catches {@code SQLException}, {@code RuntimeException}, <em>and</em> {@code Error} in one branch,
+ * rolls back unconditionally, and only then restores auto-commit — so the restore can never run
+ * before the transaction has been resolved one way or the other.</p>
+ *
+ * <p>Exact contract of {@link #inTransaction}: the body's {@link TransactionBody#run} can only
+ * throw {@code SQLException}, a {@code RuntimeException} or an {@code Error} (a checked exception
+ * smuggled past the compiler by a "sneaky throw" is not caught and is therefore not rolled back
+ * explicitly). A failure of {@code commit()} itself is an {@code SQLException} and is rolled back
+ * like any other. A failure of the rollback is logged at WARN and never replaces the original
+ * exception. The connection is closed on every path, and a failing restore of auto-commit in the
+ * {@code finally} propagates in place of the original exception.</p>
+ *
+ * <p>Read methods ({@code query}, {@code queryOne}, {@code forEachRow}) are not checked against the
+ * {@link WriteGuard}; every statement-running write method is, and a refusal is a
+ * {@link com.wikantik.jdbc.guard.WriteRefusedException} thrown before any SQL is sent. Instances
+ * are immutable and thread-safe; each call borrows its own connection from the pool.</p>
  *
  * @since 1.0
  */
@@ -67,7 +80,10 @@ public final class Jdbc {
     private final DataSource dataSource;
     private final WriteGuard guard;
 
-    /** Over a {@link GuardedDataSource}, writes are checked against its guard before they reach the server. */
+    /**
+     * Over a {@link GuardedDataSource}, writes are checked against its guard before they reach the
+     * server; over any other source the guard is {@link WriteGuard#OPEN}.
+     */
     public Jdbc( final DataSource dataSource ) {
         this( dataSource, dataSource instanceof GuardedDataSource g ? g.guard() : WriteGuard.OPEN );
     }

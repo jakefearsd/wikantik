@@ -27,6 +27,7 @@ public final class TokenEstimator {
 
     private TokenEstimator() {}
 
+    /** Estimated tokens in {@code s}: its length in chars divided by four, rounded up; 0 for {@code null} or empty. */
     public static int estimate( final String s ) {
         return s == null || s.isEmpty() ? 0 : ( int )Math.ceil( s.length() / 4.0 );
     }

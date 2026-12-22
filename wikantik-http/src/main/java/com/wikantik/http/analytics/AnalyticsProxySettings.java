@@ -39,6 +39,11 @@ final class AnalyticsProxySettings {
 
     private AnalyticsProxySettings() { }
 
+    /**
+     * Builds the proxy configuration from the wiki properties. Absent or blank keys give the defaults, a non-numeric
+     * number is logged and ignored; an empty upstream or website id leaves the proxy disabled
+     * ({@link AnalyticsProxyServlet.AnalyticsProxyConfig#enabled()}).
+     */
     static AnalyticsProxyServlet.AnalyticsProxyConfig parse( final Properties p ) {
         return new AnalyticsProxyServlet.AnalyticsProxyConfig(
                 p.getProperty( PROP_UPSTREAM, "" ).trim(),

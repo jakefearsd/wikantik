@@ -53,10 +53,15 @@ public final class PageTemplates {
 
     private PageTemplates() {}
 
+    /** @return the built-in templates, one per page type, in a fixed order; immutable */
     public static List< Template > all() {
         return ALL;
     }
 
+    /**
+     * @param type a page type name such as {@code runbook}; compared case-sensitively
+     * @return the template for that type, or empty if there is none
+     */
     public static Optional< Template > forType( final String type ) {
         return ALL.stream().filter( t -> t.type().equals( type ) ).findFirst();
     }

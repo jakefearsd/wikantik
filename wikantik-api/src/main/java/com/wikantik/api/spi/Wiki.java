@@ -27,7 +27,15 @@ import java.nio.file.ProviderNotFoundException;
 import java.util.Properties;
 import java.util.ServiceLoader;
 
-
+/**
+ * Entry point to the pluggable implementations behind the {@code com.wikantik.api.spi} interfaces. Each is chosen by
+ * class name, from the property {@code wikantik.provider.impl.<name>} (default: the implementation in
+ * {@code com.wikantik.spi}), and must be registered with {@link ServiceLoader}.
+ * <p>
+ * The defaults are loaded when this class is initialised; {@link #init(ServletContext)} reloads them from the web
+ * application's properties at startup. The fields are volatile so that a reload is seen by every thread, but the
+ * reload is not atomic: do not call {@link #init(ServletContext)} while requests are being served.
+ */
 public class Wiki {
 
     private static final String PROP_PROVIDER_IMPL_ACLS = "wikantik.provider.impl.acls";
@@ -45,12 +53,19 @@ public class Wiki {
     // initializer and init() ever reads it (there's no public properties() accessor),
     // so a field would only be a SingularField (PMD).
     private static final Properties DEFAULT_PROPERTIES = PropertyReader.getDefaultProperties();
-    private static AclsSPI aclsSPI = getSPI( AclsSPI.class, DEFAULT_PROPERTIES, PROP_PROVIDER_IMPL_ACLS, DEFAULT_PROVIDER_IMPL_ACLS );
-    private static ContentsSPI contentsSPI = getSPI( ContentsSPI.class, DEFAULT_PROPERTIES, PROP_PROVIDER_IMPL_CONTENTS, DEFAULT_PROVIDER_IMPL_CONTENTS );
-    private static ContextSPI contextSPI = getSPI( ContextSPI.class, DEFAULT_PROPERTIES, PROP_PROVIDER_IMPL_CONTEXT, DEFAULT_PROVIDER_IMPL_CONTEXT );
-    private static EngineSPI engineSPI = getSPI( EngineSPI.class, DEFAULT_PROPERTIES, PROP_PROVIDER_IMPL_ENGINE, DEFAULT_PROVIDER_IMPL_ENGINE );
-    private static SessionSPI sessionSPI = getSPI( SessionSPI.class, DEFAULT_PROPERTIES, PROP_PROVIDER_IMPL_SESSION, DEFAULT_PROVIDER_IMPL_SESSION );
+    private static volatile AclsSPI aclsSPI = getSPI( AclsSPI.class, DEFAULT_PROPERTIES, PROP_PROVIDER_IMPL_ACLS, DEFAULT_PROVIDER_IMPL_ACLS );
+    private static volatile ContentsSPI contentsSPI = getSPI( ContentsSPI.class, DEFAULT_PROPERTIES, PROP_PROVIDER_IMPL_CONTENTS, DEFAULT_PROVIDER_IMPL_CONTENTS );
+    private static volatile ContextSPI contextSPI = getSPI( ContextSPI.class, DEFAULT_PROPERTIES, PROP_PROVIDER_IMPL_CONTEXT, DEFAULT_PROVIDER_IMPL_CONTEXT );
+    private static volatile EngineSPI engineSPI = getSPI( EngineSPI.class, DEFAULT_PROPERTIES, PROP_PROVIDER_IMPL_ENGINE, DEFAULT_PROVIDER_IMPL_ENGINE );
+    private static volatile SessionSPI sessionSPI = getSPI( SessionSPI.class, DEFAULT_PROPERTIES, PROP_PROVIDER_IMPL_SESSION, DEFAULT_PROVIDER_IMPL_SESSION );
 
+    /**
+     * Loads the wiki properties of the web application and re-selects every SPI implementation from them.
+     *
+     * @param context the servlet context of the web application
+     * @return the wiki properties that were read
+     * @throws ProviderNotFoundException if a configured implementation class is not registered with {@link ServiceLoader}
+     */
     public static Properties init( final ServletContext context ) {
         final Properties properties = PropertyReader.loadWebAppProps( context );
         aclsSPI = getSPI( AclsSPI.class, properties, PROP_PROVIDER_IMPL_ACLS, DEFAULT_PROVIDER_IMPL_ACLS );

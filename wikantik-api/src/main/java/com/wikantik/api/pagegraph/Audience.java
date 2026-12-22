@@ -42,6 +42,7 @@ public enum Audience {
         this.wireName = wireName;
     }
 
+    /** @return the lower-case name used in frontmatter and JSON, for example {@code humans-and-agents} */
     public String wireName() {
         return wireName;
     }
@@ -51,7 +52,6 @@ public enum Audience {
      * canonical wire-form ("humans-and-agents") and the list form, returning the
      * default when nothing meaningful was authored.
      */
-    @SuppressWarnings( "unchecked" )
     public static Audience fromFrontmatter( final Object raw ) {
         if ( raw == null ) {
             return HUMANS_AND_AGENTS;
@@ -77,6 +77,12 @@ public enum Audience {
         return HUMANS_AND_AGENTS;
     }
 
+    /**
+     * Strict form of {@link #fromFrontmatter(Object)} for the wire name only: no list form, no default.
+     *
+     * @param raw a wire name, compared ignoring case and surrounding blanks; may be null
+     * @return the matching audience, or empty if {@code raw} is null or names none
+     */
     public static Optional< Audience > fromWire( final String raw ) {
         if ( raw == null ) return Optional.empty();
         final String v = raw.trim().toLowerCase( Locale.ROOT );

@@ -48,9 +48,8 @@ public final class WikiEngineEvent extends WikiEvent {
      /**
       *  Constructs an instance of this event.
       *
-      * @param eventSource the Object that is the source of the event, which <b>must</b> be the Engine. If it is not, this method thows
-      *                    a ClassCastException
-      * @param type the event type
+      * @param eventSource the Object that is the source of the event, which should be the Engine
+      * @param type the event type; a value outside {@link #INITIALIZING}..{@link #STOPPED} is stored as {@link #ERROR}
       */
     public WikiEngineEvent( final Object eventSource, final int type ) {
         super( eventSource, type );

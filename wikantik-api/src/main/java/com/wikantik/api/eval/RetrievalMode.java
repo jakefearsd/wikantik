@@ -38,10 +38,10 @@ public enum RetrievalMode {
     /**
      * RETIRED — was hybrid plus the entity-co-mention graph rerank step.
      *
-     * <p>The rerank was deleted in 2026-07 after the Phase-4 Track-A ceiling
-     * spike measured no net recall lift even with a Claude-quality knowledge
-     * graph — relational section relevance is not an entity-proximity signal
-     * (evidence + verdict: {@code eval/kg-spike/A1-findings.md}). The constant
+     * <p>The rerank was deleted after a ceiling spike measured no net recall lift
+     * even with a Claude-quality knowledge graph — relational section relevance is
+     * not an entity-proximity signal (evidence + verdict:
+     * {@code eval/kg-spike/A1-findings.md}). The constant
      * survives only so historical {@code retrieval_runs.mode} rows still parse
      * via {@link #fromWire}; a fresh run degrades to {@link #HYBRID}.</p>
      */

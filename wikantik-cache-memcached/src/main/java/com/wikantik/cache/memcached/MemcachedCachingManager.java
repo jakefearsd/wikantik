@@ -46,7 +46,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 
 /**
- * Memcached-based {@link CachingManager} using the xmemcached client.
+ * Memcached-based {@link CachingManager} using the xmemcached client. Opt-in: this module is deliberately not part
+ * of the WAR. Cached values must be serializable by xmemcached's default transcoder; a value it cannot store
+ * is logged at WARN and simply not cached.
  *
  * <p><b>Shadow key set:</b> Memcached has no key-enumeration API, so this class maintains
  * a local {@code ConcurrentHashMap<cacheName, Set<key>>} that mirrors what has been stored.
@@ -96,7 +98,7 @@ public class MemcachedCachingManager implements CachingManager, Initializable {
         return ( raw == null || raw.isBlank() ) ? DEFAULT_SERVERS : raw;
     }
 
-    private MemcachedClient client;
+    private volatile MemcachedClient client;
     private int ttlSeconds = DEFAULT_TTL_SECONDS;
     private int maxEntries = DEFAULT_MAX_ENTRIES;
 

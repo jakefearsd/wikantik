@@ -23,8 +23,9 @@ import java.util.regex.Pattern;
 
 /**
  * Validates attachment filenames against strict naming rules:
- * only {@code a-zA-Z0-9._-}, max 40 chars, exactly one period,
- * no leading/trailing period, hyphen, or underscore.
+ * only {@code a-zA-Z0-9._-}, max 40 chars, exactly one period, which is followed by a
+ * non-empty alphanumeric extension; the name starts with a letter or digit, and the base
+ * name does not end with a hyphen or underscore.
  */
 public final class AttachmentNameValidator {
 
@@ -35,6 +36,12 @@ public final class AttachmentNameValidator {
 
     private AttachmentNameValidator() { }
 
+    /**
+     * Tells whether {@code name} is an acceptable attachment file name under the rules above.
+     *
+     * @param name the file name, without any directory part; may be null
+     * @return true if valid; false for null, empty and every violation
+     */
     public static boolean isValid( final String name ) {
         if ( name == null || name.isEmpty() || name.length() > MAX_LENGTH ) {
             return false;
@@ -52,12 +59,25 @@ public final class AttachmentNameValidator {
         return beforeDot != '-' && beforeDot != '_';
     }
 
+    /**
+     * Returns the part of {@code name} after its last period, lower-cased.
+     *
+     * @param name the file name; may be null
+     * @return the extension without the period; empty if the name is null or has no period
+     */
     public static String getExtension( final String name ) {
         if ( name == null ) return "";
         final int dot = name.lastIndexOf( '.' );
         return ( dot >= 0 ) ? name.substring( dot + 1 ).toLowerCase( Locale.ROOT ) : "";
     }
 
+    /**
+     * Tells whether two names have the same extension, ignoring case; a rename must not change the file type.
+     *
+     * @param originalName the current file name; may be null
+     * @param desiredName  the proposed file name; may be null
+     * @return true if {@link #getExtension(String)} is equal for both
+     */
     public static boolean extensionsMatch( final String originalName, final String desiredName ) {
         return getExtension( originalName ).equals( getExtension( desiredName ) );
     }

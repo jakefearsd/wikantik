@@ -100,8 +100,8 @@ public interface AttachmentProvider extends WikiProvider {
      *  @param page The parent page
      *  @param name The name of the attachment
      *  @param version The version of the attachment (it's okay to use WikiPage.LATEST_VERSION to find the latest one)
-     *  @return An attachment object
-     *  @throws ProviderException If the attachment cannot be found or some other error occurs.
+     *  @return An attachment object, or null if the attachment does not exist
+     *  @throws ProviderException If some other error occurs.
      */
     Attachment getAttachmentInfo( Page page, String name, int version ) throws ProviderException;
 
@@ -109,7 +109,7 @@ public interface AttachmentProvider extends WikiProvider {
      *  Returns version history.  Each element should be an Attachment.
      *  
      *  @param att The attachment for which to find the version history for.
-     *  @return A List of Attachment objects.
+     *  @return A List of Attachment objects, newest first; empty if there are none or the lookup fails.
      */
     List< Attachment > getVersionHistory( Attachment att );
 

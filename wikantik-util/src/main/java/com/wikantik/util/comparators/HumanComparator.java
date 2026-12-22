@@ -25,10 +25,14 @@ import java.util.Objects;
 /**
  * A comparator that sorts Strings using "human" ordering, including decimal
  * ordering. Only works for languages where every character is lexicographically
- * distinct and correctly unicode ordered (e.g. English). Other languages should use
- * <code>CollatedHumanComparator</code>. Pretty efficient but still slower than
- * String.compareTo().
- * 
+ * distinct and correctly unicode ordered (e.g. English); for other languages use a {@link LocaleComparator}.
+ * Pretty efficient but still slower than String.compareTo().
+ *
+ * <p>Runs of digits compare by numeric value (so {@code a2} sorts before {@code a10}); a run too long for an
+ * {@code int} is not supported. Letters compare case-insensitively, with a case-only difference deferred as the
+ * final tie-breaker (a lower-case letter sorts after the upper-case one). {@code null} sorts before any string.
+ * Instances are not thread-safe against a concurrent {@link #setSortOrder}; the shared default instance cannot
+ * be reconfigured.
  */
 public final class HumanComparator implements Comparator< String > {
 
@@ -186,8 +190,8 @@ public final class HumanComparator implements Comparator< String > {
     }
 
     /**
-     * Implements ordering based on broad categories (e.g. numbers are always
-     * less than digits)
+     * Implements ordering based on broad categories, in the configured {@link #setSortOrder sort order}
+     * (by default other characters, then digits, then letters)
      * 
      * @param type1 first CharType
      * @param type2 second CharType
@@ -232,7 +236,7 @@ public final class HumanComparator implements Comparator< String > {
      * @param sortOrder Must be an array of <code>CharType</code> containing
      *            exactly 3 elements each of which must be distinct.
      * @throws IllegalArgumentException if being called on the result of
-     *             <code>HumanStringComparator.getInstance()</code> or
+     *             {@link #getInstance()} or
      *             <code>sortOrder</code> is not exactly 3 different
      *             <code>CharType</code>.
      */

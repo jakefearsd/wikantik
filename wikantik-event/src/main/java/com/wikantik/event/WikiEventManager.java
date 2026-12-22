@@ -26,7 +26,6 @@ import org.apache.logging.log4j.Logger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
@@ -42,6 +41,22 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *  simultaneously-existing Engines since it manages all delegation on a per-object basis. Anything that might fire a WikiEvent
  *  (or any of its subclasses) can be a client.
  *  </p>
+ *
+ *  <h3>Delivery contract</h3>
+ *  <ul>
+ *    <li><b>Synchronous.</b> {@link #fireEvent} calls every listener on the firing thread before it returns.</li>
+ *    <li><b>No ordering.</b> Listeners are held in a hash-based weak set, so they are notified in no defined order
+ *        (in particular, not in registration order). Do not depend on one listener running before another.</li>
+ *    <li><b>Snapshot.</b> The listener set is copied under a lock and notified outside it, so a listener may add or
+ *        remove listeners while handling an event; such a change takes effect from the next event.</li>
+ *    <li><b>A throwing listener is isolated.</b> Any {@link Throwable} (errors included) from a listener is logged at
+ *        WARN and the remaining listeners are still notified; {@code fireEvent} never rethrows it.</li>
+ *    <li><b>Weak listeners.</b> A listener is held only weakly (and compared with {@code equals}/{@code hashCode}):
+ *        once nothing else references it, it silently stops receiving events. Clients, on the other hand, are held
+ *        strongly by their delegate until {@link #unregisterListenersFor} or {@link #shutdown}, and even
+ *        {@link #isListening}, {@link #getWikiEventListeners} and {@link #fireEvent} create a delegate for a client
+ *        they have not seen.</li>
+ *  </ul>
  *
  *  <h3>Using a Delegate for Event Listener Management</h3>
  *  <p>
@@ -152,8 +167,7 @@ public final class WikiEventManager {
     }
 
     /**
-     *  As this is a singleton class, this returns the single instance of this class provided with the property file
-     *  filename and bit-wise application settings.
+     *  As this is a singleton class, this returns the single instance of this class, creating it on first use.
      *
      *  @return A shared instance of the WikiEventManager
      */
@@ -177,8 +191,9 @@ public final class WikiEventManager {
      *
      *  <h3>Monitor Listener</h3>
      *
-     *  If <tt>client</tt> is a reference to the WikiEventManager class itself and the compile-time flag {@link #c_permitMonitor} is true,
+     *  If <tt>client</tt> is a reference to the WikiEventManager class itself and the compile-time flag {@code c_permitMonitor} is true,
      *  this attaches the listener as an all-event monitor, overwriting any previous listener (hence returning true).
+     *  The flag is currently false, so this is a no-op that returns false.
      *  <p>
      *  You can remove any existing monitor by either calling this method with <tt>client</tt> as a reference to this class and the
      *  <tt>listener</tt> parameter as null, or {@link #removeWikiEventListener(Object,WikiEventListener)} with a <tt>client</tt>
@@ -216,16 +231,15 @@ public final class WikiEventManager {
     }
 
     /**
-     *  Return the Set containing the WikiEventListeners attached to the delegate for the supplied client. If there are no
-     *  attached listeners, returns an empty Iterator rather than null.  Note that this will create a delegate for the client
+     *  Return the WikiEventListeners attached to the delegate for the supplied client. If there are no attached
+     *  listeners, returns an empty Set rather than null.  Note that this will create a delegate for the client
      *  if it did not exist prior to the call.
      *
      *  <h3>NOTE</h3>
      *  <p>
-     *  This method returns a Set rather than an Iterator because of the high likelihood of the Set being modified while an
-     *  Iterator might be active. This returns an unmodifiable reference to the actual Set containing the delegate's listeners.
-     *  Any attempt to modify the Set will throw an {@link java.lang.UnsupportedOperationException}. This method is not
-     *  synchronized and it should be understood that the composition of the backing Set may change at any time.
+     *  The result is a point-in-time copy, sorted by descending hash code (not in registration order), not a live view:
+     *  listeners added, removed or garbage-collected afterwards do not show up in it. It is unmodifiable; any attempt to
+     *  modify it throws an {@link java.lang.UnsupportedOperationException}.
      *  </p>
      *
      * @param client   the client of the event source
@@ -265,6 +279,7 @@ public final class WikiEventManager {
         preloadCache.clear();
     }
 
+    /** Drops every delegate (and so every listener) and the preload cache. The manager itself stays usable. */
     public static void shutdown() {
         getInstance().removeDelegates();
     }
@@ -293,6 +308,7 @@ public final class WikiEventManager {
 
     /**
      *  Notify all listeners of the WikiEventDelegate having a registered interest in change events of the supplied WikiEvent.
+     *  See the class comment for ordering and for what happens when a listener throws.
      *
      * @param client the client initiating the event.
      * @param event  the WikiEvent to fire.
@@ -360,30 +376,28 @@ public final class WikiEventManager {
     private static final class WikiEventDelegate {
 
         /*
-         * Event listeners for this instance, keyed by listener identity. The map's
-         * weak keys give us the same auto-GC behaviour as the previous
-         * ArrayList<WeakReference<>>, plus O(1) putIfAbsent / remove. Boolean.TRUE
-         * is a sentinel; we never read the value. Not thread-safe on its own —
-         * the existing synchronized(...) wrappers stay.
+         * Event listeners for this instance. The map's weak keys let an otherwise unreferenced listener be
+         * garbage-collected; keys are compared with equals/hashCode, and iteration order is the hash order, not
+         * the registration order. Boolean.TRUE is a sentinel; the value is never read. Not thread-safe on its
+         * own: every access is made while synchronized on the map.
          */
         private final WeakHashMap< WikiEventListener, Boolean > m_listeners = new WeakHashMap<>();
-        private Class< ? >  classField;
+        /** The client class of a preloaded delegate; {@code null} for a delegate made for a client object. */
+        private final Class< ? > clientClass;
 
         /**
          *  Constructor for an WikiEventDelegateImpl, provided with the client Object it will service, or the Class
          *  of client, the latter when used to preload a future incoming delegate.
          */
         WikiEventDelegate( final Object client ) {
-            if( client instanceof Class< ? > clazz ) {
-                classField = clazz;
-            }
+            clientClass = client instanceof Class< ? > clazz ? clazz : null;
         }
 
         /**
          *  Returns the class of the client-less delegate, null if this delegate is attached to a client Object.
          */
         Class< ? > getClientClass() {
-            return classField;
+            return clientClass;
         }
 
         /**
@@ -438,13 +452,8 @@ public final class WikiEventManager {
          *  Notify all listeners having a registered interest in change events of the supplied WikiEvent.
          */
         public void fireEvent( final WikiEvent event ) {
-            // Snapshot the listener set under the lock, then dispatch outside it.
-            // The previous synchronized-through-dispatch pattern meant a slow
-            // listener (or one that re-entered the manager to add/remove a
-            // listener) blocked every other thread on this delegate's lock.
-            // WeakHashMap handles dead-key cleanup itself, so the explicit
-            // ConcurrentModification-tolerant compaction the old code had is
-            // no longer needed.
+            // Snapshot the listener set under the lock, then dispatch outside it, so a slow listener (or one that
+            // re-enters the manager to add/remove a listener) does not block other threads on this delegate's lock.
             final List< WikiEventListener > snapshot;
             synchronized( m_listeners ) {
                 if( m_listeners.isEmpty() ) {
@@ -452,17 +461,12 @@ public final class WikiEventManager {
                 }
                 snapshot = new ArrayList<>( m_listeners.keySet() );
             }
-            try {
-                for( final WikiEventListener listener : snapshot ) {
-                    try {
-                        listener.actionPerformed( event );
-                    } catch( final Throwable t ) { //NOPMD — listener-callback safety; preserves previous broad-catch posture.
-                        LOG.warn( "Listener {} threw on event {}: {}", listener, event, t.toString(), t );
-                    }
+            for( final WikiEventListener listener : snapshot ) {
+                try {
+                    listener.actionPerformed( event );
+                } catch( final Throwable t ) { //NOPMD — listener-callback safety: one failing listener must not stop the others.
+                    LOG.warn( "Listener {} threw on event {}: {}", listener, event, t.toString(), t );
                 }
-            } catch( final ConcurrentModificationException e ) {
-                //  We don't die, we just don't do notifications in that case.
-                LOG.info( "Concurrent modification of event list; please report this.", e );
             }
         }
     }

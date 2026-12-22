@@ -92,6 +92,7 @@ public class PageSorter implements Comparator< String > {
      * comparator. Uses a default comparator if this property is not set or there is any problem loading the specified class.
      *
      * @param props this Engine's properties.
+     *              Not thread-safe: call once while the Engine starts, before the sorter is shared.
      */
     public void initialize( final Properties props ) {
         // Default is Java natural order

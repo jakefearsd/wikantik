@@ -76,9 +76,9 @@ public interface PageProvider extends WikiProvider {
     /**
      *  Returns info about the page.
      *  
-     *  @return A filled WikiPage.
+     *  @return A filled WikiPage, or null if the page or that version does not exist.
      *  @param page The page name
-     *  @param version The version number
+     *  @param version The version number; {@link #LATEST_VERSION} for the newest
      *  @throws ProviderException If something goes wrong.
      */
     Page getPageInfo( String page, int version ) throws ProviderException;
@@ -132,7 +132,7 @@ public interface PageProvider extends WikiProvider {
      *  Returns version history.  Each element should be a WikiPage.
      *
      *  @param page The name of the page to get the history from.
-     *  @return A collection of WikiPages.
+     *  @return The versions as WikiPages, newest first.
      *  @throws ProviderException If something goes wrong.
      */
     List< Page > getVersionHistory( String page ) throws ProviderException;
@@ -141,7 +141,7 @@ public interface PageProvider extends WikiProvider {
      *  Gets a specific version out of the repository.
      *
      *  @param page Name of the page to fetch.
-     *  @param version Version of the page to fetch.
+     *  @param version Version of the page to fetch; {@link #LATEST_VERSION} for the newest.
      *  @return The content of the page, or null, if the page does not exist.
      *  @throws ProviderException If something goes wrong.
      */

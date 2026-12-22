@@ -24,14 +24,10 @@ import org.apache.commons.lang3.StringUtils;
 
 /**
  *  Contains release and version information.  You may also invoke this class directly, in which case it prints
- *  out the version string.  This is a handy way of checking which JSPWiki version you have - just type from a command line:
- *  <pre>
- *  % java -cp JSPWiki.jar com.wikantik.api.Release
- *  2.5.38
- *  </pre>
+ *  out the version string.
  *  <p>
- *  As a historical curiosity, this is the oldest JSPWiki file.  According to the CVS history, it dates from 6.7.2001, and it really hasn't
- *  changed much since.
+ *  The numbers here are constants in this source file: nothing in the build sets them from the Maven project version,
+ *  so {@link #VERSTR} does not follow the product's release number.
  *  </p>
  *  @since  1.0
  */
@@ -149,13 +145,7 @@ public final class Release {
     }
 
     /**
-     *  Executing this class directly from command line prints out the current version.  It is very useful for
-     *  things like different command line tools.
-     *  <P>Example:
-     *  <PRE>
-     *  % java com.wikantik.api.Release
-     *  1.9.26-cvs
-     *  </PRE>
+     *  Executing this class directly from command line prints out the current version string, {@link #VERSTR}.
      *
      *  @param argv The argument string.  This class takes in no arguments.
      */

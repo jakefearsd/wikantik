@@ -22,6 +22,19 @@ import java.util.Map;
 
 /**
  * Immutable configuration for a page save operation via {@link PageSaveHelper}.
+ *
+ * @param author              the author to record on the version; null leaves the author to the save pipeline
+ * @param changeNote          the change note to record; null for none
+ * @param markupSyntax        the markup syntax attribute, such as {@code markdown}; null for the default
+ * @param expectedVersion     the version the caller last read; the save fails with a conflict if the page is at another
+ *                            one. Zero or negative (the builder default is -1) means no version check
+ * @param expectedContentHash the SHA-256 hash ({@link PageSaveHelper#computeContentHash}) of the full stored text the caller
+ *                            last read; null means no hash check
+ * @param metadata            frontmatter fields to write in front of the text; null leaves the text exactly as given
+ *                            (an empty map is not null: it still triggers frontmatter handling)
+ * @param replaceMetadata     with {@code metadata}: true writes only those fields, false merges them over the page's existing
+ *                            frontmatter
+ * @param expectAbsent        true to require that the page does not exist; takes precedence over the two expected-* checks
  */
 public record SaveOptions(
         String author,

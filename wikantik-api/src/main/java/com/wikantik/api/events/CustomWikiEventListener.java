@@ -23,29 +23,33 @@ import com.wikantik.api.engine.Initializable;
 import com.wikantik.event.WikiEventListener;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
+ * A {@link WikiEventListener} that is discovered through {@link java.util.ServiceLoader} when the Engine starts, is given
+ * the Engine and the wiki properties through {@link Initializable#initialize(Engine, Properties)}, and is then registered
+ * on the object returned by {@link #client()}. {@link Engine#start(Properties)} does the discovery and registration.
  *
  * @param  <T> the type of the events' source.
  */
 public interface CustomWikiEventListener< T > extends WikiEventListener, Initializable {
 
     /**
-     * Internal mutable backing list for registered listeners.
+     * Internal mutable backing list for registered listeners. It is public only because interface fields must be: do not
+     * use it directly; use {@link #listeners()}, {@link #addListener(CustomWikiEventListener)}, and {@link #clearListeners()}.
      * {@link WikiEventListener}s are stored on a {@code List< WeakReference >} so we use this List
-     * to strong-reference custom event listeners. Not directly exposed; use {@link #listeners()},
-     * {@link #addListener(CustomWikiEventListener)}, and {@link #clearListeners()} instead.
+     * to strong-reference custom event listeners. A copy-on-write list, so listeners may be added while another
+     * thread iterates a {@link #listeners()} view.
      */
     @SuppressFBWarnings( value = "MS_OOI_PKGPROTECT",
             justification = "Interface static mutable state is the registry for custom listeners; access is mediated by addListener/clearListeners/listeners()." )
-    List< CustomWikiEventListener< ? > > LISTENERS = new ArrayList<>();
+    List< CustomWikiEventListener< ? > > LISTENERS = new CopyOnWriteArrayList<>();
 
     /**
-     * Returns an unmodifiable view of the registered custom event listeners.
+     * Returns an unmodifiable view of the registered custom event listeners. It is live: it shows later registrations.
      *
      * @return an unmodifiable list of listeners
      */

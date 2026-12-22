@@ -50,7 +50,13 @@ public final class HaDrainListener implements LifecycleListener {
     private static final int MAX_LOGGED_BODY = 200;
     private static final String TOKEN_HEADER = "X-Wikantik-Drain-Token";
 
+    // The two properties below are bean properties: Tomcat sets them from the {@code <Listener>} element's
+    // attributes in server.xml, by name (drainUrl, timeoutSeconds), before the first lifecycle event.
+
+    /** Where the drain POST goes; the connector must be reachable on this address while the Server is stopping. */
     private String drainUrl = "http://127.0.0.1:8080/api/health/drain";
+
+    /** How long to wait for the connect and for the answer, each; values below 1 are treated as 1 when draining. */
     private int timeoutSeconds = 25;
 
     public String getDrainUrl() {

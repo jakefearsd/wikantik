@@ -68,11 +68,9 @@ import java.util.Set;
  * set in order to work correctly. Configurable properties are these:</p>
  * <table border="1">
  *   <tr>
- *   <thead>
  *     <th>Property</th>
  *     <th>Default</th>
  *     <th>Definition</th>
- *   <thead>
  *   </tr>
  *   <tr>
  *     <td><code>wikantik.mail.jndiname</code></td>
@@ -81,7 +79,7 @@ import java.util.Set;
  *   </tr>
  *   <tr>
  *     <td><code>mail.smtp.host</code></td>
- *     <td><code>127.0.0.1</code></td>
+ *     <td><code>localhost</code></td>
  *     <td>The SMTP mail server from which messages will be sent.</td>
  *   </tr>
  *   <tr>
@@ -106,8 +104,9 @@ import java.util.Set;
  *   </tr>
  *   <tr>
  *     <td><code>mail.from</code></td>
- *     <td><code><var>${user.name}</var>@<var>${mail.smtp.host}</var>*</code></td>
- *     <td>The e-mail address of the sender.</td>
+ *     <td><code>wikantik@localhost</code></td>
+ *     <td>The e-mail address of the sender. Resolved once per JVM, on the first message sent (the JNDI
+ *     session's value wins when a JNDI session is in use).</td>
  *   </tr>
  *   <tr>
  *     <td><code>mail.smtp.timeout</code></td>
@@ -184,13 +183,8 @@ import java.util.Set;
  * declaration. However, it is slightly less secure because it means that all other applications
  * can now obtain a JavaMail session if they want to. In many cases, this <em>is</em> what
  * you want.</p>
- * <p>NOTE: Versions of Tomcat 5.5 later than 5.5.17, and up to and including 5.5.23 have a
- * b0rked version of <code><var>$CATALINA_HOME</var>/common/lib/naming-factory.jar</code>
- * that prevents usage of JNDI. To avoid this problem, you should patch your 5.5.23 version
- * of <code>naming-factory.jar</code> with the one from 5.5.17. This is a known issue
- * and the bug report (#40668) is
- * <a href="http://issues.apache.org/bugzilla/show_bug.cgi?id=40668">here</a>.
- *
+ * <p>Thread safety: the resolved sender address and the "JNDI is unavailable" flag are process-wide statics
+ * that are set at most once, idempotently, without locking; every thread derives the same values.</p>
  */
 public final class MailUtil {
 

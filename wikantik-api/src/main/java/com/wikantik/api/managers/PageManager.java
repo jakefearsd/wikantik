@@ -47,11 +47,11 @@ public interface PageManager extends WikiEventListener {
     PageProvider getProvider();
 
     /**
-     * Returns all pages in some random order.  If you need just the page names,
-     * please see {@link ReferenceManager#findCreated() ReferenceManager#findCreated()}, which is probably a lot
+     * Returns all pages in the order the provider lists them, which is unspecified; attachments are not included.
+     * If you need just the page names, please see {@link ReferenceManager#findCreated()}, which is probably a lot
      * faster.  This method may cause repository access.
      *
-     * @return A Collection of WikiPage objects.
+     * @return A Collection of WikiPage objects, as handed out by the provider; treat it as read-only.
      * @throws ProviderException If the backend has problems.
      */
     Collection< Page > getAllPages() throws ProviderException;
@@ -63,7 +63,7 @@ public interface PageManager extends WikiEventListener {
      * @param pageName The name of the page to fetch.
      * @param version  The version to find
      * @return The page content as a raw string
-     * @throws ProviderException If the backend has issues.
+     * @throws ProviderException If the backend has issues, or the name is null or empty.
      */
     String getPageText( String pageName, int version ) throws ProviderException;
 
@@ -73,11 +73,11 @@ public interface PageManager extends WikiEventListener {
      *  the page contents.
      *
      *  This method is pretty similar to {@link #getPageText(String, int)}, except that it doesn't throw {@link ProviderException},
-     *  it logs and swallows them.
+     *  it logs (at error level) and swallows them.
      *
      *  @param page The name of the page to fetch.
-     *  @param version If WikiPageProvider.LATEST_VERSION, then uses the latest version.
-     *  @return The page contents.  If the page does not exist, returns an empty string.
+     *  @param version If {@link PageProvider#LATEST_VERSION}, then uses the latest version.
+     *  @return The page contents.  If the page does not exist or the provider fails, returns an empty string. Never null.
      */
     String getPureText( String page, int version );
 
@@ -89,29 +89,29 @@ public interface PageManager extends WikiEventListener {
      *  This method is pretty similar to {@link #getPageText(String, int)}, except that it doesn't throw {@link ProviderException},
      *  it logs and swallows them.
      *
-     *  @param page A handle to the WikiPage
-     *  @return String of WikiText.
-     *  @since 2.1.13, moved to PageManager on 2.11.0.
+     *  @param page A handle to the WikiPage; its name and version select the text
+     *  @return String of WikiText; empty if the page does not exist. Never null.
+     *  @since 2.1.13
      */
     default String getPureText( final Page page ) {
         return getPureText( page.getName(), page.getVersion() );
     }
 
     /**
-     *  Returns the un-HTMLized text of the given version of a page. This method also replaces the &lt; and &amp; -characters with
-     *  their respective HTML entities, thus making it suitable for inclusion on an HTML page.  If you want to have the page text
-     *  without any conversions, use {@link #getPureText(String, int)}.
+     *  Returns the text of the given version of a page with the characters {@code &}, {@code <}, {@code >} and {@code "}
+     *  replaced by their HTML entities, thus making it suitable for inclusion on an HTML page.  If you want to have the page
+     *  text without any conversions, use {@link #getPureText(String, int)}.
      *
      * @param page WikiName of the page to fetch
      * @param version  Version of the page to fetch
-     * @return WikiText.
+     * @return The escaped text; empty if the page does not exist. Never null.
      */
     String getText( String page, int version );
 
     /**
-     *  Returns the un-HTMLized text of the latest version of a page. This method also replaces the &lt; and &amp; -characters with
-     *  their respective HTML entities, thus making it suitable for inclusion on an HTML page.  If you want to have the page text
-     *  without any conversions, use {@link #getPureText(String, int)}.
+     *  Returns the text of the latest version of a page with the characters {@code &}, {@code <}, {@code >} and {@code "}
+     *  replaced by their HTML entities, thus making it suitable for inclusion on an HTML page.  If you want to have the page
+     *  text without any conversions, use {@link #getPureText(String, int)}.
      *
      *  @param page WikiName of the page to fetch.
      *  @return WikiText.
@@ -121,14 +121,13 @@ public interface PageManager extends WikiEventListener {
     }
 
     /**
-     *  Returns the un-HTMLized text of the given version of a page in the given context.  USE THIS METHOD if you don't know what doing.
-     *  <p>
-     *  This method also replaces the &lt; and &amp; -characters with their respective HTML entities, thus making it suitable
-     *  for inclusion on an HTML page.  If you want to have the page text without any conversions, use {@link #getPureText(Page)}.
+     *  Returns the text of the page and version that {@code page} names, with the characters {@code &}, {@code <},
+     *  {@code >} and {@code "} replaced by their HTML entities, thus making it suitable for inclusion on an HTML page.
+     *  If you want to have the page text without any conversions, use {@link #getPureText(Page)}.
      *
      *  @since 1.9.15.
      *  @param page A page reference (not an attachment)
-     *  @return The page content as HTMLized String.
+     *  @return The escaped page content; empty if the page does not exist. Never null.
      *  @see PageManager#getPureText(Page)
      */
     default String getText( final Page page ) {
@@ -139,7 +138,7 @@ public interface PageManager extends WikiEventListener {
      *  Writes the WikiText of a page into the page repository. Runs pre-save filters,
      *  saves the page text, runs post-save filters, and reindexes the page.
      *
-     *  @since 2.1.28, moved to PageManager on 2.11.0
+     *  @since 2.1.28
      *  @param context The current WikiContext
      *  @param text    The Wiki markup for the page.
      *  @throws WikiException if the save operation encounters an error.
@@ -152,11 +151,19 @@ public interface PageManager extends WikiEventListener {
      * Saves the page text after evaluating {@code guard} atomically with the write. {@code DefaultPageManager} holds a
      * per-page lock across the guard check and the write, and reports an unchanged outcome for identical text.
      *
+     * <p>The guard is evaluated twice: before the pre-save filters, so that a stale save fails fast without running them, and
+     * again under the lock just before the write, which is the check that counts. A failing guard throws from here and
+     * writes nothing.</p>
+     *
      * <p>The default implementation (for test doubles) is <b>not atomic</b>: it checks the guard, then saves, then reads
      * the latest version, so a concurrent save can land in between and the reported version may not be the one this
      * call wrote. It also <b>never reports unchanged</b>: {@link SaveOutcome#unchanged()} is always {@code false}.</p>
      *
+     * @param context the current context; its page names the page to save
+     * @param text    the wiki markup for the page
+     * @param guard   the precondition to check; {@link SaveGuard#NONE} for none
      * @return the version this call wrote (or the existing latest version when nothing changed)
+     * @throws WikiException if the guard fails or the save encounters an error, as for {@link #saveText(Context, String)}
      */
     default SaveOutcome saveText( final Context context, final String text, final SaveGuard guard ) throws WikiException {
         final String name = context.getPage().getName();
@@ -167,12 +174,13 @@ public interface PageManager extends WikiEventListener {
     }
 
     /**
-     * Puts the page text into the repository.  Note that this method does NOT update
-     * JSPWiki internal data structures, and therefore you should always use saveText()
+     * Puts the page text into the repository.  Note that this method does NOT run the save filters, take the page lock,
+     * or update the search index and reference data, and therefore you should always use
+     * {@link #saveText(Context, String)} unless you do those yourself.
      *
      * @param page    Page to save
      * @param content Wikimarkup to save
-     * @throws ProviderException If something goes wrong in the saving phase
+     * @throws ProviderException If something goes wrong in the saving phase, or the page name is null or empty
      */
     void putPageText( Page page, String content ) throws ProviderException;
 
@@ -181,7 +189,8 @@ public interface PageManager extends WikiEventListener {
      *  the latest version of a page.
      *
      *  @param pagereq The name of the page to look for.
-     *  @return A WikiPage object, or null, if the page by the name could not be found.
+     *  @return A WikiPage object, or null, if the page by the name could not be found. An attachment is found too, by its full
+     *          name. A provider failure is logged and answered with null.
      */
     Page getPage( String pagereq );
 
@@ -194,8 +203,9 @@ public interface PageManager extends WikiEventListener {
      *  the equivalent of getPage(String).
      *
      *  @return A WikiPage object, or null, if the page could not be found; or if there
-     *  is no such version of the page.
-     *  @since 1.6.7 (moved to PageManager on 2.11.0).
+     *  is no such version of the page. An attachment is found too, by its full name.
+     *  A provider failure is logged and answered with null.
+     *  @since 1.6.7
      */
     Page getPage( String pagereq, int version );
 
@@ -238,7 +248,7 @@ public interface PageManager extends WikiEventListener {
      * Gets a version history of page.  Each element in the returned List is a WikiPage.
      *
      * @param pageName The name of the page or attachment to fetch history for
-     * @return If the page does not exist or there's some problem retrieving the version history, returns null,
+     * @return If the page does not exist or there's some problem retrieving the version history (a provider failure is logged), returns null,
      *         otherwise a List of WikiPages / Attachments, each corresponding to a different revision of the page / attachment.
      */
     < T extends Page > List< T > getVersionHistory( String pageName );
@@ -258,9 +268,9 @@ public interface PageManager extends WikiEventListener {
     String getProviderDescription();
 
     /**
-     * Returns the total count of all pages in the repository. This
+     * Returns the total count of all pages in the repository, attachments excluded. This
      * method is equivalent of calling getAllPages().size(), but
-     * it swallows the ProviderException and returns -1 instead of
+     * it logs and swallows the ProviderException and returns -1 instead of
      * any problems.
      *
      * @return The number of pages, or -1, if there is an error.
@@ -271,7 +281,7 @@ public interface PageManager extends WikiEventListener {
      *  Returns a Collection of WikiPages, sorted in time order of last change (i.e. first object is the most recently changed).
      *  This method also includes attachments.
      *
-     *  @return Set of WikiPage objects.
+     *  @return A new sorted Set of Page objects, which the caller may modify; empty if the provider fails (the failure is logged).
      */
     Set< Page > getRecentChanges();
 
@@ -280,7 +290,8 @@ public interface PageManager extends WikiEventListener {
      *  sorted most-recent-first. This method also includes attachments.
      *
      *  @param since Only include changes on or after this date.
-     *  @return Set of Page objects sorted by last modification date.
+     *  @return A new Set of Page objects sorted by last modification date as for {@link #getRecentChanges()}; empty if the
+     *          provider fails.
      */
     Set< Page > getRecentChanges( Date since );
 
@@ -318,7 +329,8 @@ public interface PageManager extends WikiEventListener {
 
     /**
      *  Returns true, if the requested page (or an alias) exists.  Will consider any version as existing. Will check for all types of
-     *  WikiPages: wiki pages themselves, attachments and special pages (non-existant references to other pages).
+     *  WikiPages: wiki pages themselves, attachments and special pages (the configured special-page names, which have no
+     *  page of their own). Provider failures while looking for an attachment are swallowed.
      *
      *  @param page WikiName of the page.
      *  @return true, if page (or attachment) exists.
@@ -327,7 +339,8 @@ public interface PageManager extends WikiEventListener {
 
     /**
      *  Returns true, if the requested page (or an alias) exists with the requested version. Will check for all types of
-     *  WikiPages: wiki pages themselves, attachments and special pages (non-existant references to other pages).
+     *  WikiPages: wiki pages themselves, attachments and special pages (the configured special-page names, which have no
+     *  page of their own).
      *
      *  @param page Page name
      *  @param version Page version
@@ -338,7 +351,8 @@ public interface PageManager extends WikiEventListener {
 
     /**
      *  Returns true, if the requested page (or an alias) exists, with the specified version in the WikiPage. Will check for all types of
-     *  WikiPages: wiki pages themselves, attachments and special pages (non-existant references to other pages).
+     *  WikiPages: wiki pages themselves, attachments and special pages (the configured special-page names, which have no
+     *  page of their own).
      *
      *  @param page A WikiPage object describing the name and version.
      *  @return true, if the page (or alias, or attachment) exists.
@@ -358,7 +372,7 @@ public interface PageManager extends WikiEventListener {
     void deleteVersion( Page page ) throws ProviderException;
 
     /**
-     *  Deletes a page or an attachment completely, including all versions.  If the page does not exist, does nothing.
+     *  Deletes a page or an attachment completely, including all versions and, for a page, its attachments.  If the page does not exist, does nothing.
      *
      * @param pageName The name of the page.
      * @throws ProviderException If something goes wrong.
@@ -366,7 +380,8 @@ public interface PageManager extends WikiEventListener {
     void deletePage( String pageName ) throws ProviderException;
 
     /**
-     * Deletes an entire page, all versions, all traces.
+     * Deletes an entire page, all versions, all traces. Announces the deletion to event listeners
+     * but, unlike {@link #deletePage(String)}, does not delete the page's attachments.
      *
      * @param page The WikiPage to delete
      * @throws ProviderException If the repository operation fails

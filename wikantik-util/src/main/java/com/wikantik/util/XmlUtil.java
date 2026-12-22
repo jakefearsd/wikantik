@@ -60,9 +60,12 @@ public final class XmlUtil  {
 	 * Parses the given XML file and returns the requested nodes. If there's an error accessing or parsing the file, an
 	 * empty list is returned.
 	 * 
-	 * @param xml file to parse; matches all resources from classpath, filters repeated items.
-	 * @param requestedNodes requested nodes on the xml file
-	 * @return the requested nodes of the XML file.
+	 * @param xml class path resource name to parse; every resource of that name on the class path is read (so a file
+	 *            present in several jars contributes once per copy)
+	 * @param requestedNodes XPath expression selecting the requested elements
+	 * @return the requested elements of all matching resources, in no particular order (they are collected in a
+	 *         hash set, which does not merge equal-looking elements: {@code Element} equality is identity).
+	 *         Empty on any I/O or parse failure, even if some resources had already been read.
 	 */
 	public static List< Element > parse( final String xml, final String requestedNodes ) {
 		if( StringUtils.isNotEmpty( xml ) && StringUtils.isNotEmpty( requestedNodes ) ) {
@@ -93,8 +96,8 @@ public final class XmlUtil  {
 	 * empty list is returned.
 	 * 
 	 * @param xmlStream stream to parse.
-	 * @param requestedNodes requestd nodes on the xml stream.
-	 * @return the requested nodes of the XML stream.
+	 * @param requestedNodes XPath expression selecting the requested elements.
+	 * @return the requested elements of the XML stream, in document order.
 	 */
 	public static List< Element > parse( final InputStream xmlStream, final String requestedNodes ) {
 		if( xmlStream != null && StringUtils.isNotEmpty( requestedNodes ) ) {
@@ -130,6 +133,7 @@ public final class XmlUtil  {
 		return sb;
 	}
 
+	/** The first node {@code expression} selects below {@code base} (cast to {@code Element}), or {@code null} if none. */
 	public static Element getXPathElement( final Element base, final String expression ) {
 		final List< ? > nodes = XPathFactory.instance().compile( expression ).evaluate( base );
 		if( nodes == null || nodes.isEmpty()) {

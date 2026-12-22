@@ -22,7 +22,16 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
-/** Full details of a cluster: hub page, ordered article list, per-tag counts, freshness. */
+/**
+ * Full details of a cluster: hub page, member pages, per-tag counts, freshness.
+ *
+ * @param name            the cluster path
+ * @param hubPage         the page declaring the cluster, or {@code null} when no hub does
+ * @param articles        every page that is a member of the cluster or of one of its sub-clusters, each once, hub included;
+ *                        no ordering is promised
+ * @param tagDistribution displayed tag to number of member pages carrying it
+ * @param updatedAt       the latest {@code updated} among the members, or {@code null} when none has one
+ */
 public record ClusterDetails(
         String name,
         PageDescriptor hubPage,

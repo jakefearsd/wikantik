@@ -65,8 +65,13 @@ public class VersionConflictException extends WikiException {
         return new VersionConflictException( PAGE_GONE, 0, expectedVersion );
     }
 
+    /** @return the page's version when the conflict was found; -1 for a hash conflict, 0 for a page that is gone */
     public int getCurrentVersion() { return currentVersion; }
+
+    /** @return the version the caller expected; 0 for an expect-absent conflict, -1 for a hash conflict */
     public int getExpectedVersion() { return expectedVersion; }
+
+    /** @return true when the stored content differed from the expected content hash, rather than the version */
     public boolean isHashConflict() { return hashConflict; }
 
     /** True for a {@link #pageGone} conflict: the page the save expected no longer exists. */

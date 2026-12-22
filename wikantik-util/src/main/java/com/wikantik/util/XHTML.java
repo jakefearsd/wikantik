@@ -177,7 +177,7 @@ public enum XHTML
     /**
      *  Returns a String containing the named character entity corresponding to
      *  the character number <tt>num</tt> for the range 160-255. Throws an 
-     *  ArrayOutOfBoundsException if beyond the prescribed range.
+     *  ArrayIndexOutOfBoundsException if beyond the prescribed range.
      */
     public static String getNamedCharacterEntity(final int num )
     {

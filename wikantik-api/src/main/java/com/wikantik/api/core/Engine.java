@@ -68,7 +68,7 @@ public interface Engine {
     /** The property name defining which packages will be searched for plugin classes. */
     String PROP_SEARCHPATH = "wikantik.plugin.searchPath";
 
-    /** If true, then the user name will be stored with the page data.*/
+    /** Meant to control whether the user name is stored with the page data (default true). Currently read at startup into a field nothing consults, so it has no effect. */
     String PROP_STOREUSERNAME= "wikantik.storeUserName";
 
     /** Define the used encoding.  Currently supported are ISO-8859-1 and UTF-8 */
@@ -129,7 +129,7 @@ public interface Engine {
      *  Returns the set of properties that the Engine was initialized with.  Note that this method returns a direct reference, so it's
      *  possible to manipulate the properties.  However, this is not advised unless you really know what you're doing.
      *
-     *  @return The wiki properties
+     *  @return The wiki properties, never a copy
      */
     Properties getWikiProperties();
 
@@ -167,18 +167,19 @@ public interface Engine {
     Date getStartTime();
 
     /**
-     *  Returns the base URL, telling where this Wiki actually lives.
+     *  Returns the base URL, telling where this Wiki actually lives. This is the servlet context path, so it is empty
+     *  when the wiki is deployed at the ROOT context or the Engine runs outside a servlet container; it is not an absolute URL.
      *
      *  @since 1.6.1
-     *  @return The Base URL.
+     *  @return The context path; empty, never null.
      */
     String getBaseURL();
 
     /**
-     *  Returns an URL to some other Wiki that we know.
+     *  Returns an URL to some other Wiki that we know, as configured under {@value #PROP_INTERWIKIREF}{@code <wikiName>}.
      *
      *  @param  wikiName The name of the other wiki.
-     *  @return null, if no such reference was found.
+     *  @return The configured URL pattern, or null if no such reference was found.
      */
     String getInterWikiURL( String wikiName );
 
@@ -186,7 +187,7 @@ public interface Engine {
      *  Returns an URL if a WikiContext is not available.
      *
      *  @param context The WikiContext (VIEW, EDIT, etc...)
-     *  @param pageName Name of the page, as usual
+     *  @param pageName Name of the page, as usual. A null name means the front page.
      *  @param params List of parameters. May be null, if no parameters.
      *  @return An URL (absolute or relative).
      */
@@ -212,7 +213,8 @@ public interface Engine {
      * Looks up and obtains a configuration file inside the WEB-INF folder of a wiki webapp.
      *
      * @param name the file to obtain, <em>e.g.</em>, <code>wikantik.policy</code>
-     * @return the URL to the file
+     * @return the URL to the file, or null if it is found neither under the root path nor on the classpath, or the Engine
+     *         has no {@link #getServletContext() servlet context}. A file packaged inside a jar is copied to a temporary file once per name.
      */
     default URL findConfigFile( final String name ) {
         LogManager.getLogger( Engine.class ).info( "looking for " + name + " inside WEB-INF " );
@@ -273,14 +275,15 @@ public interface Engine {
     /**
      *  Returns a collection of all supported InterWiki links.
      *
-     *  @return A Collection of Strings.
+     *  @return The wiki names configured under {@value #PROP_INTERWIKIREF}, in no particular order, as a new collection.
      */
     Collection< String > getAllInterWikiLinks();
 
     /**
      *  Returns a collection of all image types that get inlined.
      *
-     *  @return A Collection of Strings with a regexp pattern.
+     *  @return The configured inline-image patterns (glob style, such as {@value #DEFAULT_INLINEPATTERN}), as a new collection;
+     *          holds {@link #DEFAULT_INLINEPATTERN} when none is configured.
      */
     Collection< String > getAllInlinedImagePatterns();
 
@@ -363,19 +366,20 @@ public interface Engine {
     void removeWikiEventListener( WikiEventListener listener );
 
     /**
-     * Adds an attribute to the engine for the duration of this engine.  The value is not persisted.
+     * Adds an attribute to the engine for the duration of this engine.  The value is not persisted. Attributes may be
+     * set and read from any thread.
      *
      * @since 2.4.91
-     * @param key the attribute name
-     * @param value the value
+     * @param key the attribute name; not null
+     * @param value the value; not null (use {@link #removeAttribute(String)} to clear one)
      */
     void setAttribute( String key, Object value );
 
     /**
      *  Gets an attribute from the engine.
      *
-     *  @param key the attribute name
-     *  @return the value
+     *  @param key the attribute name; not null
+     *  @return the value, or null if none is set. The cast to {@code T} is unchecked.
      */
     < T > T getAttribute( String key );
 

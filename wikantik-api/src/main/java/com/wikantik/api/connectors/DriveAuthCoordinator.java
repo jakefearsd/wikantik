@@ -28,7 +28,17 @@ public interface DriveAuthCoordinator {
      *  (HTTP 502) and a bad connector id (HTTP 404). */
     enum AuthResult { SUCCESS, UNKNOWN_CONNECTOR, STORE_DISABLED, EXCHANGE_FAILED }
 
+    /**
+     * @param connectorId the connector to authorise
+     * @param state       the anti-forgery value the consent screen sends back
+     * @return the consent URL to send the operator to, or empty for an unknown connector id
+     */
     Optional< String > authorizationUrl( String connectorId, String state );
 
+    /**
+     * Exchanges the authorisation code for a refresh token and stores it in the credential store.
+     *
+     * @param code the code the consent screen returned
+     */
     AuthResult completeAuthorization( String connectorId, String code );
 }

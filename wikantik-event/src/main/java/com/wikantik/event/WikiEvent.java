@@ -53,7 +53,7 @@ public abstract sealed class WikiEvent extends EventObject
      * Constructs an instance of this event.
      *
      * @param src the Object that is the source of the event.
-     * @param newType the event type.
+     * @param type the event type.
      */
     public WikiEvent( final Object src, final int type ) {
         this( src, type, (Object[]) null );
@@ -63,8 +63,10 @@ public abstract sealed class WikiEvent extends EventObject
      * Constructs an instance of this event.
      *
      * @param src the Object that is the source of the event. Typically, this is the Wiki {@link Engine}
-     * @param newType the event type. Typically this is a constant reference to {@link WikiPageEvent}
-     * @param args typically the first arg is the page name that triggered the event.
+     * @param type the event type. Typically this is a constant reference to {@link WikiPageEvent}. The subclass'
+     *             {@link #setType} decides what happens to a value it does not accept (the built-in ones store {@link #ERROR}).
+     * @param args typically the first arg is the page name that triggered the event. Held as given (not copied);
+     *             {@code null} means no args.
      */
     public WikiEvent( final Object src, final int type, final Object... args ) {
         super( src );
@@ -123,7 +125,10 @@ public abstract sealed class WikiEvent extends EventObject
     /**
      * Returns the requested arg, if any.
      *
-     * @return requested arg  or null.
+     * @param index position in the args given at construction
+     * @param cls the type the caller expects; it is <em>not</em> checked here, so an arg of another type surfaces
+     *            as a {@link ClassCastException} where the result is used
+     * @return requested arg  or null when {@code index} is beyond the args.
      */
     public < T > T getArg(final int index, final Class< T > cls ) {
         if( index >= args.length ) {

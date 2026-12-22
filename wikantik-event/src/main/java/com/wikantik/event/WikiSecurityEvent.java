@@ -40,20 +40,13 @@ import java.security.Principal;
  * </ul>
  * <p>These events are logged with priority <code>INFO</code>:</p>
  * <ul>
- *   <li>login succeeded</li>
+ *   <li>login succeeded (at DEBUG instead when marked {@link #ATTR_REQUEST_SCOPED})</li>
+ *   <li>session expired</li>
  *   <li>logout</li>
  *   <li>user profile name changed</li>
  * </ul>
- * <p>These events are logged with priority <code>DEBUG</code>:</p>
- * <ul>
- *   <li>access allowed</li>
- *   <li>add group</li>
- *   <li>remove group</li>
- *   <li>clear all groups</li>
- *   <li>add group member</li>
- *   <li>remove group member</li>
- *   <li>clear all members from group</li>
- * </ul>
+ * <p>Every event, including those above and all the others (access allowed, group changes, profile saved, ...), is
+ * additionally logged at <code>DEBUG</code>.</p>
  * @since 2.3.79
  */
 public final class WikiSecurityEvent extends WikiEvent {
@@ -102,7 +95,7 @@ public final class WikiSecurityEvent extends WikiEvent {
     /** When access to a resource is allowed. */
     public static final int   ACCESS_ALLOWED           = 51;
     
-    /** When access to a resource is allowed. */
+    /** When access to a resource is denied. */
     public static final int   ACCESS_DENIED            = 52;
     
     /** When a user profile is saved. */

@@ -40,6 +40,11 @@ public final class ConfigReference {
 
     private ConfigReference() {}
 
+    /**
+     * One declared key. {@code type} and {@code blankMeans} are {@code null} when the directive is absent,
+     * {@code source} defaults to {@code "properties"}, {@code section} is {@code null} before the first section
+     * line, and {@code line} is 1-based.
+     */
     public record Entry( String key, String value, List<String> description, String type,
                          String blankMeans, String source, String section, int line ) {
         public boolean isBlank() { return value.isBlank(); }
@@ -59,10 +64,16 @@ public final class ConfigReference {
         }
     }
 
+    /** Parses a properties file, read as ISO-8859-1 (the encoding of {@code java.util.Properties} files). */
     public static Parsed parse( final Path file, final String keyPrefix ) throws IOException {
         return parse( Files.readAllLines( file, StandardCharsets.ISO_8859_1 ), keyPrefix );
     }
 
+    /**
+     * Parses properties lines. Only keys starting with {@code keyPrefix} become entries (or
+     * {@linkplain Parsed#commentedOutKeys() commented-out keys}); a key declared twice is listed once in
+     * {@link Parsed#duplicateKeys()} and both declarations stay in {@link Parsed#entries()}. The result is immutable.
+     */
     public static Parsed parse( final List<String> lines, final String keyPrefix ) {
         final List<Entry> entries = new ArrayList<>();
         final List<String> commented = new ArrayList<>();
@@ -111,8 +122,6 @@ public final class ConfigReference {
      * such and terminates the current comment block (it documents the key that is commented out,
      * not the next live one); every other comment line accumulates as description text.
      *
-     * <p>Extracted from {@link #parse(List, String)} purely to keep that method under the
-     * cognitive-complexity ratchet — the behaviour is unchanged.</p>
      */
     private static void consumeComment( final String line, final String keyPrefix,
                                         final List<String> commented, final List<String> block ) {

@@ -39,10 +39,15 @@ public enum Confidence {
         this.wireName = wireName;
     }
 
+    /** @return the lower-case name used in frontmatter and JSON, such as {@code authoritative} */
     public String wireName() {
         return wireName;
     }
 
+    /**
+     * @param raw a frontmatter or wire value; compared ignoring case and surrounding blanks; may be null
+     * @return the matching confidence, or empty if {@code raw} is null or names none
+     */
     public static Optional< Confidence > fromWire( final Object raw ) {
         if ( raw == null ) {
             return Optional.empty();

@@ -20,6 +20,13 @@ package com.wikantik.api.connectors;
 
 /** Port the orchestrator uses to write/delete derived pages. Implemented in wikantik-main. */
 public interface DerivedPageSink {
+    /**
+     * Writes {@code item} as a derived page, named from the connector's page prefix and the item's source URI.
+     *
+     * @return what happened to the page; a failure is reported as {@link IngestOutcome.Status#FAILED}
+     */
     IngestOutcome ingest( String connectorId, SourceItem item );
+
+    /** Deletes the derived page. A failure is logged, not thrown. */
     void delete( String pageName );
 }

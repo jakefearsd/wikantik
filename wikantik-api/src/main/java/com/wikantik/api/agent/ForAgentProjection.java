@@ -39,8 +39,7 @@ import java.util.List;
  * the response accordingly.</p>
  *
  * <p>{@link #runbook} is non-null only when the page carries a valid
- * {@code type: runbook} block in its frontmatter (Phase 3 of Agent-Grade
- * Content, shipped).</p>
+ * {@code type: runbook} block in its frontmatter; it then holds a {@link RunbookBlock}.</p>
  *
  * <p>{@link #agentHints} is derived (never authored) by
  * {@code AgentHintsDeriver} at projection time. A {@code null} value signals

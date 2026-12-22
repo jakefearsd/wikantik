@@ -19,9 +19,9 @@
 package com.wikantik.api.pagegraph;
 
 /**
- * A finding from the rebuild pass that an admin should see and resolve. Phase 4
- * surfaces these via {@code /admin/page-graph/conflicts}; Phase 1 produced
- * them silently via the {@code unclaimed_canonical_ids} health gauge.
+ * A finding from the rebuild pass that an admin should see and resolve. They are
+ * listed at {@code /admin/page-graph/conflicts}; the count of missing canonical ids
+ * is also the {@code unclaimed_canonical_ids} health gauge.
  *
  * @param slug         current slug of the affected page (always set)
  * @param canonicalId  authored canonical_id when present; {@code null} when missing
@@ -45,7 +45,7 @@ public record StructuralConflict(
     public enum Kind {
         /** Page lacks a {@code canonical_id} in frontmatter and was indexed under a synthesised ID. */
         MISSING_CANONICAL_ID,
-        /** Page declares a relation that the validator rejected. */
+        /** Page declares a relation that the validator rejected. Not produced by the current index (the Page Graph has no typed relations); still accepted by the admin conflicts endpoint. */
         RELATION_ISSUE,
         /**
          *  Two or more hub pages declare the same cluster. Reported once per losing hub;

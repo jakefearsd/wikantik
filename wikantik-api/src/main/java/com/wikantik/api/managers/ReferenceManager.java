@@ -48,9 +48,9 @@ public interface ReferenceManager extends PageFilter, InternalModule, WikiEventL
      * Returns whether the ReferenceManager has completed its initialization.
      * During startup, the ReferenceManager may be accessed before initialization
      * completes. Callers can use this method to check if full reference data
-     * is available.
+     * is available. Until then the {@code find*} methods answer with whatever has been indexed so far.
      *
-     * @return true if initialization has completed, false otherwise
+     * @return true if initialization has completed, false otherwise. The default implementation always returns true.
      */
     default boolean isInitialized() {
         return true;
@@ -66,91 +66,89 @@ public interface ReferenceManager extends PageFilter, InternalModule, WikiEventL
     void initialize( final Collection< Page > pages ) throws ProviderException;
 
     /**
-     *  Reads a WikiPageful of data from a String and returns all links internal to this Wiki in a Collection.
+     *  Scans the raw text of a page and returns the names of the wiki pages it links to. Markdown links, native
+     *  {@code [[ ]]} links and embeds, rendered-fence click targets and the frontmatter {@code related} list all count;
+     *  links inside reader comments do not. Does not change the index: pass the result to
+     *  {@link #updateReferences(String, Collection)} for that.
      *
-     *  @param page The WikiPage to scan
-     *  @param pagedata The page contents
-     *  @return a Collection of Strings
+     *  @param page The page being scanned; used to resolve names of its own attachments
+     *  @param pagedata The raw page contents, frontmatter included
+     *  @return the referenced names, without duplicates, in order of discovery. Never null.
      */
     Collection< String > scanWikiLinks( final Page page, final String pagedata );
 
     /**
-     * Updates the m_referedTo and m_referredBy hashmaps when a page has been deleted.
-     * <P>
-     * Within the m_refersTo map the pagename is a key. The whole key-value-set has to be removed to keep the map clean.
-     * Within the m_referredBy map the name is stored as a value. Since a key can have more than one value we have to
-     * delete just the key-value-pair referring page:deleted page.
+     * Removes a deleted page from the index: the page's own outbound references go, and it is dropped from the
+     * referrer set of every page it linked to. Its own referrers stay recorded, so it still shows up in
+     * {@link #findUncreated()} while other pages link to it.
      *
-     *  @param page Name of the page to remove from the maps.
+     *  @param page The page that was deleted; only its name is used.
      */
     void pageRemoved( final Page page );
 
     /**
-     *  Updates all references for the given page.
+     *  Re-reads the latest text of the given page from the page manager, scans it and updates its references.
      *
-     *  @param page wiki page for which references should be updated
+     *  @param page wiki page for which references should be updated; only its name is used
      */
     void updateReferences( final Page page );
 
     /**
-     *  Updates the referred pages of a new or edited WikiPage. If a refersTo entry for this page already exists, it is removed
-     *  and a new one is built from scratch. Also calls updateReferredBy() for each referenced page.
-     *  <P>
-     *  This is the method to call when a new page has been created and we want to a) set up its references and b) notify the
-     *  referred pages of the references. Use this method during run-time.
+     *  Replaces the outbound references of a new or edited page with {@code references} and records the page as a referrer
+     *  of each of them, creating entries for targets that do not exist yet. Names are resolved through
+     *  {@link com.wikantik.api.core.Engine#getFinalPageName(String)} aliases. This is the method to call at run time when a page has been created or saved.
      *
      *  @param page Name of the page to update.
-     *  @param references A Collection of Strings, each one pointing to a page this page references.
+     *  @param references The names of the pages this page links to; duplicates collapse. Not null.
      */
     void updateReferences( final String page, final Collection<String> references );
 
     /**
-     * Clears the references to a certain page so it's no longer in the map.
+     * Forgets a page altogether: removes it from the referrer set of every page it linked to and drops both its outbound
+     * references and its own referrer entry, so other pages that still link to it no longer count as its referrers.
+     * Unlike {@link #pageRemoved(Page)} it also discards the record of who links to this page.
      *
-     * @param pagename  Name of the page to clear references for.
+     * @param pagename  Name of the page to clear references for; resolved through aliases first.
      */
     void clearPageEntries( String pagename );
 
 
     /**
-     *  Finds all unreferenced pages. This requires a linear scan through m_referredBy to locate keys with null or empty values.
+     *  Finds all pages that no other page links to, with plural variants counted as the same page when plural matching is on.
+     *  Costs a linear scan of the index.
      *
-     *  @return The Collection of Strings
+     *  @return A new list of page names in no particular order; the caller may modify it. Never null.
      */
     Collection< String > findUnreferenced();
 
     /**
-     * Finds all references to non-existant pages. This requires a linear scan through m_refersTo values; each value
-     * must have a corresponding key entry in the reference Maps, otherwise such a page has never been created.
-     * <P>
-     * Returns a Collection containing Strings of unreferenced page names. Each non-existant page name is shown only
-     * once - we don't return information on who referred to it.
+     * Finds the names that some page links to but that do not exist as pages. Costs a linear scan of the index plus one
+     * existence check per distinct link target. Each name is listed once; who referred to it is not reported.
      *
-     * @return A Collection of Strings
+     * @return A new sorted collection of page names that the caller may modify. Never null.
      */
     Collection< String > findUncreated();
 
     /**
-     * Find all pages that refer to this page. Returns an empty set if the page does not exist or is not referenced at all,
-     * otherwise returns a collection containing page names (String) that refer to this one.
-     * <p>
+     * Finds all pages that refer to this page. When English plural matching is on, the referrers of the singular and
+     * plural spelling are merged. The name is used as given: aliases are not resolved (see {@link #findReferredBy(String)}).
+     *
      * @param pagename The page to find referrers for.
-     * @return A Set of Strings.  Returns an empty set if the page does not exist, has no references,
-     *         or if the ReferenceManager has not yet been initialized. Never returns null.
+     * @return A copy of the referrers, sorted, which the caller may modify and which does not follow later changes.
+     *         Empty (and then immutable) if the page does not exist, has no referrers, or is not indexed yet.
+     *         Never null.
      */
     Set< String > findReferrers( String pagename );
 
     /**
-     *  Returns all pages that refer to this page.  Note that this method returns an unmodifiable Map, which may be abruptly changed.
-     *  So any access to any iterator may result in a ConcurrentModificationException.
-     *  <p>
-     *  The advantages of using this method over findReferrers() is that it is very fast, as it does not create a new object.
-     *  The disadvantages are that it does not do any mapping between plural names, and you may end up getting a
-     *  ConcurrentModificationException.
+     *  Returns all pages that refer to this page, looked up by the name the page is finally known by (aliases are resolved
+     *  first). Unlike {@link #findReferrers(String)} it does not merge plural spellings, and it distinguishes "no entry"
+     *  from "no referrers".
      *
      * @param pageName Page name to query.
-     * @return A Set of Strings containing the names of all the pages that refer to this page.  May return null, if the page does
-     *         not exist or has not been indexed yet.
+     * @return A copy of the referrers, sorted, which the caller may modify and which does not follow later changes; empty
+     *         if the page is known but nothing links to it. Null if the page has no entry, that is, it is neither
+     *         an indexed page nor a link target, or has not been indexed yet. Callers must handle null.
      * @since 2.2.33
      */
     Set< String > findReferredBy( String pageName );
@@ -159,15 +157,12 @@ public interface ReferenceManager extends PageFilter, InternalModule, WikiEventL
      *  Returns all pages that this page refers to.  You can use this as a quick way of getting the links from a page, but note
      *  that it does not link any InterWiki, image, or external links.  It does contain attachments, though.
      *  <p>
-     *  The Collection returned is unmutable, so you cannot change it.  It does reflect the current status and thus is a live
-     *  object.  So, if you are using any kind of an iterator on it, be prepared for ConcurrentModificationExceptions.
-     *  <p>
-     *  The returned value is a Collection, because a page may refer to another page multiple times.
+     *  The page name is resolved through aliases first. The result is a sorted copy of the index entry, which the caller may
+     *  modify and which does not follow later changes. Each target appears once, however often the page links to it.
      *
      * @param pageName Page name to query
-     * @return A Collection of Strings containing the names of the pages that this page refers to. Returns an empty collection
-     *         if the page does not exist, has not been indexed yet, or if the ReferenceManager has not yet been initialized.
-     *         Never returns null.
+     * @return The names of the pages that this page refers to, sorted. Empty if the page does not exist, has not been
+     *         indexed yet, or if the ReferenceManager has not yet been initialized. Never null.
      * @since 2.2.33
      */
     Collection< String > findRefersTo( String pageName );
@@ -177,7 +172,8 @@ public interface ReferenceManager extends PageFilter, InternalModule, WikiEventL
      *  PageManager.getAllPages(), but without the potential disk access overhead.  Note that this method is not guaranteed
      *  to return a Set of really all pages (especially during startup), but it is very fast.
      *
-     *  @return A Set of all defined page names that ReferenceManager knows about.
+     *  @return A copy, in no particular order, which the caller may modify, of the names of the pages that have an
+     *          outbound-reference entry.
      *  @since 2.3.24
      */
     Set< String > findCreated();

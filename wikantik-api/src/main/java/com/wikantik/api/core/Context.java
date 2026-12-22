@@ -127,7 +127,7 @@ public interface Context extends Cloneable, Command {
      *  Gets a previously set variable.
      *
      *  @param key The variable name.
-     *  @return The variable contents.
+     *  @return The variable contents, or null if it was never set. The cast to {@code T} is unchecked.
      */
     < T > T getVariable( String key );
 
@@ -142,7 +142,8 @@ public interface Context extends Cloneable, Command {
 
     /**
      * This is just a simple helper method which will first check the context if there is already an override in place, and if there is not,
-     * it will then check the given properties.
+     * it will then check the wiki properties. An override is a context variable ({@link #setVariable(String, Object)}) of the
+     * same name holding a String, which is read as a boolean the way {@code TextUtil.isPositive} does.
      *
      * @param key What key are we searching for?
      * @param defValue Default value for the boolean
@@ -246,8 +247,7 @@ public interface Context extends Cloneable, Command {
     }
 
     /**
-     *  Returns a URL from a page. It this Context instance was constructed with an actual HttpServletRequest, we will attempt to
-     *  construct the URL using HttpUtil, which preserves the HTTPS portion if it was used.
+     *  Returns a URL from a page, built by {@link Engine#getURL(String, String, String)}. It is not cached, and does not depend on the request.
      *
      *  @param context The request context (e.g. WikiContext.UPLOAD)
      *  @param page The WikiPage to which to link

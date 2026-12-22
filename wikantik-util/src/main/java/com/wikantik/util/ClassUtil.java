@@ -86,8 +86,12 @@ public final class ClassUtil {
      *  the package name to the className, and then tries to find the class
      *  again.
      *
+     *  <p>The class loader is built once, from the {@code externaljars} of the <em>first</em> call, and reused for
+     *  every later call whatever it passes; the set-up is not synchronised.
+     *
      * @param packages A List of Strings, containing different package names.
-     *  @param className The name of the class to find.
+     * @param externaljars paths of external (plugin) jars to load from; only read on the first call, see above.
+     * @param className The name of the class to find.
      * @return The class, if it was found.
      *  @throws ClassNotFoundException if this particular class cannot be found from the list.
      */
@@ -171,7 +175,7 @@ public final class ClassUtil {
     /**
      * Lists all the files in classpath under a given package.
      * 
-     * @param rootPackage the base package. Can be {code null}.
+     * @param rootPackage the base package, as a slash-separated resource path. Can be {@code null}, which yields an empty list.
      * @return all files entries in classpath under the given package
      */
     public static List< String > classpathEntriesUnder( final String rootPackage ) {
@@ -213,7 +217,7 @@ public final class ClassUtil {
      *  which have more than two constructors.
      *  
      *  @param requestedClass The name of the class you wish to instantiate.
-     *  @param initargs The parameters to be passed to the constructor. May be <code>null</code>.
+     *  @param initargs The parameters to be passed to the constructor; the array itself must not be <code>null</code>.
      *  @return An instantiated Object.
      *  @throws IllegalArgumentException If the class cannot be found or instantiated. 
      *  @throws ReflectiveOperationException If the class cannot be found or instantiated.
@@ -226,7 +230,7 @@ public final class ClassUtil {
     }
 
     /**
-     *  Finds a mapped class from the c_classMappings list.  If there is no mappped class, will use the requestedClass.
+     *  Finds the class {@code requestedClass} is mapped to in {@link #MAPPINGS}.  If there is no mapping, the requestedClass itself is loaded.
      *  
      *  @param requestedClass requested class.
      *  @return A Class object which you can then instantiate.
@@ -242,7 +246,8 @@ public final class ClassUtil {
     }
     
     /**
-     * checks if {@code srcClassName} is a subclass of {@code parentClassname}.
+     * checks if {@code srcClassName} is a subclass of {@code parentClassname}. Either class not being loadable is
+     * logged at ERROR and answered {@code false}.
      * 
      * @param srcClassName expected subclass.
      * @param parentClassName expected parent class.
@@ -276,6 +281,7 @@ public final class ClassUtil {
         }
     }
 
+    /** An unmodifiable view of the mappings read from {@link #MAPPINGS_EXTRA}; {@link #getMappedClass} does not consult them. */
     public static Map< String, String > getExtraClassMappings() {
         return Collections.unmodifiableMap( c_classMappingsExtra );
     }
@@ -327,7 +333,11 @@ public final class ClassUtil {
      * which have more than two constructors.
      *
      * @param from The name of the class you wish to instantiate.
-     * @param initArgs The parameters to be passed to the constructor. May be <code>null</code>.
+     * @param initArgs The parameters to be passed to the constructor; the array itself must not be <code>null</code>.
+     *                 A public constructor of the same arity is chosen as soon as <em>any one</em> of its parameter types
+     *                 accepts the argument at that position (the others are not checked, so a mismatch surfaces from
+     *                 {@code newInstance}); a {@code null} element throws {@link NullPointerException}. With no
+     *                 candidate the no-argument constructor is used and the arguments are ignored.
      * @return An instantiated Object.
      * @throws ReflectiveOperationException If the class cannot be found or instantiated.
      * @since 2.11.1

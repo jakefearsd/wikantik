@@ -22,4 +22,13 @@ import java.util.List;
 
 /** Config for one Google Drive connector: folders to sync, cap, OAuth app creds, callback, export format. */
 public record DriveConfig( List<String> folderIds, int maxFiles, String clientId,
-        String clientSecret, String redirectUri, String exportMimeType ) {}
+        String clientSecret, String redirectUri, String exportMimeType ) {
+
+    /** Names every field but the client secret, which must never reach a log line. */
+    @Override
+    public String toString() {
+        return "DriveConfig[folderIds=" + folderIds + ", maxFiles=" + maxFiles + ", clientId=" + clientId
+            + ", clientSecret=" + ( clientSecret == null ? "null" : "***" ) + ", redirectUri=" + redirectUri
+            + ", exportMimeType=" + exportMimeType + "]";
+    }
+}

@@ -54,10 +54,13 @@ public final class ConfluenceSourceConnector extends TokenAuthenticatedSourceCon
         final ConfluenceApi api = apiFactory.create( config.baseUrl(), config.spaceKey(),
             config.email(), token );
         final PageListing listing = api.listPages( config.maxPages() );
-        if ( listing.pages().size() >= config.maxPages() ) {
-            LOG.info( "confluence '{}': hit max_pages={}, truncated", connectorId(), config.maxPages() );
-        }
         boolean trusted = true;
+        if ( listing.truncated() ) {
+            trusted = false;
+            LOG.warn( "confluence '{}': more than max_pages={} pages in the space — batch marked incomplete, no "
+                + "tombstones this cycle; raise max_pages above the space size or removed pages will never be deleted",
+                connectorId(), config.maxPages() );
+        }
         if ( listing.skippedMalformed() > 0 ) {
             trusted = false;
             LOG.warn( "confluence '{}': {} malformed page(s) skipped in listing — batch marked incomplete, "

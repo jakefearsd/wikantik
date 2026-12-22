@@ -25,6 +25,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import com.wikantik.api.connectors.SyncCursor;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FilesystemSourceConnectorTest {
@@ -51,5 +52,36 @@ class FilesystemSourceConnectorTest {
         SyncBatch b = new FilesystemSourceConnector( "fs", root ).poll( null );
         assertTrue( b.tombstonedUris().isEmpty() );                   // orchestrator derives deletions
         assertNotNull( b.nextCursor().value() );
+    }
+
+    @Test void unreadableFileMakesBatchIncompleteSoItsPageIsNotDeleted( @TempDir Path root ) throws Exception {
+        Files.writeString( root.resolve( "ok.md" ), "fine" );
+        Path locked = root.resolve( "locked.md" );
+        Files.writeString( locked, "secret" );
+        org.junit.jupiter.api.Assumptions.assumeTrue( locked.toFile().setReadable( false ) && !Files.isReadable( locked ),
+            "needs a file system that enforces read permission (not root)" );
+        try {
+            SyncCursor in = new SyncCursor( "prev" );
+            SyncBatch b = new FilesystemSourceConnector( "fs", root ).poll( in );
+            assertEquals( List.of( "file:ok.md" ), b.items().stream().map( SourceItem::sourceUri ).toList() );
+            assertFalse( b.complete(), "an unreadable file is not a deleted file: no tombstones" );
+            assertEquals( in, b.nextCursor() );
+        } finally {
+            locked.toFile().setReadable( true );
+        }
+    }
+
+    @Test void unreadableDirectoryDegradesToIncompleteBatchInsteadOfThrowing( @TempDir Path root ) throws Exception {
+        Path dir = Files.createDirectories( root.resolve( "private" ) );
+        Files.writeString( dir.resolve( "a.md" ), "a" );
+        Files.writeString( root.resolve( "b.md" ), "b" );
+        org.junit.jupiter.api.Assumptions.assumeTrue( dir.toFile().setReadable( false ) && !Files.isReadable( dir ),
+            "needs a file system that enforces read permission (not root)" );
+        try {
+            SyncBatch b = assertDoesNotThrow( () -> new FilesystemSourceConnector( "fs", root ).poll( null ) );
+            assertFalse( b.complete() );
+        } finally {
+            dir.toFile().setReadable( true );
+        }
     }
 }

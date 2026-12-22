@@ -63,16 +63,39 @@ public final class SitemapSourceConnector implements SourceConnector {
 
         final List< SourceItem > items = new ArrayList<>();
         final Set< String > visited = new HashSet<>();
+        boolean truncated = false;
         for ( final String url : enumeration.pageUrls() ) {
-            if ( items.size() >= config.maxPages() ) break;
+            if ( items.size() >= config.maxPages() ) {
+                truncated = hasUnfetchedPage( url, enumeration.pageUrls(), allowedHosts, visited );
+                break;
+            }
             final UrlFetchOutcome outcome = fetchPageItem( url, robots, allowedHosts, visited );
             trusted &= outcome.trusted();
             outcome.item().ifPresent( items::add );
         }
-        if ( items.size() >= config.maxPages() ) {
-            LOG.info( "sitemap '{}': hit max_pages={}, truncated", connectorId, config.maxPages() );
+        if ( truncated ) {
+            trusted = false;
+            LOG.warn( "sitemap '{}': more than max_pages={} pages listed — batch marked incomplete, no tombstones "
+                + "this cycle; raise max_pages above the sitemap size or removed pages will never be deleted",
+                connectorId, config.maxPages() );
         }
         return SyncBatches.finish( items, trusted, cursor );
+    }
+
+    /** True when {@code from} or any later listed URL would still have been fetched had the cap allowed it. */
+    private boolean hasUnfetchedPage( final String from, final Set< String > pageUrls,
+                                      final Set< String > allowedHosts, final Set< String > visited ) {
+        boolean seen = false;
+        for ( final String url : pageUrls ) {
+            seen |= url.equals( from );
+            if ( !seen || visited.contains( url ) ) continue;
+            if ( config.sameHostOnly()
+                && WebConnectorSupport.hostOf( url, LOG, "sitemap" ).map( h -> !allowedHosts.contains( h ) ).orElse( true ) ) {
+                continue;
+            }
+            return true;
+        }
+        return false;
     }
 
     private Enumeration enumeratePages( final RobotsPolicy robots, final Set< String > allowedHosts ) {

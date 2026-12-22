@@ -69,8 +69,12 @@ public final class WebCrawlerSourceConnector implements SourceConnector {
             outcome.item().ifPresent( items::add );
             queue.addAll( outcome.toEnqueue() );
         }
-        if ( items.size() >= config.maxPages() ) {
-            LOG.info( "crawler '{}': hit max_pages={}, crawl truncated", connectorId, config.maxPages() );
+        if ( items.size() >= config.maxPages()
+            && queue.stream().anyMatch( n -> !visited.contains( n.url ) && n.depth <= config.maxDepth() ) ) {
+            trusted = false;
+            LOG.warn( "crawler '{}': more than max_pages={} pages reachable — batch marked incomplete, no "
+                + "tombstones this cycle; raise max_pages above the site size or removed pages will never be deleted",
+                connectorId, config.maxPages() );
         }
         return SyncBatches.finish( items, trusted, cursor );
     }

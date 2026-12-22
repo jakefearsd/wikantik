@@ -67,14 +67,17 @@ final class HttpConfluenceApi implements ConfluenceApi {
         final String spaceId = spaceId();
         final List< ConfluencePage > out = new ArrayList<>();
         int skipped = 0;
+        boolean cut = false;
         String next = "/wiki/api/v2/spaces/" + spaceId + "/pages?body-format=storage&limit=50";
         while ( next != null && out.size() < maxPages ) {
             final PageBatch batch = fetchPageBatch( baseUrl + next, maxPages, out.size() );
             out.addAll( batch.pages() );
             skipped += batch.skipped();
+            cut |= batch.cut();
             next = batch.nextUrl();
         }
-        return new PageListing( out, skipped );
+        // truncated: this response had entries left over, or the cap was reached with a further page to read
+        return new PageListing( out, skipped, cut || next != null );
     }
 
     /** Fetches and parses one results page starting at {@code url}, stopping early once {@code
@@ -83,8 +86,12 @@ final class HttpConfluenceApi implements ConfluenceApi {
         final JsonObject o = getJson( url );
         final List< ConfluencePage > pages = new ArrayList<>();
         int skipped = 0;
+        boolean cut = false;
         for ( final JsonElement e : o.getAsJsonArray( "results" ) ) {
-            if ( alreadyCollected + pages.size() >= maxPages ) break;
+            if ( alreadyCollected + pages.size() >= maxPages ) {
+                cut = true;
+                break;
+            }
             final Optional< ConfluencePage > parsed = parsePage( e.getAsJsonObject() );
             if ( parsed.isPresent() ) {
                 pages.add( parsed.get() );
@@ -94,7 +101,7 @@ final class HttpConfluenceApi implements ConfluenceApi {
         }
         final JsonObject links = o.getAsJsonObject( "_links" );
         final String nextUrl = links != null && links.has( "next" ) ? links.get( "next" ).getAsString() : null;
-        return new PageBatch( pages, skipped, nextUrl );
+        return new PageBatch( pages, skipped, nextUrl, cut );
     }
 
     /** @return the parsed page, or empty if it is missing the id/title/storage-body/version/webui-link
@@ -124,10 +131,11 @@ final class HttpConfluenceApi implements ConfluenceApi {
             storage.get( "value" ).getAsString() ) );
     }
 
-    private record PageBatch( List< ConfluencePage > pages, int skipped, String nextUrl ) {}
+    private record PageBatch( List< ConfluencePage > pages, int skipped, String nextUrl, boolean cut ) {}
 
     private String spaceId() throws IOException {
-        final JsonObject o = getJson( baseUrl + "/wiki/api/v2/spaces?keys=" + spaceKey );
+        final JsonObject o = getJson( baseUrl + "/wiki/api/v2/spaces?keys="
+            + java.net.URLEncoder.encode( spaceKey, StandardCharsets.UTF_8 ) );
         final var results = o.getAsJsonArray( "results" );
         if ( results == null || results.isEmpty() ) {
             throw new IOException( "Confluence space not found: " + spaceKey );

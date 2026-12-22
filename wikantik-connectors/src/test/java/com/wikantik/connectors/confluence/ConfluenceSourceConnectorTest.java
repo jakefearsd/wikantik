@@ -33,11 +33,12 @@ class ConfluenceSourceConnectorTest {
         boolean fail = false;
         int lastMax = -1;
         int skippedMalformed = 0;
+        boolean truncated = false;
         public PageListing listPages( int maxPages ) throws IOException {
             lastMax = maxPages;
             if ( fail ) throw new IOException( "boom" );
             List< ConfluencePage > capped = pages.size() > maxPages ? pages.subList( 0, maxPages ) : pages;
-            return new PageListing( capped, skippedMalformed );
+            return new PageListing( capped, skippedMalformed, truncated || pages.size() > maxPages );
         }
     }
     static ConfluenceConfig cfg( int maxPages ) {
@@ -105,6 +106,17 @@ class ConfluenceSourceConnectorTest {
         assertEquals( 1, b.items().size() );
         assertFalse( b.complete() );
         assertEquals( in, b.nextCursor(), "taint returns the input cursor verbatim, no tombstones this cycle" );
+    }
+
+    @Test void listingCutOffByMaxPagesTaintsBatch() {
+        FakeApi api = new FakeApi();
+        api.truncated = true;
+        api.pages.add( new ConfluencePage( "1", "A", 1, "/spaces/ENG/pages/1/A", "<p>a</p>" ) );
+        SyncCursor in = new SyncCursor( "prev" );
+        SyncBatch b = conn( cfg( 1 ), token( "t" ), api ).poll( in );
+        assertEquals( 1, b.items().size() );
+        assertFalse( b.complete(), "pages outside the cap must not be tombstoned" );
+        assertEquals( in, b.nextCursor() );
     }
 
     @Test void reflectsFullCorpusIsTrue() {

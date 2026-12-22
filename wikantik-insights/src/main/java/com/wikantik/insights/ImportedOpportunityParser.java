@@ -115,8 +115,12 @@ public final class ImportedOpportunityParser {
                 return new ParseResult( List.of(), 1, true );
             }
 
-            final LocalDate asOf = o.has( "snapshot_date" )
-                    ? LocalDate.parse( o.get( "snapshot_date" ).getAsString() ) : null;
+            LocalDate asOf = null;
+            try {
+                asOf = o.has( "snapshot_date" ) ? LocalDate.parse( o.get( "snapshot_date" ).getAsString() ) : null;
+            } catch ( final RuntimeException e ) {
+                LOG.warn( "rejecting imported opportunities: unusable snapshot_date: {}", e.getMessage() );
+            }
             if ( asOf == null ) {
                 LOG.warn( "rejecting imported opportunities: payload has no snapshot_date to stamp them with" );
                 return new ParseResult( List.of(), 1, true );

@@ -76,7 +76,14 @@ public final class SyncOrchestrator {
             deleted += applyExplicitTombstones( id, batch, explicitTombstones );
 
             final SyncCursor next = batch.nextCursor();
-            store.saveCursor( id, next );     // persist AFTER processing this batch → crash-resume point
+            // An incomplete batch that does not move the cursor is a poll that did not finish. With documents
+            // in it (listing over its cap, an unreadable file) it is stored as incomplete; with none (source
+            // unreachable, credential missing) as failed. The cursor is unchanged either way, and the run time
+            // is still stamped so the scheduler waits out the interval rather than retrying each tick.
+            final SyncStateStore.RunStatus runStatus = batch.complete() || !Objects.equals( next, cursor )
+                ? SyncStateStore.RunStatus.OK
+                : batch.items().isEmpty() ? SyncStateStore.RunStatus.FAILED : SyncStateStore.RunStatus.INCOMPLETE;
+            store.saveCursor( id, next, runStatus );     // persist AFTER processing this batch → crash-resume point
 
             if ( batch.complete() ) {
                 drainedComplete = true;

@@ -25,6 +25,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.*;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -54,18 +55,29 @@ public final class FilesystemSourceConnector implements SourceConnector {
     @Override
     public SyncBatch poll( final SyncCursor cursor ) {
         final List< SourceItem > items = new ArrayList<>();
+        boolean allRead = true;
         try ( Stream< Path > walk = Files.walk( root ) ) {
-            walk.filter( Files::isRegularFile ).forEach( p -> add( items, p ) );
-        } catch ( final IOException e ) {
+            for ( final Path p : ( Iterable< Path > ) walk.filter( Files::isRegularFile )::iterator ) {
+                allRead &= add( items, p );
+            }
+        } catch ( final IOException | UncheckedIOException e ) {
             LOG.warn( "Filesystem connector '{}' scan of {} failed: {}", connectorId, root, e.getMessage() );
             // fail-closed: an empty complete batch — the orchestrator would then tombstone everything,
             // which is wrong on a scan error, so signal incomplete to skip tombstone derivation.
             return new SyncBatch( List.of(), List.of(), cursor, false );
         }
+        if ( !allRead ) {
+            // a file that exists but could not be read is not a file that was deleted: the batch is
+            // incomplete so the orchestrator derives no tombstones (it would delete that file's page)
+            LOG.warn( "Filesystem connector '{}': at least one file under {} was unreadable — batch marked "
+                + "incomplete, no tombstones this cycle", connectorId, root );
+            return new SyncBatch( items, List.of(), cursor, false );
+        }
         return new SyncBatch( items, List.of(), new SyncCursor( scanWatermark() ), true );
     }
 
-    private void add( final List< SourceItem > items, final Path file ) {
+    /** @return {@code false} when the file could not be read and so was left out of {@code items} */
+    private boolean add( final List< SourceItem > items, final Path file ) {
         try {
             final Path rel = root.relativize( file );
             final String relStr = rel.toString().replace( '\\', '/' );
@@ -75,8 +87,10 @@ public final class FilesystemSourceConnector implements SourceConnector {
             md.put( "size", content.length );
             md.put( "modified", Files.getLastModifiedTime( file ).toString() );
             items.add( new SourceItem( "file:" + relStr, content, contentType( relStr ), md, parentDirAcl( rel, file ), ItemDigest.sha256Hex( content ) ) );
+            return true;
         } catch ( final IOException e ) {
             LOG.warn( "Filesystem connector '{}' could not read {}: {}", connectorId, file, e.getMessage() );
+            return false;
         }
     }
 
@@ -117,7 +131,7 @@ public final class FilesystemSourceConnector implements SourceConnector {
                     return 0L;
                 } } )
                 .max( Long::compareTo ).map( String::valueOf ).orElse( "0" );
-        } catch ( final IOException e ) {
+        } catch ( final IOException | UncheckedIOException e ) {
             LOG.warn( "Could not walk {} to derive a cursor; using \"0\": {}", root, e.getMessage() );
             return "0";
         }

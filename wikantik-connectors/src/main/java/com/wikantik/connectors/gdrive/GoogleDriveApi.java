@@ -45,7 +45,7 @@ final class GoogleDriveApi implements DriveApi {
         String pageToken = null;
         do {
             final FileList result = drive.files().list()
-                .setQ( "'" + folderId + "' in parents and trashed = false" )
+                .setQ( "'" + quote( folderId ) + "' in parents and trashed = false" )
                 .setFields( FIELDS )
                 .setPageSize( 1000 )
                 .setPageToken( pageToken )
@@ -58,6 +58,11 @@ final class GoogleDriveApi implements DriveApi {
             pageToken = result.getNextPageToken();
         } while ( pageToken != null );
         return out;
+    }
+
+    /** Escapes a value for a Drive query string literal, so an id cannot close the quote and add terms. */
+    static String quote( final String value ) {
+        return value.replace( "\\", "\\\\" ).replace( "'", "\\'" );
     }
 
     @Override

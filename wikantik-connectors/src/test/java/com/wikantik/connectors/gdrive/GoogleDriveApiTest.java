@@ -71,6 +71,29 @@ class GoogleDriveApiTest {
         verify( list ).setPageToken( "tok2" );
     }
 
+    @Test void folderIdIsEscapedSoItCannotCloseTheQueryLiteral() throws IOException {
+        final Drive drive = mock( Drive.class );
+        final Drive.Files files = mock( Drive.Files.class );
+        final Drive.Files.List list = mock( Drive.Files.List.class );
+        when( drive.files() ).thenReturn( files );
+        when( files.list() ).thenReturn( list );
+        when( list.setQ( anyString() ) ).thenReturn( list );
+        when( list.setFields( anyString() ) ).thenReturn( list );
+        when( list.setPageSize( any() ) ).thenReturn( list );
+        when( list.setPageToken( any() ) ).thenReturn( list );
+        when( list.execute() ).thenReturn( new FileList().setFiles( List.of() ) );
+
+        new GoogleDriveApi( drive ).listFolder( "x' or name contains 'secret" );
+
+        verify( list ).setQ( "'x\\' or name contains \\'secret' in parents and trashed = false" );
+    }
+
+    @Test void clientSecretNeverAppearsInDriveConfigToString() {
+        final String text = new DriveConfig( List.of( "f" ), 5, "cid", "TOP-SECRET-VALUE", "https://w/cb", "text/markdown" ).toString();
+        assertFalse( text.contains( "TOP-SECRET-VALUE" ), text );
+        assertTrue( text.contains( "cid" ) );
+    }
+
     @Test void listFolderReturnsEmptyListWhenNoFilesOnSinglePage() throws IOException {
         final Drive drive = mock( Drive.class );
         final Drive.Files files = mock( Drive.Files.class );

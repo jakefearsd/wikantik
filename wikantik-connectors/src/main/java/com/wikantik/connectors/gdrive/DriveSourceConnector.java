@@ -54,26 +54,29 @@ public final class DriveSourceConnector extends TokenAuthenticatedSourceConnecto
         final List< DriveFile > files = new ArrayList<>();
         for ( final String folderId : config.folderIds() ) walk( api, folderId, files, visitedFolders );
         final List< SourceItem > items = new ArrayList<>();
-        for ( final DriveFile f : files ) {
-            if ( items.size() >= config.maxFiles() ) break;
+        // walk() collects one file beyond the cap, so an extra entry proves the folders hold more than max_files
+        final boolean truncated = files.size() > config.maxFiles();
+        for ( final DriveFile f : files.subList( 0, Math.min( files.size(), config.maxFiles() ) ) ) {
             final SourceItem item = toItem( api, f );
             if ( item != null ) items.add( item );
         }
-        if ( items.size() >= config.maxFiles() ) {
-            LOG.info( "gdrive '{}': hit max_files={}, truncated", connectorId(), config.maxFiles() );
+        if ( truncated ) {
+            LOG.warn( "gdrive '{}': more than max_files={} files in the folders — batch marked incomplete, no "
+                + "tombstones this cycle; raise max_files above the folder size or removed files will never be deleted",
+                connectorId(), config.maxFiles() );
         }
-        return new FetchOutcome( items, true );
+        return new FetchOutcome( items, !truncated );
     }
 
     private void walk( final DriveApi api, final String folderId, final List< DriveFile > out,
             final Set< String > visited ) throws java.io.IOException {
         if ( !visited.add( folderId ) ) return;                        // cycle / duplicate guard
-        if ( out.size() >= config.maxFiles() ) return;
+        if ( out.size() > config.maxFiles() ) return;
         for ( final DriveFile f : api.listFolder( folderId ) ) {
             if ( FOLDER_MIME.equals( f.mimeType() ) ) walk( api, f.id(), out, visited );
             else {
                 out.add( f );
-                if ( out.size() >= config.maxFiles() ) return;         // stop enumerating further children
+                if ( out.size() > config.maxFiles() ) return;          // one past the cap proves truncation; stop
             }
         }
     }

@@ -134,11 +134,20 @@ class GithubSourceConnectorTest {
         assertTrue( b.complete(), "404 = authoritative absence, batch stays trusted" );
     }
 
-    @Test void honorsMaxFilesAndStaysComplete() {
+    @Test void cutOffByMaxFilesIsIncompleteSoNothingIsTombstoned() {
         FakeApi api = new FakeApi().with( "a.md", "1" ).with( "b.md", "2" ).with( "c.md", "3" );
+        SyncCursor in = new SyncCursor( "prev" );
+        SyncBatch b = conn( cfg( "main", null, 2 ), token( "t" ), api ).poll( in );
+        assertEquals( 2, b.items().size() );
+        assertFalse( b.complete(), "a file left out by the cap must not read as deleted at the source" );
+        assertEquals( in, b.nextCursor() );
+    }
+
+    @Test void exactlyMaxFilesIsAFullListing() {
+        FakeApi api = new FakeApi().with( "a.md", "1" ).with( "b.md", "2" ).with( "img.png", "x" );
         SyncBatch b = conn( cfg( "main", null, 2 ), token( "t" ), api ).poll( null );
         assertEquals( 2, b.items().size() );
-        assertTrue( b.complete(), "cap-hit is deliberate truncation (matches Drive)" );
+        assertTrue( b.complete(), "as many markdown files as the cap is complete" );
     }
 
     @Test void tokenSupplierThrowingDegradesToEmptyIncompleteBatchNoThrow() {

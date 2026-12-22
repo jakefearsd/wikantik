@@ -22,5 +22,13 @@ import java.util.List;
 
 /** Space-pages listing result. {@code skippedMalformed} counts listed pages missing required fields
  *  (body.storage/version) — a listing anomaly, NOT authoritative absence: the connector must taint
- *  the batch (complete=false) so the orchestrator derives no tombstones from their absence. */
-public record PageListing( List< ConfluencePage > pages, int skippedMalformed ) {}
+ *  the batch (complete=false) so the orchestrator derives no tombstones from their absence.
+ *  {@code truncated} is true only when the space holds more pages than the requested cap, so a
+ *  space with exactly as many pages as the cap is a complete listing. */
+public record PageListing( List< ConfluencePage > pages, int skippedMalformed, boolean truncated ) {
+
+    /** A listing that was read to its end. */
+    public PageListing( final List< ConfluencePage > pages, final int skippedMalformed ) {
+        this( pages, skippedMalformed, false );
+    }
+}

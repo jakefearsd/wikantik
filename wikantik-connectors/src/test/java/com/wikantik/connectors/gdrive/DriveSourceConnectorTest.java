@@ -77,6 +77,17 @@ class DriveSourceConnectorTest {
         DriveSourceConnector c = new DriveSourceConnector( "gd", cfg( List.of( "root" ), 2 ), token( "rt" ), ( a, b, r ) -> api );
         SyncBatch batch = c.poll( null );
         assertEquals( 2, batch.items().size() );   // capped at max_files=2, subfolder recursed
+        assertFalse( batch.complete(), "files beyond the cap exist, so absence proves nothing" );
+    }
+
+    @Test void exactlyMaxFilesIsAFullListing() {
+        FakeApi api = new FakeApi();
+        api.tree.put( "root", List.of( new DriveFile( "d1", "A", DOC, "t", "l" ),
+                                       new DriveFile( "d2", "B", DOC, "t", "l" ) ) );
+        DriveSourceConnector c = new DriveSourceConnector( "gd", cfg( List.of( "root" ), 2 ), token( "rt" ), ( a, b, r ) -> api );
+        SyncBatch batch = c.poll( null );
+        assertEquals( 2, batch.items().size() );
+        assertTrue( batch.complete() );
     }
 
     @Test void emptyRefreshTokenReturnsEmptyBatchAndNeverCallsFactory() {

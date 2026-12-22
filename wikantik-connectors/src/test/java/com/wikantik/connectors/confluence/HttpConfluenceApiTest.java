@@ -53,6 +53,10 @@ class HttpConfluenceApiTest {
                 respond( ex, 200, "{\"results\":[{\"id\":\"777\",\"key\":\"ENG\"}]}" );
             } else if ( path.equals( "/wiki/api/v2/spaces" ) && query.contains( "keys=NOPE" ) ) {
                 respond( ex, 200, "{\"results\":[]}" );
+            } else if ( path.equals( "/wiki/api/v2/spaces" ) && query.contains( "keys=A+B&x" ) ) {
+                respond( ex, 200, "{\"results\":[{\"id\":\"555\",\"key\":\"A B&x\"}]}" );
+            } else if ( path.equals( "/wiki/api/v2/spaces/555/pages" ) ) {
+                respond( ex, 200, "{\"results\":[],\"_links\":{}}" );
             } else if ( path.equals( "/wiki/api/v2/spaces" ) && query.contains( "keys=MIXED" ) ) {
                 respond( ex, 200, "{\"results\":[{\"id\":\"888\",\"key\":\"MIXED\"}]}" );
             } else if ( path.equals( "/wiki/api/v2/spaces/888/pages" ) ) {
@@ -104,6 +108,18 @@ class HttpConfluenceApiTest {
     @Test void maxPagesStopsPagination() throws IOException {
         HttpConfluenceApi api = new HttpConfluenceApi( base, "ENG", "bot@acme.com", "TOK" );
         assertEquals( 1, api.listPages( 1 ).pages().size() );   // stops before following the next link
+    }
+
+    @Test void truncatedOnlyWhenPagesWereLeftOut() throws IOException {
+        HttpConfluenceApi api = new HttpConfluenceApi( base, "ENG", "bot@acme.com", "TOK" );
+        assertTrue( api.listPages( 1 ).truncated(), "one page read, a next link remains" );
+        assertFalse( api.listPages( 2 ).truncated(), "a space of exactly the cap is complete" );
+        assertFalse( api.listPages( 500 ).truncated() );
+    }
+
+    @Test void spaceKeyIsUrlEncodedInTheLookup() throws IOException {
+        HttpConfluenceApi api = new HttpConfluenceApi( base, "A B&x", "bot@acme.com", "TOK" );
+        assertTrue( api.listPages( 10 ).pages().isEmpty(), "a key with a space and an ampersand must reach the server intact" );
     }
 
     @Test void unknownSpaceThrows() {

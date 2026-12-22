@@ -55,6 +55,18 @@ class WebCrawlerSourceConnectorTest {
         assertTrue( b.complete() );
         assertTrue( b.items().stream().allMatch( i -> "text/html".equals( i.contentType() ) && i.contentHash().length() == 64 ) );
     }
+    @Test void crawlCutOffByMaxPagesIsIncomplete() {
+        SyncBatch b = crawler( cfg( 2, 5 ) ).poll( null );
+        assertEquals( 2, b.items().size() );
+        assertFalse( b.complete(), "pages still queued when the cap hit must not be tombstoned" );
+    }
+
+    @Test void crawlOfExactlyMaxPagesIsComplete() {
+        SyncBatch b = crawler( cfg( 4, 5 ) ).poll( null );
+        assertEquals( 4, b.items().size() );
+        assertTrue( b.complete() );
+    }
+
     @Test void respectRobotsFalseCrawlsDisallowedPage() {
         // robots disallows /a, but respect_robots=false → /a IS crawled (robots not consulted).
         PageFetcher f = url -> {

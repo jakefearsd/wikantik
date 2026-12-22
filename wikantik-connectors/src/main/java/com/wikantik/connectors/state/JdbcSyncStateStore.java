@@ -54,17 +54,22 @@ public final class JdbcSyncStateStore implements SyncStateStore {
     }
 
     @Override public void saveCursor( final String id, final SyncCursor cursor ) {
+        saveCursor( id, cursor, RunStatus.OK );
+    }
+
+    @Override public void saveCursor( final String id, final SyncCursor cursor, final RunStatus runStatus ) {
+        final String status = runStatus.wireValue();
         // UPDATE first, INSERT only if no row existed. Not atomic, which is safe because one connector's
         // syncs are serialised by ConnectorRuntime's per-connector lock.
         final String value = cursor == null ? null : cursor.value();
         try {
             final int updated = jdbc.update(
-                "UPDATE connector_sync_state SET cursor=?, last_run=now(), status='ok' WHERE connector_id=?",
-                ps -> { ps.setString( 1, value ); ps.setString( 2, id ); } );
+                "UPDATE connector_sync_state SET cursor=?, last_run=now(), status=? WHERE connector_id=?",
+                ps -> { ps.setString( 1, value ); ps.setString( 2, status ); ps.setString( 3, id ); } );
             if ( updated == 0 ) {
                 jdbc.update(
-                    "INSERT INTO connector_sync_state (connector_id, cursor, last_run, status) VALUES (?,?,now(),'ok')",
-                    ps -> { ps.setString( 1, id ); ps.setString( 2, value ); } );
+                    "INSERT INTO connector_sync_state (connector_id, cursor, last_run, status) VALUES (?,?,now(),?)",
+                    ps -> { ps.setString( 1, id ); ps.setString( 2, value ); ps.setString( 3, status ); } );
             }
         } catch ( final SQLException e ) {
             LOG.warn( "saveCursor failed for connector '{}': {}", id, e.getMessage() );

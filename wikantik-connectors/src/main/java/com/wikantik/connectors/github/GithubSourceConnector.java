@@ -63,11 +63,15 @@ public final class GithubSourceConnector extends TokenAuthenticatedSourceConnect
         }
         final List< SourceItem > items = new ArrayList<>();
         for ( final GithubFile f : tree.files() ) {
+            if ( !wanted( f.path() ) ) continue;
             if ( items.size() >= config.maxFiles() ) {
-                LOG.info( "github '{}': hit max_files={}, truncated", connectorId(), config.maxFiles() );
+                // a wanted file is left over: the listing is cut off, so absence proves nothing
+                trusted = false;
+                LOG.warn( "github '{}': more than max_files={} markdown files in the repository — batch marked "
+                    + "incomplete, no tombstones this cycle; raise max_files above the repository size or "
+                    + "removed files will never be deleted", connectorId(), config.maxFiles() );
                 break;
             }
-            if ( !wanted( f.path() ) ) continue;
             final Optional< byte[] > raw = api.rawContent( f.path(), branch );
             if ( raw.isEmpty() ) continue;             // 404 = authoritative absence, no taint
             items.add( GithubItems.toItem( config.repo(), branch, f, raw.get() ) );

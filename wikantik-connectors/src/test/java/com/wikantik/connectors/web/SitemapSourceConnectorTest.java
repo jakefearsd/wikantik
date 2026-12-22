@@ -62,6 +62,28 @@ class SitemapSourceConnectorTest {
         assertTrue( b.items().stream().allMatch( i -> "text/html".equals( i.contentType() ) ) );
     }
 
+    @Test void listingLongerThanMaxPagesIsIncomplete() {
+        PageFetcher f = url -> switch ( url ) {
+            case "https://ex.com/sitemap.xml" -> xml( url, urlset( "https://ex.com/a", "https://ex.com/b", "https://ex.com/c" ) );
+            case "https://ex.com/a", "https://ex.com/b", "https://ex.com/c" -> html( url, "<p>page</p>" );
+            default -> new FetchResult( 404, null, new byte[0], url );
+        };
+        SyncBatch b = new SitemapSourceConnector( "sm1", cfg( 2, true ), f, ms -> {} ).poll( null );
+        assertEquals( 2, b.items().size() );
+        assertFalse( b.complete(), "page c was cut off by max_pages, so it must not be tombstoned" );
+    }
+
+    @Test void listingOfExactlyMaxPagesIsComplete() {
+        PageFetcher f = url -> switch ( url ) {
+            case "https://ex.com/sitemap.xml" -> xml( url, urlset( "https://ex.com/a", "https://ex.com/b" ) );
+            case "https://ex.com/a", "https://ex.com/b" -> html( url, "<p>page</p>" );
+            default -> new FetchResult( 404, null, new byte[0], url );
+        };
+        SyncBatch b = new SitemapSourceConnector( "sm1", cfg( 2, true ), f, ms -> {} ).poll( null );
+        assertEquals( 2, b.items().size() );
+        assertTrue( b.complete() );
+    }
+
     @Test void sameHostOnlyDoesNotFetchForeignSubSitemap() {
         // A hostile index pointing at a foreign-host sub-sitemap must NOT be fetched when same_host_only
         // (fetch-amplification / SSRF-egress defense) — the connector never issues a GET to victim.com.

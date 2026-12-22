@@ -28,10 +28,12 @@ class SyncOrchestratorTest {
     /** In-memory SyncStateStore. */
     static final class FakeStore implements SyncStateStore {
         final Map< String, String > cursor = new HashMap<>();
+        final Map< String, String > status = new HashMap<>();
         final Map< String, String > hash = new LinkedHashMap<>();      // uri -> hash
         final Map< String, String > page = new HashMap<>();            // uri -> pageName
         public Optional< SyncCursor > loadCursor( String id ) { return Optional.ofNullable( cursor.get( id ) ).map( SyncCursor::new ); }
-        public void saveCursor( String id, SyncCursor c ) { cursor.put( id, c == null ? null : c.value() ); }
+        public void saveCursor( String id, SyncCursor c ) { cursor.put( id, c == null ? null : c.value() ); status.put( id, "ok" ); }
+        public void saveCursor( String id, SyncCursor c, RunStatus s ) { saveCursor( id, c ); status.put( id, s.wireValue() ); }
         public Optional< String > syncedHash( String id, String uri ) { return Optional.ofNullable( hash.get( uri ) ); }
         public void recordSynced( String id, String uri, String h, String pn, List< String > acl ) { hash.put( uri, h ); page.put( uri, pn ); }
         public Optional< String > pageNameFor( String id, String uri ) { return Optional.ofNullable( page.get( uri ) ); }
@@ -91,6 +93,48 @@ class SyncOrchestratorTest {
         new SyncOrchestrator( store, sink ).sync(
             single( new SyncBatch( List.of(), List.of(), new SyncCursor( "c" ), false ) ) );   // scan error / partial
         assertTrue( sink.deleted.isEmpty() );                                // absent != deleted on a partial batch
+    }
+
+    @Test void failedPollIsStoredAsFailedWithCursorUnchanged() {
+        FakeStore store = new FakeStore(); store.cursor.put( "c1", "prev" ); FakeSink sink = new FakeSink();
+        new SyncOrchestrator( store, sink ).sync(
+            single( new SyncBatch( List.of(), List.of(), new SyncCursor( "prev" ), false ) ) );
+        assertEquals( "failed", store.status.get( "c1" ), "a poll that read nothing must not look healthy" );
+        assertEquals( "prev", store.cursor.get( "c1" ) );
+    }
+
+    @Test void partlyReadSourceIsStoredAsIncompleteNotFailed() {
+        FakeStore store = new FakeStore(); store.cursor.put( "c1", "prev" ); FakeSink sink = new FakeSink();
+        SyncReport r = new SyncOrchestrator( store, sink ).sync(
+            single( new SyncBatch( List.of( item( "file:a.md", "h1" ) ), List.of(), new SyncCursor( "prev" ), false ) ) );
+        assertEquals( "incomplete", store.status.get( "c1" ), "documents were read, the listing was not complete" );
+        assertEquals( 1, r.created() );
+        assertEquals( "prev", store.cursor.get( "c1" ) );
+    }
+
+    @Test void incompleteBatchEndsTheDrainAfterOnePollAndUnchangedItemsAreNotRewritten() {
+        FakeStore store = new FakeStore(); FakeSink sink = new FakeSink();
+        int[] polls = { 0 };
+        SourceConnector capped = new SourceConnector() {
+            public String connectorId() { return "c1"; }
+            public SyncBatch poll( SyncCursor cur ) {
+                polls[0]++;
+                return new SyncBatch( List.of( item( "file:a.md", "h1" ) ), List.of(), cur, false );
+            }
+        };
+        SyncOrchestrator orch = new SyncOrchestrator( store, sink );
+        orch.sync( capped );
+        assertEquals( 1, polls[0], "a non-advancing incomplete batch must not be polled again within one sync" );
+        orch.sync( capped );
+        assertEquals( 2, polls[0] );
+        assertEquals( List.of( "file:a.md" ), sink.ingested, "an unchanged document is not written as a new page version" );
+    }
+
+    @Test void completePollIsStoredAsOk() {
+        FakeStore store = new FakeStore(); FakeSink sink = new FakeSink();
+        new SyncOrchestrator( store, sink ).sync(
+            single( new SyncBatch( List.of( item( "file:a.md", "h" ) ), List.of(), new SyncCursor( "1" ), true ) ) );
+        assertEquals( "ok", store.status.get( "c1" ) );
     }
 
     @Test void drainsMultipleBatchesInOneSyncCall() {

@@ -412,4 +412,16 @@ class ImportedOpportunityParserTest {
         assertEquals( "q5", r.rows().get( 0 ).target() );
         assertEquals( 2.5, r.rows().get( 0 ).expectedUplift(), 1e-9 );
     }
+
+    /** A snapshot_date that is present but null, unparseable or not a string rejects the opportunities; it is not "key absent". */
+    @Test
+    void aBadSnapshotDateIsRejectedNotReportedAsAbsent() {
+        for ( final String date : new String[] { "null", "\"not-a-date\"", "[\"2026-08-14\", \"x\"]", "{}" } ) {
+            final String payload = "{ \"snapshot_date\": " + date + ", \"opportunities\": [ " + STRIKING_DISTANCE + " ] }";
+            final ImportedOpportunityParser.ParseResult r = ImportedOpportunityParser.parse( payload, ENGINES, SITES );
+            assertTrue( r.present(), "snapshot_date " + date + ": the opportunities key was present" );
+            assertEquals( 1, r.rejected(), "snapshot_date " + date );
+            assertTrue( r.rows().isEmpty() );
+        }
+    }
 }

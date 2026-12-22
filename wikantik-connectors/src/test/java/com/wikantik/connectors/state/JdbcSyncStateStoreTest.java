@@ -49,6 +49,36 @@ class JdbcSyncStateStoreTest {
         assertEquals( "cur-2", store.loadCursor( "c1" ).orElseThrow().value() );
     }
 
+    @Test void failedPollStoresStatusFailedKeepsCursorAndStampsRunTime() throws Exception {
+        JdbcSyncStateStore store = new JdbcSyncStateStore( ds );
+        store.saveCursor( "c1", new SyncCursor( "cur-1" ), SyncStateStore.RunStatus.OK );
+        assertEquals( "ok", statusOf( "c1" ) );
+        store.saveCursor( "c1", new SyncCursor( "cur-1" ), SyncStateStore.RunStatus.FAILED );
+        assertEquals( "failed", statusOf( "c1" ) );
+        assertEquals( "cur-1", store.loadCursor( "c1" ).orElseThrow().value() );
+        store.saveCursor( "c2", null, SyncStateStore.RunStatus.FAILED );   // first ever poll failed: INSERT path
+        assertEquals( "failed", statusOf( "c2" ) );
+        store.saveCursor( "c1", new SyncCursor( "cur-1" ), SyncStateStore.RunStatus.INCOMPLETE );
+        assertEquals( "incomplete", statusOf( "c1" ) );
+        store.saveCursor( "c1", new SyncCursor( "cur-2" ) );        // a good run restores ok
+        assertEquals( "ok", statusOf( "c1" ) );
+    }
+
+    @Test void failedPollIsReadBackAsFailedWithARunTimeSoTheSchedulerBacksOff() {
+        new JdbcSyncStateStore( ds ).saveCursor( "c1", null, SyncStateStore.RunStatus.FAILED );
+        var status = new com.wikantik.connectors.runtime.ConnectorStatusReader( ds ).read( "c1", "filesystem" );
+        assertEquals( "failed", status.lastStatus() );
+        assertNotNull( status.lastRun(), "a stamped run time means the connector is not due again until its interval passes" );
+    }
+
+    private String statusOf( String id ) throws Exception {
+        try ( Connection c = ds.getConnection();
+              var ps = c.prepareStatement( "SELECT status FROM connector_sync_state WHERE connector_id=? AND last_run IS NOT NULL" ) ) {
+            ps.setString( 1, id );
+            try ( var rs = ps.executeQuery() ) { rs.next(); return rs.getString( 1 ); }
+        }
+    }
+
     @Test void recordSyncedThenHashKnownUrisPageNameAndRemove() {
         JdbcSyncStateStore store = new JdbcSyncStateStore( ds );
         store.recordSynced( "c1", "file:a.md", "hashA", "PageA", List.of( "group:docs", "user:jo" ) );

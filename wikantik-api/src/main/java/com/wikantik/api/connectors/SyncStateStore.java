@@ -33,6 +33,32 @@ public interface SyncStateStore {
     /** Saves the cursor and stamps the run time; {@code null} clears the cursor, so the next poll is a full sync. */
     void saveCursor( String connectorId, SyncCursor cursor );
 
+    /** How the last poll of a connector went; {@link #wireValue()} is what is stored and shown as the status. */
+    enum RunStatus {
+        /** The listing was complete. */
+        OK( "ok" ),
+        /** Documents were read, but the listing was not complete (over its cap, an unreadable file): nothing is removed. */
+        INCOMPLETE( "incomplete" ),
+        /** The poll read nothing (source unreachable, credential missing). */
+        FAILED( "failed" );
+
+        private final String wireValue;
+
+        RunStatus( final String wireValue ) { this.wireValue = wireValue; }
+
+        public String wireValue() { return wireValue; }
+    }
+
+    /**
+     * As {@link #saveCursor(String, SyncCursor)}, but records how the poll went, so the admin status does
+     * not show a connector that could not read its source as healthy. The run time is still stamped, so
+     * the scheduler waits the connector's interval before retrying instead of retrying every tick. A store
+     * that keeps no status keeps the default, which ignores {@code status}.
+     */
+    default void saveCursor( final String connectorId, final SyncCursor cursor, final RunStatus status ) {
+        saveCursor( connectorId, cursor );
+    }
+
     /** @return the content hash recorded for the item, or empty if it was never synced */
     Optional< String > syncedHash( String connectorId, String sourceUri );
 

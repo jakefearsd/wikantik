@@ -76,6 +76,22 @@ Keys follow `wikantik.connectors.<type>.<id>.<field>`; every field, with its def
 | `github` | `.repo` (`owner/name`) | `branch`, `path_prefix`, `max_files` (500) |
 | `confluence` | `.base_url`, `.space_key`, `.email` | `max_pages` (500) |
 
+`max_files` / `max_pages` cap how much one sync reads. A source with exactly as many items as the cap is read
+completely. A source with more is cut off: the items read are still synced, but the run is `incomplete` (with a
+warning in the log) and **nothing is removed**, because the connector cannot tell a file that was deleted at the
+source from one past the cap. Keep the cap above the size of the source, or removed items are never deleted.
+
+The status shown for a connector (`ok`, `incomplete`, `failed`) is how its last run went:
+
+| Status | Meaning |
+|---|---|
+| `ok` | The listing was complete. New and changed items were synced and items gone from the source were removed. |
+| `incomplete` | Items were read and synced, but the listing was not complete (over its cap, an unreadable file, a page that failed to fetch). Nothing was removed, and the cursor did not move. |
+| `failed` | The run read nothing: the source was unreachable, the credential was missing or the listing could not be made. Nothing changed. |
+
+After `incomplete` or `failed` the run time is still recorded, so the next run starts when the interval has
+passed, not on the next minute's tick.
+
 Global keys: `wikantik.connectors.enabled` (default `true`, the [kill switch](#kill-switch)),
 `wikantik.connectors.sync.interval.hours` (default `0`) and `wikantik.connectors.crypto.key`
 ([master key](#the-master-key)). `gdrive` needs the crypto key too (the refresh token is stored encrypted);

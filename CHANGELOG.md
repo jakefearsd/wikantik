@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.25] - 2026-12-22
+
 - Added: sign-in through a broker such as Keycloak in front of Google. `wikantik.sso.oidc.idpHint` sends readers straight to the provider, and `wikantik.sso.accountLinkClaim` finds the accounts they already have (migration V105, table `sso_identity`). Both are blank by default. See `docs/admin/SingleSignOn.md`.
 - Added: signing out also ends the session at an OpenID Connect provider that supports it; `POST /api/auth/logout` and account deletion then answer with `signOutUrl`. **Upgrade step for Keycloak and similar providers:** register `wikantik.baseURL` + `/` as a post-logout redirect URI, or the provider shows an error page after signing out. Google is not affected.
 - Changed: an OpenID Connect sign-in is recognised by issuer and subject once it has succeeded, so a reader whose email address changed at the provider keeps their account.

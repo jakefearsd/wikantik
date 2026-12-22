@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.24] - 2026-12-21
+
 - Fixed: an image or file link to a page's own attachment, `![alt](file.png)` or `[text](file.pdf)`, was recorded as a link to a page of that name. `get_broken_links` and `verify_pages` reported it as broken, and `get_orphaned_pages` listed the attachment as an orphan. The first start after the upgrade rescans every page once.
 - Fixed: removing the last member of a group on the admin screen or through SCIM answered success and changed nothing, so that person kept the group's access. The group is now emptied. The Admin group still can't be emptied.
 - Fixed: a connector whose listing was cut off by `max_files` or `max_pages`, or that met one unreadable file, treated the missing items as deleted at the source and removed their pages. Such a run now removes nothing and shows the new status `incomplete`; a run that read nothing shows `failed` instead of `ok`.

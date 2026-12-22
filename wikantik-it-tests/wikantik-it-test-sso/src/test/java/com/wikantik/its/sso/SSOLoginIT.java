@@ -200,6 +200,30 @@ public class SSOLoginIT extends WithIntegrationTestSetup {
     }
 
     /**
+     * The way out of a refused sign-in is one click, to the provider's account chooser. Only a real browser shows this:
+     * it obeys the {@code Clear-Site-Data} header of the sign-out answer, which wipes the page's storage and, for the
+     * whole site, the cookies, the broker's included.
+     */
+    @Test
+    void aRefusedReaderGetsToTheAccountChooserWithOneClick() {
+        for( final String button : new String[] { "sso-other-account", "sso-login-button" } ) {
+            Selenide.open( baseUrl() + "/sso/login" );
+            new WebDriverWait( WebDriverRunner.getWebDriver(), Duration.ofSeconds( 10 ) )
+                .until( driver -> driver.getCurrentUrl().startsWith( IDP_ISSUER ) );
+            // A password account of this name exists, so the wiki refuses the person the provider signs in.
+            new KeycloakLoginPage().submit( Env.LOGIN_JANNE_USERNAME, "testpass" );
+            $( "[data-testid=sso-error]" ).shouldBe( Condition.visible, Duration.ofSeconds( 15 ) );
+
+            $( "[data-testid=" + button + "]" ).shouldBe( Condition.visible, Duration.ofSeconds( 10 ) ).click();
+
+            new WebDriverWait( WebDriverRunner.getWebDriver(), Duration.ofSeconds( 15 ) )
+                .withMessage( button + " leads to the provider with the wish for an account chooser" )
+                .until( driver -> driver.getCurrentUrl().startsWith( IDP_ISSUER )
+                              && driver.getCurrentUrl().contains( "prompt=select_account" ) );
+        }
+    }
+
+    /**
      * Direct hit on the callback servlet with no {@code code} parameter must
      * fail gracefully — not with a 500 — and redirect back to the login page
      * with an error marker. Guards against regressions in the servlet's

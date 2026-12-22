@@ -1,16 +1,6 @@
 import { useAuth } from '../hooks/useAuth';
 import { track, getReaderPageContext } from '../analytics/umami';
 
-const CHOOSE_ACCOUNT_KEY = 'wikantik.sso.chooseAccount';
-
-/**
- * Makes the next SSO sign-in in this tab show the provider's account chooser. Used after a refused sign-in: the
- * provider may still be signed in to the refused account and would pick it again without asking.
- */
-export function askForAccountChooser() {
-  sessionStorage.setItem(CHOOSE_ACCOUNT_KEY, '1');
-}
-
 /**
  * Renders a "Continue with <provider>" button that starts the server-side SSO
  * flow, shown only when SSO is enabled (per the `sso` descriptor on
@@ -24,8 +14,10 @@ export function askForAccountChooser() {
  * started signing in, not on the front page. `returnTo` is a full browser path
  * (router basename included); omitted, it is the current page; null sends none.
  * The server re-validates it and falls back to the front page.
+ *
+ * `onOtherAccount`, given after a refused sign-in, replaces following the link: the same account would be refused again.
  */
-export default function SsoLoginButton({ returnTo }) {
+export default function SsoLoginButton({ returnTo, onOtherAccount }) {
   const { sso } = useAuth();
   if (!sso?.enabled) return null;
 
@@ -33,15 +25,14 @@ export default function SsoLoginButton({ returnTo }) {
   const target = returnTo === undefined
     ? window.location.pathname + window.location.search + window.location.hash
     : returnTo;
-  const query = [
-    target && `return=${encodeURIComponent(target)}`,
-    sessionStorage.getItem(CHOOSE_ACCOUNT_KEY) && 'prompt=select_account',
-  ].filter(Boolean).join('&');
-  const href = query ? `${sso.loginUrl}?${query}` : sso.loginUrl;
+  const href = target ? `${sso.loginUrl}?return=${encodeURIComponent(target)}` : sso.loginUrl;
 
-  const handleClick = () => {
-    sessionStorage.removeItem(CHOOSE_ACCOUNT_KEY);
+  const handleClick = (e) => {
     track('sign-in-click', { canonical_id: getReaderPageContext().canonicalId });
+    if (onOtherAccount) {
+      e.preventDefault();
+      onOtherAccount();
+    }
   };
 
   return (

@@ -11,6 +11,11 @@ const AuthContext = createContext(null);
 // disappears when the /api/auth/user probe is in flight or fails transiently.
 const SSO_CACHE_KEY = 'wikantik.sso';
 
+// Set for the trip to the provider's sign-out address: back on the wiki, go on to the account chooser.
+const CHOOSE_ACCOUNT_KEY = 'wikantik.sso.chooseAccount';
+
+const accountChooser = (sso) => `${sso.loginUrl}?prompt=select_account`;
+
 function readCachedSso() {
   try {
     const raw = window.localStorage.getItem(SSO_CACHE_KEY);
@@ -45,6 +50,10 @@ export function AuthProvider({ children }) {
         if (data && data.sso) {
           setSso(data.sso);
           writeCachedSso(data.sso);
+        }
+        if (sessionStorage.getItem(CHOOSE_ACCOUNT_KEY)) {
+          sessionStorage.removeItem(CHOOSE_ACCOUNT_KEY);
+          if (data?.sso?.enabled && !data.authenticated) window.location.assign(accountChooser(data.sso));
         }
         return data;
       })
@@ -110,7 +119,28 @@ export function AuthProvider({ children }) {
   // too and comes back to the front page: the caller must then not navigate. `signOutUrl` is for a caller that already
   // has the address (account deletion, whose own answer carries it because the session is gone afterwards).
   const logout = async ({ signOutUrl } = {}) => {
-    let leaveFor = signOutUrl;
+    const leaveFor = await endSession() || signOutUrl;
+    if (!leaveFor) return false;
+    window.location.assign(leaveFor);
+    return true;
+  };
+
+  // The way out of a refused single sign-on: ends the provider's session, which would only answer with the same person,
+  // and leads to its account chooser. Resolves to false when single sign-on is off.
+  const chooseOtherAccount = async () => {
+    if (!sso?.enabled) return false;
+    const signOutUrl = await endSession().catch((err) => {
+      console.warn('[auth] signing out of the refused sign-in failed:', err?.message || err);
+      return null;
+    });
+    // Only now: the answer to signing out carries Clear-Site-Data, which wipes the storage of this site.
+    if (signOutUrl) sessionStorage.setItem(CHOOSE_ACCOUNT_KEY, '1');
+    window.location.assign(signOutUrl || accountChooser(sso));
+    return true;
+  };
+
+  // Ends the wiki's session; resolves to the provider's sign-out address, if there is one.
+  const endSession = async () => {
     // Flip local state to anonymous unconditionally. The POST invalidates
     // the server session; we don't depend on its response completing, and
     // we don't rely on refresh() running, because either can be dropped
@@ -118,18 +148,14 @@ export function AuthProvider({ children }) {
     // leave the UI stuck on an authenticated badge pointing at a dead
     // session.
     try {
-      const result = await api.logout();
-      leaveFor = result?.signOutUrl || leaveFor;
+      return (await api.logout())?.signOutUrl;
     } finally {
       setUser({ authenticated: false, username: 'anonymous', roles: [] });
     }
-    if (!leaveFor) return false;
-    window.location.assign(leaveFor);
-    return true;
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, sso, login, logout, refresh }}>
+    <AuthContext.Provider value={{ user, loading, sso, login, logout, chooseOtherAccount, refresh }}>
       {children}
     </AuthContext.Provider>
   );

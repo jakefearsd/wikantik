@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams, useNavigate, useHref } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import SsoLoginButton, { askForAccountChooser } from './SsoLoginButton';
+import SsoLoginButton from './SsoLoginButton';
 import { HOME_PATH } from '../utils/homePage';
 
 const SSO_ERROR_MESSAGES = {
@@ -44,9 +44,10 @@ function safeReturnPath(raw) {
 export default function LoginPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { login, logout, sso } = useAuth();
+  const { login, chooseOtherAccount, sso } = useAuth();
 
   const errorCode = searchParams.get('error');
+  const refused = REFUSED_CODES.includes(errorCode);
   const ssoMessage = ssoErrorMessage(errorCode, sso?.providerLabel);
   const returnPath = safeReturnPath(searchParams.get('return'));
   // The SSO servlet needs the full browser path (router basename included).
@@ -58,12 +59,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   const handleOtherAccount = async () => {
-    askForAccountChooser();
-    const leaving = await logout().catch((err) => {
-      console.warn('[login] signing out of the refused sign-in failed:', err?.message || err);
-      return false;
-    });
-    if (!leaving) navigate('/login', { replace: true });
+    if (!await chooseOtherAccount()) navigate('/login', { replace: true });
   };
 
   const handleSubmit = async (e) => {
@@ -90,7 +86,7 @@ export default function LoginPage() {
         {ssoMessage && (
           <div className="error-banner" data-testid="sso-error" style={{ marginBottom: 'var(--space-md)' }}>
             {ssoMessage}
-            {REFUSED_CODES.includes(errorCode) && (
+            {refused && (
               <button type="button" className="btn btn-ghost" data-testid="sso-other-account" onClick={handleOtherAccount}>
                 Use a different account
               </button>
@@ -125,7 +121,7 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <SsoLoginButton returnTo={returnPath ? returnHref : null} />
+          <SsoLoginButton returnTo={returnPath ? returnHref : null} onOtherAccount={refused ? handleOtherAccount : undefined} />
 
           {credError && (
             <div className="error-banner" data-testid="login-error" style={{ marginBottom: 'var(--space-md)' }}>

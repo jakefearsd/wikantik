@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook, render, screen, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useAdminResource } from '../queries/admin';
@@ -85,6 +85,69 @@ describe('useAuth.logout after single sign-on', () => {
     const { assign, leaving } = await signedOutBy({ success: true });
     expect(assign).not.toHaveBeenCalled();
     expect(leaving).toBe(false);
+  });
+});
+
+describe('useAuth.chooseOtherAccount', () => {
+  const SSO = { enabled: true, loginUrl: '/sso/login', providerLabel: 'Google' };
+  const CHOOSER = '/sso/login?prompt=select_account';
+  let assign;
+  beforeEach(() => {
+    sessionStorage.clear();
+    assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); api.getUser.mockReset(); });
+
+  const anonymous = { authenticated: false, username: 'anonymous', roles: [], sso: SSO };
+  const mounted = async () => {
+    const { result, unmount } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    return { result, unmount };
+  };
+
+  it("ends the provider's session and, back on the wiki, goes on to the account chooser once", async () => {
+    api.getUser.mockResolvedValue(anonymous);
+    // What the browser does on the server's answer (Clear-Site-Data): anything stored before it is gone.
+    api.logout.mockImplementationOnce(async () => {
+      sessionStorage.clear();
+      return { success: true, signOutUrl: 'https://auth.example/logout' };
+    });
+    const first = await mounted();
+    await act(async () => { await first.result.current.chooseOtherAccount(); });
+    expect(assign.mock.calls).toEqual([['https://auth.example/logout']]);
+    first.unmount();
+
+    const back = await mounted();
+    expect(assign).toHaveBeenLastCalledWith(CHOOSER);
+    back.unmount();
+
+    await mounted();
+    expect(assign).toHaveBeenCalledTimes(2);
+  });
+
+  it('goes straight to the account chooser when the provider has no sign-out address', async () => {
+    api.getUser.mockResolvedValue(anonymous);
+    api.logout.mockResolvedValueOnce({ success: true });
+    const { result } = await mounted();
+    await act(async () => { await result.current.chooseOtherAccount(); });
+    expect(assign.mock.calls).toEqual([[CHOOSER]]);
+  });
+
+  it('still leads to the account chooser when signing out fails', async () => {
+    api.getUser.mockResolvedValue(anonymous);
+    api.logout.mockRejectedValueOnce(new Error('network down'));
+    const { result } = await mounted();
+    await act(async () => { await result.current.chooseOtherAccount(); });
+    expect(assign.mock.calls).toEqual([[CHOOSER]]);
+  });
+
+  it('does not take a person who is signed in by now to the chooser', async () => {
+    sessionStorage.setItem('wikantik.sso.chooseAccount', '1');
+    api.getUser.mockResolvedValue({ authenticated: true, username: 'janne', sso: SSO });
+    await mounted();
+    expect(assign).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('wikantik.sso.chooseAccount')).toBeNull();
   });
 });
 

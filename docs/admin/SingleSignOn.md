@@ -232,8 +232,8 @@ An error while reading accounts refuses the sign-in; it never counts as "no acco
 ### Refused sign-ins
 
 The provider accepted the person and the wiki did not. Nobody is signed in, the login
-page says why, and "Use a different account" ends the provider's session too. The
-next sign-in then asks for the provider's account chooser (`prompt=select_account`).
+page says why, and "Use a different account" (or the provider's button) ends the
+provider's session too and goes on to its account chooser (`prompt=select_account`).
 
 | `/login?error=` | Meaning |
 |---|---|

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -78,20 +78,35 @@ describe('LoginPage', () => {
     );
   });
 
-  it.each([
-    ['sso_account_exists', 'Sign in with its password instead.'],
-    ['sso_account_locked', 'This account is locked.'],
-    ['sso_refused', 'could not be matched to one account'],
-  ])('explains the refusal %s and offers another account', async (code, text) => {
-    api.logout.mockResolvedValue({ success: true });
-    renderLoginPage(`/login?error=${code}`);
-    expect(screen.getByTestId('sso-error')).toHaveTextContent(text);
-    fireEvent.click(screen.getByTestId('sso-other-account'));
-    await waitFor(() => expect(screen.queryByTestId('sso-error')).not.toBeInTheDocument());
-    expect(api.logout).toHaveBeenCalled();
-    // The provider may still be signed in to the refused account: the next try must show its account chooser.
-    expect(sessionStorage.getItem('wikantik.sso.chooseAccount')).toBe('1');
-    sessionStorage.clear();
+  describe('after a refused sign-in', () => {
+    const SSO = { enabled: true, loginUrl: '/sso/login', providerLabel: 'Google' };
+    let assign;
+    beforeEach(() => {
+      assign = vi.fn();
+      vi.stubGlobal('location', { ...window.location, assign });
+      api.getUser.mockResolvedValue({ authenticated: false, username: 'anonymous', roles: [], sso: SSO });
+      api.logout.mockResolvedValue({ success: true, signOutUrl: 'https://auth.example/logout' });
+    });
+    afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
+
+    it.each([
+      ['sso_account_exists', 'Sign in with its password instead.'],
+      ['sso_account_locked', 'This account is locked.'],
+      ['sso_refused', 'could not be matched to one account'],
+    ])('explains the refusal %s and offers another account', async (code, text) => {
+      renderLoginPage(`/login?error=${code}`);
+      expect(screen.getByTestId('sso-error')).toHaveTextContent(text);
+      await screen.findByTestId('sso-login-button');
+      fireEvent.click(screen.getByTestId('sso-other-account'));
+      await waitFor(() => expect(assign).toHaveBeenCalledWith('https://auth.example/logout'));
+    });
+
+    it('the provider button leads to another account too: the same one would only be refused again', async () => {
+      renderLoginPage('/login?error=sso_account_exists');
+      const notPrevented = fireEvent.click(await screen.findByTestId('sso-login-button'));
+      expect(notPrevented).toBe(false);
+      await waitFor(() => expect(assign).toHaveBeenCalledWith('https://auth.example/logout'));
+    });
   });
 
   it('says Google sign-in is unavailable while the provider is down, and keeps the password form', async () => {

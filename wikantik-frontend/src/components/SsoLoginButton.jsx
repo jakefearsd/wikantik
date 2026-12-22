@@ -1,6 +1,16 @@
 import { useAuth } from '../hooks/useAuth';
 import { track, getReaderPageContext } from '../analytics/umami';
 
+const CHOOSE_ACCOUNT_KEY = 'wikantik.sso.chooseAccount';
+
+/**
+ * Makes the next SSO sign-in in this tab show the provider's account chooser. Used after a refused sign-in: the
+ * provider may still be signed in to the refused account and would pick it again without asking.
+ */
+export function askForAccountChooser() {
+  sessionStorage.setItem(CHOOSE_ACCOUNT_KEY, '1');
+}
+
 /**
  * Renders a "Continue with <provider>" button that starts the server-side SSO
  * flow, shown only when SSO is enabled (per the `sso` descriptor on
@@ -23,13 +33,22 @@ export default function SsoLoginButton({ returnTo }) {
   const target = returnTo === undefined
     ? window.location.pathname + window.location.search + window.location.hash
     : returnTo;
-  const href = target ? `${sso.loginUrl}?return=${encodeURIComponent(target)}` : sso.loginUrl;
+  const query = [
+    target && `return=${encodeURIComponent(target)}`,
+    sessionStorage.getItem(CHOOSE_ACCOUNT_KEY) && 'prompt=select_account',
+  ].filter(Boolean).join('&');
+  const href = query ? `${sso.loginUrl}?${query}` : sso.loginUrl;
+
+  const handleClick = () => {
+    sessionStorage.removeItem(CHOOSE_ACCOUNT_KEY);
+    track('sign-in-click', { canonical_id: getReaderPageContext().canonicalId });
+  };
 
   return (
     <div data-testid="sso-login">
       <a
         href={href}
-        onClick={() => track('sign-in-click', { canonical_id: getReaderPageContext().canonicalId })}
+        onClick={handleClick}
         className="btn btn-primary"
         data-testid="sso-login-button"
         style={{

@@ -321,6 +321,38 @@ class SSOCallbackServletTest {
         verify( response ).sendRedirect( "/JSPWiki/wiki/Main" );
     }
 
+    // ---- A sign-in Wikantik declined: its own message, nobody signed in ----
+
+    @Test
+    void aRefusedSignInSaysWhyAndForgetsTheAssertion() throws Exception {
+        enableRememberMeFlow( "true", null );
+        signedInAs = null;
+        when( request.getAttribute( SsoRefusal.REQUEST_ATTRIBUTE ) ).thenReturn( SsoRefusal.ACCOUNT_EXISTS );
+
+        servlet.service( request, response );
+
+        verify( response ).sendRedirect( "/JSPWiki/login?error=sso_account_exists" );
+        verify( response, never() ).sendRedirect( "/JSPWiki/wiki/Main" );
+        verify( response, never() ).addCookie( any() );
+        verify( request.getSession( false ) ).removeAttribute( org.pac4j.core.util.Pac4jConstants.USER_PROFILES );
+    }
+
+    @Test
+    void theIdTokenIsKeptForSignOutEvenWhenTheSignInIsRefused() throws Exception {
+        enableRememberMeFlow( "true", null );
+        final var profile = new org.pac4j.oidc.profile.OidcProfile();
+        profile.setIdTokenString( "a.b.c" );
+        final HttpSession session = request.getSession( false );
+        when( session.getAttribute( org.pac4j.core.util.Pac4jConstants.USER_PROFILES ) )
+                .thenReturn( new java.util.LinkedHashMap<>( java.util.Map.of( "OidcClient", profile ) ) );
+        when( request.getAttribute( SsoRefusal.REQUEST_ATTRIBUTE ) ).thenReturn( SsoRefusal.LOCKED );
+
+        servlet.service( request, response );
+
+        verify( session ).setAttribute( SsoSignOut.ID_TOKEN, "a.b.c" );
+        verify( response ).sendRedirect( "/JSPWiki/login?error=sso_account_locked" );
+    }
+
     // ---- Helper: inject engine via reflection ----
 
     private static void injectEngine( final SSOCallbackServlet target, final Engine eng ) {

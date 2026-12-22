@@ -115,6 +115,16 @@ describe('UserPreferencesPage — delete account section', () => {
     );
   });
 
+  it("hands the deletion answer's sign-out address on, and stays put when the browser is leaving for it", async () => {
+    api.deleteAccount.mockResolvedValueOnce({ deleted: true, signOutUrl: 'https://auth.example/logout' });
+    mockLogout.mockResolvedValueOnce(true);
+    renderPage();
+    fireEvent.click(await screen.findByTestId('delete-account-button'));
+    fireEvent.change(screen.getByTestId('delete-confirm-input'), { target: { value: 'testuser' } });
+    fireEvent.click(screen.getByTestId('delete-confirm-button'));
+    await waitFor(() => expect(mockLogout).toHaveBeenCalledWith({ signOutUrl: 'https://auth.example/logout' }));
+  });
+
   it('renders the API Keys section', async () => {
     renderPage();
     expect(await screen.findByText('API Keys')).toBeInTheDocument();

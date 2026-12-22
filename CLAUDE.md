@@ -165,7 +165,7 @@ Every agent-facing surface (endpoint, module, protocol, auth): [ProjectReference
 - `ObjectInputFilter` whitelists on all `ObjectInputStream` usage.
 - API-key scopes: `ApiKeyService.Scope`, full map in [ProjectReference](docs/developer/ProjectReference.md#api-key-scopes); a stored scope this build does not know reads as `UNKNOWN` and matches nothing.
 - Public identity is the **display name** (`users.full_name`, unique, `ProfileNameRules`). Login names show only to their owner and admin surfaces — resolve them through `PublicIdentity`; authorship is stored as the login (`AuthorKeys`). Strip `[{ALLOW …}]` for reader surfaces only via `com.wikantik.auth.acl.AclDirectiveText` — never call `AclDirectives` directly.
-- SSO binds on `wikantik.sso.identityClaim` (default `sub`) and never adopts a non-SSO local account of the same name (fails closed without the `sso.subject` marker). The SAML `/sso/callback` is CSRF-exempt by design; login rotates the session; failures redirect to `/login?error=` (dual-registered SPA route).
+- SSO (`SsoAccounts`) binds on issuer + `wikantik.sso.identityClaim` (default `sub`; table `sso_identity`), or once on `wikantik.sso.accountLinkClaim` behind a broker, and never adopts a non-SSO local account of the same name (fails closed without the `sso.subject` marker). The SAML `/sso/callback` is CSRF-exempt by design; login rotates the session; failures redirect to `/login?error=` (dual-registered SPA route).
 
 ### Important Configuration
 

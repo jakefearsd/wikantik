@@ -96,10 +96,10 @@ class SSOLoginModuleEdgeCasesTest {
 
     @Test
     void isSafeLoginNameLengthBoundary() {
-        Assertions.assertTrue(  SSOLoginModule.isSafeLoginName( "jdoe" ),           "normal name must be safe" );
-        Assertions.assertFalse( SSOLoginModule.isSafeLoginName( null ),             "null must be unsafe" );
-        Assertions.assertTrue(  SSOLoginModule.isSafeLoginName( "a".repeat( 100 ) ), "100-char name must be safe (at the limit)" );
-        Assertions.assertFalse( SSOLoginModule.isSafeLoginName( "a".repeat( 101 ) ), "101-char name must be unsafe (over the limit)" );
+        Assertions.assertTrue(  SsoAccounts.isSafeLoginName( "jdoe" ),           "normal name must be safe" );
+        Assertions.assertFalse( SsoAccounts.isSafeLoginName( null ),             "null must be unsafe" );
+        Assertions.assertTrue(  SsoAccounts.isSafeLoginName( "a".repeat( 100 ) ), "100-char name must be safe (at the limit)" );
+        Assertions.assertFalse( SsoAccounts.isSafeLoginName( "a".repeat( 101 ) ), "101-char name must be unsafe (over the limit)" );
     }
 
     @Test

@@ -76,4 +76,47 @@ public class SSOIdentityClaimBridgeTest {
         Assertions.assertEquals( "explicit", mgr.loginModuleOptions.get( SSOLoginModule.OPTION_IDENTITY_CLAIM ),
             "Explicit JAAS option sso.identityClaim=explicit must win over the bridged property" );
     }
+
+    /** A setting that is not bridged is silently inert: the module would refuse every reader after a move to a broker. */
+    @Test
+    public void accountLinkClaimPropertyBridgedIntoLoginModuleOptions() throws Exception {
+        final Properties props = TestEngine.getTestProperties();
+        props.setProperty( "wikantik.sso.enabled", "true" );
+        props.setProperty( "wikantik.sso.accountLinkClaim", "google_sub" );
+        props.setProperty( "wikantik.baseURL", "http://localhost:8080" );
+
+        final DefaultAuthenticationManager mgr =
+            (DefaultAuthenticationManager) new TestEngine( props ).getManager( AuthenticationManager.class );
+
+        Assertions.assertEquals( "google_sub", mgr.loginModuleOptions.get( SSOLoginModule.OPTION_LINK_CLAIM ) );
+    }
+
+    /** The browser may still hold an older remember-me cookie: a refusal must not sign that account in instead. */
+    @Test
+    public void aRefusedSsoSignInDoesNotFallThroughToAnotherLoginModule() throws Exception {
+        final Properties props = TestEngine.getTestProperties();
+        props.setProperty( "wikantik.sso.enabled", "true" );
+        props.setProperty( "wikantik.cookieAuthentication", "true" );
+        props.setProperty( "wikantik.baseURL", "http://localhost:8080" );
+        final WikiEngine engine = new TestEngine( props );
+        final java.util.List< Class< ? > > tried = new java.util.ArrayList<>();
+        final DefaultAuthenticationManager mgr = new DefaultAuthenticationManager() {
+            @Override
+            public java.util.Set< java.security.Principal > doJAASLogin( final Class< ? extends javax.security.auth.spi.LoginModule > clazz,
+                    final javax.security.auth.callback.CallbackHandler handler, final java.util.Map< String, String > options ) {
+                tried.add( clazz );
+                return java.util.Set.of();
+            }
+        };
+        mgr.initialize( engine, props );
+        final jakarta.servlet.http.HttpServletRequest request = com.wikantik.HttpMockFactory.createHttpRequest();
+        org.mockito.Mockito.doReturn( com.wikantik.auth.sso.SsoRefusal.LOCKED )
+                .when( request ).getAttribute( com.wikantik.auth.sso.SsoRefusal.REQUEST_ATTRIBUTE );
+
+        mgr.login( request );
+
+        Assertions.assertTrue( tried.contains( SSOLoginModule.class ) );
+        Assertions.assertFalse( tried.contains( com.wikantik.auth.login.CookieAuthenticationLoginModule.class ) );
+        Assertions.assertFalse( tried.contains( com.wikantik.auth.login.WebContainerLoginModule.class ) );
+    }
 }

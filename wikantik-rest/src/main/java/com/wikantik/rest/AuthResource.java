@@ -27,6 +27,7 @@ import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.AuthenticationManager;
 import com.wikantik.auth.NoSuchPrincipalException;
 import com.wikantik.auth.WikiSecurityException;
+import com.wikantik.auth.sso.SsoSignOut;
 import com.wikantik.auth.user.UserDatabase;
 import com.wikantik.auth.user.UserProfile;
 
@@ -182,6 +183,7 @@ public class AuthResource extends RestServletBase {
             return;
         }
 
+        final Optional< String > signOutUrl = SsoSignOut.url( getEngine(), request );
         try {
             userDeletionService().delete( session, loginName );
         } catch ( final NoSuchPrincipalException e ) {
@@ -203,6 +205,7 @@ public class AuthResource extends RestServletBase {
         final Map< String, Object > result = new LinkedHashMap<>();
         result.put( "deleted", true );
         result.put( "loginName", loginName );
+        signOutUrl.ifPresent( url -> result.put( "signOutUrl", url ) );
         sendJson( response, result );
     }
 
@@ -317,12 +320,16 @@ public class AuthResource extends RestServletBase {
     }
 
     /**
-     * Invalidates the current session.
+     * Invalidates the current session. {@code signOutUrl} is in the answer only when this browser signed in through an
+     * identity provider that can be signed out of: the page goes there to end that session too.
      */
     private void handleLogout( final HttpServletRequest request, final HttpServletResponse response )
             throws IOException {
 
         LOG.debug( "POST auth/logout" );
+
+        // Read first: it depends on the session and the cookie that end below.
+        final Optional< String > signOutUrl = SsoSignOut.url( getEngine(), request );
 
         // Clear the remember-me cookie too, otherwise a logged-out user would be
         // silently re-authenticated from it on the next request.
@@ -337,6 +344,7 @@ public class AuthResource extends RestServletBase {
 
         final Map< String, Object > result = new LinkedHashMap<>();
         result.put( "success", true );
+        signOutUrl.ifPresent( url -> result.put( "signOutUrl", url ) );
 
         sendJson( response, result );
     }

@@ -90,6 +90,12 @@ public final class LoginTokenStore extends JdbcSupport {
         }, rs -> rs.getString( 1 ) );
     }
 
+    /** True when the record of this token was made by a single sign-on login; false when there is no record. */
+    public boolean isFromSso( final String token ) throws SQLException {
+        return queryOne( "SELECT origin FROM login_token WHERE token_hash = ?", ps -> ps.setString( 1, hash( token ) ),
+                rs -> rs.getString( 1 ) ).filter( Origin.SSO.column()::equals ).isPresent();
+    }
+
     public void delete( final String token ) throws SQLException {
         update( "DELETE FROM login_token WHERE token_hash = ?", ps -> ps.setString( 1, hash( token ) ) );
     }

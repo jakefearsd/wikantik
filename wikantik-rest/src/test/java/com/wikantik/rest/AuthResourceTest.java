@@ -1453,6 +1453,40 @@ class AuthResourceTest {
         assertEquals( "single sign-on", sso.get( "providerLabel" ).getAsString() );
     }
 
+    /** Behind a broker the button still names the provider the reader is sent to. */
+    @Test
+    void ssoInfo_aGoogleHintYieldsTheGoogleLabel() throws Exception {
+        final Properties props = new Properties();
+        props.setProperty( SSOConfig.PROP_OIDC_DISCOVERY_URI, "https://auth.example.com/realms/accounts" );
+        props.setProperty( SSOConfig.PROP_OIDC_IDP_HINT, "google" );
+        assertEquals( "Google", SessionInfoView.ssoProviderLabel( props ) );
+        props.setProperty( SSOConfig.PROP_OIDC_IDP_HINT, "github" );
+        assertEquals( "single sign-on", SessionInfoView.ssoProviderLabel( props ) );
+    }
+
+    @Test
+    void logoutNamesTheProvidersSignOutAddressReadBeforeTheSessionEnds() throws Exception {
+        final HttpServletRequest request = HttpMockFactory.createHttpRequest( "/api/auth/logout" );
+        Mockito.doReturn( "/logout" ).when( request ).getPathInfo();
+        Mockito.doReturn( new BufferedReader( new StringReader( "{}" ) ) ).when( request ).getReader();
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        final StringWriter sw = new StringWriter();
+        Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
+        final jakarta.servlet.http.HttpSession session = request.getSession();
+        try ( org.mockito.MockedStatic< com.wikantik.auth.sso.SsoSignOut > signOut =
+                      Mockito.mockStatic( com.wikantik.auth.sso.SsoSignOut.class ) ) {
+            signOut.when( () -> com.wikantik.auth.sso.SsoSignOut.url( Mockito.any(), Mockito.any() ) ).thenAnswer( inv -> {
+                Mockito.verify( session, Mockito.never() ).invalidate();
+                return java.util.Optional.of( "https://auth.example/logout?x=1" );
+            } );
+            servlet.doPost( request, response );
+        }
+        final JsonObject answer = gson.fromJson( sw.toString(), JsonObject.class );
+        assertTrue( answer.get( "success" ).getAsBoolean() );
+        assertEquals( "https://auth.example/logout?x=1", answer.get( "signOutUrl" ).getAsString() );
+        Mockito.verify( session ).invalidate();
+    }
+
     // ----- DELETE /api/auth/profile (self-service account deletion) -----
 
     @Test

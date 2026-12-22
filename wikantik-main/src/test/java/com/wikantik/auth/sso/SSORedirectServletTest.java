@@ -307,4 +307,48 @@ class SSORedirectServletTest {
             throw new RuntimeException( e );
         }
     }
+
+    // ---- provider down: say so instead of sending the browser to a dead address ----
+
+    @Test
+    void doGetSaysSignInIsUnavailableWhenTheProviderIsDown() throws Exception {
+        final org.pac4j.oidc.client.OidcClient client = mock( org.pac4j.oidc.client.OidcClient.class );
+        final Clients clients = mock( Clients.class );
+        when( clients.findAllClients() ).thenReturn( List.of( client ) );
+        final Config pac4jConfig = mock( Config.class );
+        when( pac4jConfig.getClients() ).thenReturn( clients );
+        final SSOConfig ssoConfig = mock( SSOConfig.class );
+        when( ssoConfig.isEnabled() ).thenReturn( true );
+        when( ssoConfig.getPac4jConfig() ).thenReturn( pac4jConfig );
+        when( ssoConfig.isOidcProviderReachable() ).thenReturn( false );
+        SSOConfigHolder.setConfig( engine, ssoConfig );
+
+        servlet.doGet( request, response );
+
+        verify( response ).sendRedirect( "/JSPWiki/login?error=sso_unavailable" );
+        verify( client, never() ).getRedirectionAction( any() );
+    }
+
+    @Test
+    void doGetAsksForTheAccountChooserOnlyWhenToldTo() throws Exception {
+        final org.pac4j.oidc.client.OidcClient client = mock( org.pac4j.oidc.client.OidcClient.class );
+        when( client.getRedirectionAction( any() ) ).thenReturn( Optional.of( new FoundAction( "https://idp.example.com/auth?a=1" ) ) );
+        final Clients clients = mock( Clients.class );
+        when( clients.findAllClients() ).thenReturn( List.of( client ) );
+        final Config pac4jConfig = mock( Config.class );
+        when( pac4jConfig.getClients() ).thenReturn( clients );
+        final SSOConfig ssoConfig = mock( SSOConfig.class );
+        when( ssoConfig.isEnabled() ).thenReturn( true );
+        when( ssoConfig.getPac4jConfig() ).thenReturn( pac4jConfig );
+        when( ssoConfig.isOidcProviderReachable() ).thenReturn( true );
+        SSOConfigHolder.setConfig( engine, ssoConfig );
+
+        when( request.getParameter( "prompt" ) ).thenReturn( "select_account" );
+        servlet.doGet( request, response );
+        verify( response ).sendRedirect( "https://idp.example.com/auth?a=1&prompt=select_account" );
+
+        when( request.getParameter( "prompt" ) ).thenReturn( "none&x=y" );
+        servlet.doGet( request, response );
+        verify( response ).sendRedirect( "https://idp.example.com/auth?a=1" );
+    }
 }

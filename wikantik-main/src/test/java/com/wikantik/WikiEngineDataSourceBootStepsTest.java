@@ -47,6 +47,7 @@ class WikiEngineDataSourceBootStepsTest {
             final String cont = ":" + FailurePolicy.CONTINUE;
             assertEquals( List.of(
                 "login-tokens" + cont,
+                "sso-identities" + cont,
                 "persistence" + abort,
                 "audit-dropped-gauge" + abort,
                 "knowledge-core" + abort,

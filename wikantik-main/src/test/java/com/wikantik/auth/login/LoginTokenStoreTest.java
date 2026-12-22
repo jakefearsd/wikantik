@@ -148,4 +148,15 @@ class LoginTokenStoreTest {
         assertEquals( 0, store.scrubExpiredHourly( NOW.plusSeconds( 60 ) ), "within the hour: skipped" );
         assertEquals( 1, store.scrubExpiredHourly( NOW.plus( Duration.ofMinutes( 61 ) ) ) );
     }
+
+    @Test
+    void aRecordSaysWhetherItCameFromSingleSignOn() throws Exception {
+        final Instant later = Instant.now().plusSeconds( 60 );
+        store.issue( "sso-token", "alice", LoginTokenStore.Origin.SSO, later );
+        store.issue( "pw-token", "alice", LoginTokenStore.Origin.PASSWORD, later );
+
+        assertTrue( store.isFromSso( "sso-token" ) );
+        assertFalse( store.isFromSso( "pw-token" ) );
+        assertFalse( store.isFromSso( "unknown" ) );
+    }
 }

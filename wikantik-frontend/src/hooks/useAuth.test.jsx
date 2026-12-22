@@ -57,6 +57,37 @@ describe('useAuth.logout', () => {
   });
 });
 
+describe('useAuth.logout after single sign-on', () => {
+  const signedOutBy = async (answer) => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    try {
+      api.getUser.mockResolvedValueOnce({ authenticated: true, username: 'janne' });
+      api.logout.mockResolvedValueOnce(answer);
+      const { result } = renderHook(() => useAuth(), { wrapper });
+      await waitFor(() => expect(result.current.user?.authenticated).toBe(true));
+      let leaving;
+      await act(async () => { leaving = await result.current.logout(); });
+      expect(result.current.user.authenticated).toBe(false);
+      return { assign, leaving };
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  };
+
+  it("visits the provider's sign-out address when the server names one", async () => {
+    const { assign, leaving } = await signedOutBy({ success: true, signOutUrl: 'https://auth.example/logout?x=1' });
+    expect(assign).toHaveBeenCalledWith('https://auth.example/logout?x=1');
+    expect(leaving).toBe(true);
+  });
+
+  it('stays on the wiki otherwise', async () => {
+    const { assign, leaving } = await signedOutBy({ success: true });
+    expect(assign).not.toHaveBeenCalled();
+    expect(leaving).toBe(false);
+  });
+});
+
 describe('useAuth identity change drops cached link previews (through the query reset)', () => {
   it('an identity change drops previews', async () => {
     api.getUser.mockResolvedValueOnce({ authenticated: true, username: 'janne' });

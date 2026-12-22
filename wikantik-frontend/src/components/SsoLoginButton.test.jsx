@@ -59,6 +59,17 @@ describe('SsoLoginButton', () => {
     expect(screen.getByText(/Signing in creates your account/i)).toBeInTheDocument();
   });
 
+  it('asks for the account chooser once after a refused sign-in', async () => {
+    sessionStorage.setItem('wikantik.sso.chooseAccount', '1');
+    api.getUser.mockResolvedValue(ENABLED_USER);
+    renderButton({ returnTo: null });
+    const link = await screen.findByTestId('sso-login-button');
+    expect(link.getAttribute('href')).toBe('/sso/login?prompt=select_account');
+    link.addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(link);
+    expect(sessionStorage.getItem('wikantik.sso.chooseAccount')).toBeNull();
+  });
+
   it('renders nothing when SSO is disabled', async () => {
     api.getUser.mockResolvedValue({
       authenticated: false,

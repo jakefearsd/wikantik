@@ -2739,6 +2739,7 @@ Deletes the signed-in user's own account (self-service). Revokes the user's API 
 |---|---|---|
 | `deleted` | boolean | Always true on success. |
 | `loginName` | string | Login name of the deleted account. |
+| `signOutUrl` | string | Only after a single sign-on login whose provider offers a sign-out address: the page to visit so that session ends too. |
 
 **Errors**
 
@@ -2794,6 +2795,7 @@ None.
 | Field | Type | Description |
 |---|---|---|
 | `success` | boolean | Always true. |
+| `signOutUrl` | string | Only after a single sign-on login whose provider offers a sign-out address: the page to visit so that session ends too. It returns to the front page. |
 
 **Errors**
 

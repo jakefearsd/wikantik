@@ -298,13 +298,13 @@ class SSOLoginModuleBindingTest {
     @ParameterizedTest
     @ValueSource( strings = { "a\u0007b", "tab\there", "nl\nx", "sp ace" } )
     void loginNamesWithControlOrWhitespaceCharactersAreUnsafe( final String name ) {
-        assertFalse( SSOLoginModule.isSafeLoginName( name ) );
+        assertFalse( SsoAccounts.isSafeLoginName( name ) );
     }
 
     @Test
     void anOrdinaryNameIsSafeAndABlankOneIsNot() {
-        assertTrue( SSOLoginModule.isSafeLoginName( "j.doe-1_x@corp" ) );
-        assertFalse( SSOLoginModule.isSafeLoginName( "" ) );
-        assertFalse( SSOLoginModule.isSafeLoginName( "   " ) );
+        assertTrue( SsoAccounts.isSafeLoginName( "j.doe-1_x@corp" ) );
+        assertFalse( SsoAccounts.isSafeLoginName( "" ) );
+        assertFalse( SsoAccounts.isSafeLoginName( "   " ) );
     }
 }

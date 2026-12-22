@@ -65,7 +65,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @RequiresPostgres
 @TestInstance( TestInstance.Lifecycle.PER_CLASS )
-abstract class AbstractJdbcUsersEngineTest {
+public abstract class AbstractJdbcUsersEngineTest {
 
     protected static final String PASSWORD = "correct-horse-battery-staple-5";
     protected static final String PREFIX = "sdn-";
@@ -76,7 +76,7 @@ abstract class AbstractJdbcUsersEngineTest {
     protected AuthorizationManager authz;
 
     @BeforeAll
-    void startDatabase() throws Exception {
+    protected void startDatabase() throws Exception {
         ds = PostgresTestDb.createDataSource();
         TestJNDIContext.initialize();
         final Context initCtx = new InitialContext();
@@ -96,7 +96,7 @@ abstract class AbstractJdbcUsersEngineTest {
     }
 
     @BeforeEach
-    void setUp() throws Exception {
+    protected void setUp() throws Exception {
         deleteTestUsers();
         engine = new TestEngine( TestEngine.getTestProperties() );
         final JDBCUserDatabase jdbc = new JDBCUserDatabase();
@@ -110,13 +110,13 @@ abstract class AbstractJdbcUsersEngineTest {
     }
 
     @AfterEach
-    void tearDown() throws Exception {
+    protected void tearDown() throws Exception {
         engine.stop();
         deleteTestUsers();
     }
 
     @AfterAll
-    void cleanUp() throws Exception {
+    protected void cleanUp() throws Exception {
         deleteTestUsers();
         // Unbind the datasource: a later engine test in this JVM would otherwise find it and wire
         // database-backed subsystems (audit, policy) it does not expect.

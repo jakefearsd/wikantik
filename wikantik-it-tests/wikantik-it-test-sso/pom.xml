@@ -40,7 +40,7 @@
     <!-- Keycloak host port reserved dynamically by build-helper
          (reserve-keycloak-port); NO static default (would shadow the
          reservation in the effective POM, breaking parallel runs). -->
-    <it-wikantik.keycloak.image>quay.io/keycloak/keycloak:26.0</it-wikantik.keycloak.image>
+    <it-wikantik.keycloak.image>quay.io/keycloak/keycloak:26.8.3</it-wikantik.keycloak.image>
   </properties>
 
   <profiles>
@@ -91,10 +91,16 @@
             <include>**/SSOLoginIT.java</include>
             <include>**/SSOEdgeCaseIT.java</include>
             <include>**/SAMLLoginIT.java</include>
+            <include>**/BrokeredSignInIT.java</include>
           </includes>
           <systemPropertyVariables>
             <it-wikantik.base.url>http://localhost:${it.wikantik.servlet.port}/${it-wikantik.context}</it-wikantik.base.url>
             <it-wikantik.oidc.issuer>http://localhost:${it-wikantik.keycloak.port}/realms/wikantik-it</it-wikantik.oidc.issuer>
+            <it-wikantik.keycloak.url>http://localhost:${it-wikantik.keycloak.port}</it-wikantik.keycloak.url>
+            <it.db.port>${it.db.port}</it.db.port>
+            <it.db.name>${it.db.name}</it.db.name>
+            <it.db.user>${it.db.user}</it.db.user>
+            <it.db.password>${it.db.password}</it.db.password>
           </systemPropertyVariables>
         </configuration>
       </plugin>
@@ -159,6 +165,9 @@
                   <KEYCLOAK_ADMIN>admin</KEYCLOAK_ADMIN>
                   <KEYCLOAK_ADMIN_PASSWORD>admin</KEYCLOAK_ADMIN_PASSWORD>
                   <KC_HEALTH_ENABLED>true</KC_HEALTH_ENABLED>
+                  <!-- Filled into the ${...} placeholders of keycloak/accounts-realm.json at import. -->
+                  <IT_KEYCLOAK_PORT>${it-wikantik.keycloak.port}</IT_KEYCLOAK_PORT>
+                  <IT_WIKI_PORT>${it.wikantik.servlet.port}</IT_WIKI_PORT>
                 </env>
                 <ports>
                   <port>${it-wikantik.keycloak.port}:8080</port>
@@ -265,6 +274,12 @@
       <groupId>${project.groupId}</groupId>
       <artifactId>wikantik-selenide-tests</artifactId>
       <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+
+    <dependency>
+      <groupId>com.google.code.gson</groupId>
+      <artifactId>gson</artifactId>
       <scope>test</scope>
     </dependency>
 

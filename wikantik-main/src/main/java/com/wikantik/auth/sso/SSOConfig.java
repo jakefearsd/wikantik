@@ -28,6 +28,7 @@ import org.pac4j.jee.adapter.JEEFrameworkAdapter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Properties;
 
 /**
@@ -57,6 +58,11 @@ public class SSOConfig {
 
     /** OIDC scopes. */
     public static final String PROP_OIDC_SCOPE = "wikantik.sso.oidc.scope";
+
+    /**
+     * The provider a broker should send readers straight to, sent as {@code kc_idp_hint} (Keycloak). Blank: not sent.
+     */
+    public static final String PROP_OIDC_IDP_HINT = "wikantik.sso.oidc.idpHint";
 
     /** SAML IdP metadata path. */
     public static final String PROP_SAML_IDP_METADATA = "wikantik.sso.saml.identityProviderMetadataPath";
@@ -107,6 +113,12 @@ public class SSOConfig {
     /** IdP claim treated as the immutable identity (account link key). */
     public static final String PROP_SSO_IDENTITY_CLAIM = "wikantik.sso.identityClaim";
 
+    /**
+     * The claim a person's existing account is linked by when a broker issues subjects of its own: the broker's copy
+     * of the subject used before (for example {@code google_sub}). Blank: the identity claim itself.
+     */
+    public static final String PROP_ACCOUNT_LINK_CLAIM = "wikantik.sso.accountLinkClaim";
+
     /** Claim mapping prefix for IdP attribute to JSPWiki field mapping. */
     public static final String PREFIX_CLAIM_MAPPING = "wikantik.sso.claimMapping.";
 
@@ -123,7 +135,13 @@ public class SSOConfig {
     private final String claimFullName;
     private final String claimEmail;
     private final String identityClaim;
+    private final String accountLinkClaim;
+    private final String oidcClientId;
+    private final String postLogoutUrl;
     private final Config pac4jConfig;
+    /** The OIDC client's settings and the check of its provider; both null when no OIDC client was built. */
+    private org.pac4j.oidc.config.OidcConfiguration oidcConfiguration;
+    private SsoProviderCheck providerCheck;
 
     /**
      * Constructs a new SSOConfig from wiki properties. When SSO is enabled, a client whose required properties are
@@ -142,6 +160,10 @@ public class SSOConfig {
         this.claimFullName = props.getProperty( PREFIX_CLAIM_MAPPING + "fullName", "name" );
         this.claimEmail = props.getProperty( PREFIX_CLAIM_MAPPING + "email", "email" );
         this.identityClaim = props.getProperty( PROP_SSO_IDENTITY_CLAIM, "sub" );
+        this.accountLinkClaim = props.getProperty( PROP_ACCOUNT_LINK_CLAIM, "" ).trim();
+        this.oidcClientId = props.getProperty( PROP_OIDC_CLIENT_ID );
+        this.postLogoutUrl = callbackUrl != null && callbackUrl.endsWith( CALLBACK_PATH )
+                ? callbackUrl.substring( 0, callbackUrl.length() - CALLBACK_PATH.length() ) + "/" : "/";
 
         if( enabled ) {
             final List< Client > clients = new ArrayList<>();
@@ -200,10 +222,21 @@ public class SSOConfig {
             // auto-selecting private_key_jwt (which requires a PrivateKeyJwtConfig).
             oidcConfig.setClientAuthenticationMethod(
                 com.nimbusds.oauth2.sdk.auth.ClientAuthenticationMethod.CLIENT_SECRET_BASIC );
+            // Always S256, not whatever the provider's metadata lists first: a client may be set to require it.
+            oidcConfig.setPkceMethod( com.nimbusds.oauth2.sdk.pkce.CodeChallengeMethod.S256 );
+            // pac4j stops trying for good after three failed reads of the discovery document; an outage must not do that.
+            oidcConfig.setMaxAttempts( -1 );
+            final String idpHint = props.getProperty( PROP_OIDC_IDP_HINT, "" ).trim();
+            if( !idpHint.isEmpty() ) {
+                oidcConfig.addCustomParam( "kc_idp_hint", idpHint );
+            }
 
             final var oidcClient = new org.pac4j.oidc.client.OidcClient( oidcConfig );
             oidcClient.setName( "OidcClient" );
+            oidcClient.setMaxAttempts( -1 );
             clients.add( oidcClient );
+            this.oidcConfiguration = oidcConfig;
+            this.providerCheck = new SsoProviderCheck( discoveryUri );
             LOG.info( "Configured OIDC client with discovery URI: {}", discoveryUri );
         } catch( final Exception e ) {
             LOG.error( "Failed to configure OIDC client", e );
@@ -302,6 +335,34 @@ public class SSOConfig {
     /** Returns the IdP claim name mapped to the JSPWiki email. */
     public String getClaimEmail() {
         return claimEmail;
+    }
+
+    /** The claim an existing account is linked by, or "" for the identity claim itself. */
+    public String getAccountLinkClaim() {
+        return accountLinkClaim;
+    }
+
+    /** The OAuth client id, or null when none is configured. */
+    String getOidcClientId() {
+        return oidcClientId;
+    }
+
+    /** Where the provider sends the browser after a sign-out: the front page, exactly as registered with the provider. */
+    String getPostLogoutUrl() {
+        return postLogoutUrl;
+    }
+
+    /**
+     * The address that ends the OIDC provider's session; empty when it names none (Google) or there is no OIDC client.
+     * May read the discovery document, so it can fail while the provider is down.
+     */
+    Optional< String > endSessionEndpoint() {
+        return oidcConfiguration == null ? Optional.empty() : Optional.ofNullable( oidcConfiguration.findLogoutUrl() );
+    }
+
+    /** False while the OIDC provider does not answer; true when there is no OIDC client to check. */
+    boolean isOidcProviderReachable() {
+        return providerCheck == null || providerCheck.isReachable();
     }
 
     /** Returns the IdP claim used as the immutable account-link identity. */

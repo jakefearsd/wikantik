@@ -123,4 +123,43 @@ class SSOConfigTest {
     void testCallbackPath() {
         Assertions.assertEquals( "/sso/callback", SSOConfig.CALLBACK_PATH );
     }
+
+    private static org.pac4j.oidc.config.OidcConfiguration oidc( final String idpHint ) {
+        final Properties p = new Properties();
+        p.setProperty( SSOConfig.PROP_SSO_ENABLED, "true" );
+        p.setProperty( SSOConfig.PROP_OIDC_DISCOVERY_URI, "https://auth.example/realms/accounts/.well-known/openid-configuration" );
+        p.setProperty( SSOConfig.PROP_OIDC_CLIENT_ID, "wikantik" );
+        p.setProperty( SSOConfig.PROP_OIDC_CLIENT_SECRET, "s" );
+        if( idpHint != null ) {
+            p.setProperty( SSOConfig.PROP_OIDC_IDP_HINT, idpHint );
+        }
+        final var client = new SSOConfig( p, "https://wiki.example/sso/callback" ).getPac4jConfig().getClients().findAllClients().get( 0 );
+        return ( ( org.pac4j.oidc.client.OidcClient ) client ).getConfiguration();
+    }
+
+    @Test
+    void theProviderHintIsSentOnlyWhenConfigured() {
+        Assertions.assertEquals( "google", oidc( " google " ).getCustomParam( "kc_idp_hint" ) );
+        Assertions.assertNull( oidc( null ).getCustomParam( "kc_idp_hint" ) );
+        Assertions.assertNull( oidc( "" ).getCustomParam( "kc_idp_hint" ) );
+    }
+
+    @Test
+    void pkceIsAlwaysS256() {
+        Assertions.assertEquals( com.nimbusds.oauth2.sdk.pkce.CodeChallengeMethod.S256, oidc( null ).getPkceMethod() );
+    }
+
+    @Test
+    void theSignOutReturnsToTheFrontPageOfTheBaseUrl() {
+        final SSOConfig config = new SSOConfig( new Properties(), "https://wiki.example/sso/callback" );
+        Assertions.assertEquals( "https://wiki.example/", config.getPostLogoutUrl() );
+        Assertions.assertTrue( config.endSessionEndpoint().isEmpty(), "no OIDC client" );
+        Assertions.assertTrue( config.isOidcProviderReachable(), "nothing to check" );
+    }
+
+    /** pac4j gives up for good after a few failed reads of the discovery document unless told otherwise. */
+    @Test
+    void anOutageNeverUsesUpTheAttemptsToReadTheDiscoveryDocument() {
+        Assertions.assertEquals( -1, oidc( null ).getMaxAttempts() );
+    }
 }

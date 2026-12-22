@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Added: sign-in through a broker such as Keycloak in front of Google. `wikantik.sso.oidc.idpHint` sends readers straight to the provider, and `wikantik.sso.accountLinkClaim` finds the accounts they already have (migration V105, table `sso_identity`). Both are blank by default. See `docs/admin/SingleSignOn.md`.
+- Added: signing out also ends the session at an OpenID Connect provider that supports it; `POST /api/auth/logout` and account deletion then answer with `signOutUrl`. **Upgrade step for Keycloak and similar providers:** register `wikantik.baseURL` + `/` as a post-logout redirect URI, or the provider shows an error page after signing out. Google is not affected.
+- Changed: an OpenID Connect sign-in is recognised by issuer and subject once it has succeeded, so a reader whose email address changed at the provider keeps their account.
+- Changed: when the wiki declines a sign-in the provider accepted, the login page says why and offers another account. It used to leave the reader signed out without a message. When the provider is down, the login page says so instead of sending the reader to an error page.
+- Changed: OpenID Connect requests always use PKCE with `S256`.
+- Fixed: an SSO sign-in whose account could not be created, for example because the login name belonged to a deleted account, was let in without an account. It is refused now, and so is a sign-in during a database error.
+- Fixed: when the wiki refused an SSO sign-in, an older remember-me cookie in the same browser could sign its owner in instead.
+- Fixed: one account row with unreadable attributes made the admin user list fail.
 - Changed: when the knowledge MCP can't create its guest session at startup, it hides every page until the restart that fixes it. It used to show all pages, restricted ones included.
 - Changed: security reports can be sent through GitHub's private vulnerability reporting, as well as by email.
 - Removed: the setting `wikantik.storeUserName`, which had no effect, and the field `relation_issue_count` with its conflict kind `RELATION_ISSUE` in `/admin/page-graph/conflicts`, which was always 0.

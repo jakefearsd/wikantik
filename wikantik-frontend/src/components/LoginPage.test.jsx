@@ -5,6 +5,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { createTestQueryClient } from '../test/queryClient';
 import { AuthProvider } from '../hooks/useAuth';
 import LoginPage from './LoginPage';
+import { api } from '../api/client';
 
 // ---------------------------------------------------------------------------
 // Mock api/client so AuthProvider.useEffect does not fire real HTTP calls.
@@ -75,6 +76,33 @@ describe('LoginPage', () => {
     expect(banner).toHaveTextContent(
       'Could not start single sign-on. Please try again.',
     );
+  });
+
+  it.each([
+    ['sso_account_exists', 'Sign in with its password instead.'],
+    ['sso_account_locked', 'This account is locked.'],
+    ['sso_refused', 'could not be matched to one account'],
+  ])('explains the refusal %s and offers another account', async (code, text) => {
+    api.logout.mockResolvedValue({ success: true });
+    renderLoginPage(`/login?error=${code}`);
+    expect(screen.getByTestId('sso-error')).toHaveTextContent(text);
+    fireEvent.click(screen.getByTestId('sso-other-account'));
+    await waitFor(() => expect(screen.queryByTestId('sso-error')).not.toBeInTheDocument());
+    expect(api.logout).toHaveBeenCalled();
+    // The provider may still be signed in to the refused account: the next try must show its account chooser.
+    expect(sessionStorage.getItem('wikantik.sso.chooseAccount')).toBe('1');
+    sessionStorage.clear();
+  });
+
+  it('says Google sign-in is unavailable while the provider is down, and keeps the password form', async () => {
+    api.getUser.mockResolvedValue({
+      authenticated: false, username: 'anonymous', roles: [],
+      sso: { enabled: true, loginUrl: '/sso/login', providerLabel: 'Google' },
+    });
+    renderLoginPage('/login?error=sso_unavailable');
+    await waitFor(() => expect(screen.getByTestId('sso-error')).toHaveTextContent('Google sign-in is unavailable right now.'));
+    expect(screen.queryByTestId('sso-other-account')).not.toBeInTheDocument();
+    expect(screen.getByTestId('login-password')).toBeInTheDocument();
   });
 
   it('shows a generic message for an unknown error code', () => {

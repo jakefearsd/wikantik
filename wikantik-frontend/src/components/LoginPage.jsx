@@ -1,17 +1,27 @@
 import { useState } from 'react';
 import { useSearchParams, useNavigate, useHref } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import SsoLoginButton from './SsoLoginButton';
+import SsoLoginButton, { askForAccountChooser } from './SsoLoginButton';
 import { HOME_PATH } from '../utils/homePage';
 
 const SSO_ERROR_MESSAGES = {
   sso_callback_failed: 'Single sign-on could not be completed. Please try signing in again.',
   no_sso_client: 'Single sign-on is not configured. Contact your administrator.',
   sso_redirect_failed: 'Could not start single sign-on. Please try again.',
+  sso_unavailable: 'Single sign-on is unavailable right now. You can still read the wiki, and sign in with a password.',
+  sso_account_exists: 'An account with this email address already exists and is not linked to this sign-in. Sign in with its password instead.',
+  sso_account_locked: 'This account is locked. Contact an administrator.',
+  sso_refused: 'This sign-in could not be matched to one account. Contact an administrator.',
 };
 
-function ssoErrorMessage(code) {
+// Refusals of a person the provider did sign in: that session would answer the next try with the same person.
+const REFUSED_CODES = ['sso_account_exists', 'sso_account_locked', 'sso_refused'];
+
+function ssoErrorMessage(code, providerLabel) {
   if (!code) return null;
+  if (code === 'sso_unavailable' && providerLabel === 'Google') {
+    return SSO_ERROR_MESSAGES[code].replace('Single sign-on', 'Google sign-in');
+  }
   return SSO_ERROR_MESSAGES[code] ?? 'Sign-in failed. Please try again.';
 }
 
@@ -34,10 +44,10 @@ function safeReturnPath(raw) {
 export default function LoginPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { login, logout, sso } = useAuth();
 
   const errorCode = searchParams.get('error');
-  const ssoMessage = ssoErrorMessage(errorCode);
+  const ssoMessage = ssoErrorMessage(errorCode, sso?.providerLabel);
   const returnPath = safeReturnPath(searchParams.get('return'));
   // The SSO servlet needs the full browser path (router basename included).
   const returnHref = useHref(returnPath ?? HOME_PATH);
@@ -46,6 +56,15 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [credError, setCredError] = useState(null);
   const [loading, setLoading] = useState(false);
+
+  const handleOtherAccount = async () => {
+    askForAccountChooser();
+    const leaving = await logout().catch((err) => {
+      console.warn('[login] signing out of the refused sign-in failed:', err?.message || err);
+      return false;
+    });
+    if (!leaving) navigate('/login', { replace: true });
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -71,6 +90,11 @@ export default function LoginPage() {
         {ssoMessage && (
           <div className="error-banner" data-testid="sso-error" style={{ marginBottom: 'var(--space-md)' }}>
             {ssoMessage}
+            {REFUSED_CODES.includes(errorCode) && (
+              <button type="button" className="btn btn-ghost" data-testid="sso-other-account" onClick={handleOtherAccount}>
+                Use a different account
+              </button>
+            )}
           </div>
         )}
 

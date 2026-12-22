@@ -255,6 +255,25 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
     }
 
     /**
+     * True when the request carries a remember-me cookie made by a single sign-on login. A failed lookup is logged and
+     * answers false.
+     */
+    public static boolean isRememberedFromSso( final Engine engine, final HttpServletRequest request ) {
+        final String uid = getLoginCookie( request );
+        final LoginTokenStore store = LoginTokens.store( engine );
+        if( uid == null || store == null ) {
+            return false;
+        }
+        try {
+            return store.isFromSso( uid );
+        } catch( final SQLException | RuntimeException e ) {
+            // The token is a bearer credential: never log it.
+            LOG.warn( "Could not read how a remember-me record was made: {}", e.getMessage(), e );
+            return false;
+        }
+    }
+
+    /**
      * Clears away the login cookie, and deletes its database record as well.
      *
      * @param engine   Engine

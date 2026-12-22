@@ -153,12 +153,13 @@ final class SessionInfoView {
 
     /**
      * Derives a display label for the SSO button from the configured OIDC
-     * discovery URI. Falls back to a generic label for SAML or unknown OIDC
+     * discovery URI, or from the provider a broker is told to send readers to. Falls back to a generic label for SAML or unknown OIDC
      * providers so the button always reads sensibly.
      */
-    private static String ssoProviderLabel( final Properties props ) {
+    static String ssoProviderLabel( final Properties props ) {
         final String discovery = props.getProperty( SSOConfig.PROP_OIDC_DISCOVERY_URI, "" ).toLowerCase( Locale.ROOT );
-        if ( discovery.contains( "google" ) ) {
+        final String hint = props.getProperty( SSOConfig.PROP_OIDC_IDP_HINT, "" ).trim();
+        if ( discovery.contains( "google" ) || "google".equalsIgnoreCase( hint ) ) {
             return "Google";
         }
         if ( discovery.contains( "facebook" ) ) {

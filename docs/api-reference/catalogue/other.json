@@ -335,6 +335,11 @@
           "field": "loginName",
           "type": "string",
           "description": "Login name of the deleted account."
+        },
+        {
+          "field": "signOutUrl",
+          "type": "string",
+          "description": "Only after a single sign-on login whose provider offers a sign-out address: the page to visit so that session ends too."
         }
       ],
       "errors": [
@@ -432,6 +437,11 @@
           "field": "success",
           "type": "boolean",
           "description": "Always true."
+        },
+        {
+          "field": "signOutUrl",
+          "type": "string",
+          "description": "Only after a single sign-on login whose provider offers a sign-out address: the page to visit so that session ends too. It returns to the front page."
         }
       ],
       "errors": [],

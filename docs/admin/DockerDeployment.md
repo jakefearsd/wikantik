@@ -230,6 +230,8 @@ Defaults below are copied from `docs/ConfigurationReference.md`; that page is au
 | `WIKANTIK_SSO_OIDC_CLIENT_SECRET` | *(blank)* | `wikantik.sso.oidc.clientSecret` | OAuth client secret — keep in `.env.prod`, never in git. |
 | `WIKANTIK_SSO_OIDC_SCOPE` | `openid profile email` | `wikantik.sso.oidc.scope` | OAuth scope string. |
 | `WIKANTIK_SSO_IDENTITY_CLAIM` | `sub` | `wikantik.sso.identityClaim` | IdP claim used as the stable identity key. Set to `preferred_username` only to deliberately trust a mutable claim. |
+| `WIKANTIK_SSO_OIDC_IDP_HINT` | *(blank)* | `wikantik.sso.oidc.idpHint` | Behind a broker such as Keycloak: the alias of the provider to send people straight to, e.g. `google`. |
+| `WIKANTIK_SSO_ACCOUNT_LINK_CLAIM` | *(blank)* | `wikantik.sso.accountLinkClaim` | Behind a broker: the claim that finds accounts made before the move, e.g. `google_sub`. See [SingleSignOn](SingleSignOn.md). |
 | `WIKANTIK_SSO_AUTO_PROVISION` | `true` | `wikantik.sso.autoProvision` | Auto-create a local profile on first SSO login. |
 | `WIKANTIK_SSO_CLAIM_LOGIN_NAME` | `preferred_username` | `wikantik.sso.claimMapping.loginName` | IdP claim mapped to the wiki login name. Google sends no `preferred_username` — set to `email` for Google OIDC. |
 | `WIKANTIK_SSO_CLAIM_FULL_NAME` | `name` | `wikantik.sso.claimMapping.fullName` | IdP claim mapped to the display name. |

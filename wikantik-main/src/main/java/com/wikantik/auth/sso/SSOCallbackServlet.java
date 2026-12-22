@@ -30,6 +30,7 @@ import com.wikantik.util.TextUtil;
 import org.pac4j.core.config.Config;
 import org.pac4j.core.engine.CallbackLogic;
 import org.pac4j.core.engine.DefaultCallbackLogic;
+import org.pac4j.core.util.Pac4jConstants;
 import org.pac4j.jee.context.JEEFrameworkParameters;
 
 import jakarta.servlet.ServletConfig;
@@ -113,6 +114,11 @@ public class SSOCallbackServlet extends HttpServlet {
             // /attach/*, so without this explicit call the SSOLoginModule never
             // runs and the React UI keeps seeing an anonymous session.
             completeLogin( request );
+            SsoSignOut.remember( request );
+            if( request.getAttribute( SsoRefusal.REQUEST_ATTRIBUTE ) instanceof SsoRefusal refusal ) {
+                sendRefusal( request, response, refusal );
+                return;
+            }
 
             logIfStillAnonymous( request, committedBeforeLogin );
             issueRememberMeCookie( request, response );
@@ -125,6 +131,19 @@ public class SSOCallbackServlet extends HttpServlet {
             LOG.warn( "SSO callback processing failed", e );
             response.sendRedirect( request.getContextPath() + "/login?error=sso_callback_failed" );
         }
+    }
+
+    /**
+     * Tells the reader why the wiki declined a sign-in the provider accepted. The landing redirect is dropped, and so is
+     * the assertion: left in the session, it would be refused again on every request.
+     */
+    private static void sendRefusal( final HttpServletRequest request, final HttpServletResponse response,
+                                     final SsoRefusal refusal ) throws IOException {
+        final HttpSession session = request.getSession( false );
+        if( session != null ) {
+            session.removeAttribute( Pac4jConstants.USER_PROFILES );
+        }
+        response.sendRedirect( request.getContextPath() + "/login?error=" + refusal.code() );
     }
 
     /** Seam for tests: translates the pac4j profile in the HTTP session into WikiSession principals. */

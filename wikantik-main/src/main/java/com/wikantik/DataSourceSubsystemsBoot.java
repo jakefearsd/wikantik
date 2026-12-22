@@ -118,7 +118,7 @@ final class DataSourceSubsystemsBoot {
 
     /**
      * The datasource-backed subsystems in their load-bearing start order, each with its failure policy: the
-     * login-tokens, connectors, collaboration, agent-reports, reader-readback and featured steps log a failure and
+     * login-tokens, sso-identities, connectors, collaboration, agent-reports, reader-readback and featured steps log a failure and
      * the sequence continues; any other step's failure abandons the rest. The steps read collaborators
      * from the {@link WiringEnv} only — never {@code getManager}, which inside a lambda would be a new frozen-rule
      * violation.
@@ -134,6 +134,12 @@ final class DataSourceSubsystemsBoot {
             BootStep.continueOnFailure( "login-tokens", env ->
                 com.wikantik.auth.login.LoginTokens.wire( engine, env.props(), env.dataSource() ),
                 e -> LOG.warn( "login token wiring failed (continuing without remember-me): {}", e.getMessage(), e ) ),
+
+            // Which account each single sign-on identity belongs to; early for the same reason. Without it a sign-in
+            // rests on the account's own sso.subject.
+            BootStep.continueOnFailure( "sso-identities", env ->
+                com.wikantik.auth.sso.SsoIdentityStore.wire( engine, env.dataSource() ),
+                e -> LOG.warn( "SSO identity wiring failed (continuing without stored identities): {}", e.getMessage(), e ) ),
 
             // The anchored-comments DAOs (PageOwnerService, MentionService) ask "does this login exist?", "who is the
             // frontmatter author of this canonical_id?" and "which login owns this users.uid?". The first and third

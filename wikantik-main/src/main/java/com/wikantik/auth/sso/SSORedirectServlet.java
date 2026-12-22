@@ -30,6 +30,7 @@ import org.pac4j.core.exception.http.HttpAction;
 import org.pac4j.core.exception.http.WithLocationAction;
 import org.pac4j.jee.context.JEEContext;
 import org.pac4j.jee.context.session.JEESessionStore;
+import org.pac4j.oidc.client.OidcClient;
 
 import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
@@ -101,6 +102,11 @@ public class SSORedirectServlet extends HttpServlet {
             }
 
             final Client client = clientOpt.get();
+            if( client instanceof OidcClient && !ssoConfig.isOidcProviderReachable() ) {
+                LOG.warn( "Single sign-on is unavailable: the identity provider does not answer" );
+                response.sendRedirect( request.getContextPath() + "/login?error=sso_unavailable" );
+                return;
+            }
             rememberReturnPath( request );
             final JEEContext webContext = new JEEContext( request, response );
             final JEESessionStore sessionStore = new JEESessionStore();
@@ -110,7 +116,7 @@ public class SSORedirectServlet extends HttpServlet {
 
             final HttpAction action = client.getRedirectionAction( callContext ).orElse( null );
             if( action instanceof WithLocationAction locationAction ) {
-                response.sendRedirect( locationAction.getLocation() );
+                response.sendRedirect( withAccountChooser( request, client, locationAction.getLocation() ) );
             } else if( action != null ) {
                 response.setStatus( action.getCode() );
             } else {
@@ -121,6 +127,18 @@ public class SSORedirectServlet extends HttpServlet {
             LOG.error( "Failed to initiate SSO redirect", e );
             response.sendRedirect( request.getContextPath() + "/login?error=sso_redirect_failed" );
         }
+    }
+
+    /**
+     * After a refused sign-in the login page asks for the provider's account chooser ({@code ?prompt=select_account}):
+     * otherwise a provider that still has a session signs the same person in again without a question. No other value
+     * is passed on.
+     */
+    private static String withAccountChooser( final HttpServletRequest request, final Client client, final String location ) {
+        if( !( client instanceof OidcClient ) || !"select_account".equals( request.getParameter( "prompt" ) ) ) {
+            return location;
+        }
+        return location + ( location.indexOf( '?' ) < 0 ? "?" : "&" ) + "prompt=select_account";
     }
 
     /**

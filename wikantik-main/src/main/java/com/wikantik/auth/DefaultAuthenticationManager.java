@@ -36,6 +36,7 @@ import com.wikantik.auth.login.WikiCallbackHandler;
 import com.wikantik.auth.sso.SSOConfig;
 import com.wikantik.auth.sso.SSOConfigHolder;
 import com.wikantik.auth.sso.SSOLoginModule;
+import com.wikantik.auth.sso.SsoRefusal;
 import com.wikantik.event.WikiEventListener;
 import com.wikantik.event.WikiEventManager;
 import com.wikantik.event.WikiSecurityEvent;
@@ -228,6 +229,9 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
         Set< Principal > principals = NO_PRINCIPALS;
         if( ssoConfig != null && ssoConfig.isEnabled() ) {
             principals = doJAASLogin( SSOLoginModule.class, handler, loginModuleOptions );
+            if( principals.isEmpty() && request.getAttribute( SsoRefusal.REQUEST_ATTRIBUTE ) != null ) {
+                return; // refused: an older remember-me cookie must not sign another account in instead
+            }
         }
 
         // Execute the container login module, then (if that fails) the cookie auth module
@@ -576,6 +580,8 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
             // (already loaded by initLoginModuleOptions) takes precedence.
             loginModuleOptions.putIfAbsent(
                 com.wikantik.auth.sso.SSOLoginModule.OPTION_IDENTITY_CLAIM, ssoConfig.getIdentityClaim() );
+            loginModuleOptions.putIfAbsent(
+                com.wikantik.auth.sso.SSOLoginModule.OPTION_LINK_CLAIM, ssoConfig.getAccountLinkClaim() );
             // Bridge the claim-mapping properties (wikantik.sso.claimMapping.*) into the
             // JAAS options the SSOLoginModule actually reads. Without these, the module
             // falls back to its hard-coded defaults (e.g. preferred_username for the login

@@ -20,13 +20,13 @@ package com.wikantik.auth.sso;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import com.wikantik.api.core.Engine;
 import com.wikantik.auth.WikiPrincipal;
 import com.wikantik.auth.login.AbstractLoginModule;
 import com.wikantik.auth.login.HttpRequestCallback;
 import com.wikantik.auth.login.WikiEngineCallback;
 import org.pac4j.core.profile.UserProfile;
 import org.pac4j.core.util.Pac4jConstants;
+import org.pac4j.oidc.profile.OidcProfile;
 
 import javax.security.auth.callback.Callback;
 import javax.security.auth.callback.UnsupportedCallbackException;
@@ -75,6 +75,13 @@ public class SSOLoginModule extends AbstractLoginModule {
     public static final String OPTION_IDENTITY_CLAIM = "sso.identityClaim";
 
     /**
+     * LoginModule option key for the claim that carries the id a person's existing account is linked by
+     * ({@code wikantik.sso.accountLinkClaim}): a broker's copy of the subject the provider behind it uses. Blank means
+     * the identity claim itself.
+     */
+    public static final String OPTION_LINK_CLAIM = "sso.accountLinkClaim";
+
+    /**
      * LoginModule option key for the IdP claim mapped to JSPWiki full name.
      */
     public static final String OPTION_CLAIM_FULL_NAME = "sso.claimFullName";
@@ -103,31 +110,15 @@ public class SSOLoginModule extends AbstractLoginModule {
             handler.handle( callbacks );
             final UserProfile profile = requireSessionProfile( rcb.getRequest() );
 
-            // Extract the login name from the profile using configured claim mappings
-            final String loginName = resolveLoginName( profile );
-            if( !isSafeLoginName( loginName ) ) {
-                throw new FailedLoginException( "SSO profile login name is missing or unsafe." );
-            }
-
-            // Identity is keyed on the immutable subject claim, not the (mutable)
-            // login name. A login may only bind to a name that is unused or already
-            // SSO-linked to this same subject — never silently adopt a local account.
-            final Engine engine = ecb.getEngine();
-            final String subject = resolveSubject( profile );
-            if( !SSOAccountRules.isLinkAllowed( engine, loginName, subject ) ) {
-                throw new FailedLoginException(
-                    "SSO identity '" + loginName + "' collides with an existing non-SSO account." );
-            }
-
-            SSOAccountRules.rejectLockedAccount( engine, loginName );
-
+            final String loginName = new SsoAccounts( ecb.getEngine() ).signIn( readClaims( profile ), profile );
             LOG.debug( "SSO login succeeded for user: {}", loginName );
             principals.add( new WikiPrincipal( loginName, WikiPrincipal.LOGIN_NAME ) );
-
-            SSOAccountRules.provisionLocalProfile( engine, loginName, subject, profile );
-
             return true;
 
+        } catch( final SsoSignInRefused e ) {
+            // The JAAS layer reports a refusal only as "no principals"; SSOCallbackServlet reads the reason here.
+            rcb.getRequest().setAttribute( SsoRefusal.REQUEST_ATTRIBUTE, e.refusal() );
+            throw e;
         } catch( final IOException e ) {
             LOG.error( "IOException during SSO login: {}", e.getMessage() );
             return false;
@@ -160,13 +151,21 @@ public class SSOLoginModule extends AbstractLoginModule {
         return profile;
     }
 
-    /** Resolves the immutable subject claim used to verify account ownership. */
-    private String resolveSubject( final UserProfile profile ) {
-        final String subject = firstScalar( profile.getAttribute( getOption( OPTION_IDENTITY_CLAIM, "sub" ) ) );
-        // No subject claim present: fall back to the login name. The collision
-        // guard still holds because an SSO-linked account stores its real subject
-        // in ATTR_SSO_SUBJECT, which a subject-less assertion cannot match.
-        return subject != null ? subject : resolveLoginName( profile );
+    /**
+     * Reads the person from the assertion. Without the identity claim the login name stands in for the subject, and
+     * then there is no lasting identity to remember: an account linked to a real subject still never matches it.
+     */
+    private SsoClaims readClaims( final UserProfile profile ) {
+        final String loginName = resolveLoginName( profile );
+        final String asserted = firstScalar( profile.getAttribute( getOption( OPTION_IDENTITY_CLAIM, "sub" ) ) );
+        final String subject = asserted != null ? asserted : loginName;
+        final String issuer = asserted != null && profile instanceof OidcProfile
+                ? firstScalar( profile.getAttribute( "iss" ) ) : null;
+        final String linkClaim = getOption( OPTION_LINK_CLAIM, "" ).trim();
+        // The broker is the OIDC provider; a SAML assertion never carries its link claim.
+        final boolean brokered = !linkClaim.isEmpty() && profile instanceof OidcProfile;
+        final String linkSubject = brokered ? firstScalar( profile.getAttribute( linkClaim ) ) : subject;
+        return new SsoClaims( issuer, subject, linkSubject, brokered, loginName );
     }
 
     /**
@@ -200,7 +199,7 @@ public class SSOLoginModule extends AbstractLoginModule {
 
         final String claimValue = firstScalar( profile.getAttribute( claimName ) );
         if( claimValue != null ) {
-            // Intentionally return even if blank — isSafeLoginName will reject it, skipping the username/id fallback.
+            // Intentionally return even if blank — the login-name check will reject it, skipping the username/id fallback.
             return claimValue;
         }
 
@@ -210,21 +209,6 @@ public class SSOLoginModule extends AbstractLoginModule {
         }
 
         return profile.getId();
-    }
-
-    /** Maximum accepted login-name length; matches the user store's column width. */
-    private static final int MAX_LOGIN_NAME_LENGTH = 100;
-
-    /**
-     * A resolved login name is safe only if it is non-blank, within the store's
-     * length bound, and free of whitespace and ISO control characters. Rejecting
-     * here stops a hostile IdP claim from minting a malformed {@link WikiPrincipal}.
-     */
-    static boolean isSafeLoginName( final String loginName ) {
-        if( loginName == null || loginName.isBlank() || loginName.length() > MAX_LOGIN_NAME_LENGTH ) {
-            return false;
-        }
-        return loginName.chars().noneMatch( c -> Character.isWhitespace( c ) || Character.isISOControl( c ) );
     }
 
     /**

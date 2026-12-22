@@ -147,9 +147,9 @@ export default function UserPreferencesPage() {
     setDeleteError(null);
     setDeleting(true);
     try {
-      await deleteAccount.mutateAsync(confirmName);
-      await logout();
-      navigate(HOME_PATH);
+      const deleted = await deleteAccount.mutateAsync(confirmName);
+      const leaving = await logout({ signOutUrl: deleted?.signOutUrl });
+      if (!leaving) navigate(HOME_PATH);
     } catch (err) {
       setDeleteError(err.body?.message || err.message || 'Failed to delete account');
     } finally {

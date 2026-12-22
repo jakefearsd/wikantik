@@ -2,13 +2,14 @@
   "realm": "wikantik-it",
   "enabled": true,
   "sslRequired": "none",
+  "editUsernameAllowed": true,
   "clients": [
     {
-      "clientId": "wikantik-oidc",
+      "clientId": "accounts-broker",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
-      "secret": "wikantik-oidc-secret",
+      "secret": "accounts-broker-secret",
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": true,
       "redirectUris": ["*"],
@@ -76,6 +77,24 @@
       "firstName": "OIDC",
       "lastName": "Tester",
       "attributes": { "uid": ["1"] },
+      "credentials": [{ "type": "password", "value": "testpass", "temporary": false }]
+    },
+    {
+      "username": "mover",
+      "enabled": true,
+      "email": "mover@example.com",
+      "emailVerified": true,
+      "firstName": "Broker",
+      "lastName": "Mover",
+      "credentials": [{ "type": "password", "value": "testpass", "temporary": false }]
+    },
+    {
+      "username": "janne",
+      "enabled": true,
+      "email": "janne@example.com",
+      "emailVerified": true,
+      "firstName": "Broker",
+      "lastName": "Janne",
       "credentials": [{ "type": "password", "value": "testpass", "temporary": false }]
     }
   ]

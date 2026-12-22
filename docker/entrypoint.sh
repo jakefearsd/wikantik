@@ -90,7 +90,10 @@
 #   WIKANTIK_SSO_OIDC_CLIENT_ID  OAuth client id
 #   WIKANTIK_SSO_OIDC_CLIENT_SECRET  OAuth client secret (sensitive)
 #   WIKANTIK_SSO_OIDC_SCOPE      OAuth scope (default "openid profile email")
+#   WIKANTIK_SSO_OIDC_IDP_HINT   provider a broker sends people straight to, e.g. "google" (default none)
 #   WIKANTIK_SSO_IDENTITY_CLAIM  identity claim (default "sub")
+#   WIKANTIK_SSO_ACCOUNT_LINK_CLAIM  broker claim that finds accounts from before the move,
+#                                e.g. "google_sub" (default none)
 #   WIKANTIK_SSO_AUTO_PROVISION  "true" to auto-create profiles (default true)
 #   WIKANTIK_SSO_CLAIM_LOGIN_NAME IdP claim mapped to wiki login name
 #                                (default preferred_username; Google sends none,
@@ -539,6 +542,9 @@ fi
 #   WIKANTIK_SSO_OIDC_SCOPE         optional; default "openid profile email".
 #   WIKANTIK_SSO_IDENTITY_CLAIM     optional; default "sub" (immutable subject). Set to
 #                                   preferred_username only to deliberately trust a mutable claim.
+#   WIKANTIK_SSO_OIDC_IDP_HINT      optional; for a broker (Keycloak): the provider alias to go straight to.
+#   WIKANTIK_SSO_ACCOUNT_LINK_CLAIM optional; for a broker: the claim carrying the subject accounts were
+#                                   linked by before (google_sub). People must not be able to edit it there.
 #   WIKANTIK_SSO_AUTO_PROVISION     optional; default "true" (create a local profile on first login).
 # The OAuth redirect_uri is derived as wikantik.baseURL + /sso/callback, so
 # WIKANTIK_BASE_URL must be the public https origin registered with the provider.
@@ -552,7 +558,9 @@ wikantik.sso.oidc.discoveryUri = ${WIKANTIK_SSO_OIDC_DISCOVERY_URI:-}
 wikantik.sso.oidc.clientId = ${WIKANTIK_SSO_OIDC_CLIENT_ID:-}
 wikantik.sso.oidc.clientSecret = ${WIKANTIK_SSO_OIDC_CLIENT_SECRET:-}
 wikantik.sso.oidc.scope = ${WIKANTIK_SSO_OIDC_SCOPE:-openid profile email}
+wikantik.sso.oidc.idpHint = ${WIKANTIK_SSO_OIDC_IDP_HINT:-}
 wikantik.sso.identityClaim = ${WIKANTIK_SSO_IDENTITY_CLAIM:-sub}
+wikantik.sso.accountLinkClaim = ${WIKANTIK_SSO_ACCOUNT_LINK_CLAIM:-}
 wikantik.sso.autoProvision = ${WIKANTIK_SSO_AUTO_PROVISION:-true}
 wikantik.sso.claimMapping.loginName = ${WIKANTIK_SSO_CLAIM_LOGIN_NAME:-preferred_username}
 wikantik.sso.claimMapping.fullName = ${WIKANTIK_SSO_CLAIM_FULL_NAME:-name}

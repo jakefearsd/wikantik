@@ -5,7 +5,7 @@ OpenID Connect (OIDC) and/or SAML 2.0 service provider. This is the
 **authoritative operator reference** for configuring SSO. The implementation
 lives in `wikantik-main/src/main/java/com/wikantik/auth/sso/` (`SSOConfig`,
 `SSOLoginModule`, `SSOCallbackServlet`, `SSORedirectServlet`,
-`SSOAutoProvisionService`). The historical design notes in
+`SSOAutoProvisionService`, `SsoAccounts`, `SsoSignOut`). The historical design notes in
 [OAuthImplementation.md](../archive/OAuthImplementation.md) and [FullOAuth.md](../archive/FullOAuth.md)
 are superseded and kept only for context.
 
@@ -15,9 +15,13 @@ query parameter; falls back to the first configured client), requests a
 redirection action from it, and sends the browser to the Identity Provider. If
 SSO is disabled or unconfigured it responds 404; configuration errors respond
 500; no matching client redirects to `/login?error=no_sso_client`; any other
-failure redirects to `/login?error=sso_redirect_failed`. **`SSOCallbackServlet`
+failure redirects to `/login?error=sso_redirect_failed`. For OIDC it first checks
+that the provider answers (the result is reused for a minute, an outage for 15
+seconds) and otherwise redirects to `/login?error=sso_unavailable`; reading and
+password sign-in do not depend on the provider. **`SSOCallbackServlet`
 (`/sso/callback`)** receives the IdP response; a failure there redirects to
-`/login?error=sso_callback_failed`.
+`/login?error=sso_callback_failed`, and a sign-in the wiki itself declines to one of
+the codes under [Refused sign-ins](#refused-sign-ins).
 
 SSO coexists with traditional username/password login — it is purely additive.
 When enabled, the SPA login page shows a provider button alongside the local
@@ -55,6 +59,46 @@ IdPs such as Google reject any query string on the `redirect_uri`.
 > URL is derived from it. If it is unset, callbacks fall back to a relative URL
 > and OIDC `redirect_uri` validation will fail.
 
+## Keycloak in front of Google
+
+With several sites sharing one sign-in, the wiki signs readers in through a broker
+(Keycloak) that passes them on to Google:
+
+```properties
+wikantik.sso.oidc.discoveryUri = https://auth.example.com/realms/accounts/.well-known/openid-configuration
+wikantik.sso.oidc.clientId = wikantik
+wikantik.sso.oidc.clientSecret = <client-secret>
+# The alias of the Google provider in the realm: readers never see a Keycloak page.
+wikantik.sso.oidc.idpHint = google
+# The claim in which the realm passes on Google's own id for the person.
+wikantik.sso.accountLinkClaim = google_sub
+wikantik.sso.claimMapping.loginName = email
+```
+
+In the realm:
+
+- The client is confidential, code flow only, PKCE `S256` (the wiki always sends it).
+  Redirect URI: `wikantik.baseURL + /sso/callback`. Post-logout redirect URI:
+  `wikantik.baseURL + /`, for example `https://wiki.example.com/`.
+- An importer on the Google provider copies `sub` to the user attribute `google_sub`
+  at every sign-in, and a mapper puts it in the ID token.
+- **Only administrators may edit `google_sub`.** Whoever can set it can sign in to
+  another reader's account.
+- Do not let the realm link a new Google account to an existing person by email address
+  (the default first-login flow offers this). An address can get a new owner. The wiki
+  drops a remembered identity when `google_sub` changes, but the realm should not mix
+  the two people in the first place.
+
+Keycloak gives every person a `sub` of its own, so without `accountLinkClaim` every
+reader who signed in with Google before the move would be refused. With it they keep
+their account, also when their email address has changed since. Before switching, check
+that no two accounts have the same `sso.subject`.
+
+**Going back** means restoring the Google settings, clearing `idpHint` and setting
+`accountLinkClaim = sub`. Accounts keep Google's id in `sso.subject`, those made through
+Keycloak included, and with `sub` as the link claim they are found under any email
+address. With it blank, only an account whose login name still equals the address is.
+
 ## Property reference
 
 All properties live in `wikantik-custom.properties` (or
@@ -68,6 +112,7 @@ All properties live in `wikantik-custom.properties` (or
 | `wikantik.sso.type` | `oidc` | `oidc`, `saml`, or `both`. |
 | `wikantik.sso.autoProvision` | `true` | Create a local profile on first successful SSO login. |
 | `wikantik.sso.identityClaim` | `sub` | IdP claim treated as the immutable account-link key. See [Identity binding](#identity-binding-and-account-linking). |
+| `wikantik.sso.accountLinkClaim` | *(blank)* | Behind a broker: the claim that finds accounts made before the move. Blank: `identityClaim` itself. |
 | `wikantik.baseURL` | — | Public HTTPS origin; the `/sso/callback` URL is derived from it. Required. |
 
 ### OIDC
@@ -82,9 +127,10 @@ other configured clients still load).
 | `wikantik.sso.oidc.clientId` | — | OAuth client ID from the provider console. **Required.** |
 | `wikantik.sso.oidc.clientSecret` | — | OAuth client secret (sensitive — keep out of git). **Required.** |
 | `wikantik.sso.oidc.scope` | `openid profile email` | Space-delimited scopes. |
+| `wikantik.sso.oidc.idpHint` | *(blank)* | Behind a broker: the alias of the provider to go straight to, sent as `kc_idp_hint`. `google` also labels the button Google. |
 
 Client authentication is pinned to `client_secret_basic` to keep pac4j from
-auto-selecting `private_key_jwt`.
+auto-selecting `private_key_jwt`. Every request uses PKCE with `S256`.
 
 ### SAML 2.0
 
@@ -120,9 +166,10 @@ OIDC IdP; Google needs `loginName` remapped to `email` (it sends no
 | `wikantik.sso.claimMapping.email` | `email` | Email |
 
 `SSOLoginModule` does not read `wikantik.sso.*` itself. It reads JAAS options
-(`sso.claimLoginName`, `sso.claimFullName`, `sso.claimEmail`, `sso.identityClaim`).
-When `wikantik.sso.enabled = true`, `DefaultAuthenticationManager.initSSOConfig`
-copies the `wikantik.sso.claimMapping.*` and `wikantik.sso.identityClaim` values
+(`sso.claimLoginName`, `sso.claimFullName`, `sso.claimEmail`, `sso.identityClaim`,
+`sso.accountLinkClaim`). When `wikantik.sso.enabled = true`, `DefaultAuthenticationManager.initSSOConfig`
+copies the `wikantik.sso.claimMapping.*`, `wikantik.sso.identityClaim` and
+`wikantik.sso.accountLinkClaim` values
 into those options at startup, so you set them once under `wikantik.sso.*` and
 need no extra step. If you set an option explicitly as
 `wikantik.loginModule.options.sso.claimLoginName` (or `.sso.claimFullName`,
@@ -158,12 +205,52 @@ SSO links an IdP identity to a local account on the claim named by
 `wikantik.sso.identityClaim` (default `sub`, the IdP's immutable subject).
 Set it to `preferred_username` **only** to deliberately trust a mutable claim.
 
-- Auto-provisioned profiles are stamped with an `sso.subject` marker attribute.
+`SsoAccounts` looks for the account in this order:
+
+1. **A known identity.** The table `sso_identity` holds, per issuer and subject, the
+   account that person signed in to before. The account's own login name is used,
+   whatever the login-name claim says now. A row counts only while the account's
+   `sso.subject` is what it was when the row was made: changing or clearing it (SCIM
+   `externalId` does) ends the link, and so does another value of `accountLinkClaim` in a
+   later sign-in. OIDC only; SAML relies on step 2.
+2. **A linked account.** `sso.subject` equals the person's subject and the login name
+   matches; or, with `accountLinkClaim` set, `sso.subject` equals that claim's value,
+   under any login name. The link claim applies to OIDC only.
+3. **A new account**, when the login name is free. If it cannot be created, the sign-in is
+   refused.
+
+An error while reading accounts refuses the sign-in; it never counts as "no account".
+
+- Auto-provisioned profiles are stamped with an `sso.subject` marker attribute: the
+  value of `accountLinkClaim` when that is set and present, else the subject.
 - **SSO never adopts a pre-existing non-SSO-linked local account of the same
   name.** A name collision against an account without a matching `sso.subject`
   marker **fails closed** (login is refused) rather than silently taking over
   the account.
 - Concurrent first-login provisioning is idempotent.
+
+### Refused sign-ins
+
+The provider accepted the person and the wiki did not. Nobody is signed in, the login
+page says why, and "Use a different account" ends the provider's session too. The
+next sign-in then asks for the provider's account chooser (`prompt=select_account`).
+
+| `/login?error=` | Meaning |
+|---|---|
+| `sso_account_exists` | The login name belongs to an account that is not linked to this person, typically a password account. |
+| `sso_account_locked` | The person's account is locked or deactivated. |
+| `sso_refused` | Several accounts carry the same `sso.subject` (the log names them), the provider sent no usable login name, or no account could be created, for example because a deleted account had that login name. |
+
+## Signing out
+
+Signing out ends the wiki's session and its remember-me cookie. If the reader signed in
+through an OIDC provider that has an `end_session_endpoint` (Keycloak does, Google does
+not), the answer of `POST /api/auth/logout` also carries `signOutUrl` and the page goes
+there, which ends the provider's session and returns to the front page. Otherwise the next
+sign-in would let the same person straight back in. After a restart the session lives on
+by the remember-me cookie, without the ID token, and Keycloak then asks the person to
+confirm. Google's own session is never ended. While the provider is down, or when
+`wikantik.baseURL` is not an absolute address, only the wiki's session ends.
 
 ## Security behaviour
 
@@ -190,6 +277,8 @@ In Docker deployments, the entrypoint injects SSO properties from
 | `WIKANTIK_SSO_OIDC_CLIENT_SECRET` | `wikantik.sso.oidc.clientSecret` |
 | `WIKANTIK_SSO_OIDC_SCOPE` | `wikantik.sso.oidc.scope` |
 | `WIKANTIK_SSO_IDENTITY_CLAIM` | `wikantik.sso.identityClaim` |
+| `WIKANTIK_SSO_OIDC_IDP_HINT` | `wikantik.sso.oidc.idpHint` |
+| `WIKANTIK_SSO_ACCOUNT_LINK_CLAIM` | `wikantik.sso.accountLinkClaim` |
 | `WIKANTIK_SSO_AUTO_PROVISION` | `wikantik.sso.autoProvision` |
 | `WIKANTIK_SSO_CLAIM_LOGIN_NAME` | `wikantik.sso.claimMapping.loginName` |
 | `WIKANTIK_SSO_CLAIM_FULL_NAME` | `wikantik.sso.claimMapping.fullName` |
@@ -211,7 +300,9 @@ HTTPS origin (Google SSO is live in production behind cloudflared at
 |---------|--------------|
 | `redirect_uri_mismatch` from the IdP | Registered redirect URI ≠ `baseURL` + `/sso/callback`, or `wikantik.baseURL` unset/incorrect. |
 | Login succeeds but the wiki login name is the numeric `sub` | `claimMapping.loginName` not mapped to `email` for a provider (e.g. Google) that omits `preferred_username`. |
+| Every reader is refused with `sso_account_exists` after moving to a broker | `wikantik.sso.accountLinkClaim` is unset, or the broker does not put that claim in the ID token. |
+| The provider shows an error page after signing out | `wikantik.baseURL` + `/` is not registered as a post-logout redirect URI. |
 | SSO login refused for a known user | Name collides with a non-SSO local account lacking the `sso.subject` marker — fail-closed by design. Link or rename the local account. |
 | SAML assertion rejected on `Destination` mismatch | ACS URL / `serviceProviderMetadataPath` not aligned with the public callback URL; confirm HTTP-Redirect binding. |
 | Mapped claims appear ignored | `wikantik.sso.enabled` is not `true` (the bridge runs only then), a `wikantik.loginModule.options.sso.*` override is set, or Tomcat was not restarted after the change. |
-| Server starts fine, but every SSO login redirects to `sso_redirect_failed` — and the boot log has a line like `OIDC discovery self-check FAILED for <uri> after 3 attempts: ... — the identity provider was UNREACHABLE from this host on every attempt (check outbound network egress / DNS / TLS)` (or the "reachable but did not return its discovery document" / "not a valid OIDC discovery document" variants) | `OidcDiscoverySelfCheck` probes the OIDC discovery URL at startup, on a background daemon thread (up to 3 attempts, 2 seconds apart, 10-second timeout each) — it never blocks or fails boot, it only logs, and only when every attempt has failed. pac4j itself fetches discovery **lazily** on the first `/sso/login` request and caches it, so without this log line a lost egress path (firewall, DNS, proxy) looks like the app started healthy and only breaks when a user actually tries to log in. Fix egress/DNS/TLS to the discovery URL (or correct `wikantik.sso.oidc.discoveryUri`) and restart — a lazy pac4j fetch means a config fix alone, without a restart, may not clear a bad cached state. |
+| Server starts fine, but every SSO login redirects to `sso_unavailable` — and the boot log has a line like `OIDC discovery self-check FAILED for <uri> after 3 attempts: ... — the identity provider was UNREACHABLE from this host on every attempt (check outbound network egress / DNS / TLS)` (or the "reachable but did not return its discovery document" / "not a valid OIDC discovery document" variants) | `OidcDiscoverySelfCheck` probes the OIDC discovery URL at startup, on a background daemon thread (up to 3 attempts, 2 seconds apart, 10-second timeout each) — it never blocks or fails boot, it only logs, and only when every attempt has failed. pac4j itself fetches discovery **lazily** on the first `/sso/login` request and caches it, so without this log line a lost egress path (firewall, DNS, proxy) looks like the app started healthy and only breaks when a user actually tries to log in. Fix egress/DNS/TLS to the discovery URL (or correct `wikantik.sso.oidc.discoveryUri`) and restart — a lazy pac4j fetch means a config fix alone, without a restart, may not clear a bad cached state. |

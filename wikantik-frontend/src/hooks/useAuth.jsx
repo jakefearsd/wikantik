@@ -106,7 +106,11 @@ export function AuthProvider({ children }) {
     return result;
   };
 
-  const logout = async () => {
+  // Resolves to true when the browser is leaving for the identity provider's sign-out address, which ends that session
+  // too and comes back to the front page: the caller must then not navigate. `signOutUrl` is for a caller that already
+  // has the address (account deletion, whose own answer carries it because the session is gone afterwards).
+  const logout = async ({ signOutUrl } = {}) => {
+    let leaveFor = signOutUrl;
     // Flip local state to anonymous unconditionally. The POST invalidates
     // the server session; we don't depend on its response completing, and
     // we don't rely on refresh() running, because either can be dropped
@@ -114,10 +118,14 @@ export function AuthProvider({ children }) {
     // leave the UI stuck on an authenticated badge pointing at a dead
     // session.
     try {
-      await api.logout();
+      const result = await api.logout();
+      leaveFor = result?.signOutUrl || leaveFor;
     } finally {
       setUser({ authenticated: false, username: 'anonymous', roles: [] });
     }
+    if (!leaveFor) return false;
+    window.location.assign(leaveFor);
+    return true;
   };
 
   return (

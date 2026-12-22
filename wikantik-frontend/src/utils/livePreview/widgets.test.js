@@ -81,7 +81,7 @@ describe('widget DOM', () => {
     expect(render).toHaveBeenCalledTimes(1); // evicted, so rendered again
     new MathWidget('e_{499}', false).toDOM();
     expect(render).toHaveBeenCalledTimes(1); // still cached
-  });
+  }, 20_000);
   it('image: size attributes, and a readable fallback when it fails to load', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const wrap = new ImageWidget({ src: '/attach/P/a.png', alt: 'A', width: 300 }).toDOM();

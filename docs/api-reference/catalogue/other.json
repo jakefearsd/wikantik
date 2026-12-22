@@ -427,7 +427,7 @@
       "method": "POST",
       "path": "/api/auth/logout",
       "pattern": "/api/auth/*",
-      "summary": "Ends the session: invalidates it and clears the remember-me cookie. The response also carries a Clear-Site-Data header.",
+      "summary": "Ends the session: invalidates it and clears the remember-me cookie. The response also carries a Clear-Site-Data header for the browser's storage; cookies of other sites on the domain are left alone.",
       "auth": "anonymous",
       "authNote": "Always succeeds, signed in or not. (web.xml also lists /api/auth/logout, but only to attach the Clear-Site-Data filter.)",
       "rateTier": "standard",

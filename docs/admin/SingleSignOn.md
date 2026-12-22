@@ -85,7 +85,9 @@ In the realm:
 - **Only administrators may edit `google_sub`.** Whoever can set it can sign in to
   another reader's account.
 - Do not let the realm link a new Google account to an existing person by email address
-  (the default first-login flow offers this). An address can get a new owner. The wiki
+  (the default first-login flow offers this). Give the provider a first-login flow with one
+  step, `Create User If Unique`, set to `Required`: a person whose address is taken is then
+  refused. An address can get a new owner. The wiki
   drops a remembered identity when `google_sub` changes, but the realm should not mix
   the two people in the first place.
 

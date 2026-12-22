@@ -4,6 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Wikantik</title>
+    <script>
+      // Back from signing out at the identity provider (useAuth, chooseOtherAccount): go straight on to its account
+      // chooser, before anything is drawn.
+      try {
+        var goOnTo = sessionStorage.getItem( 'wikantik.sso.goOnTo' );
+        if ( goOnTo ) {
+          sessionStorage.removeItem( 'wikantik.sso.goOnTo' );
+          if ( /^\/(?:[\w.-]+\/)*sso\/login\?prompt=select_account$/.test( goOnTo ) ) { window.location.replace( goOnTo ); }
+        }
+      } catch ( _ ) { /* storage unavailable: load the page as usual */ }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <script>

@@ -101,29 +101,22 @@ describe('useAuth.chooseOtherAccount', () => {
 
   const anonymous = { authenticated: false, username: 'anonymous', roles: [], sso: SSO };
   const mounted = async () => {
-    const { result, unmount } = renderHook(() => useAuth(), { wrapper });
+    const { result } = renderHook(() => useAuth(), { wrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
-    return { result, unmount };
+    return { result };
   };
 
-  it("ends the provider's session and, back on the wiki, goes on to the account chooser once", async () => {
+  it("ends the provider's session and leaves the chooser's address for the page it comes back to", async () => {
     api.getUser.mockResolvedValue(anonymous);
     // What the browser does on the server's answer (Clear-Site-Data): anything stored before it is gone.
     api.logout.mockImplementationOnce(async () => {
       sessionStorage.clear();
       return { success: true, signOutUrl: 'https://auth.example/logout' };
     });
-    const first = await mounted();
-    await act(async () => { await first.result.current.chooseOtherAccount(); });
+    const { result } = await mounted();
+    await act(async () => { await result.current.chooseOtherAccount(); });
     expect(assign.mock.calls).toEqual([['https://auth.example/logout']]);
-    first.unmount();
-
-    const back = await mounted();
-    expect(assign).toHaveBeenLastCalledWith(CHOOSER);
-    back.unmount();
-
-    await mounted();
-    expect(assign).toHaveBeenCalledTimes(2);
+    expect(sessionStorage.getItem('wikantik.sso.goOnTo')).toBe(CHOOSER);
   });
 
   it('goes straight to the account chooser when the provider has no sign-out address', async () => {
@@ -140,14 +133,6 @@ describe('useAuth.chooseOtherAccount', () => {
     const { result } = await mounted();
     await act(async () => { await result.current.chooseOtherAccount(); });
     expect(assign.mock.calls).toEqual([[CHOOSER]]);
-  });
-
-  it('does not take a person who is signed in by now to the chooser', async () => {
-    sessionStorage.setItem('wikantik.sso.chooseAccount', '1');
-    api.getUser.mockResolvedValue({ authenticated: true, username: 'janne', sso: SSO });
-    await mounted();
-    expect(assign).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem('wikantik.sso.chooseAccount')).toBeNull();
   });
 });
 

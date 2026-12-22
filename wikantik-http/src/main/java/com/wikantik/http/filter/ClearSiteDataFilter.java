@@ -16,12 +16,13 @@
 package com.wikantik.http.filter;
 
 /**
- * Clear-Site-Data: Allows websites to request that browsers clear specific
- * browsing data (e.g., cookies, storage, cache) associated with the site.
+ * Clear-Site-Data: asks the browser to drop what this wiki stored in it, on sign-out. Not {@code "cookies"}: a browser
+ * clears those for the whole registrable domain, which would sign the person out of every other product on it. The
+ * wiki ends its own session and expires its own remember-me cookie itself.
  */
 public class ClearSiteDataFilter extends SingleValueHeaderFilter {
 
     public ClearSiteDataFilter() {
-        super( "Clear-Site-Data", "CSDValue", "\"cookies\", \"storage\"" );
+        super( "Clear-Site-Data", "CSDValue", "\"storage\"" );
     }
 }

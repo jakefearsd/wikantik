@@ -19,6 +19,7 @@
 package com.wikantik.its.sso;
 
 import com.codeborne.selenide.Condition;
+import com.codeborne.selenide.Selenide;
 
 import static com.codeborne.selenide.Selenide.$;
 
@@ -30,5 +31,15 @@ public class KeycloakLoginPage {
         $( "#username" ).shouldBe( Condition.visible ).setValue( username );
         $( "#password" ).shouldBe( Condition.visible ).setValue( password );
         $( "#kc-login" ).click();
+    }
+
+    /** Ends the browser's session in the realm {@code issuer}, if there is one, through Keycloak's own sign-out page. */
+    static void signOut( final String issuer ) {
+        Selenide.open( issuer + "/protocol/openid-connect/logout" );
+        $( "#kc-page-title" ).shouldBe( Condition.visible );
+        if( $( "#kc-logout" ).exists() ) {
+            $( "#kc-logout" ).click();
+            $( "#kc-logout" ).should( Condition.disappear );
+        }
     }
 }

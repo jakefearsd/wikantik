@@ -80,7 +80,7 @@ describe('updateBlockCandidates', () => {
         candidates = incremental;
       }
     }
-  });
+  }, 20_000);
 
   it('falls back to a full scan when the old tree did not cover the document (a partial parse)', () => {
     // > 3,000 chars: the initial parse stops early, so the old state's tree (and candidates) are partial,

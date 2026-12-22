@@ -25,6 +25,7 @@ import com.wikantik.its.WithIntegrationTestSetup;
 import com.wikantik.its.environment.Env;
 import com.wikantik.pages.spa.ViewWikiPage;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openqa.selenium.Cookie;
 import org.openqa.selenium.support.ui.WebDriverWait;
@@ -161,6 +162,8 @@ public class SSOLoginIT extends WithIntegrationTestSetup {
 
         // Leave no signed-in browser behind for whichever test runs next.
         $( "[data-testid=user-badge-logout]" ).shouldBe( Condition.visible, Duration.ofSeconds( 10 ) ).click();
+        // A session restored by the cookie has no ID token to show, so the broker asks before it signs the person out.
+        $( "#kc-logout" ).shouldBe( Condition.visible, Duration.ofSeconds( 10 ) ).click();
         $( "[data-testid=user-badge][data-authenticated=false]" )
             .shouldBe( Condition.visible, Duration.ofSeconds( 10 ) );
     }
@@ -199,10 +202,16 @@ public class SSOLoginIT extends WithIntegrationTestSetup {
             .shouldBe( Condition.visible, Duration.ofSeconds( 10 ) );
     }
 
+    /** Every test starts signed out at the provider; signing out of the wiki ends the broker's session, not this one. */
+    @BeforeEach
+    void signedOutAtTheProvider() {
+        KeycloakLoginPage.signOut( IDP_ISSUER );
+    }
+
     /**
      * The way out of a refused sign-in is one click, to the provider's account chooser. Only a real browser shows this:
-     * it obeys the {@code Clear-Site-Data} header of the sign-out answer, which wipes the page's storage and, for the
-     * whole site, the cookies, the broker's included.
+     * it obeys the {@code Clear-Site-Data} header of the sign-out answer, which wipes this wiki's storage. The header
+     * must leave cookies alone: a browser clears them for the whole registrable domain, so for every product on it.
      */
     @Test
     void aRefusedReaderGetsToTheAccountChooserWithOneClick() {
@@ -214,12 +223,18 @@ public class SSOLoginIT extends WithIntegrationTestSetup {
             new KeycloakLoginPage().submit( Env.LOGIN_JANNE_USERNAME, "testpass" );
             $( "[data-testid=sso-error]" ).shouldBe( Condition.visible, Duration.ofSeconds( 15 ) );
 
+            // Keycloak stands in for Google, but knows no account chooser: with a session it would answer at once.
+            KeycloakLoginPage.signOut( IDP_ISSUER );
+            Selenide.open( baseUrl() + "/login?error=sso_account_exists" );
+            WebDriverRunner.getWebDriver().manage().addCookie( new Cookie( "neighbour", "stays", "/" ) );
             $( "[data-testid=" + button + "]" ).shouldBe( Condition.visible, Duration.ofSeconds( 10 ) ).click();
 
             new WebDriverWait( WebDriverRunner.getWebDriver(), Duration.ofSeconds( 15 ) )
                 .withMessage( button + " leads to the provider with the wish for an account chooser" )
                 .until( driver -> driver.getCurrentUrl().startsWith( IDP_ISSUER )
                               && driver.getCurrentUrl().contains( "prompt=select_account" ) );
+            Assertions.assertNotNull( WebDriverRunner.getWebDriver().manage().getCookieNamed( "neighbour" ),
+                "signing out of the wiki leaves the cookies of other products alone" );
         }
     }
 

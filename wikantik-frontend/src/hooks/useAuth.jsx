@@ -11,8 +11,9 @@ const AuthContext = createContext(null);
 // disappears when the /api/auth/user probe is in flight or fails transiently.
 const SSO_CACHE_KEY = 'wikantik.sso';
 
-// Set for the trip to the provider's sign-out address: back on the wiki, go on to the account chooser.
-const CHOOSE_ACCOUNT_KEY = 'wikantik.sso.chooseAccount';
+// Set for the trip to the provider's sign-out address, which ends at the front page: where to go on to from there.
+// Read by the first script in index.html.
+const GO_ON_TO_KEY = 'wikantik.sso.goOnTo';
 
 const accountChooser = (sso) => `${sso.loginUrl}?prompt=select_account`;
 
@@ -50,10 +51,6 @@ export function AuthProvider({ children }) {
         if (data && data.sso) {
           setSso(data.sso);
           writeCachedSso(data.sso);
-        }
-        if (sessionStorage.getItem(CHOOSE_ACCOUNT_KEY)) {
-          sessionStorage.removeItem(CHOOSE_ACCOUNT_KEY);
-          if (data?.sso?.enabled && !data.authenticated) window.location.assign(accountChooser(data.sso));
         }
         return data;
       })
@@ -134,7 +131,7 @@ export function AuthProvider({ children }) {
       return null;
     });
     // Only now: the answer to signing out carries Clear-Site-Data, which wipes the storage of this site.
-    if (signOutUrl) sessionStorage.setItem(CHOOSE_ACCOUNT_KEY, '1');
+    if (signOutUrl) sessionStorage.setItem(GO_ON_TO_KEY, accountChooser(sso));
     window.location.assign(signOutUrl || accountChooser(sso));
     return true;
   };

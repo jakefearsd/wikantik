@@ -114,7 +114,7 @@ The usual error body:
 | PUT | [`/api/auth/profile`](#put-apiauthprofile) | session | Updates the signed-in user's own profile (display name, email, bio, editor preference, password) and returns the updated profile. Only the keys present in the body are applied. |
 | DELETE | [`/api/auth/profile`](#delete-apiauthprofile) | session | Deletes the signed-in user's own account (self-service). Revokes the user's API keys and group memberships, ends the session, keeps past page edits. |
 | POST | [`/api/auth/login`](#post-apiauthlogin) | anonymous | Signs in with a login name and password. On success the response sets the session cookie (and, when cookie authentication is enabled, a signed remember-me cookie) that later calls reuse. |
-| POST | [`/api/auth/logout`](#post-apiauthlogout) | anonymous | Ends the session: invalidates it and clears the remember-me cookie. The response also carries a Clear-Site-Data header. |
+| POST | [`/api/auth/logout`](#post-apiauthlogout) | anonymous | Ends the session: invalidates it and clears the remember-me cookie. The response also carries a Clear-Site-Data header for the browser's storage; cookies of other sites on the domain are left alone. |
 | POST | [`/api/auth/reset-password`](#post-apiauthreset-password) | anonymous | Starts a password reset: emails a newly generated random password to the account with that email address and flags the account to change it at next login. More than 3 attempts per email address per hour are silently ignored (the same success body is returned and nothing is sent). |
 | GET | [`/api/self/apikeys`](#get-apiselfapikeys) | session | Lists the signed-in user's own active API keys (metadata only; the token and its hash are never returned). |
 | POST | [`/api/self/apikeys`](#post-apiselfapikeys) | session | Creates an API key bound to the caller's own account. The plaintext token is in the response once and cannot be retrieved later. Success is HTTP 201. |
@@ -2782,7 +2782,7 @@ Signs in with a login name and password. On success the response sets the sessio
 
 ### `POST /api/auth/logout`
 
-Ends the session: invalidates it and clears the remember-me cookie. The response also carries a Clear-Site-Data header.
+Ends the session: invalidates it and clears the remember-me cookie. The response also carries a Clear-Site-Data header for the browser's storage; cookies of other sites on the domain are left alone.
 
 **Auth:** `anonymous` (Always succeeds, signed in or not. (web.xml also lists /api/auth/logout, but only to attach the Clear-Site-Data filter.)). **Rate tier:** `standard`. **Served by:** `AuthResource`, mapped at `/api/auth/*`.
 

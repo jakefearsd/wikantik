@@ -81,7 +81,7 @@ class SecurityHeaderFilterTest {
                         "STSValue" ),
                 Arguments.of( ClearSiteDataFilter.class,
                         "Clear-Site-Data",
-                        "\"cookies\", \"storage\"",
+                        "\"storage\"",
                         "CSDValue" )
         );
     }

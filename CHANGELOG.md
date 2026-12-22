@@ -13,6 +13,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Changed: OpenID Connect requests always use PKCE with `S256`.
 - Fixed: an SSO sign-in whose account could not be created, for example because the login name belonged to a deleted account, was let in without an account. It is refused now, and so is a sign-in during a database error.
 - Fixed: when the wiki refused an SSO sign-in, an older remember-me cookie in the same browser could sign its owner in instead.
+- Fixed: signing out of the wiki also cleared the cookies of every other site on the same registered domain, which signed the person out there. It now clears only what the wiki itself stored.
 - Fixed: one account row with unreadable attributes made the admin user list fail.
 - Changed: when the knowledge MCP can't create its guest session at startup, it hides every page until the restart that fixes it. It used to show all pages, restricted ones included.
 - Changed: security reports can be sent through GitHub's private vulnerability reporting, as well as by email.

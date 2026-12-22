@@ -43,9 +43,11 @@ public interface PageViewGate {
 
     /**
      * Permits every page. Used as the backward-compatible default for the existing tool
-     * constructors and in tests that are not exercising ACLs. The startup wiring always injects a
-     * real guest-backed gate; {@code ALLOW_ALL} is the fail-safe only if a guest session cannot be
-     * constructed (which is logged).
+     * constructors and in tests that are not exercising ACLs. The startup wiring never
+     * uses it: it injects a guest-backed gate, or {@link #DENY_ALL} when that cannot be built.
      */
     PageViewGate ALLOW_ALL = slug -> true;
+
+    /** Hides every page. The startup wiring falls back to it when no guest session can be built. */
+    PageViewGate DENY_ALL = slug -> false;
 }

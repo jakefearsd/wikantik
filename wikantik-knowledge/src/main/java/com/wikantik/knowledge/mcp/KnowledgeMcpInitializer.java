@@ -323,22 +323,20 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
      * Uses the request-free guest session + {@code PermissionFilter.canAccessQuietly} pattern that
      * the public RDF/ontology surface uses, so only anonymously-viewable pages are returned.
      *
-     * <p>If the guest session cannot be built (effectively unreachable — {@code engine} is already
-     * confirmed healthy above), it logs loudly and degrades to {@link PageViewGate#ALLOW_ALL} rather
-     * than breaking all retrieval; the alternative (deny-all) would silently disable the whole
-     * surface. The construction is deterministic for a healthy engine.
+     * <p>If the guest session cannot be built, nothing can tell a public page from a restricted one, so
+     * the gate is {@link PageViewGate#DENY_ALL}: the endpoint shows no page until the wiki is restarted,
+     * and the error log says why.
      */
-    private static PageViewGate guestViewGate( final Engine engine ) {
+    static PageViewGate guestViewGate( final Engine engine ) {
         try {
             final var guest = com.wikantik.WikiSession.guestSession( engine );
             final var permFilter = new com.wikantik.auth.permissions.PermissionFilter( engine );
             return slug -> slug != null && !slug.isBlank()
                     && permFilter.canAccessQuietly( guest, slug, "view" );
         } catch ( final RuntimeException e ) {
-            LOG.error( "Knowledge MCP: could not build guest view-gate — retrieval ACL enforcement is "
-                    + "DISABLED (degraded to allow-all); restricted pages may be exposed: {}",
-                    e.getMessage(), e );
-            return PageViewGate.ALLOW_ALL;
+            LOG.error( "Knowledge MCP: could not build the guest view-gate, so every page is hidden from "
+                    + "/knowledge-mcp until the wiki is restarted: {}", e.getMessage(), e );
+            return PageViewGate.DENY_ALL;
         }
     }
 

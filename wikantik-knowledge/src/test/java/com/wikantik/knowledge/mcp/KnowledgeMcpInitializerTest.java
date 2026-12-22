@@ -19,6 +19,7 @@
 package com.wikantik.knowledge.mcp;
 
 import com.wikantik.WikiEngine;
+import com.wikantik.WikiSession;
 import com.wikantik.api.knowledge.ContextRetrievalService;
 import com.wikantik.api.spi.EngineSPI;
 import com.wikantik.api.spi.Wiki;
@@ -28,6 +29,7 @@ import jakarta.servlet.ServletContextEvent;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
@@ -68,6 +70,21 @@ class KnowledgeMcpInitializerTest {
         }
         verify( ctx, never() ).addFilter( any( String.class ), any( jakarta.servlet.Filter.class ) );
         verify( ctx, never() ).addServlet( any( String.class ), any( jakarta.servlet.Servlet.class ) );
+    }
+
+    /** No guest session means no way to tell public pages from restricted ones, so nothing may be shown. */
+    @Test
+    void guestViewGate_hidesEveryPageWhenTheGuestSessionCannotBeBuilt() {
+        final WikiEngine engine = mock( WikiEngine.class );
+        try ( final MockedStatic< WikiSession > sessions = mockStatic( WikiSession.class ) ) {
+            sessions.when( () -> WikiSession.guestSession( engine ) )
+                    .thenThrow( new IllegalStateException( "no guest session" ) );
+
+            final PageViewGate gate = KnowledgeMcpInitializer.guestViewGate( engine );
+
+            assertFalse( gate.canView( "Main" ) );
+            assertFalse( gate.canView( null ) );
+        }
     }
 
     // -----------------------------------------------------------------------

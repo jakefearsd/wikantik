@@ -13,7 +13,7 @@
 ## Test plan
 
 - [ ] Unit tests pass: `mvn clean install -T 1C -DskipITs`
-- [ ] Integration tests pass: `bin/run-tests.sh --parallel 4` (canonical gate — unit phase + the 5 default IT modules; the raw `mvn -Pintegration-tests -fae` reactor is a slower sequential fallback)
+- [ ] The gate passes: `bin/run-tests.sh --parallel 3` (unit phase, static checks and the five default integration-test modules; plain `bin/run-tests.sh` runs the IT phase sequentially)
 - [ ] Manual verification (describe what you exercised in the running wiki):
 - [ ] If schema changed: new `Vxxx__<desc>.sql` migration is included and idempotent
 - [ ] If a `bin/` script changed: its `--help` still produces useful output

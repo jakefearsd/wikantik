@@ -1,7 +1,7 @@
 # Wikantik Deployment with Docker
 
 This guide is for operators who deploy Wikantik as a Docker Compose stack, locally
-or on a remote host (docker1-style: build locally, push over ssh, host bind mounts).
+or on a remote host (the single-host path: build or pull the image, ship it over ssh, keep pages in a host bind mount).
 It covers the production topology and release pipeline, configuration through `.env`,
 data persistence, first deploys and release upgrades, rollback, backups, disaster
 recovery, security posture, and initialising the database from a dump.
@@ -57,19 +57,18 @@ project name `repo` when deployed with `bin/remote.sh`):
 | `wikantik` | `wikantik:latest` (the released image) | Tomcat 11 / JDK 25, the wiki application |
 | `backup` | `postgres:19.x-alpine`, pinned by digest | Scheduled `pg_dump` and page-tree tarball |
 
-The production stack bundles no embedder. On docker1, embeddings come from
-`radeongpuembedder`, a separate compose project on the same host (Ollama on the iGPU,
-published on `:11434`; since 2026-11-14). The prod overlay maps `host.docker.internal` to the
-host, and `.env.prod` sets `WIKANTIK_EMBEDDING_BASE_URL=http://host.docker.internal:11434`.
-Any other embedder that serves the same model works too (the shared GPU host
-`http://inference.lan:11434` served it before); after switching, force a full re-embed
+The production stack bundles no embedder. In the reference deployment, embeddings come from
+a separate Ollama compose project on the same host (on the iGPU, published on `:11434`). The
+prod overlay maps `host.docker.internal` to the host, and `.env.prod` sets
+`WIKANTIK_EMBEDDING_BASE_URL=http://host.docker.internal:11434`. Any other embedder that serves
+the same model works too; after switching, force a full re-embed
 (`POST /admin/content/reindex-embeddings`), because vectors from different hardware are close
 but not identical. If the embedding endpoint is unreachable the query embedder fails closed
 to BM25 (see §4).
 
-Monitoring is external: a jakemon Grafana Alloy agent on the host scrapes `/metrics` and
-ships logs to the central stack on host `docker2`. There is no in-repo observability
-stack.
+Monitoring is external: a Grafana Alloy agent on the host scrapes `/metrics` and
+ships logs to a central Prometheus, Loki and Grafana stack. There is no in-repo
+observability stack.
 
 On every start, `docker/entrypoint.sh` renders `wikantik-custom.properties`, `ROOT.xml`
 and `wikantik-mcp.properties` from `.env`, then runs `migrate.sh` (idempotent) before
@@ -136,7 +135,7 @@ automates the whole sequence; see [BackupAndRecovery.md](BackupAndRecovery.md).
 
 ### Cloud topology
 
-This guide describes the docker1 topology (`docker-compose.prod.yml`, host bind mounts,
+This guide describes the single-host topology (`docker-compose.prod.yml`, host bind mounts,
 the docker0-bridge database port). The Terraform-driven single-VM topology for AWS and GCP
 swaps the local build for a GHCR image pull, adds Caddy or cloudflared ingress and an
 optional CPU embedding sidecar as compose profiles, and updates through a pull-based
@@ -150,7 +149,7 @@ curl -fsS http://HOST:8080/api/health | jq            # engine + database + sear
 ```
 
 The container healthcheck polls `http://localhost:8080/api/health`. A deploy is healthy
-when that returns HTTP 200 with `status` of `UP`.
+when that returns HTTP 200: `status` is `UP`, or `DEGRADED` when one check is impaired (`DOWN` is 503).
 
 ## Application Endpoints
 
@@ -211,7 +210,7 @@ Defaults below are copied from `docs/ConfigurationReference.md`; that page is au
 
 | Variable | Default | Maps to | Purpose |
 |---|---|---|---|
-| `WIKANTIK_DENSE_BACKEND` | `lucene-hnsw` | `wikantik.search.dense.backend` | `lucene-hnsw`, `inmemory`, or `pgvector`. `lucene-hnsw` (the default since 2.3.1) is in-process Lucene HNSW ANN — it replaced the O(N) brute-force scan that was ~60 % of search CPU on docker1; `inmemory` is the exact brute-force scan (with Vector API SIMD), fine for dev/small corpora and the rollback; `pgvector` keeps the index server-side and becomes the win when you split the DB to its own host. See [ScalingCharacterization.md](../developer/ScalingCharacterization.md) for the dense-backend trade-offs. |
+| `WIKANTIK_DENSE_BACKEND` | `lucene-hnsw` | `wikantik.search.dense.backend` | `lucene-hnsw`, `inmemory`, or `pgvector`. `lucene-hnsw` (the default since 2.3.1) is in-process Lucene HNSW ANN — it replaced the O(N) brute-force scan that was ~60 % of search CPU on the reference host; `inmemory` is the exact brute-force scan (with Vector API SIMD), fine for dev/small corpora and the rollback; `pgvector` keeps the index server-side and becomes the win when you split the DB to its own host. See [ScalingCharacterization.md](../developer/ScalingCharacterization.md) for the dense-backend trade-offs. |
 | `WIKANTIK_DENSE_EF_SEARCH` | `100` | `wikantik.search.dense.pgvector.ef_search` | Only used when `WIKANTIK_DENSE_BACKEND=pgvector`. HNSW recall/latency knob; higher = better recall, more CPU. |
 | `WIKANTIK_LUCENE_DIRECTORY` | `nio` | `wikantik.search.lucene.directory.kind` | Lucene index backend: `nio` (NIOFSDirectory — read syscall + buffer copy) or `mmap` (MMapDirectory — page-cache-served, but pays the JVM's per-access MemorySession overhead under high concurrency). On hardware where the OS page cache already serves Lucene reads, `nio` wins; on disk-bound deploys, `mmap` is Lucene's recommended default. |
 | `WIKANTIK_ANALYTICS_WEBSITE_ID`, `WIKANTIK_ANALYTICS_UPSTREAM` | unset (off) | `wikantik.analytics.website.id`, `wikantik.analytics.upstream` | Reader analytics (Umami). A non-empty website id switches it on; the upstream is the Umami base URL the `/analytics` proxy relays to. See [WikantikOperations](WikantikOperations.md) section 1.15. |
@@ -242,8 +241,8 @@ Defaults below are copied from `docs/ConfigurationReference.md`; that page is au
 | `WIKANTIK_EMBEDDING_COMMIT_BATCH_SIZE` | `256` | `wikantik.search.embedding.commit-batch-size` | Rows committed per transaction during an embedding backfill. A full backfill is hours of CPU inference; this bounds how much of it an interruption discards. Lower it (e.g. `64`) on a host where long runs get interrupted — a commit is sub-millisecond next to seconds-per-chunk inference, so there is no throughput cost. Must be > 0; the app refuses to start on a non-positive value. |
 | `WIKANTIK_SCIM_TOKEN` | *(none — SCIM denies all requests)* | JVM system property `wikantik.scim.token` (not `wikantik-custom.properties`) | SCIM bearer token, sensitive. Injected via `CATALINA_OPTS -D`, not the properties file, because `ScimAccessFilter` reads it exclusively as a system property. Must match `[A-Za-z0-9+/=_-]+` (hex/base64 only) — the entrypoint refuses to boot on a violating value (`catalina.sh` word-splits `CATALINA_OPTS`, so spaces/shell metacharacters would silently corrupt it). Generate with `openssl rand -hex 32`. |
 | `WIKANTIK_CONNECTORS_CRYPTO_KEY` | *(blank — credential store stays disabled)* | `wikantik.connectors.crypto.key` | Base64-encoded 32-byte AES-256 key for the connector credential store (GitHub token / Confluence API token / Google Drive client secret+refresh token at rest). |
-| `PROXY_REMOTE_IP_HEADER` | `CF-Connecting-IP` | JVM system property `wikantik.proxy.remoteIpHeader`, consumed by `RemoteIpValve` in `docker/config/server.xml` | Reverse-proxy header carrying the real client IP. **Always injected**, unconditionally — Tomcat's `${...}` substitution has no default-value syntax, so an unset property would leave the literal `${wikantik.proxy.remoteIpHeader}` string as the header name and silently break client-IP resolution. Set to `X-Forwarded-For` for Caddy/nginx/ALB/GCLB (e.g. the cloud overlay's `caddy` ingress profile); leave at the default for Cloudflare-fronted deployments (docker1, or the cloud overlay's `cloudflared` profile). Must match `[A-Za-z0-9-]+` — the entrypoint refuses to boot on a violating value. |
-| `WIKANTIK_JVM_MAX_RAM_PERCENTAGE` | *(none — the image default of 70 stands)* | JVM flag `-XX:MaxRAMPercentage`, appended to `CATALINA_OPTS` | The Java heap's share of the container memory limit, from 1 to 99 (decimals allowed). Appended after the image's own `-XX:MaxRAMPercentage=70.0`, and the JVM applies the last one. Lower it when you raise the memory limit for off-heap headroom (metaspace, thread stacks, cached Lucene/TDB2 index pages); otherwise the heap takes 70% of the increase. docker1 prod runs 3G at `50`, set in `docker-compose.prod.yml`. The entrypoint refuses to boot on a malformed value. |
+| `PROXY_REMOTE_IP_HEADER` | `CF-Connecting-IP` | JVM system property `wikantik.proxy.remoteIpHeader`, consumed by `RemoteIpValve` in `docker/config/server.xml` | Reverse-proxy header carrying the real client IP. **Always injected**, unconditionally — Tomcat's `${...}` substitution has no default-value syntax, so an unset property would leave the literal `${wikantik.proxy.remoteIpHeader}` string as the header name and silently break client-IP resolution. Set to `X-Forwarded-For` for Caddy/nginx/ALB/GCLB (e.g. the cloud overlay's `caddy` ingress profile); leave at the default for Cloudflare-fronted deployments (the reference deployment, or the cloud overlay's `cloudflared` profile). Must match `[A-Za-z0-9-]+` — the entrypoint refuses to boot on a violating value. |
+| `WIKANTIK_JVM_MAX_RAM_PERCENTAGE` | *(none — the image default of 70 stands)* | JVM flag `-XX:MaxRAMPercentage`, appended to `CATALINA_OPTS` | The Java heap's share of the container memory limit, from 1 to 99 (decimals allowed). Appended after the image's own `-XX:MaxRAMPercentage=70.0`, and the JVM applies the last one. Lower it when you raise the memory limit for off-heap headroom (metaspace, thread stacks, cached Lucene/TDB2 index pages); otherwise the heap takes 70% of the increase. The reference production host runs 3G at `50`, set in `docker-compose.prod.yml`. The entrypoint refuses to boot on a malformed value. |
 | `WIKANTIK_INDEXNOW_API_KEY` | *(blank — IndexNow disabled)* | `wikantik.indexnow.apiKey` | IndexNow verification key for `ping_search_engines` (Bing/Yandex). The same value must be served publicly at `<baseURL>/<key>.txt`. |
 | `MCP_USERS` | `curator` | *(env only — for compose healthcheck context)* | Informational; records which user accounts are expected MCP callers. |
 | `MCP_RATE_LIMIT_GLOBAL` | `500` | `mcp.ratelimit.global` | Global requests-per-**second** cap across all MCP clients (1-second sliding window in `SlidingWindowRateLimiter`). |
@@ -347,9 +346,9 @@ State lives in several places, with deliberately different storage:
   startup) and the ontology TDB2 store; see
   [WikantikOperations.md](WikantikOperations.md#12-containerized-deployment-recommended-for-production)
   for the TDB2 growth note.
-- **Embedding model cache** — none in the prod stack: the embedding model lives on the
-  shared GPU inference host (the `ollama-models` volume went away with the sidecar on
-  2026-10-15).
+- **Embedding model cache** — none in the prod stack: the model lives with the external
+  embedder. (The cloud overlay's optional `embeddings` profile keeps it in the
+  `ollama-models` volume.)
 - **JFR profiling recordings** — named volume `wikantik-profiling` (prod
   overlay only), mounted at `/var/wikantik/profiling`. JFR recordings started
   via `POST /admin/profiling/jfr/start` land here; download them with
@@ -467,7 +466,7 @@ bin/cut-release.sh X.Y.Z
 bin/deploy-release.sh X.Y.Z
 ```
 
-On a host in the **blue/green topology** (opt-in, `bin/remote.sh topology bluegreen`; production stays single until stage E) the same commands drive two lease-mode slots behind a Caddy proxy: `deploy` releases into the spare slot and hands over, and `rollback` hands back to the spare. The overlay is `docker-compose.bluegreen.yml`, and `bin/bluegreen.sh` owns the topology. See [WikantikOperations §1.17](WikantikOperations.md#117-bluegreen-topology-stages-d-and-e).
+On a host in the **blue/green topology** (opt-in: a host stays single until you run `bin/remote.sh topology bluegreen`) the same commands drive two lease-mode slots behind a Caddy proxy: `deploy` releases into the spare slot and hands over, and `rollback` hands back to the spare. The overlay is `docker-compose.bluegreen.yml`, and `bin/bluegreen.sh` owns the topology. See [WikantikOperations §1.17](WikantikOperations.md#117-bluegreen-topology-stages-d-and-e).
 
 `bin/remote.sh rollback` re-promotes the previous image at any time. The one
 case that is **not** a plain image swap is a Postgres major-version change
@@ -493,24 +492,23 @@ bin/remote.sh restore REMOTE_PATH                     # sidecar restore + restar
 
 ### Monitoring
 
-Monitoring is handled by the external **jakemon** stack — a Grafana Alloy agent on each host pushing metrics and logs to a central Prometheus + Loki + Grafana on host **docker2**. The wikantik container exposes `/metrics`, which jakemon scrapes. There is no in-repo observability stack.
+Monitoring is handled by an external stack: a Grafana Alloy agent on each host pushes metrics and logs to a central Prometheus, Loki and Grafana. The wikantik container exposes `/metrics`, which the agent scrapes. (The reference deployment uses the Simple Agility **jakemon** stack.) There is no in-repo observability stack.
 
 ## 4. External services
 
 The base compose stack bundles PostgreSQL + pgvector; the **prod overlay**
 (`docker-compose.prod.yml`) adds only the backup sidecar. Everything else is external,
-including embeddings: the CPU-only Ollama sidecar the prod overlay carried from 2026-07-21
-was dropped on 2026-10-15, and production now embeds on the shared GPU inference host.
+including embeddings: the prod overlay has no embedding sidecar.
 
 | Service | Status | Endpoint |
 |---|---|---|
 | **PostgreSQL + pgvector** | Bundled (`db` service) | `db:5432` (internal) |
-| **Ollama — embeddings** | External — `radeongpuembedder` on the same host (its own compose project; not bundled, no `depends_on`, so the wiki fails closed to BM25 if it is unreachable) | Set `WIKANTIK_EMBEDDING_BASE_URL` in `.env` to a name that resolves from the container: `http://host.docker.internal:11434` on docker1, or another embedder such as `http://inference.lan:11434`. The `ini/wikantik.properties` default `http://localhost:11434` is the container itself. The embedder must serve the model named by `wikantik.search.embedding.model` |
+| **Ollama — embeddings** | External: an Ollama on the same host in the reference deployment (its own compose project; not bundled, no `depends_on`, so the wiki fails closed to BM25 if it is unreachable) | Set `WIKANTIK_EMBEDDING_BASE_URL` in `.env` to a name that resolves from the container: `http://host.docker.internal:11434` for an Ollama on the Docker host, or another embedder such as `http://<embedder-host>:11434`. The `ini/wikantik.properties` default `http://localhost:11434` is the container itself. The embedder must serve the model named by `wikantik.search.embedding.model` |
 | **TLS terminator / reverse proxy** | External, optional | `RemoteIpValve` reads the client IP from `PROXY_REMOTE_IP_HEADER` (default `CF-Connecting-IP`; set to `X-Forwarded-For` for Caddy/nginx/ALB/GCLB — see the env-var table in §1) |
 
-The baked-in default for `wikantik.search.embedding.backend` is `ollama` — the container must reach
-the Ollama endpoint for hybrid-retrieval features. Set it to `disabled`
-(via a `wikantik-custom.properties` override) if you do not run those.
+The baked-in default for `wikantik.search.embedding.backend` is `ollama` (the only value), so the container must
+reach an Ollama endpoint for hybrid retrieval. Without one, search falls back to BM25. To switch embeddings off
+deliberately, set `WIKANTIK_GENAI_MODE=none` in `.env` (see [CostTiers.md](CostTiers.md)).
 
 ## 5. Coexisting bare-metal and container stacks
 

@@ -10,7 +10,7 @@ its triggers.
 | Workflow | Trigger | Runner | Role |
 |----------|---------|--------|------|
 | `release.yml` | push of a `v*.*.*` tag | GitHub-hosted | **The release pipeline** — builds, publishes, releases |
-| `quality-gates.yml` | push to `main`, weekly schedule (Mondays 04:00 UTC), manual | GitHub-hosted | `static-gates`, `shell-tests` (includes the Markdown relative-links step) and `osv-scan` on every push; the Java unit suite (`unit-tests`) only on the weekly schedule and on manual dispatch; `report-failures` opens one issue per red job |
+| `quality-gates.yml` | push to `main`, weekly schedule (Mondays 04:00 UTC), manual | GitHub-hosted | `static-gates`, `shell-tests` (includes the Markdown relative-links step), `drill-tests` and `osv-scan` on every push; the Java unit suite (`unit-tests`) only on the weekly schedule and on manual dispatch; `report-failures` opens one issue per red job |
 | `codeql.yml` | `workflow_dispatch` (manual) | GitHub-hosted | Security scanning, on demand |
 | `ci-cd.yml` | `workflow_dispatch` (manual) | `self-hosted` | Legacy build-and-deploy — dormant (no runner registered) |
 | `staging-deploy.yml` | `workflow_dispatch` (manual) | `self-hosted` | Legacy staging deploy — dormant (no runner registered) |
@@ -34,7 +34,8 @@ path is `release.yml` + the `bin/` wrappers below.
 | Job | Runs on | What it does |
 |-----|---------|--------------|
 | `static-gates` | push, manual | `mvn -B -T 1C clean install -DskipTests`; the complexity ratchet (`mvn -B -fn pmd:check -Pcomplexity-gate`, passing only if the reactor prints `BUILD SUCCESS`); frontend ESLint; `npm audit signatures`; `npm audit`; a check that `package-lock.json` is unchanged; Vitest with the coverage thresholds |
-| `shell-tests` | push, manual | Seeds `.env` from `.env.example`, runs every `bin/tests/test-*.sh`, then the **Markdown relative links** step: `python3 bin/check-md-links.py` |
+| `shell-tests` | push, manual | Seeds `.env` from `.env.example`, runs every `bin/tests/test-*.sh` except the blue/green drill suite, runs the load-harness unit tests (`node --test loadtest/*.test.mjs`), then the **Markdown relative links** step: `python3 bin/check-md-links.py` |
+| `drill-tests` | push, manual | `bin/tests/test-bluegreen-drill.sh`, the blue/green drill runner against stubs. It has its own job because it is timing-bound and takes about nine minutes |
 | `osv-scan` | push, manual | CycloneDX SBOM (all scopes, including test) plus the npm lockfile, scanned with OSV-Scanner using `osv-scanner.toml` |
 | `unit-tests` | weekly schedule, manual (skipped on push) | `mvn -B clean install -DskipITs -Dtests.requireDocker=true -Pcoverage`: the full unit suite plus the per-module coverage floors; 120-minute timeout |
 | `report-failures` | after the jobs above, on `main` | Opens or comments on one issue per red job and closes it when that job next passes; a job skipped by the event leaves its issue untouched |

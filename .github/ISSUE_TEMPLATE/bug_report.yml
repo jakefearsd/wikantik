@@ -1,7 +1,7 @@
 name: Bug report
 description: Something doesn't work the way it should.
 title: "[bug] "
-labels: ["bug", "needs-triage"]
+labels: ["bug"]
 body:
   - type: markdown
     attributes:
@@ -10,7 +10,7 @@ body:
         sections below — issues with full repro detail get fixed faster.
 
         For **security vulnerabilities**, do not file a public issue —
-        see [SECURITY.md](../SECURITY.md) for the private reporting
+        see the [security policy](https://github.com/jakefearsd/wikantik/security/policy) for the private reporting
         channel.
 
   - type: input
@@ -18,7 +18,7 @@ body:
     attributes:
       label: Version
       description: The Wikantik version (release tag) or git SHA you're running.
-      placeholder: "v1.0.0  /  fc556e9ba"
+      placeholder: "2.9.23  /  fc556e9ba"
     validations:
       required: true
 
@@ -28,7 +28,7 @@ body:
       label: Deployment path
       options:
         - Bare-metal Tomcat (bin/deploy-local.sh)
-        - Container (bin/container.sh / docker compose)
+        - Container (bin/container.sh or docker compose)
         - Other (please describe)
     validations:
       required: true
@@ -44,8 +44,8 @@ body:
       placeholder: |
         Ubuntu 24.04
         OpenJDK 25.0.3
-        PostgreSQL 16.3, pgvector 0.7.4
-        Node 20.10
+        PostgreSQL 17.4, pgvector 0.8.0
+        Node 22.12
     validations:
       required: true
 
@@ -75,7 +75,7 @@ body:
         1. Run `bin/db/install-fresh.sh`
         2. Run `bin/deploy-local.sh`
         3. Open http://localhost:8080/wiki/Main
-        4. Observe …
+        4. Observe ...
     validations:
       required: true
 

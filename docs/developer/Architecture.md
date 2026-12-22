@@ -10,6 +10,7 @@ The root `pom.xml` declares 27 modules in its default `<modules>` list. A 28th, 
 |--------|---------------|
 | `wikantik-bom` | Bill of materials pinning shared dependency versions |
 | `wikantik-util` | Utility classes with no wiki dependencies |
+| `wikantik-tomcat-listener` | Server-level Tomcat listener (`HaDrainListener`) that makes a stop signal drain the active lease-mode container first |
 | `wikantik-event` | The event system used for decoupled communication |
 | `wikantik-jdbc` | The one data-access primitive (`com.wikantik.jdbc.Jdbc`) and the test-jar with `PostgresTestDb` |
 | `wikantik-api` | Manager interfaces, frontmatter, page save and Page Graph contracts |
@@ -20,6 +21,7 @@ The root `pom.xml` declares 27 modules in its default `<modules>` list. A 28th, 
 | `wikantik-plantuml` | Server-side PlantUML rendering for ` ```plantuml ` fences (shaded MIT build, sandboxed) |
 | `wikantik-connectors` | External-source connector runtime (filesystem, web crawler, sitemap, feed, Google Drive, GitHub, Confluence) |
 | `wikantik-insights` | Content Intelligence: search-visibility facts, opportunity rules, effect measurement |
+| `wikantik-agent-reports` | Append-only store of agent field reports, written by `file_agent_report` and read by `list_agent_reports` |
 | `wikantik-ontology` | RDF/OWL ontology layer on Apache Jena: T-Box, projectors, TDB2 store |
 | `wikantik-main` | The engine: rendering, providers, auth, search, references, import and export, runtime wiring |
 | `wikantik-mcp-core` | Shared MCP substrate: tool base classes, access filter, endpoint bootstrap |

@@ -44,10 +44,12 @@ mvn test -Dwikantik.surefire.forkCount=1
 
 ### Run a single test
 
+Name the module with `-pl`. Without it Maven runs the filter in every module, and the first module that has no matching test fails the build.
+
 ```bash
-mvn test -Dtest=MarkdownRendererTest
-mvn test -Dtest=MarkdownRendererTest#testMarkupSimpleMarkdown
-mvn test -pl wikantik-main -Dtest=MarkdownRendererTest -q   # one module only
+mvn test -pl wikantik-main -Dtest=MarkdownRendererTest
+mvn test -pl wikantik-main -Dtest=MarkdownRendererTest#testMarkupSimpleMarkdown
+mvn test -pl wikantik-main -Dtest=MarkdownRendererTest -q   # quiet output
 ```
 
 ## Run long builds through agent-build.sh
@@ -84,8 +86,7 @@ See [FrontendArchitecture.md](FrontendArchitecture.md) for the SPA layout.
 
 ```bash
 mvn clean install -DskipTests -T 1C
-bin/deploy-local.sh                  # first time, Tomcat upgrades, or property/template changes
-tomcat/tomcat-11/bin/startup.sh      # http://localhost:8080/
+bin/deploy-local.sh                  # first time, Tomcat upgrades, or property/template changes; starts Tomcat at http://localhost:8080/
 ```
 
 For the routine loop after the first deploy, `bin/redeploy.sh` shuts Tomcat down, rotates `catalina.out`, swaps the WAR, applies pending migrations and starts Tomcat. It does not re-render templates or validate secrets, so run `bin/deploy-local.sh` when you change `wikantik-custom.properties` or `ROOT.xml`.

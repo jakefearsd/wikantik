@@ -38,9 +38,11 @@ installed), and the resulting `dist/` is copied into the WAR.
 
 The SPA uses client-side routing for all interactive views. Deep links are
 handled by `SpaRoutingFilter` (`com.wikantik.rest.SpaRoutingFilter` in `wikantik-rest`), which forwards recognised
-SPA paths to `/index.html` so React Router can take over.
+SPA paths to `/index.html` so React Router can take over. The site root `/` (and `/index.html`) serves the
+front page in place, and `/wiki` and `/wiki/` redirect 301 to `/`; `/graph` redirects 301 to `/page-graph`.
 
-`SpaRoutingFilter` matches two categories of path:
+The route lists live in `SpaRoutes` (`SPA_PREFIXES`, `SPA_EXACT`) and are dual-registered: each route must
+also be a `web.xml` mapping of the filter, or the container never sends it there. They are:
 
 - **Prefix routes** (anything under): `/wiki/`, `/edit/`, `/diff/`, `/admin/`
 - **Exact routes**: `/admin`, `/admin/insights` (redundant with the `/admin/`
@@ -52,9 +54,9 @@ The full route table from `main.jsx`:
 
 | Route | Component | Notes |
 |-------|-----------|-------|
-| `/` | `<Navigate to="/wiki/Main" replace />` | No home page — always redirects |
+| `/` | `PageView` | The front page (the server serves it in place, so there is no redirect) |
 | `/wiki/:name` | `PageView` | Article reader (eager-loaded) |
-| `/wiki` | `<Navigate to="/wiki/Main" replace />` | Bare /wiki redirect |
+| `/wiki` | `<Navigate to="/" replace />` | Client-side fallback; the server already redirects 301 |
 | `/edit/:name` | `PageEditor` | Wiki page editor |
 | `/diff/:name` | `DiffViewer` | Side-by-side version diff |
 | `/search` | `SearchResultsPage` | Full-text + faceted search |
@@ -235,8 +237,8 @@ omitted for brevity):
   --bg-sidebar: #F7F4EE;
   --text: #2D2D2D;
   --text-secondary: #6B6560;
-  --text-muted: #9B9590;
-  --accent: #C45D3E;           /* terracotta */
+  --text-muted: #6F6964;
+  --accent: #AF5236;           /* terracotta */
   --accent-hover: #A8442A;
   --sage: #7A8B6F;
   --sage-light: #E8EDE4;
@@ -262,7 +264,7 @@ omitted for brevity):
   --bg-sidebar: #18181C;
   --text: #E8E4DC;
   --text-secondary: #A8A09A;
-  --accent: #E07050;           /* lighter terracotta for dark bg */
+  --accent: #E07151;           /* lighter terracotta for dark bg */
   --accent-hover: #F08060;
   /* … */
 }
@@ -382,20 +384,20 @@ A set of reusable primitives used across both the reader and admin panel:
 
 ## Hooks (`src/hooks/`)
 
-35 hook modules (counted 2026-10-05; most have a `.test` file). The main groups:
+38 hook modules (counted 2026-12-21; most have a `.test` file). The main groups:
 
 - **Auth & session**: `useAuth.jsx` (login state, current user via `AuthProvider` context), `useCapabilities.jsx` (server-advertised feature flags)
 - **Theme**: `useDarkMode.js` (toggle + localStorage persistence)
-- **API / data fetching**: `useApi.js` (fetch + auth header plumbing), `useAttachments.js`, `useMyPages.js`
+- **Data fetching**: the fetch wrapper is `api/client.js`; the hooks are `useAttachments.js`, `useMyPages.js`, `useAsyncAction.js`
 - **Editor**: `useEditorDrop.js` (drag-and-drop into editor), `useDraft.js` / `useDrafts.js` (auto-save draft management), `useFrontmatterValidation.js` (debounced live frontmatter validation)
 - **Comments / mentions**: `useMentionPicker.js` (debounced `@`-mention autocomplete with caret tracking), `useUnreadMentions.js`
-- **Navigation / UX**: `useGlobalHotkeys.js` (Mod-K / Mod-O open the quick overlay on pages, Mod-P on commands, Mod-Alt-N today's daily note), `useScrollSpy.js` (ToC active heading), `useScrollLock.js` (modal body lock), `useFocusTrap.js` (modal focus management), `useDocumentTitle.js`, `usePageTrail.js` (per-tab reader breadcrumb trail)
+- **Navigation / UX**: `useGlobalHotkeys.js` (Mod-K / Mod-O open the quick overlay on pages, Mod-P on commands, Mod-Alt-N today's daily note), `useScrollSpy.js` (ToC active heading), `useDocumentTitle.js`, `usePageTrail.js` (per-tab reader breadcrumb trail)
 - **History**: `useRecentSearches.js`, `useRecentlyViewed.js`
 - **Toast**: `useToast.js` (consumes `ToastProvider` context)
 
 ## Utils (`src/utils/`)
 
-57 utility modules, five of them under `utils/livePreview/` (counted 2026-10-13; most have a `.test` file). The main groups:
+112 utility modules, 17 of them under `utils/livePreview/` (counted 2026-12-21; most have a `.test` file). The main groups:
 
 - **Markdown / rendering**: `remarkAttachments.js` (custom remark plugin for attachment links), `math.js` (lazy KaTeX renderer for the server-emitted math elements), `rehypeSourceLine.js`, `headingAnchors.js`, `headings.js`, `codeCopy.js`, `highlight.js`, `markdownFormat.js`
 - **Page / URL**: `pageUrl.js`, `slugUtils.js`, `frontmatterUtils.js`, `readingTime.js`

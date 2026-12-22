@@ -3,7 +3,7 @@
 > **Dated study (2026-05).** The numbers, host sizing and findings below were measured in May 2026 and are not re-measured automatically. Re-run the methodology in [LoadTesting.md](LoadTesting.md) before you rely on them for capacity decisions.
 
 **Study date:** 2026-05-19 / 2026-05-20
-**Host:** docker1 — 16-core, Docker-hosted; wikantik container at 2 GB / db (pgvector pg18) at 2 GB after Phase 0
+**Host:** the production host — 16-core, Docker-hosted; wikantik container at 2 GB / db (pgvector pg18) at 2 GB after Phase 0
 **Methodology spec / implementation plan:** retired once the study landed (the
 completed design specs and plan artifacts were purged in `8f76da7334`). This
 document *is* the surviving record — the numbers, JFR captures, and contention
@@ -19,7 +19,7 @@ Stop criteria for each sweep — any of:
 
 - `http_req_duration p95 > 3 s` sustained
 - `http_req_failed rate > 10 %`
-- docker1 `load1 > 24` (1.5 × the 16-core count)
+- host `load1 > 24` (1.5 × the 16-core count)
 - wikantik container healthcheck flap
 
 Safety cap: 1500 VUs.
@@ -288,7 +288,7 @@ The JIT compiled the FMA to a native vector intrinsic: `jdk.internal.vm.vector.V
 
 ### Interpretation
 
-- **The vector intrinsic works as advertised** on docker1's CPU — 4.1× drop on the dot loop, with proportional drops across the search-rerank call stack that shares its hot path.
+- **The vector intrinsic works as advertised** on the host's CPU — 4.1× drop on the dot loop, with proportional drops across the search-rerank call stack that shares its hot path.
 - **Median latency dropped 34 %**, p90 dropped 14 %, p95 dropped 5 % — fast and common-case requests got the win; the tail less so. The tail at this saturation level is caused by something *outside* the dot loop (queueing, GC, lock contention, or the still-significant `MatchOps` caller).
 - **Throughput at saturation barely moved (+1.3 % RPS)** — adding compute headroom to dotAt does not unlock throughput when the saturation ceiling lives elsewhere. The next gate is what limits RPS to ~140 — most likely whatever sits behind the 416-sample `MatchOps$1MatchSink.accept` frame.
 - **load1 nearly doubled (28.7 → 53.25)** while RPS held flat — the box is now doing dramatically more CPU work per second of wall time. Either more requests-in-flight at any instant (consistent with the median improvement: requests complete faster so the queue depth at any moment is shallower → can admit more), or aggregate compute went up because the dot loop's cheaper-per-call lets each request consume more total CPU before finishing. Plausibly both.
@@ -498,7 +498,7 @@ With Phase-0 baseline + Phase-3 PG tuning + search-path surgery + Vector API + W
 
 ### Interpretation
 
-The new effective ceiling is **roughly N=500** for steady-state production load (single docker1 host, 16 cores, 2 G container, current code). That's a **5× headroom increase** over the original pre-Phase-0 ceiling at N=300 — but the *shape* of the breakdown also changed. Pre-session, the box stayed responsive at low throughput because it was mutex-queueing on listeners; now under stress it actually uses the CPU until cores run out. The collapse signature at N=800 (load1 *decreasing*, throughput collapsing) suggests a contention point — likely either Tomcat's `maxThreads=400` ceiling (with 400 threads doing real CPU work and 400 more VUs piling up in the `acceptCount=200` queue), or DBCP's `maxTotal=60` saturating under burst.
+The new effective ceiling is **roughly N=500** for steady-state production load (single production host, 16 cores, 2 G container, current code). That's a **5× headroom increase** over the original pre-Phase-0 ceiling at N=300 — but the *shape* of the breakdown also changed. Pre-session, the box stayed responsive at low throughput because it was mutex-queueing on listeners; now under stress it actually uses the CPU until cores run out. The collapse signature at N=800 (load1 *decreasing*, throughput collapsing) suggests a contention point — likely either Tomcat's `maxThreads=400` ceiling (with 400 threads doing real CPU work and 400 more VUs piling up in the `acceptCount=200` queue), or DBCP's `maxTotal=60` saturating under burst.
 
 ### Next round (when you come back)
 
@@ -614,7 +614,7 @@ numbers are a worst case — production headroom is larger.
 
 ## 15. Campaign 2026-06-23 — allocation/CPU on the read path (local soak loop)
 
-Run on the **local** bare-metal Tomcat (16 cores, k6 co-resident), not docker1,
+Run on the **local** bare-metal Tomcat (16 cores, k6 co-resident), not the production host,
 so absolute RPS is k6-confounded and the box loafs at these VU counts — the
 signal here is **CPU composition + allocation profile + p95**, not throughput.
 Method: read-mix soak (`bin/loadtest.sh smoke`) with a `jcmd JFR.start

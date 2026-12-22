@@ -286,12 +286,12 @@ properties extend the defaults without a code change:
 | Property | Default | Behavior |
 |---|---|---|
 | `wikantik.systemPages.extraPatterns` | *(empty)* | Comma-separated regexes; page names matching any of them are additionally treated as system pages, on top of the built-in set. |
-| `wikantik.systemPages.mcpEditable` | `About` | Comma-separated **exact** page names that stay editable via the MCP `update_page` tool despite being system pages. An explicit empty value locks every system page against MCP writes, including `About`. Destructive operations (delete, rename) stay blocked for all system pages regardless of this setting. |
+| `wikantik.systemPages.mcpEditable` | `About,Main` | Comma-separated **exact** page names that stay editable via the MCP `update_page` tool despite being system pages. An explicit empty value locks every system page against MCP writes, including `About` and `Main`. Destructive operations (delete, rename) stay blocked for all system pages regardless of this setting. |
 
 This is the mechanism behind letting MCP edit `About` (CHANGELOG 2.3.5): to
 open a second page to MCP curation, add its exact name to
 `wikantik.systemPages.mcpEditable`, e.g.
-`wikantik.systemPages.mcpEditable = About,Welcome`.
+`wikantik.systemPages.mcpEditable = About,Main,Welcome`.
 
 ### 1.8 Cluster taxonomy — declaration & enforcement
 
@@ -706,7 +706,7 @@ To recover, find out why the failovers happened and fix it, then `DELETE /admin/
 
 ### 1.17 Blue/green topology (stages D and E)
 
-Stage D turns lease mode (§1.16) into a deployment topology. **Production stays in single mode until stage E;** nothing in this section is switched on by a release, and a host whose `.topology` file is absent behaves exactly as before. Design: `docs/superpowers/specs/2026-12-04-blue-green-stage-d-design.md`.
+Stage D turns lease mode (§1.16) into a deployment topology. **A host stays in single mode until you run `bin/remote.sh topology bluegreen`;** no release switches it on, and a host whose `.topology` file is absent behaves exactly as before. Design: `docs/superpowers/specs/2026-12-04-blue-green-stage-d-design.md`.
 
 **What it is.** Two app containers, the *slots* `wikantik-blue` and `wikantik-green`, both in lease mode on the one database and the one page folder, behind a Caddy `proxy` container that publishes port 8080. The proxy sends each request to the slot whose `/api/health/ready` answers 200 (the active one; checked every 500 ms since stage E, was 2 s) and holds requests for up to 60 s while no slot is ready. A check waits up to 1 s and a slot leaves rotation only after two failed checks in a row, so one slow reply never takes the active out; a slot comes back only after two passing checks in a row (at least 0.5 s; `health_passes 2`, since stage E), so an active that was frozen and resumes is not routed to before its overdue renew has run and exited it; a draining slot's 503 takes it out within about a second, and the new active is in at its first 200. The slots run the images tagged `wikantik:blue` and `wikantik:green`, each with its own work, log and profiling volumes, and with `WIKANTIK_MIGRATIONS=check`: a slot never migrates the database on start. Migrations are a release step. The overlay is `docker-compose.bluegreen.yml`, used on top of `docker-compose.yml` and `docker-compose.prod.yml`; the proxy configuration is `docker/proxy/Caddyfile`. The single `wikantik` service is not started while the overlay is in use.
 

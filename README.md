@@ -8,20 +8,98 @@
 [![Last commit](https://img.shields.io/github/last-commit/jakefearsd/wikantik)](https://github.com/jakefearsd/wikantik/commits/main)
 [![Code of Conduct](https://img.shields.io/badge/Code_of_Conduct-Contributor_Covenant_2.1-blueviolet)](CODE_OF_CONDUCT.md)
 
-> A Markdown-native knowledge base for people and AI agents: hybrid
-> retrieval (BM25 + dense), two MCP servers and a rich editor with diagrams.
-> Runs on Tomcat 11 and PostgreSQL + pgvector.
+> A Markdown-native wiki for people and AI agents: hybrid retrieval (BM25 and
+> dense vectors), two MCP servers, and a rich editor with diagrams. It runs on
+> Tomcat 11 and PostgreSQL with pgvector.
 
 **See it running:** [wiki.wikantik.com](https://wiki.wikantik.com/) is a live Wikantik instance, and
 [www.wikantik.com](https://www.wikantik.com/) explains the product.
 
 ## What is Wikantik?
 
-Wikantik is a Java wiki engine, rebuilt from JSPWiki, that stores pages as Markdown with YAML frontmatter. It serves a React single-page application, a REST API, two Model Context Protocol (MCP) servers (admin and read-only knowledge) and an OpenAPI tool server for AI agents, and exposes health checks, Prometheus metrics and structured logs. Pages are grouped into clusters declared by hub pages, indexed by Lucene for full-text search, and ranked by a hybrid BM25 + dense-vector pipeline.
+Wikantik is a Java wiki engine, rebuilt from Apache JSPWiki, that stores pages as Markdown with YAML frontmatter. A React single-page application is the web interface. For programs it offers a REST API, two Model Context Protocol (MCP) servers (one for administration, one for knowledge that never changes a page) and an OpenAPI tool server. It also serves health checks, Prometheus metrics and structured logs.
 
-For agents, retrieval is delivered as a *context bundle*: the wiki ranks, de-duplicates and cites sections, and returns them without synthesizing an answer ([ADR-0001](docs/adr/0001-rag-returns-context-bundle-not-synthesized-answer.md)). The *Page Graph* is made of real wikilinks (the LLM-extracted Knowledge Graph was removed in 2026-11). Wikantik calls an embedding model and nothing else: it runs no chat model of its own.
+Pages are grouped into clusters, each declared by a hub page. Lucene indexes them for full-text search, and a hybrid BM25 plus dense-vector pipeline ranks the results.
 
-## Key capabilities
+## Why Wikantik?
+
+- **Built for agents as well as readers.** An agent asks a question and gets a *context bundle*: ranked, de-duplicated sections with version-pinned citations. Wikantik never synthesizes an answer ([ADR-0001](docs/adr/0001-rag-returns-context-bundle-not-synthesized-answer.md)).
+- **No chat model.** Wikantik calls an embedding model and nothing else. Set `wikantik.genai.mode=none` to run without even that ([CostTiers](docs/admin/CostTiers.md)).
+- **Links are real.** The *Page Graph* is made only of the wikilinks that appear in page bodies. The LLM-extracted Knowledge Graph was removed in 2026-11.
+- **One database.** PostgreSQL with pgvector holds users, policy, the audit log and the embeddings. Pages stay Markdown files on disk.
+- **Self-hosted, Apache 2.0.** Run it on your own servers, or ask about the [managed option](https://www.wikantik.com/).
+
+The table compares it with other wikis. The Wikantik column is checked against the code; the others are a summary and can be out of date.
+
+| Capability | Wikantik | BookStack | Outline | Wiki.js | MediaWiki | Confluence | Notion |
+|---|---|---|---|---|---|---|---|
+| **License** | Apache 2.0 | MIT | BSL → Apache | AGPL | GPLv2 | Proprietary | Proprietary |
+| **Self-host** | ✅ | ✅ | ✅ | ✅ | ✅ | Data Center only, end of life March 2029 | ❌ |
+| **MCP server(s) for agents** | ✅ In your own server: an admin and a knowledge endpoint | ❌ | ❌ | ❌ | ❌ | Vendor-hosted | Vendor-hosted |
+| **OpenAPI tool surface** | ✅ (`/tools/*`) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **Hybrid retrieval (BM25 + dense)** | ✅ Lucene HNSW or pgvector, embeddings from Ollama | ❌ | ❌ | ❌ | ❌ | ✅ (recent) | ✅ |
+| **Queryable RDF/SPARQL ontology** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **Page Graph viewer** (real wikilinks) | ✅ Cytoscape, filterable | partial | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **Token-budgeted "for-agent" projection** | ✅ `/api/pages/for-agent/{id}` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **Runbook page type + verification metadata** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | partial |
+| **Markdown-native (file-tree authoring)** | ✅ | partial | ✅ | ✅ | ❌ | ❌ | ❌ |
+| **Stack** | Java 25 / Tomcat 11 / PostgreSQL + pgvector / React | PHP / Laravel | Node.js | Node.js | PHP | JVM | proprietary |
+| **AGPL-style copyleft** | no (Apache 2.0) | no | no | **yes** | no (GPLv2) | n/a | n/a |
+
+Wikantik may not fit if you need self-service sign-up to a hosted service ([CloudDeployment](docs/admin/CloudDeployment.md) provisions a VM on AWS or GCP, but you operate it), or real-time collaborative editing out of the box (it exists but is off until you set `wikantik.collab.enabled=true`: [CollaborativeEditing](docs/user/CollaborativeEditing.md)). Without an embedding model, search falls back to BM25 only.
+
+## Try it
+
+You need Git and Docker with the Compose plugin. The first build downloads Maven and npm dependencies, so allow several minutes and a network connection.
+
+1. Clone the repository and copy the settings template:
+
+   ```bash
+   git clone https://github.com/jakefearsd/wikantik.git
+   cd wikantik
+   cp .env.example .env
+   ```
+
+2. Edit `.env` and replace `POSTGRES_PASSWORD=CHANGEME` with a password of your own. The database is created with it, so set it before the first start.
+3. Build the image and start PostgreSQL and the wiki:
+
+   ```bash
+   bin/container.sh build
+   bin/container.sh -e base up -d
+   ```
+
+4. Wait until the wiki answers (about a minute on first start, while it applies the database migrations):
+
+   ```bash
+   curl -fsS http://localhost:8080/api/health
+   ```
+
+5. Open <http://localhost:8080/> and sign in as `admin` with the password `admin123`. You must choose a new password before you can do anything else.
+
+Search is keyword-only (BM25) at this point, because the image bundles no embedding model. To add dense retrieval, run an Ollama server that has pulled `qwen3-embedding:0.6b`, set `WIKANTIK_EMBEDDING_BASE_URL` in `.env` to its address, and run `bin/container.sh -e base restart`. To stay keyword-only on purpose, set `WIKANTIK_GENAI_MODE=none`.
+
+Stop the stack with `bin/container.sh -e base down`; add `--volumes` to delete the database and pages as well. If port 8080 is taken, set `WIKANTIK_HOST_PORT=18080` in `.env`. [GettingStartedGuide](docs/admin/GettingStartedGuide.md) covers the first login in detail, the bare-metal path for development, and common pitfalls. A running instance to look at first: [wiki.wikantik.com](https://wiki.wikantik.com/), for example [WikantikPlatformHub](https://wiki.wikantik.com/wiki/WikantikPlatformHub), [GoodMcpDesign](https://wiki.wikantik.com/wiki/GoodMcpDesign) and [AgentCookbook](https://wiki.wikantik.com/wiki/AgentCookbook).
+
+## Deploy it
+
+- **One Docker host.** [DockerDeployment](docs/admin/DockerDeployment.md) covers the production overlay (backup sidecar, bind-mounted pages, resource limits), environment variables, upgrades and the blue/green topology. Release images are published to `ghcr.io/jakefearsd/wikantik` as `X.Y.Z` and `latest`.
+- **A cloud VM.** [CloudDeployment](docs/admin/CloudDeployment.md) runs the same Compose stack on AWS or GCP with reference Terraform modules.
+- **Bare-metal Tomcat 11** against a PostgreSQL server you manage: [GettingStartedGuide](docs/admin/GettingStartedGuide.md) (Path B) and [PostgreSQL](docs/admin/PostgreSQL.md).
+
+Before you expose a wiki to the internet, read [Security](docs/admin/Security.md), and set up [BackupAndRecovery](docs/admin/BackupAndRecovery.md). The operator handbook is [WikantikOperations](docs/admin/WikantikOperations.md).
+
+## Read on
+
+### Documentation
+
+The full index is [docs/README.md](docs/README.md):
+
+- **Users**: [reading, editing, linking and searching pages](docs/README.md#users)
+- **Admins**: [install, configure, secure, integrate and operate](docs/README.md#admins)
+- **Developers**: [building, testing, architecture and quality](docs/README.md#developers)
+- **Archive**: [historical documents](docs/README.md#archive)
+
+### What it can do
 
 - **Markdown authoring** with frontmatter, wikilinks, embeds and LaTeX math: [Editing](docs/user/Editing.md), [Linking](docs/user/Linking.md), [Frontmatter](docs/user/Frontmatter.md), [MathematicalNotation](docs/user/MathematicalNotation.md)
 - **Rich and Source editing modes** (Mod+E switches), grid table editing, a synchronised preview pane, and **paste as Markdown** from Google Docs, Word, Confluence, GitHub or any web page, with pasted images uploaded as attachments: [Editing](docs/user/Editing.md)
@@ -43,26 +121,7 @@ For agents, retrieval is delivered as a *context bundle*: the wiki ranks, de-dup
 - **SEO controls**: sitemap dates from real content changes, noindexed clusters (`wikantik.seo.noindexClusters`) and 410 Gone for retired pages (`wikantik.seo.gonePages`): [SeoAndCrawling](docs/admin/SeoAndCrawling.md)
 - **Operations**: health, metrics, backups, retrieval-quality and drift dashboards: [WikantikOperations](docs/admin/WikantikOperations.md)
 
-## Why Wikantik?
-
-| Capability | Wikantik | BookStack | Outline | Wiki.js | MediaWiki | Confluence | Notion |
-|---|---|---|---|---|---|---|---|
-| **License** | Apache 2.0 | MIT | BSL → Apache | AGPL | GPLv2 | Proprietary | Proprietary |
-| **Self-host** | ✅ | ✅ | ✅ | ✅ | ✅ | Data Center only, end of life March 2029 | ❌ |
-| **MCP server(s) for agents** | Admin and read-only endpoints | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **OpenAPI tool surface** | ✅ (`/tools/*`) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **Hybrid retrieval (BM25 + dense)** | ✅ pgvector + Ollama | ❌ | ❌ | ❌ | ❌ | ✅ (recent) | ✅ |
-| **Queryable RDF/SPARQL ontology** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **Page Graph viewer** (real wikilinks) | ✅ Cytoscape, filterable | partial | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **Token-budgeted "for-agent" projection** | ✅ `/api/pages/for-agent/{id}` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **Runbook page type + verification metadata** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | partial |
-| **Markdown-native (file-tree authoring)** | ✅ | partial | ✅ | ✅ | ❌ | ❌ | ❌ |
-| **Stack** | Java 25 / Tomcat 11 / PostgreSQL + pgvector / React | PHP / Laravel | Node.js | Node.js | PHP | JVM | proprietary |
-| **AGPL-style copyleft** | no (Apache 2.0) | no | no | **yes** | no (GPLv2) | n/a | n/a |
-
-Wikantik may not fit if you need a hosted SaaS (you run it yourself; [CloudDeployment](docs/admin/CloudDeployment.md) provisions a VM on AWS or GCP), or if you need real-time collaborative editing on by default (it exists but ships off behind `wikantik.collab.enabled`, and with it off each edit is single-author: [CollaborativeEditing](docs/user/CollaborativeEditing.md)). Set `wikantik.genai.mode=none` to run without an embedding model, at the cost of hybrid search ([CostTiers](docs/admin/CostTiers.md)).
-
-## Architecture at a glance
+### Architecture at a glance
 
 ```mermaid
 flowchart LR
@@ -130,37 +189,6 @@ flowchart LR
 ```
 
 The module map and counts are in [Architecture](docs/developer/Architecture.md).
-
-## Quick start
-
-You need Docker and a clone of this repository.
-
-```bash
-cp .env.example .env             # set POSTGRES_PASSWORD
-bin/container.sh build           # build the wikantik image
-bin/container.sh -e base up -d   # start Tomcat + PostgreSQL/pgvector
-```
-
-[GettingStartedGuide](docs/admin/GettingStartedGuide.md) covers the first admin login, the bare-metal path and common pitfalls. For Docker detail see [DockerDeployment](docs/admin/DockerDeployment.md).
-
-## See it running
-
-[wiki.wikantik.com](https://wiki.wikantik.com/) runs the current release. Good places to start:
-
-- How Wikantik itself is built: [WikantikPlatformHub](https://wiki.wikantik.com/wiki/WikantikPlatformHub), [GoodMcpDesign](https://wiki.wikantik.com/wiki/GoodMcpDesign) and [AgentCookbook](https://wiki.wikantik.com/wiki/AgentCookbook)
-- Technical hubs: [DistributedSystemsHub](https://wiki.wikantik.com/wiki/DistributedSystemsHub), [GenerativeAIHub](https://wiki.wikantik.com/wiki/GenerativeAIHub), [DatabasePerformanceMonitoringHub](https://wiki.wikantik.com/wiki/DatabasePerformanceMonitoringHub), [DataSciencePracticeHub](https://wiki.wikantik.com/wiki/DataSciencePracticeHub), [OperationsResearchHub](https://wiki.wikantik.com/wiki/OperationsResearchHub) and [SoftwareEngineeringPracticesHub](https://wiki.wikantik.com/wiki/SoftwareEngineeringPracticesHub)
-- Deep dives: [VectorIndexingInternals](https://wiki.wikantik.com/wiki/VectorIndexingInternals), [IntervalTrees](https://wiki.wikantik.com/wiki/IntervalTrees), [GoogleOrToolsInPractice](https://wiki.wikantik.com/wiki/GoogleOrToolsInPractice), [JavaBuildToolComparison](https://wiki.wikantik.com/wiki/JavaBuildToolComparison) and [BendLanguage](https://wiki.wikantik.com/wiki/BendLanguage)
-
-The product site, [www.wikantik.com](https://www.wikantik.com/), covers the [platform](https://www.wikantik.com/platform/), [MCP for AI agents](https://www.wikantik.com/platform/mcp-for-ai-agents.html), [enterprise](https://www.wikantik.com/enterprise/) features and [comparisons](https://www.wikantik.com/compare/) with other wikis.
-
-## Documentation
-
-The full index is [docs/README.md](docs/README.md):
-
-- **Users**: [reading, editing, linking and searching pages](docs/README.md#users)
-- **Admins**: [install, configure, secure, integrate and operate](docs/README.md#admins)
-- **Developers**: [building, testing, architecture and quality](docs/README.md#developers)
-- **Archive**: [historical documents](docs/README.md#archive)
 
 ## Project
 

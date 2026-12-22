@@ -80,7 +80,9 @@ blocklist.
 | `wikantik.password.blocklist.enabled` | `true` | reject passwords on the bundled common-password list (case-insensitive) |
 | `wikantik.login.throttling` | `true` | slow repeated failed logins per account |
 
-Deactivating an account locks it out of password and remember-me login.
+Deactivating an account locks it out of password and remember-me login. A lock is either
+indefinite or timed; a timed lock ends at exactly its expiry time, and the account signs in
+again from then without an unlock.
 
 ## Authorise access
 
@@ -579,7 +581,7 @@ served to another.
 - `/api/health` and `/metrics` are reachable only from loopback and RFC 1918 networks
   (`InternalNetworkFilter`).
 - MCP write tools refuse system pages; `wikantik.systemPages.mcpEditable` (default
-  `About`) lists the exact page names that stay editable.
+  `About,Main`) lists the exact page names that stay editable.
 
 ## Where to go next
 

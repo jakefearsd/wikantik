@@ -1,7 +1,7 @@
 # Contributing to Wikantik
 
-Wikantik is in active development and welcomes contributions — bug reports,
-documentation improvements, code, design feedback. This file is the short
+Wikantik is in active development and welcomes contributions: bug reports,
+documentation improvements, code and design feedback. This file is the short
 version. For details, see [`docs/developer/Building.md`](docs/developer/Building.md)
 (build and local deploy), [`docs/developer/Testing.md`](docs/developer/Testing.md)
 (unit and integration tests, the pre-commit gate) and
@@ -32,30 +32,37 @@ for the disclosure process.
 
 ### Prerequisites
 
-- Java 25+, Maven 3.9+ (recommended; enforced floor is 3.5 via `requireMavenVersion`),
-  Node 20.19+ (or 22.12+), PostgreSQL 15+ with pgvector 0.5+, Docker (optional but
-  recommended).
+- Java 25+, Maven 3.9+ (recommended; the build enforces a floor of 3.5),
+  Node 20.19+ (or 22.12+), PostgreSQL 15+ with pgvector 0.5+, and Docker.
+  Docker is optional for building, but the database tests and the whole
+  integration-test phase need it.
 
-See [README.md > Prerequisites](README.md#prerequisites) for the
-full per-platform install guide, especially for `pgvector`.
+[`docs/developer/Building.md`](docs/developer/Building.md#check-the-prerequisites)
+lists the tool versions, and [`docs/admin/PostgreSQL.md`](docs/admin/PostgreSQL.md)
+shows how to install PostgreSQL and pgvector.
 
 ### Setting up
 
 ```bash
 git clone https://github.com/jakefearsd/wikantik.git
 cd wikantik
-cp .env.example .env                    # set POSTGRES_PASSWORD
+cp .env.example .env     # set POSTGRES_PASSWORD to the DB_APP_PASSWORD you use below
 sudo -u postgres DB_NAME=wikantik DB_APP_USER=wikantik \
-    DB_APP_PASSWORD='ChangeMe123!' bin/db/install-fresh.sh --no-migrate-role
+    DB_APP_PASSWORD='<password>' bin/db/install-fresh.sh --no-migrate-role
 mvn clean install -DskipTests -T 1C
-bin/deploy-local.sh
-tomcat/tomcat-11/bin/startup.sh
-# http://localhost:8080/  —  admin / admin123
+bin/deploy-local.sh      # configures and starts Tomcat 11 under tomcat/
+# http://localhost:8080/  -  admin / admin123; you must choose a new password
 ```
 
-The full guide lives at
-[`docs/admin/PostgreSQL.md`](docs/admin/PostgreSQL.md).
-For a container-based dev loop see `bin/container.sh --help`.
+If `.env` is missing, `bin/deploy-local.sh` creates it from the template and
+stops so you can set `POSTGRES_PASSWORD`. By default it also starts a local
+embedding container through Docker; set `WIKANTIK_LOCAL_EMBEDDINGS=false` in
+`.env` to skip that and work with BM25 search only. After the first run,
+`mvn clean install -DskipTests -T 1C` followed by `bin/redeploy.sh` is the fast
+loop. The full guide is
+[`docs/admin/GettingStartedGuide.md`](docs/admin/GettingStartedGuide.md) (Path B), and
+[`docs/admin/PostgreSQL.md`](docs/admin/PostgreSQL.md) covers the database. For a
+container-based loop see `bin/container.sh --help`.
 
 ### Tests
 
@@ -65,14 +72,14 @@ The full test guide is [`docs/developer/Testing.md`](docs/developer/Testing.md).
 # Unit tests (parallel, fast)
 mvn clean install -T 1C -DskipITs
 
-# Single test class
-mvn test -Dtest=MarkdownRendererTest
+# Single test class (name its module, or Maven searches every module)
+mvn test -pl wikantik-main -Dtest=MarkdownRendererTest
 
 # Single test method
-mvn test -Dtest=MarkdownRendererTest#testMarkupSimpleMarkdown
+mvn test -pl wikantik-main -Dtest=MarkdownRendererTest#testMarkupSimpleMarkdown
 
-# Canonical pre-commit gate — unit phase + 4-wide parallel IT phase
-bin/run-tests.sh --parallel 4
+# Canonical pre-commit gate: unit phase, static checks, 3-wide parallel IT phase
+bin/run-tests.sh --parallel 3
 
 # Sequential IT fallback (e.g. when diagnosing a suspected cross-module issue)
 bin/run-tests.sh
@@ -80,10 +87,14 @@ bin/run-tests.sh
 
 Integration tests stand up an ephemeral PostgreSQL+pgvector container per
 module via `fabric8:docker-maven-plugin`. Parallel IT execution is
-supported *only* through `bin/run-tests.sh --parallel N` — its single
+supported *only* through `bin/run-tests.sh --parallel N`: its single
 reactor gives every IT module a build-helper-reserved free port set and a
 uniquely-named pgvector container so they can't collide. Don't bolt `-T`
-onto a raw `mvn clean install -Pintegration-tests` invocation yourself.
+onto a raw `mvn clean install -Pintegration-tests` invocation yourself, and
+keep N at 3 or below, because wider runs make a workstation unusable. The
+dense-retrieval IT module needs an embedding model; `bin/run-tests.sh` starts a
+local CPU container for it, or uses the Ollama server named by `IT_EMBED_URL`
+(environment or `.env`).
 
 ### Code conventions
 
@@ -107,7 +118,7 @@ onto a raw `mvn clean install -Pintegration-tests` invocation yourself.
 1. Branch from `main`.
 2. Squash commits into a logical set; each commit message should
    explain *why* the change matters, not just what.
-3. Run the full IT reactor before opening: `bin/run-tests.sh --parallel 4`.
+3. Run the gate before opening: `bin/run-tests.sh --parallel 3`.
 4. Open the PR. Use the template; link any related issues.
 5. Wait for CI to go green. Reviewers will look at the diff and comment.
 
@@ -117,19 +128,21 @@ If you're touching a new area:
 
 - The module map and dependency rules are in
   [`docs/developer/Architecture.md`](docs/developer/Architecture.md).
-- The Page Graph and Knowledge Graph are *separate subsystems*. Read
+- The Page Graph is the only graph: its edges are real wikilinks. The
+  LLM-extracted Knowledge Graph was removed; do not reintroduce it.
   [`docs/wikantik-pages/PageGraphVsKnowledgeGraph.md`](docs/wikantik-pages/PageGraphVsKnowledgeGraph.md)
-  before working in either.
-- The architectural reviews under
-  [`docs/archive/ArchitectureCritique.md`](docs/archive/ArchitectureCritique.md) and
-  [`docs/developer/ProjectReference.md`](docs/developer/ProjectReference.md) give the long view.
+  explains the history.
+- [`docs/developer/ProjectReference.md`](docs/developer/ProjectReference.md) tracks
+  the status of each design. The older review in
+  [`docs/archive/ArchitectureCritique.md`](docs/archive/ArchitectureCritique.md) is
+  historical.
   (The `wikantik-main` decomposition design spec was retired once the work
-  landed; its status is tracked in `ProjectReference.md`, and the rules it
-  established are enforced mechanically by `DecompositionArchTest` — notably
-  R-2 (the service-locator pattern is frozen — no *new* `WikiEngine#getManager`
+  landed. The rules it established are enforced mechanically by
+  `DecompositionArchTest` in `wikantik-main`, notably
+  R-2 (the service-locator pattern is frozen, so no *new* `WikiEngine#getManager`
   callers), R-4 (`getManager` is banned outside the approved wiring classes),
   and R-5 (`WikiEngine` must not re-accrete late-bound service state, so no new
-  `mgr_*` fields or `register*` setters — register via
+  `mgr_*` fields or `register*` setters; register via
   `engine.setManager(Type.class, impl)` from the owning `*WiringHelper`
   instead, per [ADR-0008](docs/adr/0008-late-bound-service-registration.md)).
   **That test's ArchUnit freeze store mutates even on a failing

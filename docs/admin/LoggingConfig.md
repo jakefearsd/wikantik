@@ -223,7 +223,7 @@ it in one place updates all appenders:
 | `${sys:catalina.base}` | Tomcat base directory | `<repo>/tomcat/tomcat-11` |
 | `${sys:catalina.home}` | Tomcat home directory | `<repo>/tomcat/tomcat-11` |
 | `${sys:java.io.tmpdir}` | Java temp directory | `/tmp` |
-| `${sys:user.home}` | User home directory | `/home/jakefear` |
+| `${sys:user.home}` | User home directory | `/home/alice` |
 
 **Important:** Ensure the Tomcat process has write permission to the chosen log
 directory. `bin/deploy-local.sh` creates `tomcat/tomcat-11/logs/wikantik/`

@@ -6,12 +6,9 @@ If you believe you've found a security vulnerability in Wikantik, **please
 report it privately**. Do not open a public GitHub issue or post to a
 mailing list.
 
-**Preferred channel:** GitHub's private vulnerability reporting at
-<https://github.com/jakefearsd/wikantik/security/advisories/new>.
-
-**Alternate:** email `jakefear@gmail.com` with the subject line
-`[wikantik-security]`. PGP / GPG-encrypted email is welcomed; ask for
-the public key in your first message if you'd like one.
+Email `jakefear@gmail.com` with the subject line `[wikantik-security]`. PGP /
+GPG-encrypted email is welcomed; ask for the public key in your first message if
+you'd like one.
 
 What to include:
 
@@ -42,15 +39,16 @@ Coordinated disclosure is the norm. Once a fix is available:
 
 ## Supported versions
 
-Wikantik follows a single-track release model. `main` (development) and the
-latest released version (`2.8.3` as of this writing) receive security updates.
-Older releases are unsupported — please upgrade.
+Wikantik follows a single-track release model. Security fixes go into `main`
+and ship in the next release; they are not backported. Only the newest release
+is supported, so upgrade to it before you report a problem (the newest release
+is the top entry of [`CHANGELOG.md`](CHANGELOG.md)).
 
 | Version | Supported? |
 |---------|------------|
 | `main` (development) | Yes |
-| `2.8.x` (latest released) | Yes |
-| Older releases | No — please upgrade |
+| The latest release (2.9.x) | Yes |
+| Any earlier release | No: please upgrade |
 
 ## Threat model in scope
 
@@ -88,19 +86,33 @@ Wikantik treats the following as in-scope:
 
 For reference, current production defaults include:
 
-- TLS termination at Cloudflare / a reverse proxy in front of Tomcat.
+- Tomcat serves plain HTTP on port 8080; terminate TLS at a reverse proxy
+  (or Cloudflare) in front of it. The proxy must overwrite the header that
+  carries the client address (`PROXY_REMOTE_IP_HEADER`, default
+  `CF-Connecting-IP`), or rate limits and the address allowlists see the wrong
+  caller ([`docs/admin/Security.md`](docs/admin/Security.md)).
 - `<CookieProcessor sameSiteCookies="lax"/>` on the JSESSIONID cookie (Lax,
   not Strict, so the SSO cross-site return to `/sso/callback` keeps the session;
   cross-site POSTs are still cookie-withheld and CSRF-token-guarded).
-- `wikantik.admin.bootstrap` admin override only effective on first run.
+- The `wikantik.admin.bootstrap` administrator override is off unless you set
+  it, and then it lasts only `wikantik.admin.bootstrap.maxAgeSeconds` after each
+  server start (24 hours when blank). It is meant for recovering a locked-out
+  install; remove the setting afterwards.
+- A fresh install seeds one account, `admin`, with a known first password
+  (`admin123`) that must be changed at the first login; until then the API
+  refuses every other request (`403 PASSWORD_CHANGE_REQUIRED`).
 - NIST 800-63B password validation with a common-password blocklist.
 - `ObjectInputFilter` whitelists on every `ObjectInputStream`.
-- IP-restricted `/metrics` endpoint (Prometheus); IP-restricted `/api/health`
-  detail.
-- Bearer-token / API-key auth on every MCP server, with scopes:
-  `mcp_read` (read-only, `/knowledge-mcp` only) and `mcp_admin` (full
-  admin, `/wikantik-admin-mcp`), so a leaked read-only agent key can't
-  also write content.
+- `/metrics`, `/api/health` and its `ready` and `drain` sub-paths answer only
+  loopback and RFC 1918 addresses (`InternalNetworkFilter`); anyone else gets 403.
+- Per-client-IP rate limiting in three tiers (default, expensive, session) on
+  `/api/*`, `/id/*`, `/export/*` and `/sparql`, plus per-client limiters on the
+  MCP and `/tools/*` endpoints.
+- API-key authentication on the MCP servers and `/tools/*`, with scopes:
+  `mcp_read` (read-only, `/knowledge-mcp` only), `mcp_admin` (full admin,
+  `/wikantik-admin-mcp` and `/knowledge-mcp`), `tools` and `all`, so a
+  leaked read-only agent key cannot also write content. With no key service
+  and no CIDR allowlist, these endpoints answer 503 to everyone.
 - Private clusters (`wikantik.access.privateClusters`) hide whole
   clusters from everyone but administrators and named groups on every
   surface, through one gate.

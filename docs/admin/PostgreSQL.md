@@ -50,8 +50,7 @@ tools under `/admin/*`. There is no `/Wikantik/` prefix.
 
 `install-fresh.sh` runs migration V004, which issues `CREATE EXTENSION vector`. That
 succeeds only when the pgvector binaries are already installed on the server. The
-per-platform instructions are in the project README under
-[Installing pgvector](../../README.md#installing-pgvector). On Debian or Ubuntu with
+instructions follow. On Debian or Ubuntu with
 PostgreSQL 16:
 
 ```bash

@@ -40,7 +40,9 @@ actions on a selection (lock, unlock, delete, add to a group).
 - Notes: a user created here is flagged to change their password at first login. The table
   shows both the login and the display name; the display name obeys the same rules as on the
   Preferences page and a refused name is explained under the field. Only `/admin/*` shows
-  logins.
+  logins. **Lock** from the table locks an account until someone unlocks it. A lock with an
+  expiry (`POST /admin/users/{login}/lock` with `expiry`) is timed: it ends at exactly its
+  expiry time, and from then the account signs in again without an unlock.
   See [Security.md](Security.md#authenticate-users).
 
 ### Security

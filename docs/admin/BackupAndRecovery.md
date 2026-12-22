@@ -45,7 +45,7 @@ Three independent copies of Wikantik's data exist at all times:
 
 > **Example: the wikantik.com deployment (docker1 + UGREEN DXP4800 Plus NAS).** The app host is
 > `docker1`, the pull host is the NAS, and `NAS_DEST` is
-> `/volume1/@home/jakefear/GoogleDrive/wikantik-backups`, inside the NAS's Google Drive sync
+> `/volume1/@home/<user>/GoogleDrive/wikantik-backups`, inside the NAS's Google Drive sync
 > folder. That adds the fourth, off-site copy; mind the Drive quota (§4).
 
 ### Trust model: the pull host always pulls
@@ -123,7 +123,7 @@ logs a warning and completes normally — metrics are best-effort and never bloc
    `last_success` is preserved across a failed run so the freshness alert keeps climbing.
    `LOKI_URL`/`PUSHGATEWAY_URL` are optional remote-push alternatives.
 
-> **Example: the wikantik.com deployment.** `DOCKER1_HOST=docker1.lan`, `TEXTFILE_DIR=/var/lib/jakemon/textfile`,
+> **Example: the wikantik.com deployment.** `DOCKER1_HOST=<app-host>`, `TEXTFILE_DIR=/var/lib/jakemon/textfile`,
 > scraped by the NAS's jakemon Alloy agent.
 
 ---
@@ -212,9 +212,9 @@ rsync -e "ssh -i $KEY" /etc/hostname <backup-user>@<backup-host>:evil   # -> "se
 All three behaviours above are the expected, correct result.
 
 > **Example: the wikantik.com deployment.** `<backup-user>` = `backup-reader`, `<backup-host>` =
-> `docker1.lan`, `<backup-dir>` = `/data/wikantik/backups`, on docker1's second disk (`/data`, mounted
+> `<app-host>`, `<backup-dir>` = `/data/wikantik/backups`, on the app host's second disk (`/data`, mounted
 > by UUID with `nofail`; its root is mode 0777, so no `setfacl` line is needed). Until 2026-12-09 it
-> was `/home/jakefear/wikantik/backups` on the system disk, beside the database (§2.3).
+> was `/home/<user>/wikantik/backups` on the system disk, beside the database (§2.3).
 
 ---
 
@@ -238,8 +238,8 @@ mkdir -p "$NAS_DEST"
 sudo mkdir -p "$TEXTFILE_DIR" && sudo chmod 1777 "$TEXTFILE_DIR"
 ```
 
-> **Example: the wikantik.com deployment.** `<pull-dir>` = `/home/jakefear/wikantik-backup/`,
-> `NAS_DEST` = `/volume1/@home/jakefear/GoogleDrive/wikantik-backups` (inside the NAS's Google Drive
+> **Example: the wikantik.com deployment.** `<pull-dir>` = `/home/<user>/wikantik-backup/`,
+> `NAS_DEST` = `/volume1/@home/<user>/GoogleDrive/wikantik-backups` (inside the NAS's Google Drive
 > sync folder, in the owner's home subtree so it needs no sudo), `TEXTFILE_DIR` = `/var/lib/jakemon/textfile`.
 >
 > **Drive footprint.** `db.sql` is gzip-compressed to `db.sql.gz`. Compression is modest here
@@ -262,7 +262,7 @@ If you use `rsync` instead, pass `--chmod=F755`; a `F644` strips the execute bit
 
 > **Example: the wikantik.com deployment.** The NAS's rsync daemon is hardened and refuses incoming
 > rsync (it cannot setuid root on receive), which is why the scripts are copied with plain `ssh`. This
-> only affects pushing to the NAS; the pull from docker1 is unaffected. `<pull-host>` = `nas.lan`.
+> only affects pushing to the NAS; the pull from the app host is unaffected. `<pull-host>` = `<nas-host>`.
 
 ### Configuration
 
@@ -285,10 +285,10 @@ PUSHGATEWAY_URL=
 
 Verify before scheduling: `./nas-pull.sh --env nas-pull.env --dry-run`, then a real run.
 
-> **Example: the wikantik.com deployment.** `DOCKER1_HOST=docker1.lan`, `DOCKER1_USER=backup-reader`,
+> **Example: the wikantik.com deployment.** `DOCKER1_HOST=<app-host>`, `DOCKER1_USER=backup-reader`,
 > `DOCKER1_BACKUP_DIR=/data/wikantik/backups`,
-> `SSH_KEY=/home/jakefear/.ssh/wikantik_backup_pull`,
-> `NAS_DEST=/volume1/@home/jakefear/GoogleDrive/wikantik-backups`.
+> `SSH_KEY=/home/<user>/.ssh/wikantik_backup_pull`,
+> `NAS_DEST=/volume1/@home/<user>/GoogleDrive/wikantik-backups`.
 
 ### Scheduling (systemd timer)
 

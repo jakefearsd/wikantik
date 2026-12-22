@@ -14,7 +14,7 @@ Under the breadcrumb trail, a line of facts about the page shows, from left to r
 
 If you can edit the page, the cluster chip shows more. A hub page reads "HUB · declares `cluster` · N pages". A page with no cluster is marked **unclustered**. A page whose cluster no hub declares yet is marked **cluster not yet defined**. A page in several clusters shows the extra ones as smaller chips. Readers who cannot edit see only the plain cluster chip.
 
-Buttons at the right of the header depend on your permissions: **Edit**, **Rename** and **Delete**. On a hub page, signed-in readers also get **Export this cluster**. When a page has comment threads, a **Comments (N)** button opens the discussion drawer; see [CommentsAndMentions.md](CommentsAndMentions.md).
+Buttons at the right of the header depend on your permissions: **Edit**, **Rename** and **Delete**. Renaming moves the page's history and attachments to the new name, and a Markdown page stays a Markdown (`.md`) file. On a hub page, signed-in readers also get **Export this cluster**. When a page has comment threads, a **Comments (N)** button opens the discussion drawer; see [CommentsAndMentions.md](CommentsAndMentions.md).
 
 Two collapsed sections sit below the header. **Properties** lists the page's frontmatter. **Change Notes** lists its versions.
 
@@ -55,9 +55,7 @@ A page whose text is generated from an uploaded document or an external source i
 
 ## See how a page connects to the rest of the wiki
 
-The **Page Graph** view shows pages as nodes and real links from one page to another as edges. It opens from **Page Graph** in the sidebar (route `/page-graph`) and is always available.
-
-**Page Graph.** The sidebar link opens the graph centred on the page you are reading (`/page-graph?focus=PageName`). Use **Fit to view** and **Refresh** in the toolbar, and the filter panel to limit the graph by cluster, tag, type, status or search text; each active filter shows as a chip you can remove. Pages you may not view are shown as restricted placeholders.
+The **Page Graph** view shows pages as nodes and real links from one page to another as edges. **Page Graph** in the sidebar opens it (route `/page-graph`), centred on the page you are reading (`/page-graph?focus=PageName`). Use **Fit to view** and **Refresh** in the toolbar, and the filter panel to limit the graph by cluster, tag, type, status or search text; each active filter shows as a chip you can remove. Pages you may not view are shown as restricted placeholders.
 
 ## Dark mode
 

@@ -6,8 +6,8 @@ cost-conscious GenAI tier, and pull-based updates. This is the **cloud
 reference deployment**; it reuses the same compose stack and container image
 as the on-prem path.
 
-> For the **docker1-style** path (build-locally, ssh-push, host bind mounts,
-> jakemon monitoring), see [DockerDeployment.md](DockerDeployment.md) instead.
+> For the **single-host Docker** path (build locally or pull, ssh-push, host bind mounts,
+> external monitoring), see [DockerDeployment.md](DockerDeployment.md) instead.
 > For the **bare-metal** path (local PostgreSQL + Tomcat 11), see
 > [PostgreSQL.md](PostgreSQL.md).
 
@@ -16,13 +16,13 @@ Terraform modules themselves are the canonical step-by-step procedure — see
 [deploy/aws/README.md](../../deploy/aws/README.md) and
 [deploy/gcp/README.md](../../deploy/gcp/README.md).
 
-## Why a separate path from docker1
+## Why a separate path from the single-host Docker deployment
 
 Wikantik is a single-instance app by design — filesystem page storage,
 in-JVM locks, an in-RAM Lucene HNSW index — so the cloud reference
 deployment is deliberately **one VM + Docker Compose**, not ECS/GKE/a
-multi-AZ topology. What's different from docker1 is what a stranger with a
-cloud account and no access to Jake's LAN/NAS/inference host needs instead:
+multi-AZ topology. What differs from the single-host Docker deployment is what a newcomer
+with a cloud account and no access to the maintainers' LAN, NAS or inference host needs instead:
 a registry image (no local build step), a cost-bounded GenAI tier so
 inference spend is opt-in, Terraform to stand up the VM/disk/firewall/
 secrets, and a pull-based update flow that works without ssh-streaming a
@@ -97,8 +97,8 @@ rather than inferring it from `.env` alone.
 ## The cloud compose overlay
 
 `docker-compose.cloud.yml` is layered on top of the base
-`docker-compose.yml` (never edited — `docker-compose.prod.yml`, docker1's
-overlay, is untouched by any of this):
+`docker-compose.yml` (never edited — `docker-compose.prod.yml`, the
+single-host overlay, is untouched by any of this):
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.cloud.yml \
@@ -120,9 +120,9 @@ compose `--profile` flags:
 
 Pick one ingress profile (`caddy` or `cloudflared`), not both. The `backup`
 sidecar (`postgres:19-alpine`, `pg_dump` + pages tarball) is included
-unconditionally, matching docker1's posture, and writes its Prometheus
-textfile metrics to a named volume rather than a jakemon-specific host
-path (jakemon isn't part of the cloud v1 topology).
+unconditionally, as in the single-host overlay, and writes its Prometheus
+textfile metrics to a named volume rather than a host path
+(the Simple Agility monitoring stack, jakemon, is not part of the cloud topology).
 
 Both Terraform modules set `bundled-db` and the ingress profile
 automatically from `var.tier`/`var.ingress`; the `search` tier also
@@ -213,9 +213,10 @@ validated against the Docker tag grammar before any side effect; a full
 image reference (containing `/`) is used as-is, so you can point one
 invocation at a different registry/repo.
 
-This mirrors `bin/remote.sh deploy --pull TAG`'s discipline for docker1
+This mirrors `bin/remote.sh deploy --pull TAG`'s discipline for a
+single host
 (non-blocking deploy lock, retag-then-swap, health-poll, auto-rollback) —
-`remote.sh` is still the ssh-driven front end for docker1's LAN-topology
+`remote.sh` is still the ssh-driven front end for the LAN-topology
 deploy; `wikantik-update` is the local-to-the-VM equivalent for a cloud
 target with its own registry access. You can also drive a cloud VM through
 `remote.sh` itself: `REMOTE_ENV_FILE=remote-aws.env bin/remote.sh deploy
@@ -250,7 +251,7 @@ Terraform validation on both clouds).
 `docker/config/server.xml`'s `RemoteIpValve` resolves the real client IP
 from a configurable header — `PROXY_REMOTE_IP_HEADER`, injected
 unconditionally via `CATALINA_OPTS` by `docker/entrypoint.sh`. It defaults
-to `CF-Connecting-IP` (docker1's Cloudflare-fronted topology). The `caddy`
+to `CF-Connecting-IP` (the Cloudflare-fronted reference topology). The `caddy`
 profile's ingress needs this changed to `X-Forwarded-For` (Caddy's
 `reverse_proxy` sets that header by default — see the [Caddyfile](../../deploy/config/Caddyfile));
 the `cloudflared` profile keeps the `CF-Connecting-IP` default. Both
@@ -270,7 +271,7 @@ env-var reference.
   the Azure article also maps the reference topology onto hand-provisioned
   resources, since no `deploy/azure/` module exists yet.
 - [docs/admin/CostTiers.md](CostTiers.md) — the GenAI ceiling in full detail.
-- [docs/admin/DockerDeployment.md](DockerDeployment.md) — the docker1-style
+- [docs/admin/DockerDeployment.md](DockerDeployment.md) — the single-host
   container path and the full entrypoint env-var table.
 - [docs/admin/WikantikOperations.md](WikantikOperations.md) — operator runbooks,
   including the pull-based update flow via `bin/remote.sh --pull`.

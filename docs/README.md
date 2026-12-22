@@ -17,7 +17,7 @@ For people who read, write and organise pages in the web UI.
 
 | Guide | What it covers |
 |---|---|
-| [Reading](user/Reading.md) | The page header, table of contents, trail of pages you visited, link previews, related pages, version history and diffs, the banner on synced pages, the two graph views, dark mode and export. |
+| [Reading](user/Reading.md) | The page header, table of contents, trail of pages you visited, link previews, related pages, version history and diffs, the banner on synced pages, the Page Graph view, dark mode and export. |
 | [Editing](user/Editing.md) | Creating a page, the editor toolbar and shortcuts, live preview, link completion, attachments, drafts, the frontmatter form, validation messages and page access rules. |
 | [Linking](user/Linking.md) | Every way to link to a page, heading, attachment or external site; embedding a page in another; links to missing pages; `[{Plugin}]` syntax. |
 | [Search](user/Search.md) | The quick switcher and command palette, the full-text search page and its filters, and what the search box understands. |

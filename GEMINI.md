@@ -20,14 +20,14 @@ Writing content is a first-class engineering task in Wikantik. Every article mus
 *   **Canonical IDs:** The `canonical_id` (ULID) is stable for the life of the page and is the only authoritative linking mechanism. It is auto-injected by `StructuralSpinePageFilter` on first save. **Never modify or delete it.**
 *   **Runbooks:** Pages of `type: runbook` must include a fully populated `runbook:` block (see `TextFormattingRules.md` for schema).
 *   **Verification Metadata:** Use the `mark_page_verified` MCP tool to stamp `verified_at` and `verified_by`.
-*   **KG Inclusion:** Use `kg_include: true|false` to override cluster-level knowledge graph extraction policy.
+*   **No `kg_include`:** The Knowledge Graph was removed, so that field does nothing. Do not write it.
 
 ---
 
 ### 3. Tactical Refactoring Guidelines
 When performing refactoring (e.g., decoupling `WikiEngine` or modernizing legacy JSPWiki code):
 
-*   **Follow the Guice Migration:** Refer to `docs/archive/ArchitectureCritique.md`. Prioritize moving "Leaf" managers (I18n, Variable, Progress) to the hybrid DI bridge before tackling core managers.
+*   **No new service locator calls:** Do not add `WikiEngine#getManager` callers or `mgr_*` fields. Register late-bound services with `engine.setManager(Type.class, impl)` from the owning `*WiringHelper` ([ADR-0008](docs/adr/0008-late-bound-service-registration.md)); `DecompositionArchTest` enforces this.
 *   **Interface Over Implementation:** Always code against the interfaces in `wikantik-api`, not the implementations in `wikantik-main`.
 *   **Clean Up Legacy "Junk":** Replace legacy `TextUtil` or manual string manipulation with modern Java 25 features (`String.formatted()`, `Record` classes, or the `java.nio.file` API) where it improves readability.
 *   **Maintain Semantic Stability:** Ensure that refactors do not break `canonical_id` stability or frontmatter parsing logic.
@@ -39,7 +39,7 @@ For adding small features like new Plugins, Filters, or REST endpoints:
 
 *   **New Plugins:** Implement `com.wikantik.api.plugin.Plugin` and add the package to `wikantik.plugin.searchPath` in `wikantik-custom.properties`.
 *   **New Filters:** Implement `com.wikantik.api.filters.PageFilter`. Note that `StructuralSpinePageFilter` and `RunbookValidationPageFilter` are critical—do not interfere with their priority levels.
-*   **New MCP Tools:** Add to `com.wikantik.mcp.McpToolRegistry` (Admin) or `com.wikantik.knowledge.mcp` (Knowledge). Tool names MUST be `snake_case`.
+*   **New MCP Tools:** Add to `com.wikantik.mcp.McpToolRegistry` (Admin) or `com.wikantik.knowledge.mcp` (Knowledge). Tool names MUST be `snake_case`. A new admin tool must also be listed in `wikantik-mcp-instructions.txt` and in `McpProtocolIT.EXPECTED_TOOLS`, or the drift tests fail.
 *   **Small REST Endpoints:** Extend `RestServletBase` to inherit ACL and policy grant enforcement.
 
 ---

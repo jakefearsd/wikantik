@@ -16,8 +16,8 @@ _Avoid_: "the MCP", "tool mode", "agent API" (too vague — say which surface).
 
 **RAG-as-a-Service**:
 The *wiki* owns retrieval-and-assembly: a caller sends a question and gets back a
-ranked, de-duplicated, citation-bearing [[context-bundle]]. The active goal, built on
-top of Retrieval-as-a-tool, not replacing it.
+ranked, de-duplicated, citation-bearing [[context-bundle]]. Shipped as `/api/bundle`
+and the `assemble_bundle` MCP tool; built on top of Retrieval-as-a-tool, not replacing it.
 _Avoid_: "RAG endpoint", "the RAG", "answer API".
 
 **Content-as-corpus**:

@@ -14,7 +14,7 @@ instead of repeating the numbers.
 | `/knowledge-mcp` | MCP (Streamable HTTP) | 17 tools: 16 read-only plus `file_agent_report` | `McpAccessFilter`, registered as `KnowledgeMcpAccessFilter` (required scope `mcp_read`) | `mcp_read` |
 | `/tools/*` | OpenAPI 3.1 over plain HTTP | 2 | `ToolsAccessFilter` | `tools` |
 
-Counts are as of **2.8.3**. The URL patterns come from `web.xml` (`/tools/*`) and the
+Counts are as of **2.9.23**. The URL patterns come from `web.xml` (`/tools/*`) and the
 MCP bootstrapper (`/wikantik-admin-mcp`, `/knowledge-mcp`).
 
 ### The counts depend on wiring
@@ -71,8 +71,8 @@ through a request-less context, so any `mcp_admin` or `all` key can read and wri
 non-system page. Treat `mcp_admin` keys as admin credentials.
 The scope was named `mcp` before 2.4.54; keys stored under the old name still work and log a
 WARN on each use (see [Legacy `mcp` scope name](ApiKeys.md#legacy-mcp-scope-name)).
-A narrower `mcp_content` tier is planned
-([GitHub issue #62](https://github.com/jakefearsd/wikantik/issues/62)) but not shipped.
+A narrower `mcp_content` tier was proposed
+([GitHub issue #62](https://github.com/jakefearsd/wikantik/issues/62)) and closed won't-fix.
 `/knowledge-mcp` is different: the MCP transport carries no caller
 identity, so its read tools enforce page view ACLs as an **anonymous guest** and return
 only publicly viewable pages, whichever principal owns the key. A caller that needs
@@ -84,8 +84,9 @@ Authentication has two other ways to succeed, per `McpAccessFilter` and
 `tools.access.allowUnrestricted=true` (both default `false`). With no key, no CIDR
 allowlist and no unrestricted flag configured, the endpoint fails closed with HTTP 503.
 A key with the wrong scope gets HTTP 403. Each endpoint also has its own rate limit
-(`mcp.ratelimit.global` 100, `mcp.ratelimit.perClient` 10; the `tools.ratelimit.*`
-keys have the same defaults). See [Security.md](Security.md#api-keys-and-agent-access).
+(requests per second; module defaults `mcp.ratelimit.global` 100 and `mcp.ratelimit.perClient` 10,
+and the `tools.ratelimit.*` keys have the same defaults. The bare-metal template sets the MCP limits to 300
+and 100; the container's `MCP_RATE_LIMIT_GLOBAL` and `MCP_RATE_LIMIT_PER_CLIENT` default to 500 and 50). See [Security.md](Security.md#api-keys-and-agent-access).
 
 ## Open a session with curl
 
@@ -204,7 +205,7 @@ returns as its instructions on `initialize`. Every write tool refuses system pag
 | `write_pages` | Batch-create new pages | write |
 | `update_page` | Edit a page with optimistic locking (`expectedContentHash`); merges frontmatter | write |
 | `delete_pages` | Batch-delete pages (`confirm=true` required; skips pages with backlinks unless told otherwise) | write |
-| `rename_page` | Rename a page, moving history and attachments, optionally rewriting referrers | write |
+| `rename_page` | Rename a page, moving history and attachments, optionally rewriting referrers; a Markdown page keeps its `.md` file | write |
 | `rename_cluster` | Rewrite a cluster path across every member page; returns a plan unless `confirm=true` | write |
 | `mark_page_verified` | Stamp `verified_at`/`verified_by` and optionally pin `confidence` | write |
 | `list_retrieval_queries` | Real retrieval queries from the query log, ranked by frequency | read |

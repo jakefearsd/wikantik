@@ -54,7 +54,7 @@ The three built-in profiles and when to use each — copied from
 
 When `K6_PROMETHEUS_RW_SERVER_URL` is set in `loadtest/loadtest.env` (the
 `loadtest.env.example` template points it at jakemon's Prometheus on host
-`docker2:9090`), all three profiles remote-write k6's own metrics
+`<prometheus-host>:9090`), all three profiles remote-write k6's own metrics
 there, so offered load and host response share a timeline in Grafana.
 
 ## Reading the k6 output
@@ -108,7 +108,7 @@ gated behind `AdminAuthFilter`. The flow:
 TPASS=$(grep test.user.password test.properties | cut -d= -f2)
 
 # Kick off a 220-second recording labeled for later attribution.
-curl -s -u testbot:"${TPASS}" -X POST http://docker1:8080/admin/profiling/jfr/start \
+curl -s -u testbot:"${TPASS}" -X POST http://<wiki-host>:8080/admin/profiling/jfr/start \
     -H 'Content-Type: application/json' \
     -d '{"duration_s":220,"label":"my-investigation"}' \
     | python3 -m json.tool
@@ -118,14 +118,14 @@ curl -s -u testbot:"${TPASS}" -X POST http://docker1:8080/admin/profiling/jfr/st
 bin/loadtest.sh smoke --duration 3m --vus 650
 
 # Wait ~10 s for auto-stop, or explicitly stop:
-curl -s -u testbot:"${TPASS}" -X POST http://docker1:8080/admin/profiling/jfr/stop \
+curl -s -u testbot:"${TPASS}" -X POST http://<wiki-host>:8080/admin/profiling/jfr/stop \
     -H 'Content-Type: application/json' \
     -d '{"recording_id":"<id-from-start-response>"}'
 
 # Download the recording straight over HTTP — GET /recordings/{id} streams
 # the .jfr as octet-stream, so no ssh/docker cp round-trip is needed.
 curl -s -u testbot:"${TPASS}" \
-    http://docker1:8080/admin/profiling/jfr/recordings/<id-from-start-response> \
+    http://<wiki-host>:8080/admin/profiling/jfr/recordings/<id-from-start-response> \
     -o /tmp/jfr/my-investigation.jfr
 
 # Now you can `jfr summary`, `jfr print --events …`, or open it in JMC.
@@ -158,33 +158,33 @@ out and the next-biggest one move up.
 
 ## Pairing with Prometheus
 
-The Wikantik container publishes `/metrics`, which jakemon's Alloy agent
-scrapes into Prometheus at `docker2:9090`. During a load test you can
+The Wikantik container publishes `/metrics`, which a Grafana Alloy agent
+scrapes into Prometheus at `<prometheus-host>:9090`. During a load test you can
 query Prometheus directly for time-series data the k6 aggregate doesn't
 break down:
 
 ```bash
 # Host CPU saturation through the test window (UTC times):
 curl -s -G --data-urlencode \
-    'query=100 - (avg by (host)(rate(node_cpu_seconds_total{host="docker1",mode="idle"}[2m])) * 100)' \
+    'query=100 - (avg by (host)(rate(node_cpu_seconds_total{host="<wiki-host>",mode="idle"}[2m])) * 100)' \
     --data-urlencode 'start=2026-05-21T13:50:00Z' \
     --data-urlencode 'end=2026-05-21T14:01:00Z' \
     --data-urlencode 'step=60s' \
-    http://docker2:9090/api/v1/query_range
+    http://<prometheus-host>:9090/api/v1/query_range
 
 # Container CPU split (which containers are running hot):
 curl -s -G --data-urlencode \
-    'query=topk(5, sum by (id)(rate(container_cpu_usage_seconds_total{job="integrations/cadvisor",host="docker1"}[2m])) * 100)' \
+    'query=topk(5, sum by (id)(rate(container_cpu_usage_seconds_total{job="integrations/cadvisor",host="<wiki-host>"}[2m])) * 100)' \
     --data-urlencode 'time=2026-05-21T13:55:00Z' \
-    http://docker2:9090/api/v1/query
+    http://<prometheus-host>:9090/api/v1/query
 
 # Cache hit-rate per cache (the wikantik scrape job):
-curl -s http://docker1:8080/metrics | grep -E 'wikantik_cache_(hits|misses|size)'
+curl -s http://<wiki-host>:8080/metrics | grep -E 'wikantik_cache_(hits|misses|size)'
 ```
 
 The CPU partition between `repo-wikantik-1` and `repo-db-1` is the single
 most useful number for understanding what's saturating. The optimisation arc
-in this codebase ran the docker1 host at a ~50/50 split between Tomcat and
+in this codebase ran the production host at a ~50/50 split between Tomcat and
 PostgreSQL CPU at peak — once you see that, you know the next move is either
 "more cores on this host" or "split DB to its own host".
 
@@ -202,7 +202,7 @@ Capture a few worker-thread dumps while a load test runs at the breaking point:
 
 ```bash
 for i in 1 2 3 4 5; do
-  ssh docker1 'docker exec repo-wikantik-1 jcmd 1 Thread.print' > dump_$i.txt
+  ssh <wiki-host> 'docker exec repo-wikantik-1 jcmd 1 Thread.print' > dump_$i.txt
   sleep 6
 done
 
@@ -393,10 +393,10 @@ This makes the next session's "what changed?" attribution trivial.
 ## When to flip the dense-retrieval backend
 
 The pgvector backend is the **multi-host scaling lever**. On a single shared
-host (the docker1 reference), an in-process dense backend wins over pgvector:
+host (the production reference), an in-process dense backend wins over pgvector:
 per-query latency floor is sub-ms vs ~3 ms with pgvector (one PG round-trip
 per search), and DBCP pool serialisation under load is worse than the
-in-process path. **`lucene-hnsw` is the docker1 production default** (since
+in-process path. **`lucene-hnsw` is the production default** (since
 2.3.1) — it replaced the older `inmemory` (exact brute-force) backend because
 the brute-force dot-product scan was ~60 % of search CPU at load; `inmemory`
 remains available for dev/small corpora and as a rollback. See

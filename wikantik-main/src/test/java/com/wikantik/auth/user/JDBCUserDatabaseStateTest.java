@@ -251,4 +251,17 @@ class JDBCUserDatabaseStateTest {
             }
         }
     }
+
+    /** Listing accounts must survive one damaged row: the admin list and sign-in through a broker both read them all. */
+    @Test
+    void anAccountWithUnreadableAttributesIsListedWithoutThem() throws Exception {
+        saved( "fine", "Fine User" );
+        insertRaw( "uid-damaged", "damaged", "Damaged User", "DamagedUser" );
+        try ( Connection c = ds.getConnection(); Statement s = c.createStatement() ) {
+            s.executeUpdate( "UPDATE users SET attributes = 'abcde' WHERE login_name = 'damaged'" );
+        }
+
+        assertEquals( 2, db.findAllProfiles().size() );
+        assertTrue( db.findByLoginName( "damaged" ).getAttributes().isEmpty() );
+    }
 }

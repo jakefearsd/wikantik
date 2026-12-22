@@ -75,7 +75,7 @@ class OntologyWiringHelperTest {
         final WikiEngine engine = mock( WikiEngine.class );
         final PublicIdentity identity = mock( PublicIdentity.class );
         when( engine.getAuthSubsystem() ).thenReturn( new AuthSubsystem.Services(
-                null, null, null, null, null, null, null, null, identity ) );
+                null, null, null, null, null, null, null, identity ) );
 
         assertSame( identity, OntologyWiringHelper.publicIdentityOf( engine ) );
     }
@@ -139,7 +139,7 @@ class OntologyWiringHelperTest {
     void anAuthSubsystemWithoutAnIdentityProjectsAuthorsAsWritten() {
         final WikiEngine engine = mock( WikiEngine.class );
         when( engine.getAuthSubsystem() ).thenReturn( new AuthSubsystem.Services(
-                null, null, null, null, null, null, null, null, null ) );
+                null, null, null, null, null, null, null, null ) );
 
         assertNull( OntologyWiringHelper.publicIdentityOf( engine ) );
     }

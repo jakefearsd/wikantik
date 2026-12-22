@@ -211,12 +211,4 @@
         <Bug pattern="WEAK_MESSAGE_DIGEST_MD5"/>
     </Match>
 
-    <!-- The admin SecurityVerifier diagnostic creates-and-removes a probe
-         user ("password") to verify the user DB accepts writes — the
-         literal is the point of the self-test, not a credential. -->
-    <Match>
-        <Class name="com.wikantik.auth.subsystem.verify.PolicyVerifier"/>
-        <Bug pattern="HARD_CODE_PASSWORD"/>
-    </Match>
-
 </FindBugsFilter>

@@ -55,19 +55,14 @@ public class AdminStructuralConflictsResource extends RestServletBase {
 
         final JsonArray arr = new JsonArray();
         int missingIds = 0;
-        int relationIssues = 0;
         for ( final StructuralConflict c : conflicts ) {
             if ( kindFilter != null && !kindFilter.isBlank()
                     && !c.kind().name().equalsIgnoreCase( kindFilter ) ) {
                 continue;
             }
-            switch ( c.kind() ) {
-                case MISSING_CANONICAL_ID -> missingIds++;
-                case RELATION_ISSUE       -> relationIssues++;
-                // Other StructuralConflict.Kind values (cluster-taxonomy conflicts) are
-                // included in the "conflicts" array and "count" below but are not tallied
-                // by either of these two legacy dedicated counters.
-                default -> { }
+            // Cluster conflicts are listed and counted below, but have no counter of their own.
+            if ( c.kind() == StructuralConflict.Kind.MISSING_CANONICAL_ID ) {
+                missingIds++;
             }
             final JsonObject o = new JsonObject();
             o.addProperty( "slug", c.slug() );
@@ -83,7 +78,6 @@ public class AdminStructuralConflictsResource extends RestServletBase {
         data.add( "conflicts", arr );
         data.addProperty( "count", arr.size() );
         data.addProperty( "missing_canonical_id_count", missingIds );
-        data.addProperty( "relation_issue_count", relationIssues );
 
         final JsonObject envelope = new JsonObject();
         envelope.add( "data", data );

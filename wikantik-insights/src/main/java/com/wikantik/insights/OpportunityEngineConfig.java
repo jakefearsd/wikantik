@@ -36,12 +36,6 @@ package com.wikantik.insights;
  * @param agentGapMinDistinctSessions     rule 1 minimum support: distinct calls (default 2)
  * @param engineDivergenceMinImpressions  rule 2 minimum support: impressions on the stronger
  *                                        engine in 28 days (default 20; see §7.3.0)
- * @param engineDivergenceMinSharedQueries minimum shared queries per page (default 10).
- *                                        Kept for config-shape compatibility only: rule 2 compares
- *                                        page-rollup rows because no query row in the store
- *                                        carries a page (see design §12.1 item J1), so
- *                                        {@link OpportunityEngine#evaluateEngineDivergence} does
- *                                        not consult this field
  * @param engineDivergenceMinPositionGap  rule 2 minimum support: position gap (default 10.0)
  * @param vocabularyGapMinClicks          rule 3 minimum support: clicks to the page in 28 days
  *                                        (default 5)
@@ -81,7 +75,6 @@ public record OpportunityEngineConfig(
         int agentGapMinOccurrences,
         int agentGapMinDistinctSessions,
         int engineDivergenceMinImpressions,
-        int engineDivergenceMinSharedQueries,
         double engineDivergenceMinPositionGap,
         int vocabularyGapMinClicks,
         int staleHighTrafficMinImpressions,
@@ -100,7 +93,7 @@ public record OpportunityEngineConfig(
      * @return the design doc's default thresholds and weights (§7.3, §10)
      */
     public static OpportunityEngineConfig defaults() {
-        return new OpportunityEngineConfig( 2, 2, 20, 10, 10.0, 5, 20, 180, 10, 2, 60,
+        return new OpportunityEngineConfig( 2, 2, 20, 10.0, 5, 20, 180, 10, 2, 60,
                 5000, 5, 2.0, 1.0, 0.05, 0.02 );
     }
 

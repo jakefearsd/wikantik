@@ -37,7 +37,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useDraft } from '../hooks/useDraft';
 import { useAttachments } from '../hooks/useAttachments';
 import { useToast } from '../hooks/useToast';
-import { getCommand } from '../commands/registry';
+import { getCommand } from '../test/commands';
 
 /**
  * The palette's Highlight and Toggle comment run through PageEditor's applyFormat (the same toggleWrap the

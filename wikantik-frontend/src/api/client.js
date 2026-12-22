@@ -180,12 +180,6 @@ export const api = {
       body: JSON.stringify({ content, metadata, replaceMetadata, changeNote, author, expectedVersion, expectedContentHash, markupSyntax }),
     }),
 
-  patchMetadata: (name, metadata, action = 'merge') =>
-    request(`/api/pages/${encodeURIComponent(name)}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ metadata, action }),
-    }),
-
   deletePage: (name) =>
     request(`/api/pages/${encodeURIComponent(name)}`, { method: 'DELETE' }),
 
@@ -271,17 +265,6 @@ export const api = {
       body: JSON.stringify({ text }),
     }),
 
-  editComment: (threadId, commentId, text) =>
-    request(`/api/comment-threads/${encodeURIComponent(threadId)}/comments/${encodeURIComponent(commentId)}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ text }),
-    }),
-
-  deleteComment: (threadId, commentId) =>
-    request(`/api/comment-threads/${encodeURIComponent(threadId)}/comments/${encodeURIComponent(commentId)}`, {
-      method: 'DELETE',
-    }),
-
   resolveCommentThread: (threadId) =>
     request(`/api/comment-threads/${encodeURIComponent(threadId)}/resolve`, { method: 'POST' }),
 
@@ -350,9 +333,6 @@ export const api = {
   // Links
   getBacklinks: (name) =>
     request(`/api/backlinks/${encodeURIComponent(name)}`),
-
-  getOutboundLinks: (name) =>
-    request(`/api/outbound-links/${encodeURIComponent(name)}`),
 
   // Recent changes
   getRecentChanges: (limit = 50) =>
@@ -541,9 +521,6 @@ export const api = {
     // Group Management
     listGroups: () => request('/admin/groups'),
 
-    getGroup: (name) =>
-      request(`/admin/groups/${encodeURIComponent(name)}`),
-
     updateGroup: (name, data) =>
       request(`/admin/groups/${encodeURIComponent(name)}`, {
         method: 'PUT',
@@ -730,7 +707,6 @@ export const api = {
     importFromProperties: (id) => request(`/admin/connectors/${encodeURIComponent(id)}/import`, { method: 'POST' }),
     test: (body) => request('/admin/connectors/test', { method: 'POST', body: JSON.stringify(body) }),
     testSaved: (id) => request(`/admin/connectors/${encodeURIComponent(id)}/test`, { method: 'POST' }),
-    listCredentials: (id) => request(`/admin/connector-credentials/${encodeURIComponent(id)}`),
     setCredential: (id, name, value) => request(`/admin/connector-credentials/${encodeURIComponent(id)}/${encodeURIComponent(name)}`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: value }),
     deleteCredential: (id, name) => request(`/admin/connector-credentials/${encodeURIComponent(id)}/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   },

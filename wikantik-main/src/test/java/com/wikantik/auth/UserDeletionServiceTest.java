@@ -417,7 +417,7 @@ class UserDeletionServiceTest {
         final WikiEngine wikiEngine = mock( WikiEngine.class );
         final PublicIdentity identity = mock( PublicIdentity.class );
         when( wikiEngine.getAuthSubsystem() ).thenReturn(
-                new AuthSubsystem.Services( null, null, null, null, null, null, null, null, identity ) );
+                new AuthSubsystem.Services( null, null, null, null, null, null, null, identity ) );
         final CollabSessionRegistry registry = mock( CollabSessionRegistry.class );
         when( registry.evictAuthor( LOGIN ) ).thenThrow( new IllegalStateException( "test: collab store down" ) );
 

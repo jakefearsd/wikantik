@@ -200,9 +200,8 @@ public record InsightsSettings(
     /**
      * Builds the {@link OpportunityEngineConfig} this engine should run with, before calibration
      * substitutes any per-type weight. Fields this record does not carry a configuration key for
-     * ({@code agentGapMinDistinctSessions}, {@code engineDivergenceMinSharedQueries}, the two
-     * global-floor fields, and {@code vocabularyGapMinClicks} -- none of which §10 exposes a
-     * property for) are taken from {@link OpportunityEngineConfig#defaults()} unchanged.
+     * ({@code agentGapMinDistinctSessions}, the two global-floor fields, and
+     * {@code vocabularyGapMinClicks} -- none of which §10 exposes a property for) are taken from {@link OpportunityEngineConfig#defaults()} unchanged.
      *
      * @return the effective engine configuration for this settings snapshot
      */
@@ -212,7 +211,6 @@ public record InsightsSettings(
                 opportunityMinOccurrences,
                 defaults.agentGapMinDistinctSessions(),
                 opportunityMinImpressions,
-                defaults.engineDivergenceMinSharedQueries(),
                 opportunityDivergenceMinGap,
                 defaults.vocabularyGapMinClicks(),
                 opportunityMinImpressions,

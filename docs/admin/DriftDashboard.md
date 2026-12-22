@@ -86,12 +86,11 @@ curl -u admin:... 'http://localhost:8080/admin/page-graph/conflicts?kind=HEADLES
 
 Each entry has `slug`, `canonical_id` (when present), `kind` and `detail`. The
 `kind` filter is case-insensitive. The endpoint returns 503 when the structural index
-is unavailable. The seven kinds (`StructuralConflict.Kind`):
+is unavailable. The six kinds (`StructuralConflict.Kind`):
 
 | Kind | Meaning | What to do |
 |---|---|---|
 | `MISSING_CANONICAL_ID` | the page has no `canonical_id` and was indexed under a synthesised id | save the page again; the save filter assigns a `canonical_id` automatically |
-| `RELATION_ISSUE` | the page declares a relation the validator rejected | correct the relation in the page's frontmatter |
 | `DUPLICATE_CLUSTER_DECLARATION` | two or more hubs declare the same cluster; reported once per losing hub (the lowest slug wins) | keep one hub per cluster and change or retire the others |
 | `HEADLESS_CLUSTER` | a cluster has member pages but no hub declares it (subject is the cluster path) | create a `type: hub` page with that `cluster:` value |
 | `UNDECLARED_CLUSTER` | a sub-cluster (`parent/child`) names a parent that no hub declares | declare the parent with a hub page |

@@ -22,7 +22,6 @@ export function registerCommands(list) {
 }
 
 export const getCommands = () => snapshot;
-export const getCommand = (id) => commands.get(id);
 
 export function subscribe(listener) {
   listeners.add(listener);

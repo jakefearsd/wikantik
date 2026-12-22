@@ -60,7 +60,7 @@ import { useAttachments } from '../hooks/useAttachments';
 import { useToast } from '../hooks/useToast';
 import { createFakeCollabServer } from '../collab/fakeCollabServer';
 import { until, typeAtCaret, placeCaret, docOf, caretOf, startRename, deferred } from '../test/realEditorHarness';
-import { getCommand } from '../commands/registry';
+import { getCommand } from '../test/commands';
 
 let server;
 let toast;

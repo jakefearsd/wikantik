@@ -23,7 +23,6 @@ import com.wikantik.api.identity.PublicIdentity;
 import com.wikantik.auth.AuthenticationManager;
 import com.wikantik.auth.AuthorizationManager;
 import com.wikantik.auth.Authorizer;
-import com.wikantik.auth.SecurityVerifier;
 import com.wikantik.auth.UserManager;
 import com.wikantik.auth.acl.AclManager;
 import com.wikantik.auth.apikeys.ApiKeyService;
@@ -76,11 +75,6 @@ public final class AuthSubsystem {
      *       (e.g. test fixtures that wire a stub authorizer).</li>
      *   <li>{@code apiKeys} is {@code null} when no JDBC datasource is
      *       configured (the legacy {@code ApiKeyServiceHolder} contract).</li>
-     *   <li>{@code securityVerifier} is always {@code null} — it is
-     *       session-scoped (a fresh {@link SecurityVerifier} per admin
-     *       request) and does not fit the engine-scoped typed-services
-     *       bundle. Callers must instantiate {@link SecurityVerifier}
-     *       directly.</li>
      *   <li>{@code publicIdentity} is the stored-principal to display-name resolver
      *       ({@link PublicIdentity}); non-null from {@link AuthSubsystemFactory#create}
      *       (database-less when the user manager has none) but {@code null} when no
@@ -96,7 +90,6 @@ public final class AuthSubsystem {
         GroupManager          groups,
         Authorizer            webAuthorizer,
         ApiKeyService         apiKeys,
-        SecurityVerifier      securityVerifier,
         AclManager            aclManager,
         PublicIdentity        publicIdentity
     ) {}

@@ -207,21 +207,6 @@ describe('anchored comment thread methods', () => {
     expect(JSON.parse(opts.body)).toEqual({ text: 'hi' });
   });
 
-  it('editComment PATCHes the specific comment', async () => {
-    await api.editComment('tid', 'cid', 'x');
-    const [url, opts] = lastCall();
-    expect(url).toContain('/api/comment-threads/tid/comments/cid');
-    expect(opts.method).toBe('PATCH');
-    expect(JSON.parse(opts.body)).toEqual({ text: 'x' });
-  });
-
-  it('deleteComment DELETEs the specific comment', async () => {
-    await api.deleteComment('tid', 'cid');
-    const [url, opts] = lastCall();
-    expect(url).toContain('/api/comment-threads/tid/comments/cid');
-    expect(opts.method).toBe('DELETE');
-  });
-
   it('resolveCommentThread POSTs to the resolve endpoint', async () => {
     await api.resolveCommentThread('tid');
     const [url, opts] = lastCall();
@@ -547,20 +532,6 @@ describe('page CRUD methods', () => {
     });
   });
 
-  it('patchMetadata PATCHes metadata with default merge action', async () => {
-    await api.patchMetadata('Foo', { tags: ['x'] });
-    const [url, opts] = lastCall();
-    expect(url).toBe('/api/pages/Foo');
-    expect(opts.method).toBe('PATCH');
-    expect(JSON.parse(opts.body)).toEqual({ metadata: { tags: ['x'] }, action: 'merge' });
-  });
-
-  it('patchMetadata honors an explicit action', async () => {
-    await api.patchMetadata('Foo', { tags: ['x'] }, 'replace');
-    const [, opts] = lastCall();
-    expect(JSON.parse(opts.body).action).toBe('replace');
-  });
-
   it('deletePage DELETEs the page path', async () => {
     await api.deletePage('Foo');
     const [url, opts] = lastCall();
@@ -620,11 +591,9 @@ describe('page CRUD methods', () => {
     expect(lastCall()[0]).toBe('/api/diff/Foo?from=1&to=2&format=html');
   });
 
-  it('getBacklinks / getOutboundLinks build the expected URLs', async () => {
+  it('getBacklinks builds the expected URL', async () => {
     await api.getBacklinks('Foo');
     expect(lastCall()[0]).toBe('/api/backlinks/Foo');
-    await api.getOutboundLinks('Foo');
-    expect(lastCall()[0]).toBe('/api/outbound-links/Foo');
   });
 
   it('getRecentChanges defaults to limit=50', async () => {
@@ -923,9 +892,6 @@ describe('admin user/content/group/policy/apikey methods', () => {
   it('group management CRUD builds expected requests', async () => {
     await api.admin.listGroups();
     expect(lastCall()[0]).toBe('/admin/groups');
-
-    await api.admin.getGroup('Editors');
-    expect(lastCall()[0]).toBe('/admin/groups/Editors');
 
     await api.admin.updateGroup('Editors', { members: ['bob'] });
     let [url, opts] = lastCall();
@@ -1230,9 +1196,6 @@ describe('api.connectors methods', () => {
   });
 
   it('credential methods build expected requests', async () => {
-    await api.connectors.listCredentials('c1');
-    expect(lastCall()[0]).toBe('/admin/connector-credentials/c1');
-
     await api.connectors.setCredential('c1', 'token', 'secret-value');
     const [url, opts] = lastCall();
     expect(url).toBe('/admin/connector-credentials/c1/token');

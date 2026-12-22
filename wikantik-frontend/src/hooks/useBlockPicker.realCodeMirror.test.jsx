@@ -11,7 +11,8 @@ import { EditorView } from '@codemirror/view';
 import '../test/asyncSelectionChange';
 import { parseFully } from '../test/fullParse';
 import CodeEditor from '../components/CodeEditor';
-import { getCommand, runCommand, __resetRegistryForTest } from '../commands/registry';
+import { runCommand, __resetRegistryForTest } from '../commands/registry';
+import { getCommand } from '../test/commands';
 import { BLOCK_PICKER_COMMAND_ID } from '../utils/editorCommands';
 import { useBlockPicker } from './useBlockPicker';
 

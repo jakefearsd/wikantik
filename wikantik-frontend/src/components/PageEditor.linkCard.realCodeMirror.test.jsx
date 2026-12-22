@@ -43,7 +43,7 @@ import { EditorView } from '@codemirror/view';
 import { StateEffect, EditorState } from '@codemirror/state';
 import { mountRealEditor, placeCaret, typeAtCaret, docOf, caretOf, until } from '../test/realEditorHarness';
 import { parseFully } from '../test/fullParse';
-import { getCommand } from '../commands/registry';
+import { getCommand } from '../test/commands';
 
 const INITIAL = 'top\n\nsee [[P|a]] here\n\nend';
 const LINK = INITIAL.indexOf('[[');   // the link is [LINK, LINK_END)

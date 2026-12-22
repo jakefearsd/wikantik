@@ -68,9 +68,6 @@ public interface Engine {
     /** The property name defining which packages will be searched for plugin classes. */
     String PROP_SEARCHPATH = "wikantik.plugin.searchPath";
 
-    /** Meant to control whether the user name is stored with the page data (default true). Currently read at startup into a field nothing consults, so it has no effect. */
-    String PROP_STOREUSERNAME= "wikantik.storeUserName";
-
     /** Define the used encoding.  Currently supported are ISO-8859-1 and UTF-8 */
     String PROP_ENCODING = "wikantik.encoding";
 

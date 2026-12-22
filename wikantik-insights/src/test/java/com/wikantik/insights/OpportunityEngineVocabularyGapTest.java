@@ -84,7 +84,7 @@ class OpportunityEngineVocabularyGapTest {
     void globalFloorOverridesADeliberatelyMisconfiguredPerRuleThreshold() {
         final OpportunityEngineConfig misconfigured = new OpportunityEngineConfig(
                 defaults.agentGapMinOccurrences(), defaults.agentGapMinDistinctSessions(),
-                defaults.engineDivergenceMinImpressions(), defaults.engineDivergenceMinSharedQueries(),
+                defaults.engineDivergenceMinImpressions(),
                 defaults.engineDivergenceMinPositionGap(),
                 1, defaults.staleHighTrafficMinImpressions(), defaults.staleDays(),
                 defaults.globalFloorMinImpressions(), defaults.globalFloorMinOccurrences(),

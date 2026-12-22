@@ -89,7 +89,6 @@ public final class AuthSubsystemFactory {
             groups,
             webAuthorizer,
             apiKeys,
-            /* securityVerifier — session-scoped, never part of the bundle */ null,
             aclManager,
             users == null ? null : publicIdentityFor( engine, users )
         );

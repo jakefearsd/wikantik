@@ -183,7 +183,6 @@ class InsightsSettingsTest {
 
         // not exposed via any wikantik.insights.* key -- taken from OpportunityEngineConfig.defaults()
         assertEquals( defaults.agentGapMinDistinctSessions(), config.agentGapMinDistinctSessions() );
-        assertEquals( defaults.engineDivergenceMinSharedQueries(), config.engineDivergenceMinSharedQueries() );
         assertEquals( defaults.vocabularyGapMinClicks(), config.vocabularyGapMinClicks() );
         assertEquals( defaults.globalFloorMinImpressions(), config.globalFloorMinImpressions() );
         assertEquals( defaults.globalFloorMinOccurrences(), config.globalFloorMinOccurrences() );

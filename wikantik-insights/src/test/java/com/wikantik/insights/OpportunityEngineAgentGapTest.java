@@ -129,7 +129,7 @@ class OpportunityEngineAgentGapTest {
         // Misconfigure the rule's own threshold down to 1 -- below the global floor of 2.
         final OpportunityEngineConfig misconfigured = new OpportunityEngineConfig(
                 1, defaults.agentGapMinDistinctSessions(),
-                defaults.engineDivergenceMinImpressions(), defaults.engineDivergenceMinSharedQueries(),
+                defaults.engineDivergenceMinImpressions(),
                 defaults.engineDivergenceMinPositionGap(),
                 defaults.vocabularyGapMinClicks(), defaults.staleHighTrafficMinImpressions(),
                 defaults.staleDays(),

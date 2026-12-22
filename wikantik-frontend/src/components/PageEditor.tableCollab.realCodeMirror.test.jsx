@@ -57,7 +57,8 @@ import { createFakeCollabServer } from '../collab/fakeCollabServer';
 import '../test/asyncSelectionChange'; // a command's selection + focus: happy-dom would fire selectionchange into the update
 import { parseFully } from '../test/fullParse';
 import { until, typeAtCaret, placeCaret, docOf, caretOf } from '../test/realEditorHarness';
-import { getCommand, getCommands } from '../commands/registry';
+import { getCommands } from '../commands/registry';
+import { getCommand } from '../test/commands';
 import { currentTable } from '../utils/livePreview/tableGrid';
 import { tableAt, deleteRow } from '../utils/tableModel';
 

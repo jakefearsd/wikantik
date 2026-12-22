@@ -58,9 +58,6 @@ final class EngineSettings {
     /** The wiki properties the engine was initialized with. */
     private Properties properties;
 
-    /** Read from {@code wikantik.storeUserName} but consulted by nothing: no accessor exists. */
-    private boolean saveUserInfo = true;
-
     /** If true, uses UTF8 encoding for all data */
     private volatile boolean useUTF8 = true;
 
@@ -105,7 +102,6 @@ final class EngineSettings {
         createAndFindWorkingDirectory( props );
 
         useUTF8        = StandardCharsets.UTF_8.name().equals( TextUtil.getStringProperty( props, Engine.PROP_ENCODING, StandardCharsets.ISO_8859_1.name() ) );
-        saveUserInfo   = TextUtil.getBooleanProperty( props, Engine.PROP_STOREUSERNAME, saveUserInfo );
         frontPage      = TextUtil.getStringProperty( props, Engine.PROP_FRONTPAGE, "Main" );
         templateDir    = TextUtil.getStringProperty( props, Engine.PROP_TEMPLATEDIR, "default" );
         enforceValidTemplateDirectory();

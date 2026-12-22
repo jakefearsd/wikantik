@@ -21,7 +21,6 @@ vi.mock('../../api/client', () => ({
       pages: vi.fn(),
       testSaved: vi.fn(),
       importFromProperties: vi.fn(),
-      listCredentials: vi.fn(),
       setCredential: vi.fn(),
       deleteCredential: vi.fn(),
     },

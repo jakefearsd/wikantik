@@ -97,7 +97,7 @@ class OpportunityEngineStaleHighTrafficTest {
     void globalFloorOverridesADeliberatelyMisconfiguredPerRuleThreshold() {
         final OpportunityEngineConfig misconfigured = new OpportunityEngineConfig(
                 defaults.agentGapMinOccurrences(), defaults.agentGapMinDistinctSessions(),
-                defaults.engineDivergenceMinImpressions(), defaults.engineDivergenceMinSharedQueries(),
+                defaults.engineDivergenceMinImpressions(),
                 defaults.engineDivergenceMinPositionGap(),
                 defaults.vocabularyGapMinClicks(), 5, defaults.staleDays(),
                 defaults.globalFloorMinImpressions(), defaults.globalFloorMinOccurrences(),

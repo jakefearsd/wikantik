@@ -101,7 +101,6 @@ Wherever it is said that an option can be "true" or "false", you can also use "y
 | `wikantik.baseURL` | `url` | *(blank: falls back to the request's own scheme/host/context path (BaseUrlResolver's 3-tier fallback), or to the context path alone where no request is available (e.g. SSO callback URL construction).)* | `wikantik_baseURL` | The public base URL of this wiki instance (e.g. … |
 | `wikantik.templateDir` | `string` | `default` | `wikantik_templateDir` | Directory holding the wiki's skin/template. "default" ships with Wikantik. |
 | `wikantik.storeIPAddress` | `boolean` | `true` | `wikantik_storeIPAddress` | If true, then the IP address of the editor is stored with the page data. |
-| `wikantik.storeUserName` | `boolean` | `true` | `wikantik_storeUserName` | If true, then the user name will be stored with the page data. |
 | `wikantik.provider.impl.acls` | `class` | `com.wikantik.spi.AclsSPIDefaultImpl` | `wikantik_provider_impl_acls` | SPI provider implementations (com.wikantik.api.spi.Wiki). … |
 | `wikantik.provider.impl.contents` | `class` | `com.wikantik.spi.ContentsSPIDefaultImpl` | `wikantik_provider_impl_contents` | Override only if you are supplying a custom implementation of the ContentsSPI interface; the default is Wikantik's own. |
 | `wikantik.provider.impl.context` | `class` | `com.wikantik.spi.ContextSPIDefaultImpl` | `wikantik_provider_impl_context` | Override only if you are supplying a custom implementation of the ContextSPI interface; the default is Wikantik's own. |

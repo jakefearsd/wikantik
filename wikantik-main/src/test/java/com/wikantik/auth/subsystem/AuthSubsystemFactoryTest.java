@@ -88,7 +88,6 @@ final class AuthSubsystemFactoryTest {
         // webAuthorizer is null when the authorizer isn't configured (mocked
         // AuthorizationManager.getAuthorizer() returns null) — no assertion.
         // apiKeys is null when no datasource is configured — same.
-        // securityVerifier is null until Ckpt 3.
     }
 
     @Test

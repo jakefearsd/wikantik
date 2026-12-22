@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { registerCommands, getCommands, getCommand, runCommand, subscribe, __resetRegistryForTest } from './registry';
+import { registerCommands, getCommands, runCommand, subscribe, __resetRegistryForTest } from './registry';
+import { getCommand } from '../test/commands';
 
 describe('command registry', () => {
   beforeEach(() => __resetRegistryForTest());

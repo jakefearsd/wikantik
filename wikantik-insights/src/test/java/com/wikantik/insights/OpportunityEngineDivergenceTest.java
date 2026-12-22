@@ -130,7 +130,7 @@ class OpportunityEngineDivergenceTest {
     void globalFloorOverridesADeliberatelyMisconfiguredStrongImpressionThreshold() {
         final OpportunityEngineConfig misconfigured = new OpportunityEngineConfig(
                 defaults.agentGapMinOccurrences(), defaults.agentGapMinDistinctSessions(),
-                5, defaults.engineDivergenceMinSharedQueries(), defaults.engineDivergenceMinPositionGap(),
+                5, defaults.engineDivergenceMinPositionGap(),
                 defaults.vocabularyGapMinClicks(), defaults.staleHighTrafficMinImpressions(),
                 defaults.staleDays(),
                 defaults.globalFloorMinImpressions(), defaults.globalFloorMinOccurrences(),
@@ -222,7 +222,7 @@ class OpportunityEngineDivergenceTest {
     void priorityScalesWithTheConfiguredWeight() {
         final OpportunityEngineConfig doubled = new OpportunityEngineConfig(
                 defaults.agentGapMinOccurrences(), defaults.agentGapMinDistinctSessions(),
-                defaults.engineDivergenceMinImpressions(), defaults.engineDivergenceMinSharedQueries(),
+                defaults.engineDivergenceMinImpressions(),
                 defaults.engineDivergenceMinPositionGap(),
                 defaults.vocabularyGapMinClicks(), defaults.staleHighTrafficMinImpressions(),
                 defaults.staleDays(),

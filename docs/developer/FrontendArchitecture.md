@@ -384,7 +384,7 @@ A set of reusable primitives used across both the reader and admin panel:
 
 ## Hooks (`src/hooks/`)
 
-38 hook modules (counted 2026-12-21; most have a `.test` file). The main groups:
+37 hook modules (counted 2026-12-22; most have a `.test` file). The main groups:
 
 - **Auth & session**: `useAuth.jsx` (login state, current user via `AuthProvider` context), `useCapabilities.jsx` (server-advertised feature flags)
 - **Theme**: `useDarkMode.js` (toggle + localStorage persistence)
@@ -392,7 +392,7 @@ A set of reusable primitives used across both the reader and admin panel:
 - **Editor**: `useEditorDrop.js` (drag-and-drop into editor), `useDraft.js` / `useDrafts.js` (auto-save draft management), `useFrontmatterValidation.js` (debounced live frontmatter validation)
 - **Comments / mentions**: `useMentionPicker.js` (debounced `@`-mention autocomplete with caret tracking), `useUnreadMentions.js`
 - **Navigation / UX**: `useGlobalHotkeys.js` (Mod-K / Mod-O open the quick overlay on pages, Mod-P on commands, Mod-Alt-N today's daily note), `useScrollSpy.js` (ToC active heading), `useDocumentTitle.js`, `usePageTrail.js` (per-tab reader breadcrumb trail)
-- **History**: `useRecentSearches.js`, `useRecentlyViewed.js`
+- **History**: `useRecentlyViewed.js`
 - **Toast**: `useToast.js` (consumes `ToastProvider` context)
 
 ## Utils (`src/utils/`)

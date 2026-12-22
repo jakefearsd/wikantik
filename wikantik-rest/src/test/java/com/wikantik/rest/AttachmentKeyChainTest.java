@@ -87,7 +87,7 @@ class AttachmentKeyChainTest {
         session = mock( Session.class );
         final WikiEngine engine = mock( WikiEngine.class );
         when( engine.getAuthSubsystem() ).thenReturn(
-            new AuthSubsystem.Services( authMgr, null, null, null, null, null, null, null, null ) );
+            new AuthSubsystem.Services( authMgr, null, null, null, null, null, null, null ) );
         wikiStatic = Mockito.mockStatic( Wiki.class, Mockito.CALLS_REAL_METHODS );
         final EngineSPI engineSpi = mock( EngineSPI.class );
         when( engineSpi.find( any( ServletContext.class ), any() ) ).thenReturn( engine );

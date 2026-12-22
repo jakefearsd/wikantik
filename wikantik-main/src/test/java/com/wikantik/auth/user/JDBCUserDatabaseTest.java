@@ -1310,7 +1310,7 @@ public class JDBCUserDatabaseTest {
 
     @Test
     public void testPlainDeleteByLoginNameRecordsNoTombstone() throws Exception {
-        // PolicyVerifier's self-test deletes through the database directly; that must stay tombstone-free.
+        // Only UserDeletionService records a tombstone; a plain database delete frees the name again.
         m_db.save( newProfileFor( "selftest" ) );
         m_db.deleteByLoginName( "selftest" );
 

@@ -265,7 +265,6 @@ public final class ContentOpportunityService {
                 base.agentGapMinOccurrences(),
                 base.agentGapMinDistinctSessions(),
                 base.engineDivergenceMinImpressions(),
-                base.engineDivergenceMinSharedQueries(),
                 base.engineDivergenceMinPositionGap(),
                 base.vocabularyGapMinClicks(),
                 base.staleHighTrafficMinImpressions(),

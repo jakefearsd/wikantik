@@ -510,8 +510,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
     private List< StructuralConflict > withFreshTaxonomyConflicts( final String changedSlug ) {
         final List< StructuralConflict > next = new ArrayList<>();
         for ( final StructuralConflict c : conflicts ) {
-            if ( ( c.kind() == StructuralConflict.Kind.MISSING_CANONICAL_ID
-                    || c.kind() == StructuralConflict.Kind.RELATION_ISSUE ) && !changedSlug.equals( c.slug() ) ) {
+            if ( c.kind() == StructuralConflict.Kind.MISSING_CANONICAL_ID && !changedSlug.equals( c.slug() ) ) {
                 next.add( c );
             }
         }

@@ -58,26 +58,25 @@ class AdminStructuralConflictsResourceTest {
     }
 
     @Test
-    void returns_aggregated_payload_with_per_kind_counts() throws Exception {
+    void returns_every_conflict_and_counts_the_missing_ids() throws Exception {
         when( svc.conflicts() ).thenReturn( List.of(
                 new StructuralConflict( "A", null, StructuralConflict.Kind.MISSING_CANONICAL_ID, "no id" ),
-                new StructuralConflict( "B", "01B", StructuralConflict.Kind.RELATION_ISSUE, "broken target" ),
-                new StructuralConflict( "C", "01C", StructuralConflict.Kind.RELATION_ISSUE, "self-loop" )
+                new StructuralConflict( "B", "01B", StructuralConflict.Kind.CLUSTERLESS_HUB, "no cluster" ),
+                new StructuralConflict( "C", "01C", StructuralConflict.Kind.CLUSTERLESS_HUB, "no cluster" )
         ) );
         final JsonObject body = call( null );
         final JsonObject data = body.getAsJsonObject( "data" );
         assertEquals( 3, data.get( "count" ).getAsInt() );
         assertEquals( 1, data.get( "missing_canonical_id_count" ).getAsInt() );
-        assertEquals( 2, data.get( "relation_issue_count" ).getAsInt() );
     }
 
     @Test
     void kind_filter_narrows_results() throws Exception {
         when( svc.conflicts() ).thenReturn( List.of(
                 new StructuralConflict( "A", null, StructuralConflict.Kind.MISSING_CANONICAL_ID, "x" ),
-                new StructuralConflict( "B", "01B", StructuralConflict.Kind.RELATION_ISSUE, "y" )
+                new StructuralConflict( "B", "01B", StructuralConflict.Kind.CLUSTERLESS_HUB, "y" )
         ) );
-        final JsonObject body = call( "kind=RELATION_ISSUE" );
+        final JsonObject body = call( "kind=CLUSTERLESS_HUB" );
         assertEquals( 1, body.getAsJsonObject( "data" ).get( "count" ).getAsInt() );
         assertEquals( "B",
                 body.getAsJsonObject( "data" )

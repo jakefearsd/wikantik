@@ -7,6 +7,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 - Fixed: an image or file link to a page's own attachment, `![alt](file.png)` or `[text](file.pdf)`, was recorded as a link to a page of that name. `get_broken_links` and `verify_pages` reported it as broken, and `get_orphaned_pages` listed the attachment as an orphan. The first start after the upgrade rescans every page once.
+- Fixed: removing the last member of a group on the admin screen or through SCIM answered success and changed nothing, so that person kept the group's access. The group is now emptied. The Admin group still can't be emptied.
+- Fixed: a connector whose listing was cut off by `max_files` or `max_pages`, or that met one unreadable file, treated the missing items as deleted at the source and removed their pages. Such a run now removes nothing and shows the new status `incomplete`; a run that read nothing shows `failed` instead of `ok`.
+- Fixed: a SCIM PUT or PATCH that changed a profile together with its active state dropped the profile changes. Malformed SCIM bodies get a 400 with a SCIM error instead of a server error, and a list never returns more than the advertised 1,000 resources.
+- Fixed: a timed account lock ended at 00:00 of its last day, so a lock ending the same day had no effect. It now ends at its exact time.
+- Fixed: when moving a page's attachments failed half-way, the only complete copy could be deleted. Every file now stays in one place or the other.
+- Fixed: a metadata PATCH, the frontmatter backfill and a cluster rename could overwrite an edit saved at the same moment. PATCH applies itself again to the new text; the other two report the page for a retry.
+- Fixed: the page editor could show page A's text while editing page B when answers arrived out of order, or replace typed text with a late answer.
+- Fixed: a frontmatter field without a value, such as `summary:`, made the page lose its other metadata and made saving fail.
+- Fixed: renaming a Markdown page turned its `.md` file into `.txt`.
+- Fixed: the audit log names the user or agent who deleted a page, instead of "system", and session expiry is recorded. Two agents writing at the same time are no longer credited with each other's edits.
+- Fixed: the frontmatter validator told callers whether a page they may not view exists. The knowledge MCP's `list_pages_by_filter` counts only visible pages towards `limit`.
+- Fixed: admin user, group and policy calls answer 500 when the database fails; they used to say 404 or 409. Deleting a group that does not exist answers 404 instead of 400.
+- Fixed: a failed group save could leave the membership in memory different from the database. `get_wiki_stats` counts match the lists they summarise. An expired login during an upload, rename or import leads to the login page. Page names with long numbers sort without an error.
+- Fixed: a database password containing `&`, `<` or `"` no longer breaks the container's `ROOT.xml`, and `bin/deploy-local.sh` accepts passwords containing `|`, `&` or `\`.
+- Fixed: `bin/deploy-local.sh` reads every option and refuses unknown ones; `bin/redeploy.sh` stops before touching Tomcat when `ROOT.xml` is missing; `bin/remote.sh deploy` refuses a health timeout that is not a number; `bin/dr-restore.sh` no longer ends without a message when the target name does not resolve. `bin/mcp_call.sh` and `bin/trigger-rebuild-indexes.sh` now need `jq`.
+- Security: updated `parse5` to 8.1.1 (GHSA-wp8c-jm64-5g84, denial of service).
+- Changed: a quality pass over the whole code base: documentation that matches the code, clearer names, better protected shared state. The README, security policy, contributor and admin guides and the marketing site were checked against the code. The marketing site also has new icons, section lists and a readable header.
 
 ## [2.9.23] - 2026-12-19
 

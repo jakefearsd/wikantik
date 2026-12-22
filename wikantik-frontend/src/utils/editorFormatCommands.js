@@ -58,7 +58,7 @@ export function resolveFormatCommand(id) {
   }
   if (id.startsWith('fence:')) {
     const language = id.slice('fence:'.length);
-    return (state) => insertFence(state, language, FENCE_STARTERS[language] ?? '');
+    return (state) => insertFence(state, language, Object.hasOwn(FENCE_STARTERS, language) ? FENCE_STARTERS[language] : '');
   }
   return Object.hasOwn(FORMAT_COMMANDS, id) ? FORMAT_COMMANDS[id] : undefined;
 }

@@ -68,6 +68,17 @@ async function request(path, options = {}) {
   return unwrapEnvelope(JSON.parse(text));
 }
 
+/**
+ * Throws for a non-2xx response of a raw `fetch` caller (the upload and rename helpers, whose callers show only
+ * `message`): the server's message or `fallback`, with `status` and `body` as request() carries them, and the same
+ * expired-login signal request() raises.
+ */
+async function failFromResponse(resp, path, fallback) {
+  const body = await resp.json().catch(() => ({ message: fallback }));
+  signalAuthRequired(resp.status, path);
+  throw Object.assign(new Error(body.message || fallback), { status: resp.status, body });
+}
+
 // Multipart POST for the vault-import endpoints. Mirrors request()'s error
 // contract (status + body on the thrown Error) so callers can branch on 409/413.
 async function postMultipart(path, form) {
@@ -355,14 +366,12 @@ export const api = {
     const form = new FormData();
     form.append('file', file);
     if (name) form.append('name', name);
-    const resp = await fetch(`${BASE}/api/attachments/${encodeURIComponent(page)}`, {
+    const path = `/api/attachments/${encodeURIComponent(page)}`;
+    const resp = await fetch(`${BASE}${path}`, {
       method: 'POST',
       body: form,
     });
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({ message: 'Upload failed' }));
-      throw new Error(err.message || 'Upload failed');
-    }
+    if (!resp.ok) return failFromResponse(resp, path, 'Upload failed');
     return resp.json();
   },
 
@@ -378,26 +387,18 @@ export const api = {
       method: 'POST',
       body: form,
     });
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({ message: 'Ingest failed' }));
-      throw new Error(err.message || 'Ingest failed');
-    }
+    if (!resp.ok) return failFromResponse(resp, '/api/ingest', 'Ingest failed');
     return resp.json();
   },
 
   renameAttachment: async (page, oldName, newName) => {
-    const resp = await fetch(
-      `${BASE}/api/attachments/${encodeURIComponent(page)}/${encodeURIComponent(oldName)}`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ newName }),
-      }
-    );
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({ message: 'Rename failed' }));
-      throw new Error(err.message || 'Rename failed');
-    }
+    const path = `/api/attachments/${encodeURIComponent(page)}/${encodeURIComponent(oldName)}`;
+    const resp = await fetch(`${BASE}${path}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newName }),
+    });
+    if (!resp.ok) return failFromResponse(resp, path, 'Rename failed');
     return resp.json();
   },
 
@@ -720,14 +721,14 @@ export const api = {
   connectors: {
     list: () => request('/admin/connectors'),
     get: (id) => request(`/admin/connectors/${encodeURIComponent(id)}`),
-    create: (body) => request('/admin/connectors', { method: 'POST', body: JSON.stringify(body), extraErrorCodes: [422] }),
-    update: (id, body) => request(`/admin/connectors/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body), extraErrorCodes: [422] }),
+    create: (body) => request('/admin/connectors', { method: 'POST', body: JSON.stringify(body) }),
+    update: (id, body) => request(`/admin/connectors/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
     remove: (id, deletePages) => request(`/admin/connectors/${encodeURIComponent(id)}?deletePages=${!!deletePages}`, { method: 'DELETE' }),
     sync: (id) => request(`/admin/connectors/${encodeURIComponent(id)}/sync`, { method: 'POST' }),
     runs: (id, limit = 20) => request(`/admin/connectors/${encodeURIComponent(id)}/runs?limit=${limit}`),
     pages: (id) => request(`/admin/connectors/${encodeURIComponent(id)}/pages`),
     importFromProperties: (id) => request(`/admin/connectors/${encodeURIComponent(id)}/import`, { method: 'POST' }),
-    test: (body) => request('/admin/connectors/test', { method: 'POST', body: JSON.stringify(body), extraErrorCodes: [422] }),
+    test: (body) => request('/admin/connectors/test', { method: 'POST', body: JSON.stringify(body) }),
     testSaved: (id) => request(`/admin/connectors/${encodeURIComponent(id)}/test`, { method: 'POST' }),
     listCredentials: (id) => request(`/admin/connector-credentials/${encodeURIComponent(id)}`),
     setCredential: (id, name, value) => request(`/admin/connector-credentials/${encodeURIComponent(id)}/${encodeURIComponent(name)}`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: value }),

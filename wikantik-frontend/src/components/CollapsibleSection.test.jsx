@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import CollapsibleSection from './CollapsibleSection';
 
@@ -33,5 +33,20 @@ describe('CollapsibleSection', () => {
       </CollapsibleSection>,
     );
     expect(screen.getByRole('button', { name: /sec/i })).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+describe('CollapsibleSection with storage that throws', () => {
+  it('still renders, with the default state, when localStorage cannot be read', () => {
+    const read = vi.spyOn(window.localStorage, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      render(<CollapsibleSection id="blocked" title="Blocked" defaultOpen><span>inside</span></CollapsibleSection>);
+      expect(screen.getByText('inside')).toBeInTheDocument();
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      read.mockRestore();
+      warn.mockRestore();
+    }
   });
 });

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAdminResource } from '../../queries/admin';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/client';
@@ -52,12 +52,17 @@ function DashboardTab() {
   // load() only sets state inside its async callbacks, which keeps the mount effect
   // within react-hooks/set-state-in-effect. It does not set `loading` itself: callers
   // that refetch set it first so the placeholder shows during the refresh.
-  const load = () => api.admin.getContentStats()
-    .then(data => setStats(data))
-    .catch(err => setMessage({ type: 'error', text: err.message }))
-    .finally(() => setLoading(false));
+  // Only the newest load may show its answer; unmounting counts as a newer one.
+  const loadSeq = useRef(0);
+  const load = () => {
+    const seq = ++loadSeq.current;
+    return api.admin.getContentStats()
+      .then(data => { if (seq === loadSeq.current) setStats(data); })
+      .catch(err => { if (seq === loadSeq.current) setMessage({ type: 'error', text: err.message }); })
+      .finally(() => { if (seq === loadSeq.current) setLoading(false); });
+  };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); return () => { loadSeq.current += 1; }; }, []);
 
   const handleFlushAll = async () => {
     setFlushing(true);
@@ -159,12 +164,16 @@ function OrphanedPagesTab() {
 
   // As in DashboardTab: load() sets state only inside async callbacks, and callers
   // that refetch set `loading` first.
-  const load = () => api.admin.getOrphanedPages()
-    .then(data => setPages(data.pages || []))
-    .catch(err => setMessage({ type: 'error', text: err.message }))
-    .finally(() => setLoading(false));
+  const loadSeq = useRef(0);
+  const load = () => {
+    const seq = ++loadSeq.current;
+    return api.admin.getOrphanedPages()
+      .then(data => { if (seq === loadSeq.current) setPages(data.pages || []); })
+      .catch(err => { if (seq === loadSeq.current) setMessage({ type: 'error', text: err.message }); })
+      .finally(() => { if (seq === loadSeq.current) setLoading(false); });
+  };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); return () => { loadSeq.current += 1; }; }, []);
 
   const toggleSelect = (name) => {
     setSelected(prev => {

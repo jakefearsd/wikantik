@@ -91,3 +91,12 @@ describe('editorFormatCommands', () => {
     expect(MARKERS).toEqual({ highlight: '==', strike: '~~', comment: '%%' });
   });
 });
+
+describe('fence starters for Object member names', () => {
+  it('starts an unknown fence language such as "constructor" empty', () => {
+    const state = { text: '', selStart: 0, selEnd: 0 };
+    const edit = resolveFormatCommand('fence:constructor')(state);
+    expect(JSON.stringify(edit)).not.toContain('function Object');
+    expect(JSON.stringify(edit)).toContain('constructor');
+  });
+});

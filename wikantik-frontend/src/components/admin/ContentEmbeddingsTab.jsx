@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client';
 import { useAdminResource } from '../../queries/admin';
@@ -34,7 +34,12 @@ export default function ContentEmbeddingsTab() {
   const noFmPages = shown?.pages ?? [];
   const noFmTotal = shown?.total ?? 0;
 
+  // Only the newest page request may show its answer; unmounting counts as a newer one.
+  const offsetSeq = useRef(0);
+  useEffect(() => () => { offsetSeq.current += 1; }, []);
+
   const goToOffset = async (offset) => {
+    const seq = ++offsetSeq.current;
     setNoFmOffset(offset);
     if (offset === 0) {
       setLaterPage(null);
@@ -42,8 +47,10 @@ export default function ContentEmbeddingsTab() {
     }
     try {
       const fm = await api.admin.embeddings.getPagesWithoutFrontmatter(NO_FM_LIMIT, offset);
+      if (seq !== offsetSeq.current) return;
       setLaterPage({ pages: fm.pages || [], total: fm.total || 0 });
     } catch (err) {
+      if (seq !== offsetSeq.current) return;
       setActionError(err.message);
     }
   };

@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook, screen, fireEvent } from '@testing-library/react';
 import { ToastProvider } from './ToastProvider';
@@ -124,5 +125,17 @@ describe('ToastProvider value identity', () => {
     act(() => { result.current.error('boom'); });
     fireEvent.click(screen.getByLabelText('Dismiss'));
     expect(result.current).toBe(first);
+  });
+});
+
+describe('ToastProvider timers (bughunt 62)', () => {
+  it('keeps one timer per toast under StrictMode and none after unmount', () => {
+    const { result, unmount } = renderHook(() => useToast(), {
+      wrapper: ({ children }) => <StrictMode><ToastProvider>{children}</ToastProvider></StrictMode>,
+    });
+    act(() => { result.current.success('Once'); });
+    expect(vi.getTimerCount()).toBe(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

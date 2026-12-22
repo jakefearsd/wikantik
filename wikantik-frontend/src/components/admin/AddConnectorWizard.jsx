@@ -51,6 +51,14 @@ export default function AddConnectorWizard() {
 
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState(null);
+  // Counts test runs and invalidations: an answer applies only to the run that asked, so one for settings
+  // edited since (or a secret changed) cannot show "ok" for what will be saved.
+  const testRunRef = useRef(0);
+  const invalidateTest = () => {
+    testRunRef.current += 1;
+    setTesting(false);
+    setTestResult(null);
+  };
 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
@@ -77,7 +85,7 @@ export default function AddConnectorWizard() {
       setSourceBody(undefined);
       setSourceErrors({});
       setSecretValue('');
-      setTestResult(null);
+      invalidateTest();
       setSaveError(null);
     }
     setType(newType);
@@ -87,7 +95,7 @@ export default function AddConnectorWizard() {
   const handleSourceNext = (body) => {
     // Any pass through Source invalidates a previous test run — the result
     // may describe settings that no longer match what will be saved.
-    setTestResult(null);
+    invalidateTest();
 
     const trimmedId = id.trim();
     const nextIdError = ID_PATTERN.test(trimmedId) ? null : ID_HELP;
@@ -113,10 +121,12 @@ export default function AddConnectorWizard() {
   const handleSecretChange = (value) => {
     setSecretValue(value);
     // A different credential invalidates any previous test result.
-    setTestResult(null);
+    invalidateTest();
   };
 
   const handleRunTest = async () => {
+    const run = testRunRef.current + 1;
+    testRunRef.current = run;
     setTesting(true);
     setTestResult(null);
     try {
@@ -125,8 +135,9 @@ export default function AddConnectorWizard() {
         config: sourceBody.config,
         credentials: secretValue && secretName ? { [secretName]: secretValue } : undefined,
       });
-      setTestResult(result);
+      if (run === testRunRef.current) setTestResult(result);
     } catch (err) {
+      if (run !== testRunRef.current) return;
       if (err.status === 422) {
         setSourceErrors(err.body?.errors || {});
         setStep('source');
@@ -134,7 +145,7 @@ export default function AddConnectorWizard() {
         setTestResult({ ok: false, found: 0, sample: [], complete: false, message: errorMessage(err, 'Test failed') });
       }
     } finally {
-      setTesting(false);
+      if (run === testRunRef.current) setTesting(false);
     }
   };
 

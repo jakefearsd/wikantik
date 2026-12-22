@@ -537,6 +537,13 @@ export default function PageEditor({ collabTransport } = {}) {
   useEffect(() => {
     metadataRef.current = metadata;
   });
+  // The page last loaded and its text as loaded, for the load effect's "has the user edited since" check.
+  const loadedForRef = useRef(null);
+  const loadedContentRef = useRef(null);
+  useEffect(() => {
+    loadedForRef.current = loadedFor;
+    loadedContentRef.current = loadedContent;
+  });
 
   // Wraps setBody to also clear stale math violations so they don't persist after the user edits.
   const handleBodyChange = useCallback((newBody) => {
@@ -846,7 +853,17 @@ export default function PageEditor({ collabTransport } = {}) {
     if (capabilitiesLoading) return;
     // the page was renamed under the live session: same editor, same session, nothing to reload
     if (collabKeep) return;
+    // A run's answers apply only while it is the latest run: /edit/A -> /edit/B reuses this component, and the
+    // effect also re-runs when the draft or capabilities change, so an older request may answer last.
+    let cancelled = false;
+    // A re-run for a page already on screen must not overwrite what the user has typed since it loaded.
+    const userHasEdited = () => {
+      if (loadedForRef.current !== name) return false;
+      const live = editorRef.current?.getText?.() ?? bodyRef.current;
+      return reconstructContent(metadataRef.current, live) !== loadedContentRef.current;
+    };
     api.getPage(name).then(async (page) => {
+      if (cancelled || userHasEdited()) return;
       const meta = page.metadata || {};
       const pageBody = page.content || '';
       const full = reconstructContent(meta, pageBody);
@@ -857,6 +874,7 @@ export default function PageEditor({ collabTransport } = {}) {
       if (restoreVersion) {
         try {
           const old = await api.getPage(name, { version: restoreVersion });
+          if (cancelled || userHasEdited()) return;
           setMetadata(old.metadata || {});
           // Load-time setBody calls (here, below and the 404 bootstrap) may bypass the editor: on first load they run
           // before it mounts (`loaded` is false), and on a switch to another page the user has already left this one
@@ -879,6 +897,7 @@ export default function PageEditor({ collabTransport } = {}) {
         setRestorePrompt(true);
       }
     }).catch(err => {
+      if (cancelled || userHasEdited()) return;
       if (err.status === 404) {
         const initialBody = location.state?.initialContent || `# ${name}\n\nWrite your content here.`;
         const initialMeta = location.state?.initialMetadata || {};
@@ -895,9 +914,11 @@ export default function PageEditor({ collabTransport } = {}) {
         setError(err.message);
       }
     }).finally(() => {
+      if (cancelled) return;
       setLoaded(true);
       setLoadedFor(name);
     });
+    return () => { cancelled = true; };
   }, [name, draft, restoreVersion, pathname, navigate, location.state?.initialContent, location.state?.initialMetadata, capabilitiesLoading, collabWanted, collabKeep]);
 
   // Debounced autosave — fires 800 ms after the user stops typing.

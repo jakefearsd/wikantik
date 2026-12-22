@@ -212,7 +212,7 @@ export default function AdminUsersPage() {
         onBulkAction={handleBulkAction}
         emptyMessage="No users found"
         rowAction={rowAction}
-        kind="user"
+        kindLabel="users"
         searchable={{ placeholder: 'Filter users…' }}
         initialSort={{ columnId: 'loginName', direction: 'asc' }}
       />

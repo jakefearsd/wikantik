@@ -36,45 +36,52 @@ export function ToastProvider({ children }) {
     return () => document.removeEventListener(MODAL_OPENED_EVENT, raise);
   }, [toasts]);
 
+  // Mirrors `toasts` synchronously: timers and ids are decided here, never inside a state updater (React may run an
+  // updater twice, which leaked a timer and an id).
+  const toastsRef = useRef([]);
+  const publish = useCallback((next) => {
+    toastsRef.current = next;
+    setToasts(next);
+  }, []);
+
   const dismiss = useCallback((id) => {
     clearTimeout(timers.current[id]);
     delete timers.current[id];
-    setToasts(prev => prev.filter(t => t.id !== id));
+    publish(toastsRef.current.filter(t => t.id !== id));
+  }, [publish]);
+
+  // No timer outlives the provider.
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      Object.values(pending).forEach(clearTimeout);
+    };
   }, []);
 
   const addToast = useCallback((type, message) => {
-    setToasts(prev => {
-      // Dedupe: if the most-recent toast has same type+message, skip
-      const last = prev[prev.length - 1];
-      if (last && last.type === type && last.message === message) {
-        return prev;
-      }
+    const prev = toastsRef.current;
+    // Dedupe: if the most-recent toast has same type+message, skip
+    const last = prev[prev.length - 1];
+    if (last && last.type === type && last.message === message) return;
 
-      const id = _nextId++;
-      const next = [...prev, { id, type, message }];
+    const id = _nextId++;
+    const next = [...prev, { id, type, message }];
 
-      // Stack cap: drop oldest if over limit
-      const capped = next.length > MAX_TOASTS ? next.slice(next.length - MAX_TOASTS) : next;
+    // Stack cap: drop oldest if over limit, and clear its timer
+    if (next.length > MAX_TOASTS) {
+      const dropped = next[0];
+      clearTimeout(timers.current[dropped.id]);
+      delete timers.current[dropped.id];
+    }
+    const capped = next.length > MAX_TOASTS ? next.slice(next.length - MAX_TOASTS) : next;
 
-      // If oldest was dropped, clear its timer
-      if (next.length > MAX_TOASTS) {
-        const dropped = next[0];
-        clearTimeout(timers.current[dropped.id]);
-        delete timers.current[dropped.id];
-      }
+    // Schedule auto-dismiss for success and info (not error)
+    if (type !== 'error') {
+      timers.current[id] = setTimeout(() => dismiss(id), AUTO_DISMISS_MS);
+    }
 
-      // Schedule auto-dismiss for success and info (not error)
-      if (type !== 'error') {
-        timers.current[id] = setTimeout(() => {
-          clearTimeout(timers.current[id]);
-          delete timers.current[id];
-          setToasts(curr => curr.filter(t => t.id !== id));
-        }, AUTO_DISMISS_MS);
-      }
-
-      return capped;
-    });
-  }, []);
+    publish(capped);
+  }, [dismiss, publish]);
 
   const success = useCallback((message) => addToast('success', message), [addToast]);
   const error = useCallback((message) => addToast('error', message), [addToast]);

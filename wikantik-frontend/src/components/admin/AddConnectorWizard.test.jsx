@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import AddConnectorWizard from './AddConnectorWizard';
@@ -345,5 +345,31 @@ describe('AddConnectorWizard', () => {
     expect(await screen.findByTestId('wizard-step-source')).toBeInTheDocument();
     expect(screen.getByTestId('connector-id-error')).toHaveTextContent('reserved id');
     expect(screen.getByTestId('connector-id')).toHaveValue('test');
+  });
+});
+
+describe('AddConnectorWizard stale test answers', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockNavigate.mockReset();
+  });
+
+  it('a test answer for settings edited since does not show ok', async () => {
+    let answer;
+    api.connectors.test.mockReturnValue(new Promise((res) => { answer = res; }));
+    renderWizard();
+    pickTypeAndFillSource('webcrawler', 'wc-stale', { seeds: 'https://a.example' });
+    fireEvent.click(screen.getByTestId('run-test-button'));
+    await waitFor(() => expect(api.connectors.test).toHaveBeenCalledTimes(1));
+
+    // back to the source, edit the seeds and move on again, while the first test is still running
+    fireEvent.click(screen.getByTestId('wizard-back-button'));
+    fireEvent.change(screen.getByTestId('field-seeds'), { target: { value: 'https://b.example' } });
+    fireEvent.click(screen.getByTestId('settings-submit-button'));
+    expect(screen.getByTestId('run-test-button')).toBeInTheDocument();
+
+    await act(async () => { answer({ ok: true, found: 1, sample: ['A'], complete: true, message: 'ok' }); });
+    expect(screen.queryByTestId('test-result-ok')).not.toBeInTheDocument();
+    expect(screen.getByTestId('run-test-button')).not.toBeDisabled();
   });
 });

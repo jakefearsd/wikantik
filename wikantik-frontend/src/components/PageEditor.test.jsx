@@ -1908,3 +1908,73 @@ describe('autosave across a page change (bughunt)', () => {
     await act(async () => { releaseB?.(); });
   }, 10000);
 });
+
+describe('load answers that arrive out of order or late (bughunt 54)', () => {
+  const page = (content, version = 1) => ({ content, metadata: {}, version, markupSyntax: 'markdown' });
+  function deferred() {
+    let resolve;
+    const promise = new Promise((res) => { resolve = res; });
+    return { promise, resolve };
+  }
+  function renderWithNav(initial) {
+    const nav = {};
+    function Nav() { nav.go = useNavigate(); return null; }
+    render(
+      <MemoryRouter initialEntries={[initial]}>
+        <NavigationGuardProvider>
+          <Nav />
+          <Routes><Route path="/edit/:name" element={<PageEditor />} /></Routes>
+        </NavigationGuardProvider>
+      </MemoryRouter>,
+    );
+    return nav;
+  }
+
+  it("a slow answer for page A does not put A's text into B's editor", async () => {
+    const answers = { PageA: deferred(), PageB: deferred() };
+    api.getPage.mockImplementation((n) => answers[n].promise);
+    const nav = renderWithNav('/edit/PageA');
+    await act(async () => { nav.go('/edit/PageB'); });
+    await act(async () => { answers.PageB.resolve(page('# B text')); });
+    await waitForEditor();
+    await waitFor(() => expect(getEditable().value).toBe('# B text'));
+    await act(async () => { answers.PageA.resolve(page('# A text')); });
+    expect(getEditable().value).toBe('# B text');
+  });
+
+  it("a restored version that answers after the user moved on does not replace the new page or navigate back", async () => {
+    const oldB = deferred();
+    api.getPage.mockImplementation((n, opts) => {
+      if (n === 'PageB' && opts?.version) return oldB.promise;
+      return Promise.resolve(page(n === 'PageB' ? '# B current' : '# C text', 3));
+    });
+    const nav = renderWithNav('/edit/PageC');
+    await waitForEditor();
+    await waitFor(() => expect(getEditable().value).toBe('# C text'));
+    await act(async () => { nav.go('/edit/PageB', { state: { restoreVersion: 2 } }); });
+    await waitFor(() => expect(api.getPage).toHaveBeenCalledWith('PageB', { version: 2 }));
+    await act(async () => { nav.go('/edit/PageC'); });
+    await waitFor(() => expect(getEditable().value).toBe('# C text'));
+    await act(async () => { oldB.resolve(page('# B old', 2)); });
+    expect(getEditable().value).toBe('# C text');
+    expect(screen.queryByTestId('restore-banner')).toBeNull();
+  });
+
+  it('a reload of the same page that answers late does not overwrite what the user typed', async () => {
+    let arrived = false;
+    const first = { content: 'x' };
+    const second = { content: 'typed draft that differs' };
+    useDraft.mockImplementation(() => ({ draft: arrived ? second : first, saveDraft: vi.fn(), clearDraft: vi.fn() }));
+    api.getPage.mockResolvedValue(page('# Saved text'));
+    renderEditor('PageA');
+    await waitForEditor();
+    await waitFor(() => expect(getEditable().value).toBe('# Saved text'));
+    const late = deferred();
+    api.getPage.mockReturnValue(late.promise);
+    arrived = true;
+    typeInEditor('# my own typing'); // re-renders: the draft changed, so the load effect runs again
+    await waitFor(() => expect(api.getPage).toHaveBeenCalledTimes(2));
+    await act(async () => { late.resolve(page('# Saved text')); });
+    expect(getEditable().value).toBe('# my own typing');
+  });
+});

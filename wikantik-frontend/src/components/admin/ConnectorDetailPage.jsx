@@ -3,7 +3,7 @@
 // Connector detail page: four tabs (Overview / Settings / Authorization / Pages)
 // over a single connector, plus a gated delete flow. Loads api.connectors.get(id);
 // tabs that mutate the connector call the `onReload` they are given to re-fetch it.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAdminResource } from '../../queries/admin';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { api } from '../../api/client';
@@ -145,14 +145,20 @@ function OverviewTab({ id, detail, onReload }) {
 
   // setState sits inside the async callbacks only, which keeps the mount effect
   // within react-hooks/set-state-in-effect.
+  // Only the newest request may show its answer: a connector switch or a Sync Now must not be overwritten by an
+  // older, slower one; unmounting counts as a newer one.
+  const runsSeq = useRef(0);
   const loadRuns = useCallback(
-    () => api.connectors.runs(id)
-      .then(data => { setRuns(data.runs || []); setRunsError(null); })
-      .catch(err => setRunsError(errorMessage(err, 'Failed to load run history'))),
+    () => {
+      const seq = ++runsSeq.current;
+      return api.connectors.runs(id)
+        .then(data => { if (seq === runsSeq.current) { setRuns(data.runs || []); setRunsError(null); } })
+        .catch(err => { if (seq === runsSeq.current) setRunsError(errorMessage(err, 'Failed to load run history')); });
+    },
     [id],
   );
 
-  useEffect(() => { loadRuns(); }, [loadRuns]);
+  useEffect(() => { loadRuns(); return () => { runsSeq.current += 1; }; }, [loadRuns]);
 
   const handleSync = async () => {
     setSyncing(true);

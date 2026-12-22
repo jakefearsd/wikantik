@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/client';
 import { useAdminResource } from '../../queries/admin';
@@ -18,24 +18,32 @@ export default function ChunkInspectorTab() {
     }),
   );
 
+  // Only the newest Load may show its answer (Enter in the field starts one while another is running); unmounting
+  // counts as a newer one.
+  const loadSeq = useRef(0);
+  useEffect(() => () => { loadSeq.current += 1; }, []);
+
   const handleLoad = async () => {
     const name = pageInput.trim();
     if (!name) return;
+    const seq = ++loadSeq.current;
     setLoading(true);
     setError(null);
     setChunks(null);
     try {
       const data = await api.admin.getChunks(name);
+      if (seq !== loadSeq.current) return;
       setLoadedPage(data.page || name);
       setChunks(data.chunks || []);
     } catch (e) {
+      if (seq !== loadSeq.current) return;
       if (e.code === 'page_not_found' || e.status === 404) {
         setError(`No chunks found for page ${name}`);
       } else {
         setError(e.message || 'Failed to load chunks');
       }
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   };
 

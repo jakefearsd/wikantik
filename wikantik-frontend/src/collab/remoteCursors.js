@@ -13,9 +13,15 @@ import { getSyncedVersion, sendableUpdates } from '@codemirror/collab';
 /** `presenceMap` is the server's full map keyed by participantId: `{displayName, color, anchor, head, version, unconfirmed}`. */
 export const setRemotePresence = StateEffect.define();
 
-const SAFE_COLOR = /^#[0-9a-fA-F]{3,8}$/;
+const SAFE_COLOR = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 /** Server-supplied colours reach inline styles, so anything but a hex colour becomes this grey. */
 export const colorOf = (c) => (typeof c === 'string' && SAFE_COLOR.test(c) ? c : '#6b7280');
+/** A colour from colorOf as a 20% tint for a selection: its RGB as six digits (`#abc`, `#abcd`, `#aabbccdd` too) plus alpha 33. */
+export const selectionTint = (color) => {
+  const hex = color.slice(1);
+  const rgb = hex.length <= 4 ? [...hex.slice(0, 3)].map((d) => d + d).join('') : hex.slice(0, 6);
+  return `#${rgb}33`;
+};
 /** The one label rule for a participant: the display name, or a placeholder (never a login name). */
 export const labelOf = (name) => (typeof name === 'string' && name.trim() ? name.trim() : 'Anonymous');
 /** A list of server-supplied display names as the UI may show them: non-empty strings only, trimmed, once each, in order. */
@@ -75,7 +81,7 @@ function buildDecorations(entries) {
     const color = colorOf(e.color);
     if (e.anchor !== e.head) {
       ranges.push(Decoration.mark({
-        class: 'cm-remote-selection', attributes: { style: `background-color: ${color}33` },
+        class: 'cm-remote-selection', attributes: { style: `background-color: ${selectionTint(color)}` },
       }).range(Math.min(e.anchor, e.head), Math.max(e.anchor, e.head)));
     }
     ranges.push(Decoration.widget({ widget: new CaretWidget(e.name, color, e.approximate), side: 1 }).range(e.head));

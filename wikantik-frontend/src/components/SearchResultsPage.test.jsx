@@ -312,3 +312,15 @@ describe('SearchResultsPage', () => {
     expect(screen.queryAllByTestId('search-result-card')).toHaveLength(0);
   });
 });
+
+describe('SearchResultsPage snippet code', () => {
+  it('styles inline code as inline and fenced code as a block', async () => {
+    mockSearch([{ name: 'Alpha', summary: 's', score: 0.9, contexts: ['Call `doIt()` first.\n\n```js\nlet a = 1;\n```'] }]);
+    renderPage('?q=doIt');
+    const card = (await cards())[0];
+    const inline = Array.from(card.querySelectorAll('code')).find((c) => c.textContent === 'doIt()');
+    const block = Array.from(card.querySelectorAll('pre code'))[0];
+    expect(inline.style.padding).toBe('0px 4px');
+    expect(block.style.padding).toBe('');
+  });
+});

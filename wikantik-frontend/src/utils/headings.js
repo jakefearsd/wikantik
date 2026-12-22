@@ -21,7 +21,7 @@ export function extractHeadings(html) {
   const doc = parser.parseFromString(html, 'text/html');
 
   const nodes = doc.body.querySelectorAll('h2, h3');
-  const seenIds = {};
+  const seenIds = new Map();
   const headings = [];
 
   nodes.forEach((node) => {
@@ -29,7 +29,7 @@ export function extractHeadings(html) {
     const text = node.textContent.trim();
     const baseId = slugify(text);
     const id = uniqueId(baseId, seenIds);
-    seenIds[baseId] = (seenIds[baseId] || 0) + 1;
+    seenIds.set(baseId, (seenIds.get(baseId) || 0) + 1);
     headings.push({ id, text, level });
   });
 
@@ -48,7 +48,7 @@ export function slugify(text) {
 
 /** Return a unique id for baseId, suffixing -2, -3, … on collision. */
 function uniqueId(baseId, seen) {
-  const count = seen[baseId] || 0;
+  const count = seen.get(baseId) || 0;
   if (count === 0) return baseId;
   return `${baseId}-${count + 1}`;
 }
@@ -64,7 +64,7 @@ const markdownParser = unified().use(remarkParse).use(remarkGfm, { singleTilde: 
 export function headingsFromMarkdown(md) {
   if (!md) return [];
   const tree = markdownParser.parse(md);
-  const seen = {};
+  const seen = new Map();
   const out = [];
   visit(tree, 'heading', (node) => {
     const text = toString(node).trim();
@@ -72,7 +72,7 @@ export function headingsFromMarkdown(md) {
     if (node.depth === 2 || node.depth === 3) {
       const base = slugify(text);
       id = uniqueId(base, seen);
-      seen[base] = (seen[base] || 0) + 1;
+      seen.set(base, (seen.get(base) || 0) + 1);
     }
     out.push({ level: node.depth, text, line: node.position.start.line, id });
   });

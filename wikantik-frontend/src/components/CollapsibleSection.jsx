@@ -10,14 +10,19 @@ const keyFor = (id) => `wikantik.section.${id}`;
  */
 export default function CollapsibleSection({ id, icon, title, count, badge = null, defaultOpen = true, headerClassName = '', children }) {
   const [open, setOpen] = useState(() => {
-    const saved = localStorage.getItem(keyFor(id));
+    let saved = null;
+    try {
+      saved = localStorage.getItem(keyFor(id));
+    } catch (e) {
+      console.warn('CollapsibleSection: could not read the saved state of', id, e);
+    }
     return saved === null ? defaultOpen : saved === '1';
   });
 
   const toggle = () => {
     setOpen((prev) => {
       const next = !prev;
-      try { localStorage.setItem(keyFor(id), next ? '1' : '0'); } catch { /* best-effort */ }
+      try { localStorage.setItem(keyFor(id), next ? '1' : '0'); } catch (e) { console.warn('CollapsibleSection: could not save the state of', id, e); }
       return next;
     });
   };

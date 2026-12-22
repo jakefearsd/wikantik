@@ -43,3 +43,11 @@ describe('remarkCallouts', () => {
     expect(container.querySelector('blockquote')).toBeNull();
   });
 });
+
+describe('styleOf with Object member names', () => {
+  it('treats constructor and toString as unknown types', async () => {
+    const { styleOf } = await import('./remarkCallouts');
+    expect(styleOf('constructor')).toBe('note');
+    expect(styleOf('toString')).toBe('note');
+  });
+});

@@ -1359,3 +1359,27 @@ describe('api block methods', () => {
     expect(err.body.reason).toBe('stale');
   });
 });
+
+describe('raw-fetch helpers signal an expired login (bughunt 68)', () => {
+  beforeEach(() => { global.fetch = vi.fn(); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  const cases = [
+    ['uploadAttachment', () => api.uploadAttachment('Foo', new File(['x'], 'a.txt')), '/api/attachments/Foo'],
+    ['ingestDocument', () => api.ingestDocument(new File(['x'], 'a.md')), '/api/ingest'],
+    ['renameAttachment', () => api.renameAttachment('Foo', 'a.txt', 'b.txt'), '/api/attachments/Foo/a.txt'],
+  ];
+
+  it.each(cases)('%s dispatches wikantik:auth-required on a 401 and keeps the server message', async (_name, call, path) => {
+    const listener = vi.fn();
+    window.addEventListener('wikantik:auth-required', listener);
+    try {
+      global.fetch.mockResolvedValue(mockFetchResponse({ status: 401, body: { message: 'session expired' } }));
+      await expect(call()).rejects.toMatchObject({ message: 'session expired', status: 401 });
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(listener.mock.calls[0][0].detail).toMatchObject({ status: 401, path });
+    } finally {
+      window.removeEventListener('wikantik:auth-required', listener);
+    }
+  });
+});

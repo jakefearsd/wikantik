@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { collab, getSyncedVersion, receiveUpdates } from '@codemirror/collab';
 import { ChangeSet } from '@codemirror/state';
-import { labelOf, colorOf, placeAtHead, remoteCursors, remoteCursorField, setRemotePresence } from './remoteCursors.js';
+import { labelOf, colorOf, selectionTint, placeAtHead, remoteCursors, remoteCursorField, setRemotePresence } from './remoteCursors.js';
 
 const mk = (doc = 'Hello world', startVersion = 3) =>
   EditorState.create({ doc, extensions: [collab({ startVersion, clientID: 'me' }), remoteCursors()] });
@@ -78,5 +78,18 @@ describe('colorOf', () => {
     expect(colorOf('#1b6ec2')).toBe('#1b6ec2');
     expect(colorOf('url(https://x/)')).toBe('#6b7280');
     expect(colorOf(undefined)).toBe('#6b7280');
+  });
+});
+
+describe('selectionTint', () => {
+  it('gives a valid 8-digit colour for every accepted hex length', () => {
+    expect(selectionTint('#1b6ec2')).toBe('#1b6ec233');
+    expect(selectionTint('#abc')).toBe('#aabbcc33');
+    expect(selectionTint('#abcd')).toBe('#aabbcc33');
+    expect(selectionTint('#1b6ec2ff')).toBe('#1b6ec233');
+  });
+  it('colorOf rejects the 5 and 7 digit forms CSS does not know', () => {
+    expect(colorOf('#12345')).toBe('#6b7280');
+    expect(colorOf('#1234567')).toBe('#6b7280');
   });
 });

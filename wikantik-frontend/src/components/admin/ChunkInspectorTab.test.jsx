@@ -1,4 +1,4 @@
-import { screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent, act } from '@testing-library/react';
 import { renderWithQueryClient } from '../../test/queryClient';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -118,5 +118,24 @@ describe('ChunkInspectorTab', () => {
     fireEvent.click(screen.getByRole('button', { name: /Show full/i }));
     expect(await screen.findByTestId('chunk-full-text-0')).toBeInTheDocument();
     expect(screen.getByTestId('chunk-full-text-0').textContent).toBe(fullText);
+  });
+
+  it('showsOnlyTheNewestLoadWhenAnOlderOneAnswersLast', async () => {
+    const answers = {};
+    vi.spyOn(api.admin, 'getChunks').mockImplementation((name) => new Promise((res) => { answers[name] = res; }));
+    const chunk = (text) => ({ chunk_index: 0, heading_path: ['H'], text, char_count: 1, token_count_estimate: 1, content_hash: 'h', created: '2026-04-17T10:00:00Z', modified: '2026-04-17T10:00:00Z' });
+    renderWithRouter(<ChunkInspectorTab />);
+    await screen.findByText('BigPage');
+
+    const input = screen.getByLabelText(/Page Name/i);
+    fireEvent.change(input, { target: { value: 'PageA' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.change(input, { target: { value: 'PageB' } });
+    fireEvent.keyDown(input, { key: 'Enter' }); // Enter ignores the disabled Load button
+    await act(async () => { answers.PageB({ page: 'PageB', chunks: [chunk('text of B')] }); });
+    await act(async () => { answers.PageA({ page: 'PageA', chunks: [chunk('text of A')] }); });
+
+    expect(screen.getByText(/text of B/)).toBeInTheDocument();
+    expect(screen.queryByText(/text of A/)).toBeNull();
   });
 });

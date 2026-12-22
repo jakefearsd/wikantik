@@ -13,7 +13,8 @@ export const MARKER = /^\[!([A-Za-z][A-Za-z0-9_-]*)\]([+-]?)[ \t]*/;
 
 /** The colour style of a callout type (`warning`, `caution`, … → `warning`), case-insensitive; unknown types are `note`. */
 export function styleOf(rawType) {
-  return STYLE[rawType.toLowerCase()] || 'note';
+  const key = rawType.toLowerCase();
+  return Object.hasOwn(STYLE, key) ? STYLE[key] : 'note';
 }
 
 /** The title a callout without one shows: its type with the first letter upper-cased; '' for no type. */

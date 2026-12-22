@@ -230,7 +230,8 @@ const SNIPPET_COMPONENTS = {
       whiteSpace: 'pre-wrap',
     }}>{children}</pre>
   ),
-  code: ({ inline, children }) => inline
+  // react-markdown 10 no longer passes `inline`: a fenced block's code has a language class or ends in a newline.
+  code: ({ className, children }) => !className && !/\n/.test(String(children))
     ? <code style={{
         background: 'var(--code-bg)',
         padding: '0 4px',

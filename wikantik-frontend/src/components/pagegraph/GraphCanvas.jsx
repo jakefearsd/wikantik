@@ -37,13 +37,39 @@ export default function GraphCanvas({
   const layoutTimeoutRef = useRef(null);
   const tooltipRef = useRef(null);
 
+  // The newest props, read by the handlers below: they are attached once per cy instance, not once per render.
+  const latest = useRef({ onNodeClick, onBackgroundClick, onReady, onLayoutTimeout, focusNodeId });
+  useEffect(() => {
+    latest.current = { onNodeClick, onBackgroundClick, onReady, onLayoutTimeout, focusNodeId };
+  });
+  const attachedCyRef = useRef(null);
+  const layoutDoneRef = useRef(false);
+
+  const clearWatchdog = useCallback(() => {
+    if (layoutTimeoutRef.current) {
+      clearTimeout(layoutTimeoutRef.current);
+      layoutTimeoutRef.current = null;
+    }
+  }, []);
+
+  const armWatchdog = useCallback((cy) => {
+    clearWatchdog();
+    layoutTimeoutRef.current = setTimeout(() => {
+      layoutTimeoutRef.current = null;
+      layoutDoneRef.current = true;
+      cy.stop();
+      if (latest.current.onLayoutTimeout) latest.current.onLayoutTimeout();
+      latest.current.onReady();
+    }, LAYOUT_TIMEOUT_MS);
+  }, [clearWatchdog]);
+
   const attachHandlers = useCallback((cy) => {
     cy.on('tap', 'node', (evt) => {
-      onNodeClick(evt.target.id());
+      latest.current.onNodeClick(evt.target.id());
     });
     cy.on('tap', (evt) => {
       if (evt.target === cy) {
-        onBackgroundClick();
+        latest.current.onBackgroundClick();
       }
     });
 
@@ -63,30 +89,43 @@ export default function GraphCanvas({
     });
 
     cy.on('layoutstop', () => {
-      if (layoutTimeoutRef.current) {
-        clearTimeout(layoutTimeoutRef.current);
-        layoutTimeoutRef.current = null;
-      }
-      if (focusNodeId) {
-        const target = cy.getElementById(focusNodeId);
+      layoutDoneRef.current = true;
+      clearWatchdog();
+      const { focusNodeId: focusId, onNodeClick: click, onReady: ready } = latest.current;
+      if (focusId) {
+        const target = cy.getElementById(focusId);
         if (target.length > 0) {
           cy.animate({ center: { eles: target }, zoom: 1.2 }, { duration: 300 });
-          onNodeClick(focusNodeId);
+          click(focusId);
         }
       } else {
         cy.fit(undefined, 30);
       }
-      onReady();
+      ready();
     });
 
-    layoutTimeoutRef.current = setTimeout(() => {
-      cy.stop();
-      if (onLayoutTimeout) onLayoutTimeout();
-      onReady();
-    }, LAYOUT_TIMEOUT_MS);
+    layoutDoneRef.current = false;
+    armWatchdog(cy);
 
     window.cy = cy;
-  }, [onNodeClick, onBackgroundClick, onReady, onLayoutTimeout, focusNodeId]);
+  }, [armWatchdog, clearWatchdog]);
+
+  // react-cytoscapejs calls the `cy` prop on every update: attach to each instance only once.
+  const onCy = useCallback((cy) => {
+    cyRef.current = cy;
+    if (attachedCyRef.current !== cy) {
+      attachedCyRef.current = cy;
+      attachHandlers(cy);
+    }
+  }, [attachHandlers]);
+
+  // StrictMode runs this effect's cleanup and then the effect again on the same instance: the cleanup must not
+  // leave an attached, still-laying-out instance without its watchdog.
+  useEffect(() => {
+    const cy = cyRef.current;
+    if (cy && attachedCyRef.current === cy && !layoutDoneRef.current && !layoutTimeoutRef.current) armWatchdog(cy);
+    return clearWatchdog;
+  }, [armWatchdog, clearWatchdog]);
 
   useEffect(() => {
     if (!cyRef.current) return;
@@ -199,10 +238,7 @@ export default function GraphCanvas({
         stylesheet={stylesheet}
         layout={LAYOUT_OPTIONS}
         style={{ width: '100%', height: '100%' }}
-        cy={(cy) => {
-          cyRef.current = cy;
-          attachHandlers(cy);
-        }}
+        cy={onCy}
       />
       <div ref={tooltipRef} style={{
         display: 'none', position: 'fixed', pointerEvents: 'none',

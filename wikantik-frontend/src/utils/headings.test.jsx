@@ -99,3 +99,10 @@ describe('headingsFromMarkdown', () => {
     expect(headingsFromMarkdown(null)).toEqual([]);
   });
 });
+
+describe('Object member names as headings', () => {
+  it('gives a heading named "Constructor" its own plain id, in both extractors', () => {
+    expect(extractHeadings('<h2>Constructor</h2><h2>Constructor</h2>').map((h) => h.id)).toEqual(['constructor', 'constructor-2']);
+    expect(headingsFromMarkdown('## Constructor\n\n## Constructor\n\n### toString').map((h) => h.id)).toEqual(['constructor', 'constructor-2', 'tostring']);
+  });
+});

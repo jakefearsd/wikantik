@@ -126,7 +126,7 @@ public class TikaSourceExtractor implements SourceExtractor {
     private static final int TASK_STUCK    = 1;
     private static final int TASK_FINISHED = 2;
 
-    /** MIME types supported in v1. Case-insensitive. */
+    /** MIME types this extractor accepts; {@link #supports} compares them case-insensitively. */
     private static final Set< String > SUPPORTED_TYPES = Set.of(
         "application/pdf",
         "text/plain",
@@ -137,6 +137,9 @@ public class TikaSourceExtractor implements SourceExtractor {
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     );
+
+    /** Metadata key set to {@code "true"} when the write limit cut the output short; surfaced in the {@code /api/ingest} response. */
+    private static final String TRUNCATED_METADATA_KEY = "wikantik.ingest.truncated";
 
     private final int writeLimitChars;
     private final int timeoutSeconds;
@@ -164,6 +167,15 @@ public class TikaSourceExtractor implements SourceExtractor {
         return contentType != null && SUPPORTED_TYPES.contains( contentType.toLowerCase( Locale.ROOT ) );
     }
 
+    /**
+     * Parses {@code source} to markdown, within the write limit and timeout given at construction. The
+     * stream is always closed, by the parse thread or, when the extractor is saturated, before the rejection.
+     * Output cut short by the write limit is returned with {@value #TRUNCATED_METADATA_KEY} set in the metadata.
+     *
+     * @param filename    resource-name hint for type detection; may be null, and appears in error messages
+     * @param contentType MIME type hint for type detection; may be null
+     * @throws ExtractionException on a parse failure, a timeout, an interrupt, or saturation by stuck parses
+     */
     @Override
     public ExtractionResult extract( final InputStream source, final String contentType, final String filename )
             throws ExtractionException {
@@ -190,7 +202,7 @@ public class TikaSourceExtractor implements SourceExtractor {
         final String title     = md.get( TikaCoreProperties.TITLE );
 
         final Map< String, String > meta = truncated
-            ? Map.of( "wikantik.ingest.truncated", "true" )
+            ? Map.of( TRUNCATED_METADATA_KEY, "true" )
             : Map.of();
 
         return new ExtractionResult( markdown, title, meta );

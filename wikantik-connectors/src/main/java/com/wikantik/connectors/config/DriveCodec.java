@@ -55,7 +55,7 @@ final class DriveCodec implements ConnectorTypeCodec< DriveConfig > {
         ConfigValidationSupport.requireHttpUrl( errors, config, "redirect_uri" );
         ConfigValidationSupport.requireMinInt( errors, config, "max_files", 500, 0 );
         // client_secret is intentionally never validated here — it is not part of the admin-UI
-        // config JSON; it lives in the CredentialStore and is resolved at assembly (Task 5).
+        // config JSON; it lives in the CredentialStore and is resolved when the connector is assembled.
         return new ConnectorConfigCodec.Validation( errors );
     }
 
@@ -65,7 +65,7 @@ final class DriveCodec implements ConnectorTypeCodec< DriveConfig > {
             JsonFieldSupport.strList( config, "folder_ids" ),
             JsonFieldSupport.clampMax( JsonFieldSupport.intVal( config, "max_files", 500 ), forTest ),
             JsonFieldSupport.str( config, "client_id" ),
-            null,   // client_secret lives in the CredentialStore, resolved at assembly (Task 5)
+            null,   // client_secret lives in the CredentialStore, resolved when the connector is assembled
             JsonFieldSupport.str( config, "redirect_uri" ),
             JsonFieldSupport.strOr( config, "export_mime", "text/markdown" ) );
     }

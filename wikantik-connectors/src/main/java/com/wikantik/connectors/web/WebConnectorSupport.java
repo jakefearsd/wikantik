@@ -35,7 +35,7 @@ import java.util.function.Supplier;
 /**
  * Helpers shared by the web-source connectors ({@link FeedSourceConnector}, {@link
  * SitemapSourceConnector}, {@link WebCrawlerSourceConnector}): the politeness-delay sleep, URL→host
- * extraction, and the HTML content-type check. A package-private static utility rather than a common
+ * extraction, the HTML content-type check, and the {@link #guardedPoll} wrapper. A package-private static utility rather than a common
  * base class — the three connectors implement {@link com.wikantik.api.connectors.SourceConnector}
  * directly (each with its own config record shape) and share no supertype worth introducing just to
  * hang three static helpers on.

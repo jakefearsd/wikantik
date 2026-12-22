@@ -73,6 +73,17 @@ public final class JfrProfilingService {
         this.maxDirectoryBytes = maxDirectoryBytes;
     }
 
+    /**
+     * Starts a recording of {@code durationSeconds} into the profiling directory, after pruning old
+     * recordings to the size cap.
+     *
+     * @param label optional text appended to the file name; characters outside {@code [a-zA-Z0-9._-]}
+     *              become {@code _}. May be {@code null}.
+     * @throws IllegalArgumentException if the duration is outside
+     *         [{@link #MIN_DURATION_SECONDS}, {@link #MAX_DURATION_SECONDS}]
+     * @throws IllegalStateException if a recording is still running, the directory cannot be created or
+     *         pruned under the cap, or JFR is unavailable
+     */
     public synchronized RecordingInfo start( final int durationSeconds, final String label ) {
         if ( durationSeconds < MIN_DURATION_SECONDS || durationSeconds > MAX_DURATION_SECONDS ) {
             throw new IllegalArgumentException(
@@ -141,6 +152,12 @@ public final class JfrProfilingService {
         }
     }
 
+    /**
+     * Stops a recording (a no-op on JFR's side if its duration timer already did) and returns its
+     * {@code FINISHED} info.
+     *
+     * @throws IllegalArgumentException if {@code recordingId} is {@code null} or unknown
+     */
     public synchronized RecordingInfo stop( final String recordingId ) {
         if ( recordingId == null ) throw new IllegalArgumentException( "recording_id must not be null" );
         final Tracked t = recordings.get( recordingId );
@@ -174,12 +191,14 @@ public final class JfrProfilingService {
         return finished;
     }
 
+    /** Snapshot of every tracked recording, in no particular order. */
     public List< RecordingInfo > list() {
         final List< RecordingInfo > out = new ArrayList<>( recordings.size() );
         for ( final Tracked t : recordings.values() ) out.add( t.info );
         return List.copyOf( out );
     }
 
+    /** The tracked recording with this id, or {@code null} if unknown. */
     public RecordingInfo get( final String recordingId ) {
         final Tracked t = recordings.get( recordingId );
         return t == null ? null : t.info;
@@ -250,7 +269,7 @@ public final class JfrProfilingService {
         return false;
     }
 
-    /** Immutable DTO. The {@code status} string is one of "RUNNING", "FINISHED", or "FAILED". */
+    /** Immutable DTO. The {@code status} string is "RUNNING" until the recording is stopped, then "FINISHED"; no code path sets any other value. */
     public record RecordingInfo(
         String recordingId,
         Instant startTime,

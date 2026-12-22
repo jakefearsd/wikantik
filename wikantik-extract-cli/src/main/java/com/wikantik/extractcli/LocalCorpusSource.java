@@ -78,7 +78,8 @@ public final class LocalCorpusSource {
     }
 
     /** True when {@code p} has a file name ending in {@value #MARKDOWN_EXT}; a path with no
-     *  file-name component (root-like) is excluded and logged rather than dereferenced. */
+     *  file-name component (root-like) is excluded and recorded in {@code errors} (making the snapshot
+     *  incomplete) rather than dereferenced. */
     private static boolean isMarkdownFile( final Path p, final List< String > errors ) {
         final Path fileName = p.getFileName();
         if ( fileName == null ) {
@@ -119,7 +120,6 @@ public final class LocalCorpusSource {
             return URLDecoder.decode( stem, StandardCharsets.UTF_8 );
         } catch ( final IllegalArgumentException e ) {
             LOG.debug( "File name '{}' is not valid URL-encoding; using the literal name: {}", fileName, e.getMessage() );
-            // Not a valid encoding — the literal name is the best available answer.
             return stem;
         }
     }

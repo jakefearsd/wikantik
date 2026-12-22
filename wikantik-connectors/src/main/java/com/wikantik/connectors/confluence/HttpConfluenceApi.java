@@ -38,7 +38,8 @@ import java.util.List;
 import java.util.Optional;
 
 /** {@link ConfluenceApi} over the Confluence Cloud v2 REST API (java.net.http + gson, HTTP Basic
- *  email:apiToken). Package-private — built by {@link HttpConfluenceApiFactory} (tests construct it
+ *  email:apiToken). Every request passes {@code EgressGuard}; the client never follows redirects, so a
+ *  3xx answer is an error rather than a second hop. Package-private — built by {@link HttpConfluenceApiFactory} (tests construct it
  *  directly with a localhost base). Secret hygiene: the token lives only in the Authorization
  *  header — never in URLs, exception messages, or logs. */
 final class HttpConfluenceApi implements ConfluenceApi {

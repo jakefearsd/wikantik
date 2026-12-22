@@ -120,7 +120,6 @@ public class InternalNetworkFilter implements Filter {
         } catch ( final UnknownHostException e ) {
             // doFilter already WARNs on the deny path, so keep this one quiet.
             LOG.debug( "Remote address '{}' is not a valid IP; denying access: {}", ipAddress, e.getMessage() );
-            // Malformed IP — deny
             return false;
         }
 
@@ -128,7 +127,9 @@ public class InternalNetworkFilter implements Filter {
     }
 
     /**
-     * Represents an IPv4 CIDR range for efficient bit-masking checks.
+     * An IPv4 CIDR range, matched by bit-masking. Immutable. Also used by {@link RateLimitFilter}
+     * for its exempt-address list, which catches the {@link IllegalArgumentException} thrown for an
+     * unresolvable network address. The prefix length is not range-checked: callers pass 0 to 32.
      */
     static final class CidrRange {
 

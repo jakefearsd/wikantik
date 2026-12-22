@@ -33,12 +33,23 @@ import java.util.regex.Pattern;
  * Pure, fail-closed policy over PlantUML author source. It runs before any PlantUML class is touched and
  * refuses anything that could read files, the environment or the network, load images, change the layout
  * engine, or link somewhere unsafe. Checks are line-oriented, case-insensitive and ordered; the first match wins.
+ *
+ * <p>Refusal reasons, in check order, and what each prevents: {@code too-large} (unbounded work on huge
+ * input), {@code unsupported-diagram} / {@code multiple-diagrams} (Ditaa, Help and Crash pseudo-diagrams and
+ * start lines the build cannot draw safely), {@code embedded-diagram} (a sub-diagram that escapes the forced
+ * Smetana layout), {@code include} (reading files or URLs through {@code !include}, {@code !import} or
+ * {@code !theme ... from}), {@code layout-pragma} (switching to the Graphviz binary), {@code file-access}
+ * (builtins that read the file system, environment or classpath), {@code image} ({@code <img>} loads) and
+ * {@code unsafe-link} (a {@code [[target]]} other than a wiki path, fragment or http(s) URL).</p>
  */
 public final class PlantUmlPolicy {
 
     private static final Logger LOG = LogManager.getLogger( PlantUmlPolicy.class );
 
-    /** Maximum source size in UTF-8 bytes. A constant (not a config key) because callers are static. */
+    /**
+     * Maximum source size in UTF-8 bytes; larger sources are refused as {@code too-large} so one page cannot
+     * hand the preprocessor and renderer unbounded input. A constant (not a config key) because callers are static.
+     */
     public static final int MAX_SOURCE_BYTES = 65_536;
 
     private static final int FLAGS = Pattern.CASE_INSENSITIVE;
@@ -159,6 +170,7 @@ public final class PlantUmlPolicy {
         int starts = 0;
         boolean sawFirstStart = false;
         for( final String line : lines ) {
+            // Only the first start line must be an allowed kind; every allowed start line is counted below.
             final Matcher any = START_ANY.matcher( line );
             if( any.find() && !sawFirstStart ) {
                 sawFirstStart = true;

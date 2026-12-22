@@ -30,8 +30,8 @@ import java.io.IOException;
  * SCIM 2.0 discovery endpoints (RFC 7643 §8):
  * <ul>
  *   <li>GET /scim/v2/ServiceProviderConfig — capability advertisement</li>
- *   <li>GET /scim/v2/Schemas             — User schema descriptor</li>
- *   <li>GET /scim/v2/ResourceTypes       — User resource type</li>
+ *   <li>GET /scim/v2/Schemas             — User and Group schema descriptors</li>
+ *   <li>GET /scim/v2/ResourceTypes       — User and Group resource types</li>
  * </ul>
  * All responses are static JSON served as {@code application/scim+json}.
  */

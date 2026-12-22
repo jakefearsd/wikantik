@@ -22,6 +22,11 @@ import java.io.InputStream;
 
 /** Extracts a markdown body from a source document stream. Pure — no wiki coupling. */
 public interface SourceExtractor {
+    /**
+     * @param filename    original file name, used as a type-detection hint and in messages; may be null
+     * @param contentType MIME type hint; may be null
+     * @throws ExtractionException if the document cannot be parsed or exceeds the extractor's time bound
+     */
     ExtractionResult extract( InputStream source, String contentType, String filename ) throws ExtractionException;
 
     /** Whether this extractor handles the given MIME type. */

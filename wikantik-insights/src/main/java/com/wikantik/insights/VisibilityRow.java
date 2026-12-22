@@ -21,8 +21,18 @@ package com.wikantik.insights;
 import java.time.LocalDate;
 
 /**
- * Represents a search visibility snapshot row from a search engine result.
- * Keyed by (snapshotDate, engine, siteHost, pagePath, queryText).
+ * One row of {@code search_visibility_snapshot}, keyed by (snapshotDate, engine, siteHost, pagePath,
+ * queryText). Three shapes share the key, told apart by which of {@code pagePath} and
+ * {@code queryText} is blank:
+ * <ul>
+ *   <li><strong>page rollup</strong> ({@code queryText = ""}): the engine's totals for one page. This
+ *       is the authoritative page total; the others break the same impressions down by query, so adding
+ *       them to it would count them twice.</li>
+ *   <li><strong>query</strong> ({@code pagePath = ""}): totals for one query across the site.</li>
+ *   <li><strong>query_page</strong> (both set): one query as it reached one page.</li>
+ * </ul>
+ * Every row is already a trailing {@code windowDays}-day aggregate stamped with the window's end date
+ * ({@code snapshotDate}), so rows of different dates overlap and must never be summed.
  */
 public record VisibilityRow(
         LocalDate snapshotDate,

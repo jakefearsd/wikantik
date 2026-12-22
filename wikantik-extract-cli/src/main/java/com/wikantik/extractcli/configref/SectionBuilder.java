@@ -29,10 +29,7 @@ import java.util.Set;
 
 /**
  * Builds the per-source-file section models (name/anchor, hoisted preamble, table rows, and the
- * definition list of full descriptions) consumed by the Mustache templates. Split out of
- * {@link GenerateConfigReferenceCli} (2026-09, complexity burn-down) — was a single ~80-line
- * {@code buildSections} method combining section grouping, row building, hoist lookup,
- * description truncation and secrets collection in one nested-loop body.
+ * definition list of full descriptions) consumed by the Mustache templates.
  */
 final class SectionBuilder {
 

@@ -37,7 +37,11 @@ import java.util.Map;
 
 /**
  * Health check endpoint that reports the status of all registered health checks.
- * Returns HTTP 200 when all checks pass, HTTP 503 when any check is DOWN.
+ * Returns HTTP 200 when all checks pass (or are only DEGRADED), HTTP 503 when any check is DOWN.
+ *
+ * <p>The body is {@code {"status": <worst status>, "checks": {<check name>: {"status", "responseTimeMs"
+ * (omitted when negative), ...detail}}}}; monitoring reads it, so keep the shape stable. In HA lease mode
+ * {@code /api/health/ready} instead answers {@code {"role": ...}}, 200 only when this container is ready.</p>
  *
  * <p>Health check instances are stored in the ServletContext by
  * {@link ObservabilityLifecycleExtension} under the key {@value #HEALTH_CHECKS_ATTR}.</p>

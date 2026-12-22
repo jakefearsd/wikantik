@@ -32,7 +32,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-/** Phase-1 fixture connector: full-scans a directory tree, one {@link SourceItem} per file. */
+/**
+ * Full-scans a directory tree and emits one {@link SourceItem} per regular file, with the immediate parent
+ * directory name as its single ACL ref. Configured only through properties, never from the admin UI,
+ * because it reads host paths. It makes no network request, so {@code EgressGuard} does not apply.
+ */
 public final class FilesystemSourceConnector implements SourceConnector {
 
     private static final Logger LOG = LogManager.getLogger( FilesystemSourceConnector.class );
@@ -104,9 +108,8 @@ public final class FilesystemSourceConnector implements SourceConnector {
     }
 
     private String scanWatermark() {
-        // A monotonically-changing token so callers can see the cursor advanced. Time is unavailable in
-        // deterministic tests, so derive from the root's identity + a scan counter would drift — use the
-        // greatest last-modified time seen, which is stable and meaningful.
+        // The cursor is the newest last-modified time (epoch millis) under root, so it is stable between
+        // scans of an unchanged tree and moves forward when any file changes.
         try ( Stream< Path > walk = Files.walk( root ) ) {
             return walk.filter( Files::isRegularFile )
                 .map( p -> { try { return Files.getLastModifiedTime( p ).toMillis(); } catch ( IOException e ) {

@@ -48,6 +48,12 @@ public final class SyncOrchestrator {
         this.sink = sink;
     }
 
+    /**
+     * Drains one connector and returns the tally. Not safe to run twice at once for the same connector;
+     * {@code ConnectorRuntime} serialises callers per connector. The connector's {@code poll} must not
+     * throw (an exception from it, the sink or the store propagates, and the cursor of the batch in
+     * progress is not saved).
+     */
     public SyncReport sync( final SourceConnector connector ) {
         final String id = connector.connectorId();
         int created = 0, updated = 0, unchanged = 0, deleted = 0, failed = 0;

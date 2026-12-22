@@ -21,8 +21,8 @@ package com.wikantik.extractcli.apiref;
 import java.util.List;
 
 /**
- * The validated in-memory form of {@code docs/api-reference/catalogue/*.json}. Every list is never
- * {@code null}; optional text is the empty string.
+ * The validated in-memory form of {@code docs/api-reference/catalogue/*.json}. No list is ever
+ * {@code null}, and optional text is the empty string.
  */
 public final class CatalogueModel {
 

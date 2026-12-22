@@ -24,7 +24,12 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Service for upserting and querying search visibility snapshots.
+ * Persistence port of Content Intelligence: search-visibility snapshots, retrieval demand, the content
+ * change ledger with its effect verdicts, snoozes, imported jakemon opportunities and the expected-CTR
+ * curve.
+ *
+ * <p>Failure contract: a failed write logs and reports failure in its return value (0, {@code false}, an
+ * empty {@link Optional} or empty map); a failed read throws {@link IllegalStateException}.</p>
  */
 public interface InsightsStore {
 
@@ -154,7 +159,8 @@ public interface InsightsStore {
      * Records the realised outcome of a previously-applied change (design §7.4.2/§7.4.4).
      *
      * @param changeId       the {@code content_change_log} row id to update
-     * @param verdict        the effect verdict (e.g. {@code positive}, {@code no_effect},
+     * @param verdict        the effect verdict, one of the {@link EffectEvaluator} constants
+     *                       ({@code improved}, {@code no_effect}, {@code regressed},
      *                       {@code insufficient_data})
      * @param ctrDelta       realised CTR delta, or {@code null}
      * @param positionDelta  realised position delta, or {@code null}

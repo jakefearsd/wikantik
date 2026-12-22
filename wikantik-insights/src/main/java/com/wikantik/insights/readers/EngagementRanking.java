@@ -74,8 +74,12 @@ public final class EngagementRanking {
     }
 
     /**
-     * @param metric {@code "reading"} or {@code "visitors"}; anything else throws
-     *               {@link IllegalArgumentException}
+     * @param days        window length in days, today (UTC) included
+     * @param metric      {@code "reading"} or {@code "visitors"}; anything else throws
+     *                    {@link IllegalArgumentException}
+     * @param minVisitors least total visitors over the window for a page to qualify
+     * @param limit       most ids returned
+     * @return canonical ids, best first
      */
     public List< String > rank( final String siteHost, final int days, final String metric,
                                 final int minVisitors, final int limit ) {

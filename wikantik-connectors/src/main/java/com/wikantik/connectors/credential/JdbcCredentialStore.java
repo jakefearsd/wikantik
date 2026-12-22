@@ -30,7 +30,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** PostgreSQL {@link CredentialStore}; secrets stored as AES-GCM tokens. Disabled when cipher is null. */
+/**
+ * PostgreSQL {@link CredentialStore}; secrets are stored as AES-GCM tokens and never logged.
+ *
+ * <p>No method throws. A database or decryption failure is logged at WARN and degrades to "nothing
+ * stored": {@code put} and {@code delete} simply do nothing, {@code get} is empty and {@code list} is
+ * empty, so a caller cannot tell a failed write from a successful one. With a {@code null} cipher (no
+ * master key) the store is disabled ({@link #enabled()} is false) and every operation is refused.
+ * The UPDATE-then-INSERT in {@code put} is not atomic across concurrent writers of the same key.</p>
+ */
 public final class JdbcCredentialStore implements CredentialStore {
 
     private static final Logger LOG = LogManager.getLogger( JdbcCredentialStore.class );

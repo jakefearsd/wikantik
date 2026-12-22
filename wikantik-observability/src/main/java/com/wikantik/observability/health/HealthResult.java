@@ -25,7 +25,8 @@ import java.util.Map;
  *
  * @param status the health status
  * @param responseTimeMs time taken to perform the check, in milliseconds (-1 if not measured)
- * @param detail optional key-value details (e.g., error messages)
+ * @param detail optional key-value details (e.g., error messages); never {@code null}, stored as an
+ *               immutable copy ({@code null} becomes empty)
  */
 public record HealthResult( HealthStatus status, long responseTimeMs, Map<String, String> detail ) {
 

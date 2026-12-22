@@ -33,7 +33,7 @@ import java.time.Instant;
 
 /**
  * Engine-backed manager lookups and audit recording shared by {@link ScimUserResource} and
- * {@link ScimGroupResource}, which previously carried identical copies.
+ * {@link ScimGroupResource}.
  *
  * <p>Invariant: no method throws; a missing or failing backend yields {@code null} (callers answer
  * 503) and an audit failure is logged at WARN and swallowed. The caller's own {@link Logger} and
@@ -41,7 +41,8 @@ import java.time.Instant;
  */
 final class ScimBackends {
 
-    private static final String SCIM_ACTOR = "scim";
+    /** The audit actor, and the actor recorded by user lifecycle changes, for every SCIM write. */
+    static final String SCIM_ACTOR = "scim";
 
     private ScimBackends() {}
 

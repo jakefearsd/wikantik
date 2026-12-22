@@ -37,8 +37,6 @@ import java.util.regex.Pattern;
  * first key after each section marker: multi-paragraph comment blocks occur elsewhere too (a key
  * musing across a few remarks about itself, e.g. {@code wikantik.cache.enable}), and outside that
  * "right after the heading" position there's no section-level home to hoist them to.
- *
- * <p>Split out of {@link GenerateConfigReferenceCli} (2026-09, complexity burn-down).
  */
 final class HoistScanner {
 

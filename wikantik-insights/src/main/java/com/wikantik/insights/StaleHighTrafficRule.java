@@ -38,7 +38,6 @@ final class StaleHighTrafficRule implements OpportunityRule {
 
     private static final String CONFIDENCE_AUTHORITATIVE = "authoritative";
 
-
     @Override
     public String type() {
         return OpportunityEngine.STALE_HIGH_TRAFFIC;

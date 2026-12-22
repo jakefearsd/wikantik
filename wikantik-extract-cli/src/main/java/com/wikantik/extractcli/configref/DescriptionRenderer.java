@@ -27,8 +27,7 @@ import java.util.stream.Collectors;
 /**
  * Description rendering: summarise a key's raw comment-block description for the table, keep the
  * full text (with {@code Example:} lines rendered as code rather than run-on prose) for a
- * per-section definition list. Split out of {@link GenerateConfigReferenceCli} (2026-09,
- * complexity burn-down) — a pure text-transformation concern with no dependency on the rest of
+ * per-section definition list. A pure text transformation with no dependency on the rest of
  * the generator.
  */
 final class DescriptionRenderer {
@@ -51,8 +50,8 @@ final class DescriptionRenderer {
     /**
      * Splits {@code lines} into prose runs and standalone {@code Example:} lines, preserving
      * order — a raw comment block interleaves worked examples with prose (see
-     * {@code wikantik.pageNameComparator.class}), and joining everything with a bare space (the
-     * old behaviour) reads as run-on prose that swallows the example text's own meaning.
+     * {@code wikantik.pageNameComparator.class}), and joining everything with a bare space would
+     * read as run-on prose that swallows the example text's own meaning.
      */
     private static List<Segment> toSegments( final List<String> lines ) {
         final List<Segment> segments = new ArrayList<>();
@@ -127,7 +126,7 @@ final class DescriptionRenderer {
      * list below the table. A description that already fits (no {@code Example:} lines, full
      * text at or under {@link #SUMMARY_MAX_CHARS}) is returned unchanged in both fields and
      * {@code truncated} is false — the common case for the ~80% of keys with a one-sentence
-     * description, which render exactly as before.
+     * description.
      */
     static DescriptionRender renderDescription( final List<String> ownDescriptionLines ) {
         final List<Segment> segments = toSegments( ownDescriptionLines );

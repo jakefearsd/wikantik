@@ -20,8 +20,8 @@ package com.wikantik.insights;
 
 /**
  * Configurable thresholds for {@link OpportunityEngine} (content-intelligence design §7.3, §10).
- * The defaults are the values named in the design doc's rule tables and §10's configuration table
- * (revised 2026-08-17 for the §7.3.0 traffic gate and the per-rule priority weights).
+ * The defaults are the values named in the design doc's rule tables and §10's configuration table,
+ * including the §7.3.0 traffic gate and the per-rule priority weights.
  *
  * <p>{@code globalFloorMinImpressions} and {@code globalFloorMinOccurrences} are the backstop
  * from §7.3 "Cross-rule constraints": <strong>no rule fires below these numbers regardless of its
@@ -35,23 +35,20 @@ package com.wikantik.insights;
  * @param agentGapMinOccurrences          rule 1 minimum support: occurrences in 28 days (default 2)
  * @param agentGapMinDistinctSessions     rule 1 minimum support: distinct calls (default 2)
  * @param engineDivergenceMinImpressions  rule 2 minimum support: impressions on the stronger
- *                                        engine in 28 days (default 20, raised 2026-08-17 from
- *                                        100's page-rollup-grain successor value -- see §7.3.0)
- * @param engineDivergenceMinSharedQueries rule 2's original per-query-grain minimum support
- *                                        (shared queries, default 10). Retained for
- *                                        config-shape/history compatibility only: the §7.3 rule 2
- *                                        "grain correction" (2026-08-17) moved
- *                                        {@link OpportunityEngine#evaluateEngineDivergence} onto
+ *                                        engine in 28 days (default 20; see §7.3.0)
+ * @param engineDivergenceMinSharedQueries minimum shared queries per page (default 10).
+ *                                        Kept for config-shape compatibility only: rule 2 compares
  *                                        page-rollup rows because no query row in the store
- *                                        carries a page (see design §12.1 item J1), so this field
- *                                        is not currently consulted by that method
+ *                                        carries a page (see design §12.1 item J1), so
+ *                                        {@link OpportunityEngine#evaluateEngineDivergence} does
+ *                                        not consult this field
  * @param engineDivergenceMinPositionGap  rule 2 minimum support: position gap (default 10.0)
  * @param vocabularyGapMinClicks          rule 3 minimum support: clicks to the page in 28 days
  *                                        (default 5)
  * @param staleHighTrafficMinImpressions  rule 4 minimum support: page-level impressions in 28
- *                                        days (default 20, lowered 2026-08-17 from 200 -- see
- *                                        §7.3.0; both are below the site-level traffic gate that
- *                                        actually keeps this rule dormant at today's traffic)
+ *                                        days (default 20; see §7.3.0. The site-level traffic gate,
+ *                                        not this floor, keeps the rule dormant on a low-traffic
+ *                                        site)
  * @param staleDays                       rule 4 minimum support: age past which
  *                                        {@code verified_at} counts as stale (default 180)
  * @param globalFloorMinImpressions       cross-rule floor on impressions (default 10)

@@ -37,20 +37,24 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
-/** Operable facade over the Phase-1 sync stack: manual trigger, status, and a periodic scheduler. */
+/**
+ * Operable facade over {@link SyncOrchestrator}: manual trigger, status, and a periodic scheduler.
+ * Syncs of one connector are serialised by a per-connector lock; syncs of different connectors run
+ * in parallel. The registry can be replaced at runtime ({@link #swapRegistry}).
+ */
 public final class ConnectorRuntime {
 
     private static final Logger LOG = LogManager.getLogger( ConnectorRuntime.class );
 
-    /** No-op recorder for the backward-compat ctor: run history is opt-in, not mandatory. */
+    /** Used when no run-history store is supplied: run history is optional. */
     private static final RunRecorder NOOP_RECORDER = new RunRecorder() {
         @Override public long start( final String connectorId, final String trigger ) { return -1L; }
         @Override public void finish( final long runId, final SyncReport report ) { }
         @Override public void fail( final long runId, final String error ) { }
     };
 
-    // Rebuilt at runtime by swapRegistry() (Task 11) once connectors move from static properties
-    // wiring to DB-backed configs — volatile so an in-flight sync's snapshot read is never torn.
+    // Replaced by swapRegistry() when DB-backed connector configs change. Volatile so a reader on another
+    // thread sees the new registry; a method that needs one consistent registry reads it once into a local.
     private volatile ConnectorRegistry registry;
     private final SyncOrchestrator orchestrator;
     private final ConnectorStatusReader statusReader;
@@ -126,16 +130,20 @@ public final class ConnectorRuntime {
 
     public boolean syncingEnabled() { return syncingEnabled; }
 
+    /** @throws IllegalArgumentException if {@code connectorId} is not in the registry. */
     public ConnectorStatus status( final String connectorId ) {
-        if ( registry.get( connectorId ).isEmpty() ) {
+        final ConnectorRegistry current = registry;
+        if ( current.get( connectorId ).isEmpty() ) {
             throw new IllegalArgumentException( "unknown connector: " + connectorId );
         }
-        return statusReader.read( connectorId, registry.typeOf( connectorId ) );
+        return statusReader.read( connectorId, current.typeOf( connectorId ) );
     }
 
+    /** The status of every registered connector, in registry iteration order (unspecified). */
     public List< ConnectorStatus > list() {
+        final ConnectorRegistry current = registry;
         final List< ConnectorStatus > out = new ArrayList<>();
-        for ( final String id : registry.ids() ) out.add( statusReader.read( id, registry.typeOf( id ) ) );
+        for ( final String id : current.ids() ) out.add( statusReader.read( id, current.typeOf( id ) ) );
         return out;
     }
 
@@ -218,6 +226,7 @@ public final class ConnectorRuntime {
 
     public synchronized boolean isSchedulerRunning() { return executor != null && !executor.isShutdown(); }
 
+    /** Stops the scheduler. {@code shutdownNow} interrupts a sync that is running on the scheduler thread. */
     public synchronized void stop() {
         if ( executor != null ) {
             executor.shutdownNow();

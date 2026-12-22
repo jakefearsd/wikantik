@@ -47,7 +47,7 @@ import java.util.Set;
  * {@link #suppressDivergenceAffected}.</p>
  *
  * <p><strong>The §7.3.0 traffic gate.</strong> {@link #evaluate} always runs all four native
- * rules (an always-open gate), matching its original contract. {@link #evaluateGated} is the
+ * rules (an always-open gate). {@link #evaluateGated} is the
  * gate-aware entry point: below {@code config.gateImpressions28d()} site-wide impressions, the
  * three visibility-driven rules ({@code ENGINE_DIVERGENCE}, {@code VOCABULARY_GAP},
  * {@code STALE_HIGH_TRAFFIC}) do not run at all and are reported in the returned
@@ -238,7 +238,7 @@ public final class OpportunityEngine {
     }
 
     /**
-     * Cross-rule constraint: 60-day per-page cooldown (§7.3). No target may generate an automatic
+     * Cross-rule constraint: per-page cooldown (§7.3; {@code cooldownDays}, 60 by default). No target may generate an automatic
      * optimization more than once per {@code cooldownDays} -- two changes inside one measurement
      * window make the effect unattributable.
      *
@@ -291,7 +291,7 @@ public final class OpportunityEngine {
     }
 
     /**
-     * Runs the full Phase 2 pipeline with an always-open traffic gate: all four native rules,
+     * Runs the full pipeline with an always-open traffic gate: all four native rules,
      * divergence suppression of the imported backlog and (separately -- see
      * {@link #suppressVocabularyGapForDivergentPages}) of {@code VOCABULARY_GAP}, cooldown,
      * snooze filtering, then a descending-priority sort of the merged result. Each step is also
@@ -299,9 +299,8 @@ public final class OpportunityEngine {
      *
      * <p>Delegates to {@link #evaluateGated} with {@code siteImpressions28d} set to
      * {@link Integer#MAX_VALUE} (so the §7.3.0 gate never closes), an empty
-     * {@code calibratedTypes} (so every {@link Opportunity#calibrated()} stays {@code false}, this
-     * method's original contract), and {@link ExpectedCtrCurve#defaultCurve()} -- preserving this
-     * method's original signature and behavior for existing callers.</p>
+     * {@code calibratedTypes} (so every {@link Opportunity#calibrated()} stays {@code false}), and
+     * {@link ExpectedCtrCurve#defaultCurve()}.</p>
      *
      * @param demandRows            input for {@link #evaluateAgentGap}
      * @param visibilityRows        input for {@link #evaluateEngineDivergence},
@@ -337,7 +336,7 @@ public final class OpportunityEngine {
     }
 
     /**
-     * Runs the full Phase 2 pipeline with the §7.3.0 site-level traffic gate applied: below
+     * Runs the full pipeline with the §7.3.0 site-level traffic gate applied: below
      * {@code config.gateImpressions28d()} site-wide impressions in 28 days, the three
      * visibility-driven rules ({@code ENGINE_DIVERGENCE}, {@code VOCABULARY_GAP},
      * {@code STALE_HIGH_TRAFFIC}) do not run at all -- each is reported in

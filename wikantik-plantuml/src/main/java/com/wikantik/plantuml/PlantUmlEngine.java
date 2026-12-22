@@ -42,9 +42,12 @@ import java.util.regex.Pattern;
 /**
  * Sandboxed PlantUML renderer. Produces raw, unscrubbed SVG (light and dark variants) from author source.
  * The diagram's layout is forced to the pure-Java Smetana engine. That pragma does not reach an embedded
- * {@code {{ … }}} sub-diagram, which {@link PlantUmlPolicy} refuses as a first line of defence (the preprocessor can still build one). The real containment is independent of the policy: {@link PlantUmlSandbox#ensure()} points
+ * {@code {{ … }}} sub-diagram, which {@link PlantUmlPolicy} refuses as a first line of defence (the preprocessor
+ * can still build one). The real containment is independent of the policy: {@link PlantUmlSandbox#ensure()} points
  * {@code GRAPHVIZ_DOT} at a non-existent path, so the Graphviz binary is never executed even for a source that reaches
  * this class directly; any nested image is scrubbed; and rendering is time-bounded.
+ *
+ * <p>Stateless and thread-safe; it does no scrubbing, size or time limiting itself (that is {@link PlantUmlService}).</p>
  */
 public final class PlantUmlEngine {
 

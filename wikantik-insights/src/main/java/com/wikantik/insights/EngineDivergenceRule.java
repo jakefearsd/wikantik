@@ -32,7 +32,6 @@ import java.util.Map;
  */
 final class EngineDivergenceRule implements OpportunityRule {
 
-
     @Override
     public String type() {
         return OpportunityEngine.ENGINE_DIVERGENCE;
@@ -53,13 +52,13 @@ final class EngineDivergenceRule implements OpportunityRule {
      * another. This rule is diagnostic, not corrective -- see the class comment and
      * {@link OpportunityEngine#suppressDivergenceAffected} for why it exists.
      *
-     * <p><strong>Grain correction (2026-08-17, design §7.3 rule 2).</strong> This rule was
-     * originally specified over a shared query set per page, but the ingest payload's
-     * {@code by_page} and {@code by_query} rows are disjoint projections -- every query row lands
-     * with {@code pagePath = ""}, so no query is attributed to a page (design §12.1 item J1). This
+     * <p><strong>Grain (design §7.3 rule 2).</strong> The ingest payload's
+     * {@code by_page} and {@code by_query} rows are disjoint projections -- every {@code by_query} row
+     * lands with {@code pagePath = ""}, so only the separate {@code query_page} rows attribute a query
+     * to a page (design §12.1 item J1), and this rule does not use them. This
      * method therefore operates on <strong>page rollup rows only</strong> ({@code pagePath}
      * non-blank, {@code queryText} blank), comparing each page's per-engine average position
-     * directly. Rows failing either condition -- including per-query rows, which carry a
+     * directly. Rows failing either condition -- including per-query and query_page rows, which carry a
      * non-blank {@code queryText} -- are ignored. A row with a {@code null} position is also
      * skipped: its impressions cannot be attributed to a position bucket, so it contributes
      * nothing to either side of the comparison.</p>
@@ -115,7 +114,7 @@ final class EngineDivergenceRule implements OpportunityRule {
                 continue; // no page to target -- this is a query-rollup row (D3)
             }
             if ( row.queryText() != null && !row.queryText().isBlank() ) {
-                continue; // not a page-rollup row -- see the grain-correction note above
+                continue; // not a page-rollup row -- see the grain note above
             }
             byPageThenEngine
                     .computeIfAbsent( row.pagePath(), key -> new LinkedHashMap<>() )

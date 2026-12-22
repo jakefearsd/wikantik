@@ -20,8 +20,14 @@ package com.wikantik.ingest;
 
 import java.util.Map;
 
-/** Output of extracting a source document: the markdown body, an optional title, and raw metadata. */
+/**
+ * Output of extracting a source document.
+ *
+ * @param extractedTitle the document's own title, or null when it has none
+ * @param metadata       extractor-specific flags, never null (empty when nothing is flagged)
+ */
 public record ExtractionResult( String markdownBody, String extractedTitle, Map< String, String > metadata ) {
+    /** True when extraction produced no readable text. */
     public boolean isEmpty() {
         return markdownBody == null || markdownBody.isBlank();
     }

@@ -101,7 +101,7 @@ final class HttpGithubApi implements GithubApi {
     private HttpResponse< byte[] > send( final String url, final String accept ) throws IOException {
         final URI target = URI.create( url );
         try {
-            com.wikantik.connectors.http.EgressGuard.check( target );   // SSRF: apiBase is admin-supplied
+            com.wikantik.connectors.http.EgressGuard.check( target );   // SSRF guard; apiBase is fixed to api.github.com in production, tests inject a localhost base
         } catch ( final com.wikantik.connectors.http.EgressGuard.EgressBlockedException e ) {
             throw new IOException( "GitHub target blocked by egress policy: " + e.getMessage() );
         }

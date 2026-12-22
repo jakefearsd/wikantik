@@ -31,9 +31,8 @@ import java.util.function.Supplier;
 
 /**
  * GoF Template Method for credential-backed, full-corpus connectors (Confluence,
- * GitHub, Google Drive). {@link #poll} owns the fail-closed contract ONCE —
- * previously each connector re-implemented it by hand, and a future connector
- * author could silently get one of the degrade branches wrong:
+ * GitHub, Google Drive). {@link #poll} owns the fail-closed contract once, so a
+ * connector author cannot get one of the degrade branches wrong:
  *
  * <ul>
  *   <li>token lookup throws → skipped cycle, {@code complete=false}, input cursor;</li>

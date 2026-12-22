@@ -64,7 +64,7 @@ public final class FeedSourceConnector implements SourceConnector {
         // Every configured feed URL failed to fetch (non-2xx / network error) and nothing was
         // parsed — the enumeration can't be trusted at all, so this is NOT "reachable but empty":
         // return an empty, incomplete batch carrying the input cursor (untrusted-enumeration
-        // contract) rather than the hardcoded complete=true that used to mask total unreachability.
+        // contract), never a complete batch.
         if ( fetch.allFailed() ) {
             LOG.warn( "feed '{}': all {} configured feed URL(s) failed to fetch — batch marked "
                 + "incomplete, no items returned", connectorId, fetch.failedCount() );

@@ -64,7 +64,7 @@ public class ScimUserResource extends AbstractScimServlet {
 
     private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( ScimUserResource.class );
-    private static final String SCIM_ACTOR = "scim";
+    private static final String SCIM_ACTOR = ScimBackends.SCIM_ACTOR;
     // CONTENT_TYPE, GSON, and the parse/send helpers are inherited from AbstractScimServlet.
 
     private transient Engine engine;

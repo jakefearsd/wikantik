@@ -21,8 +21,7 @@ package com.wikantik.extractcli.configref;
 import com.wikantik.util.config.ConfigReference;
 
 /**
- * Per-row table-cell rendering (Type / Default / Override columns). Split out of
- * {@link GenerateConfigReferenceCli} (2026-09, complexity burn-down).
+ * Per-row table-cell rendering (Type / Default / Override columns).
  */
 final class RowCellRenderer {
 

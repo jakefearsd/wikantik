@@ -77,7 +77,7 @@ public final class EffectEvaluator {
     public static final String REGRESSED = "regressed";
     public static final String INSUFFICIENT_DATA = "insufficient_data";
 
-    /** Relative adjusted-CTR movement that counts as a real effect either way. */
+    /** Relative adjusted-CTR movement that counts as a real effect either way: a fraction of the baseline CTR, so 0.15 is +/-15%. */
     private static final double EFFECT_THRESHOLD = 0.15;
 
     private final InsightsStore store;

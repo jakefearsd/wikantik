@@ -66,6 +66,13 @@ public final class PlantUmlService {
     /** PlantUML's own crash report (its "has crashed" image): deterministic, so cached like {@code too-slow}. */
     static final String RENDER_CRASHED = "render-crashed";
     private static final String BUSY = "busy";
+    /** Transient refusals (never cached): the engine threw, was interrupted, or its SVG was rejected by the scrubber. */
+    private static final String RENDER_FAILED = "render-failed";
+    /** Transient refusal: the caller's wait budget ran out, or it had none left for a render not already known. */
+    private static final String PAGE_BUDGET = "page-budget";
+    private static final long NANOS_PER_MS = 1_000_000L;
+    /** While a job is still queued, a waiter re-checks its limits at least this often (10 ms). */
+    private static final long QUEUED_POLL_SLICE_NANOS = 10 * NANOS_PER_MS;
     /** Idle render threads exit after this long (core threads included). */
     static final long IDLE_KEEP_ALIVE_MS = 60_000L;
 
@@ -166,7 +173,7 @@ public final class PlantUmlService {
             return doRender( source, waitBudgetMs );
         } catch( final RuntimeException | Error e ) {
             LOG.warn( "PlantUML render failed unexpectedly: {}", e.toString(), e );
-            return RenderOutcome.transientRefusal( "render-failed" );
+            return RenderOutcome.transientRefusal( RENDER_FAILED );
         }
     }
 
@@ -193,7 +200,7 @@ public final class PlantUmlService {
                 job = inFlightJob;
                 joinCount.incrementAndGet();
             } else if( waitBudgetMs <= 0 ) {
-                return RenderOutcome.transientRefusal( "page-budget" );
+                return RenderOutcome.transientRefusal( PAGE_BUDGET );
             } else if( overdueCount() >= pool.getMaximumPoolSize() ) {
                 LOG.debug( "Every PlantUML render thread is held by an overdue render; refusing as busy" );
                 return RenderOutcome.transientRefusal( BUSY );
@@ -210,7 +217,7 @@ public final class PlantUmlService {
     /** Must hold {@code lock}. @return how many running renders are past the timeout (Java could not stop them) */
     private int overdueCount() {
         final long now = System.nanoTime();
-        final long timeoutNanos = settings.timeoutMs() * 1_000_000L;
+        final long timeoutNanos = settings.timeoutMs() * NANOS_PER_MS;
         int overdue = 0;
         for( final Job j : running ) {
             if( now - j.startedNanos >= timeoutNanos ) {
@@ -245,7 +252,7 @@ public final class PlantUmlService {
             outcome = finish( engine.apply( source ), hash );
         } catch( final Throwable t ) { // NOPMD - a render must never escape the worker
             LOG.warn( "PlantUML engine threw while rendering {}: {}", key, t.toString(), t );
-            outcome = RenderOutcome.transientRefusal( "render-failed" );
+            outcome = RenderOutcome.transientRefusal( RENDER_FAILED );
         }
         synchronized( lock ) {
             running.remove( job );
@@ -269,8 +276,8 @@ public final class PlantUmlService {
      */
     private RenderOutcome await( final Job job, final String key, final long budgetMs, final boolean retry ) {
         final long waitStart = System.nanoTime();
-        final long budgetEnd = waitStart + budgetMs * 1_000_000L;
-        final long timeoutNanos = settings.timeoutMs() * 1_000_000L;
+        final long budgetEnd = waitStart + budgetMs * NANOS_PER_MS;
+        final long timeoutNanos = settings.timeoutMs() * NANOS_PER_MS;
         try {
             while( true ) {
                 final long now = System.nanoTime();
@@ -281,16 +288,16 @@ public final class PlantUmlService {
                 }
                 final long budgetLeft = budgetEnd - now;
                 if( budgetLeft <= 0L ) {
-                    return RenderOutcome.transientRefusal( "page-budget" );
+                    return RenderOutcome.transientRefusal( PAGE_BUDGET );
                 }
-                final long sliceNanos = !started ? Math.min( Math.min( budgetLeft, runLeft ), 10_000_000L )
+                final long sliceNanos = !started ? Math.min( Math.min( budgetLeft, runLeft ), QUEUED_POLL_SLICE_NANOS )
                     : Math.min( budgetLeft, runLeft );
                 final Consumer< Future< RenderOutcome > > before = beforeGetHook;
                 if( before != null ) {
                     before.accept( job.future );
                 }
                 try {
-                    return job.future.get( Math.max( 1L, sliceNanos / 1_000_000L ), TimeUnit.MILLISECONDS );
+                    return job.future.get( Math.max( 1L, sliceNanos / NANOS_PER_MS ), TimeUnit.MILLISECONDS );
                 } catch( final TimeoutException e ) {
                     // slice elapsed without a result: loop to re-evaluate the limits
                     LOG.trace( "PlantUML render {} slice elapsed; re-evaluating limits", key );
@@ -299,7 +306,7 @@ public final class PlantUmlService {
         } catch( final InterruptedException e ) {
             Thread.currentThread().interrupt();
             LOG.warn( "Interrupted while waiting for PlantUML render {}", key );
-            return RenderOutcome.transientRefusal( "render-failed" );
+            return RenderOutcome.transientRefusal( RENDER_FAILED );
         } catch( final ExecutionException | CancellationException e ) {
             LOG.warn( "PlantUML render {} did not complete: {}", key, e.toString() );
             return cachedSlowOr( key );
@@ -330,7 +337,7 @@ public final class PlantUmlService {
 
     /** @return the expiry of a first {@code too-slow} / {@code render-crashed} entry: one retry after slowRetryMs */
     private long expiry() {
-        final long at = nanoClock.getAsLong() + settings.slowRetryMs() * 1_000_000L;
+        final long at = nanoClock.getAsLong() + settings.slowRetryMs() * NANOS_PER_MS;
         return at == 0L ? 1L : at;
     }
 
@@ -338,7 +345,7 @@ public final class PlantUmlService {
     private RenderOutcome cachedSlowOr( final String key ) {
         synchronized( lock ) {
             final OutcomeCache.Entry e = cache.get( key );
-            return e != null ? e.outcome() : RenderOutcome.transientRefusal( "render-failed" );
+            return e != null ? e.outcome() : RenderOutcome.transientRefusal( RENDER_FAILED );
         }
     }
 
@@ -356,7 +363,7 @@ public final class PlantUmlService {
                 SvgScrubber.scrub( d.lightSvg(), prefix + "l-" ), SvgScrubber.scrub( d.darkSvg(), prefix + "d-" ) ) );
         } catch( final SvgScrubber.Rejected e ) {
             LOG.warn( "PlantUML SVG rejected by scrubber ({}): {}", prefix, e.getMessage() );
-            return RenderOutcome.transientRefusal( "render-failed" );
+            return RenderOutcome.transientRefusal( RENDER_FAILED );
         }
     }
 

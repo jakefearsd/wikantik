@@ -53,6 +53,9 @@ import java.util.Set;
  *      --force
  * }</pre>
  *
+ * <p>The {@code Authorization} header is HTTP Basic, so run it against an HTTPS base URL (or a trusted
+ * network) with credentials that are allowed to ingest.</p>
+ *
  * <h3>Exit codes</h3>
  * <ul>
  *   <li>{@code 0} — walk completed; all files processed without failure.</li>
@@ -67,6 +70,9 @@ public final class IngestDocumentsCli {
     /** Supported document extensions (lower-case, dot-prefixed). */
     static final Set<String> SUPPORTED_EXTENSIONS = Set.of(
         ".pdf", ".txt", ".md", ".docx", ".pptx", ".xlsx" );
+
+    /** Line terminator multipart/form-data requires between parts and headers. */
+    private static final String CRLF = "\r\n";
 
     private IngestDocumentsCli() {}
 
@@ -247,7 +253,6 @@ public final class IngestDocumentsCli {
                                       final byte[] fileBytes,
                                       final boolean force ) {
         final var sb = new StringBuilder();
-        final String CRLF = "\r\n";
 
         // file part
         sb.append( "--" ).append( boundary ).append( CRLF );
@@ -257,8 +262,6 @@ public final class IngestDocumentsCli {
         sb.append( CRLF );
 
         final byte[] header = sb.toString().getBytes( StandardCharsets.UTF_8 );
-
-        final String afterFile = CRLF;
 
         // force field (optional)
         final byte[] forceField;
@@ -273,7 +276,7 @@ public final class IngestDocumentsCli {
         }
 
         final byte[] closing = ( "--" + boundary + "--" + CRLF ).getBytes( StandardCharsets.UTF_8 );
-        final byte[] afterFileBytes = afterFile.getBytes( StandardCharsets.UTF_8 );
+        final byte[] afterFileBytes = CRLF.getBytes( StandardCharsets.UTF_8 );
 
         final int totalLen = header.length + fileBytes.length + afterFileBytes.length
                            + forceField.length + closing.length;

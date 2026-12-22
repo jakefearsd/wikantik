@@ -36,6 +36,11 @@ public final class FrontmatterRewriter {
 
     private FrontmatterRewriter() {}
 
+    /**
+     * Returns {@code input} with {@code canonical_id: <canonicalId>} added to its frontmatter (a frontmatter
+     * block is created when there is none), keeping the file's own line ending. A {@code null} input yields a
+     * file holding only the new frontmatter.
+     */
     public static String assignCanonicalId( final String input, final String canonicalId ) {
         if ( input == null ) return "---\ncanonical_id: " + canonicalId + "\n---\n";
         final Object existing = FrontmatterParser.parse( input ).metadata().get( "canonical_id" );

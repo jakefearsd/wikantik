@@ -55,6 +55,7 @@ public final class ReportQueryParser {
             return null;
         }
         try {
+            // Ten characters or fewer is a plain date (yyyy-MM-dd), read as midnight UTC; longer is a full instant.
             return t.length() <= 10 ? LocalDate.parse( t ).atStartOfDay( ZoneOffset.UTC ).toInstant()
                     : Instant.parse( t );
         } catch ( final DateTimeParseException e ) {

@@ -38,9 +38,9 @@ import java.util.Optional;
  * -- hence {@link #lookup} returns {@link Optional} rather than throwing.</p>
  *
  * <p>The wiki-side adapter (backed by {@code WikiEngine}/{@code PageManager}) is deliberately
- * <strong>not</strong> implemented here -- it lands later, in {@code wikantik-main}, once a rule
- * that actually needs it (rule 3 {@code VOCABULARY_GAP} or rule 4 {@code STALE_HIGH_TRAFFIC}) is
- * built. This module ships only the port and an in-memory test double.</p>
+ * <strong>not</strong> implemented here: it is {@code WikiPageFacts} in {@code wikantik-main}, used
+ * by rule 3 {@code VOCABULARY_GAP} and rule 4 {@code STALE_HIGH_TRAFFIC}. This module ships only the
+ * port.</p>
  */
 public interface PageFacts {
 

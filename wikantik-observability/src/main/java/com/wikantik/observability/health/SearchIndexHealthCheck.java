@@ -29,7 +29,8 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 /**
- * Checks that the search/page subsystem is operational by verifying the page provider
+ * Reported as {@code searchIndex} (a name monitoring reads), but it does not inspect the search
+ * index: it checks that the page subsystem is operational by verifying the page provider
  * is accessible. This is a lightweight check that avoids importing SearchManager
  * (which lives in wikantik-main).
  */

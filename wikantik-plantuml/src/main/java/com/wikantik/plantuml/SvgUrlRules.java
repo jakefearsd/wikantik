@@ -45,6 +45,11 @@ final class SvgUrlRules {
         return found;
     }
 
+    /**
+     * Keeps a link only if it stays on the page ({@code #fragment}, re-prefixed to match the rewritten ids), points
+     * into the wiki ({@code /wiki/...}) or is plain http(s); anything else ({@code javascript:}, {@code data:},
+     * relative or protocol-relative URLs) returns null and the attribute is dropped.
+     */
     static String scrubHref( final String value, final String prefix ) {
         if( value.startsWith( "#" ) ) {
             return "#" + prefix + value.substring( 1 );

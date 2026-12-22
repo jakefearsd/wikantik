@@ -26,7 +26,11 @@ import javax.sql.DataSource;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 
-/** Read-only status from the V046 sync-state tables. No schema change; no Phase-1 SPI change. */
+/**
+ * Read-only status of a connector from the {@code connector_sync_state} and {@code connector_synced_item}
+ * tables (V046). A database failure is logged and yields a status with the fields it could not read left
+ * {@code null} / {@code 0}; it never throws.
+ */
 public final class ConnectorStatusReader {
 
     private static final Logger LOG = LogManager.getLogger( ConnectorStatusReader.class );

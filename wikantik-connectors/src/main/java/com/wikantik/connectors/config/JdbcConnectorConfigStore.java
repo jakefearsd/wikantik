@@ -27,7 +27,10 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 
-/** PostgreSQL JDBC store for admin-managed connector configurations. */
+/**
+ * PostgreSQL JDBC store for the {@code connector_configs} table. Every failure surfaces as an unchecked
+ * {@link RuntimeException} wrapping the {@link SQLException}; callers see no checked exception.
+ */
 public final class JdbcConnectorConfigStore {
 
     private final Jdbc jdbc;
@@ -36,6 +39,7 @@ public final class JdbcConnectorConfigStore {
         this.jdbc = new Jdbc( ds );
     }
 
+    /** All rows, ordered by connector id. */
     public List< ConnectorConfigRow > list() {
         try {
             return jdbc.query(
@@ -58,8 +62,10 @@ public final class JdbcConnectorConfigStore {
         }
     }
 
+    /** Inserts the row, or overwrites every column of the existing row with the same connector id. */
     public void upsert( final ConnectorConfigRow row ) {
-        // Portable upsert: UPDATE first, INSERT only if no row existed. H2 does not support ON CONFLICT ... DO UPDATE.
+        // UPDATE first, INSERT only if no row existed. Not atomic: two concurrent first writes of the same id
+        // can both reach the INSERT, and the loser fails with a primary-key violation.
         try {
             final int updated = jdbc.update(
                 "UPDATE connector_configs SET connector_type=?, enabled=?, sync_interval_hours=?,"

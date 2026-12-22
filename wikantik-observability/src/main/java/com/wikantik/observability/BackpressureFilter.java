@@ -55,11 +55,12 @@ import java.util.concurrent.atomic.AtomicInteger;
  * it at or above the observed-comfortable steady-state level and the system
  * never rejects under normal load. Under burst overload, the served subset
  * keeps its measured throughput while the excess gets 503'd in microseconds
- * — strictly better than the pre-filter behaviour where requests queue for
- * up to 60 s before timing out.</p>
+ * — strictly better than letting requests queue for up to 60 s before they
+ * time out.</p>
  *
  * <p><strong>Configuration:</strong> permit count comes from the
- * {@code WIKANTIK_MAX_INFLIGHT_REQUESTS} env var (default 390). The cap must be
+ * {@code WIKANTIK_MAX_INFLIGHT_REQUESTS} env var (default 390; a JVM system property
+ * of the same name overrides it, see {@link #resolveMaxInflight()}). The cap must be
  * set <em>below</em> the Tomcat connector's {@code maxThreads} (400 on docker1):
  * the filter runs on a worker thread, so in-flight requests can never exceed
  * {@code maxThreads}, and a cap at or above it can never fire. 390 sheds when
@@ -117,6 +118,7 @@ public class BackpressureFilter implements Filter {
         "/favicon.ico"
     );
 
+    /** Admission permits; {@code null} means the filter is disabled. Set once in {@link #init}. */
     private Semaphore semaphore;
     private int maxInflight;
     private final AtomicInteger inflight = new AtomicInteger( 0 );

@@ -41,8 +41,8 @@ import java.util.Map;
  * @param suggestedAction   what a curator or agent should do about it
  * @param firstSeen         the date this opportunity was first observed
  * @param calibrated        whether this type's priority weight has been calibrated against
- *                          realized effect (§7.4.4) -- always {@code false} until that mechanism
- *                          exists; an agent should weigh an uncalibrated suggestion less
+ *                          realized effect (§7.4.4), set by {@link OpportunityEngine#evaluateGated} from
+ *                          {@code calibratedTypes}; an agent should weigh an uncalibrated suggestion less
  */
 public record Opportunity( String type, String target, double priority,
                            Map<String, Object> evidence, String suggestedAction,

@@ -34,7 +34,7 @@ import java.util.Set;
 
 /**
  * Parses one jakemon visibility snapshot (one JSON document per {@code (engine, site, date)})
- * into {@link VisibilityRow}s.
+ * into {@link VisibilityRow}s: its {@code by_page}, {@code by_query} and {@code query_page} arrays.
  *
  * <p>This is the first thing a public-adjacent write surface touches ({@code POST
  * /admin/insights/ingest} is admin-authed but LAN-facing, fed by an external shipper), so the
@@ -53,9 +53,12 @@ public final class SnapshotPayloadParser {
 
     /** One parse outcome: the rows successfully extracted, and a count of rejections.
      *  {@code rejected} counts whole-payload rejections (bad JSON shape, disallowed
-     *  engine/site) as 1, and also counts any individual row dropped by the allowlist
-     *  guard in {@link VisibilityRow#of}. */
+     *  engine/site) as 1, and also counts each individual row dropped by the allowlist
+     *  guard in {@link VisibilityRow#of} or, for {@code query_page}, for lacking a query or page. */
     public record ParseResult( List< VisibilityRow > rows, int rejected ) {}
+
+    /** Trailing window assumed when the payload omits {@code window_days}. */
+    private static final int DEFAULT_WINDOW_DAYS = 28;
 
     private SnapshotPayloadParser() {}
 
@@ -107,7 +110,7 @@ public final class SnapshotPayloadParser {
                 return new ParseResult( List.of(), 1 );
             }
             final LocalDate date = LocalDate.parse( o.get( "snapshot_date" ).getAsString() );
-            final int window = o.has( "window_days" ) ? o.get( "window_days" ).getAsInt() : 28;
+            final int window = o.has( "window_days" ) ? o.get( "window_days" ).getAsInt() : DEFAULT_WINDOW_DAYS;
 
             final List< VisibilityRow > rows = new ArrayList<>();
             int rowsRejected = 0;

@@ -23,8 +23,9 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Parses the minimal SCIM filter subset IdPs use: {@code <attr> eq "<value>"}
- *  for {@code userName} and {@code externalId} only. */
+/** Parses the minimal SCIM filter subset IdPs use: {@code <attr> eq "<value>"} for {@code userName},
+ *  {@code externalId} or {@code displayName}. Which attributes a resource accepts is decided by
+ *  {@link ScimUserQueries} and {@link ScimGroupQueries}. */
 public final class ScimFilterParser {
 
     public record Eq( String attribute, String value ) {}

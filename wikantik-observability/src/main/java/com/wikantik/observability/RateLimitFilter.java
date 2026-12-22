@@ -60,8 +60,8 @@ import java.util.List;
  *
  * <p>Client identity is {@code getRemoteAddr()}, which is the real client IP
  * behind a reverse proxy thanks to Tomcat's {@code RemoteIpValve}
- * (header named by {@code PROXY_REMOTE_IP_HEADER}, default {@code CF-Connecting-IP}). Loopback callers are always
- * exempt — local ops and the eval harness run full-speed — plus an optional
+ * (header named by {@code PROXY_REMOTE_IP_HEADER}, default
+ * {@code CF-Connecting-IP}). Loopback callers are always exempt — local ops and the eval harness run full-speed — plus an optional
  * IPv4 CIDR allowlist; the exact path {@code /api/health} is skipped so
  * monitoring can never be limited. This is complementary to
  * {@link BackpressureFilter}: that filter is overload protection (concurrency),
@@ -91,7 +91,7 @@ import java.util.List;
  * instead of the default and expensive buckets. Those endpoints are long-lived
  * collaborative-editing sessions whose steady polling would exhaust the default bucket
  * shared by everyone behind one NAT; the collab session adds its own per-participant
- * caps (Phase 1), and the session bucket keeps a ceiling on any one address. Two
+ * caps, and the session bucket keeps a ceiling on any one address. Two
  * guards stop the classification from becoming a bypass:</p>
  * <ul>
  *   <li>A request carrying an {@code Authorization} header is <em>never</em> a
@@ -105,7 +105,8 @@ import java.util.List;
  *       whole API onto the session bucket.</li>
  * </ul>
  *
- * <p>On limit: {@code 429} + {@code Retry-After} (whole seconds, from the limiter's window) + {@code retryAfterMs}, a SecurityLog line, and a
+ * <p>On limit: {@code 429} + {@code Retry-After} (whole seconds, from the limiter's window)
+ * + {@code retryAfterMs}, a SecurityLog line, and a
  * {@code wikantik_ratelimit.rejected_total{tier=default|expensive|session}} counter.</p>
  *
  * <p>Filter ordering: after {@code RequestMetricsFilter} (429s get measured),
@@ -130,6 +131,9 @@ public class RateLimitFilter implements Filter {
     public static final String DEFAULT_EXPENSIVE_PATHS  = "/api/bundle,/api/search,/sparql";
     public static final String DEFAULT_SESSION_PATHS    = "/api/collab/";
     public static final int DEFAULT_SESSION_PERCLIENT   = 100;
+
+    /** Most distinct client addresses each limiter tracks; beyond that the limiter evicts the least recently used. */
+    private static final int MAX_TRACKED_CLIENTS = 10000;
 
     private static final String TIER_DEFAULT = "default";
     private static final String TIER_EXPENSIVE = "expensive";
@@ -283,10 +287,10 @@ public class RateLimitFilter implements Filter {
         }
 
         // default tier: per-client only — BackpressureFilter bounds the aggregate.
-        defaultLimiter = new SlidingWindowRateLimiter( 0, config.defaultPerClient(), 10000, config.ticker() );
+        defaultLimiter = new SlidingWindowRateLimiter( 0, config.defaultPerClient(), MAX_TRACKED_CLIENTS, config.ticker() );
         expensiveLimiter = new SlidingWindowRateLimiter(
-                config.expensiveGlobal(), config.expensivePerClient(), 10000, config.ticker() );
-        sessionLimiter = new SlidingWindowRateLimiter( 0, config.sessionPerClient(), 10000, config.ticker() );
+                config.expensiveGlobal(), config.expensivePerClient(), MAX_TRACKED_CLIENTS, config.ticker() );
+        sessionLimiter = new SlidingWindowRateLimiter( 0, config.sessionPerClient(), MAX_TRACKED_CLIENTS, config.ticker() );
 
         final MeterRegistry reg = MeterRegistryHolder.get();
         if ( reg != null ) {

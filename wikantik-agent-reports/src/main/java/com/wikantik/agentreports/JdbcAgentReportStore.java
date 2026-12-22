@@ -41,6 +41,7 @@ public final class JdbcAgentReportStore implements AgentReportStore {
         this.jdbc = jdbc;
     }
 
+    /** Writes the report and its context and friction rows in one transaction; a failure stores nothing. */
     @Override
     public long insert( final AgentReport r, final Filer filer ) {
         try {

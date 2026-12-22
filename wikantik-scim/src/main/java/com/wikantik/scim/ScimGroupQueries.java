@@ -96,10 +96,7 @@ final class ScimGroupQueries {
     static String usersBaseUrl( final HttpServletRequest req ) {
         final String url = req.getRequestURL().toString();
         final int idx = url.indexOf( "/Groups" );
-        if ( idx >= 0 ) {
-            return url.substring( 0, idx ) + "/Users";
-        }
-        return url.replaceAll( "/Groups.*$", "/Users" );
+        return idx >= 0 ? url.substring( 0, idx ) + "/Users" : url;
     }
 
     /** Derives the Groups base URL, e.g. {@code https://host/scim/v2/Groups}. */

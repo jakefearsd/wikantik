@@ -36,6 +36,9 @@ import java.util.Locale;
  * crawl can opt out with {@code -Dwikantik.connectors.egress.allowPrivate=true}; the
  * scheme check always applies.
  *
+ * <p>The check resolves the host itself; the HTTP client then resolves it again to connect, so a DNS
+ * answer that changes between the two lookups is not caught. The guard does not pin the checked address.
+ *
  * <p>Callers must re-check on every redirect hop — a public URL that 302s to
  * {@code http://169.254.169.254/} is the classic bypass. {@link #followsSafely} does
  * that for the manual-redirect fetch path.
@@ -105,7 +108,7 @@ public final class EgressGuard {
     }
 
     /**
-     * Whether a lowercase HTTP status is a redirect the fetcher should follow.
+     * Whether an HTTP status code is a redirect the fetcher should follow.
      */
     public static boolean isRedirect( final int status ) {
         return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;

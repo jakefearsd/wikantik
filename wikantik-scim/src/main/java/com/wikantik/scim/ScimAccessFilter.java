@@ -29,6 +29,13 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
+/**
+ * Bearer-token gate for every {@code /scim/v2/*} request. A request passes only when its
+ * {@code Authorization: Bearer <token>} equals the configured token (constant-time compare); anything
+ * else gets a SCIM 401 error body. With no token configured every request is denied, so SCIM is off
+ * until a token is set. The token comes from the constructor, else the {@code wikantik.scim.token}
+ * system property, else the filter init-parameter of the same name.
+ */
 public final class ScimAccessFilter implements Filter {
 
     private static final Logger LOG = LogManager.getLogger( ScimAccessFilter.class );

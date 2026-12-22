@@ -44,6 +44,10 @@ import org.apache.logging.log4j.Logger;
  *   <li>{@code wikantik.page.deletes} — counter, incremented on PAGE_DELETED</li>
  *   <li>{@code wikantik.auth.logins} — counter, tagged by result (success/failure)</li>
  * </ul>
+ *
+ * <p>The wiki event managers hold their listeners weakly, so whoever creates a {@code WikiMetrics}
+ * must keep a strong reference to it for as long as the metrics should count
+ * (see {@link ObservabilityLifecycleExtension}).</p>
  */
 public class WikiMetrics implements WikiEventListener {
 
@@ -55,6 +59,14 @@ public class WikiMetrics implements WikiEventListener {
     private final Counter loginSuccess;
     private final Counter loginFailure;
 
+    /**
+     * Registers the counters and subscribes to the event sources.
+     *
+     * @param engine the client PAGE_REQUESTED events fire with; must not be {@code null}
+     * @param pageManager source of PAGE_DELETED, or {@code null} to skip delete counting (WARNs)
+     * @param filterManager source of POST_SAVE_END, or {@code null} to skip edit counting (WARNs)
+     * @param authenticationManager source of login events, or {@code null} to skip login counting (WARNs)
+     */
     public WikiMetrics( final MeterRegistry registry,
                         final Engine engine,
                         final PageManager pageManager,

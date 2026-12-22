@@ -90,6 +90,10 @@ public final class ReaderAnalyticsReadback {
              .register( meters );
     }
 
+    /**
+     * Reads the last {@code days} days (UTC, today included) and replaces the rollup window.
+     * Never throws: a failure is logged, counted as {@code failed} and returned in the result.
+     */
     public ReadbackResult runOnce() {
         final LocalDate to = LocalDate.now( clock.withZone( ZoneOffset.UTC ) );
         final LocalDate from = to.minusDays( days - 1L );
@@ -143,11 +147,18 @@ public final class ReaderAnalyticsReadback {
         long diagrams;
         long toc;
         long signIn;
-        long percentileExits = -1;
-        long vitalsSamples = -1;
+        long percentileExits = -1;   // exits of the row whose median/p90 were kept; -1 = none yet
+        long vitalsSamples = -1;     // samples of the row whose vitals were kept; -1 = none yet
         Double lcp;
         Double inp;
         Double cls;
+    }
+
+    /** Mutable accumulator for one {@link AcqKey}. */
+    private static final class AcquisitionSums {
+        long landings;
+        long continued;
+        long returningLandings;
     }
 
     private List< EngagementDay > mergeEngagement( final PathResolver paths,
@@ -197,18 +208,18 @@ public final class ReaderAnalyticsReadback {
 
     private List< AcquisitionDay > mergeAcquisition( final PathResolver paths,
                                                      final List< AcquisitionRow > rows ) {
-        final Map< AcqKey, long[] > merged = new HashMap<>();
+        final Map< AcqKey, AcquisitionSums > merged = new HashMap<>();
         for ( final AcquisitionRow r : rows ) {
             final AcqKey key = new AcqKey( r.day(), idFor( paths, r.path() ),
                 r.channel() == null ? "" : r.channel(), r.source() == null ? "" : r.source() );
-            final long[] sums = merged.computeIfAbsent( key, k -> new long[ 3 ] );
-            sums[ 0 ] += r.landings();
-            sums[ 1 ] += r.continued();
-            sums[ 2 ] += r.returningLandings();
+            final AcquisitionSums sums = merged.computeIfAbsent( key, k -> new AcquisitionSums() );
+            sums.landings += r.landings();
+            sums.continued += r.continued();
+            sums.returningLandings += r.returningLandings();
         }
         final List< AcquisitionDay > out = new ArrayList<>( merged.size() );
         merged.forEach( ( k, s ) -> out.add( new AcquisitionDay( k.day(), k.id(), k.channel(),
-            k.source(), toInt( s[ 0 ] ), toInt( s[ 1 ] ), toInt( s[ 2 ] ) ) ) );
+            k.source(), toInt( s.landings ), toInt( s.continued ), toInt( s.returningLandings ) ) ) );
         return out;
     }
 }

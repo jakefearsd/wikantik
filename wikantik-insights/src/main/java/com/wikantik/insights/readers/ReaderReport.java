@@ -35,9 +35,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 
 import static com.wikantik.jdbc.NullableColumns.getNullableDouble;
@@ -52,7 +54,6 @@ public final class ReaderReport {
 
     /** Landings on days of the month before this are excluded from the returning share (see the read-back). */
     static final int RETURNING_FROM_DAY_OF_MONTH = 8;
-    static final String ORGANIC_SEARCH = "organic-search";
 
     /** One engine x page row of the search-clicks versus organic-landings comparison. */
     public record CoverageRow( String engine, String canonicalId, int searchClicks, int organicLandings ) { }
@@ -175,7 +176,8 @@ public final class ReaderReport {
         final LocalDate to = LocalDate.now( clock.withZone( ZoneOffset.UTC ) );
         final LocalDate from = to.minusDays( Math.max( 1, days ) - 1L );
         final Map< String, Integer > engineClicks = new TreeMap<>();
-        final Map< String, Integer > pageClicks = new LinkedHashMap<>(); // engine \u0001 id
+        // The page maps are keyed engine + '\u0001' + canonical id.
+        final Map< String, Integer > pageClicks = new LinkedHashMap<>();
         final Map< String, Integer > engineLandings = new HashMap<>();
         final Map< String, Integer > pageLandings = new HashMap<>();
         try {
@@ -210,10 +212,9 @@ public final class ReaderReport {
             }
         } );
         final List< CoverageRow > rows = new ArrayList<>();
-        final Map< String, Boolean > keys = new LinkedHashMap<>();
-        pageClicks.keySet().forEach( k -> keys.put( k, true ) );
-        pageLandings.keySet().forEach( k -> keys.put( k, true ) );
-        for ( final String key : keys.keySet() ) {
+        final Set< String > keys = new LinkedHashSet<>( pageClicks.keySet() );
+        keys.addAll( pageLandings.keySet() );
+        for ( final String key : keys ) {
             final int split = key.indexOf( '\u0001' );
             if ( !engineClicks.containsKey( key.substring( 0, split ) ) ) {
                 continue; // an engine with no snapshot: landings alone make no coverage comparison
@@ -247,7 +248,7 @@ public final class ReaderReport {
         ps.setDate( 3, Date.valueOf( to ) );
     }
 
-    /** Running sums for one page. */
+    /** Running sums for one page over the window; a rate whose denominator is zero is reported as null. */
     private static final class Acc {
         int views;
         int visitors;

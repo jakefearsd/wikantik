@@ -23,9 +23,9 @@ import java.time.LocalDate;
 
 /**
  * A {@code content_change_log} row not yet evaluated ({@code evaluated_at IS NULL}), as read by
- * {@link InsightsStore#unevaluatedChanges}. The eventual nightly evaluator (content-intelligence
- * design §7.4.2 -- not built by this deliverable) picks these up once 28 days have passed since
- * {@code appliedAt} and compares the 28 days after against the recorded baseline.
+ * {@link InsightsStore#unevaluatedChanges}. {@link EffectEvaluator} (content-intelligence design
+ * §7.4.2) picks these up once the after-window has passed since {@code appliedAt} and compares it
+ * against the recorded baseline.
  *
  * @param id                   the row's generated id
  * @param pagePath             the page this change applies to

@@ -32,7 +32,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** PostgreSQL {@link SyncStateStore}. {@code acl_refs} is a JSON-array string (TEXT). */
+/**
+ * PostgreSQL {@link SyncStateStore}. {@code acl_refs} is a JSON-array string (TEXT).
+ *
+ * <p>No method throws: a database failure is logged at WARN and reads as "nothing stored" (empty
+ * Optional / empty list), writes are dropped. {@code SyncOrchestrator} therefore treats a failing store
+ * as absent state, not as an error.</p>
+ */
 public final class JdbcSyncStateStore implements SyncStateStore {
 
     private static final Logger LOG = LogManager.getLogger( JdbcSyncStateStore.class );
@@ -48,9 +54,8 @@ public final class JdbcSyncStateStore implements SyncStateStore {
     }
 
     @Override public void saveCursor( final String id, final SyncCursor cursor ) {
-        // Portable upsert: UPDATE first, INSERT only if no row existed. H2 2.4.240 in PostgreSQL
-        // mode does not support "ON CONFLICT ... DO UPDATE" (only DO NOTHING) — verified empirically —
-        // so this avoids dialect-specific syntax entirely and works identically against H2 and PostgreSQL.
+        // UPDATE first, INSERT only if no row existed. Not atomic, which is safe because one connector's
+        // syncs are serialised by ConnectorRuntime's per-connector lock.
         final String value = cursor == null ? null : cursor.value();
         try {
             final int updated = jdbc.update(
@@ -73,8 +78,8 @@ public final class JdbcSyncStateStore implements SyncStateStore {
 
     @Override public void recordSynced( final String id, final String uri, final String hash,
                                         final String pageName, final List< String > aclRefs ) {
-        // Same portable UPDATE-then-INSERT upsert as saveCursor (see comment there); also preserves
-        // first_synced on update, which an ON CONFLICT ... DO UPDATE would need to special-case anyway.
+        // Same UPDATE-then-INSERT upsert as saveCursor; first_synced is written only by the INSERT, so it
+        // survives later updates.
         final String json = toJsonArray( aclRefs );
         try {
             final int updated = jdbc.update(

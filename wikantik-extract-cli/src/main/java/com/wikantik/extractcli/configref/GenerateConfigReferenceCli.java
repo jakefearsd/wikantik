@@ -47,17 +47,16 @@ import java.util.stream.Collectors;
  * wikantik-mcp.properties} ({@code mcp.} and {@code wikantik.mcp.} prefixes,
  * merged), and {@code wikantik-tools.properties} ({@code tools.} prefix).
  *
- * <p>Two modes, {@code --write}
- * (overwrite the committed docs) and {@code --check} (fail if they have
- * drifted). Rendering uses jmustache with
+ * <p>Two modes, {@code --write} (the default; overwrite the committed docs) and
+ * {@code --check} (exit 1 if they have drifted). Usage: {@code <repoRoot> [--write|--check]};
+ * a missing repo root or an unknown flag exits 64. Rendering uses jmustache with
  * {@code standardsMode(false).escapeHTML(false)} on a template
  * compiled from a classpath resource.</p>
  *
  * <p>This class is the thin orchestrator: it locates the source files, drives the mustache
  * render, and does the write-vs-check comparison. The actual per-section table-building lives in
  * {@link SectionBuilder} (which in turn uses {@link HoistScanner}, {@link DescriptionRenderer},
- * {@link AnchorSlugger} and {@link RowCellRenderer}) — split out in 2026-09 as a complexity
- * burn-down; behaviour is unchanged.</p>
+ * {@link AnchorSlugger} and {@link RowCellRenderer}).</p>
  */
 public final class GenerateConfigReferenceCli {
 

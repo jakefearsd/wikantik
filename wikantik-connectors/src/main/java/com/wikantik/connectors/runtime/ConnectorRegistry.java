@@ -21,8 +21,8 @@ package com.wikantik.connectors.runtime;
 import com.wikantik.api.connectors.SourceConnector;
 import java.util.*;
 
-/** Immutable id → connector registry, built once at wiring time (or rebuilt at runtime — see
- *  {@link ConnectorRuntime#swapRegistry}). */
+/** Immutable id → connector registry. Replaced as a whole, never edited — see
+ *  {@link ConnectorRuntime#swapRegistry}. Iteration order of {@link #ids()} is unspecified. */
 public final class ConnectorRegistry {
     private final Map< String, SourceConnector > byId;
     private final Map< String, String > typeById;
@@ -48,6 +48,8 @@ public final class ConnectorRegistry {
 
     public Optional< SourceConnector > get( final String id ) { return Optional.ofNullable( byId.get( id ) ); }
     public Set< String > ids() { return byId.keySet(); }
+    /** The connector type of {@code id}, or {@code "unknown"} if none was recorded. */
     public String typeOf( final String id ) { return typeById.getOrDefault( id, "unknown" ); }
+    /** Where the connector was defined ({@code "properties"} by default), or {@code "properties"} if none was recorded. */
     public String originOf( final String id ) { return originById.getOrDefault( id, "properties" ); }
 }

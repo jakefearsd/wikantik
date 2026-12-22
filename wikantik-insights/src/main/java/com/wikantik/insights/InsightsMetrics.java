@@ -70,7 +70,7 @@ public class InsightsMetrics {
      *
      * @param engine  search engine the snapshot came from ({@code google}, {@code bing}, {@code yandex})
      * @param outcome {@code ok} or {@code error}
-     * @param rows    rows written; ignored for a failed ingest
+     * @param rows    rows written, added to the counter whatever the outcome (pass 0 for a failed ingest)
      */
     public void recordIngest( final String engine, final String outcome, final int rows ) {
         Counter.builder( ROWS_METRIC )

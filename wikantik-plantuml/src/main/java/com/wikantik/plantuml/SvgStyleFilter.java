@@ -47,6 +47,10 @@ final class SvgStyleFilter {
         return kept.length() == 0 ? null : kept.toString();
     }
 
+    /**
+     * A value is inert when it has no backslash (CSS escapes), comment opener, {@code @} (at-rules) or colon
+     * (URL schemes, nested declarations), and no function call other than {@code url(#local)} references.
+     */
     private static boolean styleValueIsInert( final String val ) {
         if( val.contains( "\\" ) || val.contains( "/*" ) || val.contains( "@" ) || val.contains( ":" ) ) {
             return false;

@@ -22,8 +22,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * Heading anchors. Split out of {@link GenerateConfigReferenceCli} (2026-09, complexity
- * burn-down).
+ * Heading anchors for the generated configuration reference.
  */
 final class AnchorSlugger {
 

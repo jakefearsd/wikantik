@@ -146,7 +146,7 @@ final class AclShapeAuditSources {
         return names;
     }
 
-    /** Rebuilds a page text from {@code GET /api/pages/{name}}'s JSON (see the class comment for what that loses). */
+    /** Rebuilds a page text from {@code GET /api/pages/{name}}'s JSON (see {@link AclShapeAuditCli} for what that loses). */
     static AclShapeAuditCli.Fetched parsePage( final String json ) {
         final JsonObject o = JsonParser.parseString( json ).getAsJsonObject();
         final String content = o.has( "content" ) && !o.get( "content" ).isJsonNull() ? o.get( "content" ).getAsString() : "";

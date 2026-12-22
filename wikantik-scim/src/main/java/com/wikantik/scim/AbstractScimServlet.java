@@ -35,11 +35,11 @@ import org.apache.logging.log4j.Logger;
  * Common base for the SCIM resource servlets ({@link ScimUserResource},
  * {@link ScimGroupResource}). Holds the {@code application/scim+json} content
  * type, a shared Gson instance, and the request-parsing / response-writing
- * helpers that both resources previously carried as identical private copies.
+ * helpers both resources use.
  *
- * <p>Also provides Template Method implementations of the five HTTP verbs
- * (POST, GET, PUT, PATCH via {@code service()}, DELETE) that handle id/name
- * extraction and missing-identifier 400 errors uniformly. Subclasses implement
+ * <p>Also provides final Template Method implementations of the HTTP verbs
+ * (POST, GET, PUT, PATCH, DELETE) that handle id/name extraction and
+ * missing-identifier 400 errors uniformly. Subclasses implement
  * the abstract hooks to supply the identifier label, extraction logic, and the
  * actual per-verb business logic.</p>
  */

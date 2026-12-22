@@ -22,6 +22,9 @@ import java.io.IOException;
 
 /** Thin wrapper over the Google OAuth2 endpoints used by the Drive connector consent flow. */
 public interface DriveOAuthService {
+    /** The Google consent URL to send the admin to; {@code state} is echoed back on the redirect. */
     String authorizationUrl( String clientId, String redirectUri, String state );
+    /** Exchanges the one-time authorization {@code code} for a refresh token. A failure must not carry
+     *  the code or any token in its message or cause. */
     String exchangeCodeForRefreshToken( String clientId, String clientSecret, String redirectUri, String code ) throws IOException;
 }

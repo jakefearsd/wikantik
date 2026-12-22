@@ -40,6 +40,12 @@ final class SvgSerializer {
         return !"image".equals( el.getTagName() ) || imageHref( el ) != null;
     }
 
+    /**
+     * Appends {@code el} and its allowed descendants to {@code out}. Attributes go through
+     * {@code scrubAttribute} (dropped when it returns null); children that are not text, CDATA or an
+     * allowed element are skipped with their subtree; a child-less element is written self-closing.
+     * The element counts as the root (the only one that may keep {@code xmlns}) when its parent is the document.
+     */
     static void writeElement( final Element el, final String prefix, final StringBuilder out ) {
         final String name = el.getTagName();
         out.append( '<' ).append( name );

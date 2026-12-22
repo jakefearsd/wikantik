@@ -48,10 +48,10 @@ import '../styles/article.css';
 import '../styles/admin.css';
 import '../styles/fences.css';
 
-/** Inline composer popover anchored to a selection rect. Replaces window.prompt
- *  so the affordance flows with the page (theme-aware, multi-line, no native
- *  "localhost:8080 says" chrome). Local state for the draft text keeps PageView
- *  re-renders cheap while typing. */
+/** Inline composer popover for a new comment thread, anchored below `rect` (the selection's viewport rect) and
+ *  quoting `quote`. `onSubmit(text, { agentAvailable })` receives the trimmed text; `onCancel()` closes it
+ *  (also on Escape). The draft text is local state, which keeps PageView re-renders cheap while typing.
+ *  `canMention` enables the @-picker (signed-in readers only). */
 function CommentComposer({ rect, quote, onSubmit, onCancel, canMention = false }) {
   const [text, setText] = useState('');
   const [agentAvailable, setAgentAvailable] = useState(true);
@@ -144,9 +144,18 @@ function CommentComposer({ rect, quote, onSubmit, onCancel, canMention = false }
 }
 
 const BLOCK_FLASH_MS = 2000;
+// Hrefs in rendered page HTML that the SPA router handles (everything else is left to the browser).
+const INTERNAL_LINK_PREFIXES = ['/wiki/', '/edit/', '/diff/', '/search'];
 const NO_THREADS = [];
 const NO_MENTIONS = {};
 
+/**
+ * The reader route (`/wiki/:name`, and `/` as the front page). Renders the server's page HTML and then runs
+ * idempotent DOM passes over it (math, diagrams, highlighting, copy buttons, heading anchors, comment
+ * highlights, fragment pinning). Those passes depend on the `page` object so they re-run whenever React
+ * re-injects the HTML; the article element is memoized on the HTML string so unrelated re-renders do not
+ * wipe their output. Also owns reader comments, rename, delete and cluster export for this page.
+ */
 export default function PageView() {
   const { name = HOME_PAGE } = useParams();
   const routerLocation = useLocation();
@@ -299,7 +308,7 @@ export default function PageView() {
 
   // Inject matching id attributes into the live DOM heading elements so that
   // TOC anchor links (#id) actually scroll to the right place.
-  // Also appends hover-reveal anchor links (#13) after ids are assigned so
+  // Also appends hover-reveal anchor links after ids are assigned so
   // the anchors reference the correct ids set in this same pass.
   useEffect(() => {
     const root = articleRef.current;
@@ -482,11 +491,9 @@ export default function PageView() {
   }, [page, name]);
 
   // If the current page is forbidden (403) or requires authentication (401),
-  // bounce to Main. This mirrors the legacy haddock template's server-side
-  // redirect behavior when a user loses view permission on the active page
-  // (e.g. after logout on a page guarded by [{ALLOW view Janne}]). Without
-  // this redirect the SPA would render a bare error banner and integration
-  // tests that assert the post-logout page is Main would fail.
+  // bounce to Main, as the server-side templates do when a user loses view permission on the active page
+  // (e.g. after logout on a page guarded by [{ALLOW view Janne}]). Without this redirect the SPA would render
+  // a bare error banner and the integration tests that assert the post-logout page is Main would fail.
   useEffect(() => {
     if (name !== HOME_PAGE && (error?.status === 403 || error?.status === 401)) {
       navigate(HOME_PATH, { replace: true });
@@ -564,22 +571,8 @@ export default function PageView() {
     const href = anchor.getAttribute('href');
     if (!href) return;
 
-    // Handle internal wiki links:
-    //   /wiki/PageName
-    //   /edit/PageName
-    //   /diff/PageName
-    //   /search?q=...
-    let internalPath;
-
-    if (href.startsWith('/wiki/')) {
-      internalPath = href;
-    } else if (href.startsWith('/edit/')) {
-      internalPath = href;
-    } else if (href.startsWith('/diff/')) {
-      internalPath = href;
-    } else if (href.startsWith('/search')) {
-      internalPath = href;
-    } else {
+    // Internal links (/wiki/PageName, /edit/PageName, /diff/PageName, /search?q=...) navigate in the SPA.
+    if (!INTERNAL_LINK_PREFIXES.some((prefix) => href.startsWith(prefix))) {
       // External or unrecognized link — let the browser handle it; an off-site http(s) link is an outbound click.
       try {
         const url = new URL(href, window.location.href);
@@ -601,7 +594,7 @@ export default function PageView() {
     if (e.metaKey || e.ctrlKey || e.button !== 0) return;
 
     e.preventDefault();
-    navigate(internalPath);
+    navigate(href);
   }, [navigate, canonicalId]);
 
   // Memoize the article element on the HTML string alone. React 19 re-applies

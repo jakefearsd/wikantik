@@ -66,7 +66,7 @@ export function createFakeCollabServer({
   const waiters = new Set();
   const config = {
     forbidJoin: false, derived: false, full: false, disabled: false, frozen: false,
-    publishing: false, publishMergedRetry: false, publishInvalid: false, canCreate: true,
+    publishing: false, publishMergedRetry: false, publishInvalid: false, canCreate: true, guarded: false,
   };
   let currentName = 'PageName';
   const heldNames = new Set([currentName]);
@@ -74,7 +74,7 @@ export function createFakeCollabServer({
   const drops = [];
   const pushTimes = new Map();
   let basePageVersion = 7;
-  // Draft summary state (Phase 3): who has contributed since the last publish, and what the published page holds.
+  // Draft summary state: who has contributed since the last publish, and what the published page holds.
   let contributors = []; // display names, in first-contribution order
   let lastEditAt = null;
   let announced = JSON.stringify({ unpublished: false, contributors: [] }); // the last draft-state reported
@@ -292,7 +292,7 @@ export function createFakeCollabServer({
     const presence = {};
     if (presenceSeq > s.presenceSince) {
       for (const o of participants.values()) {
-        // every other live participant; one without a cursor has all-null selection fields (server fix 93b0e48ed2)
+        // every other live participant; one without a cursor has all-null selection fields (as the server sends it)
         if (o === p || o.expired) continue;
         presence[o.participantId] = {
           displayName: o.displayName, color: o.color,

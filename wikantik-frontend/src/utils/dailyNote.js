@@ -1,14 +1,19 @@
 const pad = (n) => String(n).padStart(2, '0');
 
+/** Local-date page name `YYYY-MM-DD` (the browser's time zone, not UTC). */
 export function dailyNoteName(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** Long human date for the note's heading, e.g. "Monday, 21 December 2026"; `locale` undefined means the browser's. */
 export function dailyNoteTitle(date = new Date(), locale = undefined) {
   return date.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-/** A new daily note: an ordinary article tagged daily-note (no page type or server change). */
+/**
+ * A new daily note: an ordinary article tagged daily-note (no page type or server change). `journal` files it
+ * under the `journal` cluster; pass it only when that cluster exists.
+ */
 export function buildDailyNote(date, { journal = false, locale } = {}) {
   const name = dailyNoteName(date);
   const title = dailyNoteTitle(date, locale);

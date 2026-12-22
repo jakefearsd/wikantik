@@ -7,6 +7,11 @@ function isAbsoluteUrl(url) {
   return SCHEME.test(url) || url.startsWith('/');
 }
 
+/**
+ * remark plugin: points an image or link whose destination is the name of one of the page's `attachments`
+ * (`{ fileName }`, matched case-insensitively) at `/attach/<pageName>/<fileName>`; any other relative destination
+ * containing a dot is flagged with `data-attachment-missing`. Absolute URLs and root-relative paths are untouched.
+ */
 export function remarkAttachments({ attachments = [], pageName }) {
   const attachUrl = (fileName) => `/attach/${pageName}/${fileName}`;
 

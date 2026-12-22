@@ -109,15 +109,6 @@ export function toggleLinePrefix(state, prefix) {
 }
 
 /**
- * Turn the selection into a markdown link `[selected text](url)`.
- * The cursor/selection is placed on `url` so the user can type the URL.
- *
- * If there is no selection, inserts `[text](url)` with the selection on `text`.
- *
- * @param {{ text: string, selStart: number, selEnd: number }} state
- * @returns {{ text: string, selStart: number, selEnd: number }}
- */
-/**
  * Leading newline needed so a block insertion starts on its own line: none
  * when at the document start or already after a newline, otherwise '\n'.
  */
@@ -160,6 +151,15 @@ export function insertCodeBlock(state) {
   return { text: newText, selStart: langStart, selEnd: langStart + 'language'.length };
 }
 
+/**
+ * Turn the selection into a markdown link `[selected text](url)`.
+ * The cursor/selection is placed on `url` so the user can type the URL.
+ *
+ * If there is no selection, inserts `[text](url)` with the selection on `text`.
+ *
+ * @param {{ text: string, selStart: number, selEnd: number }} state
+ * @returns {{ text: string, selStart: number, selEnd: number }}
+ */
 export function insertLink(state) {
   const { text, selStart, selEnd } = state;
   const selected = text.slice(selStart, selEnd);

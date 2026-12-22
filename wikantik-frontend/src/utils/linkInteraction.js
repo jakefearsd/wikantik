@@ -7,10 +7,13 @@ import { dialectParser } from './dialect';
 
 const BASE = (typeof window !== 'undefined' && window.__WIKANTIK_BASE__) || '';
 
+/** The url `linkAt` reports for a parsed wikilink: its href, with the target resolved to the canonical page name when `resolve` knows it. */
+const wikiLinkUrl = (ref, resolve) => wikiLinkHref(ref, resolve?.(ref.target.toLowerCase()) || undefined);
+
 /** The link of a wikilink node (code never holds one: the tree has no node for it), in the url scheme of `linkAt`. */
 function wikiLinkOf(state, node, resolve) {
   const ref = parseWikiLink(state.sliceDoc(node.from, node.to));
-  return ref && { url: wikiLinkHref(ref, resolve?.(ref.target.toLowerCase()) || undefined), from: node.from, to: node.to };
+  return ref && { url: wikiLinkUrl(ref, resolve), from: node.from, to: node.to };
 }
 
 /**
@@ -22,7 +25,7 @@ function lineLinkAt(state, pos, resolve) {
   const node = wikiLinkNodeAt(dialectParser.parse(line.text), pos - line.from);
   if (!node) return null;
   const ref = parseWikiLink(line.text.slice(node.from, node.to));
-  return ref && { url: wikiLinkHref(ref, resolve?.(ref.target.toLowerCase()) || undefined), from: line.from + node.from, to: line.from + node.to };
+  return ref && { url: wikiLinkUrl(ref, resolve), from: line.from + node.from, to: line.from + node.to };
 }
 
 /**

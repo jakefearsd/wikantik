@@ -1,3 +1,9 @@
+// Per-connector-type UI metadata, keyed by the server's connector type id.
+//   fields        form fields for the type's `config` object; `name` is the config key sent
+//                 to the API, `type` is text | number | bool | list (list = one item per line)
+//   secrets       credential names stored write-only via the Authorization tab / wizard
+//   authGuide     step-by-step credential instructions shown in the wizard, or null
+//   expectations  what the first sync will do (shown before the connector is created)
 export const CONNECTOR_TYPES = {
   webcrawler: {
     label: 'Web crawler',

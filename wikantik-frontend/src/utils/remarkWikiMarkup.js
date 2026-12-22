@@ -29,6 +29,7 @@ function chipNode(inner) {
   };
 }
 
+/** The page and heading (both percent-decoded, heading '' when absent) of a `cite://<page>[/<heading>]` url. */
 function citeParts(url) {
   const rest = url.slice('cite://'.length);
   const slash = rest.indexOf('/');

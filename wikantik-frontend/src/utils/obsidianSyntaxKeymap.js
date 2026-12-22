@@ -3,13 +3,7 @@ import { Prec } from '@codemirror/state';
 import { toggleWrap } from './markdownFormat';
 import { MARKERS } from './editorFormatCommands';
 
-/**
- * Obsidian-syntax editing keys, bound in the editor extension itself (not through the command registry's `format`):
- *  - `Mod-Shift-H` wraps or unwraps the selection in `==…==` (Highlight);
- *  - `Mod-Shift-X` wraps or unwraps it in `~~…~~` (Strikethrough);
- *  - `Mod-/` wraps or unwraps it in `%%…%%` (Toggle comment). `@codemirror/commands`' default `Mod-/` is
- *    `toggleComment`, which would write an HTML `<!-- -->` into Markdown; this keymap is Prec.highest, so it wins.
- */
+/** Wraps or unwraps the main selection in `marker` as one minimal change; always handles the key (returns true). */
 function toggleMarker(view, marker) {
   const { state } = view;
   const { from, to } = state.selection.main;
@@ -34,6 +28,13 @@ export const toggleHighlight = (view) => toggleMarker(view, MARKERS.highlight);
 export const toggleStrike = (view) => toggleMarker(view, MARKERS.strike);
 export const toggleComment = (view) => toggleMarker(view, MARKERS.comment);
 
+/**
+ * Obsidian-syntax editing keys, bound in the editor extension itself (not through the command registry's `format`):
+ *  - `Mod-Shift-H` wraps or unwraps the selection in `==…==` (Highlight);
+ *  - `Mod-Shift-X` wraps or unwraps it in `~~…~~` (Strikethrough);
+ *  - `Mod-/` wraps or unwraps it in `%%…%%` (Toggle comment). `@codemirror/commands`' default `Mod-/` is
+ *    `toggleComment`, which would write an HTML `<!-- -->` into Markdown; this keymap is Prec.highest, so it wins.
+ */
 export const obsidianSyntaxKeymap = Prec.highest(keymap.of([
   { key: 'Mod-Shift-h', preventDefault: true, run: toggleHighlight },
   { key: 'Mod-Shift-x', preventDefault: true, run: toggleStrike },

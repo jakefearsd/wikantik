@@ -148,6 +148,7 @@ export function videoIdFrom(input) {
  * blank line after so following text starts a new paragraph.
  * @param {string} lineText the text of the line holding the caret
  * @param {number} column the caret's offset in that line (unused when the line is empty)
+ * @param {string} text the block-level markup to insert
  * @param {string} [prevLineText] the line above the caret's line, if any
  */
 export function asOwnBlock(lineText, column, text, prevLineText = '') {

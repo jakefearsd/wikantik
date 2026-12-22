@@ -37,6 +37,11 @@ function FacetGroup({ title, group, values, selection, onToggle }) {
   );
 }
 
+/**
+ * Filter chips for the search results. `facets` is `deriveFacets(results)`, `selection` the active filters
+ * (`EMPTY_SELECTION` shape), `sinceKey` the active "Modified" preset key or null. Selection state is owned by
+ * the page: `onToggle(group, value)`, `onSetSince(cutoffMs, presetKey)` (both null for "Any time") and `onClear()`.
+ */
 export default function SearchFacets({ facets, selection, sinceKey, onToggle, onSetSince, onClear }) {
   const active = hasActiveFacets(selection);
 

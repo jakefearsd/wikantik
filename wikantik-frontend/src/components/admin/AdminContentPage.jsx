@@ -49,9 +49,9 @@ function DashboardTab() {
   const [flushing, setFlushing] = useState(false);
   const [message, setMessage] = useState(null);
 
-  // setState sits inside the async .then/.catch/.finally callbacks (not
-  // directly in this function's own body), so calling load() synchronously
-  // from the mount effect is the shape react-hooks/set-state-in-effect allows.
+  // load() only sets state inside its async callbacks, which keeps the mount effect
+  // within react-hooks/set-state-in-effect. It does not set `loading` itself: callers
+  // that refetch set it first so the placeholder shows during the refresh.
   const load = () => api.admin.getContentStats()
     .then(data => setStats(data))
     .catch(err => setMessage({ type: 'error', text: err.message }))
@@ -65,10 +65,7 @@ function DashboardTab() {
     try {
       const result = await api.admin.flushCache();
       setMessage({ type: 'success', text: `Caches flushed: ${result.entriesRemoved} entries removed` });
-      // load() no longer sets loading=true itself (that would be a synchronous
-      // setState in the mount effect) — set it here, at the event that triggers
-      // the refetch, to preserve the "Loading stats…" placeholder during refresh.
-      setLoading(true);
+      setLoading(true); // show the placeholder during the refetch
       await load();
     } catch (err) {
       setMessage({ type: 'error', text: err.message });
@@ -160,9 +157,8 @@ function OrphanedPagesTab() {
   const [message, setMessage] = useState(null);
   const [confirming, setConfirming] = useState(false);
 
-  // setState sits inside the async .then/.catch/.finally callbacks (not
-  // directly in this function's own body), so calling load() synchronously
-  // from the mount effect is the shape react-hooks/set-state-in-effect allows.
+  // As in DashboardTab: load() sets state only inside async callbacks, and callers
+  // that refetch set `loading` first.
   const load = () => api.admin.getOrphanedPages()
     .then(data => setPages(data.pages || []))
     .catch(err => setMessage({ type: 'error', text: err.message }))
@@ -196,10 +192,7 @@ function OrphanedPagesTab() {
       const deletedCount = result.deleted.length;
       setMessage({ type: 'success', text: `Deleted ${deletedCount} page${deletedCount !== 1 ? 's' : ''}${result.failed.length ? `, ${result.failed.length} failed` : ''}` });
       setSelected(new Set());
-      // load() no longer sets loading=true itself (that would be a synchronous
-      // setState in the mount effect) — set it here, at the event that triggers
-      // the refetch, to preserve the "Loading…" placeholder during refresh.
-      setLoading(true);
+      setLoading(true); // show the placeholder during the refetch
       await load();
     } catch (err) {
       setMessage({ type: 'error', text: err.message });

@@ -158,7 +158,7 @@ export function wikiLinkNodeAt(tree, pos) {
   return null;
 }
 
-/** `{ from, to }` of each wikilink or embed node in the window, document order. */
+/** `{ from, to, embed }` of each wikilink or embed node in the window, document order. */
 export function wikiLinkRanges(tree, { from = 0, to = tree.length } = {}) {
   const out = [];
   tree.iterate({

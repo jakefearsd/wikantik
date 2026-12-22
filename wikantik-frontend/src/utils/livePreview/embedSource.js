@@ -2,8 +2,9 @@ import { loadEmbed } from '../embedCache';
 
 /**
  * The shared embed cache (also used by the preview pane's WikiEmbed), normalised to the four states the
- * live-preview EmbedWidget renders. Ruling: embed adapter maps {html, missing, restricted} and HTTP
- * 403/404 rejections — matches WikiEmbed.
+ * live-preview EmbedWidget renders (`ok` with html, `missing`, `restricted`, `error`). `{missing}`, `{restricted}` and
+ * HTTP 404/403 rejections map as in the preview pane's WikiEmbed; any other failure is logged and is `error`.
+ * Never rejects.
  */
 export async function loadEmbedState(target, section) {
   try {

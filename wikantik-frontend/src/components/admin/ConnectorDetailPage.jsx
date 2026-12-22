@@ -1,9 +1,8 @@
 // ConnectorDetailPage.jsx
 //
-// Connector detail page (T20 of the connector-admin-ui plan): four tabs
-// (Overview / Settings / Authorization / Pages) over a single connector,
-// plus a gated delete flow. Loads api.connectors.get(id) and re-fetches on
-// any mutation so the page always reflects the server's current state.
+// Connector detail page: four tabs (Overview / Settings / Authorization / Pages)
+// over a single connector, plus a gated delete flow. Loads api.connectors.get(id);
+// tabs that mutate the connector call the `onReload` they are given to re-fetch it.
 import { useCallback, useEffect, useState } from 'react';
 import { useAdminResource } from '../../queries/admin';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
@@ -45,7 +44,7 @@ export default function ConnectorDetailPage() {
   const oauthParam = searchParams.get('oauth');
   const nextParam = searchParams.get('next');
 
-  // ?next=authorize (wizard "authorize now" redirect) and ?oauth=… (Task 20's
+  // ?next=authorize (wizard "authorize now" redirect) and ?oauth=… (the OAuth
   // consent-callback result) can both be present at once — e.g. a return trip
   // from Google's consent screen carries ?oauth_return=1&oauth=ok while the
   // wizard's own deep link only ever carries ?next=authorize. Either one
@@ -115,7 +114,7 @@ export default function ConnectorDetailPage() {
           <div data-testid={`connector-tab-panel-${activeTab}`}>
             {activeTab === 'overview' && <OverviewTab id={id} detail={detail} onReload={load} />}
             {activeTab === 'settings' && <SettingsTab id={id} detail={detail} onReload={load} />}
-            {activeTab === 'authorization' && <AuthorizationTab id={id} detail={detail} onReload={load} />}
+            {activeTab === 'authorization' && <AuthorizationTab id={id} detail={detail} />}
             {activeTab === 'pages' && <PagesTab id={id} />}
           </div>
 
@@ -144,9 +143,8 @@ function OverviewTab({ id, detail, onReload }) {
   const [testing, setTesting] = useState(false);
   const [testMessage, setTestMessage] = useState(null);
 
-  // setState sits inside the async .then/.catch callbacks (not directly in
-  // this function's own body), so calling loadRuns() synchronously from the
-  // effect is the shape react-hooks/set-state-in-effect allows.
+  // setState sits inside the async callbacks only, which keeps the mount effect
+  // within react-hooks/set-state-in-effect.
   const loadRuns = useCallback(
     () => api.connectors.runs(id)
       .then(data => { setRuns(data.runs || []); setRunsError(null); })

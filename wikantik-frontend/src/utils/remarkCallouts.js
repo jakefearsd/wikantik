@@ -11,10 +11,12 @@ const STYLE = {
 };
 export const MARKER = /^\[!([A-Za-z][A-Za-z0-9_-]*)\]([+-]?)[ \t]*/;
 
+/** The colour style of a callout type (`warning`, `caution`, … → `warning`), case-insensitive; unknown types are `note`. */
 export function styleOf(rawType) {
   return STYLE[rawType.toLowerCase()] || 'note';
 }
 
+/** The title a callout without one shows: its type with the first letter upper-cased; '' for no type. */
 export function defaultTitle(rawType) {
   return rawType ? rawType[0].toUpperCase() + rawType.slice(1) : '';
 }
@@ -45,6 +47,10 @@ function isContentWrapper(node) {
   return node.data?.hName === 'div' && node.data.hProperties?.className?.includes('callout-content');
 }
 
+/**
+ * remark plugin: turns a blockquote opening with `[!type]` (optionally `+`/`-` to fold) into a callout: a title
+ * paragraph plus a `callout-content` quote, drawn as a `div`, or `details` when folded. Mutates the tree in place.
+ */
 export default function remarkCallouts() {
   return (tree) => {
     visit(tree, 'blockquote', (node) => {

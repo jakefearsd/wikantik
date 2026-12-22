@@ -5,6 +5,15 @@ import {
 } from './filter-state.js';
 import { colorForCluster } from './filter-engine.js';
 
+// `[[value, count], ...]` over every node's `valuesOf(node)`, most frequent first.
+function countsByFrequency(snapshot, valuesOf) {
+  const counts = new Map();
+  for (const n of snapshot.nodes) {
+    for (const v of valuesOf(n)) counts.set(v, (counts.get(v) ?? 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+}
+
 function deriveClusters(snapshot) {
   const counts = new Map();
   let unclustered = 0;
@@ -16,25 +25,9 @@ function deriveClusters(snapshot) {
   return { entries, unclustered };
 }
 
-function deriveTags(snapshot) {
-  const counts = new Map();
-  for (const n of snapshot.nodes) {
-    for (const t of (n.tags || [])) counts.set(t, (counts.get(t) ?? 0) + 1);
-  }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]);
-}
-
-function deriveTypes(snapshot) {
-  const counts = new Map();
-  for (const n of snapshot.nodes) if (n.type) counts.set(n.type, (counts.get(n.type) ?? 0) + 1);
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]);
-}
-
-function deriveStatuses(snapshot) {
-  const counts = new Map();
-  for (const n of snapshot.nodes) if (n.status) counts.set(n.status, (counts.get(n.status) ?? 0) + 1);
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]);
-}
+const deriveTags = (snapshot) => countsByFrequency(snapshot, (n) => n.tags || []);
+const deriveTypes = (snapshot) => countsByFrequency(snapshot, (n) => (n.type ? [n.type] : []));
+const deriveStatuses = (snapshot) => countsByFrequency(snapshot, (n) => (n.status ? [n.status] : []));
 
 function ChipRow({ state, onChange }) {
   const chips = [];
@@ -71,6 +64,11 @@ function ChipRow({ state, onChange }) {
   );
 }
 
+/**
+ * Preset pills, the preset's own controls and removable chips for the active filters. Pure view over
+ * `state` (see filter-state.js); every edit is reported as a whole new state via `onChange(nextState)`.
+ * Facet options and counts are derived from `snapshot.nodes`.
+ */
 export default function FilterPanel({ state, snapshot, onChange }) {
   const clusters = useMemo(() => deriveClusters(snapshot), [snapshot]);
   const tags = useMemo(() => deriveTags(snapshot), [snapshot]);

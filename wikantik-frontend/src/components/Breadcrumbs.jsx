@@ -8,10 +8,9 @@ import { usePageTrail } from '../hooks/usePageTrail';
  * pages visited in this tab (sessionStorage-backed via usePageTrail), oldest →
  * newest. Earlier entries are links; the current page (last entry) is plain text.
  *
- * This replaced the former hierarchical (Home › cluster › page) breadcrumb.
- * The SEO BreadcrumbList JSON-LD emitted server-side by SemanticHeadRenderer
- * stays hierarchical and is intentionally unaffected — a per-user history trail
- * must not appear in canonical structured data.
+ * This is a per-user history trail, not the cluster hierarchy. The SEO BreadcrumbList
+ * JSON-LD emitted server-side by SemanticHeadRenderer stays hierarchical, because a
+ * per-user trail must not appear in canonical structured data.
  */
 export default function Breadcrumbs() {
   const { items } = usePageTrail();

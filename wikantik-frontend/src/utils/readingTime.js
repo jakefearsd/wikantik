@@ -2,7 +2,7 @@
  * Estimate reading time for a markdown or plain-text string.
  *
  * Steps:
- *  1. Strip leading YAML frontmatter (--- ... ---).
+ *  1. Replace HTML tags with spaces (the rendered-HTML fallback), then strip leading YAML frontmatter (--- ... ---).
  *  2. Strip fenced code blocks (``` ... ```).
  *  3. Count whitespace-delimited tokens as words.
  *  4. minutes = Math.max(1, Math.ceil(words / 200)), except when words === 0

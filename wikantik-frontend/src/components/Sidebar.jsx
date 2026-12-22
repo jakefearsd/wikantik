@@ -15,6 +15,15 @@ import { useRegisterCommands } from '../commands/useCommands';
 import CollapsibleSection from './CollapsibleSection';
 import Icon from './ui/Icon';
 
+/** How many "Recently Modified" links show before the "Show all" button. */
+const RECENT_INLINE = 5;
+
+/**
+ * The left navigation: brand, user badge and theme toggle, search trigger, personal zone, site links, the live
+ * recent-changes feed, admin links (Admin role only) and the collapsed cluster browser. It also owns the export
+ * and import dialogs the personal zone opens. `collapsed` is the desktop collapse state; `mobileOpen` and the
+ * `onMobile*` callbacks drive the slide-over on narrow screens.
+ */
 export default function Sidebar({ collapsed, mobileOpen = false, onMobileClose = () => {}, onMobileOpen = () => {}, onOpenSearch = () => {} }) {
   const { name: routeName } = useParams();
   // The front page is served at "/", which carries no :name param.
@@ -98,7 +107,7 @@ export default function Sidebar({ collapsed, mobileOpen = false, onMobileClose =
           onImport={() => setImportOpen(true)}
         />
 
-        {/* Primary Navigation — matches JSP LeftMenu */}
+        {/* Primary navigation */}
         <div className="sidebar-section">
           <div className="sidebar-section-title">Navigation</div>
           {navLink(HOME_PATH, 'Main page')}
@@ -126,11 +135,11 @@ export default function Sidebar({ collapsed, mobileOpen = false, onMobileClose =
           </div>
         )}
 
-        {/* Recent Changes — live feed, capped at 5 until expanded */}
+        {/* Recent Changes — live feed, capped at RECENT_INLINE until expanded */}
         {recentChanges.length > 0 && (
           <div className="sidebar-section">
             <div className="sidebar-section-title">Recently Modified</div>
-            {(showAllRecent ? recentChanges : recentChanges.slice(0, 5)).map(c => {
+            {(showAllRecent ? recentChanges : recentChanges.slice(0, RECENT_INLINE)).map(c => {
               const isActive = activePage === c.name;
               return (
                 <Link
@@ -144,7 +153,7 @@ export default function Sidebar({ collapsed, mobileOpen = false, onMobileClose =
                 </Link>
               );
             })}
-            {!showAllRecent && recentChanges.length > 5 && (
+            {!showAllRecent && recentChanges.length > RECENT_INLINE && (
               <button
                 type="button"
                 className="personal-viewall"

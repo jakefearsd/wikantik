@@ -9,6 +9,8 @@ import '../../styles/admin.css';
 
 const DAYS = 28;
 const NOT_CONFIGURED = Object.freeze({ notConfigured: true });
+const VITALS_P75_TITLE =
+  "Mean of daily p75, weighted by vitals samples. True percentiles and per-page drilldown: Grafana 'Site — wiki.wikantik.com' › Web Vitals";
 export const EMPTY_MESSAGE = 'No reader data yet — analytics off or not yet read back';
 
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
@@ -76,9 +78,9 @@ export default function ReaderEngagementPanel() {
                 <th title="Share of landings by returning readers, counted on days 8+ of each month">
                   Returning this month
                 </th>
-                <th title="Mean of daily p75, weighted by vitals samples. True percentiles and per-page drilldown: Grafana 'Site — wiki.wikantik.com' › Web Vitals">LCP p75*</th>
-                <th title="Mean of daily p75, weighted by vitals samples. True percentiles and per-page drilldown: Grafana 'Site — wiki.wikantik.com' › Web Vitals">INP p75*</th>
-                <th title="Mean of daily p75, weighted by vitals samples. True percentiles and per-page drilldown: Grafana 'Site — wiki.wikantik.com' › Web Vitals">CLS p75*</th>
+                <th title={VITALS_P75_TITLE}>LCP p75*</th>
+                <th title={VITALS_P75_TITLE}>INP p75*</th>
+                <th title={VITALS_P75_TITLE}>CLS p75*</th>
                 <th title="Performance beacons carrying any vital. An upper bound for one metric: LCP, FCP and TTFB come only from landing views, INP only after an interaction">Vitals samples</th>
               </tr>
             </thead>

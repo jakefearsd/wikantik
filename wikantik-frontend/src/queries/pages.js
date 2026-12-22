@@ -236,7 +236,7 @@ export function useTagList() {
 /**
  * One chunk (at most MAX_NAMES) of page-name lookups: the pages that exist among `names`, or with `resolve` the
  * canonical name of each. The editor hooks run it through `queryClient.fetchQuery` keyed by
- * `pageKeys.resolve(chunk)` / `pageKeys.missing(chunk)` with `staleTime: Infinity`.
+ * `pageKeys.resolve(chunk)` / `pageKeys.missing(chunk)` with `gcTime: 0`: the query only shares an in-flight request.
  */
 export function fetchPageNames(names, { resolve = false, signal } = {}) {
   return api.listPages({ names, ...(resolve ? { resolve: true } : {}), limit: MAX_NAMES, signal });

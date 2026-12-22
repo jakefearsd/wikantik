@@ -99,6 +99,12 @@ function embedElement(ref, resolved, paragraph, blockId) {
   };
 }
 
+/**
+ * remark plugin: `[[page]]`, `[[page|text]]` and `![[embed]]` in text nodes become links, images, attachment links or
+ * `wiki-embed` elements. `resolved` maps a lowercased target to its canonical page name (string) or null for a page
+ * known to be missing; a target absent from the map is left as written. `attachments` are `{ fileName }` of
+ * `pageName`'s own files.
+ */
 export function remarkWikiLinks({ resolved = new Map(), attachments = [], pageName = '' } = {}) {
   return (tree, file) => {
     const source = file === undefined ? undefined : String(file);

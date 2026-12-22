@@ -12,10 +12,6 @@ import RunbookBlockEditor from './RunbookBlockEditor';
 import ViolationList from './ViolationList';
 import { isWideField } from './fieldLayout';
 
-// A few schema labels are too long for the dense 2-up label column. Show a shorter
-// visible label while keeping the full schema label as the control's accessible name
-// (aria-label) so screen readers and getByLabelText() are unaffected.
-
 function fmtScalar(value) {
   if (value == null) return '—';
   if (Array.isArray(value)) return value.join(', ');
@@ -50,10 +46,10 @@ function TextField({ spec, value, onChange }) {
 }
 
 // cluster: is either a scalar string or a YAML list of cluster slugs (first entry primary —
-// see ClusterDeclarationDesign Phase 5). The server-authoritative widget stays TEXT, so this
+// see ClusterDeclarationDesign). The server-authoritative widget stays TEXT, so this
 // is keyed off spec.key, not spec.widget. Round-trips losslessly: emits a plain scalar string
-// for exactly one value, an array for two or more, and '' for none — matching the server and
-// the pre-existing empty-field behavior of the plain TEXT widget.
+// for exactly one value, an array for two or more, and '' for none (the same empty value the
+// plain TEXT widget emits).
 function ClusterField({ spec, value, onChange }) {
   const [draft, setDraft] = useState('');
   const list = Array.isArray(value) ? value : value ? [value] : [];

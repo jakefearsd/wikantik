@@ -19,66 +19,6 @@ import { markdownPaste, insertPaste } from '../utils/paste/markdownPaste';
 import { livePreview as livePreviewExtension, setLivePreview, refreshLivePreview, liveModeField, asDispatched } from '../utils/livePreview';
 
 /**
- * #19 — CodeMirror 6 markdown source editor.
- *
- * A thin wrapper around @uiw/react-codemirror that:
- *   - renders the markdown language with line wrapping,
- *   - is controlled by the parent via `value` / `onChange` (parent owns state),
- *   - respects the app's dark mode via the `dark` prop,
- *   - registers a high-precedence keymap for Mod-s / Mod-b / Mod-i / Mod-k that
- *     delegates back to parent callbacks (CodeMirror otherwise swallows these), and
- *   - exposes an imperative handle for character-offset selection used by the
- *     formatting toolbar and drag-and-drop insertion.
- *
- * Imperative API (via ref):
- *   getText()                   -> the live document text, or null without a view
- *   getSelection()              -> { selStart, selEnd } character offsets
- *   setSelection(start, end)    -> set selection + focus the editor
- *   focus()                     -> focus the editor
- *   insertText(pos, text)       -> insert via a CodeMirror transaction; false if no view
- *   replaceText(find, repl)     -> replace first exact match via a transaction; false if no view
- *   applyEdit(text, start, end) -> make the document `text` with selection [start, end] in one transaction;
- *                                  false if no view or the document is read-only
- *   applyChanges(changes, { userEvent }) -> apply non-overlapping [{from, to, insert}] (all against the current doc)
- *                                  as one isolated undo step, the selection mapped through them; false if no view
- *                                  or the document is read-only
- *
- * Props:
- *   value       string            current document text
- *   onChange    (text) => void    called on every edit
- *   dark        boolean           dark-mode theme toggle
- *   onSave      () => void        Mod-s handler (preventDefault'd, save)
- *   onBold      () => void        Mod-b handler
- *   onItalic    () => void        Mod-i handler
- *   onLink      () => void        Mod-k handler
- *   slashSource (ctx) => CompletionResult|null  slash-command completion source (optional)
- *   tagSource   (ctx) => CompletionResult|null  inline #tag completion source (optional)
- *   linkCompletion { searchPages(q), getHeadings(page|null), getAttachmentNames() }  link autocomplete sources
- *   onFiles     (files, pos, { pasted }) => void   pasted/dropped OS files (e.g. images to upload)
- *   onPasteImages (images, text) => ({ text, begin })   embedded images of a converted paste; see markdownPaste's placeImages
- *   onPasteConverted ({ kind, insert, droppedImages }) => void   a paste that was converted to Markdown / a link
- *   pasteAsMarkdown boolean       convert rich pastes to Markdown (default true; off for legacy wiki-markup pages)
- *   livePreview boolean           render markdown inline (decorations only; the document text is never changed)
- *   livePreviewContext { pageName, attachments, loadEmbed }  context for live-preview widgets (read through a ref)
- *   onOpenLinkCard (open|null, view, leaving) => void   Rich mode's link card: what it is open on (`{ id, from, to,
- *                                 source, wrap? }`, again whenever an edit moves it), null once it is closed (also
- *                                 when this editor unmounts; `view` is then null), or — `leaving` true — that
- *                                 another card is about to replace it (livePreview/linkCard.js). Whether cards are
- *                                 shown at all is fixed at mount: without this prop a click on a chip places the caret.
- *   readOnly    boolean           the document cannot be edited (a frozen collab draft, no edit permission)
- *   collabExtensions Extension    collaborative mode (docs/MultiEdit.MD §0 A4): the `collab()` + `collabPeer()` pair.
- *                                 The editor is then UNCONTROLLED: it starts from `collabDoc` and a changed `value`
- *                                 never reaches the document (react-codemirror would dispatch it as a whole-document
- *                                 replacement, which collab() broadcasts as a local edit). Every write goes through
- *                                 the imperative handle as a minimal transaction. Collab mode and its extensions are
- *                                 fixed at mount: a new session (resync) REMOUNTS the editor with a new `key`, since a
- *                                 reconfigure would keep the collab field's stale start version.
- *   collabDoc   string            the joined document (`join().doc`); collab mode only
- *   onEditorReady (view) => void  called once the CodeMirror view exists (the imperative handle works from then on)
- *   className   string            applied to the wrapping div
- *   'data-testid' string         applied to the wrapping div
- */
-/**
  * Reveal rule (R9): any programmatic cursor/scroll jump unfolds the fold containing its target first.
  * No-op when the view has no fold state (e.g. the textarea stub in tests).
  */
@@ -116,9 +56,6 @@ export function minimalChange(prev, next) {
   return { from, to: prev.length - tail, insert: next.slice(from, next.length - tail) };
 }
 
-// Module-level so its identity is stable: react-codemirror re-dispatches a full StateEffect.reconfigure
-// whenever basicSetup (or any other config prop) changes identity — an inline object did so on every render,
-// i.e. on every keystroke.
 /**
  * Collab mode's backstop: react-codemirror marks a `value`-prop sync as ExternalChange. In collab mode the value is
  * fixed at mount so none should ever be dispatched; if one is, it is refused rather than broadcast to every editor.
@@ -129,6 +66,9 @@ const collabValueGuard = EditorState.transactionFilter.of((tr) => {
   return [];
 });
 
+// Module-level so its identity is stable: react-codemirror re-dispatches a full StateEffect.reconfigure
+// whenever basicSetup (or any other config prop) changes identity — an inline object did so on every render,
+// i.e. on every keystroke.
 const BASIC_SETUP = {
   lineNumbers: false,
   foldGutter: true,
@@ -137,6 +77,73 @@ const BASIC_SETUP = {
   autocompletion: false,
 };
 
+/**
+ * CodeMirror 6 markdown source editor (Source mode, and Rich mode via `livePreview`).
+ *
+ * A thin wrapper around @uiw/react-codemirror that:
+ *   - renders the markdown language with line wrapping,
+ *   - is controlled by the parent via `value` / `onChange` (parent owns state),
+ *   - respects the app's dark mode via the `dark` prop,
+ *   - registers a high-precedence keymap for Mod-s / Mod-b / Mod-i / Mod-k that
+ *     delegates back to parent callbacks (CodeMirror otherwise swallows these), and
+ *   - exposes an imperative handle for character-offset selection used by the
+ *     formatting toolbar and drag-and-drop insertion.
+ *
+ * Imperative API (via ref):
+ *   getText()                   -> the live document text, or null without a view
+ *   getSelection()              -> { selStart, selEnd } character offsets
+ *   setSelection(start, end)    -> set selection + focus the editor
+ *   focus()                     -> focus the editor
+ *   insertText(pos, text)       -> insert via a CodeMirror transaction; false if no view
+ *   replaceText(find, repl)     -> replace first exact match via a transaction; false if no view
+ *   applyEdit(text, start, end) -> make the document `text` with selection [start, end] in one transaction;
+ *                                  false if no view or the document is read-only
+ *   applyChanges(changes, { userEvent }) -> apply non-overlapping [{from, to, insert}] (all against the current doc)
+ *                                  as one isolated undo step, the selection mapped through them; false if no view
+ *                                  or the document is read-only
+ *   Also: getView(), pasteText(text), replaceRange(from, to, text), openSearch(replace?), foldAll(), unfoldAll(),
+ *   getCursor(), getViewport(), scrollGeometry(), setScrollTop(top), scrollToLine(line), getScrollerRect() and
+ *   jumpToLineAligned(line, viewportOffset). Each is documented where it is defined below; all are safe to call
+ *   before the view exists (they return false, null, a zero selection or nothing).
+ *
+ * Props:
+ *   value       string            current document text
+ *   onChange    (text) => void    called on every edit
+ *   dark        boolean           dark-mode theme toggle
+ *   onSave      () => void        Mod-s handler (preventDefault'd, save)
+ *   onBold      () => void        Mod-b handler
+ *   onItalic    () => void        Mod-i handler
+ *   onLink      () => void        Mod-k handler
+ *   slashSource (ctx) => CompletionResult|null  slash-command completion source (optional)
+ *   tagSource   (ctx) => CompletionResult|null  inline #tag completion source (optional)
+ *   linkCompletion { searchPages(q), getHeadings(page|null), getAttachmentNames() }  link autocomplete sources
+ *   onViewChange () => void       scroll, caret move, edit, or a Rich/Source switch (the parent syncs the preview)
+ *   onLinkHover (url, rect) => void   pointer over a link in the text
+ *   wikiLinkResolution Map        lowercased raw wikilink target -> page name | null, read live by the link interaction
+ *   onFiles     (files, pos, { pasted }) => void   pasted/dropped OS files (e.g. images to upload)
+ *   onPasteImages (images, text) => ({ text, begin })   embedded images of a converted paste; see markdownPaste's placeImages
+ *   onPasteConverted ({ kind, insert, droppedImages }) => void   a paste that was converted to Markdown / a link
+ *   pasteAsMarkdown boolean       convert rich pastes to Markdown (default true; off for legacy wiki-markup pages)
+ *   livePreview boolean           render markdown inline (decorations only; the document text is never changed)
+ *   livePreviewContext { pageName, attachments, loadEmbed }  context for live-preview widgets (read through a ref)
+ *   onOpenLinkCard (open|null, view, leaving) => void   Rich mode's link card: what it is open on (`{ id, from, to,
+ *                                 source, wrap? }`, again whenever an edit moves it), null once it is closed (also
+ *                                 when this editor unmounts; `view` is then null), or — `leaving` true — that
+ *                                 another card is about to replace it (livePreview/linkCard.js). Whether cards are
+ *                                 shown at all is fixed at mount: without this prop a click on a chip places the caret.
+ *   readOnly    boolean           the document cannot be edited (a frozen collab draft, no edit permission)
+ *   collabExtensions Extension    collaborative mode (docs/MultiEdit.MD §0 A4): the `collab()` + `collabPeer()` pair.
+ *                                 The editor is then UNCONTROLLED: it starts from `collabDoc` and a changed `value`
+ *                                 never reaches the document (react-codemirror would dispatch it as a whole-document
+ *                                 replacement, which collab() broadcasts as a local edit). Every write goes through
+ *                                 the imperative handle as a minimal transaction. Collab mode and its extensions are
+ *                                 fixed at mount: a new session (resync) REMOUNTS the editor with a new `key`, since a
+ *                                 reconfigure would keep the collab field's stale start version.
+ *   collabDoc   string            the joined document (`join().doc`); collab mode only
+ *   onEditorReady (view) => void  called once the CodeMirror view exists (the imperative handle works from then on)
+ *   className   string            applied to the wrapping div
+ *   ...rest                       any other prop (e.g. 'data-testid') goes to the wrapping div
+ */
 const CodeEditor = forwardRef(function CodeEditor(
   { value, onChange, dark = false, onSave, onBold, onItalic, onLink, linkCompletion, slashSource, tagSource, onLinkHover, wikiLinkResolution, onViewChange, onFiles, onPasteConverted, onPasteImages, pasteAsMarkdown = true, livePreview = false, livePreviewContext, onOpenLinkCard, readOnly = false, collabExtensions, collabDoc, onEditorReady, className, ...rest },
   ref,

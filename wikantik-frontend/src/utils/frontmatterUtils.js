@@ -30,9 +30,9 @@ function scalarToYaml(value) {
   return str;
 }
 
-// Block-style YAML for a map's entries at `indent` spaces. Scalars and string arrays match the
-// original (flat) output exactly; nested objects and arrays-of-objects (e.g. `relations:`) are
-// serialized recursively so the Raw-YAML break-glass view round-trips without dropping them.
+// Block-style YAML for a map's entries at `indent` spaces. Nested objects and arrays-of-objects
+// (e.g. `relations:`) are serialized recursively so the Raw-YAML break-glass view round-trips
+// without dropping them. Null and undefined entries are skipped.
 function emitMapEntries(obj, indent) {
   const lines = [];
   for (const [key, value] of Object.entries(obj)) {

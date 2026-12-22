@@ -10,7 +10,7 @@ import { chipFor } from './chips';
 import { BLOCK_ID_RE, STANDALONE_RE, RULE_TEXT, MARKER_WITH_SPACE } from '../blockIds';
 import { readTable } from '../tableModel';
 import { createSpecEmitter, visitNode } from './nodeHandlers';
-/** Nodes whose whole range stays source and is never scanned by the line regexes (Task 3). */
+/** Block nodes that never hold prose: the block-structure walks (`firstMarkers`, `collectDefs`) do not descend into them. */
 const SKIP = new Set(['Frontmatter', 'Table', 'HTMLBlock', 'CommentBlock', 'ProcessingInstructionBlock', 'CodeBlock', 'LinkReference']);
 export const FOOTNOTE_DEF = /^((?:> ?)* {0,3}(?:(?:[-*+]|\d+[.)])[ \t]+)?)\[\^([^\]\s]+)\]:/;
 const FOOTNOTE_REF = /\[\^([^\]\s]+)\]/g;
@@ -551,7 +551,7 @@ function highlightSpecs(state, from, to, { excluded, claimed, commentPairs, over
       const b = node.to;
       const marks = node.node.getChildren('HighlightMark');
       if (marks.length < 2) return false;
-      // The delimiters decide, as before: the text between a pair may hold a wikilink, a comment or a plugin.
+      // The delimiters decide: the text between a pair may hold a wikilink, a comment or a plugin.
       const closer = marks[marks.length - 1];
       const blocked = (m) => overlaps(excluded, m.from, m.to) || overlaps(claimed, m.from, m.to) || overlaps(commentPairs(), m.from, m.to);
       if (blocked(marks[0]) || blocked(closer)) return undefined;
@@ -563,6 +563,12 @@ function highlightSpecs(state, from, to, { excluded, claimed, commentPairs, over
     },
   });
 }
+/**
+ * The decoration specs (`{ kind: 'line' | 'mark' | 'hide' | 'widget', from, to, ... }`, sorted, with replacing specs
+ * that cross a line break or overlap an earlier one dropped) for the inline part of live preview over [from, to].
+ * `activeLines` are the 1-based numbers of the lines the caret or selection touches, which show their source; block
+ * widgets are `blockSpecs`'s job.
+ */
 export function livePreviewSpecs(state, activeLines, { from = 0, to = state.doc.length, context = {} } = {}) {
   const e = createSpecEmitter(state, activeLines, { from, to, context });
   const { doc, specs, excluded, markers, lineClasses, inlineMath, wikis } = e;

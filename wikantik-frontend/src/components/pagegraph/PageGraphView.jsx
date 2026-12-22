@@ -52,7 +52,7 @@ export default function PageGraphView() {
   }, [filterState]);
 
   // Loading / error / ready, derived from the query. Refresh and Retry are both refetch(), which goes back to
-  // loading (the previous snapshot is kept in the query, but the view shows the loading fallback as it always did).
+  // loading: the previous snapshot stays in the query, but the view shows the loading fallback meanwhile.
   const { fetchState, errorVariant } = interpretQuery(query);
 
   const focusNodeId = useMemo(() => {
@@ -75,8 +75,6 @@ export default function PageGraphView() {
     if (!snapshot) return [];
     return [...new Set(snapshot.edges.map(e => e.relationshipType))].sort();
   }, [snapshot]);
-
-  /* edgeTypes kept for GraphToolbar edge-filter popover; not passed to GraphLegend */
 
   const clusterList = useMemo(() => {
     if (!snapshot) return [];

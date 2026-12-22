@@ -1,3 +1,14 @@
+// Styles that affect text layout, copied onto the mirror. Intentionally exhaustive:
+// any missing prop can throw off the caret position by pixels.
+const MIRRORED_STYLE_PROPS = [
+  'boxSizing', 'width', 'height', 'overflowX', 'overflowY',
+  'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+  'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+  'fontStyle', 'fontVariant', 'fontWeight', 'fontStretch', 'fontSize',
+  'lineHeight', 'fontFamily', 'textAlign', 'textTransform', 'textIndent',
+  'textDecoration', 'letterSpacing', 'wordSpacing', 'tabSize', 'MozTabSize',
+];
+
 /** Compute viewport-relative coordinates of the caret inside a <textarea>.
  *  Uses the standard "mirror div" technique: clone the textarea's styling
  *  into a hidden element, place a span at the caret position, read its
@@ -16,17 +27,7 @@ export function getCaretCoordinates(textarea) {
   const mirror = document.createElement('div');
   document.body.appendChild(mirror);
 
-  // Copy the styles that affect text layout. This list is intentionally
-  // exhaustive: any missing prop can throw off the caret position by pixels.
-  const PROPS = [
-    'boxSizing', 'width', 'height', 'overflowX', 'overflowY',
-    'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
-    'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
-    'fontStyle', 'fontVariant', 'fontWeight', 'fontStretch', 'fontSize',
-    'lineHeight', 'fontFamily', 'textAlign', 'textTransform', 'textIndent',
-    'textDecoration', 'letterSpacing', 'wordSpacing', 'tabSize', 'MozTabSize',
-  ];
-  if (computed) PROPS.forEach((p) => { mirror.style[p] = computed[p]; });
+  if (computed) MIRRORED_STYLE_PROPS.forEach((p) => { mirror.style[p] = computed[p]; });
 
   // Mirror-specific overrides.
   mirror.style.position = 'absolute';

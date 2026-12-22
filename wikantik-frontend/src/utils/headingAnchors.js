@@ -1,6 +1,6 @@
 /**
  * addHeadingAnchors — append a hover-reveal anchor link to each h2/h3 that
- * already has an `id` attribute (assigned by the Phase-2 TOC effect).
+ * already has an `id` attribute (assigned by the page view's table-of-contents effect).
  *
  * Clicking an anchor both follows the fragment (so the address bar shows the
  * section) and copies the absolute section URL to the clipboard.
@@ -9,7 +9,8 @@
  * function twice on the same DOM tree does not duplicate anchors.
  *
  * @param {Element} container - The DOM element to search for h2/h3 headings.
- * @param {{ onCopy: () => void, onError: (err: Error) => void }} callbacks
+ * @param {{ onCopy?: () => void, onError?: (err: Error) => void }} callbacks
+ *        `onError` defaults to a console warning.
  */
 export function addHeadingAnchors(container, { onCopy, onError } = {}) {
   if (!container) return;

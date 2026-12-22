@@ -19,6 +19,11 @@ function signalAuthRequired(status, path) {
   }
 }
 
+/**
+ * JSON request to `BASE + path`. Resolves the parsed body (a single-key `{data}` envelope unwrapped), or null for an
+ * empty one. A non-2xx rejects with an Error carrying `status` and the parsed `body` (plus `code` when `extraErrorCodes`
+ * maps that status). `options` are fetch options plus `signal`, `headers` and `extraErrorCodes: [{status, code, defaultMessage}]`.
+ */
 async function request(path, options = {}) {
   const { signal, extraErrorCodes, headers: callerHeaders, ...rest } = options;
   const resp = await fetch(`${BASE}${path}`, {
@@ -595,7 +600,7 @@ export const api = {
         body: JSON.stringify({ action, ids, ...opts }),
       }),
 
-    // Retrieval Quality (Phase 5b)
+    // Retrieval Quality
     listRetrievalRuns: ({ querySetId, mode, limit = 30 } = {}) => {
       const params = new URLSearchParams();
       if (querySetId) params.set('query_set_id', querySetId);

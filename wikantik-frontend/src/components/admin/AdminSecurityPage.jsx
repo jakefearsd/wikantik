@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useAdminResource } from '../../queries/admin';
 import { api } from '../../api/client';
 import AdminPage from './AdminPage';
@@ -6,6 +6,23 @@ import PageHeader from './PageHeader';
 import GroupFormModal from './GroupFormModal';
 import PolicyGrantFormModal from './PolicyGrantFormModal';
 import '../../styles/admin.css';
+
+const MESSAGE_VISIBLE_MS = 4000;
+
+// Status banner state shared by both sections: `show(text, type)` replaces any
+// current message and clears it after MESSAGE_VISIBLE_MS; the pending timer is
+// cancelled on a newer message and on unmount.
+function useTransientMessage() {
+  const [message, setMessage] = useState(null);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const show = useCallback((text, type) => {
+    clearTimeout(timer.current);
+    setMessage({ text, type });
+    timer.current = setTimeout(() => setMessage(null), MESSAGE_VISIBLE_MS);
+  }, []);
+  return [message, show];
+}
 
 export default function AdminSecurityPage() {
   const [section, setSection] = useState('groups');
@@ -49,7 +66,7 @@ function GroupsSection() {
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState('name');
   const [sortAsc, setSortAsc] = useState(true);
-  const [message, setMessage] = useState(null);
+  const [message, showMessage] = useTransientMessage();
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -86,11 +103,6 @@ function GroupsSection() {
       setSortKey(key);
       setSortAsc(true);
     }
-  };
-
-  const showMessage = (text, type) => {
-    setMessage({ text, type });
-    setTimeout(() => setMessage(null), 4000);
   };
 
   const handleSave = async ({ name, members }) => {
@@ -216,17 +228,12 @@ function GrantsSection() {
     () => api.admin.listPolicyGrants().then(data => data.grants || []),
   );
   const grants = loadedGrants ?? NO_GRANTS;
-  const [message, setMessage] = useState(null);
+  const [message, showMessage] = useTransientMessage();
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [editingGrant, setEditingGrant] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
-
-  const showMessage = (text, type) => {
-    setMessage({ text, type });
-    setTimeout(() => setMessage(null), 4000);
-  };
 
   const handleSave = async (data, id) => {
     if (id != null) {

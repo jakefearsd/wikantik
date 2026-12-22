@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useSimilarPages } from '../queries/pages';
 
+/** "Similar pages" links for `pageName` (up to 5, nearest first); renders nothing when there are none. */
 export default function SimilarPagesPanel({ pageName }) {
   // A failure degrades silently (empty list); the previous page's list stays until the new one arrives.
   const { data } = useSimilarPages(pageName, 5);

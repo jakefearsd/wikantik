@@ -4,7 +4,10 @@
 // extra round-trip. Kept side-effect free (no Date.now) so it is trivially
 // testable; the caller supplies the `since` cutoff as an epoch-ms number.
 
-export const EMPTY_SELECTION = { clusters: [], authors: [], tags: [], since: null };
+/** No facet chosen. Frozen: it is shared as a default and as React state, so callers copy it (`{ ...EMPTY_SELECTION, tags }`). */
+export const EMPTY_SELECTION = Object.freeze({
+  clusters: Object.freeze([]), authors: Object.freeze([]), tags: Object.freeze([]), since: null,
+});
 
 /**
  * Build facet groups from a result list. Each group is an array of

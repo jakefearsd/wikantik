@@ -2,6 +2,12 @@ import { useState } from 'react';
 
 const keyFor = (id) => `wikantik.section.${id}`;
 
+/**
+ * A sidebar section with a toggle header. Open state lives here and is persisted per `id` in localStorage
+ * (`wikantik.section.<id>`, '1' open / '0' closed); a saved value wins over `defaultOpen`, which is only read
+ * on mount, so remount (change `key`) to apply a new default. `count` (a number) and `badge` (a node) decorate
+ * the header; `headerClassName` adds a class to the header button. Children are not rendered while closed.
+ */
 export default function CollapsibleSection({ id, icon, title, count, badge = null, defaultOpen = true, headerClassName = '', children }) {
   const [open, setOpen] = useState(() => {
     const saved = localStorage.getItem(keyFor(id));

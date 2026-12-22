@@ -39,7 +39,7 @@ export function useUnreadMentionCount({ enabled = true } = {}) {
  * is normalised so the server's offsets index the same string. Not a viewer-independent list: the key carries page
  * and text, so a stale scan never answers for other text.
  */
-export function scanUnlinkedMentions({ page, text, signal }) {
+function scanUnlinkedMentions({ page, text, signal }) {
   return api.scanMentions({ page, text: text.replace(/\r\n?/g, '\n'), signal })
     .then((d) => ({ ...d, mentions: [...(d?.mentions || [])] })); // a new array per scan: the editor tells scans apart by identity
 }

@@ -4,6 +4,10 @@ import { useAuth } from '../hooks/useAuth';
 import SsoLoginButton from './SsoLoginButton';
 import Modal from './ui/Modal';
 
+/**
+ * Sign-in modal (always open while mounted; the parent decides when to render it). `onClose` runs after a
+ * successful login, when the user dismisses the modal, and when they follow "Forgot your password?".
+ */
 export default function LoginForm({ onClose }) {
   const { login } = useAuth();
   const [username, setUsername] = useState('');

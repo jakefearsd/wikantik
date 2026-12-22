@@ -49,6 +49,8 @@ export default function AdminUsersPage() {
 
   // Add-to-group modal state
   const [groupModalOpen, setGroupModalOpen] = useState(false);
+  // Set while the group picker is open for a bulk add-to-group. `pendingBulkResolve(groupName)`
+  // finishes the action (null = cancelled) and settles the promise handleBulkAction returned to the table.
   const [pendingBulkRows, setPendingBulkRows] = useState(null);
   const [pendingBulkResolve, setPendingBulkResolve] = useState(null);
 
@@ -250,7 +252,8 @@ export default function AdminUsersPage() {
 }
 
 // ---------------------------------------------------------------------------
-// BulkAddToGroupModal — inline group picker for the bulk add-to-group action
+// BulkAddToGroupModal — inline group picker for the bulk add-to-group action.
+// `onConfirm(groupName)` is called with the chosen group, or with null on cancel/backdrop click.
 // ---------------------------------------------------------------------------
 
 function BulkAddToGroupModal({ rows, onConfirm }) {
@@ -260,15 +263,19 @@ function BulkAddToGroupModal({ rows, onConfirm }) {
   const [groupError, setGroupError] = useState(null);
 
   useEffect(() => {
+    let cancelled = false;
     api.admin.listGroups()
       .then(data => {
+        if (cancelled) return;
         setGroups((data.groups || []).map(g => g.name));
         setLoadingGroups(false);
       })
       .catch(err => {
+        if (cancelled) return;
         setGroupError(err.message);
         setLoadingGroups(false);
       });
+    return () => { cancelled = true; };
   }, []);
 
   const userCount = rows ? rows.length : 0;

@@ -24,7 +24,16 @@ import { getSyncedVersion, receiveUpdates, sendableUpdates } from '@codemirror/c
 
 const LOG = (...a) => console.warn('[collab]', ...a);
 
-/** Status values the peer reports: live | reconnecting | resync | frozen | auth-required | disabled | unavailable. */
+/** Most pulls the pre-resync recovery makes to confirm updates the server already accepted. */
+const MAX_RECOVERY_PULLS = 8;
+/** A pull that answers empty sooner than this (ms) was not a real long-poll: pause before pulling again. */
+const FAST_EMPTY_PULL_MS = 50;
+const FAST_EMPTY_PULL_PAUSE_MS = 500;
+
+/**
+ * Status values the peer reports (`onStatus`): live | reconnecting | resync | frozen | auth-required | forbidden | disabled |
+ * unavailable. Backoff counters and timers are internal; `destroy()` clears every timer and aborts the pull.
+ */
 export function createCollabPeerCore({
   transport,
   session: initialSession,
@@ -182,7 +191,7 @@ export function createCollabPeerCore({
    */
   async function confirmAcceptedBeforeResync(j) {
     let since = getSyncedVersion(host.getState());
-    for (let page = 0; page < 8 && since < j.version && sendableUpdates(host.getState()).length; page++) {
+    for (let page = 0; page < MAX_RECOVERY_PULLS && since < j.version && sendableUpdates(host.getState()).length; page++) {
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), recoveryPullTimeoutMs);
       let res;
@@ -250,9 +259,9 @@ export function createCollabPeerCore({
 
   /** Common classification of an error from either loop; true when the caller should simply loop again. */
   async function handleError(err, { where, sentVersion }) {
-    const status4 = err?.status;
+    const httpStatus = err?.status;
     const reason = err?.body?.reason;
-    const stale = reason === 'stale-base' || (status4 === 409 && err?.body?.accepted === false);
+    const stale = reason === 'stale-base' || (httpStatus === 409 && err?.body?.accepted === false);
     if (stale && Number.isInteger(err?.body?.version)) {
       const head = err.body.version;
       if (sentVersion !== undefined && head < sentVersion) { resync('server-behind'); return; }
@@ -260,18 +269,18 @@ export function createCollabPeerCore({
       return;
     }
     // a stale-base without a numeric version is malformed: fall through to the generic backoff (no immediate retry loop)
-    if (status4 === 429) {
+    if (httpStatus === 429) {
       await delay(err.body?.retryAfterMs ?? backoff(where === 'push' ? ++pushFailures : ++pullFailures));
       return;
     }
     if (reason === 'rejoin' || err?.body?.rejoin) { await rejoin(); return; }
     if (reason === 'frozen') { stop('frozen'); return; }
-    if (status4 === 403 && reason === 'evicted') { evict(err.body?.detail); return; }
-    if (status4 === 401 || status4 === 403) { stop('auth-required'); return; }
-    if (status4 === 410 || err?.body?.resync) { resync('resync'); return; }
-    if (status4 === 413 || reason === 'oversize') { resync('oversize'); return; }
+    if (httpStatus === 403 && reason === 'evicted') { evict(err.body?.detail); return; }
+    if (httpStatus === 401 || httpStatus === 403) { stop('auth-required'); return; }
+    if (httpStatus === 410 || err?.body?.resync) { resync('resync'); return; }
+    if (httpStatus === 413 || reason === 'oversize') { resync('oversize'); return; }
     if (reason === 'bad-since') { resync('bad-since'); return; }
-    if (status4 === 400) { resync('rejected'); return; }
+    if (httpStatus === 400) { resync('rejected'); return; }
     if (err?.name === 'AbortError') return;
     const n = where === 'push' ? ++pushFailures : ++pullFailures;
     LOG(`${where} failed (attempt ${n}); backing off`, err?.message ?? err);
@@ -372,7 +381,7 @@ export function createCollabPeerCore({
         if ((sendableUpdates(host.getState()).length && getSyncedVersion(host.getState()) >= gateVersion) || metaPending.length) schedulePush(0);
         // a presence move is news too (a joiner's first pull often carries only that, now that it skips older events)
         const empty = !res.updates?.length && !res.events?.length && !res.metaOps?.length && presenceSince === presenceBefore;
-        if (empty && Date.now() - startedAt < 50 && !(await delay(500))) break;
+        if (empty && Date.now() - startedAt < FAST_EMPTY_PULL_MS && !(await delay(FAST_EMPTY_PULL_PAUSE_MS))) break;
       }
     } finally {
       pullRunning = false;
@@ -450,9 +459,8 @@ export function createCollabPeerCore({
   };
 }
 
-/** Lets React code reach the peer that CodeMirror instantiates inside the view. */
 /**
- * The part of a captured recovery payload that the draft does not hold (final review item 2): `capture` is
+ * The part of a captured recovery payload that the draft does not hold: `capture` is
  * `{ docText, unsyncedRanges, unsyncedText }`, `doc` the text a fresh join returned. A push the server stored whose answer
  * was lost is still unconfirmed in the capture; offering it as lost text would duplicate it on paste. The joined doc is
  * aligned with the captured one by their common prefix and suffix (tried both ways round, as a repeated character can
@@ -496,6 +504,7 @@ function suffixFirst(text, doc) {
   return [p, text.length - q];
 }
 
+/** Lets React code reach the peer that CodeMirror instantiates inside the view (`core` is null while none is mounted). */
 export function createPeerHandle() {
   const handle = {
     core: null,

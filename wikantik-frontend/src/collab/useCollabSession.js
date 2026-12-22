@@ -2,9 +2,9 @@
  * React hook owning one collaborative-editing session for a page: joins on mount, leaves on unmount and on `pagehide`
  * (via `navigator.sendBeacon`), and exposes the pieces the editor needs.
  *
- * Returns `{ status, participants, presence, events, resync, dismissResync, restart, resume, publish, discard, docAtJoin, startVersion,
- * clientID, sessionId, metadata, draft, published, notice, oversizeLimit, draftSummary, unsyncedParticipants, basePageVersion,
- * extensions, meta, presenceNow, evictedReason, externalChange }`. `resume()` restarts the peer after `auth-required`
+ * Returns `{ status, participants, self, presence, events, resync, dismissResync, restart, resume, publish, discard, docAtJoin,
+ * startVersion, clientID, sessionId, metadata, draft, published, notice, oversizeLimit, draftSummary, unsyncedParticipants,
+ * basePageVersion, extensions, meta, presenceNow, renamedTo, evictedReason, evictedRecovery, captureLocal, externalChange }`. `resume()` restarts the peer after `auth-required`
  * once the user has signed in again, keeping every unsent edit (A13). `extensions` is the `collab()` + `collabPeer()` pair to
  * mount in a CodeMirror view initialised from `docAtJoin` (A4: the editor is uncontrolled in collab mode; A10: on
  * `status === 'resync'` the host shows `resync.unsyncedText` in a recovery panel and calls `restart()`: it awaits the leave of
@@ -25,7 +25,7 @@
  * `presenceNow()` reads the live presence map (for click-time checks between renders). After `page-renamed` the hook keeps
  * the session when `pageName` becomes the new name (no leave, no rejoin).
  *
- * Draft state (Phase 3, display names only): `draft` is `{ unpublished, contributors, lastEditAt }`, seeded from the join and
+ * Draft state (display names only): `draft` is `{ unpublished, contributors, lastEditAt }`, seeded from the join and
  * replaced by each `draft-state` event; the server sends that only when the contributor set or `unpublished` changes, so
  * `lastEditAt` is advanced here on every received update or meta op. `published` is `{ by, pageVersion, seq }` from the
  * latest `published` event; `notice` is `{ type, by?, bytes?, limit?, seq }` from the latest `publish-failed`,

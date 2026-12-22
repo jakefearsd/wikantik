@@ -123,7 +123,7 @@ export default function App() {
       ) : (
         <Sidebar
           collapsed={sidebarCollapsed}
-          onToggle={() => setSidebarCollapsed(c => !c)}
+          onToggle={toggleSidebar}
           mobileOpen={mobileOpen}
           onMobileClose={() => setMobileOpen(false)}
           onMobileOpen={() => setMobileOpen(true)}

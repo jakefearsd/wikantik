@@ -28,7 +28,7 @@ export function useAttachments(pageName) {
 
   const reload = useCallback(() => (pageName ? refetch() : Promise.resolve()), [pageName, refetch]);
 
-  // A reload clears the error, as before: only a settled failure shows.
+  // Only a settled failure shows: a reload in flight clears the error.
   const error = query.isError && !query.isFetching
     ? (query.error?.message || 'Failed to load attachments')
     : null;

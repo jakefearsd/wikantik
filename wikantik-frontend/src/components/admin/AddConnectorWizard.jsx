@@ -1,7 +1,6 @@
 // AddConnectorWizard.jsx
 //
-// Guided Add Connector wizard (T22 of the connector-admin-ui plan) — the
-// centerpiece UX for the connector-framework feature. One component, one
+// Guided Add Connector wizard. One component, one
 // `step` state machine: type -> source -> [authorize] -> test -> review.
 // The authorize step only exists for types with a typeable secret (github
 // token, confluence api_token, gdrive client_secret — never refresh_token,
@@ -14,7 +13,7 @@
 //
 // The typed secret is NEVER sent until Review's Save, and even then only via
 // setCredential (a dedicated write) — never folded into the connector config.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../../api/client';
 import PageHeader from './PageHeader';
@@ -36,6 +35,7 @@ function formatConfigValue(field, value) {
   return String(value);
 }
 
+/** The `/admin/connectors/new` route. Takes no props; on success it navigates to the new connector's detail page. */
 export default function AddConnectorWizard() {
   const navigate = useNavigate();
 
@@ -352,13 +352,16 @@ function SourceStep({ meta, type, id, setId, idError, sourceErrors, sourceBody, 
 function AuthorizeStep({ type, meta, secretValue, setSecretValue, onBack, onNext }) {
   const guide = meta.authGuide;
   const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef(null);
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
   const redirectUri = `${window.location.origin}/admin/connector-oauth/gdrive/callback`;
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(redirectUri);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 2000);
     } catch (err) {
       console.warn('copy redirect URI to clipboard failed:', err?.message);
       setCopied(false);

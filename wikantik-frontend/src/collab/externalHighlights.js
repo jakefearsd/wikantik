@@ -7,7 +7,7 @@ import { StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin } from '@codemirror/view';
 import { placeAtHead } from './remoteCursors.js';
 
-export const FADE_MS = 10000;
+const FADE_MS = 10000;
 /** `{ranges: [[from, to]], version, id}` */
 export const addExternalHighlight = StateEffect.define();
 export const removeExternalHighlight = StateEffect.define();

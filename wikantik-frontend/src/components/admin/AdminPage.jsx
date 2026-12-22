@@ -1,11 +1,10 @@
-// Shared shell for admin pages: handles the loading + error short-circuit and
-// the outer page-enter wrapper. Each admin page was repeating the same three
-// lines verbatim — `if (loading) return …; if (error) return …;` plus an outer
-// `<div className="… page-enter">`. Centralising that means new admin pages
-// can't accidentally drift the spinner or error banner away from the rest.
+// Shared shell for admin pages: shows the spinner while `loading`, else the error
+// banner when `error` is set (loading wins), else the children inside the outer
+// page-enter wrapper. Keeps the spinner and error banner identical across pages.
 //
 // Pass `className={null}` (or empty string) to skip the outer wrapper — useful
 // for sub-section components that already live inside a page-level wrapper.
+// `error` is rendered as text, so pass a message string, not an Error.
 import Spinner from '../ui/Spinner';
 
 export default function AdminPage({

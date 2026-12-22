@@ -19,11 +19,15 @@ function diffSummary(serverText, draftText) {
   return [added && `${plural(added, 'line')} added`, removed && `${plural(removed, 'line')} removed`].filter(Boolean).join(', ');
 }
 
-/** The local-draft restore offer: how old the draft is, how much differs from the server, and a diff before choosing. */
+/**
+ * The local-draft restore offer: how old the draft is, how much differs from the server, and a diff before choosing.
+ * `draft` is `{ content, savedAt }`; `serverText` (null while unknown) is the saved page body to compare against.
+ * The parent owns the draft: `onRestore`, `onDiscard` (deletes it) and `onDismiss` (hides the notice, keeps it).
+ */
 export default function DraftRestoreBanner({ draft, serverText, onRestore, onDiscard, onDismiss }) {
   const [showDiff, setShowDiff] = useState(false);
   const server = serverText || '';
-  const summary = useMemo(() => diffSummary(serverText, draft.content || ''), [serverText, server, draft.content]);
+  const summary = useMemo(() => diffSummary(serverText, draft.content || ''), [serverText, draft.content]);
   return (
     <div className="draft-restore-banner" role="status" data-testid="draft-restore-banner">
       <span className="draft-restore-text" data-testid="draft-restore-text" title={new Date(draft.savedAt).toLocaleString()}>

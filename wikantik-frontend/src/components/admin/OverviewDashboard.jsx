@@ -7,8 +7,10 @@ import '../../styles/admin.css';
 
 const POLL_MS = 20000; // live cards (load, embeddingActivity) refresh on this cadence
 
-// Each entry: how to render one card from the payload. `dim` marks the diagnostic band.
-function statusCards(_d) {
+// Each entry: how to render one card from its payload section (`c` is undefined when the
+// section is absent or degraded, which the card shows as unavailable). `dim` marks the
+// diagnostic band.
+function statusCards() {
   return [
     { key: 'health',      label: 'Health',        render: (c) => <MetricCard label="Health" value={c?.status ?? '—'} meta={c?.version} degraded={!c} /> },
     { key: 'load',        label: 'Load',           render: (c) => <MetricCard label="Load" value={c ? `${c.inflight}/${c.permitsMax}` : null} meta={c ? `${c.rejected} shed` : null} degraded={!c} /> },
@@ -20,7 +22,7 @@ function statusCards(_d) {
   ];
 }
 
-function metricCards(_d) {
+function metricCards() {
   return [
     { key: 'renderCache',     label: 'Render cache',         render: (c) => <MetricCard dim label="Render cache" value={c?.hits} meta={c ? `${c.misses} miss · ${c.evictions} evict` : null} degraded={!c} /> },
     { key: 'auth',            label: 'Auth activity',        render: (c) => <MetricCard dim label="Auth activity" value={c?.logins} meta={c ? `${c.failed} failed` : null} degraded={!c} /> },
@@ -50,13 +52,13 @@ export default function OverviewDashboard() {
       <PageHeader title="Overview" description="Everything you administer, at a glance." />
       <div className="dashboard-section-title">Status &amp; action</div>
       <div className="dashboard-grid status">
-        {statusCards(cards).map(({ key, render }) => (
+        {statusCards().map(({ key, render }) => (
           <div key={key} data-testid={`metric-card-${key}`}>{render(cards[key])}</div>
         ))}
       </div>
       <div className="dashboard-section-title">System metrics</div>
       <div className="dashboard-grid metrics">
-        {metricCards(cards).map(({ key, render }) => (
+        {metricCards().map(({ key, render }) => (
           <div key={key} data-testid={`metric-card-${key}`}>{render(cards[key])}</div>
         ))}
       </div>

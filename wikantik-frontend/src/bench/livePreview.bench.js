@@ -116,8 +116,8 @@ for (const lines of [2000, 5000]) {
 }
 
 // Obsidian `%%comments%%`: one Mermaid fence with a `%%` line (as on every page with a diagram) and an inline comment in
-// every tenth section. Any `%%` used to cost each keystroke a full-document comment scan (code + math masks); compare
-// with the plain keystroke above.
+// every tenth section. This shows what comment handling (code + math masks) adds to each keystroke; compare with the plain
+// keystroke above.
 for (const lines of [2000, 5000]) {
   let n = 0;
   const doc = `${makeDoc(lines).split('\n')

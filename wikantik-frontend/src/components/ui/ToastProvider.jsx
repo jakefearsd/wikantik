@@ -6,6 +6,7 @@ export const ToastContext = createContext(null);
 const AUTO_DISMISS_MS = 5000;
 const MAX_TOASTS = 4;
 
+// Module-wide counter: toast ids stay unique across provider instances (e.g. in tests).
 let _nextId = 1;
 
 export function ToastProvider({ children }) {

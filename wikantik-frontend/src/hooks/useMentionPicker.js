@@ -2,6 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCaretCoordinates } from '../utils/caretCoords';
 import { buildMentionToken } from '../utils/mentionTokens';
 
+// What a member may have typed after the '@': part of a display name. Letters and digits of any
+// script, combining marks (decomposed accents, Indic vowel signs), and the punctuation names commonly
+// carry. Brackets, parentheses and colons are excluded so a caret resting inside an already-inserted
+// `@[Name](user:id)` token closes the picker.
+const TOKEN_RE = /^[\p{L}\p{M}\p{N}._'’-]*$/u;
+
+/** How long typing must pause before candidates are fetched. */
+const FETCH_DEBOUNCE_MS = 150;
+
 /**
  * Pure-logic hook for tracking an in-flight `@<token>` mention under a
  * textarea's caret. Debounces candidate fetches and exposes UI-agnostic
@@ -25,13 +34,6 @@ import { buildMentionToken } from '../utils/mentionTokens';
  *                   inserts the stored token `@[Display Name](user:<id>) `
  *   close():        void — manually close (e.g., on blur)
  */
-
-// What a member may have typed after the '@': part of a display name. Letters and digits of any
-// script, combining marks (decomposed accents, Indic vowel signs), and the punctuation names commonly
-// carry. Brackets, parentheses and colons are excluded so a caret resting inside an already-inserted
-// `@[Name](user:id)` token closes the picker.
-const TOKEN_RE = /^[\p{L}\p{M}\p{N}._'’-]*$/u;
-
 export function useMentionPicker({ textareaRef, fetchCandidates }) {
   const [state, setState] = useState({
     open: false,
@@ -118,7 +120,7 @@ export function useMentionPicker({ textareaRef, fetchCandidates }) {
         if (lastQueryRef.current !== between) return;
         setState((s) => ({ ...s, candidates: [] }));
       }
-    }, 150);
+    }, FETCH_DEBOUNCE_MS);
   }, [textareaRef, fetchCandidates, close]);
 
   const onKeyDown = useCallback((event) => {
@@ -164,9 +166,10 @@ export function useMentionPicker({ textareaRef, fetchCandidates }) {
     return { replacement, selectionStart: caretAfter, selectionEnd: caretAfter };
   }, [textareaRef, state, close]);
 
-  // Cleanup on unmount.
+  // Cleanup on unmount: no fetch starts, and a response still in flight is judged stale.
   useEffect(() => () => {
     if (timerRef.current) clearTimeout(timerRef.current);
+    lastQueryRef.current = null;
   }, []);
 
   return {

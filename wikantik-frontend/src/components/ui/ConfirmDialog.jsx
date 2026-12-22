@@ -1,9 +1,8 @@
 // ConfirmDialog.jsx
-// Shared modal confirmation dialog for destructive/impactful admin actions.
-// Extracted from IndexStatusTab's private ConfirmDialog (markup/classes kept
-// identical so styling doesn't shift) so every "are you sure?" prompt in the
-// app can share one component instead of re-rolling the same modal-overlay
-// markup — and so bare confirm()/window.confirm() calls have somewhere to go.
+// Shared modal confirmation dialog for destructive/impactful admin actions: render it
+// while a confirmation is pending and unmount it from `onConfirm`/`onCancel`. A click on
+// the overlay counts as cancel. `message` is any node; `danger` styles the confirm button
+// as destructive (default true).
 export default function ConfirmDialog({
   title = 'Confirm',
   message,

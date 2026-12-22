@@ -4,17 +4,17 @@ import {
 } from './markdownFormat';
 
 /** The Obsidian-syntax wrap markers: the toolbar, the palette and the editor keymap all toggle these. */
-export const MARKERS = { highlight: '==', strike: '~~', comment: '%%' };
+export const MARKERS = Object.freeze({ highlight: '==', strike: '~~', comment: '%%' });
 
 /**
  * What a new diagram fence starts with, by fence language. Mermaid's is the first source the shared reader fixture
  * (`__fixtures__/renderedFences.json`, `mermaidPolicy`) allows; that fixture holds no PlantUML source, so PlantUML's
  * is the smallest whole diagram in the `@startuml` spelling the wiki's pages use.
  */
-export const FENCE_STARTERS = {
+export const FENCE_STARTERS = Object.freeze({
   mermaid: 'flowchart TD\n  A-->B',
   plantuml: '@startuml\nA -> B\n@enduml',
-};
+});
 
 /**
  * Every format command as a pure edit: `(state, ctx) => edit`, where `state` is `{ text, selStart, selEnd }`, `ctx` is

@@ -16,7 +16,7 @@ export { opaqueRanges } from './math';
  */
 export const gfmWithoutTable = [TaskList, Strikethrough, wikiLinkAwareAutolink(Autolink)];
 
-/** The wiki-specific parser extensions layered on commonmark + GFM (grows with each dialect construct). */
+/** The wiki-specific parser extensions layered on commonmark + GFM: math, highlight, inline tags, wikilinks, tables, code spans. */
 export const dialectExtensions = [mathExtension, highlightExtension, inlineTagExtension, wikiLinkExtension, tableExtension, codeSpanExtension];
 
 /** commonmark + GFM + the dialect + fold config, as a standalone parser for callers with only text (no editor). */

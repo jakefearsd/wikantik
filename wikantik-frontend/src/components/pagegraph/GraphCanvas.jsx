@@ -19,7 +19,15 @@ const LAYOUT_OPTIONS = {
 
 const LAYOUT_TIMEOUT_MS = 15000;
 
-// stylesheet prop is optional; defaults to the Page Graph stylesheet so existing callers are unaffected
+/**
+ * The Cytoscape canvas. `elements` come from graph-data's toCytoscapeElements; `selectedId` dims everything outside
+ * that node's neighbourhood; `hiddenEdgeTypes` (Set) and `onlyAnomalies` toggle the 'hidden' class; `focusNodeId`
+ * is centred and selected once the first layout stops. `onReady` fires when the layout stops or times out after
+ * LAYOUT_TIMEOUT_MS. `stylesheet` defaults to the Page Graph stylesheet.
+ *
+ * The Cytoscape instance is also published as `window.cy`, which GraphZoomSlider and PageGraphView read: only one
+ * canvas may be mounted at a time.
+ */
 export default function GraphCanvas({
   elements, selectedId, hiddenEdgeTypes, onlyAnomalies,
   focusNodeId, onNodeClick, onBackgroundClick, onReady, onLayoutTimeout,

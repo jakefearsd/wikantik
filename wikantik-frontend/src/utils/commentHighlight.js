@@ -59,14 +59,19 @@ export function anchorThreads(root, threads) {
   return { detached };
 }
 
-/** Remove all existing comment highlights (call before re-anchoring). */
-export function clearHighlights(root) {
-  root.querySelectorAll('mark.comment-highlight').forEach((mark) => {
+/** Replaces each element matching `selector` under `root` by its children and merges the text nodes it split. */
+function unwrapMarks(root, selector) {
+  root.querySelectorAll(selector).forEach((mark) => {
     const parent = mark.parentNode;
     while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
     parent.removeChild(mark);
     parent.normalize();
   });
+}
+
+/** Remove all existing comment highlights (call before re-anchoring). */
+export function clearHighlights(root) {
+  unwrapMarks(root, 'mark.comment-highlight');
 }
 
 /** Paint a "pending" highlight over the selector's range while the composer is
@@ -86,10 +91,5 @@ export function anchorPendingHighlight(root, selector) {
 
 /** Remove pending-composer highlights only (leaves real anchored highlights). */
 export function clearPendingHighlight(root) {
-  root.querySelectorAll('mark.comment-highlight-pending').forEach((mark) => {
-    const parent = mark.parentNode;
-    while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
-    parent.removeChild(mark);
-    parent.normalize();
-  });
+  unwrapMarks(root, 'mark.comment-highlight-pending');
 }

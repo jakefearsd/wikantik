@@ -10,6 +10,10 @@ const CONFIDENCE_CHIP = {
   stale:         { variant: 'warning', label: 'Stale' },
 };
 
+/**
+ * The byline row under a page title: author, date, version, cluster, reading time and verification chip.
+ * `page` is the page payload from the API; the row renders nothing without it.
+ */
 export default function PageMeta({ page }) {
   if (!page) return null;
 
@@ -59,9 +63,8 @@ export default function PageMeta({ page }) {
           <ClusterStatus clusterStatus={clusterStatus} isHub={isHub} canEdit={canEdit} />
         </>
       ) : fmCluster ? (
-        // Legacy payload: the page names a cluster but the server sent no cluster_status
-        // (older response, or a client holding a pre-Phase-1 payload). Show the bare chip
-        // rather than inventing curation state we cannot actually verify.
+        // The page names a cluster but the payload has no cluster_status (an older cached response). Show
+        // the bare chip rather than inventing curation state we cannot verify.
         <>
           <span className="page-meta-dot">·</span>
           <span className="tag">{fmCluster}</span>

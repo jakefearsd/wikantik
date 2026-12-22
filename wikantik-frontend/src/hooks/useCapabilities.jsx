@@ -4,9 +4,8 @@ import { useCapabilitiesQuery } from '../queries/capabilities';
 const CapabilitiesContext = createContext(null);
 
 // Fail-open defaults: every capability defaults to enabled (and genaiMode to
-// "full") so a broken/slow /api/capabilities call never blanks out the UI of
-// an existing deployment — the SPA renders exactly as it did before this
-// endpoint existed until proven otherwise by a real `false` in the response.
+// "full") so a broken/slow /api/capabilities call never blanks out the UI:
+// every feature shows until a real `false` in the response says otherwise.
 const DEFAULT_CAPABILITIES = {
   hybridSearch: true,
   genaiMode: 'full',

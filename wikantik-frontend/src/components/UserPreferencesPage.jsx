@@ -9,6 +9,11 @@ import { HOME_PATH } from '../utils/homePage';
 import { isStaffDevice, setCountMyVisits } from '../analytics/umami';
 
 
+/**
+ * The `/preferences` route: profile, password, default editor mode, reader-analytics opt-in, API keys and account
+ * deletion. The profile form takes the fetched profile once (see `hydrated`); the editor-mode select saves on
+ * change, independently of the form's Save button. Unauthenticated visitors are sent home.
+ */
 export default function UserPreferencesPage() {
   const { user, logout, refresh } = useAuth();
   const navigate = useNavigate();
@@ -154,6 +159,9 @@ export default function UserPreferencesPage() {
 
   if (!user || !user.authenticated) return null;
 
+  // The delete button arms only once the typed text equals the login name exactly.
+  const canConfirmDelete = confirmName === (profile?.loginName || '') && !deleting;
+
   if (loading) {
     return (
       <div style={{ padding: 'var(--space-xl)', textAlign: 'center', color: 'var(--text-muted)' }}>
@@ -198,6 +206,14 @@ export default function UserPreferencesPage() {
     fontSize: '0.75rem',
     color: 'var(--text-muted)',
     fontFamily: 'var(--font-ui)',
+  };
+
+  const legendStyle = {
+    fontFamily: 'var(--font-display)',
+    fontSize: '1.1rem',
+    fontWeight: 600,
+    padding: '0 var(--space-sm)',
+    color: 'var(--text)',
   };
 
   const fieldErrorStyle = {
@@ -252,13 +268,7 @@ export default function UserPreferencesPage() {
           padding: 'var(--space-lg)',
           marginBottom: 'var(--space-lg)',
         }}>
-          <legend style={{
-            fontFamily: 'var(--font-display)',
-            fontSize: '1.1rem',
-            fontWeight: 600,
-            padding: '0 var(--space-sm)',
-            color: 'var(--text)',
-          }}>
+          <legend style={legendStyle}>
             Profile Information
           </legend>
 
@@ -361,13 +371,7 @@ export default function UserPreferencesPage() {
           padding: 'var(--space-lg)',
           marginBottom: 'var(--space-lg)',
         }}>
-          <legend style={{
-            fontFamily: 'var(--font-display)',
-            fontSize: '1.1rem',
-            fontWeight: 600,
-            padding: '0 var(--space-sm)',
-            color: 'var(--text)',
-          }}>
+          <legend style={legendStyle}>
             Change Password
           </legend>
 
@@ -433,13 +437,7 @@ export default function UserPreferencesPage() {
         padding: 'var(--space-lg)',
         marginTop: 'var(--space-lg)',
       }}>
-        <legend style={{
-          fontFamily: 'var(--font-display)',
-          fontSize: '1.1rem',
-          fontWeight: 600,
-          padding: '0 var(--space-sm)',
-          color: 'var(--text)',
-        }}>
+        <legend style={legendStyle}>
           Editor
         </legend>
         <div style={fieldStyle}>
@@ -467,13 +465,7 @@ export default function UserPreferencesPage() {
         padding: 'var(--space-lg)',
         marginTop: 'var(--space-lg)',
       }}>
-        <legend style={{
-          fontFamily: 'var(--font-display)',
-          fontSize: '1.1rem',
-          fontWeight: 600,
-          padding: '0 var(--space-sm)',
-          color: 'var(--text)',
-        }}>
+        <legend style={legendStyle}>
           Reader analytics
         </legend>
         <div style={fieldStyle}>
@@ -587,21 +579,21 @@ export default function UserPreferencesPage() {
               <button
                 type="button"
                 data-testid="delete-confirm-button"
-                disabled={confirmName !== (profile?.loginName || '') || deleting}
+                disabled={!canConfirmDelete}
                 onClick={handleDeleteAccount}
                 style={{
                   padding: 'var(--space-sm) var(--space-md)',
                   border: 'none',
                   borderRadius: 'var(--radius-md)',
-                  background: confirmName === (profile?.loginName || '') && !deleting
+                  background: canConfirmDelete
                     ? 'var(--color-danger, #ef4444)'
                     : 'var(--bg-sidebar)',
-                  color: confirmName === (profile?.loginName || '') && !deleting
+                  color: canConfirmDelete
                     ? '#fff'
                     : 'var(--text-muted)',
                   fontFamily: 'var(--font-ui)',
                   fontSize: '0.9rem',
-                  cursor: confirmName === (profile?.loginName || '') && !deleting
+                  cursor: canConfirmDelete
                     ? 'pointer'
                     : 'not-allowed',
                   fontWeight: 600,

@@ -1,6 +1,10 @@
 const MAX_LENGTH = 40;
 const VALID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]*\.[a-zA-Z0-9]+$/;
 
+/**
+ * Mirrors the server's attachment-name rule: at most 40 characters, exactly one dot, a stem of letters, digits,
+ * `_` and `-` that starts with a letter or digit and does not end in `-` or `_`, and an alphanumeric extension.
+ */
 export function isValidAttachmentName(name) {
   if (!name || name.length === 0 || name.length > MAX_LENGTH) return false;
   if (!VALID_PATTERN.test(name)) return false;
@@ -10,12 +14,14 @@ export function isValidAttachmentName(name) {
   return beforeDot !== '-' && beforeDot !== '_';
 }
 
+/** The text after the last dot, lowercased; '' when there is no name or no dot. */
 export function getExtension(name) {
   if (!name) return '';
   const dot = name.lastIndexOf('.');
   return dot >= 0 ? name.substring(dot + 1).toLowerCase() : '';
 }
 
+/** Whether both names have the same extension, compared case-insensitively. */
 export function extensionsMatch(originalName, desiredName) {
   return getExtension(originalName) === getExtension(desiredName);
 }

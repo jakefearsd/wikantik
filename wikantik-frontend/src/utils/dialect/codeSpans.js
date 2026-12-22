@@ -8,6 +8,7 @@ function runLength(text, at) {
   return n;
 }
 
+// One-entry memo of `runsOf`, keyed by the block text it was built for (compared by value, so a new block replaces it).
 let runsText = null;
 let runsByLength = null;
 

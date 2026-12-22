@@ -77,8 +77,8 @@ export function inlineMathEnd(text, at) {
 
 /**
  * `$…$` within a paragraph. The reader has no inline `$$…$$` (`InlineMathParser` declines a `$` followed by `$`, so the
- * first dollar is text and the second is tried on its own): `$$x$$` is `$` + `$x$` + `$`, and `$$ …` opens nothing. The
- * editor used to read `$$…$$` as one span, which hid every `%%` the reader counts.
+ * first dollar is text and the second is tried on its own): `$$x$$` is `$` + `$x$` + `$`, and `$$ …` opens nothing. Reading
+ * `$$…$$` as one span would hide every `%%` between the pair that the reader counts as a comment marker.
  */
 const InlineMathParser = {
   name: 'InlineMath',

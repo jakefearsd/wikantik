@@ -8,7 +8,12 @@ import { useAuth } from '../hooks/useAuth';
 // offers a scope the server will refuse.
 const SELF_SERVICE_SCOPES = ['tools', 'mcp_read'];
 const ADMIN_SCOPES = ['tools', 'mcp_read', 'mcp_admin', 'all'];
+const EMPTY_KEY_FORM = { label: '', scope: 'tools' };
 
+/**
+ * The signed-in user's own API keys (list, generate, rotate, revoke). Self-contained: no props. Every write
+ * reloads the list, and a freshly created or rotated token is shown once in RevealedTokenModal.
+ */
 export default function MyApiKeys() {
   const { user } = useAuth();
   const isAdmin = Boolean(user?.authenticated && user?.roles?.includes('Admin'));
@@ -17,7 +22,7 @@ export default function MyApiKeys() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
-  const [form, setForm] = useState({ label: '', scope: 'tools' });
+  const [form, setForm] = useState(EMPTY_KEY_FORM);
   const [busy, setBusy] = useState(false);
   const [revealed, setRevealed] = useState(null);          // { token, record }
   const [confirmRevoke, setConfirmRevoke] = useState(null); // key row
@@ -56,11 +61,11 @@ export default function MyApiKeys() {
     setBusy(true);
     try {
       const result = await api.self.createApiKey({ label: form.label || null, scope: form.scope });
-      // result carries the metadata row + plaintext token; principalLogin shown in the
-      // reveal modal — set it to the current key's account label for display.
+      // `result` is the key's metadata row plus its plaintext token (returned only here). The reveal modal shows a
+      // principal; the key belongs to the caller, so label it 'you'.
       setRevealed({ token: result.token, record: { ...result, principalLogin: 'you' } });
       setFormOpen(false);
-      setForm({ label: '', scope: 'tools' });
+      setForm(EMPTY_KEY_FORM);
       await load();
     } catch (err) {
       setError(err.message || 'Failed to generate key');

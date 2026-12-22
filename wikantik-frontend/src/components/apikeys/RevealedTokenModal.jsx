@@ -1,15 +1,23 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 
+/**
+ * One-time display of a freshly issued API key. `token` is the plaintext secret (never shown again),
+ * `record` supplies `principalLogin` and an optional `label`; `onClose` is the only way out (the
+ * overlay has no backdrop-click handler, so the token is not dismissed by accident).
+ */
 function RevealedTokenModal({ token, record, onClose }) {
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
+  const copiedTimer = useRef(null);
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(token);
       setCopyFailed(false);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 2000);
     } catch (e) {
       console.warn('RevealedTokenModal: clipboard copy failed', e);
       setCopied(false);

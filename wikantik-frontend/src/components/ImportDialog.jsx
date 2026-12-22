@@ -24,6 +24,8 @@ const STATUS = {
 };
 const statusInfo = (status) => STATUS[status] || [String(status), ''];
 
+const initialOptions = () => ({ clusterMode: 'folders', cluster: '' });
+
 const MODES = [
   ['folders', 'Folders become clusters'],
   ['fixed', 'Put everything in cluster…'],
@@ -152,20 +154,23 @@ function Result({ job }) {
 /**
  * "Import Obsidian vault" dialog: pick a zip, review a server-computed plan,
  * apply it as a background job and watch progress. Closing never cancels the
- * job; reopening resumes it via GET /jobs/current.
+ * job; reopening resumes it via GET /jobs/current. Phases: choose, planning, plan, running, result.
+ * All state is local and reset on each open; the only prop-driven input is `isOpen`.
  */
 export default function ImportDialog({ isOpen, onClose }) {
   const queryClient = useQueryClient();
   const [phase, setPhase] = useState('choose');
   const [file, setFile] = useState(null);
-  const [options, setOptions] = useState({ clusterMode: 'folders', cluster: '' });
+  const [options, setOptions] = useState(initialOptions);
   const [plan, setPlan] = useState(null);
   const [job, setJob] = useState(null);
   const [error, setError] = useState(null);
   const [clusters, setClusters] = useState(null);
   const [loading, setLoading] = useState(true);
   const [applying, setApplying] = useState(false);
+  // Id of the latest plan request: an answer for an older one (or one cancelled by clearing the plan) is dropped.
   const planSeq = useRef(0);
+  // True once the user picked a file or option, so a late "resume current job" answer does not replace their work.
   const touched = useRef(false);
 
   const [prevIsOpen, setPrevIsOpen] = useState(UNSET);
@@ -174,7 +179,7 @@ export default function ImportDialog({ isOpen, onClose }) {
     if (isOpen) {
       setPhase('choose');
       setFile(null);
-      setOptions({ clusterMode: 'folders', cluster: '' });
+      setOptions(initialOptions());
       setPlan(null);
       setJob(null);
       setError(null);

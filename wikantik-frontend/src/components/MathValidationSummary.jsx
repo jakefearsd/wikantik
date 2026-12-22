@@ -4,6 +4,10 @@
 // and a Jump button that positions the editor at the offending offset.
 import Badge from './ui/Badge';
 
+/**
+ * `violations` are the server's ContentViolation entries (`severity`, `message`, optional `location` with
+ * `excerpt`/`caret`). `onJump(location)` is optional; without it no Jump button renders.
+ */
 export default function MathValidationSummary({ violations = [], onJump }) {
   if (!violations || violations.length === 0) return null;
 

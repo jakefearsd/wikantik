@@ -79,7 +79,6 @@
   width: 100%;
   border-collapse: collapse;
   font-family: var(--font-ui);
-  font-size: 0.875rem;
 }
 
 .admin-table thead {
@@ -91,10 +90,8 @@
   text-align: left;
   padding: var(--space-sm) var(--space-md);
   font-weight: 600;
-  font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--text-secondary);
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
@@ -243,7 +240,7 @@
   background: #A22 !important;
 }
 
-/* Modal overlay — reusable */
+/* Overlay for hand-rolled modals. Modal.jsx dialogs use a native <dialog> instead (see globals.css). */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -351,7 +348,7 @@
   cursor: not-allowed;
 }
 
-/* .modal-actions now lives in globals.css so it's available to dialogs that
+/* .modal-actions lives in globals.css so it is available to dialogs that
    render on routes which don't load admin.css (e.g. the New Article modal). */
 
 .admin-loading {
@@ -556,17 +553,16 @@
   text-decoration: underline;
 }
 
-/* Empty state */
+/* Empty state (padding is set by the second .admin-empty-state rule, in the Empty state block below) */
 .admin-empty-state {
   text-align: center;
-  padding: var(--space-2xl);
   color: var(--text-muted);
   font-family: var(--font-ui);
   font-style: italic;
 }
 
 /* ============================================================
-   AdminTable — bulk-action primitives (Ckpt 1)
+   AdminTable — bulk-action primitives
    ============================================================ */
 
 /* CSS custom properties for selection-bar theming */
@@ -598,9 +594,9 @@
 .admin-selection-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-sm);
   padding: 8px 14px;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-sm);
   background: var(--selection-bar-bg);
   border: 1px solid var(--selection-bar-border);
   border-left: 3px solid var(--selection-bar-accent);
@@ -616,7 +612,7 @@
   font-weight: 600;
   color: var(--text);
   white-space: nowrap;
-  padding-right: 8px;
+  padding-right: var(--space-sm);
   border-right: 1px solid var(--selection-bar-border);
 }
 
@@ -749,7 +745,7 @@
   padding: 0.1rem 0.45rem;
   font-size: 0.75rem;
   font-weight: 600;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--border, #E0E0E0);
   color: var(--text-secondary, #555);
 }
@@ -815,11 +811,9 @@
 .empty-state-icon { margin-bottom: var(--space-lg); font-size: 2.5rem; }
 
 /* ── Hybrid table density (tool-grade rows; titles stay serif) ───── */
-.admin-table { font-family: var(--font-ui); font-size: 0.8125rem; }
-.admin-table th {
-  font-size: 0.6875rem; letter-spacing: 0.04em; text-transform: uppercase;
-  color: var(--text-muted); padding: var(--space-sm) var(--space-md);
-}
+/* Table text size and header colour live here, not in the base .admin-table rules above. */
+.admin-table { font-size: 0.8125rem; }
+.admin-table th { font-size: 0.6875rem; color: var(--text-muted); }
 
 /* ── Metric cards / dashboard ────────────────────────────────────── */
 .metric-card {
@@ -836,7 +830,6 @@ a.metric-card:hover { border-color: var(--border-strong); }
 .metric-card-value.accent { color: var(--accent); }
 .metric-card-meta { font-family: var(--font-ui); font-size: 0.6875rem; color: var(--text-secondary); }
 .metric-card-unavailable { font-family: var(--font-ui); font-size: 0.75rem; color: var(--text-muted); margin: 8px 0; }
-.admin-table td { padding: var(--space-sm) var(--space-md); }
 
 /* ── Dashboard layout ─────────────────────────────────────────────── */
 .dashboard-section-title {
@@ -876,7 +869,7 @@ a.metric-card:hover { border-color: var(--border-strong); }
   width: 100%;
   height: 0.5rem;
   background: var(--border-strong);
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 .drift-progress-fill {

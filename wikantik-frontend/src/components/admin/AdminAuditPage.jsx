@@ -1,6 +1,6 @@
 // AdminAuditPage.jsx
 // Tamper-evident audit log viewer: filter bar, results table, integrity check, CSV export.
-// Mirrors AdminApiKeysPage structure: AdminPage shell, PageHeader, AdminTable, api.admin.* fetch helpers.
+// Nothing loads until the first Search, so unlike AdminApiKeysPage it has no AdminPage shell (no initial load).
 import { useState } from 'react';
 import { api } from '../../api/client';
 import AdminPage from './AdminPage';

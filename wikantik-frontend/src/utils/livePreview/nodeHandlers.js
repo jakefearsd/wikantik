@@ -31,8 +31,8 @@ export function createSpecEmitter(state, activeLines, { from, to, context }) {
   const lineClasses = new Map(); // line start -> Set<cls>
   const inactive = (pos) => !activeLines.has(doc.lineAt(pos).number);
   const spaceAfter = (pos) => (doc.sliceString(pos, pos + 1) === ' ' ? 1 : 0);
-  // `group` ties a construct's specs together (e.g. an emphasis mark and its two hidden markers) so Task 3 can
-  // drop a construct as a whole when it cuts through a wikilink/math range.
+  // `group` ties a construct's specs together (e.g. an emphasis mark and its two hidden markers) so a construct is
+  // dropped as a whole when it cuts through a wikilink/math range (livePreviewSpecs in ranges.js).
   // `{ sticky: true }`: emitted whether or not the line is active and flagged, so it stays hidden under the caret
   // (the caret rules that make that usable are in sticky.js). Non-sticky specs carry no flag.
   // `{ lineMarker: true }` (with sticky): a block marker — the caret rests after it and Backspace there removes it.

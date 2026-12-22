@@ -2,7 +2,8 @@ const CLUSTER_SHAPES = [
   'ellipse', 'rectangle', 'diamond', 'hexagon', 'triangle', 'pentagon', 'octagon',
 ];
 
-function stableHash(str) {
+/** Non-negative 31-bit string hash; stable across sessions, so a cluster keeps its colour and shape. */
+export function stableHash(str) {
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
     hash = ((hash << 5) - hash + str.charCodeAt(i)) | 0;

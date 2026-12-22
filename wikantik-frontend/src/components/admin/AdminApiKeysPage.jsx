@@ -9,6 +9,7 @@ import RevealedTokenModal from '../apikeys/RevealedTokenModal';
 import '../../styles/admin.css';
 
 const UNSET = Symbol('unset');
+const EMPTY_KEY_FORM = { principalLogin: '', label: '', scope: 'tools' };
 
 const SCOPE_OPTIONS = [
   { value: 'tools', label: 'Tools (OpenAPI)' },
@@ -86,6 +87,11 @@ const COLUMNS = [
 
 const NO_KEYS = [];
 
+/**
+ * Admin view of every API key (issue for any principal, revoke singly or in bulk). The list is a cached admin
+ * resource that is reloaded after each write; a bulk revoke also marks the succeeded keys inactive locally
+ * so the table updates before the reload lands.
+ */
 export default function AdminApiKeysPage() {
   const { data: loadedKeys, setData: setKeys, loading, error, reload: loadKeys } = useAdminResource(
     ['admin', 'apikeys'],
@@ -224,8 +230,12 @@ export default function AdminApiKeysPage() {
   );
 }
 
+/**
+ * The "Generate API Key" dialog. `onSave(form)` must reject on failure (the message is shown in the dialog);
+ * on success the dialog calls `onClose`. The form resets each time `isOpen` turns true.
+ */
 function ApiKeyFormModal({ isOpen, onClose, onSave }) {
-  const [form, setForm] = useState({ principalLogin: '', label: '', scope: 'tools' });
+  const [form, setForm] = useState(EMPTY_KEY_FORM);
   const { run: save, busy: saving, error, setError } = useAsyncAction(onSave, {
     fallbackMessage: 'Failed to generate API key',
     onSuccess: () => onClose(),
@@ -238,7 +248,7 @@ function ApiKeyFormModal({ isOpen, onClose, onSave }) {
   if (isOpen !== prevIsOpen) {
     setPrevIsOpen(isOpen);
     if (isOpen) {
-      setForm({ principalLogin: '', label: '', scope: 'tools' });
+      setForm(EMPTY_KEY_FORM);
       setError(null);
     }
   }

@@ -8,6 +8,11 @@ function othersOf(v) {
   return Array.isArray(v.contributors) ? v.contributors.filter((c) => c && c !== v.author) : [];
 }
 
+/**
+ * Collapsible version table for a page (author, date, change note). The history is fetched on first expand.
+ * With `canEdit`, every version except the newest gets a "Restore" link that opens the editor with
+ * `state.restoreVersion`; with two or more versions a "Compare versions" link goes to the diff page.
+ */
 export default function ChangeNotesPanel({ pageName, canEdit = false }) {
   const [expanded, setExpanded] = useState(false);
   // Fetched on first expand and kept: `enabled` never goes back to false, so collapsing/re-expanding refetches nothing.

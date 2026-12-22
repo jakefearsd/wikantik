@@ -26,6 +26,12 @@ function PreviewList({ items, render, emptyLabel }) {
   );
 }
 
+/**
+ * Signed-in sidebar block: New Article button and a collapsed "Me" section (mentions, my pages, recently
+ * viewed, export/import, unsaved drafts). Renders nothing for anonymous visitors and fetches nothing either
+ * (every hook is `enabled` only when authenticated). The `on*` props are the sidebar's handlers;
+ * `onMobileClose` runs after any navigation link is followed.
+ */
 export default function PersonalZone({ onMobileClose = () => {}, onNewArticle = () => {}, onExport = () => {}, onImport = () => {} }) {
   const { user } = useAuth();
   const authed = !!user?.authenticated;

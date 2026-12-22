@@ -10,6 +10,12 @@ const FALLBACK_TYPES = ['article', 'reference', 'design', 'runbook', 'hub'].map(
 }));
 const BARE_BODY = '# {{title}}\n\n';
 
+/**
+ * "New Article" modal: title, page name (slug, auto-derived from the title until edited by hand), cluster
+ * and type. It creates nothing itself: Create navigates to `/edit/<slug>` with `state.{initialMetadata,
+ * initialContent}` for the editor to save, or opens the existing page when the name is taken. Templates and
+ * cluster names are fetched on each open; the form resets on every open to `initialTitle`.
+ */
 export default function NewArticleModal({ isOpen, onClose, initialTitle = '' }) {
   const navigate = useGuardedNavigate();
   const [title, setTitle] = useState(initialTitle);

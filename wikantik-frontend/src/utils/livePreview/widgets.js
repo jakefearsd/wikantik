@@ -313,6 +313,7 @@ export class FenceWidget extends WidgetType {
   ignoreEvent() { return true; }
 }
 
+/** The widget for a decoration spec's `widget` data (`type` picks the class). `context.loadEmbed` feeds page embeds. Throws on an unknown type. */
 export function widgetFor(w, context = {}) {
   switch (w.type) {
     case 'bullet': return new BulletWidget();

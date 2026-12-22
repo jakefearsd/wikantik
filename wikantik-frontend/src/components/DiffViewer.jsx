@@ -4,7 +4,10 @@ import { usePageDiff, usePageHistory, usePageSource } from '../queries/pages';
 import Spinner from './ui/Spinner';
 import '../styles/article.css';
 
-/** The server's rendered diff (`/api/diff`'s `diffHtml`), styled as on the compare page. Shared with the editor's outside-change dialog. */
+/**
+ * The server's rendered diff (`/api/diff`'s `diffHtml`), styled as on the compare page. Shared with the editor's
+ * outside-change dialog. `html` is inserted unescaped, so pass only the server's diff output, never user text.
+ */
 export function DiffHtml({ html }) {
   return (
     <article
@@ -33,6 +36,33 @@ function versionTitle(v) {
   return Array.isArray(v.contributors) && v.contributors.length > 0 ? v.contributors.join(', ') : undefined;
 }
 
+/** A labelled-by-parent version dropdown; `onChange` receives the chosen version number. */
+function VersionSelect({ value, onChange, versions }) {
+  return (
+    <select
+      value={value ?? ''}
+      onChange={e => onChange(Number(e.target.value))}
+      style={{
+        marginLeft: 'var(--space-sm)',
+        padding: 'var(--space-xs) var(--space-sm)',
+        border: '1px solid var(--border)',
+        borderRadius: 'var(--radius-sm)',
+        background: 'var(--bg)',
+        color: 'var(--text)',
+        fontFamily: 'var(--font-ui)',
+        fontSize: '0.85rem',
+      }}
+    >
+      {versions.map(v => (
+        <option key={v.version} value={v.version} title={versionTitle(v)}>
+          {versionLabel(v)}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** The compare-versions route (`/diff/:name`): two version pickers and the server's rendered diff between them. */
 export default function DiffViewer() {
   const { name } = useParams();
   const history = usePageHistory(name);
@@ -127,50 +157,12 @@ export default function DiffViewer() {
           }}>
             <label style={{ fontFamily: 'var(--font-ui)', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
               From version:
-              <select
-                value={fromVer ?? ''}
-                onChange={e => setFromVer(Number(e.target.value))}
-                style={{
-                  marginLeft: 'var(--space-sm)',
-                  padding: 'var(--space-xs) var(--space-sm)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--bg)',
-                  color: 'var(--text)',
-                  fontFamily: 'var(--font-ui)',
-                  fontSize: '0.85rem',
-                }}
-              >
-                {versions.map(v => (
-                  <option key={v.version} value={v.version} title={versionTitle(v)}>
-                    {versionLabel(v)}
-                  </option>
-                ))}
-              </select>
+              <VersionSelect value={fromVer} onChange={setFromVer} versions={versions} />
             </label>
 
             <label style={{ fontFamily: 'var(--font-ui)', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
               To version:
-              <select
-                value={toVer ?? ''}
-                onChange={e => setToVer(Number(e.target.value))}
-                style={{
-                  marginLeft: 'var(--space-sm)',
-                  padding: 'var(--space-xs) var(--space-sm)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--bg)',
-                  color: 'var(--text)',
-                  fontFamily: 'var(--font-ui)',
-                  fontSize: '0.85rem',
-                }}
-              >
-                {versions.map(v => (
-                  <option key={v.version} value={v.version} title={versionTitle(v)}>
-                    {versionLabel(v)}
-                  </option>
-                ))}
-              </select>
+              <VersionSelect value={toVer} onChange={setToVer} versions={versions} />
             </label>
 
             {canEdit && fromVer != null && fromVer !== currentVersion && (

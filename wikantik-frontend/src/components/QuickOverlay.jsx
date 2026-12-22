@@ -49,6 +49,11 @@ function queryRows({ term, pages, fullText, pageError }) {
   return out;
 }
 
+/**
+ * The Ctrl-K / Ctrl-P palette: page-name and full-text search, recent pages, and (after a leading `>`) commands.
+ * `mode` ('pages' | 'commands') seeds the input and re-seeds it when the prop changes while open; the parent
+ * owns visibility and `onClose`. Enter on a page row opens it; Ctrl/Cmd-Enter opens it in a new tab.
+ */
 export default function QuickOverlay({ mode = 'pages', onClose }) {
   const seedFor = (m) => (m === 'commands' ? '>' : '');
   const [query, setQuery] = useState(seedFor(mode));

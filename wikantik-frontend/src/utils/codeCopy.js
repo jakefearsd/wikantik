@@ -1,13 +1,3 @@
-/**
- * addCopyButtons — inject copy-to-clipboard buttons into every <pre> block
- * found in `container`.
- *
- * Idempotent: guarded by a `data-copy-injected` attribute so calling this
- * function twice on the same DOM tree does not duplicate buttons.
- *
- * @param {Element} container - The DOM element to search for <pre> blocks.
- * @param {{ onCopy: (info: { lang?: string }) => void, onError: (err: Error) => void }} callbacks
- */
 // Fixed set so a page author's arbitrary class name can never become an analytics dimension value.
 const KNOWN_LANGUAGES = new Set([
   'bash', 'sh', 'shell', 'java', 'javascript', 'js', 'typescript', 'ts', 'jsx', 'tsx', 'python', 'py', 'sql',
@@ -23,6 +13,17 @@ function languageOf(codeEl) {
   return KNOWN_LANGUAGES.has(lang) ? lang : 'other';
 }
 
+/**
+ * addCopyButtons — inject copy-to-clipboard buttons into every <pre> block
+ * found in `container`.
+ *
+ * Idempotent: guarded by a `data-copy-injected` attribute so calling this
+ * function twice on the same DOM tree does not duplicate buttons.
+ *
+ * @param {Element} container - The DOM element to search for <pre> blocks.
+ * @param {{ onCopy?: (info: { lang?: string }) => void, onError?: (err: Error) => void }} callbacks
+ *        `onError` defaults to a console warning. `lang` is a known language, 'other', or absent (see languageOf).
+ */
 export function addCopyButtons(container, { onCopy, onError } = {}) {
   if (!container) return;
 

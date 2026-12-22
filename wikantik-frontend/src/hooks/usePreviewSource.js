@@ -41,7 +41,7 @@ export function usePreviewSource(text, key) {
 }
 
 /** Versions each distinct text, holds the live/slow mode (with hysteresis) and the last text shown. */
-export class PreviewTracker {
+class PreviewTracker {
   constructor(text, key) {
     this.ms = 0; // the preview's last render cost, written by the preview
     this.slow = false;

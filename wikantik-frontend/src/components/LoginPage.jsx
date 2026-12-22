@@ -18,7 +18,8 @@ function ssoErrorMessage(code) {
 /**
  * The `return` parameter names the in-app page to go back to after signing in
  * (e.g. /login?return=/page-graph). Only an in-app path is honoured: a value
- * starting with // or carrying a backslash could point at another host.
+ * starting with // or carrying a backslash could point at another host. This is an open-redirect
+ * guard: a rejected value returns null and the caller falls back to the home page.
  */
 function safeReturnPath(raw) {
   if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.includes('\\')) return null;
@@ -26,6 +27,10 @@ function safeReturnPath(raw) {
   return raw;
 }
 
+/**
+ * The `/login` route. A successful sign-in goes to `/change-password` when the server says the password must
+ * be changed, else to the safe `return` path, else home. `?error=<code>` carries an SSO failure from the callback.
+ */
 export default function LoginPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();

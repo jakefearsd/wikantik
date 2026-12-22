@@ -6,6 +6,7 @@ export default function DerivedProvenanceBanner({ metadata, lastModified }) {
   const rawUrl = metadata.derived_source_url != null
     ? String(metadata.derived_source_url)
     : String(metadata.derived_from || '');
+  // Security check: only http(s) values become a link, so a `javascript:` or other scheme in frontmatter is shown as text.
   const sourceUrl = /^https?:\/\//.test(rawUrl) ? rawUrl : null;
   const sourceLabel = sourceUrl ? sourceUrl.replace(/^https?:\/\//, '') : String(metadata.derived_from);
   const connector = metadata.derived_connector;

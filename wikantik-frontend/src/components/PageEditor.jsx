@@ -107,10 +107,6 @@ import '../styles/article.css';
 import '../styles/admin.css';
 
 /**
- * [[Page#^ completion: a page's first BLOCK_LIST_LIMIT blocks (the server's maximum) are fetched once and filtered
- * locally; when the server cut the listing there, each query goes to the server instead, BLOCK_QUERY_LIMIT rows.
- */
-/**
  * Writes the text `pending` resolves to onto the clipboard: as a ClipboardItem of the pending text where the browser has
  * one (the write starts now, inside the user gesture, and the text follows), else with writeText once it is known.
  */
@@ -120,6 +116,10 @@ function writeClipboard(pending) {
   }
   return pending.then((t) => navigator.clipboard.writeText(t));
 }
+/**
+ * [[Page#^ completion: a page's first BLOCK_LIST_LIMIT blocks (the server's maximum) are fetched once and filtered
+ * locally; when the server cut the listing there, each query goes to the server instead, BLOCK_QUERY_LIMIT rows.
+ */
 const BLOCK_LIST_LIMIT = 100;
 const BLOCK_QUERY_LIMIT = 20;
 
@@ -323,7 +323,7 @@ export default function PageEditor({ collabTransport } = {}) {
   // the frontmatter preview card, and clipboard copy on conflict.
   const fullText = useMemo(() => reconstructContent(metadata, body), [metadata, body]);
 
-  // #20 — isDirty: true only once the page has loaded and the reconstructed text differs from baseline.
+  // isDirty: true only once the page has loaded and the reconstructed text differs from baseline.
   const isDirty = loaded && fullText !== loadedContent;
 
   // ── Collaborative mode (docs/MultiEdit.MD §0 A4/A10/A11/A13, §8.2) ──
@@ -402,7 +402,7 @@ export default function PageEditor({ collabTransport } = {}) {
   }, [externalChange, toast]);
   const showExternal = externalChange && externalChange !== externalDismissed ? externalChange : null;
 
-  // Draft notices (Phase 3). Toasts are about someone else's action (my own has its own feedback); the page state a
+  // Draft notices. Toasts are about someone else's action (my own has its own feedback); the page state a
   // publish changed (its version, its markup syntax) follows every publish, my own other tab's included.
   const selfName = collab.self?.displayName ?? null;
   const published = collabMode ? collab.published : null;
@@ -974,7 +974,7 @@ export default function PageEditor({ collabTransport } = {}) {
     });
   }, [fallbackSetBody, liveActive, runLinkCommand]);
 
-  // #4 — Cmd/Ctrl+S save. The handler is registered once but calls the LATEST save via a ref, so it
+  // Cmd/Ctrl+S save. The handler is registered once but calls the LATEST save via a ref, so it
   // always saves the current body/metadata (not a stale first-render closure).
   const latestSaveRef = useRef(null);
   useEffect(() => {
@@ -1275,11 +1275,6 @@ export default function PageEditor({ collabTransport } = {}) {
   };
   const publishAsMarkdown = () => publishContent({ stay: true, note: 'Converted to Markdown', markup: 'markdown' });
 
-  // #4 — extracted save function used by button and keyboard shortcut. Sends body + metadata object
-  // (replaceMetadata=true for full-object replace); maps a 422 to inline field violations, surfaces
-  // 200 warnings as an advisory toast.
-  // Resolves true on success-with-stay (`{ stay: true }`), false on every failure branch; without `stay`
-  // a success navigates to the page view. The Save button passes a click event, which destructures to stay=false.
   // A 422 from a save or a publish (same bodies, §6.2): placed in the violation UI.
   const showRefusal = (body) => {
     if (body?.error === 'access_rule_shape') {
@@ -1373,6 +1368,11 @@ export default function PageEditor({ collabTransport } = {}) {
     });
   };
 
+  // The single-author save, used by the Save button and the keyboard shortcut. Sends body + metadata object
+  // (replaceMetadata=true for full-object replace); maps a 422 to inline field violations, surfaces
+  // 200 warnings as an advisory toast; a 409 opens the conflict dialog.
+  // Resolves true on success-with-stay (`{ stay: true }`), false on every failure branch; without `stay`
+  // a success navigates to the page view. The Save button passes a click event, which destructures to stay=false.
   const saveContent = async ({ stay = false } = {}) => {
     setSaving(true);
     savingRef.current = true;
@@ -1430,7 +1430,6 @@ export default function PageEditor({ collabTransport } = {}) {
     }
   };
 
-  // Written in an effect (runs after every render) rather than during render.
   // Any collab state publishes (a join in progress answers "Not connected…"): never the single-author PUT, which would
   // write e.g. the recovery text over the shared draft.
   const commit = collabMode ? publishContent : saveContent;
@@ -1474,6 +1473,7 @@ export default function PageEditor({ collabTransport } = {}) {
     ? Math.max(0, collabMeta.seq - publishDialog.summary.metaSeq) : 0;
   const newerEdits = newerText + newerMeta;
   const save = collabMode && !collabFrozen ? () => openPublishDialog('publish') : commit;
+  // Written in an effect (runs after every render) rather than during render: the keydown handler calls the latest save.
   useEffect(() => {
     latestSaveRef.current = save;
   });
@@ -1765,7 +1765,7 @@ export default function PageEditor({ collabTransport } = {}) {
         </div>
       </div>
 
-      {(markupSyntax === 'wiki' || markupSyntax === 'likely-wiki') && (
+      {isLegacyWiki && (
         <div className="info-banner">
           {collabMode ? (
             // Decision 8: the markup syntax travels with a page version, so converting publishes for all editors.

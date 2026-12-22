@@ -2,10 +2,6 @@ import { shapeForCluster } from './graph-style.js';
 
 const PAGE_LINK_COLOR = '#94a3b8';
 
-function colorFor() {
-  return PAGE_LINK_COLOR;
-}
-
 export function mergeBidirectionalEdges(edges) {
   const byDirected = new Map();
   const result = [];
@@ -114,7 +110,7 @@ export function toCytoscapeElements(snapshot, filter) {
         relationshipTypes: e.relationshipTypes,
         edgeLabel: e.relationshipTypes.join(' \u00B7 '),
         provenance: e.provenance,
-        edgeColor: colorFor(e.relationshipTypes[0]),
+        edgeColor: PAGE_LINK_COLOR,
         bidirectional: e.bidirectional || false,
         compositeWidth: e.relationshipTypes.length > 1 ? 2 : 1,
       },

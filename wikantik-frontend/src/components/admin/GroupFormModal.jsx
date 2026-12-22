@@ -12,6 +12,9 @@ export default function GroupFormModal({ group, isOpen, onClose, onSave }) {
     onSuccess: () => onClose(),
   });
 
+  // Reset the form whenever the modal opens or is pointed at another group. Done during
+  // render (compare against the previous props) rather than in an effect, so the first
+  // paint after opening already shows the right values.
   const [prevGroup, setPrevGroup] = useState(UNSET);
   const [prevIsOpen, setPrevIsOpen] = useState(UNSET);
   if (group !== prevGroup || isOpen !== prevIsOpen) {

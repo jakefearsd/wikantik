@@ -12,10 +12,11 @@ export function clearWikiEmbedCache() {
 }
 
 /**
- * Live preview of an {@code ![[Page#Section]]} embed: fetched by `target` (the name as written; the server
- * resolves it), titled and linked by `page` (the canonical name, once known). The body html is produced by the server (sanitized
- * when allowHtml is on, built from escaped markdown otherwise) — the same trust posture as PageView
- * rendering page.contentHtml. The title is rendered here, not by the server.
+ * Live preview of a `![[Page#Section]]` embed: fetched by `target` (the name as written; the server
+ * resolves it), titled and linked by `page` (the canonical name, once known). `id` is the anchor id of the
+ * embed element. The body html is produced by the server (sanitized when allowHtml is on, built from
+ * escaped markdown otherwise) — the same trust posture as PageView rendering page.contentHtml — and is
+ * inserted unescaped, so this component must only be fed server embed output. The title is rendered here.
  */
 export default function WikiEmbed({ page, target = page, section = null, id = undefined }) {
   const [result, setResult] = useState({ key: null, state: 'loading', html: '' });
@@ -77,7 +78,7 @@ export default function WikiEmbed({ page, target = page, section = null, id = un
   );
 }
 
-/** react-markdown components adapter for the {@code wiki-embed} element emitted by remarkWikiLinks. */
+/** react-markdown components adapter for the `wiki-embed` element emitted by remarkWikiLinks. */
 export function WikiEmbedElement(props) {
   const page = props['data-page'];
   return <WikiEmbed page={page} target={props['data-target'] || page} section={props['data-section'] || null} id={props.id} />;

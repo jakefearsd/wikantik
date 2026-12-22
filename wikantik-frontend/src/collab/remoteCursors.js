@@ -29,6 +29,10 @@ export function displayNames(list) {
   return out;
 }
 
+/**
+ * A remote selection offset `pos` (in the sender's document at `version`, with `unconfirmed` updates of its own not yet
+ * confirmed) as `{ pos, approximate }` in my document, always inside it. See the header for when it is exact.
+ */
 export function placeAtHead(pos, version, unconfirmed, state) {
   const len = state.doc.length;
   if (version === getSyncedVersion(state) && unconfirmed === 0) {

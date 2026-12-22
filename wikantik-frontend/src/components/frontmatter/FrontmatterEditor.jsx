@@ -140,8 +140,9 @@ export default function FrontmatterEditor({
       .then((s) => {
         if (alive) setFetchedSchema(s);
       })
-      .catch(() => {
-        /* schema fetch failed; editor stays in loading state — surfaced by the caller's error path */
+      .catch((err) => {
+        // The editor stays in its loading state; the caller's error path reports the failure.
+        console.warn('[frontmatter] schema fetch failed', err?.message || err);
       });
     return () => {
       alive = false;
@@ -200,9 +201,7 @@ export default function FrontmatterEditor({
 
   const setField = (key, val) => {
     const next = { ...(metadata || {}) };
-    const empty =
-      val === undefined || val === null || val === '' || (Array.isArray(val) && val.length === 0);
-    if (empty) delete next[key];
+    if (!hasValue(val)) delete next[key];
     else next[key] = val;
     onChange?.(next);
   };

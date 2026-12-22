@@ -63,8 +63,8 @@ export default function BacklogPanel() {
   const notConfigured = !loading && data?.notConfigured === true;
 
   // Not-configured and hard-error states replace the whole panel, same as the acquisition
-  // section above. A loading/filter-refetch failure would also land here, which is an
-  // acceptable trade-off — see the file header for why filters otherwise stay mounted.
+  // section above. A failed filter refetch would also land here, which is an acceptable
+  // trade-off: the filters stay mounted only while a refetch is in flight (see below).
   if (notConfigured) {
     return (
       <div className="admin-message warning" role="status" data-testid="backlog-not-configured">

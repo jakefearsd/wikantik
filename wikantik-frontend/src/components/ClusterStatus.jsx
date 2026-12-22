@@ -2,26 +2,9 @@ import { Link } from 'react-router-dom';
 import Badge from './ui/Badge';
 
 /**
- * Taxonomy context for a page, rendered from the server-derived `cluster_status`
- * block on the page payload.
- *
- * A cluster is declared by the unique page carrying `type: hub` plus that cluster path
- * (ClusterDeclarationDesign). That pairing is implicit in frontmatter, so a hub is stated
- * explicitly here rather than left for the reader to infer.
- *
- * Everything beyond the plain chip is gated on `canEdit`, client-side only. The anonymous
- * render path is deliberately byte-identical to what it was before: curation state is not a
- * signal a search crawler should see, and leaving it out keeps SEO tuning unconfounded by
- * this feature. Gating here rather than in SSR also means the server response never varies
- * by user, so edge caching is unaffected.
- *
- * `hub_slug` is absent from the payload when nothing declares the cluster (the server omits
- * null keys), so declaration is read from the `hub_declared` boolean, which is always present.
- *
- * `memberships` (ClusterDeclarationDesign Phase 5, multi-membership) is a purely additive list
- * of every cluster the page names, primary first — present only when there is more than one.
- * `clusterStatus.path` above stays the sole driver of placement/breadcrumbs; entries after the
- * first here are rendered as visually-subordinate secondaries alongside it.
+ * Secondary cluster memberships (every entry of `memberships` after the primary), shown as subordinate chips.
+ * `memberships` is only present on the payload when the page names more than one cluster, primary first.
+ * Placement and breadcrumbs stay driven by `clusterStatus.path`; this is additive display only.
  */
 function SecondaryMemberships({ memberships }) {
   if (!Array.isArray(memberships) || memberships.length < 2) return null;
@@ -51,6 +34,21 @@ function SecondaryMemberships({ memberships }) {
   );
 }
 
+/**
+ * Taxonomy context for a page, rendered from the server-derived `cluster_status`
+ * block on the page payload.
+ *
+ * A cluster is declared by the unique page carrying `type: hub` plus that cluster path
+ * (ClusterDeclarationDesign). That pairing is implicit in frontmatter, so a hub is stated
+ * explicitly here rather than left for the reader to infer.
+ *
+ * Everything beyond the plain chip is gated on `canEdit`, client-side only. Curation state is not a
+ * signal a search crawler should see, so the anonymous render stays the bare chip. Gating here rather
+ * than in SSR also means the server response never varies by user, so edge caching is unaffected.
+ *
+ * `hub_slug` is absent from the payload when nothing declares the cluster (the server omits
+ * null keys), so declaration is read from the `hub_declared` boolean, which is always present.
+ */
 export default function ClusterStatus({ clusterStatus, isHub = false, canEdit = false }) {
   const path = clusterStatus?.path || null;
 

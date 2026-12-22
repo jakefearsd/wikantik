@@ -131,6 +131,19 @@ function IngestForm() {
   );
 }
 
+/** How many times editor markdown links or embeds `fileName` as `[text](fileName)` / `![alt](fileName)`. */
+function countReferences(fileName, editorContent) {
+  const pattern = new RegExp(`(!?\\[[^\\]]*\\])\\(${fileName.replace(/\./g, '\\.')}\\)`, 'g');
+  const matches = (editorContent || '').match(pattern);
+  return matches ? matches.length : 0;
+}
+
+/**
+ * One attachment line: draggable (drops a markdown link/image into the editor), with inline rename and a
+ * two-step delete. `onRename(oldName, newName)` must reject on failure (the row then stays in rename mode);
+ * `onDelete(fileName)` is called after the user confirms. `editorContent` only feeds the
+ * "referenced N time(s)" warning on delete.
+ */
 function AttachmentRow({ attachment, pageName, onRename, onDelete, editorContent }) {
   const [renaming, setRenaming] = useState(false);
   const [newStem, setNewStem] = useState('');
@@ -181,10 +194,7 @@ function AttachmentRow({ attachment, pageName, onRename, onDelete, editorContent
     setConfirmingDelete(false);
   };
 
-  const isReferenced = (() => {
-    const pattern = new RegExp(`(!?\\[[^\\]]*\\])\\(${attachment.fileName.replace(/\./g, '\\.')}\\)`);
-    return pattern.test(editorContent || '');
-  })();
+  const referenceCount = countReferences(attachment.fileName, editorContent);
 
   const thumbUrl = attachment.isImage
     ? `/attach/${pageName}/${attachment.fileName}`
@@ -221,13 +231,9 @@ function AttachmentRow({ attachment, pageName, onRename, onDelete, editorContent
           </>
         ) : confirmingDelete ? (
           <div className="attachment-delete-confirm">
-            {isReferenced && (
+            {referenceCount > 0 && (
               <span className="attachment-delete-warning">
-                referenced {(() => {
-                  const pattern = new RegExp(`(!?\\[[^\\]]*\\])\\(${attachment.fileName.replace(/\./g, '\\.')}\\)`, 'g');
-                  const matches = (editorContent || '').match(pattern);
-                  return matches ? matches.length : 1;
-                })()} time(s)
+                referenced {referenceCount} time(s)
               </span>
             )}
             <span className="attachment-delete-label">Delete &ldquo;{attachment.fileName}&rdquo;?</span>
@@ -245,6 +251,12 @@ function AttachmentRow({ attachment, pageName, onRename, onDelete, editorContent
   );
 }
 
+/**
+ * Editor side panel listing a page's attachments plus the upload and "ingest as derived page" forms.
+ * It does not own the list: `attachments` (`{ fileName, size, isImage }`) and the `onUpload(file, fullName)`,
+ * `onRename`, `onDelete` callbacks come from the editor. `open` slides the panel in; `editorContent` is the
+ * page body, used to warn when a file about to be deleted is still linked.
+ */
 export default function AttachmentPanel({ open, onClose, pageName, attachments, onUpload, onRename, onDelete, editorContent }) {
   return (
     <div className={`attachment-panel${open ? ' open' : ''}`}>

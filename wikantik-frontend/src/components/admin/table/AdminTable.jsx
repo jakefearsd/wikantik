@@ -94,7 +94,14 @@ function ToastBanner({ message, variant, onRetry, onDismiss }) {
  *   rowAction?: (row: any) => Array<{id: string, label: string, variant?: string, onClick: Function}>,
  *   onRowClick?: (row: any) => void,
  *   kindLabel?: string,
+ *   pagination?: { pageSize: number, totalCount: number, currentPage: number, onPageChange: (page: number) => void },
  * }} props
+ *
+ * Column fields beyond the above: `titleHint` (header tooltip), `align`, `width`. A column
+ * without `render` shows `row[col.id]`; sorting compares `row[col.id]` with `<`/`>`, so
+ * give a sortable column a plain comparable value. `onRowClick` is ignored when `selectable`.
+ * `onBulkAction` resolves with `{ succeeded: id[], failed: {id, error}[], message? }`; ids are
+ * `getRowKey` values.
  */
 export default function AdminTable({
   rows,
@@ -117,9 +124,8 @@ export default function AdminTable({
   // Provide this prop only when the consumer is fetching one page at a time
   // from the server. When set:
   //   - A pagination footer renders below the table.
-  //   - Client-side search is suppressed (it would only filter the current
-  //     page, which is misleading). The consumer can still pass
-  //     `searchable: true` for the small-table case where it makes sense.
+  //   - Client-side search is suppressed even if `searchable` is passed (it would
+  //     only filter the current page, which is misleading).
   //   - Client-side header sort still works on the current page only;
   //     consumers with stable server ordering should pass `sortable: false`
   //     on each column to avoid that confusion.
@@ -200,6 +206,8 @@ export default function AdminTable({
 
   const dismissToast = useCallback(() => setToast(null), []);
 
+  // Lets the toast's Retry button call the latest dispatchAction (the toast object is
+  // created inside dispatchAction, so it cannot reference its own successor directly).
   const dispatchActionRef = useRef(null);
 
   const dispatchAction = useCallback(
@@ -226,16 +234,10 @@ export default function AdminTable({
         } else if (nFail > 0) {
           // Partial or full failure — keep failed rows selected
           const failedIds = new Set((result.failed ?? []).map((f) => f.id));
-          const succeededIds = new Set(result.succeeded ?? []);
 
-          // Remove succeeded rows from selection, keep failed
-          const nextSelected = targetKeys.filter(
-            (k) => !succeededIds.has(k) || failedIds.has(k)
-          );
-
-          // Reset selection to only failed rows
+          // Reset selection to only the failed rows
           clear();
-          nextSelected.forEach((k) => {
+          targetKeys.forEach((k) => {
             if (failedIds.has(k)) toggle(k);
           });
 

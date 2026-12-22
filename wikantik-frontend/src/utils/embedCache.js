@@ -1,7 +1,8 @@
 import { api } from '../api/client';
 
 // Promise cache keyed `${page}#${section}`: dedupes concurrent requests and survives re-renders.
-// Shared by the preview pane's WikiEmbed and the editor's live-preview embed widget.
+// Shared by the preview pane's WikiEmbed and the editor's live-preview embed widget. Not size-bounded: it holds one
+// small promise per distinct page/section embedded in the session, and WikiEmbed empties it (clearEmbedCache) on load.
 const cache = new Map();
 
 /** Drop every cached embed so the next load re-fetches. */

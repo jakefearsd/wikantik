@@ -20,6 +20,11 @@ function insideCodeOrLink(text, from, to) {
   return false;
 }
 
+/**
+ * Where `mention.phrase` sits in `text` now: the recorded `[from, to)` when it still holds that exact phrase,
+ * otherwise the whole-word, case-insensitive occurrence nearest `from`. Occurrences inside inline code or an
+ * existing link are skipped. Returns `{ from, to }` or null when no linkable occurrence is left (text has changed).
+ */
 export function locatePhrase(text, mention) {
   const { phrase, from, to } = mention;
   if (text.slice(from, to) === phrase && !insideCodeOrLink(text, from, to)) return { from, to };
@@ -33,6 +38,7 @@ export function locatePhrase(text, mention) {
   return best === null ? null : { from: best, to: best + phrase.length };
 }
 
+/** The markdown link `[phrase](target)`, with the phrase escaped for link text. */
 export function linkMarkup(phrase, target) {
   return `[${escapeLinkText(phrase)}](${target})`;
 }

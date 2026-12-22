@@ -1,17 +1,10 @@
 import { PRESETS, ENDPOINT_CLASSES } from './filter-state.js';
+import { stableHash } from './graph-style.js';
 
 const CLUSTER_PALETTE = [
   '#2563eb', '#dc2626', '#059669', '#d97706', '#7c3aed',
   '#db2777', '#0891b2', '#65a30d', '#ea580c', '#4f46e5',
 ];
-
-function stableHash(str) {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    hash = ((hash << 5) - hash + str.charCodeAt(i)) | 0;
-  }
-  return Math.abs(hash);
-}
 
 function colorForCluster(cluster) {
   if (!cluster) return '#94a3b8';
@@ -109,7 +102,7 @@ export function applyFilters(snapshot, state, focusNodeId = null) {
     }
   }
 
-  // 2b) Endpoint-class filter — KG dropdown. CONCEPT_ONLY removes article-typed
+  // 2b) Endpoint-class filter. CONCEPT_ONLY removes article-typed
   // nodes entirely (their edges are dropped by step 6's both-endpoints-visible
   // check). HIDE_ARTICLE_ARTICLE only acts in step 6 on edges; articles stay.
   const endpointClass = state.endpointClass ?? ENDPOINT_CLASSES.ALL;

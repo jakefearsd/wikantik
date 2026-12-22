@@ -20,6 +20,10 @@ function readDrafts(login) {
   return out;
 }
 
+/**
+ * The signed-in user's saved editor drafts, newest first (`{ pageId, title, savedAt }`), read from localStorage once, on
+ * mount: empty unless `enabled` and `login` are set. `removeDraft(pageId)` deletes one and re-reads the list.
+ */
 export function useDrafts({ login, enabled }) {
   const active = enabled && !!login;
   const [drafts, setDrafts] = useState(() => (active ? readDrafts(login) : []));

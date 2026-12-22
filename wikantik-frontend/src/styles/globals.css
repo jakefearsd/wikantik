@@ -44,14 +44,10 @@
   --warning: #b8860b;
   --warning-bg: #fef8f0;
 
-  /* Legacy aliases for the semantic state colours. Components were written
-     against these names, which were never defined anywhere, so every such rule
-     silently fell through to its hardcoded fallback - four different reds across
-     the app, and none of them changed in dark mode. Aliasing here is enough:
-     custom properties substitute at computed-value time, so these track the
-     dark-theme overrides below without being redeclared there.
-     Structural names that used to be undefined (--surface, --color-border, --radius, ...) are no longer
-     read anywhere: consumers use the real tokens, and tokensUsage.test.js fails on any new undeclared var(). */
+  /* Aliases for the semantic state colours, kept because components read these names. They are not
+     redeclared in the dark theme: custom properties substitute at computed-value time, so each alias
+     follows the dark override of the token it points at.
+     Consumers must read declared tokens only: tokensUsage.test.js fails on any undeclared var(). */
   --color-danger: var(--danger);
   --color-danger-text: var(--danger);
   --error: var(--danger);
@@ -88,6 +84,8 @@
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
+  /* Syntax-highlight colours (code blocks, the editor) and callout accents (Obsidian-style callouts;
+     --callout-bg-mix is the share of the accent in the callout background). Both are redefined for dark below. */
   --code-keyword: #7c3aed; --code-string: #0b7a3e; --code-number: #b35c00; --code-comment: #8a8580;
   --code-title: #1f5fbf;   --code-type: #a1307e;   --code-attr: #7a5c00;
   --callout-note: #4a76c9; --callout-abstract: #2aa6a6; --callout-info: #4a76c9; --callout-todo: #4a76c9;
@@ -452,11 +450,9 @@ button.sidebar-link {
   overflow: hidden;
 }
 
-/* Search-dialog family pads its own content box here (globals is always
-   loaded) instead of relying on the admin.css .modal-content padding, which
-   isn't present on every route. Overriding it also prevents the double
-   padding that occurred when admin.css *was* loaded. Keeps the New Article /
-   Login / rename / delete dialogs single-padded everywhere. */
+/* The search-dialog family pads its own content box here: globals.css always loads, admin.css (which gives
+   .modal-content its padding) does not load on every route. This rule outranks that padding, so the New Article /
+   Login / rename / delete dialogs are padded once on every route. */
 .modal-content.search-dialog {
   padding: var(--space-xl);
 }
@@ -577,6 +573,7 @@ dialog.modal-dialog {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: 0 20px 60px var(--shadow-strong);
+  /* vh first: the fallback for browsers without dvh (which excludes the mobile browser's collapsing toolbar) */
   max-height: calc(100vh - 2 * var(--space-md));
   max-height: calc(100dvh - 2 * var(--space-md));
   overflow-y: auto;
@@ -839,8 +836,6 @@ dialog.modal-dialog.guard-dialog {
   letter-spacing: 0.02em;
 }
 
-/* Cluster declaration line — shown only to users who can edit (ClusterDeclarationDesign
-   Phase 3). Deliberately quiet: it states a structural fact, it is not an alert. */
 a.tag {
   text-decoration: none;
 }
@@ -850,6 +845,8 @@ a.tag:hover {
   color: var(--sage-light);
 }
 
+/* Cluster declaration line: shown only to users who can edit (ClusterDeclarationDesign). Deliberately quiet:
+   it states a structural fact, it is not an alert. */
 .cluster-declaration {
   display: inline-block;
   padding: 2px 10px;
@@ -859,10 +856,10 @@ a.tag:hover {
   background: var(--sage-light);
   color: var(--sage);
   border: 1px dashed var(--sage);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
-/* Secondary cluster memberships (ClusterDeclarationDesign Phase 5, multi-membership). The
+/* Secondary cluster memberships (ClusterDeclarationDesign, multi-membership). The
    primary chip above still drives placement/breadcrumbs at full weight; these render smaller
    and muted right after it so a reader can tell primary from secondary at a glance. */
 .cluster-memberships-secondary {
@@ -934,9 +931,8 @@ a.tag:hover {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   overflow: hidden;
-  /* Fixed height so both panes share one bounded, internally-scrolling region
-     (was min-height:60vh, which let the left pane grow unbounded and left the
-     preview clipped at 70vh). */
+  /* Fixed height so both panes share one bounded, internally-scrolling region (a min-height would let the
+     left pane grow unbounded and leave the preview clipped). */
   height: 75vh;
 }
 
@@ -1037,7 +1033,7 @@ a.tag:hover {
   margin-bottom: var(--space-md);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: transparent; /* --surface-secondary was never defined; keep the rendered look */
+  background: transparent; /* the pane's own background shows through */
 }
 .editor-frontmatter-toggle {
   display: flex;
@@ -1102,7 +1098,7 @@ a.tag:hover {
 }
 
 /* ============================================================
-   Editor Formatting Toolbar (#18)
+   Editor Formatting Toolbar
    ============================================================ */
 
 .editor-format-toolbar {
@@ -1206,7 +1202,7 @@ a.tag:hover {
 }
 
 /* ============================================================
-   Editor Drop-zone hint (#22)
+   Editor Drop-zone hint
    ============================================================ */
 
 .editor-dropzone-hint {
@@ -1572,7 +1568,7 @@ a[data-attachment-missing] {
   font-family: var(--font-mono, monospace);
 }
 
-/* Collaborative editing (Phase 3): draft banner, publish dialog, contributor list */
+/* Collaborative editing: draft banner, publish dialog, contributor list */
 .collab-draft-banner { flex-wrap: wrap; }
 .collab-draft-banner-actions { display: flex; gap: var(--space-xs); flex-wrap: wrap; }
 .collab-contributors { font-weight: 600; }
@@ -1623,14 +1619,14 @@ a[data-attachment-missing] {
 
 @media (max-width: 768px) {
   .app-sidebar {
-    /* Leave 30px tab always visible on left edge */
+    /* Leave the tab (--sidebar-tab-width) always visible on the left edge */
     transform: translateX(calc(-1 * (var(--sidebar-width) - var(--sidebar-tab-width))));
   }
   .app-sidebar.open {
     transform: translateX(0);
   }
   .app-main {
-    /* Reserve the 30px tab; content never slides under it */
+    /* Reserve the tab strip; content never slides under it */
     margin-left: var(--sidebar-tab-width);
   }
   .app-content {
@@ -1639,17 +1635,14 @@ a[data-attachment-missing] {
   .editor-container {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* Show the tap handle in the visible 35px strip */
+  /* Show the tap handle in the visible tab strip */
   .sidebar-tab-handle {
-    /* Reset default <button> chrome — order matters: these must precede the
-       specific overrides below so padding-top/background/border-right/color
-       win the cascade for the sub-properties they target. */
+    /* Reset default <button> chrome. The padding and border shorthands must precede padding-top and
+       border-right below, so those longhands win for the one side they set. */
     margin: 0;
     padding: 0;
     border: none;
-    background: none;
     font: inherit;
-    color: inherit;
     -webkit-appearance: none;
     appearance: none;
     display: flex;
@@ -1689,10 +1682,6 @@ a[data-attachment-missing] {
   .app-sidebar.open .sidebar-tab-handle {
     display: none;
   }
-  /* Remove the old floating hamburger — no longer needed */
-  .mobile-hamburger {
-    display: none !important;
-  }
 }
 
 /* ---- Update toast ---- */
@@ -1718,7 +1707,7 @@ a[data-attachment-missing] {
   border: 1px solid rgba(255, 255, 255, 0.6);
   color: #fff;
   padding: 0.2rem 0.6rem;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-family: var(--font-ui);
   font-size: 0.8rem;
@@ -1795,7 +1784,7 @@ a[data-attachment-missing] {
 .personal-zone {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: var(--space-sm);
+  border-radius: var(--radius-md);
   padding: var(--space-sm);
   margin: var(--space-md) 0;
 }
@@ -1843,7 +1832,7 @@ a[data-attachment-missing] {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: var(--space-xs);
+  border-radius: var(--radius-sm);
   padding: var(--space-sm);
   margin-bottom: var(--space-sm);
   font-size: 0.85rem;
@@ -1979,7 +1968,7 @@ a[data-attachment-missing] {
 }
 
 /* ============================================================
-   Breadcrumbs (#7)
+   Breadcrumbs
    ============================================================ */
 
 .breadcrumbs {
@@ -2056,13 +2045,13 @@ a[data-attachment-missing] {
   font-weight: 500;
   padding: 1px 6px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--text-muted);
   background: transparent;
 }
 
 /* ============================================================
-   Table of Contents (#8)
+   Table of Contents
    ============================================================ */
 
 .page-toc-wrapper {
@@ -2248,7 +2237,7 @@ a[data-attachment-missing] {
   }
 }
 
-/* ── Heading anchor links (#13) ───────────────────────────────────── */
+/* ── Heading anchor links ───────────────────────────────────────── */
 .heading-anchor {
   display: inline-block;
   margin-left: 0.4em;
@@ -2267,7 +2256,7 @@ h3:focus-within .heading-anchor {
 }
 
 /* ============================================================
-   #39 – Extracted inline styles
+   Per-component classes (formerly inline styles)
    ============================================================ */
 
 /* UserBadge */
@@ -2503,7 +2492,7 @@ h3:focus-within .heading-anchor {
 }
 
 /* ============================================================
-   Search facets (#filters) — left rail on the results page
+   Search facets — left rail on the results page
    ============================================================ */
 
 .search-layout {
@@ -2614,7 +2603,7 @@ h3:focus-within .heading-anchor {
 }
 
 /* ============================================================
-   #53 — Stagger-in entrance animation for list/result items
+   Stagger-in entrance animation for list/result items
    ============================================================ */
 
 @keyframes stagger-slide-in {
@@ -2641,7 +2630,7 @@ h3:focus-within .heading-anchor {
   font: inherit;
   padding: 0.35rem 0.5rem;
   border: 1px solid var(--control-border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--text);
 }
@@ -2667,7 +2656,7 @@ h3:focus-within .heading-anchor {
   max-height: 14rem;
   overflow-y: auto;
   border: 1px solid var(--control-border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   color: var(--text);
   box-shadow: 0 4px 12px var(--shadow-strong);
@@ -2682,7 +2671,7 @@ h3:focus-within .heading-anchor {
   align-items: center;
   padding: 0.25rem;
   border: 1px solid var(--control-border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--text);
 }
@@ -2690,7 +2679,8 @@ h3:focus-within .heading-anchor {
 /* The field sits inside the bordered .ui-taginput box, which owns the background. */
 .ui-taginput-field { flex: 1 1 6rem; min-width: 6rem; border: none; padding: 0.25rem; background: transparent; }
 .ui-taginput-field:focus-visible { outline: none; }
-/* The borderless field hides its own outline, so the box shows a 2px accent ring instead of a 1px border change. */
+/* The borderless field hides its own outline, so the box draws the focus ring: the accent border above plus this 1px
+   shadow make a 2px ring. */
 .ui-taginput:focus-within { box-shadow: 0 0 0 1px var(--accent); }
 .ui-tabs-list { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--border, #ccc); overflow-x: auto; max-width: 100%; }
 .ui-tab {
@@ -2744,13 +2734,13 @@ h3:focus-within .heading-anchor {
 .fm-input { width: 100%; }
 .fm-textarea {
   font: inherit; width: 100%; min-height: 4rem; padding: var(--space-sm);
-  border: 1px solid var(--control-border); border-radius: 4px; background: var(--bg); color: var(--text);
+  border: 1px solid var(--control-border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text);
 }
 .fm-textarea:focus { border-color: var(--accent); }
 /* Cluster: chips plus a borderless entry field inside one control-styled box (same look as .ui-taginput). */
 .fm-cluster {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; padding: 0.25rem;
-  border: 1px solid var(--control-border); border-radius: 4px; background: var(--bg); color: var(--text);
+  border: 1px solid var(--control-border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text);
 }
 .fm-cluster:focus-within { border-color: var(--accent); }
 .fm-cluster-field {
@@ -2771,7 +2761,7 @@ h3:focus-within .heading-anchor {
 .fm-violation-warning { color: var(--warning); }
 .fm-apply-suggestion {
   font: inherit; font-size: 0.75rem; padding: 0.1rem 0.4rem; cursor: pointer;
-  border: 1px solid var(--border); border-radius: 4px; background: var(--code-bg); color: var(--text); white-space: nowrap;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--code-bg); color: var(--text); white-space: nowrap;
 }
 .fm-pagerefs { display: flex; flex-direction: column; gap: var(--space-xs); }
 .fm-pagerefs-chips { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
@@ -2797,11 +2787,10 @@ h3:focus-within .heading-anchor {
 .fm-meta-item { max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fm-meta-item:not(:last-child)::after { content: '·'; margin: 0 var(--space-sm); color: var(--border); }
 .fm-meta-label { font-weight: 600; color: var(--text-secondary); }
-.fm-raw-textarea { font-family: var(--font-mono); width: 100%; min-height: 12rem; padding: var(--space-sm); border: 1px solid var(--control-border); border-radius: 4px; background: var(--bg); color: var(--text); }
+.fm-raw-textarea { font-family: var(--font-mono); width: 100%; min-height: 12rem; padding: var(--space-sm); border: 1px solid var(--control-border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); }
 .fm-raw-error { color: var(--danger); font-size: 0.8rem; }
 
-/* Derived-page badge — marks search results synced from an external source
-   (Task 17). Shared by search results, sidebar, and admin surfaces. */
+/* Derived-page badge — marks search results synced from an external source. Shared by search results, sidebar, and admin surfaces. */
 .derived-badge { display: inline-block; margin-left: 0.3rem; font-size: 0.8em;
   opacity: 0.7; cursor: help; }
 
@@ -3072,7 +3061,7 @@ h3:focus-within .heading-anchor {
 .cm-external-change { background-color: rgba(250, 204, 21, 0.35); transition: background-color 1s; }
 /* the presence bar sits inside the toolbar's status chip: no second border, and it may wrap on narrow screens */
 .collab-status:has(.collab-presence) { white-space: normal; }
-/* Co-edited frontmatter (A14): who changed my focused field, and an outside change my value was kept over */
+/* Co-edited frontmatter: who changed my focused field, and an outside change my value was kept over */
 .fm-remote-changed, .fm-external-conflict {
   display: inline-block; margin-top: 2px; font-size: 0.75rem; color: var(--warning);
 }

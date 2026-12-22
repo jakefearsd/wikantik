@@ -146,6 +146,13 @@ function ThreadCard({
   );
 }
 
+/**
+ * Side drawer of reader comment threads, filtered by `statusFilter` ('open' | 'resolved' | 'dismissed' | 'all').
+ * It owns no data: `threads`, the filter and the focused thread come from the page view, which also handles the
+ * callbacks (`onReply(threadId, text)`, `onResolve/onReopen/onDeleteThread/onFocusThread(threadId)`).
+ * `detachedIds` lists threads whose anchor text is no longer on the page; they are shown apart and cannot be
+ * replied to. `canMention` enables the @-picker (directory is signed-in only); `currentUserId` marks own comments.
+ */
 export default function CommentsDrawer({
   open, threads, detachedIds = [], statusFilter, canModerate = false,
   canMention = false, focusedThreadId = null, mentionNames = {}, currentUserId = null,

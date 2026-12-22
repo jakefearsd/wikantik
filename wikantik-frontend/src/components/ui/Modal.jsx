@@ -31,6 +31,7 @@ export const MODAL_OPENED_EVENT = 'wikantik:modal-opened';
  *   children   {React.ReactNode}
  *   labelledBy {string}         id of the element that labels this dialog.
  *   className  {string}         Optional extra class on the dialog element.
+ *   testId     {string}         Optional data-testid on the dialog element.
  *   style      {object}         Optional inline style on the dialog element.
  */
 export default function Modal({ isOpen, onClose, children, labelledBy, className, testId, style }) {

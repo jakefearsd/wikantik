@@ -6,6 +6,12 @@ import { useEditorCursor } from '../../hooks/useEditorCursor';
 
 const OUTLINE_DEBOUNCE_MS = 300;
 
+/**
+ * The editor's side rail: a heading outline (from `body`, debounced; the entry holding the caret's top line is
+ * marked current) and the page's backlinks (none for a `isNew` page). `open`/`onToggle` are controlled by the
+ * host; `onJump(line)` receives a heading's source line; `cursorStore` feeds the caret line; `children` render
+ * below the backlinks.
+ */
 export default function EditorRail({ body, pageName, isNew, cursorStore, open, onToggle, onJump, children }) {
   const debounced = useDebouncedValue(body, OUTLINE_DEBOUNCE_MS);
   const outline = useMemo(() => headingsFromMarkdown(debounced).filter((h) => h.level <= 4), [debounced]);

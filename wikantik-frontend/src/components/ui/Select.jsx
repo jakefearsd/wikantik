@@ -1,5 +1,7 @@
 // Select.jsx
 // Thin styled wrapper over a native <select>. options may be strings or {value,label}.
+// `onChange` receives the new value string. A non-null `placeholder` adds a leading option with
+// value '' (so an unset `value` shows it); `null`/`undefined` adds none.
 export default function Select({
   value,
   options = [],

@@ -1,3 +1,8 @@
+/**
+ * Rail section listing page names mentioned in the text without a link. `status` is 'warming' (index not ready),
+ * 'error', 'ok' or anything else for a scan in progress; `mentions` is `[{ target, title, phrase, line, context }]`.
+ * `onLink(m)`, `onIgnore(m)` and `onJump(m)` receive the mention; `onRetry()` is offered after an error.
+ */
 export default function UnlinkedMentionsPanel({ status, mentions, onLink, onIgnore, onJump, onRetry }) {
   let body;
   if (status === 'warming') body = <p className="editor-rail-empty">Mentions available shortly</p>;

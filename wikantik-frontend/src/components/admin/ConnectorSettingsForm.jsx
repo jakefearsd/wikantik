@@ -3,7 +3,12 @@
 // Renders the per-type config fields (from CONNECTOR_TYPES[type].fields) plus
 // the common fields shared by every connector (enabled/syncIntervalHours/
 // cluster/defaultTags/pagePrefix). Shared between ConnectorDetailPage's
-// Settings tab and the connector-creation wizard (Task 22).
+// Settings tab and AddConnectorWizard.
+//
+// `initialValues` is read once, on mount: later changes to the prop do not reset the
+// form (remount it, e.g. with a key, to load different values). `errors` maps field
+// names (config field names, or enabled/syncIntervalHours/cluster/defaultTags/pagePrefix)
+// to server-side messages. `readOnly` disables every input and hides the submit button.
 //
 // PUT is full-replace: onSubmit is always called with the COMPLETE body —
 // { config: {...all fields...}, enabled, syncIntervalHours, cluster,

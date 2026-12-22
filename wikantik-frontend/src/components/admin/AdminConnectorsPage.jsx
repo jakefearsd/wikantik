@@ -1,11 +1,9 @@
 // AdminConnectorsPage.jsx
 //
-// Connectors admin list page (T19 of the connector-admin-ui plan). Loads
-// api.connectors.list() — { syncingEnabled, credentialStoreEnabled, connectors[] }
-// — and renders a table with a per-row Sync Now action. Detail/create flows
-// (connectors/:id, connectors/new) are owned by later tasks; the Add Connector
-// button here just navigates, it's fine for the target route to 404 until
-// those ship.
+// Connectors admin list page. Loads api.connectors.list() — { syncingEnabled,
+// credentialStoreEnabled, connectors[] } — and renders a table with per-row Sync Now (and, for rows defined in
+// the properties file, Import) actions. The detail (connectors/:id) and create (connectors/new) views are
+// separate routes; this page only links to them.
 import { useState } from 'react';
 import { useAdminResource } from '../../queries/admin';
 import { useNavigate, Link } from 'react-router-dom';
@@ -47,21 +45,23 @@ export default function AdminConnectorsPage() {
 
   const goToWizard = () => navigate('/admin/connectors/new');
 
-  const handleSync = async (id) => {
-    setRowMessages((prev) => {
+  // Runs one row action: clears the row's old message, marks the row busy in `setBusyIds`, reloads the list on
+  // success and shows a failure (e.g. a 409 "sync already running") under the row via `setMessages`.
+  const runRowAction = async (id, action, setBusyIds, setMessages) => {
+    setMessages((prev) => {
       if (!(id in prev)) return prev;
       const next = { ...prev };
       delete next[id];
       return next;
     });
-    setSyncingIds((prev) => new Set(prev).add(id));
+    setBusyIds((prev) => new Set(prev).add(id));
     try {
-      await api.connectors.sync(id);
+      await action(id);
       await load();
     } catch (err) {
-      setRowMessages((prev) => ({ ...prev, [id]: err.message || String(err) }));
+      setMessages((prev) => ({ ...prev, [id]: err.message || String(err) }));
     } finally {
-      setSyncingIds((prev) => {
+      setBusyIds((prev) => {
         const next = new Set(prev);
         next.delete(id);
         return next;
@@ -69,27 +69,8 @@ export default function AdminConnectorsPage() {
     }
   };
 
-  const handleImport = async (id) => {
-    setImportMessages((prev) => {
-      if (!(id in prev)) return prev;
-      const next = { ...prev };
-      delete next[id];
-      return next;
-    });
-    setImportingIds((prev) => new Set(prev).add(id));
-    try {
-      await api.connectors.importFromProperties(id);
-      await load();
-    } catch (err) {
-      setImportMessages((prev) => ({ ...prev, [id]: err.message || String(err) }));
-    } finally {
-      setImportingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
-    }
-  };
+  const handleSync = (id) => runRowAction(id, api.connectors.sync, setSyncingIds, setRowMessages);
+  const handleImport = (id) => runRowAction(id, api.connectors.importFromProperties, setImportingIds, setImportMessages);
 
   const columns = [
     {

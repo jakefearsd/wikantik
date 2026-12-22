@@ -1,3 +1,6 @@
+// Inline SVG polyline of `values` scaled to its own min/max (a flat series draws along
+// the bottom edge). Non-numeric and non-finite entries are dropped; fewer than two usable
+// points renders an empty, aria-hidden <svg>. `stroke` is any CSS colour.
 export default function Sparkline({ values, width = 120, height = 24, stroke = 'currentColor' }) {
   const cleaned = (values || []).filter(v => typeof v === 'number' && Number.isFinite(v));
   if (cleaned.length < 2) {

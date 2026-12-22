@@ -2,12 +2,10 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 const STORAGE_KEY = 'wikantik-theme';
 
-// Module-level shared state so every useDarkMode() consumer stays in sync.
-// Previously each instance held its own useState, so toggling the theme in the
-// sidebar never updated the editor's instance — CodeMirror kept its old theme
-// until a full refresh re-read localStorage. `current` is a genuine external
-// store (mutated outside React, by toggle()), so it's read via
-// useSyncExternalStore rather than an effect that calls setState.
+// Module-level shared state so every useDarkMode() consumer stays in sync: a toggle in the sidebar must reach the
+// editor's instance too (CodeMirror takes its theme from it). `current` is a genuine external store (mutated
+// outside React, by toggle()), so it's read via useSyncExternalStore rather than an effect that calls setState.
+// null until first read, then true for dark.
 const listeners = new Set();
 let current = null;
 

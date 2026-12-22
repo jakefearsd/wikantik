@@ -234,6 +234,30 @@ class SessionMonitorCITest {
         }
     }
 
+    @Test
+    void containerCreatedListenerStillFiresSessionExpiredOnTheEnginesMonitor() {
+        final HttpSession httpSession = mock( HttpSession.class );
+        when( httpSession.getId() ).thenReturn( "container-expire-" + System.nanoTime() );
+        monitor.find( httpSession );
+
+        final boolean[] eventFired = { false };
+        final WikiEventListener listener = event -> {
+            if ( event instanceof WikiSecurityEvent wse
+                    && wse.getType() == WikiSecurityEvent.SESSION_EXPIRED ) {
+                eventFired[0] = true;
+            }
+        };
+        monitor.addWikiEventListener( listener );
+        try {
+            // web.xml makes the container create its own listener instance, bound to no engine.
+            new SessionMonitor().sessionDestroyed( new HttpSessionEvent( httpSession ) );
+
+            assertTrue( eventFired[0], "listeners of the engine's monitor must hear SESSION_EXPIRED on container expiry" );
+        } finally {
+            monitor.removeWikiEventListener( listener );
+        }
+    }
+
     // ---- addWikiEventListener / removeWikiEventListener: no exception ----
 
     @Test

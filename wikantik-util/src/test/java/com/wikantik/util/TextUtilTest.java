@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.stream.Stream;
+import java.util.concurrent.TimeUnit;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -894,5 +895,11 @@ public class TextUtilTest {
         assertEquals( "\\u1234", TextUtil.native2Ascii( "ሴ" ) );
         assertEquals( "\\uABCD", TextUtil.native2Ascii( "ꯍ" ) );
         assertEquals( "caf\\u00E9", TextUtil.native2Ascii( "café" ) );
+    }
+
+    @org.junit.jupiter.api.Timeout( value = 10, unit = TimeUnit.SECONDS )
+    @Test
+    void replaceStringCaseUnsensitiveWithAnEmptySearchTextReturnsTheInputUnchanged() {
+        assertEquals( "Hello", TextUtil.replaceStringCaseUnsensitive( "Hello", "", "x" ) );
     }
 }

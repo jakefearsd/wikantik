@@ -30,10 +30,10 @@ import com.wikantik.mcp.AbstractMcpTool;
  * {@code McpServerInitializer} then forwards to every
  * {@link AuthorConfigurable} tool before each call.
  *
- * <p><strong>Thread safety:</strong> one tool instance serves every client, so the author is a single shared
- * value: the latest client to call wins, and two clients calling concurrently can be credited with each other's
- * writes. The field is {@code volatile} so a call sees the latest value, nothing more. Attribution that must be
- * exact reads {@link CallerIdentity} instead.
+ * <p><strong>Thread safety:</strong> one tool instance serves every client, so the author of a call is the client
+ * name bound to that call by {@link CallerIdentity}, never a value kept on the tool. The field set by
+ * {@link #setDefaultAuthor} is only the fallback for a call that has no client name (tests, or a client that sent
+ * none); {@code McpServerInitializer} no longer writes it.
  *
  * <p>Also extends {@link AbstractMcpTool} so the three write-side tools that need
  * this author mixin ({@code mark_page_verified}, {@code update_page}, {@code write_pages})
@@ -42,7 +42,7 @@ import com.wikantik.mcp.AbstractMcpTool;
  */
 public abstract class DefaultAuthorTool extends AbstractMcpTool implements AuthorConfigurable {
 
-    private volatile String defaultAuthor = "mcp-agent";
+    private volatile String defaultAuthor = CallerIdentity.DEFAULT_AUTHOR;
 
     @Override
     public final void setDefaultAuthor( final String author ) {
@@ -51,7 +51,9 @@ public abstract class DefaultAuthorTool extends AbstractMcpTool implements Autho
         }
     }
 
+    /** The calling client's name, or the fallback set by {@link #setDefaultAuthor} when the call has none. */
     protected final String getDefaultAuthor() {
-        return defaultAuthor;
+        final String caller = CallerIdentity.clientName();
+        return caller != null ? caller : defaultAuthor;
     }
 }

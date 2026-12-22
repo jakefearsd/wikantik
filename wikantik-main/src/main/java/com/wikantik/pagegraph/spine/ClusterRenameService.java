@@ -236,7 +236,8 @@ public final class ClusterRenameService {
         if ( page == null ) {
             throw new IllegalStateException( "page not found" );
         }
-        final ParsedPage parsed = FrontmatterParser.parse( pageManager.getPureText( page ) );
+        final String currentText = pageManager.getPureText( page );
+        final ParsedPage parsed = FrontmatterParser.parse( currentText );
         final Map< String, Object > metadata = new LinkedHashMap<>( parsed.metadata() );
         final Object rawCluster = metadata.get( "cluster" );
         if ( rawCluster instanceof List< ? > ) {
@@ -255,6 +256,8 @@ public final class ClusterRenameService {
                                         .author( actor )
                                         .changeNote( "cluster " + change.fromCluster()
                                                              + " -> " + change.toCluster() )
+                                        // an edit saved since the read is reported as a failure to retry, not overwritten
+                                        .expectedContentHash( PageSaveHelper.computeContentHash( currentText ) )
                                         .build() );
     }
 }

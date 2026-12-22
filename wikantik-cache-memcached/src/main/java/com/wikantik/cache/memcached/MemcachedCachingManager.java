@@ -126,7 +126,7 @@ public class MemcachedCachingManager implements CachingManager, Initializable {
         }
         for( final String name : List.of( CACHE_ATTACHMENTS, CACHE_ATTACHMENTS_COLLECTION,
                 CACHE_ATTACHMENTS_DYNAMIC, CACHE_DOCUMENTS, CACHE_PAGES,
-                CACHE_PAGES_HISTORY, CACHE_PAGES_TEXT, CACHE_HTML ) ) {
+                CACHE_PAGES_HISTORY, CACHE_PAGES_TEXT, CACHE_HTML, CACHE_FOR_AGENT ) ) {
             registerCache( name );
         }
     }

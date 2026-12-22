@@ -251,8 +251,11 @@ public class AdminUserResource extends RestServletBase {
         try {
             final UserProfile profile = getUserDatabase().findByLoginName( loginName );
             sendJson( response, profileToMap( profile ) );
-        } catch ( final Exception e ) {
+        } catch ( final com.wikantik.auth.NoSuchPrincipalException e ) {
             sendNotFound( response, "User not found: " + loginName );
+        } catch ( final Exception e ) {
+            LOG.error( "Failed to load user {}: {}", loginName, e.getMessage(), e );
+            sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to load user: " + loginName );
         }
     }
 

@@ -33,7 +33,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 /** MCP tool — filtered page listing by type, cluster, tag(s), and freshness. */
 public class ListPagesByFilterTool extends AbstractMcpTool {
@@ -123,11 +122,28 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
                 Optional.ofNullable( (String) arguments.get( "updated_since" ) ).map( Instant::parse ),
                 arguments.get( "limit" ) instanceof Number n ? n.intValue() : 100,
                 Optional.ofNullable( (String) arguments.get( "cursor" ) ) );
-        final List< PageDescriptor > pages = service.listPagesByFilter( filter );
         // Guest view-ACL: the MCP surface has no caller identity, so only publicly-viewable pages are returned (see PageViewGate).
-        final List< PageDescriptor > filtered = pages.stream()
-                .filter( d -> viewGate.canView( d.slug() ) )
-                .collect( Collectors.toList() );
+        // The limit counts pages the caller may see, so hidden pages must not use up its slots: walk the index in
+        // canonical-id order, past hidden pages, until `limit` visible ones are collected or the index is exhausted.
+        final List< PageDescriptor > filtered = new ArrayList<>();
+        StructuralFilter next = filter;
+        while ( filtered.size() < filter.limit() ) {
+            final List< PageDescriptor > batch = service.listPagesByFilter( next );
+            for ( final PageDescriptor d : batch ) {
+                if ( filtered.size() < filter.limit() && viewGate.canView( d.slug() ) ) {
+                    filtered.add( d );
+                }
+            }
+            if ( batch.size() < next.limit() ) {
+                break;
+            }
+            final String last = batch.get( batch.size() - 1 ).canonicalId();
+            if ( next.cursor().map( last::equals ).orElse( false ) ) {
+                break;   // the index did not advance: never loop
+            }
+            next = new StructuralFilter( filter.type(), filter.cluster(), filter.tags(), filter.updatedSince(),
+                    filter.limit(), Optional.of( last ) );
+        }
         return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON,
                 Map.of( "pages", filtered, "count", filtered.size() ) );
     }

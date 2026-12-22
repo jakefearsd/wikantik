@@ -43,9 +43,9 @@ import java.util.Map;
  * page save (the filter manager's POST_SAVE_END, so a failing post-save filter suppresses it) and page rename. Anything else, including
  * group cache reloads, is ignored. Page reads are not recorded here; see {@link AuditReadPolicy}.
  * A re-save of identical text and writes through {@code putPageText} run no filters and fire no
- * save event, so they leave no {@code page.save} row. Page deletion and rename events carry no actor, so
- * those rows are recorded with actor type {@code system} and no principal; a save row has the login of
- * the authenticated user, or {@code system} when there is none.
+ * save event, so they leave no {@code page.save} row. Rename events carry no actor, so
+ * those rows are recorded with actor type {@code system} and no principal; a save or delete row has the login of
+ * the user or agent that caused it, or {@code system} when there is none (a delete the system makes itself).
  * Recording is fire-and-forget: if the audit store is unavailable the entry is queued, retried by the
  * writer and, failing that, dropped, but the audited operation is never failed or delayed.</p>
  */

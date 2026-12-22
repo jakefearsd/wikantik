@@ -265,6 +265,16 @@ public abstract class AbstractFileProvider implements PageProvider {
     }
 
     /**
+     *  The file a page moved from {@code fromFile} to the name {@code to} occupies: the destination keeps the
+     *  source's extension, so a Markdown page stays {@code .md} and a legacy page stays {@code .txt}. ({@link #findPage}
+     *  would answer {@code .txt} for a name with no file yet, turning every renamed Markdown page into a {@code .txt}.)
+     */
+    protected File moveTargetFor( final File fromFile, final String to ) {
+        final String ext = fromFile.getName().endsWith( MARKDOWN_EXT ) ? MARKDOWN_EXT : FILE_EXT;
+        return new File( pageDirectory, mangleName( to ) + ext );
+    }
+
+    /**
      *  Determines the file extension for a given page based on which file exists.
      *  <p>
      *  Uses an internal cache to avoid redundant filesystem existence checks.

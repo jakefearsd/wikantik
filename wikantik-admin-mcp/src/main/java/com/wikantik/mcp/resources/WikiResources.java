@@ -198,11 +198,8 @@ public class WikiResources {
         return new McpServerFeatures.SyncResourceSpecification( resource, ( exchange, request ) -> {
             final Set< Page > recentChanges = pageManager.getRecentChanges();
             final List< Map< String, Object > > changes = recentChanges.stream()
-                    .sorted( ( a, b ) -> {
-                        if ( b.getLastModified() == null ) return -1;
-                        if ( a.getLastModified() == null ) return 1;
-                        return b.getLastModified().compareTo( a.getLastModified() );
-                    } )
+                    .sorted( Comparator.comparing( Page::getLastModified,
+                            Comparator.nullsLast( Comparator.reverseOrder() ) ) )
                     .limit( MAX_RECENT_CHANGES )
                     .map( p -> {
                         final Map< String, Object > entry = new LinkedHashMap<>();

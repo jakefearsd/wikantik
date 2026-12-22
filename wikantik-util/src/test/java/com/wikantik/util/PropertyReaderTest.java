@@ -280,6 +280,18 @@ class PropertyReaderTest {
     }
 
     @Test
+    void twoEnvironmentNamesThatCollideAfterTheUnderscoreRewriteDoNotFailStartup() {
+        final Map< String, String > input = new HashMap<>();
+        input.put( "wikantik_a_b", "from-env-style" );
+        input.put( "wikantik.a.b", "from-dotted" );
+
+        final Map< String, String > result = PropertyReader.collectPropertiesFrom( input );
+
+        // The name written with dots is the explicit one and wins, whatever the map's iteration order.
+        Assertions.assertEquals( "from-dotted", result.get( "wikantik.a.b" ) );
+    }
+
+    @Test
     void testExpandVarsNoVarsDefined() {
         final Properties p = new Properties();
         p.put( "wikantik.test", "no vars here" );

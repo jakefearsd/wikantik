@@ -157,6 +157,9 @@ public final class TextUtil {
         if( orig == null ) {
             return null;
         }
+        if( src == null || src.isEmpty() ) {
+            return orig;   // an empty search text matches at every position and never advances
+        }
 
         final StringBuilder res = new StringBuilder();
         int start;

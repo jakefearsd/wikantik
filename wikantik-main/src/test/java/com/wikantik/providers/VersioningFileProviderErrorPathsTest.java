@@ -307,6 +307,33 @@ class VersioningFileProviderErrorPathsTest {
     }
 
     @Test
+    void testPutPageText_refusedPropertiesWrite_leavesCachedPropertiesUnchanged( @TempDir final File pageDir ) throws Exception {
+        final VersioningFileProvider provider = buildProvider( pageDir );
+        final Page page = Wiki.contents().page( engine, "CacheRefusedRecord" );
+        page.setAuthor( "alice" );
+        provider.putPageText( page, "v1" );
+        provider.putPageText( page, "v2" );
+        Assertions.assertEquals( 2, provider.getPageInfo( "CacheRefusedRecord", PageProvider.LATEST_VERSION ).getVersion() );
+
+        // Refuse only the version-properties write, the last step of a save.
+        final com.wikantik.jdbc.guard.WriteGuard refuseProps = new com.wikantik.jdbc.guard.WriteGuard() {
+            @Override public boolean isOpen() { return true; }
+            @Override public String describe() { return "test"; }
+            @Override public void check( final String what ) throws com.wikantik.jdbc.guard.WriteRefusedException {
+                if( what.startsWith( "write version properties" ) ) {
+                    throw new com.wikantik.jdbc.guard.WriteRefusedException( what, "test" );
+                }
+            }
+        };
+        try( com.wikantik.jdbc.guard.WriteGuards.Installed ignored = com.wikantik.jdbc.guard.WriteGuards.install( refuseProps ) ) {
+            Assertions.assertThrows( ProviderException.class, () -> provider.putPageText( page, "v3" ) );
+        }
+        // page.properties on disk still stops at version 2; the cache must not claim a version 3.
+        Assertions.assertEquals( 2, provider.getPageInfo( "CacheRefusedRecord", PageProvider.LATEST_VERSION ).getVersion(),
+                "a refused properties write must not leave version 3 in the cache" );
+    }
+
+    @Test
     void testDeleteVersion_latestRestoreCopyFails_throwsProviderExceptionWithCause( @TempDir final File pageDir ) throws Exception {
         final VersioningFileProvider provider = buildProvider( pageDir );
         final Page page = Wiki.contents().page( engine, "RestoreCopyFails" );

@@ -113,7 +113,13 @@ public class ScimGroupResource extends AbstractScimServlet {
         final JsonObject body = parseBody( req, resp );
         if ( body == null ) return;
 
-        final String displayName = ScimGroupMapper.readDisplayName( body );
+        final String displayName;
+        try {
+            displayName = ScimGroupMapper.readDisplayName( body );
+        } catch ( final ScimBodyException e ) {
+            sendError( resp, 400, "invalidSyntax", e.getMessage() );
+            return;
+        }
         if ( displayName == null || displayName.isBlank() ) {
             sendError( resp, 400, "invalidValue", "displayName is required" );
             return;
@@ -297,6 +303,8 @@ public class ScimGroupResource extends AbstractScimServlet {
                     login -> ScimGroupQueries.loginToUid( login, db ) ) );
         } catch ( final ScimGroupPatchApplier.UnsupportedGroupPatchException e ) {
             sendError( resp, 400, "invalidPath", e.getMessage() );
+        } catch ( final ScimBodyException e ) {
+            sendError( resp, 400, "invalidSyntax", e.getMessage() );
         } catch ( final InvalidMemberException e ) {
             sendError( resp, 400, "invalidValue", e.getMessage() );
         } catch ( final NoSuchPrincipalException e ) {
@@ -356,6 +364,9 @@ public class ScimGroupResource extends AbstractScimServlet {
         final String memberLine = String.join( "\n", loginNames );
         final Session sysSession = WikiSession.getWikiSession( engine, null );
         final Group group = gm.parseGroup( name, memberLine, true );
+        if ( loginNames.isEmpty() ) {
+            group.clear();   // parseGroup keeps the members for an empty line; here an empty list means nobody
+        }
         gm.setGroup( sysSession, group );
     }
 
@@ -398,6 +409,9 @@ public class ScimGroupResource extends AbstractScimServlet {
             return ScimGroupMapper.readMemberUids( body );
         } catch ( final ScimGroupMapper.NestedGroupUnsupportedException e ) {
             sendError( resp, 400, "invalidValue", e.getMessage() );
+            return null;
+        } catch ( final ScimBodyException e ) {
+            sendError( resp, 400, "invalidSyntax", e.getMessage() );
             return null;
         }
     }

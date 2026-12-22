@@ -107,7 +107,7 @@ public class BasicAuthFilter implements Filter {
         final HttpServletResponse resp = ( HttpServletResponse ) response;
 
         final String authHeader = req.getHeader( AUTHORIZATION );
-        if ( authHeader == null || !authHeader.startsWith( BASIC_PREFIX ) ) {
+        if ( authHeader == null || !authHeader.regionMatches( true, 0, BASIC_PREFIX, 0, BASIC_PREFIX.length() ) ) {
             chain.doFilter( request, response );
             return;
         }

@@ -129,7 +129,7 @@ public class InternalNetworkFilter implements Filter {
     /**
      * An IPv4 CIDR range, matched by bit-masking. Immutable. Also used by {@link RateLimitFilter}
      * for its exempt-address list, which catches the {@link IllegalArgumentException} thrown for an
-     * unresolvable network address. The prefix length is not range-checked: callers pass 0 to 32.
+     * unresolvable network address. A prefix length outside 0 to 32 is refused with an {@link IllegalArgumentException}.
      */
     static final class CidrRange {
 
@@ -137,6 +137,9 @@ public class InternalNetworkFilter implements Filter {
         private final int maskInt;
 
         CidrRange( final String network, final int prefixLength ) {
+            if ( prefixLength < 0 || prefixLength > 32 ) {
+                throw new IllegalArgumentException( "Invalid prefix length " + prefixLength + " for " + network + " (expected 0 to 32)" );
+            }
             try {
                 final byte[] bytes = InetAddress.getByName( network ).getAddress();
                 this.networkInt = toInt( bytes );

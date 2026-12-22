@@ -758,4 +758,39 @@ class AdminPolicyResourceTest {
         }
         return request;
     }
+
+    private String createGrantAgainstFailing( final java.sql.SQLException failure ) throws Exception {
+        final AdminPolicyResource spy = org.mockito.Mockito.spy( servlet );
+        final com.wikantik.auth.DatabasePolicy policy = org.mockito.Mockito.mock( com.wikantik.auth.DatabasePolicy.class );
+        org.mockito.Mockito.doThrow( failure ).when( policy ).insertGrant( org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any() );
+        org.mockito.Mockito.doReturn( policy ).when( spy ).getDatabasePolicy();
+        final com.google.gson.JsonObject body = new com.google.gson.JsonObject();
+        body.addProperty( "principalType", "role" );
+        body.addProperty( "principalName", "Admin" );
+        body.addProperty( "permissionType", "page" );
+        body.addProperty( "target", "*" );
+        body.addProperty( "actions", "view" );
+        final jakarta.servlet.http.HttpServletRequest request =
+                com.wikantik.HttpMockFactory.createHttpRequest( "/admin/policy" );
+        org.mockito.Mockito.doReturn( null ).when( request ).getPathInfo();
+        org.mockito.Mockito.doReturn( new java.io.BufferedReader( new java.io.StringReader( body.toString() ) ) ).when( request ).getReader();
+        final jakarta.servlet.http.HttpServletResponse response = com.wikantik.HttpMockFactory.createHttpResponse();
+        final java.io.StringWriter sw = new java.io.StringWriter();
+        org.mockito.Mockito.doReturn( new java.io.PrintWriter( sw ) ).when( response ).getWriter();
+        spy.doPost( request, response );
+        return sw.toString();
+    }
+
+    /** Only a duplicate grant is a 409; any other database failure is a 500 without internal detail. */
+    @Test
+    void testCreateGrantConflictOnlyForADuplicate() throws Exception {
+        final com.google.gson.Gson g = new com.google.gson.Gson();
+        assertEquals( 409, g.fromJson( createGrantAgainstFailing( new java.sql.SQLException( "dup", "23505" ) ),
+                com.google.gson.JsonObject.class ).get( "status" ).getAsInt() );
+        final String other = createGrantAgainstFailing( new java.sql.SQLException( "connection to secret-host refused", "08001" ) );
+        assertEquals( 500, g.fromJson( other, com.google.gson.JsonObject.class ).get( "status" ).getAsInt(), other );
+        assertFalse( other.contains( "secret-host" ), other );
+    }
 }

@@ -87,7 +87,8 @@ public interface GroupManager extends Initializable, Authorizer, WikiEventListen
      * This method does not commit the new Group to the GroupManager cache. To do that, use {@link #setGroup(Session, Group)}.
      * </p>
      * @param name the name of the group to construct
-     * @param memberLine the line of text containing the group membership list
+     * @param memberLine the group's members, one login name per line. A blank or null line keeps the members the group has; to
+     *            empty a group, call {@link Group#clear()} on the returned copy
      * @param create whether this method should create a new, empty Group if one with the requested name is not found. If <code>false</code>,
      *            groups that do not exist will cause a <code>NoSuchPrincipalException</code> to be thrown
      * @return a new, populated group

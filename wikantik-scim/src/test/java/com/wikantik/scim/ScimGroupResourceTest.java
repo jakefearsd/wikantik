@@ -545,6 +545,45 @@ class ScimGroupResourceTest {
     }
 
     @Test
+    void putWithNoMembersEmptiesTheGroup() throws Exception {
+        assertEmptied( "{\"displayName\":\"Team\",\"members\":[]}", false );
+    }
+
+    @Test
+    void patchRemovingTheLastMemberEmptiesTheGroup() throws Exception {
+        assertEmptied( "{\"Operations\":[{\"op\":\"remove\",\"path\":\"members[value eq \\\"uid-1\\\"]\"}]}", true );
+    }
+
+    /** Sends {@code body} for a group whose one member is uid-1 and checks that the group is saved without members. */
+    private void assertEmptied( final String body, final boolean patch ) throws Exception {
+        when( req.getPathInfo() ).thenReturn( "/Team" );
+        when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
+        final com.wikantik.auth.user.UserProfile user = mock( com.wikantik.auth.user.UserProfile.class );
+        when( user.getUid() ).thenReturn( "uid-1" );
+        when( user.getLoginName() ).thenReturn( "alice" );
+        when( mockDb.findByLoginName( "alice" ) ).thenReturn( user );
+        when( mockGm.getGroup( "Team" ) ).thenReturn( teamOfAlice() );
+        // The real contract: a copy of the group, whose members an empty line leaves as they are.
+        when( mockGm.parseGroup( eq( "Team" ), eq( "" ), anyBoolean() ) ).thenReturn( teamOfAlice() );
+
+        try ( org.mockito.MockedStatic< WikiSession > sessions = org.mockito.Mockito.mockStatic( WikiSession.class ) ) {
+            sessions.when( () -> WikiSession.getWikiSession( any(), any() ) ).thenReturn( mock( Session.class ) );
+            if ( patch ) resource.doPatch( req, resp ); else resource.doPut( req, resp );
+        }
+
+        final org.mockito.ArgumentCaptor< Group > saved = org.mockito.ArgumentCaptor.forClass( Group.class );
+        verify( mockGm ).setGroup( org.mockito.ArgumentMatchers.any(), saved.capture() );
+        org.junit.jupiter.api.Assertions.assertEquals( 0, saved.getValue().members().length,
+                "a member the identity provider removed must not keep the group's access" );
+    }
+
+    private static Group teamOfAlice() {
+        final Group team = new Group( "Team", "wiki" ) { };   // the constructor is protected
+        team.add( new com.wikantik.auth.WikiPrincipal( "alice" ) );
+        return team;
+    }
+
+    @Test
     void putNestedGroupMember_returns400() throws Exception {
         when( req.getPathInfo() ).thenReturn( "/TeamC" );
 

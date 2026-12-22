@@ -251,4 +251,25 @@ class PreferencesAdditionalTest {
         assertNotNull( fmt );
         assertEquals( "America/New_York", fmt.getTimeZone().getID() );
     }
+
+    @Test
+    void renderDateFallsBackToTheLocaleFormatWhenTheDateFormatPreferenceIsInvalid() {
+        final Preferences prefs = new Preferences();
+        prefs.put( "DateFormat", "bbb-not-a-pattern" ); // 'b' is not a pattern letter
+
+        final HttpSession session = mock( HttpSession.class );
+        when( session.getAttribute( Preferences.SESSIONPREFS ) ).thenReturn( prefs );
+        final HttpServletRequest req = mock( HttpServletRequest.class );
+        when( req.getSession( false ) ).thenReturn( session );
+        when( req.getLocale() ).thenReturn( Locale.US );
+        final Context ctx = mock( Context.class );
+        when( ctx.getHttpRequest() ).thenReturn( req );
+        when( ctx.getEngine() ).thenReturn( engine );
+
+        final String rendered = Preferences.renderDate( ctx, new Date(), Preferences.TimeFormat.DATETIME );
+
+        assertFalse( rendered.isEmpty() );
+        assertNotNull( Preferences.getDateFormat( ctx, Preferences.TimeFormat.DATETIME ),
+                "an unusable preference must not leave the plugins without a formatter" );
+    }
 }

@@ -630,6 +630,40 @@ public class JDBCUserDatabaseTest {
     }
 
     @Test
+    public void testLockExpiryKeepsTimeOfDay() throws WikiSecurityException {
+        final String loginName = "LockTod" + System.currentTimeMillis();
+        UserProfile profile = m_db.newProfile();
+        profile.setEmail( "locktod@mailinator.com" );
+        profile.setLoginName( loginName );
+        profile.setFullname( "Lock Tod " + System.currentTimeMillis() );
+        profile.setPassword( Users.ALICE_PASS );
+        m_db.save( profile );
+
+        // A lock that ends later today (but not at midnight): the column is TIMESTAMP, so the time of day must survive.
+        final long expiry = ( System.currentTimeMillis() + 3_600_000L ) / 1000L * 1000L;
+        profile = m_db.findByLoginName( loginName );
+        profile.setLockExpiry( new java.util.Date( expiry ) );
+        m_db.save( profile );
+        try {
+            assertEquals( expiry, m_db.findByLoginName( loginName ).getLockExpiry().getTime() );
+            // a later save of the locked profile must not truncate it again
+            m_db.save( m_db.findByLoginName( loginName ) );
+            assertEquals( expiry, m_db.findByLoginName( loginName ).getLockExpiry().getTime() );
+
+            // the year-9999 "indefinite" sentinel of UserLifecycleService still fits the column
+            final java.util.Calendar c = java.util.Calendar.getInstance();
+            c.clear();
+            c.set( 9999, java.util.Calendar.DECEMBER, 31, 23, 59, 59 );
+            profile = m_db.findByLoginName( loginName );
+            profile.setLockExpiry( c.getTime() );
+            m_db.save( profile );
+            assertEquals( c.getTimeInMillis(), m_db.findByLoginName( loginName ).getLockExpiry().getTime() );
+        } finally {
+            m_db.deleteByLoginName( loginName );
+        }
+    }
+
+    @Test
     public void testSaveUserWithEmptyPassword() throws WikiSecurityException {
         // Create a user and then update with empty password (should keep existing)
         final String loginName = "EmptyPassUser" + System.currentTimeMillis();

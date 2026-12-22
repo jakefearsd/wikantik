@@ -179,4 +179,74 @@ class ScimSharedNameJdbcTest {
         final Reply put = call( "PUT", "/" + id, "{\"userName\":\"" + PREFIX + "dn2\",\"displayName\":\"Pat Lee\"}" );
         assertEquals( "Pat Lee2", put.body().get( "displayName" ).getAsString(), put.body().toString() );
     }
+
+    @Test
+    void putThatDeactivatesAlsoStoresTheProfileChanges() throws Exception {
+        final String login = PREFIX + "pd1";
+        final String id = create( login, "{\"userName\":\"" + login + "\",\"name\":{\"formatted\":\"Old Name\"},"
+                + "\"emails\":[{\"value\":\"old@example.test\",\"primary\":true}]}" );
+
+        final Reply put = call( "PUT", "/" + id, "{\"userName\":\"" + login + "\",\"name\":{\"formatted\":\"New Name\"},"
+                + "\"emails\":[{\"value\":\"new@example.test\",\"primary\":true}],\"active\":false}" );
+
+        verify( put.resp(), org.mockito.Mockito.never() ).setStatus( 500 );
+        assertEquals( false, put.body().get( "active" ).getAsBoolean(), put.body().toString() );
+        final var stored = db.findByLoginName( login );
+        assertTrue( stored.isLocked(), "the account is deactivated" );
+        assertEquals( "New Name", stored.getFullname(), "the profile change rode along with the deactivation" );
+        assertEquals( "new@example.test", stored.getEmail() );
+    }
+
+    @Test
+    void putThatReactivatesAlsoStoresTheProfileChanges() throws Exception {
+        final String login = PREFIX + "pr1";
+        final String id = create( login, "{\"userName\":\"" + login + "\",\"name\":{\"formatted\":\"Before Name\"},\"active\":false}" );
+        assertTrue( db.findByLoginName( login ).isLocked() );
+
+        call( "PUT", "/" + id, "{\"userName\":\"" + login + "\",\"name\":{\"formatted\":\"After Name\"},"
+                + "\"emails\":[{\"value\":\"back@example.test\",\"primary\":true}],\"active\":true}" );
+
+        final var stored = db.findByLoginName( login );
+        assertEquals( false, stored.isLocked() );
+        assertEquals( "After Name", stored.getFullname() );
+        assertEquals( "back@example.test", stored.getEmail() );
+    }
+
+    @Test
+    void putWithARefusedNameLeavesTheAccountWhollyUnchanged() throws Exception {
+        create( PREFIX + "pn1", "{\"userName\":\"" + PREFIX + "pn1\",\"name\":{\"formatted\":\"Taken Name\"}}" );
+        final String login = PREFIX + "pn2";
+        final String id = create( login, "{\"userName\":\"" + login + "\",\"name\":{\"formatted\":\"Free Name\"},"
+                + "\"emails\":[{\"value\":\"free@example.test\",\"primary\":true}]}" );
+
+        final Reply put = call( "PUT", "/" + id, "{\"userName\":\"" + login + "\",\"name\":{\"formatted\":\"Taken Name\"},"
+                + "\"emails\":[{\"value\":\"other@example.test\",\"primary\":true}],\"active\":false}" );
+
+        verify( put.resp() ).setStatus( 409 );
+        final var stored = db.findByLoginName( login );
+        assertEquals( false, stored.isLocked(), "a refused PUT must not deactivate" );
+        assertEquals( "Free Name", stored.getFullname() );
+        assertEquals( "free@example.test", stored.getEmail() );
+    }
+
+    @Test
+    void patchThatDeactivatesAlsoStoresTheAttributeChanges() throws Exception {
+        final String login = PREFIX + "pp1";
+        final String id = create( login, "{\"userName\":\"" + login + "\",\"name\":{\"formatted\":\"Patch Before\"}}" );
+
+        call( "PATCH", "/" + id, "{\"Operations\":[{\"op\":\"replace\",\"value\":{\"active\":false,"
+                + "\"emails\":[{\"value\":\"patched@example.test\",\"primary\":true}]}}]}" );
+
+        final var stored = db.findByLoginName( login );
+        assertTrue( stored.isLocked() );
+        assertEquals( "patched@example.test", stored.getEmail() );
+    }
+
+    @Test
+    void createWithActiveFalseAnswersWithTheDeactivatedAccount() throws Exception {
+        final Reply r = call( "POST", null, "{\"userName\":\"" + PREFIX + "ca1\",\"active\":false}" );
+        verify( r.resp() ).setStatus( 201 );
+        assertEquals( false, r.body().get( "active" ).getAsBoolean(), "the 201 reports the account as stored: locked" );
+        assertTrue( db.findByLoginName( PREFIX + "ca1" ).isLocked() );
+    }
 }

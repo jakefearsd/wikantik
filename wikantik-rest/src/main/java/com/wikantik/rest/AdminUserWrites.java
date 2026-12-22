@@ -131,8 +131,10 @@ final class AdminUserWrites {
             LOG.warn( "Creation of user {} refused: the login belonged to a deleted account", loginName );
             servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, DeletedLoginException.MESSAGE );
         } catch ( final WikiSecurityException e ) {
-            LOG.error( "Failed to create user {}: {}", loginName, e.getMessage() );
-            servlet.sendError( response, HttpServletResponse.SC_CONFLICT, "Failed to create user" );
+            // A taken login, name or email never arrives here: those are the 400/409 answers above (ProfileNameRules,
+            // ProfileConflictException, DeletedLoginException). What is left is a storage failure.
+            LOG.error( "Failed to create user {}: {}", loginName, e.getMessage(), e );
+            servlet.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to create user" );
         } catch ( final Exception e ) {
             LOG.error( "Failed to create user {}", loginName, e );
             servlet.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to create user" );
@@ -189,9 +191,12 @@ final class AdminUserWrites {
         } catch ( final ProfileConflictException e ) {
             LOG.warn( "Update of user {} conflicts with an existing account", loginName, e );
             servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, ProfileConflictException.MESSAGE );
-        } catch ( final Exception e ) {
-            LOG.error( "Failed to update user {}: {}", loginName, e.getMessage() );
+        } catch ( final com.wikantik.auth.NoSuchPrincipalException e ) {
+            LOG.warn( "Update of unknown user {}: {}", loginName, e.getMessage() );
             servlet.sendError( response, HttpServletResponse.SC_NOT_FOUND, "User not found: " + loginName );
+        } catch ( final Exception e ) {
+            LOG.error( "Failed to update user {}: {}", loginName, e.getMessage(), e );
+            servlet.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to update user: " + loginName );
         }
     }
 }

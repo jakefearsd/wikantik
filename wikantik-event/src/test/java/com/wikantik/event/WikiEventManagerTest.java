@@ -124,4 +124,33 @@ public class WikiEventManagerTest {
         Assertions.assertTrue( executor.awaitTermination( 10, TimeUnit.SECONDS ) );
     }
 
+
+    @org.junit.jupiter.api.Test
+    void concurrentFirstCallersShareOneManager() throws Exception {
+        final java.lang.reflect.Field f = WikiEventManager.class.getDeclaredField( "c_instance" );
+        f.setAccessible( true );
+        final Object original = f.get( null );
+        final int callers = 16;
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool( callers );
+        try {
+            for ( int round = 0; round < 200; round++ ) {
+                f.set( null, null );
+                final java.util.concurrent.CyclicBarrier go = new java.util.concurrent.CyclicBarrier( callers );
+                final java.util.List< java.util.concurrent.Future< WikiEventManager > > got = new java.util.ArrayList<>();
+                for ( int i = 0; i < callers; i++ ) {
+                    got.add( pool.submit( () -> {
+                        go.await();
+                        return WikiEventManager.getInstance();
+                    } ) );
+                }
+                final WikiEventManager first = got.get( 0 ).get();
+                for ( final java.util.concurrent.Future< WikiEventManager > g : got ) {
+                    org.junit.jupiter.api.Assertions.assertSame( first, g.get(), "round " + round + ": two managers were created" );
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+            f.set( null, original );
+        }
+    }
 }

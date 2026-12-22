@@ -103,20 +103,19 @@ public class MarkPageVerifiedTool extends DefaultAuthorTool {
                 "results", List.of(
                         Map.of(
                                 "pageName", "HybridRetrieval",
-                                "marked", true,
-                                "verified_at", "2026-04-25T14:30:00Z",
-                                "verified_by", "jakefear",
+                                "ok", true,
+                                "verifiedAt", "2026-04-25T14:30:00Z",
+                                "verifiedBy", "jakefear",
                                 "confidence", "authoritative"
                         ),
                         Map.of(
                                 "pageName", "AgentMemory",
-                                "marked", true,
-                                "verified_at", "2026-04-25T14:30:00Z",
-                                "verified_by", "jakefear",
-                                "confidence", "authoritative"
+                                "ok", false,
+                                "error", "page not found"
                         )
                 ),
-                "summary", Map.of( "markedCount", 2, "failedCount", 0 )
+                "succeeded", 1,
+                "total", 2
         ) ) );
 
         return McpSchema.Tool.builder()

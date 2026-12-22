@@ -99,11 +99,15 @@ public interface PageRepository {
     /** @see com.wikantik.api.managers.PageManager#deleteVersion(Page) */
     void deleteVersion( Page page ) throws ProviderException;
 
-    /** @see com.wikantik.api.managers.PageManager#deletePage(String) */
-    void deletePage( String pageName ) throws ProviderException;
+    /** @see com.wikantik.api.managers.PageManager#deletePage(String, String) */
+    void deletePage( String pageName, String actor ) throws ProviderException;
 
-    /** @see com.wikantik.api.managers.PageManager#deletePage(Page) */
-    void deletePage( Page page ) throws ProviderException;
+    /**
+     * Deletes the given page and fires the delete events with {@code actor} (login name, or {@code null} for the system).
+     *
+     * @see com.wikantik.api.managers.PageManager#deletePage(Page)
+     */
+    void deletePage( Page page, String actor ) throws ProviderException;
 
     /** @see com.wikantik.api.managers.PageManager#getPageSorter() */
     PageSorter getPageSorter();

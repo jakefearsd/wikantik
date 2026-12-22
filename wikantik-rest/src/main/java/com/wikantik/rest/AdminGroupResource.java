@@ -79,7 +79,7 @@ public class AdminGroupResource extends RestServletBase {
         }
     }
 
-    private GroupManager getGroupManager() {
+    GroupManager getGroupManager() {
         return getSubsystems().auth().groups();
     }
 
@@ -147,8 +147,11 @@ public class AdminGroupResource extends RestServletBase {
         try {
             final Group group = getGroupManager().getGroup( groupName );
             sendJson( response, groupToMap( group ) );
-        } catch ( final Exception e ) {
+        } catch ( final NoSuchPrincipalException e ) {
             sendNotFound( response, "Group not found: " + groupName );
+        } catch ( final Exception e ) {
+            LOG.error( "Failed to load group {}: {}", groupName, e.getMessage(), e );
+            sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to load group: " + groupName );
         }
     }
 
@@ -160,21 +163,9 @@ public class AdminGroupResource extends RestServletBase {
         try {
             final GroupManager gm = getGroupManager();
 
-            // Build the member line from the JSON array.
-            // GroupManager.parseGroup() uses newline as the member separator.
-            final StringBuilder memberLine = new StringBuilder();
-            final List< String > notLogins = new ArrayList<>();
-            if ( body.has( "members" ) && body.get( "members" ).isJsonArray() ) {
-                final JsonArray membersArray = body.getAsJsonArray( "members" );
-                for ( int i = 0; i < membersArray.size(); i++ ) {
-                    final String member = membersArray.get( i ).getAsString().trim();
-                    if ( !isLoginName( member ) ) {
-                        notLogins.add( member );
-                    }
-                    if ( i > 0 ) memberLine.append('\n');
-                    memberLine.append( member );
-                }
-            }
+            final boolean membersGiven = body.has( "members" ) && body.get( "members" ).isJsonArray();
+            final List< String > members = membersGiven ? memberNames( body.getAsJsonArray( "members" ) ) : List.of();
+            final List< String > notLogins = members.stream().filter( member -> !isLoginName( member ) ).toList();
             // Group membership is resolved by login name only, so any other entry would never match.
             if ( !notLogins.isEmpty() ) {
                 sendError( response, HttpServletResponse.SC_BAD_REQUEST,
@@ -182,8 +173,18 @@ public class AdminGroupResource extends RestServletBase {
                 return;
             }
 
-            // Parse and create/update the group
-            final Group group = gm.parseGroup( groupName, memberLine.toString(), true );
+            final boolean emptied = membersGiven && members.isEmpty();
+            // Refused here and not only by the group database: setGroup swaps the group in memory before it saves
+            if ( emptied && "Admin".equals( groupName ) ) {
+                sendError( response, HttpServletResponse.SC_BAD_REQUEST, "The Admin group must have at least one member." );
+                return;
+            }
+
+            // Parse (one member per line) and create/update the group
+            final Group group = gm.parseGroup( groupName, String.join( "\n", members ), true );
+            if ( emptied ) {
+                group.clear();   // parseGroup keeps the members for an empty line; here an empty list means nobody
+            }
 
             // Get the session for setGroup
             final Session session = Wiki.session().find( getEngine(), request );
@@ -203,17 +204,26 @@ public class AdminGroupResource extends RestServletBase {
         }
     }
 
+    private static List< String > memberNames( final JsonArray members ) {
+        final List< String > names = new ArrayList<>();
+        members.forEach( member -> names.add( member.getAsString().trim() ) );
+        return names;
+    }
+
     private void handleDeleteGroup( final HttpServletResponse response, final String groupName ) throws IOException {
         try {
             getGroupManager().removeGroup( groupName );
             LOG.info( "Deleted group: {}", groupName );
             sendJson( response, Map.of( "success", true ) );
+        } catch ( final NoSuchPrincipalException e ) {
+            LOG.warn( "Cannot delete group {}: {}", groupName, e.getMessage() );
+            sendNotFound( response, "Group not found: " + groupName );
         } catch ( final WikiSecurityException e ) {
             LOG.warn( "Cannot delete group {}: {}", groupName, e.getMessage() );
             sendError( response, HttpServletResponse.SC_BAD_REQUEST, e.getMessage() );
         } catch ( final Exception e ) {
-            LOG.error( "Failed to delete group {}: {}", groupName, e.getMessage() );
-            sendNotFound( response, "Group not found: " + groupName );
+            LOG.error( "Failed to delete group {}: {}", groupName, e.getMessage(), e );
+            sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to delete group: " + groupName );
         }
     }
 

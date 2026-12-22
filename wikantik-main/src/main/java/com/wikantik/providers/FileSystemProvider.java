@@ -212,7 +212,7 @@ public class FileSystemProvider extends AbstractFileProvider {
     @Override
     public void movePage( final String from, final String to ) throws ProviderException {
         final File fromPage = findPage( from );
-        final File toPage = findPage( to );
+        final File toPage = moveTargetFor( fromPage, to );
         ProviderWriteGuard.check( "move page " + from );
         // A rename that does not happen is an error: the caller goes on to rewrite links and re-key the page (BH-A1).
         if( !fromPage.renameTo( toPage ) ) {

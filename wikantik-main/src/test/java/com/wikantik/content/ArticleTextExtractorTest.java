@@ -74,4 +74,10 @@ class ArticleTextExtractorTest {
     void excerptBreaksAtMaxLengthWhenNoSpaceIsNear() {
         assertEquals( "abcdefghij...", ArticleTextExtractor.excerpt( "<p>abcdefghijklmnopqrstuvwxyz0123</p>", 10 ) );
     }
+
+    @Test
+    void stripHtmlDecodesEntitiesForDollarAndBackslash() {
+        // '$' and '\\' are special in a regex replacement string; decoding them must not throw.
+        assertEquals( "cost $5 and a\\b", ArticleTextExtractor.stripHtml( "<p>cost &#36;5 and a&#92;b</p>" ) );
+    }
 }

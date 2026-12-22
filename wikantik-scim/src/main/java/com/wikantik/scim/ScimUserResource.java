@@ -100,7 +100,8 @@ public class ScimUserResource extends AbstractScimServlet {
         final JsonObject body = parseBody( req, resp );
         if ( body == null ) return;
 
-        final ScimUserMapper.CreateFields requested = ScimUserMapper.readCreate( body );
+        final ScimUserMapper.CreateFields requested = readFieldsOrReject( body, resp );
+        if ( requested == null ) return;
         if ( requested.userName() == null || requested.userName().isBlank() ) {
             sendError( resp, 400, "invalidValue", "userName is required" );
             return;
@@ -176,9 +177,6 @@ public class ScimUserResource extends AbstractScimServlet {
             db.save( p );
             ProfileChangeNotifier.profileSaved( engine, f.userName() );
 
-            // Reload to get server-assigned uid
-            final UserProfile saved = db.findByLoginName( f.userName() );
-
             // If active==false, immediately deactivate
             if ( Boolean.FALSE.equals( f.active() ) ) {
                 try {
@@ -188,6 +186,10 @@ public class ScimUserResource extends AbstractScimServlet {
                             f.userName(), e.getMessage(), e );
                 }
             }
+
+            // Reload after the deactivation: the 201 must describe the account as stored (locked),
+            // and the reload also gives the server-assigned uid
+            final UserProfile saved = db.findByLoginName( f.userName() );
 
             auditRecord( "scim.user.create", f.userName() );
 
@@ -262,7 +264,8 @@ public class ScimUserResource extends AbstractScimServlet {
         final UserDatabase db = ctx.db();
         UserProfile p = ctx.profile();
 
-        final ScimUserMapper.CreateFields f = ScimUserMapper.readCreate( ctx.body() );
+        final ScimUserMapper.CreateFields f = readFieldsOrReject( ctx.body(), resp );
+        if ( f == null ) return;
         final java.util.Optional< ProfileNameRules.NameViolation > replaceNameViolation =
                 ScimUserFields.createNameViolation( engine, db, p.getLoginName(), p, f );
         if ( replaceNameViolation.isPresent() ) {
@@ -279,20 +282,13 @@ public class ScimUserResource extends AbstractScimServlet {
                 p.setPassword( f.password() );
             }
 
-            // Handle active transition via lifecycle service
-            if ( f.active() != null ) {
-                final boolean nowActive = f.active();
-                if ( wasActive && !nowActive ) {
-                    lifecycle( db ).deactivate( p.getLoginName(), SCIM_ACTOR, SCIM_ACTOR );
-                } else if ( !wasActive && nowActive ) {
-                    lifecycle( db ).reactivate( p.getLoginName(), SCIM_ACTOR, SCIM_ACTOR );
-                } else {
-                    db.save( p );
-                }
-            } else {
-                db.save( p );
-            }
+            // Store the profile first: the lifecycle service loads and saves its own copy of the account,
+            // so anything left only on p would be lost. A refused save (conflict) throws here, before the
+            // active state has changed, so a refused PUT leaves the account wholly unchanged.
+            db.save( p );
             ProfileChangeNotifier.profileSaved( engine, p.getLoginName() );
+
+            applyActive( db, p.getLoginName(), wasActive, f.active() );
 
             // Reload after potential lifecycle ops
             p = db.findByUid( id );
@@ -313,6 +309,19 @@ public class ScimUserResource extends AbstractScimServlet {
         }
     }
 
+    /** Activates or deactivates the account when {@code active} asks for a change; {@code null} asks for none. */
+    private void applyActive( final UserDatabase db, final String login, final boolean wasActive, final Boolean active )
+            throws WikiSecurityException {
+        if ( active == null || active == wasActive ) {
+            return;
+        }
+        if ( active ) {
+            lifecycle( db ).reactivate( login, SCIM_ACTOR, SCIM_ACTOR );
+        } else {
+            lifecycle( db ).deactivate( login, SCIM_ACTOR, SCIM_ACTOR );
+        }
+    }
+
     @Override
     protected void handlePatch( final String id, final HttpServletRequest req,
                                 final HttpServletResponse resp ) throws IOException {
@@ -323,6 +332,7 @@ public class ScimUserResource extends AbstractScimServlet {
 
         try {
             final ScimPatchApplier.Result patch = ScimPatchApplier.apply( ctx.body() );
+            ScimUserFields.requireWellShaped( patch.attributes() );
 
             // Validate names before any change, so a refused PATCH leaves the account untouched
             // (including its active state).
@@ -333,18 +343,8 @@ public class ScimUserResource extends AbstractScimServlet {
                 return;
             }
 
-            // Apply active change via lifecycle
-            if ( patch.activeChange() != null ) {
-                if ( patch.activeChange() ) {
-                    lifecycle( db ).reactivate( p.getLoginName(), SCIM_ACTOR, SCIM_ACTOR );
-                } else {
-                    lifecycle( db ).deactivate( p.getLoginName(), SCIM_ACTOR, SCIM_ACTOR );
-                }
-                // Reload profile after lifecycle op
-                p = db.findByUid( id );
-            }
-
-            // Apply other simple attributes
+            // Store the attribute changes first, so a refused save (conflict) leaves the active state
+            // untouched; the lifecycle service then loads the saved account and changes only its lock.
             final String previousWiki = p.getWikiName();
             final boolean dirty = ScimUserFields.applyPatchAttributes( p, patch.attributes() );
             ScimUserFields.keepWikiNameUnique( engine, db, p.getLoginName(), p, previousWiki,
@@ -352,6 +352,16 @@ public class ScimUserResource extends AbstractScimServlet {
             if ( dirty ) {
                 db.save( p );
                 ProfileChangeNotifier.profileSaved( engine, p.getLoginName() );
+            }
+
+            if ( patch.activeChange() != null ) {
+                if ( patch.activeChange() ) {
+                    lifecycle( db ).reactivate( p.getLoginName(), SCIM_ACTOR, SCIM_ACTOR );
+                } else {
+                    lifecycle( db ).deactivate( p.getLoginName(), SCIM_ACTOR, SCIM_ACTOR );
+                }
+            }
+            if ( dirty || patch.activeChange() != null ) {
                 p = db.findByUid( id );
             }
 
@@ -360,6 +370,8 @@ public class ScimUserResource extends AbstractScimServlet {
 
         } catch ( final ScimPatchApplier.UnsupportedPatchException e ) {
             sendError( resp, 400, e.scimType(), e.getMessage() );
+        } catch ( final ScimBodyException e ) {
+            sendError( resp, 400, "invalidSyntax", e.getMessage() );
         } catch ( final NoSuchPrincipalException e ) {
             sendError( resp, 404, null, "User not found after patch: " + id );
         } catch ( final ProfileConflictException e ) {
@@ -429,6 +441,17 @@ public class ScimUserResource extends AbstractScimServlet {
         if ( body == null ) return null;
 
         return new ReplacePatchContext( db, p, body );
+    }
+
+    /** Reads the create/replace attributes; a wrong-shaped body is answered with a SCIM 400 and {@code null}. */
+    private static ScimUserMapper.CreateFields readFieldsOrReject( final JsonObject body,
+                                                                   final HttpServletResponse resp ) throws IOException {
+        try {
+            return ScimUserMapper.readCreate( body );
+        } catch ( final ScimBodyException e ) {
+            sendError( resp, 400, "invalidSyntax", e.getMessage() );
+            return null;
+        }
     }
 
     private record ReplacePatchContext( UserDatabase db, UserProfile profile, JsonObject body ) {}

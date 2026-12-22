@@ -44,6 +44,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
@@ -169,14 +170,14 @@ public final class FrontmatterBackfillAdminHandlers {
 
     // --- Backfill ---
 
-    private volatile boolean backfillRunning = false;
+    private final AtomicBoolean backfillRunning = new AtomicBoolean();
     private volatile int backfillTotal = 0;
     private final AtomicInteger backfillProcessed = new AtomicInteger();
     private final AtomicInteger backfillErrors = new AtomicInteger();
 
     public void handleGetBackfillStatus( final HttpServletResponse response ) throws IOException {
         RestJson.sendJson( response, Map.of(
-            "running", backfillRunning,
+            "running", backfillRunning.get(),
             "total", backfillTotal,
             "processed", backfillProcessed.get(),
             "errors", backfillErrors.get()
@@ -184,20 +185,24 @@ public final class FrontmatterBackfillAdminHandlers {
     }
 
     public void handlePostBackfillFrontmatter( final HttpServletResponse response ) throws IOException {
-        if ( backfillRunning ) {
+        // Claimed before the worker starts, so two callers cannot both pass the check.
+        if ( !backfillRunning.compareAndSet( false, true ) ) {
             RestJson.sendError( response, HttpServletResponse.SC_CONFLICT, "Backfill already in progress" );
             return;
         }
 
-        final Thread t = new Thread( this::runBackfill, "frontmatter-backfill" );
-        t.setDaemon( true );
-        t.start();
+        try {
+            final Thread t = new Thread( this::runBackfill, "frontmatter-backfill" );
+            t.setDaemon( true );
+            t.start();
+        } catch ( final RuntimeException | Error e ) {
+            backfillRunning.set( false );
+            throw e;
+        }
         RestJson.sendJson( response, Map.of( "status", "started" ) );
     }
 
-    @SuppressWarnings( "PMD.UnusedAssignment" ) // `backfillRunning` is read by the backfill status endpoint on other threads.
     private void runBackfill() {
-        backfillRunning = true;
         backfillProcessed.set( 0 );
         backfillErrors.set( 0 );
         try {
@@ -232,8 +237,12 @@ public final class FrontmatterBackfillAdminHandlers {
                     metadata.put( "auto-generated", Boolean.TRUE );
 
                     final String updated = FrontmatterWriter.write( metadata, body );
+                    // Only if the page still holds the text the frontmatter was derived from: an edit saved since
+                    // is a conflict (counted as an error, picked up by the next run), never overwritten.
                     saveHelper.saveText( page.getName(), updated,
-                        SaveOptions.builder().changeNote( "Backfill default frontmatter" ).build() );
+                        SaveOptions.builder().changeNote( "Backfill default frontmatter" )
+                                .expectedContentHash( PageSaveHelper.computeContentHash( content != null ? content : "" ) )
+                                .build() );
                     backfillProcessed.incrementAndGet();
                 } catch ( final Exception e ) {
                     backfillErrors.incrementAndGet();
@@ -243,7 +252,7 @@ public final class FrontmatterBackfillAdminHandlers {
         } catch ( final Exception e ) {
             LOG.error( "Backfill failed: {}", e.getMessage(), e );
         } finally {
-            backfillRunning = false;
+            backfillRunning.set( false );
             // A backfill changes which pages lack frontmatter, so the cached scan is stale —
             // even a partially-failed run may have fixed some pages (see class javadoc).
             invalidatePagesWithoutFmCache();

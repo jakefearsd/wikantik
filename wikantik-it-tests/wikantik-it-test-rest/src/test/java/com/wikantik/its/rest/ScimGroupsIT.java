@@ -545,6 +545,15 @@ public class ScimGroupsIT {
                 "After PUT replace, uid1 must be present: " + getResp.body() );
         assertTrue( !containsMember( members, uid2 ),
                 "After PUT replace, uid2 must be absent: " + getResp.body() );
+
+        // Removing the last member empties the group: that person must not keep its access.
+        final String emptyBody = "{"
+                + "\"schemas\":[\"urn:ietf:params:scim:schemas:core:2.0:Group\"],"
+                + "\"displayName\":\"" + GROUP_NAME + "\",\"members\":[]}";
+        final HttpResponse<String> emptyResp = scimPut( "/scim/v2/Groups/" + GROUP_NAME, emptyBody );
+        assertEquals( 200, emptyResp.statusCode(), "PUT without members should return 200: " + emptyResp.body() );
+        final String afterEmpty = scimGet( "/scim/v2/Groups/" + GROUP_NAME ).body();
+        assertTrue( !afterEmpty.contains( uid1 ), "After an empty PUT, uid1 must be gone: " + afterEmpty );
     }
 
     // -------------------------------------------------------------------------

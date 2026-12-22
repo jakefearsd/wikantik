@@ -249,7 +249,7 @@ final class UserProfileValidator {
         // It's illegal to use as a full name someone else's login name
         try {
             final UserProfile otherProfile = userDatabase.get().find( fullName );
-            if( otherProfile != null && !profile.equals( otherProfile ) && !fullName.equals( otherProfile.getFullname() ) ) {
+            if( otherProfile != null && !profile.equals( otherProfile ) && !java.util.Objects.equals( fullName, otherProfile.getFullname() ) ) {
                 final Object[] args = { fullName };
                 session.addMessage( SESSION_MESSAGES, MessageFormat.format( rb.getString( "security.error.illegalfullname" ), args ) );
             }
@@ -260,7 +260,7 @@ final class UserProfileValidator {
         // It's illegal to use as a login name someone else's full name
         try {
             final UserProfile otherProfile = userDatabase.get().find( loginName );
-            if( otherProfile != null && !profile.equals( otherProfile ) && !loginName.equals( otherProfile.getLoginName() ) ) {
+            if( otherProfile != null && !profile.equals( otherProfile ) && !java.util.Objects.equals( loginName, otherProfile.getLoginName() ) ) {
                 final Object[] args = { loginName };
                 session.addMessage( SESSION_MESSAGES, MessageFormat.format( rb.getString( "security.error.illegalloginname" ), args ) );
             }
@@ -271,7 +271,7 @@ final class UserProfileValidator {
         // It's illegal to use multiple accounts with the same email
         try {
             final UserProfile otherProfile = userDatabase.get().findByEmail( email );
-            if( otherProfile != null && !profile.getUid().equals( otherProfile.getUid() ) // Issue JSPWIKI-1042
+            if( otherProfile != null && !java.util.Objects.equals( profile.getUid(), otherProfile.getUid() ) // Issue JSPWIKI-1042
                     && !profile.equals( otherProfile ) && StringUtils.lowerCase( email )
                     .equals( StringUtils.lowerCase( otherProfile.getEmail() ) ) ) {
                 final Object[] args = { email };

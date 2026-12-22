@@ -488,7 +488,7 @@ public class JDBCUserDatabase extends AbstractUserDatabase {
         AbstractJDBCDatabase.runInTransaction( ds, supportsCommits, conn -> {
             final Timestamp ts = new Timestamp( System.currentTimeMillis() );
             final Date modDate = new Date( ts.getTime() );
-            final java.sql.Date lockExpiry = profile.getLockExpiry() == null ? null : new java.sql.Date( profile.getLockExpiry().getTime() );
+            final Timestamp lockExpiry = profile.getLockExpiry() == null ? null : new Timestamp( profile.getLockExpiry().getTime() );
             if( finalExistingProfile == null ) {
                 // User is new: insert new user record
                 jdbc.update( conn, INSERT_PROFILE, ps -> {
@@ -513,7 +513,7 @@ public class JDBCUserDatabase extends AbstractUserDatabase {
                 // User exists: modify existing record
                 jdbc.update( conn, UPDATE_PROFILE, ps -> {
                     rowMapper.setProfileParameters( ps, profile, finalPassword, ts );
-                    ps.setDate( 10, lockExpiry );
+                    ps.setTimestamp( 10, lockExpiry );
                     ps.setBoolean( 11, profile.isPasswordMustChange() );
                     ps.setString( 12, profile.getLoginName() );
                 } );

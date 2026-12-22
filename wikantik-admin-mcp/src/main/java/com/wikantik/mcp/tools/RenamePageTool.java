@@ -166,7 +166,7 @@ public class RenamePageTool extends AbstractMcpTool implements AuthorConfigurabl
 
             final String finalName = pageRenamer.renamePage( context, oldName, newName, updateLinks );
 
-            McpAudit.logWrite( TOOL_NAME, "renamed", oldName + "->" + finalName, null );
+            McpAudit.logWrite( TOOL_NAME, "renamed", oldName + "->" + finalName, CallerIdentity.authorOrDefault() );
 
             final Map< String, Object > result = new LinkedHashMap<>();
             result.put( "success", true );

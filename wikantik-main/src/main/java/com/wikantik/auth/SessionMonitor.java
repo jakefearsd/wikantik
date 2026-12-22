@@ -319,7 +319,8 @@ public class SessionMonitor implements HttpSessionListener {
             monitor.remove( session );
             LOG.debug( "Removed session {}.", session.getId() );
             if( storedSession != null ) {
-                fireEvent( WikiSecurityEvent.SESSION_EXPIRED, storedSession.getLoginPrincipal(), storedSession );
+                // The container-created instance has no engine and no listeners: fire on the monitor that holds the session.
+                monitor.fireEvent( WikiSecurityEvent.SESSION_EXPIRED, storedSession.getLoginPrincipal(), storedSession );
             }
         }
     }

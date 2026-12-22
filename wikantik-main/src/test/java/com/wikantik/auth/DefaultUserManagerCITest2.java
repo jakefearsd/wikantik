@@ -192,6 +192,50 @@ class DefaultUserManagerCITest2 {
         m_db.deleteByLoginName( loginBob );
     }
 
+    // ---- validateProfile: a missing full name or uid is reported, never an exception ----
+
+    @Test
+    void validateProfileReportsAMissingFullNameWithoutThrowing() throws Exception {
+        final Context ctx = Wiki.context().create( m_engine, HttpMockFactory.createHttpRequest(), "" );
+        final UserProfile p = m_db.newProfile();
+        p.setLoginName( "nofull" + System.currentTimeMillis() );
+        p.setFullname( null );
+        p.setEmail( "nofull" + System.currentTimeMillis() + "@example.com" );
+        p.setPassword( Users.ALICE_PASS );
+
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow( () -> m_mgr.validateProfile( ctx, p ) );
+
+        assertTrue( ctx.getWikiSession().getMessages( SESSION_MESSAGES ).length > 0,
+                "a missing full name must be reported as a validation message" );
+    }
+
+    @Test
+    void validateProfileReportsAnEmailTakenByAnotherAccountWhenTheUidIsMissing() throws Exception {
+        final String login = "emailuid" + System.currentTimeMillis();
+        final UserProfile owner = m_db.newProfile();
+        owner.setLoginName( login );
+        owner.setFullname( "Owner " + login );
+        owner.setEmail( login + "@example.com" );
+        owner.setPassword( Users.ALICE_PASS );
+        m_mgr.setUserProfile( Wiki.context().create( m_engine, HttpMockFactory.createHttpRequest(), "" ), owner );
+        try {
+            final Context ctx = Wiki.context().create( m_engine, HttpMockFactory.createHttpRequest(), "" );
+            final UserProfile p = m_db.newProfile();
+            p.setUid( null );
+            p.setLoginName( "other" + login );
+            p.setFullname( "Other " + login );
+            p.setEmail( login + "@example.com" );
+            p.setPassword( Users.ALICE_PASS );
+
+            org.junit.jupiter.api.Assertions.assertDoesNotThrow( () -> m_mgr.validateProfile( ctx, p ) );
+
+            assertTrue( ctx.getWikiSession().getMessages( SESSION_MESSAGES ).length > 0,
+                    "an email held by another account must be reported" );
+        } finally {
+            m_db.deleteByLoginName( login );
+        }
+    }
+
     // ---- validateProfile: login name is another user's full name ----
 
     @Test

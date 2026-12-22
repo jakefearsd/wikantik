@@ -84,7 +84,7 @@ public class RenameAttachmentTool extends AbstractMcpTool implements AuthorConfi
             AttachmentToolSupport.logRefusal( TOOL_NAME, e );
             return AttachmentToolSupport.refused( e );
         }
-        McpAudit.logWrite( TOOL_NAME, "renamed", slug + "/" + oldName + "->" + newName, null );
+        McpAudit.logWrite( TOOL_NAME, "renamed", slug + "/" + oldName + "->" + newName, CallerIdentity.authorOrDefault() );
 
         final Map< String, Object > result = new LinkedHashMap<>();
         result.put( "renamed", true );

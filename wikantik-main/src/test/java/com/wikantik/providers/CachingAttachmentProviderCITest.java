@@ -87,6 +87,24 @@ class CachingAttachmentProviderCITest {
     // -------------------------------------------------------------------------
 
     /**
+     * After a page rename, the per-file entries of the old page must leave the attachment cache, not only the
+     * page-level collection entry.
+     */
+    @Test
+    void testMoveAttachmentsForPageDropsPerFileEntriesOfTheOldPage() throws Exception {
+        final com.wikantik.cache.CachingManager cm = engine.getManager( com.wikantik.cache.CachingManager.class );
+        final Attachment att = Wiki.contents().attachment( engine, PAGE_NAME, "moved.txt" );
+        cachingProvider.putAttachmentData( att, data( "content" ) );
+        Assertions.assertTrue( cm.keys( com.wikantik.cache.CachingManager.CACHE_ATTACHMENTS ).contains( att.getName() ),
+                "precondition: the per-file entry is cached" );
+
+        cachingProvider.moveAttachmentsForPage( PAGE_NAME, "CachingAttProvMovedTo" );
+
+        Assertions.assertFalse( cm.keys( com.wikantik.cache.CachingManager.CACHE_ATTACHMENTS ).contains( att.getName() ),
+                "the old page's per-file attachment entry must be dropped by the move" );
+    }
+
+    /**
      * findAttachments() must delegate to the underlying real provider, returning
      * an empty collection (which is what BasicAttachmentProvider always returns).
      */

@@ -508,6 +508,25 @@ class DefaultPageManagerCITest {
     }
 
     @Test
+    void deletePageRecordsTheActorOnThePageDeletedEvent() throws ProviderException {
+        final Page page = mockPage( "ActorPage" );
+        when( pageProvider.getPageInfo( "ActorPage", PageProvider.LATEST_VERSION ) ).thenReturn( page );
+        when( attachmentManager.hasAttachments( page ) ).thenReturn( false );
+
+        final List< WikiEvent > events = new ArrayList<>();
+        final WikiEventListener listener = events::add;
+        WikiEventManager.addWikiEventListener( mgr, listener );
+        try {
+            mgr.deletePage( "ActorPage", "alice" );
+            final WikiPageEvent deleted = events.stream().filter( e -> e.getType() == WikiPageEvent.PAGE_DELETED )
+                    .map( WikiPageEvent.class::cast ).findFirst().orElseThrow();
+            assertEquals( "alice", deleted.getActor(), "the delete must say who made it, so the audit row is not 'system'" );
+        } finally {
+            WikiEventManager.removeWikiEventListener( mgr, listener );
+        }
+    }
+
+    @Test
     void deletePageByNameFiresNoDeletedEventWhenTheProviderDeleteFails() throws ProviderException {
         final Page page = mockPage( "Stuck" );
         when( pageProvider.getPageInfo( "Stuck", PageProvider.LATEST_VERSION ) ).thenReturn( page );

@@ -18,6 +18,8 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.api.spi.Wiki;
+import com.wikantik.auth.AuthorKeys;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.exceptions.AccessRuleShapeException;
 import com.wikantik.api.content.ContentValidationException;
@@ -50,7 +52,7 @@ import java.util.Map;
  *   <li>{@code GET /api/pages/PageName/similar|preview|blocks|embed} and
  *       {@code POST /api/pages/PageName/blocks[/draft]} - sub-resources, dispatched by path suffix</li>
  * </ul>
- * Every operation is delegated to a handler ({@link PageReadHandler}, {@link PageSaveHandler},
+ * Every operation is delegated to a handler ({@link PageReadHandler}, {@link PageSaveHandler}, {@link PagePatchHandler},
  * {@link PagePreviewHandler}, {@link PageBlocksHandler}, {@link PageRenameHandler}) that checks the page permission
  * itself; DELETE checks it here.
  */
@@ -110,7 +112,7 @@ public class PageResource extends RestServletBase {
 
     @Override
     protected void doPatch( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
-        new PageSaveHandler( this ).handlePatch( request, response );
+        new PagePatchHandler( this ).handlePatch( request, response );
     }
 
     static Map< String, Object > validationErrorBody( final FrontmatterValidationException e ) {
@@ -153,7 +155,7 @@ public class PageResource extends RestServletBase {
 
         try {
             final PageManager pm = getSubsystems().page().pages();
-            pm.deletePage( pageName );
+            pm.deletePage( pageName, AuthorKeys.loginOf( Wiki.session().find( getEngine(), request ) ) );
 
             final Map< String, Object > result = new LinkedHashMap<>();
             result.put( "success", true );

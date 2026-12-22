@@ -162,7 +162,7 @@ public class ExportResource extends RestServletBase {
         }
         resp.setStatus( HttpServletResponse.SC_OK );
         resp.setContentType( "application/zip" );
-        resp.setHeader( "Content-Disposition", "attachment; filename=\"" + prepared.fileName() + "\"" );
+        resp.setHeader( "Content-Disposition", AttachmentOperations.contentDisposition( prepared.fileName() ) );
         resp.setHeader( "Cache-Control", "no-store" );
         try {
             service.stream( prepared, resp.getOutputStream() );

@@ -178,8 +178,11 @@ public class ListStaleCitationsTool extends AbstractMcpTool {
      * be judged, so it is not listed.
      */
     private boolean viewable( final CitationRow r ) {
-        if ( viewGate == PageViewGate.ALLOW_ALL || index == null ) {
+        if ( viewGate == PageViewGate.ALLOW_ALL ) {
             return true;
+        }
+        if ( index == null ) {
+            return false;   // a gate with no way to resolve the pages cannot judge a row: fail closed
         }
         final Optional< String > source = index.resolveSlugFromCanonicalId( r.sourceCanonicalId() );
         if ( source.isEmpty() || !viewGate.canView( source.get() ) ) {

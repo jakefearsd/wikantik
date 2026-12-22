@@ -151,6 +151,17 @@ class BasicAuthFilterTest {
         verify( chain ).doFilter( req, resp );
     }
 
+    /** The auth scheme is case-insensitive (RFC 9110): "basic ..." is handled like "Basic ...", not passed through. */
+    @Test
+    void doFilter_treatsTheSchemeCaseInsensitively() throws Exception {
+        final HttpServletRequest req = requestWithAuth( "basic !!!not-base64!!!" );
+        final HttpServletResponse resp = responseWithWriter( new StringWriter() );
+        final FilterChain chain = mock( FilterChain.class );
+        filter.doFilter( req, resp, chain );
+        verify( resp ).setStatus( HttpServletResponse.SC_BAD_REQUEST );
+        verify( chain, never() ).doFilter( any(), any() );
+    }
+
     @Test
     void doFilter_returns400OnMalformedBase64() throws Exception {
         final HttpServletRequest req = requestWithAuth( "Basic !!!not-base64!!!" );

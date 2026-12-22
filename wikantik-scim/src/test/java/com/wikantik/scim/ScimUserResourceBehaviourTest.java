@@ -371,7 +371,7 @@ class ScimUserResourceBehaviourTest {
         final ArgumentCaptor<Date> lock = ArgumentCaptor.forClass( Date.class );
         verify( p ).setLockExpiry( lock.capture() );
         assertNotNull( lock.getValue() );
-        verify( db ).save( p );
+        verify( db, times( 2 ) ).save( p );   // the profile, then the lock via the lifecycle service
         verify( resp, never() ).setStatus( anyInt() );
     }
 
@@ -380,7 +380,7 @@ class ScimUserResourceBehaviourTest {
         final UserProfile p = existing( "uid-o", "oz", true );
         put( "uid-o", "{\"userName\":\"oz\",\"active\":true}" );
         verify( p ).setLockExpiry( null );
-        verify( db ).save( p );
+        verify( db, times( 2 ) ).save( p );   // the profile, then the lock via the lifecycle service
         verify( resp, never() ).setStatus( anyInt() );
     }
 
@@ -562,5 +562,47 @@ class ScimUserResourceBehaviourTest {
         verify( resp ).setStatus( 404 );
         verify( db, never() ).save( any() );
         verify( db, never() ).newProfile();
+    }
+
+    // ------------------------------------------------------------------ wrong-shaped bodies
+
+    @ParameterizedTest
+    @ValueSource( strings = {
+        "{\"userName\":\"x\",\"emails\":[\"x@y.test\"]}",
+        "{\"userName\":{\"a\":1}}",
+        "{\"userName\":\"x\",\"name\":{\"formatted\":[1,2]}}",
+        "{\"userName\":\"x\",\"active\":{\"v\":true}}" } )
+    void createWithAWrongShapedValueIsAScim400InvalidSyntax( final String json ) throws Exception {
+        body( json );
+        resource.doPost( req, resp );
+        verify( resp ).setStatus( 400 );
+        assertEquals( "invalidSyntax", responseJson().get( "scimType" ).getAsString() );
+        verify( db, never() ).save( any() );
+    }
+
+    @ParameterizedTest
+    @ValueSource( strings = {
+        "{\"userName\":\"y\",\"emails\":[\"x@y.test\"]}",
+        "{\"userName\":\"y\",\"displayName\":{\"a\":1}}" } )
+    void replaceWithAWrongShapedValueIsAScim400InvalidSyntax( final String json ) throws Exception {
+        existing( "uid-w", "y", false );
+        put( "uid-w", json );
+        verify( resp ).setStatus( 400 );
+        assertEquals( "invalidSyntax", responseJson().get( "scimType" ).getAsString() );
+        verify( db, never() ).save( any() );
+    }
+
+    @ParameterizedTest
+    @ValueSource( strings = {
+        "{\"Operations\":[\"replace\"]}",
+        "{\"Operations\":[{\"op\":\"replace\",\"path\":\"emails\",\"value\":[\"x@y.test\"]}]}",
+        "{\"Operations\":[{\"op\":\"replace\",\"value\":{\"displayName\":{\"a\":1}}}]}",
+        "{\"Operations\":[{\"op\":\"replace\",\"path\":[1,2],\"value\":\"v\"}]}" } )
+    void patchWithAWrongShapedValueIsAScim400AndChangesNothing( final String json ) throws Exception {
+        existing( "uid-v", "vee", false );
+        patch( "uid-v", json );
+        verify( resp ).setStatus( 400 );
+        assertEquals( "invalidSyntax", responseJson().get( "scimType" ).getAsString() );
+        verify( db, never() ).save( any() );
     }
 }

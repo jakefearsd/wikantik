@@ -217,9 +217,10 @@ public class DeletePagesTool extends AbstractMcpTool {
         }
 
         try {
-            pageManager.deletePage( pageName );
+            final String author = CallerIdentity.authorOrDefault();
+            pageManager.deletePage( pageName, author );
             McpAudit.logWrite( TOOL_NAME, "deleted",
-                    pageName + ( changeNote == null ? "" : " note=" + changeNote ), null );
+                    pageName + ( changeNote == null ? "" : " note=" + changeNote ), author );
             entry.put( "deleted", true );
             return new DeleteOutcome( entry, DeleteStatus.DELETED );
         } catch ( final Exception e ) {

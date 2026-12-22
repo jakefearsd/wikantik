@@ -164,4 +164,65 @@ class ListPagesByFilterToolTest {
         }
         verifyNoInteractions( svc );
     }
+
+    /** A service over {@code all} (ordered by canonical id) that honours limit and cursor like the real projection. */
+    private static StructuralIndexService serviceOver( final List< PageDescriptor > all ) {
+        final StructuralIndexService svc = mock( StructuralIndexService.class );
+        when( svc.listPagesByFilter( any() ) ).thenAnswer( inv -> {
+            final StructuralFilter f = inv.getArgument( 0 );
+            return all.stream()
+                    .filter( p -> f.cursor().map( c -> p.canonicalId().compareTo( c ) > 0 ).orElse( true ) )
+                    .limit( f.limit() ).toList();
+        } );
+        return svc;
+    }
+
+    private static List< PageDescriptor > pages( final String... slugs ) {
+        final List< PageDescriptor > out = new java.util.ArrayList<>();
+        for ( int i = 0; i < slugs.length; i++ ) {
+            out.add( new PageDescriptor( "01ID" + i, slugs[ i ], slugs[ i ], PageType.ARTICLE, null,
+                    List.of(), "s", Instant.EPOCH, false ) );
+        }
+        return out;
+    }
+
+    @SuppressWarnings( "unchecked" )
+    private static List< String > slugs( final McpSchema.CallToolResult result ) {
+        final String text = ( ( McpSchema.TextContent ) result.content().get( 0 ) ).text();
+        final Map< String, Object > m = new com.google.gson.Gson().fromJson( text, Map.class );
+        return ( ( List< Map< String, Object > > ) m.get( "pages" ) ).stream().map( p -> ( String ) p.get( "slug" ) ).toList();
+    }
+
+    /** The limit counts pages the caller may see: hidden pages must not use up its slots. */
+    @Test
+    void hiddenPagesDoNotUseUpTheLimit() {
+        final StructuralIndexService svc = serviceOver( pages( "H1", "H2", "H3", "A", "B", "C" ) );
+        final PageViewGate gate = slug -> !slug.startsWith( "H" );
+        final var result = new ListPagesByFilterTool( svc, gate ).execute( Map.of( "limit", 2 ) );
+        assertEquals( List.of( "A", "B" ), slugs( result ) );
+    }
+
+    /** Paging by the last returned page's id neither skips nor repeats a visible page. */
+    @Test
+    void pagingWithCursorSkipsAndRepeatsNothing() {
+        final StructuralIndexService svc = serviceOver( pages( "A", "H1", "B", "H2", "H3", "C", "D" ) );
+        final PageViewGate gate = slug -> !slug.startsWith( "H" );
+        final ListPagesByFilterTool tool = new ListPagesByFilterTool( svc, gate );
+        final List< String > seen = new java.util.ArrayList<>();
+        String cursor = null;
+        for ( int guard = 0; guard < 10; guard++ ) {
+            final Map< String, Object > args = new java.util.HashMap<>();
+            args.put( "limit", 2 );
+            if ( cursor != null ) {
+                args.put( "cursor", cursor );
+            }
+            final List< String > page = slugs( tool.execute( args ) );
+            if ( page.isEmpty() ) {
+                break;
+            }
+            seen.addAll( page );
+            cursor = "01ID" + List.of( "A", "H1", "B", "H2", "H3", "C", "D" ).indexOf( page.get( page.size() - 1 ) );
+        }
+        assertEquals( List.of( "A", "B", "C", "D" ), seen );
+    }
 }

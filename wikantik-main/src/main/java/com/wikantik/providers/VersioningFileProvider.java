@@ -339,7 +339,9 @@ public class VersioningFileProvider extends AbstractFileProvider {
      */
     private void recordVersionProperties( final Page page, final int versionNumber, final boolean firstUpdate )
             throws IOException, ProviderException {
-        final Properties props = versions.read( page.getName() );
+        // read() hands back the cached instance: change a copy, so a refused or failed write leaves the cache as the file is.
+        final Properties props = new Properties();
+        props.putAll( versions.read( page.getName() ) );
 
         String authorFirst = null;
         // if the following file exists, we are NOT migrating from FileSystemProvider
@@ -547,7 +549,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
         try {
             // Move the file itself
             final File fromFile = findPage( from );
-            final File toFile = findPage( to );
+            final File toFile = moveTargetFor( fromFile, to );
             ProviderWriteGuard.check( "move page " + from );
             try {
                 // A rename that does not happen is an error: the caller goes on to rewrite links and re-key the page.

@@ -197,7 +197,7 @@ public class InsightsIngestResource extends RestServletBase {
      */
     private String readBodyBounded( final HttpServletRequest request, final int maxBytes ) throws IOException {
         try ( InputStream in = request.getInputStream() ) {
-            final byte[] buf = in.readNBytes( maxBytes + 1 );
+            final byte[] buf = in.readNBytes( ( int ) Math.min( Integer.MAX_VALUE - 8L, maxBytes + 1L ) );
             if ( buf.length > maxBytes ) {
                 return null;
             }

@@ -181,14 +181,14 @@ final class ArticleTextExtractor {
             try {
                 final int codePoint = Integer.parseInt( numStr, isHex ? 16 : 10 );
                 if ( Character.isValidCodePoint( codePoint ) ) {
-                    matcher.appendReplacement( result, new String( Character.toChars( codePoint ) ) );
+                    matcher.appendReplacement( result, java.util.regex.Matcher.quoteReplacement( new String( Character.toChars( codePoint ) ) ) );
                 } else {
                     // Invalid code point, keep original
-                    matcher.appendReplacement( result, matcher.group( 0 ) );
+                    matcher.appendReplacement( result, java.util.regex.Matcher.quoteReplacement( matcher.group( 0 ) ) );
                 }
             } catch ( final NumberFormatException e ) {
                 // Keep original if parsing fails
-                matcher.appendReplacement( result, matcher.group( 0 ) );
+                matcher.appendReplacement( result, java.util.regex.Matcher.quoteReplacement( matcher.group( 0 ) ) );
             }
         }
         matcher.appendTail( result );

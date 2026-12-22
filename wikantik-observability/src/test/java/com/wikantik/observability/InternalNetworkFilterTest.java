@@ -197,4 +197,15 @@ class InternalNetworkFilterTest {
         assertNotNull( e.getCause(), "the original UnknownHostException must be chained" );
     }
 
+
+    /** A prefix outside 0..32 builds a wrong mask (a /33 matches only a shifted address), so it is refused. */
+    @org.junit.jupiter.api.Test
+    void aPrefixLengthOutsideZeroToThirtyTwoIsRefused() {
+        for ( final int bad : new int[] { 33, -1, 64 } ) {
+            org.junit.jupiter.api.Assertions.assertThrows( IllegalArgumentException.class,
+                    () -> new InternalNetworkFilter.CidrRange( "10.0.0.0", bad ), "prefix " + bad );
+        }
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow( () -> new InternalNetworkFilter.CidrRange( "10.0.0.0", 0 ) );
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow( () -> new InternalNetworkFilter.CidrRange( "10.0.0.0", 32 ) );
+    }
 }

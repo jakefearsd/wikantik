@@ -64,14 +64,19 @@ public final class ScimGroupMapper {
         return o;
     }
 
+    /** @throws ScimBodyException when {@code displayName} is not a string */
     public static String readDisplayName( final JsonObject in ) {
-        return ( in.has( "displayName" ) && !in.get( "displayName" ).isJsonNull() )
-                ? in.get( "displayName" ).getAsString() : null;
+        return ScimBodyException.guard( () -> ( in.has( "displayName" ) && !in.get( "displayName" ).isJsonNull() )
+                ? in.get( "displayName" ).getAsString() : null );
     }
 
     /** Member uids referenced in an inbound SCIM Group body. Rejects Group-typed
      *  members (nested groups — out of scope). */
     public static List<String> readMemberUids( final JsonObject in ) {
+        return ScimBodyException.guard( () -> readMemberUidValues( in ) );
+    }
+
+    private static List<String> readMemberUidValues( final JsonObject in ) {
         final List<String> uids = new ArrayList<>();
         if ( in.has( "members" ) && in.get( "members" ).isJsonArray() ) {
             for ( final JsonElement el : in.getAsJsonArray( "members" ) ) {

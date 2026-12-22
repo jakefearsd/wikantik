@@ -67,7 +67,12 @@ public final class ScimUserMapper {
     public record CreateFields( String userName, String externalId, String fullName,
                                 String email, String displayName, Boolean active, String password ) {}
 
+    /** @throws ScimBodyException when a value in {@code in} has the wrong shape (not a string, array, object) */
     public static CreateFields readCreate( final JsonObject in ) {
+        return ScimBodyException.guard( () -> readCreateFields( in ) );
+    }
+
+    private static CreateFields readCreateFields( final JsonObject in ) {
         final String userName = str( in, "userName" );
         final String externalId = str( in, "externalId" );
         String fullName = null;

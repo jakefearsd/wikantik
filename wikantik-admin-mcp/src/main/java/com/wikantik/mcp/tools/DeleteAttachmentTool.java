@@ -84,7 +84,7 @@ public class DeleteAttachmentTool extends AbstractMcpTool implements AuthorConfi
             AttachmentToolSupport.logRefusal( TOOL_NAME, e );
             return AttachmentToolSupport.refused( e );
         }
-        McpAudit.logWrite( TOOL_NAME, "deleted", slug + "/" + fileName, null );
+        McpAudit.logWrite( TOOL_NAME, "deleted", slug + "/" + fileName, CallerIdentity.authorOrDefault() );
         final Map< String, Object > result = new LinkedHashMap<>();
         result.put( "deleted", true );
         result.put( "pageName", slug );

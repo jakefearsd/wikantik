@@ -458,4 +458,49 @@ class ScimGroupResourceBehaviourTest {
         verify( gm, never() ).setGroup( any(), any() );
         verify( audit, never() ).record( any() );
     }
+
+    // ------------------------------------------------------------------ wrong-shaped bodies
+
+    private void call( final String method, final String path, final String json ) throws Exception {
+        when( req.getMethod() ).thenReturn( method );
+        when( req.getPathInfo() ).thenReturn( path );
+        body( json );
+        resource.service( req, resp );
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource( strings = {
+        "{\"displayName\":{\"a\":1}}",
+        "{\"displayName\":\"Devs\",\"members\":[\"not-an-object\"]}",
+        "{\"displayName\":\"Devs\",\"members\":[{\"value\":{\"a\":1}}]}" } )
+    void createWithAWrongShapedValueIsAScim400InvalidSyntax( final String json ) throws Exception {
+        when( gm.getGroup( "Devs" ) ).thenThrow( new NoSuchPrincipalException( "Devs" ) );
+        call( "POST", null, json );
+        verify( resp ).setStatus( 400 );
+        assertEquals( "invalidSyntax", responseJson().get( "scimType" ).getAsString() );
+        verify( gm, never() ).setGroup( any(), any() );
+    }
+
+    @Test
+    void replaceWithAWrongShapedMemberIsAScim400InvalidSyntax() throws Exception {
+        final Group devs = group( "Devs" );
+        when( gm.getGroup( "Devs" ) ).thenReturn( devs );
+        call( "PUT", "/Devs", "{\"displayName\":\"Devs\",\"members\":[\"not-an-object\"]}" );
+        verify( resp ).setStatus( 400 );
+        assertEquals( "invalidSyntax", responseJson().get( "scimType" ).getAsString() );
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource( strings = {
+        "{\"Operations\":[\"add\"]}",
+        "{\"Operations\":[{\"op\":\"add\",\"path\":[1,2],\"value\":[]}]}",
+        "{\"Operations\":[{\"op\":\"add\",\"path\":\"members\",\"value\":[{\"value\":{\"a\":1}}]}]}" } )
+    void patchWithAWrongShapedValueIsAScim400AndChangesNothing( final String json ) throws Exception {
+        final Group devs = group( "Devs" );
+        when( gm.getGroup( "Devs" ) ).thenReturn( devs );
+        call( "PATCH", "/Devs", json );
+        verify( resp ).setStatus( 400 );
+        assertEquals( "invalidSyntax", responseJson().get( "scimType" ).getAsString() );
+        verify( gm, never() ).setGroup( any(), any() );
+    }
 }

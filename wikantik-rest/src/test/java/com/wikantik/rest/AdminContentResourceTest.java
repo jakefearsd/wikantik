@@ -289,6 +289,25 @@ class AdminContentResourceTest {
         assertEquals( 2, deleted.size(), "Both pages should be deleted" );
     }
 
+    /** A non-string element is a 400 for the whole request, and nothing is deleted. */
+    @Test
+    void testBulkDeleteWithANonStringElementIs400AndDeletesNothing() throws Exception {
+        engine.saveText( "BulkDelKeep1", "Content." );
+        try {
+            for ( final String arr : new String[] { "[\"BulkDelKeep1\", null]", "[\"BulkDelKeep1\", [\"x\"]]",
+                    "[\"BulkDelKeep1\", {\"a\":1}]" } ) {
+                final JsonObject body = new JsonObject();
+                body.add( "pages", com.google.gson.JsonParser.parseString( arr ) );
+                final JsonObject obj = gson.fromJson( doPost( "/bulk-delete", body ), JsonObject.class );
+                assertEquals( 400, obj.get( "status" ).getAsInt(), arr + " -> " + obj );
+            }
+            assertTrue( engine.getManager( com.wikantik.api.managers.PageManager.class ).wikiPageExists( "BulkDelKeep1" ),
+                    "a refused request deletes nothing" );
+        } finally {
+            engine.deleteQuietly( "BulkDelKeep1" );
+        }
+    }
+
     @Test
     void testBulkDeleteWithMissingPagesReturns400() throws Exception {
         final JsonObject body = new JsonObject();

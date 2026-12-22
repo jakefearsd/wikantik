@@ -243,10 +243,10 @@ class RenamePageToolTest {
     }
 
     @Test
-    void aSuccessfulRenameIsAuditedWithBothNamesAndNoAuthor() throws Exception {
+    void aSuccessfulRenameIsAuditedWithBothNamesAndTheCaller() throws Exception {
         engine.saveText( "AuditOld", "x" );
         final java.util.List< String > lines = SecurityLogCapture.during( () -> tool.execute( args( "AuditOld", "AuditNew", true ) ) );
-        assertEquals( java.util.List.of( "MCP_WRITE tool=rename_page action=renamed target=AuditOld->AuditNew author=unknown" ),
+        assertEquals( java.util.List.of( "MCP_WRITE tool=rename_page action=renamed target=AuditOld->AuditNew author=mcp-agent" ),
             lines );
     }
 }

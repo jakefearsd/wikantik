@@ -178,14 +178,14 @@ public final class PropertyReader {
 
     /**
      * The entries of {@code map} whose key starts with {@code wikantik} (any case), with every {@code _} in the key turned
-     * into {@code .}. Two keys that collide after that rewrite make {@code Collectors.toMap} throw
-     * {@link IllegalStateException}.
+     * into {@code .}. Two keys that collide after that rewrite keep the value of the one written with dots.
      */
     static Map< String, String > collectPropertiesFrom( final Map< String, String > map ) {
-        return map.entrySet().stream()
+        // Sorted by the original name, a name written with dots ('.' sorts before '_') comes first and wins a collision.
+        return new java.util.TreeMap<>( map ).entrySet().stream()
                   .filter( entry -> entry.getKey().toLowerCase( Locale.ROOT ).startsWith( "wikantik" ) )
                   .map( entry -> new AbstractMap.SimpleEntry<>( entry.getKey().replace( "_", "." ), entry.getValue() ) )
-                  .collect( Collectors.toMap( Map.Entry::getKey, Map.Entry::getValue ) );
+                  .collect( Collectors.toMap( Map.Entry::getKey, Map.Entry::getValue, ( first, second ) -> first ) );
     }
 
     /**

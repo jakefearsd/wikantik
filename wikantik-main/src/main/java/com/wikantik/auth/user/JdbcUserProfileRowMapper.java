@@ -72,7 +72,7 @@ final class JdbcUserProfileRowMapper {
         }
         profile.setLastModified( rs.getTimestamp( "modified" ) );
         profile.setLastLogin( rs.getTimestamp( "last_login" ) );
-        final Date lockExpiryDate = rs.getDate( "lock_expiry" );
+        final Date lockExpiryDate = rs.getTimestamp( "lock_expiry" );
         profile.setLockExpiry( rs.wasNull() ? null : lockExpiryDate );
         profile.setLoginName( rs.getString( "login_name" ) );
         profile.setPassword( rs.getString( "password" ) );

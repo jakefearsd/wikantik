@@ -188,10 +188,10 @@ class ListStaleCitationsToolLimitsTest {
     }
 
     @Test
-    void withoutAnIndexTheGateCannotJudgeSoEveryRowIsListed() {
+    void withoutAnIndexTheGateCannotJudgeSoNoRowIsListed() {
         when( repo.findByStatus( CitationStatus.STALE ) ).thenReturn( staleRows( 2 ) );
         when( repo.findByStatus( CitationStatus.TARGET_MISSING ) ).thenReturn( List.of() );
-        assertEquals( 2, json( new ListStaleCitationsTool( repo, null, slug -> false ).execute( Map.of() ) )
+        assertEquals( 0, json( new ListStaleCitationsTool( repo, null, slug -> false ).execute( Map.of() ) )
                 .getAsJsonArray( "citations" ).size() );
     }
 

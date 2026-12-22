@@ -233,4 +233,81 @@ class FrontmatterBackfillAdminHandlersTest {
         assertEquals( Map.of( "running", false, "total", 0.0, "processed", 0.0, "errors", 0.0 ),
             new com.google.gson.Gson().fromJson( sw.toString(), Map.class ) );
     }
+
+    /**
+     * The run is claimed before its thread starts: once the POST has answered, the job counts as running and a
+     * second POST is a 409, however slowly the worker thread gets going.
+     */
+    @Test
+    void aSecondBackfillIsRefusedAtOnceNotWhenTheWorkerThreadGetsGoing() throws Exception {
+        final java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch( 1 );
+        final java.util.concurrent.atomic.AtomicInteger workers = new java.util.concurrent.atomic.AtomicInteger();
+        final PageManager blocked = mock( PageManager.class );
+        when( blocked.getAllPages() ).thenAnswer( inv -> {
+            workers.incrementAndGet();
+            release.await();
+            return List.of();
+        } );
+        final FrontmatterBackfillAdminHandlers h =
+                new FrontmatterBackfillAdminHandlers( () -> blocked, () -> null, () -> mock( Engine.class ) );
+        try {
+            final StringWriter first = new StringWriter();
+            final HttpServletResponse r1 = mock( HttpServletResponse.class );
+            when( r1.getWriter() ).thenReturn( new PrintWriter( first, true ) );
+            h.handlePostBackfillFrontmatter( r1 );
+
+            final StringWriter status = new StringWriter();
+            final HttpServletResponse r2 = mock( HttpServletResponse.class );
+            when( r2.getWriter() ).thenReturn( new PrintWriter( status, true ) );
+            h.handleGetBackfillStatus( r2 );
+            assertEquals( true, JsonParser.parseString( status.toString() ).getAsJsonObject().get( "running" ).getAsBoolean(),
+                    "a started backfill is running from the moment the POST answers" );
+
+            final HttpServletResponse r3 = mock( HttpServletResponse.class );
+            final StringWriter second = new StringWriter();
+            when( r3.getWriter() ).thenReturn( new PrintWriter( second, true ) );
+            h.handlePostBackfillFrontmatter( r3 );
+            verify( r3 ).setStatus( jakarta.servlet.http.HttpServletResponse.SC_CONFLICT );
+        } finally {
+            release.countDown();
+        }
+    }
+
+    /** Callers racing the check-then-start start exactly one worker. */
+    @Test
+    void concurrentPostsStartExactlyOneBackfill() throws Exception {
+        final java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch( 1 );
+        final java.util.concurrent.atomic.AtomicInteger workers = new java.util.concurrent.atomic.AtomicInteger();
+        final PageManager blocked = mock( PageManager.class );
+        when( blocked.getAllPages() ).thenAnswer( inv -> {
+            workers.incrementAndGet();
+            release.await();
+            return List.of();
+        } );
+        final FrontmatterBackfillAdminHandlers h =
+                new FrontmatterBackfillAdminHandlers( () -> blocked, () -> null, () -> mock( Engine.class ) );
+        final int callers = 16;
+        final java.util.concurrent.CyclicBarrier gate = new java.util.concurrent.CyclicBarrier( callers );
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool( callers );
+        try {
+            final List< java.util.concurrent.Future< ? > > done = new ArrayList<>();
+            for ( int i = 0; i < callers; i++ ) {
+                done.add( pool.submit( () -> {
+                    final HttpServletResponse r = mock( HttpServletResponse.class );
+                    when( r.getWriter() ).thenReturn( new PrintWriter( new StringWriter(), true ) );
+                    gate.await();
+                    h.handlePostBackfillFrontmatter( r );
+                    return null;
+                } ) );
+            }
+            for ( final var f : done ) {
+                f.get( 20, java.util.concurrent.TimeUnit.SECONDS );
+            }
+            Thread.sleep( 300 );   // let every worker that was (wrongly) started reach getAllPages
+            assertEquals( 1, workers.get(), "one backfill, however many callers raced" );
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
 }

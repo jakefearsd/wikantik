@@ -64,7 +64,7 @@ public class AdminPolicyResource extends RestServletBase {
      * Returns the DatabasePolicy from the DefaultAuthorizationManager, or null
      * if the engine is using file-based policy.
      */
-    private DatabasePolicy getDatabasePolicy() {
+    DatabasePolicy getDatabasePolicy() {
         final AuthorizationManager authMgr = getSubsystems().auth().authorization();
         if ( authMgr instanceof DefaultAuthorizationManager dam ) {
             return dam.getDatabasePolicy();
@@ -218,7 +218,9 @@ public class AdminPolicyResource extends RestServletBase {
             sendJson( response, result );
         } catch ( final SQLException e ) {
             LOG.error( "Failed to create policy grant", e );
-            sendError( response, HttpServletResponse.SC_CONFLICT,
+            // 23505 = unique_violation: the grant already exists. Any other database failure is the server's.
+            sendError( response, "23505".equals( e.getSQLState() )
+                            ? HttpServletResponse.SC_CONFLICT : HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Failed to create policy grant" );
         }
     }

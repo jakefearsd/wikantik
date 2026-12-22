@@ -195,6 +195,18 @@ class ListStaleCitationsToolTest {
         assertEquals( 0, byPage.get( "count" ).getAsInt(), "the page query for a hidden page lists nothing: " + byPage );
     }
 
+    /** A gate with no index to resolve slugs through cannot judge any row, so it lists none (fail closed). */
+    @Test
+    void aGateWithoutAnIndexListsNothing() {
+        final CitationRepository repo = mock( CitationRepository.class );
+        when( repo.findByStatus( CitationStatus.STALE ) ).thenReturn( List.of( row( "a", "b", CitationStatus.STALE ) ) );
+        when( repo.findByStatus( CitationStatus.TARGET_MISSING ) ).thenReturn( List.of() );
+        final PageViewGate gate = slug -> !"SecretPage".equals( slug );
+        final JsonObject all = JsonParser.parseString( ( ( McpSchema.TextContent ) new ListStaleCitationsTool( repo, null, gate )
+                .execute( Map.of() ).content().get( 0 ) ).text() ).getAsJsonObject();
+        assertEquals( 0, all.get( "count" ).getAsInt(), all.toString() );
+    }
+
     /** E13: a NUL byte in {@code page} is a validation error, not a failed repository lookup. */
     @Test
     void a_nul_byte_in_page_is_a_validation_error() {

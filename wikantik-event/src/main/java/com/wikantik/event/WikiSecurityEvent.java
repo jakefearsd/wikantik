@@ -130,7 +130,7 @@ public final class WikiSecurityEvent extends WikiEvent {
     private static final java.util.Map< Integer, String > EVENT_NAMES = java.util.Map.ofEntries(
             java.util.Map.entry( LOGIN_AUTHENTICATED,      "LOGIN_AUTHENTICATED" ),
             java.util.Map.entry( LOGIN_ACCOUNT_EXPIRED,    "LOGIN_ACCOUNT_EXPIRED" ),
-            java.util.Map.entry( LOGIN_CREDENTIAL_EXPIRED, "LOGIN_ACCOUNT_EXPIRED" ),
+            java.util.Map.entry( LOGIN_CREDENTIAL_EXPIRED, "LOGIN_CREDENTIAL_EXPIRED" ),
             java.util.Map.entry( LOGIN_FAILED,             "LOGIN_FAILED" ),
             java.util.Map.entry( LOGOUT,                   "LOGOUT" ),
             java.util.Map.entry( PRINCIPAL_ADD,            "PRINCIPAL_ADD" ),

@@ -331,6 +331,8 @@ public class AuditLogIT {
             assertNotNull( row );
             assertEquals( "page.delete", row.get( "eventType" ).getAsString() );
             assertEquals( DELETE_PAGE, row.get( "targetId" ).getAsString() );
+            assertEquals( "janne", row.get( "actorPrincipal" ).getAsString(),
+                    "the delete row must carry the login of whoever deleted the page, not 'system'" );
         } finally {
             logoutAdmin();
         }

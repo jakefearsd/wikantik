@@ -175,6 +175,19 @@ public class ScimUsersIT {
                 HttpResponse.BodyHandlers.ofString() );
     }
 
+    private HttpResponse<String> scimPut( final String path, final String body )
+            throws IOException, InterruptedException {
+        return scimClient.send(
+                HttpRequest.newBuilder()
+                        .uri( URI.create( baseUrl + path ) )
+                        .header( "Content-Type", SCIM_CONTENT_TYPE )
+                        .header( "Accept", SCIM_CONTENT_TYPE )
+                        .header( "Authorization", "Bearer " + SCIM_TOKEN )
+                        .PUT( HttpRequest.BodyPublishers.ofString( body ) )
+                        .build(),
+                HttpResponse.BodyHandlers.ofString() );
+    }
+
     private HttpResponse<String> scimDelete( final String path )
             throws IOException, InterruptedException {
         return scimClient.send(
@@ -491,5 +504,43 @@ public class ScimUsersIT {
         final String bodyStr = resp.body().toLowerCase();
         assertTrue( bodyStr.contains( "invalidfilter" ) || bodyStr.contains( "not supported" ),
                 "Response body should indicate invalidFilter: " + resp.body() );
+    }
+
+    // -------------------------------------------------------------------------
+    // Test 9: PUT that deactivates also stores the profile change
+    // -------------------------------------------------------------------------
+
+    @Test
+    @Order( 9 )
+    void put_with_active_false_stores_the_email_change_too() throws Exception {
+        final String login = "scim-it-put-" + System.nanoTime();
+        final HttpResponse<String> created = scimPost( "/scim/v2/Users",
+                "{\"userName\":\"" + login + "\",\"emails\":[{\"value\":\"before@example.test\",\"primary\":true}]}" );
+        assertEquals( 201, created.statusCode(), created.body() );
+        final String id = JsonParser.parseString( created.body() ).getAsJsonObject().get( "id" ).getAsString();
+
+        final HttpResponse<String> put = scimPut( "/scim/v2/Users/" + id,
+                "{\"userName\":\"" + login + "\",\"emails\":[{\"value\":\"after@example.test\",\"primary\":true}],\"active\":false}" );
+        assertEquals( 200, put.statusCode(), put.body() );
+
+        final JsonObject got = JsonParser.parseString( scimGet( "/scim/v2/Users/" + id ).body() ).getAsJsonObject();
+        assertTrue( !got.get( "active" ).getAsBoolean(), "the account is deactivated: " + got );
+        assertEquals( "after@example.test",
+                got.getAsJsonArray( "emails" ).get( 0 ).getAsJsonObject().get( "value" ).getAsString(),
+                "the profile change must be stored with the deactivation: " + got );
+    }
+
+    // -------------------------------------------------------------------------
+    // Test 10: a wrong-shaped body is a SCIM 400, not a container 500
+    // -------------------------------------------------------------------------
+
+    @Test
+    @Order( 10 )
+    void wrong_shaped_body_returns_scim_400_invalid_syntax() throws Exception {
+        final HttpResponse<String> resp = scimPost( "/scim/v2/Users",
+                "{\"userName\":\"scim-it-bad-shape\",\"emails\":[\"not-an-object\"]}" );
+        assertEquals( 400, resp.statusCode(), resp.body() );
+        final JsonObject body = JsonParser.parseString( resp.body() ).getAsJsonObject();
+        assertEquals( "invalidSyntax", body.get( "scimType" ).getAsString(), resp.body() );
     }
 }

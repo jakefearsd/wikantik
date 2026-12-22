@@ -48,8 +48,14 @@ public final class ScimGroupPatchApplier {
 
     private ScimGroupPatchApplier() {}
 
+    /** @throws ScimBodyException when a value has the wrong shape (an operation that is not an object, a non-string path) */
     public static LinkedHashSet<String> apply( final Collection<String> currentMemberUids,
                                                final JsonObject patchOp ) {
+        return ScimBodyException.guard( () -> applyOperations( currentMemberUids, patchOp ) );
+    }
+
+    private static LinkedHashSet<String> applyOperations( final Collection<String> currentMemberUids,
+                                                          final JsonObject patchOp ) {
         final LinkedHashSet<String> members = new LinkedHashSet<>( currentMemberUids );
         if ( !patchOp.has( "Operations" ) || !patchOp.get( "Operations" ).isJsonArray() ) {
             throw new UnsupportedGroupPatchException( "PatchOp missing Operations array" );

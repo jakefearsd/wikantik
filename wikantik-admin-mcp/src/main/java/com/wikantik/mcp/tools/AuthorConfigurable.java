@@ -20,9 +20,9 @@ package com.wikantik.mcp.tools;
 
 /**
  * Interface for MCP tools that accept a default author name,
- * typically resolved from the MCP client info. {@code McpServerInitializer} calls
- * {@link #setDefaultAuthor} on the shared tool instance before each call, so an implementation must tolerate
- * concurrent calls and must not treat the value as belonging to one client.
+ * typically resolved from the MCP client info. Marks a tool as a write surface: {@code McpServerInitializer} binds the
+ * caller's name for the call through {@link CallerIdentity} and audits the call as {@code surface=write}. It no longer
+ * calls {@link #setDefaultAuthor}: one tool instance serves every client, so the name must not be kept on the tool.
  */
 public interface AuthorConfigurable {
 

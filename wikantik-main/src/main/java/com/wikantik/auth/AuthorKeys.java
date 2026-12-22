@@ -45,13 +45,20 @@ public final class AuthorKeys {
         if ( session == null ) {
             return WikiPrincipal.GUEST.getName();
         }
-        if ( session.isAuthenticated() ) {
-            final Principal login = session.getLoginPrincipal();
-            if ( login != null && login.getName() != null && !login.getName().isBlank() ) {
-                return login.getName();
-            }
+        final String login = loginOf( session );
+        if ( login != null ) {
+            return login;
         }
         final Principal user = session.getUserPrincipal();
         return user == null ? null : user.getName();
+    }
+
+    /** @return the login name of an authenticated {@code session}, never a display name; {@code null} for anyone else */
+    public static String loginOf( final Session session ) {
+        if ( session == null || !session.isAuthenticated() ) {
+            return null;
+        }
+        final Principal login = session.getLoginPrincipal();
+        return login == null || login.getName() == null || login.getName().isBlank() ? null : login.getName();
     }
 }

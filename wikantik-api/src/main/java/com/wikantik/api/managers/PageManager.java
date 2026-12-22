@@ -380,6 +380,19 @@ public interface PageManager extends WikiEventListener {
     void deletePage( String pageName ) throws ProviderException;
 
     /**
+     * As {@link #deletePage(String)}, recording who deleted the page: {@code actor} is carried on the
+     * {@code PAGE_DELETED} event and so reaches the audit trail. Pass the login name (never a display name), or
+     * {@code null} for work the system does itself. The default ignores the actor.
+     *
+     * @param pageName The name of the page.
+     * @param actor    login name of the user or agent causing the delete, or {@code null}
+     * @throws ProviderException If something goes wrong.
+     */
+    default void deletePage( final String pageName, final String actor ) throws ProviderException {
+        deletePage( pageName );
+    }
+
+    /**
      * Deletes an entire page, all versions, all traces. Announces the deletion to event listeners
      * but, unlike {@link #deletePage(String)}, does not delete the page's attachments.
      *

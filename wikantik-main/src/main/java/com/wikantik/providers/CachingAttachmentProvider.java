@@ -263,9 +263,9 @@ public class CachingAttachmentProvider implements AttachmentProvider {
         cachingManager.remove( CachingManager.CACHE_ATTACHMENTS_COLLECTION, newParent );
         cachingManager.remove( CachingManager.CACHE_ATTACHMENTS_COLLECTION, oldParent );
 
-        // This is a kludge to make sure that the pages are removed from the other cache as well.
+        // The per-file entries are keyed "<page>/<file>" in the other region; the collection region is keyed by page name only.
         final String checkName = oldParent + "/";
-        final List< String > names = cachingManager.keys( CachingManager.CACHE_ATTACHMENTS_COLLECTION );
+        final List< String > names = cachingManager.keys( CachingManager.CACHE_ATTACHMENTS );
         for( final String name : names ) {
             if( name.startsWith( checkName ) ) {
                 cachingManager.remove( CachingManager.CACHE_ATTACHMENTS, name );

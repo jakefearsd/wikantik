@@ -24,6 +24,7 @@ import com.wikantik.mcp.AbstractMcpTool;
 import io.modelcontextprotocol.spec.McpSchema;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.managers.ReferenceManager;
+import com.wikantik.api.managers.SystemPageRegistry;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,9 +46,18 @@ public class GetWikiStatsTool extends AbstractMcpTool {
     private final PageManager pageManager;
     private final ReferenceManager referenceManager;
 
+    private final SystemPageRegistry systemPageRegistry;
+
     public GetWikiStatsTool( final PageManager pageManager, final ReferenceManager referenceManager ) {
+        this( pageManager, referenceManager, null );
+    }
+
+    /** @param systemPageRegistry system pages the orphan count leaves out, as {@code get_orphaned_pages} does; may be null */
+    public GetWikiStatsTool( final PageManager pageManager, final ReferenceManager referenceManager,
+                             final SystemPageRegistry systemPageRegistry ) {
         this.pageManager = pageManager;
         this.referenceManager = referenceManager;
+        this.systemPageRegistry = systemPageRegistry;
     }
 
     @Override
@@ -77,8 +87,11 @@ public class GetWikiStatsTool extends AbstractMcpTool {
     protected McpSchema.CallToolResult doExecute( final Map< String, Object > arguments ) throws Exception {
         final Map< String, Object > result = new LinkedHashMap<>();
         result.put( "totalPages", pageManager.getTotalPageCount() );
-        result.put( "brokenLinkCount", referenceManager.findUncreated().size() );
-        result.put( "orphanedPageCount", referenceManager.findUnreferenced().size() );
+        // The same sets get_broken_links and get_orphaned_pages list, so the counts equal the lengths of those lists.
+        result.put( "brokenLinkCount", referenceManager.findUncreated().stream()
+                .filter( target -> !GetBrokenLinksTool.isNonWikiTarget( target ) ).count() );
+        result.put( "orphanedPageCount", referenceManager.findUnreferenced().stream()
+                .filter( name -> systemPageRegistry == null || !systemPageRegistry.isSystemPage( name ) ).count() );
         result.put( "recentChangesCount", pageManager.getRecentChanges().size() );
         return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, result );
     }

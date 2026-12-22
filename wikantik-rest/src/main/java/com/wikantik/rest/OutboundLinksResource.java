@@ -72,6 +72,11 @@ public class OutboundLinksResource extends RestServletBase {
         }
 
         final ReferenceManager refManager = getSubsystems().page().referenceManager();
+        if ( refManager == null ) {
+            LOG.warn( "Outbound links of {} requested but no reference manager is available", pageName );
+            sendError( response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Link index unavailable" );
+            return;
+        }
 
         final Collection< String > refersTo = refManager.findRefersTo( pageName );
         final java.util.Set< String > viewable = filterViewable( request,

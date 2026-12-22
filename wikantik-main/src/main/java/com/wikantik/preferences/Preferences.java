@@ -150,8 +150,8 @@ public class Preferences extends HashMap< String,String > {
      *
      * @param context WikiContext to use for rendering.
      * @param tf Which version of the dateformat you are looking for?
-     * @return A SimpleTimeFormat object which you can use to render, or {@code null} if the pattern (which may come from the
-     *         user's DateFormat preference) is not a valid date pattern
+     * @return A SimpleTimeFormat object which you can use to render. A DateFormat preference that is not a valid pattern is
+     *         ignored in favour of the locale's default; {@code null} only if that default is itself invalid
      * @since 2.8
      */
     public static SimpleDateFormat getDateFormat( final Context context, final TimeFormat tf ) {
@@ -174,17 +174,26 @@ public class Preferences extends HashMap< String,String > {
             case DATE -> imgr.get( "common.dateformat" );
         };
 
-        try {
-            final SimpleDateFormat fmt = new SimpleDateFormat( prefDateFormat, clientLocale );
-            if( prefTimeZone != null ) {
-                final TimeZone tz = TimeZone.getTimeZone( prefTimeZone );
-                fmt.setTimeZone( tz );
-            }
+        SimpleDateFormat fmt = buildDateFormat( prefDateFormat, clientLocale, prefTimeZone );
+        if( fmt == null && tf == TimeFormat.DATETIME && getPreference( context, "DateFormat" ) != null ) {
+            // The user's own pattern is unusable: show the locale's default rather than no formatter at all.
+            fmt = buildDateFormat( imgr.get( InternationalizationManager.CORE_BUNDLE, clientLocale, "common.datetimeformat" ),
+                    clientLocale, prefTimeZone );
+        }
+        return fmt;
+    }
 
+    /** The formatter for {@code pattern}, or {@code null} when it is not a valid date pattern. */
+    private static SimpleDateFormat buildDateFormat( final String pattern, final Locale locale, final String timeZone ) {
+        try {
+            final SimpleDateFormat fmt = new SimpleDateFormat( pattern, locale );
+            if( timeZone != null ) {
+                fmt.setTimeZone( TimeZone.getTimeZone( timeZone ) );
+            }
             return fmt;
         } catch( final Exception e ) {
             // The pattern can come from a user preference; no formatter is the documented result.
-            LOG.debug( "Could not build a date formatter from pattern '{}': {}", prefDateFormat, e.getMessage() );
+            LOG.debug( "Could not build a date formatter from pattern '{}': {}", pattern, e.getMessage() );
             return null;
         }
     }

@@ -270,7 +270,11 @@ public class DefaultGroupManager implements GroupManager, Authorizer, WikiEventL
                 }
                 throw new WikiSecurityException( e.getMessage() + " (rolled back to previous version).", e );
             }
-            // Re-throw security exception
+            // A new group that was never saved must not stay in memory either
+            fireEvent( WikiSecurityEvent.GROUP_REMOVE, group );
+            synchronized( groups ) {
+                groups.remove( group.getPrincipal() );
+            }
             throw new WikiSecurityException( e.getMessage(), e );
         }
     }

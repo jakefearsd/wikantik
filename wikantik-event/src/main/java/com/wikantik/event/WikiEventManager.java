@@ -155,7 +155,7 @@ public final class WikiEventManager {
     private final CopyOnWriteArrayList< WikiEventDelegate > preloadCache = new CopyOnWriteArrayList<>();
 
     /* Singleton instance of the WikiEventManager. */
-    private static WikiEventManager c_instance;
+    private static volatile WikiEventManager c_instance;
 
     /** Constructor for a WikiEventManager. */
     @SuppressFBWarnings( value = "ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD",
@@ -175,13 +175,17 @@ public final class WikiEventManager {
             justification = "Returning the shared singleton is the defined contract of this method." )
     @SuppressWarnings( "PMD.SingletonClassReturningNewInstance" ) // `new` runs once on first call; subsequent calls return the cached instance via c_instance (set in the ctor).
     public static WikiEventManager getInstance() {
-        if( c_instance == null ) {
+        WikiEventManager instance = c_instance;
+        if( instance == null ) {
             synchronized( WikiEventManager.class ) {
-                return new WikiEventManager();
-                // start up any post-instantiation services here
+                instance = c_instance;
+                if( instance == null ) {
+                    instance = new WikiEventManager();   // the constructor stores itself in c_instance
+                    // start up any post-instantiation services here
+                }
             }
         }
-        return c_instance;
+        return instance;
     }
 
     // public/API methods ......................................................

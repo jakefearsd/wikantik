@@ -314,6 +314,53 @@ class AdminGroupResourceTest {
     }
 
     @Test
+    void testRemovingTheLastMemberEmptiesTheGroup() throws Exception {
+        final GroupManager gm = engine.getManager( GroupManager.class );
+        gm.setGroup( engine.guestSession(), gm.parseGroup( "TestGroup", "Charlie", true ) );
+
+        final JsonObject body = new JsonObject();
+        body.add( "members", new JsonArray() );
+        final JsonObject obj = gson.fromJson( doPut( "TestGroup", body ), JsonObject.class );
+
+        assertFalse( obj.has( "error" ), "Update should succeed, got: " + obj );
+        assertEquals( 0, obj.getAsJsonArray( "members" ).size(), "the removed member must not keep the group's access" );
+        assertEquals( 0, gm.getGroup( "TestGroup" ).members().length );
+    }
+
+    /** The refusal must come before setGroup: that swaps the group in memory, so every admin would briefly be locked out. */
+    @Test
+    void testEmptyingTheAdminGroupIsRefusedBeforeTheGroupIsTouched() throws Exception {
+        final com.wikantik.auth.authorize.Group oneAdmin =
+                engine.getManager( GroupManager.class ).parseGroup( "Admin", "Charlie", true );
+        final GroupManager gm = Mockito.mock( GroupManager.class );
+        Mockito.when( gm.parseGroup( Mockito.any(), Mockito.any(), Mockito.anyBoolean() ) ).thenReturn( oneAdmin );
+        final AdminGroupResource spy = Mockito.spy( servlet );
+        Mockito.doReturn( gm ).when( spy ).getGroupManager();
+        final JsonObject body = new JsonObject();
+        body.add( "members", new JsonArray() );
+        final HttpServletRequest request = createRequest( "Admin" );
+        Mockito.doReturn( new BufferedReader( new StringReader( body.toString() ) ) ).when( request ).getReader();
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        final StringWriter sw = new StringWriter();
+        Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
+
+        spy.doPut( request, response );
+
+        Mockito.verify( gm, Mockito.never() ).setGroup( Mockito.any(), Mockito.any() );
+        assertEquals( 400, gson.fromJson( sw.toString(), JsonObject.class ).get( "status" ).getAsInt() );
+    }
+
+    @Test
+    void testUpdateWithoutAMemberListKeepsTheMembers() throws Exception {
+        final GroupManager gm = engine.getManager( GroupManager.class );
+        gm.setGroup( engine.guestSession(), gm.parseGroup( "TestGroup", "Charlie", true ) );
+
+        doPut( "TestGroup", new JsonObject() );
+
+        assertEquals( 1, gm.getGroup( "TestGroup" ).members().length );
+    }
+
+    @Test
     void testDeleteGroupMissingNameReturns400() throws Exception {
         final HttpServletRequest request = createRequest( null );
         final HttpServletResponse response = HttpMockFactory.createHttpResponse();
@@ -417,6 +464,36 @@ class AdminGroupResourceTest {
     }
 
     // ----- Helper methods -----
+
+    /** A store failure is not "group not found": 500 with no internal detail; a missing group stays 404. */
+    @Test
+    void testGroupStoreFailureIsA500AndMissingGroupIsA404() throws Exception {
+        final AdminGroupResource spy = Mockito.spy( servlet );
+        final GroupManager failing = Mockito.mock( GroupManager.class );
+        Mockito.doThrow( new IllegalStateException( "jdbc:postgresql://secret-host/db is down" ) )
+                .when( failing ).removeGroup( Mockito.anyString() );
+        Mockito.doThrow( new IllegalStateException( "jdbc:postgresql://secret-host/db is down" ) )
+                .when( failing ).getGroup( Mockito.anyString() );
+        Mockito.doReturn( failing ).when( spy ).getGroupManager();
+
+        for ( final boolean delete : new boolean[] { true, false } ) {
+            final HttpServletRequest request = createRequest( "SomeGroup" );
+            final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+            final StringWriter sw = new StringWriter();
+            Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
+            if ( delete ) {
+                spy.doDelete( request, response );
+            } else {
+                spy.doGet( request, response );
+            }
+            final JsonObject obj = gson.fromJson( sw.toString(), JsonObject.class );
+            assertEquals( 500, obj.get( "status" ).getAsInt(), sw.toString() );
+            assertFalse( sw.toString().contains( "secret-host" ), sw.toString() );
+        }
+
+        final JsonObject missing = gson.fromJson( doDelete( "NonExistentGroup4242" ), JsonObject.class );
+        assertEquals( 404, missing.get( "status" ).getAsInt(), "a group that does not exist is a 404" );
+    }
 
     private String doGet( final String groupName ) throws Exception {
         final HttpServletRequest request = createRequest( groupName );

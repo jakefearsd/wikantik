@@ -64,6 +64,11 @@ public class FrontmatterValidateResource extends RestServletBase {
         if ( body == null ) {
             return; // 400 already sent
         }
+        if ( body.has( "frontmatter" ) && !body.get( "frontmatter" ).isJsonNull()
+                && !( body.get( "frontmatter" ).isJsonPrimitive() ) ) {
+            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "'frontmatter' must be a string" );
+            return;
+        }
         sendJson( response, validatePayload( validator, buildCtx( request ), body ) );
     }
 
@@ -72,7 +77,10 @@ public class FrontmatterValidateResource extends RestServletBase {
         // intentionally permissive here — the save filter is the authority for blocking enforcement.
         final Predicate< String > pageResolves = name -> {
             try {
-                return getSubsystems().page().pages().wikiPageExists( name );
+                // A page the caller may not view resolves exactly like one that does not exist, so the
+                // dry-run is no oracle for restricted page names.
+                return getSubsystems().page().pages().wikiPageExists( name )
+                        && hasPagePermission( request, name, "view" );
             } catch ( final RuntimeException e ) {
                 LOG.warn( "Could not check whether page '{}' exists; treating it as resolvable", name, e );
                 return true; // never fail a dry-run on a resolution hiccup

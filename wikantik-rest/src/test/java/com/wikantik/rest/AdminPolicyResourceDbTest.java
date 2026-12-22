@@ -179,11 +179,19 @@ class AdminPolicyResourceDbTest {
     }
 
     @Test
-    void createGrant_returns409OnSqlException() throws Exception {
+    void createGrant_returns409OnUniqueViolation() throws Exception {
         Mockito.when( dbPolicy.insertGrant( anyString(), anyString(), anyString(), anyString(), anyString() ) )
-                .thenThrow( new SQLException( "dup" ) );
+                .thenThrow( new SQLException( "dup", "23505" ) );
         final JsonObject obj = doPost( validBody() );
         assertEquals( 409, obj.get( "status" ).getAsInt() );
+    }
+
+    @Test
+    void createGrant_returns500OnAnyOtherSqlException() throws Exception {
+        Mockito.when( dbPolicy.insertGrant( anyString(), anyString(), anyString(), anyString(), anyString() ) )
+                .thenThrow( new SQLException( "connection refused", "08001" ) );
+        final JsonObject obj = doPost( validBody() );
+        assertEquals( 500, obj.get( "status" ).getAsInt() );
     }
 
     // ---- PUT /admin/policy/{id} ----

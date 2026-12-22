@@ -153,7 +153,9 @@ final class PageVersionArchive {
     void removeLatestVersionProperties( final String page, final int latest ) throws ProviderException {
         ProviderWriteGuard.check( "delete version properties of " + page );
         try {
-            final Properties props = versions.read( page );
+            // read() hands back the cached instance: change a copy, so a failed write leaves the cache as the file is.
+            final Properties props = new Properties();
+            props.putAll( versions.read( page ) );
             final int versionToRemove = ( latest > 0 ) ? latest : 1;
             props.remove( versionToRemove + ".author" );
             props.remove( versionToRemove + "." + StaleWriteDetector.EPOCH_KEY );

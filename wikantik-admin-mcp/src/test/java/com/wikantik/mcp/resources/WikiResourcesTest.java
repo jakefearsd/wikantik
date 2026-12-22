@@ -95,6 +95,23 @@ class WikiResourcesTest {
     }
 
     @Test
+    void recentChangesSortsNewestFirstWithUndatedPagesLastEvenWhenManyAreUndated() {
+        final java.util.Set< Page > pages = new java.util.LinkedHashSet<>();
+        for ( int i = 0; i < 200; i++ ) {
+            final Page p = mock( Page.class );
+            when( p.getName() ).thenReturn( "P" + i );
+            when( p.getLastModified() ).thenReturn( i % 3 == 0 ? null : new Date( i * 1000L ) );
+            pages.add( p );
+        }
+        when( pageManager.getRecentChanges() ).thenReturn( pages );
+
+        final String json = readStatic( "wiki://recent-changes" );   // would throw on a comparator that is not a total order
+
+        assertTrue( json.indexOf( "\"P199\"" ) < json.indexOf( "\"P1\"" ) || !json.contains( "\"P1\"" ),
+                "newest page first: " + json );
+    }
+
+    @Test
     void exposesFourTemplatesAndTwoStaticResources() {
         assertEquals( 4, resources.resourceTemplates().size() );
         assertEquals( 2, resources.staticResources().size() );

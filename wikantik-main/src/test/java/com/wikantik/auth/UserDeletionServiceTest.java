@@ -109,6 +109,9 @@ class UserDeletionServiceTest {
         when( groups.getRoles() ).thenReturn( new Principal[]{ new GroupPrincipal( "Admin" ), new GroupPrincipal( "Editors" ) } );
         when( groups.getGroup( "Admin" ) ).thenReturn( adminGroup );
         when( groups.getGroup( "Editors" ) ).thenReturn( otherGroup );
+        // The service changes a copy (parseGroup clones the cached group), never the cached object itself.
+        when( groups.parseGroup( "Admin", "", false ) ).thenReturn( adminGroup );
+        when( groups.parseGroup( "Editors", "", false ) ).thenReturn( otherGroup );
         when( adminGroup.isMember( any() ) ).thenReturn( true );
         when( otherGroup.isMember( any() ) ).thenReturn( false );
     }
@@ -134,6 +137,31 @@ class UserDeletionServiceTest {
         order.verify( groups ).setGroup( session, adminGroup );
         order.verify( trusted ).remove( LOGIN );
         order.verify( users ).deleteByLoginName( LOGIN );
+    }
+
+    /** A real group (the constructor is protected), so membership changes are visible. */
+    private static Group realGroup( final String name, final Principal... members ) {
+        final Group g = new Group( name, "wiki" ) { };
+        for( final Principal m : members ) {
+            g.add( m );
+        }
+        return g;
+    }
+
+    @Test
+    void failedGroupSaveLeavesTheCachedGroupUnchanged() throws Exception {
+        final Principal alice = new WikiPrincipal( LOGIN, WikiPrincipal.LOGIN_NAME );
+        final Group cached = realGroup( "Admin", alice );
+        when( groups.getRoles() ).thenReturn( new Principal[]{ new GroupPrincipal( "Admin" ) } );
+        when( groups.getGroup( "Admin" ) ).thenReturn( cached );
+        when( groups.parseGroup( "Admin", "", false ) ).thenAnswer( inv -> realGroup( "Admin", cached.members() ) );
+        doThrow( new WikiSecurityException( "group db down" ) ).when( groups ).setGroup( any(), any( Group.class ) );
+
+        assertThrows( WikiSecurityException.class, () -> service().delete( session, LOGIN ) );
+
+        // The database still lists alice, so the cache the manager holds must too.
+        assertTrue( cached.isMember( alice ), "cached group must be unchanged when the save failed" );
+        verify( users, never() ).deleteByLoginName( anyString() );
     }
 
     @Test

@@ -112,7 +112,7 @@ public final class FrontmatterParser {
                 return new ParsedPage( Map.of(), body );
             }
             if ( parsed instanceof Map ) {
-                return new ParsedPage( Map.copyOf( ( Map< String, Object > ) parsed ), body );
+                return new ParsedPage( ( Map< String, Object > ) parsed, body );
             }
             return new ParsedPage( Map.of(), body );
         } catch ( final MarkedYAMLException e ) {
@@ -196,7 +196,7 @@ public final class FrontmatterParser {
             if ( parsed instanceof Map ) {
                 @SuppressWarnings( "unchecked" )
                 final Map< String, Object > map = ( Map< String, Object > ) parsed;
-                return new ParsedPage( Map.copyOf( map ), body );
+                return new ParsedPage( map, body );
             }
             // Non-map at top level (e.g. a bare scalar) — treat as empty metadata, not an error.
             return new ParsedPage( Map.of(), body );

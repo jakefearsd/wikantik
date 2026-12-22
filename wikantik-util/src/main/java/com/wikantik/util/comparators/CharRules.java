@@ -21,6 +21,8 @@ package com.wikantik.util.comparators;
 
 import com.wikantik.util.comparators.HumanComparator.CharType;
 
+import java.math.BigInteger;
+
 /**
  * Character-level rules for {@link HumanComparator}: character classification, deferred case
  * tie-breaking and numeric run comparison. Stateless; kept apart so the comparator itself only
@@ -72,26 +74,13 @@ final class CharRules {
      */
     static int compareDigits(final char[] left, final char[] right, final int offset )
     {
-        // Calculate the integer value of the left hand side
-        int idx = offset;
-        while ( idx < left.length && Character.isDigit( left[idx] ) ) {
-        	idx++;
-        }
-        final int leftLen = idx - offset;
-        final int leftValue = Integer.parseInt( new String( left, offset, leftLen ) );
+        final int leftLen = skipDigits( left, offset, left.length ) - offset;
+        final int rightLen = skipDigits( right, offset, right.length ) - offset;
 
-        // Calculate the integer value of the right hand side
-        idx = offset;
-        while ( idx < right.length && Character.isDigit( right[idx] ) ) {
-        	idx++;
-        }
-        final int rightLen = idx - offset;
-        final int rightValue = Integer.parseInt( new String( right, offset, rightLen ) );
-
-        if( leftValue == rightValue ) {
-            return leftLen - rightLen; // Same value so use the lengths
-        }
-        return leftValue - rightValue; // Otherwise compare the values
+        // BigInteger, because a digit run (a timestamp, say) can be longer than an int or a long holds
+        final int byValue = new BigInteger( new String( left, offset, leftLen ) )
+                .compareTo( new BigInteger( new String( right, offset, rightLen ) ) );
+        return byValue != 0 ? byValue : leftLen - rightLen; // Same value so use the lengths
     }
 
     /**

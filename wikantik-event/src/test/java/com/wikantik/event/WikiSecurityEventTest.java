@@ -40,7 +40,7 @@ class WikiSecurityEventTest {
         return Stream.of(
                 Arguments.of( WikiSecurityEvent.LOGIN_AUTHENTICATED, "LOGIN_AUTHENTICATED", "login authenticated" ),
                 Arguments.of( WikiSecurityEvent.LOGIN_ACCOUNT_EXPIRED, "LOGIN_ACCOUNT_EXPIRED", "login failed: expired account" ),
-                Arguments.of( WikiSecurityEvent.LOGIN_CREDENTIAL_EXPIRED, "LOGIN_ACCOUNT_EXPIRED", "login failed: credential expired" ),
+                Arguments.of( WikiSecurityEvent.LOGIN_CREDENTIAL_EXPIRED, "LOGIN_CREDENTIAL_EXPIRED", "login failed: credential expired" ),
                 Arguments.of( WikiSecurityEvent.LOGIN_FAILED, "LOGIN_FAILED", "login failed" ),
                 Arguments.of( WikiSecurityEvent.LOGOUT, "LOGOUT", "user logged out" ),
                 Arguments.of( WikiSecurityEvent.PRINCIPAL_ADD, "PRINCIPAL_ADD", "new principal added" ),

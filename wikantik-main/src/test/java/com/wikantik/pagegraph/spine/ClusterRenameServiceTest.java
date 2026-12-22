@@ -196,6 +196,18 @@ class ClusterRenameServiceTest {
         assertTrue( result.failures().get( "MLHub" ).contains( "disk full" ) );
     }
 
+    /** An edit saved between the read and the write must be a conflict, never overwritten. */
+    @Test
+    void apply_saves_only_over_the_text_it_read() throws Exception {
+        corpus( "american-coinage", page( "AmericanCoinageHub", PageType.HUB, "american-coinage" ) );
+        final String read = pageManager.getPureText( pageManager.getPage( "AmericanCoinageHub" ) );
+
+        service.apply( "american-coinage", "numismatics", "tester" );
+
+        verify( saveHelper ).saveText( eq( "AmericanCoinageHub" ), anyString(),
+                argThat( o -> PageSaveHelper.computeContentHash( read ).equals( o.expectedContentHash() ) ) );
+    }
+
     /** BH-A16: a page that was stored but whose post-save handling failed counts as renamed, with a warning. */
     @Test
     void apply_counts_a_post_save_failure_as_renamed_with_a_warning() throws Exception {

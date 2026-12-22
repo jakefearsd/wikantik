@@ -171,8 +171,9 @@ public class DefaultPageManager implements com.wikantik.api.managers.PageManager
     @Override public boolean wikiPageExists( final String p )                                    { return repository.wikiPageExists( p ); }
     @Override public boolean wikiPageExists( final String p, final int v ) throws ProviderException { return repository.wikiPageExists( p, v ); }
     @Override public void deleteVersion( final Page p ) throws ProviderException                 { repository.deleteVersion( p ); }
-    @Override public void deletePage( final String n ) throws ProviderException                  { repository.deletePage( n ); }
-    @Override public void deletePage( final Page p ) throws ProviderException                    { repository.deletePage( p ); }
+    @Override public void deletePage( final String n ) throws ProviderException                  { repository.deletePage( n, null ); }
+    @Override public void deletePage( final String n, final String actor ) throws ProviderException { repository.deletePage( n, actor ); }
+    @Override public void deletePage( final Page p ) throws ProviderException                    { repository.deletePage( p, null ); }
     @Override public PageSorter getPageSorter()                                                  { return repository.getPageSorter(); }
 
     @Override public void saveText( final Context c, final String t ) throws WikiException       { lifecycle.saveText( c, t ); }

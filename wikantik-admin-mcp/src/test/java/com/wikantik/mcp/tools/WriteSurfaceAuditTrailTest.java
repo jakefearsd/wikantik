@@ -154,8 +154,8 @@ class WriteSurfaceAuditTrailTest {
         final List< String > withoutNote = audit( () -> tool.execute( Map.of( "slugs", List.of( "B" ),
             "confirm", true ) ) );
 
-        assertEquals( List.of( line( "delete_pages", "deleted", "A note=dup", "unknown" ) ), withNote );
-        assertEquals( List.of( line( "delete_pages", "deleted", "B", "unknown" ) ), withoutNote );
+        assertEquals( List.of( line( "delete_pages", "deleted", "A note=dup", "mcp-agent" ) ), withNote );
+        assertEquals( List.of( line( "delete_pages", "deleted", "B", "mcp-agent" ) ), withoutNote );
     }
 
     // ---- snooze_opportunity

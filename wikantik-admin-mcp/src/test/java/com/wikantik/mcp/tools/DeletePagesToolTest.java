@@ -141,7 +141,7 @@ class DeletePagesToolTest {
                 tool.execute( Map.of( "slugs", List.of( "Doomed" ) ) );
 
         assertTrue( text( result ).contains( "Delete not confirmed" ), text( result ) );
-        verify( pageManager, never() ).deletePage( anyString() );
+        verify( pageManager, never() ).deletePage( anyString(), anyString() );
     }
 
     @Test
@@ -150,7 +150,7 @@ class DeletePagesToolTest {
                 tool.execute( Map.of( "slugs", List.of( "Doomed" ), "confirm", false ) );
 
         assertTrue( text( result ).contains( "Delete not confirmed" ), text( result ) );
-        verify( pageManager, never() ).deletePage( anyString() );
+        verify( pageManager, never() ).deletePage( anyString(), anyString() );
     }
 
     // ------------------------------------------------------------------ happy path
@@ -162,7 +162,7 @@ class DeletePagesToolTest {
         final McpSchema.CallToolResult result =
                 tool.execute( Map.of( "slugs", List.of( "Doomed" ), "confirm", true ) );
 
-        verify( pageManager ).deletePage( "Doomed" );
+        verify( pageManager ).deletePage( "Doomed", "mcp-agent" );
         assertTrue( entry( result, 0 ).get( "deleted" ).getAsBoolean() );
         assertEquals( "Doomed", entry( result, 0 ).get( "pageName" ).getAsString() );
         assertSummary( result, 1, 1, 0, 0 );
@@ -174,7 +174,7 @@ class DeletePagesToolTest {
 
         tool.execute( Map.of( "slugs", List.of( "  Doomed  " ), "confirm", true ) );
 
-        verify( pageManager ).deletePage( "Doomed" );
+        verify( pageManager ).deletePage( "Doomed", "mcp-agent" );
     }
 
     @Test
@@ -186,9 +186,9 @@ class DeletePagesToolTest {
         final McpSchema.CallToolResult result = tool.execute( Map.of(
                 "slugs", List.of( "First", "Missing", "Second" ), "confirm", true ) );
 
-        verify( pageManager ).deletePage( "First" );
-        verify( pageManager ).deletePage( "Second" );
-        verify( pageManager, never() ).deletePage( "Missing" );
+        verify( pageManager ).deletePage( "First", "mcp-agent" );
+        verify( pageManager ).deletePage( "Second", "mcp-agent" );
+        verify( pageManager, never() ).deletePage( "Missing", "mcp-agent" );
         assertSummary( result, 3, 2, 1, 0 );
         assertEquals( "page not found", entry( result, 1 ).get( "error" ).getAsString() );
     }
@@ -202,7 +202,7 @@ class DeletePagesToolTest {
         final McpSchema.CallToolResult result =
                 tool.execute( Map.of( "slugs", List.of( "Main" ), "confirm", true ) );
 
-        verify( pageManager, never() ).deletePage( anyString() );
+        verify( pageManager, never() ).deletePage( anyString(), anyString() );
         assertTrue( entry( result, 0 ).get( "error" ).getAsString().contains( "system page" ) );
         assertSummary( result, 1, 0, 1, 0 );
     }
@@ -212,7 +212,7 @@ class DeletePagesToolTest {
         final McpSchema.CallToolResult result = tool.execute( Map.of(
                 "slugs", List.of( "  " ), "confirm", true ) );
 
-        verify( pageManager, never() ).deletePage( anyString() );
+        verify( pageManager, never() ).deletePage( anyString(), anyString() );
         assertFalse( entry( result, 0 ).get( "deleted" ).getAsBoolean() );
         assertSummary( result, 1, 0, 0, 1 );
     }
@@ -226,7 +226,7 @@ class DeletePagesToolTest {
         final McpSchema.CallToolResult result =
                 tool.execute( Map.of( "slugs", List.of( "Linked" ), "confirm", true ) );
 
-        verify( pageManager, never() ).deletePage( anyString() );
+        verify( pageManager, never() ).deletePage( anyString(), anyString() );
         final JsonObject e = entry( result, 0 );
         assertTrue( e.get( "error" ).getAsString().contains( "2 inbound backlinks" ), e.toString() );
         assertTrue( e.get( "error" ).getAsString().contains( "allowWithBacklinks=true" ) );
@@ -243,7 +243,7 @@ class DeletePagesToolTest {
         final McpSchema.CallToolResult result = tool.execute( Map.of(
                 "slugs", List.of( "Linked" ), "confirm", true, "allowWithBacklinks", true ) );
 
-        verify( pageManager ).deletePage( "Linked" );
+        verify( pageManager ).deletePage( "Linked", "mcp-agent" );
         assertSummary( result, 1, 1, 0, 0 );
     }
 
@@ -254,7 +254,7 @@ class DeletePagesToolTest {
 
         tool.execute( Map.of( "slugs", List.of( "Orphan" ), "confirm", true ) );
 
-        verify( pageManager ).deletePage( "Orphan" );
+        verify( pageManager ).deletePage( "Orphan", "mcp-agent" );
     }
 
     // ------------------------------------------------------------------ degraded wiring
@@ -277,7 +277,7 @@ class DeletePagesToolTest {
 
         tool.execute( Map.of( "slugs", List.of( "Linked" ), "confirm", true ) );
 
-        verify( pageManager ).deletePage( "Linked" );
+        verify( pageManager ).deletePage( "Linked", "mcp-agent" );
     }
 
     // ------------------------------------------------------------------ failure handling
@@ -287,7 +287,7 @@ class DeletePagesToolTest {
         existingPage( "Broken" );
         existingPage( "Fine" );
         doThrow( new com.wikantik.api.exceptions.ProviderException( "provider offline" ) )
-                .when( pageManager ).deletePage( "Broken" );
+                .when( pageManager ).deletePage( "Broken", "mcp-agent" );
 
         final McpSchema.CallToolResult result = tool.execute( Map.of(
                 "slugs", List.of( "Broken", "Fine" ), "confirm", true ) );
@@ -307,7 +307,7 @@ class DeletePagesToolTest {
         final McpSchema.CallToolResult result = tool.execute( Map.of( "slugs", slugs, "confirm", true ) );
 
         assertSummary( result, 2, 1, 0, 1 );
-        verify( pageManager ).deletePage( "Real" );
-        verify( pageManager, never() ).deletePage( ( String ) null );
+        verify( pageManager ).deletePage( "Real", "mcp-agent" );
+        verify( pageManager, never() ).deletePage( org.mockito.ArgumentMatchers.isNull(), anyString() );
     }
 }

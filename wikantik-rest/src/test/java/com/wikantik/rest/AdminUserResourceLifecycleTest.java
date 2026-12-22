@@ -227,15 +227,17 @@ class AdminUserResourceLifecycleTest {
     }
 
     @Test
-    void createFailuresMapToConflictAndServerError() throws Exception {
+    void createStorageFailuresAreServerErrors() throws Exception {
         final UserDatabase db = Mockito.mock( UserDatabase.class );
         Mockito.doReturn( servlet.getUserDatabase().newProfile() ).when( db ).newProfile();
         Mockito.doThrow( new WikiSecurityException( "no way" ) ).when( db ).save( Mockito.any() );
         Mockito.doReturn( db ).when( servlet ).getUserDatabase();
 
-        final JsonObject conflict = json( create( "lcCreateA" ) );
-        assertEquals( 409, conflict.get( "status" ).getAsInt(), conflict.toString() );
-        assertEquals( "Failed to create user", conflict.get( "message" ).getAsString() );
+        // A plain WikiSecurityException is a storage failure (a taken login/name is answered before or as a
+        // ProfileConflictException): 500, not 409.
+        final JsonObject storage = json( create( "lcCreateA" ) );
+        assertEquals( 500, storage.get( "status" ).getAsInt(), storage.toString() );
+        assertEquals( "Failed to create user", storage.get( "message" ).getAsString() );
 
         Mockito.doReturn( servlet.getUserDatabase().newProfile() ).when( db ).newProfile();
         Mockito.doThrow( new IllegalStateException( "boom" ) ).when( db ).save( Mockito.any() );

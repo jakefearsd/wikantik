@@ -83,7 +83,7 @@ public class McpToolRegistry {
         final GetBrokenLinksTool getBrokenLinks = new GetBrokenLinksTool( referenceManager, pageManager,
                 com.wikantik.wikilink.WikiLinkResolver.forEngine( engine ) );
         final GetOrphanedPagesTool getOrphanedPages = new GetOrphanedPagesTool( referenceManager, systemPageRegistry );
-        final GetWikiStatsTool getWikiStats = new GetWikiStatsTool( pageManager, referenceManager );
+        final GetWikiStatsTool getWikiStats = new GetWikiStatsTool( pageManager, referenceManager, systemPageRegistry );
         final VerifyPagesTool verifyPages = new VerifyPagesTool( pageManager, referenceManager );
         // engine.getBaseURL() returns the servlet context path (empty for the ROOT
         // context), not the public origin — these tools need the configured
@@ -107,7 +107,6 @@ public class McpToolRegistry {
         ) );
 
         final DeletePagesTool deletePages = new DeletePagesTool( pageManager, referenceManager, systemPageRegistry );
-        readOnlyList.add( deletePages );
 
         final ReadPageTool readPage = new ReadPageTool( pageManager, systemPageRegistry );
         readOnlyList.add( readPage );
@@ -127,7 +126,8 @@ public class McpToolRegistry {
         final MarkPageVerifiedTool markPageVerified = new MarkPageVerifiedTool( pageSaveHelper, pageManager, systemPageRegistry );
 
         final List< McpTool > authorConfigurableList = new ArrayList<>( List.of(
-                renamePage, writePages, updatePage, markPageVerified
+                renamePage, writePages, updatePage, markPageVerified,
+                deletePages   // a write: audited as surface=write with the caller bound by CallerIdentity
         ) );
 
         // Cluster curation (ClusterDeclarationDesign). Registered unconditionally: the

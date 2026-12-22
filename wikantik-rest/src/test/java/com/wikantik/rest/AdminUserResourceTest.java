@@ -1044,6 +1044,67 @@ class AdminUserResourceTest {
         assertFalse( sw.toString().contains( "users_wiki_name_uniq" ), sw.toString() );
     }
 
+    private static JsonObject callFailing( final AdminUserResource spy, final String method, final String login,
+                                           final String bodyJson ) throws Exception {
+        final HttpServletRequest request = HttpMockFactory.createHttpRequest( "/admin/users/" + login );
+        Mockito.doReturn( "/" + login ).when( request ).getPathInfo();
+        if ( bodyJson != null ) {
+            Mockito.doReturn( new BufferedReader( new StringReader( bodyJson ) ) ).when( request ).getReader();
+        }
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        final StringWriter sw = new StringWriter();
+        Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
+        if ( "GET".equals( method ) ) {
+            spy.doGet( request, response );
+        } else {
+            spy.doPut( request, response );
+        }
+        return new Gson().fromJson( sw.toString(), JsonObject.class );
+    }
+
+    /** A database failure is not "user not found": 500, with no internal detail in the body. */
+    @Test
+    void testUserLookupFailureIsA500NotA404() throws Exception {
+        final AdminUserResource spy = Mockito.spy( servlet );
+        final com.wikantik.auth.user.UserDatabase failing = Mockito.mock( com.wikantik.auth.user.UserDatabase.class );
+        Mockito.doThrow( new IllegalStateException( "jdbc:postgresql://secret-host/db is down" ) )
+                .when( failing ).findByLoginName( Mockito.anyString() );
+        Mockito.doReturn( failing ).when( spy ).getUserDatabase();
+
+        for ( final String method : new String[] { "GET", "PUT" } ) {
+            final JsonObject obj = callFailing( spy, method, "someone", "{\"email\":\"x@example.com\"}" );
+            assertEquals( 500, obj.get( "status" ).getAsInt(), method + ": " + obj );
+            assertFalse( obj.toString().contains( "secret-host" ), method + ": " + obj );
+        }
+    }
+
+    /** A storage failure while creating a user is a 500 with no store detail; only a taken login or name is a 409. */
+    @Test
+    void testCreateUserStorageFailureIsA500() throws Exception {
+        final AdminUserResource spy = Mockito.spy( servlet );
+        final com.wikantik.auth.user.UserDatabase real = servlet.getUserDatabase();
+        final com.wikantik.auth.user.UserDatabase failing = Mockito.mock( com.wikantik.auth.user.UserDatabase.class );
+        Mockito.doReturn( real.newProfile() ).when( failing ).newProfile();
+        Mockito.doThrow( new com.wikantik.auth.WikiSecurityException( "connection to secret-host refused" ) )
+                .when( failing ).save( Mockito.any() );
+        Mockito.doReturn( failing ).when( spy ).getUserDatabase();
+
+        final JsonObject create = new JsonObject();
+        create.addProperty( "loginName", "storageFailUser" );
+        create.addProperty( "fullName", "Storage Fail User" );
+        create.addProperty( "password", "StrongPassword123!" );
+        final HttpServletRequest request = createRequest( null );
+        Mockito.doReturn( new BufferedReader( new StringReader( create.toString() ) ) ).when( request ).getReader();
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        final StringWriter sw = new StringWriter();
+        Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
+        spy.doPost( request, response );
+
+        final JsonObject obj = gson.fromJson( sw.toString(), JsonObject.class );
+        assertEquals( 500, obj.get( "status" ).getAsInt(), sw.toString() );
+        assertFalse( sw.toString().contains( "secret-host" ), sw.toString() );
+    }
+
     // ----- Bulk action tests -----
 
     @Test

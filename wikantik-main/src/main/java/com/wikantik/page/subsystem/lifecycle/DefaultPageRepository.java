@@ -78,7 +78,7 @@ public class DefaultPageRepository implements PageRepository {
     }
 
     /**
-     * Runs the provider deletes ({@link #deletePage(Page)}, {@link #deleteVersion}) through {@code lock}, so a delete
+     * Runs the provider deletes ({@link #deletePage(Page, String)}, {@link #deleteVersion}) through {@code lock}, so a delete
      * cannot land between a guarded save's check and its write (a save that passed "the page exists" would recreate it).
      * The events around a delete fire outside the lock.
      */
@@ -119,10 +119,10 @@ public class DefaultPageRepository implements PageRepository {
 
     // --- Event helper ---
 
-    private void fireEvent( final int type, final String pagename ) {
+    private void fireEvent( final int type, final String pagename, final String actor ) {
         if ( WikiEventManager.isListening( eventSource ) ) {
             com.wikantik.core.subsystem.CoreSubsystemBridge.fromLegacyEngine( engine )
-                .eventBus().fireEvent( eventSource, new WikiPageEvent( engine, type, pagename ) );
+                .eventBus().fireEvent( eventSource, new WikiPageEvent( engine, type, pagename, actor ) );
         }
     }
 
@@ -157,7 +157,7 @@ public class DefaultPageRepository implements PageRepository {
             final Page reindexedPage = provider.getPageInfo( pageName, version );
 
             getReferenceManager().updateReferences( reindexedPage );
-            fireEvent( WikiPageEvent.PAGE_REINDEX, reindexedPage.getName() );
+            fireEvent( WikiPageEvent.PAGE_REINDEX, reindexedPage.getName(), null );
             text = provider.getPageText( pageName, version );
         }
 
@@ -393,7 +393,7 @@ public class DefaultPageRepository implements PageRepository {
     }
 
     @Override
-    public void deletePage( final String pageName ) throws ProviderException {
+    public void deletePage( final String pageName, final String actor ) throws ProviderException {
         final Page pageToDelete = getPage( pageName );
         if ( pageToDelete != null ) {
             if ( pageToDelete instanceof Attachment att ) {
@@ -405,18 +405,18 @@ public class DefaultPageRepository implements PageRepository {
                         getAttachmentManager().deleteAttachment( attachment );
                     }
                 }
-                // deletePage(Page) announces PAGE_DELETED itself; firing it again here ran every
+                // deletePage(Page, String) announces PAGE_DELETED itself; firing it again here ran every
                 // retirement listener twice per delete.
-                deletePage( pageToDelete );
+                deletePage( pageToDelete, actor );
             }
         }
     }
 
     @Override
-    public void deletePage( final Page page ) throws ProviderException {
-        fireEvent( WikiPageEvent.PAGE_DELETE_REQUEST, page.getName() );
+    public void deletePage( final Page page, final String actor ) throws ProviderException {
+        fireEvent( WikiPageEvent.PAGE_DELETE_REQUEST, page.getName(), actor );
         writeLock.write( page.getName(), () -> provider.deletePage( page.getName() ) );
-        fireEvent( WikiPageEvent.PAGE_DELETED, page.getName() );
+        fireEvent( WikiPageEvent.PAGE_DELETED, page.getName(), actor );
     }
 
     @Override

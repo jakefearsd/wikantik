@@ -37,9 +37,10 @@ import java.nio.file.attribute.BasicFileAttributes;
  * {@link BasicAttachmentProvider#moveAttachmentsForPage(String, String)}.
  *
  * <p>The fast path is one {@code renameTo}.  When that fails, the directory is copied and then the source is deleted;
- * any {@link IOException} in either step deletes the destination again and surfaces as a {@link ProviderException}.
- * A copy that fails part-way is therefore undone, but a source delete that fails part-way also removes the complete
- * copy, leaving only what the delete had not yet reached in the source.  The caller holds no lock here.
+ * a copy that fails part-way is undone (the destination is deleted again) and surfaces as a {@link ProviderException}.
+ * Once the copy is complete the destination is never deleted: a source delete that fails part-way leaves every file in
+ * the source, the destination or both, and surfaces as a {@link ProviderException} saying the move is incomplete.
+ * The caller holds no lock here.
  */
 final class AttachmentDirectoryMover {
 
@@ -80,10 +81,8 @@ final class AttachmentDirectoryMover {
                 srcDir, destDir );
         try {
             copyDirectoryRecursive( srcDir.toPath(), destDir.toPath() );
-            // Only delete the source if the copy succeeded in full.
-            deleteDirectoryRecursive( srcDir.toPath() );
         } catch( final IOException e ) {
-            // Roll back the partial copy so we don't leave the attachments
+            // The source is still complete: roll back the partial copy so we don't leave the attachments
             // orphaned in two places at once.
             try {
                 deleteDirectoryRecursive( destDir.toPath() );
@@ -93,6 +92,18 @@ final class AttachmentDirectoryMover {
             throw new ProviderException(
                     "Failed to move attachments from '" + oldParent + "' to '" + newParent
                             + "': " + e.getMessage(), e );
+        }
+        // The copy is complete. From here the destination must never be deleted: files already removed from the
+        // source exist only there.
+        try {
+            deleteDirectoryRecursive( srcDir.toPath() );
+        } catch( final IOException e ) {
+            LOG.warn( "Attachments of '{}' were copied to {} but the source {} could not be fully removed: {}",
+                    oldParent, destDir, srcDir, e.getMessage() );
+            throw new ProviderException(
+                    "Attachments from '" + oldParent + "' were copied to '" + newParent
+                            + "' but the old directory could not be fully removed (move incomplete, no file was lost): "
+                            + e.getMessage(), e );
         }
     }
 

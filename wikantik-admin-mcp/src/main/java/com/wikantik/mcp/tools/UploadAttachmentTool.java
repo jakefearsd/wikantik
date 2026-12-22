@@ -122,7 +122,7 @@ public class UploadAttachmentTool extends AbstractMcpTool implements AuthorConfi
             AttachmentToolSupport.logRefusal( TOOL_NAME, e );
             return AttachmentToolSupport.refused( e );
         }
-        McpAudit.logWrite( TOOL_NAME, "uploaded", slug + "/" + fileName, null );
+        McpAudit.logWrite( TOOL_NAME, "uploaded", slug + "/" + fileName, CallerIdentity.authorOrDefault() );
 
         final String base = fileName.substring( 0, fileName.lastIndexOf( '.' ) );
         final Map< String, Object > result = new LinkedHashMap<>();

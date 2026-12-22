@@ -226,10 +226,13 @@ public class UserDeletionService {
         final StringBuilder failed = new StringBuilder();
         for ( final Principal groupRole : groups.getRoles() ) {
             try {
-                final Group group = groups.getGroup( groupRole.getName() );
-                if ( group.isMember( member ) ) {
-                    group.remove( member );
-                    groups.setGroup( actorSession, group );
+                // getGroup hands back the manager's cached object. Change a copy (parseGroup clones it, and an empty
+                // member line keeps the members): were the save to fail, the cache must still match the database.
+                final Group cached = groups.getGroup( groupRole.getName() );
+                if ( cached.isMember( member ) ) {
+                    final Group copy = groups.parseGroup( groupRole.getName(), "", false );
+                    copy.remove( member );
+                    groups.setGroup( actorSession, copy );
                 }
             } catch ( final Exception e ) {
                 LOG.warn( "User delete: failed to remove user={} from group={}: {}",

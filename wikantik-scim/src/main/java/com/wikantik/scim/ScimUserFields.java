@@ -84,6 +84,18 @@ final class ScimUserFields {
     }
 
     /**
+     * Reads every attribute of a PATCH the resource will use, so a wrong-shaped value is refused as a
+     * {@link ScimBodyException} (SCIM 400) before anything is changed.
+     */
+    static void requireWellShaped( final JsonObject attrs ) {
+        ScimBodyException.guard( () -> {
+            proposedWiki( attrs );
+            firstEmail( attrs );
+            stringOrNull( attrs, "externalId" );
+        } );
+    }
+
+    /**
      * Name check for a create or replace: a changed full name ({@code name.formatted}) must satisfy the display-name rules
      * and a changed wiki name ({@code displayName}) must not be reserved or be another account's login name. An unchanged
      * name is not re-checked, so an identity provider that re-sends the same name on every sync is never refused. Another

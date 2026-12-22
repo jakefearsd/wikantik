@@ -151,6 +151,26 @@ class OutboundLinksResourceTest {
         assertEquals( 400, obj.get( "status" ).getAsInt() );
     }
 
+    /** With no reference manager wired, the endpoint answers 503 rather than failing with a NullPointerException. */
+    @Test
+    void testNoReferenceManagerIsAServiceUnavailableNotACrash() throws Exception {
+        final OutboundLinksResource spy = Mockito.spy( servlet );
+        final com.wikantik.WikiSubsystems subs =
+                Mockito.mock( com.wikantik.WikiSubsystems.class, Mockito.RETURNS_DEEP_STUBS );
+        Mockito.when( subs.page().referenceManager() ).thenReturn( null );
+        Mockito.doReturn( subs ).when( spy ).getSubsystems();
+
+        final HttpServletRequest request = HttpMockFactory.createHttpRequest( "/api/outbound-links/RestOutboundSource" );
+        Mockito.doReturn( "/RestOutboundSource" ).when( request ).getPathInfo();
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        final StringWriter sw = new StringWriter();
+        Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
+
+        spy.doGet( request, response );
+
+        assertEquals( 503, gson.fromJson( sw.toString(), JsonObject.class ).get( "status" ).getAsInt(), sw.toString() );
+    }
+
     // ----- Helper methods -----
 
     private String doGet( final String pageName ) throws Exception {

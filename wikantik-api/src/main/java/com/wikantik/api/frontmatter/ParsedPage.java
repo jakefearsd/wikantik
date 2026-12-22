@@ -18,6 +18,7 @@
  */
 package com.wikantik.api.frontmatter;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -28,6 +29,20 @@ import java.util.Map;
  */
 public record ParsedPage( Map< String, Object > metadata, String body ) {
     public ParsedPage {
-        metadata = metadata == null ? Map.of() : Map.copyOf( metadata );
+        metadata = metadata == null ? Map.of() : withoutNulls( metadata );
+    }
+
+    /**
+     * Copies {@code source} immutably. A key with no value ({@code summary:}) counts as absent, so null
+     * values and null keys are dropped here, once, for every parse path ({@code Map.copyOf} would throw).
+     */
+    private static Map< String, Object > withoutNulls( final Map< String, Object > source ) {
+        final Map< String, Object > kept = new LinkedHashMap<>();
+        source.forEach( ( k, v ) -> {
+            if ( k != null && v != null ) {
+                kept.put( k, v );
+            }
+        } );
+        return Map.copyOf( kept );
     }
 }

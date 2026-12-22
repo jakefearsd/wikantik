@@ -95,7 +95,9 @@ class McpToolRegistryTest {
         // hopping endpoints. Don't reduce the duplication unless both surfaces
         // converge on a single client-facing endpoint.
         assertTrue( names.contains( "read_page" ),    "should contain read_page (admin write workflow)" );
-        assertTrue( names.contains( "delete_pages" ), "should contain delete_pages (admin write workflow)" );
+        assertFalse( names.contains( "delete_pages" ), "delete_pages is a write: it belongs on the write surface" );
+        assertTrue( registry.authorConfigurableTools().stream().anyMatch( t -> t.name().equals( "delete_pages" ) ),
+                "delete_pages must be registered as a write tool, so it is audited as surface=write with its caller" );
 
         // Bulk-discovery and search tools belong only on /knowledge-mcp — keep
         // the admin surface small.

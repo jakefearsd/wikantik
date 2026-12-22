@@ -80,10 +80,15 @@ public final class ScimPatchApplier {
     /**
      * Applies each operation of a PatchOp in request order.
      *
+     * @throws ScimBodyException when a value has the wrong shape (an operation that is not an object, a non-string path)
      * @throws UnsupportedPatchException for a missing Operations array, a complex path, an unknown
      *         op, or an unremovable attribute (each carries the RFC 7644 section 3.12 scimType)
      */
     public static Result apply( final JsonObject patchOp ) {
+        return ScimBodyException.guard( () -> applyOperations( patchOp ) );
+    }
+
+    private static Result applyOperations( final JsonObject patchOp ) {
         if ( !patchOp.has( "Operations" ) || !patchOp.get( "Operations" ).isJsonArray() ) {
             throw new UnsupportedPatchException( "PatchOp missing Operations array" );
         }

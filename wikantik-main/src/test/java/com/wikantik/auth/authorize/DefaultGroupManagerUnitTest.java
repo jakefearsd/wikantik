@@ -210,6 +210,8 @@ class DefaultGroupManagerUnitTest {
                 () -> mgr.setGroupInternal( session, fresh ) );
         assertFalse( ex.getMessage().contains( "rolled back" ),
                 "a brand-new group has no previous version to roll back to: " + ex.getMessage() );
+        assertThrows( com.wikantik.auth.NoSuchPrincipalException.class, () -> mgr.getGroup( "BrandNew" ),
+                "a group that was never saved must not stay in memory" );
     }
 
     // --- removeWikiEventListener ---

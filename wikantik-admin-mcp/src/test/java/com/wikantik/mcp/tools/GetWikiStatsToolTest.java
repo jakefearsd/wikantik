@@ -90,4 +90,21 @@ class GetWikiStatsToolTest {
         final String json = ( ( McpSchema.TextContent ) result.content().get( 0 ) ).text();
         assertTrue( json.contains( "DB offline" ), "expected error envelope to surface the failure message: " + json );
     }
+
+    @Test
+    @SuppressWarnings( "unchecked" )
+    void countsMeanTheSameAsTheListsTheyCoverSystemOrphansAndStrayTargetsLeftOut() throws Exception {
+        final com.wikantik.api.managers.ReferenceManager refs = org.mockito.Mockito.mock( com.wikantik.api.managers.ReferenceManager.class );
+        when( refs.findUncreated() ).thenReturn( Set.of( "RealMissing", "../src/Foo.java" ) );
+        when( refs.findUnreferenced() ).thenReturn( Set.of( "Lonely", "SystemMenu" ) );
+        final com.wikantik.api.managers.SystemPageRegistry sys = org.mockito.Mockito.mock( com.wikantik.api.managers.SystemPageRegistry.class );
+        when( sys.isSystemPage( "SystemMenu" ) ).thenReturn( true );
+        final GetWikiStatsTool stats = new GetWikiStatsTool( pm, refs, sys );
+
+        final String json = ( ( McpSchema.TextContent ) stats.execute( Map.of() ).content().get( 0 ) ).text();
+        final Map< String, Object > data = gson.fromJson( json, Map.class );
+
+        assertEquals( 1, ( ( Number ) data.get( "brokenLinkCount" ) ).intValue() );
+        assertEquals( 1, ( ( Number ) data.get( "orphanedPageCount" ) ).intValue() );
+    }
 }

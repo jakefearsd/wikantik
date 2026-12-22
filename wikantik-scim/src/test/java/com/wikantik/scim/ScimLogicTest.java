@@ -272,6 +272,16 @@ class ScimLogicTest {
     }
 
     @Test
+    void listResponseNeverCarriesMoreThanTheAdvertisedMaximum() {
+        final List< Integer > many = java.util.stream.IntStream.rangeClosed( 1, 1500 ).boxed().toList();
+        final JsonObject r = ScimIo.buildListResponse( many, 1, 5000, i -> new JsonObject() );
+        assertEquals( 1500, r.get( "totalResults" ).getAsInt() );
+        assertEquals( 1000, r.get( "itemsPerPage" ).getAsInt(), "discovery advertises maxResults 1000" );
+        final JsonObject huge = ScimIo.buildListResponse( many, 1000, Integer.MAX_VALUE, i -> new JsonObject() );
+        assertEquals( 501, huge.get( "itemsPerPage" ).getAsInt(), "a huge count must not overflow" );
+    }
+
+    @Test
     void listResponseTreatsAZeroStartIndexAsTheFirstPage() {
         final JsonObject r = ScimIo.buildListResponse( List.of( 1, 2 ), 0, 5, i -> new JsonObject() );
         assertEquals( 2, r.get( "itemsPerPage" ).getAsInt() );

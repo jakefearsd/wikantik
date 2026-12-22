@@ -32,20 +32,27 @@ import java.util.function.Function;
  */
 final class ScimIo {
 
+    /** The most resources one list response carries; advertised as {@code filter.maxResults} by discovery. */
+    static final int MAX_LIST_RESULTS = 1000;
+
     private ScimIo() {}
 
     /**
      * Slices {@code matched} to the SCIM page described by {@code startIndex} (1-based, per the SCIM
      * spec) and {@code count}, and builds the standard {@code ListResponse} envelope: {@code schemas},
      * {@code totalResults} (the full, unpaged size of {@code matched}), {@code startIndex} (echoed
-     * verbatim), {@code itemsPerPage} (the actual page size), and {@code Resources} (each page item
+     * verbatim), {@code itemsPerPage} (the actual page size, never above {@link #MAX_LIST_RESULTS}
+     * whatever {@code count} asks for), and {@code Resources} (each page item
      * mapped through {@code toScim}).
      */
     static <T> JsonObject buildListResponse( final List<T> matched, final int startIndex, final int count,
                                              final Function<T, JsonObject> toScim ) {
         final int total = matched.size();
         final int from = Math.max( 0, startIndex - 1 );   // SCIM startIndex is 1-based
-        final List<T> page = matched.subList( Math.min( from, total ), Math.min( from + count, total ) );
+        final int pageSize = Math.min( count, MAX_LIST_RESULTS );
+        // long arithmetic: a huge startIndex and count must not overflow into a negative bound
+        final int to = ( int ) Math.min( ( long ) from + pageSize, total );
+        final List<T> page = matched.subList( Math.min( from, total ), to );
 
         final JsonArray resources = new JsonArray();
         for ( final T item : page ) {

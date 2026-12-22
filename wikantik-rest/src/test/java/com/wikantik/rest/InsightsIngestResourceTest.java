@@ -222,6 +222,18 @@ class InsightsIngestResourceTest {
         verify( store, never() ).upsert( any() );
     }
 
+    /** A configured limit of Integer.MAX_VALUE must not overflow the bounded read (maxBytes + 1) into a 500. */
+    @Test
+    void doPost_acceptsABodyUnderAMaximalConfiguredLimit() throws Exception {
+        wikiProperties.setProperty( InsightsIngestResource.PROP_MAX_BYTES, String.valueOf( Integer.MAX_VALUE ) );
+        withBody( minimalSnapshot() );
+
+        resource.doPost( req, resp );
+
+        verify( resp, never() ).setStatus( HttpServletResponse.SC_INTERNAL_SERVER_ERROR );
+        verify( resp, never() ).setStatus( HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE );
+    }
+
     @Test
     void doPost_returns503WhenStoreUnavailable() throws Exception {
         withBody( minimalSnapshot() );

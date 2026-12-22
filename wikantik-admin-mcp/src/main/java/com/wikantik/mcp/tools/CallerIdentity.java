@@ -23,9 +23,9 @@ import java.util.function.Supplier;
 /**
  * The MCP client name of the tool call running on this thread, scoped to that one call.
  *
- * <p>{@link DefaultAuthorTool} keeps the client name in a field of the singleton tool, so two clients calling
- * concurrently can be credited with each other's writes. Tools that must never mis-attribute (those storing an
- * {@code agent:<name>} comment) read it from here instead: {@code McpServerInitializer} binds the name around the
+ * <p>One tool instance serves every client, so the name is never kept in a field of the tool: two clients calling
+ * concurrently would be credited with each other's writes. Every write tool reads it from here ({@link
+ * DefaultAuthorTool#getDefaultAuthor} included): {@code McpServerInitializer} binds the name around the
  * call and always clears it afterwards, so a call from a client that sent no name sees {@code null}, never the
  * previous caller's name.</p>
  */
@@ -44,6 +44,15 @@ public final class CallerIdentity {
     public static < T > T runAs( final String clientName, final Supplier< T > call ) {
         final String bound = clientName == null || clientName.isBlank() ? null : clientName;
         return ScopedValue.where( CLIENT_NAME, bound ).call( call::get );
+    }
+
+    /** The author recorded when a call carries no client name. */
+    public static final String DEFAULT_AUTHOR = "mcp-agent";
+
+    /** The client name of the current call, or {@link #DEFAULT_AUTHOR} when the client sent none. */
+    public static String authorOrDefault() {
+        final String name = clientName();
+        return name == null ? DEFAULT_AUTHOR : name;
     }
 
     /** The client name bound to the current call, or null when the client sent none (or outside any call). */

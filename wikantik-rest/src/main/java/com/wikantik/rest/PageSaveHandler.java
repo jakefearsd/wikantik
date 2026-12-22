@@ -27,14 +27,9 @@ import com.wikantik.api.core.Session;
 import com.wikantik.api.exceptions.AccessRuleShapeException;
 import com.wikantik.api.exceptions.FrontmatterValidationException;
 import com.wikantik.api.exceptions.WikiException;
-import com.wikantik.api.frontmatter.FrontmatterParser;
-import com.wikantik.api.frontmatter.FrontmatterWriter;
-import com.wikantik.api.frontmatter.ParsedPage;
 import com.wikantik.api.frontmatter.schema.FieldViolation;
 import com.wikantik.api.frontmatter.schema.FrontmatterWarningSink;
 import com.wikantik.api.frontmatter.schema.Severity;
-import com.wikantik.api.identity.IdentityDisplay;
-import com.wikantik.api.identity.PublicIdentity;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.pages.PageSaveHelper;
 import com.wikantik.api.pages.SaveOptions;
@@ -56,7 +51,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * {@code PUT} (create or replace) and {@code PATCH} (metadata only) of {@code /api/pages/{name}}, with the save-side
+ * {@code PUT} (create or replace) of {@code /api/pages/{name}} ({@code PATCH}: {@link PagePatchHandler}), with the save-side
  * validation limits and the 422/409/500 error ladder. The error-body shapes other save surfaces (blocks,
  * collab publish) reuse live in {@link PageSaveErrors}. Lives outside {@link PageResource} to keep that
  * servlet's complexity in check.
@@ -291,13 +286,13 @@ final class PageSaveHandler {
     }
 
     /** A REST save's result: the page stored, and whether its post-save processing failed after it was stored. */
-    private record Saved( Page page, boolean postSaveFailed ) { }
+    record Saved( Page page, boolean postSaveFailed ) { }
 
     /**
      * Saves, answering a save that was stored but whose post-save processing then failed as saved: the page WAS written,
      * so an error would invite a confused retry. The cause is logged here and never sent to the client (D5).
      */
-    private static Saved saveReportingPostSaveFailure( final PageSaveHelper helper, final String pageName,
+    static Saved saveReportingPostSaveFailure( final PageSaveHelper helper, final String pageName,
                                                        final String text, final SaveOptions options ) throws WikiException {
         try {
             return new Saved( helper.saveText( pageName, text, options ), false );
@@ -309,7 +304,7 @@ final class PageSaveHandler {
     }
 
     /** {@code warnings} plus the generic post-save warning when the save's post-save processing failed. */
-    private static List< FieldViolation > withPostSaveWarning( final List< FieldViolation > warnings, final Saved outcome ) {
+    static List< FieldViolation > withPostSaveWarning( final List< FieldViolation > warnings, final Saved outcome ) {
         if ( !outcome.postSaveFailed() ) {
             return warnings;
         }
@@ -345,117 +340,5 @@ final class PageSaveHandler {
     static boolean isExpectedVersionRequired( final Engine engine ) {
         return engine != null && Boolean.parseBoolean(
                 com.wikantik.core.subsystem.CoreSubsystemBridge.fromLegacyEngine( engine ).properties().asProperties().getProperty( PageApiLimits.PROP_REQUIRE_EXPECTED_VERSION, "false" ).trim() );
-    }
-
-    /** The old and new text of a metadata PATCH, with the metadata it writes. */
-    private record PatchChange( String currentText, String newText, Map< String, Object > newMetadata,
-                                String action ) {
-    }
-
-    /** Saves the patched text and builds the success body. */
-    private Map< String, Object > applyPatch( final HttpServletRequest request, final String pageName,
-                                              final PatchChange change ) throws WikiException {
-        final Engine engine = servlet.getEngine();
-        final PageSaveHelper helper = new PageSaveHelper( engine, servlet.getSubsystems().page().pages() );
-        // D7: the PageSaveHelper builds a headless context so the author would
-        // otherwise default to "Guest". Resolve it from the authenticated session's login
-        // the same way doPut does.
-        String effectiveAuthor = null;
-        final Session wikiSession = Wiki.session().find( engine, request );
-        if ( wikiSession.isAuthenticated() ) {
-            effectiveAuthor = AuthorKeys.authorKeyFor( wikiSession );
-        }
-        final SaveOptions options = SaveOptions.builder()
-                .changeNote( "Metadata " + change.action() + " via REST PATCH" )
-                .author( effectiveAuthor )
-                .build();
-        final Saved outcome = saveReportingPostSaveFailure( helper, pageName, change.newText(), options );
-        final Page saved = outcome.page();
-
-        final Map< String, Object > result = new LinkedHashMap<>();
-        result.put( "success", true );
-        result.put( "name", pageName );
-        result.put( "version", Math.max( saved.getVersion(), 1 ) );
-        final List< FieldViolation > patchWarnings = withPostSaveWarning(
-                com.wikantik.livevalues.LiveValueLoss.warnings( change.currentText(), change.newText() ), outcome );
-        if ( !patchWarnings.isEmpty() ) {
-            result.put( "warnings", patchWarnings );
-        }
-        final PublicIdentity identity = servlet.getSubsystems().auth().publicIdentity();
-        result.put( "author", IdentityDisplay.ofAuthor( identity, saved.getAuthor() ) ); // D7
-        // Edit permission was enforced above, so the caller is an editor: stored frontmatter, exactly as written.
-        result.put( "metadata", change.newMetadata() );
-        return result;
-    }
-
-    /**
-     * {@code PATCH}: metadata-only update. The body carries {@code metadata} (a map of frontmatter fields) and
-     * {@code action}: "merge" (default) merges with the existing metadata, "replace" overwrites it.
-     */
-    @SuppressWarnings( "unchecked" )
-    void handlePatch( final HttpServletRequest request, final HttpServletResponse response )
-            throws IOException {
-
-        final String pageName = servlet.requirePathParam( request, response );
-        if ( pageName == null ) return;
-        if ( !servlet.checkPagePermission( request, response, pageName, "edit" ) ) return;
-
-        LOG.debug( "PATCH page: {}", pageName );
-
-        final PageManager pm = servlet.getSubsystems().page().pages();
-        final Page page = servlet.requirePage( request, response, pageName );
-        if ( page == null ) return;
-
-        final JsonObject body = servlet.parseJsonBody( request, response );
-        if ( body == null ) return;
-
-        if ( !body.has( "metadata" ) ) {
-            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, "metadata field is required" );
-            return;
-        }
-
-        final String metadataProblem = PageMetadataInput.problem( body );
-        if ( metadataProblem != null ) {
-            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, metadataProblem );
-            return;
-        }
-        final Map< String, Object > callerMetadata = RestServletBase.GSON.fromJson( body.get( "metadata" ), Map.class );
-        final String actionRaw = servlet.getJsonString( body, "action" );
-        final String action = actionRaw != null ? actionRaw : "merge";
-
-        // Read current page text and parse frontmatter
-        final String currentText = pm.getPureText( pageName, PageProvider.LATEST_VERSION );
-        final ParsedPage parsed = FrontmatterParser.parse( currentText );
-
-        final Map< String, Object > newMetadata = PageMetadataInput.patched( parsed, callerMetadata, action );
-
-        // Reconstruct page text with updated frontmatter
-        final String newText = FrontmatterWriter.write( newMetadata, parsed.body() );
-
-        try {
-            servlet.sendJson( response, applyPatch( request, pageName, new PatchChange( currentText, newText, newMetadata, action ) ) );
-
-        } catch ( final AccessRuleShapeException e ) {
-            LOG.debug( "Access-rule shape check rejected metadata patch of {}: {}", pageName, e.getMessage() );
-            response.setStatus( 422 );
-            servlet.sendJson( response, PageSaveErrors.accessRuleShapeErrorBody( e ) );
-        } catch ( final ContentValidationException e ) {
-            ContentWarningSink.clear();
-            LOG.debug( "Math validation rejected metadata patch of {}: {}", pageName, e.getMessage() );
-            response.setStatus( 422 );
-            servlet.sendJson( response, PageSaveErrors.mathValidationErrorBody( e ) );
-        } catch ( final FrontmatterValidationException e ) {
-            FrontmatterWarningSink.clear();
-            LOG.debug( "Frontmatter validation rejected metadata patch of {}: {}", pageName, e.getMessage() );
-            response.setStatus( 422 );
-            servlet.sendJson( response, PageSaveErrors.validationErrorBody( e ) );
-        } catch ( final WikiException e ) {
-            if ( HaRoleFilter.answerIfWriteRefused( response, e, "Patch of page " + pageName ) ) {
-                return;
-            }
-            LOG.error( "Error patching page {}: {}", pageName, e.getMessage() );
-            servlet.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Error patching page; see server log" );
-        }
     }
 }

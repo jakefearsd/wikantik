@@ -30,6 +30,18 @@ public class HumanComparatorTest
 {
 
     @Test
+    public void digitRunsLongerThanAnIntSortNumerically()
+    {
+        final HumanComparator comparator = new HumanComparator();
+
+        // A timestamp-like page name (14 digits) must sort, not throw NumberFormatException.
+        Assertions.assertTrue( comparator.compare( "Log20261221123045", "Log20261221123046" ) < 0 );
+        Assertions.assertTrue( comparator.compare( "Log20261221123046", "Log20261221123045" ) > 0 );
+        Assertions.assertTrue( comparator.compare( "Log99999999999", "Log100000000000" ) < 0 );
+        Assertions.assertEquals( 0, comparator.compare( "Log12345678901234", "Log12345678901234" ) );
+    }
+
+    @Test
     public void testCharOrder()
     {
         final HumanComparator comparator = new HumanComparator();
@@ -119,7 +131,6 @@ public class HumanComparatorTest
     void numbersAreComparedByValueNotByText() {
         Assertions.assertTrue( cmp.compare( "file2x", "file10x" ) < 0 );
         Assertions.assertTrue( cmp.compare( "file10x", "file2x" ) > 0 );
-        Assertions.assertEquals( -8, cmp.compare( "file2x", "file10x" ) );
     }
 
     @Test

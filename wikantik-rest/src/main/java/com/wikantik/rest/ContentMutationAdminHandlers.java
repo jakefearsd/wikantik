@@ -19,8 +19,11 @@
 package com.wikantik.rest;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import com.wikantik.api.spi.Wiki;
+import com.wikantik.auth.AuthorKeys;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.exceptions.ProviderException;
 import com.wikantik.api.managers.PageManager;
@@ -59,6 +62,13 @@ final class ContentMutationAdminHandlers {
             return;
         }
 
+        for ( final JsonElement element : pagesArray ) {
+            if ( !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString() ) {
+                resource.sendError( response, HttpServletResponse.SC_BAD_REQUEST, "pages must be an array of page names" );
+                return;
+            }
+        }
+
         final PageManager pm = resource.getSubsystems().page().pages();
         final List< String > deleted = new ArrayList<>();
         final List< Map< String, String > > failed = new ArrayList<>();
@@ -67,6 +77,7 @@ final class ContentMutationAdminHandlers {
         LOG.info( "Bulk delete started by {}: {} page(s) requested",
             actor, pagesArray.size() );
 
+        final String login = AuthorKeys.loginOf( Wiki.session().find( resource.getEngine(), request ) );
         for ( int i = 0; i < pagesArray.size(); i++ ) {
             final String pageName = pagesArray.get( i ).getAsString();
             if ( resource.isSystemPage( pageName ) ) {
@@ -75,7 +86,7 @@ final class ContentMutationAdminHandlers {
                 continue;
             }
             try {
-                pm.deletePage( pageName );
+                pm.deletePage( pageName, login );
                 deleted.add( pageName );
                 LOG.info( "Bulk delete: deleted page {}", pageName );
             } catch ( final ProviderException e ) {

@@ -61,11 +61,18 @@ final class AttachmentOperations {
         return result;
     }
 
+    /** The {@code Content-Disposition} of a download named {@code fileName}: quotes and backslashes escaped, line breaks replaced. */
+    static String contentDisposition( final String fileName ) {
+        final String safe = fileName.replace( "\r", "_" ).replace( "\n", "_" )
+                .replace( "\\", "\\\\" ).replace( "\"", "\\\"" );
+        return "attachment; filename=\"" + safe + "\"";
+    }
+
     /** Sends the bytes of {@code att} as a download named {@code fileName}. */
     static void stream( final AttachmentManager am, final Attachment att, final String fileName,
                         final HttpServletResponse response ) throws Exception {
         response.setContentType( AttachmentUploadRules.contentTypeFor( fileName ) );
-        response.setHeader( "Content-Disposition", "attachment; filename=\"" + fileName + "\"" );
+        response.setHeader( "Content-Disposition", contentDisposition( fileName ) );
         try ( InputStream in = am.getAttachmentStream( att );
               OutputStream out = response.getOutputStream() ) {
             if ( in != null ) {

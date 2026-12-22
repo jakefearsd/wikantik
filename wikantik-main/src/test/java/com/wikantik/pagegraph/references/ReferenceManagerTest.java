@@ -113,6 +113,18 @@ public class ReferenceManagerTest  {
     }
 
     @Test
+    public void testMarkdownImageOfOwnAttachmentIsNeitherBrokenNorOrphaned() throws Exception {
+        engine.saveText( "TestPage", "Reference to [Foobar]() and ![a chart](chart.png)." );
+        Assertions.assertTrue( mgr.findUncreated().contains( "chart.png" ), "not uploaded yet: broken" );
+
+        engine.addAttachment( "TestPage", "chart.png", new byte[]{ 1, 2, 3 } );
+
+        Assertions.assertFalse( mgr.findUncreated().contains( "chart.png" ), "uploaded: " + mgr.findUncreated() );
+        Assertions.assertFalse( mgr.findUnreferenced().contains( "TestPage/chart.png" ), "embedded: " + mgr.findUnreferenced() );
+        Assertions.assertEquals( Set.of( "TestPage" ), Set.copyOf( mgr.findReferrers( "TestPage/chart.png" ) ) );
+    }
+
+    @Test
     public void testReferrers() {
         Collection< String > c = mgr.findReferrers( "TestPage" );
         Assertions.assertNotNull( c, "findReferrers should never return null" );

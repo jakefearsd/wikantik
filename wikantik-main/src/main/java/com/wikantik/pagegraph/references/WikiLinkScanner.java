@@ -94,8 +94,17 @@ final class WikiLinkScanner {
         final String body = ReaderComments.strip( parsed.body() );
 
         // Extract explicit Markdown links from body via regex (microseconds, not milliseconds)
-        final Set< String > links = new LinkedHashSet<>( MarkdownLinkScanner.findMarkdownLinks( body ) );
-        addNativeWikiLinks( links, page, body );
+        final Set< String > links = new LinkedHashSet<>();
+        final Set< String > markdownTargets = MarkdownLinkScanner.findMarkdownLinks( body );
+        final List< WikiLinkSyntax.WikiLinkRef > nativeLinks = WikiLinkSyntax.findAll( body );
+        final Set< String > ownAttachments = markdownTargets.isEmpty() && nativeLinks.isEmpty()
+            ? Set.of() : attachmentNamesOf( page );
+        for ( final String target : markdownTargets ) {
+            // The renderer serves [text](file) and ![alt](file) from the page's own attachment of that name
+            final String own = page.getName() + "/" + target;
+            links.add( ownAttachments.contains( own ) ? own : target );
+        }
+        addNativeWikiLinks( links, page, nativeLinks, ownAttachments );
         // Click targets of rendered fences (Mermaid diagrams); the scanner returns at once when no fence marker exists
         links.addAll( RenderedFenceScanner.pageLinks( body, RenderedFenceRegistry.defaults() ) );
 
@@ -113,19 +122,16 @@ final class WikiLinkScanner {
         return links;
     }
 
-    /** Adds the resolved targets of {@code [[ ]]} links and {@code ![[ ]]} embeds found in {@code body}. */
-    private void addNativeWikiLinks( final Set< String > links, final Page page, final String body ) {
-        Set< String > ownAttachments = null;
-        for ( final WikiLinkSyntax.WikiLinkRef ref : WikiLinkSyntax.findAll( body ) ) {
+    /** Adds the resolved targets of the page's {@code [[ ]]} links and {@code ![[ ]]} embeds. */
+    private void addNativeWikiLinks( final Set< String > links, final Page page,
+                                     final List< WikiLinkSyntax.WikiLinkRef > nativeLinks, final Set< String > ownAttachments ) {
+        for ( final WikiLinkSyntax.WikiLinkRef ref : nativeLinks ) {
             if ( ref.isSamePage() ) {
                 continue;
             }
             if ( ref.isAttachment() ) {
                 links.add( resolver().resolve( ref.pageName() ).pageName() + "/" + ref.fileName() );
                 continue;
-            }
-            if ( ownAttachments == null ) {
-                ownAttachments = attachmentNamesOf( page );
             }
             final String own = page.getName() + "/" + ref.target();
             if ( ownAttachments.contains( own ) ) {

@@ -677,6 +677,22 @@ class DefaultReferenceManagerCITest {
     }
 
     @Test
+    void scanWikiLinksRecordsMarkdownImageAndLinkOfOwnAttachmentAsAttachmentReference() throws Exception {
+        final Page page = mockPage( "Gallery" );
+        final Attachment image = mock( Attachment.class );
+        when( image.getName() ).thenReturn( "Gallery/chart.png" );
+        final Attachment document = mock( Attachment.class );
+        when( document.getName() ).thenReturn( "Gallery/notes.pdf" );
+        when( attachmentManager.listAttachments( page ) ).thenReturn( List.of( image, document ) );
+
+        final Collection< String > links = mgr.scanWikiLinks( page,
+                "![A chart](chart.png) and [the notes](notes.pdf), [gone](missing.png), [Other](OtherPage)" );
+
+        assertEquals( Set.of( "Gallery/chart.png", "Gallery/notes.pdf", "missing.png", "OtherPage" ), Set.copyOf( links ),
+                "own attachments resolve; a missing file and a page keep their names" );
+    }
+
+    @Test
     void scanWikiLinksWithSectionFragmentsInTarget() {
         final Page page = mockPage( "TestPage" );
         // Use standard Markdown syntax where section fragment is in the target URL

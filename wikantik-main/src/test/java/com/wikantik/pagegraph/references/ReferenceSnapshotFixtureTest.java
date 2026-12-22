@@ -27,8 +27,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Pins the on-disk snapshot format: {@code refmgr-2.7.3.ser} was written by the 2.7.3 manager for the graph
- * Alpha to {Beta, Gamma}, Beta to {Gamma}. A manager must still warm-start from it; if it could not, every
+ * Pins the on-disk snapshot format: {@code refmgr-format6.ser} is the file the 2.7.3 manager wrote (format 5, same
+ * layout) restamped as format 6, for the graph Alpha to {Beta, Gamma}, Beta to {Gamma}. A manager must still warm-start from it; if it could not, every
  * upgrade would silently rescan the whole wiki at boot.
  */
 class ReferenceSnapshotFixtureTest {
@@ -36,9 +36,9 @@ class ReferenceSnapshotFixtureTest {
     private static final Date LONG_BEFORE_THE_SNAPSHOT = new Date( 0L );
 
     @Test
-    void aManagerWarmStartsFromTheSnapshotWrittenByRelease273( @TempDir final File workDir ) throws Exception {
-        try ( InputStream fixture = getClass().getResourceAsStream( "/references/refmgr-2.7.3.ser" ) ) {
-            assertNotNull( fixture, "fixture refmgr-2.7.3.ser is missing" );
+    void aManagerWarmStartsFromAFormat6Snapshot( @TempDir final File workDir ) throws Exception {
+        try ( InputStream fixture = getClass().getResourceAsStream( "/references/refmgr-format6.ser" ) ) {
+            assertNotNull( fixture, "fixture refmgr-format6.ser is missing" );
             Files.copy( fixture, new File( workDir, "refmgr.ser" ).toPath(), StandardCopyOption.REPLACE_EXISTING );
         }
         final PageManager pm = mock( PageManager.class );

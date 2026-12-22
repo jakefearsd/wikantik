@@ -49,8 +49,8 @@ class ReferenceSnapshotStoreTest {
     }
 
     @Test
-    void loadReadsTheSnapshotWrittenByRelease273( @TempDir final Path dir ) throws Exception {
-        try ( var fixture = getClass().getResourceAsStream( "/references/refmgr-2.7.3.ser" ) ) {
+    void loadReadsAFormat6Snapshot( @TempDir final Path dir ) throws Exception {
+        try ( var fixture = getClass().getResourceAsStream( "/references/refmgr-format6.ser" ) ) {
             Files.copy( fixture, dir.resolve( "refmgr.ser" ), StandardCopyOption.REPLACE_EXISTING );
         }
 
@@ -60,6 +60,16 @@ class ReferenceSnapshotStoreTest {
         assertEquals( Set.of( "Gamma" ), Set.copyOf( snapshot.refersTo().get( "Beta" ) ) );
         assertEquals( Set.of( "Alpha", "Beta" ), snapshot.referredBy().get( "Gamma" ) );
         assertTrue( snapshot.savedAt() > 0 );
+    }
+
+    /** Format 5 recorded {@code ![alt](file.png)} as a page name; reading it back would keep those references. */
+    @Test
+    void loadIsEmptyForTheFormat5SnapshotOfRelease273( @TempDir final Path dir ) throws Exception {
+        try ( var fixture = getClass().getResourceAsStream( "/references/refmgr-2.7.3.ser" ) ) {
+            Files.copy( fixture, dir.resolve( "refmgr.ser" ), StandardCopyOption.REPLACE_EXISTING );
+        }
+
+        assertEquals( Optional.empty(), store( dir, LONG_INTERVAL, new AtomicReference<>() ).load() );
     }
 
     @Test

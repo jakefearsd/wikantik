@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Fixed: an image or file link to a page's own attachment, `![alt](file.png)` or `[text](file.pdf)`, was recorded as a link to a page of that name. `get_broken_links` and `verify_pages` reported it as broken, and `get_orphaned_pages` listed the attachment as an orphan. The first start after the upgrade rescans every page once.
+
 ## [2.9.23] - 2026-12-19
 
 - Housekeeping only; the running application is unchanged from 2.9.22:

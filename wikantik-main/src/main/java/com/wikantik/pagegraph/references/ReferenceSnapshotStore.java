@@ -56,7 +56,7 @@ import java.util.function.Supplier;
  *
  * <p>Thread safety: any thread may request a save, including one holding the index's lock; see {@link #saveNow()}.
  *
- * <p>The file format is private and unchanged since 2.7.3: a {@code long} format version, a {@code long}
+ * <p>The file format is private and its layout is unchanged since 2.7.3: a {@code long} format version, a {@code long}
  * timestamp, then the {@code refersTo} and {@code referredBy} maps as plain {@link HashMap}s. Reading goes through
  * {@link #SAFE_DESERIALIZE_FILTER}, an allow-list of JDK collection and value types.
  */
@@ -64,10 +64,11 @@ final class ReferenceSnapshotStore implements AutoCloseable {
 
     /**
      * Version stamp at the head of the file. Bumped 4 to 5 when Mermaid diagram {@code click} targets began feeding
-     * the reference graph: a mismatch makes {@link #load()} return empty, so the manager rescans every page once at
-     * the first startup after deploy and existing pages pick up their diagram links.
+     * the reference graph, and 5 to 6 when {@code ![alt](file)} began resolving to the page's own attachment. A
+     * mismatch makes {@link #load()} return empty, so the manager rescans every page once at the first startup after
+     * deploy and existing pages pick up the new references.
      */
-    static final long FORMAT_VERSION = 5L;
+    static final long FORMAT_VERSION = 6L;
 
     private static final Logger LOG = LogManager.getLogger( ReferenceSnapshotStore.class );
     private static final String FILE_NAME = "refmgr.ser";

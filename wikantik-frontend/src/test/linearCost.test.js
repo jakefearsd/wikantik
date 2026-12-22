@@ -2,7 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { linearCost, LINEAR_COST_TIMEOUT_MS } from './linearCost';
 
 const linear = (n) => { let s = 0; for (let i = 0; i < n * 200; i += 1) s += i % 7; return s; };
-const busy = (ms) => { const end = performance.now() + ms; while (performance.now() < end) { /* spin */ } };
+// Spins for `ms` of CPU time, the unit linearCost measures. Spinning on the wall clock would cost less CPU whenever the
+// machine preempts the spin, which makes the small input look too cheap (seen in CI: 8.06 against a bound of 8).
+const busy = (ms) => {
+  const start = process.cpuUsage();
+  for (;;) {
+    const spent = process.cpuUsage(start);
+    if ((spent.user + spent.system) / 1e3 >= ms) return;
+  }
+};
 // Linear work (4x at 4x the input) whose large input stalls 10x through the warm-up and the first pass's five rounds.
 const stalledOnce = () => {
   let largeCalls = 0;

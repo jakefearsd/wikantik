@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.26] - 2026-12-23
+
 - Added: signing out at another site that shares the identity provider also signs the reader out of the wiki, in that browser, and no remember-me cookie brings them back. The provider calls the new `POST /sso/backchannel` (OpenID Connect Back-Channel Logout). It has no effect with Google used directly. **Upgrade step for Keycloak:** set the client's backchannel logout URL to `wikantik.baseURL` + `/sso/backchannel`, with the session id required.
 - Changed: internal cleanup, no change for readers or editors: the page editor component is split into hooks and smaller components, and unused Java and frontend helpers are removed.
 

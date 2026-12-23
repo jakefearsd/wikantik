@@ -75,7 +75,7 @@ The usual error body:
 | GET | [`/api/health`](#get-apihealth) | anonymous | Liveness and dependency health: engine, database and search index. |
 | GET | [`/api/health/ready`](#get-apihealthready) | anonymous | Readiness probe: the same body as /api/health in single mode; in lease mode 200 only on the active container. |
 | GET | [`/api/health/structural-index`](#get-apihealthstructural-index) | anonymous | Liveness and staleness of the structural index (pages, clusters, tags, canonical ids). |
-| POST | [`/api/health/drain`](#post-apihealthdrain) | anonymous | Asks this container to hand over the high-availability lease before it stops; called by the Tomcat stop listener, not by clients. |
+| POST | [`/api/health/drain`](#post-apihealthdrain) | anonymous | Asks this container to hand over the high-availability lease before it stops; for calls from this machine or the private network, not by clients; the wiki does the same by itself when it is asked to stop. |
 | GET | [`/api/recent-changes`](#get-apirecent-changes) | anonymous | Lists the most recently changed pages. |
 | GET | [`/api/recent-articles`](#get-apirecent-articles) | anonymous | Lists recently changed articles with title, excerpt and change note, for feeds and widgets. |
 | GET | [`/api/changes`](#get-apichanges) | anonymous | Change feed for sync and indexing pipelines: every page, or only those modified since a time. |
@@ -710,7 +710,7 @@ Example response:
 
 ### `POST /api/health/drain`
 
-Asks this container to hand over the high-availability lease before it stops; called by the Tomcat stop listener, not by clients.
+Asks this container to hand over the high-availability lease before it stops; for calls from this machine or the private network, not by clients; the wiki does the same by itself when it is asked to stop.
 
 **Auth:** `anonymous` (only loopback and private-network clients (127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16) are served; others get 403; the X-Wikantik-Drain-Token header must equal the server's wikantik.ha.drainToken system property, and without that property the endpoint is disabled). **Rate tier:** `exempt`. **Served by:** `HaDrainServlet`, mapped at `/api/health/drain`.
 

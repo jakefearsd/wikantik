@@ -9,18 +9,18 @@ this page and is complete by construction (`ConfigSurfaceDriftTest`).
 
 1. **Shipped defaults** — `ini/wikantik.properties` inside the wikantik-main jar. Every key below is declared there.
 2. **Environment variables** whose name starts with `wikantik`, with `_` read as `.` — `PropertyReader.loadWebAppProps`. The name must match the key in **exact case** (`wikantik_baseURL`, not `WIKANTIK_BASE_URL`); the Docker image's `WIKANTIK_*` variables work because `docker/entrypoint.sh` rewrites them into the custom properties file.
-3. **`wikantik-custom.properties`** on the container classpath (`tomcat/lib/`), or the file named by the `wikantik.custom.config` servlet init-param.
+3. **`wikantik-custom.properties`** in the settings folder (`run/conf/` on a workstation, `/opt/wikantik/conf/` in the container image; it comes first on the classpath), or the file named by the `wikantik.custom.config` servlet init-param.
 4. **Cascade files** `wikantik.custom.cascade.1`, `.2`, … named in the custom file.
 5. **`${…}` expansion** against system properties and environment.
 6. **JVM system properties** starting with `wikantik` (`-Dwikantik.foo=bar`) override everything above.
 
 Readers that go through `TextUtil.get*Property` additionally consult the system property and the exact-case environment variable **at read time**, before the merged set, so `-D` and `wikantik_foo` win for those keys even when set after startup. Keys marked *`-D` only* are never read from the properties files at all.
 
-`mcp.*` keys live in a separate file: `wikantik-mcp.properties` in the wikantik-admin-mcp jar, overlaid by a copy in `tomcat/lib/`.
+`mcp.*` keys live in a separate file: `wikantik-mcp.properties` in the wikantik-admin-mcp jar, overlaid by a copy in the settings folder.
 
-`tools.*` keys live in a third file: `wikantik-tools.properties` in the wikantik-tools jar, overlaid by a copy in `tomcat/lib/`.
+`tools.*` keys live in a third file: `wikantik-tools.properties` in the wikantik-tools jar, overlaid by a copy in the settings folder.
 
-**Neither `mcp.*` nor `tools.*` keys have any environment-variable or `-D` override path at all** — steps 2, 4, 5 and 6 above apply only to `wikantik.*` keys. The only way to change one of them is editing the `tomcat/lib/` overlay copy of its file directly; the Override column for those rows names that file rather than an environment variable, on every row, as a reminder.
+**Neither `mcp.*` nor `tools.*` keys have any environment-variable or `-D` override path at all** — steps 2, 4, 5 and 6 above apply only to `wikantik.*` keys. The only way to change one of them is editing the copy of its file in the settings folder directly; the Override column for those rows names that file rather than an environment variable, on every row, as a reminder.
 
 Blank values mean "unset"; the **Default** column says what the code derives in that case. `secret` keys never ship a value.
 

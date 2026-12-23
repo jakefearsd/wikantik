@@ -966,7 +966,7 @@
       "method": "POST",
       "path": "/api/health/drain",
       "pattern": "/api/health/drain",
-      "summary": "Asks this container to hand over the high-availability lease before it stops; called by the Tomcat stop listener, not by clients.",
+      "summary": "Asks this container to hand over the high-availability lease before it stops; for calls from this machine or the private network, not by clients; the wiki does the same by itself when it is asked to stop.",
       "auth": "anonymous",
       "authNote": "only loopback and private-network clients (127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16) are served; others get 403; the X-Wikantik-Drain-Token header must equal the server's wikantik.ha.drainToken system property, and without that property the endpoint is disabled",
       "rateTier": "exempt",

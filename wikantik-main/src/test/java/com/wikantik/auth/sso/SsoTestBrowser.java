@@ -136,6 +136,19 @@ final class SsoTestBrowser {
         return send( callback, request( method, "/sso/callback", parameters ) );
     }
 
+    /** A GET whose address is not one a browser would make: names may come twice, as a container then reports them. */
+    MockHttpServletResponse callback( final String query ) {
+        signedInAs = null;
+        final MockHttpServletRequest request = request( "GET", "/sso/callback", Map.of() );
+        request.setQueryString( query );
+        for( final String pair : query.split( "&" ) ) {
+            final int eq = pair.indexOf( '=' );
+            request.addParameter( URLDecoder.decode( pair.substring( 0, eq ), StandardCharsets.UTF_8 ),
+                    URLDecoder.decode( pair.substring( eq + 1 ), StandardCharsets.UTF_8 ) );
+        }
+        return send( callback, request );
+    }
+
     /** The parameters of an address, decoded, in their order. */
     static Map< String, String > query( final String address ) {
         final Map< String, String > found = new LinkedHashMap<>();

@@ -35,6 +35,7 @@ import org.opensaml.saml.saml2.metadata.NameIDFormat;
 import org.opensaml.saml.saml2.metadata.SPSSODescriptor;
 import org.opensaml.saml.saml2.metadata.SingleLogoutService;
 import org.opensaml.security.credential.UsageType;
+import org.opensaml.xmlsec.SignatureSigningParameters;
 import org.opensaml.xmlsec.keyinfo.KeyInfoSupport;
 import org.opensaml.xmlsec.signature.KeyInfo;
 import org.opensaml.xmlsec.signature.support.SignatureConstants;
@@ -134,6 +135,11 @@ final class SamlServiceProvider {
 
     boolean signsRequests() {
         return Boolean.TRUE.equals( role.isAuthnRequestsSigned() );
+    }
+
+    /** How a request is signed with these keys. */
+    SignatureSigningParameters signing( final SamlKeys keys ) {
+        return keys.signing( role );
     }
 
     boolean wantsSignedAssertions() {

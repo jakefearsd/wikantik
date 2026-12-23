@@ -48,11 +48,16 @@ class SsoCallbackLogic {
         LOG.debug( "Checking an answer for {}", client.name() );
         switch( client.finish( request ) ) {
             case SsoAnswer.SignedIn( SsoAssertion assertion ) -> {
-                renewedSession( request ).setAttribute( SsoAssertion.SESSION_ATTRIBUTE, assertion );
+                config.assertions().keep( renewedSession( request ), assertion );
                 land( request, response, landingUrl );
             }
             case SsoAnswer.Cancelled() -> land( request, response, landingUrl );
-            case SsoAnswer.SignOut signOut -> answer( signOut, request, response );
+            case SsoAnswer.SignOut signOut -> {
+                if( signOut.sessionId() != null ) {
+                    config.assertions().forget( signOut.sessionId() );
+                }
+                answer( signOut, response );
+            }
         }
     }
 
@@ -78,12 +83,7 @@ class SsoCallbackLogic {
         response.setHeader( "Location", landingUrl );
     }
 
-    private static void answer( final SsoAnswer.SignOut signOut, final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
-        final HttpSession session = request.getSession( false );
-        if( signOut.sessionId() != null
-                && SsoAssertion.in( session ).filter( a -> signOut.sessionId().equals( a.sessionId() ) ).isPresent() ) {
-            SsoAssertion.forget( session );
-        }
+    private static void answer( final SsoAnswer.SignOut signOut, final HttpServletResponse response ) throws IOException {
         response.setStatus( signOut.valid() ? HttpServletResponse.SC_OK : HttpServletResponse.SC_BAD_REQUEST );
         if( !signOut.valid() ) {
             return;

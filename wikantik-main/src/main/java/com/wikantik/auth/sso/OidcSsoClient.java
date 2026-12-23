@@ -19,6 +19,7 @@
 package com.wikantik.auth.sso;
 
 import com.nimbusds.jwt.JWTParser;
+import com.wikantik.auth.login.ProviderSession;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -38,6 +39,7 @@ import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequest
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationExchange;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationResponse;
+import org.springframework.security.oauth2.core.endpoint.PkceParameterNames;
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.security.oauth2.core.oidc.OidcScopes;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -138,15 +140,19 @@ final class OidcSsoClient implements SsoClient {
         return Optional.of( address( sent ) );
     }
 
-    /** Spring's own address leaves colons and slashes of the redirect address as they are. */
+    /**
+     * The address in the order it has always had. Spring's own has another one, and leaves colons and slashes of the
+     * redirect address as they are.
+     */
     private String address( final OAuth2AuthorizationRequest sent ) {
         final Map< String, Object > parameters = new LinkedHashMap<>();
         parameters.put( "scope", String.join( " ", sent.getScopes() ) );
         parameters.put( "response_type", "code" );
         parameters.put( "redirect_uri", sent.getRedirectUri() );
         parameters.put( "state", sent.getState() );
-        parameters.putAll( sent.getAdditionalParameters() );
+        parameters.put( PkceParameterNames.CODE_CHALLENGE_METHOD, sent.getAdditionalParameters().get( PkceParameterNames.CODE_CHALLENGE_METHOD ) );
         parameters.put( "client_id", sent.getClientId() );
+        parameters.put( PkceParameterNames.CODE_CHALLENGE, sent.getAdditionalParameters().get( PkceParameterNames.CODE_CHALLENGE ) );
         if( !idpHint.isEmpty() ) {
             parameters.put( "kc_idp_hint", idpHint );
         }
@@ -160,7 +166,8 @@ final class OidcSsoClient implements SsoClient {
     public SsoAnswer finish( final HttpServletRequest request ) {
         final String logoutToken = request.getParameter( "logout_token" );
         if( logoutToken != null ) {
-            return new SsoAnswer.SignOut( isGood( logoutToken ), null, "" );
+            final String over = endedSession( logoutToken );
+            return new SsoAnswer.SignOut( over != null, over, "" );
         }
         if( request.getParameter( "sid" ) != null ) {
             return new SsoAnswer.SignOut( true, request.getParameter( "sid" ), "" );
@@ -175,9 +182,10 @@ final class OidcSsoClient implements SsoClient {
         return new SsoAnswer.SignedIn( assertion );
     }
 
-    private boolean isGood( final String logoutToken ) {
+    /** The provider's session that a logout token names; null when the token cannot be believed or names none. */
+    private String endedSession( final String logoutToken ) {
         return provider.known().metadata().supportsBackChannelLogout()
-                && signOutTokens.get().flatMap( tokens -> tokens.check( logoutToken ) ).filter( ended -> ended.sid() != null ).isPresent();
+                ? signOutTokens.get().flatMap( tokens -> tokens.check( logoutToken ) ).map( ProviderSession::sid ).orElse( null ) : null;
     }
 
     /** Anybody can send an error to the callback address, so it must not write lines of its own into the log. */

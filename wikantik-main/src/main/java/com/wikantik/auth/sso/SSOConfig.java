@@ -147,6 +147,7 @@ public class SSOConfig {
     private OidcProvider oidcProvider;
     private SsoProviderCheck providerCheck;
     private final SsoSessions sessions = new SsoSessions( Clock.systemUTC() );
+    private final SsoAssertions assertions = new SsoAssertions();
     private LogoutTokenSource logoutTokens;
 
     /**
@@ -293,6 +294,11 @@ public class SSOConfig {
             return clients().stream().findFirst();
         }
         return StringUtils.isBlank( name ) ? Optional.empty() : named( name );
+    }
+
+    /** The assertions of the sign-ins that came through this configuration. */
+    SsoAssertions assertions() {
+        return assertions;
     }
 
     private Optional< SsoClient > named( final String name ) {

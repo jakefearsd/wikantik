@@ -158,6 +158,13 @@ exactly the `/sso/callback` URL. With `type = both` the OIDC and SAML clients
 share that endpoint, so the ACS URL carries `?client_name=SAML2Client` and you
 register that exact URL with the IdP.
 
+The algorithm that signs a sign-in request follows from the key in the keystore: RSA-SHA256 for an RSA key, ECDSA-SHA256
+for an EC key. If the wiki's own metadata file lists algorithms (`alg:SigningMethod`), the first one there that fits the
+key is used instead.
+
+IdP metadata that has passed its `validUntil` is not used: sign-ins fail until the provider or the file has a renewed
+document. That one is picked up without a restart.
+
 ### Claim mapping
 
 IdP claims are mapped to the local profile fields. Defaults suit a standard
@@ -279,6 +286,8 @@ client id and its age (5 minutes at most, so both clocks must be right).
 | 405 | Not a `POST`. |
 | 500 | The sessions ended, but the remember-me records could not be deleted. They work until they expire. |
 
+- Point the provider at this address, not at `/sso/callback`. A sign-out message that arrives there, OIDC or SAML, is
+  answered and makes the wiki forget what the provider said about the person, but leaves the wiki's session signed in.
 - The provider's server must reach the address. A proxy or bot check in front of the wiki
   must not challenge it.
 - Remember-me cookies issued before the upgrade that added this do not know their provider

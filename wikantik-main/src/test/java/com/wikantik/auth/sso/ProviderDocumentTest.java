@@ -46,10 +46,12 @@ class ProviderDocumentTest {
     @TempDir
     private Path files;
     private long now;
+    /** The text of the document that has reached its end. */
+    private String ended;
     private final AtomicInteger reads = new AtomicInteger();
 
     private ProviderDocument< String > document( final String location ) {
-        return new ProviderDocument<>( location, 500, 500, this::text, () -> now );
+        return new ProviderDocument<>( location, 500, 500, this::text, document -> !document.equals( ended ), () -> now );
     }
 
     private String text( final InputStream in ) throws Exception {
@@ -118,6 +120,38 @@ class ProviderDocumentTest {
         assertEquals( "two", document.get() );
     }
 
+    /** Past its end it is not used, however short ago it was looked at, and a new one is taken as soon as it is there. */
+    @Test
+    void aDocumentThatHasEndedIsReplacedOrRefused() throws Exception {
+        final Path file = Files.writeString( files.resolve( "short" ), "one" );
+        final FileTime date = Files.getLastModifiedTime( file );
+        final ProviderDocument< String > document = document( file.toString() );
+        assertEquals( "one", document.get() );
+        ended = "one";
+        assertThrows( IllegalStateException.class, document::get );
+        pass( Duration.ofSeconds( 3 ) );
+        assertThrows( IllegalStateException.class, document::get );
+        Files.writeString( file, "two" );
+        Files.setLastModifiedTime( file, date );
+        pass( Duration.ofSeconds( 3 ) );
+        assertEquals( "two", document.get(), "also when its date does not show that it is new" );
+        assertEquals( "two", document.get() );
+    }
+
+    /** The look for a newer one may be what takes so long that the old one ends. */
+    @Test
+    void aDocumentThatEndsDuringTheLookForANewOneIsNotUsed() throws Exception {
+        final Path file = Files.writeString( files.resolve( "late" ), "one" );
+        final ProviderDocument< String > document = new ProviderDocument<>( file.toString(), 500, 500, this::text,
+                known -> !known.equals( ended ), () -> {
+                    ended = now > 0 ? "one" : null; // the clock is read after the first question
+                    return now;
+                } );
+        assertEquals( "one", document.get() );
+        pass( Duration.ofSeconds( 61 ) );
+        assertThrows( IllegalStateException.class, document::get );
+    }
+
     @Test
     void theApplicationMayBringTheDocument() {
         assertTrue( document( "classpath:ini/wikantik.properties" ).get().contains( "wikantik." ) );
@@ -164,7 +198,7 @@ class ProviderDocumentTest {
                 assertTrue( go.await( 10, TimeUnit.SECONDS ) );
             }
             return text;
-        }, () -> now );
+        }, known -> true, () -> now );
         assertEquals( "one", document.get() );
         Files.writeString( file, "two" );
         Files.setLastModifiedTime( file, FileTime.fromMillis( Files.getLastModifiedTime( file ).toMillis() + 5_000 ) );

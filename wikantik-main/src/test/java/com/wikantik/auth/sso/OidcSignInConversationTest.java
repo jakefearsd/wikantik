@@ -144,6 +144,21 @@ class OidcSignInConversationTest {
         assertTrue( address.contains( "redirect_uri=https%3A%2F%2Fwiki.example%2Fwiki-app%2Fsso%2Fcallback" ), address );
     }
 
+    /** Every character in its place: a provider's filter, log or test may compare the address as text. */
+    @ParameterizedTest
+    @CsvSource( { "false, false", "true, false", "false, true", "true, true" } )
+    void theAddressIsThisToTheLetter( final boolean hint, final boolean chooser ) {
+        if( hint ) {
+            settings.setProperty( SSOConfig.PROP_OIDC_IDP_HINT, "google" );
+        }
+        final String address = browser().login( chooser ? Map.of( "prompt", "select_account" ) : Map.of() ).getRedirectedUrl();
+        assertEquals( provider.issuer + "/auth?scope=openid%20profile%20email&response_type=code"
+                        + "&redirect_uri=https%3A%2F%2Fwiki.example%2Fwiki-app%2Fsso%2Fcallback&state=STATE&code_challenge_method=S256"
+                        + "&client_id=wikantik&code_challenge=CHALLENGE" + ( hint ? "&kc_idp_hint=google" : "" )
+                        + ( chooser ? "&prompt=select_account" : "" ),
+                address.replaceFirst( "([?&]state=)[A-Za-z0-9_-]+", "$1STATE" ).replaceFirst( "([?&]code_challenge=)[A-Za-z0-9_-]+", "$1CHALLENGE" ) );
+    }
+
     @Test
     void everyAttemptHasItsOwnStateAndProof() {
         final Map< String, String > one = SsoTestBrowser.query( start() );
@@ -673,6 +688,20 @@ class OidcSignInConversationTest {
         assertEquals( "", good.getContentAsString() );
         assertNull( good.getHeader( "Location" ) );
         assertNull( browser.session );
+        assertFalse( session.isInvalid() );
+        assertNull( StoredAssertion.in( session ), "no later request signs in with it" );
+    }
+
+    /** A provider may have any browser load the address, not only the one that signed in. */
+    @Test
+    void aSignOutFrameInAnotherBrowserForgetsTheAssertionToo() {
+        assertSignedIn( signIn() );
+        final var session = browser.session;
+        browser.session = null;
+        assertEquals( 200, browser.callback( "GET", Map.of( "sid", "another" ) ).getStatus() );
+        assertTrue( StoredAssertion.in( session ) != null );
+        assertEquals( 200, browser.callback( "GET", Map.of( "sid", "provider-session" ) ).getStatus() );
+        assertNull( StoredAssertion.in( session ) );
         assertFalse( session.isInvalid() );
     }
 

@@ -30,8 +30,23 @@ or an administrator could notice.
 Consequences, accepted deliberately. The registered redirect addresses, request parameters, metadata and end-session addresses
 are pinned by tests that were first passed by the pac4j code (`SsoRegisteredAddressTest`, `OidcSignInConversationTest`,
 `SamlSignInConversationTest`); one visible remnant is the provider name `pac4j-saml` in SAML requests.
-`FilterChainRecordTest` compares some three thousand answers with a record made before the change. A few checks of SAML
-responses and ID tokens became stricter where Spring insists. The inventory `container-surface.json` lists the filters inside the
+`FilterChainRecordTest` compares some three thousand answers with a record made before the change. The inventory `container-surface.json` lists the filters inside the
 chains like the others and names their `chain`; `ContainerSurfaceTest` also fails when a filter is missing from a narrower
 chain whose paths it covers. A SAML installation adds `spring-security-saml2-service-provider` to the application, where it
 added `pac4j-saml` before.
+
+What a provider can still notice, all in answers that no provider we know sends:
+
+- A signed SAML response that names no issuer is refused, because Spring insists on one; so are a few ID tokens.
+- An address that carries a `SAMLRequest` and a `SAMLResponse` is refused even when nothing in it is signed. Signed ones were
+  always refused, as is a SAML parameter that is there twice or has a disguised name: the message acted on is the one signed.
+- A message that comes packed in the address may unfold to one megabyte.
+- When only the provider's role in its metadata has expired, and not the whole document, the sign-in is refused at the start.
+  Before, the person was sent to the provider and refused on return.
+- Renewed metadata is read within seconds once the old one has expired. It took up to a minute.
+- A response counts as used only once it has been believed. Before, a forged copy that arrived first used up the genuine one.
+  Ids are kept ten minutes, longer than any response is accepted, and at 100,000 ids sign-ins are refused, not ids forgotten.
+- More lenient: `null` for `expires_in`, `scope` or `refresh_token` in a token answer now counts as absent. It was an error.
+
+The algorithm that signs a SAML request follows from the wiki's own key and from the algorithms its own metadata file lists, as
+it did before. What the provider's metadata lists never had a say.

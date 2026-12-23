@@ -134,7 +134,11 @@ class LogoutTokenSourceTest {
     }
 
     private String token() throws Exception {
-        final SignedJWT jwt = new SignedJWT( new JWSHeader.Builder( JWSAlgorithm.RS256 ).keyID( "k1" ).build(),
+        return token( "k1" );
+    }
+
+    private String token( final String keyId ) throws Exception {
+        final SignedJWT jwt = new SignedJWT( new JWSHeader.Builder( JWSAlgorithm.RS256 ).keyID( keyId ).build(),
                 new JWTClaimsSet.Builder().issuer( issuer ).audience( "wikantik" ).issueTime( Date.from( Instant.now() ) )
                         .expirationTime( Date.from( Instant.now().plusSeconds( 120 ) ) ).jwtID( "j1" ).subject( "alice-sub" )
                         .claim( "sid", "s1" ).claim( "events", Map.of( "http://schemas.openid.net/event/backchannel-logout", Map.of() ) )
@@ -159,6 +163,17 @@ class LogoutTokenSourceTest {
         assertSame( tokens, source.get().orElseThrow() );
         assertEquals( 1, keyReads.get() );
         assertEquals( List.of(), warnings );
+    }
+
+    /** A key the wiki does not know may be a new one, so it looks. But anybody can name one, as often as they like. */
+    @Test
+    void unknownKeysMakeTheWikiAskTheProviderTwiceAtMost() throws Exception {
+        final LogoutTokens tokens = working();
+        for( int i = 0; i < 20; i++ ) {
+            assertTrue( tokens.check( token( "unknown-" + i ) ).isEmpty() );
+        }
+        assertTrue( keyReads.get() <= 2, keyReads + " times" );
+        assertTrue( tokens.check( token() ).isPresent(), "the known key goes on working" );
     }
 
     /** Anybody can send these. A warning would also be false: it says that the provider signed them. */

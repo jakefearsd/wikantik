@@ -22,6 +22,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.wikantik.api.connectors.CredentialStore;
 import com.wikantik.api.connectors.SyncStateStore;
+import com.wikantik.api.core.Engine;
 import com.wikantik.connectors.runtime.ConnectorRuntime;
 import com.wikantik.connectors.state.JdbcSyncRunStore;
 import com.wikantik.derived.ConnectorConfigService;
@@ -31,6 +32,12 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.Map;
@@ -99,9 +106,9 @@ import java.util.Set;
  * {@link ConnectorAdminReadHandlers} (GET) and {@link ConnectorAdminWriteHandlers}
  * (POST/PUT/DELETE), to keep this facade under the CI complexity gate.
  */
+@RestController
+@RequestMapping( "/admin/connectors/**" )
 public class ConnectorAdminResource extends RestServletBase {
-
-    private static final long   serialVersionUID = 1L;
 
     /** 503 message for every mutation route when {@link ConnectorConfigService} isn't wired.
      *  Package-private — read by {@link ConnectorAdminWriteHandlers}. */
@@ -132,6 +139,10 @@ public class ConnectorAdminResource extends RestServletBase {
             .serializeNulls()
             .create();
 
+    public ConnectorAdminResource( final Engine engine ) {
+        super( engine );
+    }
+
     /** Like {@link #sendJson} but serializes explicit {@code null} map values instead of dropping
      *  them — see {@link #NULL_SAFE_GSON}. Package-private — called by
      *  {@link ConnectorAdminReadHandlers} and {@link ConnectorAdminWriteHandlers}. */
@@ -145,7 +156,7 @@ public class ConnectorAdminResource extends RestServletBase {
     // GET
     // -------------------------------------------------------------------------
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final ConnectorRuntime runtime = resolveRuntime();
@@ -161,7 +172,7 @@ public class ConnectorAdminResource extends RestServletBase {
     // POST
     // -------------------------------------------------------------------------
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final ConnectorRuntime runtime = resolveRuntime();
@@ -176,7 +187,7 @@ public class ConnectorAdminResource extends RestServletBase {
     // PUT / DELETE
     // -------------------------------------------------------------------------
 
-    @Override
+    @PutMapping
     protected void doPut( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final ConnectorRuntime runtime = resolveRuntime();
@@ -187,7 +198,7 @@ public class ConnectorAdminResource extends RestServletBase {
         newWriteHandlers().handlePut( request, extractPathParam( request ), response );
     }
 
-    @Override
+    @DeleteMapping
     protected void doDelete( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final ConnectorRuntime runtime = resolveRuntime();

@@ -83,7 +83,7 @@ class MentionableUsersResourceTest {
             Mockito.when( db.findByWikiName( e.getKey() ) ).thenReturn( e.getValue() );
         }
 
-        servlet = Mockito.spy( new MentionableUsersResource() );
+        servlet = Mockito.spy( new MentionableUsersResource( null ) );
         Mockito.doReturn( db ).when( servlet ).users();
         Mockito.doReturn( identity ).when( servlet ).publicIdentity();
         // Signed-in by default; the anonymous/asserted cases override this explicitly.
@@ -348,7 +348,7 @@ class MentionableUsersResourceTest {
         final PublicIdentity expected = Mockito.mock( PublicIdentity.class );
         final AuthSubsystem.Services auth = Mockito.mock( AuthSubsystem.Services.class );
         Mockito.when( auth.publicIdentity() ).thenReturn( expected );
-        final MentionableUsersResource plain = new MentionableUsersResource() {
+        final MentionableUsersResource plain = new MentionableUsersResource( null ) {
             @Override protected WikiSubsystems getSubsystems() {
                 final WikiSubsystems subs = Mockito.mock( WikiSubsystems.class );
                 Mockito.when( subs.auth() ).thenReturn( auth );
@@ -370,7 +370,7 @@ class MentionableUsersResourceTest {
         final HttpServletResponse resp = HttpMockFactory.createHttpResponse();
         final StringWriter sw = new StringWriter();
         Mockito.doReturn( new PrintWriter( sw ) ).when( resp ).getWriter();
-        servlet.service( req, resp );
+        RestTestSupport.service( servlet, req, resp );
         return gson.fromJson( sw.toString().isBlank() ? "{}" : sw.toString(), JsonObject.class );
     }
 

@@ -38,6 +38,12 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -47,7 +53,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * REST servlet for authentication operations.
+ * REST controller for authentication operations.
  * <p>
  * Mapped to {@code /api/auth/*}. Handles:
  * <ul>
@@ -63,14 +69,19 @@ import java.util.Optional;
  * Anonymous callers may reach {@code user}, the three summary aliases, {@code login}, {@code logout} and
  * {@code reset-password}; the profile routes answer 401 unless the session is authenticated.
  */
+@RestController
+@RequestMapping( "/api/auth/**" )
 public class AuthResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AuthResource.class );
 
+    public AuthResource( final Engine engine ) {
+        super( engine );
+    }
+
     /**
-     * What an auth endpoint runs, against the servlet that dispatched it (passed in rather than captured, so a
-     * table copied along with a spied servlet still reaches the spy).
+     * What an auth endpoint runs, against the controller that dispatched it (passed in rather than captured, so a
+     * table copied along with a spied controller still reaches the spy).
      */
     @FunctionalInterface
     private interface Route {
@@ -79,9 +90,9 @@ public class AuthResource extends RestServletBase {
 
     /**
      * One table per HTTP method, keyed on the raw path parameter (so {@code login/} is not {@code login}),
-     * rebuilt lazily because servlets are serializable (see {@link PathRouteTable}).
+     * built at the first request.
      */
-    private transient volatile Map< String, PathRouteTable< Route > > routes;
+    private volatile Map< String, PathRouteTable< Route > > routes;
 
     private Map< String, PathRouteTable< Route > > routes() {
         Map< String, PathRouteTable< Route > > r = routes;
@@ -123,25 +134,25 @@ public class AuthResource extends RestServletBase {
         }
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         dispatch( "GET", request, response );
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         dispatch( "POST", request, response );
     }
 
-    @Override
+    @PutMapping
     protected void doPut( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         dispatch( "PUT", request, response );
     }
 
-    @Override
+    @DeleteMapping
     protected void doDelete( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         dispatch( "DELETE", request, response );

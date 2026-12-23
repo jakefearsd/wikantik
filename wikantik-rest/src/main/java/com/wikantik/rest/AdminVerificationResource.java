@@ -28,6 +28,9 @@ import com.wikantik.api.pagegraph.Verification;
 import com.wikantik.api.pagegraph.VerificationCounts;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -44,14 +47,15 @@ import java.util.Optional;
  * confidence value are included so an operator can see at a glance how much
  * triage is left.</p>
  */
+@RestController
+@RequestMapping( "/admin/verification" )
 public class AdminVerificationResource extends RestServletBase {
 
+    public AdminVerificationResource( final Engine engine ) {
+        super( engine );
+    }
 
-    private static final long serialVersionUID = 1L;
-
-    void setEngineForTesting( final Engine engine ) { setEngine( engine ); }
-
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final StructuralIndexService svc = getSubsystems().pageGraph().structuralIndexService();
         if ( svc == null ) {

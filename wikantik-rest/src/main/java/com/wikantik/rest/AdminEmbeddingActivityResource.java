@@ -21,6 +21,7 @@ package com.wikantik.rest;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import com.wikantik.api.core.Engine;
 import com.wikantik.search.embedding.activity.CallStatus;
 import com.wikantik.search.embedding.activity.EmbeddingActivityLog;
 import com.wikantik.search.embedding.activity.EmbeddingActivityLogHolder;
@@ -30,6 +31,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 
@@ -42,11 +46,16 @@ import java.io.IOException;
  * (embedding),
  * {@code status} (in_flight|ok|error).</p>
  */
+@RestController
+@RequestMapping( "/admin/embedding-activity" )
 public class AdminEmbeddingActivityResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final int DEFAULT_LIMIT = 200;
     private static final Logger LOG = LogManager.getLogger( AdminEmbeddingActivityResource.class );
+
+    public AdminEmbeddingActivityResource( final Engine engine ) {
+        super( engine );
+    }
 
     /** Test seam — {@code doGet} is protected on the servlet base. */
     void doGetForTesting( final HttpServletRequest req, final HttpServletResponse resp )
@@ -54,7 +63,7 @@ public class AdminEmbeddingActivityResource extends RestServletBase {
         doGet( req, resp );
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp )
             throws IOException {
         final EmbeddingActivityLog log = EmbeddingActivityLogHolder.get();

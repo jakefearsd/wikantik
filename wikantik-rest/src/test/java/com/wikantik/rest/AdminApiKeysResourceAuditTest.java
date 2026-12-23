@@ -93,14 +93,13 @@ class AdminApiKeysResourceAuditTest {
         audit = mock( AuditService.class );
         final WikiEngine wikiEngine = mock( WikiEngine.class );
         when( wikiEngine.getAuditService() ).thenReturn( audit );
-        // Fresh servlet per test so swapping its engine for the audit-capturing mock cannot leak.
-        servlet = RestTestSupport.initServlet( () -> new AdminApiKeysResource() {
+        // Fresh controller per test: its engine is the audit-capturing mock.
+        servlet = RestTestSupport.initServlet( e -> new AdminApiKeysResource( e ) {
             @Override
             boolean principalExists( final String login ) {
                 return "janne".equals( login );
             }
-        }, engine );
-        servlet.setEngine( wikiEngine );
+        }, wikiEngine );
     }
 
     @AfterEach

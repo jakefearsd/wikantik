@@ -54,7 +54,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * {@code PUT} (create or replace) of {@code /api/pages/{name}} ({@code PATCH}: {@link PagePatchHandler}), with the save-side
  * validation limits and the 422/409/500 error ladder. The error-body shapes other save surfaces (blocks,
  * collab publish) reuse live in {@link PageSaveErrors}. Lives outside {@link PageResource} to keep that
- * servlet's complexity in check.
+ * controller's complexity in check.
  */
 final class PageSaveHandler {
 

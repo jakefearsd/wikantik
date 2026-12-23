@@ -20,22 +20,30 @@ package com.wikantik.rest;
 
 import java.io.IOException;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.ontology.OntologyModelManager;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFDataMgr;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Bulk RDF dumps for ingestion: /export/ontology.ttl (T-Box) + /export/graph.nt (public A-Box+T-Box).
  * Public and unauthenticated by design (see {@link PublicRdfServletBase}); 503 while the ontology is not wired,
  * 404 for any other path.
  */
+@RestController
+@RequestMapping( "/export/**" )
 public class OntologyExportResource extends PublicRdfServletBase {
 
-    private static final long serialVersionUID = 1L;
+    public OntologyExportResource( final Engine engine ) {
+        super( engine );
+    }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final OntologyModelManager mgr = modelManager();
         if ( mgr == null ) {

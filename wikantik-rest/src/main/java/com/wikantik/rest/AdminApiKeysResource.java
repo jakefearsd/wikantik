@@ -20,6 +20,7 @@ package com.wikantik.rest;
 
 import com.google.gson.JsonObject;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.auth.NoSuchPrincipalException;
 import com.wikantik.auth.UserManager;
 import com.wikantik.auth.apikeys.ApiKeyService;
@@ -33,6 +34,11 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -53,13 +59,18 @@ import java.util.Map;
  *   <li>{@code DELETE /admin/apikeys/{id}} — revoke a key</li>
  * </ul>
  */
+@RestController
+@RequestMapping( { "/admin/apikeys/**", "/admin/apikeys" } )
 public class AdminApiKeysResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminApiKeysResource.class );
 
     /** The fixed text of a bulk-revoke id that failed with an exception; the cause is logged, never returned. */
     static final String BULK_REVOKE_FAILED = "Could not revoke this key; see the server log.";
+
+    public AdminApiKeysResource( final Engine engine ) {
+        super( engine );
+    }
 
     @Override
     protected boolean isCrossOriginAllowed() {
@@ -70,7 +81,7 @@ public class AdminApiKeysResource extends RestServletBase {
         return ApiKeyServiceHolder.get( getSubsystems().core().properties().asProperties() );
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         // Only the collection is readable; /admin/apikeys/{anything} used to answer with the whole list.
@@ -91,7 +102,7 @@ public class AdminApiKeysResource extends RestServletBase {
         sendJson( response, Map.of( "keys", rows ) );
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final ApiKeyService svc = service();
@@ -163,7 +174,7 @@ public class AdminApiKeysResource extends RestServletBase {
         }
     }
 
-    @Override
+    @DeleteMapping
     protected void doDelete( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final ApiKeyService svc = service();

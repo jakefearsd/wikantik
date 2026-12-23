@@ -53,22 +53,15 @@ class AttachmentServletInitTest {
         }
     }
 
-    private ServletConfig configFor( final TestEngine engine ) {
-        final ServletConfig config = mock( ServletConfig.class );
-        when( config.getServletContext() ).thenReturn( engine.getServletContext() );
-        return config;
-    }
-
     @Test
     void testInitWithDefaultPropertiesDoesNotCreateUnusedTmpDir() throws Exception {
         // Default TestEngine properties declare neither wikantik.attachment.allowed nor
-        // .forbidden, so init() must take the "else" branch for both (empty String[] patterns).
-        // Uploads spool via DiskFileItemFactory with no repository (java.io.tmpdir), so init()
+        // .forbidden, so the constructor must take the "else" branch for both (empty String[] patterns).
+        // Uploads spool via DiskFileItemFactory with no repository (java.io.tmpdir), so it
         // must not create an <workDir>/attach-tmp directory that nothing ever writes to.
         testEngine = new TestEngine( TestEngine.getTestProperties() );
 
-        final AttachmentServlet servlet = new AttachmentServlet();
-        servlet.init( configFor( testEngine ) );
+        final AttachmentServlet servlet = new AttachmentServlet( testEngine );
 
         final File tmpDir = new File( testEngine.getWorkDir() + File.separator + "attach-tmp" );
         org.junit.jupiter.api.Assertions.assertFalse( tmpDir.exists(), "attach-tmp is unused and must not be created" );
@@ -81,8 +74,7 @@ class AttachmentServletInitTest {
         props.setProperty( AttachmentManager.PROP_FORBIDDENEXTENSIONS, ".exe" );
         testEngine = new TestEngine( props );
 
-        final AttachmentServlet servlet = new AttachmentServlet();
-        servlet.init( configFor( testEngine ) );
+        final AttachmentServlet servlet = new AttachmentServlet( testEngine );
 
         final Context context = mock( Context.class );
         when( context.hasAdminPermissions() ).thenReturn( false );

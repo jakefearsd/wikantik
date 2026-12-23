@@ -35,6 +35,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.sql.DataSource;
 import java.io.IOException;
@@ -48,9 +51,10 @@ import java.util.Map;
  * check. {@code days} defaults to 28 and is clamped to 1-90; pages come most-viewed first.
  * Behind {@code AdminAuthFilter} (AllPermission), so no further check is made here.
  */
+@RestController
+@RequestMapping( "/admin/insights/readers" )
 public class InsightsReadersResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( InsightsReadersResource.class );
     private static final Gson NULL_SAFE_GSON = new GsonBuilder().serializeNulls().create();
 
@@ -59,12 +63,16 @@ public class InsightsReadersResource extends RestServletBase {
     static final int MAX_DAYS = 90;
     static final int PAGE_LIMIT = 200;
 
+    public InsightsReadersResource( final Engine engine ) {
+        super( engine );
+    }
+
     @Override
     protected boolean isCrossOriginAllowed() {
         return false;
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws IOException {
         final Integer days = requestedDays( request, response );

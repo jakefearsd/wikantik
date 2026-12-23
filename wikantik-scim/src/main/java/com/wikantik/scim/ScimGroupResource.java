@@ -22,7 +22,6 @@ import com.google.gson.JsonObject;
 import com.wikantik.WikiSession;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
-import com.wikantik.api.spi.Wiki;
 import com.wikantik.audit.AuditOutcome;
 import com.wikantik.auth.ProfileNameRules;
 import com.wikantik.auth.NoSuchPrincipalException;
@@ -31,12 +30,12 @@ import com.wikantik.auth.WikiSecurityException;
 import com.wikantik.auth.authorize.Group;
 import com.wikantik.auth.authorize.GroupManager;
 import com.wikantik.auth.user.UserDatabase;
-import jakarta.servlet.ServletConfig;
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.security.Principal;
@@ -69,9 +68,10 @@ import java.util.List;
  * audited as {@link AuditOutcome#DENIED} under the usual {@code scim.group.*} event type. Reads
  * ({@code GET} and list/filter) are unaffected. The Admin group is changed in the wiki's admin UI.</p>
  */
+@RestController
+@RequestMapping( { "/scim/v2/Groups", "/scim/v2/Groups/**" } )
 public class ScimGroupResource extends AbstractScimServlet {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( ScimGroupResource.class );
     /** The wiki group whose membership carries AllPermission; never written over SCIM. */
     private static final String ADMIN_GROUP = "Admin";
@@ -80,12 +80,10 @@ public class ScimGroupResource extends AbstractScimServlet {
     private static final String EVENT_DELETE = "scim.group.delete";
     // CONTENT_TYPE, GSON, and the parse/send helpers are inherited from AbstractScimServlet.
 
-    private transient Engine engine;
+    private final Engine engine;
 
-    @Override
-    public void init( final ServletConfig config ) throws ServletException {
-        super.init( config );
-        engine = Wiki.engine().find( config );
+    public ScimGroupResource( final Engine engine ) {
+        this.engine = engine;
         LOG.info( "ScimGroupResource initialized (engine={})", engine != null );
     }
 

@@ -230,7 +230,7 @@ class CollabResourceTest {
                       final CollabPageWriter pageWriter, final CollabPull.Dispatch dispatch ) {
         registry = new CollabSessionRegistry( new CollabPorts( store, pageWriter, key -> key.substring( 0, 1 )
             .toUpperCase() + key.substring( 1 ), permissions, clock, CollabAudit.NONE, metrics ), c, maxPageBytes );
-        resource = new CollabResource( registry, access, ( ms, task ) -> delayed.add( task ), dispatch, coalesceMs );
+        resource = new CollabResource( null, registry, access, ( ms, task ) -> delayed.add( task ), dispatch, coalesceMs );
         resource.draftSupport( differ, () -> draftNanos );
     }
 
@@ -635,7 +635,7 @@ class CollabResourceTest {
 
     @Test
     void join503WithoutARegistry() throws Exception {
-        resource = new CollabResource( null, access, ( ms, task ) -> delayed.add( task ), 0 );
+        resource = new CollabResource( null, null, access, ( ms, task ) -> delayed.add( task ), 0 );
         final Resp r = post( "ada", "join", new JsonObject() );
         assertEquals( 503, r.status );
         assertEquals( "collab-disabled", r.reason() );

@@ -29,6 +29,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 
@@ -40,12 +43,17 @@ import java.io.IOException;
  * fields nulled out.
  *
  */
+@RestController
+@RequestMapping( "/api/page-graph/snapshot" )
 public class PageGraphSnapshotResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( PageGraphSnapshotResource.class );
 
-    @Override
+    public PageGraphSnapshotResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @GetMapping
     protected void doGet( final HttpServletRequest request,
                           final HttpServletResponse response ) throws IOException {
         final Engine engine = getEngine();

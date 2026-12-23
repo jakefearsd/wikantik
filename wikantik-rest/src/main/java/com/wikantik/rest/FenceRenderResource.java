@@ -22,6 +22,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.markdown.extensions.fences.ServerDrawing;
@@ -33,6 +34,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -41,19 +45,24 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * REST servlet that draws server-rendered fences (PlantUML) for editor previews.
+ * REST controller that draws server-rendered fences (PlantUML) for editor previews.
  * <p>
  * Mapped to {@code /api/fences/*}. Handles {@code POST /api/fences/render} with body
  * {@code {language, source, page?}} ({@code page} is reserved and ignored). A drawing returns
  * {@code {lightSvg, darkSvg}}; a refusal returns {@code {error, message?, line?}}, both with HTTP 200.
  * Responses are never cacheable.
  */
+@RestController
+@RequestMapping( "/api/fences/**" )
 public class FenceRenderResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( FenceRenderResource.class );
 
-    @Override
+    public FenceRenderResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         response.setHeader( "Cache-Control", "no-store" );

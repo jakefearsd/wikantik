@@ -85,8 +85,7 @@ class PageReadHandlerAuditTest {
         Mockito.doReturn( new AuditReadPolicy( name -> "AuditedRead".equals( name ) ? Map.of( "audit_reads", true ) : Map.of(),
                 name -> "AuditedClusterRead".equals( name ) ? "audited-cluster" : null,
                 Set.of( "audited-cluster" ) ) ).when( spy ).getAuditReadPolicy();
-        servlet = RestTestSupport.initServlet( PageResource::new, engine );
-        servlet.setEngine( spy );
+        servlet = RestTestSupport.initServlet( PageResource::new, spy );
     }
 
     private void read( final String page, final String version ) throws Exception {

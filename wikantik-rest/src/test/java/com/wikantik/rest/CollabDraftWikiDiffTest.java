@@ -32,13 +32,11 @@ import com.wikantik.collab.testing.InMemoryCollabStore;
 import com.wikantik.collab.testing.MutableClock;
 import com.wikantik.collab.testing.ScriptedPageWriter;
 import com.wikantik.collab.text.ChangeSet;
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -105,10 +103,7 @@ class CollabDraftWikiDiffTest {
         registry = new CollabSessionRegistry( new InMemoryCollabStore(), writer, allow, k -> k,
             new MutableClock( Instant.parse( "2026-01-01T00:00:00Z" ) ),
             new CollabConfig( true, 20, 65536, 25, 45, 30, 100, 500, 10, 0, 1000 ) );
-        resource = new CollabResource( registry, access, ( ms, task ) -> task.run(), 0 );
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        resource.init( config );   // no differ handed in: the production one, over the engine's DifferenceManager
+        resource = new CollabResource( engine, registry, access, ( ms, task ) -> task.run(), 0 );   // no differ handed in: the production one, over the engine's DifferenceManager
     }
 
     @AfterEach

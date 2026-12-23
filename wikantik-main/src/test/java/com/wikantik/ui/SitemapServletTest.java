@@ -18,7 +18,6 @@
  */
 package com.wikantik.ui;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import com.wikantik.HttpMockFactory;
@@ -67,10 +66,7 @@ class SitemapServletTest {
         m_engine = new TestEngine( props );
 
         // Initialize servlet once — the engine reference stays constant
-        servlet = new SitemapServlet();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( m_engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        servlet = new SitemapServlet( m_engine );
     }
 
     @AfterAll
@@ -601,10 +597,7 @@ class SitemapServletTest {
             engineWithHttps.saveText( "TestPageHttps", "Test page for HTTPS sitemap test." );
 
             // Initialize servlet with this engine
-            final SitemapServlet httpsServlet = new SitemapServlet();
-            final ServletConfig config = Mockito.mock( ServletConfig.class );
-            Mockito.doReturn( engineWithHttps.getServletContext() ).when( config ).getServletContext();
-            httpsServlet.init( config );
+            final SitemapServlet httpsServlet = new SitemapServlet( engineWithHttps );
 
             // Create request - note: the request itself uses http, but sitemap should use configured https
             final HttpServletRequest request = HttpMockFactory.createHttpRequest( "/sitemap.xml" );
@@ -646,10 +639,7 @@ class SitemapServletTest {
         try {
             engineWithSlash.saveText( "TestPageSlash", "Test page for trailing slash test." );
 
-            final SitemapServlet slashServlet = new SitemapServlet();
-            final ServletConfig config = Mockito.mock( ServletConfig.class );
-            Mockito.doReturn( engineWithSlash.getServletContext() ).when( config ).getServletContext();
-            slashServlet.init( config );
+            final SitemapServlet slashServlet = new SitemapServlet( engineWithSlash );
 
             final HttpServletRequest request = HttpMockFactory.createHttpRequest( "/sitemap.xml" );
             Mockito.when( request.getScheme() ).thenReturn( "http" );
@@ -693,10 +683,7 @@ class SitemapServletTest {
         try {
             engineWithBlank.saveText( "TestPageBlank", "Test page for blank base URL test." );
 
-            final SitemapServlet blankServlet = new SitemapServlet();
-            final ServletConfig config = Mockito.mock( ServletConfig.class );
-            Mockito.doReturn( engineWithBlank.getServletContext() ).when( config ).getServletContext();
-            blankServlet.init( config );
+            final SitemapServlet blankServlet = new SitemapServlet( engineWithBlank );
 
             final HttpServletRequest request = HttpMockFactory.createHttpRequest( "/sitemap.xml" );
             Mockito.when( request.getScheme() ).thenReturn( "http" );
@@ -734,10 +721,7 @@ class SitemapServletTest {
         try {
             proxyEngine.saveText( "ProxyTestPage", "Test page for proxy scenario." );
 
-            final SitemapServlet proxyServlet = new SitemapServlet();
-            final ServletConfig config = Mockito.mock( ServletConfig.class );
-            Mockito.doReturn( proxyEngine.getServletContext() ).when( config ).getServletContext();
-            proxyServlet.init( config );
+            final SitemapServlet proxyServlet = new SitemapServlet( proxyEngine );
 
             // Simulate internal request behind proxy (HTTP on port 8080)
             final HttpServletRequest request = HttpMockFactory.createHttpRequest( "/sitemap.xml" );

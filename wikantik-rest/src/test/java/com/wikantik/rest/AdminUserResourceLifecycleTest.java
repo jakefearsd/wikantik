@@ -74,8 +74,7 @@ class AdminUserResourceLifecycleTest {
         audit = Mockito.mock( AuditService.class );
         final WikiEngine spyEngine = Mockito.spy( engine );
         Mockito.doReturn( audit ).when( spyEngine ).getAuditService();
-        servlet = Mockito.spy( RestTestSupport.initServlet( AdminUserResource::new, engine ) );
-        servlet.setEngine( spyEngine );
+        servlet = Mockito.spy( RestTestSupport.initServlet( AdminUserResource::new, spyEngine ) );
     }
 
     private String create( final String login ) throws Exception {
@@ -181,7 +180,7 @@ class AdminUserResourceLifecycleTest {
     void lockingWithoutAnAuditServiceFallsBackToAnInlineSave() throws Exception {
         final WikiEngine noAudit = Mockito.spy( engine );
         Mockito.doReturn( null ).when( noAudit ).getAuditService();
-        servlet.setEngine( noAudit );
+        servlet = Mockito.spy( RestTestSupport.initServlet( AdminUserResource::new, noAudit ) );
         create( "lcInline" );
 
         assertTrue( servlet.tryLockUser( "lcInline", "a" ).isEmpty() );

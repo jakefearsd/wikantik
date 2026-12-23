@@ -57,7 +57,7 @@ class AdminOverviewResourceCardTest {
         final HttpServletResponse resp = Mockito.mock( HttpServletResponse.class );
         final StringWriter body = new StringWriter();
         when( resp.getWriter() ).thenReturn( new PrintWriter( body ) );
-        new AdminOverviewResource().doGetForTesting(
+        new AdminOverviewResource( null ).doGetForTesting(
             Mockito.mock( HttpServletRequest.class ), resp );
         return JsonParser.parseString( body.toString() ).getAsJsonObject();
     }

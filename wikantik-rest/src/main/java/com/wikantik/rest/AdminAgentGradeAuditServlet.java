@@ -18,6 +18,7 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.managers.ReferenceManager;
 import com.wikantik.api.pagegraph.StructuralIndexService;
 import com.wikantik.pagegraph.spine.ConfidenceComputer;
@@ -27,11 +28,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 
 /**
- * Servlet adapter that mounts {@link AgentGradeAuditResource} at
+ * Controller that mounts {@link AgentGradeAuditResource} at
  * {@code GET /admin/agent-grade-audit}. Behind {@code AdminAuthFilter}
  * (AllPermission) — no additional auth check inside this class.
  *
@@ -46,15 +50,20 @@ import java.io.IOException;
  * {@link com.wikantik.pagegraph.spine.TrustedAuthorsDao}. It is null only on
  * datasource-less boots, where a default computer is used instead.</p>
  */
+@RestController
+@RequestMapping( "/admin/agent-grade-audit" )
 public class AdminAgentGradeAuditServlet extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminAgentGradeAuditServlet.class );
 
     /** Built on first use by {@link #resolveDelegate}: written under {@code this}, read lock-free (double-checked). */
     private volatile AgentGradeAuditResource delegate;
 
-    @Override
+    public AdminAgentGradeAuditServlet( final Engine engine ) {
+        super( engine );
+    }
+
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp )
             throws IOException {
         final AgentGradeAuditResource resource = resolveDelegate( resp );

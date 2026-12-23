@@ -97,6 +97,10 @@ final class BareContainer implements AutoCloseable {
         return ( ( TomcatWebServer ) application.getWebServer() ).getTomcat().getConnector();
     }
 
+    ServletWebServerApplicationContext application() {
+        return application;
+    }
+
     int port() {
         return application.getWebServer().getPort();
     }

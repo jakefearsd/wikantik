@@ -19,6 +19,7 @@
 package com.wikantik.rest;
 
 import com.wikantik.api.connectors.CredentialStore;
+import com.wikantik.api.core.Engine;
 import com.wikantik.derived.ConnectorConfigService;
 
 import jakarta.servlet.ServletException;
@@ -27,6 +28,11 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -55,19 +61,24 @@ import java.util.Map;
  * <p><strong>Secret hygiene:</strong> secret values are never written to a response body, never
  * logged, and never included in an exception message constructed here.
  */
+@RestController
+@RequestMapping( "/admin/connector-credentials/**" )
 public class ConnectorCredentialsResource extends RestServletBase {
 
-    private static final long   serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( ConnectorCredentialsResource.class );
 
     /** Maximum accepted secret length, in characters. */
     private static final int MAX_SECRET_LENGTH = 8192;
 
+    public ConnectorCredentialsResource( final Engine engine ) {
+        super( engine );
+    }
+
     // -------------------------------------------------------------------------
     // GET  /admin/connector-credentials/{id}
     // -------------------------------------------------------------------------
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final CredentialStore store = resolveStore();
@@ -97,7 +108,7 @@ public class ConnectorCredentialsResource extends RestServletBase {
     // POST /admin/connector-credentials/{id}/{name}
     // -------------------------------------------------------------------------
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final CredentialTarget target = resolveCredentialTarget( request, response );
@@ -136,7 +147,7 @@ public class ConnectorCredentialsResource extends RestServletBase {
     // DELETE /admin/connector-credentials/{id}/{name}
     // -------------------------------------------------------------------------
 
-    @Override
+    @DeleteMapping
     protected void doDelete( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final CredentialTarget target = resolveCredentialTarget( request, response );

@@ -33,6 +33,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -46,9 +49,10 @@ import java.util.Optional;
  * to the pages the caller may view (silently, see {@link #viewableOnly}), and a cluster with no viewable member is a 404.
  * An unavailable index is a 503, an unknown path a 404, a malformed {@code updated_since} a 400.
  */
+@RestController
+@RequestMapping( "/api/structure/**" )
 public class StructureResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( StructureResource.class );
 
     private static final int DEFAULT_PAGE_LIMIT = 100;
@@ -56,9 +60,11 @@ public class StructureResource extends RestServletBase {
     /** Matches per {@code listPagesByFilter} call; the service clamps larger values (see {@link #allMatching}). */
     private static final int FILTER_BATCH_SIZE = 1000;
 
-    void setEngineForTesting( final Engine engine ) { setEngine( engine ); }
+    public StructureResource( final Engine engine ) {
+        super( engine );
+    }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final String pathInfo = Optional.ofNullable( req.getPathInfo() ).orElse( "" );
         final StructuralIndexService svc = getSubsystems().pageGraph().structuralIndexService();
@@ -247,7 +253,6 @@ public class StructureResource extends RestServletBase {
         envelope.add( "data", data );
         resp.getWriter().write( GSON.toJson( envelope ) );
     }
-
 
     private static int parseIntOr( final String raw, final int fallback ) {
         if ( raw == null || raw.isBlank() ) return fallback;

@@ -66,8 +66,7 @@ class PageForAgentResourceTest {
         svc = mock( ForAgentProjectionService.class );
         engine.setManager( ForAgentProjectionService.class, svc );
 
-        resource = new PageForAgentResource();
-        resource.setEngineForTesting( engine );
+        resource = new PageForAgentResource( engine );
     }
 
     @AfterEach

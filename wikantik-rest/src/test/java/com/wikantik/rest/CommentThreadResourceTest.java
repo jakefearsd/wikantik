@@ -72,7 +72,7 @@ class CommentThreadResourceTest {
         this.pageOwnerSvc = Mockito.mock( PageOwnerService.class );
         Mockito.when( pageOwnerSvc.getOwner( "CID1" ) ).thenReturn( "alice" );
 
-        this.servlet = Mockito.spy( new CommentThreadResource() );
+        this.servlet = Mockito.spy( new CommentThreadResource( null ) );
         Mockito.doReturn( store ).when( servlet ).commentStore();
         Mockito.doReturn( mentionService ).when( servlet ).mentionService();
         Mockito.doReturn( pageOwnerSvc ).when( servlet ).pageOwnerService();
@@ -944,7 +944,7 @@ class CommentThreadResourceTest {
         final HttpServletResponse resp = HttpMockFactory.createHttpResponse();
         final StringWriter sw = new StringWriter();
         Mockito.doReturn( new PrintWriter( sw ) ).when( resp ).getWriter();
-        servlet.service( req, resp );
+        RestTestSupport.service( servlet, req, resp );
         return gson.fromJson( sw.toString().isBlank() ? "{}" : sw.toString(), JsonObject.class );
     }
 
@@ -970,7 +970,7 @@ class CommentThreadResourceTest {
         final CommentStore expected = Mockito.mock( CommentStore.class );
         final PersistenceSubsystem.Services persistence = Mockito.mock( PersistenceSubsystem.Services.class );
         Mockito.when( persistence.comments() ).thenReturn( expected );
-        final CommentThreadResource plain = new CommentThreadResource() {
+        final CommentThreadResource plain = new CommentThreadResource( null ) {
             @Override protected WikiSubsystems getSubsystems() {
                 final WikiSubsystems subs = Mockito.mock( WikiSubsystems.class );
                 Mockito.when( subs.persistence() ).thenReturn( persistence );
@@ -986,7 +986,7 @@ class CommentThreadResourceTest {
         final MentionService expected = Mockito.mock( MentionService.class );
         final PersistenceSubsystem.Services persistence = Mockito.mock( PersistenceSubsystem.Services.class );
         Mockito.when( persistence.mentions() ).thenReturn( expected );
-        final CommentThreadResource plain = new CommentThreadResource() {
+        final CommentThreadResource plain = new CommentThreadResource( null ) {
             @Override protected WikiSubsystems getSubsystems() {
                 final WikiSubsystems subs = Mockito.mock( WikiSubsystems.class );
                 Mockito.when( subs.persistence() ).thenReturn( persistence );
@@ -1002,7 +1002,7 @@ class CommentThreadResourceTest {
         final PublicIdentity expected = Mockito.mock( PublicIdentity.class );
         final AuthSubsystem.Services auth = Mockito.mock( AuthSubsystem.Services.class );
         Mockito.when( auth.publicIdentity() ).thenReturn( expected );
-        final CommentThreadResource plain = new CommentThreadResource() {
+        final CommentThreadResource plain = new CommentThreadResource( null ) {
             @Override protected WikiSubsystems getSubsystems() {
                 final WikiSubsystems subs = Mockito.mock( WikiSubsystems.class );
                 Mockito.when( subs.auth() ).thenReturn( auth );
@@ -1018,7 +1018,7 @@ class CommentThreadResourceTest {
         final PageOwnerService expected = Mockito.mock( PageOwnerService.class );
         final PersistenceSubsystem.Services persistence = Mockito.mock( PersistenceSubsystem.Services.class );
         Mockito.when( persistence.pageOwners() ).thenReturn( expected );
-        final CommentThreadResource plain = new CommentThreadResource() {
+        final CommentThreadResource plain = new CommentThreadResource( null ) {
             @Override protected WikiSubsystems getSubsystems() {
                 final WikiSubsystems subs = Mockito.mock( WikiSubsystems.class );
                 Mockito.when( subs.persistence() ).thenReturn( persistence );
@@ -1036,7 +1036,7 @@ class CommentThreadResourceTest {
                 Mockito.mock( com.wikantik.api.pagegraph.StructuralIndexService.class );
         Mockito.when( pageGraph.structuralIndexService() ).thenReturn( sis );
         Mockito.when( sis.resolveCanonicalIdFromSlug( "PageOne" ) ).thenReturn( Optional.of( "CID1" ) );
-        final CommentThreadResource plain = new CommentThreadResource() {
+        final CommentThreadResource plain = new CommentThreadResource( null ) {
             @Override protected WikiSubsystems getSubsystems() {
                 final WikiSubsystems subs = Mockito.mock( WikiSubsystems.class );
                 Mockito.when( subs.pageGraph() ).thenReturn( pageGraph );
@@ -1054,7 +1054,7 @@ class CommentThreadResourceTest {
                 Mockito.mock( com.wikantik.api.pagegraph.StructuralIndexService.class );
         Mockito.when( pageGraph.structuralIndexService() ).thenReturn( sis );
         Mockito.when( sis.resolveSlugFromCanonicalId( "CID1" ) ).thenReturn( Optional.of( "PageOne" ) );
-        final CommentThreadResource plain = new CommentThreadResource() {
+        final CommentThreadResource plain = new CommentThreadResource( null ) {
             @Override protected WikiSubsystems getSubsystems() {
                 final WikiSubsystems subs = Mockito.mock( WikiSubsystems.class );
                 Mockito.when( subs.pageGraph() ).thenReturn( pageGraph );

@@ -37,6 +37,9 @@ import jakarta.servlet.http.Part;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.Locale;
@@ -58,12 +61,17 @@ import java.util.Map;
  * <p>Requires the {@code createPages} wiki permission. Returns 403 if denied,
  * 400 if the {@code file} part is absent, 415 if the request is not multipart.
  */
+@RestController
+@RequestMapping( "/api/ingest" )
 public class DerivedIngestResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( DerivedIngestResource.class );
 
-    @Override
+    public DerivedIngestResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 

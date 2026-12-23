@@ -61,7 +61,7 @@ class InsightsResourceTest {
     /** A resource whose {@code buildStore()} returns a fixed mock (or {@code null}). */
     private static final class TestableInsightsResource extends InsightsResource {
         private final InsightsStore fixedStore;
-        TestableInsightsResource( final InsightsStore fixedStore ) { this.fixedStore = fixedStore; }
+        TestableInsightsResource( final InsightsStore fixedStore ) { super( null ); this.fixedStore = fixedStore; }
         @Override InsightsStore buildStore() { return fixedStore; }
     }
 
@@ -208,6 +208,6 @@ class InsightsResourceTest {
 
     @Test
     void isCrossOriginAllowed_isFalse() {
-        assertFalse( new InsightsResource().isCrossOriginAllowed() );
+        assertFalse( new InsightsResource( null ).isCrossOriginAllowed() );
     }
 }

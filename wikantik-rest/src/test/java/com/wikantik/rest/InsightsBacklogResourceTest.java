@@ -41,7 +41,6 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -57,8 +56,7 @@ import static org.mockito.Mockito.when;
  * Unit tests for {@link InsightsBacklogResource}. The resource reaches the
  * {@link ContentOpportunityService} via {@code getEngine() instanceof WikiEngine} rather than a
  * dedicated seam, so tests mock {@link WikiEngine} directly (same pattern as
- * {@code AdminKgPolicyResourceTest}) and inject it with the protected, same-package
- * {@link RestServletBase#setEngine}.
+ * {@code AdminKgPolicyResourceTest}) and hand it to the constructor.
  */
 class InsightsBacklogResourceTest {
 
@@ -75,8 +73,7 @@ class InsightsBacklogResourceTest {
         service = mock( ContentOpportunityService.class );
         when( engine.contentOpportunityService() ).thenReturn( service );
 
-        resource = new InsightsBacklogResource();
-        resource.setEngine( engine );
+        resource = new InsightsBacklogResource( engine );
 
         req = mock( HttpServletRequest.class );
         resp = mock( HttpServletResponse.class );
@@ -97,7 +94,7 @@ class InsightsBacklogResourceTest {
 
     @Test
     void doGet_returns503WhenSubsystemUnavailable_engineNotWikiEngine() throws Exception {
-        resource.setEngine( mock( Engine.class ) );
+        resource = new InsightsBacklogResource( mock( Engine.class ) );
 
         resource.doGet( req, resp );
 
@@ -243,6 +240,6 @@ class InsightsBacklogResourceTest {
 
     @Test
     void isCrossOriginAllowed_isFalse() {
-        assertFalse( new InsightsBacklogResource().isCrossOriginAllowed() );
+        assertFalse( new InsightsBacklogResource( null ).isCrossOriginAllowed() );
     }
 }

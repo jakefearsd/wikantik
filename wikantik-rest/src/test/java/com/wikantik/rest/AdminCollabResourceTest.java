@@ -48,7 +48,6 @@ import org.mockito.Mockito;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -148,7 +147,7 @@ class AdminCollabResourceTest {
         when( req.getPathInfo() ).thenReturn( pathInfo );
         when( req.getRequestURI() ).thenReturn( "/admin/collab" + pathInfo );
         final Resp r = new Resp();
-        resource.service( req, r.mock );
+        RestTestSupport.service( resource, req, r.mock );
         return r;
     }
 

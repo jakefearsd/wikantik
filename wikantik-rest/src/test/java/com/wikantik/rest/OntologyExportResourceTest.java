@@ -71,8 +71,7 @@ class OntologyExportResourceTest {
         when( engine.getPageGraphSubsystem() ).thenReturn(
                 new PageGraphSubsystem.Services( null, null, null, null, coordinator, null, null, null, null ) );
 
-        resource = new OntologyExportResource();
-        resource.setEngine( engine );
+        resource = new OntologyExportResource( engine );
 
         req  = mock( HttpServletRequest.class );
         resp = mock( HttpServletResponse.class );
@@ -94,7 +93,7 @@ class OntologyExportResourceTest {
         final WikiEngine engine = mock( WikiEngine.class );
         when( engine.getPageGraphSubsystem() ).thenReturn(
                 new PageGraphSubsystem.Services( null, null, null, null, null, null, null, null, null ) );
-        resource.setEngine( engine );
+        resource = new OntologyExportResource( engine );
         when( req.getPathInfo() ).thenReturn( "/ontology.ttl" );
 
         resource.doGet( req, resp );

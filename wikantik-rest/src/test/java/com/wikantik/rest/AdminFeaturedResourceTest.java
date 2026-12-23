@@ -76,8 +76,7 @@ class AdminFeaturedResourceTest {
         when( engine.serviceRegistry() ).thenReturn( registry );
         when( selection.config() ).thenReturn( CONFIG );
         when( selection.select( anyInt() ) ).thenReturn( List.of( new FeaturedPage( "id1", "Slug1", "T1", "S1" ) ) );
-        resource = new AdminFeaturedResource();
-        resource.setEngine( engine );
+        resource = new AdminFeaturedResource( engine );
         req = mock( HttpServletRequest.class );
         resp = mock( HttpServletResponse.class );
         body = new StringWriter();

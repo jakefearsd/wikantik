@@ -57,8 +57,7 @@ class PageGraphSnapshotResourceTest {
         final Properties props = TestEngine.getTestProperties();
         engine = new TestEngine( props );
 
-        servlet = new PageGraphSnapshotResource();
-        servlet.setEngine( engine );
+        servlet = new PageGraphSnapshotResource( engine );
     }
 
     @AfterEach

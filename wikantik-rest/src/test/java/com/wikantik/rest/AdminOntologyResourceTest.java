@@ -21,13 +21,11 @@ package com.wikantik.rest;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.wikantik.WikiEngine;
-import com.wikantik.ontology.OntologyModelManager;
 import com.wikantik.ontology.runtime.OntologyRebuildCoordinator;
 import com.wikantik.ontology.runtime.OntologyRebuildStatus;
 import com.wikantik.pagegraph.subsystem.PageGraphSubsystem;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.jena.rdf.model.ModelFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -59,8 +57,7 @@ class AdminOntologyResourceTest {
         engine      = mock( WikiEngine.class );
         wireCoordinator( coordinator );
 
-        resource = new AdminOntologyResource();
-        resource.setEngine( engine );
+        resource = new AdminOntologyResource( engine );
 
         req  = mock( HttpServletRequest.class );
         resp = mock( HttpServletResponse.class );

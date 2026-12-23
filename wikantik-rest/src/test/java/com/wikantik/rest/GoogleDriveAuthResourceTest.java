@@ -44,7 +44,7 @@ class GoogleDriveAuthResourceTest {
     }
     /** Test subclass injecting the stub + capturing sendRedirect targets. */
     static final class TestResource extends GoogleDriveAuthResource {
-        final DriveAuthCoordinator c; TestResource( DriveAuthCoordinator c ) { this.c = c; }
+        final DriveAuthCoordinator c; TestResource( DriveAuthCoordinator c ) { super( null ); this.c = c; }
         @Override protected DriveAuthCoordinator resolveCoordinator() { return c; }
     }
 
@@ -205,7 +205,7 @@ class GoogleDriveAuthResourceTest {
     /** Resource whose connector-config service is injected, to observe the post-authorization rebuild. */
     static final class RebuildResource extends GoogleDriveAuthResource {
         final DriveAuthCoordinator c; final com.wikantik.derived.ConnectorConfigService cfg;
-        RebuildResource( DriveAuthCoordinator c, com.wikantik.derived.ConnectorConfigService cfg ) { this.c = c; this.cfg = cfg; }
+        RebuildResource( DriveAuthCoordinator c, com.wikantik.derived.ConnectorConfigService cfg ) { super( null ); this.c = c; this.cfg = cfg; }
         @Override protected DriveAuthCoordinator resolveCoordinator() { return c; }
         @Override protected com.wikantik.derived.ConnectorConfigService resolveConfigService() { return cfg; }
     }

@@ -18,6 +18,7 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.identity.IdentityDisplay;
 import com.wikantik.api.identity.PublicIdentity;
@@ -29,6 +30,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -37,22 +41,27 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * REST servlet for recent changes.
+ * REST controller for recent changes.
  * <p>
  * Mapped to {@code /api/recent-changes}. Handles:
  * <ul>
  *   <li>{@code GET /api/recent-changes?limit=50} - List recently changed pages</li>
  * </ul>
  */
+@RestController
+@RequestMapping( "/api/recent-changes" )
 public class RecentChangesResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( RecentChangesResource.class );
 
     private static final int DEFAULT_LIMIT = 50;
     private static final int MAX_LIMIT = 200;
 
-    @Override
+    public RecentChangesResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 

@@ -18,6 +18,7 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.identity.PublicIdentity;
 import com.wikantik.auth.NoSuchPrincipalException;
 import com.wikantik.auth.WikiSecurityException;
@@ -30,6 +31,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.security.Principal;
@@ -41,7 +45,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * REST servlet backing the @-mention autocomplete picker in the comment
+ * REST controller backing the @-mention autocomplete picker in the comment
  * composer. Mapped to {@code /api/users/mentionable}.
  * <p>
  * Requires a signed-in (authenticated) session; anonymous and cookie-asserted
@@ -66,15 +70,20 @@ import java.util.regex.Pattern;
  * the picker is a typeahead, not a directory browser, so unbounded responses
  * would just be wasted bytes.
  */
+@RestController
+@RequestMapping( "/api/users/mentionable/**" )
 public class MentionableUsersResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( MentionableUsersResource.class );
     private static final int DEFAULT_LIMIT = 8;
     private static final int MAX_LIMIT = 10;
 
     /** What a mention token can carry as its key ({@code user:<uid>}); a uid outside it could never be resolved. */
     private static final Pattern MENTIONABLE_UID = Pattern.compile( "[A-Za-z0-9-]{1,64}" );
+
+    public MentionableUsersResource( final Engine engine ) {
+        super( engine );
+    }
 
     /** Seam — the user database lookup, overridable for unit tests. */
     protected UserDatabase users() {
@@ -92,7 +101,7 @@ public class MentionableUsersResource extends RestServletBase {
         return s != null && s.isAuthenticated();
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         // Gate before touching the user database: the member directory is for signed-in

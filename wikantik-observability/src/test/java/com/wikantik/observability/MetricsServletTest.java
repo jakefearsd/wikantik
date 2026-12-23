@@ -53,12 +53,7 @@ class MetricsServletTest {
         responseBody = new StringWriter();
         when( response.getWriter() ).thenReturn( new PrintWriter( responseBody ) );
 
-        servlet = new MetricsServlet() {
-            @Override
-            public ServletContext getServletContext() {
-                return servletContext;
-            }
-        };
+        servlet = new MetricsServlet( servletContext );
     }
 
     @Test

@@ -58,12 +58,7 @@ class HealthServletTest {
         responseBody = new StringWriter();
         when( response.getWriter() ).thenReturn( new PrintWriter( responseBody ) );
 
-        servlet = new HealthServlet() {
-            @Override
-            public ServletContext getServletContext() {
-                return servletContext;
-            }
-        };
+        servlet = new HealthServlet( servletContext );
     }
 
     @Test

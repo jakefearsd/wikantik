@@ -22,7 +22,6 @@ import com.google.gson.Gson;
 import com.wikantik.AuthoredPages;
 import com.wikantik.HttpMockFactory;
 import com.wikantik.TestEngine;
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -52,10 +51,7 @@ class RecentArticlesServletTest {
         engine.saveText( "RecentTestPage", "# Test Page\nSome content for testing." );
         engine.saveText( "AnotherTestPage", "# Another Page\nMore content." );
 
-        servlet = new RecentArticlesServlet();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        servlet = new RecentArticlesServlet( engine );
     }
 
     @AfterEach

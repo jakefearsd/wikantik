@@ -32,7 +32,6 @@ import com.wikantik.auth.apikeys.ApiKeyServiceHolder;
 import com.wikantik.auth.subsystem.AuthSubsystem;
 import com.wikantik.auth.user.UserDatabase;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -83,7 +82,7 @@ class AdminApiKeysResourceTest {
     @BeforeAll
     static void startEngine() throws Exception {
         engine = TestEngine.build();
-        servlet = RestTestSupport.initServlet( () -> new AdminApiKeysResource() {
+        servlet = RestTestSupport.initServlet( e -> new AdminApiKeysResource( e ) {
             @Override
             boolean principalExists( final String login ) {
                 return "janne".equals( login );
@@ -579,14 +578,7 @@ class AdminApiKeysResourceTest {
     void principalExistsReturnsTrueForRealUserInDatabase() {
         // A plain instance (no test override) sharing the same real TestEngine,
         // so getSubsystems().auth().users() resolves to the actual UserManager.
-        final AdminApiKeysResource plain = new AdminApiKeysResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        try {
-            plain.init( config );
-        } catch ( final Exception e ) {
-            throw new RuntimeException( e );
-        }
+        final AdminApiKeysResource plain = new AdminApiKeysResource( engine );
 
         assertTrue( plain.principalExists( "admin" ),
                 "The seeded 'admin' account should resolve via the real UserManager" );
@@ -596,7 +588,7 @@ class AdminApiKeysResourceTest {
 
     @Test
     void principalExistsReturnsFalseWhenUserManagerIsNull() {
-        final AdminApiKeysResource stub = new AdminApiKeysResource() {
+        final AdminApiKeysResource stub = new AdminApiKeysResource( null ) {
             @Override protected WikiSubsystems getSubsystems() {
                 final WikiSubsystems subs = Mockito.mock( WikiSubsystems.class );
                 final AuthSubsystem.Services auth =
@@ -613,7 +605,7 @@ class AdminApiKeysResourceTest {
     void principalExistsReturnsFalseWhenUserDatabaseIsNull() {
         final UserManager userManagerNullDb = Mockito.mock( UserManager.class );
         Mockito.when( userManagerNullDb.getUserDatabase() ).thenReturn( null );
-        final AdminApiKeysResource stub = new AdminApiKeysResource() {
+        final AdminApiKeysResource stub = new AdminApiKeysResource( null ) {
             @Override protected WikiSubsystems getSubsystems() {
                 final WikiSubsystems subs = Mockito.mock( WikiSubsystems.class );
                 final AuthSubsystem.Services auth =
@@ -632,7 +624,7 @@ class AdminApiKeysResourceTest {
         Mockito.when( throwingDb.findByLoginName( "ghost" ) ).thenThrow( new NoSuchPrincipalException( "ghost" ) );
         final UserManager userManager = Mockito.mock( UserManager.class );
         Mockito.when( userManager.getUserDatabase() ).thenReturn( throwingDb );
-        final AdminApiKeysResource stub = new AdminApiKeysResource() {
+        final AdminApiKeysResource stub = new AdminApiKeysResource( null ) {
             @Override protected WikiSubsystems getSubsystems() {
                 final WikiSubsystems subs = Mockito.mock( WikiSubsystems.class );
                 final AuthSubsystem.Services auth =
@@ -721,7 +713,7 @@ class AdminApiKeysResourceTest {
 
     @Test
     void aKeyWithAnUnknownStoredScopeIsStillRevocableByAnAdmin() throws Exception {
-        final AdminApiKeysResource real = RestTestSupport.initServlet( () -> new AdminApiKeysResource(), engine );
+        final AdminApiKeysResource real = RestTestSupport.initServlet( e -> new AdminApiKeysResource( e ), engine );
         when( mockService.findById( 42 ) ).thenReturn( Optional.of( new ApiKeyService.Record( 42, "h", "alice", "w",
             ApiKeyService.Scope.UNKNOWN, Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false ) ) );
         when( mockService.revoke( Mockito.eq( 42 ), any() ) ).thenReturn( true );

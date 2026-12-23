@@ -54,7 +54,7 @@ class MyPagesResourceTest {
         final HttpServletRequest req = mock( HttpServletRequest.class );
         final HttpServletResponse resp = mock( HttpServletResponse.class );
         final StringWriter sw = capture( resp );
-        final MyPagesResource res = new MyPagesResource() {
+        final MyPagesResource res = new MyPagesResource( null ) {
             @Override protected boolean isAuthenticated( final HttpServletRequest r ) { return false; }
         };
         res.doGet( req, resp );
@@ -74,7 +74,7 @@ class MyPagesResourceTest {
                 page( "Bob/Thing", "bob", "2026-05-03T00:00:00Z" ),
                 page( "Alice/Older", "alice", "2026-05-01T00:00:00Z" ) );
 
-        final MyPagesResource res = new MyPagesResource() {
+        final MyPagesResource res = new MyPagesResource( null ) {
             @Override protected boolean isAuthenticated( final HttpServletRequest r ) { return true; }
             @Override protected java.util.Set< String > currentUserIdentities( final HttpServletRequest r ) { return java.util.Set.of( "alice" ); }
             @Override protected Collection< Page > candidatePages() { return corpus; }
@@ -99,7 +99,7 @@ class MyPagesResourceTest {
                 page( "Alice/Older", "alice", "2026-05-01T00:00:00Z" ),
                 page( "Alice/Newer", "alice", "2026-05-09T00:00:00Z" ) );
 
-        final MyPagesResource res = new MyPagesResource() {
+        final MyPagesResource res = new MyPagesResource( null ) {
             @Override protected boolean isAuthenticated( final HttpServletRequest r ) { return true; }
             @Override protected java.util.Set< String > currentUserIdentities( final HttpServletRequest r ) { return java.util.Set.of( "alice" ); }
             @Override protected Collection< Page > candidatePages() { return corpus; }
@@ -122,7 +122,7 @@ class MyPagesResourceTest {
                 page( "Alice/A", "alice", "2026-05-01T00:00:00Z" ),
                 page( "Alice/B", "alice", "2026-05-09T00:00:00Z" ) );
 
-        final MyPagesResource res = new MyPagesResource() {
+        final MyPagesResource res = new MyPagesResource( null ) {
             @Override protected boolean isAuthenticated( final HttpServletRequest r ) { return true; }
             @Override protected java.util.Set< String > currentUserIdentities( final HttpServletRequest r ) { return java.util.Set.of( "alice" ); }
             @Override protected Collection< Page > candidatePages() { return corpus; }

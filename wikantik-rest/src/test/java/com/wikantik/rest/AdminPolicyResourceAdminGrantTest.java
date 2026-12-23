@@ -36,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class AdminPolicyResourceAdminGrantTest {
 
-    private final AdminPolicyResource resource = new AdminPolicyResource();
+    private final AdminPolicyResource resource = new AdminPolicyResource( null );
 
     @Test
     void adminAreaGrantIsAccepted() {

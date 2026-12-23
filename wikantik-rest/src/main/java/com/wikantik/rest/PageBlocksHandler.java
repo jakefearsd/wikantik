@@ -57,7 +57,7 @@ import java.util.Optional;
 /**
  * {@code GET/POST /api/pages/{name}/blocks}: lists a page's addressable blocks (for the block-link picker) and gives one
  * of them a {@code ^id}. Missing and unviewable pages are the same 404; a viewable page the caller cannot edit is a 403
- * on POST. Lives outside {@link PageResource} to keep that servlet's complexity in check.
+ * on POST. Lives outside {@link PageResource} to keep that controller's complexity in check.
  */
 final class PageBlocksHandler {
 

@@ -46,8 +46,12 @@ class PageByIdResourceTest {
 
     /** ACL seam override — see the note in StructureResourceTest. null = allow all. */
     static final class TestablePageByIdResource extends PageByIdResource {
-        private static final long serialVersionUID = 1L;
-        transient java.util.Set< String > visible;   // null = allow all
+        java.util.Set< String > visible;   // null = allow all
+
+        TestablePageByIdResource( final com.wikantik.api.core.Engine engine ) {
+            super( engine );
+        }
+
         @Override
         protected java.util.Set< String > filterViewable( final HttpServletRequest request,
                                                            final java.util.Collection< String > pageNames ) {
@@ -65,8 +69,7 @@ class PageByIdResourceTest {
         svc = mock( StructuralIndexService.class );
         final WikiEngine engine = mock( WikiEngine.class );
         when( engine.getManager( StructuralIndexService.class ) ).thenReturn( svc );
-        resource = new TestablePageByIdResource();
-        resource.setEngineForTesting( engine );
+        resource = new TestablePageByIdResource( engine );
     }
 
     @Test
@@ -168,7 +171,7 @@ class PageByIdResourceTest {
     void withNoStructuralIndexTheAnswerIs503() throws Exception {
         final WikiEngine noIndex = mock( WikiEngine.class );
         when( noIndex.getManager( StructuralIndexService.class ) ).thenReturn( null );
-        resource.setEngineForTesting( noIndex );
+        resource = new TestablePageByIdResource( noIndex );
         final HttpServletResponse resp = mock( HttpServletResponse.class );
 
         final StringWriter sw = call( "/01A", resp );

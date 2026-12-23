@@ -22,7 +22,6 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.wikantik.WikiEngine;
-import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.managers.PageManager;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,6 +29,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.web.bind.annotation.PatchMapping;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -55,9 +55,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 class RestServletBaseTest {
 
     private static class TestRestServlet extends RestServletBase {
-        private final WikiEngine engine;
-        TestRestServlet( final WikiEngine engine ) { this.engine = engine; }
-        @Override protected Engine getEngine() { return engine; }
+        TestRestServlet( final WikiEngine engine ) { super( engine ); }
         // Expose the package-private helper for tests.
         void applyCors( final HttpServletRequest req, final HttpServletResponse resp ) {
             setCorsHeaders( req, resp );
@@ -457,12 +455,12 @@ class RestServletBaseTest {
         assertEquals( -1, sanitized.indexOf( "com.google" ) );
     }
 
-    /** HttpServlet 6.1 dispatches PATCH to doPatch natively, and the base service() still applies CORS first. */
+    /** A controller's method for PATCH is found, and the CORS headers are applied first. */
     @Test
     void patchIsDispatchedToDoPatchWithCorsApplied() throws Exception {
         final boolean[] patched = { false };
         final TestRestServlet servlet = new TestRestServlet( engine ) {
-            @Override protected void doPatch( final HttpServletRequest r, final HttpServletResponse s ) {
+            @PatchMapping protected void doPatch( final HttpServletRequest r, final HttpServletResponse s ) {
                 patched[ 0 ] = true;
             }
         };
@@ -471,7 +469,7 @@ class RestServletBaseTest {
         Mockito.when( req.getMethod() ).thenReturn( "PATCH" );
         Mockito.when( req.getHeader( "Origin" ) ).thenReturn( "https://wiki.example.com" );
 
-        servlet.service( req, resp );
+        RestTestSupport.service( servlet, req, resp );
 
         org.junit.jupiter.api.Assertions.assertTrue( patched[ 0 ] );
         Mockito.verify( resp ).setHeader( "Access-Control-Allow-Origin", "https://wiki.example.com" );

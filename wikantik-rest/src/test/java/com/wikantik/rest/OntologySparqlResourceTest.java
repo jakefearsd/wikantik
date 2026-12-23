@@ -97,8 +97,7 @@ class OntologySparqlResourceTest {
         when( engine.getPageGraphSubsystem() ).thenReturn(
                 new PageGraphSubsystem.Services( null, null, null, null, coordinator, null, null, null, null ) );
 
-        resource = new OntologySparqlResource();
-        resource.setEngine( engine );
+        resource = new OntologySparqlResource( engine );
 
         req  = mock( HttpServletRequest.class );
         resp = mock( HttpServletResponse.class );

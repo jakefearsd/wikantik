@@ -21,10 +21,13 @@ package com.wikantik.observability;
 import com.wikantik.ha.Drain;
 import com.wikantik.ha.HaRuntime;
 import com.wikantik.ha.RoleMachine;
+import com.wikantik.http.mvc.HttpController;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -51,9 +54,10 @@ import java.util.Locale;
  * the drain never waits for its own request) and behind {@code InternalNetworkFilter}. HA state is reached only
  * through {@link HaRuntime#current()}.</p>
  */
-public class HaDrainServlet extends HttpServlet {
+@RestController
+@RequestMapping( "/api/health/drain" )
+public class HaDrainServlet extends HttpController {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( HaDrainServlet.class );
 
     /** The request header carrying the drain token. */
@@ -63,7 +67,7 @@ public class HaDrainServlet extends HttpServlet {
     /** The longest a request that finds a drain already running waits for it (the stop listener allows 25 s). */
     static final Duration ALREADY_DRAINING_WAIT = Duration.ofSeconds( 20 );
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         response.setContentType( "application/json" );
         response.setCharacterEncoding( StandardCharsets.UTF_8.name() );

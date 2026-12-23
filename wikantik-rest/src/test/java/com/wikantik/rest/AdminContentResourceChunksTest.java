@@ -27,7 +27,6 @@ import com.wikantik.admin.ContentIndexRebuildService;
 import com.wikantik.admin.IndexStatusSnapshot;
 import com.wikantik.knowledge.chunking.ContentChunkRepository;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -66,10 +65,7 @@ class AdminContentResourceChunksTest {
         final Properties props = TestEngine.getTestProperties();
         engine = new TestEngine( props );
 
-        servlet = new AdminContentResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        servlet = new AdminContentResource( engine );
     }
 
     @AfterEach

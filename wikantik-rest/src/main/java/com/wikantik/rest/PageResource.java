@@ -32,13 +32,20 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * REST servlet for individual page operations.
+ * REST controller for individual page operations.
  * <p>
  * Mapped to {@code /api/pages/*}. Handles:
  * <ul>
@@ -56,12 +63,17 @@ import java.util.Map;
  * {@link PagePreviewHandler}, {@link PageBlocksHandler}, {@link PageRenameHandler}) that checks the page permission
  * itself; DELETE checks it here.
  */
+@RestController
+@RequestMapping( "/api/pages/**" )
 public class PageResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( PageResource.class );
 
-    @Override
+    public PageResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 
@@ -105,12 +117,12 @@ public class PageResource extends RestServletBase {
         return PageSaveHandler.isInvalidPageName( name );
     }
 
-    @Override
+    @PutMapping
     protected void doPut( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         new PageSaveHandler( this ).handlePut( request, response );
     }
 
-    @Override
+    @PatchMapping
     protected void doPatch( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         new PagePatchHandler( this ).handlePatch( request, response );
     }
@@ -139,7 +151,7 @@ public class PageResource extends RestServletBase {
         return PageSaveHandler.isExpectedVersionRequired( engine );
     }
 
-    @Override
+    @DeleteMapping
     protected void doDelete( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 
@@ -173,7 +185,7 @@ public class PageResource extends RestServletBase {
         }
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final String pathParam = extractPathParam( request );

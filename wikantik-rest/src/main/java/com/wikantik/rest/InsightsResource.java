@@ -35,6 +35,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.sql.DataSource;
 import java.io.IOException;
@@ -62,9 +65,10 @@ import java.util.Optional;
  * position); it is serialized as JSON {@code null}, never {@code 0} — {@code 0} would falsely
  * claim rank 1.</p>
  */
+@RestController
+@RequestMapping( "/admin/insights/acquisition" )
 public class InsightsResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( InsightsResource.class );
 
     /** Emits explicit {@code null}s (e.g. a missing position) rather than omitting the field. */
@@ -75,13 +79,17 @@ public class InsightsResource extends RestServletBase {
     static final int MIN_DAYS = 1;
     static final int MAX_DAYS = 400;
 
+    public InsightsResource( final Engine engine ) {
+        super( engine );
+    }
+
     /** Admin-only surface — no cross-origin access. */
     @Override
     protected boolean isCrossOriginAllowed() {
         return false;
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws IOException {
 

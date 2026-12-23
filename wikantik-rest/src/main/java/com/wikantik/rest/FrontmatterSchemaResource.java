@@ -18,12 +18,16 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.frontmatter.schema.FieldSpec;
 import com.wikantik.api.frontmatter.schema.FrontmatterSchema;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -36,11 +40,15 @@ import java.util.Map;
  * {@link FrontmatterSchema} as JSON so the React editor renders its widgets and advisory hints from
  * the same descriptor the save-time validator enforces. Read-only and cacheable.
  */
+@RestController
+@RequestMapping( "/api/frontmatter-schema" )
 public class FrontmatterSchemaResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
+    public FrontmatterSchemaResource( final Engine engine ) {
+        super( engine );
+    }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         response.setHeader( "Cache-Control", "public, max-age=300" );

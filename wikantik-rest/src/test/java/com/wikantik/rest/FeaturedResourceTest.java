@@ -60,8 +60,7 @@ class FeaturedResourceTest {
         registry.put( FeaturedSelection.class, selection );
         when( engine.serviceRegistry() ).thenReturn( registry );
         when( selection.fingerprint() ).thenReturn( "abc12345" );
-        resource = new FeaturedResource();
-        resource.setEngine( engine );
+        resource = new FeaturedResource( engine );
         req = mock( HttpServletRequest.class );
         resp = mock( HttpServletResponse.class );
         body = new StringWriter();

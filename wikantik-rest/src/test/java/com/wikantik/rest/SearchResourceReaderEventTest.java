@@ -47,7 +47,7 @@ class SearchResourceReaderEventTest {
         when( ctx.retrieve( any(), any() ) ).thenReturn( new RetrievalResult( q,
                 List.of( RetrievedPage.builder( "Alpha", 3.0 ).build(), RetrievedPage.builder( "Beta", 2.0 ).build(),
                          RetrievedPage.builder( "Hidden", 1.0 ).build() ), 0 ) );
-        final SearchResource servlet = new SearchResource() {
+        final SearchResource servlet = new SearchResource( null ) {
             @Override protected ContextRetrievalService retrievalService() { return ctx; }
             @Override protected Set< String > filterViewable( final HttpServletRequest r,
                     final java.util.Collection< String > pageNames ) {

@@ -33,6 +33,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.sql.DataSource;
 import java.io.IOException;
@@ -50,7 +53,7 @@ import java.util.stream.Collectors;
  * Admin ingest endpoint for jakemon's search-visibility snapshots.
  *
  * <p>Mapped to {@code POST /admin/insights/ingest} (gated by {@code AdminAuthFilter} like every
- * other {@code /admin/*} servlet — no auth logic lives here). Accepts one jakemon visibility
+ * other {@code /admin/*} controller — no auth logic lives here). Accepts one jakemon visibility
  * snapshot JSON document per request, parses it via {@link SnapshotPayloadParser}, and upserts
  * the resulting rows into {@code search_visibility_snapshot} via {@link InsightsStore}.</p>
  *
@@ -74,9 +77,10 @@ import java.util.stream.Collectors;
  * (accept every site jakemon polls; see the content-intelligence design doc D10) while the
  * engine allowlist defaults to the three engines jakemon currently ships.</p>
  */
+@RestController
+@RequestMapping( "/admin/insights/ingest" )
 public class InsightsIngestResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( InsightsIngestResource.class );
     private static final AtomicBoolean CONFIGURED_INT_WARNED = new AtomicBoolean();
 
@@ -89,13 +93,17 @@ public class InsightsIngestResource extends RestServletBase {
     static final String PROP_SITES = "wikantik.insights.ingest.sites";
     static final String DEFAULT_SITES = "*";
 
+    public InsightsIngestResource( final Engine engine ) {
+        super( engine );
+    }
+
     /** Admin-only surface — no cross-origin access. */
     @Override
     protected boolean isCrossOriginAllowed() {
         return false;
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws IOException {
 

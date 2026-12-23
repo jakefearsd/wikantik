@@ -24,13 +24,10 @@ import com.google.gson.JsonObject;
 import com.wikantik.HttpMockFactory;
 import com.wikantik.TestEngine;
 import com.wikantik.auth.SessionMonitor;
-import com.wikantik.api.managers.AttachmentManager;
-import com.wikantik.api.managers.PageManager;
 import com.wikantik.derived.DerivedPageIngestionService;
 import com.wikantik.derived.IngestOptions;
 import com.wikantik.derived.IngestResult;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
@@ -78,10 +75,7 @@ class DerivedIngestResourceTest {
         final Properties props = TestEngine.getTestProperties();
         engine = new TestEngine( props );
 
-        servlet = new DerivedIngestResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        servlet = new DerivedIngestResource( engine );
     }
 
     @AfterAll
@@ -358,15 +352,12 @@ class DerivedIngestResourceTest {
                } );
 
         // Stub subclass that substitutes the real service with the mock.
-        final DerivedIngestResource stub = new DerivedIngestResource() {
+        final DerivedIngestResource stub = new DerivedIngestResource( engine ) {
             @Override
             protected DerivedPageIngestionService buildService() {
                 return mockService;
             }
         };
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        stub.init( config );
 
         final byte[] fileBytes = "content".getBytes( StandardCharsets.UTF_8 );
         final Part filePart = Mockito.mock( Part.class );

@@ -64,7 +64,7 @@ class AdminEmbeddingActivityResourceTest {
         when( req.getParameter( "status" ) ).thenReturn( status );
         final StringWriter sw = new StringWriter();
         when( response.getWriter() ).thenReturn( new PrintWriter( sw ) );
-        new AdminEmbeddingActivityResource().doGetForTesting( req, response );
+        new AdminEmbeddingActivityResource( null ).doGetForTesting( req, response );
         return JsonParser.parseString( sw.toString() ).getAsJsonObject();
     }
 

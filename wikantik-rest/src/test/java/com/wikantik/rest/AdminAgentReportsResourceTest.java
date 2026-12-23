@@ -34,7 +34,6 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -61,8 +60,7 @@ class AdminAgentReportsResourceTest {
         service = mock( AgentReportService.class );
         engine = mock( WikiEngine.class );
         when( engine.agentReportService() ).thenReturn( service );
-        resource = new AdminAgentReportsResource();
-        resource.setEngine( engine );
+        resource = new AdminAgentReportsResource( engine );
         req = mock( HttpServletRequest.class );
         resp = mock( HttpServletResponse.class );
         body = new StringWriter();

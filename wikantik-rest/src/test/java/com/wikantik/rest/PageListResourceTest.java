@@ -26,7 +26,6 @@ import com.wikantik.AuthoredPages;
 import com.wikantik.HttpMockFactory;
 import com.wikantik.TestEngine;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -37,7 +36,6 @@ import org.mockito.Mockito;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -394,14 +392,11 @@ class PageListResourceTest {
                 Mockito.mock( com.wikantik.pagegraph.subsystem.PageGraphSubsystem.Services.class );
         Mockito.doReturn( index ).when( pageGraph ).structuralIndexService();
         Mockito.doReturn( pageGraph ).when( subs ).pageGraph();
-        final PageListResource indexAware = new PageListResource() {
+        final PageListResource indexAware = new PageListResource( engine ) {
             @Override protected com.wikantik.WikiSubsystems getSubsystems() {
                 return subs;
             }
         };
-        final ServletConfig cfg = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( cfg ).getServletContext();
-        indexAware.init( cfg );
         return indexAware;
     }
 

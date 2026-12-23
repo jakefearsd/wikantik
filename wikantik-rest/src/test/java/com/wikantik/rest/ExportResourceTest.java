@@ -27,7 +27,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.WriteListener;
 import jakarta.servlet.http.HttpServletRequest;
@@ -113,12 +112,9 @@ class ExportResourceTest {
     }
 
     private ExportResource servlet() throws Exception {
-        final ExportResource r = new ExportResource() {
+        final ExportResource r = new ExportResource( engine ) {
             @Override protected ExportService exportService( final HttpServletRequest req ) { return stubService; }
         };
-        final ServletConfig cfg = mock( ServletConfig.class );
-        doReturn( engine.getServletContext() ).when( cfg ).getServletContext();
-        r.init( cfg );
         return r;
     }
 
@@ -163,13 +159,10 @@ class ExportResourceTest {
     @Test
     void authenticatedWithoutGrantGets403() throws Exception {
         engine.janneSession();   // authenticated, registers under the shared mock-session id
-        final ExportResource r = new ExportResource() {
+        final ExportResource r = new ExportResource( engine ) {
             @Override protected ExportService exportService( final HttpServletRequest req ) { return stubService; }
             @Override protected boolean canExport( final Session s ) { return false; }
         };
-        final ServletConfig cfg = mock( ServletConfig.class );
-        doReturn( engine.getServletContext() ).when( cfg ).getServletContext();
-        r.init( cfg );
         final Resp resp = resp();
 
         r.doGet( get( "/preview", Map.of() ), resp.mock() );
@@ -537,10 +530,7 @@ class ExportResourceTest {
      */
     @Test
     void exportServiceSeam_passesRequestDerivedFallbackToFromSubsystems() throws Exception {
-        final ExportResource r = new ExportResource();
-        final ServletConfig cfg = mock( ServletConfig.class );
-        doReturn( engine.getServletContext() ).when( cfg ).getServletContext();
-        r.init( cfg );
+        final ExportResource r = new ExportResource( engine );
         final HttpServletRequest req = HttpMockFactory.createHttpRequest( "/api/export/options" );
         doReturn( "https" ).when( req ).getScheme();
         doReturn( "wiki.example.com" ).when( req ).getServerName();

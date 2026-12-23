@@ -44,7 +44,6 @@ import java.io.BufferedReader;
 import java.io.PrintWriter;
 import java.io.StringReader;
 import java.io.StringWriter;
-import java.lang.reflect.Field;
 import java.security.Principal;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -72,7 +71,6 @@ class ScimGroupResourceBehaviourTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        resource = new ScimGroupResource();
         final WikiEngine engine = mock( WikiEngine.class );
         gm = mock( GroupManager.class );
         db = mock( UserDatabase.class );
@@ -82,9 +80,7 @@ class ScimGroupResourceBehaviourTest {
         when( engine.getManager( UserManager.class ) ).thenReturn( um );
         when( um.getUserDatabase() ).thenReturn( db );
         when( engine.getAuditService() ).thenReturn( audit );
-        final Field f = ScimGroupResource.class.getDeclaredField( "engine" );
-        f.setAccessible( true );
-        f.set( resource, engine );
+        resource = new ScimGroupResource( engine );
 
         sysSession = mock( Session.class );
         sessions = mockStatic( WikiSession.class );
@@ -298,7 +294,7 @@ class ScimGroupResourceBehaviourTest {
         when( req.getPathInfo() ).thenReturn( "/Devs" );
         body( "{\"displayName\":\"Devs\",\"members\":[{\"value\":\"uid-3\"}]}" );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( gm ).parseGroup( "Devs", "erin", true );
         verify( gm ).setGroup( sysSession, parsed );
@@ -313,7 +309,7 @@ class ScimGroupResourceBehaviourTest {
         when( req.getMethod() ).thenReturn( "PUT" );
         when( req.getPathInfo() ).thenReturn( "/Devs" );
         body( "[1,2" );
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
         verify( resp ).setStatus( 400 );
         assertEquals( "invalidSyntax", responseJson().get( "scimType" ).getAsString() );
         verify( gm, never() ).setGroup( any(), any() );
@@ -328,7 +324,7 @@ class ScimGroupResourceBehaviourTest {
         when( req.getMethod() ).thenReturn( "PUT" );
         when( req.getPathInfo() ).thenReturn( "/Gone" );
         body( "{\"members\":[]}" );
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
         verify( resp ).setStatus( 404 );
     }
 
@@ -339,7 +335,7 @@ class ScimGroupResourceBehaviourTest {
         when( req.getMethod() ).thenReturn( "PUT" );
         when( req.getPathInfo() ).thenReturn( "/Bad" );
         body( "{\"members\":[]}" );
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
         verify( resp ).setStatus( 500 );
         assertTrue( responseJson().get( "detail" ).getAsString().startsWith( "Failed to update group" ) );
         org.junit.jupiter.api.Assertions.assertFalse( responseJson().get( "detail" ).getAsString().contains( "disk" ) );
@@ -351,7 +347,7 @@ class ScimGroupResourceBehaviourTest {
         when( req.getMethod() ).thenReturn( "PATCH" );
         when( req.getPathInfo() ).thenReturn( "/" + name );
         body( json );
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
     }
 
     @Test
@@ -452,7 +448,7 @@ class ScimGroupResourceBehaviourTest {
         when( req.getMethod() ).thenReturn( "PUT" );
         when( req.getPathInfo() ).thenReturn( "/Nope" );
         body( "{\"displayName\":\"Nope\",\"members\":[]}" );
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
         verify( resp ).setStatus( 404 );
         verify( gm, never() ).parseGroup( anyString(), anyString(), anyBoolean() );
         verify( gm, never() ).setGroup( any(), any() );
@@ -465,7 +461,7 @@ class ScimGroupResourceBehaviourTest {
         when( req.getMethod() ).thenReturn( method );
         when( req.getPathInfo() ).thenReturn( path );
         body( json );
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
     }
 
     @org.junit.jupiter.params.ParameterizedTest

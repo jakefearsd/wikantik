@@ -119,7 +119,7 @@ class CollabAsyncFiltersTest {
         registry = new CollabSessionRegistry( new InMemoryCollabStore(), writer, allow, k -> k,
             new MutableClock( Instant.parse( "2026-01-01T00:00:00Z" ) ),
             new CollabConfig( true, 20, 65536, 25, 45, 30, 100, 500, 10, 0, 1000 ) );
-        resource = new CollabResource( registry, access, ( ms, task ) -> task.run(), 0 );
+        resource = new CollabResource( null, registry, access, ( ms, task ) -> task.run(), 0 );
         final CollabSessionRegistry.Joined j = ( CollabSessionRegistry.Joined ) registry.join( PAGE,
             JoinRequest.of( "ada", "ada", null ) );
         session = j.session();

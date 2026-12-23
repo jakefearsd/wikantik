@@ -38,9 +38,12 @@ import java.util.Map;
 import java.util.Set;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
- * REST servlet listing the pages the current user authored — i.e. is the
+ * REST controller listing the pages the current user authored — i.e. is the
  * recorded author (most-recent editor) of — newest-first. Mapped to
  * {@code /api/me/pages/*}.
  *
@@ -58,13 +61,18 @@ import org.apache.logging.log4j.Logger;
  *
  * <p>Requires authentication; anonymous callers get a 401.</p>
  */
+@RestController
+@RequestMapping( "/api/me/pages/**" )
 public class MyPagesResource extends RestServletBase {
     private static final Logger LOG = LogManager.getLogger( MyPagesResource.class );
 
 
-    private static final long serialVersionUID = 1L;
     private static final int DEFAULT_LIMIT = 15;
     private static final int MAX_LIMIT = 100;
+
+    public MyPagesResource( final Engine engine ) {
+        super( engine );
+    }
 
     /** Seam — candidate pages (recent changes, newest-first), overridable for unit tests. */
     protected Collection< Page > candidatePages() {
@@ -91,7 +99,7 @@ public class MyPagesResource extends RestServletBase {
         return s != null && s.isAuthenticated();
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws IOException {
         if ( !isAuthenticated( request ) ) {

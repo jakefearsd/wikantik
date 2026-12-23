@@ -18,6 +18,7 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
 import com.wikantik.seo.ContentDateService;
 import com.wikantik.seo.ContentDateWiringHelper;
@@ -26,6 +27,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -47,13 +52,18 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * <p>Protected by {@code AdminAuthFilter} (the {@code /admin/*} filter mapping).
  */
+@RestController
+@RequestMapping( "/admin/seo/content-dates/**" )
 public class AdminContentDatesResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminContentDatesResource.class );
 
     private static final String NO_SERVICE =
         "Content dates are unavailable: no datasource is configured for this wiki";
+
+    public AdminContentDatesResource( final Engine engine ) {
+        super( engine );
+    }
 
     /** One backfill run; the counters are written by the worker thread and read by status polls. */
     private static final class Run {
@@ -91,7 +101,7 @@ public class AdminContentDatesResource extends RestServletBase {
         }
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         if( !"status".equals( extractPathParam( request ) ) ) {
@@ -117,7 +127,7 @@ public class AdminContentDatesResource extends RestServletBase {
         }
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         if( !"backfill".equals( extractPathParam( request ) ) ) {

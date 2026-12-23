@@ -18,11 +18,14 @@
  */
 package com.wikantik.scim;
 
-import jakarta.servlet.http.HttpServlet;
+import com.wikantik.http.mvc.HttpController;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 
@@ -35,9 +38,10 @@ import java.io.IOException;
  * </ul>
  * All responses are static JSON served as {@code application/scim+json}.
  */
-public class ScimDiscoveryResource extends HttpServlet {
+@RestController
+@RequestMapping( { "/scim/v2/ServiceProviderConfig", "/scim/v2/Schemas", "/scim/v2/ResourceTypes" } )
+public class ScimDiscoveryResource extends HttpController {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( ScimDiscoveryResource.class );
     private static final String CONTENT_TYPE = "application/scim+json";
 
@@ -159,7 +163,7 @@ public class ScimDiscoveryResource extends HttpServlet {
 
     // -------------------------------------------------------------------------
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp )
             throws IOException {
         final String path = req.getServletPath();

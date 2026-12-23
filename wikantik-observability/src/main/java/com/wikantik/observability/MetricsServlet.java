@@ -18,11 +18,15 @@
  */
 package com.wikantik.observability;
 
+import com.wikantik.http.mvc.HttpController;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 
-import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 
@@ -30,16 +34,22 @@ import java.io.IOException;
  * Serves Prometheus-format metrics at {@code /metrics}. The meter registry is stored
  * in the ServletContext by {@link ObservabilityLifecycleExtension}.
  */
-public class MetricsServlet extends HttpServlet {
-
-    private static final long serialVersionUID = 1L;
+@RestController
+@RequestMapping( "/metrics" )
+public class MetricsServlet extends HttpController {
 
     static final String REGISTRY_ATTR = "com.wikantik.observability.meterRegistry";
 
-    @Override
+    private final ServletContext servletContext;
+
+    public MetricsServlet( final ServletContext servletContext ) {
+        this.servletContext = servletContext;
+    }
+
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         final PrometheusMeterRegistry registry =
-                (PrometheusMeterRegistry) getServletContext().getAttribute( REGISTRY_ATTR );
+                (PrometheusMeterRegistry) servletContext.getAttribute( REGISTRY_ATTR );
 
         if ( registry == null ) {
             response.setStatus( HttpServletResponse.SC_SERVICE_UNAVAILABLE );

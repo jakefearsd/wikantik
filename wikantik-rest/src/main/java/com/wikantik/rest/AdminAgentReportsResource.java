@@ -23,10 +23,14 @@ import com.wikantik.agentreports.AgentReportService;
 import com.wikantik.agentreports.AgentReportView;
 import com.wikantik.agentreports.ReportQuery;
 import com.wikantik.agentreports.ReportQueryParser;
+import com.wikantik.api.core.Engine;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.time.Clock;
@@ -39,12 +43,17 @@ import java.util.Map;
  * {@code list_agent_reports} MCP tool ({@code since}, {@code until}, {@code kind_of_work}, {@code product},
  * {@code client}, {@code skill}, {@code outcome}, {@code limit}). Pre-authorized by {@link AdminAuthFilter}.
  */
+@RestController
+@RequestMapping( "/admin/agent-reports" )
 public class AdminAgentReportsResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminAgentReportsResource.class );
 
-    @Override
+    public AdminAgentReportsResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws IOException {
         final AgentReportService service =

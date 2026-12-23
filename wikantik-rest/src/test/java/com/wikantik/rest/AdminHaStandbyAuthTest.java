@@ -111,7 +111,7 @@ class AdminHaStandbyAuthTest {
             status[ 0 ] = i.getArgument( 0 );
             return null;
         } ).when( resp ).setStatus( Mockito.anyInt() );
-        final FilterChain toServlet = ( rq, rs ) -> resource.service( ( HttpServletRequest ) rq, ( HttpServletResponse ) rs );
+        final FilterChain toServlet = ( rq, rs ) -> RestTestSupport.service( resource, ( HttpServletRequest ) rq, ( HttpServletResponse ) rs );
         final FilterChain toAdminAuth = ( rq, rs ) -> adminAuth.doFilter( rq, rs, toServlet );
         basic.doFilter( req, resp, toAdminAuth );
         return status[ 0 ] + " " + out;

@@ -21,8 +21,7 @@ package com.wikantik.scim;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServlet;
+import com.wikantik.http.mvc.HttpController;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -30,9 +29,14 @@ import java.io.IOException;
 import java.io.Reader;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 
 /**
- * Common base for the SCIM resource servlets ({@link ScimUserResource},
+ * Common base for the SCIM resource controllers ({@link ScimUserResource},
  * {@link ScimGroupResource}). Holds the {@code application/scim+json} content
  * type, a shared Gson instance, and the request-parsing / response-writing
  * helpers both resources use.
@@ -43,11 +47,8 @@ import org.apache.logging.log4j.Logger;
  * the abstract hooks to supply the identifier label, extraction logic, and the
  * actual per-verb business logic.</p>
  */
-abstract class AbstractScimServlet extends HttpServlet {
+abstract class AbstractScimServlet extends HttpController {
     private static final Logger LOG = LogManager.getLogger( AbstractScimServlet.class );
-
-
-    private static final long serialVersionUID = 1L;
 
     protected static final String CONTENT_TYPE = "application/scim+json";
     protected static final Gson GSON = new Gson();
@@ -87,13 +88,13 @@ abstract class AbstractScimServlet extends HttpServlet {
     // Template Method dispatch — final; subclasses must not override these
     // -------------------------------------------------------------------------
 
-    @Override
+    @PostMapping
     protected final void doPost( final HttpServletRequest req, final HttpServletResponse resp )
             throws IOException {
         handleCreate( req, resp );
     }
 
-    @Override
+    @GetMapping
     protected final void doGet( final HttpServletRequest req, final HttpServletResponse resp )
             throws IOException {
         final String id = extractIdentifier( req );
@@ -104,7 +105,7 @@ abstract class AbstractScimServlet extends HttpServlet {
         }
     }
 
-    @Override
+    @PutMapping
     protected final void doPut( final HttpServletRequest req, final HttpServletResponse resp )
             throws IOException {
         final String id = extractIdentifier( req );
@@ -115,7 +116,7 @@ abstract class AbstractScimServlet extends HttpServlet {
         handleReplace( id, req, resp );
     }
 
-    @Override
+    @PatchMapping
     protected final void doPatch( final HttpServletRequest req, final HttpServletResponse resp )
             throws IOException {
         final String id = extractIdentifier( req );
@@ -126,7 +127,7 @@ abstract class AbstractScimServlet extends HttpServlet {
         handlePatch( id, req, resp );
     }
 
-    @Override
+    @DeleteMapping
     protected final void doDelete( final HttpServletRequest req, final HttpServletResponse resp )
             throws IOException {
         final String id = extractIdentifier( req );

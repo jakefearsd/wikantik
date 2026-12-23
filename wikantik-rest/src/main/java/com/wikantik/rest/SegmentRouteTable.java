@@ -27,17 +27,17 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * The route table of a REST servlet whose paths are made of whole segments: a method plus a pattern per handler,
+ * The route table of a REST controller whose paths are made of whole segments: a method plus a pattern per handler,
  * and the matching of a request to one.
  *
  * <p>A pattern is a {@code /}-separated list of literal segments and {@code {}} placeholders, each of which
- * captures exactly one segment; {@code ""} is the servlet root. A route matches when the method is equal and the
+ * captures exactly one segment; {@code ""} is the controller's root. A route matches when the method is equal and the
  * segment count is equal, and empty segments in the request are dropped ({@code /a//b/} reads as {@code a, b}).
  * Routes are matched in registration order, which only matters if two patterns could match one path.
  *
  * <p><b>Which table.</b> {@link PathRouteTable} matches one raw path string against exact keys, regexes or
- * predicates, and so can serve a servlet whose path carries a name containing {@code /}. This class cannot: a
- * {@code {}} never spans a {@code /}, so such a servlet (a page or cluster name, a login) dispatches by suffix or
+ * predicates, and so can serve a controller whose path carries a name containing {@code /}. This class cannot: a
+ * {@code {}} never spans a {@code /}, so such a controller (a page or cluster name, a login) dispatches by suffix or
  * with {@link PathRouteTable} instead. Use this class where every path is literal segments and ids.
  *
  * @param <H> what a route runs; the table never invokes it, the caller does (see {@link #dispatch}).
@@ -49,8 +49,8 @@ final class SegmentRouteTable< H > {
     }
 
     /**
-     * A route's action, for servlets that dispatch with {@link #dispatch}: run against {@code context} (the servlet,
-     * or a record of the servlet and what it resolved before dispatching) with the segments the route captured.
+     * A route's action, for controllers that dispatch with {@link #dispatch}: run against {@code context} (the controller,
+     * or a record of the controller and what it resolved before dispatching) with the segments the route captured.
      */
     @FunctionalInterface
     interface Action< C > {
@@ -67,7 +67,7 @@ final class SegmentRouteTable< H > {
         this.routes = List.copyOf( routes );
     }
 
-    /** Collects routes for a table of paths read from the path info (what follows the servlet's mapping). */
+    /** Collects routes for a table of paths read from the path info (what follows the controller's mapping). */
     static < H > Builder< H > builder() {
         return new Builder<>();
     }

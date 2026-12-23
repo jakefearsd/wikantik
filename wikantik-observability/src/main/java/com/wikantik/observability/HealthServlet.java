@@ -22,13 +22,17 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.wikantik.ha.HaRuntime;
 import com.wikantik.ha.Readiness;
+import com.wikantik.http.mvc.HttpController;
 import com.wikantik.observability.health.HealthCheck;
 import com.wikantik.observability.health.HealthResult;
 import com.wikantik.observability.health.HealthStatus;
 
-import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -46,9 +50,9 @@ import java.util.Map;
  * <p>Health check instances are stored in the ServletContext by
  * {@link ObservabilityLifecycleExtension} under the key {@value #HEALTH_CHECKS_ATTR}.</p>
  */
-public class HealthServlet extends HttpServlet {
-
-    private static final long serialVersionUID = 1L;
+@RestController
+@RequestMapping( { "/api/health", "/api/health/ready" } )
+public class HealthServlet extends HttpController {
 
     static final String HEALTH_CHECKS_ATTR = "com.wikantik.observability.healthChecks";
 
@@ -56,7 +60,13 @@ public class HealthServlet extends HttpServlet {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
-    @Override
+    private final ServletContext servletContext;
+
+    public HealthServlet( final ServletContext servletContext ) {
+        this.servletContext = servletContext;
+    }
+
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         response.setContentType( "application/json" );
         response.setCharacterEncoding( "UTF-8" );
@@ -74,7 +84,7 @@ public class HealthServlet extends HttpServlet {
         }
 
         @SuppressWarnings( "unchecked" )
-        final List<HealthCheck> checks = (List<HealthCheck>) getServletContext().getAttribute( HEALTH_CHECKS_ATTR );
+        final List<HealthCheck> checks = (List<HealthCheck>) servletContext.getAttribute( HEALTH_CHECKS_ATTR );
 
         if ( checks == null || checks.isEmpty() ) {
             response.setStatus( HttpServletResponse.SC_SERVICE_UNAVAILABLE );

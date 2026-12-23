@@ -43,7 +43,6 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -78,8 +77,7 @@ class AdminAgentGradeAuditServletTest {
         engine = mock( WikiEngine.class );
         wire( index, refs );
 
-        servlet = new AdminAgentGradeAuditServlet();
-        servlet.setEngine( engine );
+        servlet = new AdminAgentGradeAuditServlet( engine );
 
         req  = mock( HttpServletRequest.class );
         resp = mock( HttpServletResponse.class );

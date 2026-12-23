@@ -21,6 +21,7 @@ package com.wikantik.rest;
 import com.google.gson.JsonObject;
 
 import com.wikantik.api.core.Attachment;
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.managers.AttachmentManager;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.attachment.AttachmentRefusedException;
@@ -33,12 +34,18 @@ import jakarta.servlet.http.Part;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.io.InputStream;
 
 /**
- * REST servlet for attachment operations.
+ * REST controller for attachment operations.
  * <p>
  * Mapped to {@code /api/attachments/*}. Handles:
  * <ul>
@@ -60,10 +67,15 @@ import java.io.InputStream;
  * {@code delete}. Status codes: 400 bad path or name, 403 refused, 404 unknown page or attachment, 409 conflict,
  * 413 too large, 415 not multipart or a refused type, 500 storage failure (the cause stays in the log).</p>
  */
+@RestController
+@RequestMapping( "/api/attachments/**" )
 public class AttachmentResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AttachmentResource.class );
+
+    public AttachmentResource( final Engine engine ) {
+        super( engine );
+    }
 
     /**
      * Parses an attachment path into {@code [pageName, fileName]}.
@@ -129,7 +141,7 @@ public class AttachmentResource extends RestServletBase {
     }
 
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 
@@ -192,7 +204,7 @@ public class AttachmentResource extends RestServletBase {
         }
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 
@@ -255,7 +267,7 @@ public class AttachmentResource extends RestServletBase {
         }
     }
 
-    @Override
+    @PutMapping
     protected void doPut( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 
@@ -296,7 +308,7 @@ public class AttachmentResource extends RestServletBase {
         }
     }
 
-    @Override
+    @DeleteMapping
     protected void doDelete( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 

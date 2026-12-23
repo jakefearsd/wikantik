@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.concurrent.TimeUnit;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.ontology.OntologyModelManager;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -35,6 +36,10 @@ import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFDataMgr;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Public read-only SPARQL endpoint over the materialized public ontology dataset. Unauthenticated by design, so
@@ -42,19 +47,24 @@ import org.apache.logging.log4j.Logger;
  * at {@value #RESULT_CAP} rows and the execution at {@value #TIMEOUT_MS} ms (a failed or timed-out execution is
  * 400 {@code query execution failed}). 503 while the ontology is not wired.
  */
+@RestController
+@RequestMapping( "/sparql" )
 public class OntologySparqlResource extends PublicRdfServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( OntologySparqlResource.class );
     private static final long RESULT_CAP = 10_000;
     private static final long TIMEOUT_MS = 30_000;
 
-    @Override
+    public OntologySparqlResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         runQuery( req.getParameter( "query" ), req, resp );
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         String q = req.getParameter( "query" );
         if ( q == null && req.getContentType() != null

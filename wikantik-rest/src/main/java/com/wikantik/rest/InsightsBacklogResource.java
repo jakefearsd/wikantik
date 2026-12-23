@@ -21,6 +21,7 @@ package com.wikantik.rest;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.wikantik.WikiEngine;
+import com.wikantik.api.core.Engine;
 import com.wikantik.insights.Opportunity;
 import com.wikantik.insights.SuppressedRule;
 import com.wikantik.insights.runtime.ContentOpportunityService;
@@ -28,6 +29,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -52,21 +56,26 @@ import java.util.Map;
  * so a jakemon shipment that has quietly gone stale is visible in the panel, not just inferable
  * from the numbers looking different (design §7.3 rule 2, V057).</p>
  */
+@RestController
+@RequestMapping( "/admin/insights/backlog" )
 public class InsightsBacklogResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( InsightsBacklogResource.class );
     private static final Gson NULL_SAFE_GSON = new GsonBuilder().serializeNulls().create();
 
     private static final int DEFAULT_LIMIT = 50;
     private static final int MAX_LIMIT = 200;
 
+    public InsightsBacklogResource( final Engine engine ) {
+        super( engine );
+    }
+
     @Override
     protected boolean isCrossOriginAllowed() {
         return false;
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws IOException {
         final ContentOpportunityService service =

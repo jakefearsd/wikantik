@@ -35,6 +35,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.List;
@@ -44,13 +47,18 @@ import java.util.Map;
  * {@code GET /api/bundle?q=&lt;query&gt;} — returns an assembled RAG context bundle as JSON.
  * No answer synthesis; serialises the ranked, cited sections directly (ADR-0001).
  */
+@RestController
+@RequestMapping( "/api/bundle" )
 public class BundleResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( BundleResource.class );
 
     /** Upper bound on {@code k} for {@code debug=rankings}; the offline sweep asks for 800. */
     static final int MAX_DEBUG_K = 1_000;
+
+    public BundleResource( final Engine engine ) {
+        super( engine );
+    }
 
     /** Whether the caller holds {@link com.wikantik.auth.permissions.AllPermission}: a silent check, no audit row. */
     protected boolean isAdministrator( final HttpServletRequest request ) {
@@ -80,7 +88,7 @@ public class BundleResource extends RestServletBase {
         return RetrievalActorClassifier.classify( req, Wiki.session().find( getEngine(), req ) );
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final String q = req.getParameter( "q" );
         if ( q == null || q.isBlank() ) {

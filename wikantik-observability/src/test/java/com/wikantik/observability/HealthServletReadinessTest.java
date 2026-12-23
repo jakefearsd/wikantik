@@ -26,18 +26,15 @@ import com.wikantik.ha.RoleMachine;
 import com.wikantik.observability.health.HealthCheck;
 import com.wikantik.observability.health.HealthResult;
 import jakarta.servlet.ServletContext;
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -77,13 +74,12 @@ class HealthServletReadinessTest {
     }
 
     private static Result doGet( final String servletPath ) throws Exception {
-        final HealthServlet servlet = spy( new HealthServlet() );
         final ServletContext ctx = mock( ServletContext.class );
+        final HealthServlet servlet = new HealthServlet( ctx );
         final HealthCheck up = mock( HealthCheck.class );
         when( up.name() ).thenReturn( "db" );
         when( up.check() ).thenReturn( HealthResult.up( 1 ) );
         when( ctx.getAttribute( HealthServlet.HEALTH_CHECKS_ATTR ) ).thenReturn( List.of( up ) );
-        doReturn( ctx ).when( servlet ).getServletContext();
         final HttpServletRequest req = mock( HttpServletRequest.class );
         when( req.getServletPath() ).thenReturn( servletPath );
         final HttpServletResponse resp = mock( HttpServletResponse.class );

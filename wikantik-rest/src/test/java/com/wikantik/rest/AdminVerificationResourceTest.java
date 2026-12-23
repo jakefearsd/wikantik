@@ -21,7 +21,6 @@ package com.wikantik.rest;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.wikantik.WikiEngine;
-import com.wikantik.api.core.Engine;
 import com.wikantik.api.pagegraph.Audience;
 import com.wikantik.api.pagegraph.Confidence;
 import com.wikantik.api.pagegraph.PageDescriptor;
@@ -58,8 +57,7 @@ class AdminVerificationResourceTest {
         when( svc.verificationCounts() ).thenCallRealMethod();
         final WikiEngine engine = mock( WikiEngine.class );
         when( engine.getManager( StructuralIndexService.class ) ).thenReturn( svc );
-        resource = new AdminVerificationResource();
-        resource.setEngineForTesting( engine );
+        resource = new AdminVerificationResource( engine );
     }
 
     private static PageDescriptor desc( final String id, final String slug ) {
@@ -215,8 +213,7 @@ class AdminVerificationResourceTest {
     void anUnavailableIndexAnswersWithAJsonBody() throws Exception {
         final WikiEngine engine = mock( WikiEngine.class );
         when( engine.getManager( StructuralIndexService.class ) ).thenReturn( null );
-        final var r = new AdminVerificationResource();
-        r.setEngineForTesting( engine );
+        final var r = new AdminVerificationResource( engine );
         final HttpServletResponse resp = mock( HttpServletResponse.class );
         final StringWriter sw = new StringWriter();
         when( resp.getWriter() ).thenReturn( new PrintWriter( sw ) );
@@ -231,8 +228,7 @@ class AdminVerificationResourceTest {
     void service_absent_returns_503() throws Exception {
         final WikiEngine engine = mock( WikiEngine.class );
         when( engine.getManager( StructuralIndexService.class ) ).thenReturn( null );
-        final var r = new AdminVerificationResource();
-        r.setEngineForTesting( engine );
+        final var r = new AdminVerificationResource( engine );
 
         final HttpServletRequest req = mock( HttpServletRequest.class );
         final HttpServletResponse resp = mock( HttpServletResponse.class );

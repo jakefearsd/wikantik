@@ -19,6 +19,7 @@
 package com.wikantik.rest;
 
 import com.wikantik.WikiEngine;
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.knowledge.ContextQuery;
 import com.wikantik.api.knowledge.ContextRetrievalService;
 import com.wikantik.api.knowledge.RetrievalResult;
@@ -34,6 +35,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -42,7 +46,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * REST servlet for full-text search.
+ * REST controller for full-text search.
  * <p>
  * Mapped to {@code /api/search}. Handles:
  * <ul>
@@ -58,9 +62,10 @@ import java.util.Map;
  * {@code q}, an out-of-range {@code limit} or a Lucene parse error is a 400; a missing or failing retrieval service
  * is a 500.</p>
  */
+@RestController
+@RequestMapping( "/api/search" )
 public class SearchResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( SearchResource.class );
 
     private static final int DEFAULT_LIMIT = 20;
@@ -68,6 +73,10 @@ public class SearchResource extends RestServletBase {
 
     /** Characters Lucene's query parser treats as syntax and that are escaped unconditionally; {@code &} and {@code |} are handled separately because only the doubled form is an operator. */
     private static final String LUCENE_ESCAPED_CHARS = "\\+-!(){}[]^\"~*?:/";
+
+    public SearchResource( final Engine engine ) {
+        super( engine );
+    }
 
     /** Resolves the retrieval service from the knowledge subsystem. Test-overridable. */
     protected ContextRetrievalService retrievalService() {
@@ -84,7 +93,7 @@ public class SearchResource extends RestServletBase {
         return RetrievalActorClassifier.classify( req, Wiki.session().find( getEngine(), req ) );
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 
@@ -253,7 +262,7 @@ public class SearchResource extends RestServletBase {
     /**
      * Walks the cause chain looking for a Lucene {@code ParseException} — the
      * marker that a user's search query is syntactically invalid (not a server
-     * fault). Returns true for any such wrapped exception so the servlet can
+     * fault). Returns true for any such wrapped exception so the controller can
      * translate it to a 400 response.
      */
     private static boolean isLuceneParseError( final Throwable t ) {

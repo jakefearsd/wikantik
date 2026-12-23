@@ -47,10 +47,18 @@ final class ServedWiki implements AutoCloseable {
         this.application = application;
     }
 
-    /** @param more runs on the servlet context before the container starts, to add what a test needs */
-    static ServedWiki start( final Path base, final TestEngine engine, final Consumer< ServletContext > more ) {
+    /**
+     * @param engine      null for a test that sends requests only to what it adds itself
+     * @param more        runs on the servlet context before the container starts, to add what a test needs
+     * @param controllers to serve besides the wiki's own; each needs a constructor without parameters
+     */
+    static ServedWiki start( final Path base, final TestEngine engine, final Consumer< ServletContext > more,
+                             final Class< ? >... controllers ) {
         final SpringApplication application = new SpringApplication( WikantikApplication.class );
         application.addInitializers( context -> {
+            for ( final Class< ? > controller : controllers ) {
+                ( ( GenericApplicationContext ) context ).registerBean( controller );
+            }
             ( ( GenericApplicationContext ) context ).registerBean( WithoutFilters.class,
                     () -> new WithoutFilters( engine, more ) );
             context.getEnvironment().getPropertySources().addFirst( new MapPropertySource( "test",
@@ -59,6 +67,10 @@ final class ServedWiki implements AutoCloseable {
                             "POSTGRES_HOST", "127.0.0.1", "POSTGRES_PORT", "1" ) ) );
         } );
         return new ServedWiki( ( ServletWebServerApplicationContext ) application.run() );
+    }
+
+    ServletWebServerApplicationContext application() {
+        return application;
     }
 
     int port() {
@@ -96,9 +108,13 @@ final class ServedWiki implements AutoCloseable {
                 context.removeFilterMap( mapping );
                 context.removeFilterDef( context.findFilterDef( mapping.getFilterName() ) );
             }
-            servletContext.setAttribute( "com.wikantik.WikiEngine", engine );
-            servletContext.setAttribute( WikiSubsystems.SERVLET_CONTEXT_ATTRIBUTE,
-                    engine.getServletContext().getAttribute( WikiSubsystems.SERVLET_CONTEXT_ATTRIBUTE ) );
+            if ( engine == null ) {
+                context.removeChild( context.findChild( "ImportControllers" ) ); // would ask for the engine at startup
+            } else {
+                servletContext.setAttribute( "com.wikantik.WikiEngine", engine );
+                servletContext.setAttribute( WikiSubsystems.SERVLET_CONTEXT_ATTRIBUTE,
+                        engine.getServletContext().getAttribute( WikiSubsystems.SERVLET_CONTEXT_ATTRIBUTE ) );
+            }
             more.accept( servletContext );
         }
     }

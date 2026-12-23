@@ -18,10 +18,7 @@
  */
 package com.wikantik.rest;
 
-import com.google.gson.JsonObject;
-import com.wikantik.api.comments.Comment;
 import com.wikantik.api.comments.CommentThread;
-import com.wikantik.api.comments.TextQuoteSelector;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.identity.PublicIdentity;
@@ -32,16 +29,21 @@ import com.wikantik.comments.mentions.MentionService;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
- * REST servlet for anchored comment threads. Mapped to {@code /api/comment-threads/*}.
+ * REST controller for anchored comment threads. Mapped to {@code /api/comment-threads/*}.
  * Replaces the legacy {@code CommentResource}.
  *
  * <p><b>Names on the wire.</b> Comments, threads and mentions are <em>stored</em> against the
@@ -54,11 +56,15 @@ import java.util.UUID;
  * (who may edit or delete a comment) keeps comparing <em>logins</em> — display names are unique
  * but mutable, so they are never an access-control key.</p>
  */
+@RestController
+@RequestMapping( "/api/comment-threads/**" )
 public class CommentThreadResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
+    public CommentThreadResource( final Engine engine ) {
+        super( engine );
+    }
 
-    /** Built per call (not cached) so a spied or subclassed servlet is the one the actions call back into. */
+    /** Built per call (not cached) so a spied or subclassed controller is the one the actions call back into. */
     private CommentThreadActions actions() {
         return new CommentThreadActions( this );
     }
@@ -99,7 +105,7 @@ public class CommentThreadResource extends RestServletBase {
         return s != null && s.isAuthenticated();
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final String pageName = request.getParameter( "page" );
@@ -124,19 +130,19 @@ public class CommentThreadResource extends RestServletBase {
         sendJson( response, result );
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         dispatch( "POST", request, response );
     }
 
-    @Override
+    @PatchMapping
     protected void doPatch( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         dispatch( "PATCH", request, response );
     }
 
-    @Override
+    @DeleteMapping
     protected void doDelete( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         dispatch( "DELETE", request, response );

@@ -41,9 +41,13 @@ import java.util.Optional;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
- * REST servlet backing the per-user mention feed and unread tracking.
+ * REST controller backing the per-user mention feed and unread tracking.
  * Mapped to {@code /api/me/mentions/*}.
  *
  * <p>Rows are stored against logins, but {@code mentionedBy} goes out as the author's current
@@ -61,13 +65,18 @@ import org.apache.logging.log4j.Logger;
  *
  * All routes require authentication; anonymous callers get a 401.
  */
+@RestController
+@RequestMapping( "/api/me/mentions/**" )
 public class MyMentionsResource extends RestServletBase {
     private static final Logger LOG = LogManager.getLogger( MyMentionsResource.class );
 
 
-    private static final long serialVersionUID = 1L;
     private static final int DEFAULT_LIMIT = 25;
     private static final int MAX_LIMIT = 50;
+
+    public MyMentionsResource( final Engine engine ) {
+        super( engine );
+    }
 
     /** Seam — the feed DAO, overridable for unit tests. */
     protected MentionFeedDao mentionFeed() {
@@ -102,7 +111,7 @@ public class MyMentionsResource extends RestServletBase {
         return s != null && s.isAuthenticated();
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         if ( !isAuthenticated( request ) ) {
@@ -112,7 +121,7 @@ public class MyMentionsResource extends RestServletBase {
         dispatch( "GET", request, response );
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         if ( !isAuthenticated( request ) ) {

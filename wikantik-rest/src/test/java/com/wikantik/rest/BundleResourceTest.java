@@ -55,7 +55,7 @@ class BundleResourceTest {
     @Test
     void missing_q_returns_400() throws Exception {
         final BundleAssemblyService svc = mock( BundleAssemblyService.class );
-        final BundleResource resource = new BundleResource() {
+        final BundleResource resource = new BundleResource( null ) {
             @Override protected BundleAssemblyService bundleService() { return svc; }
         };
         final HttpServletRequest req = mock( HttpServletRequest.class );
@@ -70,7 +70,7 @@ class BundleResourceTest {
 
     @Test
     void unavailable_service_returns_503() throws Exception {
-        final BundleResource resource = new BundleResource() {
+        final BundleResource resource = new BundleResource( null ) {
             @Override protected BundleAssemblyService bundleService() { return null; }
         };
         final HttpServletRequest req = mock( HttpServletRequest.class );
@@ -86,7 +86,7 @@ class BundleResourceTest {
     @Test
     void happy_path_serialises_bundle() throws Exception {
         final BundleAssemblyService svc = mock( BundleAssemblyService.class );
-        final BundleResource resource = new BundleResource() {
+        final BundleResource resource = new BundleResource( null ) {
             @Override protected BundleAssemblyService bundleService() { return svc; }
             @Override protected java.util.Set< String > filterViewable(
                     final HttpServletRequest r, final java.util.Collection< String > names ) {
@@ -128,7 +128,7 @@ class BundleResourceTest {
                         new CitationHandle( "01SEC", 3, List.of( "Keys" ), "TOP SECRET STEP", "bbb" ) ) ) );
         when( svc.assemble( eq( "deploy" ), any( RetrievalMode.class ) ) ).thenReturn( bundle );
         // The caller may view everything except the restricted page (DeploySecret).
-        final BundleResource resource = new BundleResource() {
+        final BundleResource resource = new BundleResource( null ) {
             @Override protected BundleAssemblyService bundleService() { return svc; }
             @Override protected java.util.Set< String > filterViewable(
                     final HttpServletRequest r, final java.util.Collection< String > names ) {
@@ -162,7 +162,7 @@ class BundleResourceTest {
                         new CitationHandle( "01DEP", 7, List.of( "Setup" ), "do x", "abc123" ) ) ) );
         when( svc.assemble( eq( "deploy" ), any( RetrievalMode.class ) ) ).thenReturn( bundle );
         final QueryLogService qlog = mock( QueryLogService.class );
-        final BundleResource resource = new BundleResource() {
+        final BundleResource resource = new BundleResource( null ) {
             @Override protected BundleAssemblyService bundleService() { return svc; }
             @Override protected QueryLogService queryLogService() { return qlog; }
             @Override protected ActorType actorType( final HttpServletRequest r ) { return ActorType.HUMAN; }
@@ -195,7 +195,7 @@ class BundleResourceTest {
         when( svc.assemble( eq( "deploy" ), any( RetrievalMode.class ) ) ).thenReturn( bundle );
         when( svc.coverageFor( any(), any(), anyInt() ) ).thenCallRealMethod();
         final QueryLogService qlog = mock( QueryLogService.class );
-        final BundleResource resource = new BundleResource() {
+        final BundleResource resource = new BundleResource( null ) {
             @Override protected BundleAssemblyService bundleService() { return svc; }
             @Override protected QueryLogService queryLogService() { return qlog; }
             @Override protected ActorType actorType( final HttpServletRequest r ) { return ActorType.AGENT; }
@@ -220,7 +220,7 @@ class BundleResourceTest {
     @Test
     void doGet_doesNotLog_whenServiceUnavailable() throws Exception {
         final QueryLogService qlog = mock( QueryLogService.class );
-        final BundleResource resource = new BundleResource() {
+        final BundleResource resource = new BundleResource( null ) {
             @Override protected BundleAssemblyService bundleService() { return null; }   // 503
             @Override protected QueryLogService queryLogService() { return qlog; }
         };
@@ -238,7 +238,7 @@ class BundleResourceTest {
     void assembleThrows_returns_500() throws Exception {
         final BundleAssemblyService svc = mock( BundleAssemblyService.class );
         when( svc.assemble( eq( "boom" ), any( RetrievalMode.class ) ) ).thenThrow( new RuntimeException( "kaboom" ) );
-        final BundleResource resource = new BundleResource() {
+        final BundleResource resource = new BundleResource( null ) {
             @Override protected BundleAssemblyService bundleService() { return svc; }
         };
         final HttpServletRequest req = mock( HttpServletRequest.class );
@@ -259,7 +259,7 @@ class BundleResourceTest {
     }
 
     private static BundleResource resourceWithEngine( final Engine engine, final boolean administrator ) {
-        return new BundleResource() {
+        return new BundleResource( null ) {
             @Override protected Engine getEngine() { return engine; }
             @Override protected boolean isAdministrator( final HttpServletRequest request ) { return administrator; }
         };
@@ -398,7 +398,7 @@ class BundleResourceTest {
         when( svc.assemble( eq( "anything" ), any( RetrievalMode.class ) ) )
                 .thenReturn( new ContextBundle( "anything", sections, cov ) );
         when( svc.coverageFor( any(), any(), anyInt() ) ).thenCallRealMethod();
-        final BundleResource resource = new BundleResource() {
+        final BundleResource resource = new BundleResource( null ) {
             @Override protected BundleAssemblyService bundleService() { return svc; }
             @Override protected java.util.Set< String > filterViewable(
                     final HttpServletRequest r, final java.util.Collection< String > names ) {
@@ -426,7 +426,7 @@ class BundleResourceTest {
         final BundleAssemblyService svc = mock( BundleAssemblyService.class );
         final ContextBundle bundle = new ContextBundle( "query", List.of() );
         when( svc.assemble( eq( "query" ), eq( RetrievalMode.LEXICAL ) ) ).thenReturn( bundle );
-        final BundleResource resource = new BundleResource() {
+        final BundleResource resource = new BundleResource( null ) {
             @Override protected BundleAssemblyService bundleService() { return svc; }
             @Override protected java.util.Set< String > filterViewable(
                     final HttpServletRequest r, final java.util.Collection< String > names ) {
@@ -448,7 +448,7 @@ class BundleResourceTest {
     @Test
     void invalid_mode_returns_400_listing_valid_modes() throws Exception {
         final BundleAssemblyService svc = mock( BundleAssemblyService.class );
-        final BundleResource resource = new BundleResource() {
+        final BundleResource resource = new BundleResource( null ) {
             @Override protected BundleAssemblyService bundleService() { return svc; }
         };
         final HttpServletRequest req = mock( HttpServletRequest.class );
@@ -472,7 +472,7 @@ class BundleResourceTest {
         final BundleAssemblyService svc = mock( BundleAssemblyService.class );
         final ContextBundle bundle = new ContextBundle( "query", List.of() );
         when( svc.assemble( eq( "query" ), eq( RetrievalMode.HYBRID ) ) ).thenReturn( bundle );
-        final BundleResource resource = new BundleResource() {
+        final BundleResource resource = new BundleResource( null ) {
             @Override protected BundleAssemblyService bundleService() { return svc; }
             @Override protected java.util.Set< String > filterViewable(
                     final HttpServletRequest r, final java.util.Collection< String > names ) {
@@ -494,7 +494,7 @@ class BundleResourceTest {
     @Test
     void a_mode_with_a_backslash_still_yields_valid_json() throws Exception {
         final BundleAssemblyService svc = mock( BundleAssemblyService.class );
-        final BundleResource resource = new BundleResource() {
+        final BundleResource resource = new BundleResource( null ) {
             @Override protected BundleAssemblyService bundleService() { return svc; }
         };
         final HttpServletRequest req = mock( HttpServletRequest.class );
@@ -518,7 +518,7 @@ class BundleResourceTest {
 
     private static BundleResource allowAll( final BundleAssemblyService svc, final QueryLogService qlog,
                                             final String hiddenSlug ) {
-        return new BundleResource() {
+        return new BundleResource( null ) {
             @Override protected BundleAssemblyService bundleService() { return svc; }
             @Override protected QueryLogService queryLogService() { return qlog; }
             @Override protected ActorType actorType( final HttpServletRequest r ) { return ActorType.AGENT; }

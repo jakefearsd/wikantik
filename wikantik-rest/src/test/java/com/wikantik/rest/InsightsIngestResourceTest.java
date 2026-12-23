@@ -92,7 +92,7 @@ class InsightsIngestResourceTest {
 
     private static final class TestableInsightsIngestResource extends InsightsIngestResource {
         private final InsightsStore fixedStore;
-        TestableInsightsIngestResource( final InsightsStore fixedStore ) { this.fixedStore = fixedStore; }
+        TestableInsightsIngestResource( final Engine engine, final InsightsStore fixedStore ) { super( engine ); this.fixedStore = fixedStore; }
         @Override InsightsStore buildStore() { return fixedStore; }
     }
 
@@ -111,8 +111,7 @@ class InsightsIngestResourceTest {
         when( engine.getWikiProperties() ).thenReturn( wikiProperties );
 
         store = mock( InsightsStore.class );
-        resource = new TestableInsightsIngestResource( store );
-        resource.setEngine( engine );
+        resource = new TestableInsightsIngestResource( engine, store );
 
         req = mock( HttpServletRequest.class );
         resp = mock( HttpServletResponse.class );
@@ -237,8 +236,7 @@ class InsightsIngestResourceTest {
     @Test
     void doPost_returns503WhenStoreUnavailable() throws Exception {
         withBody( minimalSnapshot() );
-        resource = new TestableInsightsIngestResource( null );
-        resource.setEngine( engine );
+        resource = new TestableInsightsIngestResource( engine, null );
 
         resource.doPost( req, resp );
 
@@ -259,7 +257,7 @@ class InsightsIngestResourceTest {
 
     @Test
     void isCrossOriginAllowed_isFalse() {
-        assertFalse( new InsightsIngestResource().isCrossOriginAllowed() );
+        assertFalse( new InsightsIngestResource( null ).isCrossOriginAllowed() );
     }
 
     // -------------------------------------------------------------------------
@@ -268,9 +266,9 @@ class InsightsIngestResourceTest {
 
     @Test
     void doPost_usesDefaultsWhenEngineIsNotSet() throws Exception {
-        // No engine at all (as in a servlet never through init()) -- configuredInt/configuredSet
+        // No engine at all (as in a controller made without one) -- configuredInt/configuredSet
         // must fall back to their defaults rather than NPE.
-        resource = new TestableInsightsIngestResource( store );
+        resource = new TestableInsightsIngestResource( null, store );
         withBody( minimalSnapshot() );
         when( store.upsert( any() ) ).thenReturn( 1 );
 
@@ -297,7 +295,7 @@ class InsightsIngestResourceTest {
     @Test
     void buildStore_returnsNullWhenEngineNotSet() {
         // The real (non-overridden) production seam -- no test double involved.
-        final InsightsIngestResource real = new InsightsIngestResource();
+        final InsightsIngestResource real = new InsightsIngestResource( null );
         assertNull( real.buildStore() );
     }
 
@@ -306,8 +304,7 @@ class InsightsIngestResourceTest {
         // Outside a servlet container there is no java:comp/env InitialContext, so the lookup
         // fails with a NamingException that buildStore() must translate into a null store rather
         // than letting it escape.
-        final InsightsIngestResource real = new InsightsIngestResource();
-        real.setEngine( engine );
+        final InsightsIngestResource real = new InsightsIngestResource( engine );
         assertNull( real.buildStore() );
     }
 }

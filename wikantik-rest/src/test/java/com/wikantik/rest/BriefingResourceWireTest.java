@@ -51,7 +51,7 @@ class BriefingResourceWireTest {
     private final StringWriter body = new StringWriter();
     private final HttpServletResponse resp = mock( HttpServletResponse.class );
 
-    private final BriefingResource resource = new BriefingResource() {
+    private final BriefingResource resource = new BriefingResource( null ) {
         @Override protected BriefingAssemblyService briefingService() { return svc; }
         @Override protected java.util.Set< String > filterViewable( final HttpServletRequest r,
                                                                     final java.util.Collection< String > names ) {
@@ -174,7 +174,7 @@ class BriefingResourceWireTest {
 
     @Test
     void anUnwiredServiceIs503() throws Exception {
-        final BriefingResource unwired = new BriefingResource() {
+        final BriefingResource unwired = new BriefingResource( null ) {
             @Override protected BriefingAssemblyService briefingService() { return null; }
         };
         when( resp.getWriter() ).thenReturn( new PrintWriter( body, true ) );

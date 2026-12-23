@@ -61,7 +61,7 @@ class MyMentionsResourceTest {
         feed = Mockito.mock( MentionFeedDao.class );
         svc = Mockito.mock( MentionService.class );
 
-        servlet = Mockito.spy( new MyMentionsResource() );
+        servlet = Mockito.spy( new MyMentionsResource( null ) );
         Mockito.doReturn( feed ).when( servlet ).mentionFeed();
         Mockito.doReturn( svc ).when( servlet ).mentionService();
         Mockito.doReturn( true ).when( servlet ).isAuthenticated( Mockito.any() );
@@ -161,7 +161,7 @@ class MyMentionsResourceTest {
         final PublicIdentity expected = Mockito.mock( PublicIdentity.class );
         final AuthSubsystem.Services auth = Mockito.mock( AuthSubsystem.Services.class );
         Mockito.when( auth.publicIdentity() ).thenReturn( expected );
-        final MyMentionsResource plain = new MyMentionsResource() {
+        final MyMentionsResource plain = new MyMentionsResource( null ) {
             @Override protected WikiSubsystems getSubsystems() {
                 final WikiSubsystems subs = Mockito.mock( WikiSubsystems.class );
                 Mockito.when( subs.auth() ).thenReturn( auth );
@@ -407,7 +407,7 @@ class MyMentionsResourceTest {
         final HttpServletResponse resp = HttpMockFactory.createHttpResponse();
         final StringWriter sw = new StringWriter();
         Mockito.doReturn( new PrintWriter( sw ) ).when( resp ).getWriter();
-        servlet.service( req, resp );
+        RestTestSupport.service( servlet, req, resp );
         final String body = sw.toString();
         assertNotNull( body );
         return gson.fromJson( body.isBlank() ? "{}" : body, JsonObject.class );
@@ -424,7 +424,7 @@ class MyMentionsResourceTest {
         final HttpServletResponse resp = HttpMockFactory.createHttpResponse();
         final StringWriter sw = new StringWriter();
         Mockito.doReturn( new PrintWriter( sw ) ).when( resp ).getWriter();
-        servlet.service( req, resp );
+        RestTestSupport.service( servlet, req, resp );
         final String body = sw.toString();
         assertNotNull( body );
         return gson.fromJson( body.isBlank() ? "{}" : body, JsonObject.class );

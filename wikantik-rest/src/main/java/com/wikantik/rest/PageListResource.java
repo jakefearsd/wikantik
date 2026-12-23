@@ -21,6 +21,7 @@ package com.wikantik.rest;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.wikantik.api.core.Engine;
 import com.wikantik.wikilink.WikiLinkResolver;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.exceptions.ProviderException;
@@ -37,6 +38,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.Collection;
@@ -46,7 +50,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * REST servlet for listing pages.
+ * REST controller for listing pages.
  * <p>
  * Mapped to {@code /api/pages} (no path info). Handles:
  * <ul>
@@ -62,9 +66,10 @@ import java.util.Map;
  *   <li>{@code names} - Comma-separated page names (at most 50); returns only those that exist and are viewable</li>
  * </ul>
  */
+@RestController
+@RequestMapping( "/api/pages" )
 public class PageListResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( PageListResource.class );
 
     private static final int DEFAULT_LIMIT = 100;
@@ -72,7 +77,11 @@ public class PageListResource extends RestServletBase {
     /** D8: cap on {@code limit} to keep responses bounded; requests above this are rejected. */
     static final int MAX_LIMIT = 1_000;
 
-    @Override
+    public PageListResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 

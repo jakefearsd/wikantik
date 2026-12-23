@@ -63,6 +63,10 @@ class AdminDriftResourceTest {
 
     /** Test servlet: injects mocked subsystems, bypassing engine boot. */
     private final class Stub extends AdminDriftResource {
+        Stub() {
+            super( null );
+        }
+
         @Override protected WikiSubsystems getSubsystems() {
             final WikiSubsystems subs = Mockito.mock( WikiSubsystems.class );
             final PageGraphSubsystem.Services pg = new PageGraphSubsystem.Services(

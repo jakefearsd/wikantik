@@ -43,7 +43,7 @@ import java.util.stream.Stream;
  */
 @SpringBootConfiguration( proxyBeanMethods = false )
 @ImportAutoConfiguration( { TomcatServletWebServerAutoConfiguration.class, LifecycleAutoConfiguration.class } )
-@Import( EngineConfig.class )
+@Import( { EngineConfig.class, SpringMvcConfig.class } )
 public class WikantikApplication {
 
     private static final Logger LOG = LogManager.getLogger( WikantikApplication.class );

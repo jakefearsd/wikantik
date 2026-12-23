@@ -31,7 +31,6 @@ import com.wikantik.audit.AuditService;
 import com.wikantik.auth.AuthorizationManager;
 import com.wikantik.auth.DefaultAuthorizationManager;
 import com.wikantik.auth.DatabasePolicy;
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -96,10 +95,7 @@ class AdminPolicyAuditTest {
         f.setAccessible( true );
         f.set( engine, new com.wikantik.audit.AuditWiringHelper.Wired( auditService, null, null, null, null ) );
 
-        servlet = new AdminPolicyResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        servlet = new AdminPolicyResource( engine );
     }
 
     @AfterEach

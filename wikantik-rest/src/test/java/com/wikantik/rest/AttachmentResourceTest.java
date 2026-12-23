@@ -32,7 +32,6 @@ import com.wikantik.api.spi.Wiki;
 import com.wikantik.api.managers.AttachmentManager;
 import com.wikantik.api.managers.PageManager;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
@@ -76,10 +75,7 @@ class AttachmentResourceTest {
         engine.saveText( "RestRealSysPage", "A real system page." );
         realAttachmentManager = engine.getManager( AttachmentManager.class );
 
-        servlet = new AttachmentResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        servlet = new AttachmentResource( engine );
     }
 
     @AfterAll

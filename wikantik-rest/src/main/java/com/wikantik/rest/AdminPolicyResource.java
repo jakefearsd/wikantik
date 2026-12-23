@@ -20,6 +20,7 @@ package com.wikantik.rest;
 
 import com.google.gson.JsonObject;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.auth.AuthorizationManager;
 import com.wikantik.auth.DatabasePolicy;
 import com.wikantik.auth.DefaultAuthorizationManager;
@@ -30,6 +31,12 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.sql.SQLException;
@@ -39,7 +46,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * REST servlet for admin policy grant management.
+ * REST controller for admin policy grant management.
  * <p>
  * Mapped to {@code /admin/policy/*}. All requests are pre-authorized by
  * {@link AdminAuthFilter}. Handles:
@@ -50,10 +57,15 @@ import java.util.Map;
  *   <li>{@code DELETE /admin/policy/{id}} — delete a grant</li>
  * </ul>
  */
+@RestController
+@RequestMapping( { "/admin/policy/**", "/admin/policy" } )
 public class AdminPolicyResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminPolicyResource.class );
+
+    public AdminPolicyResource( final Engine engine ) {
+        super( engine );
+    }
 
     @Override
     protected boolean isCrossOriginAllowed() {
@@ -72,7 +84,7 @@ public class AdminPolicyResource extends RestServletBase {
         return null;
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 
@@ -84,14 +96,14 @@ public class AdminPolicyResource extends RestServletBase {
         handleListGrants( response );
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 
         handleCreateGrant( request, response );
     }
 
-    @Override
+    @PutMapping
     protected void doPut( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 
@@ -103,7 +115,7 @@ public class AdminPolicyResource extends RestServletBase {
         handleUpdateGrant( request, response, idStr );
     }
 
-    @Override
+    @DeleteMapping
     protected void doDelete( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 

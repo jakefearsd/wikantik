@@ -21,7 +21,6 @@ package com.wikantik.rest;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.wikantik.WikiEngine;
-import com.wikantik.api.core.Engine;
 import com.wikantik.api.eval.RetrievalMode;
 import com.wikantik.api.eval.RetrievalQualityRunner;
 import com.wikantik.api.eval.RetrievalRunResult;
@@ -61,8 +60,7 @@ class AdminRetrievalQualityResourceTest {
         runner = mock( RetrievalQualityRunner.class );
         engine = mock( WikiEngine.class );
         when( engine.getManager( RetrievalQualityRunner.class ) ).thenReturn( runner );
-        resource = new AdminRetrievalQualityResource();
-        resource.setEngineForTesting( engine );
+        resource = new AdminRetrievalQualityResource( engine );
     }
 
     private static RetrievalRunResult sample( final long id, final RetrievalMode m ) {

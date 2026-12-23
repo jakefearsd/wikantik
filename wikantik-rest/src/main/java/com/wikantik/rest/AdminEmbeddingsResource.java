@@ -30,6 +30,10 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.sql.DataSource;
 import java.io.IOException;
@@ -46,12 +50,17 @@ import java.util.Map;
  *   <li>{@code POST /admin/embeddings/backfill-frontmatter} — start the backfill</li>
  * </ul>
  */
+@RestController
+@RequestMapping( "/admin/embeddings/**" )
 public class AdminEmbeddingsResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminEmbeddingsResource.class );
 
-    private transient volatile FrontmatterBackfillAdminHandlers frontmatterHandlers;
+    private volatile FrontmatterBackfillAdminHandlers frontmatterHandlers;
+
+    public AdminEmbeddingsResource( final Engine engine ) {
+        super( engine );
+    }
 
     @Override
     protected boolean isCrossOriginAllowed() {
@@ -99,7 +108,7 @@ public class AdminEmbeddingsResource extends RestServletBase {
         }
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         final String resource = firstSegment( request, response );
         if ( resource == null ) {
@@ -113,7 +122,7 @@ public class AdminEmbeddingsResource extends RestServletBase {
         }
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         final String resource = firstSegment( request, response );
         if ( resource == null ) {

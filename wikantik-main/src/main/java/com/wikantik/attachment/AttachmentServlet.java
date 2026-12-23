@@ -34,6 +34,11 @@ import org.apache.commons.fileupload2.core.FileUploadException;
 import org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletFileUpload;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RestController;
 import com.wikantik.api.managers.AttachmentManager;
 import com.wikantik.core.subsystem.CoreSubsystemBridge;
 import com.wikantik.api.core.Attachment;
@@ -50,6 +55,7 @@ import com.wikantik.auth.AuthorKeys;
 import com.wikantik.auth.AuthorizationManager;
 import com.wikantik.auth.permissions.PermissionFactory;
 import com.wikantik.auth.subsystem.AuthSubsystemBridge;
+import com.wikantik.http.mvc.HttpController;
 import com.wikantik.page.subsystem.PageSubsystemBridge;
 import com.wikantik.i18n.InternationalizationManager;
 import com.wikantik.preferences.Preferences;
@@ -57,33 +63,30 @@ import com.wikantik.ui.progress.ProgressManager;
 import com.wikantik.util.HttpUtil;
 import com.wikantik.util.TextUtil;
 
-import jakarta.servlet.ServletConfig;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 
 /**
- *  This is the chief JSPWiki attachment management servlet.  It is used for
+ *  This is the chief JSPWiki attachment management controller.  It is used for
  *  both uploading new content and downloading old content.  It can handle
  *  most common cases, e.g. check for modifications and return 304's as necessary.
  *  <p>
  *  Authentication is done using JSPWiki's normal AAA framework.
  *  <p>
- *  This servlet is also capable of managing dynamically created attachments.
+ *  This controller is also capable of managing dynamically created attachments.
  *
  *
  *  @since 1.9.45.
  */
-public class AttachmentServlet extends HttpServlet {
+@RestController
+@RequestMapping( "/attach/**" )
+public class AttachmentServlet extends HttpController {
 
-    private static final long serialVersionUID = 3257282552187531320L;
-
-    private transient Engine engine;
-    private transient AttachmentManager attachmentManager;
-    private transient AuthorizationManager authorizationManager;
-    private transient ProgressManager progressManager;
+    private final Engine engine;
+    private final AttachmentManager attachmentManager;
+    private final AuthorizationManager authorizationManager;
+    private final ProgressManager progressManager;
 
     private static final Logger LOG = LogManager.getLogger( AttachmentServlet.class );
     private static final String HDR_VERSION = "version";
@@ -110,21 +113,10 @@ public class AttachmentServlet extends HttpServlet {
         this.progressManager = progressManager;
     }
 
-    /**
-     *  Default constructor used by the servlet container.
-     */
-    public AttachmentServlet() {
-    }
-
-    /**
-     *  Initializes the servlet from Engine properties.
-     */
-    @Override
-    public void init( final ServletConfig config ) throws ServletException {
-        engine = Wiki.engine().find( config );
-        attachmentManager = PageSubsystemBridge.fromLegacyEngine( engine ).attachments();
-        authorizationManager = AuthSubsystemBridge.fromLegacyEngine( engine ).authorization();
-        progressManager = com.wikantik.core.subsystem.CoreSubsystemBridge.fromLegacyEngine( engine ).progressManager();
+    public AttachmentServlet( final Engine engine ) {
+        this( engine, PageSubsystemBridge.fromLegacyEngine( engine ).attachments(),
+              AuthSubsystemBridge.fromLegacyEngine( engine ).authorization(),
+              CoreSubsystemBridge.fromLegacyEngine( engine ).progressManager() );
         final Properties props = CoreSubsystemBridge.fromLegacyEngine( engine ).properties().asProperties();
         uploadPolicy = AttachmentUploadPolicy.fromProperties( props );
         // Uploads spool through DiskFileItemFactory with no repository, i.e. java.io.tmpdir; there is
@@ -150,7 +142,7 @@ public class AttachmentServlet extends HttpServlet {
 
     /**
      *  Sets the allowed/forbidden extension patterns and max upload size.
-     *  Package-private so unit tests can configure these without calling {@link #init}.
+     *  Package-private so unit tests can configure these without an engine.
      */
     void setUploadConstraints( final String[] allowedPatterns, final String[] forbiddenPatterns, final long maxSize ) {
         this.uploadPolicy = new AttachmentUploadPolicy( allowedPatterns, forbiddenPatterns, maxSize );
@@ -162,8 +154,7 @@ public class AttachmentServlet extends HttpServlet {
      *  @param req The servlet request
      *  @param res The servlet response
      */
-
-    @Override
+    @RequestMapping( method = RequestMethod.OPTIONS )
     protected void doOptions( final HttpServletRequest req, final HttpServletResponse res ) {
         res.setHeader( "Allow", "GET, PUT, POST, OPTIONS, PROPFIND, PROPPATCH, MOVE, COPY, DELETE");
         res.setStatus( HttpServletResponse.SC_OK );
@@ -175,7 +166,7 @@ public class AttachmentServlet extends HttpServlet {
      *
      */
     // Error messages here are English-only.
-    @Override
+    @GetMapping
     public void doGet( final HttpServletRequest  req, final HttpServletResponse res ) throws IOException {
         final Context context = createContext( req, ContextEnum.PAGE_ATTACH.getRequestContext() );
         final AttachmentManager mgr = attachmentManager;
@@ -308,13 +299,13 @@ public class AttachmentServlet extends HttpServlet {
      * Grabs mime/multipart data and stores it into the temporary area.
      * Uses other parameters to determine which name to store as.
      *
-     * <p>The input to this servlet is generated by an HTML FORM with
+     * <p>The input to this controller is generated by an HTML FORM with
      * two parts. The first, named 'page', is the WikiName identifier
      * for the parent file. The second, named 'content', is the binary
      * content of the file.
      *
      */
-    @Override
+    @PostMapping
     public void doPost( final HttpServletRequest req, final HttpServletResponse res ) throws IOException {
         try {
             final String nextPage = upload( req );

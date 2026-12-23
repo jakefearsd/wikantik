@@ -39,7 +39,7 @@ class AdminOverviewResourceTest {
 
         // The resource must tolerate a missing registry / services (test env):
         // every collector degrades gracefully rather than throwing out of doGet.
-        new AdminOverviewResource().doGetForTesting( Mockito.mock( jakarta.servlet.http.HttpServletRequest.class ), resp );
+        new AdminOverviewResource( null ).doGetForTesting( Mockito.mock( jakarta.servlet.http.HttpServletRequest.class ), resp );
 
         final JsonObject env = JsonParser.parseString( body.toString() ).getAsJsonObject();
         assertTrue( env.has( "data" ) );
@@ -55,7 +55,7 @@ class AdminOverviewResourceTest {
 
         // With no engine wired, the new collectors must degrade — never throw out of doGet.
         assertDoesNotThrow( () ->
-            new AdminOverviewResource().doGetForTesting(
+            new AdminOverviewResource( null ).doGetForTesting(
                 Mockito.mock( jakarta.servlet.http.HttpServletRequest.class ), resp ) );
 
         final JsonObject env = JsonParser.parseString( body.toString() ).getAsJsonObject();

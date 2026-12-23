@@ -19,6 +19,7 @@
 package com.wikantik.rest;
 
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.managers.ReferenceManager;
 
 import jakarta.servlet.ServletException;
@@ -27,6 +28,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.Collection;
@@ -35,19 +39,24 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * REST servlet for outbound links (pages this page refers to).
+ * REST controller for outbound links (pages this page refers to).
  * <p>
  * Mapped to {@code /api/outbound-links/*}. Handles:
  * <ul>
  *   <li>{@code GET /api/outbound-links/PageName} - List pages this page links to</li>
  * </ul>
  */
+@RestController
+@RequestMapping( "/api/outbound-links/**" )
 public class OutboundLinksResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( OutboundLinksResource.class );
 
-    @Override
+    public OutboundLinksResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 

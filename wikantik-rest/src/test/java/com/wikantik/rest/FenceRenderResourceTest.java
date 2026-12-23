@@ -26,11 +26,9 @@ import com.wikantik.TestEngine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.spi.Wiki;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -267,10 +265,7 @@ class FenceRenderResourceTest {
         props.setProperty( "wikantik.fences.plantuml.enabled", "false" );
         final TestEngine off = new TestEngine( props );
         try {
-            final FenceRenderResource s = new FenceRenderResource();
-            final ServletConfig config = Mockito.mock( ServletConfig.class );
-            Mockito.doReturn( off.getServletContext() ).when( config ).getServletContext();
-            s.init( config );
+            final FenceRenderResource s = new FenceRenderResource( off );
 
             final Reply r = post( s, "render", body( "plantuml", CLASS_DIAGRAM ), true );
 
@@ -297,13 +292,9 @@ class FenceRenderResourceTest {
                 "plantuml".equals( inv.getArgument( 0 ) ) ? Optional.of( drawer ) : Optional.empty() );
         final WikiSubsystems subsystems = Mockito.mock( WikiSubsystems.class, Mockito.RETURNS_DEEP_STUBS );
         Mockito.when( subsystems.rendering().renderingManager() ).thenReturn( rm );
-        final FenceRenderResource s = new FenceRenderResource() {
-            private static final long serialVersionUID = 1L;
+        final FenceRenderResource s = new FenceRenderResource( engine ) {
             @Override protected WikiSubsystems getSubsystems() { return subsystems; }
         };
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        s.init( config );
         return s;
     }
 
@@ -355,7 +346,7 @@ class FenceRenderResourceTest {
         Mockito.doReturn( new PrintWriter( new StringWriter() ) ).when( response ).getWriter();
 
         try ( final MockedStatic< Wiki > wiki = mockWikiSession( session ) ) {
-            servlet.service( request, response );
+            RestTestSupport.service( servlet, request, response );
         }
 
         Mockito.verify( response, Mockito.never() ).setHeader( Mockito.eq( "Access-Control-Allow-Origin" ), Mockito.anyString() );

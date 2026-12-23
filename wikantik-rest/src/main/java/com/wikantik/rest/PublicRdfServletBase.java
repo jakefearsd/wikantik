@@ -18,6 +18,7 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.ontology.OntologyModelManager;
 import com.wikantik.ontology.runtime.OntologyRebuildCoordinator;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,7 +27,9 @@ import jakarta.servlet.http.HttpServletResponse;
 /** Base for the public read-only RDF endpoints: model accessor + permissive (credential-less) CORS. */
 public abstract class PublicRdfServletBase extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
+    protected PublicRdfServletBase( final Engine engine ) {
+        super( engine );
+    }
 
     /** The materialized PUBLIC dataset manager, or null if the ontology runtime is unavailable. */
     protected OntologyModelManager modelManager() {

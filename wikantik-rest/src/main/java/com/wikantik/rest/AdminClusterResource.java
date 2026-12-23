@@ -18,6 +18,7 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.pagegraph.StructuralIndexService;
@@ -34,6 +35,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -59,12 +63,17 @@ import java.util.Map;
  *
  *  <p>Protected by {@code AdminAuthFilter} (the {@code /admin/*} filter mapping).</p>
  */
+@RestController
+@RequestMapping( "/admin/clusters/**" )
 public class AdminClusterResource extends RestServletBase {
 
-    private static final long   serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminClusterResource.class );
 
-    @Override
+    public AdminClusterResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final String action = extractPathParam( request );

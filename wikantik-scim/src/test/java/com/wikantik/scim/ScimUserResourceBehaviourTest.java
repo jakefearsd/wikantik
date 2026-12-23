@@ -41,7 +41,6 @@ import java.io.PrintWriter;
 import java.io.Serializable;
 import java.io.StringReader;
 import java.io.StringWriter;
-import java.lang.reflect.Field;
 import java.security.Principal;
 import java.util.Date;
 import java.util.HashMap;
@@ -70,7 +69,6 @@ class ScimUserResourceBehaviourTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        resource = new ScimUserResource();
         engine = mock( WikiEngine.class );
         final UserManager um = mock( UserManager.class );
         db = mock( UserDatabase.class );
@@ -78,9 +76,7 @@ class ScimUserResourceBehaviourTest {
         when( engine.getManager( UserManager.class ) ).thenReturn( um );
         when( um.getUserDatabase() ).thenReturn( db );
         when( engine.getAuditService() ).thenReturn( audit );
-        final Field f = ScimUserResource.class.getDeclaredField( "engine" );
-        f.setAccessible( true );
-        f.set( resource, engine );
+        resource = new ScimUserResource( engine );
 
         req = mock( HttpServletRequest.class );
         resp = mock( HttpServletResponse.class );
@@ -338,14 +334,14 @@ class ScimUserResourceBehaviourTest {
         when( req.getMethod() ).thenReturn( "PUT" );
         when( req.getPathInfo() ).thenReturn( "/" + id );
         body( json );
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
     }
 
     private void patch( final String id, final String json ) throws Exception {
         when( req.getMethod() ).thenReturn( "PATCH" );
         when( req.getPathInfo() ).thenReturn( "/" + id );
         body( json );
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
     }
 
     @Test
@@ -472,7 +468,7 @@ class ScimUserResourceBehaviourTest {
         when( db.findByUid( "nope" ) ).thenThrow( new NoSuchPrincipalException( "nope" ) );
         when( req.getMethod() ).thenReturn( "PATCH" );
         when( req.getPathInfo() ).thenReturn( "/nope" );
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
         verify( resp ).setStatus( 404 );
         verify( req, never() ).getReader();
         assertTrue( responseJson().get( "detail" ).getAsString().contains( "nope" ) );

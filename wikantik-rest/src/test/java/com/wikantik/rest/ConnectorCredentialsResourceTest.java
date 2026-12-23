@@ -18,6 +18,7 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.api.core.Engine;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -65,6 +66,10 @@ class ConnectorCredentialsResourceTest {
     /** Test servlet subclass that injects the mocked store (or none, to simulate "disabled")
      *  and the mocked {@link ConnectorConfigService} used for the post-mutation rebuild. */
     private final class Stub extends ConnectorCredentialsResource {
+        Stub( final Engine engine ) {
+            super( engine );
+        }
+
         @Override
         protected CredentialStore resolveStore() {
             return store;
@@ -80,19 +85,18 @@ class ConnectorCredentialsResourceTest {
         store = mock( CredentialStore.class );
         when( store.enabled() ).thenReturn( true );
         configService = mock( ConnectorConfigService.class );
-        servlet = new Stub();
         req  = mock( HttpServletRequest.class );
         resp = mock( HttpServletResponse.class );
         body = new StringWriter();
         when( resp.getWriter() ).thenReturn( new PrintWriter( body ) );
 
         // Mutation routes (POST/DELETE) audit via getEngine() instanceof WikiEngine exactly like
-        // ConnectorAdminResource — inject a mock WikiEngine via the protected setEngine() accessor
-        // (RestServletBase, same package) so those tests can assert on the recorded entry.
+        // ConnectorAdminResource — pass a mock WikiEngine
+        // so those tests can assert on the recorded entry.
         wikiEngine = mock( WikiEngine.class );
         auditService = mock( AuditService.class );
         when( wikiEngine.getAuditService() ).thenReturn( auditService );
-        servlet.setEngine( wikiEngine );
+        servlet = new Stub( wikiEngine );
 
         final Principal principal = mock( Principal.class );
         when( principal.getName() ).thenReturn( "admin" );

@@ -28,6 +28,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.List;
@@ -49,15 +53,15 @@ import java.util.Optional;
  * runner not wired), 400 on bad mode / missing fields, 200 with a
  * {@code data} envelope on success.</p>
  */
+@RestController
+@RequestMapping( { "/admin/retrieval-quality", "/admin/retrieval-quality/**" } )
 public class AdminRetrievalQualityResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminRetrievalQualityResource.class );
 
-    // setEngineForTesting also calls setEngine() so that getSubsystems() (which calls
-    // getEngine() on RestServletBase) sees the test engine and can build the synthetic
-    // WikiSubsystems bundle via KnowledgeSubsystemBridge.fromLegacyEngine().
-    void setEngineForTesting( final Engine engine ) { setEngine( engine ); }
+    public AdminRetrievalQualityResource( final Engine engine ) {
+        super( engine );
+    }
 
     /** Wire names of the modes a new run may use (retired modes excluded), comma-separated. */
     private static String validModes() {
@@ -67,7 +71,7 @@ public class AdminRetrievalQualityResource extends RestServletBase {
             .collect( java.util.stream.Collectors.joining( ", " ) );
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final RetrievalQualityRunner runner = getSubsystems().knowledge().retrievalQualityRunner();
         if ( runner == null ) {
@@ -106,7 +110,7 @@ public class AdminRetrievalQualityResource extends RestServletBase {
         resp.getWriter().write( GSON.toJson( envelope ) );
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         // Only /run is supported under POST.
         final String path = req.getPathInfo();

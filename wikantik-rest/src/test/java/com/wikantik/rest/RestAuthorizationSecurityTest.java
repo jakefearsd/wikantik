@@ -26,7 +26,6 @@ import com.wikantik.HttpMockFactory;
 import com.wikantik.TestEngine;
 import com.wikantik.api.managers.PageManager;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -74,10 +73,7 @@ class RestAuthorizationSecurityTest {
         final Properties props = TestEngine.getTestProperties();
         engine = new TestEngine( props );
 
-        servlet = new PageResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        servlet = new PageResource( engine );
     }
 
     @AfterEach
@@ -203,10 +199,7 @@ class RestAuthorizationSecurityTest {
         engine.saveText( "SecTestAttPage", "[{ALLOW view Admin}]\nRestricted." );
 
         // Set up an AttachmentResource servlet
-        final AttachmentResource attachServlet = new AttachmentResource();
-        final ServletConfig attConfig = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( attConfig ).getServletContext();
-        attachServlet.init( attConfig );
+        final AttachmentResource attachServlet = new AttachmentResource( engine );
 
         final HttpSession httpSession = Mockito.mock( HttpSession.class );
         Mockito.doReturn( "anon-att-session-" + System.nanoTime() ).when( httpSession ).getId();
@@ -242,7 +235,7 @@ class RestAuthorizationSecurityTest {
         engine.saveText( "SecTestDiffAcl", "[{ALLOW view Admin}]\nRestricted secret xyzzy123." );
         engine.saveText( "SecTestDiffAcl", "[{ALLOW view Admin}]\nRestricted secret xyzzy123 revised." );
 
-        final DiffResource diff = initServlet( new DiffResource() );
+        final DiffResource diff = new DiffResource( engine );
         final HttpServletRequest req = anonRequest( "/api/diff/SecTestDiffAcl", "/SecTestDiffAcl" );
         Mockito.doReturn( "1" ).when( req ).getParameter( "from" );
         Mockito.doReturn( "2" ).when( req ).getParameter( "to" );
@@ -271,7 +264,7 @@ class RestAuthorizationSecurityTest {
     void testAclRestrictedPageDeniesAnonymousHistory() throws Exception {
         engine.saveText( "SecTestHistAcl", "[{ALLOW view Admin}]\nRestricted." );
 
-        final HistoryResource hist = initServlet( new HistoryResource() );
+        final HistoryResource hist = new HistoryResource( engine );
         final HttpServletRequest req = anonRequest( "/api/history/SecTestHistAcl", "/SecTestHistAcl" );
 
         final HttpServletResponse resp = HttpMockFactory.createHttpResponse();
@@ -295,7 +288,7 @@ class RestAuthorizationSecurityTest {
     void testAclRestrictedPageDeniesAnonymousBacklinks() throws Exception {
         engine.saveText( "SecTestBacklinkAcl", "[{ALLOW view Admin}]\nRestricted." );
 
-        final BacklinksResource bl = initServlet( new BacklinksResource() );
+        final BacklinksResource bl = new BacklinksResource( engine );
         final HttpServletRequest req = anonRequest( "/api/backlinks/SecTestBacklinkAcl", "/SecTestBacklinkAcl" );
 
         final HttpServletResponse resp = HttpMockFactory.createHttpResponse();
@@ -321,7 +314,7 @@ class RestAuthorizationSecurityTest {
         engine.saveText( "SecTestRecentPublic", "Public recent content." );
         engine.saveText( "SecTestRecentAcl", "[{ALLOW view Admin}]\nRestricted recent content." );
 
-        final RecentChangesResource rc = initServlet( new RecentChangesResource() );
+        final RecentChangesResource rc = new RecentChangesResource( engine );
         final HttpServletRequest req = anonRequest( "/api/recent-changes", null );
 
         final HttpServletResponse resp = HttpMockFactory.createHttpResponse();
@@ -347,7 +340,7 @@ class RestAuthorizationSecurityTest {
         engine.saveText( "SecTestListPublic", "Public list content." );
         engine.saveText( "SecTestListAcl", "[{ALLOW view Admin}]\nRestricted list content." );
 
-        final PageListResource pl = initServlet( new PageListResource() );
+        final PageListResource pl = new PageListResource( engine );
         final HttpServletRequest req = anonRequest( "/api/pages", null );
 
         final HttpServletResponse resp = HttpMockFactory.createHttpResponse();
@@ -365,14 +358,6 @@ class RestAuthorizationSecurityTest {
     }
 
     // ===== Helper methods =====
-
-    /** Initialises a servlet against the test engine's servlet context. */
-    private < T extends jakarta.servlet.http.HttpServlet > T initServlet( final T servlet ) throws Exception {
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
-        return servlet;
-    }
 
     /**
      * Builds a request backed by a fresh (not-logged-in) HttpSession id. {@code pathInfo}

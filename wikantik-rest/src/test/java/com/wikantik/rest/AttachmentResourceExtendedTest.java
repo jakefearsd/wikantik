@@ -23,10 +23,8 @@ import com.google.gson.JsonObject;
 import com.wikantik.HttpMockFactory;
 import com.wikantik.TestEngine;
 import com.wikantik.auth.SessionMonitor;
-import com.wikantik.api.core.Attachment;
 import com.wikantik.api.managers.AttachmentManager;
 import com.wikantik.api.spi.Wiki;
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -62,10 +60,7 @@ class AttachmentResourceExtendedTest {
         engine = new TestEngine( props );
         engine.saveText( "ExtAttachPage", "Page for extended attachment tests." );
 
-        servlet = new AttachmentResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        servlet = new AttachmentResource( engine );
 
         // Evict the admin session so tests start from an anonymous state by default.
         anonymizeMockSession();

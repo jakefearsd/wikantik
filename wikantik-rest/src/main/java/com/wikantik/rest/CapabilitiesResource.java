@@ -30,6 +30,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -40,7 +43,7 @@ import java.util.Properties;
 import java.util.function.Function;
 
 /**
- * REST servlet exposing which optional subsystems are enabled for this
+ * REST controller exposing which optional subsystems are enabled for this
  * deployment, so the React SPA can gate its own navigation/UI before the
  * user has even logged in.
  *
@@ -60,9 +63,10 @@ import java.util.function.Function;
  * effective-enablement formula (a parity test in
  * {@code CapabilitiesResourceTest} guards against the two drifting apart).
  */
+@RestController
+@RequestMapping( "/api/capabilities" )
 public class CapabilitiesResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( CapabilitiesResource.class );
 
     /**
@@ -82,14 +86,18 @@ public class CapabilitiesResource extends RestServletBase {
     public static final String PROP_CITATIONS_ENABLED = "wikantik.citations.enabled";
 
     /** Where the collaboration registry comes from; tests swap it. */
-    private transient Function< Engine, Optional< CollabSessionRegistry > > collabRegistry = CollabWiring::registryFor;
+    private Function< Engine, Optional< CollabSessionRegistry > > collabRegistry = CollabWiring::registryFor;
+
+    public CapabilitiesResource( final Engine engine ) {
+        super( engine );
+    }
 
     /** For tests: the registry lookup ({@code null} restores the engine's). */
     void collabRegistry( final Function< Engine, Optional< CollabSessionRegistry > > lookup ) {
         this.collabRegistry = lookup == null ? CollabWiring::registryFor : lookup;
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 

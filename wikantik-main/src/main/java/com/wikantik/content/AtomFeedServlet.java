@@ -18,21 +18,23 @@
  */
 package com.wikantik.content;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Locale;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import com.wikantik.WikiContext;
 import com.wikantik.api.core.Context;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.api.frontmatter.FrontmatterParser;
 import com.wikantik.api.managers.PageManager;
+import com.wikantik.http.mvc.HttpController;
 import com.wikantik.page.subsystem.PageSubsystemBridge;
 import com.wikantik.core.subsystem.CoreSubsystemBridge;
 import com.wikantik.util.BaseUrlResolver;
@@ -60,9 +62,10 @@ import java.util.TimeZone;
  * <p>Each entry includes frontmatter-derived {@code <summary>} and {@code <category>} tags
  * when available.
  */
-public class AtomFeedServlet extends HttpServlet {
+@RestController
+@RequestMapping( "/feed.xml" )
+public class AtomFeedServlet extends HttpController {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AtomFeedServlet.class );
 
     private static final int DEFAULT_COUNT = 20;
@@ -74,14 +77,12 @@ public class AtomFeedServlet extends HttpServlet {
     /** Property for explicit feed base URL (mirrors sitemap property pattern). */
     public static final String PROP_FEED_BASE_URL = "wikantik.feed.baseURL";
 
-    private transient Engine engine;
-    private String configuredBaseUrl;
-    private transient com.wikantik.ui.SeoPolicy seoPolicy = com.wikantik.ui.SeoPolicy.none();
+    private final Engine engine;
+    private final String configuredBaseUrl;
+    private final com.wikantik.ui.SeoPolicy seoPolicy;
 
-    @Override
-    public void init( final ServletConfig config ) throws ServletException {
-        super.init( config );
-        engine = Wiki.engine().find( config );
+    public AtomFeedServlet( final Engine engine ) {
+        this.engine = engine;
 
         final Properties props = CoreSubsystemBridge.fromLegacyEngine( engine ).properties().asProperties();
         configuredBaseUrl = TextUtil.getStringProperty( props, PROP_FEED_BASE_URL, null );
@@ -91,7 +92,7 @@ public class AtomFeedServlet extends HttpServlet {
     }
 
     @SuppressWarnings( "PMD.CloseResource" ) // PrintWriter from HttpServletResponse is container-managed; closing it is harmful.
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp )
             throws ServletException, IOException {
 

@@ -33,26 +33,9 @@ import java.util.regex.Pattern;
  * resolved domain service, some take the matched path plus request/response), so one shared functional interface would
  * need lossy adapters. Used by {@link AdminContentResource}, {@link AdminUserResource} and {@link AuthResource}.
  *
- * <p><b>Which table.</b> This class matches a raw path string, so a servlet whose path carries a name that
- * contains {@code /} can use it. A servlet whose every path is literal segments and ids should use
+ * <p><b>Which table.</b> This class matches a raw path string, so a controller whose path carries a name that
+ * contains {@code /} can use it. A controller whose every path is literal segments and ids should use
  * {@link SegmentRouteTable}, which captures {@code {}} segments and matches by method.
- *
- * <p><b>Serialization.</b> Servlets are {@link java.io.Serializable} (inherited from {@code HttpServlet}), but a table
- * built from method references/lambdas that close over live subsystem accessors is not. Java resets
- * {@code transient} fields to {@code null} on deserialization and does <em>not</em> re-run field initializers, so the
- * table must be rebuilt lazily on first use rather than assumed present:
- * <pre>{@code
- * private transient PathRouteTable<MyAction> routes;
- *
- * private PathRouteTable<MyAction> routes() {
- *     if ( routes == null ) {
- *         routes = PathRouteTable.<MyAction>builder()
- *             .exact( "foo", ( req, resp ) -> handleFoo( req, resp ) )
- *             .build();
- *     }
- *     return routes;
- * }
- * }</pre>
  */
 final class PathRouteTable< A > {
 

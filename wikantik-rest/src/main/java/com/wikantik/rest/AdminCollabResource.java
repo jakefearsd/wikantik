@@ -20,6 +20,7 @@ package com.wikantik.rest;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.AuthorKeys;
@@ -31,6 +32,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -57,20 +62,22 @@ import java.util.function.Function;
  * <p>Every response is {@code Cache-Control: no-store}; 503 {@code collab-disabled} when no collaboration registry is
  * wired.</p>
  */
+@RestController
+@RequestMapping( "/admin/collab/**" )
 public class AdminCollabResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminCollabResource.class );
     private static final String DRAFTS = "/drafts";
     private static final String STORE = "store";
 
-    private final transient CollabSessionRegistry fixedRegistry;
+    private final CollabSessionRegistry fixedRegistry;
     /** True when the registry was handed in (tests); otherwise it is read from the engine per request. */
     private final boolean registryFixed;
-    private final transient Function< String, String > displayName;
-    private final transient Function< HttpServletRequest, String > adminKey;
+    private final Function< String, String > displayName;
+    private final Function< HttpServletRequest, String > adminKey;
 
-    public AdminCollabResource() {
+    public AdminCollabResource( final Engine engine ) {
+        super( engine );
         this.fixedRegistry = null;
         this.registryFixed = false;
         this.displayName = null;
@@ -80,6 +87,7 @@ public class AdminCollabResource extends RestServletBase {
     /** For tests: a fixed registry (null: none wired), the login-to-display-name lookup and the caller's login. */
     AdminCollabResource( final CollabSessionRegistry registry, final Function< String, String > displayName,
                          final Function< HttpServletRequest, String > adminKey ) {
+        super( null );
         this.fixedRegistry = registry;
         this.registryFixed = true;
         this.displayName = displayName;
@@ -111,7 +119,7 @@ public class AdminCollabResource extends RestServletBase {
         return AuthorKeys.authorKeyFor( session );
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         CollabWire.noStore( response );
         if( !DRAFTS.equals( request.getPathInfo() ) ) {
@@ -160,7 +168,7 @@ public class AdminCollabResource extends RestServletBase {
         return i == null ? null : i.toString();
     }
 
-    @Override
+    @DeleteMapping
     protected void doDelete( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         CollabWire.noStore( response );
         final String path = request.getPathInfo();

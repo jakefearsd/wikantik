@@ -50,7 +50,7 @@ import java.util.Map;
 /**
  * The read side of {@code /api/pages/{name}}: the page payload ({@code GET}, with optional rendered HTML or a pinned
  * version) and its {@code /similar} sub-resource; {@code /preview} and {@code /embed} are {@link PagePreviewHandler}'s. Lives outside
- * {@link PageResource} to keep that servlet's complexity in check.
+ * {@link PageResource} to keep that controller's complexity in check.
  */
 final class PageReadHandler {
 

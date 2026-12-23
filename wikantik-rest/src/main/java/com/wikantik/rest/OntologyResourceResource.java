@@ -20,6 +20,7 @@ package com.wikantik.rest;
 
 import java.io.IOException;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.ontology.Iris;
 import com.wikantik.ontology.OntologyModelManager;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,6 +28,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.jena.rdf.model.Model;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFDataMgr;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Per-resource RDF dereferencing: GET /id/{type}/{id} -> the resource's named graph. Only the
@@ -35,13 +39,17 @@ import org.apache.jena.riot.RDFDataMgr;
  * Public and unauthenticated by design (see {@link PublicRdfServletBase}); 400 for a path without a type,
  * 503 while the ontology is not wired. JSON-LD when {@code Accept} contains {@code json}, else Turtle.
  */
+@RestController
+@RequestMapping( "/id/**" )
 public class OntologyResourceResource extends PublicRdfServletBase {
-
-    private static final long serialVersionUID = 1L;
 
     private static final java.util.Set< String > SERVED_TYPES = java.util.Set.of( "page", "concept" );
 
-    @Override
+    public OntologyResourceResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final OntologyModelManager mgr = modelManager();
         if ( mgr == null ) {

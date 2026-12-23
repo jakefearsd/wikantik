@@ -37,8 +37,8 @@ import java.util.function.Function;
 /**
  * {@code POST /admin/users/bulk-action} for {@link AdminUserResource}: lock, unlock, delete and add-to-group over a
  * list of logins. Invariants: one failing id never aborts the rest; a group problem is a request-level 400/500
- * (not a per-id failure); the actor's own login is never bulk-deleted. The per-login locks go through the servlet's
- * package methods so a spied servlet is still honoured. Logs under {@link AdminUserResource}'s logger name.
+ * (not a per-id failure); the actor's own login is never bulk-deleted. The per-login locks go through the controller's
+ * package methods so a spied controller is still honoured. Logs under {@link AdminUserResource}'s logger name.
  *
  * <p>Request body:
  * {@code { "action": "lock"|"unlock"|"delete"|"add-to-group", "ids": ["bob","alice"], "group": "editors" }}

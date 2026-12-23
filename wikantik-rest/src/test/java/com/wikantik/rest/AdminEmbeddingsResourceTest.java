@@ -53,7 +53,7 @@ class AdminEmbeddingsResourceTest {
         engine = TestEngine.build();
         stats = Mockito.mock( EmbeddingIndexStatsRepository.class );
         config = null;
-        servlet = RestTestSupport.initServlet( () -> new AdminEmbeddingsResource() {
+        servlet = RestTestSupport.initServlet( e -> new AdminEmbeddingsResource( e ) {
             @Override EmbeddingConfig embeddingConfig() { return config; }
             @Override EmbeddingIndexStatsRepository buildStatsRepository() { return stats; }
         }, engine );

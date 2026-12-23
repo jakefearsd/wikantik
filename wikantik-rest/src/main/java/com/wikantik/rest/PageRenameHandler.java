@@ -37,7 +37,7 @@ import java.util.Map;
 
 /**
  * {@code POST /api/pages/{name}/rename}: renames a page, optionally rewriting the pages that link to it. Lives outside
- * {@link PageResource} to keep that servlet's complexity in check.
+ * {@link PageResource} to keep that controller's complexity in check.
  */
 final class PageRenameHandler {
 

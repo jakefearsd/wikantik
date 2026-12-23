@@ -19,6 +19,7 @@
 package com.wikantik.rest;
 
 import com.google.gson.JsonObject;
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.audit.AuditOutcome;
@@ -32,6 +33,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.sql.SQLException;
@@ -61,9 +67,10 @@ import java.util.function.Function;
  * {@code not_active}) and whose outcome is SUCCESS, DENIED (refused) or FAILURE (database error). The step-down is also recorded by the {@code ha.stepped_down} event (reason {@code step_down}).
  * An accepted step-down is audited when it is accepted, since the process exits at the end of the handover.</p>
  */
+@RestController
+@RequestMapping( { "/admin/ha", "/admin/ha/**" } )
 public class AdminHaResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminHaResource.class );
     private static final String STEP_DOWN = "/step-down";
     private static final String HOLD = "/hold";
@@ -72,8 +79,8 @@ public class AdminHaResource extends RestServletBase {
     private static final String EVENT_HOLD_CLEARED = "ha.hold_cleared";
     private static final String NOT_LEASE = "Not in lease mode";
 
-    private final transient Function< HttpServletRequest, String > adminKey;
-    private final transient AuditSink auditSink;
+    private final Function< HttpServletRequest, String > adminKey;
+    private final AuditSink auditSink;
 
     /** Records one admin audit entry: event type, the administrator's login, and the outcome label. */
     @FunctionalInterface
@@ -81,7 +88,8 @@ public class AdminHaResource extends RestServletBase {
         void record( String eventType, String actorLogin, String label, AuditOutcome outcome );
     }
 
-    public AdminHaResource() {
+    public AdminHaResource( final Engine engine ) {
+        super( engine );
         this.adminKey = null;
         this.auditSink = ( type, actor, label, outcome ) ->
                 RestAuditSupport.recordAdminAudit( getEngine(), type, actor, "ha", "lease", label, outcome );
@@ -94,6 +102,7 @@ public class AdminHaResource extends RestServletBase {
 
     /** For tests: the caller's login and where audit entries go. */
     AdminHaResource( final Function< HttpServletRequest, String > adminKey, final AuditSink auditSink ) {
+        super( null );
         this.adminKey = adminKey;
         this.auditSink = auditSink;
     }
@@ -112,7 +121,7 @@ public class AdminHaResource extends RestServletBase {
         return AuthorKeys.authorKeyFor( session );
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         response.setHeader( "Cache-Control", "no-store" );
         if( request.getPathInfo() != null && !"/".equals( request.getPathInfo() ) ) {
@@ -122,7 +131,7 @@ public class AdminHaResource extends RestServletBase {
         sendStatus( response );
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         response.setHeader( "Cache-Control", "no-store" );
         final String path = request.getPathInfo();
@@ -135,7 +144,7 @@ public class AdminHaResource extends RestServletBase {
         }
     }
 
-    @Override
+    @DeleteMapping
     protected void doDelete( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         response.setHeader( "Cache-Control", "no-store" );
         if( HOLD.equals( request.getPathInfo() ) ) {

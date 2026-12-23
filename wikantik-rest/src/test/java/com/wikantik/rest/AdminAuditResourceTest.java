@@ -97,8 +97,7 @@ class AdminAuditResourceTest {
         final WikiEngine engine = mock( WikiEngine.class );
         when( engine.getAuditService() ).thenReturn( auditService );
 
-        resource = new AdminAuditResource();
-        resource.setEngine( engine );   // protected accessor on RestServletBase — same package
+        resource = new AdminAuditResource( engine );
 
         req  = mock( HttpServletRequest.class );
         resp = mock( HttpServletResponse.class );
@@ -157,7 +156,7 @@ class AdminAuditResourceTest {
         final WikiEngine engine = mock( WikiEngine.class );
         when( engine.getAuditService() ).thenReturn( auditService );
         when( engine.getWikiProperties() ).thenReturn( props );
-        resource.setEngine( engine );
+        resource = new AdminAuditResource( engine );
         when( auditService.verifyChain( anyLong(), anyLong() ) ).thenReturn( Optional.empty() );
         when( req.getPathInfo() ).thenReturn( "/verify" );
         stubAllParamsNull();
@@ -171,7 +170,7 @@ class AdminAuditResourceTest {
     void auditServiceUnavailableReturns503() throws Exception {
         final WikiEngine engine = mock( WikiEngine.class );
         when( engine.getAuditService() ).thenReturn( null );
-        resource.setEngine( engine );
+        resource = new AdminAuditResource( engine );
 
         when( req.getPathInfo() ).thenReturn( null );
         stubAllParamsNull();
@@ -186,7 +185,7 @@ class AdminAuditResourceTest {
     void nonWikiEngineReturns503() throws Exception {
         // A plain Engine mock (not WikiEngine) fails the instanceof check → auditService() returns null
         final com.wikantik.api.core.Engine plainEngine = mock( com.wikantik.api.core.Engine.class );
-        resource.setEngine( plainEngine );
+        resource = new AdminAuditResource( plainEngine );
 
         when( req.getPathInfo() ).thenReturn( null );
         stubAllParamsNull();

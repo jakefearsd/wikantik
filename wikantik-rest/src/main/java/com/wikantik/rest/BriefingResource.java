@@ -29,6 +29,7 @@ import com.wikantik.api.briefing.ContextBriefing;
 import com.wikantik.api.briefing.ScopeMode;
 import com.wikantik.api.bundle.BundleCoverage;
 import com.wikantik.api.bundle.BundleSection;
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.querylog.ActorType;
 import com.wikantik.api.querylog.QueryLogService;
 import com.wikantik.api.querylog.SourceSurface;
@@ -42,6 +43,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -56,9 +60,10 @@ import java.util.Set;
  * plus an optional retrieval-driven prompt) and returns it as JSON, or as injection-ready markdown
  * with {@code format=md}. No answer synthesis (ADR-0001).
  */
+@RestController
+@RequestMapping( "/api/briefing" )
 public class BriefingResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( BriefingResource.class );
 
     private static final Gson BRIEFING_GSON = new GsonBuilder().serializeNulls().create();
@@ -66,6 +71,10 @@ public class BriefingResource extends RestServletBase {
     /** Every query parameter this endpoint reads; anything else is reported in the briefing's warnings. */
     private static final Set< String > KNOWN_PARAMETERS =
             Set.of( "pins", "clusters", "prompt", "budget", "scope_mode", "format" );
+
+    public BriefingResource( final Engine engine ) {
+        super( engine );
+    }
 
     /**
      * Resolves the briefing assembly service from the knowledge subsystem.
@@ -160,7 +169,7 @@ public class BriefingResource extends RestServletBase {
         return new ValidatedBriefingRequest( request, format );
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final ValidatedBriefingRequest validated = parseAndValidate( req, resp );
         if ( validated == null ) return;   // parseAndValidate already sent the 400

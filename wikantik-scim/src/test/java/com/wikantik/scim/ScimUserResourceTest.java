@@ -38,7 +38,6 @@ import java.io.BufferedReader;
 import java.io.PrintWriter;
 import java.io.StringReader;
 import java.io.StringWriter;
-import java.lang.reflect.Field;
 import java.security.Principal;
 import java.util.HashMap;
 import java.util.Map;
@@ -46,7 +45,6 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -67,8 +65,6 @@ class ScimUserResourceTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        resource = new ScimUserResource();
-
         mockEngine = mock( WikiEngine.class );
         mockUserManager = mock( UserManager.class );
         mockDb = mock( UserDatabase.class );
@@ -78,10 +74,7 @@ class ScimUserResourceTest {
         // AuditService returns null — auditRecord() guards on null, so it's a no-op
         when( mockEngine.getAuditService() ).thenReturn( null );
 
-        // Inject engine via reflection
-        final Field f = ScimUserResource.class.getDeclaredField( "engine" );
-        f.setAccessible( true );
-        f.set( resource, mockEngine );
+        resource = new ScimUserResource( mockEngine );
 
         req = mock( HttpServletRequest.class );
         resp = mock( HttpServletResponse.class );
@@ -389,7 +382,7 @@ class ScimUserResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"replace\",\"path\":\"displayName\",\"value\":\"Kim\"}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         assertGenericConflict();
     }
@@ -409,7 +402,7 @@ class ScimUserResourceTest {
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
         try ( MockedStatic< ProfileChangeNotifier > notifier = mockStatic( ProfileChangeNotifier.class ) ) {
-            resource.service( req, resp );
+            ScimDispatch.service( resource, req, resp );
             notifier.verify( () -> ProfileChangeNotifier.profileSaved( any(), eq( "ivy" ) ) );
         }
     }
@@ -428,7 +421,7 @@ class ScimUserResourceTest {
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
         try ( MockedStatic< ProfileChangeNotifier > notifier = mockStatic( ProfileChangeNotifier.class ) ) {
-            resource.service( req, resp );
+            ScimDispatch.service( resource, req, resp );
             notifier.verifyNoInteractions();
         }
     }
@@ -936,7 +929,7 @@ class ScimUserResourceTest {
         when( req.getMethod() ).thenReturn( "PATCH" );
         // pathInfo null → no id
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 400 );
         assertTrue( sw.toString().contains( "PATCH requires a user id" ) );
@@ -952,7 +945,7 @@ class ScimUserResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"replace\",\"path\":\"active\",\"value\":false}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 404 );
         assertTrue( sw.toString().contains( "User not found" ) );
@@ -964,7 +957,7 @@ class ScimUserResourceTest {
         when( req.getPathInfo() ).thenReturn( "/some-uid" );
         when( mockUserManager.getUserDatabase() ).thenReturn( null );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 503 );
         assertTrue( sw.toString().contains( "user database unavailable" ) );
@@ -983,7 +976,7 @@ class ScimUserResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"replace\",\"path\":\"emails[type eq \\\"work\\\"].value\",\"value\":\"x@y.com\"}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 400 );
         assertTrue( sw.toString().contains( "invalidPath" ) );
@@ -1002,7 +995,7 @@ class ScimUserResourceTest {
         final String body = "{\"schemas\":[\"urn:ietf:params:scim:api:messages:2.0:PatchOp\"]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 400 );
         assertTrue( sw.toString().contains( "invalidPath" ) );
@@ -1023,7 +1016,7 @@ class ScimUserResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"replace\",\"path\":\"displayName\",\"value\":\"Helen New\"}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( p ).setWikiName( "Helen New" );
         verify( mockDb ).save( p );
@@ -1048,7 +1041,7 @@ class ScimUserResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"replace\",\"path\":\"displayName\",\"value\":\"boss\"}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 409 );
         assertTrue( sw.toString().contains( "uniqueness" ), sw.toString() );
@@ -1076,7 +1069,7 @@ class ScimUserResourceTest {
                 + "{\"op\":\"replace\",\"path\":\"displayName\",\"value\":\"boss\"}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 409 );
         verify( p, never() ).setLockExpiry( any() );
@@ -1199,7 +1192,7 @@ class ScimUserResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"replace\",\"path\":\"name\",\"value\":{\"formatted\":\"Helen Smith\"}}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 409 );
         assertTrue( sw.toString().contains( "uniqueness" ), sw.toString() );
@@ -1276,7 +1269,7 @@ class ScimUserResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"replace\",\"path\":\"name\",\"value\":{\"formatted\":\" Pat Lee  \"}}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp, never() ).setStatus( 400 );
         verify( p ).setFullname( "Pat Lee" );
@@ -1335,7 +1328,7 @@ class ScimUserResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"replace\",\"path\":\"name\",\"value\":{\"formatted\":\"Ivy Jones\"}}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( p ).setFullname( "Ivy Jones" );
         verify( mockDb ).save( p );
@@ -1356,7 +1349,7 @@ class ScimUserResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"replace\",\"path\":\"emails\",\"value\":[{\"value\":\"jack@example.com\"}]}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( p ).setEmail( "jack@example.com" );
         verify( mockDb ).save( p );
@@ -1378,7 +1371,7 @@ class ScimUserResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"replace\",\"path\":\"externalId\",\"value\":\"new-ext-id\"}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         assertTrue( attrs.containsKey( "sso.subject" ) );
         assertEquals( "new-ext-id", attrs.get( "sso.subject" ) );
@@ -1404,7 +1397,7 @@ class ScimUserResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"replace\",\"path\":\"active\",\"value\":false}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 404 );
         assertTrue( sw.toString().contains( "User not found after patch" ) );
@@ -1426,7 +1419,7 @@ class ScimUserResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"replace\",\"path\":\"active\",\"value\":false}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 500 );
         assertTrue( sw.toString().contains( "Failed to patch user" ) );
@@ -1448,7 +1441,7 @@ class ScimUserResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"replace\",\"path\":\"displayName\",\"value\":\"Petra New\"}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 500 );
         assertTrue( sw.toString().contains( "Internal error patching user" ) );
@@ -1564,9 +1557,7 @@ class ScimUserResourceTest {
     void engineNotWikiEngine_dbUnavailable_returns503() throws Exception {
         // Override engine with a plain Engine mock (not WikiEngine) so getUserDatabase() returns null
         final com.wikantik.api.core.Engine plainEngine = mock( com.wikantik.api.core.Engine.class );
-        final Field f = ScimUserResource.class.getDeclaredField( "engine" );
-        f.setAccessible( true );
-        f.set( resource, plainEngine );
+        resource = new ScimUserResource( plainEngine );
 
         final String body = "{\"userName\":\"zara\"}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );

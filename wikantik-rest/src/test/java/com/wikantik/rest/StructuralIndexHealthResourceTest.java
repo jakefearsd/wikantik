@@ -21,7 +21,6 @@ package com.wikantik.rest;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.wikantik.WikiEngine;
-import com.wikantik.api.core.Engine;
 import com.wikantik.api.pagegraph.IndexHealth;
 import com.wikantik.api.pagegraph.StructuralIndexService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -52,8 +51,7 @@ class StructuralIndexHealthResourceTest {
         final WikiEngine engine = mock( WikiEngine.class );
         when( engine.getManager( StructuralIndexService.class ) ).thenReturn( svc );
 
-        final StructuralIndexHealthResource r = new StructuralIndexHealthResource();
-        r.setEngineForTesting( engine );
+        final StructuralIndexHealthResource r = new StructuralIndexHealthResource( engine );
 
         final HttpServletRequest req = mock( HttpServletRequest.class );
         final HttpServletResponse resp = mock( HttpServletResponse.class );
@@ -72,8 +70,7 @@ class StructuralIndexHealthResourceTest {
     void reports_503_when_service_absent() throws Exception {
         final WikiEngine engine = mock( WikiEngine.class );
         when( engine.getManager( StructuralIndexService.class ) ).thenReturn( null );
-        final StructuralIndexHealthResource r = new StructuralIndexHealthResource();
-        r.setEngineForTesting( engine );
+        final StructuralIndexHealthResource r = new StructuralIndexHealthResource( engine );
 
         final HttpServletRequest req = mock( HttpServletRequest.class );
         final HttpServletResponse resp = mock( HttpServletResponse.class );

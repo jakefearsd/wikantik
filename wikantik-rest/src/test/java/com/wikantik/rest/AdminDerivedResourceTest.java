@@ -27,7 +27,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -59,6 +58,10 @@ class AdminDerivedResourceTest {
     private final java.util.concurrent.atomic.AtomicLong pageStoreVersion = new java.util.concurrent.atomic.AtomicLong( 1 );
 
     private final class Stub extends AdminDerivedResource {
+        Stub() {
+            super( null );
+        }
+
         @Override
         protected long pageStoreVersion() {
             return pageStoreVersion.get();

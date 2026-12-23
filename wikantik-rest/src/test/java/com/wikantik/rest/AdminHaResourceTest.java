@@ -20,7 +20,6 @@ package com.wikantik.rest;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.wikantik.audit.AuditOutcome;
 import com.wikantik.ha.Drain;
 import com.wikantik.ha.HaConfig;
 import com.wikantik.ha.HaMode;
@@ -118,7 +117,7 @@ class AdminHaResourceTest {
         when( req.getPathInfo() ).thenReturn( pathInfo );
         when( req.getRequestURI() ).thenReturn( "/admin/ha" + ( pathInfo == null ? "" : pathInfo ) );
         final Resp r = new Resp();
-        resource.service( req, r.mock );
+        RestTestSupport.service( resource, req, r.mock );
         return r;
     }
 

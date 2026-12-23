@@ -662,7 +662,7 @@ class PageResourceTest {
         final StringWriter sw = new StringWriter();
         Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
 
-        servlet.service( request, response );
+        RestTestSupport.service( servlet, request, response );
 
         Mockito.verify( response ).setHeader( "Access-Control-Allow-Origin", "https://wiki.example.com" );
         Mockito.verify( response ).setHeader( "Vary", "Origin" );
@@ -683,7 +683,7 @@ class PageResourceTest {
         final StringWriter sw = new StringWriter();
         Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
 
-        servlet.service( request, response );
+        RestTestSupport.service( servlet, request, response );
 
         Mockito.verify( response, Mockito.never() )
                 .setHeader( Mockito.eq( "Access-Control-Allow-Origin" ), Mockito.anyString() );
@@ -699,7 +699,7 @@ class PageResourceTest {
         Mockito.doReturn( "https://wiki.example.com" ).when( request ).getHeader( "Origin" );
         final HttpServletResponse response = HttpMockFactory.createHttpResponse();
 
-        servlet.service( request, response );
+        RestTestSupport.service( servlet, request, response );
 
         Mockito.verify( response ).setHeader( "Access-Control-Allow-Origin", "https://wiki.example.com" );
         Mockito.verify( response ).setStatus( HttpServletResponse.SC_OK );
@@ -1208,7 +1208,7 @@ class PageResourceTest {
         final StringWriter sw = new StringWriter();
         Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
 
-        servlet.service( request, response );
+        RestTestSupport.service( servlet, request, response );
 
         final JsonObject obj = gson.fromJson( sw.toString(), JsonObject.class );
         assertEquals( "RestTestPage", obj.get( "name" ).getAsString(),
@@ -1231,7 +1231,7 @@ class PageResourceTest {
         final StringWriter sw = new StringWriter();
         Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
 
-        servlet.service( request, response );
+        RestTestSupport.service( servlet, request, response );
 
         final JsonObject obj = gson.fromJson( sw.toString(), JsonObject.class );
         assertTrue( obj.get( "success" ).getAsBoolean(),

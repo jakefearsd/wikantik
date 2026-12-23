@@ -23,7 +23,6 @@ import com.wikantik.TestEngine;
 import com.wikantik.auth.apikeys.ApiKeyService;
 import com.wikantik.auth.apikeys.ApiKeyServiceHolder;
 
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -88,7 +87,7 @@ class BulkActionsTest {
         ApiKeyServiceHolder.setForTesting( null );
     }
 
-    private static String call( final HttpServlet servlet, final String method, final String pathInfo,
+    private static String call( final RestServletBase servlet, final String method, final String pathInfo,
                                 final String body ) throws Exception {
         final HttpServletRequest request = HttpMockFactory.createHttpRequest( "/x" );
         Mockito.doReturn( pathInfo ).when( request ).getPathInfo();
@@ -108,7 +107,7 @@ class BulkActionsTest {
         return new com.google.gson.Gson().toJson( com.google.gson.JsonParser.parseString( sw.toString() ) );
     }
 
-    private static void invoke( final HttpServlet servlet, final String name, final HttpServletRequest request,
+    private static void invoke( final RestServletBase servlet, final String name, final HttpServletRequest request,
                                 final HttpServletResponse response ) throws Exception {
         final var m = servlet.getClass().getDeclaredMethod( name, HttpServletRequest.class, HttpServletResponse.class );
         m.setAccessible( true );

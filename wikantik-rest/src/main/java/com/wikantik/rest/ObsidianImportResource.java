@@ -26,13 +26,19 @@ import java.util.Optional;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.InitializingBean;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.exceptions.ProviderException;
 import com.wikantik.api.spi.Wiki;
@@ -60,29 +66,31 @@ import com.wikantik.importer.VaultImportService;
  * <p>Every request needs an authenticated session holding {@code createPages}. {@code plan} is a
  * dry run; {@code apply} re-plans, verifies the caller's {@code planHash} still matches, and starts
  * a background job whose progress is read from the {@code jobs} endpoints. The in-memory
- * {@link ImportJobRegistry} is owned by this servlet and closed in {@link #destroy()}, which also
+ * {@link ImportJobRegistry} is owned by this controller and closed in {@link #destroy()}, which also
  * deletes any spooled uploads still held by jobs.
  */
-public class ObsidianImportResource extends RestServletBase {
+@RestController
+@RequestMapping( "/api/import/obsidian/**" )
+public class ObsidianImportResource extends RestServletBase implements InitializingBean, DisposableBean {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( ObsidianImportResource.class );
     private static final Duration STALE_SPOOL_AGE = Duration.ofHours( 1 );
     private static final String JOBS_PREFIX = "/jobs/";
 
-    private transient ImportJobRegistry registry;
-    private transient ImportUploads uploads = new ImportUploads( ImportLimits.defaults() );
+    private ImportJobRegistry registry;
+    private ImportUploads uploads;
+
+    public ObsidianImportResource( final Engine engine ) {
+        super( engine );
+    }
 
     /** An upload spooled to disk with its dry-run plan. */
     private record Planned( SpooledUpload upload, PlanResult plan ) {}
 
+    /** Not in the constructor, because subclasses choose the directory and the registry. */
     @Override
-    public void init( final ServletConfig config ) throws ServletException {
-        super.init( config );
-        ImportLimits limits = ImportLimits.defaults();
-        if ( getEngine() != null ) {
-            limits = ImportLimits.fromProperties( getEngine().getWikiProperties() );
-        }
+    public void afterPropertiesSet() {
+        final ImportLimits limits = ImportLimits.fromProperties( getEngine().getWikiProperties() );
         final Path dir = spoolDir();
         sweepStaleSpools( dir );
         uploads = new ImportUploads( limits, dir );
@@ -106,7 +114,6 @@ public class ObsidianImportResource extends RestServletBase {
         if ( registry != null ) {
             registry.close();
         }
-        super.destroy();
     }
 
     /** Test seam: the job registry. */
@@ -141,7 +148,7 @@ public class ObsidianImportResource extends RestServletBase {
         return Optional.ofNullable( req.getPathInfo() ).orElse( "" );
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final Session session = gate( req, resp );
         if ( session == null ) {
@@ -154,7 +161,7 @@ public class ObsidianImportResource extends RestServletBase {
         }
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final Session session = gate( req, resp );
         if ( session == null ) {

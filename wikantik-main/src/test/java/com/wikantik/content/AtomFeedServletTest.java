@@ -22,7 +22,6 @@ import com.wikantik.AuthoredPages;
 import com.wikantik.HttpMockFactory;
 import com.wikantik.TestEngine;
 import com.wikantik.api.managers.PageManager;
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -54,10 +53,7 @@ class AtomFeedServletTest {
         engine.saveText( "FeedTestOther",
             "---\ntype: article\ntags: [cooking]\nsummary: A cooking article\ncluster: lifestyle\n---\n# Cooking\nBody." );
 
-        servlet = new AtomFeedServlet();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        servlet = new AtomFeedServlet( engine );
     }
 
     @AfterEach
@@ -120,9 +116,7 @@ class AtomFeedServletTest {
     @Test
     void testFeedOmitsNoindexClusterPages() throws Exception {
         engine.getWikiProperties().setProperty( "wikantik.seo.noindexClusters", "lifestyle" );
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        servlet = new AtomFeedServlet( engine );
         engine.getManager( RecentArticlesManager.class ).clearCache();
 
         final String feed = doGetFeed( null, null );
@@ -134,9 +128,7 @@ class AtomFeedServletTest {
     @Test
     void testNoindexedRecentPagesDoNotShrinkTheFeedBelowCount() throws Exception {
         engine.getWikiProperties().setProperty( "wikantik.seo.noindexClusters", "lifestyle" );
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        servlet = new AtomFeedServlet( engine );
         // The noindexed page becomes the most recent article, so a count=1 query sees it first.
         engine.saveText( "FeedTestOther",
             "---\ntype: article\ntags: [cooking]\nsummary: A cooking article, revised\ncluster: lifestyle\n---\n# Cooking\nBody 2." );

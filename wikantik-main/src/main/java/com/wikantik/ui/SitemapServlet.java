@@ -28,14 +28,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import com.wikantik.api.core.Attachment;
 import com.wikantik.api.core.Context;
 import com.wikantik.api.core.ContextEnum;
@@ -52,6 +53,7 @@ import com.wikantik.core.subsystem.CoreSubsystemBridge;
 import com.wikantik.api.frontmatter.FrontmatterParser;
 import com.wikantik.api.frontmatter.ParsedPage;
 import com.wikantik.api.managers.PageManager;
+import com.wikantik.http.mvc.HttpController;
 import com.wikantik.page.subsystem.PageSubsystemBridge;
 import com.wikantik.providers.CachingProvider;
 import com.wikantik.url.URLConstructor;
@@ -82,9 +84,10 @@ import com.wikantik.util.TextUtil;
  * @see <a href="https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap">Google Sitemap Documentation</a>
  * @see <a href="https://developers.google.com/search/docs/crawling-indexing/sitemaps/image-sitemaps">Google Image Sitemap Documentation</a>
  */
-public class SitemapServlet extends HttpServlet {
+@RestController
+@RequestMapping( "/sitemap.xml" )
+public class SitemapServlet extends HttpController {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( SitemapServlet.class );
 
     /**
@@ -115,36 +118,30 @@ public class SitemapServlet extends HttpServlet {
     /** Pages modified within this many days get a news:news element. */
     public static final int NEWS_CUTOFF_DAYS = 2;
 
-    private transient Engine engine;
-    private transient SystemPageRegistry systemPageRegistry;
-    private String configuredBaseUrl;
-    private transient SeoPolicy seoPolicy = SeoPolicy.none();
-
-    /** Default constructor used by the servlet container. */
-    public SitemapServlet() {
-    }
+    private final Engine engine;
+    private final SystemPageRegistry systemPageRegistry;
+    private final String configuredBaseUrl;
+    private final SeoPolicy seoPolicy;
 
     /**
      * Package-private constructor that accepts dependencies directly, allowing unit tests
-     * to inject mocks without booting a full engine via {@link #init}.
+     * to inject mocks without booting a full engine.
      */
     SitemapServlet( final Engine engine, final SystemPageRegistry systemPageRegistry, final String configuredBaseUrl ) {
-        this.engine = engine;
-        this.systemPageRegistry = systemPageRegistry;
-        this.configuredBaseUrl = configuredBaseUrl;
+        this( engine, systemPageRegistry, configuredBaseUrl, SeoPolicy.none() );
     }
 
     /** Package-private constructor for tests that need an explicit {@link SeoPolicy}. */
     SitemapServlet( final Engine engine, final SystemPageRegistry systemPageRegistry, final String configuredBaseUrl,
                     final SeoPolicy seoPolicy ) {
-        this( engine, systemPageRegistry, configuredBaseUrl );
+        this.engine = engine;
+        this.systemPageRegistry = systemPageRegistry;
+        this.configuredBaseUrl = configuredBaseUrl;
         this.seoPolicy = seoPolicy;
     }
 
-    @Override
-    public void init( final ServletConfig config ) throws ServletException {
-        super.init( config );
-        engine = Wiki.engine().find( config );
+    public SitemapServlet( final Engine engine ) {
+        this.engine = engine;
         systemPageRegistry = CoreSubsystemBridge.fromLegacyEngine( engine ).systemPageRegistry();
 
         // Check for configured sitemap base URL
@@ -160,7 +157,7 @@ public class SitemapServlet extends HttpServlet {
     }
 
     @SuppressWarnings( "PMD.CloseResource" ) // PrintWriter from HttpServletResponse is container-managed; closing it is harmful.
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp )
             throws ServletException, IOException {
 

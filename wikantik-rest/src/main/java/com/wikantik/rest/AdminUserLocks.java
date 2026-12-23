@@ -36,7 +36,7 @@ import java.util.Optional;
  * Account lock and unlock for {@link AdminUserResource}: the per-login operations shared by the single-user
  * endpoints and the bulk action, and the two HTTP handlers. Invariant: when the engine has an audit service the
  * change goes through {@link com.wikantik.auth.UserLifecycleService} (so it is audited); otherwise the same lock
- * expiry is saved inline. The user database is always fetched through the servlet's overridable accessor.
+ * expiry is saved inline. The user database is always fetched through the controller's overridable accessor.
  * Logs under {@link AdminUserResource}'s logger name.
  */
 final class AdminUserLocks {

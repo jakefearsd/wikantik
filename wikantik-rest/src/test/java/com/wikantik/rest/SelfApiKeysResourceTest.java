@@ -21,7 +21,6 @@ package com.wikantik.rest;
 import com.wikantik.TestEngine;
 import com.wikantik.auth.apikeys.ApiKeyService;
 import com.wikantik.auth.apikeys.ApiKeyServiceHolder;
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -36,7 +35,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -56,7 +54,7 @@ class SelfApiKeysResourceTest {
     private boolean stubAdmin;           // true => caller holds AllPermission
 
     private SelfApiKeysResource newServlet() throws Exception {
-        final SelfApiKeysResource servlet = new SelfApiKeysResource() {
+        final SelfApiKeysResource servlet = new SelfApiKeysResource( engine ) {
             @Override
             String authenticatedLogin( final HttpServletRequest request ) {
                 return stubLogin;
@@ -66,9 +64,6 @@ class SelfApiKeysResourceTest {
                 return stubAdmin;
             }
         };
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
         return servlet;
     }
 
@@ -474,10 +469,7 @@ class SelfApiKeysResourceTest {
 
     /** A servlet with no test seams overridden: identity and admin standing come from the real session. */
     private SelfApiKeysResource realServlet() throws Exception {
-        final SelfApiKeysResource servlet = new SelfApiKeysResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        final SelfApiKeysResource servlet = new SelfApiKeysResource( engine );
         return servlet;
     }
 

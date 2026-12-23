@@ -26,7 +26,6 @@ import com.wikantik.TestEngine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.spi.Wiki;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -55,10 +54,7 @@ class ConvertResourceTest {
         final Properties props = TestEngine.getTestProperties();
         engine = new TestEngine( props );
 
-        servlet = new ConvertResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        servlet = new ConvertResource( engine );
     }
 
     @AfterEach

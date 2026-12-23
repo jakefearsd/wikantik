@@ -57,8 +57,7 @@ class AdminFrontmatterIssuesResourceTest {
         engine = mock( WikiEngine.class );
         when( engine.getManager( PageManager.class ) ).thenReturn( pm );
 
-        resource = new AdminFrontmatterIssuesResource();
-        resource.setEngineForTesting( engine );
+        resource = new AdminFrontmatterIssuesResource( engine );
 
         req  = mock( HttpServletRequest.class );
         resp = mock( HttpServletResponse.class );

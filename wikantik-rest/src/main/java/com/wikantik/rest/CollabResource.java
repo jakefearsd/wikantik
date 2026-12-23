@@ -30,13 +30,16 @@ import com.wikantik.collab.model.LeaveResponse;
 import com.wikantik.collab.model.PushResponse;
 import com.wikantik.rest.CollabWire.Answer;
 import jakarta.servlet.AsyncContext;
-import jakarta.servlet.ServletConfig;
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.ThreadContext;
+import org.springframework.beans.factory.DisposableBean;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.Optional;
@@ -82,9 +85,10 @@ import java.util.function.LongSupplier;
  * <p>Every response is {@code Cache-Control: no-store}, and every session answer is reported to
  * {@link CollabSessionRegistry#observe} (a run of 503 {@code store} drops a wedged session for a reload).</p>
  */
-public class CollabResource extends RestServletBase {
+@RestController
+@RequestMapping( "/api/collab/**" )
+public class CollabResource extends RestServletBase implements DisposableBean {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( CollabResource.class );
 
     /** A8: how long a woken long-poll waits so a burst of updates reaches the others in one answer. */
@@ -124,66 +128,55 @@ public class CollabResource extends RestServletBase {
     private record Target( CollabSession session, String participantId ) {
     }
 
-    private final transient CollabSessionRegistry fixedRegistry;
+    private final CollabSessionRegistry fixedRegistry;
     /** True when the registry was handed in (tests); otherwise it is read from the engine per request. */
     private final boolean registryFixed;
-    private transient Access access;
-    private transient CollabPull.Delayer delayer;
-    private transient CollabPull.Dispatch dispatch;
-    private transient ScheduledExecutorService coalescer;
-    private transient CollabDraft draft;
+    private final Access access;
+    private final CollabPull.Delayer delayer;
+    private final CollabPull.Dispatch dispatch;
+    /** Null when a delayer was handed in (tests). */
+    private final ScheduledExecutorService coalescer;
     private final long coalesceMs;
+    private CollabDraft draft = new CollabDraft( this::wikiDiff, System::nanoTime );
 
-    public CollabResource() {
+    public CollabResource( final Engine engine ) {
+        super( engine );
         this.fixedRegistry = null;
         this.registryFixed = false;
+        this.access = new CollabWikiAccess( this::getEngine );
+        this.coalescer = Executors.newSingleThreadScheduledExecutor( r -> {
+            final Thread t = new Thread( r, "collab-coalesce" );
+            t.setDaemon( true );
+            return t;
+        } );
+        // the coalescer only schedules: the write itself is handed to the container's pool (dispatch)
+        this.delayer = ( ms, task ) -> coalescer.schedule( task, ms, TimeUnit.MILLISECONDS );
+        this.dispatch = AsyncContext::start;
         this.coalesceMs = COALESCE_MS;
     }
 
     /** For tests: a fixed registry (null: none wired), the caller's access, a delayer and the coalescing window. */
-    CollabResource( final CollabSessionRegistry registry, final Access access, final CollabPull.Delayer delayer,
-                    final long coalesceMs ) {
-        this( registry, access, delayer, ( ac, task ) -> task.run(), coalesceMs );
+    CollabResource( final Engine engine, final CollabSessionRegistry registry, final Access access,
+                    final CollabPull.Delayer delayer, final long coalesceMs ) {
+        this( engine, registry, access, delayer, ( ac, task ) -> task.run(), coalesceMs );
     }
 
     /** For tests: as above, with how long-poll answers are handed off for writing. */
-    CollabResource( final CollabSessionRegistry registry, final Access access, final CollabPull.Delayer delayer,
-                    final CollabPull.Dispatch dispatch, final long coalesceMs ) {
+    CollabResource( final Engine engine, final CollabSessionRegistry registry, final Access access,
+                    final CollabPull.Delayer delayer, final CollabPull.Dispatch dispatch, final long coalesceMs ) {
+        super( engine );
         this.fixedRegistry = registry;
         this.registryFixed = true;
         this.access = access;
         this.delayer = delayer;
         this.dispatch = dispatch;
+        this.coalescer = null;
         this.coalesceMs = coalesceMs;
     }
 
     /** For tests: the draft summary's differ and its rate limiter's clock (production: the wiki's diff, nanoTime). */
     void draftSupport( final CollabDraft.Differ differ, final LongSupplier nanos ) {
         this.draft = new CollabDraft( differ, nanos );
-    }
-
-    @Override
-    public void init( final ServletConfig config ) throws ServletException {
-        super.init( config );
-        if( access == null ) {
-            access = new CollabWikiAccess( this::getEngine );
-        }
-        if( delayer == null ) {
-            coalescer = Executors.newSingleThreadScheduledExecutor( r -> {
-                final Thread t = new Thread( r, "collab-coalesce" );
-                t.setDaemon( true );
-                return t;
-            } );
-            final ScheduledExecutorService s = coalescer;
-            // the coalescer only schedules: the write itself is handed to the container's pool (dispatch)
-            delayer = ( ms, task ) -> s.schedule( task, ms, TimeUnit.MILLISECONDS );
-        }
-        if( dispatch == null ) {
-            dispatch = AsyncContext::start;
-        }
-        if( draft == null ) {
-            draft = new CollabDraft( this::wikiDiff, System::nanoTime );
-        }
     }
 
     /** The wiki's own HTML diff ({@code DiffResource}'s {@code ?format=html}), for a page that may not exist yet. */
@@ -199,7 +192,6 @@ public class CollabResource extends RestServletBase {
         if( coalescer != null ) {
             coalescer.shutdownNow();
         }
-        super.destroy();
     }
 
     /** Collaboration is same-origin only: its calls are credentialed and state-changing. */
@@ -214,7 +206,7 @@ public class CollabResource extends RestServletBase {
 
     // ---- routing ---------------------------------------------------------------------------------------------------
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         try {
             post( request, response );
@@ -270,7 +262,7 @@ public class CollabResource extends RestServletBase {
     }
 
     /** {@code GET /updates} (the long-poll) and {@code GET /draft} (the draft summary, {@link CollabDraft}). */
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         try {
             get( request, response );

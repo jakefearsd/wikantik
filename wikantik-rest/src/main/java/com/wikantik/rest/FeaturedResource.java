@@ -18,6 +18,7 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.featured.FeaturedPage;
 import com.wikantik.featured.FeaturedSelection;
 import com.wikantik.featured.FeaturedWiringHelper;
@@ -25,6 +26,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -35,12 +39,17 @@ import java.util.Map;
  * Public {@code GET /api/featured?max=N}: the current Featured selection. Never fails because of the selection: no
  * service, or a failing one, is an empty list.
  */
+@RestController
+@RequestMapping( "/api/featured" )
 public class FeaturedResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( FeaturedResource.class );
 
-    @Override
+    public FeaturedResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         final FeaturedSelection service = FeaturedWiringHelper.serviceOf( getEngine() );
         List< FeaturedPage > pages = List.of();

@@ -25,7 +25,6 @@ import com.google.gson.JsonObject;
 import com.wikantik.HttpMockFactory;
 import com.wikantik.TestEngine;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -55,10 +54,7 @@ class AdminContentResourceTest {
         props.setProperty( "wikantik.systemPages.extraPatterns", "Main" );
         engine = new TestEngine( props );
 
-        servlet = new AdminContentResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        servlet = new AdminContentResource( engine );
     }
 
     @AfterEach

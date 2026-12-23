@@ -54,7 +54,7 @@ class InsightsReadersResourceTest {
     private StringWriter buf;
 
     private InsightsReadersResource resource( final ReaderReport r ) {
-        return new InsightsReadersResource() {
+        return new InsightsReadersResource( null ) {
             @Override ReaderReport buildReport() { return r; }
             @Override String siteHost() { return "wiki.example.com"; }
         };

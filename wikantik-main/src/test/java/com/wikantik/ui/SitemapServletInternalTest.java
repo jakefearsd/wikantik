@@ -21,7 +21,6 @@ package com.wikantik.ui;
 import com.wikantik.HttpMockFactory;
 import com.wikantik.TestEngine;
 import com.wikantik.api.managers.PageManager;
-import jakarta.servlet.ServletConfig;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,10 +50,7 @@ class SitemapServletInternalTest {
         engine.saveText( "XmlEscapePage", "Page with <special> & \"chars\" and 'quotes'." );
         engine.saveText( "AnotherPage", "Normal content." );
 
-        servlet = new SitemapServlet();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        servlet = new SitemapServlet( engine );
     }
 
     @AfterEach
@@ -97,10 +93,7 @@ class SitemapServletInternalTest {
         final TestEngine engineWithConfig = new TestEngine( props );
         engineWithConfig.saveText( "ConfigBaseUrlPage", "content" );
 
-        final SitemapServlet configuredServlet = new SitemapServlet();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engineWithConfig.getServletContext() ).when( config ).getServletContext();
-        configuredServlet.init( config );
+        final SitemapServlet configuredServlet = new SitemapServlet( engineWithConfig );
 
         final var req = HttpMockFactory.createHttpRequest( "/sitemap.xml" );
         Mockito.doReturn( "http" ).when( req ).getScheme();

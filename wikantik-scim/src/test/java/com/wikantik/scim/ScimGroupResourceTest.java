@@ -45,7 +45,6 @@ import java.io.BufferedReader;
 import java.io.PrintWriter;
 import java.io.StringReader;
 import java.io.StringWriter;
-import java.lang.reflect.Field;
 import java.security.Principal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -73,8 +72,6 @@ class ScimGroupResourceTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        resource = new ScimGroupResource();
-
         mockEngine = mock( WikiEngine.class );
         mockGm = mock( GroupManager.class );
         mockDb = mock( UserDatabase.class );
@@ -85,10 +82,7 @@ class ScimGroupResourceTest {
         when( mockUserManager.getUserDatabase() ).thenReturn( mockDb );
         when( mockEngine.getAuditService() ).thenReturn( null );
 
-        // Inject engine
-        final Field f = ScimGroupResource.class.getDeclaredField( "engine" );
-        f.setAccessible( true );
-        f.set( resource, mockEngine );
+        resource = new ScimGroupResource( mockEngine );
 
         req = mock( HttpServletRequest.class );
         resp = mock( HttpServletResponse.class );
@@ -639,7 +633,7 @@ class ScimGroupResourceTest {
     void patchNoNameInPath_returns400() throws Exception {
         when( req.getMethod() ).thenReturn( "PATCH" );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 400 );
         assertTrue( sw.toString().contains( "PATCH requires a group name" ) );
@@ -651,7 +645,7 @@ class ScimGroupResourceTest {
         when( req.getPathInfo() ).thenReturn( "/SomeGroup" );
         when( mockEngine.getManager( GroupManager.class ) ).thenReturn( null );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 503 );
         assertTrue( sw.toString().contains( "group manager unavailable" ) );
@@ -665,7 +659,7 @@ class ScimGroupResourceTest {
         when( mockEngine.getManager( UserManager.class ) ).thenReturn( mockUserManager );
         when( mockUserManager.getUserDatabase() ).thenReturn( null );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 503 );
         assertTrue( sw.toString().contains( "user database unavailable" ) );
@@ -680,7 +674,7 @@ class ScimGroupResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"add\",\"path\":\"members\",\"value\":[{\"value\":\"uid1\"}]}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 404 );
         assertTrue( sw.toString().contains( "Group not found" ) );
@@ -700,7 +694,7 @@ class ScimGroupResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"merge\",\"path\":\"members\"}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 400 );
         assertTrue( sw.toString().contains( "invalidPath" ) );
@@ -719,7 +713,7 @@ class ScimGroupResourceTest {
         final String body = "{\"schemas\":[\"urn:ietf:params:scim:api:messages:2.0:PatchOp\"]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 400 );
         assertTrue( sw.toString().contains( "invalidPath" ) );
@@ -740,7 +734,7 @@ class ScimGroupResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"add\",\"path\":\"members\",\"value\":[{\"value\":\"uid-bad\"}]}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 400 );
         assertTrue( sw.toString().contains( "invalidValue" ) );
@@ -763,7 +757,7 @@ class ScimGroupResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"replace\",\"path\":\"members\",\"value\":[]}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 500 );
         // WikiSession.getWikiSession on bare mock engine may throw before parseGroup;
@@ -788,7 +782,7 @@ class ScimGroupResourceTest {
         final String body = "{\"Operations\":[{\"op\":\"replace\",\"path\":\"members\",\"value\":[]}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         verify( resp ).setStatus( 500 );
         assertTrue( sw.toString().contains( "Internal error patching group" ) );
@@ -870,9 +864,7 @@ class ScimGroupResourceTest {
     @Test
     void engineNotWikiEngine_groupManagerUnavailable_returns503() throws Exception {
         final com.wikantik.api.core.Engine plainEngine = mock( com.wikantik.api.core.Engine.class );
-        final Field f = ScimGroupResource.class.getDeclaredField( "engine" );
-        f.setAccessible( true );
-        f.set( resource, plainEngine );
+        resource = new ScimGroupResource( plainEngine );
 
         final String body = "{\"displayName\":\"Ops\"}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
@@ -1027,7 +1019,7 @@ class ScimGroupResourceTest {
                 + ESCALATION_MEMBER + "]}]}";
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( body ) ) );
 
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
 
         assertAdminWriteRefused();
         assertEquals( "alice", admin.members()[ 0 ].getName() );

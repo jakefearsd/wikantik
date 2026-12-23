@@ -68,6 +68,10 @@ class AdminClusterResourceTest {
     private StringWriter body;
 
     private final class Stub extends AdminClusterResource {
+        Stub() {
+            super( null );
+        }
+
         @Override
         protected ClusterRenameService buildRenameService() {
             return new ClusterRenameService( pageManager, structural, saveHelper );

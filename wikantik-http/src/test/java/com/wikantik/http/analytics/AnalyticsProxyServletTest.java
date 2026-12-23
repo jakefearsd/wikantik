@@ -625,29 +625,20 @@ class AnalyticsProxyServletTest {
     }
 
     @Test
-    void containerConstructorReadsTheSettingsFromTheEngineOnceAndRelaysTheScript() throws Exception {
+    void constructorReadsTheSettingsFromTheEngineOnceAndRelaysTheScript() throws Exception {
         final java.util.Properties props = new java.util.Properties();
         props.setProperty( "wikantik.analytics.upstream", url() );
         props.setProperty( "wikantik.analytics.website.id", "site-id" );
         final com.wikantik.api.core.Engine engine = Mockito.mock( com.wikantik.api.core.Engine.class );
         Mockito.doReturn( props ).when( engine ).getWikiProperties();
-        final com.wikantik.api.spi.EngineSPI engineSpi = Mockito.mock( com.wikantik.api.spi.EngineSPI.class );
-        Mockito.doReturn( engine ).when( engineSpi ).find( Mockito.nullable( jakarta.servlet.ServletContext.class ), Mockito.any() );
-        final jakarta.servlet.ServletConfig config = Mockito.mock( jakarta.servlet.ServletConfig.class );
-        Mockito.doReturn( Mockito.mock( jakarta.servlet.ServletContext.class ) ).when( config ).getServletContext();
-        try( final org.mockito.MockedStatic< com.wikantik.api.spi.Wiki > wiki =
-                     Mockito.mockStatic( com.wikantik.api.spi.Wiki.class, Mockito.CALLS_REAL_METHODS ) ) {
-            wiki.when( com.wikantik.api.spi.Wiki::engine ).thenReturn( engineSpi );
-            final AnalyticsProxyServlet s = new AnalyticsProxyServlet();
-            s.init( config );
-            final Resp a = new Resp();
-            s.doGet( request( "/script.js", null ), a.mock );
-            final Resp b = new Resp();
-            s.doGet( request( "/script.js", null ), b.mock );
-            assertEquals( SCRIPT, a.body() );
-            assertEquals( SCRIPT, b.body() );
-            assertEquals( 202, post( s, "/api/send", payload( "site-id" ) ).status );
-            Mockito.verify( engine, Mockito.times( 1 ) ).getWikiProperties();
-        }
+        final AnalyticsProxyServlet s = new AnalyticsProxyServlet( engine );
+        final Resp a = new Resp();
+        s.doGet( request( "/script.js", null ), a.mock );
+        final Resp b = new Resp();
+        s.doGet( request( "/script.js", null ), b.mock );
+        assertEquals( SCRIPT, a.body() );
+        assertEquals( SCRIPT, b.body() );
+        assertEquals( 202, post( s, "/api/send", payload( "site-id" ) ).status );
+        Mockito.verify( engine, Mockito.times( 1 ) ).getWikiProperties();
     }
 }

@@ -30,6 +30,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -53,9 +58,10 @@ import java.util.stream.Collectors;
  *   <li>{@code DELETE /api/self/apikeys/{id}}       — revoke</li>
  * </ul>
  */
+@RestController
+@RequestMapping( { "/api/self/apikeys/**", "/api/self/apikeys" } )
 public class SelfApiKeysResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( SelfApiKeysResource.class );
 
     /**
@@ -67,6 +73,10 @@ public class SelfApiKeysResource extends RestServletBase {
 
     static final String SELF_SERVICE_SCOPE_NAMES = SELF_SERVICE_SCOPES.stream()
             .map( ApiKeyService.Scope::wire ).collect( Collectors.joining( ", " ) );
+
+    public SelfApiKeysResource( final Engine engine ) {
+        super( engine );
+    }
 
     @Override
     protected boolean isCrossOriginAllowed() {
@@ -104,7 +114,7 @@ public class SelfApiKeysResource extends RestServletBase {
                 .isPermitted( session, new AllPermission( engine.getApplicationName() ) );
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final String login = authenticatedLogin( request );
@@ -119,7 +129,7 @@ public class SelfApiKeysResource extends RestServletBase {
         sendJson( response, Map.of( "keys", rows ) );
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final String login = authenticatedLogin( request );
@@ -132,7 +142,7 @@ public class SelfApiKeysResource extends RestServletBase {
         }
     }
 
-    @Override
+    @DeleteMapping
     protected void doDelete( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final String login = authenticatedLogin( request );

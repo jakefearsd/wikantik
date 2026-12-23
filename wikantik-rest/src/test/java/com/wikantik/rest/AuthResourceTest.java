@@ -34,7 +34,6 @@ import com.wikantik.auth.sso.SSOConfig;
 import com.wikantik.auth.user.UserDatabase;
 import com.wikantik.auth.user.UserProfile;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -67,10 +66,7 @@ class AuthResourceTest {
         final Properties props = TestEngine.getTestProperties();
         engine = new TestEngine( props );
 
-        servlet = new AuthResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        servlet = new AuthResource( engine );
     }
 
     @AfterEach
@@ -1427,10 +1423,7 @@ class AuthResourceTest {
         }
         final TestEngine ssoEngine = new TestEngine( props );
         try {
-            final AuthResource ssoServlet = new AuthResource();
-            final ServletConfig config = Mockito.mock( ServletConfig.class );
-            Mockito.doReturn( ssoEngine.getServletContext() ).when( config ).getServletContext();
-            ssoServlet.init( config );
+            final AuthResource ssoServlet = new AuthResource( ssoEngine );
 
             final HttpServletRequest request = HttpMockFactory.createHttpRequest( "/api/auth/user" );
             Mockito.doReturn( "/user" ).when( request ).getPathInfo();
@@ -1667,10 +1660,7 @@ class AuthResourceTest {
             profile.setPassword( "Xk3-Valid-Pass-77!" );
             db.save( profile );
 
-            final AuthResource cookieServlet = new AuthResource();
-            final ServletConfig config = Mockito.mock( ServletConfig.class );
-            Mockito.doReturn( cookieEngine.getServletContext() ).when( config ).getServletContext();
-            cookieServlet.init( config );
+            final AuthResource cookieServlet = new AuthResource( cookieEngine );
 
             final JsonObject body = new JsonObject();
             body.addProperty( "username", "cookieuser" );

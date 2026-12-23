@@ -26,7 +26,6 @@ import com.wikantik.admin.ContentIndexRebuildService;
 import com.wikantik.admin.IndexStatusSnapshot;
 import com.wikantik.knowledge.chunking.ContentChunkRepository;
 import com.wikantik.search.embedding.BootstrapEmbeddingIndexer;
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -40,7 +39,6 @@ import java.io.StringReader;
 import java.io.StringWriter;
 import java.time.Instant;
 import java.util.List;
-import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.verify;
@@ -58,10 +56,7 @@ class AdminContentResourceEmbeddingsTest {
     @BeforeEach
     void setUp() throws Exception {
         engine = new TestEngine( TestEngine.getTestProperties() );
-        servlet = new AdminContentResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        servlet = new AdminContentResource( engine );
     }
 
     @AfterEach

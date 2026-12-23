@@ -20,6 +20,7 @@ package com.wikantik.rest;
 
 import com.google.gson.JsonObject;
 import com.google.gson.reflect.TypeToken;
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.frontmatter.FrontmatterParseException;
 import com.wikantik.api.frontmatter.FrontmatterParser;
 import com.wikantik.api.frontmatter.ParsedPage;
@@ -40,6 +41,9 @@ import java.util.Map;
 import java.util.function.Predicate;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * {@code POST /api/frontmatter/validate} — parses YAML (or accepts a metadata object) and runs the
@@ -47,17 +51,22 @@ import org.apache.logging.log4j.Logger;
  * editor's Raw→Form sync (authoritative parse via the one SnakeYAML implementation, so no divergent
  * client YAML parser) and optional pre-save warning preview.
  */
+@RestController
+@RequestMapping( "/api/frontmatter/validate" )
 public class FrontmatterValidateResource extends RestServletBase {
     private static final Logger LOG = LogManager.getLogger( FrontmatterValidateResource.class );
 
 
-    private static final long serialVersionUID = 1L;
 
     private final SchemaDrivenFrontmatterValidator validator =
             new SchemaDrivenFrontmatterValidator( FrontmatterSchema.defaultSchema(),
                     text -> com.wikantik.livevalues.LiveValuesLookup.expander( getEngine() ).apply( text ) );
 
-    @Override
+    public FrontmatterValidateResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final JsonObject body = parseJsonBody( request, response );

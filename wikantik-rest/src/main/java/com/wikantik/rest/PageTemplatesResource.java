@@ -18,10 +18,14 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.frontmatter.schema.PageTemplates;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -30,10 +34,15 @@ import java.util.List;
 import java.util.Map;
 
 /** {@code GET /api/page-templates} — the built-in per-type page templates. Read-only and cacheable. */
+@RestController
+@RequestMapping( "/api/page-templates" )
 public class PageTemplatesResource extends RestServletBase {
-    private static final long serialVersionUID = 1L;
 
-    @Override
+    public PageTemplatesResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         response.setHeader( "Cache-Control", "public, max-age=300" );

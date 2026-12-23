@@ -53,14 +53,12 @@ import java.security.Principal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Properties;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -92,7 +90,7 @@ class AdminOverviewResourceFullTest {
     private static final class Stub extends AdminOverviewResource {
         private final WikiSubsystems subs;
         Stub( final Engine engine, final WikiSubsystems subs ) {
-            setEngine( engine );
+            super( engine );
             this.subs = subs;
         }
         @Override protected WikiSubsystems getSubsystems() { return subs; }

@@ -44,7 +44,6 @@ import java.io.BufferedReader;
 import java.io.PrintWriter;
 import java.io.StringReader;
 import java.io.StringWriter;
-import java.lang.reflect.Field;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.util.Properties;
@@ -97,10 +96,7 @@ class ScimSharedNameJdbcTest {
         final UserManager um = mock( UserManager.class );
         when( engine.getManager( UserManager.class ) ).thenReturn( um );
         when( um.getUserDatabase() ).thenReturn( db );
-        resource = new ScimUserResource();
-        final Field f = ScimUserResource.class.getDeclaredField( "engine" );
-        f.setAccessible( true );
-        f.set( resource, engine );
+        resource = new ScimUserResource( engine );
     }
 
     @AfterEach
@@ -127,7 +123,7 @@ class ScimSharedNameJdbcTest {
         when( req.getPathInfo() ).thenReturn( pathInfo );
         when( req.getRequestURL() ).thenReturn( new StringBuffer( "http://localhost/scim/v2/Users" ) );
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( json ) ) );
-        resource.service( req, resp );
+        ScimDispatch.service( resource, req, resp );
         return new Reply( resp, JsonParser.parseString( sw.toString() ).getAsJsonObject() );
     }
 

@@ -81,10 +81,12 @@ class InsightsSharedStoreTest {
     }
 
     private static final class Reader extends InsightsResource {
+        Reader() { super( null ); }
         @Override DataSource dataSource() { return com.wikantik.jdbc.guard.WriteGuards.wrap( ds ); }   // a new wrapper per lookup, as in lease mode
     }
 
     private static final class Ingester extends InsightsIngestResource {
+        Ingester( final Engine engine ) { super( engine ); }
         @Override DataSource dataSource() { return com.wikantik.jdbc.guard.WriteGuards.wrap( ds ); }   // a new wrapper per lookup, as in lease mode
     }
 
@@ -98,10 +100,9 @@ class InsightsSharedStoreTest {
     }
 
     private static JsonObject ingest( final String engineName, final int impressions ) throws Exception {
-        final Ingester servlet = new Ingester();
         final Engine engine = mock( Engine.class );
         when( engine.getWikiProperties() ).thenReturn( new Properties() );
-        servlet.setEngine( engine );
+        final Ingester servlet = new Ingester( engine );
         final HttpServletRequest req = mock( HttpServletRequest.class );
         final HttpServletResponse resp = mock( HttpServletResponse.class );
         final StringWriter out = new StringWriter();

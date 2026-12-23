@@ -59,7 +59,7 @@ class AdminPageOwnershipResourceTest {
     @BeforeEach
     void setUp() {
         this.pageOwners = Mockito.mock( PageOwnerService.class );
-        this.servlet = Mockito.spy( new AdminPageOwnershipResource() );
+        this.servlet = Mockito.spy( new AdminPageOwnershipResource( null ) );
         Mockito.doReturn( pageOwners ).when( servlet ).pageOwners();
         Mockito.doReturn( "admin" ).when( servlet ).currentUser( Mockito.any() );
         // Default: no structural index wired (engine-free spy) → page names resolve null.
@@ -336,7 +336,7 @@ class AdminPageOwnershipResourceTest {
         final HttpServletResponse resp = HttpMockFactory.createHttpResponse();
         final StringWriter sw = new StringWriter();
         Mockito.doReturn( new PrintWriter( sw ) ).when( resp ).getWriter();
-        servlet.service( req, resp );
+        RestTestSupport.service( servlet, req, resp );
         final JsonObject res = gson.fromJson( sw.toString().isBlank() ? "{}" : sw.toString(), JsonObject.class );
         assertTrue( res.get( "error" ).getAsBoolean() );
     }
@@ -360,7 +360,7 @@ class AdminPageOwnershipResourceTest {
         final UserDatabase db = Mockito.mock( UserDatabase.class );
         Mockito.when( db.findByLoginName( "real" ) ).thenReturn( Mockito.mock( UserProfile.class ) );
 
-        final AdminPageOwnershipResource fresh = Mockito.spy( new AdminPageOwnershipResource() );
+        final AdminPageOwnershipResource fresh = Mockito.spy( new AdminPageOwnershipResource( null ) );
         Mockito.doReturn( pageOwners ).when( fresh ).pageOwners();
         Mockito.doReturn( "admin" ).when( fresh ).currentUser( Mockito.any() );
         Mockito.doReturn( db ).when( fresh ).users();
@@ -379,7 +379,7 @@ class AdminPageOwnershipResourceTest {
         Mockito.when( db.findByLoginName( "ghost" ) )
                 .thenThrow( new NoSuchPrincipalException( "no such" ) );
 
-        final AdminPageOwnershipResource fresh = Mockito.spy( new AdminPageOwnershipResource() );
+        final AdminPageOwnershipResource fresh = Mockito.spy( new AdminPageOwnershipResource( null ) );
         Mockito.doReturn( pageOwners ).when( fresh ).pageOwners();
         Mockito.doReturn( "admin" ).when( fresh ).currentUser( Mockito.any() );
         Mockito.doReturn( db ).when( fresh ).users();
@@ -398,7 +398,7 @@ class AdminPageOwnershipResourceTest {
         // "missing required fields" 400 before userExists, so we exercise the
         // explicit blank check via the validation 400.
         final UserDatabase db = Mockito.mock( UserDatabase.class );
-        final AdminPageOwnershipResource fresh = Mockito.spy( new AdminPageOwnershipResource() );
+        final AdminPageOwnershipResource fresh = Mockito.spy( new AdminPageOwnershipResource( null ) );
         Mockito.doReturn( pageOwners ).when( fresh ).pageOwners();
         Mockito.doReturn( "admin" ).when( fresh ).currentUser( Mockito.any() );
         Mockito.doReturn( db ).when( fresh ).users();
@@ -427,7 +427,7 @@ class AdminPageOwnershipResourceTest {
         final HttpServletResponse resp = HttpMockFactory.createHttpResponse();
         final StringWriter sw = new StringWriter();
         Mockito.doReturn( new PrintWriter( sw ) ).when( resp ).getWriter();
-        s.service( req, resp );
+        RestTestSupport.service( s, req, resp );
         return gson.fromJson( sw.toString().isBlank() ? "{}" : sw.toString(), JsonObject.class );
     }
 
@@ -435,7 +435,7 @@ class AdminPageOwnershipResourceTest {
 
     @Test
     void ownershipIsNeverOfferedCrossOrigin() {
-        assertFalse( new AdminPageOwnershipResource().isCrossOriginAllowed() );
+        assertFalse( new AdminPageOwnershipResource( null ).isCrossOriginAllowed() );
     }
 
     @Test
@@ -557,7 +557,7 @@ class AdminPageOwnershipResourceTest {
         final HttpServletResponse resp = HttpMockFactory.createHttpResponse();
         final StringWriter sw = new StringWriter();
         Mockito.doReturn( new PrintWriter( sw ) ).when( resp ).getWriter();
-        servlet.service( req, resp );
+        RestTestSupport.service( servlet, req, resp );
         return gson.fromJson( sw.toString().isBlank() ? "{}" : sw.toString(), JsonObject.class );
     }
 

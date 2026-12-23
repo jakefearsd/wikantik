@@ -25,6 +25,9 @@ import com.wikantik.api.pagegraph.StructuralConflict;
 import com.wikantik.api.pagegraph.StructuralIndexService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.List;
@@ -35,13 +38,15 @@ import java.util.List;
  * Phase 4 enforcement filter prevents new pages from joining this list, but
  * existing rows surface here until an author resolves them.
  */
+@RestController
+@RequestMapping( "/admin/page-graph/conflicts" )
 public class AdminStructuralConflictsResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
+    public AdminStructuralConflictsResource( final Engine engine ) {
+        super( engine );
+    }
 
-    void setEngineForTesting( final Engine engine ) { setEngine( engine ); }
-
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final StructuralIndexService svc = getSubsystems().pageGraph().structuralIndexService();
         if ( svc == null ) {

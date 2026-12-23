@@ -38,9 +38,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /** Unit tests for {@link AdminContentDatesResource}; the service and page list are injected via a subclass. */
@@ -52,6 +50,10 @@ class AdminContentDatesResourceTest {
     private AdminContentDatesResource servlet;
 
     private final class Stub extends AdminContentDatesResource {
+        Stub() {
+            super( null );
+        }
+
         @Override
         protected ContentDateService contentDateService() {
             return service;
@@ -118,7 +120,7 @@ class AdminContentDatesResourceTest {
 
     @Test
     void pageListingFailureEndsInFailedState() throws Exception {
-        servlet = new AdminContentDatesResource() {
+        servlet = new AdminContentDatesResource( null ) {
             @Override
             protected ContentDateService contentDateService() {
                 return service;

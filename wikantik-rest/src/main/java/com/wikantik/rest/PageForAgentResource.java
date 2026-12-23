@@ -34,6 +34,9 @@ import com.wikantik.api.citation.CitationRef;
 import com.wikantik.api.core.Engine;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.List;
@@ -50,9 +53,9 @@ import java.util.Optional;
  * via {@link #checkPagePermission}) when the caller may not view the page. Fields derived from other pages hold only
  * pages the caller may view.</p>
  */
+@RestController
+@RequestMapping( "/api/pages/for-agent/**" )
 public class PageForAgentResource extends RestServletBase {
-
-    private static final long serialVersionUID = 1L;
 
     /**
      * Override the parent's GSON to enable {@code serializeNulls()} — the
@@ -65,12 +68,11 @@ public class PageForAgentResource extends RestServletBase {
             .serializeNulls()
             .create();
 
-    // setEngineForTesting also calls setEngine() so that getSubsystems() (which calls
-    // getEngine() on RestServletBase) sees the test engine and can build the synthetic
-    // WikiSubsystems bundle via KnowledgeSubsystemBridge.fromLegacyEngine().
-    void setEngineForTesting( final Engine engine ) { setEngine( engine ); }
+    public PageForAgentResource( final Engine engine ) {
+        super( engine );
+    }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final String pathInfo = Optional.ofNullable( req.getPathInfo() ).orElse( "" );
         if ( pathInfo.length() < 2 ) {

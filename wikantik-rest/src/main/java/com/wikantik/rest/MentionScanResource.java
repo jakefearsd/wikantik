@@ -21,6 +21,7 @@ package com.wikantik.rest;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.pagegraph.PageTitleLookup;
 import com.wikantik.api.pagegraph.PageTitleLookup.TitleEntry;
 import com.wikantik.api.pagegraph.StructuralIndexService;
@@ -31,6 +32,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -44,14 +48,19 @@ import java.util.Set;
  * {@code POST /api/mentions/scan} — outgoing unlinked mentions in an editor draft: phrases naming another page
  * (name, title or alias) that the draft doesn't link yet. Only pages the caller can view are reported.
  */
+@RestController
+@RequestMapping( "/api/mentions/scan" )
 public class MentionScanResource extends RestServletBase {
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( MentionScanResource.class );
 
     /** 1 MiB of request characters. */
     static final int MAX_CHARS = 1 << 20;
 
-    @Override
+    public MentionScanResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final String raw = readBounded( request );

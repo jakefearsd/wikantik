@@ -55,8 +55,12 @@ class StructureResourceTest {
      * {@code visible == null} means allow all (the pre-ACL-fix serialization tests).
      */
     static final class TestableStructureResource extends StructureResource {
-        private static final long serialVersionUID = 1L;
-        transient java.util.Set< String > visible;   // null = allow all
+        java.util.Set< String > visible;   // null = allow all
+
+        TestableStructureResource( final com.wikantik.api.core.Engine engine ) {
+            super( engine );
+        }
+
         @Override
         protected java.util.Set< String > filterViewable( final HttpServletRequest request,
                                                            final java.util.Collection< String > pageNames ) {
@@ -74,8 +78,7 @@ class StructureResourceTest {
         svc = mock( StructuralIndexService.class );
         final WikiEngine engine = mock( WikiEngine.class );
         when( engine.getManager( StructuralIndexService.class ) ).thenReturn( svc );
-        resource = new TestableStructureResource();
-        resource.setEngineForTesting( engine );
+        resource = new TestableStructureResource( engine );
     }
 
     @Test
@@ -351,7 +354,7 @@ class StructureResourceTest {
     @Test
     void anUnavailableStructuralIndexIs503() throws Exception {
         final WikiEngine bare = mock( WikiEngine.class );
-        resource.setEngineForTesting( bare );
+        resource = new TestableStructureResource( bare );
 
         final Reply r = reply( "/pages", java.util.Map.of() );
 

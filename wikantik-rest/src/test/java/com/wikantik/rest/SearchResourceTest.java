@@ -41,7 +41,6 @@ import com.wikantik.api.search.SearchResult;
 import com.wikantik.search.FrontmatterMetadataCache;
 import com.wikantik.search.SearchManager;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -110,10 +109,7 @@ class SearchResourceTest {
         bridgingCrs = new BridgingContextRetrievalService( engine );
         engine.setManager( ContextRetrievalService.class, bridgingCrs );
 
-        servlet = new SearchResource();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
+        servlet = new SearchResource( engine );
     }
 
     @AfterAll
@@ -489,10 +485,7 @@ class SearchResourceTest {
             engineWithoutCrs = new TestEngine( props );
             // Do NOT register a ContextRetrievalService — engine.getManager returns null.
 
-            final SearchResource nocrsSvl = new SearchResource();
-            final ServletConfig config = Mockito.mock( ServletConfig.class );
-            Mockito.doReturn( engineWithoutCrs.getServletContext() ).when( config ).getServletContext();
-            nocrsSvl.init( config );
+            final SearchResource nocrsSvl = new SearchResource( engineWithoutCrs );
 
             final HttpServletRequest request = HttpMockFactory.createHttpRequest( "/api/search" );
             Mockito.doReturn( "Alpha" ).when( request ).getParameter( "q" );

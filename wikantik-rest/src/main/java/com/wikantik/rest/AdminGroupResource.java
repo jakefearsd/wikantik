@@ -21,6 +21,7 @@ package com.wikantik.rest;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.NoSuchPrincipalException;
@@ -34,6 +35,11 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.security.Principal;
@@ -43,7 +49,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * REST servlet for admin group management.
+ * REST controller for admin group management.
  * <p>
  * Mapped to {@code /admin/groups/*}. All requests are pre-authorized by
  * {@link AdminAuthFilter}. Handles:
@@ -54,10 +60,15 @@ import java.util.Map;
  *   <li>{@code DELETE /admin/groups/{name}} — delete group</li>
  * </ul>
  */
+@RestController
+@RequestMapping( { "/admin/groups/**", "/admin/groups" } )
 public class AdminGroupResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminGroupResource.class );
+
+    public AdminGroupResource( final Engine engine ) {
+        super( engine );
+    }
 
     @Override
     protected boolean isCrossOriginAllowed() {
@@ -83,7 +94,7 @@ public class AdminGroupResource extends RestServletBase {
         return getSubsystems().auth().groups();
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 
@@ -96,7 +107,7 @@ public class AdminGroupResource extends RestServletBase {
         }
     }
 
-    @Override
+    @PutMapping
     protected void doPut( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 
@@ -108,7 +119,7 @@ public class AdminGroupResource extends RestServletBase {
         handleCreateOrUpdateGroup( request, response, groupName );
     }
 
-    @Override
+    @DeleteMapping
     protected void doDelete( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 

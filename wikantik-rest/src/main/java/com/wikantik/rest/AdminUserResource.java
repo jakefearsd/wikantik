@@ -20,6 +20,7 @@ package com.wikantik.rest;
 
 import java.util.Optional;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.NoSuchPrincipalException;
@@ -35,6 +36,12 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -46,7 +53,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * REST servlet for admin user management.
+ * REST controller for admin user management.
  * <p>
  * Mapped to {@code /admin/users/*}. All requests are pre-authorized by
  * {@link AdminAuthFilter}. Handles:
@@ -60,9 +67,10 @@ import java.util.Map;
  *   <li>{@code POST /admin/users/{loginName}/unlock} — unlock user account</li>
  * </ul>
  */
+@RestController
+@RequestMapping( { "/admin/users/**", "/admin/users" } )
 public class AdminUserResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminUserResource.class );
 
     /**
@@ -74,6 +82,10 @@ public class AdminUserResource extends RestServletBase {
      */
     static final Date INDEFINITE_LOCK_EXPIRY =
             new GregorianCalendar( 9999, Calendar.DECEMBER, 31, 23, 59, 59 ).getTime();
+
+    public AdminUserResource( final Engine engine ) {
+        super( engine );
+    }
 
     @Override
     protected boolean isCrossOriginAllowed() {
@@ -100,8 +112,8 @@ public class AdminUserResource extends RestServletBase {
     }
 
     /**
-     * What a route runs, against the servlet that dispatched it (passed in rather than captured, so a table
-     * copied along with a spied servlet still reaches the spy): the request, the response, and the path
+     * What a route runs, against the controller that dispatched it (passed in rather than captured, so a table
+     * copied along with a spied controller still reaches the spy): the request, the response, and the path
      * parameter (the path info without its leading slash).
      */
     @FunctionalInterface
@@ -111,12 +123,11 @@ public class AdminUserResource extends RestServletBase {
     }
 
     /**
-     * One table per HTTP method, rebuilt lazily because the handlers close over this servlet and servlets are
-     * serializable (see {@link PathRouteTable}). The key is the raw path parameter, with {@code ""} standing for
+     * One table per HTTP method, built at the first request. The key is the raw path parameter, with {@code ""} standing for
      * "no path"; matching the raw string rather than segments keeps a trailing slash or an embedded slash exactly
      * as hand-routed before. {@code POST bulk-action} is registered ahead of the {@code {login}/lock} suffix routes.
      */
-    private transient volatile Map< String, PathRouteTable< Route > > routes;
+    private volatile Map< String, PathRouteTable< Route > > routes;
 
     private Map< String, PathRouteTable< Route > > routes() {
         Map< String, PathRouteTable< Route > > r = routes;
@@ -169,25 +180,25 @@ public class AdminUserResource extends RestServletBase {
         }
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         dispatch( "GET", request, response );
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         dispatch( "POST", request, response );
     }
 
-    @Override
+    @PutMapping
     protected void doPut( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         dispatch( "PUT", request, response );
     }
 
-    @Override
+    @DeleteMapping
     protected void doDelete( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         dispatch( "DELETE", request, response );

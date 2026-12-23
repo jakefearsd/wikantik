@@ -74,8 +74,7 @@ class OntologyResourceResourceTest {
         when( engine.getPageGraphSubsystem() ).thenReturn(
                 new PageGraphSubsystem.Services( null, null, null, null, coordinator, null, null, null, null ) );
 
-        resource = new OntologyResourceResource();
-        resource.setEngine( engine );
+        resource = new OntologyResourceResource( engine );
 
         req  = mock( HttpServletRequest.class );
         resp = mock( HttpServletResponse.class );
@@ -97,7 +96,7 @@ class OntologyResourceResourceTest {
         final WikiEngine engine = mock( WikiEngine.class );
         when( engine.getPageGraphSubsystem() ).thenReturn(
                 new PageGraphSubsystem.Services( null, null, null, null, null, null, null, null, null ) );
-        resource.setEngine( engine );
+        resource = new OntologyResourceResource( engine );
         when( req.getPathInfo() ).thenReturn( "/page/abc123" );
 
         resource.doGet( req, resp );

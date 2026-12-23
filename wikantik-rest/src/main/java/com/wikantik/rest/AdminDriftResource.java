@@ -19,6 +19,7 @@
 package com.wikantik.rest;
 
 import com.wikantik.api.citation.CitationStatus;
+import com.wikantik.api.core.Engine;
 import com.wikantik.citation.CitationRepository;
 import com.wikantik.citation.CitationRow;
 import com.wikantik.drift.DriftCount;
@@ -30,6 +31,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.time.format.DateTimeFormatter;
@@ -49,10 +54,15 @@ import java.util.Optional;
  * GET  /admin/drift/citations[?page=P] — citation counts by status, plus P's outbound and non-current inbound citations
  * POST /admin/drift/sweep — manual async trigger (202 / 409)
  */
+@RestController
+@RequestMapping( "/admin/drift/**" )
 public class AdminDriftResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminDriftResource.class );
+
+    public AdminDriftResource( final Engine engine ) {
+        super( engine );
+    }
 
     /** Admin-only surface — no cross-origin access. */
     @Override
@@ -60,7 +70,7 @@ public class AdminDriftResource extends RestServletBase {
         return false;
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws IOException {
         final String action = extractPathParam( request );
@@ -92,7 +102,7 @@ public class AdminDriftResource extends RestServletBase {
         }
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws IOException {
         final DriftSweepService service = service();

@@ -18,11 +18,20 @@
  */
 package com.wikantik.war;
 
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaModifier;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import com.wikantik.http.mvc.HttpController;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,6 +49,21 @@ class ContainerSurfaceTest {
             assertTrue( differences.isEmpty(), ContainerSurface.INVENTORY + " and the container differ:\n  "
                     + String.join( "\n  ", differences ) );
         }
+    }
+
+    /** A controller that nobody registers would compile, pass its own tests and answer nothing. */
+    @Test
+    void everyControllerIsRegistered( @TempDir final Path base ) throws Exception {
+        final Set< String > written = new ClassFileImporter()
+                .withImportOption( new ImportOption.DoNotIncludeTests() ).importPackages( "com.wikantik" ).stream()
+                .filter( c -> c.isAssignableTo( HttpController.class ) || c.isAnnotatedWith( RestController.class ) )
+                .filter( c -> !c.getModifiers().contains( JavaModifier.ABSTRACT ) )
+                .map( JavaClass::getName ).collect( Collectors.toCollection( TreeSet::new ) );
+        assertTrue( written.size() > 70, "found only " + written );
+        try ( BareContainer container = BareContainer.start( base ) ) {
+            container.surface().servlets().forEach( s -> written.remove( s.className() ) );
+        }
+        assertEquals( Set.of(), written, "not in WikiControllers, or without @RestController" );
     }
 
     @Test

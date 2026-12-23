@@ -25,6 +25,9 @@ import com.wikantik.api.pagegraph.PageDescriptor;
 import com.wikantik.api.pagegraph.StructuralIndexService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.Optional;
@@ -34,13 +37,15 @@ import java.util.Optional;
  * page descriptor. Callers that want the full body should follow up with
  * {@code GET /api/pages/{slug}} using the returned {@code slug}.
  */
+@RestController
+@RequestMapping( "/api/pages/by-id/**" )
 public class PageByIdResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
+    public PageByIdResource( final Engine engine ) {
+        super( engine );
+    }
 
-    void setEngineForTesting( final Engine engine ) { setEngine( engine ); }
-
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final String pathInfo = Optional.ofNullable( req.getPathInfo() ).orElse( "" );
         if ( pathInfo.length() < 2 ) {

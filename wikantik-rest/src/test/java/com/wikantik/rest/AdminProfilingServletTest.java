@@ -57,7 +57,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class AdminProfilingServletTest {
 
-    private final AdminProfilingServlet servlet = new AdminProfilingServlet();
+    private final AdminProfilingServlet servlet = new AdminProfilingServlet( null );
 
     /** Body written by the most recent doPost/doGet helper call. */
     private StringWriter lastBody;

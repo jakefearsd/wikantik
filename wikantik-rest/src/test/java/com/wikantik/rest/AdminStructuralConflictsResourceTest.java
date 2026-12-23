@@ -21,7 +21,6 @@ package com.wikantik.rest;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.wikantik.WikiEngine;
-import com.wikantik.api.core.Engine;
 import com.wikantik.api.pagegraph.StructuralConflict;
 import com.wikantik.api.pagegraph.StructuralIndexService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -46,8 +45,7 @@ class AdminStructuralConflictsResourceTest {
         svc = mock( StructuralIndexService.class );
         final WikiEngine engine = mock( WikiEngine.class );
         when( engine.getManager( StructuralIndexService.class ) ).thenReturn( svc );
-        resource = new AdminStructuralConflictsResource();
-        resource.setEngineForTesting( engine );
+        resource = new AdminStructuralConflictsResource( engine );
     }
 
     @Test
@@ -88,8 +86,7 @@ class AdminStructuralConflictsResourceTest {
     void service_absent_returns_503() throws Exception {
         final WikiEngine engine = mock( WikiEngine.class );
         when( engine.getManager( StructuralIndexService.class ) ).thenReturn( null );
-        final var r = new AdminStructuralConflictsResource();
-        r.setEngineForTesting( engine );
+        final var r = new AdminStructuralConflictsResource( engine );
         final HttpServletRequest req = mock( HttpServletRequest.class );
         final HttpServletResponse resp = mock( HttpServletResponse.class );
         when( resp.getWriter() ).thenReturn( new PrintWriter( new StringWriter() ) );

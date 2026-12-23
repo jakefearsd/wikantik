@@ -21,6 +21,7 @@ package com.wikantik.war;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.wikantik.http.mvc.ControllerDispatcher;
 import jakarta.servlet.MultipartConfigElement;
 import jakarta.servlet.ServletContext;
 import org.apache.catalina.Container;
@@ -28,6 +29,10 @@ import org.apache.catalina.Wrapper;
 import org.apache.catalina.core.StandardContext;
 import org.apache.tomcat.util.descriptor.web.FilterDef;
 import org.apache.tomcat.util.descriptor.web.FilterMap;
+import org.springframework.context.ApplicationContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -83,6 +88,7 @@ record ContainerSurface( List< String > listeners, List< Filter > filters, List<
                     filter.getParameterMap(), List.of( mapping.getURLPatterns() ) ) );
         }
         final List< Servlet > servlets = new ArrayList<>();
+        final Map< String, String > controllers = controllers( servletContext );
         for ( final Container child : context.findChildren() ) {
             final Wrapper servlet = ( Wrapper ) child;
             if ( "default".equals( servlet.getName() ) ) {
@@ -93,16 +99,48 @@ record ContainerSurface( List< String > listeners, List< Filter > filters, List<
                 initParams.put( name, servlet.findInitParameter( name ) );
             }
             final MultipartConfigElement multipart = servlet.getMultipartConfigElement();
-            servlets.add( new Servlet( servlet.getName(), servlet.getServletClass(), servlet.isAsyncSupported(),
+            byController( servlet, controllers ).forEach( ( owner, patterns ) -> servlets.add( new Servlet(
+                    owner.substring( owner.lastIndexOf( '.' ) + 1 ), owner, servlet.isAsyncSupported(),
                     servlet.getLoadOnStartup() < 0 ? null : servlet.getLoadOnStartup(),
                     multipart == null ? null : multipart.getMaxFileSize(), multipart == null ? null : multipart.getMaxRequestSize(),
-                    initParams, List.of( servlet.findMappings() ) ) );
+                    initParams, patterns ) ) );
         }
         final List< ErrorPage > errorPages = Stream.of( context.findErrorPages() )
                 .map( p -> new ErrorPage( p.getErrorCode(), p.getLocation() ) ).toList();
         return new ContainerSurface( List.of( context.findApplicationListeners() ), filters, servlets, errorPages,
                 new Session( context.getSessionTimeout(), context.getUseHttpOnly(),
                         servletContext.getEffectiveSessionTrackingModes().stream().map( Enum::name ).toList() ) );
+    }
+
+    /** The class of the controller for each url-pattern, as the controllers of the application declare them. */
+    private static Map< String, String > controllers( final ServletContext servletContext ) {
+        final ApplicationContext application = WebApplicationContextUtils.getRequiredWebApplicationContext( servletContext );
+        final Map< String, String > out = new LinkedHashMap<>();
+        for ( final String name : application.getBeanNamesForAnnotation( RestController.class ) ) {
+            final Class< ? > type = application.getType( name, false );
+            for ( final String path : type.getAnnotation( RequestMapping.class ).value() ) {
+                final String other = out.put( path.replaceFirst( "/\\*\\*$", "/*" ), type.getName() );
+                if ( other != null ) {
+                    throw new IllegalStateException( type.getName() + " and " + other + " both declare " + path );
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * A servlet's url-patterns by the class that answers them: for Spring's dispatcher the controller, so that the
+     * inventory has one entry per controller, for any other servlet its own class. A pattern that a dispatcher receives
+     * and no controller declares stays with the dispatcher, and so shows up as a difference.
+     */
+    private static Map< String, List< String > > byController( final Wrapper servlet, final Map< String, String > controllers ) {
+        final boolean dispatcher = ControllerDispatcher.class.getName().equals( servlet.getServletClass() );
+        final Map< String, List< String > > out = new LinkedHashMap<>();
+        for ( final String pattern : servlet.findMappings() ) {
+            final String owner = dispatcher ? controllers.getOrDefault( pattern, servlet.getServletClass() ) : servlet.getServletClass();
+            out.computeIfAbsent( owner, k -> new ArrayList<>() ).add( pattern );
+        }
+        return out;
     }
 
     // ---- JSON

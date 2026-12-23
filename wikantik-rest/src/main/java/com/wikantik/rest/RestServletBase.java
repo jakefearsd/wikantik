@@ -30,15 +30,16 @@ import com.wikantik.api.core.Session;
 import com.wikantik.api.managers.SystemPageRegistry;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.permissions.PermissionFilter;
+import com.wikantik.http.mvc.HttpController;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -50,23 +51,25 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * Base class for all REST/JSON servlets. Provides JSON serialization,
- * CORS headers, error helpers, and engine lookup.
+ * Base class for all REST/JSON controllers. Provides JSON serialization,
+ * CORS headers, error helpers, and the engine.
  *
- * <p><b>What a subclass gets.</b> {@link #service} applies the CORS headers before any {@code doXxx} runs, and
- * {@code OPTIONS} answers 200 with no body and no access check (a preflight carries no credentials). Nothing else is
- * enforced: this class does <em>not</em> authenticate the caller or check any permission. Every endpoint that serves
+ * <p><b>What a subclass declares.</b> Its URLs with {@link RequestMapping} on the class, and one annotated method per
+ * HTTP method; see {@link HttpController} for what the methods look like and for the answer to all other HTTP
+ * methods. It is registered in {@code com.wikantik.boot.WikiControllers}.</p>
+ *
+ * <p><b>What a subclass gets.</b> {@link RestCorsInterceptor} applies the CORS headers before any {@code doXxx} runs,
+ * and {@code OPTIONS} answers 200 with no body and no access check (a preflight carries no credentials). Nothing else
+ * is enforced: this class does <em>not</em> authenticate the caller or check any permission. Every endpoint that serves
  * or changes page content must call {@link #checkPagePermission} (enforcing, audited 403) for a single page, or
  * {@link #filterViewable} (silent) for a listing; {@link #hasPagePermission} is a silent query for UI affordances
  * only. Error bodies are produced by {@link #sendError}/{@link #sendNotFound}.</p>
  *
- * <p><b>Thread safety.</b> One instance serves all requests. The engine is set once in {@link #init} (or by
- * {@link #setEngine} in tests, before any request) and only read afterwards, so it needs no further synchronization;
- * subclasses must keep request state in locals, not in fields.</p>
+ * <p><b>Thread safety.</b> One instance serves all requests, so subclasses must keep request state in locals, not in
+ * fields.</p>
  */
-public abstract class RestServletBase extends HttpServlet {
+public abstract class RestServletBase extends HttpController {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( RestServletBase.class );
 
     /** Shared ISO-8601-UTC formatter ({@link DateTimeFormatter} is thread-safe); the literal {@code 'Z'} matches the UTC zone. */
@@ -92,12 +95,10 @@ public abstract class RestServletBase extends HttpServlet {
             .registerTypeAdapter( Date.class, UTC_ISO_DATE_SERIALIZER )
             .create();
 
-    private Engine engine;
+    private final Engine engine;
 
-    @Override
-    public void init( final ServletConfig config ) throws ServletException {
-        super.init( config );
-        engine = Wiki.engine().find( config );
+    protected RestServletBase( final Engine engine ) {
+        this.engine = engine;
         LOG.info( "{} initialized", getClass().getSimpleName() );
     }
 
@@ -108,15 +109,6 @@ public abstract class RestServletBase extends HttpServlet {
      */
     protected Engine getEngine() {
         return engine;
-    }
-
-    /**
-     * Allows subclasses (and tests) to override the engine.
-     *
-     * @param engine the Engine to use
-     */
-    protected void setEngine( final Engine engine ) {
-        this.engine = engine;
     }
 
     /**
@@ -140,7 +132,7 @@ public abstract class RestServletBase extends HttpServlet {
      * Returns the {@link com.wikantik.WikiSubsystems} bundle stashed on the
      * {@link jakarta.servlet.ServletContext} at engine boot.
      *
-     * <p>Servlets obtain subsystem-owned services via this accessor instead of
+     * <p>Controllers obtain subsystem-owned services via this accessor instead of
      * calling {@code getEngine().getManager(...)}.</p>
      *
      * <p><b>Fallback for legacy tests:</b> when the servlet context does
@@ -154,22 +146,10 @@ public abstract class RestServletBase extends HttpServlet {
      * {@code null}, which mirrors the legacy {@code getManager()} behavior
      * and keeps existing test assertions valid.</p>
      *
-     * <p>Returns {@code null} only when no engine is available at all (e.g. during early servlet
-     * initialization).</p>
+     * <p>Returns {@code null} only when there is no engine at all (some unit tests).</p>
      */
     protected com.wikantik.WikiSubsystems getSubsystems() {
-        // GenericServlet.getServletContext() throws IllegalStateException when
-        // the servlet hasn't been init()ed (some unit tests construct the
-        // servlet and call setEngine(...) directly without going through init).
-        // Treat that as "no ServletContext" and fall through to the legacy
-        // bridge below.
-        jakarta.servlet.ServletContext ctx = null;
-        try {
-            ctx = getServletContext();
-        } catch ( final IllegalStateException e ) {
-            LOG.debug( "No ServletContext (servlet not init()ed); using the legacy engine bridge: {}", e.getMessage() );
-            // Expected in that case (see comment above); the bridge below takes over.
-        }
+        final jakarta.servlet.ServletContext ctx = engine == null ? null : engine.getServletContext();
         if ( ctx != null ) {
             final com.wikantik.WikiSubsystems direct = ( com.wikantik.WikiSubsystems )
                 ctx.getAttribute( com.wikantik.WikiSubsystems.SERVLET_CONTEXT_ATTRIBUTE );
@@ -183,8 +163,8 @@ public abstract class RestServletBase extends HttpServlet {
     }
 
     /**
-     * Returns whether cross-origin requests are allowed for this servlet.
-     * Subclasses (e.g. admin servlets) can override this to return {@code false},
+     * Returns whether cross-origin requests are allowed for this controller.
+     * Subclasses (e.g. admin controllers) can override this to return {@code false},
      * which suppresses CORS headers and enforces same-origin policy.
      *
      * @return {@code true} if cross-origin requests should be allowed (default)
@@ -234,24 +214,10 @@ public abstract class RestServletBase extends HttpServlet {
     }
 
     /**
-     * Applies CORS headers once per request, before dispatching to
-     * {@code doGet/doPost/...}. This keeps existing {@code sendJson}/
-     * {@code sendError} callers unchanged — they don't need to know
-     * about the request to emit a correct {@code Access-Control-Allow-Origin}
-     * header.
-     */
-    @Override
-    protected void service( final HttpServletRequest request, final HttpServletResponse response )
-            throws ServletException, IOException {
-        setCorsHeaders( request, response );
-        super.service( request, response );
-    }
-
-    /**
      * Handles CORS preflight requests. (CORS headers are already applied by
-     * {@link #service(HttpServletRequest, HttpServletResponse)}.)
+     * {@link RestCorsInterceptor}.)
      */
-    @Override
+    @RequestMapping( method = RequestMethod.OPTIONS )
     protected void doOptions( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         response.setStatus( HttpServletResponse.SC_OK );

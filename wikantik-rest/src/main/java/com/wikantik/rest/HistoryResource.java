@@ -18,6 +18,7 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.frontmatter.FrontmatterParser;
 import com.wikantik.api.identity.IdentityDisplay;
@@ -31,6 +32,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -40,7 +44,7 @@ import java.util.Map;
 import java.util.TreeSet;
 
 /**
- * REST servlet for page version history.
+ * REST controller for page version history.
  * <p>
  * Mapped to {@code /api/history/*}. Handles:
  * <ul>
@@ -49,12 +53,17 @@ import java.util.TreeSet;
  * Needs {@code view} on the page (an unknown page is 404 before that check). Authors and contributors go out as
  * display names, never as logins or ledger keys.
  */
+@RestController
+@RequestMapping( "/api/history/**" )
 public class HistoryResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( HistoryResource.class );
 
-    @Override
+    public HistoryResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 

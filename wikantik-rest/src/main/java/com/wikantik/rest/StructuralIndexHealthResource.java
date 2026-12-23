@@ -24,17 +24,22 @@ import com.wikantik.api.pagegraph.IndexHealth;
 import com.wikantik.api.pagegraph.StructuralIndexService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 
 /** {@code GET /api/health/structural-index} — liveness + staleness summary. */
+@RestController
+@RequestMapping( "/api/health/structural-index" )
 public class StructuralIndexHealthResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
+    public StructuralIndexHealthResource( final Engine engine ) {
+        super( engine );
+    }
 
-    void setEngineForTesting( final Engine engine ) { setEngine( engine ); }
-
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final StructuralIndexService svc = getSubsystems().pageGraph().structuralIndexService();
         if ( svc == null ) {

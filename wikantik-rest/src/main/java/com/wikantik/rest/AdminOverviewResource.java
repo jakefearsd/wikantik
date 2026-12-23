@@ -20,12 +20,16 @@ package com.wikantik.rest;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.wikantik.api.core.Engine;
 import com.wikantik.rest.overview.MetricReads;
 import com.wikantik.rest.overview.OverviewAssembler;
 import com.wikantik.rest.overview.OverviewSnapshot;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -42,12 +46,16 @@ import java.util.function.Supplier;
  * only its own card (its key lands in {@code degraded}), never the whole
  * page. Auth is via the shared {@code AdminAuthFilter}.</p>
  */
+@RestController
+@RequestMapping( "/admin/overview" )
 public class AdminOverviewResource extends RestServletBase {
-
-    private static final long serialVersionUID = 1L;
 
     /** How many of the latest embedding calls the {@code recent} card lists. */
     private static final int RECENT_CALLS_SHOWN = 8;
+
+    public AdminOverviewResource( final Engine engine ) {
+        super( engine );
+    }
 
     /** Test seam — {@code doGet} is protected on the servlet base. */
     void doGetForTesting( final HttpServletRequest req, final HttpServletResponse resp )
@@ -55,7 +63,7 @@ public class AdminOverviewResource extends RestServletBase {
         doGet( req, resp );
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp )
             throws IOException {
         final MeterRegistry reg = com.wikantik.api.observability.MeterRegistryHolder.get();

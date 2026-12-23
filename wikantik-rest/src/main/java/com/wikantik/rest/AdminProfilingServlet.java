@@ -20,12 +20,17 @@ package com.wikantik.rest;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.wikantik.api.core.Engine;
 import com.wikantik.observability.JfrProfilingService;
 import com.wikantik.rest.admin.ProfilingResource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -55,18 +60,23 @@ import java.nio.file.Paths;
  *   <li>{@code -Dwikantik.profiling.dir.max_bytes} — defaults to 5 GB</li>
  * </ul>
  */
+@RestController
+@RequestMapping( "/admin/profiling/jfr/**" )
 public class AdminProfilingServlet extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminProfilingServlet.class );
 
     /**
-     * Built on first use by {@link #resolveDelegate} (written under {@code this}, read lock-free), so servlet init
-     * cannot fail on a missing profiling directory.
+     * Built on first use by {@link #resolveDelegate} (written under {@code this}, read lock-free), so creating the
+     * controller cannot fail on a missing profiling directory.
      */
     private volatile ProfilingResource delegate;
 
-    @Override
+    public AdminProfilingServlet( final Engine engine ) {
+        super( engine );
+    }
+
+    @PostMapping
     protected void doPost( final HttpServletRequest req, final HttpServletResponse resp )
             throws IOException {
         final ProfilingResource r = resolveDelegate();
@@ -108,7 +118,7 @@ public class AdminProfilingServlet extends RestServletBase {
         }
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp )
             throws IOException {
         final ProfilingResource r = resolveDelegate();

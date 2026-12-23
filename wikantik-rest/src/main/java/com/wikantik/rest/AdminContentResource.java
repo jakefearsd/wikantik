@@ -21,13 +21,17 @@ package com.wikantik.rest;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import com.wikantik.api.core.Engine;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Map;
 
 /**
- * REST servlet for admin content management operations.
+ * REST controller for admin content management operations.
  * <p>
  * Mapped to {@code /admin/content/*}. Protected by {@link AdminAuthFilter}.
  * <ul>
@@ -44,9 +48,13 @@ import java.util.Map;
  *   <li>{@code POST /admin/content/cache/flush} — flush caches</li>
  * </ul>
  */
+@RestController
+@RequestMapping( "/admin/content/**" )
 public class AdminContentResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
+    public AdminContentResource( final Engine engine ) {
+        super( engine );
+    }
 
     @Override
     protected boolean isCrossOriginAllowed() {
@@ -73,13 +81,13 @@ public class AdminContentResource extends RestServletBase {
     }
 
     /**
-     * Dispatch table — the single source of truth for this servlet's endpoints
+     * Dispatch table — the single source of truth for this controller's endpoints
      * (GoF Command registry, aligned to the admin REST house
      * pattern). Adding an endpoint is one line here plus one handler method. See
-     * {@link PathRouteTable} for the shared matching engine and the
-     * transient-field-plus-lazy-rebuild convention every route table here follows.
+     * {@link PathRouteTable} for the shared matching engine. Built at the first request, because the handlers keep a
+     * reference to this controller, which a constructor must not hand out.
      */
-    private transient volatile PathRouteTable< Route > routes;
+    private volatile PathRouteTable< Route > routes;
 
     private PathRouteTable< Route > routes() {
         if ( routes == null ) {
@@ -123,13 +131,13 @@ public class AdminContentResource extends RestServletBase {
         handler.invoke( request, response );
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         dispatch( request, response, Route::get );
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         dispatch( request, response, Route::post );

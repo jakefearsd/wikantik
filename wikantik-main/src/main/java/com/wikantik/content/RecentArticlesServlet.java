@@ -22,18 +22,21 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSerializer;
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RestController;
 import com.wikantik.WikiContext;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.api.core.Context;
 import com.wikantik.api.core.Engine;
 import com.wikantik.core.subsystem.CoreSubsystemBridge;
+import com.wikantik.http.mvc.HttpController;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -46,7 +49,7 @@ import java.util.Map;
 import java.util.TimeZone;
 
 /**
- * REST API servlet for retrieving recent articles as JSON.
+ * REST controller for retrieving recent articles as JSON.
  *
  * <p>Endpoint: {@code GET /api/recent-articles}
  *
@@ -88,9 +91,10 @@ import java.util.TimeZone;
  *
  * @since 3.0.7
  */
-public class RecentArticlesServlet extends HttpServlet {
+@RestController
+@RequestMapping( "/api/recent-articles" )
+public class RecentArticlesServlet extends HttpController {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( RecentArticlesServlet.class );
 
     private static final int MAX_COUNT = 100;
@@ -98,16 +102,11 @@ public class RecentArticlesServlet extends HttpServlet {
     private static final int MAX_SINCE_DAYS = 3650;
     private static final int MAX_EXCERPT_LENGTH = 2000;
 
-    private transient Engine engine;
-    private transient Gson gson;
+    private final Engine engine;
+    private final Gson gson;
 
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public void init( final ServletConfig config ) throws ServletException {
-        super.init( config );
-        engine = Wiki.engine().find( config );
+    public RecentArticlesServlet( final Engine engine ) {
+        this.engine = engine;
 
         // Configure Gson with ISO 8601 date format. setDateFormat alone uses the JVM
         // default timezone — register a UTC-explicit serializer so the literal 'Z'
@@ -132,7 +131,7 @@ public class RecentArticlesServlet extends HttpServlet {
      * {@inheritDoc}
      */
     @SuppressWarnings( "PMD.CloseResource" ) // PrintWriter from HttpServletResponse is container-managed; closing it is harmful.
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 
@@ -181,7 +180,7 @@ public class RecentArticlesServlet extends HttpServlet {
     /**
      * {@inheritDoc}
      */
-    @Override
+    @RequestMapping( method = RequestMethod.OPTIONS )
     protected void doOptions( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         // Handle CORS preflight

@@ -30,7 +30,6 @@ import java.time.Clock;
 import java.util.Map;
 import java.util.concurrent.Executor;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
@@ -104,7 +103,7 @@ class ObsidianImportResourceTest {
 
     private ObsidianImportResource servlet( final TestEngine eng, final boolean canCreate, final boolean admin )
             throws Exception {
-        final ObsidianImportResource r = new ObsidianImportResource() {
+        final ObsidianImportResource r = new ObsidianImportResource( eng ) {
             @Override protected ImportJobRegistry newRegistry( final ImportLimits l ) {
                 return new ImportJobRegistry( l.maxConcurrent(), Clock.systemUTC(), new Queued() );
             }
@@ -112,9 +111,7 @@ class ObsidianImportResourceTest {
             @Override protected boolean isAdmin( final Session s ) { return admin; }
             @Override protected Path spoolDir() { return spool; }
         };
-        final ServletConfig cfg = mock( ServletConfig.class );
-        doReturn( eng.getServletContext() ).when( cfg ).getServletContext();
-        r.init( cfg );
+        r.afterPropertiesSet();
         return r;
     }
 
@@ -286,7 +283,7 @@ class ObsidianImportResourceTest {
                 // this vault has no attachments
             }
         };
-        final ObsidianImportResource s = new ObsidianImportResource() {
+        final ObsidianImportResource s = new ObsidianImportResource( engine ) {
             @Override protected ImportJobRegistry newRegistry( final ImportLimits l ) {
                 return new ImportJobRegistry( l.maxConcurrent(), Clock.systemUTC(), Runnable::run );   // run the job inline
             }
@@ -301,9 +298,7 @@ class ObsidianImportResourceTest {
             @Override protected boolean isAdmin( final Session ss ) { return true; }
             @Override protected Path spoolDir() { return spool; }
         };
-        final ServletConfig cfg = mock( ServletConfig.class );
-        doReturn( engine.getServletContext() ).when( cfg ).getServletContext();
-        s.init( cfg );
+        s.afterPropertiesSet();
 
         final byte[] zip = oneNote();
         final String hash = planHash( s, zip );
@@ -339,7 +334,7 @@ class ObsidianImportResourceTest {
     private ObsidianImportResource blockingPlanServlet( final int planPermits, final java.util.concurrent.CountDownLatch entered,
                                                         final java.util.concurrent.CountDownLatch gate,
                                                         final java.util.concurrent.atomic.AtomicInteger plans ) throws Exception {
-        final ObsidianImportResource r = new ObsidianImportResource() {
+        final ObsidianImportResource r = new ObsidianImportResource( engine ) {
             @Override protected ImportJobRegistry newRegistry( final ImportLimits l ) {
                 return new ImportJobRegistry( l.maxConcurrent(), planPermits, Clock.systemUTC(), new Queued() );
             }
@@ -363,9 +358,7 @@ class ObsidianImportResourceTest {
             @Override protected boolean isAdmin( final Session s ) { return true; }
             @Override protected Path spoolDir() { return spool; }
         };
-        final ServletConfig cfg = mock( ServletConfig.class );
-        doReturn( engine.getServletContext() ).when( cfg ).getServletContext();
-        r.init( cfg );
+        r.afterPropertiesSet();
         return r;
     }
 
@@ -492,7 +485,7 @@ class ObsidianImportResourceTest {
     @Test
     void unexpectedFailureIs500WithoutInternalDetail() throws Exception {
         loginAdmin();
-        final ObsidianImportResource r = new ObsidianImportResource() {
+        final ObsidianImportResource r = new ObsidianImportResource( engine ) {
             @Override protected ImportJobRegistry newRegistry( final ImportLimits l ) {
                 return new ImportJobRegistry( l.maxConcurrent(), Clock.systemUTC(), new Queued() );
             }
@@ -502,9 +495,7 @@ class ObsidianImportResourceTest {
             @Override protected boolean canCreatePages( final Session s ) { return true; }
             @Override protected Path spoolDir() { return spool; }
         };
-        final ServletConfig cfg = mock( ServletConfig.class );
-        doReturn( engine.getServletContext() ).when( cfg ).getServletContext();
-        r.init( cfg );
+        r.afterPropertiesSet();
         final Resp resp = resp();
         r.doPost( post( "/plan", oneNote() ), resp.mock() );
         verify( resp.mock() ).setStatus( 500 );
@@ -522,15 +513,13 @@ class ObsidianImportResourceTest {
             final Session session = WikiSession.getWikiSession( restricted, login );
             restricted.getManager( AuthenticationManager.class ).login( session, login, Users.JANNE, Users.JANNE_PASS );
             assertTrue( session.isAuthenticated() );
-            final ObsidianImportResource r = new ObsidianImportResource() {
+            final ObsidianImportResource r = new ObsidianImportResource( restricted ) {
                 @Override protected ImportJobRegistry newRegistry( final ImportLimits l ) {
                     return new ImportJobRegistry( l.maxConcurrent(), Clock.systemUTC(), new Queued() );
                 }
                 @Override protected Path spoolDir() { return spool; }
             };
-            final ServletConfig cfg = mock( ServletConfig.class );
-            doReturn( restricted.getServletContext() ).when( cfg ).getServletContext();
-            r.init( cfg );
+            r.afterPropertiesSet();
             final Resp resp = resp();
             r.doPost( post( "/plan", oneNote() ), resp.mock() );
             verify( resp.mock() ).setStatus( 403 );
@@ -544,7 +533,7 @@ class ObsidianImportResourceTest {
     @Test
     void currentJobNeverReturnsAnotherUsersJob() throws Exception {
         loginAdmin();
-        final ObsidianImportResource s = new ObsidianImportResource() {   // admin, and room for two jobs
+        final ObsidianImportResource s = new ObsidianImportResource( engine ) {   // admin, and room for two jobs
             @Override protected ImportJobRegistry newRegistry( final ImportLimits l ) {
                 return new ImportJobRegistry( 2, Clock.systemUTC(), new Queued() );
             }
@@ -552,9 +541,7 @@ class ObsidianImportResourceTest {
             @Override protected boolean isAdmin( final Session ss ) { return true; }
             @Override protected Path spoolDir() { return spool; }
         };
-        final ServletConfig cfg = mock( ServletConfig.class );
-        doReturn( engine.getServletContext() ).when( cfg ).getServletContext();
-        s.init( cfg );
+        s.afterPropertiesSet();
         s.registry().start( "Bob", id -> ImportTestJobs.job( id, "Bob" ) );
         final Resp r = resp();
         s.doGet( get( "/jobs/current" ), r.mock() );

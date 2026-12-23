@@ -32,6 +32,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.net.URLEncoder;
@@ -47,7 +50,7 @@ import java.util.Set;
 import java.util.TimeZone;
 
 /**
- * REST servlet for the changes feed used by OpenWebUI's sync script and other
+ * REST controller for the changes feed used by OpenWebUI's sync script and other
  * indexing pipelines.
  *
  * <p>Mapped to <code>/api/changes</code>. Handles:
@@ -56,9 +59,10 @@ import java.util.TimeZone;
  *   <li><code>GET /api/changes?since=2026-04-11T00:00:00Z</code> &mdash; pages modified after the timestamp</li>
  * </ul>
  */
+@RestController
+@RequestMapping( "/api/changes" )
 public class ChangesResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( ChangesResource.class );
 
     /**
@@ -72,7 +76,11 @@ public class ChangesResource extends RestServletBase {
             .serializeNulls()
             .create();
 
-    @Override
+    public ChangesResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 

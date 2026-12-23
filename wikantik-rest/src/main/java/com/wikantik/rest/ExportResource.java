@@ -23,14 +23,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Semaphore;
 
-import jakarta.servlet.ServletConfig;
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.AuthorizationManager;
@@ -57,26 +59,24 @@ import com.wikantik.util.TextUtil;
  * blank, {@link ExportService} falls back to a base URL derived from this request
  * ({@code scheme://host[:port]} + the context path) rather than emitting relative links.
  */
+@RestController
+@RequestMapping( { "/api/export", "/api/export/**" } )
 public class ExportResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( ExportResource.class );
     private static final int SC_TOO_MANY_REQUESTS = 429;
 
     /**
      * Global gate on simultaneous zip downloads ({@code wikantik.export.maxConcurrent}) — one
-     * servlet instance per webapp, so this bounds the whole wiki. Preview is deliberately ungated.
+     * instance per webapp, so this bounds the whole wiki. Preview is deliberately ungated.
      */
-    private Semaphore downloadPermits = new Semaphore( ExportService.DEFAULT_MAX_CONCURRENT );
+    private final Semaphore downloadPermits;
 
-    @Override
-    public void init( final ServletConfig config ) throws ServletException {
-        super.init( config );
-        if ( getEngine() != null ) {
-            final int max = TextUtil.getIntegerProperty( getEngine().getWikiProperties(),
-                    ExportService.PROP_MAX_CONCURRENT, ExportService.DEFAULT_MAX_CONCURRENT );
-            downloadPermits = new Semaphore( Math.max( 1, max ) );
-        }
+    public ExportResource( final Engine engine ) {
+        super( engine );
+        final int max = TextUtil.getIntegerProperty( engine.getWikiProperties(),
+                ExportService.PROP_MAX_CONCURRENT, ExportService.DEFAULT_MAX_CONCURRENT );
+        downloadPermits = new Semaphore( Math.max( 1, max ) );
     }
 
     /** Seam for tests. Derives the {@code wikantik.baseURL} fallback from {@code req}. */
@@ -93,7 +93,7 @@ public class ExportResource extends RestServletBase {
         return auth.checkPermission( session, WikiPermission.EXPORT );
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final Session session = Wiki.session().find( getEngine(), req );
         if ( !session.isAuthenticated() ) {

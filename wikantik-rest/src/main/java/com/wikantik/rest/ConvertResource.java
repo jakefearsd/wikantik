@@ -21,6 +21,7 @@ package com.wikantik.rest;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.content.WikiToMarkdownConverter;
@@ -32,6 +33,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -39,7 +43,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * REST servlet for converting legacy JSPWiki wiki syntax to Markdown and for previewing Markdown as HTML.
+ * REST controller for converting legacy JSPWiki wiki syntax to Markdown and for previewing Markdown as HTML.
  * <p>
  * Mapped to {@code /api/convert/*}. Handles:
  * <ul>
@@ -50,15 +54,20 @@ import java.util.Map;
  * touch no stored page, so there is no page permission to check. Anonymous is 401, an unknown action 404 (checked
  * first), a body that is not a JSON object 400, a failed render 500.
  */
+@RestController
+@RequestMapping( "/api/convert/**" )
 public class ConvertResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( ConvertResource.class );
 
     /** Name of the throwaway page the markdown-to-html preview renders against; never a real page. */
     private static final String CONVERT_SCRATCH_PAGE = "<convert>";
 
-    @Override
+    public ConvertResource( final Engine engine ) {
+        super( engine );
+    }
+
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
 

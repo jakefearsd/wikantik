@@ -20,12 +20,15 @@
 package com.wikantik.http.analytics;
 
 import com.wikantik.api.core.Engine;
-import com.wikantik.api.spi.Wiki;
-import jakarta.servlet.http.HttpServlet;
+import com.wikantik.http.mvc.HttpController;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 
 import java.io.IOException;
@@ -53,9 +56,10 @@ import java.util.function.Supplier;
  * address forwarded upstream is {@code request.getRemoteAddr()} (already resolved by the container's remote-IP
  * valve) — an incoming {@code X-Forwarded-For} is never trusted.</p>
  */
-public class AnalyticsProxyServlet extends HttpServlet {
+@RestController
+@RequestMapping( "/analytics/**" )
+public class AnalyticsProxyServlet extends HttpController {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AnalyticsProxyServlet.class );
 
     private static final String SEND_PATH = "/api/send";
@@ -93,14 +97,14 @@ public class AnalyticsProxyServlet extends HttpServlet {
 
     private final AtomicLong retryNotBeforeMs = new AtomicLong( Long.MIN_VALUE );
     private final AtomicLong lastWarnMs = new AtomicLong( Long.MIN_VALUE );
-    private volatile AnalyticsProxyConfig engineConfig;
     private volatile HttpClient client;
     private volatile Semaphore inflight;
 
-    /** Container entry point: settings come from the engine properties. */
-    public AnalyticsProxyServlet() {
+    /** Settings come from the engine's properties, which do not change at runtime, so they are read once. */
+    public AnalyticsProxyServlet( final Engine engine ) {
+        final AnalyticsProxyConfig config = parseConfig( engine.getWikiProperties() );
         this.client = null;
-        this.configSupplier = this::configFromEngine;
+        this.configSupplier = () -> config;
         this.clock = Clock.systemUTC();
     }
 
@@ -113,17 +117,6 @@ public class AnalyticsProxyServlet extends HttpServlet {
         this.client = client;
         this.configSupplier = config;
         this.clock = clock;
-    }
-
-    /** Engine properties do not change at runtime, so they are parsed once. */
-    private AnalyticsProxyConfig configFromEngine() {
-        AnalyticsProxyConfig c = engineConfig;
-        if( c == null ) {
-            final Engine engine = Wiki.engine().find( getServletContext(), null );
-            c = parseConfig( engine.getWikiProperties() );
-            engineConfig = c;
-        }
-        return c;
     }
 
     static AnalyticsProxyConfig parseConfig( final Properties p ) {
@@ -167,7 +160,7 @@ public class AnalyticsProxyServlet extends HttpServlet {
         return s;
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final AnalyticsProxyConfig cfg = configSupplier.get();
         final String path = req.getPathInfo();
@@ -228,7 +221,7 @@ public class AnalyticsProxyServlet extends HttpServlet {
         }
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final AnalyticsProxyConfig cfg = configSupplier.get();
         final byte[] body = acceptedBeacon( cfg, req, resp );

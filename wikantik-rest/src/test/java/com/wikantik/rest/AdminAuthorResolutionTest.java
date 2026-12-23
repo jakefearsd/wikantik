@@ -25,14 +25,11 @@ import com.wikantik.api.core.Session;
 import com.wikantik.auth.AuthenticationManager;
 import com.wikantik.auth.SessionMonitor;
 import com.wikantik.auth.Users;
-import jakarta.servlet.GenericServlet;
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -62,28 +59,21 @@ class AdminAuthorResolutionTest {
         engine.getManager( AuthenticationManager.class ).login( session, request, Users.ADMIN, Users.ADMIN_PASS );
     }
 
-    private static < T extends GenericServlet > T initialised( final T servlet ) throws Exception {
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
-        return servlet;
-    }
-
     @Test
     void adminClusterRenameAuthorIsTheAdminsLogin() throws Exception {
         loginAdmin();
-        assertEquals( Users.ADMIN, initialised( new AdminClusterResource() ).resolveAdminAuthor( HttpMockFactory.createHttpRequest() ) );
+        assertEquals( Users.ADMIN, new AdminClusterResource( engine ).resolveAdminAuthor( HttpMockFactory.createHttpRequest() ) );
     }
 
     @Test
     void adminDerivedReflowAuthorIsTheAdminsLogin() throws Exception {
         loginAdmin();
-        assertEquals( Users.ADMIN, initialised( new AdminDerivedResource() ).resolveAdminAuthor( HttpMockFactory.createHttpRequest() ) );
+        assertEquals( Users.ADMIN, new AdminDerivedResource( engine ).resolveAdminAuthor( HttpMockFactory.createHttpRequest() ) );
     }
 
     @Test
     void anUnauthenticatedCallerStillFallsBackToSystem() throws Exception {
-        assertEquals( "system", initialised( new AdminClusterResource() ).resolveAdminAuthor( HttpMockFactory.createHttpRequest() ) );
-        assertEquals( "system", initialised( new AdminDerivedResource() ).resolveAdminAuthor( HttpMockFactory.createHttpRequest() ) );
+        assertEquals( "system", new AdminClusterResource( engine ).resolveAdminAuthor( HttpMockFactory.createHttpRequest() ) );
+        assertEquals( "system", new AdminDerivedResource( engine ).resolveAdminAuthor( HttpMockFactory.createHttpRequest() ) );
     }
 }

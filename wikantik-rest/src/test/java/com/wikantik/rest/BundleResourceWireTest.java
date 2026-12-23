@@ -58,7 +58,7 @@ class BundleResourceWireTest {
     }
 
     private BundleResource resource( final BundleAssemblyService service, final boolean admin ) {
-        return new BundleResource() {
+        return new BundleResource( null ) {
             @Override protected BundleAssemblyService bundleService() { return service; }
             @Override protected boolean isAdministrator( final HttpServletRequest r ) { return admin; }
         };
@@ -116,7 +116,7 @@ class BundleResourceWireTest {
     void debugRankingsWithoutAHybridSourceIs409WithAJsonBody() throws Exception {
         final WikiEngine engine = mock( WikiEngine.class );
         when( engine.bundleSectionSources() ).thenReturn( Map.of() );
-        final BundleResource r = new BundleResource() {
+        final BundleResource r = new BundleResource( null ) {
             @Override protected com.wikantik.api.core.Engine getEngine() { return engine; }
             @Override protected boolean isAdministrator( final HttpServletRequest rq ) { return true; }
         };
@@ -132,7 +132,7 @@ class BundleResourceWireTest {
     @Test
     void debugRankingsIsRefusedToANonAdministratorBeforeTheSourceIsConsulted() throws Exception {
         final WikiEngine engine = mock( WikiEngine.class );
-        final BundleResource r = new BundleResource() {
+        final BundleResource r = new BundleResource( null ) {
             @Override protected com.wikantik.api.core.Engine getEngine() { return engine; }
             @Override protected boolean isAdministrator( final HttpServletRequest rq ) { return false; }
         };

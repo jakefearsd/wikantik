@@ -19,18 +19,22 @@
 package com.wikantik.rest;
 
 import com.wikantik.TestEngine;
+import com.wikantik.api.core.Engine;
+import com.wikantik.http.mvc.ControllerAdapter;
+import com.wikantik.http.mvc.ControllerMethods;
 
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
-import org.mockito.Mockito;
+import org.springframework.web.method.HandlerMethod;
 
-import java.util.function.Supplier;
+import java.io.IOException;
+import java.lang.reflect.Method;
+import java.util.function.Function;
 
 /**
- * Shared scaffolding for wikantik-rest servlet tests. Replaces the per-class copy of the
- * {@code Properties → new TestEngine → mock ServletConfig → servlet.init()} dance.
+ * Shared scaffolding for the tests of wikantik-rest's controllers.
  *
  * <p>Intended use is the <b>per-class engine</b> lifecycle (one full engine boot per test
  * class instead of one per test method — the engine boot is ~250-400&nbsp;ms, which dominated
@@ -72,16 +76,25 @@ public final class RestTestSupport {
     private RestTestSupport() {
     }
 
+    /** Constructs a controller for the engine. */
+    public static < T extends RestServletBase > T initServlet( final Function< Engine, T > constructor, final Engine engine ) {
+        return constructor.apply( engine );
+    }
+
     /**
-     * Constructs the servlet and runs {@code init()} against the engine's ServletContext —
-     * the boilerplate previously copy-pasted into every resource test's setUp.
+     * Answers a request as the dispatcher does: the CORS headers first, then the controller's method for the request's
+     * HTTP method. For tests of what happens around {@code doGet} and its siblings.
      */
-    public static < T extends HttpServlet > T initServlet( final Supplier< T > constructor, final TestEngine engine )
-            throws ServletException {
-        final T servlet = constructor.get();
-        final ServletConfig config = Mockito.mock( ServletConfig.class );
-        Mockito.doReturn( engine.getServletContext() ).when( config ).getServletContext();
-        servlet.init( config );
-        return servlet;
+    public static void service( final RestServletBase controller, final HttpServletRequest request,
+                                final HttpServletResponse response ) throws ServletException, IOException {
+        final Method method = ControllerMethods.of( controller.getClass() ).answering( request.getMethod() );
+        new RestCorsInterceptor().preHandle( request, response, new HandlerMethod( controller, method ) );
+        try {
+            ControllerAdapter.call( controller, method, request, response );
+        } catch ( final ServletException | IOException | RuntimeException | Error e ) {
+            throw e;
+        } catch ( final Throwable e ) {
+            throw new AssertionError( "a controller cannot throw this", e );
+        }
     }
 }

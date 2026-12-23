@@ -20,9 +20,8 @@ package com.wikantik.rest;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.wikantik.audit.AuditCategory;
+import com.wikantik.api.core.Engine;
 import com.wikantik.audit.AuditEntry;
-import com.wikantik.audit.AuditOutcome;
 import com.wikantik.audit.AuditQuery;
 import com.wikantik.audit.AuditService;
 import com.wikantik.audit.PersistedAuditEntry;
@@ -30,6 +29,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -47,9 +49,10 @@ import java.util.Map;
  *   <li>{@code GET /admin/audit/export}  — exports all entries as CSV</li>
  * </ul>
  */
+@RestController
+@RequestMapping( { "/admin/audit", "/admin/audit/**" } )
 public class AdminAuditResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminAuditResource.class );
 
     /** Test seam: clock (epoch millis) driving the verify-cache TTL. */
@@ -59,13 +62,17 @@ public class AdminAuditResource extends RestServletBase {
     private final ScanCache< java.util.Optional< Long > > verifyCache =
             new ScanCache<>( () -> clockMs.getAsLong() );
 
+    public AdminAuditResource( final Engine engine ) {
+        super( engine );
+    }
+
     /** Resolves the AuditService from the engine, or returns null if unavailable. */
     private AuditService auditService() {
         final var eng = getEngine();
         return eng instanceof com.wikantik.WikiEngine we ? we.getAuditService() : null;
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws IOException {
         final AuditService audit = auditService();

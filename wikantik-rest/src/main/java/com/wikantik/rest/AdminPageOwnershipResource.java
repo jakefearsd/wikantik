@@ -21,6 +21,7 @@ package com.wikantik.rest;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.wikantik.api.comments.PageOwnership;
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.pagegraph.StructuralIndexService;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.NoSuchPrincipalException;
@@ -31,6 +32,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -38,7 +43,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * REST servlet for admin page-ownership management. Mapped to
+ * REST controller for admin page-ownership management. Mapped to
  * {@code /admin/page-ownership/*}; all requests are pre-authorized by
  * {@code AdminAuthFilter} (AllPermission), so no permission check is
  * performed here.
@@ -51,13 +56,18 @@ import java.util.Map;
  *   <li>{@code POST /admin/page-ownership/reassign-by-user} {@code {fromOwner, toOwner}} — bulk move. {@code fromOwner="<orphaned>"} matches NULL owners; {@code toOwner="<orphaned>"} orphans them.</li>
  * </ul>
  */
+@RestController
+@RequestMapping( "/admin/page-ownership/**" )
 public class AdminPageOwnershipResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminPageOwnershipResource.class );
 
     /** Sentinel value representing the {@code NULL} owner. */
     static final String ORPHANED = "<orphaned>";
+
+    public AdminPageOwnershipResource( final Engine engine ) {
+        super( engine );
+    }
 
     @Override
     protected boolean isCrossOriginAllowed() {
@@ -118,7 +128,7 @@ public class AdminPageOwnershipResource extends RestServletBase {
 
     /* ---- handlers ---- */
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         final String filter = request.getParameter( "filter" );
         final String owner  = request.getParameter( "owner" );
@@ -148,7 +158,7 @@ public class AdminPageOwnershipResource extends RestServletBase {
         sendJson( response, body );
     }
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         final String[] seg = OwnershipQueryParams.segments( request );
         if ( seg.length == 1 && "reassign".equals( seg[ 0 ] ) ) {

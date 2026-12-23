@@ -20,7 +20,6 @@ package com.wikantik.scim;
 
 import com.google.gson.JsonObject;
 import com.wikantik.api.core.Engine;
-import com.wikantik.api.spi.Wiki;
 import com.wikantik.audit.AuditOutcome;
 import com.wikantik.auth.NoSuchPrincipalException;
 import com.wikantik.auth.ProfileChangeNotifier;
@@ -32,12 +31,12 @@ import com.wikantik.auth.user.DeletedLoginException;
 import com.wikantik.auth.user.ProfileConflictException;
 import com.wikantik.auth.user.UserDatabase;
 import com.wikantik.auth.user.UserProfile;
-import jakarta.servlet.ServletConfig;
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.List;
@@ -57,22 +56,20 @@ import java.util.UUID;
  * </ul>
  * All responses use {@code Content-Type: application/scim+json}.</p>
  *
- * <p>The engine is resolved once in {@link #init(ServletConfig)} via
- * {@code Wiki.engine().find(config)}; managers are obtained lazily from it.</p>
+ * <p>Managers are obtained lazily from the engine.</p>
  */
+@RestController
+@RequestMapping( { "/scim/v2/Users", "/scim/v2/Users/**" } )
 public class ScimUserResource extends AbstractScimServlet {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( ScimUserResource.class );
     private static final String SCIM_ACTOR = ScimBackends.SCIM_ACTOR;
     // CONTENT_TYPE, GSON, and the parse/send helpers are inherited from AbstractScimServlet.
 
-    private transient Engine engine;
+    private final Engine engine;
 
-    @Override
-    public void init( final ServletConfig config ) throws ServletException {
-        super.init( config );
-        engine = Wiki.engine().find( config );
+    public ScimUserResource( final Engine engine ) {
+        this.engine = engine;
         LOG.info( "ScimUserResource initialized (engine={})", engine != null );
     }
 

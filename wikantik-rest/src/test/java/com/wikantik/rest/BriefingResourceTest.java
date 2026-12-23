@@ -26,7 +26,6 @@ import com.wikantik.api.briefing.BriefingLogEntry;
 import com.wikantik.api.briefing.BriefingLogService;
 import com.wikantik.api.briefing.BriefingRequest;
 import com.wikantik.api.briefing.ContextBriefing;
-import com.wikantik.api.briefing.ScopeMode;
 import com.wikantik.api.bundle.BundleCoverage;
 import com.wikantik.api.bundle.BundleSection;
 import com.wikantik.api.bundle.CitationHandle;
@@ -79,7 +78,7 @@ class BriefingResourceTest {
     /* error bodies are valid JSON even when the message carries a backslash, newline or quote */
     @Test
     void errorBody_isValidJson_forHostileMessage() throws Exception {
-        final BriefingResource resource = new BriefingResource() {
+        final BriefingResource resource = new BriefingResource( null ) {
             @Override protected BriefingAssemblyService briefingService() { return mock( BriefingAssemblyService.class ); }
         };
         final String hostile = "a\\b\nc\"d\u0001";
@@ -100,7 +99,7 @@ class BriefingResourceTest {
     @Test
     void noParams_returns_400() throws Exception {
         final BriefingAssemblyService svc = mock( BriefingAssemblyService.class );
-        final BriefingResource resource = new BriefingResource() {
+        final BriefingResource resource = new BriefingResource( null ) {
             @Override protected BriefingAssemblyService briefingService() { return svc; }
         };
         final HttpServletRequest request = req( null, null, null, null, null, null );
@@ -121,7 +120,7 @@ class BriefingResourceTest {
         final ContextBriefing briefing = new ContextBriefing( null, List.of(), BundleCoverage.empty(),
                 List.of( itemA ), List.of(), 4000, 100 );
         when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( briefing );
-        final BriefingResource resource = new BriefingResource() {
+        final BriefingResource resource = new BriefingResource( null ) {
             @Override protected BriefingAssemblyService briefingService() { return svc; }
             @Override protected java.util.Set< String > filterViewable(
                     final HttpServletRequest r, final java.util.Collection< String > names ) {
@@ -152,7 +151,7 @@ class BriefingResourceTest {
         final ContextBriefing briefing = new ContextBriefing( null, List.of(), BundleCoverage.empty(),
                 List.of( itemA ), List.of(), 4000, 100 );
         when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( briefing );
-        final BriefingResource resource = new BriefingResource() {
+        final BriefingResource resource = new BriefingResource( null ) {
             @Override protected BriefingAssemblyService briefingService() { return svc; }
             @Override protected java.util.Set< String > filterViewable(
                     final HttpServletRequest r, final java.util.Collection< String > names ) {
@@ -174,7 +173,7 @@ class BriefingResourceTest {
     /* (d) service null -> 503 */
     @Test
     void serviceUnavailable_returns_503() throws Exception {
-        final BriefingResource resource = new BriefingResource() {
+        final BriefingResource resource = new BriefingResource( null ) {
             @Override protected BriefingAssemblyService briefingService() { return null; }
         };
         final HttpServletRequest request = req( "A", null, null, null, null, null );
@@ -190,7 +189,7 @@ class BriefingResourceTest {
     @Test
     void badScopeMode_returns_400() throws Exception {
         final BriefingAssemblyService svc = mock( BriefingAssemblyService.class );
-        final BriefingResource resource = new BriefingResource() {
+        final BriefingResource resource = new BriefingResource( null ) {
             @Override protected BriefingAssemblyService briefingService() { return svc; }
         };
         final HttpServletRequest request = req( "A", null, null, null, "bogus", null );
@@ -214,7 +213,7 @@ class BriefingResourceTest {
         final ContextBriefing briefing = new ContextBriefing( "deploy", List.of( pub, sec ), cov,
                 List.of(), List.of(), 4000, 100 );
         when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( briefing );
-        final BriefingResource resource = new BriefingResource() {
+        final BriefingResource resource = new BriefingResource( null ) {
             @Override protected BriefingAssemblyService briefingService() { return svc; }
             @Override protected java.util.Set< String > filterViewable(
                     final HttpServletRequest r, final java.util.Collection< String > names ) {
@@ -248,7 +247,7 @@ class BriefingResourceTest {
         final ContextBriefing briefing = new ContextBriefing( null, List.of(), BundleCoverage.empty(),
                 List.of( secret ), List.of(), 4000, 100 );
         when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( briefing );
-        final BriefingResource resource = new BriefingResource() {
+        final BriefingResource resource = new BriefingResource( null ) {
             @Override protected BriefingAssemblyService briefingService() { return svc; }
             @Override protected java.util.Set< String > filterViewable(
                     final HttpServletRequest r, final java.util.Collection< String > names ) {
@@ -285,7 +284,7 @@ class BriefingResourceTest {
         when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( briefing );
         final QueryLogService qlog = mock( QueryLogService.class );
         final BriefingLogService blog = mock( BriefingLogService.class );
-        final BriefingResource resource = new BriefingResource() {
+        final BriefingResource resource = new BriefingResource( null ) {
             @Override protected BriefingAssemblyService briefingService() { return svc; }
             @Override protected QueryLogService queryLogService() { return qlog; }
             @Override protected BriefingLogService briefingLogService() { return blog; }
@@ -333,7 +332,7 @@ class BriefingResourceTest {
                 List.of( itemA, clusterPointer, citedPointer, elsewherePointer ), List.of(), 4000, 100 );
         when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( briefing );
         final BriefingLogService blog = mock( BriefingLogService.class );
-        final BriefingResource resource = new BriefingResource() {
+        final BriefingResource resource = new BriefingResource( null ) {
             @Override protected BriefingAssemblyService briefingService() { return svc; }
             @Override protected QueryLogService queryLogService() { return null; }
             @Override protected BriefingLogService briefingLogService() { return blog; }
@@ -371,7 +370,7 @@ class BriefingResourceTest {
                 List.of( itemA ), List.of(), 4000, 100 );
         when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( briefing );
         final QueryLogService qlog = mock( QueryLogService.class );
-        final BriefingResource resource = new BriefingResource() {
+        final BriefingResource resource = new BriefingResource( null ) {
             @Override protected BriefingAssemblyService briefingService() { return svc; }
             @Override protected QueryLogService queryLogService() { return qlog; }
             @Override protected BriefingLogService briefingLogService() { return null; }
@@ -406,7 +405,7 @@ class BriefingResourceTest {
                 new BundleCoverage( 12, 6, 0.9, BundleCoverage.STRONG ) );
         when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( briefing );
         final QueryLogService qlog = mock( QueryLogService.class );
-        final BriefingResource resource = new BriefingResource() {
+        final BriefingResource resource = new BriefingResource( null ) {
             @Override protected BriefingAssemblyService briefingService() { return svc; }
             @Override protected QueryLogService queryLogService() { return qlog; }
             @Override protected BriefingLogService briefingLogService() { return null; }
@@ -442,7 +441,7 @@ class BriefingResourceTest {
                 new BundleCoverage( 9, 5, 0.9, BundleCoverage.STRONG ) );
         when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( briefing );
         final QueryLogService qlog = mock( QueryLogService.class );
-        final BriefingResource resource = new BriefingResource() {
+        final BriefingResource resource = new BriefingResource( null ) {
             @Override protected BriefingAssemblyService briefingService() { return svc; }
             @Override protected QueryLogService queryLogService() { return qlog; }
             @Override protected BriefingLogService briefingLogService() { return null; }
@@ -480,7 +479,7 @@ class BriefingResourceTest {
         final ContextBriefing briefing = new ContextBriefing( null, List.of(), BundleCoverage.empty(),
                 List.of( itemA ), List.of( "existing" ), 4000, 100 );
         when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( briefing );
-        final BriefingResource resource = new BriefingResource() {
+        final BriefingResource resource = new BriefingResource( null ) {
             @Override protected BriefingAssemblyService briefingService() { return svc; }
             @Override protected java.util.Set< String > filterViewable(
                     final HttpServletRequest r, final java.util.Collection< String > names ) {
@@ -511,7 +510,7 @@ class BriefingResourceTest {
         final ContextBriefing briefing = new ContextBriefing( null, List.of(), BundleCoverage.empty(),
                 List.of( itemA ), List.of(), 4000, 100 );
         when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( briefing );
-        final BriefingResource resource = new BriefingResource() {
+        final BriefingResource resource = new BriefingResource( null ) {
             @Override protected BriefingAssemblyService briefingService() { return svc; }
             @Override protected java.util.Set< String > filterViewable(
                     final HttpServletRequest r, final java.util.Collection< String > names ) {
@@ -538,7 +537,7 @@ class BriefingResourceTest {
                 List.of( itemA ), List.of(), 40, 100 );
         when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( briefing );
         final BriefingLogService blog = mock( BriefingLogService.class );
-        final BriefingResource resource = new BriefingResource() {
+        final BriefingResource resource = new BriefingResource( null ) {
             @Override protected BriefingAssemblyService briefingService() { return svc; }
             @Override protected BriefingLogService briefingLogService() { return blog; }
             @Override protected java.util.Set< String > filterViewable(

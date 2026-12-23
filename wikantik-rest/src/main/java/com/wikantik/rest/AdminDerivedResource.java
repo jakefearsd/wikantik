@@ -18,6 +18,7 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.frontmatter.FrontmatterParser;
 import com.wikantik.api.managers.AttachmentManager;
@@ -38,6 +39,10 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -57,10 +62,15 @@ import java.util.Optional;
  *
  * <p>All endpoints are protected by {@code AdminAuthFilter} (the {@code /admin/*} filter mapping).
  */
+@RestController
+@RequestMapping( "/admin/derived/**" )
 public class AdminDerivedResource extends RestServletBase {
 
-    private static final long   serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminDerivedResource.class );
+
+    public AdminDerivedResource( final Engine engine ) {
+        super( engine );
+    }
 
     // -------------------------------------------------------------------------
     // GET
@@ -114,7 +124,7 @@ public class AdminDerivedResource extends RestServletBase {
         cachedStatus = null;
     }
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final String action = extractPathParam( request );
@@ -158,7 +168,7 @@ public class AdminDerivedResource extends RestServletBase {
     // POST
     // -------------------------------------------------------------------------
 
-    @Override
+    @PostMapping
     protected void doPost( final HttpServletRequest request, final HttpServletResponse response )
             throws ServletException, IOException {
         final String action = extractPathParam( request );

@@ -30,6 +30,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.Collection;
@@ -56,24 +59,27 @@ import java.util.Collection;
  * Calling this on a large wiki should be infrequent — it's a migration tool, not
  * a dashboard polling target.</p>
  */
+@RestController
+@RequestMapping( "/admin/frontmatter-issues" )
 public class AdminFrontmatterIssuesResource extends RestServletBase {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( AdminFrontmatterIssuesResource.class );
 
-    void setEngineForTesting( final Engine engine ) { setEngine( engine ); }
+    public AdminFrontmatterIssuesResource( final Engine engine ) {
+        super( engine );
+    }
 
     /**
      * The scan's JSON body, memoised against the page-store version ({@link PageStoreVersion}) for at most
      * {@code wikantik.admin.scanCacheTTL} seconds: the audit parses the YAML of every page, and a result from before
      * a save, delete or rename is never served. A failed enumeration is not cached.
      */
-    private final transient ScanCache< String > issuesCache = new ScanCache<>();
+    private final ScanCache< String > issuesCache = new ScanCache<>();
 
     /** Test seam: how many full scans have run. */
-    final transient java.util.concurrent.atomic.AtomicInteger scans = new java.util.concurrent.atomic.AtomicInteger();
+    final java.util.concurrent.atomic.AtomicInteger scans = new java.util.concurrent.atomic.AtomicInteger();
 
-    @Override
+    @GetMapping
     protected void doGet( final HttpServletRequest req, final HttpServletResponse resp ) throws IOException {
         final PageManager pm = getSubsystems().page().pages();
         if ( pm == null ) {

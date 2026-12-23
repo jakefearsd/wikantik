@@ -48,7 +48,7 @@ class SearchResourceQueryLogTest {
         final ContextRetrievalService ctx = mock( ContextRetrievalService.class );
         when( ctx.retrieve( any(), any() ) ).thenReturn( new RetrievalResult( "deploy", List.of(), 0 ) );
         final QueryLogService qlog = mock( QueryLogService.class );
-        final SearchResource servlet = new SearchResource() {
+        final SearchResource servlet = new SearchResource( null ) {
             @Override protected ContextRetrievalService retrievalService() { return ctx; }
             @Override protected QueryLogService queryLogService() { return qlog; }
             @Override protected ActorType actorType( final HttpServletRequest r ) { return ActorType.AGENT; }
@@ -83,7 +83,7 @@ class SearchResourceQueryLogTest {
         final ContextRetrievalService ctx = mock( ContextRetrievalService.class );
         when( ctx.retrieve( any(), any() ) ).thenReturn( new RetrievalResult( "x", List.of(), 0 ) );
         final QueryLogService qlog = mock( QueryLogService.class );
-        final SearchResource servlet = new SearchResource() {
+        final SearchResource servlet = new SearchResource( null ) {
             @Override protected ContextRetrievalService retrievalService() { return ctx; }
             @Override protected QueryLogService queryLogService() { return qlog; }
             @Override protected ActorType actorType( final HttpServletRequest r ) { return ActorType.HUMAN; }

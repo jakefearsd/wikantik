@@ -40,6 +40,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 
 /**
  * Characterizes the seams of {@link RestServletBase} that the decomposition moves: the CORS header policy, the
@@ -48,8 +50,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RestServletBaseSeamsTest {
 
     private static class Servlet extends RestServletBase {
-        private static final long serialVersionUID = 1L;
         boolean crossOrigin = true;
+
+        Servlet( final Engine engine ) {
+            super( engine );
+        }
+
         @Override protected boolean isCrossOriginAllowed() { return crossOrigin; }
         void cors( final HttpServletRequest rq, final HttpServletResponse rs ) { setCorsHeaders( rq, rs ); }
         WikiSubsystems subsystems() { return getSubsystems(); }
@@ -79,7 +85,7 @@ class RestServletBaseSeamsTest {
 
     @Test
     void corsHeadersSuppressedWhenServletForbidsCrossOrigin() {
-        final Servlet s = new Servlet();
+        final Servlet s = new Servlet( null );
         s.crossOrigin = false;
         final HttpServletResponse rs = Mockito.mock( HttpServletResponse.class );
         s.cors( originRequest( "https://a.example" ), rs );
@@ -88,8 +94,7 @@ class RestServletBaseSeamsTest {
 
     @Test
     void corsMethodAndHeaderListsAlwaysSetButOriginNotEchoedWithoutOrigin() {
-        final Servlet s = new Servlet();
-        s.setEngine( engineWithOrigins( "https://a.example" ) );
+        final Servlet s = new Servlet( engineWithOrigins( "https://a.example" ) );
         final HttpServletResponse rs = Mockito.mock( HttpServletResponse.class );
         s.cors( originRequest( null ), rs );
         Mockito.verify( rs ).setHeader( "Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS" );
@@ -100,8 +105,7 @@ class RestServletBaseSeamsTest {
 
     @Test
     void corsOriginWithControlCharactersIsIgnoredEntirely() {
-        final Servlet s = new Servlet();
-        s.setEngine( engineWithOrigins( "*" ) );
+        final Servlet s = new Servlet( engineWithOrigins( "*" ) );
         final HttpServletResponse rs = Mockito.mock( HttpServletResponse.class );
         s.cors( originRequest( "https://a.example\r\nX-Evil: 1" ), rs );
         Mockito.verify( rs, Mockito.never() ).setHeader( Mockito.eq( "Vary" ), Mockito.anyString() );
@@ -110,7 +114,7 @@ class RestServletBaseSeamsTest {
 
     @Test
     void corsWithNoEngineSetsVaryButNeverAllowsAnOrigin() {
-        final Servlet s = new Servlet();
+        final Servlet s = new Servlet( null );
         final HttpServletResponse rs = Mockito.mock( HttpServletResponse.class );
         s.cors( originRequest( "https://a.example" ), rs );
         Mockito.verify( rs ).setHeader( "Vary", "Origin" );
@@ -119,8 +123,7 @@ class RestServletBaseSeamsTest {
 
     @Test
     void corsSecondListedOriginMatchesAfterFirstFails() {
-        final Servlet s = new Servlet();
-        s.setEngine( engineWithOrigins( "https://x.example , https://*.b.example" ) );
+        final Servlet s = new Servlet( engineWithOrigins( "https://x.example , https://*.b.example" ) );
         final HttpServletResponse rs = Mockito.mock( HttpServletResponse.class );
         s.cors( originRequest( "https://w.b.example" ), rs );
         Mockito.verify( rs ).setHeader( "Access-Control-Allow-Origin", "https://w.b.example" );
@@ -141,13 +144,12 @@ class RestServletBaseSeamsTest {
 
     @Test
     void getSubsystemsIsNullWithoutAnEngine() {
-        assertNull( new Servlet().subsystems() );
+        assertNull( new Servlet( null ).subsystems() );
     }
 
     @Test
     void getSubsystemsFallsBackToSparseBundleForAPlainEngine() {
-        final Servlet s = new Servlet();
-        s.setEngine( Mockito.mock( Engine.class ) );
+        final Servlet s = new Servlet( Mockito.mock( Engine.class ) );
         final WikiSubsystems subs = s.subsystems();
         assertNotNull( subs );
         assertNull( subs.page().pages() );
@@ -157,9 +159,9 @@ class RestServletBaseSeamsTest {
     void getSubsystemsFallsBackForARealEngineToo() throws Exception {
         final TestEngine eng = TestEngine.build();
         try {
-            final Servlet s = new Servlet();
-            s.setEngine( eng );
-            final WikiSubsystems subs = s.subsystems();
+            final TestEngine withoutBundle = spy( eng );
+            doReturn( null ).when( withoutBundle ).getServletContext();
+            final WikiSubsystems subs = new Servlet( withoutBundle ).subsystems();
             assertNotNull( subs );
             assertNotNull( subs.page().pages() );
         } finally {
@@ -173,8 +175,7 @@ class RestServletBaseSeamsTest {
         try {
             eng.saveText( "SeamsOpen", "open page" );
             eng.saveText( "SeamsLocked", "[{ALLOW view Admin}]\nlocked page" );
-            final Servlet s = new Servlet();
-            s.setEngine( eng );
+            final Servlet s = new Servlet( eng );
             final HttpServletRequest rq = HttpMockFactory.createIsolatedHttpRequest( "/api/x" );
 
             assertTrue( s.has( rq, "SeamsOpen", "view" ) );
@@ -198,7 +199,7 @@ class RestServletBaseSeamsTest {
 
     @Test
     void extractPathParamAndFormatDateEdges() {
-        final Servlet s = new Servlet();
+        final Servlet s = new Servlet( null );
         final HttpServletRequest rq = Mockito.mock( HttpServletRequest.class );
         Mockito.when( rq.getPathInfo() ).thenReturn( "/Name/With/Slash" );
         assertEquals( "Name/With/Slash", s.path( rq ) );

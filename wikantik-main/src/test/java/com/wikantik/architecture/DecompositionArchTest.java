@@ -18,15 +18,18 @@
  */
 package com.wikantik.architecture;
 
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
 import com.wikantik.WikiEngine;
 import com.wikantik.core.registry.EngineServiceRegistry;
-import com.wikantik.http.mvc.ControllerDispatcher;
-import com.wikantik.http.mvc.ControllerMapping;
-import org.springframework.beans.factory.BeanFactory;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.freeze.FreezingArchRule.freeze;
@@ -78,7 +81,7 @@ class DecompositionArchTest {
      * as the stable service-locator API on the WikiEngine concrete class;
      * this freeze is permanent, not transitional. The services behind it are Spring
      * beans since 2026-12-23 (ADR-0013); asking Spring for one instead is the same
-     * pattern, and {@link #only_the_registry_asks_the_bean_factory} forbids it.</p>
+     * pattern, and {@code BeanFactoryArchTest} in wikantik-war forbids it.</p>
      */
     @ArchTest
     static final ArchRule no_new_get_manager_callers = freeze(
@@ -179,17 +182,30 @@ class DecompositionArchTest {
             .as( "WikiEngine must hold no mgr_* service fields — late-bound services are beans, "
                + "registered through EngineServiceRegistry. See ADR-0008 and ADR-0013." );
 
+    private static final ArchCondition< JavaField > INVOLVE_ONLY_ITS_OWN_TYPES = new ArchCondition<>( "involve only its own types" ) {
+
+        private final DescribedPredicate< JavaClass > own = JavaClass.Predicates.resideInAnyPackage(
+                "com.wikantik", "com.wikantik.core.registry", "java..", "org.apache.logging.log4j" );
+
+        @Override
+        public void check( final JavaField field, final ConditionEvents events ) {
+            field.getAllInvolvedRawTypes().stream().map( JavaClass::getBaseComponentType )
+                    .filter( type -> !type.isPrimitive() && !own.test( type ) )
+                    .forEach( type -> events.add( SimpleConditionEvent.violated( field, field.getDescription() + " involves " + type.getName() ) ) );
+        }
+    };
+
     /**
      * R-5, whatever the field is called: WikiEngine holds its own collaborators (package {@code com.wikantik}), the
      * registry and plain JDK values, so no service of a subsystem. The query log, the audit holder and five others were
-     * such fields until they became beans.
+     * such fields until they became beans. A type argument counts too: {@code AtomicReference<SomeService>} is a field for
+     * a service.
      */
     @ArchTest
     static final ArchRule wikiengine_holds_no_service_fields =
         com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields()
             .that().areDeclaredIn( WikiEngine.class )
-            .should().haveRawType( com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage(
-                "com.wikantik", "com.wikantik.core.registry", "java..", "org.apache.logging.log4j" ) )
+            .should( INVOLVE_ONLY_ITS_OWN_TYPES )
             .as( "WikiEngine must hold no service in a field — register it through EngineServiceRegistry. "
                + "See ADR-0013." );
 
@@ -200,21 +216,4 @@ class DecompositionArchTest {
             .should().haveNameMatching( "register[A-Z].*" )
             .as( "WikiEngine must expose no register* service setters — call "
                + "engine.setManager(Type.class, impl) from a *WiringHelper. See ADR-0008." );
-
-    /**
-     * R-6: Spring's bean factory is not a second service locator.
-     *
-     * <p>{@code getBean} would get around R-2 and R-4, and unlike {@code getManager} it creates what does not exist
-     * yet. So only {@link EngineServiceRegistry} may hold or call a bean factory or an application context; everything
-     * else is given its collaborators. The two classes that lead a request to its controller are Spring MVC's side of
-     * the same thing (ADR-0014): they look up controllers, which are created at their first request, and no service.</p>
-     */
-    @ArchTest
-    static final ArchRule only_the_registry_asks_the_bean_factory =
-        noClasses()
-            .that().doNotBelongToAnyOf( EngineServiceRegistry.class, ControllerMapping.class, ControllerDispatcher.class )
-            .should().dependOnClassesThat().areAssignableTo( BeanFactory.class )
-            .as( "only EngineServiceRegistry, and Spring MVC's ControllerMapping and ControllerDispatcher, may use a Spring "
-               + "BeanFactory or ApplicationContext — "
-               + "services must receive collaborators via constructor injection. See ADR-0013 and ADR-0014." );
 }

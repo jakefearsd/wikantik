@@ -41,7 +41,7 @@ constructor. It keeps what it was given when a service is replaced later; ask th
 `WikiSubsystems` exists only when the database subsystems started, so take an `ObjectProvider` where the wiki must run
 without. A lookup costs about 6 ns instead of 1.5 ns, and an engine start about 1 ms more. Spring's `BeanFactory` and
 `ApplicationContext` are allowed in `EngineServiceRegistry` only: `getBean` would be a second service locator
-(`DecompositionArchTest`, R-6). `WikiEngine` may hold no service in a field, whatever its name (R-5). The rest of
+(`BeanFactoryArchTest`, R-6, which also names the few classes of the start-up and of Spring MVC that need them). `WikiEngine` may hold no service in a field, whatever its name (R-5). The rest of
 [ADR-0008](0008-late-bound-service-registration.md) holds: where to register a service, and when a snapshot is rebuilt.
 
 Design: `docs/superpowers/specs/2026-12-23-spring-boot-stages-2-4-design.md`.

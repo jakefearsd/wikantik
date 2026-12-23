@@ -52,7 +52,7 @@ import java.util.function.Supplier;
  *   <li><b>Spring never closes a service.</b> The holder has no destroy method. Stopping is the job of
  *       {@code EngineServiceLifecycle}, whose order matters.</li>
  *   <li><b>The services outlive the beans.</b> A closing application context forgets its singletons before the container
- *       stops the engine, and the engine needs its services to stop. They are kept here from then on.</li>
+ *       stops the engine, and the engine needs its services to stop. So they are kept here, and Spring asks here.</li>
  * </ul>
  *
  * <p>Thread-safe. Services are still created on the start-up thread only, one after another.</p>
@@ -69,14 +69,17 @@ public final class EngineServiceRegistry {
 
     private final DefaultListableBeanFactory beans;
 
+    /** What {@link #get} answers from; the beans hand out the same holders. */
+    private final Map< Class< ? >, ServiceBean< ? > > holders = new ConcurrentHashMap<>();
+
     /**
      * Held while a service gets its bean, by {@link #create} too: Spring's own lock is taken inside, and two threads
      * that take the two in a different order would block each other.
      */
     private final Object registering = new Object();
 
-    /** The holders by bean name once Spring is about to forget them; {@code null} until then. */
-    private volatile Map< String, ServiceBean< ? > > kept;
+    /** True once Spring forgets its beans; it creates none from then on. */
+    private volatile boolean closed;
 
     /** Keeps the services in a bean factory of their own: for tests, command-line tools and any engine without an application. */
     public EngineServiceRegistry() {
@@ -86,7 +89,7 @@ public final class EngineServiceRegistry {
     private EngineServiceRegistry( final DefaultListableBeanFactory beans ) {
         this.beans = beans;
         beans.registerSingleton( MARKER, this );
-        beans.registerDisposableBean( MARKER, this::keepServices );
+        beans.registerDisposableBean( MARKER, () -> closed = true );
     }
 
     /**
@@ -127,7 +130,7 @@ public final class EngineServiceRegistry {
      */
     public < T > T create( final Class< T > type, final Callable< T > constructor ) throws Exception {
         synchronized ( registering ) {
-            if ( kept != null || holder( type ) != null ) {
+            if ( closed || holder( type ) != null ) {
                 final T replacement = constructor.call();
                 put( type, replacement );
                 return replacement;
@@ -141,6 +144,7 @@ public final class EngineServiceRegistry {
                 beans.removeBeanDefinition( name );
                 throw construction.failureOr( e );
             }
+            holders.put( type, construction.holder );
             return construction.holder.service;
         }
     }
@@ -173,24 +177,15 @@ public final class EngineServiceRegistry {
 
     @SuppressWarnings( "unchecked" )
     private < T > ServiceBean< T > holder( final Class< T > type ) {
-        final String name = type.getName();
-        // Asks for the existing singleton only; getBean would create one.
-        Object bean = beans.getSingleton( name );
-        if ( bean == null ) {
-            final Map< String, ServiceBean< ? > > forgotten = kept;
-            bean = forgotten == null ? null : forgotten.get( name );
-        }
-        return bean instanceof ServiceBean< ? > holder ? ( ServiceBean< T > ) holder : null;
+        return ( ServiceBean< T > ) holders.get( type );
     }
 
+    /** Spring gets the definition only and asks for the holder when it wants the bean, maybe at once on another thread. */
     private < T > void register( final Class< T > type, final ServiceBean< T > holder ) {
-        final Map< String, ServiceBean< ? > > forgotten = kept;
-        if ( forgotten != null ) {
-            forgotten.put( type.getName(), holder );
-            return;
+        holders.put( type, holder );
+        if ( !closed ) {
+            beans.registerBeanDefinition( type.getName(), definition( type, () -> holder ) );
         }
-        beans.registerBeanDefinition( type.getName(), definition( type, () -> holder ) );
-        beans.registerSingleton( type.getName(), holder );
     }
 
     /** The bean of a service: found by the type it is registered under, whatever else its class implements. */
@@ -203,19 +198,6 @@ public final class EngineServiceRegistry {
         definition.setPrimary( type.isInterface() );
         definition.setDestroyMethodName( "" );
         return definition;
-    }
-
-    /** The bean factory is closing: takes over the holders before it forgets them. */
-    private void keepServices() {
-        synchronized ( registering ) {
-            final Map< String, ServiceBean< ? > > all = new ConcurrentHashMap<>();
-            for ( final String name : beans.getBeanDefinitionNames() ) {
-                if ( beans.getSingleton( name ) instanceof ServiceBean< ? > holder ) {
-                    all.put( name, holder );
-                }
-            }
-            kept = all;
-        }
     }
 
     /** What Spring holds as the singleton: hands out the service of the moment, so it is not cached ({@link #isSingleton}). */

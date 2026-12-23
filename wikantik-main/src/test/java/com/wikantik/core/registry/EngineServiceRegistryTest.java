@@ -24,6 +24,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.support.GenericApplicationContext;
 
 import java.util.ArrayList;
@@ -323,5 +325,43 @@ class EngineServiceRegistryTest {
         assertNotNull( reg.get( Runnable.class ) );
         assertEquals( "late", reg.create( String.class, () -> "late" ) );
         assertEquals( "late", reg.get( String.class ) );
+    }
+
+    /** Spring creates its beans on another thread at the worst moment: as soon as it knows of them. */
+    @Test
+    void registeringAServiceWhileSpringCreatesItsBeansDoesNotFail() {
+        final DefaultListableBeanFactory eager = new DefaultListableBeanFactory() {
+            @Override
+            public void registerBeanDefinition( final String name, final BeanDefinition definition ) {
+                super.registerBeanDefinition( name, definition );
+                getBean( FACTORY_BEAN_PREFIX + name );
+            }
+        };
+        final GenericApplicationContext application = new GenericApplicationContext( eager );
+        final EngineServiceRegistry reg = EngineServiceRegistry.in( contextOf( application ) );
+        final Foo service = new FooImpl();
+        reg.put( Foo.class, service );
+        assertSame( service, reg.get( Foo.class ) );
+        assertSame( service, eager.getBean( Foo.class ) );
+    }
+
+    /** Spring's list of its beans is one it made earlier when a service was registered while it made that list. */
+    @Test
+    void aServiceSpringHasNotListedOutlivesTheApplicationToo() {
+        final AtomicBoolean listIsOld = new AtomicBoolean();
+        final DefaultListableBeanFactory forgetful = new DefaultListableBeanFactory() {
+            @Override
+            public String[] getBeanDefinitionNames() {
+                return listIsOld.get() ? new String[ 0 ] : super.getBeanDefinitionNames();
+            }
+        };
+        final GenericApplicationContext application = new GenericApplicationContext( forgetful );
+        final EngineServiceRegistry reg = EngineServiceRegistry.in( contextOf( application ) );
+        application.refresh();
+        final Foo service = new FooImpl();
+        reg.put( Foo.class, service );
+        listIsOld.set( true );
+        application.close();
+        assertSame( service, reg.get( Foo.class ) );
     }
 }

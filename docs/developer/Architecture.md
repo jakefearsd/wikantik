@@ -46,7 +46,7 @@ These come from each module's `pom.xml`; break them and the build, or an archite
 - `wikantik-ontology` depends only on `wikantik-api` plus Jena. Its runtime wiring (`OntologyRebuildCoordinator`) lives in `wikantik-main` under `com.wikantik.ontology.runtime`.
 - `wikantik-mcp-core` holds what the MCP servers share, so `wikantik-knowledge` depends on `wikantik-mcp-core` and not on `wikantik-admin-mcp`. That broke a module cycle.
 - `wikantik-ingest` depends on no Wikantik module, which keeps the PDFBox and POI dependencies out of `wikantik-main`.
-- `wikantik-main` is not allowed to grow new `WikiEngine#getManager` callers or service fields on `WikiEngine`, and only `EngineServiceRegistry` may use Spring's `BeanFactory` or `ApplicationContext`. `DecompositionArchTest` enforces this; register services with `engine.setManager(Type.class, impl)` from the owning `*WiringHelper` ([ADR-0008](../adr/0008-late-bound-service-registration.md)). The test's ArchUnit freeze store changes even when the test fails, so restore it from git before you retry.
+- `wikantik-main` is not allowed to grow new `WikiEngine#getManager` callers or service fields on `WikiEngine`, which `DecompositionArchTest` enforces. In all modules only `EngineServiceRegistry` and the four start-up and MVC classes named in `BeanFactoryArchTest` (`wikantik-war`) may use Spring's `BeanFactory` or `ApplicationContext`; register services with `engine.setManager(Type.class, impl)` from the owning `*WiringHelper` ([ADR-0008](../adr/0008-late-bound-service-registration.md)). The test's ArchUnit freeze store changes even when the test fails, so restore it from git before you retry.
 
 ## Know how the wiki starts
 

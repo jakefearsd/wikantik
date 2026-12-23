@@ -113,4 +113,18 @@ class LayeredPropertiesTest {
             assertEquals( "yes", LayeredProperties.load( NAME, flat ).getProperty( "only.bundled" ) );
         }
     }
+
+    /** A loader that cannot even look, such as one whose jar has gone, must not hide what the others have. */
+    @Test
+    void aLoaderThatCannotLookIsSkipped() throws Exception {
+        final ClassLoader failing = new ClassLoader( null ) {
+            @Override
+            public Enumeration< URL > getResources( final String name ) throws IOException {
+                throw new IOException( "the jar has gone" );
+            }
+        };
+        try ( URLClassLoader working = new URLClassLoader( new URL[] { folder( "app", "only.bundled = yes\n" ) }, null ) ) {
+            assertEquals( "yes", LayeredProperties.load( NAME, working, failing ).getProperty( "only.bundled" ) );
+        }
+    }
 }

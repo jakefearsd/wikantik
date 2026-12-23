@@ -563,7 +563,7 @@ served to another.
 - Responses carry `Content-Security-Policy`, `Strict-Transport-Security`,
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: no-referrer-when-downgrade`
-  and `Cross-Origin-Resource-Policy: same-origin`, applied by the filters registered in `WikiFilters`
+  and `Cross-Origin-Resource-Policy: same-origin`, applied by the filters in the header chains of `SecurityConfig`
   (`CSPFilter`, `STSFilter`, `ClickJackFilter`, `ContentTypeOptionsFilter`,
   `ReferrerPolicyFilter`, `CORPFilter`). `Cross-Origin-Embedder-Policy` is deliberately
   not sent: `require-corp` would block the embedded YouTube player, and nothing in Wikantik

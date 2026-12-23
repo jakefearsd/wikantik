@@ -42,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * An {@code mcp_admin} bearer key may use {@code /api/attachments/*} with admin-MCP authority; every other
- * credential keeps its old outcome. Proves the whole chain: {@code AttachmentApiKeyFilter} registered in {@code WikiFilters},
+ * credential keeps its old outcome. Proves the whole chain: {@code AttachmentApiKeyFilter} chained in {@code SecurityConfig},
  * the key-scope authorization in {@code AttachmentResource}, and the stored bytes served back at {@code /attach/}.
  */
 public class AttachmentApiKeyIT {

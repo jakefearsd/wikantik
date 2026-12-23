@@ -87,6 +87,7 @@
     {
       "name": "BasicAuthFilter",
       "class": "com.wikantik.rest.BasicAuthFilter",
+      "chain": "springSecurityFilterChain",
       "async": true,
       "initParams": {},
       "patterns": [
@@ -97,6 +98,7 @@
     {
       "name": "AttachmentApiKeyFilter",
       "class": "com.wikantik.rest.AttachmentApiKeyFilter",
+      "chain": "springSecurityFilterChain",
       "async": true,
       "initParams": {},
       "patterns": [
@@ -106,6 +108,7 @@
     {
       "name": "RememberMeAuthFilter",
       "class": "com.wikantik.rest.RememberMeAuthFilter",
+      "chain": "springSecurityFilterChain",
       "async": true,
       "initParams": {},
       "patterns": [
@@ -116,6 +119,7 @@
     {
       "name": "MustChangePasswordFilter",
       "class": "com.wikantik.rest.MustChangePasswordFilter",
+      "chain": "springSecurityFilterChain",
       "async": true,
       "initParams": {},
       "patterns": [
@@ -126,6 +130,7 @@
     {
       "name": "AdminAuthFilter",
       "class": "com.wikantik.rest.AdminAuthFilter",
+      "chain": "springSecurityFilterChain",
       "async": false,
       "initParams": {},
       "patterns": [
@@ -135,12 +140,23 @@
     {
       "name": "ScimAccessFilter",
       "class": "com.wikantik.scim.ScimAccessFilter",
+      "chain": "springSecurityFilterChain",
       "async": false,
       "initParams": {
         "wikantik.scim.token": ""
       },
       "patterns": [
         "/scim/v2/*"
+      ]
+    },
+    {
+      "name": "WikiAuthenticationFilter",
+      "class": "com.wikantik.boot.WikiAuthenticationFilter",
+      "chain": "springSecurityFilterChain",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/*"
       ]
     },
     {
@@ -165,6 +181,7 @@
     {
       "name": "CORPFilter",
       "class": "com.wikantik.http.filter.CORPFilter",
+      "chain": "securityHeaders",
       "async": true,
       "initParams": {},
       "patterns": [
@@ -174,6 +191,7 @@
     {
       "name": "ClearSiteDataFilter",
       "class": "com.wikantik.http.filter.ClearSiteDataFilter",
+      "chain": "securityHeaders",
       "async": false,
       "initParams": {},
       "patterns": [
@@ -183,6 +201,7 @@
     {
       "name": "ContentTypeOptionsFilter",
       "class": "com.wikantik.http.filter.ContentTypeOptionsFilter",
+      "chain": "securityHeaders",
       "async": true,
       "initParams": {},
       "patterns": [
@@ -192,6 +211,7 @@
     {
       "name": "XRobotsTagFilter",
       "class": "com.wikantik.http.filter.XRobotsTagFilter",
+      "chain": "securityHeaders",
       "async": true,
       "initParams": {},
       "patterns": [
@@ -201,6 +221,7 @@
     {
       "name": "CrossDomainFilter",
       "class": "com.wikantik.http.filter.CrossDomainFilter",
+      "chain": "securityHeaders",
       "async": true,
       "initParams": {},
       "patterns": [
@@ -210,6 +231,7 @@
     {
       "name": "ReferrerPolicyFilter",
       "class": "com.wikantik.http.filter.ReferrerPolicyFilter",
+      "chain": "securityHeaders",
       "async": true,
       "initParams": {},
       "patterns": [
@@ -219,6 +241,7 @@
     {
       "name": "STSFilter",
       "class": "com.wikantik.http.filter.STSFilter",
+      "chain": "securityHeaders",
       "async": true,
       "initParams": {},
       "patterns": [
@@ -228,6 +251,7 @@
     {
       "name": "CSPFilter",
       "class": "com.wikantik.http.filter.CSPFilter",
+      "chain": "securityHeaders",
       "async": true,
       "initParams": {
         "CSPValue": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; frame-src https://www.youtube-nocookie.com"
@@ -239,6 +263,7 @@
     {
       "name": "ClickJackFilter",
       "class": "com.wikantik.http.filter.ClickJackFilter",
+      "chain": "securityHeaders",
       "async": true,
       "initParams": {
         "mode": "DENY"
@@ -291,6 +316,7 @@
     {
       "name": "CsrfProtectionFilter",
       "class": "com.wikantik.http.filter.CsrfProtectionFilter",
+      "chain": "csrfProtection",
       "async": true,
       "initParams": {},
       "patterns": [

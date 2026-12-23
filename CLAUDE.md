@@ -147,7 +147,7 @@ What each module is and holds: [ProjectReference](docs/developer/ProjectReferenc
 - `SyncOrchestrator.poll()` (connectors) never throws — load-bearing. SCIM Groups never grant Admin.
 - `wikantik-agent-reports` and `wikantik-insights` depend on neither `wikantik-api` nor `wikantik-main`.
 - `wikantik-ontology` is kept by decision.
-- **No `web.xml`** (ADR-0012). Register a servlet or filter in `com.wikantik.boot.WikiServlets`/`WikiFilters` (filter order = call order) **and** in `wikantik-war/src/main/surface/container-surface.json` (`ContainerSurfaceTest`). Spring stays inside `com.wikantik.boot` until a later stage decides otherwise.
+- **No `web.xml`** (ADR-0012). Register a servlet or filter in `com.wikantik.boot.WikiServlets`/`WikiFilters` (filter order = call order; sign-in, access, response-header and CSRF filters go into the chains of `SecurityConfig`) **and** in `wikantik-war/src/main/surface/container-surface.json` (`ContainerSurfaceTest`). Spring stays inside `com.wikantik.boot`, except the `Oidc*`/`Saml*` classes of `com.wikantik.auth.sso` (ADR-0015).
 - A new **admin MCP** tool must be added to `wikantik-mcp-instructions.txt` **and** `McpProtocolIT.EXPECTED_TOOLS` (else `InstructionsRegistryDriftTest`/`McpInstructionsDriftIT`/`McpProtocolIT` fail).
 
 Every agent-facing surface (endpoint, module, protocol, auth): [ProjectReference](docs/developer/ProjectReference.md#agent-facing-surface-summary).
@@ -166,7 +166,7 @@ Every agent-facing surface (endpoint, module, protocol, auth): [ProjectReference
 - `ObjectInputFilter` whitelists on all `ObjectInputStream` usage.
 - API-key scopes: `ApiKeyService.Scope`, full map in [ProjectReference](docs/developer/ProjectReference.md#api-key-scopes); a stored scope this build does not know reads as `UNKNOWN` and matches nothing.
 - Public identity is the **display name** (`users.full_name`, unique, `ProfileNameRules`). Login names show only to their owner and admin surfaces — resolve them through `PublicIdentity`; authorship is stored as the login (`AuthorKeys`). Strip `[{ALLOW …}]` for reader surfaces only via `com.wikantik.auth.acl.AclDirectiveText` — never call `AclDirectives` directly.
-- SSO (`SsoAccounts`) binds on issuer + `wikantik.sso.identityClaim` (default `sub`; table `sso_identity`), or once on `wikantik.sso.accountLinkClaim` behind a broker, and never adopts a non-SSO local account of the same name (fails closed without the `sso.subject` marker). The SAML `/sso/callback` is CSRF-exempt by design; login rotates the session; failures redirect to `/login?error=` (dual-registered SPA route).
+- SSO uses Spring Security behind the wiki's own `SsoClient`/`SsoAssertion` (ADR-0015); the addresses registered at the providers are pinned by `SsoRegisteredAddressTest`. It (`SsoAccounts`) binds on issuer + `wikantik.sso.identityClaim` (default `sub`; table `sso_identity`), or once on `wikantik.sso.accountLinkClaim` behind a broker, and never adopts a non-SSO local account of the same name (fails closed without the `sso.subject` marker). The SAML `/sso/callback` is CSRF-exempt by design; login rotates the session; failures redirect to `/login?error=` (dual-registered SPA route).
 
 ### Important Configuration
 

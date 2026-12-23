@@ -21,6 +21,7 @@ package com.wikantik.war;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.wikantik.boot.SecurityPositions;
 import jakarta.servlet.MultipartConfigElement;
 import jakarta.servlet.ServletContext;
 import org.apache.catalina.Container;
@@ -45,6 +46,7 @@ import java.util.stream.Stream;
 
 /**
  * What the container is told to run: listeners, filters in chain order, servlets, error pages and session settings.
+ * Spring Security's filters are listed as the filters in their chains.
  * Read either from a started container or from the checked-in JSON inventory.
  */
 record ContainerSurface( List< String > listeners, List< Filter > filters, List< Servlet > servlets,
@@ -52,7 +54,8 @@ record ContainerSurface( List< String > listeners, List< Filter > filters, List<
 
     static final Path INVENTORY = Path.of( "src", "main", "surface", "container-surface.json" );
 
-    record Filter( String name, String className, boolean async, Map< String, String > initParams, List< String > patterns ) { }
+    /** @param chain the container's filter that this one is part of, or null when the container runs it itself */
+    record Filter( String name, String className, String chain, boolean async, Map< String, String > initParams, List< String > patterns ) { }
 
     record Servlet( String name, String className, boolean async, Integer loadOnStartup, Long maxFileSize,
                     Long maxRequestSize, Map< String, String > initParams, List< String > patterns ) { }
@@ -79,8 +82,15 @@ record ContainerSurface( List< String > listeners, List< Filter > filters, List<
             if ( mapping.getDispatcherMapping() != FilterMap.REQUEST ) {
                 throw new IllegalStateException( filter.getFilterName() + " runs on more than requests: the inventory cannot express that" );
             }
-            filters.add( new Filter( filter.getFilterName(), filter.getFilterClass(), "true".equals( filter.getAsyncSupported() ),
-                    filter.getParameterMap(), List.of( mapping.getURLPatterns() ) ) );
+            final boolean async = "true".equals( filter.getAsyncSupported() );
+            final List< String > patterns = List.of( mapping.getURLPatterns() );
+            final List< SecurityPositions.Listed > chained = SecurityPositions.of( filter.getFilter() );
+            if ( chained.isEmpty() ) {
+                filters.add( new Filter( filter.getFilterName(), filter.getFilterClass(), null, async, filter.getParameterMap(), patterns ) );
+            } else if ( !async || !patterns.equals( List.of( "/*" ) ) ) {
+                throw new IllegalStateException( filter.getFilterName() + " must see every request, asynchronous or not, to pick a chain" );
+            }
+            chained.forEach( f -> filters.add( new Filter( f.name(), f.className(), filter.getFilterName(), f.async(), f.parameters(), f.patterns() ) ) );
         }
         final List< Servlet > servlets = new ArrayList<>();
         for ( final Container child : context.findChildren() ) {
@@ -113,7 +123,7 @@ record ContainerSurface( List< String > listeners, List< Filter > filters, List<
         return new ContainerSurface(
                 strings( root, "listeners" ),
                 objects( root, "filters", f -> new Filter( f.get( "name" ).getAsString(), f.get( "class" ).getAsString(),
-                        f.get( "async" ).getAsBoolean(), map( f ), strings( f, "patterns" ) ) ),
+                        f.has( "chain" ) ? f.get( "chain" ).getAsString() : null, f.get( "async" ).getAsBoolean(), map( f ), strings( f, "patterns" ) ) ),
                 objects( root, "servlets", s -> new Servlet( s.get( "name" ).getAsString(), s.get( "class" ).getAsString(),
                         s.get( "async" ).getAsBoolean(), s.has( "loadOnStartup" ) ? s.get( "loadOnStartup" ).getAsInt() : null,
                         s.has( "maxFileSize" ) ? s.get( "maxFileSize" ).getAsLong() : null,
@@ -146,6 +156,7 @@ record ContainerSurface( List< String > listeners, List< Filter > filters, List<
         compare( out, "listeners", true, listeners, declared.listeners, Function.identity(), ( a, b ) -> { } );
         compare( out, "filters", true, filters, declared.filters, Filter::name, ( a, b ) -> {
             field( out, "filter " + a.name(), "class", a.className(), b.className() );
+            field( out, "filter " + a.name(), "chain", a.chain(), b.chain() );
             field( out, "filter " + a.name(), "async", a.async(), b.async() );
             field( out, "filter " + a.name(), "initParams", a.initParams(), b.initParams() );
             field( out, "filter " + a.name(), "patterns", a.patterns(), b.patterns() );

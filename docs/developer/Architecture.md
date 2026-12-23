@@ -58,12 +58,13 @@ Everything about the container is in `com.wikantik.boot` in `wikantik-war`:
 |---------------|---------------|
 | `WikantikApplication` | The main class |
 | `WikiServlets`, `WikiFilters` | Every servlet and filter. The order of the calls in `WikiFilters` is the order of the chain |
+| `SecurityConfig` | The Spring Security chains for sign-in and access, response headers and CSRF. `WikiFilters` puts them at three places ([ADR-0015](../adr/0015-spring-security.md)) |
 | `WikiContainer` | Listeners, error pages, session cookie, UTF-8, `Cache-Control: private`, client-address valve, JNDI |
 | `WikiDatabase` | The connection pool, bound as `jdbc/WikiDatabase` from the `POSTGRES_*` environment variables |
 | `DrainOnStop` | On SIGTERM, hands the lease over before the server stops (blue/green) |
 | `src/main/resources/application.properties` | Port, threads, timeouts, access log, session settings |
 
-To add a servlet or filter, register it in `WikiServlets` or `WikiFilters` and add it to `wikantik-war/src/main/surface/container-surface.json`. `ContainerSurfaceTest` compares the two. There is no `web.xml`. A new SPA route also goes into `SpaRoutes.SPA_PREFIXES` or `SPA_EXACT` (see [FrontendArchitecture.md](FrontendArchitecture.md)). The MCP and tool servers add their own access filters from their listeners.
+To add a servlet or filter, register it in `WikiServlets` or `WikiFilters` (a check of access goes into every chain of `SecurityConfig` it covers) and add it to `wikantik-war/src/main/surface/container-surface.json`. `ContainerSurfaceTest` compares the two. There is no `web.xml`. A new SPA route also goes into `SpaRoutes.SPA_PREFIXES` or `SPA_EXACT` (see [FrontendArchitecture.md](FrontendArchitecture.md)). The MCP and tool servers add their own access filters from their listeners.
 
 `bin/wikantik-run.sh APP CONF_DIR` starts the application in the container image, on a workstation and in the integration tests; its header documents the arguments.
 
@@ -104,7 +105,7 @@ Counted from `container-surface.json`:
 | `/api/*` | 41 | 38 |
 | `/admin/*` | 39 | 32 |
 
-The inventory holds 85 servlets with 99 url-patterns, 28 filters and 6 listeners in total; `ContainerSurfaceTest` asserts these totals. Recount with a script when you change it; do not edit these numbers without recounting.
+The inventory holds 85 servlets with 99 url-patterns, 29 filters and 6 listeners in total; `ContainerSurfaceTest` asserts these totals. Recount with a script when you change it; do not edit these numbers without recounting.
 
 ## Find the design decisions
 

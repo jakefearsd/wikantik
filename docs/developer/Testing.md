@@ -9,7 +9,9 @@ This page is for developers who write or run Wikantik tests. It describes how th
 
 ## Check what the container registers
 
-`ContainerSurfaceTest` in `wikantik-war` starts the embedded server without the wiki engine and compares its servlets, filters (in order), url-patterns, async flags, init parameters, listeners, error pages and session settings with `wikantik-war/src/main/surface/container-surface.json`. Edit the inventory in the same commit as `WikiServlets` or `WikiFilters`. `ApiReferenceDriftTest` reads the same inventory.
+`ContainerSurfaceTest` in `wikantik-war` starts the embedded server without the wiki engine and compares its servlets, filters (in order), url-patterns, async flags, init parameters, listeners, error pages and session settings with `wikantik-war/src/main/surface/container-surface.json`. Edit the inventory in the same commit as `WikiServlets`, `WikiFilters` or `SecurityConfig`; filters inside a Spring Security chain are listed too, with the `chain` they are in. `ApiReferenceDriftTest` reads the same inventory.
+
+`FilterChainRecordTest` sends some three thousand requests (malformed addresses, every kind of caller, every method) through all filters in the real server and compares the answers with `src/test/resources/filter-chain-record.txt`. After an intended change of a filter, run it with `-Dfilter.chain.record=write` and review the difference.
 
 To show that a container change is invisible to clients, run two test copies on this machine and compare their answers with `bin/surface-compare.py BASE_A BASE_B` (see `--help`). It writes to both copies and refuses any host but localhost.
 

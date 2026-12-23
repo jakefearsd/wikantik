@@ -61,7 +61,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * The real {@link AttachmentApiKeyFilter}, {@link RememberMeAuthFilter} and {@link MustChangePasswordFilter} in the order
- * {@code WikiFilters} registers them. A key request must never be turned into a login session of the key's owner (no
+ * {@code SecurityConfig} chains them. A key request must never be turned into a login session of the key's owner (no
  * principal, no HttpSession, no login), and the cookie-based filters must not act on it at all.
  */
 @RequiresPostgres
@@ -134,7 +134,7 @@ class AttachmentKeyChainTest {
         return req;
     }
 
-    /** Runs the three filters in WikiFilters order; returns the request that reached the end of the chain, or null. */
+    /** Runs the three filters in SecurityConfig order; returns the request that reached the end of the chain, or null. */
     private ServletRequest run( final HttpServletRequest req ) throws Exception {
         final AtomicReference< ServletRequest > end = new AtomicReference<>();
         final FilterChain last = ( r, s ) -> end.set( r );

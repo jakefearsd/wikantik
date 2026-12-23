@@ -358,7 +358,7 @@ teardown() {
         for t in "${TAGS[@]}"; do
             cur="$(docker image inspect -f '{{.Id}}' "${t}" 2>/dev/null || true)"
             [[ "${cur}" == "${ORIG_TAG[${t}]:-}" ]] && continue
-            if [[ "${cur}" != "${IMG}" ]]; then
+            if [[ "${cur}" != "${IMG}" && "${cur}" != "${NEXT:-${IMG}}" ]]; then
                 say "WARN ${t} changed during the run (now ${cur:-absent}); left as it is."
                 continue
             fi

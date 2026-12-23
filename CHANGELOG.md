@@ -9,7 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Changed for developers: the engine's services are Spring beans, so a class that Spring creates can take `Engine`, `PageManager` and others in its constructor. `getManager` and `setManager` work as before (ADR-0013).
 - Changed for developers: the REST, SCIM, feed, attachment and health endpoints are Spring MVC controllers. An endpoint names its URLs on its class and is registered in `com.wikantik.boot.WikiControllers`; URLs and answers are as before.
 - Changed for developers: sign-in, access, CSRF and response-header filters run in Spring Security filter chains (`SecurityConfig`), with the same rules, order and answers. Code can read the signed-in reader from Spring's `SecurityContextHolder`.
-- Changed: single sign-on uses Spring Security instead of pac4j (ADR-0015). Settings, addresses, the requests a provider receives and the checks of its answers are the same, so nothing has to be registered again. People who add SAML to the WAR themselves (it is not packaged) need `spring-security-saml2-service-provider` instead of `pac4j-saml`.
+- Changed: single sign-on uses Spring Security instead of pac4j (ADR-0015). Settings, addresses, the requests a provider receives and the checks of its answers are the same, but for a few rare cases that the ADR lists, so nothing has to be registered again. People who add SAML to the WAR themselves (it is not packaged) need `spring-security-saml2-service-provider` instead of `pac4j-saml`.
 
 ## [2.10.0] - 2026-12-23
 

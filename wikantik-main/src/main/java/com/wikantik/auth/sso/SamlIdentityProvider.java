@@ -18,6 +18,13 @@
  */
 package com.wikantik.auth.sso;
 
+import net.shibboleth.shared.resolver.CriteriaSet;
+import net.shibboleth.shared.resolver.ResolverException;
+import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
+import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
+import org.bouncycastle.operator.OperatorCreationException;
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import org.opensaml.core.xml.XMLObject;
 import org.opensaml.saml.common.xml.SAMLConstants;
 import org.opensaml.saml.saml2.metadata.EntitiesDescriptor;
@@ -25,13 +32,22 @@ import org.opensaml.saml.saml2.metadata.EntityDescriptor;
 import org.opensaml.saml.saml2.metadata.Endpoint;
 import org.opensaml.saml.saml2.metadata.IDPSSODescriptor;
 import org.opensaml.saml.saml2.metadata.KeyDescriptor;
+import org.opensaml.security.credential.Credential;
 import org.opensaml.security.credential.UsageType;
-import org.opensaml.xmlsec.keyinfo.KeyInfoSupport;
+import org.opensaml.security.x509.X509Credential;
+import org.opensaml.xmlsec.config.impl.DefaultSecurityConfigurationBootstrap;
+import org.opensaml.xmlsec.keyinfo.KeyInfoCredentialResolver;
+import org.opensaml.xmlsec.keyinfo.KeyInfoCriterion;
 import org.springframework.security.saml2.core.Saml2X509Credential;
 
 import java.io.InputStream;
-import java.security.cert.CertificateException;
+import java.math.BigInteger;
+import java.security.GeneralSecurityException;
+import java.security.KeyPairGenerator;
+import java.security.PublicKey;
+import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -40,7 +56,7 @@ import java.util.stream.Stream;
  *
  * @param entityId   its name, the issuer of its messages
  * @param role       where it takes requests, and what it wants of them
- * @param signedWith the certificates of the keys its signatures may be made with
+ * @param signedWith the keys its signatures may be made with
  */
 record SamlIdentityProvider( String entityId, IDPSSODescriptor role, List< Saml2X509Credential > signedWith ) {
 
@@ -49,7 +65,17 @@ record SamlIdentityProvider( String entityId, IDPSSODescriptor role, List< Saml2
         final EntityDescriptor entity = entities( SamlXml.read( in ) ).filter( e -> role( e ) != null ).findFirst()
                 .orElseThrow( () -> new IllegalArgumentException( "the metadata has no identity provider in it, or it has expired" ) );
         final IDPSSODescriptor role = role( entity );
-        return new SamlIdentityProvider( entity.getEntityID(), role, certificates( role ) );
+        return new SamlIdentityProvider( entity.getEntityID(), role, keys( role ) );
+    }
+
+    /** False once the metadata, or the part of it about this provider, has reached the end it names. */
+    boolean isInTime() {
+        for( XMLObject part = role; part != null; part = part.getParent() ) {
+            if( !SamlXml.isInTime( part ) ) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Stream< EntityDescriptor > entities( final XMLObject metadata ) {
@@ -68,14 +94,36 @@ record SamlIdentityProvider( String entityId, IDPSSODescriptor role, List< Saml2
         return role != null && SamlXml.isInTime( role ) ? role : null;
     }
 
-    private static List< Saml2X509Credential > certificates( final IDPSSODescriptor role ) throws CertificateException {
+    /**
+     * The keys that may sign, as OpenSAML reads them: of a chain of certificates the provider's own, not those of the
+     * authorities above it, and keys that come without a certificate.
+     */
+    private static List< Saml2X509Credential > keys( final IDPSSODescriptor role )
+            throws ResolverException, GeneralSecurityException, OperatorCreationException {
+        final KeyInfoCredentialResolver reader = DefaultSecurityConfigurationBootstrap.buildBasicInlineKeyInfoCredentialResolver();
         final List< Saml2X509Credential > found = new ArrayList<>();
         for( final KeyDescriptor key : role.getKeyDescriptors() ) {
             if( key.getUse() != UsageType.ENCRYPTION && key.getKeyInfo() != null ) {
-                KeyInfoSupport.getCertificates( key.getKeyInfo() ).forEach( c -> found.add( Saml2X509Credential.verification( c ) ) );
+                for( final Credential one : reader.resolve( new CriteriaSet( new KeyInfoCriterion( key.getKeyInfo() ) ) ) ) {
+                    if( one.getPublicKey() != null ) {
+                        found.add( Saml2X509Credential.verification( one instanceof X509Credential named ? named.getEntityCertificate()
+                                : envelope( one.getPublicKey() ) ) );
+                    }
+                }
             }
         }
         return found;
+    }
+
+    /**
+     * Spring takes a key only in a certificate. This one is made for that and signed with a key nobody keeps; the
+     * checks of a signature look at nothing in it but the key.
+     */
+    private static X509Certificate envelope( final PublicKey key ) throws GeneralSecurityException, OperatorCreationException {
+        final X500Name name = new X500Name( "CN=key without a certificate" );
+        final Date now = new Date();
+        return new JcaX509CertificateConverter().getCertificate( new JcaX509v3CertificateBuilder( name, BigInteger.ONE, now, now, name, key )
+                .build( new JcaContentSignerBuilder( "SHA256withECDSA" ).build( KeyPairGenerator.getInstance( "EC" ).generateKeyPair().getPrivate() ) ) );
     }
 
     /** Where it takes requests that come with this binding. */

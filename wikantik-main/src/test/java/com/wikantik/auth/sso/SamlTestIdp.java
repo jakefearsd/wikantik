@@ -80,6 +80,8 @@ final class SamlTestIdp {
     static final Identity KEY = identity( "idp" );
     static final Identity STRANGER = identity( "stranger" );
     static final Identity WIKI = identity( "wiki" );
+    static final Identity EC_WIKI = identity( "wiki", "EC", 256 );
+    static final Identity EC_384_WIKI = identity( "wiki", "EC", 384 );
 
     String destination;
     String recipient;
@@ -101,6 +103,8 @@ final class SamlTestIdp {
     /** Replaces the whole conditions element. */
     String conditions;
     String nameId = "alice-name-id";
+    /** Null: the statement about the sign-in names no session. */
+    String sessionIndex = "idp-session";
     String attributes = attribute( "username", null, "alice" ) + attribute( "urn:oid:0.9.2342.19200300.100.1.3", "email", "alice@example.com" )
             + attribute( "groups", "groups", " one ", "two" );
     /** Assertions that go into the response before and after this one; each is signed as this one is. */
@@ -132,16 +136,20 @@ final class SamlTestIdp {
     }
 
     private static Identity identity( final String name ) {
+        return identity( name, "RSA", 2048 );
+    }
+
+    private static Identity identity( final String name, final String kind, final int bits ) {
         try {
-            final KeyPairGenerator generator = KeyPairGenerator.getInstance( "RSA" );
-            generator.initialize( 2048 );
+            final KeyPairGenerator generator = KeyPairGenerator.getInstance( kind );
+            generator.initialize( bits );
             final KeyPair keys = generator.generateKeyPair();
             final X500Name subject = new X500Name( "CN=" + name );
             final Instant now = Instant.now();
             return new Identity( keys, new JcaX509CertificateConverter().getCertificate(
                     new JcaX509v3CertificateBuilder( subject, BigInteger.ONE, Date.from( now.minus( 1, ChronoUnit.DAYS ) ),
                             Date.from( now.plus( 30, ChronoUnit.DAYS ) ), subject, keys.getPublic() )
-                            .build( new JcaContentSignerBuilder( "SHA256withRSA" ).build( keys.getPrivate() ) ) ) );
+                            .build( new JcaContentSignerBuilder( "EC".equals( kind ) ? "SHA256withECDSA" : "SHA256withRSA" ).build( keys.getPrivate() ) ) ) );
         } catch( final Exception e ) {
             throw new IllegalStateException( e );
         }
@@ -163,9 +171,13 @@ final class SamlTestIdp {
 
     /** The wiki's own key, as an administrator makes it with keytool. */
     static Path writeKeystore( final Path directory, final String type ) throws Exception {
+        return writeKeystore( directory, type, WIKI );
+    }
+
+    static Path writeKeystore( final Path directory, final String type, final Identity wiki ) throws Exception {
         final KeyStore store = KeyStore.getInstance( type );
         store.load( null, null );
-        store.setKeyEntry( "wiki", WIKI.keys().getPrivate(), PASSWORD.toCharArray(), new X509Certificate[] { WIKI.certificate() } );
+        store.setKeyEntry( "wiki", wiki.keys().getPrivate(), PASSWORD.toCharArray(), new X509Certificate[] { wiki.certificate() } );
         final Path file = directory.resolve( "sp-keystore.jks" );
         try( OutputStream out = Files.newOutputStream( file ) ) {
             store.store( out, PASSWORD.toCharArray() );
@@ -198,7 +210,7 @@ final class SamlTestIdp {
                 + ( conditions != null ? conditions : "<saml:Conditions" + attribute( "NotBefore", notBefore )
                         + attribute( "NotOnOrAfter", notOnOrAfter ) + "><saml:AudienceRestriction><saml:Audience>" + audience
                         + "</saml:Audience></saml:AudienceRestriction></saml:Conditions>" )
-                + ( !statesSignIn ? "" : "<saml:AuthnStatement SessionIndex=\"idp-session\"" + attribute( "AuthnInstant", assertionIssued )
+                + ( !statesSignIn ? "" : "<saml:AuthnStatement" + attribute( "SessionIndex", sessionIndex ) + attribute( "AuthnInstant", assertionIssued )
                 + attribute( "SessionNotOnOrAfter", sessionEnds )
                 + "><saml:AuthnContext><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:unspecified"
                 + "</saml:AuthnContextClassRef></saml:AuthnContext></saml:AuthnStatement>" ) + "<saml:AttributeStatement>" + attributes
@@ -276,7 +288,7 @@ final class SamlTestIdp {
         Signer.signObject( signature );
     }
 
-    private static Encrypter encrypter() {
+    static Encrypter encrypter() {
         final DataEncryptionParameters data = new DataEncryptionParameters();
         data.setAlgorithm( EncryptionConstants.ALGO_ID_BLOCKCIPHER_AES256_GCM );
         final KeyEncryptionParameters key = new KeyEncryptionParameters();

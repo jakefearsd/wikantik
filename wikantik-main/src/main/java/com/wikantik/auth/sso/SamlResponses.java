@@ -39,13 +39,7 @@ import org.opensaml.saml.saml2.core.Subject;
 import org.opensaml.saml.saml2.core.SubjectConfirmation;
 import org.opensaml.saml.saml2.core.SubjectConfirmationData;
 import org.opensaml.saml.saml2.encryption.Decrypter;
-import org.opensaml.saml.saml2.encryption.EncryptedElementTypeEncryptedKeyResolver;
-import org.opensaml.security.credential.CredentialSupport;
-import org.opensaml.xmlsec.encryption.support.ChainingEncryptedKeyResolver;
 import org.opensaml.xmlsec.encryption.support.DecryptionException;
-import org.opensaml.xmlsec.encryption.support.InlineEncryptedKeyResolver;
-import org.opensaml.xmlsec.encryption.support.SimpleRetrievalMethodEncryptedKeyResolver;
-import org.opensaml.xmlsec.keyinfo.impl.StaticKeyInfoCredentialResolver;
 import org.springframework.security.saml2.core.Saml2Error;
 import org.springframework.security.saml2.core.Saml2ErrorCodes;
 import org.springframework.security.saml2.core.Saml2ResponseValidatorResult;
@@ -59,6 +53,8 @@ import org.springframework.security.saml2.provider.service.authentication.Saml2A
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistration;
 
 import java.net.URI;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -67,7 +63,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Checks the responses of a SAML identity provider. Spring Security reads them, checks every signature against the
@@ -81,8 +76,17 @@ final class SamlResponses {
 
     private static final Logger LOG = LogManager.getLogger( SamlResponses.class );
 
-    /** What may still be replayed: the ids of responses and assertions seen, until they are too old to be accepted anyway. */
-    private final Map< String, Instant > seen = new ConcurrentHashMap<>();
+    /**
+     * How long a used response is remembered. One that is dated as far ahead as is accepted stops being accepted twice the
+     * tolerance from now, whatever other end it names.
+     */
+    static final Duration REMEMBERED = SamlXml.CLOCK_SKEW.multipliedBy( 2 );
+
+    /**
+     * The responses and assertions that signed somebody in. Only what the provider signed gets here, two ids a sign-in, so
+     * the limit is far above what a wiki sees in this time.
+     */
+    private final UsedIds used = new UsedIds( Clock.systemUTC(), REMEMBERED, 100_000 );
     private final OpenSaml5AuthenticationProvider checks;
     private final SamlServiceProvider wiki;
     private final SamlKeys keys;
@@ -91,13 +95,18 @@ final class SamlResponses {
         this.wiki = wiki;
         this.keys = keys;
         this.checks = new OpenSaml5AuthenticationProvider();
-        // Last, so that only a response which is good in every other way is remembered as used. It also turns off
-        // Spring's demand for a name in the subject itself.
+        // This turns off Spring's demand for a name in the subject itself.
         checks.setValidateResponseAfterAssertions( true );
         checks.setAssertionValidator( token -> judged( Saml2ErrorCodes.INVALID_ASSERTION, () -> check( token ) ) );
         checks.setResponseValidator( token -> judged( Saml2ErrorCodes.INVALID_RESPONSE, () -> check( token ) ) );
-        checks.setResponseAuthenticationConverter( token ->
-                new Saml2Authentication( assertion( signIn( token.getResponse() ).orElseThrow() ), token.getToken().getSaml2Response(), List.of() ) );
+        // Spring gets here only with a response that has passed every check. The checks themselves must not remember
+        // anything: they also run for a response that turns out to be signed by nobody.
+        checks.setResponseAuthenticationConverter( token -> {
+            final Assertion believed = signIn( token.getResponse() ).orElseThrow();
+            used.use( believed.getID() );
+            used.use( token.getResponse().getID() );
+            return new Saml2Authentication( assertion( believed ), token.getToken().getSaml2Response(), List.of() );
+        } );
     }
 
     /**
@@ -125,11 +134,7 @@ final class SamlResponses {
         if( response.isSigned() || response.getEncryptedAssertions().isEmpty() ) {
             return xml;
         }
-        final Decrypter decrypter = new Decrypter( null,
-                new StaticKeyInfoCredentialResolver( CredentialSupport.getSimpleCredential( keys.certificate(), keys.privateKey() ) ),
-                new ChainingEncryptedKeyResolver( List.of( new InlineEncryptedKeyResolver(), new EncryptedElementTypeEncryptedKeyResolver(),
-                        new SimpleRetrievalMethodEncryptedKeyResolver() ) ) );
-        decrypter.setRootInNewDocument( true );
+        final Decrypter decrypter = keys.decrypter();
         try {
             for( final EncryptedAssertion closed : response.getEncryptedAssertions() ) {
                 response.getAssertions().add( decrypter.decrypt( closed ) );
@@ -175,7 +180,7 @@ final class SamlResponses {
 
     private void check( final ResponseToken token ) {
         final Response response = token.getResponse();
-        final Assertion assertion = signIn( response ).orElseThrow( () -> new Broken( "The response states no sign-in" ) );
+        require( signIn( response ).isPresent(), "The response states no sign-in" );
         require( SAMLVersion.VERSION_20.equals( response.getVersion() ), "The response is not SAML 2.0" );
         require( response.getStatus() != null && response.getStatus().getStatusCode() != null
                 && StatusCode.SUCCESS.equals( response.getStatus().getStatusCode().getValue() ), "The provider reports no success" );
@@ -184,8 +189,6 @@ final class SamlResponses {
             requireIssuer( response.getIssuer(), token.getToken() );
         }
         requireRecent( response.getIssueInstant(), "The response" );
-        requireNew( response.getID(), response.getIssueInstant() );
-        requireNew( assertion.getID(), confirmation( assertion, response.getDestination() ).getSubjectConfirmationData().getNotOnOrAfter() );
     }
 
     private static void requireIssuer( final Issuer issuer, final Saml2AuthenticationToken token ) {
@@ -197,15 +200,6 @@ final class SamlResponses {
     private static void requireRecent( final Instant issued, final String what ) {
         require( issued != null && issued.isAfter( Instant.now().minus( SamlXml.CLOCK_SKEW ) )
                 && issued.isBefore( Instant.now().plus( SamlXml.CLOCK_SKEW ) ), what + " was issued too long ago, or in the future" );
-    }
-
-    /** @param until when it stops being acceptable, clocks aside */
-    private void requireNew( final String id, final Instant until ) {
-        final Instant now = Instant.now();
-        seen.values().removeIf( now::isAfter );
-        require( id != null, "It has no id" );
-        // Twice the tolerance: a clock that is ahead may have written the time.
-        require( seen.putIfAbsent( id, until.plus( SamlXml.CLOCK_SKEW.multipliedBy( 2 ) ) ) == null, "It was used before" );
     }
 
     // ---- the assertion

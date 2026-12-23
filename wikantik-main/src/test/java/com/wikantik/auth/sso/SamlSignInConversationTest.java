@@ -48,6 +48,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 import static com.wikantik.auth.sso.SsoTestBrowser.CONTEXT;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -263,6 +264,13 @@ class SamlSignInConversationTest {
         assertEquals( NOT_STARTED, browser().login( Map.of() ).getRedirectedUrl() );
     }
 
+    /** The browser is sent there, so it must not be a script. */
+    @Test
+    void aProviderAddressThatIsNotOneOfTheWebStartsNothing() throws Exception {
+        changeProviderMetadata( SamlTestIdp.SSO_ADDRESS, "javascript:alert(1)//" );
+        assertEquals( NOT_STARTED, browser().login( Map.of() ).getRedirectedUrl() );
+    }
+
     @Test
     void theAccountChooserIsNotForSaml() {
         final String address = browser().login( Map.of( "prompt", "select_account" ) ).getRedirectedUrl();
@@ -274,6 +282,27 @@ class SamlSignInConversationTest {
     void aMissingKeySettingIsFoundAtTheFirstSignIn( final String setting ) {
         settings.remove( setting );
         assertEquals( NOT_STARTED, browser().login( Map.of() ).getRedirectedUrl() );
+    }
+
+    /** A keystore that is no keystore, or that knows certificates but no key of its own. It is left as it is. */
+    @ParameterizedTest
+    @ValueSource( booleans = { true, false } )
+    void aKeystoreWithoutAKeyStartsNothing( final boolean readable ) throws Exception {
+        final Path keystore = Path.of( settings.getProperty( SSOConfig.PROP_SAML_KEYSTORE_PATH ) );
+        if( readable ) {
+            final var store = java.security.KeyStore.getInstance( "JKS" );
+            store.load( null, null );
+            store.setCertificateEntry( "wiki", SamlTestIdp.WIKI.certificate() );
+            try( var out = Files.newOutputStream( keystore ) ) {
+                store.store( out, SamlTestIdp.PASSWORD.toCharArray() );
+            }
+        } else {
+            Files.writeString( keystore, "not a keystore" );
+        }
+        final byte[] before = Files.readAllBytes( keystore );
+        assertEquals( NOT_STARTED, browser().login( Map.of() ).getRedirectedUrl() );
+        bent( i -> { }, false );
+        assertArrayEquals( before, Files.readAllBytes( keystore ) );
     }
 
     @Test
@@ -442,6 +471,7 @@ class SamlSignInConversationTest {
         bent( i -> i.destination = null, false );
         bent( i -> i.recipient = "https://another.example/sso/callback", false );
         bent( i -> i.recipient = null, false );
+        bent( i -> i.recipient = "not an address", false );
     }
 
     /** The destination is compared as text, the recipient as an address. */
@@ -561,6 +591,12 @@ class SamlSignInConversationTest {
         assertRefused( browser().callback( "POST", Map.of( "SAMLResponse", message ) ) );
     }
 
+    @ParameterizedTest
+    @ValueSource( strings = { "", "junk", "PHJvb3QvPg==" } )
+    void junkInTheAddressIsRefused( final String message ) {
+        assertRefused( browser().callback( "GET", Map.of( "SAMLRequest", message ) ) );
+    }
+
     @Test
     void anEmptyCallbackIsRefused() {
         assertRefused( browser().callback( "POST", Map.of() ) );
@@ -674,6 +710,25 @@ class SamlSignInConversationTest {
         assertEquals( after, Files.readString( file ), "nothing new, nothing written" );
     }
 
+    /** The wiki does not overwrite a file that is not its own, and does not go on without what an administrator wrote. */
+    @ParameterizedTest
+    @ValueSource( strings = { "not XML", "<root/>", "another wiki" } )
+    void aMetadataFileThatIsNotTheWikisStartsNothing( final String content ) throws Exception {
+        final Path file = files.resolve( "sp-metadata.xml" );
+        settings.setProperty( SSOConfig.PROP_SAML_SP_METADATA_PATH, file.toString() );
+        String text = content;
+        if( "another wiki".equals( content ) ) {
+            browser().login( Map.of() );
+            text = Files.readString( file ).replace( "entityID=\"wikantik-sp\"", "entityID=\"another-sp\"" );
+            assertTrue( text.contains( "another-sp" ), text );
+            browser.close();
+            browser = null;
+        }
+        Files.writeString( file, text );
+        assertEquals( NOT_STARTED, browser().login( Map.of() ).getRedirectedUrl() );
+        assertEquals( text, Files.readString( file ) );
+    }
+
     // ---- a sign-out at the provider
 
     private static String signOut( final boolean signed, final String issuer ) throws Exception {
@@ -784,5 +839,277 @@ class SamlSignInConversationTest {
                 assertEquals( "alice-name-id", StoredAssertion.in( session ).id() );
             }
         }
+    }
+
+    @Test
+    void aSignOutRequestFromAnotherBrowserForgetsTheAssertionToo() throws Exception {
+        assertSignedIn( post( idp() ) );
+        final var session = browser.session;
+        browser.session = null;
+        assertEquals( 200, browser.callback( "POST", Map.of( "SAMLRequest", signOut( true, SamlTestIdp.ENTITY ) ) ).getStatus() );
+        assertFalse( session.isInvalid() );
+        assertNull( StoredAssertion.in( session ) );
+    }
+
+    /** Without a session in the assertion the person's name stands for it, sent openly or encrypted. */
+    @ParameterizedTest
+    @ValueSource( booleans = { false, true } )
+    void aSignOutRequestMayNameThePerson( final boolean encrypted ) throws Exception {
+        final SamlTestIdp idp = idp();
+        idp.sessionIndex = null;
+        assertSignedIn( post( idp ) );
+        final var session = browser.session;
+        assertEquals( 200, browser.callback( "POST", Map.of( "SAMLRequest", signOutByName( "somebody-else", encrypted ) ) ).getStatus() );
+        assertEquals( "alice-name-id", StoredAssertion.in( session ).id() );
+        assertEquals( 200, browser.callback( "POST", Map.of( "SAMLRequest", signOutByName( "alice-name-id", encrypted ) ) ).getStatus() );
+        assertNull( StoredAssertion.in( session ) );
+    }
+
+    @Test
+    void aSignOutRequestWithANameThatCannotBeDecryptedIsRefused() throws Exception {
+        assertSignedIn( post( idp() ) );
+        SamlTestIdp.writeKeystore( files, "JKS", SamlTestIdp.STRANGER );
+        final SsoTestBrowser other = new SsoTestBrowser( new SSOConfig( settings, CALLBACK ), loginOptions );
+        assertEquals( FAILED, other.callback( "POST", Map.of( "SAMLRequest", signOutByName( "alice-name-id", true ) ) ).getHeader( "Location" ) );
+        other.close();
+    }
+
+    private static String signOutByName( final String name, final boolean encrypted ) throws Exception {
+        final var request = signOutRequest( SamlTestIdp.ENTITY, "" );
+        request.getNameID().setValue( name );
+        if( encrypted ) {
+            // Read by itself, so that it brings its namespace along.
+            final var closed = SamlTestIdp.encrypter().encrypt( ( org.opensaml.saml.saml2.core.NameID ) SamlTestIdp.read(
+                    "<saml:NameID xmlns:saml=\"urn:oasis:names:tc:SAML:2.0:assertion\">" + name + "</saml:NameID>" ) );
+            request.setNameID( null );
+            request.setEncryptedID( closed );
+        }
+        idp().sign( request );
+        return SamlTestIdp.encoded( request );
+    }
+
+    private static String packed( final String message ) throws Exception {
+        final java.util.zip.Deflater raw = new java.util.zip.Deflater( java.util.zip.Deflater.DEFAULT_COMPRESSION, true );
+        final var packed = new java.io.ByteArrayOutputStream();
+        try( var out = new java.util.zip.DeflaterOutputStream( packed, raw ) ) {
+            out.write( java.util.Base64.getDecoder().decode( message ) );
+        }
+        return java.net.URLEncoder.encode( java.util.Base64.getEncoder().encodeToString( packed.toByteArray() ), StandardCharsets.UTF_8 );
+    }
+
+    /** What the provider signs with the Redirect binding, and its signature. */
+    private static String signedQuery( final String message ) throws Exception {
+        final String signed = "SAMLRequest=" + message + "&RelayState=genuine&SigAlg="
+                + java.net.URLEncoder.encode( "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256", StandardCharsets.UTF_8 );
+        final java.security.Signature signature = java.security.Signature.getInstance( "SHA256withRSA" );
+        signature.initSign( SamlTestIdp.KEY.keys().getPrivate() );
+        signature.update( signed.getBytes( StandardCharsets.UTF_8 ) );
+        return signed + "&Signature=" + java.net.URLEncoder.encode( java.util.Base64.getEncoder().encodeToString( signature.sign() ), StandardCharsets.UTF_8 );
+    }
+
+    /**
+     * The signature is one over the text of the address, so the message in it must be the one that is acted on. Each of
+     * these has a genuine request about another session and, under a name the container reads as well, a forged one.
+     */
+    @ParameterizedTest
+    @ValueSource( strings = { "GENUINE&SAMLResponse=FORGED", "SAMLResponse=FORGED&GENUINE", "%53AMLRequest=FORGED&GENUINE", "GENUINE&%53AMLRequest=FORGED",
+            "SAMLRequest=FORGED&GENUINE", "GENUINE&SAMLRequest=FORGED", "%53AMLResponse=FORGED&GENUINE", "GENUINE&RelayState=forged",
+            "Rel%61yState=forged&GENUINE", "GENUINE&SigAlg=forged", "S%69gAlg=forged&GENUINE", "GENUINE&Signature=forged", "Signatur%65=forged&GENUINE" } )
+    void theMessageActedOnIsTheOneThatIsSigned( final String query ) throws Exception {
+        assertSignedIn( post( idp() ) );
+        final String genuine = signedQuery( packed( SamlTestIdp.encoded(
+                signOutRequest( SamlTestIdp.ENTITY, "<samlp:SessionIndex>another-session</samlp:SessionIndex>" ) ) ) );
+        final String forged = packed( signOut( false, SamlTestIdp.ENTITY ) );
+        assertEquals( FAILED, browser.callback( query.replace( "GENUINE", genuine ).replace( "FORGED", forged ) ).getHeader( "Location" ) );
+        assertEquals( "alice-name-id", StoredAssertion.in( browser.session ).id() );
+
+        final MockHttpServletResponse alone = browser.callback( genuine + "&other=x&other=y" );
+        assertEquals( 200, alone.getStatus(), "without the forgery it is accepted" );
+        assertTrue( alone.getContentAsString().contains( "genuine" ), "with its RelayState" );
+    }
+
+    /** Two signatures, one in the message and one over the address, must both be right. */
+    @Test
+    void aSignatureOverTheAddressCountsAlsoWhenTheMessageIsSignedItself() throws Exception {
+        assertSignedIn( post( idp() ) );
+        final String good = signedQuery( packed( signOut( true, SamlTestIdp.ENTITY ) ) );
+        assertEquals( FAILED, browser.callback( good.replace( "RelayState=genuine", "RelayState=forged" ) ).getHeader( "Location" ) );
+        assertEquals( "alice-name-id", StoredAssertion.in( browser.session ).id() );
+        assertEquals( 200, browser.callback( good ).getStatus() );
+    }
+
+    // ---- the provider's metadata while the wiki runs
+
+    @Test
+    void providerMetadataIsNotUsedPastItsEnd() throws Exception {
+        final Instant end = Instant.now().plusSeconds( 4 );
+        changeProviderMetadata( " entityID=", " validUntil=\"" + end + "\" entityID=" );
+        assertTrue( browser().login( Map.of() ).getRedirectedUrl().startsWith( SamlTestIdp.SSO_ADDRESS + "?" ) );
+        bent( i -> { }, true );
+        Thread.sleep( Math.max( 0, Duration.between( Instant.now(), end ).toMillis() ) + 100 );
+        assertEquals( NOT_STARTED, browser.login( Map.of() ).getRedirectedUrl() );
+        bent( i -> { }, false );
+        assertEquals( FAILED, browser.callback( "POST", Map.of( "SAMLRequest", signOut( true, SamlTestIdp.ENTITY ) ) ).getHeader( "Location" ) );
+    }
+
+    /** The part about sign-ins may have an end of its own. */
+    @Test
+    void theProvidersRoleIsNotTrustedPastItsEnd() throws Exception {
+        final Instant end = Instant.now().plusSeconds( 4 );
+        changeProviderMetadata( " WantAuthnRequestsSigned=", " validUntil=\"" + end + "\" WantAuthnRequestsSigned=" );
+        bent( i -> { }, true );
+        Thread.sleep( Math.max( 0, Duration.between( Instant.now(), end ).toMillis() ) + 100 );
+        bent( i -> { }, false );
+    }
+
+    /** The provider replaces its metadata in time or, as here, a little late. */
+    @Test
+    void renewedProviderMetadataIsRead() throws Exception {
+        final Path metadata = Path.of( settings.getProperty( SSOConfig.PROP_SAML_IDP_METADATA ) );
+        final String good = Files.readString( metadata );
+        final Instant end = Instant.now().plusSeconds( 3 );
+        changeProviderMetadata( " entityID=", " validUntil=\"" + end + "\" entityID=" );
+        bent( i -> { }, true );
+        Thread.sleep( Math.max( 0, Duration.between( Instant.now(), end ).toMillis() ) + 100 );
+        bent( i -> { }, false );
+        Files.writeString( metadata, good );
+        String address = NOT_STARTED;
+        for( int i = 0; i < 50 && NOT_STARTED.equals( address ); i++ ) {
+            Thread.sleep( 200 );
+            address = browser.login( Map.of() ).getRedirectedUrl();
+        }
+        assertTrue( address.startsWith( SamlTestIdp.SSO_ADDRESS + "?" ), address );
+        bent( i -> { }, true );
+    }
+
+    /** What a provider may write in place of a certificate. */
+    @Test
+    void aKeyWithoutACertificateIsAKey() throws Exception {
+        final java.security.interfaces.RSAPublicKey key = ( java.security.interfaces.RSAPublicKey ) SamlTestIdp.KEY.keys().getPublic();
+        final java.util.function.Function< java.math.BigInteger, String > number = n -> {
+            final byte[] all = n.toByteArray();
+            return java.util.Base64.getEncoder().encodeToString( all[ 0 ] == 0 ? java.util.Arrays.copyOfRange( all, 1, all.length ) : all );
+        };
+        changeProviderMetadata( "<ds:X509Data>", "<ds:KeyValue><ds:RSAKeyValue><ds:Modulus>" + number.apply( key.getModulus() ) + "</ds:Modulus><ds:Exponent>"
+                + number.apply( key.getPublicExponent() ) + "</ds:Exponent></ds:RSAKeyValue></ds:KeyValue><!--" );
+        changeProviderMetadata( "</ds:X509Data>", "-->" );
+        bent( i -> { }, true );
+        bent( i -> i.signer = SamlTestIdp.STRANGER, false );
+        assertEquals( 200, browser.callback( "POST", Map.of( "SAMLRequest", signOut( true, SamlTestIdp.ENTITY ) ) ).getStatus() );
+    }
+
+    @Test
+    void ofAChainOfCertificatesOnlyTheProvidersOwnSigns() throws Exception {
+        changeProviderMetadata( "</ds:X509Certificate>", "</ds:X509Certificate><ds:X509Certificate>" + SamlTestIdp.STRANGER.pem() + "</ds:X509Certificate>" );
+        bent( i -> { }, true );
+        bent( i -> i.signer = SamlTestIdp.STRANGER, false );
+    }
+
+    // ---- what requests are signed with
+
+    /**
+     * The kind of the wiki's key decides, and the wiki's own metadata: an administrator may take algorithms out of that
+     * file. What the provider's metadata lists has never made a difference.
+     */
+    @ParameterizedTest
+    @CsvSource( {
+            "RSA,   '',                                                xmldsig-more#rsa-sha256",
+            "EC,    '',                                                xmldsig-more#ecdsa-sha256",
+            "EC384, '',                                                xmldsig-more#ecdsa-sha256",
+            "RSA,   xmldsig-more#rsa-sha512,                           xmldsig-more#rsa-sha512",
+            "EC,    xmldsig-more#ecdsa-sha384,                         xmldsig-more#ecdsa-sha384",
+            "EC,    xmldsig-more#rsa-sha512 xmldsig-more#ecdsa-sha512, xmldsig-more#ecdsa-sha512",
+            "RSA,   xmldsig-more#ecdsa-sha256,                         xmldsig-more#rsa-sha256",
+            "RSA,   xmldsig#rsa-sha1,                                  xmldsig#rsa-sha1" } )
+    void theWikisKeyAndMetadataChooseTheAlgorithm( final String kind, final String listed, final String chosen ) throws Exception {
+        final SamlTestIdp.Identity wiki = "RSA".equals( kind ) ? SamlTestIdp.WIKI : "EC".equals( kind ) ? SamlTestIdp.EC_WIKI : SamlTestIdp.EC_384_WIKI;
+        SamlTestIdp.writeKeystore( files, "JKS", wiki );
+        changeProviderMetadata( "WantAuthnRequestsSigned=\"false\"", "WantAuthnRequestsSigned=\"true\"" );
+        changeProviderMetadata( "<md:KeyDescriptor", "<md:Extensions xmlns:alg=\"urn:oasis:names:tc:SAML:metadata:algsupport\"><alg:SigningMethod Algorithm=\""
+                + algorithm( "xmldsig-more#rsa-sha384" ) + "\"/></md:Extensions><md:KeyDescriptor" );
+        final Path file = files.resolve( "sp-metadata.xml" );
+        settings.setProperty( SSOConfig.PROP_SAML_SP_METADATA_PATH, file.toString() );
+        if( !listed.isEmpty() ) {
+            browser().login( Map.of() );
+            String own = Files.readString( file );
+            for( final String one : List.of( "xmldsig-more#rsa-sha256", "xmldsig-more#rsa-sha384", "xmldsig-more#rsa-sha512", "xmldsig#rsa-sha1",
+                    "xmldsig-more#ecdsa-sha256", "xmldsig-more#ecdsa-sha384", "xmldsig-more#ecdsa-sha512", "xmldsig-more#ecdsa-sha1" ) ) {
+                if( !List.of( listed.split( " " ) ).contains( one ) ) {
+                    final String without = own.replaceFirst( "<\\w+:SigningMethod [^>]*" + java.util.regex.Pattern.quote( algorithm( one ) ) + "\"[^>]*/>", "" );
+                    assertNotEquals( own, without );
+                    own = without;
+                }
+            }
+            Files.writeString( file, own );
+            browser.close();
+            browser = null;
+        }
+        final String address = browser().login( Map.of() ).getRedirectedUrl();
+        if( chosen.isEmpty() ) {
+            assertEquals( NOT_STARTED, address );
+            return;
+        }
+        final Map< String, String > sent = SsoTestBrowser.query( address );
+        assertEquals( algorithm( chosen ), sent.get( "SigAlg" ) );
+        assertTrue( org.opensaml.xmlsec.crypto.XMLSigningUtil.verifyWithURI(
+                org.opensaml.security.credential.CredentialSupport.getSimpleCredential( wiki.certificate(), null ), sent.get( "SigAlg" ),
+                java.util.Base64.getDecoder().decode( sent.get( "Signature" ) ),
+                address.substring( address.indexOf( '?' ) + 1, address.indexOf( "&Signature=" ) ).getBytes( StandardCharsets.UTF_8 ) ) );
+        bent( i -> { }, true );
+    }
+
+    private static String algorithm( final String name ) {
+        return ( name.startsWith( "xmldsig#" ) ? "http://www.w3.org/2000/09/" : "http://www.w3.org/2001/04/" ) + name;
+    }
+
+    // ---- more about responses
+
+    /** The signature is about the characters, whichever way the message writes them down. */
+    @ParameterizedTest
+    @ValueSource( strings = { "ISO-8859-1", "UTF-16", "UTF-8" } )
+    void aMessageMayDeclareItsEncoding( final String encoding ) {
+        final SamlTestIdp idp = idp();
+        idp.attributes = SamlTestIdp.attribute( "username", null, "alice" ) + SamlTestIdp.attribute( "cn", null, "J\u00fcrgen \u00c5s" );
+        final String xml = new String( java.util.Base64.getDecoder().decode( idp.post() ), StandardCharsets.UTF_8 ).replaceFirst( "^<\\?xml.*?\\?>", "" );
+        final byte[] sent = ( "<?xml version=\"1.0\" encoding=\"" + encoding + "\"?>" + xml ).getBytes( java.nio.charset.Charset.forName( encoding ) );
+        assertSignedIn( browser().callback( "POST", Map.of( "SAMLResponse", java.util.Base64.getEncoder().encodeToString( sent ) ) ) );
+        assertEquals( "J\u00fcrgen \u00c5s", SSOLoginModule.firstScalar( StoredAssertion.in( browser.session ).attributes().get( "cn" ) ) );
+    }
+
+    /** Somebody who has seen a response, but cannot sign one, must not be able to use it up. */
+    @Test
+    void aForgedResponseDoesNotUseUpTheGenuineOne() {
+        final SamlTestIdp genuine = idp();
+        final SamlTestIdp forged = idp();
+        forged.responseId = genuine.responseId;
+        forged.assertionId = genuine.assertionId;
+        forged.signAssertion = false;
+        assertRefused( postAfresh( forged ) );
+        forged.signAssertion = true;
+        forged.signer = SamlTestIdp.STRANGER;
+        assertRefused( postAfresh( forged ) );
+        forged.signResponse = true;
+        assertRefused( postAfresh( forged ) );
+        assertSignedIn( postAfresh( genuine ) );
+        assertRefused( postAfresh( genuine ) );
+    }
+
+    @Test
+    void anIdMayBeLongAndIsStillGoodOnlyOnce() {
+        final SamlTestIdp idp = idp();
+        idp.responseId = "_" + "r".repeat( 50_000 );
+        idp.assertionId = "_" + "a".repeat( 50_000 );
+        assertSignedIn( postAfresh( idp ) );
+        assertRefused( postAfresh( idp ) );
+        idp.responseId = SamlTestIdp.id();
+        assertRefused( postAfresh( idp ) );
+    }
+
+    /** The provider's signature around it does not make an assertion of somebody else good. */
+    @Test
+    void aSignedResponseVouchesOnlyForTheProvidersOwnAssertions() {
+        bent( i -> { i.signResponse = true; i.signAssertion = false; }, true );
+        bent( i -> { i.signResponse = true; i.signAssertion = false; i.assertionIssuer = "https://another.example"; }, false );
+        bent( i -> { i.signResponse = true; i.signAssertion = false; i.responseIssuer = "https://another.example"; }, false );
     }
 }

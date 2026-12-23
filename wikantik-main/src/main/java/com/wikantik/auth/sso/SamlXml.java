@@ -26,11 +26,13 @@ import org.opensaml.saml.common.xml.SAMLConstants;
 import org.opensaml.saml.saml2.common.SAML2Support;
 import org.opensaml.saml.saml2.core.Issuer;
 import org.springframework.security.saml2.core.OpenSamlInitializationService;
+import org.w3c.dom.Document;
 
 import javax.xml.namespace.QName;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -69,14 +71,25 @@ final class SamlXml {
         return XMLObjectSupport.unmarshallFromInputStream( XMLObjectProviderRegistrySupport.getParserPool(), in );
     }
 
-    static XMLObject read( final String xml ) {
-        try( InputStream in = new ByteArrayInputStream( xml.getBytes( StandardCharsets.UTF_8 ) ) ) {
+    /** Reads a message as it was sent, in the encoding it declares. */
+    static XMLObject read( final byte[] xml ) {
+        try( InputStream in = new ByteArrayInputStream( xml ) ) {
             return read( in );
         } catch( final IOException e ) {
             throw new java.io.UncheckedIOException( e );
         } catch( final Exception e ) {
             throw new IllegalArgumentException( "The SAML message cannot be read", e );
         }
+    }
+
+    /** The text of a message that was read from these bytes, for a reader that takes text: without the declared encoding. */
+    static String text( final XMLObject message, final byte[] xml ) {
+        final Document document = message.getDOM().getOwnerDocument();
+        // What the first bytes look like: UTF-16 with its byte order, or UTF-8, which then may be corrected by what is declared.
+        final String seen = document.getInputEncoding();
+        final String encoding = document.getXmlEncoding() == null || seen != null && seen.startsWith( "UTF-16" ) ? seen : document.getXmlEncoding();
+        final String text = new String( xml, encoding == null ? StandardCharsets.UTF_8 : Charset.forName( encoding ) );
+        return text.replaceFirst( "^\\uFEFF?(?s:<\\?xml\\s.*?\\?>)?", "" );
     }
 
     static String write( final XMLObject object ) {

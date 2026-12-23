@@ -32,7 +32,7 @@ sealed interface SsoAnswer {
      * providers for such messages too, so they get their answer.
      *
      * @param valid     false when the message cannot be believed
-     * @param sessionId the provider session it is about, whose assertion this browser session must not keep; may be null
+     * @param sessionId the provider session it is about, whose assertion no browser session may keep; may be null
      * @param page      the page to answer with; empty for none
      */
     record SignOut( boolean valid, String sessionId, String page ) implements SsoAnswer { }

@@ -18,19 +18,21 @@
  */
 package com.wikantik.auth.sso;
 
-import jakarta.servlet.http.HttpServletRequest;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.opensaml.saml.common.SAMLVersion;
 import org.opensaml.saml.saml2.core.LogoutRequest;
 import org.opensaml.saml.saml2.core.LogoutResponse;
+import org.opensaml.saml.saml2.core.NameID;
 import org.opensaml.saml.saml2.core.SessionIndex;
 import org.opensaml.saml.saml2.core.Status;
 import org.opensaml.saml.saml2.core.StatusCode;
 import org.opensaml.saml.security.impl.SAMLSignatureProfileValidator;
+import org.opensaml.security.SecurityException;
 import org.opensaml.security.credential.Credential;
 import org.opensaml.security.credential.CredentialSupport;
 import org.opensaml.xmlsec.crypto.XMLSigningUtil;
+import org.opensaml.xmlsec.encryption.support.DecryptionException;
 import org.opensaml.xmlsec.signature.support.SignatureException;
 import org.opensaml.xmlsec.signature.support.SignatureValidator;
 import org.springframework.security.saml2.core.Saml2X509Credential;
@@ -39,81 +41,85 @@ import org.springframework.web.util.HtmlUtils;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Objects;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
-/** Answers a SAML identity provider that sends the reader's browser here to sign out. */
-final class SamlSignOut {
+/**
+ * Answers a SAML identity provider that sends the reader's browser here to sign out.
+ *
+ * @param idp  who may ask for it
+ * @param keys what a name is encrypted for
+ */
+record SamlSignOut( SamlIdentityProvider idp, SamlServiceProvider wiki, SamlKeys keys ) {
 
     private static final Logger LOG = LogManager.getLogger( SamlSignOut.class );
-
-    private static final Pattern SIGNED_PARAMETER = Pattern.compile( "(?:^|&)(SAMLRequest|RelayState|SigAlg)=([^&]*)" );
-
-    private SamlSignOut() {
-    }
 
     /**
      * Answers a sign-out request that comes through the browser. Its signature may be missing, but then it must name the
      * provider's session: that is not to be guessed, while a person's name is.
      *
-     * @param query the query the request came in, or null when it was posted
+     * @param redirect   the address the request came in, or null when it was posted
+     * @param relayState what the provider wants back with the answer; may be null
      */
-    static SsoAnswer answer( final LogoutRequest signOut, final String query, final HttpServletRequest request,
-                             final SamlIdentityProvider idp, final SamlServiceProvider wiki ) {
+    SsoAnswer answer( final LogoutRequest signOut, final SamlRedirect redirect, final String relayState ) {
         if( signOut.getIssuer() != null && !idp.entityId().equals( signOut.getIssuer().getValue() ) ) {
             throw new IllegalArgumentException( "The sign-out request comes from somebody else" );
         }
-        final boolean signed = isSigned( signOut, query, request, idp );
+        final boolean signed = isSigned( signOut, redirect );
+        final String name = name( signOut );
         final String session = signOut.getSessionIndexes().stream().map( SessionIndex::getValue ).findFirst().orElse( null );
         if( session == null && !signed ) {
             throw new IllegalArgumentException( "The sign-out request is not signed and names no session" );
         }
-        final String about = session != null ? session : signOut.getNameID() == null ? null : signOut.getNameID().getValue();
         LOG.debug( "Answering a sign-out request of the identity provider" );
-        return new SsoAnswer.SignOut( true, about, form( idp.signOutAddress( SamlXml.POST ),
+        return new SsoAnswer.SignOut( true, session != null ? session : name, form( idp.signOutAddress( SamlXml.POST ),
                 Base64.getEncoder().encodeToString( SamlXml.write( logoutResponse( signOut, idp, wiki ) ).getBytes( StandardCharsets.UTF_8 ) ),
-                request.getParameter( "RelayState" ) ) );
+                relayState ) );
     }
 
-    /** @throws IllegalArgumentException when it is signed, but not by the provider */
-    private static boolean isSigned( final LogoutRequest signOut, final String query, final HttpServletRequest request, final SamlIdentityProvider idp ) {
-        final String detached = query == null ? null : request.getParameter( "Signature" );
-        if( signOut.getSignature() == null && detached == null ) {
-            return false;
+    /** The person it is about, null when it does not say. */
+    private String name( final LogoutRequest signOut ) {
+        try {
+            final NameID name = signOut.getEncryptedID() == null ? signOut.getNameID() : ( NameID ) keys.decrypter().decrypt( signOut.getEncryptedID() );
+            return name == null ? null : name.getValue();
+        } catch( final DecryptionException e ) {
+            throw new IllegalArgumentException( "The name in the sign-out request cannot be decrypted", e );
         }
+    }
+
+    /**
+     * A request may be signed in itself, over the address it came in, or both.
+     *
+     * @throws IllegalArgumentException when a signature is there that is not the provider's
+     */
+    private boolean isSigned( final LogoutRequest signOut, final SamlRedirect redirect ) {
+        final boolean inside = signOut.getSignature() != null;
+        final boolean outside = redirect != null && redirect.isSigned();
+        if( inside && !madeByProvider( key -> {
+            new SAMLSignatureProfileValidator().validate( signOut.getSignature() );
+            SignatureValidator.validate( signOut.getSignature(), key );
+            return true;
+        } ) || outside && !madeByProvider( key -> XMLSigningUtil.verifyWithURI( key, redirect.algorithm(), redirect.signature(), redirect.signedPart() ) ) ) {
+            throw new IllegalArgumentException( "The sign-out request is not signed by the identity provider" );
+        }
+        return inside || outside;
+    }
+
+    /** A check of a signature with one key. */
+    @FunctionalInterface
+    private interface Check {
+        boolean passes( Credential key ) throws SignatureException, SecurityException;
+    }
+
+    private boolean madeByProvider( final Check check ) {
         for( final Saml2X509Credential known : idp.signedWith() ) {
-            final Credential key = CredentialSupport.getSimpleCredential( known.getCertificate(), null );
             try {
-                if( signOut.getSignature() != null ) {
-                    new SAMLSignatureProfileValidator().validate( signOut.getSignature() );
-                    SignatureValidator.validate( signOut.getSignature(), key );
+                if( check.passes( CredentialSupport.getSimpleCredential( known.getCertificate(), null ) ) ) {
                     return true;
                 }
-                if( XMLSigningUtil.verifyWithURI( key, request.getParameter( "SigAlg" ), Base64.getMimeDecoder().decode( detached ),
-                        signedPart( query ).getBytes( StandardCharsets.UTF_8 ) ) ) {
-                    return true;
-                }
-            } catch( final SignatureException | org.opensaml.security.SecurityException e ) {
+            } catch( final SignatureException | SecurityException e ) {
                 LOG.debug( "A key of the identity provider did not make this signature: {}", e.getMessage() );
             }
         }
-        throw new IllegalArgumentException( "The sign-out request is not signed by the identity provider" );
-    }
-
-    /** The parameters in the order the binding signs them, each encoded as it was sent. */
-    private static String signedPart( final String query ) {
-        final Map< String, String > sent = new HashMap<>();
-        final Matcher parameter = SIGNED_PARAMETER.matcher( query );
-        while( parameter.find() ) {
-            sent.putIfAbsent( parameter.group( 1 ), parameter.group( 1 ) + "=" + parameter.group( 2 ) );
-        }
-        return Stream.of( "SAMLRequest", "RelayState", "SigAlg" ).map( sent::get ).filter( Objects::nonNull )
-                .collect( Collectors.joining( "&" ) );
+        return false;
     }
 
     private static LogoutResponse logoutResponse( final LogoutRequest answered, final SamlIdentityProvider idp, final SamlServiceProvider wiki ) {

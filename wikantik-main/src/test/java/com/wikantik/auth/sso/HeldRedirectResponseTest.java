@@ -67,4 +67,20 @@ class HeldRedirectResponseTest {
         held.release();
         verify( real, never() ).sendRedirect( anyString() );
     }
+
+    @Test
+    void aLocationThatIsAddedIsHeldLikeOneThatIsSet() throws Exception {
+        final HttpServletResponse real = mock( HttpServletResponse.class );
+        final HeldRedirectResponse held = new HeldRedirectResponse( real );
+
+        held.setStatus( 303 );
+        held.addHeader( "location", "/wiki/Main" );
+        held.addHeader( "Vary", "Cookie" );
+
+        verify( real ).addHeader( "Vary", "Cookie" );
+        verify( real, never() ).addHeader( eq( "location" ), anyString() );
+        org.junit.jupiter.api.Assertions.assertTrue( held.holdsRedirect() );
+        held.release();
+        verify( real ).setHeader( "Location", "/wiki/Main" );
+    }
 }

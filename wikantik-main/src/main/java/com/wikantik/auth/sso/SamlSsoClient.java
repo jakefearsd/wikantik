@@ -27,9 +27,8 @@ import org.opensaml.saml.saml2.core.Issuer;
 import org.opensaml.saml.saml2.core.LogoutRequest;
 import org.opensaml.saml.saml2.core.NameIDType;
 import org.opensaml.saml.saml2.core.Response;
-import org.opensaml.security.credential.CredentialSupport;
+import org.opensaml.xmlsec.SignatureSigningParameters;
 import org.opensaml.xmlsec.crypto.XMLSigningUtil;
-import org.opensaml.xmlsec.signature.support.SignatureConstants;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -45,7 +44,8 @@ import java.util.zip.InflaterOutputStream;
 
 /**
  * Signs in through a SAML identity provider with the web browser sign-on profile. {@link SamlResponses} checks what
- * comes back, {@link SamlSignOut} answers when the provider wants a sign-out. The library it needs is not part of the wiki as delivered; see SingleSignOn.md.
+ * comes back, {@link SamlSignOut} answers when the provider wants a sign-out. The library it needs is not part of the
+ * wiki as delivered; see SingleSignOn.md.
  */
 final class SamlSsoClient implements SsoClient {
 
@@ -62,8 +62,6 @@ final class SamlSsoClient implements SsoClient {
 
     /** The most a compressed message may unfold to. */
     private static final int MAX_MESSAGE = 1 << 20;
-
-    private static final String SHA256 = SignatureConstants.ALGO_ID_SIGNATURE_RSA_SHA256;
 
     /**
      * The settings.
@@ -95,7 +93,8 @@ final class SamlSsoClient implements SsoClient {
             throw new IllegalArgumentException( SSOConfig.PROP_SAML_KEYSTORE_PATH + " is not set" );
         }
         this.settings = settings;
-        this.provider = new ProviderDocument<>( providerMetadata, METADATA_MILLIS, METADATA_MILLIS, SamlIdentityProvider::read );
+        this.provider = new ProviderDocument<>( providerMetadata, METADATA_MILLIS, METADATA_MILLIS, SamlIdentityProvider::read,
+                SamlIdentityProvider::isInTime );
     }
 
     @Override
@@ -134,8 +133,9 @@ final class SamlSsoClient implements SsoClient {
         String query = "SAMLRequest=" + encoded( deflated( SamlXml.write( authnRequest( address, wiki.described() ) ) ) )
                 + "&RelayState=" + encoded( settings.callback() );
         if( wiki.described().signsRequests() || Boolean.TRUE.equals( idp.role().getWantAuthnRequestsSigned() ) ) {
-            query += "&SigAlg=" + encoded( SHA256 );
-            query += "&Signature=" + encoded( signature( query, wiki.keys() ) );
+            final SignatureSigningParameters signing = wiki.described().signing( wiki.keys() );
+            query += "&SigAlg=" + encoded( signing.getSignatureAlgorithm() );
+            query += "&Signature=" + encoded( signature( query, signing ) );
         }
         return Optional.of( address + ( address.indexOf( '?' ) < 0 ? "?" : "&" ) + query );
     }
@@ -157,10 +157,10 @@ final class SamlSsoClient implements SsoClient {
         return request;
     }
 
-    private static String signature( final String query, final SamlKeys keys ) {
+    private static String signature( final String query, final SignatureSigningParameters signing ) {
         try {
-            return Base64.getEncoder().encodeToString( XMLSigningUtil.signWithURI(
-                    CredentialSupport.getSimpleCredential( keys.certificate(), keys.privateKey() ), SHA256, query.getBytes( StandardCharsets.UTF_8 ) ) );
+            return Base64.getEncoder().encodeToString( XMLSigningUtil.signWithURI( signing.getSigningCredential(), signing.getSignatureAlgorithm(),
+                    query.getBytes( StandardCharsets.UTF_8 ) ) );
         } catch( final org.opensaml.security.SecurityException e ) {
             throw new IllegalStateException( "The SAML request cannot be signed", e );
         }
@@ -189,27 +189,26 @@ final class SamlSsoClient implements SsoClient {
     public SsoAnswer finish( final HttpServletRequest request ) {
         final SamlIdentityProvider idp = provider.get();
         final Wiki wiki = wiki();
-        final boolean byRedirect = !"POST".equalsIgnoreCase( request.getMethod() );
-        final String sent = Optional.ofNullable( request.getParameter( "SAMLResponse" ) ).orElseGet( () -> request.getParameter( "SAMLRequest" ) );
+        final SamlRedirect redirect = "POST".equalsIgnoreCase( request.getMethod() ) ? null : SamlRedirect.read( request.getQueryString() );
+        final String sent = redirect != null ? redirect.message()
+                : Optional.ofNullable( request.getParameter( "SAMLResponse" ) ).orElseGet( () -> request.getParameter( "SAMLRequest" ) );
         if( sent == null || sent.isBlank() ) {
             throw new IllegalArgumentException( "The answer holds no SAML message" );
         }
-        final String xml = decoded( sent, byRedirect );
+        final byte[] packed = Base64.getMimeDecoder().decode( sent );
+        final byte[] xml = redirect != null ? inflated( packed ) : packed;
         final XMLObject message = SamlXml.read( xml );
         if( message instanceof LogoutRequest signOut ) {
-            return SamlSignOut.answer( signOut, byRedirect ? request.getQueryString() : null, request, idp, wiki.described() );
+            return new SamlSignOut( idp, wiki.described(), wiki.keys() ).answer( signOut, redirect,
+                    redirect != null ? redirect.relayState() : request.getParameter( "RelayState" ) );
         }
-        if( byRedirect || !( message instanceof Response answer ) ) {
+        if( redirect != null || !( message instanceof Response answer ) ) {
             throw new IllegalArgumentException( "The SAML message is not an answer to a sign-in" );
         }
-        return new SsoAnswer.SignedIn( wiki.responses().check( answer, xml, idp ) );
+        return new SsoAnswer.SignedIn( wiki.responses().check( answer, SamlXml.text( message, xml ), idp ) );
     }
 
-    private static String decoded( final String sent, final boolean compressed ) {
-        final byte[] bytes = Base64.getMimeDecoder().decode( sent );
-        if( !compressed ) {
-            return new String( bytes, StandardCharsets.UTF_8 );
-        }
+    private static byte[] inflated( final byte[] packed ) {
         final Inflater raw = new Inflater( true );
         final ByteArrayOutputStream out = new ByteArrayOutputStream() {
             @Override
@@ -221,12 +220,12 @@ final class SamlSsoClient implements SsoClient {
             }
         };
         try( InflaterOutputStream inflating = new InflaterOutputStream( out, raw ) ) {
-            inflating.write( bytes );
+            inflating.write( packed );
         } catch( final IOException e ) {
             throw new IllegalArgumentException( "The SAML message cannot be unpacked", e );
         } finally {
             raw.end();
         }
-        return out.toString( StandardCharsets.UTF_8 );
+        return out.toByteArray();
     }
 }

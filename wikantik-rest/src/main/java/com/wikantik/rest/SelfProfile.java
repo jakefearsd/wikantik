@@ -235,6 +235,11 @@ final class SelfProfile {
             return false;
         }
 
+        if ( newPassword.equals( currentPassword ) ) {
+            servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, "The new password must differ from the current one" );
+            return false;
+        }
+
         // Validate new password strength
         final List< String > passwordErrors =
                 PasswordValidator.validate( newPassword, com.wikantik.core.subsystem.CoreSubsystemBridge.fromLegacyEngine( engine ).properties().asProperties() );

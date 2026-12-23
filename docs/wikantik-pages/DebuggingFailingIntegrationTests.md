@@ -38,8 +38,8 @@ runbook:
   - 'Read the log the script wrote for the module: `.test-suite-logs/it-<module>.log`
     (`it-parallel.log` for `--parallel`), and the summary in `.test-suite-logs/report.txt`'
   - 'Then read the module''s own output under `wikantik-it-tests/wikantik-it-test-<module>/target/`:
-    `failsafe-reports/*.txt` for the failing test, and `cargo.log` and `tomcat.log`
-    for the container and the application''s own stack trace'
+    `failsafe-reports/*.txt` for the failing test, and `app/app.log` for the wiki''s
+    startup and its own stack trace'
   - For an intermittent browser (Selenide) failure, re-run the module once; the browser
     runs headless by default, and `-Dit-wikantik.config.headless=false` shows it (see
     the comment in `wikantik-it-tests/pom.xml`). If the red test is a `wikantik-main`
@@ -53,8 +53,8 @@ runbook:
     not rebuild, so re-run the unit phase first
   - Ignoring leftover `wikantik-pg-*` containers or a stopped Docker daemon — the
     module fails at start with an unrelated-looking error
-  - Reading only the Maven console output — the actual exception is usually in failsafe-reports,
-    `cargo.log` or `tomcat.log`
+  - Reading only the Maven console output — the actual exception is usually in failsafe-reports
+    or `target/app/app.log`
   - Re-running the whole gate when only one module is red — use `--module <name>`;
     it is faster and keeps the signal clean
   - Treating the `dense` module's first run as a hang — `bin/run-tests.sh --module
@@ -74,7 +74,7 @@ tags:
 ---
 # Debugging Failing Integration Tests
 
-The integration tests (ITs) live under `wikantik-it-tests/`. Each IT module uses Cargo to start its own Tomcat 11 against its own PostgreSQL + pgvector container (`pgvector/pgvector:pg18`), with every migration in `bin/db/migrations/` applied and the fixtures in `it-test-seed.sql` loaded. Most IT failures are environmental, not code defects — a stale container, a stale WAR, a missing Docker daemon, or the wrong way of invoking Maven.
+The integration tests (ITs) live under `wikantik-it-tests/`. Each IT module starts its own wiki (`wikantik-it-tests/bin/it-app.sh`, which runs `bin/wikantik-run.sh`; log in the module's `target/app/app.log`) against its own PostgreSQL + pgvector container (`pgvector/pgvector:pg18`), with every migration in `bin/db/migrations/` applied and the fixtures in `it-test-seed.sql` loaded. Most IT failures are environmental, not code defects — a stale container, a stale WAR, a missing Docker daemon, or the wrong way of invoking Maven.
 
 ## When to use this runbook
 
@@ -84,7 +84,7 @@ When you see red and don't yet know whether it's your code or the test harness.
 
 The default IT modules are `rest` (REST + SCIM), `sso` (Keycloak OIDC and SAML), `custom-jdbc` (the Selenide browser suite) and `dense` (embeddings enabled). `scim-fullloop` is an opt-in Authentik suite, and `wikantik-selenide-tests` is shared support code, not a suite of its own.
 
-Under `bin/run-tests.sh` every module reserves its own free ports and its own container, named `wikantik-pg-<module artifactId>`, so modules do not collide with each other, with a development Tomcat on 8080, or with a development database. Collisions come back when that is bypassed: `-T` on a raw `mvn -Pintegration-tests`, or two runs in one checkout (the script takes a per-checkout lock for exactly this reason). The pgvector container is deliberately stopped rather than removed at the end of a run so its logs stay readable, which is also why a killed run leaves containers behind.
+Under `bin/run-tests.sh` every module reserves its own free ports and its own container, named `wikantik-pg-<module artifactId>`, so modules do not collide with each other, with a development wiki on 8080, or with a development database. Collisions come back when that is bypassed: `-T` on a raw `mvn -Pintegration-tests`, or two runs in one checkout (the script takes a per-checkout lock for exactly this reason). The pgvector container is deliberately stopped rather than removed at the end of a run so its logs stay readable, which is also why a killed run leaves containers behind.
 
 The IT phase does not rebuild anything. It runs each module with `-pl <module>` and no `-am`, against the artifacts, including the WAR, that the unit phase installed to `~/.m2`. A `wikantik-main` unit test that fails differently on each run is a separate problem (suspect order-dependent shared state); it shows up in the unit phase, not here.
 

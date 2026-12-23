@@ -80,7 +80,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A cookieless HTTP Basic request through the real {@code web.xml} auth filters ({@link BasicAuthFilter},
+ * A cookieless HTTP Basic request through the real auth filters of {@code WikiFilters} ({@link BasicAuthFilter},
  * {@link RememberMeAuthFilter}, {@link MustChangePasswordFilter}, and {@link AdminAuthFilter} on {@code /admin/*})
  * into a real resource, against a real engine: it authenticates, authorises and audits exactly as a session-backed
  * login did, but no {@link HttpSession} is ever created and the request's {@code WikiSession} is registered nowhere
@@ -112,7 +112,7 @@ class StatelessBasicAuthChainTest {
         mustChange.init( config );
         final AdminAuthFilter admin = new AdminAuthFilter();
         admin.init( config );
-        // web.xml order: BasicAuthFilter, (AttachmentApiKeyFilter: /api/attachments only), RememberMeAuthFilter,
+        // WikiFilters order: BasicAuthFilter, (AttachmentApiKeyFilter: /api/attachments only), RememberMeAuthFilter,
         // MustChangePasswordFilter, AdminAuthFilter (/admin/* only).
         apiFilters = List.of( basic, rememberMe, mustChange );
         adminFilters = List.of( basic, rememberMe, mustChange, admin );

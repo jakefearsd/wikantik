@@ -53,7 +53,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Integration tests for the Wikantik REST API.
  * <p>
- * Makes real HTTP calls against a Cargo-deployed Tomcat instance.
+ * Makes real HTTP calls against a running wiki.
  * Uses {@code java.net.http.HttpClient} (JDK 21) and Gson for JSON parsing.
  */
 @TestMethodOrder( MethodOrderer.OrderAnnotation.class )
@@ -75,7 +75,7 @@ public class RestApiIT {
     }
 
     /**
-     * The web.xml sets {@code <secure>true</secure>} on the session cookie.
+     * The session cookie may be marked Secure.
      * Browsers treat {@code http://localhost} as a secure context, but Java's
      * {@link java.net.InMemoryCookieStore} does not — it filters Secure
      * cookies when the request URI uses the {@code http} scheme. This wrapper

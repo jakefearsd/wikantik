@@ -17,6 +17,9 @@
     under the License.
  */
 package com.wikantik.auth.authorize;
+import com.wikantik.InternalWikiException;
+import com.wikantik.api.core.Engine;
+import jakarta.servlet.ServletContext;
 import org.apache.commons.lang3.ArrayUtils;
 import com.wikantik.TestEngine;
 import com.wikantik.WikiEngine;
@@ -25,8 +28,13 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.Principal;
 import java.util.Properties;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class WebContainerAuthorizerTest
 {
@@ -95,4 +103,37 @@ public class WebContainerAuthorizerTest
         Assertions.assertTrue( m_authorizer.isContainerAuthorized() );
     }
 
+    @Test
+    void withoutADescriptorTheContainerManagesNothing() throws Exception
+    {
+        final Engine engine = mock( Engine.class );
+        when( engine.getServletContext() ).thenReturn( mock( ServletContext.class ) ); // getResource answers null
+
+        final WebContainerAuthorizer authorizer = new WebContainerAuthorizer();
+        authorizer.initialize( engine, new Properties() );
+
+        Assertions.assertFalse( authorizer.isContainerAuthorized() );
+        Assertions.assertEquals( 0, authorizer.getRoles().length );
+        Assertions.assertNull( authorizer.findRole( "Admin" ) );
+        Assertions.assertFalse( authorizer.isConstrained( "/delete", Role.ALL ) );
+    }
+
+    @Test
+    void aMalformedDescriptorStillStopsTheEngine() throws Exception
+    {
+        final Path broken = Files.writeString( Files.createTempFile( "web", ".xml" ), "<web-app><unclosed></web-app>" );
+        try
+        {
+            final ServletContext context = mock( ServletContext.class );
+            when( context.getResource( "/WEB-INF/web.xml" ) ).thenReturn( broken.toUri().toURL() );
+            final Engine engine = mock( Engine.class );
+            when( engine.getServletContext() ).thenReturn( context );
+            Assertions.assertThrows( InternalWikiException.class,
+                    () -> new WebContainerAuthorizer().initialize( engine, new Properties() ) );
+        }
+        finally
+        {
+            Files.delete( broken );
+        }
+    }
 }

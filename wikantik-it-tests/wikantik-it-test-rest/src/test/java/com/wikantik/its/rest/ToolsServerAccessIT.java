@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Wire-level Cargo IT for the {@code /tools/*} OpenAPI tool-server access filter.
+ * Wire-level IT for the {@code /tools/*} OpenAPI tool-server access filter.
  *
  * <p>The IT runtime ships with a DB-backed {@code ApiKeyService} wired up but
  * no minted keys, no legacy {@code tools.access.keys}, no CIDR allowlist, and

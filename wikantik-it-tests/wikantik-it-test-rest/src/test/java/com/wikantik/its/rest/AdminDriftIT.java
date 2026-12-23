@@ -43,7 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * Wire-level Cargo IT for the drift-dashboard admin endpoints (AdminAuthFilter
+ * Wire-level IT for the drift-dashboard admin endpoints (AdminAuthFilter
  * gates {@code /admin/*}):
  * <ul>
  *   <li>{@code POST /admin/drift/sweep} — manual async trigger; 202
@@ -81,7 +81,7 @@ public class AdminDriftIT {
     }
 
     /**
-     * The web.xml sets {@code <secure>true</secure>} on the session cookie.
+     * The session cookie may be marked Secure.
      * Java's {@link java.net.InMemoryCookieStore} filters Secure cookies on plain
      * {@code http://} requests. This wrapper fools the store into treating every
      * URI as HTTPS so the JSESSIONID is always forwarded.

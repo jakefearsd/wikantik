@@ -140,4 +140,4 @@ echo
 print_ok "Fresh install complete"
 echo "  Database:       ${DB_NAME}"
 echo "  Application DB user: ${DB_APP_USER}"
-echo "  Put the same credentials in tomcat/.../Catalina/localhost/ROOT.xml"
+echo "  Put the same credentials in .env (POSTGRES_USER, POSTGRES_PASSWORD)"

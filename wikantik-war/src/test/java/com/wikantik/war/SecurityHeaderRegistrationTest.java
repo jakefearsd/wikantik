@@ -19,16 +19,10 @@
 package com.wikantik.war;
 
 import org.junit.jupiter.api.Test;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
 
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,110 +31,63 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Regression guard: the {@code CSPFilter} and {@code ClickJackFilter} security-header filters
- * exist and are unit-tested, but for a long time they were never registered in {@code web.xml} —
+ * exist and are unit-tested, but for a long time they were never registered with the container —
  * so no {@code Content-Security-Policy} or {@code X-Frame-Options} header was ever emitted. This
- * test fails if either filter is dropped from {@code web.xml} or unmapped from {@code /*}, and if
+ * test fails if either filter is dropped from the surface inventory or unmapped from {@code /*}, and if
  * the CSP loses a load-bearing directive. The wire-level counterpart (headers actually present on
  * a live response) is {@code SecurityHeadersIT}.
  */
 class SecurityHeaderRegistrationTest {
 
-    private static final Path WEB_XML = Paths.get( "src", "main", "webapp", "WEB-INF", "web.xml" );
-
-    private static Document webXml() throws Exception {
-        final DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
-        f.setNamespaceAware( false );
-        f.setValidating( false );
-        // No network fetches / XXE while parsing the descriptor under test.
-        f.setFeature( "http://apache.org/xml/features/nonvalidating/load-external-dtd", false );
-        f.setFeature( "http://xml.org/sax/features/external-general-entities", false );
-        f.setFeature( "http://xml.org/sax/features/external-parameter-entities", false );
-        final DocumentBuilder b = f.newDocumentBuilder();
-        return b.parse( WEB_XML.toFile() );
+    private static ContainerSurface surface() throws Exception {
+        return ContainerSurface.read( ContainerSurface.INVENTORY );
     }
 
-    /** The {@code <filter-class>} declared for the named {@code <filter>}, or {@code null}. */
-    private static String filterClass( final Document doc, final String filterName ) {
-        final NodeList filters = doc.getElementsByTagName( "filter" );
-        for ( int i = 0; i < filters.getLength(); i++ ) {
-            final Element f = (Element) filters.item( i );
-            if ( filterName.equals( childText( f, "filter-name" ) ) ) {
-                return childText( f, "filter-class" );
-            }
-        }
-        return null;
+    /** The class declared for the named filter, or {@code null}. */
+    private static String filterClass( final ContainerSurface surface, final String filterName ) {
+        final ContainerSurface.Filter f = surface.filter( filterName );
+        return f == null ? null : f.className();
     }
 
-    /** Index of the named filter's first {@code <filter-mapping>} in document (chain) order, or -1. */
-    private static int firstMappingIndex( final Document doc, final String filterName ) {
-        final NodeList mappings = doc.getElementsByTagName( "filter-mapping" );
-        for ( int i = 0; i < mappings.getLength(); i++ ) {
-            final Element m = (Element) mappings.item( i );
-            if ( filterName.equals( childText( m, "filter-name" ) ) ) {
-                return i;
-            }
-        }
-        return -1;
+    /** Position of the named filter's mapping in chain order, or -1. */
+    private static int firstMappingIndex( final ContainerSurface surface, final String filterName ) {
+        final List< String > mapped = surface.filters().stream().filter( f -> !f.patterns().isEmpty() )
+                .map( ContainerSurface.Filter::name ).toList();
+        return mapped.indexOf( filterName );
     }
 
     /** All {@code url-pattern}s the named filter is mapped to. */
-    private static Set< String > mappingsFor( final Document doc, final String filterName ) {
-        final Set< String > patterns = new HashSet<>();
-        final NodeList mappings = doc.getElementsByTagName( "filter-mapping" );
-        for ( int i = 0; i < mappings.getLength(); i++ ) {
-            final Element m = (Element) mappings.item( i );
-            if ( filterName.equals( childText( m, "filter-name" ) ) ) {
-                final NodeList urls = m.getElementsByTagName( "url-pattern" );
-                for ( int j = 0; j < urls.getLength(); j++ ) {
-                    patterns.add( urls.item( j ).getTextContent().trim() );
-                }
-            }
-        }
-        return patterns;
+    private static Set< String > mappingsFor( final ContainerSurface surface, final String filterName ) {
+        final ContainerSurface.Filter f = surface.filter( filterName );
+        return f == null ? Set.of() : new HashSet<>( f.patterns() );
     }
 
-    private static String initParam( final Document doc, final String filterName, final String paramName ) {
-        final NodeList filters = doc.getElementsByTagName( "filter" );
-        for ( int i = 0; i < filters.getLength(); i++ ) {
-            final Element f = (Element) filters.item( i );
-            if ( !filterName.equals( childText( f, "filter-name" ) ) ) continue;
-            final NodeList params = f.getElementsByTagName( "init-param" );
-            for ( int j = 0; j < params.getLength(); j++ ) {
-                final Element p = (Element) params.item( j );
-                if ( paramName.equals( childText( p, "param-name" ) ) ) {
-                    return childText( p, "param-value" );
-                }
-            }
-        }
-        return null;
-    }
-
-    private static String childText( final Element parent, final String tag ) {
-        final NodeList nl = parent.getElementsByTagName( tag );
-        return nl.getLength() == 0 ? null : nl.item( 0 ).getTextContent().trim();
+    private static String initParam( final ContainerSurface surface, final String filterName, final String paramName ) {
+        final ContainerSurface.Filter f = surface.filter( filterName );
+        return f == null ? null : f.initParams().get( paramName );
     }
 
     @Test
     void cspFilter_isRegisteredAndMappedToEverything() throws Exception {
-        final Document doc = webXml();
-        assertEquals( "com.wikantik.http.filter.CSPFilter", filterClass( doc, "CSPFilter" ),
-                "CSPFilter must be registered in web.xml" );
-        assertTrue( mappingsFor( doc, "CSPFilter" ).contains( "/*" ),
+        final ContainerSurface surface = surface();
+        assertEquals( "com.wikantik.http.filter.CSPFilter", filterClass( surface, "CSPFilter" ),
+                "CSPFilter must be registered" );
+        assertTrue( mappingsFor( surface, "CSPFilter" ).contains( "/*" ),
                 "CSPFilter must be mapped to /* so every response carries a Content-Security-Policy header" );
     }
 
     @Test
     void clickJackFilter_isRegisteredAndMappedToEverything() throws Exception {
-        final Document doc = webXml();
-        assertEquals( "com.wikantik.http.filter.ClickJackFilter", filterClass( doc, "ClickJackFilter" ),
-                "ClickJackFilter must be registered in web.xml" );
-        assertTrue( mappingsFor( doc, "ClickJackFilter" ).contains( "/*" ),
+        final ContainerSurface surface = surface();
+        assertEquals( "com.wikantik.http.filter.ClickJackFilter", filterClass( surface, "ClickJackFilter" ),
+                "ClickJackFilter must be registered" );
+        assertTrue( mappingsFor( surface, "ClickJackFilter" ).contains( "/*" ),
                 "ClickJackFilter must be mapped to /* so every response carries an X-Frame-Options header" );
     }
 
     @Test
     void csp_policy_hasTheLoadBearingDirectives() throws Exception {
-        final String csp = initParam( webXml(), "CSPFilter", "CSPValue" );
+        final String csp = initParam( surface(), "CSPFilter", "CSPValue" );
         assertNotNull( csp, "CSPFilter must declare a CSPValue init-param (the production policy)" );
         // Directives whose absence would defeat the point of shipping the header at all.
         assertTrue( csp.contains( "default-src 'self'" ),
@@ -162,7 +109,7 @@ class SecurityHeaderRegistrationTest {
      */
     @Test
     void csp_fontSrc_allowsTheDataUriFontsKatexShipsInline() throws Exception {
-        final String csp = initParam( webXml(), "CSPFilter", "CSPValue" );
+        final String csp = initParam( surface(), "CSPFilter", "CSPValue" );
         assertNotNull( csp, "CSPFilter must declare a CSPValue init-param (the production policy)" );
         final int fontSrc = csp.indexOf( "font-src" );
         assertTrue( fontSrc >= 0, "CSP must declare font-src; was: " + csp );
@@ -174,15 +121,15 @@ class SecurityHeaderRegistrationTest {
 
     @Test
     void coepFilter_isNotMapped() throws Exception {
-        final Document doc = webXml();
-        assertTrue( mappingsFor( doc, "COEPFilter" ).isEmpty(),
+        final ContainerSurface surface = surface();
+        assertTrue( mappingsFor( surface, "COEPFilter" ).isEmpty(),
                 "COEPFilter must not be mapped: Cross-Origin-Embedder-Policy: require-corp would block "
                 + "the embedded YouTube player (nothing in Wikantik needs cross-origin isolation)" );
     }
 
     @Test
     void csp_allowsTheYouTubeNoCookiePlayerFrame() throws Exception {
-        final String csp = initParam( webXml(), "CSPFilter", "CSPValue" );
+        final String csp = initParam( surface(), "CSPFilter", "CSPValue" );
         assertNotNull( csp, "CSPFilter must declare a CSPValue init-param (the production policy)" );
         assertTrue( csp.contains( "frame-src https://www.youtube-nocookie.com" ),
                 "CSP must allow frame-src https://www.youtube-nocookie.com for the YouTube plugin; was: " + csp );
@@ -190,23 +137,23 @@ class SecurityHeaderRegistrationTest {
 
     @Test
     void securityHeaderFilters_runBeforeChainShortCircuitingContentFilters() throws Exception {
-        final Document doc = webXml();
+        final ContainerSurface surface = surface();
         // SpaRoutingFilter and WikiPageFormatFilter serve /wiki/* (and the SPA shell) by WRITING the
         // response body and returning WITHOUT calling chain.doFilter. Any /* security-header filter
         // mapped AFTER them in the chain therefore never runs on a server-rendered HTML page — the
         // exact bug behind "no security headers on rendered pages". These header filters must be
         // ordered earlier in the chain than the content-serving filters.
-        final int spa = firstMappingIndex( doc, "SpaRoutingFilter" );
-        final int fmt = firstMappingIndex( doc, "WikiPageFormatFilter" );
-        assertTrue( spa >= 0, "SpaRoutingFilter must be mapped in web.xml" );
-        assertTrue( fmt >= 0, "WikiPageFormatFilter must be mapped in web.xml" );
+        final int spa = firstMappingIndex( surface, "SpaRoutingFilter" );
+        final int fmt = firstMappingIndex( surface, "WikiPageFormatFilter" );
+        assertTrue( spa >= 0, "SpaRoutingFilter must be mapped" );
+        assertTrue( fmt >= 0, "WikiPageFormatFilter must be mapped" );
         final int earliestContent = Math.min( spa, fmt );
 
         for ( final String headerFilter : new String[] {
                 "CSPFilter", "ClickJackFilter", "STSFilter", "ContentTypeOptionsFilter",
                 "ReferrerPolicyFilter", "CORPFilter", "CrossDomainFilter" } ) {
-            final int idx = firstMappingIndex( doc, headerFilter );
-            assertTrue( idx >= 0, headerFilter + " must be mapped in web.xml" );
+            final int idx = firstMappingIndex( surface, headerFilter );
+            assertTrue( idx >= 0, headerFilter + " must be mapped" );
             assertTrue( idx < earliestContent,
                     headerFilter + " (filter-mapping #" + idx + ") must be ordered BEFORE the "
                     + "chain-short-circuiting content filters SpaRoutingFilter/WikiPageFormatFilter "

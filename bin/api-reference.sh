@@ -1,7 +1,7 @@
 #!/bin/bash
 # api-reference.sh — regenerate the wiki page docs/wikantik-pages/WikantikHttpApiReference.md
 # from the hand-maintained catalogue in docs/api-reference/catalogue/*.json via
-# GenerateApiReferenceCli. docs/api-reference/exclusions.json lists the web.xml
+# GenerateApiReferenceCli. docs/api-reference/exclusions.json lists the URL
 # patterns deliberately not catalogued (ApiReferenceDriftTest keeps both honest).
 #
 # Usage:

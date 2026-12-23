@@ -55,7 +55,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Wire-level Cargo IT for the Obsidian vault export endpoints:
+ * Wire-level IT for the Obsidian vault export endpoints:
  * <ul>
  *   <li>{@code GET /api/export/preview?cluster=} — anonymous is rejected (401); an
  *       authenticated admin sees the correct page count for the seeded cluster.</li>
@@ -128,7 +128,7 @@ class ExportIT {
     }
 
     // -------------------------------------------------------------------------
-    // The web.xml sets <secure>true</secure> on the session cookie.
+    // The session cookie may be marked Secure.
     // Java's InMemoryCookieStore filters Secure cookies on plain http:// requests.
     // This wrapper fools the store into treating every URI as HTTPS so the
     // JSESSIONID cookie is always sent.

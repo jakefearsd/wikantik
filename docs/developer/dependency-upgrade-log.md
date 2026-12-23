@@ -5,6 +5,11 @@ Each upgrade was applied individually and tested with
 (parallel build, all unit tests, skip integration tests). Full green baseline
 confirmed before any changes.
 
+> **Where the runtime versions are bumped now** (the entries below are history): only in the root `pom.xml`.
+> `tomcat.version` (embedded Tomcat and its DBCP pool), `spring-boot.version` with the matching `spring.version`,
+> and `postgresql-jdbc.version` (the driver). All three are packaged in the WAR, so the Dockerfiles and the `bin/`
+> scripts carry no copy of them. The Spring Boot BOM is not imported; our library versions stay ours.
+
 ## Upgrades Applied (all passed)
 
 | # | Dependency | From | To | Source |

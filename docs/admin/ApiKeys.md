@@ -398,8 +398,8 @@ Error responses:
 
 **HTTP 503 "API key service unavailable — no datasource configured"**
 
-The `wikantik.datasource` JNDI datasource is not configured. API keys require a
-database. Check `ROOT.xml` and Tomcat logs.
+The `wikantik.datasource` datasource is not available. API keys require a
+database. Check the `POSTGRES_*` variables and the application log.
 
 **POST /admin/apikeys returns 400 "Unknown principalLogin"**
 

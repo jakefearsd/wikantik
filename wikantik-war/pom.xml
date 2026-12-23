@@ -42,7 +42,6 @@
         <maven.build.cache.input.7>../wikantik-frontend/index.html</maven.build.cache.input.7>
         <maven.build.cache.input.8>../wikantik-frontend/vite.config.js</maven.build.cache.input.8>
         <maven.build.cache.input.9>../wikantik-cache-memcached/src</maven.build.cache.input.9>
-        <maven.build.cache.input.10>../wikantik-tomcat-listener/src</maven.build.cache.input.10>
         <maven.build.cache.input.11>../wikantik-it-tests/wikantik-selenide-tests/src/main/java</maven.build.cache.input.11>
         <maven.build.cache.input.12>../wikantik-it-tests/src</maven.build.cache.input.12>
     </properties>
@@ -131,11 +130,32 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- PostgreSQL driver is provided by Tomcat's lib/ directory -->
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
-            <scope>provided</scope>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- The application (com.wikantik.boot): Spring Boot with embedded Tomcat, logging through Log4j. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-tomcat</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-log4j2</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.tomcat.embed</groupId>
+            <artifactId>tomcat-embed-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.tomcat</groupId>
+            <artifactId>tomcat-dbcp</artifactId>
         </dependency>
 
         <!-- On classpath so SystemPageRegistry can discover system page names at startup -->
@@ -165,6 +185,20 @@
         <dependency>
             <groupId>com.tngtech.archunit</groupId>
             <artifactId>archunit-junit5</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- PostgresTestDb and @RequiresPostgres (WikiDatabaseTest) -->
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>wikantik-jdbc</artifactId>
+            <version>${project.version}</version>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
             <scope>test</scope>
         </dependency>
 
@@ -232,6 +266,65 @@
                                 <argument>run</argument>
                                 <argument>build</argument>
                             </arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- Makes the WAR start with "java -jar" too. The image and bin/wikantik-run.sh run it unpacked. -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <version>${spring-boot.version}</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                        <configuration>
+                            <mainClass>com.wikantik.boot.WikantikApplication</mainClass>
+                            <includeTools>false</includeTools>
+                            <!-- otherwise packaged as a "provided" library, beside embedded Tomcat's own copy -->
+                            <excludes>
+                                <exclude>
+                                    <groupId>jakarta.servlet</groupId>
+                                    <artifactId>jakarta.servlet-api</artifactId>
+                                </exclude>
+                            </excludes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- PackagedLibrariesTest looks at the finished WAR, so it runs after the war plugin. -->
+            <plugin>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <tomcat.version>${tomcat.version}</tomcat.version>
+                        <jackson2.version>${sec.jackson2.version}</jackson2.version>
+                        <jackson3.version>${sec.jackson3.version}</jackson3.version>
+                    </systemPropertyVariables>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>default-test</id>
+                        <configuration>
+                            <excludes>
+                                <exclude>**/PackagedLibrariesTest.java</exclude>
+                            </excludes>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>packaged-libraries</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
+                        <configuration>
+                            <includes>
+                                <include>**/PackagedLibrariesTest.java</include>
+                            </includes>
                         </configuration>
                     </execution>
                 </executions>

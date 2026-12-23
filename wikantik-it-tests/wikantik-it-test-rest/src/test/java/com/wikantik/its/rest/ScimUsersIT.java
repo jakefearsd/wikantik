@@ -53,13 +53,13 @@ import static org.junit.jupiter.api.Assertions.fail;
 /**
  * Wire-level integration test for the SCIM 2.0 Users lifecycle.
  *
- * <p>Exercises the full SCIM Users surface against a Cargo-deployed Tomcat:
+ * <p>Exercises the full SCIM Users surface against a running wiki:
  * auth enforcement, create, list+filter, deactivate (with audit), reactivate,
  * soft-delete, service-provider discovery, and unsupported-filter rejection.
  *
- * <p>The SCIM bearer token ({@code it-scim-token}) is injected into the Cargo
- * container JVM via {@code -Dwikantik.scim.token=it-scim-token} in
- * {@code wikantik-it-tests/pom.xml}'s {@code cargo.jvmargs} property.
+ * <p>The SCIM bearer token ({@code it-scim-token}) is given to the wiki's
+ * JVM by {@code -Dwikantik.scim.token=it-scim-token} in
+ * {@code IT_APP_JAVA_OPTS} in {@code wikantik-it-tests/pom.xml}.
  *
  * <p>Mirror of the {@link AuditLogIT}/{@link KgPolicyAdminIT} harness pattern.
  */
@@ -104,7 +104,7 @@ public class ScimUsersIT {
     }
 
     /**
-     * The web.xml sets {@code <secure>true</secure>} on the session cookie.
+     * The session cookie may be marked Secure.
      * Java's {@link java.net.InMemoryCookieStore} filters Secure cookies on plain
      * {@code http://} requests. This wrapper fools the store into treating every
      * URI as HTTPS so the JSESSIONID is always forwarded — identical to the

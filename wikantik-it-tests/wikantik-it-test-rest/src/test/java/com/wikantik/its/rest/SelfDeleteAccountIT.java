@@ -42,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Wire-level integration tests for {@code DELETE /api/auth/profile} (self-service
- * account deletion) against a Cargo-deployed Tomcat instance.
+ * account deletion) against a running wiki.
  *
  * <p>Each test method is fully self-contained: throwaway users are created and
  * cleaned up independently so the tests can run in any order without shared state.
@@ -89,7 +89,7 @@ public class SelfDeleteAccountIT {
     // -----------------------------------------------------------------------
 
     /**
-     * The web.xml sets {@code <secure>true</secure>} on the session cookie.
+     * The session cookie may be marked Secure.
      * Java's {@link java.net.InMemoryCookieStore} silently drops Secure cookies
      * on plain {@code http://} requests — the same workaround used by every other
      * REST IT in this module.

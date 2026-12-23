@@ -25,8 +25,6 @@ import org.junit.jupiter.api.BeforeAll;
 /**
  * Base class for MCP integration tests. Creates and closes an {@link McpTestClient}
  * for the test class lifecycle. Does not depend on Selenide or any browser.
- *
- * <p>Provides helpers for reading the Cargo Tomcat log to verify audit-log emission.</p>
  */
 public class WithMcpTestSetup {
 

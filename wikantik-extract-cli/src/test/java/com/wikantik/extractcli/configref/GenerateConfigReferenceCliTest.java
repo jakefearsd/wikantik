@@ -100,7 +100,7 @@ class GenerateConfigReferenceCliTest {
                 "the primary settings surface described above", WIKANTIK ),
             new GenerateConfigReferenceCli.SourceFile( "MCP admin server",
                 "wikantik-admin-mcp/src/main/resources/wikantik-mcp.properties",
-                "bundled in the wikantik-admin-mcp jar, overlaid by a same-named file in `tomcat/lib/`", MCP )
+                "bundled in the wikantik-admin-mcp jar, overlaid by a same-named file in the settings folder", MCP )
         );
     }
 
@@ -187,7 +187,7 @@ class GenerateConfigReferenceCliTest {
     }
 
     /** Fix round 2 (F1/I2): MCP and tools sources load ONLY from the jar-bundled file overlaid by
-     *  a same-named file in tomcat/lib/ (McpConfig/ToolsConfig) — never from env, -D, or
+     *  a same-named file in the settings folder (McpConfig/ToolsConfig) — never from env, -D, or
      *  wikantik-custom.properties — so their rows must not claim an env-override name. */
     private static final ConfigReference.Parsed TOOLS = ConfigReference.parse( List.of(
         "# [Rate limiting]",
@@ -202,11 +202,11 @@ class GenerateConfigReferenceCliTest {
         final List<GenerateConfigReferenceCli.SourceFile> sources = List.of(
             new GenerateConfigReferenceCli.SourceFile( "OpenAPI tools server",
                 "wikantik-tools/src/main/resources/wikantik-tools.properties",
-                "bundled in the wikantik-tools jar, overlaid by a same-named file in `tomcat/lib/`",
-                TOOLS, "`tomcat/lib/wikantik-tools.properties`" ) );
+                "bundled in the wikantik-tools jar, overlaid by a same-named file in the settings folder",
+                TOOLS, "`wikantik-tools.properties` in the settings folder" ) );
         final String md = cli.render( sources, "ConfigurationReference.md.mustache" );
         assertFalse( md.contains( "tools_ratelimit_global" ), md );
-        assertTrue( md.contains( "`tomcat/lib/wikantik-tools.properties`" ), md );
+        assertTrue( md.contains( "`wikantik-tools.properties` in the settings folder" ), md );
     }
 
     @Test

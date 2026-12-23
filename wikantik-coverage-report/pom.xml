@@ -31,7 +31,7 @@
   <name>Wikantik Aggregate Coverage Report</name>
   <description>
     Combines UNIT coverage (per-module target/jacoco.exec) and INTEGRATION coverage
-    (per-IT-module target/jacoco-it.exec, written by the JaCoCo agent on the Cargo
+    (per-IT-module target/jacoco-it.exec, written by the JaCoCo agent on the IT
     Tomcat JVM) into one report against the production classes. Run after a coverage
     build + the IT runs:
 
@@ -71,7 +71,7 @@
     <dependency><groupId>com.wikantik</groupId><artifactId>wikantik-rest</artifactId><version>${project.version}</version></dependency>
     <dependency><groupId>com.wikantik</groupId><artifactId>wikantik-extract-cli</artifactId><version>${project.version}</version></dependency>
 
-    <!-- IT modules: contribute the Cargo IT exec (jacoco-it.exec); their own classes
+    <!-- IT modules: contribute the IT exec (jacoco-it.exec); their own classes
          are test code and don't add to the production denominator. -->
     <dependency><groupId>com.wikantik.it</groupId><artifactId>wikantik-it-test-rest</artifactId><version>${project.version}</version><type>war</type></dependency>
     <dependency><groupId>com.wikantik.it</groupId><artifactId>wikantik-it-test-sso</artifactId><version>${project.version}</version><type>war</type></dependency>
@@ -91,7 +91,7 @@
             <phase>verify</phase>
             <goals><goal>report-aggregate</goal></goals>
             <configuration>
-              <!-- Pick up BOTH the unit exec (jacoco.exec) and the Cargo IT exec
+              <!-- Pick up BOTH the unit exec (jacoco.exec) and the IT exec
                    (jacoco-it.exec) from every aggregated module. -->
               <dataFileIncludes>
                 <dataFileInclude>**/jacoco.exec</dataFileInclude>
@@ -116,7 +116,7 @@
               <report>report-aggregate</report>
             </reports>
             <configuration>
-              <!-- Same data sources as the build-phase aggregate: unit + Cargo IT exec. -->
+              <!-- Same data sources as the build-phase aggregate: unit + IT exec. -->
               <dataFileIncludes>
                 <dataFileInclude>**/jacoco.exec</dataFileInclude>
                 <dataFileInclude>**/jacoco-it.exec</dataFileInclude>

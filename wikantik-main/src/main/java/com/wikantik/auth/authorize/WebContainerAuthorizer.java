@@ -86,7 +86,7 @@ public class WebContainerAuthorizer implements WebAuthorizer  {
     }
 
     /**
-     * Initializes the authorizer: reads {@code web.xml} and, when the container constrains {@code /delete} and
+     * Initializes the authorizer: reads {@code web.xml}, if there is one, and, when the container constrains {@code /delete} and
      * {@code /login}, collects the container roles.
      * @param engine the current wiki engine
      * @param props the wiki engine initialization properties
@@ -208,6 +208,9 @@ public class WebContainerAuthorizer implements WebAuthorizer  {
      *         <code>false</code> otherwise
      */
     public boolean isConstrained( final String url, final Role role ) {
+        if( webxml == null ) {
+            return false;
+        }
         final Element root = webxml.getRootElement();
         final Namespace jeeNs = Namespace.getNamespace( "j", J2EE_SCHEMA_25_NAMESPACE );
 
@@ -308,8 +311,8 @@ public class WebContainerAuthorizer implements WebAuthorizer  {
      * method calls this class'
      * {@link ClassLoader#getResource(java.lang.String)} and requesting
      * <code>WEB-INF/web.xml</code>.
-     * @return the descriptor
-     * @throws IOException if the deployment descriptor cannot be found or opened
+     * @return the descriptor, or <code>null</code> when the application has none
+     * @throws IOException if the deployment descriptor cannot be opened
      * @throws JDOMException if the deployment descriptor cannot be parsed correctly
      */
     protected Document getWebXml() throws JDOMException, IOException {
@@ -330,7 +333,8 @@ public class WebContainerAuthorizer implements WebAuthorizer  {
                 LOG.info( "Examining {}", url.toExternalForm() );
         }
         if( url == null ) {
-            throw new IOException("Unable to find web.xml for processing.");
+            LOG.info( "No web.xml: the container manages neither sign-in nor roles." );
+            return null;
         }
 
         LOG.debug( "Processing web.xml at {}", url.toExternalForm() );

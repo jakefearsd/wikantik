@@ -28,7 +28,7 @@ resources, so blocking that path made rendered pages look empty and Google repor
 
 ### sitemap.xml
 
-`SitemapServlet` (mapped to `/sitemap.xml` in `web.xml`) lists every public page. It
+`SitemapServlet` (mapped to `/sitemap.xml`) lists every public page. It
 emits `<loc>` and `<lastmod>` only. It omits `<changefreq>` and `<priority>` on purpose,
 because Google ignores both; `<lastmod>` is the only optional field worth sending, and
 only while it stays accurate. It also adds:

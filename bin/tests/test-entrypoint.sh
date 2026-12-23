@@ -3,8 +3,8 @@
 # (or set but empty) the container must render exactly the baseline config, so
 # a new opt-in feature can never change an existing deployment's output.
 #
-# Runs the real entrypoint against a scratch CATALINA_HOME with `true` as the
-# exec target (no Tomcat, no DB: /opt/wikantik/db/migrate.sh is absent here).
+# Runs the real entrypoint against a scratch WIKANTIK_HOME with `true` as the
+# exec target (no wiki, no DB: /opt/wikantik/db/migrate.sh is absent here).
 # ENTRYPOINT=<path> overrides the script under test (used to prove the guard
 # goes red on a mutated copy).
 set -euo pipefail
@@ -19,18 +19,18 @@ trap 'rm -rf "${TMP}"' EXIT
 
 render() { # render <outdir> [VAR=val ...]
     local out="$1"; shift
-    mkdir -p "${out}/lib" "${out}/conf" "${out}/webapps"
-    env -i PATH="${PATH}" CATALINA_HOME="${out}" \
+    mkdir -p "${out}"
+    env -i PATH="${PATH}" WIKANTIK_HOME="${out}" \
         POSTGRES_HOST=db POSTGRES_DB=w POSTGRES_USER=u POSTGRES_PASSWORD=p "$@" \
         bash "${ENTRYPOINT}" true >/dev/null 2>"${out}/stderr" \
         || fail "entrypoint exited non-zero: $(cat "${out}/stderr")"
 }
 
 # Every optional WIKANTIK_*/PROXY_* variable the script reads, minus the ones
-# that carry required/base values (they appear in both renders identically).
+# that carry required/base values (they appear in both renders identically) and WIKANTIK_HOME, the scratch folder.
 # shellcheck disable=SC2016  # the pattern matches a literal ${VAR in the script
 mapfile -t OPTIONAL < <(grep -o '\${\(WIKANTIK_[A-Z0-9_]*\|PROXY_REMOTE_IP_HEADER\)[:}-]' "${ENTRYPOINT}" \
-    | sed 's/^\${//; s/[:}-]$//' | sort -u)
+    | sed 's/^\${//; s/[:}-]$//' | grep -vx WIKANTIK_HOME | sort -u)
 [[ ${#OPTIONAL[@]} -gt 10 ]] || fail "found only ${#OPTIONAL[@]} optional vars; extraction broke"
 
 EMPTY_ARGS=()
@@ -39,51 +39,85 @@ for v in "${OPTIONAL[@]}"; do EMPTY_ARGS+=("${v}="); done
 render "${TMP}/unset"
 render "${TMP}/empty" "${EMPTY_ARGS[@]}"
 
-for f in lib/wikantik-custom.properties lib/wikantik-mcp.properties conf/Catalina/localhost/ROOT.xml; do
+for f in conf/wikantik-custom.properties conf/wikantik-mcp.properties; do
     [[ -s "${TMP}/unset/${f}" ]] || fail "baseline did not render ${f}"
     diff -u "${TMP}/unset/${f}" "${TMP}/empty/${f}" >&2 \
         || fail "${f} differs between all-unset and all-empty optional env"
 done
 ok "all-unset and all-empty optional env render identical ${#OPTIONAL[@]}-var output"
 
-# ROOT.xml must stay well-formed, and give the value back, whatever the database credentials contain.
-SPECIAL='a&b<c>"d$e\f'
-render "${TMP}/special" POSTGRES_USER="${SPECIAL}" POSTGRES_PASSWORD="${SPECIAL}"
-python3 -I - "${TMP}/special/conf/Catalina/localhost/ROOT.xml" "${SPECIAL}" <<'PY' || fail "ROOT.xml does not carry credentials with XML characters"
-import sys, xml.etree.ElementTree as ET
-resource = ET.parse(sys.argv[1]).getroot().find("Resource")
-sys.exit(not (resource.get("username") == resource.get("password") == sys.argv[2]))
-PY
-ok "ROOT.xml escapes database credentials"
+# The wiki reads the database settings from the environment (com.wikantik.boot.WikiDatabase): the start script must hand
+# them on unchanged, whatever they contain, with the same defaults as the migration step uses.
+started_env() { # started_env <name> [VAR=val ...] - the POSTGRES_* the started command sees, in <name>/env
+    local out="${TMP}/$1"; shift
+    mkdir -p "${out}"
+    env -i PATH="${PATH}" WIKANTIK_HOME="${out}" "$@" bash "${ENTRYPOINT}" python3 -I -c '
+import os, sys
+open(sys.argv[1], "w").writelines("%s=%s\n" % kv for kv in sorted(os.environ.items()) if kv[0].startswith("POSTGRES_"))' \
+        "${out}/env" >/dev/null 2>"${out}/stderr" || fail "entrypoint failed: $(cat "${out}/stderr")"
+}
+# shellcheck disable=SC2016  # the value must arrive as it is
+SPECIAL='a&b<c>"d$e\f ${g}'
+started_env special POSTGRES_HOST=h POSTGRES_USER="${SPECIAL}" POSTGRES_PASSWORD="${SPECIAL}"
+grep -qxF "POSTGRES_USER=${SPECIAL}" "${TMP}/special/env" || fail "user changed: $(cat "${TMP}/special/env")"
+grep -qxF "POSTGRES_PASSWORD=${SPECIAL}" "${TMP}/special/env" || fail "password changed"
+started_env defaults POSTGRES_HOST= POSTGRES_USER=
+[[ "$(cat "${TMP}/defaults/env")" == $'POSTGRES_DB=wikantik\nPOSTGRES_HOST=db\nPOSTGRES_PASSWORD=CHANGEME\nPOSTGRES_PORT=5432\nPOSTGRES_USER=wikantik' ]] \
+    || fail "defaults: $(cat "${TMP}/defaults/env")"
+ok "database settings reach the wiki unchanged; unset and empty ones get the defaults"
+
+# Every option an operator gives must arrive on the java command line, through the image's own command.
+mkdir -p "${TMP}/cmd/app/WEB-INF/lib" "${TMP}/cmd/jdk/bin"
+printf '#!/bin/bash\nprintf "%%s\\n" "$@" > "%s/args"\n' "${TMP}/cmd" > "${TMP}/cmd/jdk/bin/java"
+chmod +x "${TMP}/cmd/jdk/bin/java"
+CMD_LINE="$(sed -n 's/^CMD \[\(.*\)\]$/\1/p' "${REPO_ROOT}/Dockerfile" | tr -d '",')"
+[[ "${CMD_LINE}" == "/opt/wikantik/wikantik-run.sh /opt/wikantik/app /opt/wikantik/conf" ]] || fail "unexpected image command: ${CMD_LINE}"
+run_cmd() { # run_cmd [VAR=val ...] - the image's command, on scratch folders and a stub java; exit code in CMD_RC
+    rm -f "${TMP}/cmd/args"; CMD_RC=0
+    env -i PATH="${PATH}" JAVA_HOME="${TMP}/cmd/jdk" WIKANTIK_HOME="${TMP}/cmd" POSTGRES_PASSWORD=p "$@" \
+        bash "${ENTRYPOINT}" "${REPO_ROOT}/bin/wikantik-run.sh" "${TMP}/cmd/app" "${TMP}/cmd/conf" \
+        >/dev/null 2>"${TMP}/cmd/stderr" || CMD_RC=$?
+}
+run_cmd 'JAVA_OPTS=-Dwikantik.access.privateClusters=a,b -Dwikantik.seo.x="two words" -Dwikantik.ha.mode=lease -Dwikantik.ha.holderId=blue' \
+    CATALINA_OPTS=-XX:MaxRAMPercentage=70.0 WIKANTIK_SCIM_TOKEN=tok WIKANTIK_JVM_MAX_RAM_PERCENTAGE=50 PROXY_REMOTE_IP_HEADER=X-Real
+[[ ${CMD_RC} == 0 ]] || fail "start failed: $(cat "${TMP}/cmd/stderr")"
+for want in -Dwikantik.access.privateClusters=a,b '-Dwikantik.seo.x=two words' -Dwikantik.ha.mode=lease -Dwikantik.ha.holderId=blue \
+            -XX:MaxRAMPercentage=70.0 -XX:MaxRAMPercentage=50 -Dwikantik.scim.token=tok -Dwikantik.proxy.remoteIpHeader=X-Real; do
+    grep -qxF -- "${want}" "${TMP}/cmd/args" || fail "lost on the way to java: ${want}"
+done
+run_cmd; grep -qxF -- '-Dwikantik.proxy.remoteIpHeader=CF-Connecting-IP' "${TMP}/cmd/args" || fail "no proxy header by default"
+ok "every JAVA_OPTS and CATALINA_OPTS option arrives at java"
+
+# A blue/green slot that lost half its options would start as a single wiki beside the active one.
+for half in -Dwikantik.ha.mode=lease -Dwikantik.ha.holderId=blue '-Dwikantik.ha.mode=single -Dwikantik.ha.holderId=blue'; do
+    run_cmd "JAVA_OPTS=${half}"
+    [[ ${CMD_RC} == 1 && ! -e "${TMP}/cmd/args" ]] || fail "started with only '${half}' (exit ${CMD_RC})"
+    grep -q 'wikantik.ha.holderId' "${TMP}/cmd/stderr" || fail "the refusal of '${half}' does not say why: $(cat "${TMP}/cmd/stderr")"
+done
+ok "only one of wikantik.ha.mode=lease and wikantik.ha.holderId refuses to start"
+
+# Development: a WAR mounted at /tmp/Wikantik.war (WIKANTIK_DEV_WAR here) replaces the application.
+mkdir -p "${TMP}/dev/app/old" "${TMP}/devwar/WEB-INF/lib"; touch "${TMP}/devwar/WEB-INF/lib/a.jar"
+( cd "${TMP}/devwar" && python3 -m zipfile -c "${TMP}/dev.war" WEB-INF/ )
+render "${TMP}/dev" WIKANTIK_DEV_WAR="${TMP}/dev.war"
+[[ -f "${TMP}/dev/app/WEB-INF/lib/a.jar" && ! -e "${TMP}/dev/app/old" ]] || fail "the mounted WAR was not unpacked in place"
+ok "a mounted WAR replaces the application"
 
 # Baseline must not carry any opt-in block.
-PROPS="${TMP}/unset/lib/wikantik-custom.properties"
+PROPS="${TMP}/unset/conf/wikantik-custom.properties"
 for key in 'embedding.batch-size' 'embedding.commit-batch-size' 'wikantik.sso.' \
            'wikantik.search.dense.backend' 'mail.smtp.host' 'wikantik.analytics.'; do
     if grep -qF -- "${key}" "${PROPS}"; then fail "baseline properties unexpectedly contain ${key}"; fi
 done
 ok "baseline properties carry no opt-in blocks"
 
-# Tomcat pin agreement: container image, bare-metal installer and the pom's
-# Cargo/IT Tomcat must all name the same patch release.
-DOCKER_V="$(sed -n 's/^FROM tomcat:\([0-9.]*\)-jdk.*/\1/p' "${REPO_ROOT}/Dockerfile")"
-LOCAL_V="$(sed -n 's/^TOMCAT_VERSION="\([0-9.]*\)"/\1/p' "${REPO_ROOT}/bin/deploy-local.sh")"
-POM_V="$(sed -n 's#.*<tomcat.version>\(.*\)</tomcat.version>.*#\1#p' "${REPO_ROOT}/pom.xml")"
-[[ -n "${DOCKER_V}" && "${DOCKER_V}" == "${LOCAL_V}" && "${LOCAL_V}" == "${POM_V}" ]] \
-    || fail "Tomcat drift: Dockerfile=${DOCKER_V} deploy-local=${LOCAL_V} pom=${POM_V}"
-ok "Tomcat pinned consistently at ${POM_V}"
-
-# JDBC driver pin agreement. The WAR declares the driver `provided`, so the jar in
-# Tomcat's lib/ is the one production runs; it must be the version the unit and IT
-# suites resolve from the pom, or the tested driver is not the shipped driver.
-POM_JDBC="$(sed -n 's#.*<postgresql-jdbc.version>\(.*\)</postgresql-jdbc.version>.*#\1#p' "${REPO_ROOT}/pom.xml")"
-DOCKER_JDBC="$(sed -n 's/^ARG POSTGRES_JDBC_VERSION=\([0-9.]*\)$/\1/p' "${REPO_ROOT}/Dockerfile")"
-DEV_JDBC="$(sed -n 's/^ARG POSTGRES_JDBC_VERSION=\([0-9.]*\)$/\1/p' "${REPO_ROOT}/Dockerfile.dev")"
-LOCAL_JDBC="$(sed -n 's/^JDBC_VERSION="\([0-9.]*\)"$/\1/p' "${REPO_ROOT}/bin/deploy-local.sh")"
-[[ -n "${POM_JDBC}" && "${DOCKER_JDBC}" == "${POM_JDBC}" && "${DEV_JDBC}" == "${POM_JDBC}" \
-    && "${LOCAL_JDBC}" == "${POM_JDBC}" ]] \
-    || fail "JDBC driver drift: pom=${POM_JDBC} Dockerfile=${DOCKER_JDBC} Dockerfile.dev=${DEV_JDBC} deploy-local=${LOCAL_JDBC}"
-ok "PostgreSQL JDBC driver pinned consistently at ${POM_JDBC}"
+# Tomcat and the PostgreSQL driver come inside the WAR (PackagedLibrariesTest checks their versions): an image that
+# brought its own would run something the tests did not.
+for f in Dockerfile Dockerfile.dev; do
+    if grep -vE '^[[:space:]]*#' "${REPO_ROOT}/${f}" | grep -qiE 'tomcat|postgresql-[0-9$]|repo1.maven'; then fail "${f} brings its own Tomcat or driver"; fi
+    grep -q '^FROM eclipse-temurin:25-jdk' "${REPO_ROOT}/${f}" || fail "${f} is not based on eclipse-temurin:25-jdk"
+done
+ok "neither image brings its own Tomcat or PostgreSQL driver"
 
 # JVM heap sizing: WIKANTIK_JVM_MAX_RAM_PERCENTAGE is appended to CATALINA_OPTS
 # after the image default (Dockerfile ENV CATALINA_OPTS), and HotSpot takes the
@@ -98,9 +132,9 @@ DEV_OPTS="$(sed -n 's/^ENV CATALINA_OPTS="\(.*\)"$/\1/p' "${REPO_ROOT}/Dockerfil
 ok "image CATALINA_OPTS carries -XX:+ExitOnOutOfMemoryError"
 heap_pct() { # heap_pct <outdir> [VAR=val ...] — the MaxRAMPercentage the JVM would apply
     local out="$1"; shift
-    mkdir -p "${out}/lib" "${out}/conf" "${out}/webapps"
+    mkdir -p "${out}"
     # shellcheck disable=SC2016  # the inner bash expands ${CATALINA_OPTS}, not this one
-    env -i PATH="${PATH}" CATALINA_HOME="${out}" CATALINA_OPTS="${IMAGE_OPTS}" \
+    env -i PATH="${PATH}" WIKANTIK_HOME="${out}" CATALINA_OPTS="${IMAGE_OPTS}" \
         POSTGRES_HOST=db POSTGRES_DB=w POSTGRES_USER=u POSTGRES_PASSWORD=p "$@" \
         bash "${ENTRYPOINT}" bash -c 'printf "%s" "${CATALINA_OPTS}" > "$1"' _ "${out}/opts" \
         >/dev/null 2>"${out}/stderr" || return 1
@@ -125,29 +159,16 @@ for bad in abc 0 100 150 '50 -Dx=y' '5.' '.5' '50%'; do
 done
 ok "malformed WIKANTIK_JVM_MAX_RAM_PERCENTAGE values refuse to boot"
 
-# Connection-pool hygiene: a half-open TCP connection or hung query must not pin a pooled
-# connection forever (driver connect/socket timeouts + keepalive), and validation must run
-# on idle connections rather than on every borrow. Container and bare-metal templates agree.
-TEMPLATE="${REPO_ROOT}/wikantik-war/src/main/config/tomcat/Wikantik-context.xml.template"
-for ctx in "${TMP}/unset/conf/Catalina/localhost/ROOT.xml" "${TEMPLATE}"; do
-    for want in 'connectTimeout=10' 'socketTimeout=300' 'tcpKeepAlive=true' \
-                'testOnBorrow="false"' 'testWhileIdle="true"' 'timeBetweenEvictionRunsMillis="30000"'; do
-        grep -qF -- "${want}" "${ctx}" || fail "${ctx} lacks ${want}"
-    done
-    if grep -qi 'removeAbandoned="true"' "${ctx}"; then fail "${ctx} must not enable removeAbandoned"; fi
-done
-ok "container and bare-metal DataSource carry driver timeouts and idle-time validation"
-
 # Reader analytics: WIKANTIK_ANALYTICS_* map onto wikantik.analytics.* keys; website id
 # gates everything, read-back URL gates the read-back keys, password is never printed.
 analytics() { # analytics <name> [VAR=val ...] - sets ANALYTICS_PROPS; stdout/stderr kept in <out>
     local out="${TMP}/$1"; shift
-    mkdir -p "${out}/lib" "${out}/conf" "${out}/webapps"
-    env -i PATH="${PATH}" CATALINA_HOME="${out}" \
+    mkdir -p "${out}"
+    env -i PATH="${PATH}" WIKANTIK_HOME="${out}" \
         POSTGRES_HOST=db POSTGRES_DB=w POSTGRES_USER=u POSTGRES_PASSWORD=p "$@" \
         bash "${ENTRYPOINT}" true >"${out}/stdout" 2>"${out}/stderr" \
         || fail "entrypoint failed: $(cat "${out}/stderr")"
-    ANALYTICS_PROPS="${out}/lib/wikantik-custom.properties"
+    ANALYTICS_PROPS="${out}/conf/wikantik-custom.properties"
 }
 analytics an-full WIKANTIK_ANALYTICS_WEBSITE_ID=site-uuid WIKANTIK_ANALYTICS_UPSTREAM=http://u:8085 \
     WIKANTIK_ANALYTICS_READBACK_URL=jdbc:postgresql://h:8087/umami WIKANTIK_ANALYTICS_READBACK_USER=ro_user \
@@ -176,14 +197,14 @@ ok "no analytics keys without WIKANTIK_ANALYTICS_WEBSITE_ID"
 
 # Migrating as its own step: WIKANTIK_MIGRATIONS=apply|check and `entrypoint.sh migrate`.
 # A stub migrate.sh in a scratch WIKANTIK_DB_DIR records its arguments and exits as told;
-# the exec target writes a marker file, so "did Tomcat start" is observable.
+# the exec target writes a marker file, so "did the wiki start" is observable.
 mig() { # mig <name> <stub-exit> [VAR=val ...] [-- entrypoint args]; sets MIG_RC, MIG_DIR
     local name="$1" stub_rc="$2"; shift 2
     local vars=()
     while [[ $# -gt 0 && "$1" != "--" ]]; do vars+=("$1"); shift; done
     [[ "${1:-}" == "--" ]] && shift
     MIG_DIR="${TMP}/${name}"
-    mkdir -p "${MIG_DIR}/lib" "${MIG_DIR}/conf" "${MIG_DIR}/webapps" "${MIG_DIR}/db"
+    mkdir -p "${MIG_DIR}" "${MIG_DIR}/db"
     cat > "${MIG_DIR}/db/migrate.sh" <<STUB
 #!/bin/bash
 echo "\$*" >> "${MIG_DIR}/args"
@@ -198,7 +219,7 @@ STUB
     local target=("$@")
     [[ ${#target[@]} -gt 0 ]] || target=(touch "${MIG_DIR}/started")
     MIG_RC=0
-    env -i PATH="${MIG_DIR}/bin:${PATH}" CATALINA_HOME="${MIG_DIR}" WIKANTIK_DB_DIR="${MIG_DIR}/db" \
+    env -i PATH="${MIG_DIR}/bin:${PATH}" WIKANTIK_HOME="${MIG_DIR}" WIKANTIK_DB_DIR="${MIG_DIR}/db" \
         POSTGRES_HOST=db POSTGRES_DB=w POSTGRES_USER=u POSTGRES_PASSWORD=p-secret "${vars[@]}" \
         bash "${ENTRYPOINT}" "${target[@]}" >"${MIG_DIR}/stdout" 2>"${MIG_DIR}/stderr" || MIG_RC=$?
 }
@@ -243,7 +264,7 @@ grep -q -- "-f ${MIG_DIR}/db/seed-users.sql" "${MIG_DIR}/psql.log" || fail "chec
 ok "a database that is not up to date is never seeded or started"
 
 mig mig-cmd 0 -- migrate
-[[ "${MIG_RC}" == 0 && "$(stub_args)" == "" && ! -f "${MIG_DIR}/started" && ! -e "${MIG_DIR}/lib/wikantik-custom.properties" ]] \
+[[ "${MIG_RC}" == 0 && "$(stub_args)" == "" && ! -f "${MIG_DIR}/started" && ! -e "${MIG_DIR}/conf/wikantik-custom.properties" ]] \
     || fail "migrate: rc=${MIG_RC} args='$(stub_args)' started/rendered unexpectedly"
 mig mig-cmd-fail 7 -- migrate
 [[ "${MIG_RC}" == 7 ]] || fail "migrate did not return the stub's status (got ${MIG_RC})"
@@ -265,11 +286,11 @@ run_nostub() { # run_nostub <name> [VAR=val ...] [-- args]; like mig but with no
     while [[ $# -gt 0 && "$1" != "--" ]]; do vars+=("$1"); shift; done
     [[ "${1:-}" == "--" ]] && shift
     MIG_DIR="${TMP}/${name}"
-    mkdir -p "${MIG_DIR}/lib" "${MIG_DIR}/conf" "${MIG_DIR}/webapps" "${MIG_DIR}/db"
+    mkdir -p "${MIG_DIR}" "${MIG_DIR}/db"
     local target=("$@")
     [[ ${#target[@]} -gt 0 ]] || target=(touch "${MIG_DIR}/started")
     MIG_RC=0
-    env -i PATH="${PATH}" CATALINA_HOME="${MIG_DIR}" WIKANTIK_DB_DIR="${MIG_DIR}/db" \
+    env -i PATH="${PATH}" WIKANTIK_HOME="${MIG_DIR}" WIKANTIK_DB_DIR="${MIG_DIR}/db" \
         POSTGRES_HOST=db POSTGRES_DB=w POSTGRES_USER=u POSTGRES_PASSWORD=p-secret "${vars[@]}" \
         bash "${ENTRYPOINT}" "${target[@]}" >"${MIG_DIR}/stdout" 2>"${MIG_DIR}/stderr" || MIG_RC=$?
 }
@@ -291,7 +312,7 @@ cc() { # cc <name> <migrate-rc> <contract-rc> [-- entrypoint args]; sets MIG_RC,
     local name="$1" mrc="$2" crc="$3"; shift 3
     [[ "${1:-}" == "--" ]] && shift
     MIG_DIR="${TMP}/${name}"
-    mkdir -p "${MIG_DIR}/lib" "${MIG_DIR}/conf" "${MIG_DIR}/webapps" "${MIG_DIR}/db/migrations"
+    mkdir -p "${MIG_DIR}" "${MIG_DIR}/db/migrations"
     cat > "${MIG_DIR}/db/migrate.sh" <<STUB
 #!/bin/bash
 echo "\$*" >> "${MIG_DIR}/args"
@@ -314,11 +335,11 @@ exit ${crc}
 STUB
     chmod +x "${MIG_DIR}/db/migrate.sh" "${MIG_DIR}/db/contract-check.sh"
     MIG_RC=0
-    env -i PATH="${PATH}" CATALINA_HOME="${MIG_DIR}" WIKANTIK_DB_DIR="${MIG_DIR}/db" \
+    env -i PATH="${PATH}" WIKANTIK_HOME="${MIG_DIR}" WIKANTIK_DB_DIR="${MIG_DIR}/db" \
         POSTGRES_HOST=db POSTGRES_DB=w POSTGRES_USER=u POSTGRES_PASSWORD=p-secret \
         bash "${ENTRYPOINT}" "$@" >"${MIG_DIR}/stdout" 2>"${MIG_DIR}/stderr" || MIG_RC=$?
 }
-cc_not_started() { [[ ! -e "${MIG_DIR}/started" && ! -e "${MIG_DIR}/lib/wikantik-custom.properties" ]]; }
+cc_not_started() { [[ ! -e "${MIG_DIR}/started" && ! -e "${MIG_DIR}/conf/wikantik-custom.properties" ]]; }
 
 cc cc-deploy 0 0 -- contract-check deploy 2.8.0
 [[ "${MIG_RC}" == 0 ]] || fail "contract-check deploy ok: rc=${MIG_RC}: $(cat "${MIG_DIR}/stderr")"
@@ -388,44 +409,16 @@ for d in mig-unset mig-apply mig-check-pending mig-cmd; do
 done
 ok "no password in migration output"
 
-# SIGTERM drains first (blue/green lease mode): the stop listener jar must be built into the
-# image's lib/ and named in server.xml. The source-level checks always run; the image check runs
-# when WIKANTIK_TEST_IMAGE names a built image (docker build -t wikantik:stagec-test .).
-test_ha_drain_listener_in_image() {
-    # shellcheck disable=SC2016  # a literal ${CATALINA_HOME} in the Dockerfile
-    grep -qF 'wikantik-tomcat-listener.jar ${CATALINA_HOME}/lib/' "${REPO_ROOT}/Dockerfile" \
-        || fail "Dockerfile does not copy the stop listener jar into lib/"
-    grep -qF -- '-pl wikantik-war,wikantik-tomcat-listener' "${REPO_ROOT}/Dockerfile" \
-        || fail "Dockerfile does not build the stop listener module"
-    grep -q 'com.wikantik.tomcat.HaDrainListener' "${REPO_ROOT}/docker/config/server.xml" \
-        || fail "docker/config/server.xml lacks the HaDrainListener line"
-    if [[ -n "${WIKANTIK_TEST_IMAGE:-}" ]]; then
-        docker run --rm --entrypoint sh "${WIKANTIK_TEST_IMAGE}" -c \
-            'ls $CATALINA_HOME/lib/wikantik-tomcat-listener.jar && grep -q HaDrainListener $CATALINA_HOME/conf/server.xml' \
-            >/dev/null || fail "image ${WIKANTIK_TEST_IMAGE} lacks the stop listener jar or its server.xml line"
-        ok "image ${WIKANTIK_TEST_IMAGE} carries the stop listener jar and server.xml line"
-    fi
-}
-# Dockerfile.dev copies the same server.xml but never installs the jar: it must strip the listener line.
-grep -qE "sed -i '/HaDrainListener/d'.*conf/server.xml" "${REPO_ROOT}/Dockerfile.dev" \
-    || fail "Dockerfile.dev does not strip HaDrainListener from its server.xml"
-test_ha_drain_listener_in_image
-ok "HaDrainListener is built, copied into lib/ and declared in server.xml"
-
-# Behind a proxy, RemoteIpValve resolves the client address (CF-Connecting-IP) only for the duration of the
-# request and restores the proxy's when the pipeline returns; AccessLogValve writes its line afterwards, so it
-# logs the proxy unless it reads the request attributes RemoteIpValve leaves behind (seen in the blue/green e2e:
-# every request logged as the Caddy container). Both the container and the bare-metal server.xml carry the valve.
-for sx in docker/config/server.xml wikantik-war/src/main/config/tomcat/Tomcat-server.xml.template; do
-    valve="$(awk '/<Valve className="org.apache.catalina.valves.AccessLogValve"/{f=1} f{print} f && /\/>/{exit}' "${REPO_ROOT}/${sx}")"
-    [[ -n "${valve}" ]] || fail "${sx} has no AccessLogValve"
-    grep -q 'requestAttributesEnabled="true"' <<<"${valve}" \
-        || fail "${sx}: AccessLogValve lacks requestAttributesEnabled=\"true\" (it would log the proxy, not the client)"
-done
-ok "AccessLogValve logs the client address RemoteIpValve resolved (requestAttributesEnabled) in both server.xml files"
+# With WIKANTIK_TEST_IMAGE naming a built image: it holds the application, and none of the "java -jar" launcher.
+if [[ -n "${WIKANTIK_TEST_IMAGE:-}" ]]; then
+    docker run --rm --entrypoint sh "${WIKANTIK_TEST_IMAGE}" -c \
+        'test -d /opt/wikantik/app/WEB-INF/lib && test -f /opt/wikantik/conf/log4j2.xml && ! test -e /opt/wikantik/app/org' \
+        || fail "image ${WIKANTIK_TEST_IMAGE} lacks the application or serves the launcher classes"
+    ok "image ${WIKANTIK_TEST_IMAGE} carries the application"
+fi
 
 # A local build must say what it is: without its own version label the image inherits the base image's
-# org.opencontainers.image.version (the tomcat image's Ubuntu "26.04"), which bin/bluegreen.sh shows as the slot
+# org.opencontainers.image.version (Ubuntu's "26.04"), which bin/bluegreen.sh shows as the slot
 # version. The release workflow's --label overrides it with the release X.Y.Z.
 grep -qE '^ARG WIKANTIK_VERSION=dev$' "${REPO_ROOT}/Dockerfile" \
     || fail "Dockerfile lacks ARG WIKANTIK_VERSION=dev"
@@ -444,9 +437,9 @@ REPLICA_PROPS="${REPO_ROOT}/docker/config/replica.properties"
 [[ -s "${REPLICA_PROPS}" ]] || fail "docker/config/replica.properties missing or empty"
 rep() { # rep <name> [VAR=val ...] - render with the repo's replica.properties; sets REP_RC, REP_DIR
     REP_DIR="${TMP}/$1"; shift
-    mkdir -p "${REP_DIR}/lib" "${REP_DIR}/conf" "${REP_DIR}/webapps"
+    mkdir -p "${REP_DIR}"
     REP_RC=0
-    env -i PATH="${PATH}" CATALINA_HOME="${REP_DIR}" WIKANTIK_REPLICA_PROPERTIES="${REPLICA_PROPS}" \
+    env -i PATH="${PATH}" WIKANTIK_HOME="${REP_DIR}" WIKANTIK_REPLICA_PROPERTIES="${REPLICA_PROPS}" \
         POSTGRES_HOST=db POSTGRES_DB=w POSTGRES_USER=u POSTGRES_PASSWORD=p "$@" \
         bash "${ENTRYPOINT}" touch "${REP_DIR}/started" >"${REP_DIR}/stdout" 2>"${REP_DIR}/stderr" || REP_RC=$?
 }
@@ -460,7 +453,7 @@ REP_OPTS=(WIKANTIK_SSO_ENABLED=true WIKANTIK_SSO_OIDC_CLIENT_SECRET=sso-x MAIL_S
           MAIL_SMTP_ACCOUNT=acct MAIL_SMTP_PASSWORD=mail-x WIKANTIK_ANALYTICS_WEBSITE_ID=site
           WIKANTIK_ANALYTICS_UPSTREAM=http://umami.example.invalid WIKANTIK_ANALYTICS_READBACK_URL=jdbc:x
           WIKANTIK_INDEXNOW_API_KEY=ink WIKANTIK_CONNECTORS_CRYPTO_KEY=ck WIKANTIK_DENSE_BACKEND=lucene-hnsw)
-CUSTOM=lib/wikantik-custom.properties
+CUSTOM=conf/wikantik-custom.properties
 
 rep rep-unset
 cmp -s "${TMP}/unset/${CUSTOM}" "${REP_DIR}/${CUSTOM}" || fail "unset WIKANTIK_REPLICA changed the baseline render"
@@ -469,9 +462,7 @@ cmp -s "${TMP}/unset/${CUSTOM}" "${REP_DIR}/${CUSTOM}" || fail "WIKANTIK_REPLICA
 rep rep-off "${REP_OPTS[@]}"
 rep rep-off-false "${REP_OPTS[@]}" WIKANTIK_REPLICA=false
 cmp -s "${TMP}/rep-off/${CUSTOM}" "${REP_DIR}/${CUSTOM}" || fail "WIKANTIK_REPLICA=false changed a render with options set"
-for f in lib/wikantik-mcp.properties conf/Catalina/localhost/ROOT.xml; do
-    cmp -s "${TMP}/unset/${f}" "${TMP}/rep-false/${f}" || fail "WIKANTIK_REPLICA=false changed ${f}"
-done
+cmp -s "${TMP}/unset/conf/wikantik-mcp.properties" "${TMP}/rep-false/conf/wikantik-mcp.properties" || fail "WIKANTIK_REPLICA=false changed conf/wikantik-mcp.properties"
 ok "WIKANTIK_REPLICA unset, empty or false leaves the rendered files byte-identical"
 
 rep rep-on "${REP_OPTS[@]}" WIKANTIK_REPLICA=true
@@ -479,9 +470,7 @@ rep rep-on "${REP_OPTS[@]}" WIKANTIK_REPLICA=true
 cmp -s <(cat "${TMP}/rep-off/${CUSTOM}"; printf '\n'; cat "${REPLICA_PROPS}") "${REP_DIR}/${CUSTOM}" \
     || fail "WIKANTIK_REPLICA=true must append replica.properties (after a blank line) to the otherwise unchanged render, last:
 $(diff <(cat "${TMP}/rep-off/${CUSTOM}"; printf '\n'; cat "${REPLICA_PROPS}") "${REP_DIR}/${CUSTOM}" | head -20)"
-for f in lib/wikantik-mcp.properties conf/Catalina/localhost/ROOT.xml; do
-    cmp -s "${TMP}/rep-off/${f}" "${REP_DIR}/${f}" || fail "WIKANTIK_REPLICA=true changed ${f}"
-done
+cmp -s "${TMP}/rep-off/conf/wikantik-mcp.properties" "${REP_DIR}/conf/wikantik-mcp.properties" || fail "WIKANTIK_REPLICA=true changed conf/wikantik-mcp.properties"
 grep -qi 'replica' "${REP_DIR}/stdout" || fail "replica mode is not announced on stdout"
 ok "WIKANTIK_REPLICA=true appends replica.properties after everything else and changes nothing else"
 

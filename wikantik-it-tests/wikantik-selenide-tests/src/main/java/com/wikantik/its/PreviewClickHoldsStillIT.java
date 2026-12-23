@@ -293,7 +293,7 @@ public class PreviewClickHoldsStillIT extends WithIntegrationTestSetup {
             }, 200);
             """;
 
-        // Under heavy parallel-IT load (--parallel N runs four Cargo Tomcats +
+        // Under heavy parallel-IT load (--parallel N runs four wikis +
         // four Postgres + a headless Chrome on one host) the browser's JS event
         // loop can starve, so the measure script above polls for the caret to
         // render and may take a few seconds to call back. Raise WebDriver's

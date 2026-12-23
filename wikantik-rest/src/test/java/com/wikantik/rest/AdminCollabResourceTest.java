@@ -48,8 +48,6 @@ import org.mockito.Mockito;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -261,11 +259,10 @@ class AdminCollabResourceTest {
     /** {@code /admin/collab/*} sits under {@link AdminAuthFilter}'s {@code /admin/*}: a non-admin never reaches it. */
     @Test
     void nonAdminIs403() throws Exception {
-        final String xml = Files.readString( Path.of( "..", "wikantik-war", "src", "main", "webapp", "WEB-INF",
-            "web.xml" ), StandardCharsets.UTF_8 );
-        assertTrue( xml.contains( "<servlet-class>com.wikantik.rest.AdminCollabResource</servlet-class>" ) );
-        assertTrue( xml.replaceAll( "\\s+", "" ).contains( "<servlet-name>AdminCollabResource</servlet-name>"
-            + "<url-pattern>/admin/collab/*</url-pattern>" ), "mapped under /admin/*" );
+        final List< SurfaceInventory.Declaration > servlets = SurfaceInventory.servlets();
+        assertTrue( servlets.stream().anyMatch( s -> s.className().equals( "com.wikantik.rest.AdminCollabResource" ) ) );
+        assertTrue( servlets.stream().anyMatch( s -> s.name().equals( "AdminCollabResource" )
+                && s.patterns().contains( "/admin/collab/*" ) ), "mapped under /admin/*" );
 
         final TestEngine engine = new TestEngine( TestEngine.getTestProperties() );
         try {

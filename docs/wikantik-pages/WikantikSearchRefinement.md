@@ -45,7 +45,7 @@ Two other evaluation surfaces complement it. The nightly runner scores the `core
 Prerequisite: a wiki running somewhere you can reach. Local dev is easiest:
 
 ```bash
-tomcat/tomcat-11/bin/startup.sh
+bin/local-app.sh start
 ```
 
 Then:

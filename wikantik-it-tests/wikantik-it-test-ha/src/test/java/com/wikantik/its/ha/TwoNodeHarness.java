@@ -27,8 +27,8 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
@@ -36,20 +36,16 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Stream;
 
 /**
- * Two Wikantik nodes in lease mode, {@code blue} and {@code green}, on one database and one page folder: each its own
- * Tomcat ({@code CATALINA_BASE} under {@code target/ha/<node>}) over the Tomcat home the build installs, run in the
- * foreground with {@code catalina.sh run} so the test can SIGKILL, SIGTERM and restart it the way compose would.
+ * Two Wikantik nodes in lease mode, {@code blue} and {@code green}, on one database and one page folder. Each is its own
+ * process, started in the foreground by {@code bin/wikantik-run.sh} as the container image starts it, so the test can
+ * SIGKILL, SIGTERM and restart it the way compose would.
  *
- * <p>Each base holds Tomcat's {@code conf/} with the container image's files over it ({@code docker/config/server.xml}
- * with the node's port and the drain listener pointed at it, {@code docker/config/catalina.properties} and the
- * {@code Tomcat-context.xml.template} the image installs as {@code context.xml}), {@code lib/} (the Postgres driver and the drain listener),
- * {@code webapps/ROOT} (the exploded IT WAR) and {@code conf/Catalina/localhost/ROOT.xml} (the IT database pool). The
- * engine reads {@code it-ha-cascade.properties} and a per-node cascade file (the shared {@code target/ha/pages}, its
- * own {@code target/ha/<node>/work}); the ha keys come as {@code -D} flags. Output goes to {@code target/ha/<node>.log},
- * appended across restarts.
+ * <p>Both run the module's exploded WAR. Each has its own folder {@code target/ha/<node>}: {@code conf/} (the settings
+ * folder, first on the class path), {@code work/} and {@code logs/}. The engine reads {@code it-ha-cascade.properties}
+ * and a per-node cascade file (the shared {@code target/ha/pages}, the node's own work folder); the ha keys come as
+ * {@code -D} flags. Output goes to {@code target/ha/<node>.log}, appended across restarts.
  */
 public final class TwoNodeHarness implements AutoCloseable {
 
@@ -60,7 +56,8 @@ public final class TwoNodeHarness implements AutoCloseable {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds( 10 );
 
     private final Path dir;
-    private final Path catalinaHome;
+    private final Path runScript;
+    private final Path webapp;
     private final Path cascade;
     private final Map< String, Integer > ports;
     private final String authorization;
@@ -69,35 +66,32 @@ public final class TwoNodeHarness implements AutoCloseable {
             .followRedirects( HttpClient.Redirect.NEVER ).build();
     private final Thread reaper = new Thread( this::killAll, "ha-harness-reaper" );
 
-    private TwoNodeHarness( final Path dir, final Path catalinaHome, final Path cascade, final Map< String, Integer > ports,
+    private TwoNodeHarness( final Path dir, final Path runScript, final Path webapp, final Path cascade,
+                            final Map< String, Integer > ports,
                             final String user, final String password ) {
         this.dir = dir;
-        this.catalinaHome = catalinaHome;
+        this.runScript = runScript;
+        this.webapp = webapp;
         this.cascade = cascade;
         this.ports = ports;
         this.authorization = "Basic " + Base64.getEncoder()
                 .encodeToString( ( user + ":" + password ).getBytes( StandardCharsets.UTF_8 ) );
     }
 
-    /** Builds both {@code CATALINA_BASE} folders from the module's failsafe system properties; starts nothing. */
+    /** Builds both nodes' folders from the module's failsafe system properties; starts nothing. */
     public static TwoNodeHarness fromSystemProperties() throws IOException {
         final Path dir = path( "it.ha.dir" );
-        final Path home = path( "it.ha.catalina.home" );
-        if ( !Files.isRegularFile( home.resolve( "bin/catalina.sh" ) ) ) {
-            throw new IllegalStateException( "No Tomcat installed at " + home + " (the cargo tomcat-install execution)" );
+        final Path webapp = path( "it.ha.webapp" );
+        if ( !Files.isDirectory( webapp.resolve( "WEB-INF/lib" ) ) ) {
+            throw new IllegalStateException( "No exploded WAR at " + webapp );
         }
-        final TwoNodeHarness h = new TwoNodeHarness( dir, home, path( "it.ha.cascade" ),
+        final TwoNodeHarness h = new TwoNodeHarness( dir, path( "it.ha.run" ), webapp, path( "it.ha.cascade" ),
                 Map.of( BLUE, Integer.parseInt( required( "it.ha.blue.port" ) ),
                         GREEN, Integer.parseInt( required( "it.ha.green.port" ) ) ),
                 required( "it-wikantik.login.janne.username" ), required( "it-wikantik.login.janne.password" ) );
         Files.createDirectories( dir.resolve( "pages" ) );
-        final String serverXml = Files.readString( path( "it.ha.server.xml" ) );
         for ( final String node : NODES ) {
-            h.prepareBase( node, serverXml, path( "it.ha.lib" ), path( "it.ha.webapp" ) );
-            final Path conf = h.base( node ).resolve( "conf" );
-            Files.copy( path( "it.ha.catalina.properties" ), conf.resolve( "catalina.properties" ),
-                    StandardCopyOption.REPLACE_EXISTING );
-            Files.copy( path( "it.ha.context.xml" ), conf.resolve( "context.xml" ), StandardCopyOption.REPLACE_EXISTING );
+            h.prepareBase( node );
         }
         Runtime.getRuntime().addShutdownHook( h.reaper );
         return h;
@@ -111,7 +105,7 @@ public final class TwoNodeHarness implements AutoCloseable {
         return BLUE.equals( node ) ? GREEN : BLUE;
     }
 
-    /** Runs {@code catalina.sh run} for the node in the foreground with its own {@code CATALINA_BASE}. */
+    /** Runs the node in the foreground, on its own port and settings folder. */
     public void start( final String node ) throws IOException {
         start( node, Map.of() );
     }
@@ -126,24 +120,28 @@ public final class TwoNodeHarness implements AutoCloseable {
             throw new IllegalStateException( node + " is already running (pid " + running.pid() + ")" );
         }
         final Path base = base( node );
-        final ProcessBuilder pb = new ProcessBuilder( "bash", catalinaHome.resolve( "bin/catalina.sh" ).toString(), "run" );
-        final Map< String, String > env = pb.environment();
-        // An ambient wikantik_* variable would become an engine property of both nodes; JAVA_OPTS and a PID file would
-        // change how Tomcat starts.
-        env.keySet().removeIf( k -> k.toLowerCase( Locale.ROOT ).startsWith( "wikantik" ) );
-        env.remove( "JAVA_OPTS" );
-        env.remove( "CATALINA_PID" );
-        env.put( "JAVA_HOME", System.getProperty( "java.home" ) );
-        env.put( "CATALINA_HOME", catalinaHome.toString() );
-        env.put( "CATALINA_BASE", base.toString() );
-        env.put( "CATALINA_OPTS", String.join( " ",
-                "-Djava.awt.headless=true", "-Xmx1g", "-XX:+EnableDynamicAgentLoading",
-                "--add-modules=jdk.incubator.vector", "-Duser.language=en", "-Duser.region=US",
+        final List< String > command = new ArrayList<>( List.of( "bash", runScript.toString(), webapp.toString(),
+                base.resolve( "conf" ).toString(), "-Dwikantik.it.run=" + base, "-Dserver.port=" + port( node ),
                 "-Dwikantik.custom.cascade.1=" + cascade, "-Dwikantik.custom.cascade.2=" + base.resolve( "node.properties" ),
                 "-Dwikantik.ha.mode=lease", "-Dwikantik.ha.holderId=" + node,
-                "-Dwikantik.ha.probeUrl=http://127.0.0.1:" + port( node ) + "/api/health" )
-                + properties.entrySet().stream().map( e -> " -D" + e.getKey() + "=" + e.getValue() )
-                        .collect( java.util.stream.Collectors.joining() ) );
+                "-Dwikantik.ha.probeUrl=http://127.0.0.1:" + port( node ) + "/api/health",
+                "-Dwikantik.proxy.remoteIpHeader=X-Forwarded-For" ) );
+        properties.forEach( ( key, value ) -> command.add( "-D" + key + "=" + value ) );
+        final ProcessBuilder pb = new ProcessBuilder( command );
+        final Map< String, String > env = pb.environment();
+        // An ambient wikantik_* variable would become an engine property of both nodes, and java options would change them.
+        env.keySet().removeIf( k -> k.toLowerCase( Locale.ROOT ).startsWith( "wikantik" ) );
+        env.remove( "CATALINA_OPTS" );
+        env.put( "JAVA_OPTS", "-Djava.awt.headless=true -Xmx1g -XX:+EnableDynamicAgentLoading"
+                + " -Duser.language=en -Duser.region=US" );
+        env.put( "JAVA_HOME", System.getProperty( "java.home" ) );
+        env.put( "POSTGRES_HOST", "localhost" );
+        env.put( "POSTGRES_PORT", required( "it.db.port" ) );
+        env.put( "POSTGRES_DB", required( "it.db.name" ) );
+        env.put( "POSTGRES_USER", required( "it.db.user" ) );
+        env.put( "POSTGRES_PASSWORD", required( "it.db.password" ) );
+        env.put( "POSTGRES_POOL_MAX_TOTAL", "10" );
+        env.put( "POSTGRES_POOL_MAX_IDLE", "5" );
         pb.redirectErrorStream( true );
         pb.redirectOutput( ProcessBuilder.Redirect.appendTo( log( node ).toFile() ) );
         try ( OutputStream out = Files.newOutputStream( log( node ), java.nio.file.StandardOpenOption.CREATE,
@@ -163,7 +161,7 @@ public final class TwoNodeHarness implements AutoCloseable {
         }
     }
 
-    /** SIGTERM ({@code destroy}): Tomcat stops, and the drain listener hands over first. Does not wait. */
+    /** SIGTERM ({@code destroy}): the node hands over, then stops. Does not wait. */
     public void term( final String node ) {
         process( node ).destroy();
     }
@@ -278,25 +276,13 @@ public final class TwoNodeHarness implements AutoCloseable {
         return dir.resolve( node );
     }
 
-    private void prepareBase( final String node, final String serverXmlTemplate, final Path lib, final Path webapp )
-            throws IOException {
+    private void prepareBase( final String node ) throws IOException {
         final Path base = base( node );
-        for ( final String sub : List.of( "conf/Catalina/localhost", "lib", "logs", "temp", "webapps", "work" ) ) {
+        for ( final String sub : List.of( "conf", "logs", "work" ) ) {
             Files.createDirectories( base.resolve( sub ) );
         }
-        try ( Stream< Path > conf = Files.list( catalinaHome.resolve( "conf" ) ) ) {
-            for ( final Path f : conf.filter( Files::isRegularFile ).toList() ) {
-                Files.copy( f, base.resolve( "conf" ).resolve( f.getFileName() ), StandardCopyOption.REPLACE_EXISTING );
-            }
-        }
-        Files.writeString( base.resolve( "conf/server.xml" ), serverXml( serverXmlTemplate, port( node ) ) );
-        try ( Stream< Path > jars = Files.list( lib ) ) {
-            for ( final Path jar : jars.filter( p -> p.toString().endsWith( ".jar" ) ).toList() ) {
-                Files.copy( jar, base.resolve( "lib" ).resolve( jar.getFileName() ), StandardCopyOption.REPLACE_EXISTING );
-            }
-        }
-        copyTree( webapp, base.resolve( "webapps/ROOT" ) );
-        Files.writeString( base.resolve( "conf/Catalina/localhost/ROOT.xml" ), contextXml() );
+        // The operator's settings file: unlike the other modules, and like production, the MCP endpoints need a key.
+        Files.writeString( base.resolve( "conf/wikantik-mcp.properties" ), "mcp.access.allowUnrestricted = false\n" );
 
         final Properties p = new Properties();
         p.setProperty( "wikantik.fileSystemProvider.pageDir", dir.resolve( "pages" ).toString() );
@@ -311,62 +297,8 @@ public final class TwoNodeHarness implements AutoCloseable {
         }
     }
 
-    /** The container image's server.xml with the node's port; fails if the file no longer has the expected shape. */
-    static String serverXml( final String template, final int port ) {
-        return replaceOnce( replaceOnce( replaceOnce( template,
-                "port=\"8080\"", "port=\"" + port + "\"" ),
-                "http://127.0.0.1:8080/api/health/drain", "http://127.0.0.1:" + port + "/api/health/drain" ),
-                "${wikantik.proxy.remoteIpHeader}", "X-Forwarded-For" );
-    }
-
-    private static String replaceOnce( final String text, final String from, final String to ) {
-        final int at = text.indexOf( from );
-        if ( at < 0 || text.indexOf( from, at + 1 ) >= 0 ) {
-            throw new IllegalStateException( "docker/config/server.xml must contain exactly one " + from );
-        }
-        return text.replace( from, to );
-    }
-
-    private static String contextXml() {
-        final String url = "jdbc:postgresql://localhost:" + required( "it.db.port" ) + "/" + required( "it.db.name" );
-        return """
-                <?xml version="1.0" encoding="UTF-8"?>
-                <Context>
-                  <Resource name="jdbc/WikiDatabase" auth="Container" type="javax.sql.DataSource"
-                            factory="org.apache.tomcat.dbcp.dbcp2.BasicDataSourceFactory"
-                            driverClassName="org.postgresql.Driver" url="%s" username="%s" password="%s"
-                            maxTotal="10" maxIdle="5" maxWaitMillis="5000"/>
-                </Context>
-                """.formatted( xml( url ), xml( required( "it.db.user" ) ), xml( required( "it.db.password" ) ) );
-    }
-
-    private static String xml( final String s ) {
-        return s.replace( "&", "&amp;" ).replace( "\"", "&quot;" ).replace( "<", "&lt;" ).replace( ">", "&gt;" );
-    }
-
-    private static void copyTree( final Path from, final Path to ) throws IOException {
-        if ( !Files.isRegularFile( from.resolve( "WEB-INF/web.xml" ) ) ) {
-            throw new IllegalStateException( "No exploded WAR at " + from );
-        }
-        try ( Stream< Path > all = Files.walk( from ) ) {
-            for ( final Path src : all.toList() ) {
-                final Path dst = to.resolve( from.relativize( src ).toString() );
-                if ( Files.isDirectory( src ) ) {
-                    Files.createDirectories( dst );
-                } else {
-                    Files.copy( src, dst, StandardCopyOption.REPLACE_EXISTING );
-                }
-            }
-        }
-    }
-
     private static Path path( final String property ) {
-        final String value = required( property );
-        if ( value.chars().anyMatch( Character::isWhitespace ) ) {
-            // catalina.sh evaluates CATALINA_OPTS word by word
-            throw new IllegalStateException( property + " must not contain whitespace: " + value );
-        }
-        return Path.of( value ).toAbsolutePath().normalize();
+        return Path.of( required( property ) ).toAbsolutePath().normalize();
     }
 
     private static String required( final String property ) {

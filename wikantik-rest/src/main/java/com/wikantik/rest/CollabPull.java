@@ -154,7 +154,7 @@ final class CollabPull implements PullWaiter, AsyncListener {
         try {
             ac = request.startAsync();
         } catch( final IllegalStateException e ) {
-            // a filter on the chain is not async-supported (ApiFilterChainAsyncTest guards web.xml); the session still
+            // a filter on the chain is not async-supported (ApiFilterChainAsyncTest guards WikiFilters); the session still
             // holds the waiter, which its timeout answers into nothing
             LOG.error( "collab: cannot park the long-poll of {}: {}", waiter.participantId, e.getMessage(), e );
             CollabWire.write( response, CollabWire.reason( 500, "async-unsupported" ) );

@@ -42,7 +42,7 @@ SPA paths to `/index.html` so React Router can take over. The site root `/` (and
 front page in place, and `/wiki` and `/wiki/` redirect 301 to `/`; `/graph` redirects 301 to `/page-graph`.
 
 The route lists live in `SpaRoutes` (`SPA_PREFIXES`, `SPA_EXACT`) and are dual-registered: each route must
-also be a `web.xml` mapping of the filter, or the container never sends it there. They are:
+also be a pattern of the filter's registration in `WikiFilters` (and in `container-surface.json`), or the container never sends it there. They are:
 
 - **Prefix routes** (anything under): `/wiki/`, `/edit/`, `/diff/`, `/admin/`
 - **Exact routes**: `/admin`, `/admin/insights` (redundant with the `/admin/`
@@ -64,7 +64,7 @@ The full route table from `main.jsx`:
 | `/preferences` | `UserPreferencesPage` | Personal settings |
 | `/me/mentions` | `MentionsPage` | @-mention inbox |
 | `/reset-password` | `ResetPasswordPage` | Password reset flow |
-| `/login` | `LoginPage` | Login (dual-registered in web.xml + SPA_EXACT) |
+| `/login` | `LoginPage` | Login (dual-registered in `WikiFilters` + `SPA_EXACT`) |
 | `/change-password` | `ChangePasswordPage` | Forced password change flow |
 | `/admin` (index) | `OverviewDashboard` | Admin overview |
 | `/admin/users` | `AdminUsersPage` | User management |

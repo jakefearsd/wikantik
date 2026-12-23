@@ -33,7 +33,7 @@
   <properties>
     <!-- Build cache: files outside src/ that this module's tests (or build) read. See .mvn/maven-build-cache-config.xml. -->
     <maven.build.cache.input.1>../bin/db/migrations</maven.build.cache.input.1>
-    <maven.build.cache.input.2>../wikantik-war/src/main/webapp/WEB-INF/web.xml</maven.build.cache.input.2>
+    <maven.build.cache.input.2>../wikantik-war/src/main/surface/container-surface.json</maven.build.cache.input.2>
     <maven.build.cache.input.3>../wikantik-frontend/src/collab/__fixtures__</maven.build.cache.input.3>
     <!-- JaCoCo line-coverage floor (root pom coverage-check); only ever goes up, cap 0.90 -->
     <wikantik.coverage.line.minimum>0.88</wikantik.coverage.line.minimum>

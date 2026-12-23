@@ -41,31 +41,9 @@ import java.util.Set;
 
 
 /**
- * <p>Contains static methods for sending e-mails to recipients using JNDI-supplied
- * <a href="http://java.sun.com/products/javamail/">JavaMail</a>
- * Sessions supplied by a web container (preferred) or configured via
- * <code>wikantik.properties</code>; both methods are described below.
- * Because most e-mail servers require authentication,
- * for security reasons implementors are <em>strongly</em> encouraged to use
- * container-managed JavaMail Sessions so that passwords are not exposed in
- * <code>wikantik.properties</code>.</p>
- * <p>To enable e-mail functions within JSPWiki, administrators must do three things:
- * ensure that the required JavaMail JARs are on the runtime classpath, configure
- * JavaMail appropriately, and (recommended) configure the JNDI JavaMail session factory.</p>
- * <strong>JavaMail runtime JARs</strong>
- * <p>The first step is easy: JSPWiki bundles
- * recent versions of the required JavaMail <code>mail.jar</code> and
- * <code>activation.jar</code> into the JSPWiki WAR file; so, out of the box
- * this is already taken care of. However, when using JNDI-supplied
- * Session factories, these should be moved, <em>not copied</em>, to a classpath location
- * where the JARs can be shared by both the JSPWiki webapp and the container. For example,
- * Tomcat 5 provides the directory <code><var>$CATALINA_HOME</var>/common/lib</code>
- * for storage of shared JARs; move <code>mail.jar</code> and <code>activation.jar</code>
- * there instead of keeping them in <code>/WEB-INF/lib</code>.</p>
+ * <p>Sends e-mail through JavaMail, configured in the wiki's settings file.</p>
  * <strong>JavaMail configuration</strong>
- * <p>Regardless of the method used for supplying JavaMail sessions (JNDI container-managed
- * or via <code>wikantik.properties</code>, JavaMail needs certain properties
- * set in order to work correctly. Configurable properties are these:</p>
+ * <p>JavaMail needs certain properties set in order to work correctly. Configurable properties are these:</p>
  * <table border="1">
  *   <tr>
  *     <th>Property</th>
@@ -131,58 +109,9 @@ import java.util.Set;
  *   </tr>
  * </table>
  * <p>*These defaults apply only if the stand-alone Session factory is used
- * (that is, these values are obtained from <code>wikantik.properties</code>).
- * If using a container-managed JNDI Session factory, the container will
- * likely supply its own default values, and you should probably override
- * them (see the next section).</p>
- * <strong>Container JNDI Session factory configuration</strong>
- * <p>You are strongly encouraged to use a container-managed JNDI factory for
- * JavaMail sessions, rather than configuring JavaMail through <code>wikantik.properties</code>.
- * To do this, you need to two things: uncomment the <code>&lt;resource-ref&gt;</code> block
- * in <code>/WEB-INF/web.xml</code> that enables container-managed JavaMail, and
- * configure your container's JavaMail resource factory. The <code>web.xml</code>
- * part is easy: just uncomment the section that looks like this:</p>
- * <pre>&lt;resource-ref&gt;
- *   &lt;description>Resource reference to a container-managed JNDI JavaMail factory for sending e-mails.&lt;/description&gt;
- *   &lt;res-ref-name>mail/Session&lt;/res-ref-name&gt;
- *   &lt;res-type>jakarta.mail.Session&lt;/res-type&gt;
- *   &lt;res-auth>Container&lt;/res-auth&gt;
- * &lt;/resource-ref&gt;</pre>
- * <p>To configure your container's resource factory, follow the directions supplied by
- * your container's documentation. For example, the
- * <a href="http://tomcat.apache.org/tomcat-5.5-doc/jndi-resources-howto.html#JavaMail%20Sessions">Tomcat
- * 5.5 docs</a> state that you need a properly configured <code>&lt;Resource&gt;</code>
- * element inside the JSPWiki webapp's <code>&lt;Context&gt;</code> declaration. Here's an example shows
- * how to do it:</p>
- * <pre>&lt;Context ...&gt;
- * ...
- * &lt;Resource name="mail/Session" auth="Container"
- *           type="jakarta.mail.Session"
- *           mail.smtp.host="127.0.0.1"/&gt;
- *           mail.smtp.port="25"/&gt;
- *           mail.smtp.account="your-account-name"/&gt;
- *           mail.smtp.password="your-password"/&gt;
- *           mail.from="Snoop Dogg &lt;snoop@dogg.org&gt;"/&gt;
- *           mail.smtp.timeout="5000"/&gt;
- *           mail.smtp.connectiontimeout="5000"/&gt;
- *           mail.smtp.starttls.enable="true"/&gt;
- * ...
- * &lt;/Context&gt;</pre>
- * <p>Note that with Tomcat (and most other application containers) you can also declare the JavaMail
- * JNDI factory as a global resource, shared by all applications, instead of as a local JSPWiki
- * resource as we have done here. For example, the following entry in
- * <code><var>$CATALINA_HOME</var>/conf/server.xml</code> creates a global resource:</p>
- * <pre>&lt;GlobalNamingResources&gt;
- *   &lt;Resource name="mail/Session" auth="Container"
- *             type="jakarta.mail.Session"
- *             ...
- *             mail.smtp.starttls.enable="true"/&gt;
- * &lt;/GlobalNamingResources&gt;</pre>
- * <p>This approach &#8212; creating a global JNDI resource &#8212; yields somewhat decreased
- * deployment complexity because the JSPWiki webapp no longer needs its own JavaMail resource
- * declaration. However, it is slightly less secure because it means that all other applications
- * can now obtain a JavaMail session if they want to. In many cases, this <em>is</em> what
- * you want.</p>
+ * (that is, these values are obtained from <code>wikantik.properties</code>).</p>
+ * <p>A JNDI Session factory is tried first. The application binds none, so the
+ * stand-alone factory is what a deployment uses.</p>
  * <p>Thread safety: the resolved sender address and the "JNDI is unavailable" flag are process-wide statics
  * that are set at most once, idempotently, without locking; every thread derives the same values.</p>
  */

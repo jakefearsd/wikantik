@@ -23,8 +23,8 @@ runbook:
   - The intent in plain English ("delete a page", "list backlinks", "verify a user")
   - Whether you need a write or read endpoint
   steps:
-  - Grep `wikantik-war/src/main/webapp/WEB-INF/web.xml` for the URL pattern — the
-    servlet-mapping blocks name every Resource and its prefix (`/api/*` and `/admin/*`;
+  - Grep `wikantik-war/src/main/java/com/wikantik/boot/WikiServlets.java` for the URL
+    pattern — the `add(...)` calls name every Resource and its prefix (`/api/*` and `/admin/*`;
     the ontology, feed, SCIM and tool endpoints are mapped elsewhere)
   - Open the matching `*Resource.java` in `wikantik-rest/src/main/java/com/wikantik/rest/`
   - The `doGet`/`doPost`/`doPut`/`doPatch`/`doDelete` overrides reveal the method
@@ -38,7 +38,7 @@ runbook:
     status, message}'
   pitfalls:
   - Don't guess the endpoint by analogy ("I've used /api/pages so /api/users must
-    exist") — confirm via web.xml
+    exist") — confirm in WikiServlets
   - Permission checks are per-action — `view`, `edit`, `delete`, `rename` are different;
     an endpoint that requires `edit` will 403 a `view`-only session
   - /admin/* endpoints are guarded by AdminAuthFilter, which wants AllPermission (the
@@ -62,7 +62,7 @@ runbook:
 
 The `/api/*` surface is wide and grows organically. Most agents over-rely
 on search to find endpoints, when the truth is two greps away in
-`web.xml`.
+`WikiServlets`.
 
 For the parameters, response fields, errors and rate limits of an endpoint, read its section of the generated [WikantikHttpApiReference](WikantikHttpApiReference) before opening any Java source.
 
@@ -74,14 +74,14 @@ before recommending it.
 
 ## Context
 
-`wikantik-war/src/main/webapp/WEB-INF/web.xml` is the contract: every
-servlet (every `*Resource.java`) has both a `<servlet>` declaration and
-a `<servlet-mapping>`. The mapping shows the URL pattern; the
-declaration shows the implementation class. Together they answer
-"is there an endpoint for X" with full certainty. As of 2.4.56 the file maps:
+`wikantik-war/src/main/java/com/wikantik/boot/WikiServlets.java` is the
+contract: every servlet (every `*Resource.java`) is registered there with
+one `add(...)` call that names its class and URL patterns, which answers
+"is there an endpoint for X" with full certainty. The MCP and tool servers
+add their own endpoints from their listeners. The registrations are:
 
-- **`/api/*`** — 36 servlets (38 URL patterns; `SelfApiKeysResource` and `ExportResource` carry two each). Reader and editor operations such as `/api/pages/*`, `/api/search`, `/api/backlinks/*` and `/api/changes`, plus the agent-facing `/api/bundle`, `/api/briefing` and `/api/pages/for-agent/*`.
-- **`/admin/*`** — 29 servlets (37 URL patterns) for the operator surfaces; `docs/admin/AdminPanel.md` in the repository maps each admin screen to its route.
+- **`/api/*`** — Reader and editor operations such as `/api/pages/*`, `/api/search`, `/api/backlinks/*` and `/api/changes`, plus the agent-facing `/api/bundle`, `/api/briefing` and `/api/pages/for-agent/*`.
+- **`/admin/*`** — servlets for the operator surfaces; `docs/admin/AdminPanel.md` in the repository maps each admin screen to its route.
 - **Mapped elsewhere:** the public ontology endpoints (`/sparql`, `/id/*`, `/export/*`), `/feed.xml`, `/sitemap.xml`, `/attach/*`, `/metrics`, `/scim/v2/*`, the OpenAPI tool server at `/tools/*` and the two MCP endpoints.
 
 Sub-paths are handled inside a single servlet, because a servlet cannot match a variable in the middle of a path. For example `POST /api/pages/{name}/rename` is dispatched by `PageResource.doPost`, not by a separate servlet mapped under `/api/pages/{name}/...`.
@@ -106,7 +106,7 @@ Several layers sit in front of the servlet:
 ## Walkthrough
 
 The frontmatter `steps` are the canonical procedure. The order matters:
-web.xml first (it tells you whether the endpoint exists at all), then
+WikiServlets first (it tells you whether the endpoint exists at all), then
 the Resource (it tells you the method and permission), then the body
 (it tells you the response shape). Only then write the `curl` or client
 call, and test it as the weakest principal that should succeed and as an

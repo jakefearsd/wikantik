@@ -1,6 +1,6 @@
 // Context path prefix injected by SpaRoutingFilter at index.html serve time.
 // Empty string for root-context deployments (production), e.g.
-// "/wikantik-it-test-custom" for the selenide IT suite's cargo-launched WAR.
+// "/wikantik-it-test-custom" for the selenide IT suite's wiki.
 // Without this, absolute API paths like "/api/pages" miss the context and 404.
 const BASE = (typeof window !== 'undefined' && window.__WIKANTIK_BASE__) || '';
 

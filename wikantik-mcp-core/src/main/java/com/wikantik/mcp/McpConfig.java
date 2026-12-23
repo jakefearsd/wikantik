@@ -18,19 +18,17 @@
  */
 package com.wikantik.mcp;
 
+import com.wikantik.util.LayeredProperties;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.Properties;
 
 /**
  * Loads MCP server configuration from classpath properties files.
  *
  * <p>Defaults are loaded from {@code /wikantik-mcp.properties} inside the JAR. An optional
- * override file with the same name on the thread-context classloader's classpath (e.g.
- * {@code tomcat/lib/wikantik-mcp.properties}) is overlaid on top, allowing configuration
+ * override file with the same name in the operator's settings folder is overlaid on top, allowing configuration
  * without code changes.</p>
  */
 public class McpConfig {
@@ -49,32 +47,12 @@ public class McpConfig {
     /**
      * Creates a config by loading bundled defaults and overlaying any classpath override.
      *
-     * <p>In a standard Tomcat deployment the webapp classloader finds the JAR-bundled
-     * defaults first. The parent classloader (Tomcat's "common" loader, which includes
-     * {@code tomcat/lib/}) is checked separately so that admin overrides placed in
-     * {@code tomcat/lib/wikantik-mcp.properties} are overlaid on top of the defaults.</p>
+     * <p>The operator's settings folder comes first on the class path and wins ({@link LayeredProperties}).</p>
      */
-    @SuppressWarnings( "PMD.CompareObjectsWithEquals" ) // ClassLoader identity, not equality — we skip only the exact same loader instances.
     public McpConfig() {
-        props = new Properties();
-        final ClassLoader ownCl = McpConfig.class.getClassLoader();
-        if ( ownCl != null ) {
-            loadFromClasspath( ownCl, props );
-        }
-
-        // Overlay from the parent classloader (e.g. Tomcat's common classloader
-        // which includes tomcat/lib/) so admin-placed overrides take effect.
-        final ClassLoader parent = ownCl != null ? ownCl.getParent() : null;
-        if ( parent != null ) {
-            loadFromClasspath( parent, props );
-        }
-
-        // Also check TCCL for non-standard deployment models where
-        // the thread context classloader differs from both of the above.
-        final ClassLoader tccl = Thread.currentThread().getContextClassLoader();
-        if ( tccl != null && tccl != ownCl && tccl != parent ) {
-            loadFromClasspath( tccl, props );
-        }
+        final ClassLoader own = McpConfig.class.getClassLoader();
+        props = LayeredProperties.load( RESOURCE_NAME, own, own == null ? null : own.getParent(),
+                Thread.currentThread().getContextClassLoader() );
     }
 
     /**
@@ -221,16 +199,6 @@ public class McpConfig {
         } catch ( final NumberFormatException e ) {
             LOG.warn( "{}={} is not an integer — falling back to default {}", key, raw, defaultValue );
             return defaultValue;
-        }
-    }
-
-    private static void loadFromClasspath( final ClassLoader cl, final Properties target ) {
-        try ( InputStream is = cl.getResourceAsStream( RESOURCE_NAME ) ) {
-            if ( is != null ) {
-                target.load( is );
-            }
-        } catch ( final IOException e ) {
-            LOG.warn( "Could not load {}: {}", RESOURCE_NAME, e.getMessage() );
         }
     }
 }

@@ -1,6 +1,6 @@
 ---
 name: local-setup
-description: Use when setting up Wikantik on a fresh clone (database, WAR build, first Tomcat deploy) or applying database migrations by hand, e.g. against production
+description: Use when setting up Wikantik on a fresh clone (database, WAR build, first local deploy) or applying database migrations by hand, e.g. against production
 ---
 
 # Local setup and manual migrations
@@ -23,25 +23,21 @@ sudo -u postgres DB_NAME=wikantik DB_APP_USER=wikantik \
 # 2. Build the WAR (also builds the React frontend via npm automatically)
 mvn clean install -DskipTests -T 1C
 
-# 3. Bootstrap — downloads Tomcat if absent, copies and patches config templates,
-#    removes stale files, deploys the WAR. deploy-local.sh also runs migrate.sh
-#    so any pending migrations get applied on every redeploy.
+# 3. First deploy. The first run copies .env.example to .env and exits: set
+#    POSTGRES_PASSWORD in .env and run it again. It then creates the missing
+#    settings files in run/conf, installs the WAR, runs migrate.sh, seeds the
+#    admin account and starts the wiki.
 bin/deploy-local.sh
-
-# 4. deploy-local.sh renders ROOT.xml and wikantik-custom.properties from .env —
-#    on the very first run it copies .env.example to .env and exits; edit
-#    POSTGRES_PASSWORD in .env and re-run bin/deploy-local.sh
-
-# 5. Start Tomcat
-tomcat/tomcat-11/bin/startup.sh
-# Access at http://localhost:8080/ — first login: admin / admin123 (a new password is required on first login)
-# React SPA at http://localhost:8080/
+# Access at http://localhost:8080/ (React SPA) — first login: admin / admin123 (a new password is required on first login)
 ```
+
+Stop, start and status: `bin/local-app.sh stop|start|status`. Logs are in `run/logs/`.
 
 ## Applying database migrations manually
 
-`deploy-local.sh` runs `migrate.sh` automatically on every deploy. To run
-migrations by hand (e.g. against production):
+`deploy-local.sh` and `redeploy.sh` run `migrate.sh` on every deploy; locally,
+`bin/local-app.sh migrate` runs it alone. To run migrations by hand against
+another host (e.g. production):
 
 ```bash
 DB_NAME=wikantik DB_APP_USER=wikantik PGHOST=db.example.com PGUSER=postgres \

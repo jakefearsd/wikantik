@@ -297,7 +297,7 @@ client id and its age (5 minutes at most, so both clocks must be right).
   OIDC uses the standard authorization-code flow.
 - **Failure handling.** SSO failures redirect to the `/login` SPA route with an
   `?error=<code>` parameter that `LoginPage` surfaces. `/login` is dual-registered
-  (in `web.xml` and `SpaRoutes.SPA_EXACT`) so it renders rather than 404s.
+  (in `WikiFilters` and `SpaRoutes.SPA_EXACT`) so it renders rather than 404s.
 
 ## Container / Docker configuration
 
@@ -341,5 +341,5 @@ HTTPS origin (Google SSO is live in production behind cloudflared at
 | The provider shows an error page after signing out | `wikantik.baseURL` + `/` is not registered as a post-logout redirect URI. |
 | SSO login refused for a known user | Name collides with a non-SSO local account lacking the `sso.subject` marker — fail-closed by design. Link or rename the local account. |
 | SAML assertion rejected on `Destination` mismatch | ACS URL / `serviceProviderMetadataPath` not aligned with the public callback URL; confirm HTTP-Redirect binding. |
-| Mapped claims appear ignored | `wikantik.sso.enabled` is not `true` (the bridge runs only then), a `wikantik.loginModule.options.sso.*` override is set, or Tomcat was not restarted after the change. |
+| Mapped claims appear ignored | `wikantik.sso.enabled` is not `true` (the bridge runs only then), a `wikantik.loginModule.options.sso.*` override is set, or the wiki was not restarted after the change. |
 | Server starts fine, but every SSO login redirects to `sso_unavailable` — and the boot log has a line like `OIDC discovery self-check FAILED for <uri> after 3 attempts: ... — the identity provider was UNREACHABLE from this host on every attempt (check outbound network egress / DNS / TLS)` (or the "reachable but did not return its discovery document" / "not a valid OIDC discovery document" variants) | `OidcDiscoverySelfCheck` probes the OIDC discovery URL at startup, on a background daemon thread (up to 3 attempts, 2 seconds apart, 10-second timeout each) — it never blocks or fails boot, it only logs, and only when every attempt has failed. pac4j itself fetches discovery **lazily** on the first `/sso/login` request and caches it, so without this log line a lost egress path (firewall, DNS, proxy) looks like the app started healthy and only breaks when a user actually tries to log in. Fix egress/DNS/TLS to the discovery URL (or correct `wikantik.sso.oidc.discoveryUri`) and restart — a lazy pac4j fetch means a config fix alone, without a restart, may not clear a bad cached state. |

@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * End-to-end smoke for {@code POST /api/frontmatter/validate} against a
- * Cargo-deployed Tomcat.
+ * running wiki.
  *
  * <p>Two cases:</p>
  * <ol>
@@ -73,7 +73,7 @@ public class FrontmatterValidateIT {
     }
 
     /**
-     * The web.xml sets {@code <secure>true</secure>} on the session cookie.
+     * The session cookie may be marked Secure.
      * Java's {@link java.net.InMemoryCookieStore} filters Secure cookies on plain
      * {@code http://} requests. This wrapper fools the store into treating every
      * URI as HTTPS so the JSESSIONID is always forwarded.

@@ -87,7 +87,7 @@ public class ToolsServerInitializer implements ServletContextListener {
             final ToolsAccessFilter accessFilter = new ToolsAccessFilter( config, rateLimiter, apiKeyService );
             final FilterRegistration.Dynamic filterReg =
                     servletContext.addFilter( "ToolsAccessFilter", accessFilter );
-            // isMatchAfter=true: after the web.xml filters, so HaRoleFilter answers a standby 503 before any key lookup.
+            // isMatchAfter=true: after the WikiFilters filters, so HaRoleFilter answers a standby 503 before any key lookup.
             filterReg.addMappingForUrlPatterns( EnumSet.of( DispatcherType.REQUEST ), true, URL_PATTERN );
             filterReg.setAsyncSupported( true );
 

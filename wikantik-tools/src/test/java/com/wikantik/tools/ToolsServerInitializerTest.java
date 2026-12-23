@@ -143,7 +143,7 @@ class ToolsServerInitializerTest {
             verify( filterReg ).addMappingForUrlPatterns( any(), eq( true ), patterns.capture() );
             assertEquals( "/tools/*", patterns.getValue(),
                     "Tools filter must guard the /tools/* path tree exactly" );
-            // isMatchAfter=true: web.xml filters (HaRoleFilter) run first, so a standby answers 503 before any key lookup.
+            // isMatchAfter=true: the WikiFilters filters (HaRoleFilter) run first, so a standby answers 503 before any key lookup.
         }
     }
 

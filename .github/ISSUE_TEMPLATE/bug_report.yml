@@ -27,7 +27,7 @@ body:
     attributes:
       label: Deployment path
       options:
-        - Bare-metal Tomcat (bin/deploy-local.sh)
+        - Without a container (bin/deploy-local.sh or bin/wikantik-run.sh)
         - Container (bin/container.sh or docker compose)
         - Other (please describe)
     validations:
@@ -84,7 +84,8 @@ body:
     attributes:
       label: Relevant logs / stack traces
       description: |
-        Paste the relevant slice of catalina.out, the wikantik.log,
+        Paste the relevant slice of the console output (run/logs/wikantik.out
+        or docker logs), the wikantik.log,
         the browser console, or whatever's relevant. Use a fenced code
         block. Strip secrets first.
       render: shell

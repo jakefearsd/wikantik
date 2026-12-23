@@ -315,7 +315,7 @@ return 503.
 
 3. **Check `degraded`** in the raw API response. A `degraded: true` run means the
    retriever threw for at least one query; the score may be artificially high (fewer
-   hard queries evaluated). Investigate the logs (`catalina.out`) for the error.
+   hard queries evaluated). Investigate the application log for the error.
 
 4. **Compare modes.** If `bm25` dropped but `hybrid` did not, the regression is in
    the Lucene index (e.g. after a re-index or schema change). If `hybrid` dropped but
@@ -346,7 +346,7 @@ return 503.
 **Dashboard shows 503**
 
 The `RetrievalQualityRunner` is `null` — the retrieval-quality subsystem did not
-initialise. Check `catalina.out` for errors. Verify the JNDI `DataSource`, that
+initialise. Check the application log for errors. Verify the JNDI `DataSource`, that
 V016/V017 migrations ran (`bin/db/migrate.sh --status`), and that the
 `wikantik.datasource` property is set.
 
@@ -359,17 +359,17 @@ on-demand run to populate the table immediately.
 
 The retriever is failing for every query. Check:
 - Is the dense backend (Lucene HNSW / pgvector / in-memory) initialised? Look for
-  `DenseSearchService` startup messages in `catalina.out`.
+  `DenseSearchService` startup messages in the application log.
 - Is Ollama reachable and the configured embedding model loaded?
   (`wikantik.search.dense.backend`, `wikantik.search.embedding.model`)
 - Run a manual search: `curl http://localhost:8080/api/search?q=test`
 
 **Prometheus gauges are `NaN`**
 
-Either no run has completed since Tomcat started (gauges are lazily registered), or
+Either no run has completed since the wiki started (gauges are lazily registered), or
 the `MeterRegistry` is not bound. Look for
 `No shared MeterRegistry — retrieval-quality metrics will NOT be scraped.`
-in `catalina.out`. Ensure `wikantik-observability` is in the WAR and the
+in the application log. Ensure `wikantik-observability` is in the WAR and the
 `/metrics` servlet is reachable.
 
 **`queries_skipped` is high**

@@ -254,7 +254,7 @@ public class SSOLoginIT extends WithIntegrationTestSetup {
 
     private static String baseUrl() {
         // Env.TESTS_BASE_URL is populated from -Dit-wikantik.base.url, which
-        // the failsafe config in this module's pom sets to the Cargo context.
+        // the failsafe config in this module's pom sets to the context URL.
         return Env.TESTS_BASE_URL;
     }
 }

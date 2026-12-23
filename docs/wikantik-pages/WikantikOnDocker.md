@@ -11,7 +11,7 @@ tags:
 - backup
 title: Wikantik on Docker
 summary: Guide to deploying Wikantik with Docker Compose, including production setup,
-  automated backups, restore procedures, and migration from bare-metal Tomcat
+  automated backups, restore procedures, and migration from a bare-metal install
 canonical_id: 01KQ0P44YXNZNQZDD0MBEJ5KYH
 status: active
 ---
@@ -27,7 +27,7 @@ The production stack (`docker-compose.yml` plus `docker-compose.prod.yml`) runs 
 | Service | Image | Purpose |
 |---------|-------|---------|
 | **db** | `pgvector/pgvector:pg18` | PostgreSQL with the pgvector extension: users, groups, policy grants, API keys, the Knowledge Graph, embeddings, page metadata, and the `schema_migrations` ledger |
-| **wikantik** | `wikantik:latest` (built from the `Dockerfile`, or the released `ghcr.io/jakefearsd/wikantik:X.Y.Z` image; Tomcat 11.0.27 / JDK 25) | Runs the wiki application |
+| **wikantik** | `wikantik:latest` (built from the `Dockerfile`, or the released `ghcr.io/jakefearsd/wikantik:X.Y.Z` image; JDK 25, Tomcat inside the WAR) | Runs the wiki application |
 | **backup** | `postgres:18-alpine` | Automated database dumps and page file archives (production overlay only) |
 
 The base file alone starts only `db` and `wikantik`. All services share the compose project's private network, and `wikantik` connects to `db` by hostname. The `backup` container connects to `db` for `pg_dump` and mounts the same pages directory as `wikantik` to archive page files. The production overlay bundles no embedding service: `wikantik` embeds on the shared GPU inference host (`WIKANTIK_EMBEDDING_BASE_URL` in `.env`, for example `http://inference.lan:11434`), and if the embedder is unreachable, retrieval falls back to BM25. Port 8080 is the wiki's published port (`WIKANTIK_HOST_PORT`, default 8080). The production overlay also publishes PostgreSQL on `${DB_HOST_BIND:-172.17.0.1}:5432` (the docker0 bridge, so it is not LAN-exposed) for the external metrics exporter, and the dev overlay publishes the database on 15432 and a debug port on 5005.
@@ -50,8 +50,7 @@ The three items that cannot be rebuilt (pages, attachments, database) are all co
 ```
 docker/
   config/
-    server.xml              Tomcat HTTP connector, RemoteIpValve, access log
-    catalina.properties     Tomcat classpath and security settings
+    replica.properties      Overrides appended on a replica host (WIKANTIK_REPLICA=true)
     log4j2-docker.xml       Console (ECS JSON) + rolling file logging for Docker
   db/
     001-init.sql            Creates the pgvector extension (first startup only); schema comes from migrations
@@ -61,13 +60,15 @@ docker/
     crontab                 Schedules daily/weekly/monthly backups
   docker-compose.embeddings.yml   Standalone CPU embedder used by bin/deploy-local.sh and the IT phase
   entrypoint.sh             Generates config files from environment variables, runs migrations
+  unpack-war.sh             Unpacks the WAR into the image
+bin/wikantik-run.sh         Starts the wiki, in the image as on any other host
 docker-compose.yml          Base services: db + wikantik
 docker-compose.dev.yml      Dev overrides: bind mounts, debug port, no backup
 docker-compose.prod.yml     Prod overrides: resource limits, backup service
 docker-compose.test.yml     Test overrides: alternate ports, namespaced volumes
 docker-compose.cloud.yml    Cloud-VM overlay (see Wikantik Cloud Deployment)
 Dockerfile                  Production: multi-stage Maven build inside container
-Dockerfile.dev              Dev: Tomcat only, WAR bind-mounted from host
+Dockerfile.dev              Dev: no Maven build, WAR bind-mounted from host
 .env.example                Template for all environment variables
 bin/container.sh            Local docker compose wrapper (-e dev|prod|test|base)
 bin/remote.sh               ssh-driven remote deploy and administration
@@ -117,15 +118,14 @@ full authentication and authorization mechanism.
 
 ## How the Entrypoint Works
 
-The `docker/entrypoint.sh` script runs every time the wikantik container starts. It generates three configuration files from environment variables and then applies database migrations:
+The `docker/entrypoint.sh` script runs every time the wikantik container starts. It generates two configuration files in `/opt/wikantik/conf` from environment variables and then applies database migrations:
 
 1. **`wikantik-custom.properties`** — Wiki settings: base URL, page directory, PostgreSQL JDBC datasource name, SMTP config, and `wikantik.use.external.logconfig = true` so the baked `log4j2-docker.xml` is active
-2. **`ROOT.xml`** — Tomcat context with a single JNDI DataSource (`jdbc/WikiDatabase`) pointing to the PostgreSQL container
-3. **`wikantik-mcp.properties`** — MCP server name/title/version and rate limits. This single properties file configures **both** MCP endpoints (`/wikantik-admin-mcp` and `/knowledge-mcp`); the filename is retained from the original module name for backward compatibility. It does not carry access keys — MCP authorization is DB-backed (see above), not entrypoint-generated.
+2. **`wikantik-mcp.properties`** — MCP server name/title/version and rate limits. This single properties file configures **both** MCP endpoints (`/wikantik-admin-mcp` and `/knowledge-mcp`); the filename is retained from the original module name for backward compatibility. It does not carry access keys — MCP authorization is DB-backed (see above), not entrypoint-generated.
 
-Then it runs `migrate.sh` (idempotent) before starting Tomcat, so a new release applies its schema migrations on start with no manual database step.
+Then it runs `migrate.sh` (idempotent) before starting the wiki (`/opt/wikantik/wikantik-run.sh app conf`), so a new release applies its schema migrations on start with no manual database step.
 
-This means you never edit config files inside the container. Change an environment variable, restart the container, and the new config takes effect. Because `ROOT.xml` is regenerated on every start, anything you add to it by hand (for example a JNDI mail session) is lost; use the `MAIL_SMTP_*` variables instead (see [Sending Email from the Wiki](SendingEmailFromTheWiki)).
+This means you never edit config files inside the container. Change an environment variable, restart the container, and the new config takes effect. The database connection is not a file: the wiki builds its pool from the `POSTGRES_*` variables. Mail is set with the `MAIL_SMTP_*` variables (see [Sending Email from the Wiki](SendingEmailFromTheWiki)). The entrypoint refuses to start when only one of `-Dwikantik.ha.mode=lease` and `-Dwikantik.ha.holderId` is in `JAVA_OPTS`.
 
 ## Production Deployment
 
@@ -424,9 +424,9 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml \
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d wikantik
 ```
 
-## Migrating from Bare-Metal Tomcat
+## Migrating from a Bare-Metal Install
 
-If you are currently running Wikantik on a bare-metal Tomcat with a local PostgreSQL database, follow these steps to migrate to containers. The container database must be the same PostgreSQL major version as the source or newer: dumps restore forward, not backward.
+If you are currently running Wikantik directly on a host with a local PostgreSQL database, follow these steps to migrate to containers. The container database must be the same PostgreSQL major version as the source or newer: dumps restore forward, not backward.
 
 ### Before you start
 
@@ -445,8 +445,8 @@ Keep these files safe. They are your rollback path.
 ### Migration steps
 
 ```bash
-# 1. Stop the bare-metal Tomcat
-/path/to/tomcat/bin/shutdown.sh
+# 1. Stop the bare-metal wiki (from a checkout: bin/local-app.sh stop)
+bin/local-app.sh stop
 
 # 2. Create .env with production values
 cp .env.example .env
@@ -498,14 +498,14 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml \
 
 ### If something goes wrong
 
-You still have the bare-metal Tomcat and the pre-migration backup files. To roll back:
+You still have the bare-metal install and the pre-migration backup files. To roll back:
 
 ```bash
 # Stop the containers
 docker compose -f docker-compose.yml -f docker-compose.prod.yml down
 
-# Start the bare-metal Tomcat again
-/path/to/tomcat/bin/startup.sh
+# Start the bare-metal wiki again
+bin/local-app.sh start
 ```
 
 ## Development Workflow
@@ -533,15 +533,15 @@ Key differences from production:
 - **No backup sidecar** runs
 - **MCP authorization is still DB-backed**: mint a key at `/admin/apikeys` after logging in (the access filter fails closed otherwise)
 
-`bin/container.sh -e dev up -d` is the shorthand for the same thing. For bare-metal development (local PostgreSQL and Tomcat), see [PostgreSQL Local Deployment](PostgreSQLLocalDeployment).
+`bin/container.sh -e dev up -d` is the shorthand for the same thing. For bare-metal development (local PostgreSQL, wiki run from `run/`), see [PostgreSQL Local Deployment](PostgreSQLLocalDeployment).
 
 ## Cloudflare Integration
 
-The Tomcat `server.xml` includes two settings for running behind Cloudflare:
+Two settings of the embedded Tomcat matter when running behind Cloudflare:
 
-1. **`RemoteIpValve`** — Extracts the real client IP from the header named by `PROXY_REMOTE_IP_HEADER` (default `CF-Connecting-IP`; use `X-Forwarded-For` behind Caddy, nginx or a cloud load balancer). Without this, all requests appear to come from the proxy's IPs, which also breaks per-client rate limiting and audit logging.
+1. **`RemoteIpValve`** — Added by the wiki when `wikantik.proxy.remoteIpHeader` is set, which the entrypoint always does. It extracts the real client IP from the header named by `PROXY_REMOTE_IP_HEADER` (default `CF-Connecting-IP`; use `X-Forwarded-For` behind Caddy, nginx or a cloud load balancer). Without this, all requests appear to come from the proxy's IPs, which also breaks per-client rate limiting and audit logging.
 
-2. **`AccessLogValve`** — Logs the `CF-IPCountry` header for geographic insight.
+2. **Access log** — `/opt/wikantik/logs/access.<date>.log` records the `CF-IPCountry` header for geographic insight.
 
 Cloudflare terminates TLS, so the container only listens on HTTP port 8080. There is no HTTPS connector in the container.
 
@@ -558,7 +558,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml logs wikantik
 # Common issues:
 # - "Connection refused" to db → PostgreSQL isn't healthy yet; wikantik waits for the db healthcheck
 # - "CHANGEME" in logs → You didn't set POSTGRES_PASSWORD in .env
-# - Port 8080 already in use → Stop your bare-metal Tomcat first
+# - Port 8080 already in use → Stop your bare-metal wiki first
 ```
 
 ### Database connection errors

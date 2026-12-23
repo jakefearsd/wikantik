@@ -18,19 +18,17 @@
  */
 package com.wikantik.tools;
 
+import com.wikantik.util.LayeredProperties;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.Properties;
 
 /**
  * Loads OpenAPI tool-server configuration from classpath properties files.
  *
  * <p>Defaults live in {@code /wikantik-tools.properties} inside the JAR. An optional
- * override file with the same name on the parent classloader (e.g.
- * {@code tomcat/lib/wikantik-tools.properties}) is overlaid on top, so operators can
+ * override file with the same name in the operator's settings folder is overlaid on top, so operators can
  * configure keys and CIDR allowlists without code changes.</p>
  */
 public class ToolsConfig {
@@ -40,21 +38,10 @@ public class ToolsConfig {
 
     private final Properties props;
 
-    @SuppressWarnings( "PMD.CompareObjectsWithEquals" ) // ClassLoader identity, not equality — we skip only the exact same loader instances.
     public ToolsConfig() {
-        props = new Properties();
-        final ClassLoader ownCl = ToolsConfig.class.getClassLoader();
-        if ( ownCl != null ) {
-            loadFromClasspath( ownCl, props );
-        }
-        final ClassLoader parent = ownCl != null ? ownCl.getParent() : null;
-        if ( parent != null ) {
-            loadFromClasspath( parent, props );
-        }
-        final ClassLoader tccl = Thread.currentThread().getContextClassLoader();
-        if ( tccl != null && tccl != ownCl && tccl != parent ) {
-            loadFromClasspath( tccl, props );
-        }
+        final ClassLoader own = ToolsConfig.class.getClassLoader();
+        props = LayeredProperties.load( RESOURCE_NAME, own, own == null ? null : own.getParent(),
+                Thread.currentThread().getContextClassLoader() );
     }
 
     /** Package-private constructor for testing with pre-built properties. */
@@ -103,16 +90,6 @@ public class ToolsConfig {
         } catch ( final NumberFormatException e ) {
             LOG.warn( "Invalid integer for '{}': '{}'", key, val );
             return defaultValue;
-        }
-    }
-
-    private static void loadFromClasspath( final ClassLoader cl, final Properties target ) {
-        try ( InputStream is = cl.getResourceAsStream( RESOURCE_NAME ) ) {
-            if ( is != null ) {
-                target.load( is );
-            }
-        } catch ( final IOException e ) {
-            LOG.warn( "Could not load {}: {}", RESOURCE_NAME, e.getMessage() );
         }
     }
 }

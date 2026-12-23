@@ -83,7 +83,7 @@ Authentication failures are 403, not 401.
 
 ### Metrics and health probes
 
-- `RequestMetricsFilter` (see `web.xml`) times HTTP requests to `/wikantik-admin-mcp`, `/knowledge-mcp` and `/tools/*`; they appear on the Prometheus endpoint `/metrics`.
+- `RequestMetricsFilter` (see `WikiFilters`) times HTTP requests to `/wikantik-admin-mcp`, `/knowledge-mcp` and `/tools/*`; they appear on the Prometheus endpoint `/metrics`.
 - Domain meters relevant to agents include `wikantik_for_agent_response_bytes`, `wikantik_read_pages_partial_failures_total{reason}` (from `read_pages`) and `wikantik_tools_*` (the OpenAPI server).
 - Liveness is `GET /api/health`. There is no MCP-specific probe; to check an MCP endpoint end to end, open a session (`initialize`, `notifications/initialized`) and call `tools/list`, then compare the count with the fully wired figures in [MCP Integration](McpIntegration).
 - `bin/simple-agility-conformance.sh --base-url http://localhost:8080 --prefix wikantik` checks the health, metrics and structured-log contract that the observability plane expects.

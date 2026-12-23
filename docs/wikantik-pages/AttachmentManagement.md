@@ -36,7 +36,7 @@ Attachments are files stored with a page. In the React editor an author adds one
 - Listing and downloading need page `view`; uploading needs `upload`; renaming needs `edit`; deleting needs `delete`. `modify` implies `upload`, so signed-in users can upload by default and anonymous visitors cannot, while only administrators can delete (see [Database-Backed Permissions](DatabaseBackedPermissions)).
 - Operators can restrict uploads with `wikantik.attachment.maxsize` (bytes), `wikantik.attachment.allowed` and `wikantik.attachment.forbidden` (space-separated suffixes such as `.png .jpg`). All three ship blank, which means no size limit and every file type accepted, so set them wherever uploads are not limited to trusted users. A rejected upload gets HTTP 413 (too large) or 415 (type not allowed). Administrators are exempt. The same policy applies to the REST endpoint and to the legacy `/attach/*` upload servlet.
 - Links to `.html`, `.htm`, `.js`, `.pdf`, `.svg` and `.xml` attachments force a download instead of opening inline (`wikantik.attachment.forceDownload`).
-- Files are kept by `BasicAttachmentProvider`, a flat versioning store under `wikantik.basicAttachmentProvider.storageDir` (blank means a `wikantik-files` directory in the home folder of the user running Tomcat). Leaving `wikantik.attachment.provider` blank disables attachments.
+- Files are kept by `BasicAttachmentProvider`, a flat versioning store under `wikantik.basicAttachmentProvider.storageDir` (blank means a `wikantik-files` directory in the home folder of the user running the wiki). Leaving `wikantik.attachment.provider` blank disables attachments.
 
 ## Implementation
 

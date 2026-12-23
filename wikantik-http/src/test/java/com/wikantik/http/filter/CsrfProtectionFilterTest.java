@@ -288,7 +288,7 @@ class CsrfProtectionFilterTest {
     /**
      * /tools/* is a key- or CIDR-gated machine API with no state-changing tool (page fetch and search only),
      * like the MCP endpoints: the CSRF filter leaves it to ToolsAccessFilter, which now runs after the
-     * web.xml/fragment filters (stage D, D3.6) and must still answer an anonymous POST with its own 403.
+     * WikiFilters filters (stage D, D3.6) and must still answer an anonymous POST with its own 403.
      */
     @ParameterizedTest
     @ValueSource( strings = { "/tools", "/tools/search_wiki" } )

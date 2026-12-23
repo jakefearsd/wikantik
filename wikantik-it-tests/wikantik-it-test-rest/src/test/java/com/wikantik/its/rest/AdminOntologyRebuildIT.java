@@ -40,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Wire-level Cargo IT for the ontology admin endpoint wired in Phase 1b:
+ * Wire-level IT for the ontology admin endpoint wired in Phase 1b:
  * <ul>
  *   <li>{@code POST /admin/ontology/rebuild} — triggers a rebuild; returns 202
  *       (idle) or 409 (a startup-if-empty rebuild is still in flight), both with

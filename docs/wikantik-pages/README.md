@@ -74,7 +74,7 @@ For layering rules and data flow, see [Wikantik System Architecture](WikantikArc
 
 | Tool | Version | Notes |
 |------|---------|-------|
-| Java (JDK) | 25 or newer | Enforced by the build; the JVM that runs Tomcat must also be 25+. |
+| Java (JDK) | 25 or newer | Enforced by the build; the JVM that runs the wiki must also be 25+. |
 | Maven | 3.9 or newer recommended | The build enforces a floor of 3.5. |
 | Node.js and npm | 20.19+ or 22.12+ | Needed by Vite 8; the WAR build runs `npm ci` and `npm run build` (Vite) for you. |
 | PostgreSQL | 15 or newer, with the pgvector extension | The Docker path uses the `pgvector/pgvector:pg18` image. |
@@ -88,10 +88,10 @@ For layering rules and data flow, see [Wikantik System Architecture](WikantikArc
 ```bash
 cp .env.example .env              # then set POSTGRES_PASSWORD (it must not stay CHANGEME)
 bin/container.sh build            # build the wikantik image
-bin/container.sh -e base up -d    # start Tomcat 11 + PostgreSQL/pgvector
+bin/container.sh -e base up -d    # start the wiki + PostgreSQL/pgvector
 ```
 
-On first start the container applies the database migrations, seeds the admin account and starts Tomcat. Check it with `curl -fsS http://localhost:8080/api/health`.
+On first start the container applies the database migrations, seeds the admin account and starts the wiki. Check it with `curl -fsS http://localhost:8080/api/health`.
 
 ### Bare metal (development)
 
@@ -110,7 +110,7 @@ bin/deploy-local.sh
 bin/deploy-local.sh
 ```
 
-`bin/deploy-local.sh` downloads Tomcat 11 into the gitignored `tomcat/` directory, renders the Tomcat context and `wikantik-custom.properties` from `.env`, deploys the WAR, applies migrations, seeds the admin account and starts Tomcat. Unless you set `WIKANTIK_LOCAL_EMBEDDINGS=false` in `.env`, it also starts a local Ollama embedder container through Docker; the first run pulls a model of roughly 600 MB, which is a download, not a hang. Afterwards, stop and start Tomcat with `tomcat/tomcat-11/bin/shutdown.sh` and `tomcat/tomcat-11/bin/startup.sh`, and use `bin/redeploy.sh` for the fast rebuild-and-swap loop.
+`bin/deploy-local.sh` sets up the gitignored `run/` folder (settings in `run/conf`, logs in `run/logs`), installs the WAR, applies migrations, seeds the admin account and starts the wiki; the WAR carries its own Tomcat. Unless you set `WIKANTIK_LOCAL_EMBEDDINGS=false` in `.env`, it also starts a local Ollama embedder container through Docker; the first run pulls a model of roughly 600 MB, which is a download, not a hang. Afterwards, use `bin/local-app.sh start|stop|restart|status`, and `bin/redeploy.sh` for the fast rebuild-and-swap loop. To run the wiki elsewhere without Docker, start it with `bin/wikantik-run.sh APP CONF_DIR`; deploying the WAR into your own Tomcat is not supported.
 
 Use `-DskipTests` rather than `-Dmaven.test.skip` for the build: the latter also skips the test-jar that other modules depend on.
 
@@ -134,7 +134,7 @@ The gate needs Docker: it starts a pgvector container per integration module and
 
 ## Deployment and releases
 
-The `Dockerfile` builds a self-contained image (Tomcat 11 on a Java 25 runtime) and `bin/container.sh` wraps Docker Compose for the build, run, logs, psql, migrate, backup and restore steps. The `prod` overlay adds a backup sidecar. Pushing a version tag runs `.github/workflows/release.yml`, which builds the WAR and publishes `ghcr.io/jakefearsd/wikantik:X.Y.Z`; `bin/cut-release.sh X.Y.Z` prepares that tag, and `bin/deploy-release.sh X.Y.Z` pulls the image and ships it to a remote host (with automatic rollback if the health check fails). For container, remote and cloud details see [Wikantik on Docker](WikantikOnDocker), [Cloud Deployment](WikantikCloudDeployment), [Backup and Recovery](WikantikBackupAndRecovery) and [Release and Deploy Process](WikantikReleaseAndDeployProcess).
+The `Dockerfile` builds a self-contained image (the wiki with its embedded Tomcat on a Java 25 JDK) and `bin/container.sh` wraps Docker Compose for the build, run, logs, psql, migrate, backup and restore steps. The `prod` overlay adds a backup sidecar. Pushing a version tag runs `.github/workflows/release.yml`, which builds the WAR and publishes `ghcr.io/jakefearsd/wikantik:X.Y.Z`; `bin/cut-release.sh X.Y.Z` prepares that tag, and `bin/deploy-release.sh X.Y.Z` pulls the image and ships it to a remote host (with automatic rollback if the health check fails). For container, remote and cloud details see [Wikantik on Docker](WikantikOnDocker), [Cloud Deployment](WikantikCloudDeployment), [Backup and Recovery](WikantikBackupAndRecovery) and [Release and Deploy Process](WikantikReleaseAndDeployProcess).
 
 ## License
 

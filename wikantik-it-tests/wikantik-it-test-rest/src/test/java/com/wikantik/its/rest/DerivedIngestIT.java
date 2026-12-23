@@ -49,7 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Wire-level Cargo IT for the derived-page ingest and reflow endpoints:
+ * Wire-level IT for the derived-page ingest and reflow endpoints:
  * <ul>
  *   <li>{@code POST /api/ingest} — multipart upload produces a derived page
  *       ({@code status=created}, {@code derived_from} in frontmatter, extracted
@@ -127,7 +127,7 @@ public class DerivedIngestIT {
     }
 
     // -------------------------------------------------------------------------
-    // The web.xml sets <secure>true</secure> on the session cookie.
+    // The session cookie may be marked Secure.
     // Java's InMemoryCookieStore filters Secure cookies on plain http:// requests.
     // This wrapper fools the store into treating every URI as HTTPS so the
     // JSESSIONID cookie is always sent.

@@ -34,9 +34,10 @@ runbook:
     / `*SubsystemFactory` classes that register services with `engine.setManager(Type.class,
     impl)` (ADR-0008)'
   - 'For an endpoint module (`wikantik-rest`, `wikantik-admin-mcp`, `wikantik-knowledge`,
-    `wikantik-tools`, `wikantik-scim`), read `wikantik-war/src/main/webapp/WEB-INF/web.xml`
-    — the only production web.xml, where servlets, filters and the `McpServerInitializer`
-    / `KnowledgeMcpInitializer` listeners are registered. Re-derive counts rather
+    `wikantik-tools`, `wikantik-scim`), read `WikiServlets`, `WikiFilters`
+    and `WikiContainer` in `wikantik-war/src/main/java/com/wikantik/boot/` — where servlets,
+    filters and the `McpServerInitializer` / `KnowledgeMcpInitializer` listeners are
+    registered (there is no web.xml). Re-derive counts rather
     than trusting docs: `McpProtocolIT.EXPECTED_TOOLS` for admin MCP tools, the `new
     *Tool(` sites in `KnowledgeMcpInitializer` for knowledge tools'
   - 'Read intent where it is written down: `docs/adr/` and the `CONTEXT.md` glossary
@@ -52,8 +53,8 @@ runbook:
     and design docs do that better
   - Forgetting the BOM — `wikantik-bom/pom.xml` pins shared dependency versions; module
     poms inherit from it
-  - Looking for a web.xml inside the endpoint modules — there is none; the one production
-    web.xml is in `wikantik-war`
+  - Looking for a web.xml — there is none; endpoints are registered in
+    `com.wikantik.boot` in `wikantik-war`
   - Treating `getManager` call sites as a feature map — they are frozen by `DecompositionArchTest`,
     and new services register through `setManager` from a wiring helper
   - Copying counts or names from a doc without re-deriving them — tool, servlet and
@@ -94,4 +95,4 @@ The frontmatter `steps` are the canonical procedure: the module map and POMs fir
 
 ## Pitfalls
 
-The frontmatter `pitfalls` are the recurring time-wasters. The "reading the whole module" antipattern is especially expensive on `wikantik-main`, and looking for a `web.xml` inside an endpoint module wastes a search: the only production `web.xml` is in `wikantik-war`.
+The frontmatter `pitfalls` are the recurring time-wasters. The "reading the whole module" antipattern is especially expensive on `wikantik-main`, and looking for a `web.xml` wastes a search: there is none, and endpoints are registered in `com.wikantik.boot` in `wikantik-war`.

@@ -42,7 +42,7 @@ The `unit-tests` job runs only on the Monday schedule and on manual dispatch, ne
 
 ## Not in CI: integration tests
 
-The integration reactor (Cargo-launched Tomcat 11, PostgreSQL with pgvector, Selenide browser tests) needs Docker and is not run on hosted runners. It is a local pre-commit gate: `bin/run-tests.sh --parallel 4` runs the unit phase and then the five default IT modules in one 4-wide reactor with per-module ports and containers. See [Wikantik Testing Guide](WikantikTestingGuide) and [Test Driven Development (TDD)](TestDrivenDevelopment). The database schema is created by the `bin/db/migrations/V*.sql` migrations (there is no Liquibase).
+The integration reactor (a started wiki, PostgreSQL with pgvector, Selenide browser tests) needs Docker and is not run on hosted runners. It is a local pre-commit gate: `bin/run-tests.sh --parallel 4` runs the unit phase and then the five default IT modules in one 4-wide reactor with per-module ports and containers. See [Wikantik Testing Guide](WikantikTestingGuide) and [Test Driven Development (TDD)](TestDrivenDevelopment). The database schema is created by the `bin/db/migrations/V*.sql` migrations (there is no Liquibase).
 
 ## The release pipeline
 

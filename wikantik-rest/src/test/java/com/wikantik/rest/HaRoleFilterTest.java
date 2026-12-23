@@ -33,7 +33,6 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.URI;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 
@@ -330,13 +329,9 @@ class HaRoleFilterTest {
 
     @Test
     void isTheFirstFilterMapping() throws IOException {
-        final Path webXml = Path.of( "..", "wikantik-war", "src", "main", "webapp", "WEB-INF", "web.xml" );
-        final String xml = Files.readString( webXml, java.nio.charset.StandardCharsets.ISO_8859_1 );
-        final int mapping = xml.indexOf( "<filter-mapping>" );
-        assertTrue( mapping > 0 );
-        final String first = xml.substring( mapping, xml.indexOf( "</filter-mapping>", mapping ) );
-        assertTrue( first.contains( "<filter-name>HaRoleFilter</filter-name>" ), first );
-        assertTrue( first.contains( "<url-pattern>/*</url-pattern>" ), first );
+        final SurfaceInventory.Declaration first = SurfaceInventory.filters().get( 0 );
+        assertEquals( "HaRoleFilter", first.name(), first.toString() );
+        assertTrue( first.patterns().contains( "/*" ), first.toString() );
     }
 
     @Test

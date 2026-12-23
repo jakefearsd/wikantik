@@ -19,17 +19,7 @@
 package com.wikantik.war;
 
 import org.junit.jupiter.api.Test;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
 
-import javax.xml.parsers.DocumentBuilderFactory;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -37,8 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Phase 1 of MultiEdit adds a long-poll servlet under {@code /api/collab/*} that calls
  * {@code request.startAsync()}; the container throws unless every filter in the chain for that
- * path is declared {@code async-supported}. This test resolves the chain from web.xml plus the
- * http module's web-fragment.xml and names every filter that is not.
+ * path is declared {@code async-supported}. This test resolves the chain from the surface
+ * inventory and names every filter that is not.
  */
 class ApiFilterChainAsyncTest {
 
@@ -46,57 +36,20 @@ class ApiFilterChainAsyncTest {
 
     @Test
     void everyFilterOnTheCollabPathIsAsyncSupported() throws Exception {
-        final List< Document > docs = List.of(
-                parse( Path.of( "src", "main", "webapp", "WEB-INF", "web.xml" ) ),
-                parse( Path.of( "..", "wikantik-http", "src", "main", "resources", "META-INF", "web-fragment.xml" ) ) );
-
-        final Map< String, Boolean > async = new HashMap<>();
-        final Map< String, String > servletPatterns = new HashMap<>(); // pattern -> servlet-name
-        for ( final Document d : docs ) {
-            for ( final Element f : elements( d, "filter" ) ) {
-                async.put( text( f, "filter-name" ), "true".equals( text( f, "async-supported" ) ) );
-            }
-            for ( final Element m : elements( d, "servlet-mapping" ) ) {
-                for ( final String p : texts( m, "url-pattern" ) ) {
-                    servletPatterns.put( p, text( m, "servlet-name" ) );
-                }
-            }
-        }
-        final String servlet = servletFor( servletPatterns );
+        final ContainerSurface surface = ContainerSurface.read( ContainerSurface.INVENTORY );
 
         final TreeSet< String > offenders = new TreeSet<>();
         final TreeSet< String > matched = new TreeSet<>();
-        for ( final Document d : docs ) {
-            for ( final Element fm : elements( d, "filter-mapping" ) ) {
-                final String name = text( fm, "filter-name" );
-                boolean applies = texts( fm, "url-pattern" ).stream().anyMatch( p -> matches( p, PATH ) );
-                final String sn = text( fm, "servlet-name" );
-                if ( sn != null && sn.equals( servlet ) ) {
-                    applies = true;
-                }
-                if ( applies ) {
-                    matched.add( name );
-                }
-                if ( applies && !Boolean.TRUE.equals( async.get( name ) ) ) {
-                    offenders.add( name );
+        for ( final ContainerSurface.Filter f : surface.filters() ) {
+            if ( f.patterns().stream().anyMatch( p -> matches( p, PATH ) ) ) {
+                matched.add( f.name() );
+                if ( !f.async() ) {
+                    offenders.add( f.name() );
                 }
             }
         }
         assertTrue( matched.size() >= 5, "chain resolution looks broken; matched only " + matched );
         assertTrue( offenders.isEmpty(), "Filters on " + PATH + " that are not async-supported: " + offenders );
-    }
-
-    private static String servletFor( final Map< String, String > patterns ) {
-        String best = null;
-        int bestLen = -1;
-        for ( final Map.Entry< String, String > e : patterns.entrySet() ) {
-            final String p = e.getKey();
-            if ( matches( p, PATH ) && !p.equals( "/*" ) && p.length() > bestLen ) {
-                best = e.getValue();
-                bestLen = p.length();
-            }
-        }
-        return best;
     }
 
     /** Servlet-spec url-pattern matching: exact, /prefix/*, *.ext. A lone "/" is an exact match for the context root in a
@@ -110,36 +63,5 @@ class ApiFilterChainAsyncTest {
             return path.equals( prefix ) || path.startsWith( prefix + "/" );
         }
         return pattern.equals( path );
-    }
-
-    private static Document parse( final Path p ) throws Exception {
-        final DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
-        f.setNamespaceAware( false );
-        return f.newDocumentBuilder().parse( Files.newInputStream( p ) );
-    }
-
-    private static List< Element > elements( final Document d, final String tag ) {
-        return children( d.getElementsByTagName( tag ) );
-    }
-
-    private static List< Element > children( final NodeList nl ) {
-        final List< Element > out = new ArrayList<>();
-        for ( int i = 0; i < nl.getLength(); i++ ) {
-            out.add( ( Element ) nl.item( i ) );
-        }
-        return out;
-    }
-
-    private static List< String > texts( final Element e, final String tag ) {
-        final List< String > out = new ArrayList<>();
-        for ( final Element c : children( e.getElementsByTagName( tag ) ) ) {
-            out.add( c.getTextContent().trim() );
-        }
-        return out;
-    }
-
-    private static String text( final Element e, final String tag ) {
-        final List< String > t = texts( e, tag );
-        return t.isEmpty() ? null : t.get( 0 );
     }
 }

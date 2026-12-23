@@ -47,7 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Integration tests for {@code POST /admin/users/bulk-action} against a
- * Cargo-deployed Tomcat instance.
+ * running wiki.
  *
  * <p>Creates throwaway users, exercises lock and delete bulk actions in
  * happy-path and partial-failure modes, and verifies the standard response

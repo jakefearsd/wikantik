@@ -729,7 +729,7 @@ class PageResourceTest {
      *
      * <p>Catches WikiContext-construction regressions that swallow exceptions during
      * {@code renderingManager.textToHTML(...)} and leave {@code contentHtml} null —
-     * the Cargo-launched IT detects this only via a missing {@code .article-prose}
+     * the wire-level IT detects this only via a missing {@code .article-prose}
      * link, but by then the build has spent 6+ minutes.</p>
      */
     @Test

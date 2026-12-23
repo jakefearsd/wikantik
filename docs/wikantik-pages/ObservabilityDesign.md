@@ -22,7 +22,7 @@ date: '2026-05-15'
 > - **Health:** `GET /api/health` returns JSON with an overall `status` (`UP`, `DEGRADED` or `DOWN`) and engine, database and search-index checks, with HTTP 503 when `DOWN`.
 > - Both endpoints answer only to loopback and private-network (RFC 1918) clients, enforced by `InternalNetworkFilter`.
 > - **Logs:** in the container, `docker/config/log4j2-docker.xml` writes JSON to stdout using Log4j2's `EcsLayout.json` template with an added `service.name=wikantik` field, and `RequestCorrelationFilter` adds the ECS keys `trace.id` (from `traceparent`, else `X-Correlation-Id`, else minted; returned as `X-Correlation-Id`), `transaction.id` (returned as `X-Request-Id`), `http.request.method`, `url.path`, `client.ip` and `user_agent.original` to each line (since 2.9.7); see [Simple Agility Telemetry Contract](SimpleAgilityTelemetryContract).
-> - The log paths and the Log4j2 file in the configuration steps below (`/var/jspwiki/...`) describe the design only. The container logs under `/var/wikantik/logs`, and its Tomcat access log is configured in `docker/config/server.xml`.
+> - The log paths and the Log4j2 file in the configuration steps below (`/var/jspwiki/...`) describe the design only. The container logs under `/var/wikantik/logs`, and its Tomcat access log, written to `/opt/wikantik/logs/access.<date>.log`, is configured in `wikantik-war/src/main/resources/application.properties`.
 > - The operator reference is `docs/admin/WikantikOperations.md` in the repository.
 
 ## Overview

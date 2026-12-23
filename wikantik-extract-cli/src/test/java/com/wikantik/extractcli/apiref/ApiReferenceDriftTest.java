@@ -21,31 +21,33 @@ package com.wikantik.extractcli.apiref;
 import com.wikantik.extractcli.apiref.CatalogueModel.Area;
 import com.wikantik.extractcli.apiref.CatalogueModel.Endpoint;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Keeps {@code web.xml} and the API catalogue in step: every {@code /api/} and {@code /tools/} url-pattern is the
- * "pattern" of a catalogue endpoint or is listed in {@code exclusions.json}, and every catalogue or exclusion pattern
- * still exists in {@code web.xml}.
+ * Keeps the container surface inventory and the API catalogue in step: every {@code /api/} and {@code /tools/}
+ * url-pattern is the "pattern" of a catalogue endpoint or is listed in {@code exclusions.json}, and every catalogue or
+ * exclusion pattern still exists in the inventory.
  */
 class ApiReferenceDriftTest {
 
-    private static final String WEB_XML = "wikantik-war/src/main/webapp/WEB-INF/web.xml";
-
     @Test
-    void web_xml_and_catalogue_agree() throws Exception {
+    void inventory_and_catalogue_agree() throws Exception {
         final Path root = ApiReferenceFiles.repoRoot();
         if ( root == null ) {
             return;   // IDE run without the project root on the cwd chain; CI always has it
         }
-        final Set< String > webXml = ApiPatternDrift.allPatterns( root.resolve( WEB_XML ) );
+        final Set< String > declared = ApiPatternDrift.allPatterns( root.resolve( ApiPatternDrift.INVENTORY ) );
         final Set< String > catalogued = new TreeSet<>();
         for ( final Area area : CatalogueLoader.load( root.resolve( GenerateApiReferenceCli.CATALOGUE_DIR ) ) ) {
             for ( final Endpoint e : area.endpoints() ) {
@@ -56,20 +58,50 @@ class ApiReferenceDriftTest {
         CatalogueLoader.loadExclusions( root.resolve( GenerateApiReferenceCli.EXCLUSIONS_FILE ) )
                 .forEach( x -> excluded.add( x.pattern() ) );
 
-        final String report = ApiPatternDrift.report( webXml, catalogued, excluded );
+        final String report = ApiPatternDrift.report( declared, catalogued, excluded );
 
-        assertEquals( "", report, "\nweb.xml and the HTTP API catalogue have drifted:\n" + report );
+        assertEquals( "", report, "\n" + ApiPatternDrift.INVENTORY + " and the HTTP API catalogue have drifted:\n" + report );
     }
 
     @Test
-    void web_xml_declares_api_patterns() throws Exception {
+    void inventory_declares_api_patterns() throws Exception {
         final Path root = ApiReferenceFiles.repoRoot();
         if ( root == null ) {
             return;
         }
-        final Set< String > api = ApiPatternDrift.apiPatterns( root.resolve( WEB_XML ) );
+        final Set< String > api = ApiPatternDrift.apiPatterns( root.resolve( ApiPatternDrift.INVENTORY ) );
         assertTrue( api.contains( "/api/search" ), "the parser should see the /api/search mapping, saw " + api );
         assertTrue( api.stream().allMatch( ApiPatternDrift::isApiPattern ) );
+    }
+
+    @Test
+    void patterns_come_from_the_filters_and_servlets_of_the_inventory( @TempDir final Path dir ) throws Exception {
+        final Path json = Files.writeString( dir.resolve( "surface.json" ), """
+                {"filters": [{"patterns": ["/*", "/api/f"]}],
+                 "servlets": [{"patterns": ["/api/s", "/wiki/*"]}],
+                 "errorPages": [{"code": 404, "location": "/api-error"}]}
+                """ );
+
+        assertEquals( Set.of( "/*", "/api/f", "/api/s", "/wiki/*" ), ApiPatternDrift.allPatterns( json ) );
+        assertEquals( Set.of( "/api/f", "/api/s" ), ApiPatternDrift.apiPatterns( json ) );
+    }
+
+    @Test
+    void an_inventory_without_servlets_is_refused_by_name( @TempDir final Path dir ) throws Exception {
+        final Path json = Files.writeString( dir.resolve( "surface.json" ), "{\"filters\": []}" );
+
+        final IOException refused = assertThrows( IOException.class, () -> ApiPatternDrift.allPatterns( json ) );
+
+        assertTrue( refused.getMessage().contains( "surface.json" ), refused.getMessage() );
+    }
+
+    @Test
+    void report_names_the_inventory_file() {
+        final String report = ApiPatternDrift.report( Set.of( "/api/new" ), Set.of( "/api/gone" ), Set.of( "/api/old" ) );
+
+        assertEquals( 3, report.lines().filter( l -> l.contains( "wikantik-war/src/main/surface/container-surface.json" ) ).count(),
+                report );
+        assertTrue( !report.contains( "web.xml" ), report );
     }
 
     @Test
@@ -97,7 +129,7 @@ class ApiReferenceDriftTest {
     }
 
     @Test
-    void non_api_catalogue_patterns_still_have_to_exist_in_web_xml() {
+    void non_api_catalogue_patterns_still_have_to_exist_in_the_inventory() {
         final String report = ApiPatternDrift.report( Set.of( "/api/a" ), Set.of( "/api/a", "/wiki/*" ), Set.of() );
 
         assertTrue( report.contains( "[/wiki/*]" ), report );

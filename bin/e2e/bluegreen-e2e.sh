@@ -8,7 +8,7 @@
 #    1. single:   start db + the single `wikantik` container; wait until it serves.
 #    2. enable:   bluegreen.sh enable -> wikantik-blue active, wikantik-green a healthy standby,
 #                 the single container gone, the proxy serving.
-#    3. release:  bluegreen.sh release wikantik:e2e-next (the same image under a new tag) while a
+#    3. release:  bluegreen.sh release wikantik:e2e-next (the same image under a new tag, or BGE2E_NEXT_IMAGE) while a
 #                 background loop GETs /api/health and /api/pages/Main through the proxy every
 #                 200 ms; every non-200 answer is a read failure and the count must be 0.
 #    4. rollback: bluegreen.sh rollback (reads counted again, reported, not asserted).
@@ -44,8 +44,8 @@
 #     request.isSecure() is true, i.e. when RemoteIpValve accepted X-Forwarded-Proto: https from the
 #     proxy (a 172.16/12 address, one of its internalProxies). GET /wiki/Main creates a session, so the
 #     check asks it twice: with the header the cookie must carry `Secure`, without it must not.
-#   - Access log: Tomcat's AccessLogValve writes $CATALINA_HOME/logs/access.<date>.log inside the
-#     container, buffered (a line shows within seconds); the check finds the request by a unique
+#   - Access log: Tomcat's AccessLogValve writes /opt/wikantik/logs/access.<date>.log (up to 2.9.26: /usr/local/tomcat/logs)
+#     inside the container, buffered (a line shows within seconds); the check finds the request by a unique
 #     User-Agent in either slot's log and compares the first field with 203.0.113.7.
 #
 # Compose files: bluegreen.sh always runs `docker compose -f docker-compose.yml -f
@@ -63,7 +63,8 @@
 #
 # Needs: Docker with compose, curl, flock, the image wikantik:latest (bin/container.sh build) or the image named by
 # BGE2E_IMAGE (bin/run-tests.sh --all sets it to the image it built from HEAD's WAR), and the
-# pgvector and caddy images of the compose files (pulled when missing). Run through
+# pgvector and caddy images of the compose files (pulled when missing). BGE2E_NEXT_IMAGE names another
+# image for the release step, to test two versions side by side (default: the same image). Run through
 # `bin/run-tests.sh --module bluegreen` (also run by --all). Takes about 5 minutes.
 # Evidence of each run (step timings, read logs, bluegreen.sh output, container logs on failure) is
 # kept in target/bluegreen-e2e-logs/ (replaced by the next run).
@@ -430,6 +431,8 @@ if (( IMG_EPOCH < HEAD_EPOCH )); then
 fi
 for t in "${TAGS[@]}"; do ORIG_TAG[${t}]="$(docker image inspect -f '{{.Id}}' "${t}" 2>/dev/null || true)"; done
 STARTED=1
+NEXT="$(docker image inspect -f '{{.Id}}' "${BGE2E_NEXT_IMAGE:-${IMG}}" 2>/dev/null)" || abort "there is no image ${BGE2E_NEXT_IMAGE}"
+[[ "${NEXT}" == "${IMG}" ]] || say "the release step installs ${BGE2E_NEXT_IMAGE} ${NEXT:7:12}"
 if [[ "${SRC_IMAGE}" != wikantik:latest ]]; then
     docker tag "${IMG}" wikantik:latest >/dev/null || abort "could not point wikantik:latest at ${SRC_IMAGE}"
     say "wikantik:latest points at ${SRC_IMAGE} for this run (put back by the teardown)"
@@ -508,7 +511,7 @@ step_end "blue active, green standby"
 # ---------- 3. release ----------
 
 step_begin release "bluegreen.sh release wikantik:e2e-next with reads through the proxy"
-docker tag "${IMG}" wikantik:e2e-next || abort "cannot tag wikantik:e2e-next"
+docker tag "${NEXT}" wikantik:e2e-next || abort "cannot tag wikantik:e2e-next"
 reads_start release
 sleep 1
 REL_T0="$(now_ms)"
@@ -748,7 +751,7 @@ deadline=$(( SECONDS + 30 ))
 while [[ -z "${LOGLINE}" ]] && (( SECONDS < deadline )); do
     for s in wikantik-blue wikantik-green; do
         cid="$(cid_of "${s}")"; [[ -n "${cid}" ]] || continue
-        LOGLINE="$(docker exec "${cid}" sh -c "grep -h -F '\"${UA}\"' /usr/local/tomcat/logs/access.*.log 2>/dev/null" | head -1)"
+        LOGLINE="$(docker exec "${cid}" sh -c "grep -h -F '\"${UA}\"' /opt/wikantik/logs/access.*.log /usr/local/tomcat/logs/access.*.log 2>/dev/null" | head -1)"
         [[ -n "${LOGLINE}" ]] && break
     done
     [[ -n "${LOGLINE}" ]] || sleep 1

@@ -36,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Wire-level Cargo IT for {@code GET /api/changes} — the indexing/sync feed
+ * Wire-level IT for {@code GET /api/changes} — the indexing/sync feed
  * documented in {@code docs/admin/IndexingSupport.md}. Previously the resource was
  * unit-tested only.
  *

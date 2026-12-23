@@ -40,7 +40,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  *  <p>Manages Sessions for different Engines.</p>
  *  <p>The Sessions are stored both in the remote user HttpSession and in the SessionMonitor for the Engine.
- *  This class must be configured as a session listener in the web.xml for the wiki web application.</p>
+ *  This class must be registered as a session listener of the wiki web application ({@code WikiContainer} does this).</p>
  */
 public class SessionMonitor implements HttpSessionListener {
 
@@ -71,7 +71,7 @@ public class SessionMonitor implements HttpSessionListener {
     }
 
     /**
-     * For the servlet container, which instantiates the listener declared in {@code web.xml}. This instance is bound to no
+     * For the servlet container, which instantiates the listener registered in {@code WikiContainer}. This instance is bound to no
      * engine and tracks nothing useful; sessions are tracked by the per-engine instance from {@link #getInstance(Engine)}.
      */
     public SessionMonitor() {

@@ -46,7 +46,7 @@ import java.io.IOException;
  * pass through so the SPA shell can load and route the user to the
  * change-password screen; the data calls behind it stay gated.
  *
- * Registered in web.xml after RememberMeAuthFilter (so re-authenticated
+ * Registered in WikiFilters after RememberMeAuthFilter (so re-authenticated
  * sessions are visible) and before AdminAuthFilter.
  */
 public class MustChangePasswordFilter implements Filter {

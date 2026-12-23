@@ -1,12 +1,17 @@
-# Stage 1: Tomcat 11 / JDK 25 runtime: everything but the WAR
+# Stage 1: JDK 25 runtime: everything but the application
 #
 # First in the file on purpose: the legacy builder (no buildx) builds every stage before the target, so
 # `--target runtime` builds only this one. bin/run-tests.sh --all does that and adds the WAR its unit
 # phase already installed (docker/Dockerfile.prebuilt-war) instead of compiling it again in the build stage.
-# Pinned to the same version as bin/deploy-local.sh's TOMCAT_VERSION so the
-# bare-metal and container install paths run on the identical Tomcat patch.
-# Bumping this means bumping deploy-local.sh in lockstep.
-FROM tomcat:11.0.30-jdk25-temurin AS runtime
+#
+# Tomcat is not here: it comes inside the WAR (Spring Boot's embedded Tomcat, <tomcat.version> in the root pom).
+# The JDK rather than the JRE, because the runbooks take thread dumps in production with `docker exec ... jcmd`.
+FROM eclipse-temurin:25-jdk AS runtime
+
+# The wiki records profiles (jdk.jfr) and searches vectors (jdk.incubator.vector): an image without them would only
+# fail when somebody uses those.
+RUN java --list-modules > /tmp/modules && grep -q '^jdk\.jfr@' /tmp/modules \
+    && grep -q '^jdk\.incubator\.vector@' /tmp/modules && rm /tmp/modules
 
 RUN apt-get update && apt-get install -y --no-install-recommends curl unzip postgresql-client \
     && rm -rf /var/lib/apt/lists/*
@@ -24,48 +29,17 @@ LABEL com.wikantik.ha.lease-supported="true"
 ARG WIKANTIK_VERSION=dev
 LABEL org.opencontainers.image.version="${WIKANTIK_VERSION}"
 
-# Remove default webapps
-RUN rm -rf ${CATALINA_HOME}/webapps/* ${CATALINA_HOME}/bin/*.bat
-
 # Create Wikantik directories
 RUN mkdir -p /var/wikantik/pages /var/wikantik/work /var/wikantik/logs
 
-# PostgreSQL JDBC driver. The WAR declares it `provided`, so this jar is the
-# driver production runs. It must equal <postgresql-jdbc.version> in the root
-# pom (the version every unit and IT test runs against) and deploy-local.sh's
-# JDBC_VERSION; bin/tests/test-entrypoint.sh fails on drift. Fetched from Maven
-# Central so it is byte-identical to the artifact the test suites resolve.
-ARG POSTGRES_JDBC_VERSION=42.7.15
-RUN curl -fsSL -o ${CATALINA_HOME}/lib/postgresql-${POSTGRES_JDBC_VERSION}.jar \
-    https://repo1.maven.org/maven2/org/postgresql/postgresql/${POSTGRES_JDBC_VERSION}/postgresql-${POSTGRES_JDBC_VERSION}.jar
+WORKDIR /opt/wikantik
 
-# Copy Tomcat configuration.
-#
-# Three groups of files, with intentionally different relationships to the
-# bare-metal install path (bin/deploy-local.sh):
-#
-# 1. server.xml + log4j2 — legitimately divergent between environments.
-#    The container's server.xml is production-hardened (port=-1, xpoweredBy=
-#    false, autoDeploy=false, no ErrorReportValve content). The container's
-#    log4j2 emits ECS JSON for log aggregators (Loki/Promtail). The
-#    bare-metal template prefers dev-friendly defaults: human-readable
-#    console + autoDeploy + DEBUG on providers/auth. Both share the
-#    Cloudflare RemoteIpValve + custom AccessLogValve customizations —
-#    if you change those valves, edit BOTH files.
-#
-# 2. context.xml — single source of truth at
-#    wikantik-war/src/main/config/tomcat/Tomcat-context.xml.template,
-#    consumed by both paths. Carries the CookieProcessor sameSiteCookies=
-#    lax cookie-hardening (Lax, so the cross-site SSO return to /sso/callback
-#    keeps the session) that applies regardless of environment.
-#
-# 3. catalina.properties — container-specific (jar-scan filter tuning); the
-#    bare-metal install uses Tomcat's stock catalina.properties unchanged.
-COPY docker/config/server.xml ${CATALINA_HOME}/conf/server.xml
-COPY docker/config/catalina.properties ${CATALINA_HOME}/conf/catalina.properties
-COPY docker/config/log4j2-docker.xml ${CATALINA_HOME}/lib/log4j2.xml
-COPY wikantik-war/src/main/config/tomcat/Tomcat-context.xml.template \
-     ${CATALINA_HOME}/conf/context.xml
+# The settings folder, first on the wiki's class path. The entrypoint writes wikantik-custom.properties and
+# wikantik-mcp.properties beside this file. ECS JSON on stdout, for log aggregators (Loki).
+COPY docker/config/log4j2-docker.xml conf/log4j2.xml
+
+COPY bin/wikantik-run.sh wikantik-run.sh
+RUN chmod +x wikantik-run.sh
 
 # Copy entrypoint
 COPY docker/entrypoint.sh /entrypoint.sh
@@ -75,7 +49,7 @@ RUN chmod +x /entrypoint.sh
 COPY docker/config/replica.properties /opt/wikantik/replica.properties
 
 # Database migrations bundled with the image so the entrypoint can run
-# them before Tomcat starts. Same migrate.sh + migrations/ used by the
+# them before the wiki starts. Same migrate.sh + migrations/ used by the
 # bare-metal install and CI — single source of truth.
 COPY bin/db/ /opt/wikantik/db/
 RUN chmod +x /opt/wikantik/db/migrate.sh
@@ -89,7 +63,7 @@ ENV LANG=en_US.UTF-8
 EXPOSE 8080
 
 ENTRYPOINT ["/entrypoint.sh"]
-CMD ["catalina.sh", "run"]
+CMD ["/opt/wikantik/wikantik-run.sh", "/opt/wikantik/app", "/opt/wikantik/conf"]
 
 # Stage 2: Build WAR with Maven
 #
@@ -113,24 +87,18 @@ RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
 
 WORKDIR /src
 COPY . .
-RUN mvn -B clean package -pl wikantik-war,wikantik-tomcat-listener -am -DskipTests
+RUN mvn -B clean package -pl wikantik-war -am -DskipTests
 
-# Explode the WAR here, in the build stage, so the runtime stage can COPY the
-# exploded tree directly. Copying the ~150 MB WAR into the runtime stage and
-# deleting it in a later RUN would leave it in its own image layer forever.
-# `jar xf` ships with the JDK, so this needs no extra package in the build image.
-RUN mkdir -p /out/ROOT \
-    && cd /out/ROOT \
-    && jar xf /src/wikantik-war/target/Wikantik.war
+# Unpack the WAR here, in the build stage, so no WAR is kept in an image layer. Libraries go to their own folder and so to
+# their own layer: a release that changes only the wiki's code then pushes and pulls a few MB. The "java -jar" launcher
+# is left out, because the wiki would serve its classes as files.
+RUN sh docker/unpack-war.sh wikantik-war/target/Wikantik.war /out
 
-# Stage 3: the image: the runtime plus the WAR. docker/Dockerfile.prebuilt-war adds the same two things to
-# `--target runtime` from a WAR built outside Docker; keep its two COPY lines in step with these.
+# Stage 3: the image: the runtime plus the application. docker/Dockerfile.prebuilt-war adds the same to
+# `--target runtime` from a WAR built outside Docker; keep its COPY lines in step with these.
 FROM runtime
 # Inherited from runtime already; stated per stage so every stage carries it (bin/tests/test-prune-releases.sh).
 LABEL org.opencontainers.image.source="https://github.com/jakefearsd/wikantik"
 
-# Deploy WAR (exploded in the build stage for faster startup and so no WAR layer is kept)
-COPY --from=build /out/ROOT ${CATALINA_HOME}/webapps/ROOT/
-
-# Stop listener: on SIGTERM Tomcat asks the webapp to drain before it stops (blue/green lease mode)
-COPY --from=build /src/wikantik-tomcat-listener/target/wikantik-tomcat-listener.jar ${CATALINA_HOME}/lib/
+COPY --from=build /out/libs/ app/
+COPY --from=build /out/app/ app/

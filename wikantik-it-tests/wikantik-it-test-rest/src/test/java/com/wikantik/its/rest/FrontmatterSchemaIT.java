@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * End-to-end smoke for {@code GET /api/frontmatter-schema} against a
- * Cargo-deployed Tomcat.
+ * running wiki.
  *
  * <p>Asserts the contract that is load-bearing for the React editor's
  * widget rendering: the response must be 200, carry a {@code fields}
@@ -67,7 +67,7 @@ public class FrontmatterSchemaIT {
     }
 
     /**
-     * The web.xml sets {@code <secure>true</secure>} on the session cookie.
+     * The session cookie may be marked Secure.
      * Java's {@link java.net.InMemoryCookieStore} filters Secure cookies on plain
      * {@code http://} requests. This wrapper fools the store into treating every
      * URI as HTTPS so the JSESSIONID is always forwarded.

@@ -28,7 +28,7 @@
   <artifactId>wikantik-it-test-rest</artifactId>
   <modelVersion>4.0.0</modelVersion>
   <packaging>war</packaging>
-  <description>REST API integration tests for Wikantik — validates all REST endpoints with real HTTP calls against a Cargo-deployed Tomcat instance</description>
+  <description>REST API integration tests for Wikantik — validates all REST endpoints with real HTTP calls against a running wiki</description>
 
   <properties>
     <it-wikantik.context>${project.artifactId}</it-wikantik.context>
@@ -50,7 +50,7 @@
       </plugin>
 
       <!-- Activates the parent pluginManagement reserve-it-ports execution
-           (dynamic it.db.port / it.wikantik.servlet.port / it.wikantik.rmi.port)
+           (dynamic it.db.port / it.wikantik.servlet.port)
            so this module is parallel-safe. -->
       <plugin>
         <groupId>org.codehaus.mojo</groupId>
@@ -91,11 +91,6 @@
             <it.db.name>${it.db.name}</it.db.name>
           </systemPropertyVariables>
         </configuration>
-      </plugin>
-
-      <plugin>
-        <groupId>org.codehaus.cargo</groupId>
-        <artifactId>cargo-maven3-plugin</artifactId>
       </plugin>
     </plugins>
   </build>

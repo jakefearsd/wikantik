@@ -1,11 +1,12 @@
 # PostgreSQL
 
 This guide is for operators and developers who run Wikantik against a PostgreSQL
-server they manage directly: a local development box or a single-host install, with
-Tomcat 11 deployed as the ROOT context by `bin/deploy-local.sh`. It covers installing
-PostgreSQL and pgvector, bootstrapping the database, deploying and redeploying,
-how the application connects to the database, the user/group/policy schema,
-performance knobs, production hardening, and troubleshooting.
+server they manage directly: a development checkout or a single-host install
+without Docker. It covers installing PostgreSQL and pgvector, bootstrapping the
+database, deploying and redeploying from a checkout, how the application connects
+to the database, the user/group/policy schema, performance knobs, production
+hardening, and troubleshooting. To install a released WAR without a checkout, see
+[GettingStartedGuide.md](GettingStartedGuide.md#path-b--without-docker).
 
 The container path (recommended for production) is [DockerDeployment.md](DockerDeployment.md),
 where the stack bundles its own PostgreSQL. Schema changes and the `migrate` role are
@@ -13,22 +14,27 @@ covered in [DatabaseMigrations.md](DatabaseMigrations.md). The operator handbook
 [WikantikOperations.md](WikantikOperations.md).
 
 Wikantik is PostgreSQL-only. No other database driver ships in any module, and the
-connection pool, context template and migration scripts all assume PostgreSQL.
+connection pool and migration scripts all assume PostgreSQL.
 
 ## What ends up where
 
-- **Tomcat 11** at `tomcat/tomcat-11/` (gitignored). `bin/deploy-local.sh` downloads
-  it on first run.
+- **`run/`** in the checkout (gitignored): settings in `run/conf/`, the installed
+  `Wikantik.war`, search index and ontology store in `run/data/`, logs in
+  `run/logs/`.
 - **PostgreSQL** with a `wikantik` database and a `wikantik` application role.
 - **Operator scripts** under `bin/`:
-  - `bin/deploy-local.sh` bootstraps Tomcat, renders config templates, deploys the
-    WAR, runs migrations and seeds the default admin account.
-  - `bin/redeploy.sh` is the fast path after the first deploy: shut down, rotate
-    `catalina.out`, swap the WAR, run pending migrations, start.
+  - `bin/deploy-local.sh` creates the missing settings files, installs the WAR, runs
+    migrations, seeds the default admin account and starts the wiki.
+  - `bin/redeploy.sh` is the fast path after a build: stop, install the WAR, run
+    pending migrations, start.
+  - `bin/local-app.sh start|stop|restart|status|install-war|migrate` controls the
+    local wiki.
+  - `bin/wikantik-run.sh` starts the wiki in the foreground; the others and the
+    container image use it.
   - `bin/db/install-fresh.sh` creates the database, the application role and the
     full schema (idempotent).
   - `bin/db/migrate.sh` applies pending migrations (see [DatabaseMigrations.md](DatabaseMigrations.md)).
-- **Configuration templates** in `wikantik-war/src/main/config/tomcat/` (git-tracked).
+- **Configuration templates** in `wikantik-war/src/main/config/local/` (git-tracked).
 
 The wiki is served at the root context (`/`): the React SPA at `/`, the Page Graph
 viewer at `/page-graph`, and admin
@@ -43,8 +49,9 @@ tools under `/admin/*`. There is no `/Wikantik/` prefix.
 | Node.js + npm | 20.19+ (or 22.12+) | The WAR build runs `npm install` and `vite build` |
 | PostgreSQL | 15+ | Listening on `localhost:5432` |
 | pgvector extension | 0.5+ | Required: the embedding tables use it |
-| Apache Tomcat | 11.0.30 | Pinned as `TOMCAT_VERSION` in `bin/deploy-local.sh` and in the `Dockerfile`; downloaded for you |
-| PostgreSQL JDBC driver | 42.7.15 | Pinned to `<postgresql-jdbc.version>` in the root pom, as `JDBC_VERSION` in `bin/deploy-local.sh` and in both Dockerfiles. `deploy-local.sh` downloads it into `tomcat/tomcat-11/lib/postgresql.jar` and replaces a jar at any other version |
+
+The server (embedded Tomcat) and the PostgreSQL JDBC driver come inside the WAR.
+Their versions are pinned in the root `pom.xml`.
 
 ### Install pgvector
 
@@ -123,8 +130,8 @@ invocation: parallel integration tests are supported only through
 
 Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` to the value you used for
 `DB_APP_PASSWORD`. `bin/deploy-local.sh` refuses to run while the password is the
-literal `CHANGEME`, and renders `ROOT.xml` from it. There is no manual `ROOT.xml`
-edit step.
+literal `CHANGEME`. The wiki reads the database settings from these environment
+variables.
 
 ```bash
 cp .env.example .env
@@ -141,29 +148,25 @@ The script:
 
 1. Checks that `npm` is on `PATH` and that `wikantik-war/target/Wikantik.war` exists.
 2. Sources `.env` and refuses to continue if `POSTGRES_PASSWORD` is unset or `CHANGEME`.
-3. Downloads Tomcat 11.0.30 if `tomcat/tomcat-11/` is missing. Pass `--upgrade-tomcat`
-   for an in-place upgrade that preserves managed configs and data.
-4. Downloads the PostgreSQL JDBC driver if it is missing.
-5. Renders the templates described under
-   [Configuration files](#configuration-files) into the Tomcat tree.
-6. Stops Tomcat if it is running, rotates `catalina.out`, and replaces `webapps/ROOT/`
-   with the freshly built WAR.
-7. Runs `bin/db/migrate.sh` against the database named in the rendered `ROOT.xml`.
-8. Seeds the default admin through `bin/db/seed-users.sql` (insert-if-absent, so an
-   existing operator account is never overwritten), then `bin/db/seed-users.local.sql`
-   if that gitignored file exists.
-9. Starts Tomcat.
+3. Starts the local embedding container when `WIKANTIK_LOCAL_EMBEDDINGS` is `true`.
+4. Creates the missing settings files in `run/conf/`
+   ([Configuration files](#configuration-files)).
+5. Stops the wiki, installs the WAR in `run/`, runs `bin/db/migrate.sh`, seeds the
+   default admin through `bin/db/seed-users.sql` (insert-if-absent, so an existing
+   account is never overwritten), then `bin/db/seed-users.local.sql` if that
+   gitignored file exists, and starts the wiki.
 
-Templated config is **write-once**: each file is rendered on the first deploy and never
-overwritten afterwards (`server.xml` and `context.xml` are replaced only while they are
-still stock). Your edits survive redeploys, but so does everything else: changes to the
-git-tracked templates, including the performance knobs below, do not reach an existing
-install. Edit the deployed file by hand, or delete it and re-run `bin/deploy-local.sh`.
+The first run also copies your settings and search index out of an old
+`tomcat/tomcat-11` folder, if there is one, and prints each copy.
+
+The settings files are **write-once**: each is created from its template only when
+missing. Changes to the git-tracked templates do not reach an existing `run/conf/`.
+Edit the file there, or delete it and run `bin/deploy-local.sh` again.
 
 ### 5. Verify
 
 ```bash
-tail -f tomcat/tomcat-11/logs/catalina.out
+tail -f run/logs/wikantik.out
 ```
 
 1. Open <http://localhost:8080/>; the React SPA loads.
@@ -189,13 +192,13 @@ mvn clean install -DskipTests -T 1C
 bin/redeploy.sh
 ```
 
-`bin/redeploy.sh` swaps the WAR and runs pending migrations. Use `bin/deploy-local.sh`
-instead when you need secrets re-validated against `.env`, a Tomcat upgrade
-(`--upgrade-tomcat`), or regenerated config files.
+`bin/redeploy.sh` stops the wiki, installs the new WAR, runs pending migrations and
+starts it. A failed migration leaves the wiki stopped. Use `bin/deploy-local.sh`
+for a first setup or to seed users.
 
 ## How the application connects
 
-Every subsystem shares one JNDI `DataSource`, `jdbc/WikiDatabase`: user profiles and
+Every subsystem shares one connection pool, the JNDI `DataSource`, `jdbc/WikiDatabase`: user profiles and
 password hashes, groups, policy grants, the Page Graph structural
 index, API keys, the audit log and the rest.
 
@@ -215,36 +218,30 @@ and the group database. Policy grants are active whenever `wikantik.datasource` 
 configured, which it is in a standard deployment; the file-based `WEB-INF/wikantik.policy`
 is only a fallback for installs with no DataSource.
 
-### The `ROOT.xml` DataSource
+### Connection pool
 
-`bin/deploy-local.sh` renders `Wikantik-context.xml.template` into
-`tomcat/tomcat-11/conf/Catalina/localhost/ROOT.xml`, substituting the `POSTGRES_*`
-values from `.env`:
+The wiki builds the pool itself from environment variables. There is no context
+file to edit.
 
-```xml
-<Resource name="jdbc/WikiDatabase"
-          auth="Container"
-          type="javax.sql.DataSource"
-          factory="org.apache.tomcat.dbcp.dbcp2.BasicDataSourceFactory"
-          driverClassName="org.postgresql.Driver"
-          url="jdbc:postgresql://HOST:PORT/DBNAME"
-          username="DBUSER"
-          password="DBPASSWORD"
-          maxTotal="90"
-          maxIdle="30"
-          maxWaitMillis="5000"
-          validationQuery="SELECT 1"
-          testOnBorrow="true"/>
-```
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `POSTGRES_HOST` | `db` | database server. The checkout scripts and `.env.example` use `localhost` |
+| `POSTGRES_PORT` | `5432` | |
+| `POSTGRES_DB` | `wikantik` | |
+| `POSTGRES_USER` | `wikantik` | |
+| `POSTGRES_PASSWORD` | empty | the container entrypoint defaults it to `CHANGEME` |
+| `POSTGRES_POOL_MAX_TOTAL` | `90` | most connections the wiki opens. The PostgreSQL role and `max_connections` must allow that many |
+| `POSTGRES_POOL_MAX_IDLE` | `30` | most idle connections kept open |
+| `POSTGRES_URL_OPTIONS` | empty | [driver options](https://jdbc.postgresql.org/documentation/use/#connection-parameters) as `name=value`, joined with `&`, such as `sslmode=verify-full` |
 
-If you supply your own Tomcat and context file, the same shape applies. Put
-`postgresql.jar` in `${CATALINA_HOME}/lib/` and `wikantik-custom.properties` in the
-same `lib/` directory (on the container classpath, not inside `WEB-INF/`).
+Fixed settings: a request waits at most 5 seconds for a connection, the connect
+timeout is 10 seconds, the socket timeout 300 seconds, and idle connections are
+checked with `SELECT 1` every 30 seconds.
 
 On startup the log confirms the wiring:
 
 ```bash
-grep -E "JDBC(User|Group)Database" tomcat/tomcat-11/logs/catalina.out
+grep -E "JDBC(User|Group)Database" run/logs/wikantik.log
 # JDBCUserDatabase initialized from JNDI DataSource: jdbc/WikiDatabase
 # JDBCUserDatabase supports transactions. Good; we will use them.
 # JDBCGroupDatabase initialized from JNDI DataSource: jdbc/WikiDatabase
@@ -255,30 +252,22 @@ grep -E "JDBC(User|Group)Database" tomcat/tomcat-11/logs/catalina.out
 
 ### Git-tracked templates
 
-In `wikantik-war/src/main/config/tomcat/`:
+In `wikantik-war/src/main/config/local/`:
 
 | File | Purpose |
 |------|---------|
-| `Wikantik-context.xml.template` | JNDI DataSource for PostgreSQL (rendered to `conf/Catalina/localhost/ROOT.xml`) |
-| `wikantik-custom-postgresql.properties.template` | Wikantik runtime settings (rendered to `lib/wikantik-custom.properties`) |
-| `wikantik-mcp.properties.template` | MCP server config (rendered to `lib/wikantik-mcp.properties`) |
-| `Tomcat-context.xml.template` | Adds `<CookieProcessor sameSiteCookies="lax"/>` to `conf/context.xml`. `lax` is required for SSO: a `strict` cookie is withheld on the IdP's cross-site redirect back to `/sso/callback`, which looks like random logouts. |
-| `Tomcat-server.xml.template` | Adds the Cloudflare `RemoteIpValve` and the access-log valve to `conf/server.xml` |
-| `setenv.sh.template` | Tomcat launch environment: enables the JDK incubator Vector API for Lucene, and documents `WIKANTIK_MAX_INFLIGHT_REQUESTS` |
-| `log4j2-local.xml.template` | Local logging config (rendered to `lib/log4j2.xml`) |
+| `wikantik-custom.properties.template` | Wikantik runtime settings (rendered to `run/conf/wikantik-custom.properties`) |
+| `wikantik-mcp.properties.template` | MCP server config (rendered to `run/conf/wikantik-mcp.properties`) |
+| `log4j2.xml.template` | Local logging config (rendered to `run/conf/log4j2.xml`) |
 
 ### Local files (gitignored)
 
-In `tomcat/tomcat-11/`:
-
 | File | Purpose |
 |------|---------|
-| `lib/postgresql.jar` | PostgreSQL JDBC driver |
-| `lib/wikantik-custom.properties` | Your Wikantik settings; edit here, not in the template |
-| `lib/wikantik-mcp.properties` | MCP server config; edit directly after the first deploy |
-| `lib/log4j2.xml` | Effective log config |
-| `conf/Catalina/localhost/ROOT.xml` | JNDI context holding the real DB password |
-| `bin/setenv.sh` | Tomcat launch environment (Vector API flags, backpressure cap) |
+| `.env` | Database settings, including the password, and `JAVA_OPTS` |
+| `run/conf/wikantik-custom.properties` | Your Wikantik settings; edit here, not in the template |
+| `run/conf/wikantik-mcp.properties` | MCP server config |
+| `run/conf/log4j2.xml` | Effective log config |
 
 For automated or manual API testing, the repo expects a gitignored `test.properties`
 with a `testbot` admin account; the format and the commands to recreate the user after a
@@ -287,21 +276,20 @@ database reset are in the "Manual Testing Credentials" section of `CLAUDE.md`.
 ## Tune performance and concurrency
 
 The knobs and the reasoning behind each value are documented once, in
-[WikantikOperations.md](WikantikOperations.md#15-performance--concurrency-tuning). On
-bare metal they come from the templates above and land in these files:
+[WikantikOperations.md](WikantikOperations.md#15-performance--concurrency-tuning).
+Without Docker you set them here:
 
-| Knob | Deployed file | Template |
-|------|---------------|----------|
-| Tomcat `maxThreads=400` / `acceptCount=200` | `conf/server.xml` | `Tomcat-server.xml.template` |
-| DBCP `maxTotal=90` / `maxWaitMillis=5000` / `maxIdle=30` | `conf/Catalina/localhost/ROOT.xml` | `Wikantik-context.xml.template` |
-| Backpressure cap `WIKANTIK_MAX_INFLIGHT_REQUESTS` (default 390) | `bin/setenv.sh` | `setenv.sh.template` |
-| Dense backend and HNSW (`wikantik.search.dense.*`) | `lib/wikantik-custom.properties` | `wikantik-custom-postgresql.properties.template` |
+| Knob | Where |
+|------|-------|
+| Request threads (`400`) and accept queue (`200`) | built in; `-Dserver.tomcat.threads.max`, `-Dserver.tomcat.accept-count` in `JAVA_OPTS` |
+| Pool `POSTGRES_POOL_MAX_TOTAL` (90) / `POSTGRES_POOL_MAX_IDLE` (30) | environment (`.env` in a checkout) |
+| Backpressure cap `WIKANTIK_MAX_INFLIGHT_REQUESTS` (default 390) | environment or system property |
+| Dense backend and HNSW (`wikantik.search.dense.*`) | `wikantik-custom.properties` |
 
-Keep the backpressure cap below `maxThreads`: with stock Tomcat (`maxThreads=200`) a cap
-of 390 can never fire. `BackpressureFilter` reads the cap from a system property or
-environment variable only; there is no `wikantik.*` property for it. Because templated
-config is write-once, apply an updated knob by editing the deployed file and restarting
-Tomcat. Then confirm the cap is live:
+Keep the backpressure cap below the request threads, or it can never fire.
+`BackpressureFilter` reads the cap from a system property or environment variable
+only; there is no `wikantik.*` property for it. Restart after a change, then confirm
+the cap is live:
 
 ```bash
 curl -s http://localhost:8080/metrics | grep backpressure_permits_max
@@ -412,8 +400,8 @@ value never verifies.
 no flag to emit bcrypt directly.
 
 ```bash
-# The wikantik-util jar alone lacks the bcrypt classes; the deployed WAR's lib has everything.
-java -cp 'tomcat/tomcat-11/webapps/ROOT/WEB-INF/lib/*' \
+# The wikantik-util jar alone lacks the bcrypt classes; the unpacked WAR's lib has everything.
+java -cp 'run/Wikantik.war.unpacked/WEB-INF/lib/*' \
     com.wikantik.util.CryptoUtil --hash "mypassword"
 ```
 
@@ -448,9 +436,12 @@ Restrict `pg_hba.conf` to the application server and require TLS:
 hostssl wikantik   wikantik   10.0.0.5/32    scram-sha-256
 ```
 
-```xml
-url="jdbc:postgresql://db-server:5432/wikantik?ssl=true&amp;sslmode=verify-full&amp;sslrootcert=/path/to/ca.crt"
-```
+By default the wiki uses the driver's `sslmode=prefer`: the connection is encrypted
+when the server offers TLS, and the server's certificate is not checked. To check it,
+set `POSTGRES_URL_OPTIONS`, for example
+`sslmode=verify-full&sslrootcert=/etc/wikantik/db-ca.crt` (in quotes in a shell or
+`.env`, because of the `&`). `bin/db/migrate.sh` uses `psql`, which reads `PGSSLMODE`
+and `PGSSLROOTCERT` instead.
 
 Run schema changes as a dedicated role, not the application role; see
 [DatabaseMigrations.md](DatabaseMigrations.md). For backups and restore, see
@@ -483,40 +474,37 @@ Metrics scraping uses the `wikantik_exporter` role created by migration V031; se
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| `Cannot create JDBC driver` or `No suitable driver found` | `tomcat/tomcat-11/lib/postgresql.jar` is missing | Re-run `bin/deploy-local.sh`, then restart Tomcat |
-| `javax.naming.NameNotFoundException: Name [jdbc/WikiDatabase] is not bound` | `ROOT.xml` is missing from `conf/Catalina/localhost/`, or the resource name differs | Re-run `bin/deploy-local.sh`; restart Tomcat fully |
-| `password authentication failed for user "wikantik"` | Wrong DB password in `ROOT.xml`, or `pg_hba.conf` rejects the connection | Edit `ROOT.xml` and restart Tomcat; check `pg_hba.conf` and `\du wikantik` |
-| `Connection refused` | PostgreSQL is not running or not listening | `systemctl status postgresql`; `ss -tlnp \| grep 5432`; check `listen_addresses` |
+| `javax.naming.NameNotFoundException: Name [jdbc/WikiDatabase] is not bound` | `wikantik.datasource` was changed; the wiki binds only `jdbc/WikiDatabase` | Remove the property |
+| `password authentication failed for user "wikantik"` | Wrong `POSTGRES_PASSWORD`, or `pg_hba.conf` rejects the connection | Fix the variable and restart; check `pg_hba.conf` and `\du wikantik` |
+| `Connection refused` or unknown host `db` | PostgreSQL is not running or not listening, or `POSTGRES_HOST` is unset | `systemctl status postgresql`; `ss -tlnp \| grep 5432`; check `listen_addresses` |
 | `extension "vector" is not available` during install | pgvector package not installed | See [Install pgvector](#install-pgvector) |
 | Login fails with the correct password | Wrong hash format in `users` | Recreate the user with `CryptoUtil --hash` (see `CLAUDE.md`) |
 | WAR file not found | The build has not run | `mvn clean install -DskipTests -T 1C` |
 | `permission denied to create role` on V031, `must have admin option on role "pg_monitor"`, or `permission denied for table schema_migrations` | The role running `migrate.sh` is under-privileged | See [DatabaseMigrations.md](DatabaseMigrations.md#troubleshoot) |
 | `slug 'X' is already claimed by canonical_id …` (WARN, repeated at boot) | `page_canonical_ids` rows drifted from frontmatter (handled gracefully) | Delete the stale rows so the rebuild re-inserts them; see `bin/db/one-shots/reconcile_page_canonical_ids.sh` |
-| `Match [Context] failed to set property [cachingAllowed]` (Tomcat WARNING) | `cachingAllowed` is invalid on `<Context>` in Tomcat 11 | Remove the attribute from `<Context>` in `ROOT.xml` |
 | 404 at `/Wikantik/` | Stale URL | Wikantik serves at `/` |
 
 ### Check logs
 
 ```bash
-tail -f tomcat/tomcat-11/logs/catalina.out                 # Tomcat
-tail -f tomcat/tomcat-11/logs/wikantik/wikantik.log        # application
-grep -i "jdbc\|datasource\|jndi" tomcat/tomcat-11/logs/catalina.out
+tail -f run/logs/wikantik.out                             # console
+tail -f run/logs/wikantik.log                             # application
+grep -i "jdbc\|datasource\|jndi" run/logs/wikantik.log
 sudo tail -f /var/log/postgresql/postgresql-*-main.log     # PostgreSQL (path varies)
 ```
 
-To log the JDBC databases at debug level, add to `tomcat/tomcat-11/lib/log4j2.xml`:
+To log the JDBC databases at debug level, add to `run/conf/log4j2.xml`:
 
 ```xml
 <Logger name="com.wikantik.auth.user.JDBCUserDatabase"       level="DEBUG"/>
 <Logger name="com.wikantik.auth.authorize.JDBCGroupDatabase" level="DEBUG"/>
 ```
 
-### Reset local Tomcat configuration
+### Reset local configuration
 
 ```bash
-rm tomcat/tomcat-11/conf/Catalina/localhost/ROOT.xml
-rm tomcat/tomcat-11/lib/wikantik-custom.properties
-bin/deploy-local.sh   # re-renders both from .env and the templates
+rm run/conf/wikantik-custom.properties
+bin/deploy-local.sh   # creates it again from the template
 ```
 
 ### Reset the database

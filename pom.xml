@@ -72,7 +72,7 @@
          coverage-check execution in pluginManagement). Every module with production
          code overrides this with its own measured floor. -->
     <wikantik.coverage.line.minimum>0.80</wikantik.coverage.line.minimum>
-    <!-- Set to true in modules whose main classes are only exercised by the Cargo ITs (wikantik-it-tests). -->
+    <!-- Set to true in modules whose main classes are only exercised by the ITs (wikantik-it-tests). -->
     <wikantik.coverage.check.skip>false</wikantik.coverage.check.skip>
     <jamm.version>0.4.0</jamm.version>
     <jaxen.version>2.0.6</jaxen.version>
@@ -81,11 +81,11 @@
     <jrcs-diff.version>0.4.2</jrcs-diff.version>
     <archunit.version>1.5.1</archunit.version>
 
-    <!-- Cargo-launched IT Tomcat HTTP port. Deliberately NOT given a static
+    <!-- HTTP port of the wiki an IT module starts. Deliberately NOT given a static
          default: build-helper-maven-plugin:reserve-network-port reserves a free
          port per IT module (so modules can run in parallel, and a dev Tomcat on
          8080/18080 never blocks a run). A static <properties> value here would be
-         pre-interpolated into the cargo/failsafe config in the effective POM,
+         pre-interpolated into the exec/failsafe config in the effective POM,
          shadowing the reservation — so the property stays undefined until the
          reserve goal sets it at process-test-resources. -->
     <junit.version>6.1.3</junit.version>
@@ -99,6 +99,9 @@
     <selenide.version>7.19.2</selenide.version>
     <selenium.version>4.53.0</selenium.version>
     <slf4j.version>2.0.20</slf4j.version>
+    <spring-boot.version>4.2.1</spring-boot.version>
+    <!-- The version Spring Boot names; pac4j asks for an older spring-core. -->
+    <spring.version>7.1.1</spring.version>
     <tika.version>4.2.0</tika.version>
     <plantuml.version>1.2026.10</plantuml.version><!-- plantuml-mit; shaded into wikantik-plantuml with Ditaa (LGPL) stripped -->
     <tomcat.version>11.0.30</tomcat.version>
@@ -172,7 +175,6 @@
     <plugin.war.version>3.5.1</plugin.war.version>
     <plugin.build-helper.version>3.8.0</plugin.build-helper.version>
     <plugin.checksum.version>1.11</plugin.checksum.version>
-    <plugin.cargo.version>1.10.30</plugin.cargo.version>
     <plugin.docker.version>0.49.0</plugin.docker.version>
     <plugin.pmd.version>3.28.0</plugin.pmd.version>
     <plugin.site.version>3.22.0</plugin.site.version>
@@ -236,7 +238,6 @@
   <modules>
     <module>wikantik-wikipages</module>
     <module>wikantik-util</module>
-    <module>wikantik-tomcat-listener</module>
     <module>wikantik-jdbc</module>
     <module>wikantik-event</module>
     <module>wikantik-api</module>
@@ -607,6 +608,12 @@
       </dependency>
 
       <dependency>
+        <groupId>org.apache.logging.log4j</groupId>
+        <artifactId>log4j-jul</artifactId>
+        <version>${log4j2.version}</version>
+      </dependency>
+
+      <dependency>
         <groupId>org.apache.lucene</groupId>
         <artifactId>lucene-core</artifactId>
         <version>${lucene.version}</version>
@@ -731,6 +738,48 @@
         <groupId>org.slf4j</groupId>
         <artifactId>slf4j-api</artifactId>
         <version>${slf4j.version}</version>
+      </dependency>
+
+      <!-- Spring Boot by artifact, without importing its BOM: the BOM would also set versions of libraries we choose
+           ourselves (it takes Jackson 3 back to 3.1 and Jackson 2 to 2.21). -->
+      <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-autoconfigure</artifactId>
+        <version>${spring-boot.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-tomcat</artifactId>
+        <version>${spring-boot.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-log4j2</artifactId>
+        <version>${spring-boot.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.springframework</groupId>
+        <artifactId>spring-framework-bom</artifactId>
+        <version>${spring.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.tomcat.embed</groupId>
+        <artifactId>tomcat-embed-core</artifactId>
+        <version>${tomcat.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.tomcat</groupId>
+        <artifactId>tomcat-dbcp</artifactId>
+        <version>${tomcat.version}</version>
+        <exclusions>
+          <!-- embedded Tomcat contains these classes -->
+          <exclusion>
+            <groupId>org.apache.tomcat</groupId>
+            <artifactId>tomcat-juli</artifactId>
+          </exclusion>
+        </exclusions>
       </dependency>
 
       <dependency>
@@ -1019,7 +1068,7 @@
                 dot products. Without this arg the compiler refuses to
                 resolve jdk.incubator.vector.*; the runtime needs the same
                 module added via JVM args (see surefire argLine, the IT
-                cargo.jvmargs, and CATALINA_OPTS in the Dockerfile).
+                IT_APP_JAVA_OPTS, and bin/wikantik-run.sh).
               -->
               <arg>--add-modules=jdk.incubator.vector</arg>
             </compilerArgs>
@@ -1134,7 +1183,7 @@
             <forkNode implementation="org.apache.maven.plugin.surefire.extensions.SurefireForkNodeFactory"/>
             <!-- com.wikantik.util.bcrypt.cost=4: unit tests perform thousands of logins; at the
                  production cost (12) every bcrypt hash/verify is ~150-250 ms of pure key
-                 stretching. Test-only — the IT Cargo Tomcat keeps the production cost. -->
+                 stretching. Test-only — the wiki under integration test keeps the production cost. -->
             <argLine>@{argLine} -XX:+EnableDynamicAgentLoading -javaagent:${org.mockito:mockito-core:jar} --add-modules=jdk.incubator.vector -Dcom.wikantik.util.bcrypt.cost=4</argLine>
             <reportFormat>plain</reportFormat>
             <systemPropertyVariables>
@@ -1152,6 +1201,8 @@
           <artifactId>maven-war-plugin</artifactId>
           <version>${plugin.war.version}</version>
           <configuration>
+            <!-- Servlets and filters are registered in Java; there is no web.xml. -->
+            <failOnMissingWebXml>false</failOnMissingWebXml>
             <archive>
               <manifest>
                 <addDefaultSpecificationEntries>true</addDefaultSpecificationEntries>
@@ -1242,44 +1293,6 @@
               <exclude>**/src/main/webapp/og-default.png</exclude>            <!-- default Open Graph / Twitter card image (binary, no Apache header possible) -->
 
             </excludes>
-          </configuration>
-        </plugin>
-
-        <plugin>
-          <groupId>org.codehaus.cargo</groupId>
-          <artifactId>cargo-maven3-plugin</artifactId>
-          <version>${plugin.cargo.version}</version>
-          <configuration>
-            <container>
-              <!-- https://codehaus-cargo.github.io/cargo/Maven2+Plugin+Reference+Guide.html#Maven2PluginReferenceGuide-container -->
-              <containerId>tomcat11x</containerId>
-              <zipUrlInstaller>
-                <url>https://repo1.maven.org/maven2/org/apache/tomcat/tomcat/${tomcat.version}/tomcat-${tomcat.version}.zip</url>
-              </zipUrlInstaller>
-              <!-- <output>${project.build.directory}/tomcat9x/logs/container.log</output> -->
-              <systemProperties>
-                <user.language>en</user.language>
-                <user.region>US</user.region>
-              </systemProperties>
-            </container>
-            <configuration>
-              <type>standalone</type>
-              <home>${project.build.directory}/tomcat11x</home>
-              <properties>
-                <cargo.servlet.port>${it.wikantik.servlet.port}</cargo.servlet.port>
-                <cargo.jvmargs>-Xms256m -Xmx3072m -Xdebug -Xnoagent -Xrunjdwp:transport=dt_socket,server=y,suspend=n,address=5005 -XX:+DisableExplicitGC -Xverify:none -Djava.awt.headless=true</cargo.jvmargs>
-              </properties>
-            </configuration>
-            <!-- <deployables>
-              <deployable>
-                <groupId>${project.groupId}</groupId>
-                <artifactId>wikantik-war</artifactId>
-                <type>war</type>
-                <properties>
-                  <context>/Wikantik</context>
-                </properties>
-              </deployable>
-            </deployables> -->
           </configuration>
         </plugin>
 
@@ -1679,10 +1692,10 @@
             <groupId>org.jacoco</groupId>
             <artifactId>jacoco-maven-plugin</artifactId>
             <!-- version + executions inherited from pluginManagement.
-                 The Cargo Tomcat JVM is instrumented via the ${jacoco.it.agent}
+                 The JVM of the wiki under test is instrumented via the ${jacoco.it.agent}
                  profile property (set in wikantik-it-tests' coverage profile) appended
-                 to cargo.jvmargs — a build-time property, since runtime prepare-agent
-                 would set it too late for cargo's pre-interpolated config. -->
+                 to IT_APP_JAVA_OPTS — a build-time property, since runtime prepare-agent
+                 would set it too late for the pre-interpolated exec config. -->
           </plugin>
         </plugins>
       </build>

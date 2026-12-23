@@ -6,7 +6,7 @@ This handbook is for administrators who run Wikantik. It covers deployment (cont
 
 ## 1. System Configuration & Deployment
 
-Wikantik supports two primary deployment strategies: a bare-metal Tomcat 11 installation and a fully containerized Docker architecture. 
+Wikantik supports two primary deployment strategies: an install without Docker (the WAR run as a Java process) and a fully containerized Docker architecture. 
 
 ### 1.1 Configuration
 
@@ -69,11 +69,14 @@ to run the upgrade directly on the box (e.g. from a cron job or a CI
 runner with only registry access, no ssh key to the dev box).
 
 ### 1.3 Bare-Metal Deployment
-Deploying to a bare-metal server runs Wikantik as the ROOT context of a local
-Tomcat 11 instance against a local PostgreSQL. It is the path for development,
-manual testing, and single-host installs (production runs the container — §1.2).
-The full step-by-step guide is
-[PostgreSQL.md](PostgreSQL.md); the essentials:
+Without Docker, the wiki is `Wikantik.war` started by `bin/wikantik-run.sh` against a
+local or remote PostgreSQL. The server (an embedded Tomcat) is inside the WAR;
+putting the WAR into a Tomcat of your own is not supported. A server install with a
+systemd unit is described in
+[GettingStartedGuide.md](GettingStartedGuide.md#path-b--without-docker).
+
+A development checkout runs from its `run/` folder; the full guide is
+[PostgreSQL.md](PostgreSQL.md):
 
 1. **Database** — `sudo -u postgres bin/db/install-fresh.sh` creates the database,
    the `wikantik` app role, and applies every migration. **Set `DB_MIGRATE_PASSWORD`**
@@ -82,20 +85,16 @@ The full step-by-step guide is
    for V031, plus ownership of the schema). Skipping this leaves migrations to fail
    later as an under-privileged role; see [DatabaseMigrations.md](DatabaseMigrations.md).
 2. **Build** — `mvn clean install -DskipTests -T 1C`.
-3. **Deploy** — `bin/deploy-local.sh` downloads Tomcat and the PostgreSQL JDBC driver
-   (42.7.15, from Maven Central) on the first run, materialises config from the
-   templates, deploys the WAR, runs migrations, starts Tomcat.
-4. **Iterate** — `bin/redeploy.sh` is the fast path (swap WAR + restart only).
+3. **Deploy** — `bin/deploy-local.sh` creates the settings files from the templates,
+   installs the WAR, runs migrations and starts the wiki.
+4. **Iterate** — `bin/redeploy.sh` is the fast path (stop, install, migrate, start).
+   `bin/local-app.sh start|stop|restart|status` controls the running wiki.
 
-**Config is write-once.** `deploy-local.sh` materialises each templated config
-file (`ROOT.xml`, `wikantik-custom.properties`, `wikantik-mcp.properties`, `log4j2.xml`,
-`setenv.sh`, `conf/server.xml`, `conf/context.xml`) on first deploy and **does not overwrite it afterward** (the
-server/context guards overwrite only while the file is still stock). So changes to
-the git-tracked templates — including the perf knobs in §1.5 — **do not reach an
-existing install automatically.** Apply them by hand to the deployed file, or
-delete the deployed file and re-run `deploy-local.sh` to re-render it. This is
-deliberate (it protects the DB password in `ROOT.xml`), but it means a long-lived
-bare-metal box can silently drift from the tuned defaults.
+**Config is write-once.** `deploy-local.sh` creates each file in `run/conf/`
+(`wikantik-custom.properties`, `wikantik-mcp.properties`, `log4j2.xml`) when it is
+missing and **does not overwrite it afterward**. Changes to the git-tracked
+templates **do not reach an existing install automatically.** Apply them to the file
+in `run/conf/`, or delete it and re-run `deploy-local.sh`.
 
 ### 1.4 Health, metrics and request correlation
 
@@ -168,20 +167,13 @@ The reference target is the 16-core / 32 GB docker1 host. These are the knobs
 that matter for throughput and overload behavior, with the reasoning behind each
 value.
 
-**Where each knob lives, per deployment path.** In the **container**, most are
-environment variables consumed by `docker/entrypoint.sh` (which writes them into
-the generated `ROOT.xml`), and the Tomcat connector lives in
-`docker/config/server.xml`. On **bare-metal**, the same values come from the
-git-tracked templates in `wikantik-war/src/main/config/tomcat/` that
-`bin/deploy-local.sh` materialises: the connector in `Tomcat-server.xml.template`
-(`conf/server.xml`), the DBCP pool in `Wikantik-context.xml.template` (`ROOT.xml`),
-the backpressure cap documented in `setenv.sh.template` (`bin/setenv.sh`), and the
-dense-retrieval/HNSW knobs in `wikantik-custom-postgresql.properties.template`.
-**Caveat:** these templated files are write-once — `deploy-local.sh` will not
-overwrite a config that already exists, so template changes do **not** reach an
-existing bare-metal install. Apply them to the deployed file by hand, or delete it
-and re-run `deploy-local.sh`. (Full bare-metal guide:
-[PostgreSQL.md](PostgreSQL.md).)
+**Where each knob lives.** Environment variables set most of them, in every
+deployment (`.env` in the container and in a checkout, the unit's environment file
+under systemd). In the **container**, `docker/entrypoint.sh` writes the property
+ones into `wikantik-custom.properties`; without it, set the property in that file
+yourself. Request threads, accept queue, connection timeout and access log are built
+into the WAR (`application.properties`) and can be overridden with `-D` options in
+`JAVA_OPTS`, for example `-Dserver.tomcat.threads.max=300`.
 
 **Dense retrieval**
 
@@ -197,9 +189,9 @@ the index is held in RAM and rebuilt on boot from `content_chunk_embeddings`.
 
 | Setting | Value | Why |
 |---|---|---|
-| `WIKANTIK_MAX_INFLIGHT_REQUESTS` (backpressure semaphore) | **390** | **Must be below Tomcat `maxThreads`** — the `BackpressureFilter` holds permits on worker threads, so a cap ≥ `maxThreads` can never fire (the old default of 700 was inert). 390 sheds `503 + Retry-After` when ~390 of 400 threads are busy, reserving a few to fast-serve the rejections. `0`/negative disables the filter. |
-| Tomcat `maxThreads` (`server.xml`) | 400 | Capped deliberately — bumping to 600 oversubscribed this CPU-bound 16-core host (context-switch overhead beat the gain). |
-| Tomcat `acceptCount` | 200 | Connection queue behind the worker pool. |
+| `WIKANTIK_MAX_INFLIGHT_REQUESTS` (backpressure semaphore) | **390** | **Must be below the request threads (`server.tomcat.threads.max`)** — the `BackpressureFilter` holds permits on worker threads, so a cap at or above that number can never fire (the old default of 700 was inert). 390 sheds `503 + Retry-After` when ~390 of 400 threads are busy, reserving a few to fast-serve the rejections. `0`/negative disables the filter. |
+| `server.tomcat.threads.max` | 400 | Capped deliberately — bumping to 600 oversubscribed this CPU-bound 16-core host (context-switch overhead beat the gain). |
+| `server.tomcat.accept-count` | 200 | Connection queue behind the worker pool. |
 
 `/api/health` and `/metrics` bypass the semaphore so monitoring never sees a
 false outage; `wikantik_backpressure_rejected_total` counts the shed.
@@ -211,7 +203,8 @@ A two-tier per-IP sliding-window limiter (algorithm in `wikantik-http`'s
 single-host box from compute-amplification abuse. It is distinct from
 backpressure: backpressure sheds by *concurrency* (in-flight threads); this sheds
 by *rate* (requests/second per client IP). The client IP is the real caller —
-Tomcat's `RemoteIpValve` resolves `CF-Connecting-IP` behind Cloudflare. Default-on;
+the server's `RemoteIpValve` resolves it from the header named by
+`wikantik.proxy.remoteIpHeader` (`CF-Connecting-IP` behind Cloudflare). Default-on;
 it disables itself only when **all three** limits (default per-client, expensive
 per-client and expensive global) are set ≤ 0.
 
@@ -228,13 +221,13 @@ line, and increments `wikantik_ratelimit_rejected_total{tier="default"|"expensiv
 The filter is ordered **after** `RequestMetricsFilter`, so rejected requests are
 still counted in the request metrics.
 
-**Database connection pool** (DBCP, in the generated `ROOT.xml`)
+**Database connection pool** (DBCP, built by the wiki at start)
 
 | Setting | Value | Why |
 |---|---|---|
-| `maxTotal` | 90 | Each app container may open 90, and the compose files start Postgres with `max_connections=200` so two app containers (blue/green) plus 20 spare slots for backup, exporter and migrations fit; a bare-metal or managed Postgres must allow the same (the default of 100 suits one app only). Was the throughput ceiling until per-request DB hits were cached; **PgBouncer** is the lever to grow past this. |
+| `POSTGRES_POOL_MAX_TOTAL` | 90 | Each app container may open 90, and the compose files start Postgres with `max_connections=200` so two app containers (blue/green) plus 20 spare slots for backup, exporter and migrations fit; a bare-metal or managed Postgres must allow the same (the default of 100 suits one app only). Was the throughput ceiling until per-request DB hits were cached; **PgBouncer** is the lever to grow past this. |
 | `maxWaitMillis` | 5000 (5 s) | How long a request waits for a connection before failing. Cut from 10 s once the pool stopped being the bottleneck — a long wait now signals real trouble, so fail fast and free the thread. |
-| `maxIdle` | 30 | Idle connections kept warm. Same value in both the container (`docker/entrypoint.sh`) and the bare-metal template (`Wikantik-context.xml.template`) — there is no dev/prod split. |
+| `POSTGRES_POOL_MAX_IDLE` | 30 | Idle connections kept warm. |
 
 **Per-request caches** (short-TTL Caffeine; each removed a DB connection from the
 hot path that caused pool exhaustion under load)
@@ -438,7 +431,7 @@ NAT share the per-IP bucket; size it from the load figure below. Check the Cloud
 `/api/collab/*` before enabling in prod: a typing editor sends about one push a second and holds one long-poll open.
 
 **Load scenario.** `loadtest/collab-load.js` (k6, see `loadtest/README.md`) drives N editors over M pages against a
-**local** collab-enabled deployment, never prod. First measured figure (2026-11-07; local Tomcat, single node, 15
+**local** collab-enabled deployment, never prod. First measured figure (2026-11-07; local wiki, single node, 15
 editors and 5 listeners over 5 pages for 2 minutes): no failed or throttled pushes, client push latency p95 6.3 ms,
 publish p95 44 ms, about 1.3 requests/s per editor from the script. A real editor also holds a long-poll, so budget about
 2 requests/s per active editor: the default per-IP bucket of 100/s covers about 50 active editors behind one address.
@@ -466,7 +459,7 @@ wikantik.access.privateClusters.viewers =
 - A page's own `[{ALLOW ...}]` rules can only narrow access further. They cannot re-open a private page.
 - Public pages that link to a private page keep the link. Readers outside the viewer set get a 404 on it.
 
-**After changing either setting:** restart Tomcat (the lists are read at startup), then rebuild the ontology so pages
+**After changing either setting:** restart the wiki (the lists are read at startup), then rebuild the ontology so pages
 that became private leave the public SPARQL/export store:
 
 ```bash
@@ -628,10 +621,10 @@ The other keys have defaults and are listed in the generated reference under Hig
 Requirements:
 
 - One shared database and one shared page folder. Each container needs **its own** `wikantik.workDir`: the Lucene index and the ontology store lock out a second process. Both are rebuildable from the pages and the database.
-- Run the containers with `restart: always` or `unless-stopped`, and a stop grace period of at least 30 s (the drain listener waits up to 25 s). This holds in **single mode too**: the image always installs the listener, and at `docker stop` it may spend up to 25 s on the drain POST when the webapp is slow to answer; with Docker's default 10 s the process is killed mid-shutdown. `docker-compose.yml` sets `stop_grace_period: 30s`; keep it if you write your own compose file.
+- Run the containers with `restart: always` or `unless-stopped`, and a stop grace period of at least 30 s (the drain on stop waits up to 25 s). This holds in **single mode too**: the wiki always drains on stop, and at `docker stop` it may spend up to 25 s on the drain POST when the webapp is slow to answer; with Docker's default 10 s the process is killed mid-shutdown. `docker-compose.yml` sets `stop_grace_period: 30s`; keep it if you write your own compose file.
 - On a **fresh shared volume start the active container first.** Two containers creating the folders at once can fail the loser's first start; a restart fixes it.
 - The first release containing stage C must not run beside an older image: an older container does not know the lease and would write while the other is active. Check `GET /api/capabilities`: `ha.leaseSupported` must be `true` on both before either is put in lease mode (`ha.mode` shows the current mode).
-- The container image (`Dockerfile`) installs the stop listener `HaDrainListener` in `server.xml`. The dev image (`Dockerfile.dev`) strips it and runs single mode.
+- The entrypoint refuses to start when `JAVA_OPTS` and `CATALINA_OPTS` hold only one of `-Dwikantik.ha.mode=lease` and `-Dwikantik.ha.holderId=<name>`: a container with half of them would run as a second single wiki on the active container's data.
 
 **Roles and what answers.**
 
@@ -641,7 +634,7 @@ Requirements:
 | `promoting` | Won the lease; final catch-up and start-up of the active-only jobs | same `503`, role `promoting` |
 | `active` | Holds the lease; write guard open | normal |
 | `draining` | Handing over | reads are served; writes and every `/api/collab/*` request get the `503` |
-| `exiting` | Leaving (after a drain, or a lost lease) until Tomcat stops | reads are served, as when draining; writes and every `/api/collab/*` request get the `503`, role `exiting` |
+| `exiting` | Leaving (after a drain, or a lost lease) until the process stops | reads are served, as when draining; writes and every `/api/collab/*` request get the `503`, role `exiting` |
 
 Always answered, whatever the role: `/api/health`, `/api/health/ready`, `/api/health/drain`, `/metrics`, `/admin/ha` and `/admin/ha/*`.
 
@@ -667,7 +660,7 @@ curl -s -X DELETE -u admin:… http://<host>:8080/admin/ha/hold        # clear i
 
 - Step-down, sent to the active container: `202 {"state":"draining"}`, then its readiness turns `503` while it still serves reads and writes for `drain.readinessGraceMillis` (2 s; it must cover the proxy's `health_fails` × `health_interval` plus `health_timeout`, so the proxy stops routing to it, so no write it still sends is refused; ended early if the lease is lost), then it stops taking writes, waits for the writes in flight (the grace and this wait together up to `drain.seconds`; reads keep being served and are not awaited), stores co-editing drafts, answers parked co-editing polls, stops the active-only jobs, writes the audit queue, releases the lease and exits with code 0. The standby takes over at once. If the release is not recorded (another container took the lease meanwhile, or the database did not answer), it is handled as a lost lease: the container logs `ha.lease_lost` (no `ha.stepped_down`) and exits with code 3. A SIGTERM drain in that case also logs `ha.lease_lost` and then stops as usual. `409` with a reason code when it would be refused: `single_mode`, `not_ready` (the handover is not wired yet; retry), `not_active`, `hold_set` (a hold is set, or the lease row cannot be read) or `already_draining`.
 - Hold: set or cleared on either container (`POST` sets, `DELETE` clears; both answer `200` with the status body, `409` in single mode, `503` on a database error). A hold stops any takeover, and step-down is refused while it is set (`409`).
-- The same handover runs on SIGTERM: `HaDrainListener` (Tomcat stop listener, before the connector stops) POSTs `/api/health/drain` on `127.0.0.1:8080` with header `X-Wikantik-Drain-Token` and waits up to 25 s. The token is a secret the listener generates per JVM at start unless you set it with `-Dwikantik.ha.drainToken=…`; the endpoint answers `403` when no token is set, and is reachable only from the internal network. **Leave it unset and use the generated token.** A token you set with `-D` is printed in `catalina.out` (and `docker logs`) at every start, because Tomcat's `VersionLoggerListener` logs each command-line argument; anyone who can read those logs can then drain the active container. A standby or single container answers `{"drained":false,"reason":…}` at once and just stops.
+- The same handover runs on SIGTERM: before the server stops, the wiki POSTs `/api/health/drain` to itself on `127.0.0.1` with header `X-Wikantik-Drain-Token` and waits up to 25 s; the log line is `Drain before the stop answered HTTP …`. The token is a secret generated at every start unless you set it with `-Dwikantik.ha.drainToken=…`; the endpoint answers `403` when no token is set, and is reachable only from the internal network. **Leave it unset and use the generated token.** A token you set with `-D` is visible in the process list and the container's environment, and anyone who has it can drain the active container. A standby or single container answers `{"drained":false,"reason":…}` at once and just stops.
 - **A shutdown during promotion does no handover.** The container keeps the lease until it expires; the standby then waits out the expiry (up to `lease.seconds`).
 - **`docker stop` of the active container while a hold is set does no handover either.** The drain is refused (`hold_set`), so the container stops still holding the lease, and the standby will not take over while the hold is set: the wiki is down until you clear the hold (`DELETE /admin/ha/hold`) and the standby takes over once the lease has expired and the row has held still for a lease period. Time under the hold counts: when the container stopped more than a lease before the clear, the takeover comes within a poll of it. Clear the hold before you stop or restart the active container.
 
@@ -710,7 +703,7 @@ Stage D turns lease mode (§1.16) into a deployment topology. **A host stays in 
 
 **What it is.** Two app containers, the *slots* `wikantik-blue` and `wikantik-green`, both in lease mode on the one database and the one page folder, behind a Caddy `proxy` container that publishes port 8080. The proxy sends each request to the slot whose `/api/health/ready` answers 200 (the active one; checked every 500 ms since stage E, was 2 s) and holds requests for up to 60 s while no slot is ready. A check waits up to 1 s and a slot leaves rotation only after two failed checks in a row, so one slow reply never takes the active out; a slot comes back only after two passing checks in a row (at least 0.5 s; `health_passes 2`, since stage E), so an active that was frozen and resumes is not routed to before its overdue renew has run and exited it; a draining slot's 503 takes it out within about a second, and the new active is in at its first 200. The slots run the images tagged `wikantik:blue` and `wikantik:green`, each with its own work, log and profiling volumes, and with `WIKANTIK_MIGRATIONS=check`: a slot never migrates the database on start. Migrations are a release step. The overlay is `docker-compose.bluegreen.yml`, used on top of `docker-compose.yml` and `docker-compose.prod.yml`; the proxy configuration is `docker/proxy/Caddyfile`. The single `wikantik` service is not started while the overlay is in use.
 
-**Access log.** The proxy writes one JSON line per request (except `/api/health*`), whichever slot answered, as logger `http.log.access.wiki` (shape fixed by SA-41 W1) to its stdout, which jakemon collects, and to `/var/log/caddy/access.log` on the `wikantik-proxy-logs` volume, so it outlives slot recreation (each slot's Tomcat access log lives in its container layer and is lost at every release). The health checker logs only warnings and errors. Each line carries the reader's address (`request.client_ip`, from `CF-Connecting-IP`), method, URI with query string, status, `duration` in seconds, size, the request headers `User-Agent`, `Referer`, `Cf-Ipcountry`, `Cf-Ray` (joins the line to Cloudflare's logs) and `X-Request-Id` (the audit `correlationId`, joins it to its `/admin/audit` row), and `upstream` (`wikantik-blue:8080` or `wikantik-green:8080`). Response headers and the other request headers (cookies and credentials among them) are not logged: a field filter in `docker/proxy/Caddyfile` deletes them (before, a line was about 1.6 KB, mostly response headers such as the CSP). Rolled at 100 MiB, gzipped, kept 30 days. Tail it on the host with `docker exec $(docker ps -qf name=proxy) tail -F /var/log/caddy/access.log`, or `| jq -c '{ts,status,upstream,uri:.request.uri}'` for a short form. Caddy runs with `admin off`, so a Caddyfile change takes effect only when the proxy container is recreated (`docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.bluegreen.yml up -d proxy`, about a second without a front door; requests in flight fail).
+**Access log.** The proxy writes one JSON line per request (except `/api/health*`), whichever slot answered, as logger `http.log.access.wiki` (shape fixed by SA-41 W1) to its stdout, which jakemon collects, and to `/var/log/caddy/access.log` on the `wikantik-proxy-logs` volume, so it outlives slot recreation (each slot's own access log, `/opt/wikantik/logs/access.<date>.log`, lives in its container layer and is lost at every release). The health checker logs only warnings and errors. Each line carries the reader's address (`request.client_ip`, from `CF-Connecting-IP`), method, URI with query string, status, `duration` in seconds, size, the request headers `User-Agent`, `Referer`, `Cf-Ipcountry`, `Cf-Ray` (joins the line to Cloudflare's logs) and `X-Request-Id` (the audit `correlationId`, joins it to its `/admin/audit` row), and `upstream` (`wikantik-blue:8080` or `wikantik-green:8080`). Response headers and the other request headers (cookies and credentials among them) are not logged: a field filter in `docker/proxy/Caddyfile` deletes them (before, a line was about 1.6 KB, mostly response headers such as the CSP). Rolled at 100 MiB, gzipped, kept 30 days. Tail it on the host with `docker exec $(docker ps -qf name=proxy) tail -F /var/log/caddy/access.log`, or `| jq -c '{ts,status,upstream,uri:.request.uri}'` for a short form. Caddy runs with `admin off`, so a Caddyfile change takes effect only when the proxy container is recreated (`docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.bluegreen.yml up -d proxy`, about a second without a front door; requests in flight fail).
 
 `bin/bluegreen.sh` owns the topology and runs on the deployment host, in the compose project folder. `bin/remote.sh` ships it and calls it over ssh, so you rarely run it by hand. `bin/container.sh -e prod` reads the same `.topology` file: the service name `wikantik` given to `logs`, `shell`, `restart`, `migrate` or `ps` then means the active slot, `up` becomes `up --no-recreate`, and `down` stops everything. `up wikantik` and `up --force-recreate` are refused (exit 2): the first would start a single-mode writer beside the slots; use `bin/bluegreen.sh` (`release IMAGE`) instead.
 
@@ -933,9 +926,10 @@ bin/container.sh smoke-test                     # ephemeral up/health/down on te
 ```
 
 ### `bin/deploy-local.sh`
-Handles bare-metal Tomcat deployments.
-- Renders `context.xml` and properties templates using `.env`.
-- `--upgrade-tomcat`: Performs an in-place upgrade, preserving managed configs and data directories safely.
+Sets up and starts the wiki on the machine you are on, from `run/` in the checkout.
+- Reads `.env`; creates the missing settings files in `run/conf/`.
+- Installs the WAR, runs migrations, seeds the admin account, starts the wiki.
+- `bin/redeploy.sh` and `bin/local-app.sh start|stop|restart|status|install-war|migrate` cover later runs.
 
 ### Remote container deployment over ssh
 
@@ -996,14 +990,14 @@ bin/compat-check.sh --keep             # keep containers, volumes and logs; prin
 
 It takes about ten minutes (image build from scratch, two app starts). Embeddings are off (`WIKANTIK_GENAI_MODE=none`); the
 passwords are made fresh in each run and never printed. Every container, volume and the network it creates carries a
-run-unique suffix, and an exit trap removes exactly those, also after Ctrl-C. That includes the two images it builds (`wikantik:compat-build-<suffix>`, the build stage, and `wikantik:compat-new-<suffix>`) with their layers, and the layers and containers of a failed or interrupted build, found from the build's own log (never a cached or tagged image, never forced, never a prune). No layer cache is kept, so every run builds from scratch. What stays: the pulled previous image, and the base images (maven, tomcat, pgvector) if they were missing. `bin/compat-check.allow` lists
+run-unique suffix, and an exit trap removes exactly those, also after Ctrl-C. That includes the two images it builds (`wikantik:compat-build-<suffix>`, the build stage, and `wikantik:compat-new-<suffix>`) with their layers, and the layers and containers of a failed or interrupted build, found from the build's own log (never a cached or tagged image, never forced, never a prune). No layer cache is kept, so every run builds from scratch. What stays: the pulled previous image, and the base images (maven, eclipse-temurin, pgvector; the previous release brings its own) if they were missing. `bin/compat-check.allow` lists
 accepted previous-version ERROR lines, one extended regular expression per line, each under a comment saying why;
 it starts empty. A line is added only with a reason you can defend, never to make a red run green.
 
 **Gotchas from the first docker1 deploy:**
 
 - **Page files written by the app are `root`-owned and mode `0640`.** The container runs
-  Tomcat as root and `catalina.sh` sets `umask 0027`, so every page the wiki saves (editor,
+  the wiki as root and `wikantik-run.sh` sets `umask 0027`, so every page the wiki saves (editor,
   MCP, renames) becomes unreadable to the deploying user, which breaks `pages-pull` and any
   `grep` over the page store. The fix keeps the files private to that user: make the
   directory tree group-owned by the deploying user and setgid, so new files inherit the group
@@ -1114,7 +1108,7 @@ The `bin/` directory contains a number of operational tools beyond the main depl
 |--------|---------|--------|
 | `bin/chunker-stats.sh` | Inspect chunk-size distribution for the page corpus without touching the database. Pure in-memory re-chunk. | Read-only. |
 | `bin/run-embedding-experiment.sh` | End-to-end driver for the retrieval experimentation harness: index with multiple models, score BM25/dense/hybrid, compare. Requires `kg_content_chunks` populated. | Writes to experiment tables only. |
-| `bin/run-experiment-local.sh` | Thin wrapper around `run-embedding-experiment.sh` that sources credentials from `ROOT.xml` and `test.properties`. | Same as above. |
+| `bin/run-experiment-local.sh` | Thin wrapper around `run-embedding-experiment.sh` that sources credentials from `.env` and `test.properties`. | Same as above. |
 | `bin/smoke-wiki.sh [BASE_URL]` | Functional smoke test: health UP, a page renders, changes feed populated, search returns a hit. Called by `bin/dr-restore.sh` on DR completion. Exit 0 = all checks passed. | Read-only. |
 | `bin/curl-probe.sh <duration> <prefix>` | External real-user latency probe: samples three endpoints once per second, logs `(timestamp, endpoint, HTTP code, latency)` to `<prefix>.log`. | Read-only. |
 | `bin/trigger-rebuild-indexes.sh [status]` | Kick off the async Lucene + `kg_content_chunks` rebuild via the admin API. Prerequisite for `run-embedding-experiment.sh`. | Triggers a rebuild; idempotent (409 if already running). |

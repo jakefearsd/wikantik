@@ -42,8 +42,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * End-to-end test for {@code /admin/profiling/jfr/*} against a Cargo-deployed
- * Tomcat. Asserts the happy path (start → list → download → assert JFR magic
+ * End-to-end test for {@code /admin/profiling/jfr/*} against a running
+ * wiki. Asserts the happy path (start → list → download → assert JFR magic
  * bytes 'FLR\0' in the output) and the 409 path (a second start while one
  * is running).
  *

@@ -115,38 +115,20 @@ mail.smtp.connectiontimeout = 5000
 
 ### Step 6: Test Email
 
-1. Restart Tomcat
+1. Restart the wiki
 2. Create a new user account in Wikantik
 3. Check if verification email arrives
 4. Check your email service dashboard for delivery logs
 
 ---
 
-## Alternative: JNDI Configuration (More Secure)
+## Protect the SMTP password
 
-To keep credentials out of properties files, configure the mail session in Tomcat's context file.
+Without Docker, keep `wikantik-custom.properties` readable only by the user that
+runs the wiki. In the container, set `MAIL_SMTP_PASSWORD` in `.env`.
 
-Add to your `Wikantik.xml` (in `conf/Catalina/localhost/`):
-
-```xml
-<Resource name="mail/Session"
-          auth="Container"
-          type="jakarta.mail.Session"
-          mail.smtp.host="smtp-relay.brevo.com"
-          mail.smtp.port="587"
-          mail.smtp.auth="true"
-          mail.smtp.starttls.enable="true"
-          mail.smtp.timeout="5000"
-          mail.smtp.connectiontimeout="5000"
-          mail.smtp.user="your-login@email.com"
-          password="your-smtp-key-here"
-          mail.from="wiki@yourdomain.com"/>
-```
-
-Wikantik will automatically use the JNDI session `mail/Session` when available. Wikantik's
-built-in timeout and STARTTLS defaults apply only to the standalone session, not to a JNDI one,
-so declare `mail.smtp.timeout`, `mail.smtp.connectiontimeout` and `mail.smtp.starttls.enable`
-in the `<Resource>` as shown or the container's (usually unbounded) defaults apply.
+A JNDI `mail/Session` resource cannot be configured: the server binds only the
+database pool. Set the `mail.smtp.*` properties.
 
 ---
 
@@ -200,11 +182,11 @@ mail.smtp.starttls.enable = true
 | `mail.smtp.starttls.enable` | `true` | Enable TLS encryption |
 | `mail.smtp.timeout` | `5000` | Socket I/O timeout (ms) |
 | `mail.smtp.connectiontimeout` | `5000` | Connection timeout (ms) |
-| `wikantik.mail.jndiname` | `mail/Session` | JNDI name for container-managed session |
+| `wikantik.mail.jndiname` | `mail/Session` | JNDI name looked up first. Nothing binds one, so the `mail.smtp.*` properties apply |
 | `wikantik.admin.notification.email` | blank | When set, an email is sent to this address each time a new user registers. |
 
 **Standalone-session defaults.** When Wikantik builds its own mail session from
-`wikantik-custom.properties` (the path used when no JNDI `mail/Session` exists), it applies
+`wikantik-custom.properties` it applies
 the defaults in the table above to the session itself whenever a key is unset:
 `mail.smtp.starttls.enable = true`, `mail.smtp.timeout = 5000` and
 `mail.smtp.connectiontimeout = 5000`. Without them JavaMail would never negotiate STARTTLS and
@@ -213,9 +195,7 @@ opportunistic (`starttls.enable`, not `starttls.required`): the connection is up
 server offers it, so a relay without TLS still works. An explicit value always wins, including
 `mail.smtp.starttls.enable = false` and `mail.smtp.timeout = 0` (no timeout); a blank value
 (`mail.smtp.timeout =`) counts as unset and gets the default. `mail.smtps.*` keys are passed to
-JavaMail as written and do not stand in for the `mail.smtp.*` ones. A JNDI session is used exactly
-as the container defines it — Wikantik adds no defaults to it, so set the timeouts and STARTTLS in
-the `<Resource>` (see above).
+JavaMail as written and do not stand in for the `mail.smtp.*` ones.
 
 For the container, set `MAIL_SMTP_HOST` (required to enable mail), `MAIL_SMTP_PORT`
 (default `587`), `MAIL_SMTP_ACCOUNT`, `MAIL_SMTP_PASSWORD` and `MAIL_FROM` (default
@@ -233,7 +213,7 @@ For the container, set `MAIL_SMTP_HOST` (required to enable mail), `MAIL_SMTP_PO
 
 ### Emails Not Sending
 
-1. Check Tomcat logs for mail-related errors
+1. Check the application log for mail-related errors
 2. Verify SMTP credentials are correct
 3. Ensure port 587 outbound is not blocked by firewall
 4. Check email service dashboard for rejected/bounced messages

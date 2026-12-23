@@ -80,7 +80,7 @@ public class MyPagesIT {
     }
 
     /**
-     * The web.xml sets {@code <secure>true</secure>} on the session cookie. Java's
+     * The session cookie may be marked Secure. Java's
      * cookie store filters Secure cookies on {@code http} URIs, so this shim rewrites
      * the scheme to https when reading cookies, ensuring JSESSIONID is always sent.
      * Copied from {@code CommentThreadIT} to keep the two suites self-contained.

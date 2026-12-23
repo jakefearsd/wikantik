@@ -97,7 +97,7 @@ public class SitemapIT {
             "Sitemap URLs should not be relative paths" );
 
         // Verify URLs are anchored at the same host:port the test base URL points at.
-        // Derived from the it-wikantik.base.url system property so changing the Cargo
+        // Derived from the it-wikantik.base.url system property so changing the
         // IT port doesn't desync this assertion.
         final java.net.URI base = java.net.URI.create( baseUrl );
         final String hostPort = base.getHost() + ":" + base.getPort();

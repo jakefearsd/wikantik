@@ -1240,6 +1240,23 @@ class AuthResourceTest {
         Mockito.verify( profile, Mockito.never() ).setPassword( any() );
     }
 
+    /** Otherwise the forced change of a first login could keep the known default password. */
+    @Test
+    void theNewPasswordMustDifferFromTheCurrentOne() throws Exception {
+        final UserProfile profile = profileFor( "alice", "a@x" );
+        final UserDatabase db = profileDb( profile );
+        Mockito.when( db.validatePassword( "alice", "Old-Pass-123!" ) ).thenReturn( true );
+        final JsonObject body = new JsonObject();
+        body.addProperty( "currentPassword", "Old-Pass-123!" );
+        body.addProperty( "newPassword", "Old-Pass-123!" );
+
+        final String answer = putOwnProfile( body.toString(), Mockito.mock( jakarta.servlet.http.HttpSession.class ) );
+
+        assertTrue( answer.contains( "must differ from the current one" ), answer );
+        Mockito.verify( profile, Mockito.never() ).setPasswordMustChange( false );
+        Mockito.verify( db, Mockito.never() ).save( any() );
+    }
+
     @Test
     void aBlankCurrentPasswordIsRefusedLikeAMissingOne() throws Exception {
         final UserProfile profile = profileFor( "alice", "a@x" );

@@ -178,7 +178,7 @@ Both are requests per second, and `0` disables a limit. `/tools/*` has its own k
 
 ## Configuration reference
 
-All keys are picked up from a `wikantik-mcp.properties` (or `wikantik-tools.properties`) loaded from the classpath. Defaults ship inside the JAR; operators override by placing a file with the same name on a parent classloader (e.g. `tomcat/tomcat-11/lib/wikantik-mcp.properties`). `bin/deploy-local.sh` renders the bare-metal one from `wikantik-war/src/main/config/tomcat/wikantik-mcp.properties.template`.
+All keys are picked up from a `wikantik-mcp.properties` (or `wikantik-tools.properties`) loaded from the classpath. Defaults ship inside the JAR; operators override by placing a file with the same name in the settings folder passed to `bin/wikantik-run.sh`, which comes before the application on the classpath (`run/conf/` on a workstation, `/opt/wikantik/conf/` in the container, where the entrypoint writes `wikantik-mcp.properties`). `bin/deploy-local.sh` creates the workstation one from `wikantik-war/src/main/config/local/wikantik-mcp.properties.template`.
 
 ### `wikantik-mcp.properties` (admin MCP + knowledge MCP)
 
@@ -602,7 +602,7 @@ Log streams worth tailing:
 | Startup log warns about tool-name drift | An external `mcp.instructions.file` override disagrees with the live registry. The bundled instructions are regression-tested at build time; only an operator-supplied override can drift in a live deployment. Refresh the override or remove it. |
 | Authoring tool says `hash mismatch` | Optimistic-lock guard fired. The response carries `currentHash`, `currentVersion` and `latestContent` — rebase against it and retry without a separate read. |
 | `rename_cluster` returned a plan instead of applying | Working as designed. An unconfirmed call always returns the plan; re-call with `confirm=true`. |
-| `WikiEngine could not be created — MCP server not started` | The MCP listener ran before the engine could be created. Confirm `web.xml` still lists `WikiBootstrapServletContextListener` ahead of the MCP, knowledge and tools initializers. |
+| `WikiEngine could not be created — MCP server not started` | The MCP listener ran before the engine could be created. Confirm the listener list in `WikiContainer` still has `WikiBootstrapServletContextListener` ahead of the MCP, knowledge and tools initializers. |
 
 ## Pointers
 

@@ -13,7 +13,7 @@ tags:
 - configuration
 - transactional-email
 summary: 'Configure Wikantik transactional email (welcome, password reset, admin notices)
-  via SMTP relay: Brevo, SendGrid, Mailjet, Amazon SES, and JNDI session setup.'
+  via SMTP relay: Brevo, SendGrid, Mailjet and Amazon SES.'
 date: '2026-05-04'
 status: active
 ---
@@ -118,7 +118,7 @@ In your email service dashboard:
 
 ### Step 5: Configure Wikantik
 
-Add to your `wikantik-custom.properties` (bare-metal Tomcat: `tomcat/tomcat-11/lib/wikantik-custom.properties`):
+Add to your `wikantik-custom.properties` (on a workstation: `run/conf/wikantik-custom.properties`):
 
 ```properties
 # Email configuration
@@ -138,39 +138,11 @@ The last three lines restate the defaults, which a standalone session applies wh
 
 ### Step 6: Test Email
 
-1. Restart Tomcat (or the container)
+1. Restart the wiki (`bin/local-app.sh restart`, or the container)
 2. Create a user account that has an email address, or use the password-reset flow (`/reset-password`) for an existing account
 3. Check that the welcome or password-reset email arrives
-4. Look for `Sent e-mail to=...` in `wikantik.log`, which also says whether the JNDI or the standalone session was used
+4. Look for `Sent e-mail to=...` in `wikantik.log`, which also says which mail session was used (standalone with this setup)
 5. Check your email service dashboard for delivery logs
-
----
-
-## Alternative: JNDI Configuration (More Secure)
-
-To keep credentials out of properties files, configure the mail session in Tomcat's context file.
-
-Add to your Tomcat context file `conf/Catalina/localhost/ROOT.xml` (Wikantik is deployed as the ROOT context; `bin/deploy-local.sh` renders this file once and does not overwrite it afterwards). This route is for bare-metal Tomcat only: the container's entrypoint regenerates `ROOT.xml` on every start, so use the `MAIL_SMTP_*` variables there.
-
-```xml
-<Resource name="mail/Session"
-          auth="Container"
-          type="jakarta.mail.Session"
-          mail.smtp.host="smtp-relay.brevo.com"
-          mail.smtp.port="587"
-          mail.smtp.auth="true"
-          mail.smtp.starttls.enable="true"
-          mail.smtp.timeout="5000"
-          mail.smtp.connectiontimeout="5000"
-          mail.smtp.user="your-login@email.com"
-          password="your-smtp-key-here"
-          mail.from="wiki@yourdomain.com"/>
-```
-
-Wikantik will automatically use the JNDI session `mail/Session` when available. Wikantik's
-built-in timeout and STARTTLS defaults apply only to the standalone session, not to a JNDI one,
-so declare `mail.smtp.timeout`, `mail.smtp.connectiontimeout` and `mail.smtp.starttls.enable`
-in the `<Resource>` as shown or the container's (usually unbounded) defaults apply.
 
 ---
 
@@ -224,11 +196,11 @@ mail.smtp.starttls.enable = true
 | `mail.smtp.starttls.enable` | `true` | Enable TLS encryption (opportunistic, see below) |
 | `mail.smtp.timeout` | `5000` | Socket I/O timeout (ms) |
 | `mail.smtp.connectiontimeout` | `5000` | Connection timeout (ms) |
-| `wikantik.mail.jndiname` | `mail/Session` | JNDI name for container-managed session; Wikantik tries it first and falls back to the `mail.*` properties if the lookup fails |
+| `wikantik.mail.jndiname` | `mail/Session` | JNDI name Wikantik looks up first. The wiki binds no mail session, so the lookup fails and the `mail.*` properties apply |
 | `wikantik.admin.notification.email` | (blank) | When set, an email is sent to this address each time a new user profile is created |
 
 **Standalone-session defaults.** When Wikantik builds its own mail session from
-`wikantik-custom.properties` (the path used when no JNDI `mail/Session` exists), it applies
+`wikantik-custom.properties`, it applies
 the defaults in the table above to the session itself whenever a key is unset:
 `mail.smtp.starttls.enable = true`, `mail.smtp.timeout = 5000` and
 `mail.smtp.connectiontimeout = 5000`. Without them JavaMail would never negotiate STARTTLS and
@@ -237,11 +209,7 @@ opportunistic (`starttls.enable`, not `starttls.required`): the connection is up
 server offers it, so a relay without TLS still works. An explicit value always wins, including
 `mail.smtp.starttls.enable = false` and `mail.smtp.timeout = 0` (no timeout); a blank value
 (`mail.smtp.timeout =`) counts as unset and gets the default. `mail.smtps.*` keys are passed to
-JavaMail as written and do not stand in for the `mail.smtp.*` ones. A JNDI session is used exactly
-as the container defines it — Wikantik adds no defaults to it, so set the timeouts and STARTTLS in
-the `<Resource>` (see above). Releases up to 2.4.56 passed only the `mail.smtp.*` keys you had set
-to JavaMail, whose own defaults are no STARTTLS and no timeout, so on those versions set all three
-keys explicitly.
+JavaMail as written and do not stand in for the `mail.smtp.*` ones.
 
 ---
 

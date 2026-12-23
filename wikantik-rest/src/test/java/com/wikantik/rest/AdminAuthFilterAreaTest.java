@@ -21,13 +21,11 @@ package com.wikantik.rest;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -91,19 +89,17 @@ class AdminAuthFilterAreaTest {
      */
     @Test
     void everyAdminServletMappingResolvesToAnArea() throws IOException {
-        final Path webXml = Path.of( "..", "wikantik-war", "src", "main", "webapp", "WEB-INF", "web.xml" );
-        if ( !Files.exists( webXml ) ) {
+        if ( !Files.exists( SurfaceInventory.FILE ) ) {
             return; // not laid out as expected in this run; the IT suite covers the wiring
         }
-        final String xml = Files.readString( webXml, StandardCharsets.UTF_8 );
-        final Matcher m = Pattern.compile( "<url-pattern>(/admin/[^<]*)</url-pattern>" ).matcher( xml );
+        final List< String > adminPatterns = Stream.concat( SurfaceInventory.filters().stream(), SurfaceInventory.servlets().stream() )
+                .flatMap( d -> d.patterns().stream() ).filter( p -> p.startsWith( "/admin/" ) ).toList();
 
         final Set< String > unresolvable = new LinkedHashSet<>();
         final Set< String > areas = new LinkedHashSet<>();
         int seen = 0;
-        while ( m.find() ) {
+        for ( final String pattern : adminPatterns ) {
             seen++;
-            final String pattern = m.group( 1 );
             // Strip the trailing wildcard so "/admin/users/*" is tested as a concrete request.
             final String concrete = pattern.endsWith( "/*" )
                     ? pattern.substring( 0, pattern.length() - 2 ) + "/x"
@@ -116,7 +112,7 @@ class AdminAuthFilterAreaTest {
             }
         }
 
-        assertTrue( seen > 0, "expected to find /admin/* url-patterns in web.xml" );
+        assertTrue( seen > 0, "expected to find /admin/* url-patterns in the surface inventory" );
         assertTrue( unresolvable.isEmpty(), "admin mappings with no resolvable area: " + unresolvable );
         assertTrue( areas.contains( "insights" ), "sanity: the insights area should be present" );
         assertFalse( areas.contains( "*" ), "a wildcard must never become an area name" );
@@ -125,14 +121,12 @@ class AdminAuthFilterAreaTest {
     /** The reader-analytics endpoint must be mapped, and sit under the /admin/* mapping AdminAuthFilter guards. */
     @Test
     void readerInsightsEndpointIsMappedAndCoveredByTheAdminFilter() throws IOException {
-        final Path webXml = Path.of( "..", "wikantik-war", "src", "main", "webapp", "WEB-INF", "web.xml" );
-        assertTrue( Files.exists( webXml ), "web.xml not found at " + webXml.toAbsolutePath()
+        assertTrue( Files.exists( SurfaceInventory.FILE ), "surface inventory not found at " + SurfaceInventory.FILE.toAbsolutePath()
                 + " (tests run with the module directory as basedir)" );
-        final String xml = Files.readString( webXml, StandardCharsets.UTF_8 );
-        assertTrue( xml.contains( "<url-pattern>/admin/insights/readers</url-pattern>" ),
+        assertTrue( SurfaceInventory.servlets().stream().anyMatch( s -> s.patterns().contains( "/admin/insights/readers" ) ),
                 "/admin/insights/readers must be mapped" );
-        assertTrue( Pattern.compile( "<filter-name>AdminAuthFilter</filter-name>\\s*<url-pattern>/admin/\\*</url-pattern>" )
-                .matcher( xml ).find(), "AdminAuthFilter must be mapped to /admin/*" );
+        assertTrue( SurfaceInventory.filters().stream().anyMatch( f -> f.name().equals( "AdminAuthFilter" )
+                && f.patterns().get( 0 ).equals( "/admin/*" ) ), "AdminAuthFilter must be mapped to /admin/*" );
         assertEquals( "insights", AdminAuthFilter.adminAreaOf( "/admin/insights/readers", "" ) );
     }
 }

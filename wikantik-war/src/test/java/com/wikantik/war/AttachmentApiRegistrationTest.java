@@ -19,46 +19,24 @@
 package com.wikantik.war;
 
 import org.junit.jupiter.api.Test;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
 
-import javax.xml.parsers.DocumentBuilderFactory;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The attachment bearer-key filter in {@code web.xml}: right after the Basic-auth filter, before the cookie filters. */
+/** The attachment bearer-key filter in the chain: right after the Basic-auth filter, before the cookie filters. */
 class AttachmentApiRegistrationTest {
 
-    private static Document web() throws Exception {
-        final DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
-        return f.newDocumentBuilder().parse( Files.newInputStream( Path.of( "src", "main", "webapp", "WEB-INF", "web.xml" ) ) );
-    }
-
-    private static List< Element > list( final NodeList nl ) {
-        final List< Element > out = new ArrayList<>();
-        for ( int i = 0; i < nl.getLength(); i++ ) {
-            out.add( ( Element ) nl.item( i ) );
-        }
-        return out;
-    }
-
-    private static String text( final Element e, final String tag ) {
-        return e.getElementsByTagName( tag ).item( 0 ).getTextContent().trim();
+    private static ContainerSurface surface() throws Exception {
+        return ContainerSurface.read( ContainerSurface.INVENTORY );
     }
 
     @Test
     void theFilterFollowsBasicAuthAndPrecedesTheCookieFilters() throws Exception {
-        final List< String > order = new ArrayList<>();
-        for ( final Element m : list( web().getElementsByTagName( "filter-mapping" ) ) ) {
-            order.add( text( m, "filter-name" ) );
-        }
+        final List< String > order = surface().filters().stream().filter( f -> !f.patterns().isEmpty() )
+                .map( ContainerSurface.Filter::name ).toList();
         final int basic = order.indexOf( "BasicAuthFilter" );
         assertTrue( basic >= 0 );
         assertEquals( "AttachmentApiKeyFilter", order.get( basic + 1 ), order.toString() );
@@ -68,22 +46,14 @@ class AttachmentApiRegistrationTest {
 
     @Test
     void theFilterIsMappedToAttachmentsOnlyAndIsAsyncSupported() throws Exception {
-        boolean mapped = false;
-        for ( final Element m : list( web().getElementsByTagName( "filter-mapping" ) ) ) {
-            if ( "AttachmentApiKeyFilter".equals( text( m, "filter-name" ) ) ) {
-                assertEquals( 1, m.getElementsByTagName( "url-pattern" ).getLength() );
-                assertEquals( "/api/attachments/*", text( m, "url-pattern" ) );
-                mapped = true;
-            }
+        final ContainerSurface.Filter filter = surface().filter( "AttachmentApiKeyFilter" );
+        if ( filter == null ) {
+            throw new AssertionError( "AttachmentApiKeyFilter is not declared" );
         }
-        assertTrue( mapped );
-        for ( final Element f : list( web().getElementsByTagName( "filter" ) ) ) {
-            if ( "AttachmentApiKeyFilter".equals( text( f, "filter-name" ) ) ) {
-                assertEquals( "com.wikantik.rest.AttachmentApiKeyFilter", text( f, "filter-class" ) );
-                assertEquals( "true", text( f, "async-supported" ) );
-                return;
-            }
-        }
-        throw new AssertionError( "AttachmentApiKeyFilter is not declared" );
+        assertTrue( !filter.patterns().isEmpty() );
+        assertEquals( 1, filter.patterns().size() );
+        assertEquals( "/api/attachments/*", filter.patterns().get( 0 ) );
+        assertEquals( "com.wikantik.rest.AttachmentApiKeyFilter", filter.className() );
+        assertTrue( filter.async() );
     }
 }

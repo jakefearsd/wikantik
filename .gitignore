@@ -10,7 +10,8 @@ nb-configuration.xml
 .checkstyle
 **/node_modules/*
 .vscode
-/tomcat
+# The local wiki (bin/deploy-local.sh), and the Tomcat that older versions of that script installed
+/run
 /tomcat
 /secrets
 tmp

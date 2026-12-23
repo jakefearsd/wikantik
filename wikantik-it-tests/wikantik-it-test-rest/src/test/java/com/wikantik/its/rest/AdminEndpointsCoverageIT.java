@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Wire-level Cargo IT for admin REST endpoints that previously had no IT:
+ * Wire-level IT for admin REST endpoints that previously had no IT:
  * <ul>
  *   <li>{@code GET /admin/page-graph/conflicts} — structural conflicts listing.</li>
  *   <li>{@code GET /admin/verification} — verification triage envelope.</li>
@@ -77,7 +77,7 @@ public class AdminEndpointsCoverageIT {
     }
 
     /**
-     * The web.xml sets {@code <secure>true</secure>} on the session cookie.
+     * The session cookie may be marked Secure.
      * Java's {@link java.net.InMemoryCookieStore} filters Secure cookies on plain
      * {@code http://} requests. Same trick as {@link RestApiIT} uses.
      */

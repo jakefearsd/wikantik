@@ -18,7 +18,6 @@ checks the supplied password against the PostgreSQL-backed user database (see
 |---|---|---|
 | Database accounts (default) | `UserDatabaseLoginModule` against the `users` table; the React login page posts credentials | [PostgreSQL.md](PostgreSQL.md) |
 | HTTP Basic | `BasicAuthFilter` turns an `Authorization: Basic` header on `/api/*` and `/admin/*` into a real login, for scripts and CI | this page |
-| Servlet-container auth | credentials supplied by the container (`getUserPrincipal`) are always picked up; to make users log in through the container, add your own `<security-constraint>` (with an `<auth-constraint>` role), `<login-config>` and `<security-role>` elements to `web.xml`. The shipped file has no commented-out block to enable: its only `<security-constraint>` is the TLS `transport-guarantee` (`NONE`; set `CONFIDENTIAL` for production) | `wikantik.properties` (authentication section) |
 | Single sign-on | OpenID Connect and SAML 2.0 through pac4j, alongside local login | [SingleSignOn.md](SingleSignOn.md) |
 | IdP provisioning | SCIM 2.0 server at `/scim/v2/*` for onboarding and offboarding | [ScimProvisioning.md](ScimProvisioning.md) |
 | Custom JAAS module | set `wikantik.loginModule.class` to your own `LoginModule` (zero-argument constructor); options go in `wikantik.loginModule.options.*` | `wikantik.properties` |
@@ -37,19 +36,18 @@ matching marker fails closed. Configuration detail is in [SingleSignOn.md](Singl
 
 ### Sessions and the remember-me cookie
 
-- The session cookie (`JSESSIONID`) must be issued with `SameSite=Lax`. The Tomcat
-  context template sets `<CookieProcessor sameSiteCookies="lax" />`
-  (`Tomcat-context.xml.template`). A `Strict` or missing attribute makes browsers
+- The session cookie (`JSESSIONID`) must be issued with `SameSite=Lax`. The server
+  sets that on every cookie (`com.wikantik.boot.WikiContainer`). A `Strict` or missing attribute makes browsers
   withhold the cookie on top-level navigations, so users look randomly logged out.
   `SessionCookiePolicyFilter` logs an `ERROR` (rate-limited) when it sees the broken
   policy; it never changes the response.
-- `web.xml` marks `JSESSIONID` `HttpOnly` and cookie-only (no URL rewriting) but
-  deliberately does **not** set `Secure`, because the right value depends on topology.
-  `Secure` therefore depends on Tomcat knowing the request was HTTPS: either TLS reaches
-  Tomcat directly, or a TLS-terminating proxy sends `X-Forwarded-Proto: https` and the
-  `RemoteIpValve` is configured with `protocolHeader="X-Forwarded-Proto"` (the
-  comment in `web.xml` shows the valve and cookie processor). Without that, the session
-  cookie is issued without `Secure`.
+- `JSESSIONID` is `HttpOnly`, cookie-only (no URL rewriting) and expires after 60
+  idle minutes (`application.properties`). `Secure` is deliberately not fixed: it
+  follows the request's scheme. The server speaks plain HTTP, so put a
+  TLS-terminating proxy in front that sends `X-Forwarded-Proto: https`, and set
+  `-Dwikantik.proxy.remoteIpHeader` to the proxy's client-address header. Only then
+  does the server read `X-Forwarded-Proto`; without it the session cookie is issued
+  without `Secure`.
 - `wikantik.cookieAuthentication` (default `false`) turns on remember-me. A successful
   password login then also issues a `WikantikUID` cookie that is `HttpOnly`,
   `SameSite=Lax`, `Secure` on HTTPS, and holds an opaque, server-validated token.
@@ -233,9 +231,7 @@ Identify people by **login name** everywhere access is decided.
 - **Write page ACLs with login names.** A user entry in an ACL is a login name and matches
   only the session whose login is exactly that name. Full and wiki names are editable
   profile data, so an entry naming one grants nobody, not even its holder: otherwise anyone
-  could take the name and gain the entry. A name that no account has as its login still
-  matches a user your web container authenticates under exactly that login without a wiki
-  profile. Roles and groups are matched by name as before.
+  could take the name and gain the entry. Roles and groups are matched by name as before.
 - **Display names are unique and cannot impersonate a login, role or group.** A display
   name (`users.full_name`) is required and 2 to 64 characters long after trimming. It has no
   control characters, no invisible formatting characters (zero-width joiners, bidirectional
@@ -355,11 +351,6 @@ SELECT p.id, p.principal_type, p.principal_name, p.permission_type, p.target, p.
    AND NOT EXISTS (SELECT 1 FROM groups g WHERE g.name = p.principal_name)
  ORDER BY p.id;
 ```
-
-The query cannot see roles that the web container grants (the `<security-role>` names in
-`web.xml`, used with container authentication). If a reported row names such a role, it
-still works for members of that role; leave it, and add a separate `user` row only if the
-named user relied on it.
 
 Display-name collisions. These accounts keep working, and an ACL or session no longer
 resolves through the colliding name. Renaming an account whose full or wiki name equals
@@ -492,9 +483,9 @@ authentication filters. It has three tiers:
 
 Exempt from limiting: loopback callers (IPv4 and IPv6), any IPv4 CIDR in the exempt
 list, and the exact path `/api/health`. The client IP is `getRemoteAddr()`, which is
-the real client only if Tomcat's `RemoteIpValve` is configured to read the header your
-proxy sets: `CF-Connecting-IP` behind Cloudflare, the deploy-local template hard-codes it,
-and Docker deployments set it with `PROXY_REMOTE_IP_HEADER` (see
+the real client only when `-Dwikantik.proxy.remoteIpHeader` names the header your
+proxy sets (`CF-Connecting-IP` behind Cloudflare). Without the property no proxy header
+is believed. Docker deployments set it with `PROXY_REMOTE_IP_HEADER` (see
 [DockerDeployment.md](DockerDeployment.md)). A rejected request gets `429` with `Retry-After: 1`, a `SecurityLog`
 line, and an increment of `wikantik_ratelimit.rejected_total{tier=default|expensive|session}`.
 
@@ -572,7 +563,7 @@ served to another.
 - Responses carry `Content-Security-Policy`, `Strict-Transport-Security`,
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: no-referrer-when-downgrade`
-  and `Cross-Origin-Resource-Policy: same-origin`, applied by the filters in `web.xml`
+  and `Cross-Origin-Resource-Policy: same-origin`, applied by the filters registered in `WikiFilters`
   (`CSPFilter`, `STSFilter`, `ClickJackFilter`, `ContentTypeOptionsFilter`,
   `ReferrerPolicyFilter`, `CORPFilter`). `Cross-Origin-Embedder-Policy` is deliberately
   not sent: `require-corp` would block the embedded YouTube player, and nothing in Wikantik

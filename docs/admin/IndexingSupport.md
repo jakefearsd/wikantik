@@ -10,7 +10,7 @@ This reference is for operators and integrators who feed wiki content to search-
 
 ### 1. Raw content endpoint — `GET /wiki/{slug}?format={md|json}`
 
-Implemented by **`com.wikantik.rest.WikiPageFormatFilter`** (web.xml-mapped on `/wiki/*`, declared before `SpaRoutingFilter`).
+Implemented by **`com.wikantik.rest.WikiPageFormatFilter`** (registered on `/wiki/*` in `WikiFilters`, declared before `SpaRoutingFilter`).
 
 | `format` value | Response `Content-Type` | Response body |
 |---------------|------------------------|---------------|
@@ -75,7 +75,7 @@ Implemented via **`com.wikantik.ui.SemanticHeadRenderer`** and **`com.wikantik.r
 - JSON-LD structured data (schema.org `Article`, or another type derived from the page `type`)
 - The rendered page body (headings, paragraphs, lists, tables) inside `#root`
 
-`/` serves the front page (`Engine.getFrontPage()`) server-rendered in place, with canonical `{base}/`. `/wiki/<front page>` stays reachable and also canonicalises to `{base}/`. `/wiki` and `/wiki/` redirect 301 to `/`. Tomcat's welcome-file handling maps `/` to `/index.html` before the filter runs, so `SpaRoutingFilter` is mapped to `/index.html` as well as `/`.
+`/` serves the front page (`Engine.getFrontPage()`) server-rendered in place, with canonical `{base}/`. `/wiki/<front page>` stays reachable and also canonicalises to `{base}/`. `/wiki` and `/wiki/` redirect 301 to `/`. The server's welcome-file handling maps `/` to `/index.html` before the filter runs, so `SpaRoutingFilter` is mapped to `/index.html` as well as `/`.
 
 Other SPA routes (`/search`, `/admin/*`, `/edit/*` and so on) share URL space with JSON APIs, so `SpaRoutingFilter` forwards them to the shell only when the request's `Accept` header contains `text/html`.
 

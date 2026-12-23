@@ -61,7 +61,7 @@ public final class PropertyReader {
     public static final String DEFAULT_WIKANTIK_CONFIG = "/ini/wikantik.properties";
 
     /**
-     * The servlet context parameter (from web.xml) that defines the file path of the custom properties file. If it is not
+     * The servlet context parameter that defines the file path of the custom properties file. If it is not
      * defined, the Java System Property of the same name is checked; if that is not defined either, the class path resource
      * {@value #CUSTOM_WIKANTIK_CONFIG} is looked for instead.
      */
@@ -447,7 +447,7 @@ public final class PropertyReader {
             return result;
         }
 
-        // try with thread context class loader (may find resources in parent classloaders like tomcat/lib)
+        // try with thread context class loader
         final ClassLoader contextClassLoader = Thread.currentThread().getContextClassLoader();
         if( contextClassLoader != null ) {
             LOG.info( "Looking for custom properties at: {} (via Thread context classloader: {})",

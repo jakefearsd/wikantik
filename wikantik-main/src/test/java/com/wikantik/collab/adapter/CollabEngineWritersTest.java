@@ -282,7 +282,7 @@ class CollabEngineWritersTest {
     }
 
     /**
-     * The content-destroying defect, pinned through a real engine (the IT-equivalent: a Cargo IT cannot make the page
+     * The content-destroying defect, pinned through a real engine (the IT-equivalent: a wire-level IT cannot make the page
      * provider's reads fail on demand). The engine's lenient read paths answer "" on a provider error; a writer built on
      * them would merge "" as an outside write that empties the draft's base. Here the page text cannot be read while
      * another writer saves: the event must leave the draft's base, document and local edits exactly as they were, emit

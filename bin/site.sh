@@ -3,7 +3,7 @@
 # bin/site.sh — generate the Wikantik code-health site (target/staging/).
 #
 # Two phases:
-#   1. Coverage build: produce jacoco.exec + surefire XML (unit; + Cargo IT
+#   1. Coverage build: produce jacoco.exec + surefire XML (unit; + IT
 #      under -Pcoverage for the aggregate unit+IT coverage number).
 #   2. Site: `mvn site site:stage -Pcoverage` — aggregate dashboard + per-module
 #      drill-down assembled into target/staging/. Before it runs, the module

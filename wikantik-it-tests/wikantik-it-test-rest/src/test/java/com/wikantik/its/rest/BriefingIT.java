@@ -44,7 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Wire-level Cargo IT for the session-start context briefing surfaces:
+ * Wire-level IT for the session-start context briefing surfaces:
  * {@code GET /api/briefing} (wikantik-rest) and the {@code get_briefing}
  * MCP tool (/knowledge-mcp). Uses only startup fixture pages/clusters
  * ({@code SemanticArticle}, {@code test-cluster}) — freshly-seeded pages

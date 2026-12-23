@@ -39,8 +39,8 @@ import static org.mockito.Mockito.when;
 /**
  * Reproduces D10 — was: Tomcat HTML error pages (with Apache Tomcat/11.0.14 footer)
  * leaked through /api/* and /admin/* on malformed inputs. The
- * {@link JsonErrorServlet} is wired in web.xml as the location of {@code <error-page>}
- * blocks for 400/404/405/415/500 so every container-level error returns JSON.
+ * {@link JsonErrorServlet} is wired in WikiContainer as the error page
+ * for 400/404/405/415/500 so every container-level error returns JSON.
  *
  * <p>Tests assert the JSON body shape, content-type, and that no leakage hits the
  * client (no Tomcat version, no stack trace, no internal paths from arbitrary

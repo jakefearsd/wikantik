@@ -16,13 +16,12 @@ password is generated at creation time and never revealed.
 ### 1. Set the bearer token
 
 SCIM requests are authenticated by a static bearer token. `ScimAccessFilter`
-reads it **only** from the `wikantik.scim.token` JVM system property or, failing
-that, the filter's `wikantik.scim.token` init-param in `web.xml`. A value in
+reads it **only** from the `wikantik.scim.token` JVM system property. A value in
 `wikantik-custom.properties` or `wikantik.properties` is never read and has no
 effect.
 
 ```bash
-# Tomcat: add to CATALINA_OPTS
+# Without Docker: add to JAVA_OPTS
 -Dwikantik.scim.token=<a-long-random-secret>
 ```
 
@@ -297,7 +296,7 @@ database. Retrieve the correct uid via `GET /scim/v2/Users?filter=userName eq
 
 **503 "user database unavailable" or "group manager unavailable"**
 
-The engine failed to initialize. Check the Tomcat startup log for earlier
+The engine failed to initialize. Check the application log from startup for earlier
 `WikiEngine` errors.
 
 ## Related

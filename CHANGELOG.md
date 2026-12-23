@@ -6,6 +6,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **Breaking, for people who put `Wikantik.war` into their own Tomcat:** that is no longer supported. The wiki is now a Spring Boot application with an embedded Tomcat, started with `bin/wikantik-run.sh APP CONF_DIR` on JDK 25. **Upgrade step:** move your settings files out of Tomcat's `lib/` into a folder of their own and give the database as `POSTGRES_*` environment variables instead of a context XML. See `docs/admin/GettingStartedGuide.md`.
+- Changed: URLs, the REST API, MCP, settings file names and keys, and the database schema are as before. With Docker, the environment variables, ports, volumes, the `migrate` and `contract-check` commands and blue/green are unchanged.
+- **Upgrade step for operators who reach into the container:** the application is in `/opt/wikantik/app`, the generated settings in `/opt/wikantik/conf`, and the access log in `/opt/wikantik/logs/access.<date>.log` (was `/usr/local/tomcat/logs`). The start command is `/opt/wikantik/wikantik-run.sh` instead of `catalina.sh run`. `CATALINA_OPTS` and `JAVA_OPTS` are still read.
+- Changed: the container refuses to start when only one of `-Dwikantik.ha.mode=lease` and `-Dwikantik.ha.holderId` is set.
+- Changed: Tomcat's own log lines are in the ECS JSON on stdout. They were plain text on stderr.
+- Changed: the container no longer writes the database password into a Tomcat context file.
+- Added: `POSTGRES_POOL_MAX_TOTAL` (90), `POSTGRES_POOL_MAX_IDLE` (30) and `POSTGRES_URL_OPTIONS`, for example `sslmode=verify-full`, so the container can check the database server's certificate too.
+- Security: the forced password change at first login refuses the password already in use. It accepted `admin123` again.
+- Changed: when the port is taken, the wiki exits with code 1 before it opens its data. It used to run on without a port.
+- Removed: container-managed sign-in and roles, which needed an edited `web.xml`.
+- Changed for developers: `web.xml` and the module `wikantik-tomcat-listener` are gone. Servlets and filters are registered in `com.wikantik.boot` and listed in `wikantik-war/src/main/surface/container-surface.json`, which a test compares. The local wiki runs from `run/` instead of `tomcat/tomcat-11` (`bin/deploy-local.sh`, `bin/redeploy.sh`, `bin/local-app.sh`; `--upgrade-tomcat` is gone). Integration tests start the wiki without Cargo. Tomcat, Spring and the PostgreSQL driver versions are set only in the root `pom.xml` (ADR-0012).
+
 ## [2.9.26] - 2026-12-23
 
 - Added: signing out at another site that shares the identity provider also signs the reader out of the wiki, in that browser, and no remember-me cookie brings them back. The provider calls the new `POST /sso/backchannel` (OpenID Connect Back-Channel Logout). It has no effect with Google used directly. **Upgrade step for Keycloak:** set the client's backchannel logout URL to `wikantik.baseURL` + `/sso/backchannel`, with the session id required.

@@ -49,7 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Wire-level Cargo IT for the connector admin surface ({@code wikantik-connectors} Phase 2.1,
+ * Wire-level IT for the connector admin surface ({@code wikantik-connectors} Phase 2.1,
  * Task 6): proves {@code /admin/connectors/*} works end to end against a live wiki with the
  * filesystem connector enabled.
  *
@@ -137,7 +137,7 @@ public class ConnectorAdminIT {
     }
 
     // -------------------------------------------------------------------------
-    // The web.xml sets <secure>true</secure> on the session cookie.
+    // The session cookie may be marked Secure.
     // Java's InMemoryCookieStore filters Secure cookies on plain http:// requests.
     // This wrapper fools the store into treating every URI as HTTPS so the
     // JSESSIONID cookie is always sent.

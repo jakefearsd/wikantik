@@ -107,7 +107,7 @@ public final class McpEndpointBootstrapper {
         final McpAccessFilter accessFilter = new McpAccessFilter( config, rateLimiter, apiKeyService, requiredScope );
         final FilterRegistration.Dynamic filterReg =
                 servletContext.addFilter( filterName, accessFilter );
-        // isMatchAfter=true: run AFTER web.xml filters (RequestCorrelationFilter,
+        // isMatchAfter=true: run AFTER the WikiFilters filters (RequestCorrelationFilter,
         // RequestMetricsFilter) so MCP requests — including denied 403s — are
         // timed and correlated before the access filter short-circuits the chain.
         filterReg.addMappingForUrlPatterns( EnumSet.of( DispatcherType.REQUEST ), true, endpointPath );

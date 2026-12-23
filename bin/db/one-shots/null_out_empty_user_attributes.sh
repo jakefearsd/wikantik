@@ -32,8 +32,8 @@
 # Environment variables (defaults match bin/db/migrate.sh convention):
 #   PGHOST       localhost
 #   PGPORT       5432
-#   PGUSER       jspwiki
-#   PGPASSWORD   (required — or read from tomcat ROOT.xml, see below)
+#   PGUSER       (default: POSTGRES_USER in the repo's .env, else wikantik)
+#   PGPASSWORD   (default: POSTGRES_PASSWORD in the repo's .env)
 #   DB_NAME      wikantik
 set -euo pipefail
 
@@ -46,17 +46,20 @@ esac
 
 PGHOST="${PGHOST:-localhost}"
 PGPORT="${PGPORT:-5432}"
-PGUSER="${PGUSER:-jspwiki}"
+ENV_FILE="$(dirname "$0")/../../../.env"
+# Two values from .env, sourced in a subshell: no other variable of it gets out.
+# shellcheck disable=SC1090
+env_value() { (set +eu; unset "$1"; [ -f "${ENV_FILE}" ] && . "${ENV_FILE}" >/dev/null 2>&1; printf '%s' "${!1:-}"); }
+PGUSER="${PGUSER:-$(env_value POSTGRES_USER)}"
+PGUSER="${PGUSER:-wikantik}"
 DB_NAME="${DB_NAME:-wikantik}"
 
 if [ -z "${PGPASSWORD:-}" ]; then
-    PGPASSWORD="$(grep -oE 'password="[^"]+"' \
-        "$(dirname "$0")/../../../tomcat/tomcat-11/conf/Catalina/localhost/ROOT.xml" \
-        2>/dev/null | head -1 | sed 's/password="//;s/"$//')" || true
+    PGPASSWORD="$(env_value POSTGRES_PASSWORD)"
 fi
 
 if [ -z "${PGPASSWORD:-}" ]; then
-    echo "ERROR: PGPASSWORD is not set and could not be read from ROOT.xml." >&2
+    echo "ERROR: PGPASSWORD is not set and .env gives no POSTGRES_PASSWORD." >&2
     exit 1
 fi
 

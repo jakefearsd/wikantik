@@ -17,7 +17,7 @@
 # under the License.
 #
 # Shared, dependency-free logic for wiring the local-dev CPU-ollama embedding
-# sidecar (docker/docker-compose.embeddings.yml) into a deployed Tomcat's
+# sidecar (docker/docker-compose.embeddings.yml) into a deployed wiki's
 # wikantik-custom.properties. Sourced by bin/deploy-local.sh AND directly by
 # bin/tests/test-embeddings.sh, which stubs `curl` on PATH and exercises
 # these functions against temp files — no Docker, no live wiki required.
@@ -30,7 +30,7 @@
 # A function rather than inline `${url##*:}`, which is wrong in two ordinary
 # cases: it yields "//localhost" for a URL with no port and "11434/" for one
 # with a trailing slash. deploy-local.sh runs under `set -e`, so the resulting
-# `docker compose` port-parse error would abort the whole deploy before Tomcat
+# `docker compose` port-parse error would abort the whole deploy before the wiki
 # was configured.
 #
 # Port defaults to 11434 (Ollama's own default) when the URL names none. A port

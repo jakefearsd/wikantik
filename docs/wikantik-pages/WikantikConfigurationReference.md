@@ -4,7 +4,7 @@ cluster: wikantik-development
 canonical_id: 01M1S6EHZHT62VAB8JK3ZWM5BX
 type: article
 status: active
-date: '2026-12-22'
+date: '2026-12-23'
 summary: Every configuration key Wikantik reads, with its shipped default, type, override name and description. Generated from ini/wikantik.properties.
 tags:
 - configuration
@@ -402,7 +402,7 @@ For either of the ShortURL constructors, you can also specify a prefix path to g
 | `wikantik.specialPage.Preferences` | `string` | `preferences` | `wikantik_specialPage_Preferences` | Alias for UserPreferences. |
 | `wikantik.specialPage.FindPage` | `string` | `search` | `wikantik_specialPage_FindPage` | Alias for Search. |
 | `wikantik.urlConstructor` | `class` | `ShortViewURLConstructor` | `wikantik_urlConstructor` | Be warned that the ShortURLConstructor does not work well with any other editor except the built-in plaintext one. … |
-| `wikantik.shortURLConstructor.prefix` | `string` | `wiki/` | `wikantik_shortURLConstructor_prefix` | This prefix must be in some elements of web.xml, too: in servlet-mapping of WikiServlet, in filter-mapping of WikiJSPFilter |
+| `wikantik.shortURLConstructor.prefix` | `string` | `wiki/` | `wikantik_shortURLConstructor_prefix` | This prefix must match the /wiki/* mappings in WikiServlets and WikiFilters (wikantik-war, package com.wikantik.boot). |
 
 Full descriptions (truncated above to keep the table scannable):
 
@@ -491,7 +491,7 @@ For authentication, Wikantik uses JAAS (Java Authentication and Authorization Se
 
 You must choose either (A) Container or (B) Custom authentication. (B) is the default.
 
-A) CONTAINER AUTHENTICATION Wikantik will always (passively) collect credentials supplied by your servlet container, via HttpServletRequest.getUserPrincipal/getRemote user. You do not need to do anything to enable this. In addition, you can cause Wikantik users to log in to the web container by adding <security-constraint> and <login-config> elements to WEB-INF/web.xml (none ship; its only constraint is the TLS one).
+A) CONTAINER AUTHENTICATION Wikantik will always (passively) collect credentials supplied by your servlet container, via HttpServletRequest.getUserPrincipal/getRemote user. You do not need to do anything to enable this. The application configures no container sign-in of its own: it ships no web.xml, and its embedded Tomcat reads none.
 
 B) CUSTOM AUTHENTICATION If you do not wish to use container-managed authentication, you can use Wikantik's own custom authentication system. This uses a JAAS LoginModule (supplied below) to log in the user. You can use any JAAS LoginModule you want. The default class is com.wikantik.auth.login.UserDatabaseLoginModule, which compares the supplied username and hashed password with the values stored in the configured UserDatabase (see USER DATABASE below).
 
@@ -552,7 +552,7 @@ If this value is set to "true", then Wikantik will allow you to "assert" an iden
 Full descriptions (truncated above to keep the table scannable):
 
 - **`wikantik.cookieAuthentication`** — If you would like to keep your users logged in for weeks at a time, you can turn on "cookie authentication" feature.  However, this comes with important security caveats: 1) User will stay logged in into your system for weeks.  This means that if someone manages to nab the cookie during this time, they can pretend to be that user. 2) The mappings between cookies and users are records in the database (table login_token); only a hash of each cookie token is stored.  A restart or a second container therefore keeps users signed in.  Records left in the old \$wikantik.workDir/logincookies folder are imported once on upgrade. Read access to that table is enough to learn who holds a cookie, so give it only to the wiki's own database role. When enabled, a successful password login also issues a remember-me cookie (WikantikUID): httpOnly, SameSite=Lax, Secure when the request is HTTPS, and an opaque server-validated token (not a forgeable credential). Because it is Lax, a later request silently re-authenticates after the server session is gone (Tomcat restart/redeploy, session timeout) instead of bouncing the user to the login screen - recommended to avoid surprise logouts on deploy. Logout clears it. SSO users get a shorter, fixed-life cookie too; see wikantik.cookieAuthentication.ssoExpiryHours. By default, cookie authentication is off; set to true to enable remember-me.
-- **`wikantik.cookieAuthentication.expiry`** — Defines how many days the cookies are kept, and how often the people have to log in. The default is two weeks, i.e. 14 days.  If you need a shorter period than one day, turn off cookie authentication, then tweak your web.xml to allow for longer sessions.
+- **`wikantik.cookieAuthentication.expiry`** — Defines how many days the cookies are kept, and how often the people have to log in. The default is two weeks, i.e. 14 days.  If you need a shorter period than one day, turn off cookie authentication, then allow for longer sessions with the Java option -Dserver.servlet.session.timeout (default 60m).
 - **`wikantik.cookieAuthentication.ssoExpiryHours`** — Hours a remember-me cookie issued after a single sign-on login (OIDC/SAML) lives, when wikantik.cookieAuthentication is true.  The life is fixed: use does not extend it, so a sign-on user returns to the identity provider at most this many hours after signing in. 0 turns it off (sign-on users then rely on the HTTP session alone).
 
 ## SSO
@@ -604,7 +604,7 @@ For authorization, Wikantik has a two-tier system. When we want to determine whe
 
 Full descriptions (truncated above to keep the table scannable):
 
-- **`wikantik.authorizer`** — A) EXTERNAL AUTHORIZATION By default, Wikantik uses the servlet container's authorization service for to check what roles the user belongs to (that is, it calls HttpServletRequest.isUserInRole(String)). After the user authenticates, the default Authorizer (WebContainerAuthorizer) checks to see if the user belongs to the roles listed in web.xml using <security-role>/<role-name> or <auth-constraint>/<role-name> elements. However, you can use another Authorizer if you wish; specify that class here.
+- **`wikantik.authorizer`** — A) EXTERNAL AUTHORIZATION By default, Wikantik uses the servlet container's authorization service for to check what roles the user belongs to (that is, it calls HttpServletRequest.isUserInRole(String)). After the user authenticates, the default Authorizer (WebContainerAuthorizer) checks to see if the user belongs to the roles listed in WEB-INF/web.xml using <security-role>/<role-name> or <auth-constraint>/<role-name> elements. The application ships no web.xml, so there are none. You can use another Authorizer if you wish; specify it here.
 - **`wikantik.policy.file`** — Security policy file name, resolved via Engine.findConfigFile (WEB-INF, then classpath). The database-backed policy_grants table is used whenever wikantik.datasource resolves, which is always in a supported deployment (see the Database section); this file is the legacy fallback for a deployment without a datasource and is otherwise never read.
 - **`wikantik.groupdatabase`** — B) GROUPS As an additional source of authorization, users can belong to discretionary "wiki groups" that the users manage themselves. Wiki groups are stored in a GroupDatabase. The default group database persists members in the configured JDBC datasource (see the JDBC section below). Override with your own GroupDatabase implementation with this property:
 
@@ -648,7 +648,7 @@ Full descriptions (truncated above to keep the table scannable):
 - **`wikantik.api.write.requireExpectedVersion`** — D20: opt-in strict-mode flag for PUT /api/pages. When true, callers must supply expectedVersion; a request without one is rejected with a 400 to avoid silently overwriting a concurrent update.
 - **`wikantik.audit.readClusters`** — Comma-separated list of cluster paths whose page reads are always recorded in the audit log, in addition to any page individually opted in via frontmatter audit_reads: true (see AuditReadPolicy). Matching is by cluster path as declared on the page's hub, not by page name.
 - **`wikantik.indexnow.apiKey`** — IndexNow API key used by the admin-mcp ping_search_engines tool to notify IndexNow-participating search engines of changed pages. Generate one at https://www.bing.com/indexnow and publish it at https://<your-host>/<key>.txt as IndexNow requires.
-- **`wikantik.scim.token`** — Bearer token required by /scim/v2/* (SCIM 2.0 provisioning). Read only from the wikantik.scim.token JVM system property (-Dwikantik.scim.token=...) or the servlet's wikantik.scim.token init-param in web.xml - a value set here, in wikantik.properties, is never read and has no effect.
+- **`wikantik.scim.token`** — Bearer token required by /scim/v2/* (SCIM 2.0 provisioning). Read only from the wikantik.scim.token JVM system property (-Dwikantik.scim.token=...) or the SCIM filter's wikantik.scim.token init-param (WikiFilters leaves it empty) - a value set here, in wikantik.properties, is never read and has no effect.
 - **`wikantik.page_ownership.default_owner`** — Login name of the fallback page owner recorded for agent-authored or otherwise unattributable page saves (see PageOwnerService / the "agents" service account). Stored at bootstrap only when it names a real user, so an unseeded value degrades safely to no owner rather than a dangling reference.
 - **`wikantik.page_ownership.enforcement.enabled`** — Master flag for PageOwnershipSaveFilter, which records a page_owners row on every save. Failures are logged and swallowed - ownership tracking never blocks a save - so disabling this only stops new rows from being written.
 
@@ -694,22 +694,18 @@ Full descriptions (truncated above to keep the table scannable):
 
 | Key | Type | Default | Override | Description |
 |---|---|---|---|---|
-| `wikantik.datasource` | `string` | `jdbc/WikiDatabase` | `wikantik_datasource` | JNDI name of the PostgreSQL DataSource (configured as a container resource, see ROOT.xml). … |
+| `wikantik.datasource` | `string` | `jdbc/WikiDatabase` | `wikantik_datasource` | JNDI name of the PostgreSQL DataSource (the application binds it as jdbc/WikiDatabase from the POSTGRES_* environment variables). … |
 
 Full descriptions (truncated above to keep the table scannable):
 
-- **`wikantik.datasource`** — JNDI name of the PostgreSQL DataSource (configured as a container resource, see ROOT.xml). REQUIRED in this codebase: user accounts, groups, database-backed policy grants (policy_grants), and API keys all live here and have no other storage path. There is no supported no-datasource deployment mode.
+- **`wikantik.datasource`** — JNDI name of the PostgreSQL DataSource (the application binds it as jdbc/WikiDatabase from the POSTGRES_* environment variables). REQUIRED in this codebase: user accounts, groups, database-backed policy grants (policy_grants), and API keys all live here and have no other storage path. There is no supported no-datasource deployment mode.
 
 ## Mail
 
 | Key | Type | Default | Override | Description |
 |---|---|---|---|---|
-| `wikantik.mail.jndiname` | `string` | `mail/Session` | `wikantik_mail_jndiname` | B. … |
+| `wikantik.mail.jndiname` | `string` | `mail/Session` | `wikantik_mail_jndiname` | B. JNDI Resource Factory Configuration. Wikantik will try this first. The application binds none under this name. JNDI resource name. |
 | `wikantik.admin.notification.email` | `string` | *(blank: no admin notification e-mail is sent.)* | `wikantik_admin_notification_email` | D. Admin notification email address. When set, a notification email will be sent to this address each time a new user registers on the wiki. |
-
-Full descriptions (truncated above to keep the table scannable):
-
-- **`wikantik.mail.jndiname`** — B. JNDI Resource Factory Configuration. Wikantik will try this first. You will need to configure your container to provide a JavaMail resource factory. See your container documentation, or check our fairly complete documentation (with examples for Tomcat) in the JavaDocs for com.wikantik.util.MailUtil. JNDI resource name.
 
 ## Logging
 
@@ -993,7 +989,7 @@ Full descriptions (truncated above to keep the table scannable):
 
 Full descriptions (truncated above to keep the table scannable):
 
-- **`wikantik.import.maxUploadBytes`** — Maximum size, in bytes, of an uploaded Obsidian vault zip (POST /api/import/obsidian/plan and /apply). Larger uploads are refused with HTTP 413 naming this key. Note that the servlet container's multipart-config in web.xml independently caps any upload at 200 MB (209715200 bytes), so a value above that is ineffective.
+- **`wikantik.import.maxUploadBytes`** — Maximum size, in bytes, of an uploaded Obsidian vault zip (POST /api/import/obsidian/plan and /apply). Larger uploads are refused with HTTP 413 naming this key. Note that the servlet's multipart limit (set in WikiServlets) independently caps any upload at 200 MB (209715200 bytes), so a value above that is ineffective.
 - **`wikantik.import.maxUncompressedBytes`** — Maximum total uncompressed size, in bytes, of all entries in an imported vault zip, counted while streaming (header sizes are never trusted). Exceeding it is HTTP 413.
 - **`wikantik.import.maxConcurrent`** — Maximum number of vault import jobs that may run at the same time across the wiki. An apply arriving while this many jobs are running is refused with HTTP 429.
 - **`wikantik.import.maxNoteTextBytes`** — Maximum total size, in bytes, of Markdown note text held in memory while a vault import is planned (each note is also capped by wikantik.api.maxPageBytes). A vault whose buffered note text would exceed it is refused with HTTP 413 naming this key. This bounds the raw UTF-8 bytes only: decoded strings, rewritten drafts and the plan itself mean heap use can be several times this budget for each concurrent plan (see wikantik.import.maxConcurrentPlans), so size the heap accordingly.
@@ -1046,7 +1042,7 @@ Full descriptions (truncated above to keep the table scannable):
 - **`wikantik.ha.failover.holdMinutes`** — After an unplanned takeover, a second one within this many minutes is suppressed: the lease is held for an operator instead of flapping; clearing the hold (DELETE /admin/ha/hold) also restarts this window. A takeover of a lease last renewed before Postgres started (the whole stack restarted, as on a host reboot) is never suppressed and does not start the window; a set hold still blocks it. Only a deployment whose Postgres runs on the same host gets this: with Postgres on another host, a reboot of the app host counts as one unplanned takeover and starts the window.
 - **`wikantik.ha.version`** — For tests only: the version this container writes to the lease row's holder_version and compares when it boots (after a host restart a container under 5 minutes old leaves the lease to the version last active for one more lease period). The end-to-end test gives its two slots, built from one image, different versions with it. It affects nothing else: not the release version shown anywhere, not compatibility checks.
 
-The following settings come from `wikantik-admin-mcp/src/main/resources/wikantik-mcp.properties` (bundled in the wikantik-admin-mcp jar, overlaid by a same-named file in `tomcat/lib/`).
+The following settings come from `wikantik-admin-mcp/src/main/resources/wikantik-mcp.properties` (bundled in the wikantik-admin-mcp jar, overlaid by a same-named file in the settings folder).
 
 **Sections in this file:**
 
@@ -1058,10 +1054,10 @@ The following settings come from `wikantik-admin-mcp/src/main/resources/wikantik
 
 | Key | Type | Default | Override | Description |
 |---|---|---|---|---|
-| `mcp.server.name` | `string` | `wikantik-mcp` | `tomcat/lib/wikantik-mcp.properties` | MCP server identity |
-| `mcp.server.title` | `string` | `Wikantik Knowledge Base` | `tomcat/lib/wikantik-mcp.properties` | Human-readable title shown to MCP clients. |
-| `mcp.server.version` | `string` | `2.0.0` | `tomcat/lib/wikantik-mcp.properties` | Server version string advertised to MCP clients in the initialize handshake. … |
-| `mcp.instructions.file` | `path` | *(blank: the bundled classpath instructions resource is served)* | `tomcat/lib/wikantik-mcp.properties` | Instructions text served by the MCP server. … |
+| `mcp.server.name` | `string` | `wikantik-mcp` | `wikantik-mcp.properties` in the settings folder | MCP server identity |
+| `mcp.server.title` | `string` | `Wikantik Knowledge Base` | `wikantik-mcp.properties` in the settings folder | Human-readable title shown to MCP clients. |
+| `mcp.server.version` | `string` | `2.0.0` | `wikantik-mcp.properties` in the settings folder | Server version string advertised to MCP clients in the initialize handshake. … |
+| `mcp.instructions.file` | `path` | *(blank: the bundled classpath instructions resource is served)* | `wikantik-mcp.properties` in the settings folder | Instructions text served by the MCP server. … |
 
 Full descriptions (truncated above to keep the table scannable):
 
@@ -1072,8 +1068,8 @@ Full descriptions (truncated above to keep the table scannable):
 
 | Key | Type | Default | Override | Description |
 |---|---|---|---|---|
-| `mcp.access.allowedCidrs` | `list` | *(blank: no CIDR allowlist; only API keys (or allowUnrestricted) grant access)* | `tomcat/lib/wikantik-mcp.properties` | Access control - a request passes if it matches EITHER a DB-minted API key OR a source IP within one of these comma-separated CIDR blocks. … |
-| `mcp.access.allowUnrestricted` | `boolean` | `false` | `tomcat/lib/wikantik-mcp.properties` | *** SECURITY *** When neither a DB-minted API key nor mcp.access.allowedCidrs grants a request, the filter fails closed: every MCP request is rejected with … |
+| `mcp.access.allowedCidrs` | `list` | *(blank: no CIDR allowlist; only API keys (or allowUnrestricted) grant access)* | `wikantik-mcp.properties` in the settings folder | Access control - a request passes if it matches EITHER a DB-minted API key OR a source IP within one of these comma-separated CIDR blocks. … |
+| `mcp.access.allowUnrestricted` | `boolean` | `false` | `wikantik-mcp.properties` in the settings folder | *** SECURITY *** When neither a DB-minted API key nor mcp.access.allowedCidrs grants a request, the filter fails closed: every MCP request is rejected with … |
 
 Full descriptions (truncated above to keep the table scannable):
 
@@ -1084,17 +1080,17 @@ Full descriptions (truncated above to keep the table scannable):
 
 | Key | Type | Default | Override | Description |
 |---|---|---|---|---|
-| `mcp.ratelimit.global` | `int` | `100` | `tomcat/lib/wikantik-mcp.properties` | Rate limiting (requests per second, 0 = disabled). … |
-| `mcp.ratelimit.perClient` | `int` | `10` | `tomcat/lib/wikantik-mcp.properties` | Per-client rate limit, requests per second, 0 = disabled. … |
-| `wikantik.mcp.rate_limit.max_clients` | `int` | `10000` | `tomcat/lib/wikantik-mcp.properties` | Maximum number of distinct clients tracked by the per-client rate limiter's sliding-window state. … |
+| `mcp.ratelimit.global` | `int` | `100` | `wikantik-mcp.properties` in the settings folder | Rate limiting (requests per second, 0 = disabled). … |
+| `mcp.ratelimit.perClient` | `int` | `10` | `wikantik-mcp.properties` in the settings folder | Per-client rate limit, requests per second, 0 = disabled. … |
+| `wikantik.mcp.rate_limit.max_clients` | `int` | `10000` | `wikantik-mcp.properties` in the settings folder | Maximum number of distinct clients tracked by the per-client rate limiter's sliding-window state. … |
 
 Full descriptions (truncated above to keep the table scannable):
 
-- **`mcp.ratelimit.global`** — Rate limiting (requests per second, 0 = disabled). NOTE: the deployment templates deliberately override this. The bare-metal template (wikantik-war/src/main/config/tomcat/wikantik-mcp.properties.template) sets 300, and the container sets MCP_RATE_LIMIT_GLOBAL, default 500 (docker/entrypoint.sh, .env.example) - so 500 is what a stock Docker deployment actually runs. This file's value applies only when neither override is present.
+- **`mcp.ratelimit.global`** — Rate limiting (requests per second, 0 = disabled). NOTE: the deployment templates deliberately override this. The bare-metal template (wikantik-war/src/main/config/local/wikantik-mcp.properties.template) sets 300, and the container sets MCP_RATE_LIMIT_GLOBAL, default 500 (docker/entrypoint.sh, .env.example) - so 500 is what a stock Docker deployment actually runs. This file's value applies only when neither override is present.
 - **`mcp.ratelimit.perClient`** — Per-client rate limit, requests per second, 0 = disabled. Overridden the same way as mcp.ratelimit.global above: bare-metal template 100, container MCP_RATE_LIMIT_PER_CLIENT default 50.
 - **`wikantik.mcp.rate_limit.max_clients`** — Maximum number of distinct clients tracked by the per-client rate limiter's sliding-window state. Raise it only if legitimate distinct callers regularly exceed this count; excess entries are simply not rate-limited.
 
-The following settings come from `wikantik-tools/src/main/resources/wikantik-tools.properties` (bundled in the wikantik-tools jar, overlaid by a same-named file in `tomcat/lib/`).
+The following settings come from `wikantik-tools/src/main/resources/wikantik-tools.properties` (bundled in the wikantik-tools jar, overlaid by a same-named file in the settings folder).
 
 **Sections in this file:**
 
@@ -1105,8 +1101,8 @@ The following settings come from `wikantik-tools/src/main/resources/wikantik-too
 
 | Key | Type | Default | Override | Description |
 |---|---|---|---|---|
-| `tools.access.allowedCidrs` | `list` | *(blank: no CIDR allowlist; only API keys (or tools.access.allowUnrestricted) grant access.)* | `tomcat/lib/wikantik-tools.properties` | Access control - a request passes if it matches EITHER a DB-minted API key (scope=tools or scope=all, minted via the admin UI at /admin/apikeys) OR a … |
-| `tools.access.allowUnrestricted` | `boolean` | `false` | `tomcat/lib/wikantik-tools.properties` | *** SECURITY *** When neither a DB-minted API key nor tools.access.allowedCidrs grants a request, the filter fails closed: every tool request is rejected … |
+| `tools.access.allowedCidrs` | `list` | *(blank: no CIDR allowlist; only API keys (or tools.access.allowUnrestricted) grant access.)* | `wikantik-tools.properties` in the settings folder | Access control - a request passes if it matches EITHER a DB-minted API key (scope=tools or scope=all, minted via the admin UI at /admin/apikeys) OR a … |
+| `tools.access.allowUnrestricted` | `boolean` | `false` | `wikantik-tools.properties` in the settings folder | *** SECURITY *** When neither a DB-minted API key nor tools.access.allowedCidrs grants a request, the filter fails closed: every tool request is rejected … |
 
 Full descriptions (truncated above to keep the table scannable):
 
@@ -1117,6 +1113,6 @@ Full descriptions (truncated above to keep the table scannable):
 
 | Key | Type | Default | Override | Description |
 |---|---|---|---|---|
-| `tools.ratelimit.global` | `int` | `100` | `tomcat/lib/wikantik-tools.properties` | Global rate limit, requests per second, across all /tools/* callers combined. SlidingWindowRateLimiter treats <= 0 as "disabled" for this limit. |
-| `tools.ratelimit.perClient` | `int` | `10` | `tomcat/lib/wikantik-tools.properties` | Per-client rate limit, requests per second (client = resolved caller identity). SlidingWindowRateLimiter treats <= 0 as "disabled" for this limit. |
+| `tools.ratelimit.global` | `int` | `100` | `wikantik-tools.properties` in the settings folder | Global rate limit, requests per second, across all /tools/* callers combined. SlidingWindowRateLimiter treats <= 0 as "disabled" for this limit. |
+| `tools.ratelimit.perClient` | `int` | `10` | `wikantik-tools.properties` in the settings folder | Per-client rate limit, requests per second (client = resolved caller identity). SlidingWindowRateLimiter treats <= 0 as "disabled" for this limit. |
 

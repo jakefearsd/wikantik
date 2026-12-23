@@ -109,7 +109,7 @@ Reassignment stamps `assigned_by` with the login of the acting admin and updates
 | `wikantik.page_ownership.enforcement.enabled` | `true` | Enables post-save bootstrap via `PageOwnershipSaveFilter`. |
 | `wikantik.page_ownership.default_owner` | `agents` | Login used when the frontmatter `author` cannot be resolved to a real user. Must be a real user in the database to take effect. |
 
-Properties go in `wikantik-custom.properties` (in `tomcat/tomcat-11/lib/`).
+Properties go in `wikantik-custom.properties` (in the settings folder; `run/conf/` in a checkout).
 
 ## Admin UI walkthrough
 
@@ -272,7 +272,7 @@ search for `<orphaned>` or the former login, then reassign.
 **`pageName` is `null` in the API response**
 
 The structural index is unavailable or has not indexed the page yet. The page is
-still reachable by `canonicalId`. Start Tomcat and wait for the index to populate;
+still reachable by `canonicalId`. Start the wiki and wait for the index to populate;
 custom-jdbc provider lag can be up to ~20 seconds after startup.
 
 **Enforcement filter not running**
@@ -282,7 +282,7 @@ Check that `wikantik.page_ownership.enforcement.enabled` is not `false` in
 subsystem) initialized successfully — the filter resolves a page's
 `canonical_id` via `StructuralIndexService::resolveCanonicalIdFromSlug`, and a
 failure there is caught and logged at `WARN` rather than blocking the save.
-Look for `PageOwnershipSaveFilter: enforcement enabled` in `catalina.out`.
+Look for `PageOwnershipSaveFilter: enforcement enabled` in the application log.
 
 ## Cross-links
 

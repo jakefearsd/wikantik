@@ -212,7 +212,7 @@ itself gated:
 |----------|---------|--------|
 | `wikantik.math.enforcement.enabled` | `true` | Master switch for `MathValidationPageFilter`. Set `false` to disable both the blocking ERROR on un-isolated `$$…$$` and the advisory currency-`$` WARNING — pages save without a math structure check at all. |
 
-Properties go in `wikantik-custom.properties` (in `tomcat/tomcat-11/lib/`).
+Properties go in `wikantik-custom.properties` (in the server's settings folder).
 
 ## Implementation
 

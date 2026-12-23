@@ -36,7 +36,7 @@ trap cleanup EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 ok()   { echo "ok: $*"; }
 
-# A sandbox mirroring bin/db/one-shots/ (so the script's ROOT.xml fallback finds nothing) with a stub
+# A sandbox mirroring bin/db/one-shots/ (so the script finds no .env unless a case writes one) with a stub
 # psql on PATH. Each psql call appends one "CALL" block of its arguments, one per line, to $CMDLOG.
 make_sandbox() {
     local tmp; tmp="$(mktemp -d)"; TMPS+=("$tmp")
@@ -164,6 +164,21 @@ test_missing_password_is_refused_without_calling_psql() {
     ok "no password, no psql"
 }
 
+test_password_comes_from_env_file() {
+    local sb; sb="$(make_sandbox)"
+    printf "POSTGRES_PASSWORD='from env \"file\"'\n" > "${sb}/.env"
+    cat > "${sb}/stubs/psql" <<'STUB'
+#!/usr/bin/env bash
+printf '%s' "$PGPASSWORD" > "$CMDLOG"
+STUB
+    export CMDLOG="${sb}/cmdlog"; : > "$CMDLOG"
+    env -u PGPASSWORD PATH="${sb}/stubs:${PATH}" "${sb}/bin/db/one-shots/dedupe_display_names.sh" > "${sb}/out" 2>&1 \
+        || fail "the script failed with a password in .env only: $(cat "${sb}/out")"
+    [[ "$(cat "$CMDLOG")" == 'from env "file"' ]] || fail "psql did not get the password of .env"
+    if grep -qF 'from env' "${sb}/out"; then fail "the password was printed"; fi
+    ok "without PGPASSWORD the password comes from .env"
+}
+
 test_sql_is_guarded_and_collapsible
 test_report_never_selects_logins_or_emails
 test_dry_run_rolls_back
@@ -174,5 +189,6 @@ test_psql_command_wrapper_is_used
 test_psql_runs_with_terse_verbosity
 test_unknown_argument_and_help
 test_missing_password_is_refused_without_calling_psql
+test_password_comes_from_env_file
 
-echo "PASS: test-dedupe-display-names.sh (10 cases)"
+echo "PASS: test-dedupe-display-names.sh (11 cases)"

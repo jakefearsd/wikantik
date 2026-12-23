@@ -76,8 +76,8 @@ import java.util.regex.Pattern;
  * and reference them with the src parameter: [{JDBC src='mydb' sql='...'}]</p>
  *
  * <h3>JNDI Configuration:</h3>
- * <p>Alternatively, configure a JNDI DataSource in your container (e.g., Tomcat's context.xml)
- * and reference it by name: [{JDBC src='jdbc/MyDataSource' sql='...'}]</p>
+ * <p>Alternatively, reference a JNDI DataSource by name (the application binds only
+ * {@code jdbc/WikiDatabase}): [{JDBC src='jdbc/MyDataSource' sql='...'}]</p>
  *
  * <h3>Usage Examples:</h3>
  * <pre>

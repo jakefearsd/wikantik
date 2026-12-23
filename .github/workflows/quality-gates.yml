@@ -5,7 +5,7 @@ name: Quality Gates
 # a red complexity ratchet or broken build can no longer land silently.
 # The full unit suite is heavier (~5k tests) and runs weekly + on demand to
 # conserve Actions minutes; the full IT reactor stays a local pre-commit gate
-# (Cargo/Postgres/pgvector — not runnable on hosted runners).
+# (running wikis, Postgres/pgvector — not runnable on hosted runners).
 on:
   push:
     branches: [ main ]

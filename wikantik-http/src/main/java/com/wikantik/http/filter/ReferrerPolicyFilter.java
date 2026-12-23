@@ -20,7 +20,7 @@ package com.wikantik.http.filter;
  * requests, enhancing privacy and security.
  *
  * <p>The init-param name {@code ReferrerPolicyPValue} (double P) is a historical
- * typo, preserved for web.xml compatibility.</p>
+ * typo, kept because registrations and settings name it.</p>
  */
 public class ReferrerPolicyFilter extends SingleValueHeaderFilter {
 

@@ -1,0 +1,161 @@
+#
+#  Licensed to the Apache Software Foundation (ASF) under one or more
+#  contributor license agreements.  See the NOTICE file distributed with
+#  this work for additional information regarding copyright ownership.
+#  The ASF licenses this file to You under the Apache License, Version 2.0
+#  (the "License"); you may not use this file except in compliance with
+#  the License.  You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+#  Unless required by applicable law or agreed to in writing, software
+#  distributed under the License is distributed on an "AS IS" BASIS,
+#  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#  See the License for the specific language governing permissions and
+#  limitations under the License.
+#
+#
+# Wikantik Custom Configuration for PostgreSQL User/Group Database
+#
+# This file is copied by deploy-local.sh to:
+#   run/conf/wikantik-custom.properties
+#
+# @@REPO_ROOT@@ tokens are substituted by deploy-local.sh with the repo root path.
+#
+
+# Application settings
+wikantik.applicationName = Wikantik
+wikantik.pageProvider = VersioningFileProvider
+wikantik.frontPage = Main
+
+# Base URL - adjust if using a different port or context path
+wikantik.baseURL = http://localhost:8080/
+
+# File storage locations
+wikantik.fileSystemProvider.pageDir = @@REPO_ROOT@@/docs/wikantik-pages
+wikantik.workDir                    = @@REPO_ROOT@@/run/data/workdir
+
+# Use PostgreSQL JDBC databases for user and group storage
+wikantik.userdatabase  = com.wikantik.auth.user.JDBCUserDatabase
+wikantik.groupdatabase = com.wikantik.auth.authorize.JDBCGroupDatabase
+
+# JNDI DataSource name (must match context.xml Resource name)
+wikantik.datasource = jdbc/WikiDatabase
+
+
+# Bootstrap admin override — ensures the named user always has AllPermission.
+# Set this on first deployment, then remove once you have confirmed admin access works.
+# wikantik.admin.bootstrap = admin
+
+# Auto-generate default frontmatter for pages saved without it (title, type, tags, summary)
+wikantik.frontmatter.autoDefaults = true
+
+# CORS allow-list for REST/JSON endpoints. Comma-separated origins that will
+# be echoed back in Access-Control-Allow-Origin. Each entry is an exact match
+# unless it contains '*', in which case '*' matches one-or-more characters
+# except '/'. Scheme, port, and the literal parts after the wildcard must
+# match. Examples:
+#   https://app.example.com            exact
+#   https://*.jakefear.com             any subdomain depth (foo., a.b., ...)
+#   https://*.jakefear.com:8443        wildcard with explicit port
+# Apex (https://jakefear.com) is NOT covered by *.jakefear.com — list it
+# separately if you need it.
+# wikantik.cors.allowedOrigins = https://*.jakefear.com
+
+# Sitemap base URL for HTTPS behind proxy (e.g., cloudflared)
+#wikantik.sitemap.baseURL = https://example.com
+
+# =============================================================================
+# LLM / embedding interactions
+# =============================================================================
+# Every key below is commented out EXCEPT wikantik.search.embedding.base-url,
+# which bin/deploy-local.sh renders live from .env (see its own note below).
+# Otherwise a fresh install runs on the ini defaults from
+# wikantik-main/src/main/resources/ini/wikantik.properties - see its
+# [Search & hybrid retrieval] and [Knowledge Graph & extraction] sections, or
+# the generated docs/ConfigurationReference.md.
+# Uncomment and adjust to override at runtime. Comments document valid values
+# for each key.
+
+# ----- Hybrid retrieval: text embeddings -----
+# Master flag for BM25 + dense retrieval. When false, /api/search runs BM25 only
+# and no embedding client is built. Valid: true | false
+#wikantik.search.hybrid.enabled       = true
+
+# Embedding backend implementation. Valid: ollama
+# (OpenAI-compatible / TEI backends are stubs — only ollama is wired up today.)
+#wikantik.search.embedding.backend    = ollama
+
+# Root URL of the embedding server (no trailing slash required).
+#
+# THIS ONE IS RENDERED LIVE, not commented out. bin/deploy-local.sh substitutes
+# @@EMBEDDING_BASE_URL@@ from WIKANTIK_EMBEDDING_BASE_URL in .env (default
+# http://localhost:11434, where deploy-local.sh runs a CPU ollama container).
+# The ini-bundle default names a host that has been decommissioned, so a local
+# install that inherits it fails every embedding call and silently degrades to
+# BM25 — hence the live override. WIKANTIK_LOCAL_EMBEDDINGS=false renders this
+# line commented out instead, restoring the ini default.
+#
+# Keep this the ONLY occurrence of the key in the rendered file:
+# java.util.Properties is last-wins, so a second copy anywhere further down
+# would silently override whatever an operator edits here.
+wikantik.search.embedding.base-url   = @@EMBEDDING_BASE_URL@@
+
+# Optional bearer token forwarded as `Authorization: Bearer <value>`.
+# Leave commented for un-authenticated loopback deployments.
+#wikantik.search.embedding.api-key   =
+
+# Embedding model. Valid (per ini reference):
+#   nomic-embed-v1.5        — dim 768,  asymmetric prefixes, Matryoshka
+#   bge-m3                  — dim 1024, no prefix, dense + sparse capable
+#   qwen3-embedding-0.6b    — dim 1024, Qwen3 instruction prompt on queries
+# Changing this requires re-embedding the corpus.
+#wikantik.search.embedding.model      = qwen3-embedding-0.6b
+
+# Optional override of the Ollama tag (e.g. a custom quantization).
+#wikantik.search.embedding.ollama-tag =
+
+# Per-request HTTP timeout, milliseconds. Integer > 0.
+#wikantik.search.embedding.timeout-ms = 30000
+
+# Texts per backend round-trip. Integer > 0. Larger = better throughput on warm
+# GPU; smaller = lower tail latency on CPU.
+#wikantik.search.embedding.batch-size = 32
+
+# Rows committed per transaction during a corpus backfill. Bounds how much
+# embedding work an interrupted run loses. Integer > 0.
+#wikantik.search.embedding.commit-batch-size = 256
+
+# ---------------------------------------------------------------------------
+# Performance & concurrency tuning
+#
+# These mirror the knobs the container path sets via docker/entrypoint.sh, so a
+# bare-metal deployment can reach the same tuned posture. Full reference:
+# docs/admin/WikantikOperations.md §1.5.
+#
+# NOT every perf knob is a property. Three live outside this file and are
+# materialised from their own templates by deploy-local.sh:
+#   - threads and queue 400 / 200 -> application.properties in the WAR; override with -Dserver.tomcat.threads.max=...
+#   - DBCP pool         maxTotal=90 / maxWaitMillis=5000   -> conf/Catalina/localhost/ROOT.xml
+#   - Backpressure cap  WIKANTIK_MAX_INFLIGHT_REQUESTS=390 -> bin/setenv.sh (env/sysprop)
+# ---------------------------------------------------------------------------
+
+# Dense-vector retrieval backend. Valid: inmemory | pgvector | lucene-hnsw.
+#   inmemory    - exact brute-force scan; zero setup, the safe default & rollback.
+#   lucene-hnsw - in-process HNSW ANN index, rebuilt in RAM on boot from
+#                 content_chunk_embeddings. The production scaling default on
+#                 docker1 (set there via the deployment env). Recall within
+#                 0.02 nDCG@5 of brute force; needs the embeddings table populated.
+#   pgvector    - server-side HNSW, for split-DB topologies.
+# Default (unset) is inmemory. Flip to lucene-hnsw once embeddings are built.
+#wikantik.search.dense.backend                         = inmemory
+
+# Lucene HNSW graph tuning (only used when backend = lucene-hnsw). Defaults shown.
+#wikantik.search.dense.lucene.m                        = 16
+#wikantik.search.dense.lucene.ef_construction          = 64
+#wikantik.search.dense.lucene.ef_search                = 100
+
+# VersioningFileProvider property-cache size. Default 100 (fine for a small
+# corpus); bump to a few thousand for a large page tree. 0 = single entry,
+# -1 = disable. Integer.
+#wikantik.versioningFileProvider.cacheSize             = 100

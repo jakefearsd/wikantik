@@ -76,7 +76,7 @@ public final class GenerateConfigReferenceCli {
      *                          instead of the entry's env-var name — for sources such as
      *                          {@code wikantik-mcp.properties}/{@code wikantik-tools.properties}
      *                          whose loader (McpConfig/ToolsConfig) reads only the jar-bundled
-     *                          file overlaid by a same-named file in {@code tomcat/lib/}: no
+     *                          file overlaid by a same-named file in the settings folder: no
      *                          environment variable, {@code -D} flag, or
      *                          {@code wikantik-custom.properties} entry ever reaches it.
      */
@@ -121,12 +121,12 @@ public final class GenerateConfigReferenceCli {
                         + "overridden via the precedence chain described above", iniParsed, iniLines ),
                 new SourceFile( "MCP admin server",
                         "wikantik-admin-mcp/src/main/resources/wikantik-mcp.properties",
-                        "bundled in the wikantik-admin-mcp jar, overlaid by a same-named file in `tomcat/lib/`", mcpParsed,
-                        mcpLines, "`tomcat/lib/wikantik-mcp.properties`" ),
+                        "bundled in the wikantik-admin-mcp jar, overlaid by a same-named file in the settings folder", mcpParsed,
+                        mcpLines, "`wikantik-mcp.properties` in the settings folder" ),
                 new SourceFile( "OpenAPI tools server",
                         "wikantik-tools/src/main/resources/wikantik-tools.properties",
-                        "bundled in the wikantik-tools jar, overlaid by a same-named file in `tomcat/lib/`", toolsParsed,
-                        toolsLines, "`tomcat/lib/wikantik-tools.properties`" )
+                        "bundled in the wikantik-tools jar, overlaid by a same-named file in the settings folder", toolsParsed,
+                        toolsLines, "`wikantik-tools.properties` in the settings folder" )
         );
 
         final String mainMd = render( sources, MAIN_TEMPLATE );

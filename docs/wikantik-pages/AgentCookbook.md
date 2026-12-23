@@ -66,7 +66,7 @@ imperative steps. Topic-keyed how-tos go in narrative articles instead.
 - [ExploringAModulesApiSurface](ExploringAModulesApiSurface) — grep + MCP patterns for unfamiliar modules.
 - [AnsweringRestApiQuestions](AnsweringRestApiQuestions) — find the endpoint, method, and permission model.
 - [PlanningAMigrationChange](PlanningAMigrationChange) — what tables, files, and tests to touch.
-- [DebuggingFailingIntegrationTests](DebuggingFailingIntegrationTests) — port conflicts, Cargo, pgvector.
+- [DebuggingFailingIntegrationTests](DebuggingFailingIntegrationTests) — port conflicts, wiki logs, pgvector.
 - [BuildingAndDeployingLocally](BuildingAndDeployingLocally) — one-screen canonical flow.
 - [RunningTheJudgeExperimentHarness](RunningTheJudgeExperimentHarness) — historical: `bin/kg-judge-experiment.sh` compared Knowledge Graph proposal-judge models; the Knowledge Graph was retired in November 2026.
 

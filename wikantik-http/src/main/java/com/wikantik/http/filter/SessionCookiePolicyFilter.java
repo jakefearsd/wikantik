@@ -41,8 +41,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * The curl/XHR path always sends the cookie, so this regression hides from API
  * tests and only bites real browsers, making it expensive to diagnose. It is
  * also easy to reintroduce: it lives in a single Tomcat {@code CookieProcessor
- * sameSiteCookies} setting (conf/context.xml) that drifts independently of the
- * code.</p>
+ * sameSiteCookies} setting (in {@code WikiContainer}), far from the sign-in code.</p>
  *
  * <p>This filter inspects the session cookie the application actually emits and
  * logs at {@code ERROR} (rate-limited) when the policy is the known-broken one,
@@ -133,7 +132,7 @@ public class SessionCookiePolicyFilter implements Filter {
         LOG.error( "Auth cookie {} is being issued with SameSite={} — browsers withhold it on "
                 + "top-level navigations (page refresh, SSO callback), which manifests as random "
                 + "logouts / unstable sessions. Fix: set SameSite=Lax (Tomcat CookieProcessor "
-                + "sameSiteCookies=\"lax\" in conf/context.xml for JSESSIONID; "
+                + "sameSiteCookies=\"lax\", set in WikiContainer, for JSESSIONID; "
                 + "CookieAuthenticationLoginModule for the remember-me cookie).",
                 cookie, detail );
     }

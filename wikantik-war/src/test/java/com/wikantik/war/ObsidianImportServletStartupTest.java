@@ -19,13 +19,7 @@
 package com.wikantik.war;
 
 import org.junit.jupiter.api.Test;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
 
-import javax.xml.parsers.DocumentBuilderFactory;
-
-import java.nio.file.Path;
-import java.nio.file.Paths;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -36,30 +30,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ObsidianImportServletStartupTest {
 
-    private static final Path WEB_XML = Paths.get( "src", "main", "webapp", "WEB-INF", "web.xml" );
-
     @Test
     void importServletLoadsOnStartup() throws Exception {
-        final DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
-        f.setFeature( "http://apache.org/xml/features/nonvalidating/load-external-dtd", false );
-        f.setFeature( "http://xml.org/sax/features/external-general-entities", false );
-        f.setFeature( "http://xml.org/sax/features/external-parameter-entities", false );
-        final NodeList servlets = f.newDocumentBuilder().parse( WEB_XML.toFile() ).getElementsByTagName( "servlet" );
-        Element servlet = null;
-        for ( int i = 0; i < servlets.getLength(); i++ ) {
-            final Element s = ( Element ) servlets.item( i );
-            if ( "ObsidianImportResource".equals( text( s, "servlet-name" ) ) ) {
-                servlet = s;
-            }
-        }
-        assertNotNull( servlet, "ObsidianImportResource servlet missing from web.xml" );
-        final String order = text( servlet, "load-on-startup" );
+        final ContainerSurface.Servlet servlet = ContainerSurface.read( ContainerSurface.INVENTORY ).servlet( "ObsidianImportResource" );
+        assertNotNull( servlet, "ObsidianImportResource servlet missing from the surface inventory" );
+        final Integer order = servlet.loadOnStartup();
         assertNotNull( order, "ObsidianImportResource needs <load-on-startup> so the stale-spool sweep runs at startup" );
-        assertTrue( Integer.parseInt( order.trim() ) > 0, "load-on-startup must be positive: " + order );
-    }
-
-    private static String text( final Element parent, final String tag ) {
-        final NodeList n = parent.getElementsByTagName( tag );
-        return n.getLength() == 0 ? null : n.item( 0 ).getTextContent();
+        assertTrue( order > 0, "load-on-startup must be positive: " + order );
     }
 }

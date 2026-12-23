@@ -25,10 +25,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
 /**
- * Template for the one-header security filters: an optional web.xml init-param overrides the
+ * Template for the one-header security filters: an optional filter init-param overrides the
  * built-in default, and {@code doFilter} stamps that single header on every response passing
  * through the filter's mapping. Subclasses supply header name, init-param name, and default
- * via the constructor. The init-param names are part of the web.xml contract, so each subclass
+ * via the constructor. The init-param names are part of each filter's contract, so each subclass
  * must keep its own distinct one.
  *
  * <p>The value is fixed at {@link #init} (an override is used verbatim, without trimming) and only

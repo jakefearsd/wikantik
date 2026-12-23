@@ -249,7 +249,7 @@ class SessionMonitorCITest {
         };
         monitor.addWikiEventListener( listener );
         try {
-            // web.xml makes the container create its own listener instance, bound to no engine.
+            // The listener registration makes the container create its own instance, bound to no engine.
             new SessionMonitor().sessionDestroyed( new HttpSessionEvent( httpSession ) );
 
             assertTrue( eventFired[0], "listeners of the engine's monitor must hear SESSION_EXPIRED on container expiry" );

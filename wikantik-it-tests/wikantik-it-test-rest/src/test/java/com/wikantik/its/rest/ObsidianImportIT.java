@@ -57,7 +57,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * End-to-end Cargo IT for the Obsidian vault import: builds a compact vault zip in code,
+ * End-to-end IT for the Obsidian vault import: builds a compact vault zip in code,
  * plans it, applies it, polls the job, and asserts pages, frontmatter, a native {@code [[ ]]}
  * backlink, a stored+served attachment, a generated-or-folder-note hub, idempotent re-import,
  * stale plan-hash rejection and zip-slip rejection.

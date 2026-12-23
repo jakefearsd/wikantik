@@ -8,8 +8,8 @@ as the on-prem path.
 
 > For the **single-host Docker** path (build locally or pull, ssh-push, host bind mounts,
 > external monitoring), see [DockerDeployment.md](DockerDeployment.md) instead.
-> For the **bare-metal** path (local PostgreSQL + Tomcat 11), see
-> [PostgreSQL.md](PostgreSQL.md).
+> For an install **without Docker**, see
+> [GettingStartedGuide.md](GettingStartedGuide.md#path-b--without-docker).
 
 This guide is the operator-facing overview tying the pieces together. The
 Terraform modules themselves are the canonical step-by-step procedure — see
@@ -248,7 +248,7 @@ Terraform validation on both clouds).
 
 ## RemoteIpValve and ingress
 
-`docker/config/server.xml`'s `RemoteIpValve` resolves the real client IP
+The server's `RemoteIpValve` resolves the real client IP
 from a configurable header — `PROXY_REMOTE_IP_HEADER`, injected
 unconditionally via `CATALINA_OPTS` by `docker/entrypoint.sh`. It defaults
 to `CF-Connecting-IP` (the Cloudflare-fronted reference topology). The `caddy`

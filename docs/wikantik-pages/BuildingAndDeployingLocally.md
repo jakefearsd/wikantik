@@ -10,26 +10,25 @@ runbook:
   steps:
   - Build the WAR - `mvn clean install -DskipTests -T 1C` (use -DskipTests, never
     -Dmaven.test.skip; run the tests separately with bin/run-tests.sh)
-  - Redeploy - `bin/redeploy.sh` (stops Tomcat and waits for port 8080 to release,
-    rotates catalina.out, removes the exploded webapps/ROOT, copies wikantik-war/target/Wikantik.war
-    to webapps/ROOT.war, applies pending DB migrations, starts Tomcat)
+  - Redeploy - `bin/redeploy.sh` (stops the wiki and waits for the process to exit,
+    copies wikantik-war/target/Wikantik.war to run/, applies pending DB migrations,
+    starts the wiki and waits until /api/health answers)
   - Wait for ready - `until curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/api/health/structural-index
     | grep -q '^200$'; do sleep 2; done`
   pitfalls:
-  - Hand-rolling the shutdown/copy/startup cycle instead of using bin/redeploy.sh
-    - it skips the wait for port 8080 to release (a new Tomcat started into a still-bound
-    port stays up but cannot serve), the catalina.out rotation and the migration run
+  - Hand-rolling the stop/copy/start cycle instead of using bin/redeploy.sh - it
+    skips the wait for the old process to exit and the migration run
   - Building with -Dmaven.test.skip - it skips wikantik-main's test-jar and breaks
     the full-reactor build; use -DskipTests
   - Running with -T 1C and -Pintegration-tests in the same command - IT modules collide
     on fixed ports, see DebuggingFailingIntegrationTests
-  - Trusting the 'Tomcat started' log line as readiness - the structural index can
-    take several seconds to rebuild after startup
-  - Expecting a change to a git-tracked template under wikantik-war/src/main/config/tomcat/
-    to reach an existing install - the deployed files in tomcat/tomcat-11 (wikantik-custom.properties,
-    ROOT.xml, log4j2.xml, setenv.sh) are rendered once and never overwritten by deploy-local.sh
-    or redeploy.sh. Edit the deployed file by hand (your edit survives redeploys),
-    or delete it and re-run bin/deploy-local.sh to re-render from the template
+  - Trusting /api/health as readiness for agent endpoints - the structural index can
+    take several seconds longer to rebuild after startup
+  - Expecting a change to a git-tracked template under wikantik-war/src/main/config/local/
+    to reach an existing install - the settings files in run/conf (wikantik-custom.properties,
+    wikantik-mcp.properties, log4j2.xml) are created once and never overwritten by
+    deploy-local.sh or redeploy.sh. Edit the file in run/conf by hand (your edit survives
+    redeploys), or delete it and re-run bin/deploy-local.sh to create it again
   related_tools:
   - /api/health/structural-index
   references:
@@ -48,7 +47,7 @@ tags:
 - deploy
 - runbook
 - agent-context
-summary: 'Build the WAR and redeploy to the local Tomcat with bin/redeploy.sh: the
+summary: 'Build the WAR and redeploy the local wiki with bin/redeploy.sh: the
   routine cycle (not first-time setup), then wait for the structural index to be ready.'
 ---
 
@@ -64,20 +63,25 @@ Every time you want to see your local code change running. Every time.
 
 ## Context
 
-Tomcat's webapps directory is at `tomcat/tomcat-11/webapps/`. Tomcat
-auto-deploys WARs dropped into that directory, but it doesn't always
-pick up wiring changes from a hot reload (filter chains, listener
-order). A full stop-swap-start cycle is the safe baseline, and
-`bin/redeploy.sh` is that cycle in one command: it stops Tomcat, waits
-for port 8080 to release, rotates `catalina.out`, replaces the exploded
-`webapps/ROOT` with the fresh WAR, applies any pending database
-migrations and starts Tomcat. It does not build; run the Maven step first.
+The wiki on your workstation runs from the gitignored folder `run/`:
+`run/conf` holds your settings, `run/data` the search index and ontology
+store, `run/logs` the logs, and `run/Wikantik.war` the installed build.
+The WAR carries its own Tomcat, and `bin/wikantik-run.sh` starts it.
 
-`bin/deploy-local.sh` is the heavier alternative — it also validates
-secrets, renders any config files that do not exist yet, upgrades the
-JDBC driver and seeds the admin account. Use it for first-time setup and
-after pulling a branch that changed Tomcat, the JDBC driver version or
-the config templates; otherwise the routine cycle above is faster.
+`bin/redeploy.sh` is the whole cycle in one command: it stops the wiki and
+waits for the process to exit, installs the fresh WAR, applies any pending
+database migrations and starts it again. It does not build; run the Maven
+step first. To only stop, start or check the wiki, use
+`bin/local-app.sh start|stop|restart|status`. The console output is in
+`run/logs/wikantik.out`; the previous run's is `wikantik.out.old`.
+
+`bin/deploy-local.sh` is the heavier alternative: it also reads and checks
+`.env`, starts the local embeddings container, creates any settings files
+that do not exist yet and seeds the admin account. Use it for first-time
+setup; otherwise the routine cycle above is faster.
+
+To debug, set `JAVA_OPTS` to a JDWP agent before starting, for example
+`JAVA_OPTS=-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005 bin/local-app.sh restart`.
 
 ## Walkthrough
 
@@ -89,10 +93,9 @@ agent-grade endpoints.
 ## Pitfalls
 
 The frontmatter `pitfalls` capture the recurring traps. The costly one
-is believing a template edit has taken effect: the files rendered into
-`tomcat/tomcat-11` (`wikantik-custom.properties`, `ROOT.xml`,
-`log4j2.xml`, `setenv.sh`) are written once and never overwritten, so
-a change to the template under `wikantik-war/src/main/config/tomcat/`
-silently does nothing for an existing install. Edit the deployed file
-instead (it survives redeploys), or delete it and re-run
-`bin/deploy-local.sh`.
+is believing a template edit has taken effect: the files in `run/conf`
+(`wikantik-custom.properties`, `wikantik-mcp.properties`, `log4j2.xml`)
+are created once and never overwritten, so a change to a template under
+`wikantik-war/src/main/config/local/` does nothing for an existing
+install. Edit the file in `run/conf` instead (it survives redeploys), or
+delete it and re-run `bin/deploy-local.sh`.

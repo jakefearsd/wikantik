@@ -3,15 +3,15 @@
 # entrypoint.sh — container runtime bootstrap. Materialises
 # wikantik-custom.properties from the surrounding env, runs DB migrations
 # (idempotent via schema_migrations), optionally seeds dev users, then
-# exec's Catalina to start Tomcat.
+# starts the wiki (wikantik-run.sh).
 #
 # This file is not run interactively in normal use — it's the
 # Dockerfile's CMD. It is included in the image at /opt/wikantik/entrypoint.sh
 # and invoked with whatever arguments the operator passes to the
-# container (default: catalina.sh run).
+# container (default: wikantik-run.sh, see the Dockerfile).
 #
 # Usage:
-#   entrypoint.sh             # bootstrap + start Tomcat in foreground
+#   entrypoint.sh             # bootstrap + start the wiki in the foreground
 #   entrypoint.sh --help      # show this help
 #   entrypoint.sh migrate     # apply pending DB migrations, then exit (starts nothing;
 #                             # exit status is migrate.sh's). Needs only POSTGRES_*. This
@@ -27,7 +27,7 @@
 #                             # could not check, 2 = bad arguments, 4 = an applied migration
 #                             # at V100 or later is not in this image, so another image must
 #                             # judge (in deploy: this image is older than the schema).
-#   entrypoint.sh /bin/sh     # bypass Tomcat (passes through to exec)
+#   entrypoint.sh /bin/sh     # run something else instead of the wiki
 #
 # Environment variables:
 #   POSTGRES_HOST                PG host (required)
@@ -35,6 +35,7 @@
 #   POSTGRES_DB                  PG database (required)
 #   POSTGRES_USER                PG application user (required)
 #   POSTGRES_PASSWORD            PG application password (required)
+#   POSTGRES_URL_OPTIONS         PG driver options, such as sslmode=verify-full (default none)
 #   WIKANTIK_BASE_URL            external base URL (default http://localhost:8080/)
 #   WIKANTIK_PAGE_DIR            page tree mount (default /var/wikantik/pages)
 #   WIKANTIK_WORK_DIR            scratch dir (default /var/wikantik/work)
@@ -122,7 +123,7 @@
 #                                System.getProperty("wikantik.scim.token") — never through
 #                                wikantik-custom.properties/PropertyReader — so this script
 #                                injects it as a JVM system property (-D) via CATALINA_OPTS.
-#                                Because catalina.sh word-splits CATALINA_OPTS, the token
+#                                wikantik-run.sh splits CATALINA_OPTS into words, so the token
 #                                MUST match [A-Za-z0-9+/=_-] — hex/base64 only, no spaces
 #                                or shell metacharacters (generate with: openssl rand -hex 32);
 #                                the script refuses to boot (exit 1) on a violating token.
@@ -131,16 +132,12 @@
 #                                gdrive client_secret+refresh_token at rest). Absent ⇒ the
 #                                credential store stays disabled (current behavior).
 #   PROXY_REMOTE_IP_HEADER       reverse-proxy header carrying the real client IP, trusted by
-#                                Tomcat's RemoteIpValve (docker/config/server.xml) to populate
+#                                Tomcat's RemoteIpValve (com.wikantik.boot.WikiContainer) to populate
 #                                request.getRemoteAddr(). Default CF-Connecting-IP (docker1
 #                                production sits behind Cloudflare); set to X-Forwarded-For
 #                                for Caddy/nginx/ALB/GCLB. ALWAYS injected as
-#                                -Dwikantik.proxy.remoteIpHeader=... via CATALINA_OPTS —
-#                                unconditionally, not just when set — because Tomcat's
-#                                ${...} substitution in server.xml has no default-value
-#                                syntax; an undefined property would leave the literal
-#                                "${wikantik.proxy.remoteIpHeader}" string as the header
-#                                name, silently breaking client-IP resolution. Must match
+#                                -Dwikantik.proxy.remoteIpHeader=... via CATALINA_OPTS: without
+#                                it the wiki trusts no proxy header at all. Must match
 #                                [A-Za-z0-9-]+ (a valid HTTP header-name token); the script
 #                                refuses to boot (exit 1) on a violating value.
 #   WIKANTIK_JVM_MAX_RAM_PERCENTAGE  Java heap share of the container memory limit (1-99,
@@ -153,7 +150,9 @@
 #                                var still takes precedence; see the block below). Default off; any value but
 #                                true/false/empty refuses to boot. WIKANTIK_REPLICA_PROPERTIES overrides the
 #                                overlay path (default /opt/wikantik/replica.properties).
-#   CATALINA_HOME                tomcat root (default /usr/local/tomcat)
+#   WIKANTIK_HOME                where the application and its settings folder conf/ are (default /opt/wikantik)
+#   WIKANTIK_DEV_WAR             a WAR that, when it exists, replaces the application (default /tmp/Wikantik.war,
+#                                which docker-compose.dev.yml mounts)
 
 set -euo pipefail
 
@@ -179,7 +178,7 @@ run_migrate() {
     "${WIKANTIK_DB_DIR}/migrate.sh" "$@"
 }
 
-# The migrate subcommand needs no Tomcat files and no rendered config.
+# The migrate subcommand needs no application and no rendered config.
 if [ "${1:-}" = "migrate" ]; then
   if [ ! -x "${WIKANTIK_DB_DIR}/migrate.sh" ]; then
     echo "ERROR: ${WIKANTIK_DB_DIR}/migrate.sh not found or not executable; cannot migrate." >&2
@@ -266,10 +265,24 @@ case "${WIKANTIK_MIGRATIONS:-apply}" in
     ;;
 esac
 
-CATALINA_HOME="${CATALINA_HOME:-/usr/local/tomcat}"
+# Blue/green: a slot carries both options (docker-compose.bluegreen.yml). One without the other means a mangled JAVA_OPTS,
+# and that slot would run as a single wiki on the data the active slot is writing.
+ha_mode=no; ha_holder=no
+case " ${JAVA_OPTS:-} ${CATALINA_OPTS:-} " in *" -Dwikantik.ha.mode=lease "*) ha_mode=yes ;; esac
+case " ${JAVA_OPTS:-} ${CATALINA_OPTS:-} " in *" -Dwikantik.ha.holderId="*) ha_holder=yes ;; esac
+if [ "${ha_mode}" != "${ha_holder}" ]; then
+  echo "ERROR: only one of -Dwikantik.ha.mode=lease and -Dwikantik.ha.holderId=<name> is in JAVA_OPTS; refusing to start." >&2
+  echo "       A blue/green slot needs both, a single container neither." >&2
+  exit 1
+fi
+
+WIKANTIK_HOME="${WIKANTIK_HOME:-/opt/wikantik}"
+# First on the wiki's class path (wikantik-run.sh), so these files win over the ones in the application.
+CONF_DIR="${WIKANTIK_HOME}/conf"
+mkdir -p "${CONF_DIR}"
 
 # --- Generate wikantik-custom.properties ---
-cat > "${CATALINA_HOME}/lib/wikantik-custom.properties" <<EOF
+cat > "${CONF_DIR}/wikantik-custom.properties" <<EOF
 # Auto-generated by entrypoint.sh — do not edit manually
 
 wikantik.applicationName = Wikantik
@@ -307,7 +320,7 @@ EOF
 
 # Append SMTP config if host is set
 if [ -n "${MAIL_SMTP_HOST:-}" ]; then
-  cat >> "${CATALINA_HOME}/lib/wikantik-custom.properties" <<EOF
+  cat >> "${CONF_DIR}/wikantik-custom.properties" <<EOF
 
 # SMTP configuration
 mail.smtp.host = ${MAIL_SMTP_HOST}
@@ -326,7 +339,7 @@ fi
 # requires V032 applied + content_chunk_embeddings.embedding populated
 # (run bin/db/one-shots/2026-05-20-backfill-chunk-embeddings.sh first).
 if [ -n "${WIKANTIK_DENSE_BACKEND:-}" ]; then
-  cat >> "${CATALINA_HOME}/lib/wikantik-custom.properties" <<EOF
+  cat >> "${CONF_DIR}/wikantik-custom.properties" <<EOF
 
 # Dense retrieval backend override (entrypoint-injected from env).
 wikantik.search.dense.backend            = ${WIKANTIK_DENSE_BACKEND}
@@ -340,7 +353,7 @@ fi
 # `bin/remote.sh deploy --skip-build` to restart with the new backend. Rollback
 # is the inverse flip + same fast restart.
 if [ -n "${WIKANTIK_LUCENE_DIRECTORY:-}" ]; then
-  cat >> "${CATALINA_HOME}/lib/wikantik-custom.properties" <<EOF
+  cat >> "${CONF_DIR}/wikantik-custom.properties" <<EOF
 
 # Lucene Directory backend override (entrypoint-injected from env).
 wikantik.search.lucene.directory.kind = ${WIKANTIK_LUCENE_DIRECTORY}
@@ -354,14 +367,14 @@ fi
 #   WIKANTIK_ANALYTICS_READBACK_URL   - non-empty configures the nightly read-back
 #   WIKANTIK_ANALYTICS_READBACK_USER / _PASSWORD - read-only login (password never echoed)
 if [ -n "${WIKANTIK_ANALYTICS_WEBSITE_ID:-}" ]; then
-  cat >> "${CATALINA_HOME}/lib/wikantik-custom.properties" <<EOF
+  cat >> "${CONF_DIR}/wikantik-custom.properties" <<EOF
 
 # Reader analytics (entrypoint-injected from env).
 wikantik.analytics.website.id       = ${WIKANTIK_ANALYTICS_WEBSITE_ID}
 wikantik.analytics.upstream         = ${WIKANTIK_ANALYTICS_UPSTREAM:-}
 EOF
   if [ -n "${WIKANTIK_ANALYTICS_READBACK_URL:-}" ]; then
-    cat >> "${CATALINA_HOME}/lib/wikantik-custom.properties" <<EOF
+    cat >> "${CONF_DIR}/wikantik-custom.properties" <<EOF
 wikantik.analytics.readback.url      = ${WIKANTIK_ANALYTICS_READBACK_URL}
 wikantik.analytics.readback.user     = ${WIKANTIK_ANALYTICS_READBACK_USER:-wikantik_ro}
 wikantik.analytics.readback.password = ${WIKANTIK_ANALYTICS_READBACK_PASSWORD:-}
@@ -376,7 +389,7 @@ fi
 # read workload. Set to 0 to fall back to SingleEntryPropertyCache, -1 to
 # disable property caching entirely.
 if [ -n "${WIKANTIK_VERSIONING_CACHE_SIZE:-}" ]; then
-  cat >> "${CATALINA_HOME}/lib/wikantik-custom.properties" <<EOF
+  cat >> "${CONF_DIR}/wikantik-custom.properties" <<EOF
 
 # VersioningFileProvider property cache size (entrypoint-injected from env).
 wikantik.versioningFileProvider.cacheSize = ${WIKANTIK_VERSIONING_CACHE_SIZE}
@@ -386,7 +399,7 @@ fi
 # Optional: GenAI ceiling control (cost-control flag).
 #   WIKANTIK_GENAI_MODE — full | none (legacy "embeddings-only" = full) (default: ini bundle default = full).
 if [ -n "${WIKANTIK_GENAI_MODE:-}" ]; then
-  cat >> "${CATALINA_HOME}/lib/wikantik-custom.properties" <<EOF
+  cat >> "${CONF_DIR}/wikantik-custom.properties" <<EOF
 
 # GenAI ceiling control (entrypoint-injected from env).
 wikantik.genai.mode = ${WIKANTIK_GENAI_MODE}
@@ -397,7 +410,7 @@ fi
 #   WIKANTIK_EMBEDDING_BASE_URL — e.g. http://embedding-sidecar:11434 (default: ini bundle
 #   default, the shared inference host — unreachable from some networks/cloud deploys).
 if [ -n "${WIKANTIK_EMBEDDING_BASE_URL:-}" ]; then
-  cat >> "${CATALINA_HOME}/lib/wikantik-custom.properties" <<EOF
+  cat >> "${CONF_DIR}/wikantik-custom.properties" <<EOF
 
 # Embedding service base URL override (entrypoint-injected from env).
 wikantik.search.embedding.base-url = ${WIKANTIK_EMBEDDING_BASE_URL}
@@ -415,7 +428,7 @@ fi
 #   docker `cpus:` cap) multiplies per-batch time, so a batch/timeout pair that worked
 #   unthrottled can start timing out. Lower the batch size, raise the timeout, or both.
 if [ -n "${WIKANTIK_EMBEDDING_BATCH_SIZE:-}" ]; then
-  cat >> "${CATALINA_HOME}/lib/wikantik-custom.properties" <<EOF
+  cat >> "${CONF_DIR}/wikantik-custom.properties" <<EOF
 
 # Embedding batch size (entrypoint-injected from env).
 wikantik.search.embedding.batch-size = ${WIKANTIK_EMBEDDING_BATCH_SIZE}
@@ -423,7 +436,7 @@ EOF
 fi
 
 if [ -n "${WIKANTIK_EMBEDDING_TIMEOUT_MS:-}" ]; then
-  cat >> "${CATALINA_HOME}/lib/wikantik-custom.properties" <<EOF
+  cat >> "${CONF_DIR}/wikantik-custom.properties" <<EOF
 
 # Embedding per-request timeout (entrypoint-injected from env).
 wikantik.search.embedding.timeout-ms = ${WIKANTIK_EMBEDDING_TIMEOUT_MS}
@@ -436,7 +449,7 @@ fi
 #   how much embedding work a crash discards. A commit is sub-millisecond next to
 #   seconds-per-chunk CPU inference, so there is no throughput cost to lowering it.
 if [ -n "${WIKANTIK_EMBEDDING_COMMIT_BATCH_SIZE:-}" ]; then
-  cat >> "${CATALINA_HOME}/lib/wikantik-custom.properties" <<EOF
+  cat >> "${CONF_DIR}/wikantik-custom.properties" <<EOF
 
 # Embedding backfill commit interval (entrypoint-injected from env).
 wikantik.search.embedding.commit-batch-size = ${WIKANTIK_EMBEDDING_COMMIT_BATCH_SIZE}
@@ -448,7 +461,7 @@ fi
 #   credential store (github token / confluence api_token / gdrive client_secret+refresh_token)
 #   stays disabled — current behavior.
 if [ -n "${WIKANTIK_CONNECTORS_CRYPTO_KEY:-}" ]; then
-  cat >> "${CATALINA_HOME}/lib/wikantik-custom.properties" <<EOF
+  cat >> "${CONF_DIR}/wikantik-custom.properties" <<EOF
 
 # Connector credential-store encryption key (entrypoint-injected from env).
 wikantik.connectors.crypto.key = ${WIKANTIK_CONNECTORS_CRYPTO_KEY}
@@ -458,12 +471,12 @@ fi
 # Optional: SCIM bearer token (sensitive).
 #   WIKANTIK_SCIM_TOKEN — ScimAccessFilter (wikantik-scim) reads this exclusively via
 #   System.getProperty("wikantik.scim.token") (see ScimAccessFilter.init(), which checks the
-#   system property before falling back to a web.xml filter init-param) — NOT via
+#   system property before falling back to a filter init-param) — NOT via
 #   wikantik-custom.properties/PropertyReader. So it must land as a JVM system property, not
-#   a properties-file entry; appended to CATALINA_OPTS, consumed by catalina.sh at the final
+#   a properties-file entry; appended to CATALINA_OPTS, consumed by wikantik-run.sh at the final
 #   exec below. Absent ⇒ all SCIM requests are denied (current behavior; ScimAccessFilter
 #   logs a warning).
-#   Charset guard: catalina.sh word-splits/evals CATALINA_OPTS, so a token containing
+#   Charset guard: wikantik-run.sh word-splits/evals CATALINA_OPTS, so a token containing
 #   spaces or shell metacharacters would silently truncate (or worse). Fail fast instead:
 #   the token must match [A-Za-z0-9+/=_-]+ (hex/base64/base64url). Generate with:
 #   openssl rand -hex 32
@@ -471,7 +484,7 @@ if [ -n "${WIKANTIK_SCIM_TOKEN:-}" ]; then
   case "${WIKANTIK_SCIM_TOKEN}" in
     *[!A-Za-z0-9+/=_-]*)
       echo "ERROR: WIKANTIK_SCIM_TOKEN contains characters outside [A-Za-z0-9+/=_-]." >&2
-      echo "       catalina.sh word-splits CATALINA_OPTS, so spaces or shell metacharacters" >&2
+      echo "       wikantik-run.sh word-splits CATALINA_OPTS, so spaces or shell metacharacters" >&2
       echo "       in the token would be silently truncated or misinterpreted. Use a" >&2
       echo "       hex/base64 token only — generate one with: openssl rand -hex 32" >&2
       exit 1
@@ -485,30 +498,17 @@ fi
 #   PROXY_REMOTE_IP_HEADER — header carrying the real client IP (default
 #   CF-Connecting-IP for Cloudflare; set to X-Forwarded-For for Caddy/nginx/
 #   ALB/GCLB).
-# This MUST be unconditional: docker/config/server.xml's RemoteIpValve reads
-# remoteIpHeader="${wikantik.proxy.remoteIpHeader}", and Tomcat's ${...}
-# substitution has no default-value syntax — if the system property were
-# never set, the literal string "${wikantik.proxy.remoteIpHeader}" would
-# become the header name, so RemoteIpValve would never match and
-# request.getRemoteAddr() would silently keep returning the upstream proxy's
-# IP instead of the real client's.
-# Deliberately NOT done via a catalina.properties default + conditional -D
-# override: decompiling the shipped bootstrap.jar
-# (org/apache/catalina/startup/CatalinaProperties.loadProperties()) shows it
-# unconditionally calls System.setProperty() for every catalina.properties
-# entry during Bootstrap's static init, which runs after the JVM applies -D
-# flags — so a catalina.properties default would silently clobber a
-# command-line -D override of the same key. Routing exclusively through
-# CATALINA_OPTS sidesteps that entirely.
-#   Charset guard: catalina.sh word-splits CATALINA_OPTS, and the value
+# This MUST be unconditional: com.wikantik.boot.WikiContainer adds the RemoteIpValve only when the property is set, and
+# without the valve request.getRemoteAddr() is the proxy's address and request.isSecure() is false.
+#   Charset guard: wikantik-run.sh word-splits CATALINA_OPTS, and the value
 #   becomes an HTTP header name, so it must match [A-Za-z0-9-]+ (letters,
 #   digits, hyphen only) — the script refuses to boot (exit 1) otherwise.
 PROXY_REMOTE_IP_HEADER_VALUE="${PROXY_REMOTE_IP_HEADER:-CF-Connecting-IP}"
 case "${PROXY_REMOTE_IP_HEADER_VALUE}" in
   *[!A-Za-z0-9-]*)
     echo "ERROR: PROXY_REMOTE_IP_HEADER ('${PROXY_REMOTE_IP_HEADER_VALUE}') contains characters outside [A-Za-z0-9-]." >&2
-    echo "       This value becomes an HTTP header name (RemoteIpValve remoteIpHeader in" >&2
-    echo "       server.xml) and catalina.sh word-splits CATALINA_OPTS, so only letters," >&2
+    echo "       This value becomes an HTTP header name (RemoteIpValve remoteIpHeader)" >&2
+    echo "       and wikantik-run.sh word-splits CATALINA_OPTS, so only letters," >&2
     echo "       digits, and hyphens are valid — e.g. CF-Connecting-IP or X-Forwarded-For." >&2
     exit 1
     ;;
@@ -521,7 +521,7 @@ export CATALINA_OPTS="${CATALINA_OPTS:-} -Dwikantik.proxy.remoteIpHeader=${PROXY
 #   -XX flag, so this wins. Lets a deployment raise its memory limit for off-heap headroom
 #   (metaspace, thread stacks, cached Lucene/TDB2 index pages) without the heap absorbing most
 #   of it. Absent ⇒ the image default stands.
-#   Charset guard: catalina.sh word-splits CATALINA_OPTS, so the value must be a plain number
+#   Charset guard: wikantik-run.sh word-splits CATALINA_OPTS, so the value must be a plain number
 #   from 1 to 99 (decimals allowed) — the script refuses to boot (exit 1) otherwise.
 if [ -n "${WIKANTIK_JVM_MAX_RAM_PERCENTAGE:-}" ]; then
   if ! [[ "${WIKANTIK_JVM_MAX_RAM_PERCENTAGE}" =~ ^[1-9][0-9]?(\.[0-9]+)?$ ]]; then
@@ -549,7 +549,7 @@ fi
 # The OAuth redirect_uri is derived as wikantik.baseURL + /sso/callback, so
 # WIKANTIK_BASE_URL must be the public https origin registered with the provider.
 if [ "${WIKANTIK_SSO_ENABLED:-false}" = "true" ]; then
-  cat >> "${CATALINA_HOME}/lib/wikantik-custom.properties" <<EOF
+  cat >> "${CONF_DIR}/wikantik-custom.properties" <<EOF
 
 # Single Sign-On (entrypoint-injected from env).
 wikantik.sso.enabled = true
@@ -589,7 +589,7 @@ case "${WIKANTIK_REPLICA:-false}" in
       echo "ERROR: WIKANTIK_REPLICA=true but the overlay ${REPLICA_PROPERTIES} is missing or unreadable; refusing to start a replica with outbound features on." >&2
       exit 1
     fi
-    { printf '\n'; cat "${REPLICA_PROPERTIES}"; } >> "${CATALINA_HOME}/lib/wikantik-custom.properties"
+    { printf '\n'; cat "${REPLICA_PROPERTIES}"; } >> "${CONF_DIR}/wikantik-custom.properties"
     echo "Replica mode: appended ${REPLICA_PROPERTIES} to wikantik-custom.properties (outbound features off)."
     ;;
   *)
@@ -598,50 +598,16 @@ case "${WIKANTIK_REPLICA:-false}" in
     ;;
 esac
 
-# --- Generate ROOT.xml (Tomcat context with JNDI DataSources) ---
-POSTGRES_HOST="${POSTGRES_HOST:-db}"
-POSTGRES_PORT="${POSTGRES_PORT:-5432}"
-POSTGRES_DB="${POSTGRES_DB:-wikantik}"
-POSTGRES_USER="${POSTGRES_USER:-wikantik}"
-POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-CHANGEME}"
-
-JDBC_URL="jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}"
-
-# xml_escape VALUE -> VALUE as XML attribute text: a password with & < > or " must not break ROOT.xml.
-xml_escape() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g'; }
-
-mkdir -p "${CATALINA_HOME}/conf/Catalina/localhost"
-cat > "${CATALINA_HOME}/conf/Catalina/localhost/ROOT.xml" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<Context reloadable="false" cachingAllowed="true">
-
-    <!-- Single shared DataSource. App looks up jdbc/WikiDatabase via the
-         wikantik.datasource property; both JDBCUserDatabase and
-         JDBCGroupDatabase bind to this one connection pool. Matches the
-         shape of the bare-metal Wikantik-context.xml.template so the two
-         install paths use identical JNDI conventions. -->
-    <Resource name="jdbc/WikiDatabase"
-              auth="Container"
-              type="javax.sql.DataSource"
-              factory="org.apache.tomcat.dbcp.dbcp2.BasicDataSourceFactory"
-              driverClassName="org.postgresql.Driver"
-              url="$(xml_escape "${JDBC_URL}")"
-              username="$(xml_escape "${POSTGRES_USER}")"
-              password="$(xml_escape "${POSTGRES_PASSWORD}")"
-              maxTotal="90"
-              maxIdle="30"
-              maxWaitMillis="5000"
-              connectionProperties="connectTimeout=10;socketTimeout=300;tcpKeepAlive=true"
-              validationQuery="SELECT 1"
-              testOnBorrow="false"
-              testWhileIdle="true"
-              timeBetweenEvictionRunsMillis="30000"/>
-
-</Context>
-EOF
+# --- Database settings ---
+# Exported: the wiki reads them itself (com.wikantik.boot.WikiDatabase), so it, migrate.sh and psql agree on the defaults.
+export POSTGRES_HOST="${POSTGRES_HOST:-db}"
+export POSTGRES_PORT="${POSTGRES_PORT:-5432}"
+export POSTGRES_DB="${POSTGRES_DB:-wikantik}"
+export POSTGRES_USER="${POSTGRES_USER:-wikantik}"
+export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-CHANGEME}"
 
 # --- Generate wikantik-mcp.properties ---
-cat > "${CATALINA_HOME}/lib/wikantik-mcp.properties" <<EOF
+cat > "${CONF_DIR}/wikantik-mcp.properties" <<EOF
 mcp.server.name = wikantik-mcp
 mcp.server.title = Wikantik Knowledge Base
 mcp.server.version = 2.0.0
@@ -650,17 +616,19 @@ mcp.ratelimit.global = ${MCP_RATE_LIMIT_GLOBAL:-500}
 mcp.ratelimit.perClient = ${MCP_RATE_LIMIT_PER_CLIENT:-50}
 EOF
 
-# --- Dev mode: deploy bind-mounted WAR if present ---
-if [ -f /tmp/Wikantik.war ]; then
-  echo "Dev mode: deploying /tmp/Wikantik.war"
-  rm -rf "${CATALINA_HOME}/webapps/ROOT"
-  mkdir -p "${CATALINA_HOME}/webapps/ROOT"
-  unzip -q -o -d "${CATALINA_HOME}/webapps/ROOT" /tmp/Wikantik.war
+# --- Dev mode: a bind-mounted WAR replaces the application ---
+DEV_WAR="${WIKANTIK_DEV_WAR:-/tmp/Wikantik.war}"
+if [ -f "${DEV_WAR}" ]; then
+  echo "Dev mode: unpacking ${DEV_WAR}"
+  rm -rf "${WIKANTIK_HOME}/app"
+  mkdir -p "${WIKANTIK_HOME}/app"
+  # Without the "java -jar" launcher, whose classes the wiki would serve as files.
+  unzip -q -d "${WIKANTIK_HOME}/app" "${DEV_WAR}" -x 'org/springframework/boot/loader/*'
 fi
 
 # --- Apply DB migrations ---
 # Idempotent: schema_migrations table tracks applied versions so re-runs
-# only execute new ones. Failure exits non-zero — Tomcat never starts
+# only execute new ones. Failure exits non-zero — the wiki never starts
 # against an out-of-date schema. Same script + migrations/ that the
 # bare-metal install and CI both use.
 if [ "${WIKANTIK_MIGRATIONS:-apply}" = "check" ]; then

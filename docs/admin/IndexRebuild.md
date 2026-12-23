@@ -1,7 +1,7 @@
 # Search Index Rebuild Guide
 
 This page is for administrators who need to rebuild the Lucene search index, the chunk and
-embedding pipeline behind hybrid retrieval. It says when each rebuild is needed, how to run it live, on bare-metal Tomcat or in
+embedding pipeline behind hybrid retrieval. It says when each rebuild is needed, how to run it live, without Docker or in
 containers, and how to confirm it worked.
 
 ## When You Need to Rebuild
@@ -29,7 +29,7 @@ The Lucene search index must be rebuilt when:
 
 ## How to Rebuild
 
-### Live (no Tomcat restart needed)
+### Live (no restart needed)
 
 The fastest path on a running wiki is `POST /admin/content/rebuild-indexes`. Use the
 `bin/trigger-rebuild-indexes.sh` helper:
@@ -49,36 +49,25 @@ thread; search returns 0 results while it's in flight.
 For an end-to-end rebuild that *also* re-runs the embedding pipeline, follow this rebuild with
 `POST /admin/content/reindex-embeddings` (see [The embedding backfill](#the-embedding-backfill-separate-pipeline)).
 
-### Local (bare-metal Tomcat) — full reset
+### Without Docker — full reset
 
 When the live path isn't enough (e.g. a corrupt index), do a full reset.
-The Lucene index lives under `wikantik.workDir`, which `bin/deploy-local.sh` sets in
-`wikantik-custom.properties` (from the `wikantik-custom-postgresql.properties.template`
-config template) to:
-
-```
-tomcat/tomcat-11/data/workdir/
-```
-
-The Lucene index directory is therefore:
-
-```
-tomcat/tomcat-11/data/workdir/lucene/
-```
+The Lucene index is the `lucene/` folder under `wikantik.workDir`. In a checkout,
+`bin/deploy-local.sh` sets `wikantik.workDir` to `run/data/workdir/`.
 
 ```bash
-# 1. Stop Tomcat
-tomcat/tomcat-11/bin/shutdown.sh
+# 1. Stop the wiki
+bin/local-app.sh stop            # systemd: sudo systemctl stop wikantik
 
 # 2. Delete the Lucene index directory
-rm -rf tomcat/tomcat-11/data/workdir/lucene/
+rm -rf run/data/workdir/lucene/  # your install: <wikantik.workDir>/lucene/
 
-# 3. Start Tomcat — the index rebuilds automatically on startup
-tomcat/tomcat-11/bin/startup.sh
+# 3. Start the wiki — the index rebuilds automatically on startup
+bin/local-app.sh start           # systemd: sudo systemctl start wikantik
 
 # 4. Wait ~30-60 seconds for the background rebuild to complete
 # Check logs for: "Full Lucene index finished in N milliseconds"
-tail -f tomcat/tomcat-11/logs/wikantik/wikantik.log | grep -i lucene
+tail -f run/logs/wikantik.log | grep -i lucene
 ```
 
 ### Docker (production containers)
@@ -187,5 +176,5 @@ curl -s 'http://localhost:8080/api/search?q=ai' | python3 -c "import json,sys; p
 ## No Rebuild Needed For
 
 - Adding/editing/deleting individual pages (the index updates incrementally)
-- Restarting Tomcat (the existing index persists in the work directory)
+- Restarting the wiki (the existing index persists in the work directory)
 - Deploying a new WAR that doesn't change indexing logic

@@ -1,6 +1,6 @@
 # Wikantik Logging Configuration Guide
 
-This guide is for operators who need to change where Wikantik writes logs, how they rotate, or what level each component logs at. It covers the Log4j2 setup, the `wikantik.use.external.logconfig` switch, and the log file locations for bare-metal Tomcat and the container.
+This guide is for operators who need to change where Wikantik writes logs, how they rotate, or what level each component logs at. It covers the Log4j2 setup, the `wikantik.use.external.logconfig` switch, and the log file locations without Docker, in a development checkout and in the container.
 
 ## Understanding `wikantik.use.external.logconfig`
 
@@ -23,30 +23,39 @@ versions are pinned in the root `pom.xml`'s `<dependencyManagement>`:
 
 | Environment | Config file path |
 |-------------|-----------------|
-| Bare-metal local Tomcat | `tomcat/tomcat-11/lib/log4j2.xml` |
-| Container (`${CATALINA_HOME}`) | `/usr/local/tomcat/lib/log4j2.xml` |
-| Container (baked config) | `docker/config/log4j2-docker.xml` (copied to `/usr/local/tomcat/lib/log4j2.xml` by the `Dockerfile`) |
+| Without Docker | `log4j2.xml` in the settings folder you pass to `bin/wikantik-run.sh` |
+| Development checkout | `run/conf/log4j2.xml` |
+| Container | `/opt/wikantik/conf/log4j2.xml` (copied from `docker/config/log4j2-docker.xml` by the `Dockerfile`) |
 
-For the bare-metal install, `bin/deploy-local.sh` copies
-`wikantik-war/src/main/config/tomcat/log4j2-local.xml.template` to
-`tomcat/tomcat-11/lib/log4j2.xml` on first deploy (the file is preserved on
-subsequent deploys unless you delete it). The template uses a portable path,
-`${sys:catalina.base}/logs/wikantik`, so it works regardless of the absolute
-location of the Tomcat directory.
+The settings folder comes first on the class path, so Log4j2 finds its
+`log4j2.xml`.
 
-The container build bakes `docker/config/log4j2-docker.xml` into the image, and
-`docker/entrypoint.sh` writes `wikantik.use.external.logconfig = true` into the
-generated `wikantik-custom.properties`, so the baked file is the active
-configuration. It writes `wikantik.log` and `security.log` to `/var/wikantik/logs`
-and sends ECS-format JSON to the console (`docker logs`). Container operators can
-volume-mount a custom `log4j2.xml` into `/usr/local/tomcat/lib/` to override it.
+In a checkout, `bin/deploy-local.sh` creates `run/conf/log4j2.xml` from
+`wikantik-war/src/main/config/local/log4j2.xml.template` when it is missing. The
+same template serves an install without Docker. It writes to
+`${sys:server.tomcat.basedir}/logs`, the `logs/` folder beside the settings folder.
+
+In the container, `docker/entrypoint.sh` writes
+`wikantik.use.external.logconfig = true` into the generated
+`wikantik-custom.properties`, so the baked file is the active configuration. It
+writes `wikantik.log` and `security.log` to `/var/wikantik/logs` and sends
+ECS-format JSON to the console (`docker logs`). The server's own messages are part
+of that stream. To override the file, volume-mount your own over
+`/opt/wikantik/conf/log4j2.xml`.
+
+### The HTTP access log
+
+The server writes one line per request to `logs/access.<date>.log` under the folder
+that holds the settings folder: `/opt/wikantik/logs/` in the container, `run/logs/`
+in a checkout. Files are kept 14 days. It is not configured in `log4j2.xml`. Lines
+hold client addresses.
 
 ### How `wikantik.use.external.logconfig` works
 
 **When `false` (default):** the `appender.*`, `logger.*` and `rootLogger.*`
 entries declared in `ini/wikantik.properties` (a console appender plus a rolling
 file under `${sys:java.io.tmpdir}/wikantik.log`) replace whatever `log4j2.xml`
-configured. A `log4j2.xml` in `lib/` is therefore ignored on bare-metal until
+configured. A `log4j2.xml` in the settings folder is therefore overridden until
 you set the property to `true`.
 1. Wikantik reads all properties from `wikantik.properties` / `wikantik-custom.properties`
 2. It filters properties starting with: `appender`, `logger`, `rootLogger`, `filter`,
@@ -60,9 +69,8 @@ you set the property to `true`.
 3. It searches the classpath for: `log4j2-test.xml`, `log4j2.xml`, `log4j2.properties`
 4. Or you can specify `-Dlog4j2.configurationFile=/path/to/config.xml`
 
-Because `log4j2.xml` is placed in `tomcat/tomcat-11/lib/` (bare-metal) or
-`/usr/local/tomcat/lib/` (container), it is on the server classloader path and
-Log4j2 picks it up automatically when `wikantik.use.external.logconfig = true`.
+Because the settings folder is first on the class path, Log4j2 picks up its
+`log4j2.xml` automatically when `wikantik.use.external.logconfig = true`.
 
 ---
 
@@ -79,24 +87,18 @@ wikantik.use.external.logconfig = true
 Also remove any existing broken logging lines (`log4j.*` properties are Log4j 1.x
 syntax and will be ignored).
 
-### Step 2: Override the auto-generated config
+### Step 2: Edit the file
 
-`bin/deploy-local.sh` copies the template to `tomcat/tomcat-11/lib/log4j2.xml` on
-first deploy only. In the container the active file is
-`/usr/local/tomcat/lib/log4j2.xml` (see above).
-
-To customize bare-metal logging, edit that file in place (it is not overwritten by
-subsequent `bin/redeploy.sh` or `bin/deploy-local.sh` runs). If you need to start from the template again, copy it:
+Edit the file for your environment (see the table above). `bin/redeploy.sh` and
+`bin/deploy-local.sh` do not overwrite an existing `run/conf/log4j2.xml`. To start
+from the template again:
 
 ```bash
-# Bare-metal: restore from template
-cp wikantik-war/src/main/config/tomcat/log4j2-local.xml.template \
-   tomcat/tomcat-11/lib/log4j2.xml
+cp wikantik-war/src/main/config/local/log4j2.xml.template run/conf/log4j2.xml
 ```
 
-The template uses `${sys:catalina.base}/logs/wikantik` as the log directory,
-which resolves correctly regardless of the absolute install path. It writes
-`wikantik.log`, `security.log` and `access.log` there.
+The template writes `wikantik.log`, `security.log` and `access.log` (page views,
+logger `com.wikantik.WikiServlet`).
 
 ### Example XML configuration
 
@@ -104,13 +106,13 @@ which resolves correctly regardless of the absolute install path. It writes
 <?xml version="1.0" encoding="UTF-8"?>
 <Configuration status="WARN" name="Wikantik-Production" monitorInterval="30">
     <Properties>
-        <!-- Portable path — resolves to tomcat/tomcat-11/logs/wikantik on bare-metal -->
-        <Property name="logDir">${sys:catalina.base}/logs/wikantik</Property>
+        <!-- The logs/ folder beside the settings folder -->
+        <Property name="logDir">${sys:server.tomcat.basedir}/logs</Property>
         <Property name="pattern">%d{yyyy-MM-dd HH:mm:ss.SSS} [%t] %-5level %logger{36} - %msg%n</Property>
     </Properties>
 
     <Appenders>
-        <!-- Console for catalina.out -->
+        <!-- Console output -->
         <Console name="Console" target="SYSTEM_OUT">
             <PatternLayout pattern="%highlight{[%-5level]} %d{HH:mm:ss.SSS} [%t] %c{1.} - %msg%n"/>
         </Console>
@@ -165,37 +167,36 @@ which resolves correctly regardless of the absolute install path. It writes
 </Configuration>
 ```
 
-### Step 3: Restart Tomcat
+### Step 3: Restart
 
 ```bash
-# Bare-metal
-tomcat/tomcat-11/bin/shutdown.sh && tomcat/tomcat-11/bin/startup.sh
-
-# Or use the fast redeploy path (also rotates catalina.out)
-bin/redeploy.sh
+bin/local-app.sh restart                      # checkout
+sudo systemctl restart wikantik               # systemd service
+bin/container.sh -e prod restart wikantik     # container
 ```
+
+A running wiki also re-reads the file when it has `monitorInterval`.
 
 ### Step 4: Verify
 
 ```bash
-# Check catalina.out for startup messages (bare-metal)
-tail -f tomcat/tomcat-11/logs/catalina.out
-
-# Check new log files are created
-ls -la tomcat/tomcat-11/logs/wikantik/
+tail -f run/logs/wikantik.out    # checkout console output
+ls -la run/logs/
 ```
 
 ---
 
 ## Path reference by environment
 
-| Environment | Tomcat base | Log directory | Config file |
-|-------------|-------------|---------------|-------------|
-| Bare-metal local | `tomcat/tomcat-11/` | `tomcat/tomcat-11/logs/wikantik/` | `tomcat/tomcat-11/lib/log4j2.xml` |
-| Container | `/usr/local/tomcat/` | `/var/wikantik/logs/` (set by `logDir` in `log4j2-docker.xml`) | `/usr/local/tomcat/lib/log4j2.xml` |
+| Environment | Log directory | Console output | Config file |
+|-------------|---------------|----------------|-------------|
+| Checkout | `run/logs/` | `run/logs/wikantik.out` (previous run: `wikantik.out.old`) | `run/conf/log4j2.xml` |
+| Without Docker, systemd | `logs/` beside the settings folder | `journalctl -u wikantik` | `<settings folder>/log4j2.xml` |
+| Container | `/var/wikantik/logs/` | `docker logs` | `/opt/wikantik/conf/log4j2.xml` |
 
-The bare-metal template uses `${sys:catalina.base}`, which resolves to the Tomcat
-base directory at runtime. The container file hard-codes `/var/wikantik/logs`.
+The template uses `${sys:server.tomcat.basedir}`, which `bin/wikantik-run.sh` sets
+to the folder that holds the settings folder. The container file hard-codes
+`/var/wikantik/logs`.
 
 ---
 
@@ -208,7 +209,7 @@ it in one place updates all appenders:
 <Properties>
     <!-- Options: -->
     <!-- Portable (recommended): -->
-    <Property name="logDir">${sys:catalina.base}/logs/wikantik</Property>
+    <Property name="logDir">${sys:server.tomcat.basedir}/logs</Property>
     <!-- Standard Linux system log location: -->
     <!-- <Property name="logDir">/var/log/wikantik</Property> -->
     <!-- Environment variable with fallback: -->
@@ -220,14 +221,12 @@ it in one place updates all appenders:
 
 | Lookup | Description | Example (bare-metal local) |
 |--------|-------------|---------------------------|
-| `${sys:catalina.base}` | Tomcat base directory | `<repo>/tomcat/tomcat-11` |
-| `${sys:catalina.home}` | Tomcat home directory | `<repo>/tomcat/tomcat-11` |
+| `${sys:server.tomcat.basedir}` | Folder that holds the settings folder | `<repo>/run` |
 | `${sys:java.io.tmpdir}` | Java temp directory | `/tmp` |
 | `${sys:user.home}` | User home directory | `/home/alice` |
 
-**Important:** Ensure the Tomcat process has write permission to the chosen log
-directory. `bin/deploy-local.sh` creates `tomcat/tomcat-11/logs/wikantik/`
-automatically.
+**Important:** the user that runs the wiki needs write permission on the chosen log
+directory. `bin/deploy-local.sh` creates `run/logs/`.
 
 ---
 
@@ -321,8 +320,8 @@ Wrap appenders for non-blocking logging:
 
 ## Sources
 
-- The `log4j2.xml` template deployed by `bin/deploy-local.sh`:
-  `wikantik-war/src/main/config/tomcat/log4j2-local.xml.template`
+- The `log4j2.xml` template used by `bin/deploy-local.sh`:
+  `wikantik-war/src/main/config/local/log4j2.xml.template`
 - The container baked config:
   `docker/config/log4j2-docker.xml`
 - The canonical `wikantik.properties` defaults:

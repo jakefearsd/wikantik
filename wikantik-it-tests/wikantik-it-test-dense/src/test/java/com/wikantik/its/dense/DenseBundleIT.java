@@ -419,7 +419,7 @@ class DenseBundleIT {
      * Lower-cased maximal letter runs. Deliberately keeps stop words: Lucene's
      * StandardAnalyzer drops some of them, so requiring an empty intersection over the
      * unfiltered token set is strictly stronger than the analyzer's own view.
-     * refuses to return over plain http — the Cargo IT deployment is http-only, so the jar
+     * refuses to return over plain http — the IT wiki is http-only, so the jar
      * is keyed on an https view of each URI. Same shim as {@code FrontmatterSaveContractIT}.
      */
     private static CookieHandler secureCookieOverHttp() {

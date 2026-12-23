@@ -57,15 +57,15 @@ import static org.junit.jupiter.api.Assertions.fail;
 /**
  * Wire-level integration test for the SCIM 2.0 Groups lifecycle.
  *
- * <p>Exercises the full SCIM Groups surface against a Cargo-deployed Tomcat:
+ * <p>Exercises the full SCIM Groups surface against a running wiki:
  * auth enforcement (step 1), group create (step 3), GET (step 4), PATCH add
  * member (step 5), PATCH remove member via value-path (step 6), PUT replace
  * (step 7), filter by displayName (step 8), admin-role invariant (step 9),
  * hard DELETE + 404 (step 10), and audit-event assertion (step 11).
  *
- * <p>The SCIM bearer token ({@code it-scim-token}) is injected into the Cargo
- * container JVM via {@code -Dwikantik.scim.token=it-scim-token} in
- * {@code wikantik-it-tests/pom.xml}'s {@code cargo.jvmargs} property.
+ * <p>The SCIM bearer token ({@code it-scim-token}) is given to the wiki's
+ * JVM by {@code -Dwikantik.scim.token=it-scim-token} in
+ * {@code IT_APP_JAVA_OPTS} in {@code wikantik-it-tests/pom.xml}.
  *
  * <p><b>Admin-role invariant:</b> Step 9 creates a SCIM group named
  * {@code ScimAdminTest<marker>} and adds a member user provisioned via SCIM
@@ -139,7 +139,7 @@ public class ScimGroupsIT {
     }
 
     /**
-     * The web.xml sets {@code <secure>true</secure>} on the session cookie.
+     * The session cookie may be marked Secure.
      * Java's {@link java.net.InMemoryCookieStore} filters Secure cookies on plain
      * {@code http://} requests.  This wrapper fools the store into treating every
      * URI as HTTPS so the JSESSIONID is always forwarded — identical to the

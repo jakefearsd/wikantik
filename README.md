@@ -3,14 +3,14 @@
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Java 25](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.org/projects/jdk/25/)
 [![PostgreSQL 15+](https://img.shields.io/badge/PostgreSQL-15%2B-336791.svg?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Tomcat 11](https://img.shields.io/badge/Tomcat-11-D22128.svg)](https://tomcat.apache.org/)
+[![Spring Boot 4.2](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F.svg?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
 [![Release](https://github.com/jakefearsd/wikantik/actions/workflows/release.yml/badge.svg)](https://github.com/jakefearsd/wikantik/actions/workflows/release.yml)
 [![Last commit](https://img.shields.io/github/last-commit/jakefearsd/wikantik)](https://github.com/jakefearsd/wikantik/commits/main)
 [![Code of Conduct](https://img.shields.io/badge/Code_of_Conduct-Contributor_Covenant_2.1-blueviolet)](CODE_OF_CONDUCT.md)
 
 > A Markdown-native wiki for people and AI agents: hybrid retrieval (BM25 and
-> dense vectors), two MCP servers, and a rich editor with diagrams. It runs on
-> Tomcat 11 and PostgreSQL with pgvector.
+> dense vectors), two MCP servers, and a rich editor with diagrams. It is one
+> Spring Boot application (embedded Tomcat) on PostgreSQL with pgvector.
 
 **See it running:** [wiki.wikantik.com](https://wiki.wikantik.com/) is a live Wikantik instance, and
 [www.wikantik.com](https://www.wikantik.com/) explains the product.
@@ -43,7 +43,7 @@ The table compares it with other wikis. The Wikantik column is checked against t
 | **Token-budgeted "for-agent" projection** | ✅ `/api/pages/for-agent/{id}` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | **Runbook page type + verification metadata** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | partial |
 | **Markdown-native (file-tree authoring)** | ✅ | partial | ✅ | ✅ | ❌ | ❌ | ❌ |
-| **Stack** | Java 25 / Tomcat 11 / PostgreSQL + pgvector / React | PHP / Laravel | Node.js | Node.js | PHP | JVM | proprietary |
+| **Stack** | Java 25 / Spring Boot (embedded Tomcat) / PostgreSQL + pgvector / React | PHP / Laravel | Node.js | Node.js | PHP | JVM | proprietary |
 | **AGPL-style copyleft** | no (Apache 2.0) | no | no | **yes** | no (GPLv2) | n/a | n/a |
 
 Wikantik may not fit if you need self-service sign-up to a hosted service ([CloudDeployment](docs/admin/CloudDeployment.md) provisions a VM on AWS or GCP, but you operate it), or real-time collaborative editing out of the box (it exists but is off until you set `wikantik.collab.enabled=true`: [CollaborativeEditing](docs/user/CollaborativeEditing.md)). Without an embedding model, search falls back to BM25 only.
@@ -84,7 +84,7 @@ Stop the stack with `bin/container.sh -e base down`; add `--volumes` to delete t
 
 - **One Docker host.** [DockerDeployment](docs/admin/DockerDeployment.md) covers the production overlay (backup sidecar, bind-mounted pages, resource limits), environment variables, upgrades and the blue/green topology. Release images are published to `ghcr.io/jakefearsd/wikantik` as `X.Y.Z` and `latest`.
 - **A cloud VM.** [CloudDeployment](docs/admin/CloudDeployment.md) runs the same Compose stack on AWS or GCP with reference Terraform modules.
-- **Bare-metal Tomcat 11** against a PostgreSQL server you manage: [GettingStartedGuide](docs/admin/GettingStartedGuide.md) (Path B) and [PostgreSQL](docs/admin/PostgreSQL.md).
+- **Without Docker**, `Wikantik.war` and `bin/wikantik-run.sh` on JDK 25, against a PostgreSQL server you manage (your own Tomcat is not supported): [GettingStartedGuide](docs/admin/GettingStartedGuide.md) (Path B) and [PostgreSQL](docs/admin/PostgreSQL.md).
 
 Before you expose a wiki to the internet, read [Security](docs/admin/Security.md), and set up [BackupAndRecovery](docs/admin/BackupAndRecovery.md). The operator handbook is [WikantikOperations](docs/admin/WikantikOperations.md).
 
@@ -132,7 +132,7 @@ flowchart LR
         IdP["Identity provider"]
     end
 
-    subgraph tomcat [Tomcat 11]
+    subgraph app [Wikantik application]
         SPA["/<br/>React SPA shell"]
         REST["/api/*<br/>REST API"]
         Admin["/admin/*<br/>Admin REST"]

@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Wire-level Cargo IT for {@code /wikantik-admin-mcp} read-only and verification
+ * Wire-level IT for {@code /wikantik-admin-mcp} read-only and verification
  * tools that {@link McpProtocolIT} only proves are <em>registered</em>.
  *
  * <p>Each test calls the tool through the live MCP transport and asserts the

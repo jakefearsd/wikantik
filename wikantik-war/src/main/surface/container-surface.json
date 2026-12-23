@@ -1,0 +1,1122 @@
+{
+  "listeners": [
+    "com.wikantik.auth.SessionMonitor",
+    "com.wikantik.bootstrap.WikiBootstrapServletContextListener",
+    "com.wikantik.mcp.McpServerInitializer",
+    "com.wikantik.knowledge.ContextRetrievalServiceInitializer",
+    "com.wikantik.knowledge.mcp.KnowledgeMcpInitializer",
+    "com.wikantik.tools.ToolsServerInitializer"
+  ],
+  "filters": [
+    {
+      "name": "HaRoleFilter",
+      "class": "com.wikantik.rest.HaRoleFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/*"
+      ]
+    },
+    {
+      "name": "RequestCorrelationFilter",
+      "class": "com.wikantik.observability.RequestCorrelationFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/*"
+      ]
+    },
+    {
+      "name": "SessionCookiePolicyFilter",
+      "class": "com.wikantik.http.filter.SessionCookiePolicyFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/*"
+      ]
+    },
+    {
+      "name": "InternalNetworkFilter",
+      "class": "com.wikantik.observability.InternalNetworkFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/api/health",
+        "/api/health/ready",
+        "/api/health/drain",
+        "/metrics"
+      ]
+    },
+    {
+      "name": "BackpressureFilter",
+      "class": "com.wikantik.observability.BackpressureFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/*"
+      ]
+    },
+    {
+      "name": "RequestMetricsFilter",
+      "class": "com.wikantik.observability.RequestMetricsFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/api/*",
+        "/wiki/*",
+        "/admin/*",
+        "/tools/*",
+        "/wikantik-admin-mcp",
+        "/wikantik-admin-mcp/*",
+        "/knowledge-mcp",
+        "/knowledge-mcp/*"
+      ]
+    },
+    {
+      "name": "RateLimitFilter",
+      "class": "com.wikantik.observability.RateLimitFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/api/*",
+        "/id/*",
+        "/export/*",
+        "/sparql"
+      ]
+    },
+    {
+      "name": "BasicAuthFilter",
+      "class": "com.wikantik.rest.BasicAuthFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/api/*",
+        "/admin/*"
+      ]
+    },
+    {
+      "name": "AttachmentApiKeyFilter",
+      "class": "com.wikantik.rest.AttachmentApiKeyFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/api/attachments/*"
+      ]
+    },
+    {
+      "name": "RememberMeAuthFilter",
+      "class": "com.wikantik.rest.RememberMeAuthFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/api/*",
+        "/admin/*"
+      ]
+    },
+    {
+      "name": "MustChangePasswordFilter",
+      "class": "com.wikantik.rest.MustChangePasswordFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/api/*",
+        "/admin/*"
+      ]
+    },
+    {
+      "name": "AdminAuthFilter",
+      "class": "com.wikantik.rest.AdminAuthFilter",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/*"
+      ]
+    },
+    {
+      "name": "ScimAccessFilter",
+      "class": "com.wikantik.scim.ScimAccessFilter",
+      "async": false,
+      "initParams": {
+        "wikantik.scim.token": ""
+      },
+      "patterns": [
+        "/scim/v2/*"
+      ]
+    },
+    {
+      "name": "CacheHeaderFilter",
+      "class": "com.wikantik.http.filter.CacheHeaderFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/*"
+      ]
+    },
+    {
+      "name": "BuildVersionFilter",
+      "class": "com.wikantik.rest.BuildVersionFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/api/*",
+        "/admin/*"
+      ]
+    },
+    {
+      "name": "CORPFilter",
+      "class": "com.wikantik.http.filter.CORPFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/*"
+      ]
+    },
+    {
+      "name": "ClearSiteDataFilter",
+      "class": "com.wikantik.http.filter.ClearSiteDataFilter",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/auth/logout"
+      ]
+    },
+    {
+      "name": "ContentTypeOptionsFilter",
+      "class": "com.wikantik.http.filter.ContentTypeOptionsFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/*"
+      ]
+    },
+    {
+      "name": "XRobotsTagFilter",
+      "class": "com.wikantik.http.filter.XRobotsTagFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/api/*"
+      ]
+    },
+    {
+      "name": "CrossDomainFilter",
+      "class": "com.wikantik.http.filter.CrossDomainFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/*"
+      ]
+    },
+    {
+      "name": "ReferrerPolicyFilter",
+      "class": "com.wikantik.http.filter.ReferrerPolicyFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/*"
+      ]
+    },
+    {
+      "name": "STSFilter",
+      "class": "com.wikantik.http.filter.STSFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/*"
+      ]
+    },
+    {
+      "name": "CSPFilter",
+      "class": "com.wikantik.http.filter.CSPFilter",
+      "async": true,
+      "initParams": {
+        "CSPValue": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; frame-src https://www.youtube-nocookie.com"
+      },
+      "patterns": [
+        "/*"
+      ]
+    },
+    {
+      "name": "ClickJackFilter",
+      "class": "com.wikantik.http.filter.ClickJackFilter",
+      "async": true,
+      "initParams": {
+        "mode": "DENY"
+      },
+      "patterns": [
+        "/*"
+      ]
+    },
+    {
+      "name": "WikiPageFormatFilter",
+      "class": "com.wikantik.rest.WikiPageFormatFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/wiki/*"
+      ]
+    },
+    {
+      "name": "SpaRoutingFilter",
+      "class": "com.wikantik.rest.SpaRoutingFilter",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/wiki/*",
+        "/edit/*",
+        "/diff/*",
+        "/admin",
+        "/admin/*",
+        "/search",
+        "/graph",
+        "/page-graph",
+        "/preferences",
+        "/me/mentions",
+        "/reset-password",
+        "/change-password",
+        "/login",
+        "/",
+        "/index.html"
+      ]
+    },
+    {
+      "name": "WikiServletFilter",
+      "class": "com.wikantik.ui.WikiServletFilter",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/attach/*"
+      ]
+    },
+    {
+      "name": "CsrfProtectionFilter",
+      "class": "com.wikantik.http.filter.CsrfProtectionFilter",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/*"
+      ]
+    }
+  ],
+  "servlets": [
+    {
+      "name": "AttachmentServlet",
+      "class": "com.wikantik.attachment.AttachmentServlet",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/attach/*"
+      ]
+    },
+    {
+      "name": "SitemapServlet",
+      "class": "com.wikantik.ui.SitemapServlet",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/sitemap.xml"
+      ]
+    },
+    {
+      "name": "RecentArticlesServlet",
+      "class": "com.wikantik.content.RecentArticlesServlet",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/recent-articles"
+      ]
+    },
+    {
+      "name": "AtomFeedServlet",
+      "class": "com.wikantik.content.AtomFeedServlet",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/feed.xml"
+      ]
+    },
+    {
+      "name": "PageResource",
+      "class": "com.wikantik.rest.PageResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/pages/*"
+      ]
+    },
+    {
+      "name": "PageListResource",
+      "class": "com.wikantik.rest.PageListResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/pages"
+      ]
+    },
+    {
+      "name": "AuthResource",
+      "class": "com.wikantik.rest.AuthResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/auth/*"
+      ]
+    },
+    {
+      "name": "SearchResource",
+      "class": "com.wikantik.rest.SearchResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/search"
+      ]
+    },
+    {
+      "name": "HistoryResource",
+      "class": "com.wikantik.rest.HistoryResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/history/*"
+      ]
+    },
+    {
+      "name": "BacklinksResource",
+      "class": "com.wikantik.rest.BacklinksResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/backlinks/*"
+      ]
+    },
+    {
+      "name": "StructureResource",
+      "class": "com.wikantik.rest.StructureResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/structure/*"
+      ]
+    },
+    {
+      "name": "PageByIdResource",
+      "class": "com.wikantik.rest.PageByIdResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/pages/by-id/*"
+      ]
+    },
+    {
+      "name": "StructuralIndexHealthResource",
+      "class": "com.wikantik.rest.StructuralIndexHealthResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/health/structural-index"
+      ]
+    },
+    {
+      "name": "AdminStructuralConflictsResource",
+      "class": "com.wikantik.rest.AdminStructuralConflictsResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/page-graph/conflicts"
+      ]
+    },
+    {
+      "name": "AdminVerificationResource",
+      "class": "com.wikantik.rest.AdminVerificationResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/verification"
+      ]
+    },
+    {
+      "name": "AdminFrontmatterIssuesResource",
+      "class": "com.wikantik.rest.AdminFrontmatterIssuesResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/frontmatter-issues"
+      ]
+    },
+    {
+      "name": "FrontmatterSchemaResource",
+      "class": "com.wikantik.rest.FrontmatterSchemaResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/frontmatter-schema"
+      ]
+    },
+    {
+      "name": "PageTemplatesResource",
+      "class": "com.wikantik.rest.PageTemplatesResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/page-templates"
+      ]
+    },
+    {
+      "name": "MentionScanResource",
+      "class": "com.wikantik.rest.MentionScanResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/mentions/scan"
+      ]
+    },
+    {
+      "name": "FrontmatterValidateResource",
+      "class": "com.wikantik.rest.FrontmatterValidateResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/frontmatter/validate"
+      ]
+    },
+    {
+      "name": "AdminAgentGradeAuditServlet",
+      "class": "com.wikantik.rest.AdminAgentGradeAuditServlet",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/agent-grade-audit"
+      ]
+    },
+    {
+      "name": "AdminProfilingServlet",
+      "class": "com.wikantik.rest.AdminProfilingServlet",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/profiling/jfr/*"
+      ]
+    },
+    {
+      "name": "AdminRetrievalQualityResource",
+      "class": "com.wikantik.rest.AdminRetrievalQualityResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/retrieval-quality",
+        "/admin/retrieval-quality/*"
+      ]
+    },
+    {
+      "name": "AdminEmbeddingActivityResource",
+      "class": "com.wikantik.rest.AdminEmbeddingActivityResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/embedding-activity"
+      ]
+    },
+    {
+      "name": "AdminOverviewResource",
+      "class": "com.wikantik.rest.AdminOverviewResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/overview"
+      ]
+    },
+    {
+      "name": "PageForAgentResource",
+      "class": "com.wikantik.rest.PageForAgentResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/pages/for-agent/*"
+      ]
+    },
+    {
+      "name": "BundleResource",
+      "class": "com.wikantik.rest.BundleResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/bundle"
+      ]
+    },
+    {
+      "name": "ExportResource",
+      "class": "com.wikantik.rest.ExportResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/export",
+        "/api/export/*"
+      ]
+    },
+    {
+      "name": "BriefingResource",
+      "class": "com.wikantik.rest.BriefingResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/briefing"
+      ]
+    },
+    {
+      "name": "PageGraphSnapshotResource",
+      "class": "com.wikantik.rest.PageGraphSnapshotResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/page-graph/snapshot"
+      ]
+    },
+    {
+      "name": "AttachmentResource",
+      "class": "com.wikantik.rest.AttachmentResource",
+      "async": false,
+      "maxFileSize": 52428800,
+      "maxRequestSize": 52428800,
+      "initParams": {},
+      "patterns": [
+        "/api/attachments/*"
+      ]
+    },
+    {
+      "name": "DerivedIngestResource",
+      "class": "com.wikantik.rest.DerivedIngestResource",
+      "async": false,
+      "maxFileSize": 52428800,
+      "maxRequestSize": 52428800,
+      "initParams": {},
+      "patterns": [
+        "/api/ingest"
+      ]
+    },
+    {
+      "name": "ObsidianImportResource",
+      "class": "com.wikantik.rest.ObsidianImportResource",
+      "async": false,
+      "loadOnStartup": 1,
+      "maxFileSize": 209715200,
+      "maxRequestSize": 209715200,
+      "initParams": {},
+      "patterns": [
+        "/api/import/obsidian/*"
+      ]
+    },
+    {
+      "name": "DiffResource",
+      "class": "com.wikantik.rest.DiffResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/diff/*"
+      ]
+    },
+    {
+      "name": "RecentChangesResource",
+      "class": "com.wikantik.rest.RecentChangesResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/recent-changes"
+      ]
+    },
+    {
+      "name": "ChangesResource",
+      "class": "com.wikantik.rest.ChangesResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/changes"
+      ]
+    },
+    {
+      "name": "CapabilitiesResource",
+      "class": "com.wikantik.rest.CapabilitiesResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/capabilities"
+      ]
+    },
+    {
+      "name": "FeaturedResource",
+      "class": "com.wikantik.rest.FeaturedResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/featured"
+      ]
+    },
+    {
+      "name": "CollabResource",
+      "class": "com.wikantik.rest.CollabResource",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/api/collab/*"
+      ]
+    },
+    {
+      "name": "OutboundLinksResource",
+      "class": "com.wikantik.rest.OutboundLinksResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/outbound-links/*"
+      ]
+    },
+    {
+      "name": "CommentThreadResource",
+      "class": "com.wikantik.rest.CommentThreadResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/comment-threads/*"
+      ]
+    },
+    {
+      "name": "ConvertResource",
+      "class": "com.wikantik.rest.ConvertResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/convert/*"
+      ]
+    },
+    {
+      "name": "FenceRenderResource",
+      "class": "com.wikantik.rest.FenceRenderResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/fences/*"
+      ]
+    },
+    {
+      "name": "MentionableUsersResource",
+      "class": "com.wikantik.rest.MentionableUsersResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/users/mentionable/*"
+      ]
+    },
+    {
+      "name": "MyMentionsResource",
+      "class": "com.wikantik.rest.MyMentionsResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/me/mentions/*"
+      ]
+    },
+    {
+      "name": "MyPagesResource",
+      "class": "com.wikantik.rest.MyPagesResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/me/pages/*"
+      ]
+    },
+    {
+      "name": "AdminPageOwnershipResource",
+      "class": "com.wikantik.rest.AdminPageOwnershipResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/page-ownership/*"
+      ]
+    },
+    {
+      "name": "AdminUserResource",
+      "class": "com.wikantik.rest.AdminUserResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/users/*",
+        "/admin/users"
+      ]
+    },
+    {
+      "name": "AdminContentResource",
+      "class": "com.wikantik.rest.AdminContentResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/content/*"
+      ]
+    },
+    {
+      "name": "AdminOntologyResource",
+      "class": "com.wikantik.rest.AdminOntologyResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/ontology/*"
+      ]
+    },
+    {
+      "name": "AdminContentDatesResource",
+      "class": "com.wikantik.rest.AdminContentDatesResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/seo/content-dates/*"
+      ]
+    },
+    {
+      "name": "AdminDerivedResource",
+      "class": "com.wikantik.rest.AdminDerivedResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/derived/*"
+      ]
+    },
+    {
+      "name": "AdminClusterResource",
+      "class": "com.wikantik.rest.AdminClusterResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/clusters/*"
+      ]
+    },
+    {
+      "name": "ConnectorAdminResource",
+      "class": "com.wikantik.rest.ConnectorAdminResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/connectors/*"
+      ]
+    },
+    {
+      "name": "ConnectorCredentialsResource",
+      "class": "com.wikantik.rest.ConnectorCredentialsResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/connector-credentials/*"
+      ]
+    },
+    {
+      "name": "GoogleDriveAuthResource",
+      "class": "com.wikantik.rest.GoogleDriveAuthResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/connector-oauth/gdrive/*"
+      ]
+    },
+    {
+      "name": "AdminDriftResource",
+      "class": "com.wikantik.rest.AdminDriftResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/drift/*"
+      ]
+    },
+    {
+      "name": "InsightsIngestResource",
+      "class": "com.wikantik.rest.InsightsIngestResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/insights/ingest"
+      ]
+    },
+    {
+      "name": "InsightsResource",
+      "class": "com.wikantik.rest.InsightsResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/insights/acquisition"
+      ]
+    },
+    {
+      "name": "InsightsBacklogResource",
+      "class": "com.wikantik.rest.InsightsBacklogResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/insights/backlog"
+      ]
+    },
+    {
+      "name": "InsightsReadersResource",
+      "class": "com.wikantik.rest.InsightsReadersResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/insights/readers"
+      ]
+    },
+    {
+      "name": "AnalyticsProxyServlet",
+      "class": "com.wikantik.http.analytics.AnalyticsProxyServlet",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/analytics/*"
+      ]
+    },
+    {
+      "name": "OntologySparqlResource",
+      "class": "com.wikantik.rest.OntologySparqlResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/sparql"
+      ]
+    },
+    {
+      "name": "OntologyResourceResource",
+      "class": "com.wikantik.rest.OntologyResourceResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/id/*"
+      ]
+    },
+    {
+      "name": "OntologyExportResource",
+      "class": "com.wikantik.rest.OntologyExportResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/export/*"
+      ]
+    },
+    {
+      "name": "AdminGroupResource",
+      "class": "com.wikantik.rest.AdminGroupResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/groups/*",
+        "/admin/groups"
+      ]
+    },
+    {
+      "name": "AdminPolicyResource",
+      "class": "com.wikantik.rest.AdminPolicyResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/policy/*",
+        "/admin/policy"
+      ]
+    },
+    {
+      "name": "AdminEmbeddingsResource",
+      "class": "com.wikantik.rest.AdminEmbeddingsResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/embeddings/*"
+      ]
+    },
+    {
+      "name": "AdminApiKeysResource",
+      "class": "com.wikantik.rest.AdminApiKeysResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/apikeys/*",
+        "/admin/apikeys"
+      ]
+    },
+    {
+      "name": "SelfApiKeysResource",
+      "class": "com.wikantik.rest.SelfApiKeysResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/self/apikeys/*",
+        "/api/self/apikeys"
+      ]
+    },
+    {
+      "name": "AdminAuditResource",
+      "class": "com.wikantik.rest.AdminAuditResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/audit",
+        "/admin/audit/*"
+      ]
+    },
+    {
+      "name": "AdminCollabResource",
+      "class": "com.wikantik.rest.AdminCollabResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/collab/*"
+      ]
+    },
+    {
+      "name": "AdminHaResource",
+      "class": "com.wikantik.rest.AdminHaResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/ha",
+        "/admin/ha/*"
+      ]
+    },
+    {
+      "name": "AdminAgentReportsResource",
+      "class": "com.wikantik.rest.AdminAgentReportsResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/agent-reports"
+      ]
+    },
+    {
+      "name": "AdminFeaturedResource",
+      "class": "com.wikantik.rest.AdminFeaturedResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/featured"
+      ]
+    },
+    {
+      "name": "ScimUserResource",
+      "class": "com.wikantik.scim.ScimUserResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/scim/v2/Users",
+        "/scim/v2/Users/*"
+      ]
+    },
+    {
+      "name": "ScimGroupResource",
+      "class": "com.wikantik.scim.ScimGroupResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/scim/v2/Groups",
+        "/scim/v2/Groups/*"
+      ]
+    },
+    {
+      "name": "ScimDiscoveryResource",
+      "class": "com.wikantik.scim.ScimDiscoveryResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/scim/v2/ServiceProviderConfig",
+        "/scim/v2/Schemas",
+        "/scim/v2/ResourceTypes"
+      ]
+    },
+    {
+      "name": "HealthServlet",
+      "class": "com.wikantik.observability.HealthServlet",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/health",
+        "/api/health/ready"
+      ]
+    },
+    {
+      "name": "MetricsServlet",
+      "class": "com.wikantik.observability.MetricsServlet",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/metrics"
+      ]
+    },
+    {
+      "name": "HaDrainServlet",
+      "class": "com.wikantik.observability.HaDrainServlet",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/health/drain"
+      ]
+    },
+    {
+      "name": "SSORedirectServlet",
+      "class": "com.wikantik.auth.sso.SSORedirectServlet",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/sso/login"
+      ]
+    },
+    {
+      "name": "SSOCallbackServlet",
+      "class": "com.wikantik.auth.sso.SSOCallbackServlet",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/sso/callback"
+      ]
+    },
+    {
+      "name": "SsoBackChannelLogoutServlet",
+      "class": "com.wikantik.auth.sso.SsoBackChannelLogoutServlet",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/sso/backchannel"
+      ]
+    },
+    {
+      "name": "JsonErrorServlet",
+      "class": "com.wikantik.rest.JsonErrorServlet",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api-error"
+      ]
+    }
+  ],
+  "errorPages": [
+    {
+      "code": 403,
+      "location": "/error/Forbidden.html"
+    },
+    {
+      "code": 400,
+      "location": "/api-error"
+    },
+    {
+      "code": 404,
+      "location": "/api-error"
+    },
+    {
+      "code": 405,
+      "location": "/api-error"
+    },
+    {
+      "code": 415,
+      "location": "/api-error"
+    },
+    {
+      "code": 500,
+      "location": "/api-error"
+    }
+  ],
+  "session": {
+    "timeoutMinutes": 60,
+    "httpOnly": true,
+    "trackingModes": [
+      "COOKIE"
+    ]
+  }
+}

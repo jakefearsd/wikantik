@@ -48,13 +48,13 @@ import org.junit.jupiter.api.Test;
 /**
  * Integration test for citation edges (Phase 3 — RAG-as-a-Service).
  *
- * <p>Runs against a real PostgreSQL container (no Cargo, no Selenide, no seed-lag)
+ * <p>Runs against a real PostgreSQL container (no running wiki, no Selenide, no seed-lag)
  * to assert the full save → {@code current} → target-edit → {@code stale} lifecycle
  * of citation rows via {@link CitationSync} + {@link CitationRepository}.</p>
  *
  * <p>The {@link StructuralIndexService} is a simple map-backed stub so the test
  * controls canonical_id resolution without the &gt;20 s structural-index lag documented
- * for the Cargo IT suite.</p>
+ * for the wire-level IT suite.</p>
  */
 @RequiresPostgres
 class CitationEdgesIT {

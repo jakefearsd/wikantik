@@ -11,7 +11,7 @@ title: PostgreSQL Local Deployment
 status: active
 date: '2026-05-15'
 summary: 'End-to-end guide for a fresh Wikantik PostgreSQL deployment: database bootstrap,
-  WAR build, Tomcat setup, legacy JSPWiki corpus import, and index rebuild.'
+  WAR build, local start, legacy JSPWiki corpus import, and index rebuild.'
 tags:
 - postgresql
 - deployment
@@ -22,7 +22,7 @@ type: article
 ---
 # Fresh Deployment & Legacy Article Import
 
-This guide walks you through standing up a new Wikantik instance against PostgreSQL and, optionally, importing an existing corpus from a legacy JSPWiki deployment. It reflects the current code on `main`: database migrations live in `bin/db/migrations/`, the WAR deploys as the ROOT context, and the React SPA is served from the same origin.
+This guide walks you through standing up a new Wikantik instance against PostgreSQL and, optionally, importing an existing corpus from a legacy JSPWiki deployment. It reflects the current code on `main`: database migrations live in `bin/db/migrations/`, the wiki answers at the root path, and the React SPA is served from the same origin.
 
 ## Deployment Stack at a Glance
 
@@ -31,7 +31,7 @@ A complete deployment touches five things:
 | Layer | What it holds | How it is provisioned |
 |-------|---------------|-----------------------|
 | PostgreSQL | Users, roles, groups, policy grants, chunk embeddings, API keys | `bin/db/install-fresh.sh` + `bin/db/migrate.sh` (idempotent) |
-| Tomcat 11 | Servlet container + JNDI DataSource | Downloaded automatically by `bin/deploy-local.sh` |
+| Wiki process | `Wikantik.war`, which carries its own Tomcat 11 and builds the connection pool | `bin/deploy-local.sh` installs it in `run/` and starts it |
 | Page corpus | Markdown files under `docs/wikantik-pages/` | Version-controlled; no per-instance copy step |
 | Search indexes | Lucene (in `workDir`) + `content_chunk_embeddings` (Postgres) | Built on startup + async bootstrap |
 | Embedding backend | Ollama HTTP endpoint (optional) | `bin/deploy-local.sh` starts a CPU embeddings container on `localhost:11434` through Docker (opt out with `WIKANTIK_LOCAL_EMBEDDINGS=false` in `.env`); the URL is set by `wikantik.search.embedding.base-url` |
@@ -42,14 +42,14 @@ A complete deployment touches five things:
 
 | Tool | Version | Check |
 |------|---------|-------|
-| Java (JDK) | 25+ | `java -version` (the WAR is Java 25 bytecode; `deploy-local.sh` and `redeploy.sh` refuse an older runtime) |
+| Java (JDK) | 25+ | `java -version` (the WAR is Java 25 bytecode; `bin/local-app.sh` refuses to start on an older runtime) |
 | Maven | 3.9+ | `mvn -version` |
 | Node.js + npm | 20.19+ (or 22.12+) | Required — the WAR build runs `npm install` + `vite build` automatically |
 | PostgreSQL | 15+ (with `pgvector` 0.5+) | `psql --version`; install the pgvector OS package first, then migration `V004` runs `CREATE EXTENSION vector` |
 | Docker | any recent | `deploy-local.sh` starts the local CPU embeddings container with it (the first run downloads a ~600 MB model); database unit tests also use pgvector containers |
-| `curl`, `tar` | — | Used by `deploy-local.sh` to fetch Tomcat and the JDBC driver |
+| `curl`, `unzip` | — | `curl` waits for the wiki to answer; `unzip` unpacks the WAR at start |
 
-PostgreSQL must be reachable on `localhost:5432` (or override `PGHOST`/`PGPORT`).
+PostgreSQL must be reachable on `localhost:5432` (or set `POSTGRES_HOST`/`POSTGRES_PORT` in `.env`).
 
 ---
 
@@ -88,16 +88,16 @@ This compiles all modules, builds the React frontend, and produces `wikantik-war
 
 ### 3. Configure secrets
 
-`bin/deploy-local.sh` renders the Tomcat context file from a gitignored `.env` at the repository root. Create it from the template and set `POSTGRES_PASSWORD` to the same value you gave `DB_APP_PASSWORD`:
+The wiki takes its database settings from a gitignored `.env` at the repository root. Create it from the template and set `POSTGRES_PASSWORD` to the same value you gave `DB_APP_PASSWORD`:
 
 ```bash
 cp .env.example .env
 $EDITOR .env      # POSTGRES_PASSWORD=choose-a-real-password
 ```
 
-If `.env` is missing, the first `deploy-local.sh` run copies `.env.example` to `.env` and then stops because `POSTGRES_PASSWORD` is still the `CHANGEME` placeholder; edit it and re-run. There is no hand-edit step for `ROOT.xml`.
+If `.env` is missing, the first `deploy-local.sh` run copies `.env.example` to `.env` and then stops because `POSTGRES_PASSWORD` is still the `CHANGEME` placeholder; edit it and re-run.
 
-### 4. Deploy to Tomcat
+### 4. Deploy and start
 
 ```bash
 bin/deploy-local.sh
@@ -107,16 +107,14 @@ The script is self-assembling. On first run it will:
 
 1. Check that `npm` and `wikantik-war/target/Wikantik.war` exist and that the Java runtime is 25+
 2. Source `.env` and refuse to continue if `POSTGRES_PASSWORD` is unset or `CHANGEME`
-3. Download Tomcat 11 into `tomcat/tomcat-11/` (gitignored)
-4. Download the PostgreSQL JDBC driver to `tomcat/tomcat-11/lib/postgresql.jar`
-5. Start the local CPU embeddings container (needs Docker; skipped with `WIKANTIK_LOCAL_EMBEDDINGS=false`)
-6. Render the config templates from `wikantik-war/src/main/config/tomcat/`: `conf/Catalina/localhost/ROOT.xml` (host, port, database, user and password from `.env`), `lib/wikantik-custom.properties` (substituting `@@REPO_ROOT@@` and the embedding URL), `lib/log4j2.xml`, `lib/wikantik-mcp.properties` and `bin/setenv.sh`, and patch `conf/context.xml` and `conf/server.xml`
-7. Deploy `Wikantik.war` as `webapps/ROOT.war`
-8. Run `migrate.sh` against the target database (no-op on fresh install, applies any new migrations on subsequent runs)
-9. Run `bin/db/seed-users.sql`, which ensures the `admin` / `admin123` account exists (insert-if-absent, so an existing account is never overwritten; the first login forces a new password), then `bin/db/seed-users.local.sql` if you have that gitignored file
-10. Start Tomcat
+3. Start the local CPU embeddings container (needs Docker; skipped with `WIKANTIK_LOCAL_EMBEDDINGS=false`)
+4. Create `run/`, and in `run/conf` the settings files that are missing, from `wikantik-war/src/main/config/local/`: `wikantik-custom.properties` (with the repository path and the embedding URL filled in), `log4j2.xml` and `wikantik-mcp.properties`
+5. Stop a running wiki, then install `Wikantik.war` as `run/Wikantik.war`
+6. Run `migrate.sh` against the target database (no-op on fresh install, applies any new migrations on subsequent runs)
+7. Run `bin/db/seed-users.sql`, which ensures the `admin` / `admin123` account exists (insert-if-absent, so an existing account is never overwritten; the first login forces a new password), then `bin/db/seed-users.local.sql` if you have that gitignored file
+8. Start the wiki and wait until `/api/health` answers
 
-Templated config is write-once: each file is rendered on the first deploy and never overwritten, so your edits survive redeploys, but later changes to the templates do not reach an existing install. Edit the deployed file by hand, or delete it and re-run `deploy-local.sh`.
+Settings files are write-once: each file is created on the first deploy and never overwritten, so your edits survive redeploys, but later changes to the templates do not reach an existing install. Edit the file in `run/conf` by hand, or delete it and re-run `deploy-local.sh`. The database settings are not in these files: they come from `.env` at every start.
 
 ### 5. Verify the Deployment
 
@@ -124,7 +122,7 @@ Templated config is write-once: each file is rendered on the first deploy and ne
 - Log in as `admin` / `admin123`; you are asked to choose a new password on first login (change it immediately if the instance is anything more than local scratch).
 - Open Admin > Content (`/admin/content`) — the Dashboard shows the page count and the Index Status tab shows the search-index state.
 - `curl -s http://localhost:8080/api/health` reports engine, database and search-index health (it answers only to loopback and private-network clients).
-- Tail `tomcat/tomcat-11/logs/catalina.out` for any DataSource errors.
+- Tail `run/logs/wikantik.out` for any DataSource errors.
 
 For automated testing, `test.properties` (gitignored) holds a dedicated `testbot` admin account — see `CLAUDE.md` for how to recreate it after a database reset.
 
@@ -207,7 +205,7 @@ cp /tmp/wikantik-import/*.properties docs/wikantik-pages/ 2>/dev/null || true
 Attachments are not version-controlled in `docs/wikantik-pages/`. They live in the directory named by `wikantik.basicAttachmentProvider.storageDir`, which is blank by default (meaning a `wikantik-files` directory in the user's home folder) and is not set by the local template. If the legacy corpus uses attachments, point that property at a directory in `wikantik-custom.properties` and copy them there:
 
 ```bash
-# In tomcat/tomcat-11/lib/wikantik-custom.properties:
+# In run/conf/wikantik-custom.properties:
 #   wikantik.basicAttachmentProvider.storageDir = /path/to/attachments
 mkdir -p /path/to/attachments
 cp -R /tmp/wikantik-import/attachments/* /path/to/attachments/
@@ -275,16 +273,16 @@ After the one-time setup, redeploying is a single command:
 bin/deploy-local.sh
 ```
 
-The script is safe to re-run: it preserves the rendered config files (and therefore the DB password), reapplies any new migrations, ensures the admin account exists, and restarts Tomcat. Rebuild the project first with `mvn clean install -DskipTests -T 1C` if you have source changes.
+The script is safe to re-run: it preserves the rendered config files (and therefore the DB password), reapplies any new migrations, ensures the admin account exists, and restarts the wiki. Rebuild the project first with `mvn clean install -DskipTests -T 1C` if you have source changes.
 
 For faster iteration when only the code has changed, use the fast path:
 
 ```bash
 mvn clean install -DskipTests -T 1C
-bin/redeploy.sh    # stop Tomcat, rotate catalina.out, swap the WAR, apply pending migrations, start
+bin/redeploy.sh    # stop the wiki, install the WAR, apply pending migrations, start
 ```
 
-`redeploy.sh` does not re-render templates, validate secrets or seed users; use `deploy-local.sh` for anything that touches those. It keeps `tomcat/tomcat-11/data/workdir`, so the Lucene index survives; delete that directory yourself if you want a clean index rebuild.
+`redeploy.sh` does not create settings files or seed users; use `deploy-local.sh` for that. It keeps `run/data/workdir`, so the Lucene index survives; delete that directory yourself if you want a clean index rebuild.
 
 ---
 
@@ -292,16 +290,15 @@ bin/redeploy.sh    # stop Tomcat, rotate catalina.out, swap the WAR, apply pendi
 
 ### Git-tracked templates
 
-Located in `wikantik-war/src/main/config/tomcat/`:
+Located in `wikantik-war/src/main/config/local/`:
 
 | File | Installed to | Purpose |
 |------|--------------|---------|
-| `Wikantik-context.xml.template` | `conf/Catalina/localhost/ROOT.xml` | JNDI DataSource for PostgreSQL |
-| `wikantik-custom-postgresql.properties.template` | `lib/wikantik-custom.properties` | Wiki settings (page dir, workDir, admin bootstrap, hybrid search, CORS) |
-| `wikantik-mcp.properties.template` | `lib/wikantik-mcp.properties` | MCP server settings (both MCP endpoints) |
-| `log4j2-local.xml.template` | `lib/log4j2.xml` | Logging config pointed at `${catalina.base}/logs/wikantik` (honored once `wikantik.use.external.logconfig = true`; see [Logging Configuration](LoggingConfig)) |
-| `Tomcat-context.xml.template`, `Tomcat-server.xml.template` | patched into `conf/context.xml` and `conf/server.xml` | Session-cookie SameSite policy; reverse-proxy and access-log valves |
-| `setenv.sh.template` | `bin/setenv.sh` | Tomcat launch environment (Vector API flags, request backpressure cap) |
+| `wikantik-custom.properties.template` | `run/conf/wikantik-custom.properties` | Wiki settings (page dir, workDir, admin bootstrap, hybrid search, CORS) |
+| `wikantik-mcp.properties.template` | `run/conf/wikantik-mcp.properties` | MCP server settings (both MCP endpoints) |
+| `log4j2.xml.template` | `run/conf/log4j2.xml` | Logging config writing to `run/logs` (see [Logging Configuration](LoggingConfig)) |
+
+Settings of the embedded Tomcat (port, threads, access log, session cookie) are in the application itself (`wikantik-war/src/main/resources/application.properties`); override one with a `-D` option in `JAVA_OPTS`. `WIKANTIK_LOCAL_PORT` changes the port the workstation scripts use.
 
 ### Key properties
 
@@ -309,8 +306,8 @@ Located in `wikantik-war/src/main/config/tomcat/`:
 |----------|---------|-------|
 | `wikantik.pageProvider` | `VersioningFileProvider` | Reads from the on-disk page directory |
 | `wikantik.fileSystemProvider.pageDir` | `<repo>/docs/wikantik-pages` | Tracked in git |
-| `wikantik.workDir` | `<repo>/tomcat/tomcat-11/data/workdir` | Lucene index lives here |
-| `wikantik.datasource` | `jdbc/WikiDatabase` | Must match the Resource name in `ROOT.xml` |
+| `wikantik.workDir` | `<repo>/run/data/workdir` | Lucene index lives here |
+| `wikantik.datasource` | `jdbc/WikiDatabase` | The name the wiki binds its pool under; leave it |
 | `wikantik.userdatabase` | `JDBCUserDatabase` | Users/roles stored in Postgres |
 | `wikantik.admin.bootstrap` | _unset_ | Set to a login name on first deploy to guarantee admin access; remove after |
 | `wikantik.frontmatter.autoDefaults` | `true` | Generates minimal frontmatter on save for pages without it |
@@ -327,8 +324,8 @@ Located in `wikantik-war/src/main/config/tomcat/`:
 
 | Symptom | Cause | Resolution |
 |---------|-------|------------|
-| `Connection refused` in `catalina.out` | PostgreSQL not running | `sudo systemctl start postgresql` |
-| `Password authentication failed for user "wikantik"` | Password mismatch between `ROOT.xml` and role | Edit `ROOT.xml` (or delete it and re-run `deploy-local.sh` after fixing `.env`); restart Tomcat |
+| `Connection refused` in `wikantik.out` | PostgreSQL not running | `sudo systemctl start postgresql` |
+| `Password authentication failed for user "wikantik"` | Password mismatch between `.env` and the role | Fix `POSTGRES_PASSWORD` in `.env`; `bin/local-app.sh restart` |
 | `relation "users" does not exist` | Migrations never ran | `DB_NAME=wikantik bin/db/migrate.sh --status` to check state; then run without `--status` to apply |
 | `must be owner of table X` during migrate | Tables owned by `postgres`, running as `migrate` | Re-run `bin/db/create-migrate-user.sh` to transfer ownership |
 | `extension "vector" is not available` | pgvector not installed on server | `sudo apt install postgresql-<version>-pgvector` (or the distro equivalent), then restart PostgreSQL |
@@ -339,7 +336,7 @@ Located in `wikantik-war/src/main/config/tomcat/`:
 |---------|-------|------------|
 | `WAR file not found` | Build not run | `mvn clean install -DskipTests -T 1C` |
 | `npm not found` | Node.js missing | Install Node 20.19+ (or 22.12+); the WAR build depends on `vite` |
-| `JNDI name not found` | Context file not loaded | Confirm `ROOT.xml` exists in `conf/Catalina/localhost/` |
+| `Name [jdbc/WikiDatabase] is not bound` | `wikantik.datasource` was changed, or the WAR runs in another servlet container | Remove the override; start with `bin/local-app.sh start` |
 | Login fails with seeded password | The admin password was already changed, or the admin row is missing | `seed-users.sql` is insert-if-absent: re-run `deploy-local.sh` to re-create a missing admin, or use the `UPDATE` in the header of `bin/db/seed-users.sql` to reset it to `admin123` |
 | 500 on admin API after DB restart | Expected: fail-soft for reads, hard-fail for writes | Connection pool reheats on next request; admin writes need the DB back |
 
@@ -348,21 +345,21 @@ Located in `wikantik-war/src/main/config/tomcat/`:
 | Symptom | Cause | Resolution |
 |---------|-------|------------|
 | Empty search results on a freshly-imported corpus | Lucene empty | `POST /admin/content/rebuild-indexes` |
-| Hybrid search returns BM25-only | Embedding backend unreachable or circuit open | Check `wikantik.search.embedding.base-url`; inspect `catalina.out` for `embedder` warnings |
+| Hybrid search returns BM25-only | Embedding backend unreachable or circuit open | Check `wikantik.search.embedding.base-url`; inspect `run/logs/wikantik.out` for `embedder` warnings |
 | `reindex-embeddings` returns 409 | A rebuild is already running | Wait; poll `GET /admin/content/index-status` |
 | `reindex-embeddings` returns 503 | `wikantik.search.hybrid.enabled=false` or no embedder configured | Enable hybrid search and confirm the Ollama endpoint responds |
 
 ### Logs
 
 ```bash
-# Tomcat container log
-tail -f tomcat/tomcat-11/logs/catalina.out
+# Console output of the running wiki (the previous run's is wikantik.out.old)
+tail -f run/logs/wikantik.out
 
-# Application logs (Log4j)
-tail -f tomcat/tomcat-11/logs/wikantik/wikantik.log
+# Application log (Log4j); security.log and access.<date>.log are beside it
+tail -f run/logs/wikantik.log
 
 # Filter for DataSource / JNDI errors
-grep -i "jdbc\|datasource\|jndi" tomcat/tomcat-11/logs/catalina.out
+grep -i "jdbc\|datasource\|jndi" run/logs/wikantik.out
 
 # Migration status
 DB_NAME=wikantik bin/db/migrate.sh --status
@@ -371,10 +368,9 @@ DB_NAME=wikantik bin/db/migrate.sh --status
 ### Full reset (local only — destroys data)
 
 ```bash
-# Tomcat
-tomcat/tomcat-11/bin/shutdown.sh
-rm -rf tomcat/tomcat-11/webapps/ROOT tomcat/tomcat-11/webapps/ROOT.war \
-       tomcat/tomcat-11/data/workdir tomcat/tomcat-11/logs/wikantik
+# Wiki (this also removes your settings in run/conf)
+bin/local-app.sh stop
+rm -rf run
 
 # Database
 sudo -u postgres psql -c 'DROP DATABASE wikantik;'
@@ -389,7 +385,7 @@ bin/deploy-local.sh
 
 ## Related Documentation
 
-- [Developing with PostgreSQL](DevelopingWithPostgresql) — JDBC and JNDI configuration reference
+- [Developing with PostgreSQL](DevelopingWithPostgresql) — database setup and connection settings
 - [Docker Deployment](DockerDeployment) and [Wikantik on Docker](WikantikOnDocker) — containerized production deployment
 - [Observability Design](ObservabilityDesign) — health checks, Prometheus metrics, request correlation
 - [Search Index and Knowledge Graph Rebuild](SearchIndexAndKnowledgeGraphRebuild) — Lucene, chunk, embedding and Knowledge Graph rebuild runbook

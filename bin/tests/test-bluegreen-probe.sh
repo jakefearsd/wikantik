@@ -140,6 +140,9 @@ ok "unreadable timedatectl is WARN"
 run_probe "FIX_LOGS=2026-12-05T09:00:00.0Z INFO Starting Servlet engine\n2026-12-05T09:00:05.0Z INFO Acquired the lease at epoch 1\n2026-12-05T10:00:00.0Z INFO Starting Servlet engine\n2026-12-05T10:00:30.0Z INFO Acquired the lease at epoch 2\n"
 has 'PASS.*boot-to-first-lease-read.*wikantik-blue=30\.0s'
 has 'only the active slot'
+run_probe "FIX_LOGS=2026-12-05T10:00:00.0Z {\"message\":\"Starting WikantikApplication using Java 25\"}\n2026-12-05T10:00:07.0Z {\"message\":\"Acquired the lease at epoch 2 (fresh); promoting\"}\n"
+has 'PASS.*boot-to-first-lease-read.*wikantik-blue=7\.0s'
+
 run_probe "FIX_LOGS=2026-12-05T10:00:50.0Z INFO Acquired the lease at epoch 1\n2026-12-05T10:00:00.0Z INFO Starting Servlet engine\n"
 has 'WARN.*boot-to-first-lease-read.*unmeasured'
 ok "boot figure uses the last start line; no lease after it is unmeasured"

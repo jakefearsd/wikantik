@@ -42,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Wire-level Cargo IT for the {@code /knowledge-mcp} read tool surface.
+ * Wire-level IT for the {@code /knowledge-mcp} read tool surface.
  * Before this class existed only {@code read_pages} was exercised over
  * the wire — every other knowledge tool was unit-only.
  *

@@ -311,7 +311,7 @@ applied, the pre-migration rows are not verifiable.
 **`GET /admin/audit` returns 503 "audit log unavailable"**
 
 The `AuditService` did not initialize — either no datasource is configured, or
-the engine failed to start. Check `catalina.out` for earlier errors.
+the engine failed to start. Check the application log for earlier errors.
 
 **`audit-retention.sh` skips drop: "AUDIT_ARCHIVE_DIR not set"**
 

@@ -22,7 +22,7 @@ cluster: wikantik-development
 ---
 # Search Index and Knowledge Graph Rebuild
 
-> **Note (November 2026):** Wikantik's Knowledge Graph was retired in 2.5.12 and removed from the code afterwards. The Knowledge Graph reset/purge and entity-extraction phases below (phases 3 and 4, `bin/kg-extract.sh`, and the `--reset-kg` / `--purge-kg` options) are retired and kept only as a historical record. Only the search and embedding index rebuild (phases 1 and 2: chunks, the Lucene index and chunk embeddings) still applies.
+> **Note (November 2026):** Wikantik's Knowledge Graph was retired in 2.5.12 and removed from the code afterwards. The Knowledge Graph reset/purge and entity-extraction phases below (phases 3 and 4, `bin/kg-extract.sh`, and the `--reset-kg` / `--purge-kg` options) are retired and kept only as a historical record. Only the search and embedding index rebuild (phases 1 and 2: chunks, the Lucene index and chunk embeddings) still applies. The `bin/kg-*.sh` scripts named below are no longer in the repository: run phases 1 and 2 with `bin/trigger-rebuild-indexes.sh` or the admin endpoints `POST /admin/content/rebuild-indexes` and `POST /admin/content/reindex-embeddings`.
 
 This page documents the operator runbook for rebuilding every derived index Wikantik maintains over its page corpus. Use it when:
 
@@ -180,7 +180,7 @@ What it does:
 
 Typical wall time: ~1-2 minutes for ~1000 pages.
 
-To change chunker behaviour: edit `tomcat/tomcat-11/lib/wikantik-custom.properties`, restart Tomcat, then run phase 1. The rebuild service uses whatever chunker was constructed at engine startup.
+To change chunker behaviour: edit `run/conf/wikantik-custom.properties`, restart the wiki (`bin/local-app.sh restart`), then run phase 1. The rebuild service uses whatever chunker was constructed at engine startup.
 
 #### Chunker tuning notes
 
@@ -452,7 +452,7 @@ SELECT cc.page_name, COUNT(cc.id) AS chunks,
 
 ## Configuration reference
 
-Properties read at engine startup, set in `tomcat/tomcat-11/lib/wikantik-custom.properties`. Restart Tomcat after editing. Defaults are those of `wikantik-main/src/main/resources/ini/wikantik.properties` (the generated [Wikantik Configuration Reference](WikantikConfigurationReference) is authoritative).
+Properties read at engine startup, set in `wikantik-custom.properties` (`run/conf/` on a workstation). Restart the wiki after editing. Defaults are those of `wikantik-main/src/main/resources/ini/wikantik.properties` (the generated [Wikantik Configuration Reference](WikantikConfigurationReference) is authoritative).
 
 | Property | Default | Affects |
 |---|---|---|

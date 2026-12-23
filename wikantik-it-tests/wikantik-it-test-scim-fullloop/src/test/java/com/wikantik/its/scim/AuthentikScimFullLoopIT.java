@@ -97,7 +97,7 @@ public class AuthentikScimFullLoopIT {
      * provider. Stores the provider pk in {@link #providerPk}.
      */
     private void configureScimProvider() throws Exception {
-        // The wiki's Cargo Tomcat runs on the HOST; the Authentik container reaches
+        // The wiki runs on the HOST; the Authentik container reaches
         // it via host.docker.internal (host-gateway extra host wired in the pom).
         final String wikiScimUrl = wikiBase.replace( "localhost", "host.docker.internal" ) + "/scim/v2";
 

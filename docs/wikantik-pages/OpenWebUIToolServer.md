@@ -32,7 +32,9 @@ Tool-server access has two layers:
    reader and the tools return only pages that reader may view.
 2. **Transport-layer guards** — CIDR allowlist, rate limits, and the "no config =
    fail closed" safety net live in `wikantik-tools.properties`. Defaults ship inside
-   the module JAR; overrides go in `tomcat/lib/wikantik-tools.properties`.
+   the module JAR; overrides go in a `wikantik-tools.properties` in the
+   settings folder passed to `bin/wikantik-run.sh` (`run/conf/` on a workstation,
+   `/opt/wikantik/conf/` in the container).
 
 | Property                                     | Purpose                                               | Default |
 |----------------------------------------------|-------------------------------------------------------|---------|

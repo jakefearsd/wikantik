@@ -36,7 +36,7 @@ import java.util.List;
  * because crawlers send {@code Accept: *}{@code /*} (or none) and still need the server-rendered head.</p>
  *
  * <p>{@link #SPA_PREFIXES} and {@link #SPA_EXACT} are dual-registered: every SPA route must also be mapped in
- * {@code web.xml}, or the container never routes it here.</p>
+ * {@code WikiFilters}, or the container never routes it here.</p>
  */
 final class SpaRoutes {
 

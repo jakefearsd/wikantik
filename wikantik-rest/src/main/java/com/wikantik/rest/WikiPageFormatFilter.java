@@ -64,7 +64,7 @@ import java.util.function.UnaryOperator;
  * executing the SPA. Requests without a <code>format</code> parameter are
  * passed through to {@link SpaRoutingFilter} and behave exactly as before.
  *
- * <p>This filter must be declared in <code>web.xml</code> before
+ * <p>This filter must be registered in <code>WikiFilters</code> before
  * <code>SpaRoutingFilter</code>, mapped on <code>/wiki/*</code>.
  */
 public class WikiPageFormatFilter implements Filter {

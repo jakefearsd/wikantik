@@ -49,7 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * End-to-end test for the frontmatter validation contract on
- * {@code PUT /api/pages/{name}} against a Cargo-deployed Tomcat.
+ * {@code PUT /api/pages/{name}} against a running wiki.
  *
  * <p>Three cases (ordered so each uses a unique page name):</p>
  * <ol>
@@ -95,7 +95,7 @@ public class FrontmatterSaveContractIT {
     }
 
     /**
-     * The web.xml sets {@code <secure>true</secure>} on the session cookie.
+     * The session cookie may be marked Secure.
      * Java's {@link java.net.InMemoryCookieStore} filters Secure cookies on plain
      * {@code http://} requests. This wrapper fools the store into treating every
      * URI as HTTPS so the JSESSIONID is always forwarded.

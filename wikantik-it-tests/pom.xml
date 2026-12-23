@@ -28,7 +28,7 @@
   <groupId>com.wikantik.it</groupId>
   <artifactId>wikantik-it-tests</artifactId>
   <modelVersion>4.0.0</modelVersion>
-  <description>selenium / cargo integration tests for Wikantik (PostgreSQL + pgvector)</description>
+  <description>selenium integration tests for Wikantik (PostgreSQL + pgvector)</description>
   <packaging>pom</packaging>
 
   <modules>
@@ -47,20 +47,21 @@
     <maven.build.cache.input.2>../../wikantik-it-tests/it-db.properties</maven.build.cache.input.2>
     <maven.build.cache.input.3>../../wikantik-it-tests/src</maven.build.cache.input.3>
     <maven.build.cache.input.4>../../wikantik-it-tests/wikantik-selenide-tests/src</maven.build.cache.input.4>
-    <!-- IT modules: main classes are Selenide page objects/helpers exercised only by the Cargo ITs, so the unit coverage ratchet is skipped here -->
+    <maven.build.cache.input.5>../../wikantik-it-tests/bin</maven.build.cache.input.5>
+    <maven.build.cache.input.6>../../bin/wikantik-run.sh</maven.build.cache.input.6>
+    <!-- IT modules: main classes are Selenide page objects/helpers exercised only by the ITs, so the unit coverage ratchet is skipped here -->
     <wikantik.coverage.check.skip>true</wikantik.coverage.check.skip>
-    <!-- Extra JVM args for a module's Cargo Tomcat (a module overrides this property). The collaboration IT wiki is the only
+    <!-- Extra JVM args for a module's wiki (a module overrides this property). The collaboration IT wiki is the only
          user: collaboration changes the editor, so it is on for wikantik-it-test-rest, never for the shared Selenide suite. -->
     <it.extra.jvmargs></it.extra.jvmargs>
     <!-- Collaborative editing for the browser suite: the run-tests.sh collab flag sets it.collab.jvmargs to the
          server flags and it.collab=true (read by CollabMode). Both off by default (collab is default-OFF). -->
     <it.collab.jvmargs></it.collab.jvmargs>
     <it.collab>false</it.collab>
-    <!-- it.db.port, it.wikantik.servlet.port (root pom), it.wikantik.rmi.port and
-         it.wikantik.ajp.port are intentionally NOT given static defaults — build-helper
+    <!-- it.db.port and it.wikantik.servlet.port (root pom) are intentionally NOT given static defaults: build-helper
          reserve-network-port (the reserve-it-ports execution below) sets each to a
          free port per module so the IT modules can run in parallel. A static value
-         here would be pre-interpolated into the docker/cargo config in the
+         here would be pre-interpolated into the docker/exec config in the
          effective POM and shadow the reservation, so the property must stay
          undefined until the reserve goal sets it at generate-resources. -->
     <it.db.name>wikantik</it.db.name>
@@ -74,8 +75,8 @@
     <it.db.migrate-script>${project.basedir}/../../bin/db/migrate.sh</it.db.migrate-script>
     <it.db.seed-script>${project.basedir}/../src/main/resources/sql/it-test-seed.sql</it.db.seed-script>
     <!-- Empty by default; the `coverage` profile's prepare-agent-it execution sets this
-         to the JaCoCo agent arg so the Cargo Tomcat JVM (which runs the WAR's production
-         classes) is instrumented. Appended to cargo.jvmargs below. -->
+         to the JaCoCo agent arg so the wiki's JVM (which runs the WAR's production
+         classes) is instrumented. Appended to IT_APP_JAVA_OPTS below. -->
     <jacoco.it.agent></jacoco.it.agent>
   </properties>
 
@@ -139,9 +140,9 @@
   </build>
 
   <profiles>
-    <!-- Under -Pcoverage, instrument the Cargo Tomcat JVM (which runs the WAR's
+    <!-- Under -Pcoverage, instrument the JVM the wiki runs in (the WAR's
          production classes) by setting the JaCoCo agent arg as a BUILD-TIME property.
-         It is appended to cargo.jvmargs (above); cargo's config is pre-interpolated
+         It is appended to IT_APP_JAVA_OPTS (below); the exec config is pre-interpolated
          from the effective POM, so a runtime prepare-agent would set it too late.
          Writes per-IT-module target/jacoco-it.exec; aggregated by jacoco-coverage-report. -->
     <profile>
@@ -163,7 +164,7 @@
       </modules>
     </profile>
 
-    <!-- Opt-in profile: builds wikantik-it-test-ha (lease mode, two Tomcat nodes) ONLY when -Pha is active. About five
+    <!-- Opt-in profile: builds wikantik-it-test-ha (lease mode, two nodes) ONLY when -Pha is active. About five
          minutes of failover waits, so never part of the default gate; run-tests.sh runs it sequentially under "all". -->
     <profile>
       <id>ha</id>
@@ -217,7 +218,7 @@
                      resource filtering at process-resources — the modules' filtered
                      wikantik-custom.properties references ${it.wikantik.servlet.port}
                      in wikantik.baseURL, which would otherwise stay literal. Runs
-                     before docker/cargo start (pre-integration-test) too. Inherited
+                     before the containers and the wiki start (pre-integration-test) too. Inherited
                      by all four IT modules; lets a -T N reactor run them concurrently. -->
                 <execution>
                   <id>reserve-it-ports</id>
@@ -227,8 +228,6 @@
                     <portNames>
                       <portName>it.db.port</portName>
                       <portName>it.wikantik.servlet.port</portName>
-                      <portName>it.wikantik.rmi.port</portName>
-                      <portName>it.wikantik.ajp.port</portName>
                     </portNames>
                   </configuration>
                 </execution>
@@ -284,6 +283,10 @@
             <plugin>
               <artifactId>maven-war-plugin</artifactId>
               <version>${plugin.war.version}</version>
+              <configuration>
+                <!-- The launcher classes that make Wikantik.war start with "java -jar" would be served as files here. -->
+                <dependentWarExcludes>org/springframework/boot/loader/**</dependentWarExcludes>
+              </configuration>
             </plugin>
 
             <plugin>
@@ -440,93 +443,49 @@
                     </environmentVariables>
                   </configuration>
                 </execution>
-              </executions>
-            </plugin>
-
-            <plugin>
-              <groupId>org.codehaus.cargo</groupId>
-              <artifactId>cargo-maven3-plugin</artifactId>
-              <configuration>
-                <log>${project.build.directory}/cargo.log</log>
-                <output>${project.build.directory}/tomcat.log</output>
-                <configuration>
-                  <datasources>
-                    <datasource>
-                      <jndiName>jdbc/WikiDatabase</jndiName>
-                      <driverClass>org.postgresql.Driver</driverClass>
-                      <url>jdbc:postgresql://localhost:${it.db.port}/${it.db.name}</url>
-                      <username>${it.db.user}</username>
-                      <password>${it.db.password}</password>
-                      <connectionProperties>
-                        <maxTotal>10</maxTotal>
-                        <maxIdle>5</maxIdle>
-                        <maxWaitMillis>5000</maxWaitMillis>
-                      </connectionProperties>
-                    </datasource>
-                  </datasources>
-                  <users>
-                    <user>
-                      <name>admin</name>
-                      <password>myP@5sw0rd</password>
-                      <roles>
-                        <role>Admin</role>
-                        <role>Authenticated</role>
-                      </roles>
-                    </user>
-                    <user>
-                      <name>janne</name>
-                      <password>myP@5sw0rd</password>
-                      <roles>
-                        <role>Authenticated</role>
-                      </roles>
-                    </user>
-                  </users>
-                  <properties>
-                    <!-- wikantik.profiling.dir redirected into the test target/
-                         so the JFR endpoint IT (ProfilingResourceIT) can
-                         create the directory without root privileges. -->
-                    <cargo.jvmargs>-Djava.awt.headless=true -XX:+EnableDynamicAgentLoading -Dwikantik.profiling.dir=${project.build.directory}/cargo-profiling --add-modules=jdk.incubator.vector -Dwikantik.scim.token=it-scim-token ${it.extra.jvmargs} ${it.collab.jvmargs} ${jacoco.it.agent}</cargo.jvmargs>
-                    <!-- Reserved per module by build-helper so parallel IT
-                         modules don't share Cargo's default RMI port (8205). -->
-                    <cargo.rmi.port>${it.wikantik.rmi.port}</cargo.rmi.port>
-                    <!-- Cargo opens a Tomcat AJP connector on 8009 by default;
-                         reserve it per module too, else parallel modules collide
-                         ("Port number 8009 (cargo.tomcat.ajp.port) is in use"). -->
-                    <cargo.tomcat.ajp.port>${it.wikantik.ajp.port}</cargo.tomcat.ajp.port>
-                  </properties>
-                </configuration>
-                <container>
-                  <dependencies>
-                    <dependency>
-                      <groupId>org.postgresql</groupId>
-                      <artifactId>postgresql</artifactId>
-                      <classpath>shared</classpath>
-                    </dependency>
-                  </dependencies>
-                </container>
-              </configuration>
-              <executions>
+                <!-- The wiki itself, started as in the container image (bin/wikantik-run.sh) on this module's unpacked WAR.
+                     Last in this list, so the database is migrated and seeded first. -->
                 <execution>
-                  <id>container-start</id>
-                  <goals><goal>start</goal></goals>
+                  <id>app-start</id>
                   <phase>pre-integration-test</phase>
+                  <goals><goal>exec</goal></goals>
+                  <configuration>
+                    <executable>bash</executable>
+                    <arguments>
+                      <argument>${project.basedir}/../bin/it-app.sh</argument>
+                      <argument>start</argument>
+                      <argument>${project.build.directory}/app</argument>
+                    </arguments>
+                    <environmentVariables>
+                      <IT_APP_WEBAPP>${project.build.directory}/${project.build.finalName}</IT_APP_WEBAPP>
+                      <IT_APP_PORT>${it.wikantik.servlet.port}</IT_APP_PORT>
+                      <IT_APP_CONTEXT>/${it-wikantik.context}</IT_APP_CONTEXT>
+                      <!-- wikantik.profiling.dir: ProfilingResourceIT must be able to create it without root. -->
+                      <IT_APP_JAVA_OPTS>-Xms128m -Xmx512m -Djava.awt.headless=true -Duser.language=en -Duser.region=US -XX:+EnableDynamicAgentLoading -Dwikantik.profiling.dir=${project.build.directory}/profiling --add-modules=jdk.incubator.vector -Dwikantik.scim.token=it-scim-token ${it.extra.jvmargs} ${it.collab.jvmargs} ${jacoco.it.agent}</IT_APP_JAVA_OPTS>
+                      <POSTGRES_HOST>localhost</POSTGRES_HOST>
+                      <POSTGRES_PORT>${it.db.port}</POSTGRES_PORT>
+                      <POSTGRES_DB>${it.db.name}</POSTGRES_DB>
+                      <POSTGRES_USER>${it.db.user}</POSTGRES_USER>
+                      <POSTGRES_PASSWORD>${it.db.password}</POSTGRES_PASSWORD>
+                      <POSTGRES_POOL_MAX_TOTAL>10</POSTGRES_POOL_MAX_TOTAL>
+                      <POSTGRES_POOL_MAX_IDLE>5</POSTGRES_POOL_MAX_IDLE>
+                    </environmentVariables>
+                  </configuration>
                 </execution>
                 <execution>
-                  <id>container-stop</id>
-                  <goals><goal>stop</goal></goals>
+                  <id>app-stop</id>
                   <phase>post-integration-test</phase>
+                  <goals><goal>exec</goal></goals>
                   <configuration>
-                    <ignoreFailures>true</ignoreFailures>
+                    <executable>bash</executable>
+                    <arguments>
+                      <argument>${project.basedir}/../bin/it-app.sh</argument>
+                      <argument>stop</argument>
+                      <argument>${project.build.directory}/app</argument>
+                    </arguments>
                   </configuration>
                 </execution>
               </executions>
-              <dependencies>
-                <dependency>
-                  <groupId>org.postgresql</groupId>
-                  <artifactId>postgresql</artifactId>
-                  <version>${postgresql-jdbc.version}</version>
-                </dependency>
-              </dependencies>
             </plugin>
           </plugins>
         </pluginManagement>

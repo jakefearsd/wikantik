@@ -18,9 +18,9 @@
     under the License.
 -->
 
-<!-- This file differs from the production web.xml distributed in
-     src/main/webapp/WEB-INF in that both the JDBC JNDI references
-     and container-managed authentication are enabled.
+<!-- For the tests of WebContainerAuthorizer: JDBC JNDI references and
+     container-managed authentication are enabled. The application itself
+     ships no web.xml.
 -->
 
 <web-app xmlns="https://jakarta.ee/xml/ns/jakartaee"

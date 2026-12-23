@@ -32,12 +32,13 @@ database is a no-op.
 
 Which role runs `migrate.sh` depends on how you deploy:
 
-- **Bare metal:** `bin/deploy-local.sh` and `bin/redeploy.sh` run it automatically as the
+- **Development checkout:** `bin/deploy-local.sh` and `bin/redeploy.sh` run it automatically as the
   app role (`PGUSER=${POSTGRES_USER}` from `.env`, default `wikantik`), falling back to
   `PGUSER=postgres`. Neither hard-codes `PGUSER=migrate`.
 - **Container:** `docker/entrypoint.sh` runs it on every start as `POSTGRES_USER` from
-  `.env`, and never starts Tomcat against an out-of-date schema if it fails.
-- **Manual or production:** run it yourself with `PGUSER=migrate` (the default).
+  `.env`, and never starts the wiki against an out-of-date schema if it fails.
+- **Manual, production or without Docker:** run it yourself with `PGUSER=migrate` (the default), before
+  you start the new version. `bin/wikantik-run.sh` does not run migrations.
 
 ## Apply and check migrations
 
@@ -49,7 +50,7 @@ bin/db/migrate.sh --status     # list applied versions
 DB_NAME=wikantik PGHOST=db.example.com PGUSER=migrate PGPASSWORD='…' bin/db/migrate.sh
 ```
 
-For a running container, without restarting Tomcat:
+For a running container, without restarting the wiki:
 
 ```bash
 bin/container.sh -e prod migrate            # apply pending migrations
@@ -211,7 +212,7 @@ historical one-offs, not part of the ledger.
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | `Could not connect to database … as migrate@…` | The `migrate` role does not exist yet, or connection variables are wrong | Provision it (above), or run with `PGUSER=postgres`; check `PGHOST`/`PGPORT`/`PGPASSWORD`/`DB_NAME` |
-| `permission denied to create role` on V031; deploy aborts and Tomcat does not start | The role running `migrate.sh` lacks `CREATEROLE` | Run `bin/db/create-migrate-user.sh` as a superuser |
+| `permission denied to create role` on V031; deploy aborts and the wiki does not start | The role running `migrate.sh` lacks `CREATEROLE` | Run `bin/db/create-migrate-user.sh` as a superuser |
 | `must have admin option on role "pg_monitor"` on V031 | `migrate` is not a `pg_monitor` admin | Same provisioning step; it grants `pg_monitor WITH ADMIN OPTION` |
 | `permission denied for table schema_migrations` after a migration's DDL ran | `migrate` cannot write the ledger (table owned by another role) | Run `create-migrate-user.sh` (its ownership transfer covers `schema_migrations`), or as a superuser `GRANT INSERT,SELECT,UPDATE,DELETE ON schema_migrations TO migrate;` |
 | `must be owner of table X` during an `ALTER` migration | The table is owned by a role other than the one running migrations | Run `create-migrate-user.sh`, or run `migrate.sh` as the table owner |

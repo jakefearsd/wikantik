@@ -50,7 +50,7 @@ cp .env.example .env     # set POSTGRES_PASSWORD to the DB_APP_PASSWORD you use 
 sudo -u postgres DB_NAME=wikantik DB_APP_USER=wikantik \
     DB_APP_PASSWORD='<password>' bin/db/install-fresh.sh --no-migrate-role
 mvn clean install -DskipTests -T 1C
-bin/deploy-local.sh      # configures and starts Tomcat 11 under tomcat/
+bin/deploy-local.sh      # configures and starts the wiki under run/
 # http://localhost:8080/  -  admin / admin123; you must choose a new password
 ```
 
@@ -110,7 +110,7 @@ local CPU container for it, or uses the Ollama server named by `IT_EMBED_URL`
   See [`bin/db/migrations/README.md`](bin/db/migrations/README.md).
 - **`bin/` scripts have `--help`.** When adding or modifying a script,
   keep its top-of-file docstring accurate — it's what `--help` prints.
-- **Don't commit generated files.** `target/` is gitignored; `tomcat/` is
+- **Don't commit generated files.** `target/` is gitignored; `run/` is
   local-only.
 
 ### Pull requests

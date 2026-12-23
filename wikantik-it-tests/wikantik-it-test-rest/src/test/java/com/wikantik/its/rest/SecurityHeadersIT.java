@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Wire-level proof that the {@code CSPFilter} and {@code ClickJackFilter} security headers are
  * actually emitted on live responses — the runtime counterpart to the static
- * {@code SecurityHeaderRegistrationTest} (web.xml registration). These filters are mapped to
+ * {@code SecurityHeaderRegistrationTest} ({@code WikiFilters} registration). These filters are mapped to
  * {@code /*} and add their header unconditionally before the chain runs, so the headers appear on
  * every response regardless of status; the test deliberately uses redirect-following OFF and
  * asserts headers on both an HTML route and an API route to prove {@code /*} coverage.

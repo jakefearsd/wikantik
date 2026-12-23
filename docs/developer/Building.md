@@ -11,7 +11,7 @@ This page is for developers who build Wikantik from source. It covers the tool v
 | Node.js + npm | 20.19+ (or 22.12+) for Vite 8; CI, releases and the Docker build stage use Node 24 (active LTS) | `.github/workflows/` |
 | PostgreSQL + pgvector | 15+ for local deployment; tests and `docker-compose.yml` use the `pgvector/pgvector:0.8.7-pg19` image | `PostgresTestDb`, `docker-compose.yml` |
 | Docker | any recent version; needed for database-backed unit tests, the IT phase and the embedder | see [Testing.md](Testing.md) |
-| Tomcat | 11.0.30 (pinned in the `Dockerfile`; `bin/deploy-local.sh` downloads it into the gitignored `tomcat/` directory) | `Dockerfile` |
+| Spring Boot, embedded Tomcat | 4.2.1 and 11.0.30, both inside the WAR; Maven downloads them, nothing to install | `spring-boot.version`, `spring.version`, `tomcat.version` in the root `pom.xml` |
 
 ## Build the project
 
@@ -82,18 +82,37 @@ See [FrontendArchitecture.md](FrontendArchitecture.md) for the SPA layout.
 
 ## Deploy and iterate locally
 
-`bin/deploy-local.sh` bootstraps the gitignored `tomcat/tomcat-11` directory: it downloads Tomcat if absent, renders `ROOT.xml` and `wikantik-custom.properties` from `.env`, runs `bin/db/migrate.sh`, and deploys the WAR. The first run copies `.env.example` to `.env` and exits so you can set `POSTGRES_PASSWORD`. The database setup is in [PostgreSQL](../admin/PostgreSQL.md).
+The local wiki runs from the gitignored `run/` folder of the checkout:
+
+| Path | What it holds |
+|------|---------------|
+| `run/conf/` | `wikantik-custom.properties`, `wikantik-mcp.properties`, `log4j2.xml`. This folder comes first on the class path |
+| `run/data/` | Search index and ontology store |
+| `run/Wikantik.war` | The installed WAR, unpacked beside it on start |
+| `run/logs/` | `wikantik.out` (console; the previous run's is `wikantik.out.old`), `wikantik.log`, `security.log`, `access.<date>.log` |
+
+Database settings come from `.env` (`POSTGRES_*`). The database setup is in [PostgreSQL](../admin/PostgreSQL.md).
+
+For the first deploy, `bin/deploy-local.sh` creates the missing settings files from the templates in `wikantik-war/src/main/config/local/` (it never overwrites one), installs the WAR, runs `bin/db/migrate.sh`, seeds the admin account and starts the wiki on http://localhost:8080/. If `.env` is missing it copies `.env.example` and exits so you can set `POSTGRES_PASSWORD`. A checkout that still has a `tomcat/tomcat-11` folder gets its settings and search index copied from there on the first run.
 
 ```bash
 mvn clean install -DskipTests -T 1C
-bin/deploy-local.sh                  # first time, Tomcat upgrades, or property/template changes; starts Tomcat at http://localhost:8080/
+bin/deploy-local.sh
 ```
 
-For the routine loop after the first deploy, `bin/redeploy.sh` shuts Tomcat down, rotates `catalina.out`, swaps the WAR, applies pending migrations and starts Tomcat. It does not re-render templates or validate secrets, so run `bin/deploy-local.sh` when you change `wikantik-custom.properties` or `ROOT.xml`.
+For the routine loop after that, `bin/redeploy.sh` stops the wiki, installs the new WAR, applies pending migrations and starts it.
 
 ```bash
 mvn clean install -DskipTests -T 1C
 bin/redeploy.sh
+```
+
+`bin/local-app.sh start|stop|restart|status|install-war|migrate` does the single steps. After editing a file in `run/conf/`, run `bin/local-app.sh restart`.
+
+To debug, start with the JDWP agent and attach your IDE to port 5005:
+
+```bash
+JAVA_OPTS='-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=localhost:5005' bin/local-app.sh restart
 ```
 
 ## Run other build tools

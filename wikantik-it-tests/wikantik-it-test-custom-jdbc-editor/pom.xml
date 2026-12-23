@@ -46,7 +46,7 @@
       </plugin>
 
       <!-- Activates the parent pluginManagement reserve-it-ports execution
-           (dynamic it.db.port / it.wikantik.servlet.port / it.wikantik.rmi.port)
+           (dynamic it.db.port / it.wikantik.servlet.port)
            so this module is parallel-safe. -->
       <plugin>
         <groupId>org.codehaus.mojo</groupId>
@@ -69,11 +69,6 @@
         <configuration>
           <includesFile>${project.basedir}/../src/main/resources/it/editor-suite-classes.txt</includesFile>
         </configuration>
-      </plugin>
-
-      <plugin>
-        <groupId>org.codehaus.cargo</groupId>
-        <artifactId>cargo-maven3-plugin</artifactId>
       </plugin>
     </plugins>
   </build>

@@ -92,7 +92,7 @@ class BlockRefsIT {
         }
     }
 
-    // The web.xml sets <secure>true</secure> on the session cookie; present every URI as https to the cookie store.
+    // The session cookie may be marked Secure; present every URI as https to the cookie store.
     private static CookieHandler secureCookieOverHttp() {
         final CookieManager cm = new CookieManager( null, CookiePolicy.ACCEPT_ALL );
         return new CookieHandler() {

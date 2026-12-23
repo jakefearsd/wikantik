@@ -46,18 +46,18 @@ Wikantik has its own bearer API keys and also holds credentials for a few extern
 
 - **Wikantik API keys (MCP and `/tools/*`):** A key is `wkk_` followed by 32 random bytes (base64url) from a `SecureRandom`. Only its SHA-256 hash is stored, in the `api_keys` table; the plaintext is shown once, when the key is created. SHA-256 rather than bcrypt is deliberate: the token carries 256 bits of entropy, so a slow hash adds cost without protection. Each key has a scope (`mcp_read`, `mcp_admin`, `tools` or `all`), and issuing a key is written to the audit log (as are rotation and revocation through the self-service Preferences page). See [Connecting Claude Code to the Wikantik MCP Servers](ConnectingClaudeCodeToWikantikMcp) for the client side and `docs/admin/ApiKeys.md` for the admin reference.
 - **Inference services:** The Claude-backed entity extractor and proposal judge read `ANTHROPIC_API_KEY` from the JVM environment. A local Ollama backend needs no key.
-- **SMTP relays:** Outgoing mail uses the `mail.smtp.*` properties or a JNDI `mail/Session` resource (see `wikantik.mail.jndiname`) with whatever credentials your relay (Brevo, SendGrid, Amazon SES and so on) issues.
+- **SMTP relays:** Outgoing mail uses the `mail.smtp.*` properties with whatever credentials your relay (Brevo, SendGrid, Amazon SES and so on) issues.
 - **Other:** `wikantik.indexnow.apiKey` for IndexNow pings, and the SSO client secret and SAML keystore passwords under `wikantik.sso.*`.
 
 ### Best Practices
 - **Environment Variables:** Credentials should never be hardcoded or committed to the repository. Use environment variables (e.g., `ANTHROPIC_API_KEY`) which are read by the system at runtime.
-- **Context Configuration:** For production deployments, prefer using Tomcat's JNDI resources (e.g., `ROOT.xml`) to inject sensitive configuration into the application.
+- **Context Configuration:** For production deployments, pass the database password as `POSTGRES_PASSWORD` in the service environment or the gitignored `.env`, and keep other secrets in a `wikantik-custom.properties` that only the wiki's user can read.
 
 ## Transport Security (TLS)
 
 Wikantik is designed to run behind a TLS-terminating reverse proxy (like Nginx, Apache, or Cloudflare). 
 - **Internal Communication:** While internal module communication is typically via method calls or local HTTP, any network-traversing requests (e.g., to the embedding backend) should use `https` where available.
-- **Session Cookie:** `web.xml` marks the `JSESSIONID` cookie `HttpOnly` and cookie-only (no URL rewriting) so script injection cannot read it. It deliberately does not set `Secure`, because the right value depends on the deployment. `Secure` is applied only when Tomcat knows the request arrived over HTTPS, either because TLS reaches Tomcat directly or because the proxy sends `X-Forwarded-Proto: https` and the `RemoteIpValve` is configured to read it. The Tomcat context template also sets `SameSite=Lax`.
+- **Session Cookie:** `application.properties` in `wikantik-war` marks the `JSESSIONID` cookie `HttpOnly` and cookie-only (no URL rewriting) so script injection cannot read it. It deliberately does not set `Secure`, because the right value depends on the deployment. `Secure` is applied only when Tomcat knows the request arrived over HTTPS, which behind a proxy means the proxy sends `X-Forwarded-Proto: https` and `wikantik.proxy.remoteIpHeader` is set, so that the `RemoteIpValve` is added. `WikiContainer` also sets `SameSite=Lax` on every cookie.
 - **Remember-me cookie:** When `wikantik.cookieAuthentication` is on (default off), the `WikantikUID` cookie is `HttpOnly`, `SameSite=Lax` and `Secure` on HTTPS, and holds an opaque, server-validated token.
 - **HSTS:** `STSFilter` adds a `Strict-Transport-Security` header to responses.
 

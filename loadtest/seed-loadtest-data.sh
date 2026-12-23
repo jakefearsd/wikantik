@@ -73,18 +73,25 @@ while [[ $# -gt 0 ]]; do
 done
 
 # ── load .env for DB credentials if not already set ──────────────────────────
+# One variable of .env, read by sourcing it in a subshell so that nothing else of it gets out.
+_env_value() {
+    local file="${ENV_FILE}"
+    [[ "${file}" == */* ]] || file="./${file}"
+    # shellcheck disable=SC1090
+    ( set +eu; unset "$1"; . "${file}" >/dev/null 2>&1; printf '%s' "${!1:-}" )
+}
+
 if [[ -f "${ENV_FILE}" ]]; then
     if [[ -z "${DB_PASSWORD}" ]]; then
-        _pw=$(grep '^POSTGRES_PASSWORD=' "${ENV_FILE}" | head -1 | cut -d= -f2- | tr -d "'\"")
-        [[ -n "${_pw}" ]] && DB_PASSWORD="${_pw}"
+        DB_PASSWORD="$(_env_value POSTGRES_PASSWORD)"
     fi
     if [[ "${DB_USER}" == "wikantik" ]]; then
-        _u=$(grep '^POSTGRES_USER=' "${ENV_FILE}" | head -1 | cut -d= -f2- | tr -d "'\"")
-        [[ -n "${_u}" ]] && DB_USER="${_u}"
+        _u="$(_env_value POSTGRES_USER)"
+        DB_USER="${_u:-${DB_USER}}"
     fi
     if [[ "${DB_NAME}" == "wikantik" ]]; then
-        _n=$(grep '^POSTGRES_DB=' "${ENV_FILE}" | head -1 | cut -d= -f2- | tr -d "'\"")
-        [[ -n "${_n}" ]] && DB_NAME="${_n}"
+        _n="$(_env_value POSTGRES_DB)"
+        DB_NAME="${_n:-${DB_NAME}}"
     fi
 fi
 
@@ -135,7 +142,8 @@ fi
 # from the built WAR (guaranteed version-consistent with UTIL_JAR); fall back
 # to the local Maven repo for a util-only build.
 UTIL_CP="${UTIL_JAR}"
-_war_lib="${REPO_ROOT}/tomcat/tomcat-11/webapps/ROOT/WEB-INF/lib"
+_war_lib="${REPO_ROOT}/run/Wikantik.war.unpacked/WEB-INF/lib"
+[[ -d "${_war_lib}" ]] || _war_lib="${REPO_ROOT}/wikantik-war/target/Wikantik/WEB-INF/lib"
 for _dep in bcrypt bytes; do
     _jar=""
     if [[ -d "${_war_lib}" ]]; then

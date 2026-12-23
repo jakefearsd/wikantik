@@ -55,7 +55,7 @@ check "has a healthcheck"                'healthcheck:'
 # invocation but left the comment behind.
 check "pulls the model on start"         'ollama pull "\${WIKANTIK_EMBEDDING_MODEL_TAG'
 
-TEMPLATE="${REPO_DIR}/wikantik-war/src/main/config/tomcat/wikantik-custom-postgresql.properties.template"
+TEMPLATE="${REPO_DIR}/wikantik-war/src/main/config/local/wikantik-custom.properties.template"
 DEPLOY="${REPO_DIR}/bin/deploy-local.sh"
 ENVEX="${REPO_DIR}/.env.example"
 LIBFILE="${REPO_DIR}/bin/lib/embeddings.sh"

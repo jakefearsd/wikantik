@@ -188,7 +188,7 @@ list_modules() {
   echo
   echo "Opt-in (run by --all, sequentially; alone via --fullloop / --module scim-fullloop / --module ha / --module bluegreen):"
   echo "  scim-fullloop  wikantik-it-tests/wikantik-it-test-scim-fullloop (Authentik SCIM full-loop)"
-  echo "  ha             wikantik-it-tests/wikantik-it-test-ha            (lease mode: two Tomcat nodes, failover)"
+  echo "  ha             wikantik-it-tests/wikantik-it-test-ha            (lease mode: two nodes, failover)"
   echo "  bluegreen      bin/e2e/bluegreen-e2e.sh                         (blue/green end to end: real bluegreen.sh, Docker)"
 }
 
@@ -484,7 +484,7 @@ COLLAB_FLAGS="-Dwikantik.collab.enabled=true -Dwikantik.collab.poll.timeoutSecon
 COLLAB_MVN=()
 [ "$COLLAB" = 1 ] && COLLAB_MVN=( "-Dit.collab.jvmargs=${COLLAB_FLAGS}" "-Dit.collab=true" )
 
-# Kill only OUR stray maven/surefire/cargo JVMs — never the dev Tomcat or app.jar,
+# Kill only OUR stray maven/surefire/integration-test JVMs — never the dev wiki or app.jar,
 # and never a build that belongs to a DIFFERENT checkout.
 #
 # A blanket `pkill -f` on the markers below would be wrong: `plexus.classworlds`
@@ -496,13 +496,13 @@ COLLAB_MVN=()
 # The markers select candidates, but a candidate is only killed when its
 # own command line also names THIS checkout. All three carry that evidence:
 # maven has -Dmaven.multiModuleProjectDirectory=$REPO_DIR, a surefire booter
-# has the module's target path, cargo has a catalina.base under the repo.
+# has the module's target path, a wiki under test has -Dwikantik.it.run=<module>/target/...
 # Read with `ps -o args=` rather than /proc/<pid>/cmdline — macOS has no /proc.
 # A false negative (leaving a genuine stray alive) is cheap; a false positive
 # destroys someone else's build, so the check fails closed.
 clean_zombies() {
   local pid args
-  for pid in $( pgrep -f "surefire.*booter|plexus.classworlds|org.codehaus.cargo" 2>/dev/null ); do
+  for pid in $( pgrep -f "surefire.*booter|plexus.classworlds|wikantik[.]it[.]run=" 2>/dev/null ); do
     [ "$pid" = "$$" ] && continue
     args="$( ps -o args= -p "$pid" 2>/dev/null )" || continue
     case "$args" in
@@ -802,16 +802,15 @@ build_gate_image() {
   base="wikantik:gate-base-${id}"; img="wikantik:gate-${id}"
   log="${LOG_DIR}/gate-image.log"
   local war="${REPO_DIR}/wikantik-war/target/Wikantik.war"
-  local listener="${REPO_DIR}/wikantik-tomcat-listener/target/wikantik-tomcat-listener.jar"
   echo ">>> Gate image ${img} (Phase 1's WAR on the runtime stage; for compat and blue/green)"
   t0="$(date +%s)"
   ctx="$(mktemp -d)"
   (
-    [ -f "$war" ] && [ -f "$listener" ] || { echo "missing ${war} or ${listener}"; exit 1; }
+    [ -f "$war" ] || { echo "missing ${war}"; exit 1; }
     # chmod: files the image's own build stage would make 644/755, whatever this checkout's umask is
-    mkdir "${ctx}/ROOT" && unzip -q "$war" -d "${ctx}/ROOT" && cp "$listener" "${ctx}/" && chmod -R u=rwX,go=rX "$ctx" \
+    sh "${REPO_DIR}/docker/unpack-war.sh" "$war" "${ctx}/war" && chmod -R u=rwX,go=rX "$ctx" \
       && docker build --rm --force-rm --target runtime -t "$base" "$REPO_DIR" \
-      && docker build --rm --force-rm -f "${REPO_DIR}/docker/Dockerfile.prebuilt-war" --build-arg BASE="$base" -t "$img" "$ctx"
+      && docker build --rm --force-rm -f "${REPO_DIR}/docker/Dockerfile.prebuilt-war" --build-arg BASE="$base" -t "$img" "${ctx}/war"
   ) > "$log" 2>&1 || rc=$?
   rm -rf "$ctx"
   dur="$(fmt_dur $(( $(date +%s) - t0 )) )"
@@ -907,7 +906,7 @@ run_collab_pass() {
 }
 
 run_ha() {
-  # Starts and kills its own two Tomcats and waits out real lease expiries (~5 min). --module ha alone runs
+  # Starts and kills its own two wikis and waits out real lease expiries (~5 min). --module ha alone runs
   # ONLY this, via ONE_MODULE above.
   local ha_mod="wikantik-it-tests/wikantik-it-test-ha"
   if [ -d "$ha_mod" ]; then

@@ -1,16 +1,15 @@
 # Wikantik Architecture
 
-This page is for developers who need a map of the code before changing it: which module owns what, which way dependencies point, how the core objects fit together, and where the three graph-like subsystems differ. It is the one place that states module and servlet counts. Counts below are as of 2.8.3 and are derived from the root `pom.xml` and `wikantik-war/src/main/webapp/WEB-INF/web.xml`.
+This page is for developers who need a map of the code before changing it: which module owns what, which way dependencies point, how the core objects fit together, and where the three graph-like subsystems differ. It is the one place that states module and servlet counts. Module counts are derived from the root `pom.xml`, servlet and filter counts from `wikantik-war/src/main/surface/container-surface.json`.
 
 ## Read the module map
 
-The root `pom.xml` declares 27 modules in its default `<modules>` list. A 28th, `wikantik-coverage-report`, is added only under the `coverage` profile. `wikantik-frontend` is not a Maven module: `wikantik-war` builds it with npm (see [Building.md](Building.md)).
+The root `pom.xml` declares 26 modules in its default `<modules>` list. A 27th, `wikantik-coverage-report`, is added only under the `coverage` profile. `wikantik-frontend` is not a Maven module: `wikantik-war` builds it with npm (see [Building.md](Building.md)).
 
 | Module | What it holds |
 |--------|---------------|
 | `wikantik-bom` | Bill of materials pinning shared dependency versions |
 | `wikantik-util` | Utility classes with no wiki dependencies |
-| `wikantik-tomcat-listener` | Server-level Tomcat listener (`HaDrainListener`) that makes a stop signal drain the active lease-mode container first |
 | `wikantik-event` | The event system used for decoupled communication |
 | `wikantik-jdbc` | The one data-access primitive (`com.wikantik.jdbc.Jdbc`) and the test-jar with `PostgresTestDb` |
 | `wikantik-api` | Manager interfaces, frontmatter, page save and Page Graph contracts |
@@ -32,7 +31,7 @@ The root `pom.xml` declares 27 modules in its default `<modules>` list. A 28th, 
 | `wikantik-observability` | Health checks, Prometheus metrics, request correlation |
 | `wikantik-rest` | REST API (`/api/*`) and admin endpoints (`/admin/*`), plus `SpaRoutingFilter` |
 | `wikantik-extract-cli` | Standalone command-line tools: corpus divergence, ACL audit, chunker stats, `Main.md` and config-reference generators, derived-page ingest |
-| `wikantik-war` | WAR packaging; bundles the React build and wires servlets and filters; hosts the ArchUnit and config-drift tests |
+| `wikantik-war` | The application: the Spring Boot main class and every servlet and filter registration (`com.wikantik.boot`), the executable WAR with the React build; hosts the container-surface, ArchUnit and config-drift tests |
 | `wikantik-wikipages` | Default wiki pages shipped with a fresh install |
 | `wikantik-it-tests` | Integration tests (see [Testing.md](Testing.md)) |
 
@@ -48,6 +47,25 @@ These come from each module's `pom.xml`; break them and the build, or an archite
 - `wikantik-mcp-core` holds what the MCP servers share, so `wikantik-knowledge` depends on `wikantik-mcp-core` and not on `wikantik-admin-mcp`. That broke a module cycle.
 - `wikantik-ingest` depends on no Wikantik module, which keeps the PDFBox and POI dependencies out of `wikantik-main`.
 - `wikantik-main` is not allowed to grow new `WikiEngine#getManager` callers or late-bound `mgr_*` fields. `DecompositionArchTest` enforces this; register services with `engine.setManager(Type.class, impl)` from the owning `*WiringHelper` ([ADR-0008](../adr/0008-late-bound-service-registration.md)). The test's ArchUnit freeze store changes even when the test fails, so restore it from git before you retry.
+
+## Know how the wiki starts
+
+Wikantik is one Spring Boot application with an embedded Tomcat, packaged as `Wikantik.war`. It does not run in a separately installed servlet container. Spring Boot only starts and configures the server: there are no Spring beans for wiki services, no Spring MVC and no Spring Security ([ADR-0012](../adr/0012-spring-boot-runtime.md)). `WikiBootstrapServletContextListener` starts the engine.
+
+Everything about the container is in `com.wikantik.boot` in `wikantik-war`:
+
+| Class or file | What it holds |
+|---------------|---------------|
+| `WikantikApplication` | The main class |
+| `WikiServlets`, `WikiFilters` | Every servlet and filter. The order of the calls in `WikiFilters` is the order of the chain |
+| `WikiContainer` | Listeners, error pages, session cookie, UTF-8, `Cache-Control: private`, client-address valve, JNDI |
+| `WikiDatabase` | The connection pool, bound as `jdbc/WikiDatabase` from the `POSTGRES_*` environment variables |
+| `DrainOnStop` | On SIGTERM, hands the lease over before the server stops (blue/green) |
+| `src/main/resources/application.properties` | Port, threads, timeouts, access log, session settings |
+
+To add a servlet or filter, register it in `WikiServlets` or `WikiFilters` and add it to `wikantik-war/src/main/surface/container-surface.json`. `ContainerSurfaceTest` compares the two. There is no `web.xml`. A new SPA route also goes into `SpaRoutes.SPA_PREFIXES` or `SPA_EXACT` (see [FrontendArchitecture.md](FrontendArchitecture.md)). The MCP and tool servers add their own access filters from their listeners.
+
+`bin/wikantik-run.sh APP CONF_DIR` starts the application in the container image, on a workstation and in the integration tests; its header documents the arguments.
 
 ## Know the core components
 
@@ -79,14 +97,14 @@ Do not use the bare word "graph" in identifiers; say Page Graph or `pagegraph`. 
 
 ## Count the HTTP surface
 
-Counted from `web.xml` as of 2.9.20:
+Counted from `container-surface.json`:
 
 | Prefix | url-patterns | Distinct servlet classes |
 |--------|--------------|--------------------------|
 | `/api/*` | 41 | 38 |
 | `/admin/*` | 39 | 32 |
 
-`web.xml` declares 84 servlets and 95 servlet mappings in total (98 url-patterns). Recount with a script when you change it; do not edit these numbers without recounting.
+The inventory holds 85 servlets with 99 url-patterns, 28 filters and 6 listeners in total; `ContainerSurfaceTest` asserts these totals. Recount with a script when you change it; do not edit these numbers without recounting.
 
 ## Find the design decisions
 

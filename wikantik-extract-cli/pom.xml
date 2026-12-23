@@ -40,7 +40,7 @@
         <maven.build.cache.input.5>../docs/wikantik-pages/WikantikConfigurationReference.md</maven.build.cache.input.5>
         <maven.build.cache.input.6>../docs/api-reference</maven.build.cache.input.6>
         <maven.build.cache.input.7>../docs/wikantik-pages/WikantikHttpApiReference.md</maven.build.cache.input.7>
-        <maven.build.cache.input.8>../wikantik-war/src/main/webapp/WEB-INF/web.xml</maven.build.cache.input.8>
+        <maven.build.cache.input.8>../wikantik-war/src/main/surface/container-surface.json</maven.build.cache.input.8>
       <!-- JaCoCo line-coverage floor (root pom coverage-check); only ever goes up, cap 0.90 -->
       <!-- floor assumes Docker (PostgresTestDb tests); run with -Dtests.requireDocker=true -->
       <wikantik.coverage.line.minimum>0.88</wikantik.coverage.line.minimum>

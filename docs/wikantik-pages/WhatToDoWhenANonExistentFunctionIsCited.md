@@ -21,7 +21,7 @@ runbook:
   - 'If the symbol is a config key, MCP tool, endpoint, script or migration, check
     its source of truth instead of prose: `wikantik-main/src/main/resources/ini/wikantik.properties`
     for `wikantik.*` keys (every key read in code is declared there), `McpProtocolIT.EXPECTED_TOOLS`
-    for admin MCP tools, `wikantik-war/src/main/webapp/WEB-INF/web.xml` for servlets,
+    for admin MCP tools, `wikantik-war/src/main/java/com/wikantik/boot/WikiServlets.java` for servlets,
     `ls bin/` for scripts, `ls bin/db/migrations/` for migrations'
   - If the grep is empty, search the release notes and git history — `grep -n 'symbolName'
     CHANGELOG.md` (removals and renames are logged under Removed and Changed), then

@@ -51,7 +51,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Wire-level integration test for the anchored comment-thread REST surface at
  * {@code /api/comment-threads/*} ({@link com.wikantik.rest.CommentThreadResource}).
  * <p>
- * Makes real HTTP calls against the Cargo-deployed Tomcat instance, mirroring
+ * Makes real HTTP calls against the running wiki, mirroring
  * {@code RestApiIT}: {@code java.net.http.HttpClient} (JDK 21) with a Secure-cookie
  * shim, Gson into {@code Map<String,Object>} for assertions, and {@code janne}
  * (Admin group, holds the {@code comment} permission) as the authenticated user.
@@ -88,7 +88,7 @@ public class CommentThreadIT {
     }
 
     /**
-     * The web.xml sets {@code <secure>true</secure>} on the session cookie. Java's
+     * The session cookie may be marked Secure. Java's
      * cookie store filters Secure cookies on {@code http} URIs, so this shim rewrites
      * the scheme to https when reading cookies, ensuring JSESSIONID is always sent.
      * Copied from {@code RestApiIT} to keep the two suites self-contained.

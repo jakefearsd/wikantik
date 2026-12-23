@@ -6,9 +6,9 @@ It covers the production topology and release pipeline, configuration through `.
 data persistence, first deploys and release upgrades, rollback, backups, disaster
 recovery, security posture, and initialising the database from a dump.
 
-> For the **bare-metal** path (local PostgreSQL + Tomcat 11, used for
-> development and single-host installs), see
-> [PostgreSQL.md](PostgreSQL.md) instead.
+> For an install **without Docker**, see
+> [GettingStartedGuide.md](GettingStartedGuide.md#path-b--without-docker); for a
+> development checkout, [PostgreSQL.md](PostgreSQL.md).
 > For a **cloud VM** (AWS/GCP, GHCR image pull, Terraform, pull-based
 > updates, cost-bounded GenAI tiers), see
 > [CloudDeployment.md](CloudDeployment.md) instead — it reuses this same
@@ -25,11 +25,21 @@ to drive them. Do not hand-write compose files.
 - `bin/remote.sh` — ssh-driven remote deploy/admin
 - `bin/cut-release.sh`, `bin/deploy-release.sh` — release/upgrade wrappers
 
-**Base images:** the runtime is `tomcat:11.0.30-jdk25-temurin` (Tomcat 11 /
-Java 25); the build stage is `maven:3.9-eclipse-temurin-25`. Both are pinned
-in the top-level `Dockerfile`; the Tomcat tag must stay in lockstep with
-`bin/deploy-local.sh`'s `TOMCAT_VERSION` so the bare-metal and container
-install paths run the identical Tomcat patch.
+**Base images:** the runtime is `eclipse-temurin:25-jdk` (a JDK, so that
+`docker exec ... jcmd 1 ...` works); the build stage is
+`maven:3.9-eclipse-temurin-25`. The server is the embedded Tomcat inside the WAR,
+versioned in the root `pom.xml`.
+
+Paths inside the container:
+
+| Path | Holds |
+|------|-------|
+| `/opt/wikantik/app` | the unpacked WAR |
+| `/opt/wikantik/conf` | `log4j2.xml`, and the two properties files the entrypoint writes |
+| `/opt/wikantik/logs/access.<date>.log` | HTTP access log, 14 days, not on a volume |
+| `/opt/wikantik/wikantik-run.sh` | the start script (the image's command is `wikantik-run.sh app conf`) |
+| `/opt/wikantik/db` | `migrate.sh` and the migrations |
+| `/var/wikantik/{pages,work,logs}` | pages, work files, application logs |
 
 ## Topology and release pipeline
 
@@ -54,7 +64,7 @@ project name `repo` when deployed with `bin/remote.sh`):
 | Service | Image | Role |
 |---------|-------|------|
 | `db` | `pgvector/pgvector`, PostgreSQL 19 (pgvector 0.8.7), pinned by digest in `docker-compose.yml` | PostgreSQL + pgvector: users, groups, policy grants, embeddings, page metadata, `schema_migrations` |
-| `wikantik` | `wikantik:latest` (the released image) | Tomcat 11 / JDK 25, the wiki application |
+| `wikantik` | `wikantik:latest` (the released image) | JDK 25, the wiki application (embedded Tomcat 11) |
 | `backup` | `postgres:19.x-alpine`, pinned by digest | Scheduled `pg_dump` and page-tree tarball |
 
 The production stack bundles no embedder. In the reference deployment, embeddings come from
@@ -70,9 +80,15 @@ Monitoring is external: a Grafana Alloy agent on the host scrapes `/metrics` and
 ships logs to a central Prometheus, Loki and Grafana stack. There is no in-repo
 observability stack.
 
-On every start, `docker/entrypoint.sh` renders `wikantik-custom.properties`, `ROOT.xml`
-and `wikantik-mcp.properties` from `.env`, then runs `migrate.sh` (idempotent) before
-starting Tomcat.
+On every start, `docker/entrypoint.sh` writes `wikantik-custom.properties` and
+`wikantik-mcp.properties` from `.env`, runs `migrate.sh` (idempotent), then starts
+the wiki. The wiki reads the database settings from the `POSTGRES_*` variables.
+
+On `docker stop` the wiki hands over before it stops (up to 25 s), so the compose
+files set `stop_grace_period: 30s`. The container refuses to start when
+`JAVA_OPTS` holds only one of `-Dwikantik.ha.mode=lease` and
+`-Dwikantik.ha.holderId`; see
+[WikantikOperations §1.16](WikantikOperations.md#116-lease-mode-two-containers-bluegreen-stage-c).
 
 ### Release and deploy steps
 
@@ -128,7 +144,7 @@ automates the whole sequence; see [BackupAndRecovery.md](BackupAndRecovery.md).
   [ApiKeys.md](ApiKeys.md).
 - **Secrets** live only in `.env` / `.env.prod` (gitignored). Back the env file up
   separately from the repository.
-- **Client IP resolution is parameterised.** `RemoteIpValve` (`docker/config/server.xml`)
+- **Client IP resolution is parameterised.** The server's `RemoteIpValve`
   trusts the header named by `PROXY_REMOTE_IP_HEADER` (default `CF-Connecting-IP`; use
   `X-Forwarded-For` behind Caddy, nginx, ALB or GCLB). It feeds `RateLimitFilter` and
   audit logging. See the variable table in section 1.
@@ -182,7 +198,7 @@ an admin and mint a DB-backed key at `/admin/apikeys` with scope `mcp_admin`, `m
 The stack reads its configuration from a single `.env` file in the deployment
 directory; Docker Compose loads it both for variable substitution and as the
 `wikantik` service's `env_file`. The container `entrypoint.sh` renders
-`wikantik-custom.properties`, `ROOT.xml`, and `wikantik-mcp.properties` from
+`wikantik-custom.properties` and `wikantik-mcp.properties` from
 these variables **on every start** — so configuration changes mean editing
 `.env` and redeploying, never editing files inside a running container.
 
@@ -196,6 +212,9 @@ Copy `.env.example` and fill it in. Key variables:
 | `BACKUP_DIR` / `BACKUP_RETENTION_DAYS` | Host backup path + retention for the sidecar. |
 | `MAIL_SMTP_*` / `MAIL_FROM` | SMTP; leave `MAIL_SMTP_HOST` empty to disable email. |
 | `WIKANTIK_HOST_PORT` | Published host port (default `8080`). |
+| `POSTGRES_URL_OPTIONS` | Database driver options such as `sslmode=verify-full`; see [PostgreSQL.md](PostgreSQL.md). |
+| `POSTGRES_POOL_MAX_TOTAL` / `POSTGRES_POOL_MAX_IDLE` | Database connection pool (defaults `90` / `30`); see [PostgreSQL.md](PostgreSQL.md#connection-pool). |
+| `JAVA_OPTS` | Extra Java options and `-D` properties. |
 
 ### Performance / search-backend tuning (optional)
 
@@ -216,7 +235,7 @@ Defaults below are copied from `docs/ConfigurationReference.md`; that page is au
 | `WIKANTIK_ANALYTICS_WEBSITE_ID`, `WIKANTIK_ANALYTICS_UPSTREAM` | unset (off) | `wikantik.analytics.website.id`, `wikantik.analytics.upstream` | Reader analytics (Umami). A non-empty website id switches it on; the upstream is the Umami base URL the `/analytics` proxy relays to. See [WikantikOperations](WikantikOperations.md) section 1.15. |
 | `WIKANTIK_ANALYTICS_READBACK_URL`, `_USER`, `_PASSWORD` | unset; user `wikantik_ro` | `wikantik.analytics.readback.url` / `.user` / `.password` | Nightly read-back DB login. Only applied when the website id and the read-back URL are both set; the password is never printed. |
 | `WIKANTIK_VERSIONING_CACHE_SIZE` | `100` | `wikantik.versioningFileProvider.cacheSize` | Page-properties cache size in `VersioningFileProvider`. Default `100` was small relative to a 12K-page corpus (load testing showed 56 % hit rate). Set to `5000` for a typical wiki (~5 MB heap cost, 99 %+ hit rate). `0` = single-entry, `-1` = disabled. |
-| `WIKANTIK_MAX_INFLIGHT_REQUESTS` | `390` | `BackpressureFilter` (read directly from env, not a property) | **Graceful-degradation backpressure cap.** Maximum concurrent in-flight HTTP requests; anything over the cap gets an immediate `503 Service Unavailable` + `Retry-After: 1` instead of queueing in the Tomcat accept queue for up to 60 s. Default `390` — must stay below Tomcat `maxThreads` (400) or the cap can never fire. Set to `0` or negative to disable (pass-through). `/api/health` and `/metrics` bypass the cap entirely and are never rejected — a 503 there would make jakemon think the container is down. Deterministic by construction (rejection driven solely by the local in-flight counter — no latency window, no false alarms). See the [verification overload test](#fail-fast-backpressure) below and the metrics it exposes. |
+| `WIKANTIK_MAX_INFLIGHT_REQUESTS` | `390` | `BackpressureFilter` (read directly from env, not a property) | **Graceful-degradation backpressure cap.** Maximum concurrent in-flight HTTP requests; anything over the cap gets an immediate `503 Service Unavailable` + `Retry-After: 1` instead of queueing in the server's accept queue for up to 60 s. Default `390` — must stay below `server.tomcat.threads.max` (400) or the cap can never fire. Set to `0` or negative to disable (pass-through). `/api/health` and `/metrics` bypass the cap entirely and are never rejected — a 503 there would make jakemon think the container is down. Deterministic by construction (rejection driven solely by the local in-flight counter — no latency window, no false alarms). See the [verification overload test](#fail-fast-backpressure) below and the metrics it exposes. |
 | `WIKANTIK_RATELIMIT_DEFAULT_PERCLIENT` | `25` | `RateLimitFilter` (read directly from env) | **Public-surface per-IP rate limit — default tier** (requests/second per client IP) for `/api/*`, `/id/*`, `/export/*`. Distinct from backpressure: this sheds by *rate*, backpressure by *concurrency*. Over the limit → `429` + `Retry-After: 1`. Client IP is resolved via `RemoteIpValve` (`CF-Connecting-IP`). Setting both per-client limits ≤ 0 disables the filter. |
 | `WIKANTIK_RATELIMIT_EXPENSIVE_PERCLIENT` | `3` | `RateLimitFilter` (read directly from env) | Per-IP rate limit (req/s) for the **expensive tier** — the compute-heavy paths in `WIKANTIK_RATELIMIT_EXPENSIVE_PATHS`. |
 | `WIKANTIK_RATELIMIT_EXPENSIVE_GLOBAL` | `10` | `RateLimitFilter` (read directly from env) | Single-host **global** cap (req/s across all clients) for the expensive tier, so one client can't monopolise retrieval/ontology CPU. |
@@ -241,9 +260,9 @@ Defaults below are copied from `docs/ConfigurationReference.md`; that page is au
 | `WIKANTIK_EMBEDDING_BATCH_SIZE` | `10` | `wikantik.search.embedding.batch-size` | Texts per embedding backend round-trip. **Coupled to `WIKANTIK_EMBEDDING_TIMEOUT_MS` and to the backend's available CPU:** a batch must complete inside the timeout, or the request fails, is treated as transient, and after 3 retries the entire reconcile aborts. Capping the embedder's CPU (a docker `cpus:` limit) multiplies per-batch time — a 32/30000 pair can time out on a CPU-bound embedder (the default `10` fits the 30 s timeout on a CPU-only embedder such as the cloud overlay's sidecar). Lower this, raise the timeout, or both. |
 | `WIKANTIK_EMBEDDING_TIMEOUT_MS` | `30000` | `wikantik.search.embedding.timeout-ms` | Per-request embedding HTTP timeout in ms. See the coupling note on `WIKANTIK_EMBEDDING_BATCH_SIZE`. On a 2-CPU-capped CPU-only embedder, `8` / `120000` is a working pair. |
 | `WIKANTIK_EMBEDDING_COMMIT_BATCH_SIZE` | `256` | `wikantik.search.embedding.commit-batch-size` | Rows committed per transaction during an embedding backfill. A full backfill is hours of CPU inference; this bounds how much of it an interruption discards. Lower it (e.g. `64`) on a host where long runs get interrupted — a commit is sub-millisecond next to seconds-per-chunk inference, so there is no throughput cost. Must be > 0; the app refuses to start on a non-positive value. |
-| `WIKANTIK_SCIM_TOKEN` | *(none — SCIM denies all requests)* | JVM system property `wikantik.scim.token` (not `wikantik-custom.properties`) | SCIM bearer token, sensitive. Injected via `CATALINA_OPTS -D`, not the properties file, because `ScimAccessFilter` reads it exclusively as a system property. Must match `[A-Za-z0-9+/=_-]+` (hex/base64 only) — the entrypoint refuses to boot on a violating value (`catalina.sh` word-splits `CATALINA_OPTS`, so spaces/shell metacharacters would silently corrupt it). Generate with `openssl rand -hex 32`. |
+| `WIKANTIK_SCIM_TOKEN` | *(none — SCIM denies all requests)* | JVM system property `wikantik.scim.token` (not `wikantik-custom.properties`) | SCIM bearer token, sensitive. Injected via `CATALINA_OPTS -D`, not the properties file, because `ScimAccessFilter` reads it exclusively as a system property. Must match `[A-Za-z0-9+/=_-]+` (hex/base64 only) — the entrypoint refuses to boot on a violating value (`wikantik-run.sh` word-splits `CATALINA_OPTS`, so spaces/shell metacharacters would silently corrupt it). Generate with `openssl rand -hex 32`. |
 | `WIKANTIK_CONNECTORS_CRYPTO_KEY` | *(blank — credential store stays disabled)* | `wikantik.connectors.crypto.key` | Base64-encoded 32-byte AES-256 key for the connector credential store (GitHub token / Confluence API token / Google Drive client secret+refresh token at rest). |
-| `PROXY_REMOTE_IP_HEADER` | `CF-Connecting-IP` | JVM system property `wikantik.proxy.remoteIpHeader`, consumed by `RemoteIpValve` in `docker/config/server.xml` | Reverse-proxy header carrying the real client IP. **Always injected**, unconditionally — Tomcat's `${...}` substitution has no default-value syntax, so an unset property would leave the literal `${wikantik.proxy.remoteIpHeader}` string as the header name and silently break client-IP resolution. Set to `X-Forwarded-For` for Caddy/nginx/ALB/GCLB (e.g. the cloud overlay's `caddy` ingress profile); leave at the default for Cloudflare-fronted deployments (the reference deployment, or the cloud overlay's `cloudflared` profile). Must match `[A-Za-z0-9-]+` — the entrypoint refuses to boot on a violating value. |
+| `PROXY_REMOTE_IP_HEADER` | `CF-Connecting-IP` | JVM system property `wikantik.proxy.remoteIpHeader` (turns on `RemoteIpValve`) | Reverse-proxy header carrying the real client IP. The entrypoint always sets the property; without it the wiki believes no proxy header. Set to `X-Forwarded-For` for Caddy/nginx/ALB/GCLB (e.g. the cloud overlay's `caddy` ingress profile); leave at the default for Cloudflare-fronted deployments (the reference deployment, or the cloud overlay's `cloudflared` profile). Must match `[A-Za-z0-9-]+` — the entrypoint refuses to boot on a violating value. |
 | `WIKANTIK_JVM_MAX_RAM_PERCENTAGE` | *(none — the image default of 70 stands)* | JVM flag `-XX:MaxRAMPercentage`, appended to `CATALINA_OPTS` | The Java heap's share of the container memory limit, from 1 to 99 (decimals allowed). Appended after the image's own `-XX:MaxRAMPercentage=70.0`, and the JVM applies the last one. Lower it when you raise the memory limit for off-heap headroom (metaspace, thread stacks, cached Lucene/TDB2 index pages); otherwise the heap takes 70% of the increase. The reference production host runs 3G at `50`, set in `docker-compose.prod.yml`. The entrypoint refuses to boot on a malformed value. |
 | `WIKANTIK_INDEXNOW_API_KEY` | *(blank — IndexNow disabled)* | `wikantik.indexnow.apiKey` | IndexNow verification key for `ping_search_engines` (Bing/Yandex). The same value must be served publicly at `<baseURL>/<key>.txt`. |
 | `MCP_USERS` | `curator` | *(env only — for compose healthcheck context)* | Informational; records which user accounts are expected MCP callers. |
@@ -251,7 +270,7 @@ Defaults below are copied from `docs/ConfigurationReference.md`; that page is au
 | `MCP_RATE_LIMIT_PER_CLIENT` | `50` | `mcp.ratelimit.perClient` | Per-client requests-per-**second** cap (same 1-second sliding window). Raised 5x from 10 on 2026-08-08 to unthrottle agent authoring sessions. |
 | `DB_HOST_BIND` | `172.17.0.1` | `docker-compose.prod.yml` port binding | Host interface PostgreSQL is published on (prod overlay only) — the docker0 bridge gateway by default, keeping the DB off the LAN. Set to `0.0.0.0` only to expose LAN-wide. |
 | `DB_EXPORTER_PASSWORD` | *(none)* | passed to V031 via `migrate.sh` as `:exporter_password` | Password for the `wikantik_exporter` monitoring role created by migration V031. Required in prod to let the jakemon postgres-exporter authenticate. |
-| `WIKANTIK_MIGRATIONS` | `apply` | entrypoint only | `apply` (also when empty) runs pending migrations before Tomcat starts. `check` changes nothing and refuses to start, exit non-zero, if any are pending. Run `docker compose run --rm wikantik migrate` (or `docker run … wikantik:latest migrate`; the image's entrypoint already is `/entrypoint.sh`) to apply them as a separate step; it starts nothing and exits with `migrate.sh`'s status. |
+| `WIKANTIK_MIGRATIONS` | `apply` | entrypoint only | `apply` (also when empty) runs pending migrations before the wiki starts. `check` changes nothing and refuses to start, exit non-zero, if any are pending. Run `docker compose run --rm wikantik migrate` (or `docker run … wikantik:latest migrate`; the image's entrypoint already is `/entrypoint.sh`) to apply them as a separate step; it starts nothing and exits with `migrate.sh`'s status. |
 | `WIKANTIK_SEED_DEV_USERS` | `false` | entrypoint only | Set `true` to ensure the default admin (admin/admin123, must-change-on-first-login) exists on start (via `bin/db/seed-users.sql`). Fresh databases get the same flagged admin from migrations V002+V039 regardless. **Never set in production.** |
 
 #### Base URL — four properties, one env var
@@ -394,7 +413,7 @@ The base compose healthcheck `start_period` is **60 s**; the prod overlay raises
 
 ### Running migrations without a restart
 
-`bin/container.sh migrate` runs `migrate.sh` inside the live `wikantik` container without restarting Tomcat — useful when a new `V*.sql` is added during a long-running deployment:
+`bin/container.sh migrate` runs `migrate.sh` inside the live `wikantik` container without restarting the wiki — useful when a new `V*.sql` is added during a long-running deployment:
 
 ```bash
 bin/container.sh -e prod migrate            # apply pending migrations
@@ -537,7 +556,7 @@ Used by the first remote deploy (§3 step 4), and for migrating a bare-metal
 install into a container.
 
 1. **Dump the source DB.** Match the DB name/user from the source
-   `ROOT.xml` (or `.env`):
+   `.env` or environment file:
    ```bash
    PGPASSWORD=… pg_dump -h SRC_HOST -U SRC_USER -d SRC_DB \
        --no-owner --no-privileges -f /tmp/wikantik-dump.sql

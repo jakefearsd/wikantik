@@ -16,7 +16,7 @@
 #
 # THIS SCRIPT IS DATA-DRIVEN, NOT HARDCODED: it parses that exact recovery
 # hint out of a log (any file or stream containing those WARN lines —
-# catalina.out, `docker compose logs wikantik`, an ssh'd copy from prod,
+# wikantik.out, `docker compose logs wikantik`, an ssh'd copy from prod,
 # etc.) to build its own work list of (stale canonical_id, slug) pairs. A
 # fresh batch of conflicts next month needs no code change here — point it
 # at a fresh log and it reconciles whatever it finds. (Deduplicating the
@@ -35,7 +35,7 @@
 #   3. DELETE page_slug_history rows that reference the stale canonical_id.
 #   4. DELETE the stale row in page_canonical_ids.
 #
-# The next Tomcat startup's structural-index rebuild INSERTs a fresh row
+# The next startup's structural-index rebuild INSERTs a fresh row
 # using the (now-unblocked) frontmatter canonical_id.
 #
 # Idempotent — once a pair's row is gone, re-running (dry-run or --apply)
@@ -50,7 +50,7 @@
 #                (stale canonical_id, slug) pair found and whatever
 #                page_canonical_ids row currently matches it, write nothing.
 #   --log FILE   Log to parse for the WARN lines above. Defaults to
-#                tomcat/tomcat-11/logs/catalina.out (relative to this repo)
+#                run/logs/wikantik.out (relative to this repo)
 #                if present, else stdin — e.g.:
 #                  ssh docker1 'docker compose -f ... logs wikantik' | \
 #                      bin/db/one-shots/reconcile_page_canonical_ids.sh
@@ -59,8 +59,8 @@
 # Environment variables (defaults match bin/db/migrate.sh convention):
 #   PGHOST       localhost
 #   PGPORT       5432
-#   PGUSER       jspwiki
-#   PGPASSWORD   (required)
+#   PGUSER       (default: POSTGRES_USER in the repo's .env, else wikantik)
+#   PGPASSWORD   (default: POSTGRES_PASSWORD in the repo's .env)
 #   DB_NAME      wikantik
 set -euo pipefail
 
@@ -84,17 +84,20 @@ done
 
 PGHOST="${PGHOST:-localhost}"
 PGPORT="${PGPORT:-5432}"
-PGUSER="${PGUSER:-jspwiki}"
+ENV_FILE="$(dirname "$0")/../../../.env"
+# Two values from .env, sourced in a subshell: no other variable of it gets out.
+# shellcheck disable=SC1090
+env_value() { (set +eu; unset "$1"; [ -f "${ENV_FILE}" ] && . "${ENV_FILE}" >/dev/null 2>&1; printf '%s' "${!1:-}"); }
+PGUSER="${PGUSER:-$(env_value POSTGRES_USER)}"
+PGUSER="${PGUSER:-wikantik}"
 DB_NAME="${DB_NAME:-wikantik}"
 
 if [ -z "${PGPASSWORD:-}" ]; then
-    PGPASSWORD="$(grep -oE 'password="[^"]+"' \
-        "$(dirname "$0")/../../../tomcat/tomcat-11/conf/Catalina/localhost/ROOT.xml" \
-        2>/dev/null | head -1 | sed 's/password="//;s/"$//')" || true
+    PGPASSWORD="$(env_value POSTGRES_PASSWORD)"
 fi
 
 if [ -z "${PGPASSWORD:-}" ]; then
-    echo "ERROR: PGPASSWORD is not set and could not be read from ROOT.xml." >&2
+    echo "ERROR: PGPASSWORD is not set and .env gives no POSTGRES_PASSWORD." >&2
     exit 1
 fi
 
@@ -105,13 +108,13 @@ run_psql() {
 }
 
 # ---------------------------------------------------------------------------
-# Locate a log source: --log FILE, else the local Tomcat log if this checkout
+# Locate a log source: --log FILE, else the local console log if this checkout
 # has one deployed (bin/deploy-local.sh convention), else stdin. Preferring
 # the local file over stdin (rather than sniffing `[ -t 0 ]`) keeps this
 # deterministic under cron/CI/agent harnesses, where stdin is routinely
 # non-tty even when nothing was deliberately piped in.
 # ---------------------------------------------------------------------------
-DEFAULT_LOG="$(dirname "$0")/../../../tomcat/tomcat-11/logs/catalina.out"
+DEFAULT_LOG="$(dirname "$0")/../../../run/logs/wikantik.out"
 
 if [ -n "${LOG_FILE}" ]; then
     [ -r "${LOG_FILE}" ] || { echo "ERROR: --log file not readable: ${LOG_FILE}" >&2; exit 1; }
@@ -225,4 +228,4 @@ done
 
 echo ""
 echo "=== Reconciliation complete. Run again (dry-run) to confirm idempotency. ==="
-echo "    Restart Tomcat so the structural-index rebuild inserts fresh rows."
+echo "    Restart the wiki so the structural-index rebuild inserts fresh rows."

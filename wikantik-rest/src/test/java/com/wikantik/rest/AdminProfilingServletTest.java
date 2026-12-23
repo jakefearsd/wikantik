@@ -82,7 +82,7 @@ class AdminProfilingServletTest {
 
     /**
      * Raw {@code response.sendError()} emits Tomcat's HTML error page for statuses outside
-     * the web.xml error-page net; every error from this admin API must instead use the
+     * the error pages of WikiContainer; every error from this admin API must instead use the
      * {@code RestServletBase.sendError} JSON envelope like its sibling resources.
      */
     @Test

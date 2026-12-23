@@ -11,7 +11,7 @@ Last checked against the poms and `build-support/` on 2026-12-21. Coverage floor
 | Root default line-coverage floor | 0.80 | `wikantik.coverage.line.minimum` in the root `pom.xml` |
 | Floor 0.90 | `wikantik-agent-reports`, `wikantik-ingest`, `wikantik-insights`, `wikantik-jdbc`, `wikantik-main`, `wikantik-ontology`, `wikantik-plantuml` | module poms |
 | Floor 0.89 | `wikantik-observability`, `wikantik-util` | module poms |
-| Floor 0.88 | `wikantik-api`, `wikantik-connectors`, `wikantik-extract-cli`, `wikantik-mcp-core`, `wikantik-rest`, `wikantik-tomcat-listener` | module poms |
+| Floor 0.88 | `wikantik-api`, `wikantik-connectors`, `wikantik-extract-cli`, `wikantik-mcp-core`, `wikantik-rest` | module poms |
 | Floor 0.87 | `wikantik-admin-mcp` | module pom |
 | Floor 0.86 | `wikantik-http` | module poms |
 | Floor 0.85 | `wikantik-cache`, `wikantik-event`, `wikantik-knowledge` | module poms |

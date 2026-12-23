@@ -45,7 +45,7 @@ import java.nio.charset.StandardCharsets;
  *       which serves the front page in place. {@code /graph} redirects 301 to {@code /page-graph}
  *       (renamed SPA route).</li>
  *   <li><b>SPA forwarding</b> — the route lists are in {@link SpaRoutes} and must match this filter's
- *       {@code web.xml} mappings. {@code /wiki/*} always gets the React app's {@code /index.html} (server-rendered
+ *       mappings in {@code WikiFilters}. {@code /wiki/*} always gets the React app's {@code /index.html} (server-rendered
  *       for the page); the other SPA routes only when the request accepts {@code text/html}, so admin API
  *       endpoints like {@code /admin/content/stats} pass through to their servlets.</li>
  *   <li><b>Static assets</b> — requests containing a file extension (other than

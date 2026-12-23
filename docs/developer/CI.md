@@ -19,7 +19,7 @@ its triggers.
 `release.yml` and `quality-gates.yml` run automatically (on a tag push and on
 every push to `main`, respectively). `ci-cd.yml`, `codeql.yml`, and
 `staging-deploy.yml` are `workflow_dispatch`-only to conserve GitHub Actions
-minutes. The full IT reactor (Cargo/Postgres/pgvector) is not run in CI, so it
+minutes. The full IT reactor (running wikis on PostgreSQL/pgvector) is not run in CI, so it
 stays a local pre-commit gate — the canonical command is
 `bin/run-tests.sh --parallel 3` (see [Testing.md](Testing.md)).
 

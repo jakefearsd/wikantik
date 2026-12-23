@@ -5,8 +5,8 @@ tags:
 canonical_id: 01KQ0P44VDF3BAZ7T7KC5T0QS6
 cluster: databases
 title: Relational User Database
-summary: 'How Wikantik stores users and groups in PostgreSQL via JNDI: DataSource
-  config, JDBC user/group databases, schema from migrations, password hashing.'
+summary: 'How Wikantik stores users and groups in PostgreSQL via JNDI: connection
+  settings, JDBC user/group databases, schema from migrations, password hashing.'
 ---
 # Using a Relational Database for User Management
 
@@ -27,48 +27,39 @@ You only need to set these in `wikantik-custom.properties` if you are replacing 
 ## 2. Prerequisites
 
 - **PostgreSQL 15 or later with the pgvector extension.** Migration V004 runs `CREATE EXTENSION vector`, which succeeds only if the pgvector binaries are installed on the server.
-- **Java 25 or later and Tomcat 11** (the project pins Tomcat 11.0.27 in `bin/deploy-local.sh` and in the `Dockerfile`).
-- **The PostgreSQL JDBC driver, version 42.7.14** (`<postgresql-jdbc.version>` in the root `pom.xml`). The WAR declares the driver `provided`, so the container must supply it.
+- **Java 25 or later.** Tomcat and the PostgreSQL JDBC driver are inside the WAR; their versions are pinned in the root `pom.xml`.
 
 ## 3. Configuration Steps
 
-Most installs never do these by hand. `bin/db/install-fresh.sh` creates the database, the application role and the full schema; `bin/deploy-local.sh` downloads Tomcat and the driver, renders the DataSource and properties from `.env`, deploys the WAR and applies pending migrations; and the Docker image's `docker/entrypoint.sh` does the same rendering on every start. The steps below describe what those scripts produce, for anyone wiring up their own Tomcat. For a full walkthrough see [Developing with PostgreSQL](DevelopingWithPostgresql).
+`bin/db/install-fresh.sh` creates the database, the application role and the full schema. The rest is configuration by environment variable; for a full walkthrough see [Developing with PostgreSQL](DevelopingWithPostgresql).
 
-### Step 1: Add the JDBC driver
+### Step 1: JDBC driver
 
-Put `postgresql-42.7.14.jar` in `$CATALINA_HOME/lib`. `bin/deploy-local.sh` installs it as `tomcat/tomcat-11/lib/postgresql.jar` and replaces a jar at any other version; the Docker image downloads the same version from Maven Central at build time (`ARG POSTGRES_JDBC_VERSION`).
+Nothing to install: the driver is inside the WAR.
 
-### Step 2: Configure the JNDI DataSource in Tomcat
+### Step 2: Tell the wiki which database
 
-Wikantik is deployed as the ROOT context, so the resource goes in `conf/Catalina/localhost/ROOT.xml`. This is the shape `deploy-local.sh` and the Docker entrypoint render:
+The wiki builds the connection pool itself and binds it as `jdbc/WikiDatabase`. It reads these environment variables (on a workstation from `.env`, in the container stack from the `.env` Compose passes on):
 
-```xml
-<Context>
-  <Resource name="jdbc/WikiDatabase"
-            auth="Container"
-            type="javax.sql.DataSource"
-            factory="org.apache.tomcat.dbcp.dbcp2.BasicDataSourceFactory"
-            driverClassName="org.postgresql.Driver"
-            url="jdbc:postgresql://localhost:5432/wikantik"
-            username="wikantik"
-            password="your_password"
-            maxTotal="90"
-            maxIdle="30"
-            maxWaitMillis="5000"
-            validationQuery="SELECT 1"
-            testOnBorrow="true"/>
-</Context>
-```
+| Variable | Default |
+|----------|---------|
+| `POSTGRES_HOST` | `db` (the compose service); `localhost` with the workstation scripts |
+| `POSTGRES_PORT` | `5432` |
+| `POSTGRES_DB` | `wikantik` |
+| `POSTGRES_USER` | `wikantik` |
+| `POSTGRES_PASSWORD` | empty |
+| `POSTGRES_POOL_MAX_TOTAL` | `90` |
+| `POSTGRES_POOL_MAX_IDLE` | `30` |
 
-`maxTotal` is pressed just under PostgreSQL's default `max_connections` of 100, and `maxWaitMillis` is 5 seconds so a request fails fast instead of parking a worker thread when the pool is exhausted. Replace the URL, username and password with your own; in the local and Docker paths they come from `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST` and `POSTGRES_PORT` in `.env`.
+The pool is kept just under PostgreSQL's default `max_connections` of 100, and a request waits at most 5 seconds for a connection. The role needs to be allowed `POSTGRES_POOL_MAX_TOTAL` connections.
 
 ### Step 3: Wikantik properties
 
-Nothing is required: the defaults shown in the overview apply. Put `wikantik-custom.properties` in `$CATALINA_HOME/lib` (on the container classpath, not inside `WEB-INF`) if you need any override.
+Nothing is required: the defaults shown in the overview apply. If you need an override, put `wikantik-custom.properties` in the settings folder passed to `bin/wikantik-run.sh` (`run/conf/` on a workstation; the container entrypoint writes its own).
 
 ### Step 4: Create the schema with migrations
 
-Do not create the tables by hand. The numbered files in `bin/db/migrations/` (`V001` onward) are the only schema definition, and `bin/db/migrate.sh` applies the pending ones and records them in `schema_migrations`. `bin/db/install-fresh.sh` does this for a new database, `bin/deploy-local.sh` and `bin/redeploy.sh` run it on every deploy, and the Docker entrypoint runs it before Tomcat starts. Hand-written DDL would leave the ledger out of step and make the next migration fail. See [Developing with PostgreSQL](DevelopingWithPostgresql) for the surrounding setup.
+Do not create the tables by hand. The numbered files in `bin/db/migrations/` (`V001` onward) are the only schema definition, and `bin/db/migrate.sh` applies the pending ones and records them in `schema_migrations`. `bin/db/install-fresh.sh` does this for a new database, `bin/deploy-local.sh` and `bin/redeploy.sh` run it on every deploy, and the Docker entrypoint runs it before the wiki starts. Hand-written DDL would leave the ledger out of step and make the next migration fail. See [Developing with PostgreSQL](DevelopingWithPostgresql) for the surrounding setup.
 
 ## 4. What the Schema Contains
 
@@ -89,10 +80,10 @@ New and re-hashed passwords are stored as bcrypt with a `{bcrypt}` prefix. Legac
 
 ## 6. Verifying the Wiring
 
-On startup the Tomcat log confirms both databases bound to the DataSource:
+On startup the log confirms both databases bound to the DataSource:
 
 ```bash
-grep -E "JDBC(User|Group)Database" tomcat/tomcat-11/logs/catalina.out
+grep -E "JDBC(User|Group)Database" run/logs/wikantik.out run/logs/wikantik.log
 # JDBCUserDatabase initialized from JNDI DataSource: jdbc/WikiDatabase
 # JDBCGroupDatabase initialized from JNDI DataSource: jdbc/WikiDatabase
 ```

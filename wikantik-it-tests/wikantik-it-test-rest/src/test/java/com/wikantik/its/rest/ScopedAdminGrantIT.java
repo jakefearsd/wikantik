@@ -178,7 +178,7 @@ public class ScopedAdminGrantIT {
 
     // -----------------------------------------------------------------------
     // Cookie-jar helper -- identical to AuditLogIT / MustChangePasswordIT.
-    // The web.xml marks the session cookie Secure; Java's InMemoryCookieStore
+    // The session cookie may be marked Secure; Java's InMemoryCookieStore
     // filters Secure cookies on plain http:// requests, so we remap the lookup
     // URI to https:// while still sending the actual request over http.
     // -----------------------------------------------------------------------
@@ -304,14 +304,13 @@ public class ScopedAdminGrantIT {
      * Clears {@code passwordMustChange} for the account owning {@code client}'s session, via the
      * self-service {@code PUT /api/auth/profile} endpoint -- allowlisted by
      * {@code MustChangePasswordFilter} even while the flag is set, since it's the only way an
-     * otherwise-gated user can ever satisfy the gate. Reuses the same password as both current and
-     * new: {@code PasswordValidator} does not forbid reuse, and it keeps the account's effective
-     * credential the one already recorded in the constants above.
+     * otherwise-gated user can ever satisfy the gate. The session stays signed in, so the
+     * new password is not needed again.
      */
     private static void clearMustChangePassword( final HttpClient client, final String password )
             throws IOException, InterruptedException {
         final HttpResponse<String> resp = put( client, "/api/auth/profile",
-                GSON.toJson( Map.of( "currentPassword", password, "newPassword", password ) ) );
+                GSON.toJson( Map.of( "currentPassword", password, "newPassword", password + "-changed" ) ) );
         assertEquals( 200, resp.statusCode(),
                 "Clearing passwordMustChange via PUT /api/auth/profile should return 200: " + resp.body() );
     }

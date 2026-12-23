@@ -107,7 +107,7 @@ flowchart TB
     PG --> Insights
 ```
 
-The wiki deploys as a single WAR into Tomcat 11. It is a **modular monolith**: 24 Maven modules in the default reactor (a 25th, `wikantik-coverage-report`, joins under `-Pcoverage`) with strict dependency boundaries enforced by ArchUnit tests, not a microservice fleet. Heavy AI work (embedding) is delegated to external services (Ollama / an OpenAI-compatible endpoint), so the engine itself stays a normal JEE application.
+The wiki is a single WAR that starts its own embedded Tomcat 11 (Spring Boot); it is not deployed into a separate servlet container. It is a **modular monolith**: 24 Maven modules in the default reactor (a 25th, `wikantik-coverage-report`, joins under `-Pcoverage`) with strict dependency boundaries enforced by ArchUnit tests, not a microservice fleet. Heavy AI work (embedding) is delegated to external services (Ollama / an OpenAI-compatible endpoint), so the engine itself stays a normal JEE application.
 
 ## 2. The Module Reactor
 
@@ -137,7 +137,7 @@ Modules are layered: `wikantik-api` defines the contracts (ports); everything el
 | `wikantik-observability` | ops | In-app health checks, Prometheus metrics, request correlation, and the `BackpressureFilter` / `RateLimitFilter` admission filters (the *deployment* monitoring stack lives in a separate `jakemon` repo). |
 | `wikantik-war` | bundle | Packages the React build + wires every servlet/filter into one deployable; hosts the ArchUnit and config-drift tests. |
 | `wikantik-wikipages` | content | Default pages shipped with a fresh install. |
-| `wikantik-it-tests` | test | Cargo-launched integration suites, each with its own Tomcat and pgvector container: `rest` (REST + SCIM), `sso` (Keycloak OIDC/SAML), `custom-jdbc` (Selenide browser) and `dense` (embeddings on), plus the opt-in `scim-fullloop`. `wikantik-selenide-tests` is the shared support module. |
+| `wikantik-it-tests` | test | Integration suites, each with its own wiki process and pgvector container: `rest` (REST + SCIM), `sso` (Keycloak OIDC/SAML), `custom-jdbc` (Selenide browser) and `dense` (embeddings on), plus the opt-in `scim-fullloop`. `wikantik-selenide-tests` is the shared support module. |
 
 `wikantik-frontend` (React SPA on Vite — reader, editor, admin panel, Page Graph viewer) is **not** a Maven module: `wikantik-war` drives the npm build and bundles the output.
 
@@ -237,7 +237,7 @@ Agents are first-class clients, not an afterthought. Every surface enforces the 
 | `/knowledge-mcp` | MCP | 17 tools when fully wired (16 read-only plus `file_agent_report`, its one write): hybrid retrieval, structural-spine nav, agent-grade page projection, batched reads, `get_ontology`, `sparql_query`, `list_stale_citations`, `get_briefing`, and `assemble_bundle`. The Knowledge Graph traversal and schema-discovery tools were removed in November 2026. Several tools register conditionally on what a deployment has wired. |
 | `/tools/*` | OpenAPI 3.1 | 2 tools (`search_wiki`, `get_page`) for OpenWebUI-style non-MCP clients. |
 | `/scim/v2/*` | SCIM 2.0 | IdP-driven Users + Groups provisioning (SCIM Groups never grant Admin). |
-| `/api/*`, `/admin/*` | REST/JSON | 36 + 29 distinct servlets (38 + 37 url-patterns in `web.xml`); `GET /api/bundle`, `GET /api/briefing`, `POST /api/ingest`, `GET /api/export`, `POST /api/import/obsidian/{plan,apply}`, `/api/changes?since=` feed. |
+| `/api/*`, `/admin/*` | REST/JSON | 36 + 29 distinct servlets (38 + 37 URL patterns, registered in `WikiServlets`); `GET /api/bundle`, `GET /api/briefing`, `POST /api/ingest`, `GET /api/export`, `POST /api/import/obsidian/{plan,apply}`, `/api/changes?since=` feed. |
 | `/sparql`, `/id/{type}/{id}`, `/export/*` | RDF | Public read-only ontology of pages and concepts: SPARQL, per-resource JSON-LD/Turtle dereferencing, full dumps. |
 
 MCP API keys carry a scope: `mcp_read` (read-only, confined to `/knowledge-mcp`) or `mcp_admin` (the full admin surface); the older name `mcp` remains an accepted alias for `mcp_admin`.

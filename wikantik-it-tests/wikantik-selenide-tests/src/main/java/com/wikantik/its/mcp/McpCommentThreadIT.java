@@ -37,7 +37,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Wire-level Cargo IT for the agent comment feedback loop on {@code /wikantik-admin-mcp}:
+ * Wire-level IT for the agent comment feedback loop on {@code /wikantik-admin-mcp}:
  * an editor opens a thread over REST, the agent finds it with {@code list_comment_threads}
  * (actionable, because the commenter could edit the page), resolves it with
  * {@code respond_to_comment_thread}, and REST then shows it resolved with a {@code viaAgent}

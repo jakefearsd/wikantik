@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Tests that four helper scripts pass a value from a file or the command line on as data, never as code:
+# Tests that helper scripts pass a value from a file or the command line on as data, never as code:
 # trigger-rebuild-indexes.sh (login JSON), run-experiment-local.sh (shell variables), apply-privacy-policy.sh (sed
-# replacement) and mcp_call.sh (JSON-RPC body). Each runs as a scratch copy inside a scratch repository root with
+# replacement) and mcp_call.sh (JSON-RPC body); and that the scripts which need the local database or the wiki's
+# files take them from .env, run/ and wikantik-war/target (the two one-shots and loadtest/seed-loadtest-data.sh). Each runs as a scratch copy inside a scratch repository root with
 # stub curl, ssh and child scripts that record what they were given; nothing goes over the network. Every
 # credential and address in here is made up; the real test.properties, .env and remote.env are never read.
 # The tricky values hold = " \ $ ` | & / and, for the shell cases, a command substitution that would create a marker file.
@@ -43,21 +44,65 @@ got="$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["
 ok "trigger-rebuild-indexes.sh sends the whole password, JSON-escaped"
 
 # --- 65: run-experiment-local.sh hands the credentials on as data, never runs them ---
+# .env holds the database password, single-quoted so that sourcing it gives the text back.
+env_line() { printf "%s='%s'\n" "$1" "${2//\'/\'\\\'\'}"; }
 R="$(new_root)"
-mkdir -p "${R}/tomcat/tomcat-11/conf/Catalina/localhost"
 cp "${REPO_ROOT}/bin/run-experiment-local.sh" "${R}/bin/"
-printf '<Resource password="d&amp;b&quot;"/>\n' > "${R}/tomcat/tomcat-11/conf/Catalina/localhost/ROOT.xml"
 pw="${TRICKY//MARKER/${R}/pwned}"
+dbpw="db'${pw}"
+{ env_line POSTGRES_PASSWORD "${dbpw}"; echo 'UNRELATED_SETTING=leak'; } > "${R}/.env"
 printf '# a comment\ntest.user.login=tb\ntest.user.password=%s\n' "${pw}" > "${R}/test.properties"
-printf '#!/bin/bash\nprintf "%%s" "$WIKI_PASSWORD" > "%s/seen-password"\nprintf "%%s" "$WIKI_USER" > "%s/seen-user"\nprintf "%%s" "$DB_PASSWORD" > "%s/seen-db"\n' "${R}" "${R}" "${R}" > "${R}/bin/run-embedding-experiment.sh"
+printf '#!/bin/bash\nprintf "%%s" "$WIKI_PASSWORD" > "%s/seen-password"\nprintf "%%s" "$WIKI_USER" > "%s/seen-user"\nprintf "%%s" "$DB_PASSWORD" > "%s/seen-db"\nprintf "%%s" "${UNRELATED_SETTING:-}" > "%s/seen-other"\n' "${R}" "${R}" "${R}" "${R}" > "${R}/bin/run-embedding-experiment.sh"
 chmod +x "${R}/bin/"*.sh
-rc=0; "${R}/bin/run-experiment-local.sh" >"${R}/out" 2>&1 || rc=$?
+rc=0; env -u UNRELATED_SETTING "${R}/bin/run-experiment-local.sh" >"${R}/out" 2>&1 || rc=$?
 [[ ! -e "${R}/pwned" ]] || fail "the password was run as shell code (marker file created)"
 [[ "${rc}" == 0 ]] || fail "run-experiment-local.sh failed (rc=${rc}): $(cat "${R}/out")"
 [[ "$(cat "${R}/seen-password")" == "${pw}" ]] || fail "the child got a different password: $(cat "${R}/seen-password")"
 [[ "$(cat "${R}/seen-user")" == "tb" ]] || fail "the child got a different user"
-[[ "$(cat "${R}/seen-db")" == 'd&b"' ]] || fail "the DB password was not read back from its XML form: $(cat "${R}/seen-db")"
+[[ "$(cat "${R}/seen-db")" == "${dbpw}" ]] || fail "the child got a different DB password than .env holds"
+[[ -z "$(cat "${R}/seen-other")" ]] || fail "another variable of .env reached the child"
+! grep -qF "${dbpw}" "${R}/out" || fail "the DB password was printed"
 ok "run-experiment-local.sh passes the credentials on unchanged and runs nothing"
+
+# --- 68: the one-shots take the password from .env; reconcile reads the console log of run/ ---
+for name in null_out_empty_user_attributes reconcile_page_canonical_ids; do
+    R="$(new_root)"
+    mkdir -p "${R}/bin/db/one-shots" "${R}/run/logs"
+    cp "${REPO_ROOT}/bin/db/one-shots/${name}.sh" "${R}/bin/db/one-shots/"
+    env_line POSTGRES_PASSWORD "${TRICKY//MARKER/${R}/pwned}" > "${R}/.env"
+    printf "WARN x WHERE canonical_id='01ARZ3NDEKTSV4RRFFQ69G5FAV' AND current_slug='StalePage' x\n" > "${R}/run/logs/wikantik.out"
+    printf '#!/bin/bash\nprintf "%%s" "$PGPASSWORD" > "%s/seen-db"\n' "${R}" > "${R}/shim/psql"
+    chmod +x "${R}/shim/psql"
+    rc=0; env -u PGPASSWORD PATH="${R}/shim:${PATH}" bash "${R}/bin/db/one-shots/${name}.sh" >"${R}/out" 2>&1 </dev/null || rc=$?
+    [[ "${rc}" == 0 ]] || fail "${name}.sh failed (rc=${rc}): $(cat "${R}/out")"
+    [[ ! -e "${R}/pwned" ]] || fail "${name}.sh ran the password as shell code"
+    [[ "$(cat "${R}/seen-db" 2>/dev/null)" == "${TRICKY//MARKER/${R}/pwned}" ]] || fail "${name}.sh did not give psql the password of .env"
+    ! grep -qF 'pa=ss' "${R}/out" || fail "${name}.sh printed the password"
+    [[ "${name}" != reconcile_page_canonical_ids ]] || grep -qF 'current_slug=StalePage' "${R}/out" \
+        || fail "reconcile did not read run/logs/wikantik.out by default: $(cat "${R}/out")"
+    ok "${name}.sh takes the password from .env"
+done
+
+# --- 69: seed-loadtest-data.sh takes the password from .env and the libraries from the WAR ---
+for lib in run/Wikantik.war.unpacked/WEB-INF/lib wikantik-war/target/Wikantik/WEB-INF/lib; do
+    R="$(new_root)"
+    mkdir -p "${R}/loadtest" "${R}/wikantik-util/target" "${R}/${lib}"
+    cp "${REPO_ROOT}/loadtest/seed-loadtest-data.sh" "${R}/loadtest/"
+    touch "${R}/wikantik-util/target/wikantik-util-1.jar" "${R}/${lib}/bcrypt-1.jar" "${R}/${lib}/bytes-1.jar"
+    env_line POSTGRES_PASSWORD "${TRICKY//MARKER/${R}/pwned}" > "${R}/.env"
+    printf 'test.user.password=tp\ntest.api.key=k\n' > "${R}/test.properties"
+    printf '#!/bin/bash\nprintf "%%s" "$2" > "%s/classpath"\necho HASH\n' "${R}" > "${R}/shim/java"
+    printf '#!/bin/bash\nprintf "%%s" "$PGPASSWORD" > "%s/seen-db"\ncat >/dev/null\n' "${R}" > "${R}/shim/psql"
+    chmod +x "${R}/shim/"*
+    rc=0; env -u POSTGRES_PASSWORD -u POSTGRES_USER -u POSTGRES_DB HOME="${R}" PATH="${R}/shim:${PATH}" \
+        bash "${R}/loadtest/seed-loadtest-data.sh" >"${R}/out" 2>&1 </dev/null || rc=$?
+    [[ "${rc}" == 0 ]] || fail "seed-loadtest-data.sh failed with libraries in ${lib} (rc=${rc}): $(cat "${R}/out")"
+    [[ ! -e "${R}/pwned" ]] || fail "seed-loadtest-data.sh ran the password as shell code"
+    [[ "$(cat "${R}/seen-db")" == "${TRICKY//MARKER/${R}/pwned}" ]] || fail "seed-loadtest-data.sh changed the password of .env"
+    [[ "$(cat "${R}/classpath")" == *"${R}/${lib}/bcrypt-1.jar"*"${R}/${lib}/bytes-1.jar"* ]] \
+        || fail "seed-loadtest-data.sh did not use the libraries in ${lib}: $(cat "${R}/classpath")"
+    ok "seed-loadtest-data.sh: password from .env, libraries from ${lib}"
+done
 
 # --- 66: apply-privacy-policy.sh writes the contact address as text ---
 R="$(new_root)"

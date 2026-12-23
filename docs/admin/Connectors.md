@@ -440,7 +440,7 @@ the scheduler. Failures still show up: the run's `status` is `failed` with
 `error` text, and the connector-specific log line explains why (e.g. "token
 lookup failed — skipping sync"). Check `GET
 /admin/connectors/{id}/runs?limit=20` first, then the connector's `LOG.warn`
-lines in `catalina.out`.
+lines in the application log (`wikantik.log`, or `docker logs`).
 
 **Creating/updating a connector returns 422 on a field named `token` (or
 `client_secret`, `api_token`, `refresh_token`, `password`, `secret`)**

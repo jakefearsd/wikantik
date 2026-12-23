@@ -3,7 +3,7 @@
 # run-experiment-local.sh — thin wrapper that invokes
 # bin/run-embedding-experiment.sh with credentials sourced from the
 # operator's local config:
-#   - DB password from tomcat/tomcat-11/conf/Catalina/localhost/ROOT.xml
+#   - DB password: POSTGRES_PASSWORD in the repo's .env
 #   - testbot login / password from test.properties
 #
 # Usage:
@@ -14,7 +14,7 @@
 #
 # All flags after the script name are forwarded to
 # bin/run-embedding-experiment.sh, which this script exec's (its exit status is ours).
-# Exits 1 when test.properties, the Tomcat context file or the DB password is missing.
+# Exits 1 when test.properties, .env or the DB password is missing.
 # Exports DB_PASSWORD, WIKI_USER and WIKI_PASSWORD for the child only; writes no files.
 
 set -euo pipefail
@@ -33,17 +33,16 @@ if [[ ! -f test.properties ]]; then
     exit 1
 fi
 
-CONTEXT_XML="tomcat/tomcat-11/conf/Catalina/localhost/ROOT.xml"
-if [[ ! -f "${CONTEXT_XML}" ]]; then
-    echo "${CONTEXT_XML} missing — first-time deploy required (run bin/deploy-local.sh)" >&2
+if [[ ! -f .env ]]; then
+    echo ".env missing — first-time setup required (run bin/deploy-local.sh)" >&2
     exit 1
 fi
 
-DB_PASSWORD=$(grep -oE 'password="[^"]+"' "${CONTEXT_XML}" | head -1 \
-              | sed -E 's/password="([^"]+)"/\1/' \
-              | sed -e 's/&quot;/"/g' -e 's/&lt;/</g' -e 's/&gt;/>/g' -e 's/&amp;/\&/g')
+# Sourced in a subshell, so no other variable of .env reaches the child.
+# shellcheck disable=SC1091
+DB_PASSWORD="$(set +eu; unset POSTGRES_PASSWORD; . ./.env >/dev/null 2>&1; printf '%s' "${POSTGRES_PASSWORD:-}")"
 if [[ -z "${DB_PASSWORD}" ]]; then
-    echo "Could not extract DB password from ${CONTEXT_XML}" >&2
+    echo "POSTGRES_PASSWORD is not set in .env" >&2
     exit 1
 fi
 

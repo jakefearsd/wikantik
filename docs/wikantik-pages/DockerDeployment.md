@@ -18,18 +18,18 @@ summary: 'Deploy Wikantik with Docker Compose: PostgreSQL + pgvector, .env confi
 
 > 🌐 **Product overview:** [Self-hosting & backup on wikantik.com](https://www.wikantik.com/enterprise/self-hosting-and-backup.html) — a plain-language walkthrough for readers and AI agents.
 
-Wikantik is deployed as a Docker Compose stack: PostgreSQL with pgvector, the Wikantik application on Tomcat 11, and, in the production overlay, a backup sidecar. The repository ships the real artifacts (`Dockerfile`, `docker-compose*.yml`, `docker/`), so do not hand-write compose files. This page is a summary; the operator reference is `docs/admin/DockerDeployment.md` in the repository, with `docs/admin/BackupAndRecovery.md` for backups and `docs/admin/CloudDeployment.md` for the AWS/GCP VM overlay.
+Wikantik is deployed as a Docker Compose stack: PostgreSQL with pgvector, the Wikantik application (with its embedded Tomcat), and, in the production overlay, a backup sidecar. The repository ships the real artifacts (`Dockerfile`, `docker-compose*.yml`, `docker/`), so do not hand-write compose files. This page is a summary; the operator reference is `docs/admin/DockerDeployment.md` in the repository, with `docs/admin/BackupAndRecovery.md` for backups and `docs/admin/CloudDeployment.md` for the AWS/GCP VM overlay.
 
 ## 1. What Ships
 
-**The image.** The `Dockerfile` is multi-stage. It builds the WAR (including the React frontend) in `maven:3.9-eclipse-temurin-25`, then runs it on `tomcat:11.0.27-jdk25-temurin` (Tomcat 11, Java 25). The WAR is unzipped as the ROOT context, so the wiki answers at `http://host:8080/`. The PostgreSQL JDBC driver is downloaded from Maven Central at build time (`ARG POSTGRES_JDBC_VERSION`, currently 42.7.14, which must match `<postgresql-jdbc.version>` in the root `pom.xml`). The image also carries the database migrations (`bin/db/`) and the default pages from `docs/wikantik-pages/`. Defaults: `CATALINA_OPTS="-Djava.security.egd=file:/dev/./urandom -XX:MaxRAMPercentage=70.0 --add-modules=jdk.incubator.vector"` and `LANG=en_US.UTF-8`. The container healthcheck is `curl -fsS http://localhost:8080/api/health`.
+**The image.** The `Dockerfile` is multi-stage. It builds the WAR (including the React frontend) in `maven:3.9-eclipse-temurin-25`, then runs it on `eclipse-temurin:25-jdk` (a JDK, so `docker exec ... jcmd 1 ...` works). Tomcat and the PostgreSQL JDBC driver are inside the WAR. The WAR is unpacked into `/opt/wikantik/app`, the settings folder is `/opt/wikantik/conf`, and `wikantik-run.sh` starts the wiki, which answers at `http://host:8080/`. The image also carries the database migrations (`bin/db/`) and the default pages from `docs/wikantik-pages/`. Defaults: `CATALINA_OPTS="-Djava.security.egd=file:/dev/./urandom -XX:MaxRAMPercentage=70.0 -XX:+ExitOnOutOfMemoryError --add-modules=jdk.incubator.vector"` and `LANG=en_US.UTF-8`. The container healthcheck is `curl -fsS http://localhost:8080/api/health`.
 
 **The services.**
 
 | Service | Image | Role |
 |---------|-------|------|
 | `db` | `pgvector/pgvector:pg18` | PostgreSQL with the `vector` extension: users, groups, policy grants, Knowledge Graph, embeddings, page metadata, `schema_migrations` |
-| `wikantik` | `wikantik:latest` | Tomcat 11 / JDK 25 running the wiki |
+| `wikantik` | `wikantik:latest` | The wiki on JDK 25 (embedded Tomcat 11) |
 | `backup` | `postgres:18-alpine` | Scheduled `pg_dump` and page-tree tarball (production overlay) |
 
 The production overlay bundles no embedding service. Production embeds on the shared GPU inference host: set `WIKANTIK_EMBEDDING_BASE_URL` in `.env` to a name that resolves from the container (for example `http://inference.lan:11434`). If the embedding endpoint is unreachable, retrieval falls back to BM25.
@@ -51,7 +51,7 @@ On a fresh database the entrypoint prints the first-login banner: log in as `adm
 
 ## 2. Configuration
 
-There are no `jspwiki_*` environment variables any more. Compose passes `.env` to the `wikantik` service, and on every start `docker/entrypoint.sh` renders three files from the container environment: `wikantik-custom.properties` (in Tomcat's `lib/`), `conf/Catalina/localhost/ROOT.xml` (the JNDI DataSource `jdbc/WikiDatabase`) and `wikantik-mcp.properties`. It then applies any pending database migrations and starts Tomcat. To change configuration, edit `.env` and redeploy; never edit files inside a running container.
+There are no `jspwiki_*` environment variables any more. Compose passes `.env` to the `wikantik` service, and on every start `docker/entrypoint.sh` renders two files from the container environment: `wikantik-custom.properties` and `wikantik-mcp.properties`, both in `/opt/wikantik/conf`. It then applies any pending database migrations and starts the wiki, which builds its connection pool from the `POSTGRES_*` variables. The HTTP access log is `/opt/wikantik/logs/access.<date>.log` (not on a volume). To change configuration, edit `.env` and redeploy; never edit files inside a running container.
 
 | Variable | Default | Effect |
 |----------|---------|--------|

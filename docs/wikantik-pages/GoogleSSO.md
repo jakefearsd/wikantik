@@ -161,7 +161,7 @@ wikantik.sso.claimMapping.loginName = email
 *   **Redirect URI:** register `wikantik.baseURL` + `/sso/callback` in the Google Cloud Console. It must match exactly, so `wikantik.baseURL` has to be the public HTTPS origin; a `redirect_uri_mismatch` error means one of the two is wrong.
 *   **Login name:** Google sends no `preferred_username` claim, so map the login name to `email` as above. Without that mapping the wiki login name ends up as the numeric `sub`.
 *   **Identity binding:** as Section IV advises, Wikantik links an IdP identity to a local account on `sub` by default (`wikantik.sso.identityClaim`). Auto-provisioned profiles carry an `sso.subject` marker, and SSO never adopts an existing local account of the same name; the login is refused instead.
-*   **Sessions:** the container's Tomcat context sets cookies to `SameSite=Lax`, not `Strict`, so the session survives the cross-site return from Google to `/sso/callback`. A successful SSO login rotates the HTTP session.
+*   **Sessions:** the wiki sets cookies to `SameSite=Lax`, not `Strict`, so the session survives the cross-site return from Google to `/sso/callback`. A successful SSO login rotates the HTTP session.
 *   **Docker:** set the `WIKANTIK_SSO_*` variables (for example `WIKANTIK_SSO_ENABLED=true` and `WIKANTIK_SSO_CLAIM_LOGIN_NAME=email`) in the deployment's `.env`; `docker/entrypoint.sh` renders them into the properties above. See [Docker Deployment](DockerDeployment).
 *   **Failure mode to know:** if every login ends at `/login?error=sso_redirect_failed`, look in the boot log for an `OIDC discovery self-check FAILED` line. It means the host cannot reach the discovery URL (egress, DNS or TLS), because pac4j fetches the discovery document lazily on the first login attempt.
 

@@ -1,6 +1,7 @@
 target/
 .git/
 tomcat/
+run/
 .idea/
 *.iml
 **/node_modules/
@@ -8,6 +9,8 @@ backups/
 .worktrees/
 .claude/
 docs/superpowers/
+# This checkout's own page history; the pages themselves are the image's starter content.
+docs/wikantik-pages/**/OLD/
 WEB-INF/
 wiki.zip
 .mcp.json

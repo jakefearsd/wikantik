@@ -28,9 +28,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Wire-level Cargo IT for the {@code list_retrieval_queries} admin-MCP tool.
+ * Wire-level IT for the {@code list_retrieval_queries} admin-MCP tool.
  *
- * <p>Proves end-to-end (Cargo Tomcat + real Postgres) that the tool is:</p>
+ * <p>Proves end-to-end (running wiki + real Postgres) that the tool is:</p>
  * <ol>
  *   <li>Registered and discoverable via {@code tools/list}.</li>
  *   <li>Callable via {@code tools/call}, returning a well-formed

@@ -2784,7 +2784,7 @@ Signs in with a login name and password. On success the response sets the sessio
 
 Ends the session: invalidates it and clears the remember-me cookie. The response also carries a Clear-Site-Data header for the browser's storage; cookies of other sites on the domain are left alone.
 
-**Auth:** `anonymous` (Always succeeds, signed in or not. (web.xml also lists /api/auth/logout, but only to attach the Clear-Site-Data filter.)). **Rate tier:** `standard`. **Served by:** `AuthResource`, mapped at `/api/auth/*`.
+**Auth:** `anonymous` (Always succeeds, signed in or not. The response carries the Clear-Site-Data header.). **Rate tier:** `standard`. **Served by:** `AuthResource`, mapped at `/api/auth/*`.
 
 **Parameters**
 

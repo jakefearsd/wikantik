@@ -54,6 +54,6 @@ public final class CatalogueModel {
     /** One catalogue file: a titled group of endpoints. */
     public record Area( String area, int order, String intro, List< Endpoint > endpoints, String file ) {}
 
-    /** One {@code exclusions.json} entry: a web.xml pattern deliberately not catalogued. */
+    /** One {@code exclusions.json} entry: a served url-pattern deliberately not catalogued. */
     public record Exclusion( String pattern, String reason ) {}
 }

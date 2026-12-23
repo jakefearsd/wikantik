@@ -97,9 +97,9 @@ Parallel IT execution is supported ONLY through `bin/run-tests.sh --parallel N` 
 
 The shared embedder (one container on 11435, used only by `wikantik-it-test-dense`) is NOT per-module: a bare `mvn -pl …` failsafe run of that module skips its setup and fails at `@BeforeAll` — start it by hand or use `bin/run-tests.sh --module dense`.
 
-### Local Deployment (Tomcat 11)
+### Local Deployment
 
-Local Tomcat lives at `tomcat/tomcat-11` (gitignored, created by `deploy-local.sh`; ROOT context). Use it for running and testing — do not use Cargo. Its config is `lib/wikantik-custom.properties` and `conf/Catalina/localhost/ROOT.xml`.
+The local wiki (Spring Boot, embedded Tomcat) runs from `run/` (gitignored, created by `bin/deploy-local.sh`): settings in `run/conf/`, logs in `run/logs/`, database settings in `.env`. `bin/local-app.sh start|stop|restart|status` controls it.
 
 First-time setup on a fresh clone, and running migrations by hand (e.g. against production): `local-setup` skill.
 
@@ -111,10 +111,10 @@ First-time setup on a fresh clone, and running migrations by hand (e.g. against 
 
 ```bash
 mvn clean install -DskipTests -T 1C
-bin/redeploy.sh    # shutdown + rotate catalina.out + swap WAR + startup
+bin/redeploy.sh    # stop + install WAR + migrate + start
 ```
 
-`bin/redeploy.sh` runs the pending migrations but does **not** re-run template materialisation, secrets validation, Tomcat-upgrade snapshots or dev-user seeding: for first-time setup, Tomcat upgrades, or anything touching `wikantik-custom.properties` / `ROOT.xml`, run `bin/deploy-local.sh`.
+`bin/redeploy.sh` runs the pending migrations but does **not** create settings files or seed dev users: that is `bin/deploy-local.sh`. After editing `run/conf/`, `bin/local-app.sh restart`.
 
 ### Code Quality
 - Apache RAT (`mvn apache-rat:check`) is informational only, red everywhere: a red run is not a regression to chase.
@@ -147,6 +147,7 @@ What each module is and holds: [ProjectReference](docs/developer/ProjectReferenc
 - `SyncOrchestrator.poll()` (connectors) never throws — load-bearing. SCIM Groups never grant Admin.
 - `wikantik-agent-reports` and `wikantik-insights` depend on neither `wikantik-api` nor `wikantik-main`.
 - `wikantik-ontology` is kept by decision.
+- **No `web.xml`** (ADR-0012). Register a servlet or filter in `com.wikantik.boot.WikiServlets`/`WikiFilters` (filter order = call order) **and** in `wikantik-war/src/main/surface/container-surface.json` (`ContainerSurfaceTest`). Spring stays inside `com.wikantik.boot` until a later stage decides otherwise.
 - A new **admin MCP** tool must be added to `wikantik-mcp-instructions.txt` **and** `McpProtocolIT.EXPECTED_TOOLS` (else `InstructionsRegistryDriftTest`/`McpInstructionsDriftIT`/`McpProtocolIT` fail).
 
 Every agent-facing surface (endpoint, module, protocol, auth): [ProjectReference](docs/developer/ProjectReference.md#agent-facing-surface-summary).
@@ -172,7 +173,7 @@ Every agent-facing surface (endpoint, module, protocol, auth): [ProjectReference
 - **`ini/wikantik.properties` is the complete reference.** Every `wikantik.*` key the code reads is declared there, uncommented, with its explicit default, a description and a `Type:` line (`mcp.*` → `wikantik-mcp.properties`, `tools.*` → `wikantik-tools.properties`). `ConfigSurfaceDriftTest` fails the build on any drift — the violation kinds are in [ProjectReference](docs/developer/ProjectReference.md#configsurfacedrifttest-violation-kinds).
 - **Adding a key:** declare it in the file first (section, description, `Type:`, explicit default), then read it in code with the same default. If the default is derived, leave the value blank, add `Blank means:`, and make the reader `isBlank()`-safe.
 - **Docs are generated:** `bin/config-reference.sh --write` regenerates `docs/ConfigurationReference.md` and the wiki page `WikantikConfigurationReference`; `ConfigReferenceRegressionTest` fails when they are stale. Never hand-edit them.
-- **HTTP API reference is generated:** `bin/api-reference.sh --write` renders wiki page `WikantikHttpApiReference` from `docs/api-reference/catalogue/*.json`; a new or changed `/api/` or `/tools/` `<url-pattern>` needs a catalogue entry (or a reason in `exclusions.json`) or `ApiReferenceDriftTest` fails. Never hand-edit the page.
+- **HTTP API reference is generated:** `bin/api-reference.sh --write` renders wiki page `WikantikHttpApiReference` from `docs/api-reference/catalogue/*.json`; a new or changed `/api/` or `/tools/` URL pattern needs a catalogue entry (or a reason in `exclusions.json`) or `ApiReferenceDriftTest` fails. Never hand-edit the page.
 - Security policy: `policy_grants` table (database-backed) or `WEB-INF/wikantik.policy` (file-based fallback). Schema: `bin/db/migrations/V*.sql` only.
 
 ### Active Design Documents

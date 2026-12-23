@@ -111,8 +111,8 @@
             <artifactId>properties-maven-plugin</artifactId>
           </plugin>
 
-          <!-- Stand up pgvector (wiki DB) + Authentik stack before Cargo boots
-               Tomcat, tear them all down after the ITs finish. -->
+          <!-- Stand up pgvector (wiki DB) + Authentik stack before the wiki
+               starts, tear them all down after the ITs finish. -->
           <plugin>
             <groupId>io.fabric8</groupId>
             <artifactId>docker-maven-plugin</artifactId>
@@ -210,7 +210,7 @@
                       <link>wikantik-authentik-redis-${project.artifactId}</link>
                       <link>wikantik-authentik-db-${project.artifactId}</link>
                     </links>
-                    <!-- Reach the wiki's Cargo Tomcat (on the host) for the SCIM push. -->
+                    <!-- Reach the wiki (on the host) for the SCIM push. -->
                     <extraHosts>
                       <extraHost>host.docker.internal:host-gateway</extraHost>
                     </extraHosts>
@@ -247,8 +247,8 @@
                       <link>wikantik-authentik-redis-${project.artifactId}</link>
                       <link>wikantik-authentik-db-${project.artifactId}</link>
                     </links>
-                    <!-- The worker executes the SCIM sync HTTP push to the wiki's Cargo
-                         Tomcat (on the host), so it must resolve host.docker.internal. -->
+                    <!-- The worker executes the SCIM sync HTTP push to the wiki
+                         (on the host), so it must resolve host.docker.internal. -->
                     <extraHosts>
                       <extraHost>host.docker.internal:host-gateway</extraHost>
                     </extraHosts>
@@ -310,11 +310,6 @@
                 </configuration>
               </execution>
             </executions>
-          </plugin>
-
-          <plugin>
-            <groupId>org.codehaus.cargo</groupId>
-            <artifactId>cargo-maven3-plugin</artifactId>
           </plugin>
         </plugins>
       </build>

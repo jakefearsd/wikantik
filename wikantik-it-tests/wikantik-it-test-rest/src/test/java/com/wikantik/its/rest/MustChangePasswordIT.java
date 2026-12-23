@@ -65,7 +65,7 @@ public class MustChangePasswordIT {
 
     // -----------------------------------------------------------------------
     // Cookie-jar helper — mirrors every other REST IT in this module.
-    // The web.xml marks the session cookie Secure; Java's InMemoryCookieStore
+    // The session cookie may be marked Secure; Java's InMemoryCookieStore
     // silently drops Secure cookies on plain http:// requests, so we remap the
     // lookup URI to https:// while still sending the actual request over http.
     // -----------------------------------------------------------------------
@@ -168,7 +168,13 @@ public class MustChangePasswordIT {
         assertTrue( gated.body().contains( "PASSWORD_CHANGE_REQUIRED" ),
                 "403 body must contain PASSWORD_CHANGE_REQUIRED: " + gated.body() );
 
-        // 4. Self-service password change through the allowlisted endpoint.
+        // 4a. Keeping the known default is refused, and the gate stays closed.
+        final HttpResponse< String > same = put( client, "/api/auth/profile",
+                GSON.toJson( Map.of( "currentPassword", "admin123", "newPassword", "admin123" ) ) );
+        assertEquals( 400, same.statusCode(), "The default password was accepted as the new one: " + same.body() );
+        assertEquals( 403, get( client, "/admin/users" ).statusCode(), "The gate opened without a new password" );
+
+        // 4b. Self-service password change through the allowlisted endpoint.
         final HttpResponse< String > change = put( client, "/api/auth/profile",
                 GSON.toJson( Map.of( "currentPassword", "admin123", "newPassword", NEW_PASSWORD ) ) );
         assertEquals( 200, change.statusCode(),

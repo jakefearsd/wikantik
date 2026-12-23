@@ -47,7 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Integration tests for {@code POST /admin/apikeys/bulk-action} against a
- * Cargo-deployed Tomcat instance.
+ * running wiki.
  *
  * <p>Creates a fresh API key via the existing generate endpoint, then
  * exercises the bulk-revoke endpoint in happy-path and partial-failure modes,

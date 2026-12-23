@@ -198,7 +198,7 @@ slot_logs() {
     local c="${NAME_OF[$1]:-}"
     RSSH_OUT=""
     if [[ -z "${c}" ]]; then return 0; fi
-    dssh "o=\$(docker logs --timestamps ${c} 2>&1) || exit 9; printf '%s\n' \"\${o}\" | grep -E 'Starting Servlet engine|Acquired the lease at epoch|Promoting at epoch|Server startup in' || true"
+    dssh "o=\$(docker logs --timestamps ${c} 2>&1) || exit 9; printf '%s\n' \"\${o}\" | grep -E 'Starting Servlet engine|Starting WikantikApplication|Started WikantikApplication in|Acquired the lease at epoch|Promoting at epoch|Server startup in' || true"
 }
 if [[ "${topo}" == bluegreen ]]; then
     figures=""; best=""
@@ -207,7 +207,8 @@ if [[ "${topo}" == bluegreen ]]; then
         s_ts=""; l_ts=""
         while read -r ts rest; do
             [[ -n "${ts:-}" ]] || continue
-            if [[ "${rest}" == *"Starting Servlet engine"* ]]; then s_ts="${ts}"; l_ts=""
+            # The first text is that of 2.9.26 and older.
+            if [[ "${rest}" == *"Starting Servlet engine"* || "${rest}" == *"Starting WikantikApplication"* ]]; then s_ts="${ts}"; l_ts=""
             elif [[ -n "${s_ts}" && -z "${l_ts}" && "${rest}" =~ (lease\ at\ epoch|Promoting\ at\ epoch) ]]; then l_ts="${ts}"; fi
         done <<<"${RSSH_OUT}"
         secs=""
@@ -234,8 +235,8 @@ if [[ "${topo}" == bluegreen ]]; then
     fi
 else
     slot_logs wikantik
-    startup="$(grep -m1 -oE 'Server startup in \[?[0-9]+\]? milliseconds' <<<"${RSSH_OUT}" || true)"
-    check WARN "boot-to-first-lease-read" "single mode: boot-to-health only; Tomcat reports '${startup:-unmeasured}'"
+    startup="$(grep -m1 -oE 'Server startup in \[?[0-9]+\]? milliseconds|Started WikantikApplication in [0-9.]+ seconds' <<<"${RSSH_OUT}" || true)"
+    check WARN "boot-to-first-lease-read" "single mode: boot-to-health only; the log reports '${startup:-unmeasured}'"
 fi
 
 # report

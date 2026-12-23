@@ -38,7 +38,7 @@ This cluster documents the development history of the Wikantik platform itself �
 - **[Test Driven Development (TDD)](TestDrivenDevelopment):** The mandatory TDD-first mandate: a failing test demonstrates every defect before a fix is written.
 - **[Hexagonal Architecture](HexagonalArchitecture):** Core wiki logic is decoupled from infrastructure (PostgreSQL, React, MCP) via manager and provider interfaces in `wikantik-api`.
 - **[Continuous Integration (CI)](ContinuousIntegration):** Tag-triggered `release.yml` on GitHub Actions builds the WAR (tests are run locally before tagging) and publishes `ghcr.io/jakefearsd/wikantik:<version>`. `quality-gates.yml` runs the static gates, shell tests and OSV scan on every push to `main`; the Java unit suite and coverage floors run only on the weekly schedule or a manual dispatch. The integration tests are **not** run in CI — they are the local pre-commit gate (see Test Strategy below). The nightly retrieval-quality run (nDCG/Recall/MRR) is an in-app scheduled job reporting at `/admin/retrieval-quality`, not a CI job.
-- **Database Migrations:** Every schema change ships a numbered idempotent `V<NNN>__description.sql` under `bin/db/migrations/`, applied by `migrate.sh` on every deploy and by the container entrypoint before Tomcat starts. Currently V001–V061; the migrations are the only schema definition.
+- **Database Migrations:** Every schema change ships a numbered idempotent `V<NNN>__description.sql` under `bin/db/migrations/`, applied by `migrate.sh` on every deploy and by the container entrypoint before the wiki starts. Currently V001–V061; the migrations are the only schema definition.
 
 ## Module Structure
 
@@ -69,7 +69,7 @@ Wikantik is a Maven multi-module reactor: 24 modules in the root `pom.xml` `<mod
 | `wikantik-extract-cli` | Standalone CLIs — entity extractor, derived-page ingester, corpus-divergence check |
 | `wikantik-war` | WAR packaging; bundles the React build, wires every servlet and filter, and hosts the architecture and config-drift tests |
 | `wikantik-wikipages` | Default wiki pages shipped with a fresh install |
-| `wikantik-it-tests` | Integration tests (Selenide, REST, Cargo-launched Tomcat + PostgreSQL + pgvector) |
+| `wikantik-it-tests` | Integration tests (Selenide, REST, the wiki started by `bin/wikantik-run.sh`, PostgreSQL + pgvector) |
 
 The module list above matches the root `pom.xml`; [WikantikArchitecture](WikantikArchitecture) explains the layering and dependency rules.
 
@@ -77,7 +77,7 @@ The module list above matches the root `pom.xml`; [WikantikArchitecture](Wikanti
 
 - **Unit tests** are JUnit 5 under each module's `src/test`. `TestEngine` builds a real engine for tests, and lightweight in-memory stubs (for example `StubPageManager`) avoid booting one.
 - **Database-backed tests run against a real database, not H2.** `@RequiresPostgres` plus `PostgresTestDb.createDataSource()` (from the `wikantik-jdbc` test-jar) give one `pgvector/pgvector:pg18` container per JVM with every migration in `bin/db/migrations/` applied. Without Docker these tests skip locally with a visible reason; CI passes `-Dtests.requireDocker=true` so a missing daemon fails the run. `FaultInjectingDataSource` proves multi-statement writes roll back, and `TestSchemaSingleSourceTest` forbids hand-written `CREATE TABLE` in tests.
-- **Integration tests** live under `wikantik-it-tests` and run only under the `integration-tests` profile. The default modules are `rest`, `sso`, `custom-jdbc` and `dense` (each with its own Tomcat and pgvector container); `scim-fullloop` is opt-in, and `wikantik-selenide-tests` is shared support code.
+- **Integration tests** live under `wikantik-it-tests` and run only under the `integration-tests` profile. The default modules are `rest`, `sso`, `custom-jdbc` and `dense` (each with its own wiki process and pgvector container); `scim-fullloop` is opt-in, and `wikantik-selenide-tests` is shared support code.
 - **The canonical pre-commit gate** is `bin/run-tests.sh --parallel 4`: it runs every unit test once, then the default IT modules in one parallel reactor with per-module reserved ports. Anything that can exceed about five minutes runs detached through `bin/agent-build.sh start|status|wait|tail`.
 - **Build flags:** use `-DskipTests`, never `-Dmaven.test.skip`, which also skips the `wikantik-main` test-jar the reactor needs.
 - **Ratchets:** per-module JaCoCo line-coverage floors (`mvn clean install -Pcoverage -DskipITs`, capped at 0.90), a PMD complexity baseline that only shrinks (`mvn pmd:check -Pcomplexity-gate`), ArchUnit tests (`DecompositionArchTest`, `JdbcAccessArchTest`) and a configuration drift test (`ConfigSurfaceDriftTest`), plus ESLint and Vitest thresholds for the frontend.

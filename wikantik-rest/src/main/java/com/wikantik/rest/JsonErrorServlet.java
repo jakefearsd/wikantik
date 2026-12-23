@@ -31,14 +31,14 @@ import java.util.Map;
 
 /**
  * Container error-page handler that returns a JSON body for any servlet error
- * dispatched here (wired in {@code web.xml} as the location of {@code <error-page>}
- * entries for 400/404/405/415/500). Replaces Tomcat's default HTML error pages
+ * dispatched here (wired in {@code WikiContainer} as the error page
+ * for 400/404/405/415/500). Replaces Tomcat's default HTML error pages
  * — which leak the {@code Apache Tomcat/<version>} footer and stack traces —
  * with a stable {@code {"error":true,"status":<code>,"message":"..."}} shape.
  *
  * <p>This also catches errors that occur BEFORE servlet dispatch (e.g. URI
  * validation rejecting encoded slashes or null bytes): Tomcat falls back to the
- * web.xml error-page mappings for container-level errors too.
+ * same error pages for container-level errors too.
  *
  * <p>Without it, Tomcat's HTML error pages (with the {@code Apache Tomcat/<version>} footer) would leak
  * through {@code /api/*} and {@code /admin/*} on malformed inputs (e.g.

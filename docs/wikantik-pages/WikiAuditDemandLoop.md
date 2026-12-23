@@ -162,7 +162,7 @@ Knowledge decays at two very different speeds across the corpus:
 ### Execution Procedure for Loop D2:
 1. Filter tool-practice clusters for pages where `verified_at` is missing or older than the freshness threshold (`wikantik.verification.stale_days`, or 12 months for external tool guides).
 2. **Verify against the external world (or repository source of truth)—never just re-read the prose:**
-   - For Wikantik codebase pages: grep `wikantik.properties`, `McpProtocolIT.EXPECTED_TOOLS`, `web.xml`, and `CHANGELOG.md` (see [[WhatToDoWhenANonExistentFunctionIsCited|What To Do When a Non-Existent Function Is Cited]]).
+   - For Wikantik codebase pages: grep `wikantik.properties`, `McpProtocolIT.EXPECTED_TOOLS`, `WikiServlets.java`, and `CHANGELOG.md` (see [[WhatToDoWhenANonExistentFunctionIsCited|What To Do When a Non-Existent Function Is Cited]]).
    - For external technology/model pages: perform live web research to verify current release numbers, deprecations, benchmarks, and pricing (escaping all currency with `\$`).
 3. Apply updates via `update_page`, validate with `verify_pages`, and stamp verification via `mark_page_verified(slugs=[...], verifier="jakefear")` (see [[VerifyingAnAgentGeneratedPage|Verifying an Agent-Generated Page]]).
 4. Notify search engines immediately via `ping_search_engines` (`IndexNow`).

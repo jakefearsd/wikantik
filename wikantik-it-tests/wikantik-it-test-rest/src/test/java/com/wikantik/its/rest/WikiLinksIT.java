@@ -100,7 +100,7 @@ class WikiLinksIT {
     }
 
     // -------------------------------------------------------------------------
-    // The web.xml sets <secure>true</secure> on the session cookie.
+    // The session cookie may be marked Secure.
     // Java's InMemoryCookieStore filters Secure cookies on plain http:// requests.
     // This wrapper fools the store into treating every URI as HTTPS so the
     // JSESSIONID cookie is always sent.

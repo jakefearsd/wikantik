@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Wire-level Cargo IT exercising the {@code /wikantik-admin-mcp} write surface
+ * Wire-level IT exercising the {@code /wikantik-admin-mcp} write surface
  * end-to-end: {@code write_pages → read_page → update_page → rename_page → delete_pages}.
  *
  * <p>Previously these tools were only referenced by {@link McpProtocolIT}'s

@@ -15,7 +15,7 @@ decided, and how to grant access to a single area, is in
 Every screen below calls a servlet under `/admin/*`, all protected by
 `AdminAuthFilter`. The routes are declared in
 `wikantik-frontend/src/main.jsx`; each servlet is mapped in
-`wikantik-war/src/main/webapp/WEB-INF/web.xml`.
+`wikantik-war/src/main/java/com/wikantik/boot/WikiServlets.java`.
 
 ## Overview
 
@@ -170,7 +170,7 @@ open a record, verify the hash chain, and export CSV.
 
 ## Admin endpoints without a screen
 
-These `/admin/*` servlets are registered in `web.xml` but have no route in the SPA.
+These `/admin/*` servlets are registered in `WikiServlets` but have no route in the SPA.
 Call them with `curl` as an administrator.
 
 | Endpoint | Servlet | Purpose |
@@ -187,6 +187,6 @@ Call them with `curl` as an administrator.
 | `/admin/insights/ingest` | `InsightsIngestResource` | search-visibility snapshot upload |
 | `/admin/collab/*` | `AdminCollabResource` | MultiEdit: `GET /admin/collab/drafts` lists collaborative drafts; `DELETE /admin/collab/drafts/{sessionId}` purges one |
 
-In total `web.xml` maps 27 `/admin/*` servlets under 33 URL patterns, and every one of
+In total `WikiServlets` maps 27 `/admin/*` servlets under 33 URL patterns, and every one of
 them is covered on this page. The module and servlet counts for the rest of the system
 are in [the architecture overview](../developer/Architecture.md).

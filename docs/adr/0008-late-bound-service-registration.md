@@ -1,6 +1,6 @@
 # ADR-0008: Late-bound service registration via EngineServiceRegistry
 
-**Status:** accepted (2026-07-02)
+**Status:** accepted (2026-07-02). [ADR-0012](0012-spring-boot-runtime.md) replaces the "no DI framework" sentence; the rest holds until a later migration stage changes how services are created.
 
 ## Context
 The wikantik-main decomposition (Phases 0–12, concluded 2026-05-14) left

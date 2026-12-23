@@ -337,7 +337,7 @@ public class DisplayNameLeakProbeIT {
 
     // ------------------------------------------------------------------ HTTP plumbing
 
-    /** One cookie jar = one browser session. The web.xml marks JSESSIONID Secure, so cookies are replayed as https. */
+    /** One cookie jar = one browser session. JSESSIONID may be marked Secure, so cookies are replayed as https. */
     private static final class Client {
         private final HttpClient http = HttpClient.newBuilder()
                 .followRedirects( HttpClient.Redirect.NORMAL )

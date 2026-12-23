@@ -110,7 +110,7 @@
         <artifactId>properties-maven-plugin</artifactId>
       </plugin>
 
-      <!-- Stand up PG + Keycloak before Cargo boots Tomcat (so the WAR
+      <!-- Stand up PG + Keycloak before the wiki starts (so it
            can fetch the OIDC discovery doc at startup) and tear them down after
            the ITs finish. -->
       <plugin>
@@ -172,7 +172,7 @@
                 <ports>
                   <port>${it-wikantik.keycloak.port}:8080</port>
                 </ports>
-                <!-- Keycloak calls the wiki's Cargo Tomcat (on the host) when a session ends: /sso/backchannel. -->
+                <!-- Keycloak calls the wiki (on the host) when a session ends: /sso/backchannel. -->
                 <extraHosts>
                   <extraHost>host.docker.internal:host-gateway</extraHost>
                 </extraHosts>
@@ -213,7 +213,7 @@
         <executions>
           <!-- Force-remove both containers this module starts, before the run.
                pg-stop is bound to post-integration-test, which Maven never
-               reaches when the build dies earlier (Cargo or Keycloak failing to
+               reaches when the build dies earlier (the wiki or Keycloak failing to
                start, a process kill) — so without this sweep the containers and
                their anonymous data volumes survive into the next run. This
                module redeclares exec-maven-plugin, which drops the parent's
@@ -234,7 +234,7 @@
           </execution>
           <!-- Generate the SP signing keystore for pac4j's SAML2Client, and DELETE
                any stale sp-metadata.xml first. The SP metadata embeds the dynamic
-               Cargo servlet port in its ACS URL; pac4j appends a fresh ACS to the
+               port of the wiki in its ACS URL; pac4j appends a fresh ACS to the
                existing file every run, so under run-tests.sh's non-clean `install`
                reuse the file accumulates stale dead-port ACS entries and the SAML
                response POST hits a refused port. Removing it forces a fresh ACS with
@@ -252,11 +252,6 @@
             </configuration>
           </execution>
         </executions>
-      </plugin>
-
-      <plugin>
-        <groupId>org.codehaus.cargo</groupId>
-        <artifactId>cargo-maven3-plugin</artifactId>
       </plugin>
     </plugins>
   </build>

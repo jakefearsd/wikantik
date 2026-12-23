@@ -10,7 +10,8 @@ ok()   { echo "ok: $*"; }
 
 TMP="$(mktemp -d)"
 RUN="${TMP}/target/app"
-cleanup() { [[ -f "${RUN}/pid" ]] && kill -9 "$(cat "${RUN}/pid")" 2>/dev/null; rm -rf "${TMP}"; }
+# "|| true": the process is usually gone by then, and under set -e a failing kill would end the trap, and the test, with 1.
+cleanup() { [[ ! -f "${RUN}/pid" ]] || kill -9 "$(cat "${RUN}/pid")" 2>/dev/null || true; rm -rf "${TMP}"; }
 trap cleanup EXIT
 mkdir -p "${TMP}/jdk/bin" "${TMP}/war/WEB-INF/lib"
 cat > "${TMP}/jdk/bin/java" <<'S'

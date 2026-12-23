@@ -10,8 +10,9 @@ ok()   { echo "ok: $*"; }
 SB="$(mktemp -d)"; SB="$(cd "${SB}" && pwd -P)"
 STARTED=()
 cleanup() {
-    [[ -f "${SB}/run/wikantik.pid" ]] && STARTED+=("$(cat "${SB}/run/wikantik.pid")")
-    local p; for p in "${STARTED[@]+"${STARTED[@]}"}"; do kill -9 "${p}" 2>/dev/null; done
+    # "|| true" below: most are gone by then, and under set -e a failing kill would end the trap, and the test, with 1.
+    [[ ! -f "${SB}/run/wikantik.pid" ]] || STARTED+=("$(cat "${SB}/run/wikantik.pid")")
+    local p; for p in "${STARTED[@]+"${STARTED[@]}"}"; do kill -9 "${p}" 2>/dev/null || true; done
     rm -rf "${SB:?}"; return 0
 }
 trap cleanup EXIT

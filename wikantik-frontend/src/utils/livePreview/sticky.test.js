@@ -16,6 +16,9 @@ import { livePreviewSpecs, activeLinesOf } from './ranges';
 import { stickyRangesOf, removeLineMarker, leaveLineMarker } from './sticky';
 import { collab, receiveUpdates, sendableUpdates } from '@codemirror/collab';
 import { linearCost, LINEAR_COST_TIMEOUT_MS } from '../../test/linearCost';
+import { parseWithoutTimeLimit } from '../../test/fullParse';
+
+parseWithoutTimeLimit();
 
 const context = { pageName: 'Sticky', attachments: [] };
 const DOC = 'Para one\n## Title\nAfter';

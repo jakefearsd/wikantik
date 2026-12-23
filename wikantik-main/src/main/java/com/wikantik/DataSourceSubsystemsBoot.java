@@ -39,9 +39,9 @@ import java.util.Properties;
  * <p>Extracted from {@link WikiEngine}, which still resolves every collaborator into the {@link WiringEnv} (it is the
  * approved {@code getManager} caller, DecompositionArchTest) and keeps the overridable
  * {@code dataSourceBootSteps} hook that tests use to inject a step. Invariants: no step looks anything up through
- * {@code getManager}; the Knowledge snapshot is assigned only after every step has run; and this object holds the
- * strong references that keep the citation and content-date event listeners alive (WikiEventManager holds listeners
- * weakly). Logs under the {@code WikiEngine} logger.</p>
+ * {@code getManager}; the Knowledge snapshot is assigned only after every step has run; and what a wiring returns is
+ * registered as a service, which also keeps the citation, content-date and featured event listeners alive
+ * (WikiEventManager holds listeners weakly). Logs under the {@code WikiEngine} logger.</p>
  */
 final class DataSourceSubsystemsBoot {
 
@@ -53,21 +53,6 @@ final class DataSourceSubsystemsBoot {
 
     private final WikiEngine engine;
     private final EngineSubsystems subsystems;
-
-    /** Citation subsystem wired holder; retains a strong ref to the event listener. */
-    private com.wikantik.citation.CitationWiringHelper.Wired citationWired;
-
-    /** Content-date wired holder; retains a strong ref to the event listener. */
-    @SuppressWarnings( "PMD.SingularField" ) // must stay a field: WikiEventManager holds listeners weakly
-    private com.wikantik.seo.ContentDateWiringHelper.Wired contentDateWired;
-
-    /** Featured pages wired holder; retains a strong ref to the invalidation listener. */
-    @SuppressWarnings( "PMD.SingularField" ) // must stay a field: WikiEventManager holds listeners weakly
-    private com.wikantik.featured.FeaturedWiringHelper.Wired featuredWired;
-
-    /** Agent field-report service behind the knowledge endpoint's {@code file_agent_report}; null while no
-     *  datasource is wired. A plain field (DecompositionArchTest R-2: not a manager). */
-    private volatile com.wikantik.agentreports.AgentReportService agentReportService;
 
     DataSourceSubsystemsBoot( final WikiEngine engine, final EngineSubsystems subsystems ) {
         this.engine = engine;
@@ -251,17 +236,19 @@ final class DataSourceSubsystemsBoot {
             // kept as a strong reference so the event listener is not garbage-collected out of WikiEventManager's
             // WeakHashMap.
             BootStep.abortRestOnFailure( "citations", env -> {
-                this.citationWired = com.wikantik.citation.CitationWiringHelper.wireCitations(
-                    engine, env.props(), env.dataSource(), env.pageManager(), env.filterManager(),
-                    made.structuralIndex, made.ontologyCoordinator );
+                engine.serviceRegistry().put( com.wikantik.citation.CitationWiringHelper.Wired.class,
+                    com.wikantik.citation.CitationWiringHelper.wireCitations(
+                        engine, env.props(), env.dataSource(), env.pageManager(), env.filterManager(),
+                        made.structuralIndex, made.ontologyCoordinator ) );
             } ),
 
             // The per-page content-changed date (sitemap lastmod / JSON-LD dateModified source).
             BootStep.abortRestOnFailure( "content-dates", env -> {
-                this.contentDateWired = com.wikantik.seo.ContentDateWiringHelper.wireContentDates(
-                    engine, env.props(), env.dataSource(), env.pageManager(),
-                    com.wikantik.render.subsystem.RenderingSubsystemBridge.fromLegacyEngine( engine ).filterManager(),
-                    env.pageRenamer() );
+                engine.serviceRegistry().put( com.wikantik.seo.ContentDateWiringHelper.Wired.class,
+                    com.wikantik.seo.ContentDateWiringHelper.wireContentDates(
+                        engine, env.props(), env.dataSource(), env.pageManager(),
+                        com.wikantik.render.subsystem.RenderingSubsystemBridge.fromLegacyEngine( engine ).filterManager(),
+                        env.pageRenamer() ) );
             } ),
 
             // HybridSearchService is registered by the hybrid-retrieval step; it is read straight from the registry
@@ -292,8 +279,8 @@ final class DataSourceSubsystemsBoot {
             // Agent field reports (file_agent_report on /knowledge-mcp). Null without a datasource; the tool then
             // answers "report store unavailable". A wiring failure must never stop the wiki.
             BootStep.continueOnFailure( "agent-reports", env ->
-                this.agentReportService = com.wikantik.agentreports.runtime.AgentReportsWiring.build(
-                    env.dataSource(), env.props() ),
+                engine.serviceRegistry().put( com.wikantik.agentreports.AgentReportService.class,
+                    com.wikantik.agentreports.runtime.AgentReportsWiring.build( env.dataSource(), env.props() ) ),
                 e -> LOG.warn( "agent-reports wiring failed (file_agent_report will answer unavailable): {}",
                     e.getMessage(), e ) ),
 
@@ -314,9 +301,10 @@ final class DataSourceSubsystemsBoot {
             // Featured pages: curation store, ranking, invalidation on page changes. A failure leaves the
             // [{FeaturedPages}] plugin without data and never stops the wiki.
             BootStep.continueOnFailure( "featured", env ->
-                this.featuredWired = com.wikantik.featured.FeaturedWiringHelper.wire(
-                    engine, env.props(), env.dataSource(), made.structuralIndex, env.pageManager(),
-                    env.filterManager(), env.pageRenamer() ),
+                engine.serviceRegistry().put( com.wikantik.featured.FeaturedWiringHelper.Wired.class,
+                    com.wikantik.featured.FeaturedWiringHelper.wire(
+                        engine, env.props(), env.dataSource(), made.structuralIndex, env.pageManager(),
+                        env.filterManager(), env.pageRenamer() ) ),
                 e -> LOG.warn( "featured pages wiring failed (continuing without it): {}", e.getMessage(), e ) ),
 
             // S3 telemetry for session-start context briefings; default on.
@@ -324,11 +312,6 @@ final class DataSourceSubsystemsBoot {
                 engine.setBriefingLogService( com.wikantik.knowledge.querylog.BriefingLogWiring.build( env.dataSource(), env.props() ) ) ),
 
             BootStep.abortRestOnFailure( "save-filters", env -> addDataSourceSaveFilters( env, made ) ) );
-    }
-
-    /** The agent field-report service, or {@code null} if it was not wired. */
-    com.wikantik.agentreports.AgentReportService agentReportService() {
-        return agentReportService;
     }
 
     /**

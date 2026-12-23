@@ -42,8 +42,10 @@ import '../test/asyncSelectionChange'; // a command's selection + focus: happy-d
 import { EditorView } from '@codemirror/view';
 import { StateEffect, EditorState } from '@codemirror/state';
 import { mountRealEditor, placeCaret, typeAtCaret, docOf, caretOf, until } from '../test/realEditorHarness';
-import { parseFully } from '../test/fullParse';
+import { parseFully, parseWithoutTimeLimit } from '../test/fullParse';
 import { getCommand } from '../test/commands';
+
+parseWithoutTimeLimit();
 
 const INITIAL = 'top\n\nsee [[P|a]] here\n\nend';
 const LINK = INITIAL.indexOf('[[');   // the link is [LINK, LINK_END)

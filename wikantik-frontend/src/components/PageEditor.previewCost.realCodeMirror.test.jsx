@@ -44,6 +44,9 @@ import { useAttachments } from '../hooks/useAttachments';
 import { useToast } from '../hooks/useToast';
 import { mountRealEditor, placeCaret, typeAtCaret, until } from '../test/realEditorHarness';
 import { tableGridPlugin } from '../utils/livePreview/tableGrid';
+import { parseWithoutTimeLimit } from '../test/fullParse';
+
+parseWithoutTimeLimit();
 
 const preview = () => document.querySelector('.editor-preview .article-prose').textContent;
 

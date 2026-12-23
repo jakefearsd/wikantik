@@ -19,36 +19,16 @@
 package com.wikantik;
 
 import com.wikantik.api.Release;
-import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.exceptions.ProviderException;
 import com.wikantik.api.exceptions.WikiException;
 import com.wikantik.api.managers.AttachmentManager;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.managers.ReferenceManager;
-import com.wikantik.api.managers.SystemPageRegistry;
 import com.wikantik.auth.AbstractJDBCDatabase;
-import com.wikantik.auth.AuthenticationManager;
-import com.wikantik.auth.AuthorizationManager;
-import com.wikantik.auth.UserManager;
-import com.wikantik.auth.acl.AclManager;
-import com.wikantik.auth.authorize.GroupManager;
-import com.wikantik.cache.CachingManager;
-import com.wikantik.content.PageRenamer;
-import com.wikantik.content.RecentArticlesManager;
-import com.wikantik.diff.DifferenceManager;
 import com.wikantik.event.WikiEngineEvent;
 import com.wikantik.filters.FilterManager;
-import com.wikantik.i18n.InternationalizationManager;
-import com.wikantik.plugin.PluginManager;
-import com.wikantik.render.RenderingManager;
 import com.wikantik.search.SearchManager;
-import com.wikantik.ui.CommandResolver;
-import com.wikantik.ui.progress.ProgressManager;
-import com.wikantik.url.URLConstructor;
-import com.wikantik.util.ClassUtil;
-import com.wikantik.util.TextUtil;
-import com.wikantik.variables.VariableManager;
 import jakarta.servlet.ServletContext;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -155,63 +135,16 @@ final class EngineBootstrap {
     }
 
     /**
-     *  Initializes every manager, on the calling thread, in dependency order. Any exception aborts
-     *  startup — see {@link #managerStartFailure}, whose specific diagnostics
-     *  rely on the checked exceptions declared here.
-     *
-     *  Initialization order matters due to dependencies between managers:
-     *  - Phase 1: Core infrastructure (CommandResolver, URLConstructor, CachingManager)
-     *  - Phase 2: Storage providers (PageManager, AttachmentManager) - depend on CachingManager
-     *  - Phase 3: Utility and security managers; the security managers (Auth*, UserManager, GroupManager)
-     *    need the JNDI context, and UserManager eagerly initializes its UserDatabase
-     *  - Phase 4: Dependent managers (Progress, Acl, InternationalizationManager, FilterManager, PageRenamer)
-     *  - Phase 5: RenderingManager (depends on FilterManager events)
-     *  - Phases 6 and 7: SystemPageRegistry and RecentArticlesManager
-     *  - Phase 8: ReferenceManager, which scans every page and attachment synchronously, so start-up
-     *    does not finish until the scan has; a provider that cannot list pages is only logged
-     *    (see {@link #initReferenceManager})
+     *  Creates and initializes every manager, on the calling thread, in the order {@link ManagerBeans} gives, and then
+     *  the reference manager, which scans every page and attachment synchronously, so start-up does not finish until
+     *  the scan has; a provider that cannot list pages is only logged (see {@link #initReferenceManager}). Any
+     *  exception aborts startup — see {@link #managerStartFailure}, whose specific diagnostics rely on the checked
+     *  exceptions declared here.
      */
     void initManagers( final Properties props ) throws Exception {
-        final String aclClassName = settings.properties().getProperty( Engine.PROP_ACL_MANAGER_IMPL, ClassUtil.getMappedClass( AclManager.class.getName() ).getName() );
-        final String urlConstructorClassName = TextUtil.getStringProperty( props, Engine.PROP_URLCONSTRUCTOR, "DefaultURLConstructor" );
-        final Class< URLConstructor > urlclass = ClassUtil.findClass( "com.wikantik.url", urlConstructorClassName );
-
-        // Phase 1: Core infrastructure
-        components.initComponent( CommandResolver.class, engine, props );
-        components.initComponent( urlclass.getName(), URLConstructor.class );
-        components.initComponent( CachingManager.class, engine, props );
-
-        // Phase 2: Storage providers
-        components.initComponent( PageManager.class, engine, props );
-        components.initComponent( AttachmentManager.class, engine, props );
-
-        // Phase 3: Utility managers and security managers (all on main thread)
-        components.initComponent( PluginManager.class, engine, props );
-        components.initComponent( DifferenceManager.class, engine, props );
-        components.initComponent( VariableManager.class, props );
-        components.initComponent( SearchManager.class, engine, props );
-        components.initComponent( AuthenticationManager.class );
-        components.initComponent( AuthorizationManager.class );
-        components.initComponent( UserManager.class );
-        components.initComponent( GroupManager.class );
-
-        // Phase 4: Managers that depend on earlier phases
-        components.initComponent( ProgressManager.class, engine );
-        components.initComponent( aclClassName, AclManager.class );
-        components.initComponent( InternationalizationManager.class, engine );
-        components.initComponent( FilterManager.class, engine, props );
-        components.initComponent( PageRenamer.class, engine, props );
-
-        // Phase 5: RenderingManager depends on FilterManager events.
-        components.initComponent( RenderingManager.class );
-
-        // Phase 6: SystemPageRegistry discovers template/system pages from classpath.
-        components.initComponent( SystemPageRegistry.class );
-
-        // Phase 7: RecentArticlesManager for article listing APIs and plugins.
-        components.initComponent( RecentArticlesManager.class );
-
-        // Phase 8: ReferenceManager scans all pages for cross-references.
+        for( final ManagerBeans.ManagerBean< ? > manager : ManagerBeans.inCreationOrder( engine, props ) ) {
+            components.install( manager );
+        }
         engine.initReferenceManager();
     }
 
@@ -231,9 +164,8 @@ final class EngineBootstrap {
                 final var pages = new ArrayList< Page >();
                 pages.addAll( pageManager.getAllPages() );
                 pages.addAll( attachmentManager.getAllAttachments() );
-                final String refMgrClassName = settings.properties().getProperty( Engine.PROP_REF_MANAGER_IMPL, ClassUtil.getMappedClass( ReferenceManager.class.getName() ).getName() );
 
-                components.initComponent( refMgrClassName, ReferenceManager.class, engine );
+                components.install( ManagerBeans.referenceManager( engine ) );
 
                 engine.serviceRegistry().get( ReferenceManager.class ).initialize( pages );
             }

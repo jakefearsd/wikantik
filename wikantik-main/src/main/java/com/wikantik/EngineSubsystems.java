@@ -178,13 +178,16 @@ final class EngineSubsystems {
     }
 
     /**
-     * A registry that already holds the engine's {@link com.wikantik.auth.identity.PublicIdentityHolder}: it must exist before
-     * any thread can ask for the {@code PublicIdentity} (the auth snapshot is built late in {@code initialize}, but callers
-     * such as the Lucene indexer's background thread may ask earlier), and the registry is not safe to write to from such a
-     * thread. Only {@code AuthSubsystemFactory} reads it; it is not a manager and has no {@code getManager} accessor.
+     * The registry for {@code engine}'s services, among the beans of the application {@code context} belongs to, if any.
+     * It already holds the engine itself, as the bean {@code wikiEngine} unless the application defines that one, and the
+     * engine's {@link com.wikantik.auth.identity.PublicIdentityHolder}, which must exist before any thread can ask for the
+     * {@code PublicIdentity}: the auth snapshot is built late in {@code initialize}, but callers such as the Lucene
+     * indexer's background thread may ask earlier. Only {@code AuthSubsystemFactory} reads the holder; it is not a manager
+     * and has no {@code getManager} accessor.
      */
-    static EngineServiceRegistry newServiceRegistry() {
-        final EngineServiceRegistry registry = new EngineServiceRegistry();
+    static EngineServiceRegistry newServiceRegistry( final WikiEngine engine, final ServletContext context ) {
+        final EngineServiceRegistry registry = EngineServiceRegistry.in( context );
+        registry.offer( "wikiEngine", engine );
         registry.put( com.wikantik.auth.identity.PublicIdentityHolder.class, new com.wikantik.auth.identity.PublicIdentityHolder() );
         return registry;
     }
@@ -209,7 +212,7 @@ final class EngineSubsystems {
     @SuppressWarnings( "unchecked" )
     < T > T lookup( final EngineServiceRegistry registry, final Class< T > manager ) {
         // 1. Service registry — O(1) exact-class lookup for all known types.
-        //    Returns non-null when the type has been registered by setManager / initComponent.
+        //    Returns non-null when the type has been registered by setManager or created at start-up.
         final T fromRegistry = registry.get( manager );
         if ( fromRegistry != null ) return fromRegistry;
 
@@ -228,8 +231,8 @@ final class EngineSubsystems {
 
         // Differentiate "known class, not yet registered (boot-ordering between
         // cross-manager getManager calls)" vs "genuinely unknown class". The former is
-        // expected during init — managers reach for siblings before all initComponent
-        // calls have finished — and produced 9000+ WARN lines on every boot. Only
+        // expected during init — managers reach for siblings before all of them
+        // have been created — and produced 9000+ WARN lines on every boot. Only
         // warn when the class isn't a known manager type at all.
         if ( ! isKnownManagerType( manager ) ) {
             LOG.warn( "getManager({}) returned null — class is not a known registered service type", manager.getName() );
@@ -243,7 +246,7 @@ final class EngineSubsystems {
      * Runs after {@code setManager} stored {@code clazz}: when a subsystem-owned manager is hot-swapped POST-BOOT
      * (e.g. by a unit test installing a mock), rebuilds the typed snapshot so callers reaching the subsystem directly
      * see the new value without a full re-init. During boot the snapshot is null and stays null: the partial registry
-     * would produce a snapshot with null fields that then poisons subsequent initComponent calls (RenderingManager
+     * would produce a snapshot with null fields that then poisons the managers created after it (RenderingManager
      * reads filterManager through the bridge; a stale cached snapshot would keep it null forever). The boot path
      * builds each snapshot at the correct moment via its factory.
      */
@@ -308,17 +311,20 @@ final class EngineSubsystems {
     }
 
     /**
-     *  Stashes the typed subsystem bundle on the ServletContext so servlets can reach the services without going
-     *  through getManager(Class). Skipped when running outside a servlet container OR when the Knowledge subsystem
+     *  Registers the typed subsystem bundle as a bean and stashes it on the ServletContext, if there is one, so servlets
+     *  can reach the services without going through getManager(Class). Skipped when the Knowledge subsystem
      *  didn't initialise (no datasource — e.g. unit-test engines built via TestEngine.setManager); RestServletBase
      *  then falls back to a synthetic bundle reading the legacy manager registry.
      */
-    void stashOn( final ServletContext servletContext ) {
-        if ( servletContext != null && coreSubsystem != null && knowledgeSubsystem != null ) {
+    void publishBundle( final ServletContext servletContext ) {
+        if ( coreSubsystem != null && knowledgeSubsystem != null ) {
             final WikiSubsystems subsystems = new WikiSubsystems(
                 coreSubsystem, persistenceSubsystem, authSubsystem, pageSubsystem,
                 renderingSubsystem, searchSubsystem, knowledgeSubsystem, pageGraphSubsystem );
-            servletContext.setAttribute( WikiSubsystems.SERVLET_CONTEXT_ATTRIBUTE, subsystems );
+            engine.serviceRegistry().put( WikiSubsystems.class, subsystems );
+            if ( servletContext != null ) {
+                servletContext.setAttribute( WikiSubsystems.SERVLET_CONTEXT_ATTRIBUTE, subsystems );
+            }
         }
     }
 

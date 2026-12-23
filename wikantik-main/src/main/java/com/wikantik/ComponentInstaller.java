@@ -26,8 +26,9 @@ import org.apache.logging.log4j.Logger;
 import java.util.Map;
 
 /**
- * Instantiates a class-mapped component, registers it in the engine's service registry and, if it is
- * {@link Initializable}, initializes it against the engine and its properties.
+ * Has a class-mapped component created as a bean of the engine and, if it is {@link Initializable}, initializes it
+ * against the engine and its properties. The component can be looked up while it is being initialized, but not in its
+ * own constructor.
  *
  * <p>Extracted from {@link WikiEngine}. Invariant: components go straight into the registry, never through
  * {@code setManager}, because {@code setManager} rebuilds subsystem snapshots and a snapshot built from a half-filled
@@ -50,28 +51,18 @@ final class ComponentInstaller {
         for( final Map.Entry< String, String > extraComponent : extraComponents.entrySet() ) {
             try {
                 LOG.info( "Registering on WikiEngine {} as {}", extraComponent.getKey(), extraComponent.getValue() );
-                initComponent( extraComponent.getKey(), Class.forName( extraComponent.getValue() ) );
+                install( new ManagerBeans.ManagerBean<>( Class.forName( extraComponent.getValue() ), extraComponent.getKey() ) );
             } catch( final Exception e ) {
                 LOG.error( "Unable to start {}", extraComponent.getKey(), e );
             }
         }
     }
 
-    < T > void initComponent( final Class< T > componentClass, final Object... initArgs ) throws Exception {
-        initComponent( componentClass.getName(), componentClass, initArgs );
-    }
-
-    < T > void initComponent( final String componentInitClass, final Class< T > componentClass, final Object... initArgs ) throws Exception {
-        final T component;
-        if( initArgs == null || initArgs.length == 0 ) {
-            component = ClassUtil.getMappedObject( componentInitClass );
-        } else {
-            component = ClassUtil.getMappedObject( componentInitClass, initArgs );
-        }
-        // Write directly to the service registry. Do NOT call setManager here — see the class Javadoc.
-        engine.serviceRegistry().put( componentClass, component );
-        if( Initializable.class.isAssignableFrom( component.getClass() ) ) {
-            ( ( Initializable )component ).initialize( engine, engine.getWikiProperties() );
+    < T > void install( final ManagerBeans.ManagerBean< T > bean ) throws Exception {
+        final T component = engine.serviceRegistry().create( bean.type(),
+            () -> ClassUtil.getMappedObject( bean.implementation(), bean.arguments() ) );
+        if( component instanceof Initializable initializable ) {
+            initializable.initialize( engine, engine.getWikiProperties() );
         }
     }
 }

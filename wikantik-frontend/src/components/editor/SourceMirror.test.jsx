@@ -3,6 +3,9 @@ import { render, act } from '@testing-library/react';
 import { EditorView } from '@codemirror/view';
 import SourceMirror, { CaretSourceMirror } from './SourceMirror';
 import { createEditorCursorStore } from '../../utils/editorCursorStore';
+import { parseWithoutTimeLimit } from '../../test/fullParse';
+
+parseWithoutTimeLimit();
 
 const TEXT = '# Title\n\nSome **bold** text.\n\n- item';
 const lines = (container) => [...container.querySelectorAll('.cm-line')];

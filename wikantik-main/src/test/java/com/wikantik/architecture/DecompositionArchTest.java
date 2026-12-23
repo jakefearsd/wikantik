@@ -23,13 +23,16 @@ import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import com.wikantik.WikiEngine;
+import com.wikantik.core.registry.EngineServiceRegistry;
+import org.springframework.beans.factory.BeanFactory;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.freeze.FreezingArchRule.freeze;
 
 /**
  * Architecture guards for the wikantik-main subsystem decomposition, including the
- * late-bound service registration path (see docs/adr/0008-late-bound-service-registration.md).
+ * service registration path (see docs/adr/0008-late-bound-service-registration.md and
+ * docs/adr/0013-services-are-spring-beans.md).
  *
  * <p>Each rule is wrapped in {@link com.tngtech.archunit.library.freeze.FreezingArchRule}
  * so existing violations are baselined into a violation store. New violations
@@ -71,8 +74,9 @@ class DecompositionArchTest {
      * Each phase of the decomposition burns down a subset. The migration
      * concluded at Phase 12 (2026-05-14) with getManager/setManager retained
      * as the stable service-locator API on the WikiEngine concrete class;
-     * this freeze is permanent, not transitional. Service storage moved to
-     * EngineServiceRegistry on 2026-07-02 (ADR-0008).</p>
+     * this freeze is permanent, not transitional. The services behind it are Spring
+     * beans since 2026-12-23 (ADR-0013); asking Spring for one instead is the same
+     * pattern, and {@link #only_the_registry_asks_the_bean_factory} forbids it.</p>
      */
     @ArchTest
     static final ArchRule no_new_get_manager_callers = freeze(
@@ -158,12 +162,11 @@ class DecompositionArchTest {
     /**
      * R-5: WikiEngine must not re-accrete late-bound service state.
      *
-     * <p>After the 2026-07-02 storage extraction, late-bound services live in
-     * {@link com.wikantik.core.registry.EngineServiceRegistry}. New services
-     * register via {@code engine.setManager(Type.class, impl)} from the owning
-     * *WiringHelper — never as a {@code mgr_*} field or {@code register*} setter on
-     * WikiEngine. This freezes that surface so the god class cannot silently regrow
-     * (it grew 1909 -> 2337 LOC after the original decomposition "completed").
+     * <p>Late-bound services are Spring beans, registered via
+     * {@code engine.setManager(Type.class, impl)} (or the engine's typed setter) from the owning
+     * *WiringHelper and kept by {@link EngineServiceRegistry} — never a {@code mgr_*} field or
+     * {@code register*} setter on WikiEngine. This freezes that surface so the god class cannot
+     * silently regrow (it grew 1909 -> 2337 LOC after the original decomposition "completed").
      * See docs/adr/0008-late-bound-service-registration.md.</p>
      */
     @ArchTest
@@ -171,8 +174,22 @@ class DecompositionArchTest {
         com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields()
             .that().areDeclaredInClassesThat().haveSimpleName( "WikiEngine" )
             .should().haveNameMatching( "mgr_.*" )
-            .as( "WikiEngine must hold no mgr_* service fields — store late-bound "
-               + "services in EngineServiceRegistry. See ADR-0008." );
+            .as( "WikiEngine must hold no mgr_* service fields — late-bound services are beans, "
+               + "registered through EngineServiceRegistry. See ADR-0008 and ADR-0013." );
+
+    /**
+     * R-5, whatever the field is called: WikiEngine holds its own collaborators (package {@code com.wikantik}), the
+     * registry and plain JDK values, so no service of a subsystem. The query log, the audit holder and five others were
+     * such fields until they became beans.
+     */
+    @ArchTest
+    static final ArchRule wikiengine_holds_no_service_fields =
+        com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields()
+            .that().areDeclaredIn( WikiEngine.class )
+            .should().haveRawType( com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage(
+                "com.wikantik", "com.wikantik.core.registry", "java..", "org.apache.logging.log4j" ) )
+            .as( "WikiEngine must hold no service in a field — register it through EngineServiceRegistry. "
+               + "See ADR-0013." );
 
     @ArchTest
     static final ArchRule wikiengine_has_no_register_setters =
@@ -181,4 +198,19 @@ class DecompositionArchTest {
             .should().haveNameMatching( "register[A-Z].*" )
             .as( "WikiEngine must expose no register* service setters — call "
                + "engine.setManager(Type.class, impl) from a *WiringHelper. See ADR-0008." );
+
+    /**
+     * R-6: Spring's bean factory is not a second service locator.
+     *
+     * <p>{@code getBean} would get around R-2 and R-4, and unlike {@code getManager} it creates what does not exist
+     * yet. So only {@link EngineServiceRegistry} may hold or call a bean factory or an application context; everything
+     * else is given its collaborators.</p>
+     */
+    @ArchTest
+    static final ArchRule only_the_registry_asks_the_bean_factory =
+        noClasses()
+            .that().doNotBelongToAnyOf( EngineServiceRegistry.class )
+            .should().dependOnClassesThat().areAssignableTo( BeanFactory.class )
+            .as( "only EngineServiceRegistry may use a Spring BeanFactory or ApplicationContext — "
+               + "services must receive collaborators via constructor injection. See ADR-0013." );
 }

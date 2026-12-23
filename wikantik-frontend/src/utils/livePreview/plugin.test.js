@@ -9,7 +9,9 @@ import { fireEvent } from '@testing-library/react';
 import { editorMarkdownConfig } from '../editorMarkdown';
 import { livePreview, setLivePreview } from './index';
 import { livePreviewPlugin, refreshLivePreview, blockField } from './plugin';
-import { parseFully } from '../../test/fullParse';
+import { parseFully, parseWithoutTimeLimit } from '../../test/fullParse';
+
+parseWithoutTimeLimit();
 
 vi.mock('../fences/drawFence', () => ({ drawFence: vi.fn(() => Promise.resolve('drawn')) }));
 const views = [];

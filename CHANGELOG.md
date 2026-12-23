@@ -6,6 +6,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Changed for developers: the engine's services are Spring beans, so a class that Spring creates can take `Engine`, `PageManager` and others in its constructor. `getManager` and `setManager` work as before (ADR-0013).
 - Changed for developers: the REST, SCIM, feed, attachment and health endpoints are Spring MVC controllers. An endpoint names its URLs on its class and is registered in `com.wikantik.boot.WikiControllers`; URLs and answers are as before.
 
 ## [2.10.0] - 2026-12-23

@@ -14,7 +14,9 @@ import { foldable, foldEffect, foldedRanges, syntaxTree } from '@codemirror/lang
 import { undo } from '@codemirror/commands';
 import { linkAt } from '../utils/linkInteraction';
 import CodeEditor, { minimalChange } from './CodeEditor';
-import { parseFully } from '../test/fullParse';
+import { parseFully, parseWithoutTimeLimit } from '../test/fullParse';
+
+parseWithoutTimeLimit();
 
 function mount(value) {
   const ref = createRef();

@@ -13,6 +13,9 @@ import { search, setSearchQuery, SearchQuery, findNext } from '@codemirror/searc
 import { editorMarkdownConfig } from '../editorMarkdown';
 import { livePreview, setLivePreview } from './index';
 import { linkCardField, closeLinkCard, requestLinkCard, requestLinkWrap, cardModelAt, cardModelOf } from './linkCard';
+import { parseWithoutTimeLimit } from '../../test/fullParse';
+
+parseWithoutTimeLimit();
 
 const context = { pageName: 'Here', attachments: ['pic.png'], loadEmbed: () => Promise.resolve({ state: 'missing' }) };
 const views = [];

@@ -137,6 +137,20 @@ class SurfaceCompareTest(unittest.TestCase):
                             or json.loads(body)['password'] == PASSWORD
                             for body in logins if body.startswith(b'{"')))
 
+    def test_deep_sends_every_method_to_every_servlet_url_and_its_variations(self):
+        a, b = self.stub(), self.stub()
+        run = self.run_script(a.url, b.url, '--deep')
+        self.assertEqual(0, run.returncode, run.stdout + run.stderr)
+        seen = [(m, p) for m, p, _, _ in a.seen]
+        for method in ('GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'TRACE'):
+            for path in ('/sparql', '/api/pages'):
+                self.assertIn((method, path), seen)
+        for path in ('/sparql/', '/api/pages/a/b/c', '/api/pages;x=1', '/api/pages/a%20b', '/api/pages/%C3%A4%C3%B6'):
+            for method in ('GET', 'POST', 'OPTIONS'):
+                self.assertIn((method, path), seen)
+        self.assertIn(b'{bad', [body for m, _, _, body in a.seen if m == 'DELETE'])
+        self.assertFalse([p for _, p in seen if p.startswith('/api/collab')], 'a long poll was opened')
+
     def test_missing_header_exits_1_and_is_named(self):
         def without(handler, body):
             status, headers, data = plain(handler, body)

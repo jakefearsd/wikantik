@@ -42,6 +42,9 @@ import { useAuth } from '../hooks/useAuth';
 import { useDraft } from '../hooks/useDraft';
 import { useAttachments } from '../hooks/useAttachments';
 import { useToast } from '../hooks/useToast';
+import { parseWithoutTimeLimit } from '../test/fullParse';
+
+parseWithoutTimeLimit();
 
 async function editorView() {
   render(

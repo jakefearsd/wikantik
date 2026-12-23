@@ -34,7 +34,8 @@ configured or wrapped away; together that was more code than the mapping and ada
 endpoints and their 150 test classes in the same step as the framework, with nothing left to compare against.
 
 Consequences. Spring types are used in the modules that hold controllers, which replaces ADR-0012's sentence that they
-stay in `com.wikantik.boot`. A URL pattern that the container cannot match (`{id}`, `/a/*/b`), a handler method without
+stay in `com.wikantik.boot`. `ControllerMapping` and `ControllerDispatcher` look controllers up in the application
+context; ADR-0013 allowed that to `EngineServiceRegistry` alone, and `DecompositionArchTest` now names these two as well. A URL pattern that the container cannot match (`{id}`, `/a/*/b`), a handler method without
 its annotation, and two controllers for one URL are refused when the application starts. `ContainerSurfaceTest` still
 compares every endpoint with `container-surface.json`, reading the controllers instead of the servlets, and fails for a
 controller nobody registered. `HttpContractTest` and `HttpContractIT` compare the answers with files recorded from the

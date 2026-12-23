@@ -24,6 +24,8 @@ import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import com.wikantik.WikiEngine;
 import com.wikantik.core.registry.EngineServiceRegistry;
+import com.wikantik.http.mvc.ControllerDispatcher;
+import com.wikantik.http.mvc.ControllerMapping;
 import org.springframework.beans.factory.BeanFactory;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -204,13 +206,15 @@ class DecompositionArchTest {
      *
      * <p>{@code getBean} would get around R-2 and R-4, and unlike {@code getManager} it creates what does not exist
      * yet. So only {@link EngineServiceRegistry} may hold or call a bean factory or an application context; everything
-     * else is given its collaborators.</p>
+     * else is given its collaborators. The two classes that lead a request to its controller are Spring MVC's side of
+     * the same thing (ADR-0014): they look up controllers, which are created at their first request, and no service.</p>
      */
     @ArchTest
     static final ArchRule only_the_registry_asks_the_bean_factory =
         noClasses()
-            .that().doNotBelongToAnyOf( EngineServiceRegistry.class )
+            .that().doNotBelongToAnyOf( EngineServiceRegistry.class, ControllerMapping.class, ControllerDispatcher.class )
             .should().dependOnClassesThat().areAssignableTo( BeanFactory.class )
-            .as( "only EngineServiceRegistry may use a Spring BeanFactory or ApplicationContext — "
-               + "services must receive collaborators via constructor injection. See ADR-0013." );
+            .as( "only EngineServiceRegistry, and Spring MVC's ControllerMapping and ControllerDispatcher, may use a Spring "
+               + "BeanFactory or ApplicationContext — "
+               + "services must receive collaborators via constructor injection. See ADR-0013 and ADR-0014." );
 }

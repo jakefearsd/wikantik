@@ -34,8 +34,6 @@ import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.pac4j.core.util.Pac4jConstants;
-import org.pac4j.oidc.profile.OidcProfile;
 
 import javax.security.auth.callback.CallbackHandler;
 import javax.security.auth.spi.LoginModule;
@@ -109,10 +107,10 @@ class SsoSessionBindingTest {
     }
 
     private void comesBackFromTheProvider( final String sid ) {
-        final OidcProfile profile = new OidcProfile();
+        final AssertionBuilder profile = AssertionBuilder.oidc();
         profile.setIdTokenString( new PlainJWT( new JWTClaimsSet.Builder().issuer( REALM ).subject( "alice-sub" )
                 .claim( "sid", sid ).issueTime( Date.from( SIGNED_IN ) ).build() ).serialize() );
-        browser.setAttribute( Pac4jConstants.USER_PROFILES, new LinkedHashMap<>( Map.of( "OidcClient", profile ) ) );
+        browser.setAttribute( SsoAssertion.SESSION_ATTRIBUTE, profile.build() );
         recognisedBy = SSOLoginModule.class;
     }
 
@@ -154,13 +152,12 @@ class SsoSessionBindingTest {
         assertFalse( signedIn() );
         assertEquals( SsoRefusal.ENDED, request.getAttribute( SsoRefusal.REQUEST_ATTRIBUTE ) );
         assertTrue( SsoSessions.of( request ).isEmpty() );
-        assertNull( browser.getAttribute( Pac4jConstants.USER_PROFILES ), "or the next request would sign in with it" );
+        assertNull( browser.getAttribute( SsoAssertion.SESSION_ATTRIBUTE ), "or the next request would sign in with it" );
     }
 
     @Test
     void aSamlSignInIsNotTied() throws Exception {
-        browser.setAttribute( Pac4jConstants.USER_PROFILES, new LinkedHashMap<>( Map.of( "SAML2Client",
-                new org.pac4j.saml.profile.SAML2Profile() ) ) );
+        browser.setAttribute( SsoAssertion.SESSION_ATTRIBUTE, AssertionBuilder.saml().build() );
         recognisedBy = SSOLoginModule.class;
         mgr.login( request );
 
@@ -168,12 +165,11 @@ class SsoSessionBindingTest {
         assertTrue( SsoSessions.of( request ).isEmpty() );
     }
 
-    /** With both kinds configured: pac4j carries every attribute into the renewed session, the old tie included. */
+    /** With both kinds configured: the callback carries every attribute into the renewed session, the old tie included. */
     @Test
     void aSamlSignInUntiesTheBrowserFromAnEarlierProviderSession() throws Exception {
         sessions.bind( browser, FROM );
-        browser.setAttribute( Pac4jConstants.USER_PROFILES, new LinkedHashMap<>( Map.of( "SAML2Client",
-                new org.pac4j.saml.profile.SAML2Profile() ) ) );
+        browser.setAttribute( SsoAssertion.SESSION_ATTRIBUTE, AssertionBuilder.saml().build() );
         recognisedBy = SSOLoginModule.class;
         mgr.login( request );
 

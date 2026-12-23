@@ -47,7 +47,7 @@ class SSOConfigBlankPropertiesTest {
 
         final SSOConfig cfg = new SSOConfig( p, "http://localhost/sso/callback" );
 
-        Assertions.assertTrue( cfg.getPac4jConfig().getClients().findAllClients().isEmpty(),
+        Assertions.assertTrue( cfg.clients().isEmpty(),
             "blank OIDC properties (declared but empty) must behave exactly like absent properties: no client built" );
     }
 
@@ -61,7 +61,7 @@ class SSOConfigBlankPropertiesTest {
 
         final SSOConfig cfg = new SSOConfig( p, "http://localhost/sso/callback" );
 
-        Assertions.assertTrue( cfg.getPac4jConfig().getClients().findAllClients().isEmpty(),
+        Assertions.assertTrue( cfg.clients().isEmpty(),
             "blank SAML properties (declared but empty) must behave exactly like absent properties: no client built" );
     }
 }

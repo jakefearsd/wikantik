@@ -46,6 +46,20 @@
       <wikantik.coverage.line.minimum>0.90</wikantik.coverage.line.minimum>
     </properties>
 
+    <!-- OpenSAML is published by its makers only; Maven Central comes first so that it is asked for nothing else. -->
+    <repositories>
+        <repository>
+            <id>central</id>
+            <url>https://repo.maven.apache.org/maven2</url>
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+        <repository>
+            <id>shibboleth-releases</id>
+            <url>https://build.shibboleth.net/maven/releases/</url>
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+    </repositories>
+
     <dependencies>
         <dependency>
             <groupId>${project.groupId}</groupId>
@@ -352,20 +366,21 @@
             </exclusions>
         </dependency>
 
+        <!-- Single sign-on: OpenID Connect. -->
         <dependency>
-            <groupId>org.pac4j</groupId>
-            <artifactId>pac4j-jakartaee</artifactId>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-oauth2-client</artifactId>
         </dependency>
 
         <dependency>
-            <groupId>org.pac4j</groupId>
-            <artifactId>pac4j-oidc</artifactId>
-            <optional>true</optional>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-oauth2-jose</artifactId>
         </dependency>
 
+        <!-- Single sign-on: SAML. Optional, so the WAR does not carry it; a deployment that uses it adds this artifact. -->
         <dependency>
-            <groupId>org.pac4j</groupId>
-            <artifactId>pac4j-saml</artifactId>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-saml2-service-provider</artifactId>
             <optional>true</optional>
         </dependency>
 
@@ -384,6 +399,13 @@
         <dependency>
             <groupId>com.sun.mail</groupId>
             <artifactId>jakarta.mail</artifactId>
+        </dependency>
+
+        <!-- MockHttpServletRequest and its session: the single sign-on conversations need a real renewed session. -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-test</artifactId>
+            <scope>test</scope>
         </dependency>
 
         <dependency>

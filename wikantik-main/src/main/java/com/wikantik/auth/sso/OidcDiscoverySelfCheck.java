@@ -30,13 +30,13 @@ import java.time.Duration;
 /**
  * Startup reachability probe for the OIDC provider's discovery document.
  * <p>
- * pac4j fetches the discovery document (e.g.
+ * The wiki fetches the discovery document (e.g.
  * {@code https://accounts.google.com/.well-known/openid-configuration})
  * <em>lazily</em>, on the first {@code /sso/login} request after boot — so when
  * this host cannot reach the identity provider, SSO fails only when a user tries
- * to log in, and the cause (a connect timeout deep inside pac4j) is buried in a
+ * to log in, and the cause (a connect timeout deep inside the sign-in) is buried in a
  * generic {@code sso_redirect_failed} redirect. That is exactly how a loss of
- * outbound network egress went unnoticed until a redeploy wiped pac4j's cached
+ * outbound network egress went unnoticed until a redeploy wiped the cached
  * metadata.
  * <p>
  * This probe runs the same fetch once at startup ({@link #checkAsync}, on a

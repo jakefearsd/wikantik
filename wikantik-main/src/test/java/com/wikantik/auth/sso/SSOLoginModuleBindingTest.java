@@ -31,14 +31,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
-import org.pac4j.core.profile.CommonProfile;
-import org.pac4j.core.util.Pac4jConstants;
 
 import javax.security.auth.Subject;
 import javax.security.auth.callback.CallbackHandler;
 import javax.security.auth.login.FailedLoginException;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -55,21 +52,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class SSOLoginModuleBindingTest {
 
-    private static HttpServletRequest requestWith( final Object profilesAttribute ) {
+    private static HttpServletRequest requestWith( final Object assertionAttribute ) {
         final HttpServletRequest request = HttpMockFactory.createHttpRequest();
         final HttpSession session = request.getSession();
-        Mockito.doReturn( profilesAttribute ).when( session ).getAttribute( Pac4jConstants.USER_PROFILES );
+        Mockito.doReturn( assertionAttribute ).when( session ).getAttribute( SsoAssertion.SESSION_ATTRIBUTE );
         return request;
     }
 
-    private static HttpServletRequest requestWithProfile( final CommonProfile profile ) {
-        final LinkedHashMap< String, org.pac4j.core.profile.UserProfile > profiles = new LinkedHashMap<>();
-        profiles.put( "OidcClient#" + profile.getId(), profile );
-        return requestWith( profiles );
+    private static HttpServletRequest requestWithProfile( final AssertionBuilder profile ) {
+        return requestWith( profile.build() );
     }
 
-    private static CommonProfile assertion( final String loginName, final String sub ) {
-        final CommonProfile profile = new CommonProfile();
+    private static AssertionBuilder assertion( final String loginName, final String sub ) {
+        final AssertionBuilder profile = AssertionBuilder.saml();
         profile.setId( sub == null ? loginName : sub );
         profile.addAttribute( "preferred_username", loginName );
         if( sub != null ) {
@@ -78,7 +73,7 @@ class SSOLoginModuleBindingTest {
         return profile;
     }
 
-    private static SSOLoginModule module( final TestEngine engine, final Subject subject, final CommonProfile profile,
+    private static SSOLoginModule module( final TestEngine engine, final Subject subject, final AssertionBuilder profile,
                                           final Map< String, ? > options ) {
         final SSOLoginModule module = new SSOLoginModule();
         module.initialize( subject, new WebContainerCallbackHandler( engine, requestWithProfile( profile ) ),
@@ -157,7 +152,7 @@ class SSOLoginModuleBindingTest {
         final UserDatabase db = engine.getManager( UserManager.class ).getUserDatabase();
         localAccount( db, "bind-oid-claim", "oid-123" );
         try {
-            final CommonProfile profile = assertion( "bind-oid-claim", "some-other-sub" );
+            final AssertionBuilder profile = assertion( "bind-oid-claim", "some-other-sub" );
             profile.addAttribute( "oid", "oid-123" );
             final Map< String, String > options = Map.of( SSOLoginModule.OPTION_IDENTITY_CLAIM, "oid" );
 
@@ -249,17 +244,17 @@ class SSOLoginModuleBindingTest {
     }
 
     @Test
-    void extractProfileReadsAPlainMapAsWellAsALinkedHashMap() {
-        final CommonProfile profile = assertion( "alice", "s" );
+    void onlyAnAssertionInTheSessionCountsAsOne() {
+        final SsoAssertion assertion = assertion( "alice", "s" ).build();
         final HttpSession session = Mockito.mock( HttpSession.class );
-        Mockito.doReturn( Map.of( "k", profile ) ).when( session ).getAttribute( Pac4jConstants.USER_PROFILES );
+        Mockito.doReturn( assertion ).when( session ).getAttribute( SsoAssertion.SESSION_ATTRIBUTE );
 
-        assertSame( profile, new SSOLoginModule().extractProfile( session ) );
+        assertSame( assertion, SsoAssertion.in( session ).orElseThrow() );
 
-        Mockito.doReturn( Map.of() ).when( session ).getAttribute( Pac4jConstants.USER_PROFILES );
-        assertNull( new SSOLoginModule().extractProfile( session ) );
-        Mockito.doReturn( "not a map" ).when( session ).getAttribute( Pac4jConstants.USER_PROFILES );
-        assertNull( new SSOLoginModule().extractProfile( session ) );
+        Mockito.doReturn( Map.of() ).when( session ).getAttribute( SsoAssertion.SESSION_ATTRIBUTE );
+        assertNull( SsoAssertion.in( session ).orElse( null ) );
+        Mockito.doReturn( "not an assertion" ).when( session ).getAttribute( SsoAssertion.SESSION_ATTRIBUTE );
+        assertNull( SsoAssertion.in( session ).orElse( null ) );
     }
 
     @Test
@@ -267,32 +262,32 @@ class SSOLoginModuleBindingTest {
         final SSOLoginModule m = new SSOLoginModule();
         m.initialize( new Subject(), Mockito.mock( CallbackHandler.class ), new HashMap<>(), new HashMap<>() );
 
-        final CommonProfile withClaim = new CommonProfile();
+        final AssertionBuilder withClaim = AssertionBuilder.saml();
         withClaim.setId( "the-id" );
         withClaim.addAttribute( "preferred_username", "claimed" );
-        assertEquals( "claimed", m.resolveLoginName( withClaim ) );
+        assertEquals( "claimed", m.resolveLoginName( withClaim.build() ) );
 
-        final CommonProfile withUsername = new CommonProfile();
+        final AssertionBuilder withUsername = AssertionBuilder.saml();
         withUsername.setId( "the-id" );
-        withUsername.addAttribute( Pac4jConstants.USERNAME, "uname" );
-        assertEquals( "uname", m.resolveLoginName( withUsername ) );
+        withUsername.addAttribute( "username", "uname" );
+        assertEquals( "uname", m.resolveLoginName( withUsername.build() ) );
 
-        final CommonProfile blankUsername = new CommonProfile();
+        final AssertionBuilder blankUsername = AssertionBuilder.saml();
         blankUsername.setId( "the-id" );
-        blankUsername.addAttribute( Pac4jConstants.USERNAME, "   " );
-        assertEquals( "the-id", m.resolveLoginName( blankUsername ), "a blank username does not count" );
+        blankUsername.addAttribute( "username", "   " );
+        assertEquals( "the-id", m.resolveLoginName( blankUsername.build() ), "a blank username does not count" );
     }
 
     @Test
     void aBlankClaimValueIsReturnedAsIsSoTheSafetyCheckRejectsItInsteadOfFallingBack() {
         final SSOLoginModule m = new SSOLoginModule();
         m.initialize( new Subject(), Mockito.mock( CallbackHandler.class ), new HashMap<>(), new HashMap<>() );
-        final CommonProfile profile = new CommonProfile();
+        final AssertionBuilder profile = AssertionBuilder.saml();
         profile.setId( "the-id" );
         profile.addAttribute( "preferred_username", " " );
-        profile.addAttribute( Pac4jConstants.USERNAME, "uname" );
+        profile.addAttribute( "username", "uname" );
 
-        assertEquals( " ", m.resolveLoginName( profile ) );
+        assertEquals( " ", m.resolveLoginName( profile.build() ) );
     }
 
     @ParameterizedTest

@@ -622,7 +622,7 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
                 com.wikantik.auth.sso.SSOLoginModule.OPTION_CLAIM_EMAIL, ssoConfig.getClaimEmail() );
             LOG.info( "SSO configuration initialized with callback URL: {}", callbackUrl );
 
-            // Fail-loud reachability probe: pac4j fetches the OIDC discovery document
+            // Fail-loud reachability probe: the wiki fetches the OIDC discovery document
             // lazily on the first /sso/login, so a loss of outbound egress to the IdP
             // otherwise surfaces only as a generic "could not start single sign-on" for
             // end users. Run the same fetch once at boot (async — never blocks startup)

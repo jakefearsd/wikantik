@@ -509,7 +509,7 @@ CLAUDE.md is capped at 30 KB (rules and map only). The descriptive and historica
 
 ### Security model (descriptive bullets)
 
-JAAS-based authentication and authorization. Fine-grained permissions: `view`, `comment`, `edit`, `modify`, `upload`, `rename`, `delete` (page); `createPages`, `createGroups`, `editPreferences`, `editProfile`, `login` (wiki). Database-backed policy grants (default role permissions in the `policy_grants` table, managed at `/admin/security`; always active when `wikantik.datasource` is configured, the default). Database-backed groups (`groups` + `group_members`, admin UI). Bootstrap admin override: `wikantik.admin.bootstrap` guarantees admin access during initial setup. NIST 800-63B password validation with common-password blocklist. Pluggable authentication (LDAP, database, container, SSO via pac4j).
+JAAS-based authentication and authorization. Fine-grained permissions: `view`, `comment`, `edit`, `modify`, `upload`, `rename`, `delete` (page); `createPages`, `createGroups`, `editPreferences`, `editProfile`, `login` (wiki). Database-backed policy grants (default role permissions in the `policy_grants` table, managed at `/admin/security`; always active when `wikantik.datasource` is configured, the default). Database-backed groups (`groups` + `group_members`, admin UI). Bootstrap admin override: `wikantik.admin.bootstrap` guarantees admin access during initial setup. NIST 800-63B password validation with common-password blocklist. Pluggable authentication (LDAP, database, container, SSO via Spring Security).
 
 ### Environment notes
 

@@ -28,8 +28,6 @@ import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.pac4j.core.util.Pac4jConstants;
-import org.pac4j.oidc.profile.OidcProfile;
 
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
@@ -142,16 +140,16 @@ class SsoSignOutTest {
 
     @Test
     void rememberKeepsTheIdTokenOfAnOidcProfileOnly() {
-        final OidcProfile oidc = new OidcProfile();
+        final AssertionBuilder oidc = AssertionBuilder.oidc();
         oidc.setIdTokenString( "a.b.c" );
-        when( session.getAttribute( Pac4jConstants.USER_PROFILES ) ).thenReturn( new LinkedHashMap<>( Map.of( "OidcClient", oidc ) ) );
+        when( session.getAttribute( SsoAssertion.SESSION_ATTRIBUTE ) ).thenReturn( oidc.build() );
         SsoSignOut.remember( request );
         verify( session ).setAttribute( SsoSignOut.ID_TOKEN, "a.b.c" );
 
         final HttpSession saml = mock( HttpSession.class );
         when( request.getSession( false ) ).thenReturn( saml );
-        when( saml.getAttribute( Pac4jConstants.USER_PROFILES ) )
-                .thenReturn( new LinkedHashMap<>( Map.of( "SAML2Client", new org.pac4j.core.profile.CommonProfile() ) ) );
+        when( saml.getAttribute( SsoAssertion.SESSION_ATTRIBUTE ) )
+                .thenReturn( AssertionBuilder.saml().build() );
         SsoSignOut.remember( request );
         verify( saml, never() ).setAttribute( eq( SsoSignOut.ID_TOKEN ), any() );
         verify( request, never() ).getSession( eq( true ) );

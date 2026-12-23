@@ -19,9 +19,6 @@
 package com.wikantik.auth.sso;
 
 import org.junit.jupiter.api.Test;
-import org.pac4j.core.client.Client;
-import org.pac4j.core.client.Clients;
-import org.pac4j.core.config.Config;
 
 import java.util.List;
 import java.util.Properties;
@@ -54,18 +51,16 @@ class SSOConfigCITest {
         final SSOConfig config = new SSOConfig( props, CALLBACK_URL );
 
         assertTrue( config.isEnabled() );
-        assertNotNull( config.getPac4jConfig(),
-                "pac4jConfig should be non-null when SSO is enabled with valid OIDC properties" );
+        assertNotNull( config.clients(),
+                "clients should be non-null when SSO is enabled with valid OIDC properties" );
         assertEquals( "oidc", config.getSsoType() );
 
         // There should be at least one client registered
-        final Config pac4jConfig = config.getPac4jConfig();
-        final Clients clients = pac4jConfig.getClients();
-        assertNotNull( clients );
-        final List<Client> allClients = clients.findAllClients();
+        final List<SsoClient> allClients = config.clients();
+        assertNotNull( allClients );
         assertFalse( allClients.isEmpty(),
                 "At least one OIDC client should have been configured" );
-        assertEquals( "OidcClient", allClients.get( 0 ).getName() );
+        assertEquals( "OidcClient", allClients.get( 0 ).name() );
     }
 
     // ---- SAML missing required properties → no client added ----
@@ -80,9 +75,9 @@ class SSOConfigCITest {
         final SSOConfig config = new SSOConfig( props, CALLBACK_URL );
 
         assertTrue( config.isEnabled() );
-        assertNotNull( config.getPac4jConfig() );
+        assertNotNull( config.clients() );
         // No SAML client should have been registered
-        final List<Client> allClients = config.getPac4jConfig().getClients().findAllClients();
+        final List<SsoClient> allClients = config.clients();
         assertTrue( allClients.isEmpty(),
                 "No SAML client should be added when required properties are missing" );
     }
@@ -98,8 +93,8 @@ class SSOConfigCITest {
         final SSOConfig config = new SSOConfig( props, CALLBACK_URL );
 
         assertTrue( config.isEnabled() );
-        assertNotNull( config.getPac4jConfig() );
-        final List<Client> allClients = config.getPac4jConfig().getClients().findAllClients();
+        assertNotNull( config.clients() );
+        final List<SsoClient> allClients = config.clients();
         assertTrue( allClients.isEmpty(),
                 "No SAML client should be added when SP entity ID is missing" );
     }
@@ -116,9 +111,9 @@ class SSOConfigCITest {
         final SSOConfig config = new SSOConfig( props, CALLBACK_URL );
 
         assertTrue( config.isEnabled() );
-        assertNotNull( config.getPac4jConfig() );
+        assertNotNull( config.clients() );
         // Neither OIDC nor SAML clients should have been added
-        final List<Client> allClients = config.getPac4jConfig().getClients().findAllClients();
+        final List<SsoClient> allClients = config.clients();
         assertTrue( allClients.isEmpty(),
                 "No clients should be added when both OIDC and SAML properties are missing" );
     }
@@ -159,14 +154,14 @@ class SSOConfigCITest {
         assertEquals( "/sso/callback",                                 SSOConfig.CALLBACK_PATH );
     }
 
-    // ---- getPac4jConfig: null when disabled ----
+    // ---- clients: null when disabled ----
 
     @Test
-    void testPac4jConfigIsNullWhenDisabled() {
+    void testClientsAreNullWhenDisabled() {
         final Properties props = new Properties();
         // Default: disabled
         final SSOConfig config = new SSOConfig( props, CALLBACK_URL );
-        assertNull( config.getPac4jConfig() );
+        assertNull( config.clients() );
     }
 
     // ---- autoProvision: explicit true ----
@@ -206,10 +201,10 @@ class SSOConfigCITest {
         final SSOConfig config = new SSOConfig( props, CALLBACK_URL );
 
         assertTrue( config.isEnabled() );
-        assertNotNull( config.getPac4jConfig() );
-        final List<Client> allClients = config.getPac4jConfig().getClients().findAllClients();
+        assertNotNull( config.clients() );
+        final List<SsoClient> allClients = config.clients();
         assertEquals( 1, allClients.size(),
                 "Only the OIDC client should be registered when SAML props are missing" );
-        assertEquals( "OidcClient", allClients.get( 0 ).getName() );
+        assertEquals( "OidcClient", allClients.get( 0 ).name() );
     }
 }

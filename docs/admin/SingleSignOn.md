@@ -1,16 +1,16 @@
 # Single Sign-On (SSO) Configuration
 
-Wikantik supports Single Sign-On via [pac4j](https://www.pac4j.org/) as an
+Wikantik supports Single Sign-On via [Spring Security](https://docs.spring.io/spring-security/reference/) as an
 OpenID Connect (OIDC) and/or SAML 2.0 service provider. This is the
 **authoritative operator reference** for configuring SSO. The implementation
 lives in `wikantik-main/src/main/java/com/wikantik/auth/sso/` (`SSOConfig`,
-`SSOLoginModule`, `SSOCallbackServlet`, `SSORedirectServlet`,
+`OidcSsoClient`, `SamlSsoClient`, `SSOLoginModule`, `SSOCallbackServlet`, `SSORedirectServlet`,
 `SSOAutoProvisionService`, `SsoAccounts`, `SsoSignOut`). The historical design notes in
 [OAuthImplementation.md](../archive/OAuthImplementation.md) and [FullOAuth.md](../archive/FullOAuth.md)
 are superseded and kept only for context.
 
 **`SSORedirectServlet` (`/sso/login`)** is the entry point of the SSO flow. It
-locates the appropriate pac4j client (selected by an optional `client_name`
+locates the appropriate client (selected by an optional `client_name`
 query parameter; falls back to the first configured client), requests a
 redirection action from it, and sends the browser to the Identity Provider. If
 SSO is disabled or unconfigured it responds 404; configuration errors respond
@@ -135,8 +135,7 @@ other configured clients still load).
 | `wikantik.sso.oidc.scope` | `openid profile email` | Space-delimited scopes. |
 | `wikantik.sso.oidc.idpHint` | *(blank)* | Behind a broker: the alias of the provider to go straight to, sent as `kc_idp_hint`. `google` also labels the button Google. |
 
-Client authentication is pinned to `client_secret_basic` to keep pac4j from
-auto-selecting `private_key_jwt`. Every request uses PKCE with `S256`.
+Client authentication is always `client_secret_basic`; a provider whose discovery document does not list it is refused. Every request uses PKCE with `S256`.
 
 ### SAML 2.0
 
@@ -151,8 +150,8 @@ is logged.
 | `wikantik.sso.saml.keystorePath` | — | JKS keystore for SP signing/encryption keys. |
 | `wikantik.sso.saml.keystorePassword` | — | Keystore password (sensitive). |
 | `wikantik.sso.saml.privateKeyPassword` | — | Private-key password (sensitive). |
-| `wikantik.sso.saml.serviceProviderMetadataPath` | — | Optional writable path where pac4j persists generated SP metadata (incl. the registered ACS URL). Without it pac4j holds SP metadata only in memory, which can break ACS-URL resolution against some IdPs. |
-| `wikantik.sso.saml.authnRequestBindingType` | pac4j default | **Only HTTP-Redirect is supported** (`urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect`). Do not set HTTP-POST — the redirect servlet does not render a form-post AuthnRequest. |
+| `wikantik.sso.saml.serviceProviderMetadataPath` | — | Optional writable path where the wiki writes its SP metadata (incl. the registered ACS URL) at the first sign-in, to register with the IdP. An existing file is used as it is; only a missing current ACS URL is added. Without it the SP metadata is held only in memory. |
+| `wikantik.sso.saml.authnRequestBindingType` | HTTP-POST | **Set it: only HTTP-Redirect is supported** (`urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect`). Do not set HTTP-POST — the redirect servlet does not render a form-post AuthnRequest. |
 
 With `type = saml` the Assertion Consumer Service (ACS) URL is registered as
 exactly the `/sso/callback` URL. With `type = both` the OIDC and SAML clients
@@ -342,4 +341,4 @@ HTTPS origin (Google SSO is live in production behind cloudflared at
 | SSO login refused for a known user | Name collides with a non-SSO local account lacking the `sso.subject` marker — fail-closed by design. Link or rename the local account. |
 | SAML assertion rejected on `Destination` mismatch | ACS URL / `serviceProviderMetadataPath` not aligned with the public callback URL; confirm HTTP-Redirect binding. |
 | Mapped claims appear ignored | `wikantik.sso.enabled` is not `true` (the bridge runs only then), a `wikantik.loginModule.options.sso.*` override is set, or the wiki was not restarted after the change. |
-| Server starts fine, but every SSO login redirects to `sso_unavailable` — and the boot log has a line like `OIDC discovery self-check FAILED for <uri> after 3 attempts: ... — the identity provider was UNREACHABLE from this host on every attempt (check outbound network egress / DNS / TLS)` (or the "reachable but did not return its discovery document" / "not a valid OIDC discovery document" variants) | `OidcDiscoverySelfCheck` probes the OIDC discovery URL at startup, on a background daemon thread (up to 3 attempts, 2 seconds apart, 10-second timeout each) — it never blocks or fails boot, it only logs, and only when every attempt has failed. pac4j itself fetches discovery **lazily** on the first `/sso/login` request and caches it, so without this log line a lost egress path (firewall, DNS, proxy) looks like the app started healthy and only breaks when a user actually tries to log in. Fix egress/DNS/TLS to the discovery URL (or correct `wikantik.sso.oidc.discoveryUri`) and restart — a lazy pac4j fetch means a config fix alone, without a restart, may not clear a bad cached state. |
+| Server starts fine, but every SSO login redirects to `sso_unavailable` — and the boot log has a line like `OIDC discovery self-check FAILED for <uri> after 3 attempts: ... — the identity provider was UNREACHABLE from this host on every attempt (check outbound network egress / DNS / TLS)` (or the "reachable but did not return its discovery document" / "not a valid OIDC discovery document" variants) | `OidcDiscoverySelfCheck` probes the OIDC discovery URL at startup, on a background daemon thread (up to 3 attempts, 2 seconds apart, 10-second timeout each) — it never blocks or fails boot, it only logs, and only when every attempt has failed. The sign-in itself fetches discovery **lazily** on the first `/sso/login` request and caches it, so without this log line a lost egress path (firewall, DNS, proxy) looks like the app started healthy and only breaks when a user actually tries to log in. Fix egress/DNS/TLS to the discovery URL (or correct `wikantik.sso.oidc.discoveryUri`) and restart — a lazy pac4j fetch means a config fix alone, without a restart, may not clear a bad cached state. |

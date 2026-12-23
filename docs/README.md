@@ -63,7 +63,7 @@ For people who deploy, configure, secure and operate a wiki.
 | Guide | What it covers |
 |---|---|
 | [Security](admin/Security.md) | How authentication, authorization, policy grants, private clusters and the other security controls work and how to configure them. |
-| [SingleSignOn](admin/SingleSignOn.md) | OIDC and SAML sign-in through pac4j. |
+| [SingleSignOn](admin/SingleSignOn.md) | OIDC and SAML sign-in through Spring Security. |
 | [ScimProvisioning](admin/ScimProvisioning.md) | IdP-driven user and group provisioning at `/scim/v2/*`. |
 | [ApiKeys](admin/ApiKeys.md) | Issuing, scoping and revoking API keys for the MCP, OpenAPI and REST surfaces. |
 | [AuditLog](admin/AuditLog.md) | Reviewing, verifying and exporting the tamper-evident audit log. |

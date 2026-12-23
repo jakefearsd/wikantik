@@ -28,11 +28,6 @@ import com.wikantik.auth.login.LoginTokenStore;
 import com.wikantik.auth.login.ProviderSession;
 import com.wikantik.auth.subsystem.AuthSubsystemBridge;
 import com.wikantik.util.TextUtil;
-import org.pac4j.core.config.Config;
-import org.pac4j.core.engine.CallbackLogic;
-import org.pac4j.core.engine.DefaultCallbackLogic;
-import org.pac4j.core.util.Pac4jConstants;
-import org.pac4j.jee.context.JEEFrameworkParameters;
 
 import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
@@ -49,8 +44,8 @@ import java.util.Properties;
  * Servlet that handles the SSO callback from Identity Providers (OIDC or SAML).
  * <p>
  * This servlet is mapped to {@code /sso/callback} and processes the authentication
- * response from the IdP. After pac4j validates the response and stores the user profile
- * in the HTTP session, this servlet redirects the user to the wiki's front page (or the
+ * response from the IdP. After {@link SsoCallbackLogic} validates the response and stores the
+ * assertion in the HTTP session, this servlet redirects the user to the wiki's front page (or the
  * page they originally requested).
  * </p>
  *
@@ -85,8 +80,7 @@ public class SSOCallbackServlet extends HttpServlet {
             return;
         }
 
-        final Config pac4jConfig = ssoConfig.getPac4jConfig();
-        if( pac4jConfig == null ) {
+        if( ssoConfig.clients() == null ) {
             response.sendError( HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "SSO configuration error." );
             return;
         }
@@ -94,24 +88,21 @@ public class SSOCallbackServlet extends HttpServlet {
         LOG.debug( "Processing SSO callback for request: {}", request.getRequestURI() );
 
         try {
-            final CallbackLogic callbackLogic = newCallbackLogic();
-            // pac4j writes the landing redirect into the response inside perform(); hold it back so the remember-me
+            final SsoCallbackLogic callbackLogic = newCallbackLogic();
+            // It writes the landing redirect into the response inside perform(); hold it back so the remember-me
             // cookie can be added to the response first (a cookie added after a redirect is sent is lost).
             final HeldRedirectResponse held = new HeldRedirectResponse( response );
-            final var frameworkParameters = new JEEFrameworkParameters( request, held );
-            // Read BEFORE perform(): renewSession=true below swaps the HTTP session.
+            // Read BEFORE perform(), which swaps the HTTP session: the pre-authentication one is invalidated and a
+            // fresh JSESSIONID issued, preventing session-fixation attacks.
             final String defaultUrl = landingUrl( request );
-            // renewSession=true causes pac4j to invalidate the pre-authentication session
-            // and issue a fresh JSESSIONID while migrating the stored profile, preventing
-            // session-fixation attacks.
-            callbackLogic.perform( pac4jConfig, defaultUrl, true, null, frameworkParameters );
+            callbackLogic.perform( ssoConfig, defaultUrl, request, held );
 
             // Captured BEFORE login() because login() rotates the session ID again (see the
             // diagnostic below) and that rotation is only observable in relation to whether
             // the redirect above had already committed the response.
             final boolean committedBeforeLogin = response.isCommitted();
 
-            // pac4j has stored the profile in the HTTP session; translate it into
+            // The assertion is in the HTTP session now; translate it into
             // WikiSession principals now. WikiServletFilter is only mapped to
             // /attach/*, so without this explicit call the SSOLoginModule never
             // runs and the React UI keeps seeing an anonymous session.
@@ -146,14 +137,11 @@ public class SSOCallbackServlet extends HttpServlet {
      */
     private static void sendRefusal( final HttpServletRequest request, final HttpServletResponse response,
                                      final SsoRefusal refusal ) throws IOException {
-        final HttpSession session = request.getSession( false );
-        if( session != null ) {
-            session.removeAttribute( Pac4jConstants.USER_PROFILES );
-        }
+        SsoAssertion.forget( request.getSession( false ) );
         response.sendRedirect( request.getContextPath() + "/login?error=" + refusal.code() );
     }
 
-    /** Seam for tests: translates the pac4j profile in the HTTP session into WikiSession principals. */
+    /** Seam for tests: translates the assertion in the HTTP session into WikiSession principals. */
     void completeLogin( final HttpServletRequest request ) throws com.wikantik.auth.WikiSecurityException {
         AuthSubsystemBridge.fromLegacyEngine( engine ).authentication().login( request );
     }
@@ -222,9 +210,9 @@ public class SSOCallbackServlet extends HttpServlet {
         }
     }
 
-    /** Seam for tests; production always uses pac4j's {@link DefaultCallbackLogic}. */
-    CallbackLogic newCallbackLogic() {
-        return new DefaultCallbackLogic();
+    /** Seam for tests. */
+    SsoCallbackLogic newCallbackLogic() {
+        return new SsoCallbackLogic();
     }
 
     /**
@@ -254,11 +242,11 @@ public class SSOCallbackServlet extends HttpServlet {
      * throwing, yet the WikiSession is still anonymous, so the user lands on the front page signed out and the log
      * says nothing (issue #49, one unreproduced {@code SSOLoginIT} failure).
      *
-     * <p>The suspected cause is a lost {@code Set-Cookie}. The session ID is rotated twice on this path: by pac4j
-     * ({@code renewSession=true}) and again by {@code login()}, and a response that is already committed silently
+     * <p>The suspected cause is a lost {@code Set-Cookie}. The session ID is rotated twice on this path: by {@link SsoCallbackLogic}
+     * and again by {@code login()}, and a response that is already committed silently
      * discards the second cookie, leaving the browser with a stale ID that resolves to a fresh guest. The landing
      * redirect is therefore held ({@link HeldRedirectResponse}) until after {@code login()}; the committed flag is
-     * still logged because a response a pac4j content action wrote to commits early. The session ID lets the log
+     * still logged because a response that a page was written to commits early. The session ID lets the log
      * line be matched against the access log.</p>
      */
     private void logIfStillAnonymous( final HttpServletRequest request, final boolean committedBeforeLogin ) {

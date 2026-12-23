@@ -20,61 +20,56 @@ package com.wikantik.auth.sso;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-import org.pac4j.core.client.Client;
-import org.pac4j.core.client.Clients;
-import org.pac4j.core.client.IndirectClient;
-import org.pac4j.core.config.Config;
 
-import java.util.List;
 import java.util.Optional;
+import java.util.Properties;
 
 /**
- * Pins the pac4j {@link Clients} selection contract that
- * {@link SSORedirectServlet} relies on: {@code findClient(name)} returns the
- * named client, and {@code findAllClients().stream().findFirst()} returns the
- * first registered client when no {@code client_name} param is present.
- *
- * <p>These tests exercise the pac4j library directly — no servlet, no engine,
- * no Mockito — so any breaking pac4j API change will surface as a test failure
- * before it silently breaks the login flow.
+ * Pins the selection contract that {@link SSORedirectServlet} and the callback rely on:
+ * a name selects the client of that name, and the first configured client is used when
+ * no {@code client_name} param is present; an answer at the callback has to name its client.
  */
 class SSORedirectServletClientSelectionTest {
 
     @Test
     void explicitClientNameSelectsThatClient() {
-        final Config cfg = configWithTwoClients();
-        final Optional< Client > selected = cfg.getClients().findClient( "SAML2Client" );
+        final Optional< SsoClient > selected = configWithTwoClients().clientFor( "SAML2Client" );
         Assertions.assertTrue( selected.isPresent() );
-        Assertions.assertEquals( "SAML2Client", selected.get().getName() );
+        Assertions.assertEquals( "SAML2Client", selected.get().name() );
+        Assertions.assertEquals( "SAML2Client", configWithTwoClients().clientFor( " saml2client " ).orElseThrow().name() );
+        Assertions.assertTrue( configWithTwoClients().clientFor( "other" ).isEmpty() );
     }
 
     @Test
     void noClientNameFallsBackToFirst() {
-        final Config cfg = configWithTwoClients();
-        final Optional< Client > first = cfg.getClients().findAllClients().stream().findFirst();
+        final Optional< SsoClient > first = configWithTwoClients().clientFor( null );
         Assertions.assertTrue( first.isPresent() );
-        Assertions.assertEquals( "OidcClient", first.get().getName() );
+        Assertions.assertEquals( "OidcClient", first.get().name() );
+        Assertions.assertEquals( "OidcClient", configWithTwoClients().clientFor( " " ).orElseThrow().name() );
     }
 
-    private static Config configWithTwoClients() {
-        final Clients clients = new Clients( "http://localhost/sso/callback" );
-        clients.setClients( List.of( namedClient( "OidcClient" ), namedClient( "SAML2Client" ) ) );
-        return new Config( clients );
+    @Test
+    void anAnswerNamesItsClientUnlessThereIsOnlyOne() {
+        Assertions.assertEquals( "SAML2Client", configWithTwoClients().clientAnswered( "SAML2Client" ).orElseThrow().name() );
+        Assertions.assertTrue( configWithTwoClients().clientAnswered( null ).isEmpty() );
+        Assertions.assertTrue( configWithTwoClients().clientAnswered( "other" ).isEmpty() );
+        Assertions.assertEquals( "OidcClient", config( "oidc" ).clientAnswered( "other" ).orElseThrow().name() );
     }
 
-    /**
-     * Minimal named pac4j client stub for selection-logic assertions.
-     * Only {@code internalInit} is abstract in pac4j 6.5.1's
-     * {@link IndirectClient} hierarchy; a no-op body is sufficient.
-     */
-    private static Client namedClient( final String name ) {
-        final IndirectClient c = new IndirectClient()
-        {
-            @Override
-            protected void internalInit( final boolean forceReinit ) { /* no-op stub */ }
-        };
-        c.setName( name );
-        c.setCallbackUrl( "http://localhost/sso/callback" );
-        return c;
+    private static SSOConfig configWithTwoClients() {
+        return config( "both" );
+    }
+
+    private static SSOConfig config( final String type ) {
+        final Properties p = new Properties();
+        p.setProperty( SSOConfig.PROP_SSO_ENABLED, "true" );
+        p.setProperty( SSOConfig.PROP_SSO_TYPE, type );
+        p.setProperty( SSOConfig.PROP_OIDC_DISCOVERY_URI, "https://auth.example/.well-known/openid-configuration" );
+        p.setProperty( SSOConfig.PROP_OIDC_CLIENT_ID, "wikantik" );
+        p.setProperty( SSOConfig.PROP_OIDC_CLIENT_SECRET, "s" );
+        p.setProperty( SSOConfig.PROP_SAML_IDP_METADATA, "/nowhere/idp.xml" );
+        p.setProperty( SSOConfig.PROP_SAML_SP_ENTITY_ID, "wikantik-sp" );
+        p.setProperty( SSOConfig.PROP_SAML_KEYSTORE_PATH, "/nowhere/sp.jks" );
+        return new SSOConfig( p, "http://localhost/sso/callback" );
     }
 }

@@ -16,7 +16,7 @@ container image published to `ghcr.io/jakefearsd/wikantik`. Work arrives as
 incremental 2.x releases. [`CHANGELOG.md`](CHANGELOG.md) is the full record; the
 highlights since 2.0:
 
-- **Enterprise hardening.** SSO (OIDC and SAML via pac4j), SCIM 2.0
+- **Enterprise hardening.** SSO (OIDC and SAML via Spring Security), SCIM 2.0
   provisioning, the tamper-evident hash-chained audit log, off-box backups, a
   three-tier per-IP rate limiter, and split `mcp_read` / `mcp_admin` API-key
   scopes (2.4.18). The 2.4.12-2.4.18 wave added an SSRF egress guard on

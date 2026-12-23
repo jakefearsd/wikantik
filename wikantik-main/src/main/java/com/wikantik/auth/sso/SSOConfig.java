@@ -21,21 +21,17 @@ package com.wikantik.auth.sso;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.pac4j.core.client.Client;
-import org.pac4j.core.client.Clients;
-import org.pac4j.core.config.Config;
-import org.pac4j.core.http.callback.NoParameterCallbackUrlResolver;
-import org.pac4j.jee.adapter.JEEFrameworkAdapter;
 
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
 
 /**
- * Reads SSO configuration from {@code wikantik.properties} and builds a pac4j
- * {@link Config} with the appropriate OIDC and/or SAML clients.
+ * Reads SSO configuration from {@code wikantik.properties} and builds the
+ * OIDC and/or SAML {@link SsoClient}s it asks for.
  *
  * @since 3.1
  */
@@ -82,7 +78,7 @@ public class SSOConfig {
     public static final String PROP_SAML_PRIVATE_KEY_PASSWORD = "wikantik.sso.saml.privateKeyPassword";
 
     /**
-     * SAML AuthnRequest binding type. Controls which binding pac4j uses when
+     * SAML AuthnRequest binding type. Controls which binding is used for
      * sending the AuthnRequest to the IdP's SingleSignOnService. The value must
      * match a binding the IdP advertises in its metadata.
      *
@@ -97,11 +93,10 @@ public class SSOConfig {
     public static final String PROP_SAML_AUTHN_REQUEST_BINDING = "wikantik.sso.saml.authnRequestBindingType";
 
     /**
-     * Optional path where pac4j writes the generated SP metadata XML file.
-     * When set, pac4j persists the SP's {@code SPSSODescriptor} (including the
-     * registered ACS URL) to this file and re-reads it on restart. Without this,
-     * pac4j holds the SP metadata only in memory and may fail to resolve the ACS
-     * URL during assertion validation against some IdP implementations.
+     * Optional path of the SP metadata XML file. When set, the wiki writes the
+     * SP's {@code SPSSODescriptor} (including the registered ACS URL) to this file
+     * and re-reads it on restart, see {@link SamlServiceProvider}. Without this,
+     * the SP metadata is held only in memory.
      *
      * <p>For IT environments, set this to a writable path inside the build's
      * {@code target/} directory (e.g.
@@ -130,6 +125,12 @@ public class SSOConfig {
     /** Default OIDC scopes. */
     private static final String DEFAULT_SCOPE = "openid profile email";
 
+    /** The binding of a request when none is set; not the one the wiki can send, see {@link #PROP_SAML_AUTHN_REQUEST_BINDING}. */
+    private static final String DEFAULT_SAML_BINDING = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST";
+
+    /** The request parameter that chooses a client, on {@code /sso/login} and on the callback. */
+    static final String PARAM_CLIENT_NAME = "client_name";
+
     private final boolean enabled;
     private final String ssoType;
     private final boolean autoProvision;
@@ -140,9 +141,10 @@ public class SSOConfig {
     private final String accountLinkClaim;
     private final String oidcClientId;
     private final String postLogoutUrl;
-    private final Config pac4jConfig;
-    /** The OIDC client's settings and the check of its provider; both null when no OIDC client was built. */
-    private org.pac4j.oidc.config.OidcConfiguration oidcConfiguration;
+    /** The first one is used when a request names none; null when SSO is disabled. */
+    private final List< SsoClient > clients;
+    /** The OIDC provider and the check that it answers; both null when no OIDC client was built. */
+    private OidcProvider oidcProvider;
     private SsoProviderCheck providerCheck;
     private final SsoSessions sessions = new SsoSessions( Clock.systemUTC() );
     private LogoutTokenSource logoutTokens;
@@ -170,40 +172,41 @@ public class SSOConfig {
                 ? callbackUrl.substring( 0, callbackUrl.length() - CALLBACK_PATH.length() ) + "/" : "/";
 
         if( enabled ) {
-            final List< Client > clients = new ArrayList<>();
-            if( "oidc".equalsIgnoreCase( ssoType ) || "both".equalsIgnoreCase( ssoType ) ) {
-                buildOidcClient( props, clients );
+            final List< SsoClient > built = new ArrayList<>();
+            final boolean oidc = "oidc".equalsIgnoreCase( ssoType ) || "both".equalsIgnoreCase( ssoType );
+            final boolean saml = "saml".equalsIgnoreCase( ssoType ) || "both".equalsIgnoreCase( ssoType );
+            // The SAML client first, only because the OIDC client's address depends on whether there is one: see oidcCallback.
+            final SsoClient samlClient = saml ? buildSamlClient( props, callbackUrl, "both".equalsIgnoreCase( ssoType ) ) : null;
+            final SsoClient oidcClient = oidc ? buildOidcClient( props, oidcCallback( callbackUrl, samlClient != null ) ) : null;
+            if( oidcClient != null ) {
+                built.add( oidcClient );
             }
-            if( "saml".equalsIgnoreCase( ssoType ) || "both".equalsIgnoreCase( ssoType ) ) {
-                buildSamlClient( props, callbackUrl, "both".equalsIgnoreCase( ssoType ), clients );
+            if( samlClient != null ) {
+                built.add( samlClient );
             }
-
-            final Clients clientsHolder = new Clients( callbackUrl, clients );
-            // pac4j's default QueryParameterCallbackUrlResolver appends
-            // ?client_name=<name> to the callback URL, which then becomes the
-            // OAuth redirect_uri (and SAML ACS URL). Strict IdPs such as Google
-            // require the redirect_uri to exactly match a registered value and
-            // reject any query string, producing redirect_uri_mismatch. For the
-            // common single-client deployment we therefore use a clean,
-            // parameter-free callback URL; with one client pac4j's
-            // DefaultCallbackClientFinder still resolves it without the param.
-            // "both" mode keeps the query-parameter resolver so the two clients
-            // remain distinguishable at the shared callback endpoint.
-            if( clients.size() == 1 ) {
-                clientsHolder.setCallbackUrlResolver( new NoParameterCallbackUrlResolver() );
-            }
-            final Config config = new Config();
-            config.setClients( clientsHolder );
-            new JEEFrameworkAdapter().applyDefaultSettingsIfUndefined( config );
-            this.pac4jConfig = config;
+            this.clients = List.copyOf( built );
             LOG.info( "SSO enabled with type '{}', {} client(s) configured.", ssoType, clients.size() );
         } else {
-            this.pac4jConfig = null;
+            this.clients = null;
             LOG.info( "SSO is disabled." );
         }
     }
 
-    private void buildOidcClient( final Properties props, final List< Client > clients ) {
+    /**
+     * The OAuth redirect_uri. A provider such as Google compares it with a registered value and accepts no other, not
+     * even with a parameter more, so for one client it is the plain callback address. When a SAML client shares the
+     * callback, the address names the client, so that the callback can tell them apart; that is then the one to register.
+     */
+    private static String oidcCallback( final String callbackUrl, final boolean shared ) {
+        return shared ? withClientName( callbackUrl, OidcSsoClient.NAME ) : callbackUrl;
+    }
+
+    private static String withClientName( final String callbackUrl, final String clientName ) {
+        return callbackUrl + ( callbackUrl.contains( "?" ) ? "&" : "?" ) + PARAM_CLIENT_NAME + "=" + clientName;
+    }
+
+    /** Null when the settings do not make a client; the reason is logged. */
+    private SsoClient buildOidcClient( final Properties props, final String redirectUri ) {
         final String discoveryUri = props.getProperty( PROP_OIDC_DISCOVERY_URI );
         final String clientId = props.getProperty( PROP_OIDC_CLIENT_ID );
         final String clientSecret = props.getProperty( PROP_OIDC_CLIENT_SECRET );
@@ -212,97 +215,48 @@ public class SSOConfig {
         if( StringUtils.isAnyBlank( discoveryUri, clientId, clientSecret ) ) {
             LOG.error( "OIDC SSO is enabled but missing required properties: {}, {}, {}",
                 PROP_OIDC_DISCOVERY_URI, PROP_OIDC_CLIENT_ID, PROP_OIDC_CLIENT_SECRET );
-            return;
+            return null;
         }
 
         try {
-            final var oidcConfig = new org.pac4j.oidc.config.OidcConfiguration();
-            oidcConfig.setDiscoveryURI( discoveryUri );
-            oidcConfig.setClientId( clientId );
-            oidcConfig.setSecret( clientSecret );
-            oidcConfig.setScope( scope );
-            // Explicitly set client authentication method to prevent pac4j from
-            // auto-selecting private_key_jwt (which requires a PrivateKeyJwtConfig).
-            oidcConfig.setClientAuthenticationMethod(
-                com.nimbusds.oauth2.sdk.auth.ClientAuthenticationMethod.CLIENT_SECRET_BASIC );
-            // Always S256, not whatever the provider's metadata lists first: a client may be set to require it.
-            oidcConfig.setPkceMethod( com.nimbusds.oauth2.sdk.pkce.CodeChallengeMethod.S256 );
-            // pac4j stops trying for good after three failed reads of the discovery document; an outage must not do that.
-            oidcConfig.setMaxAttempts( -1 );
-            final String idpHint = props.getProperty( PROP_OIDC_IDP_HINT, "" ).trim();
-            if( !idpHint.isEmpty() ) {
-                oidcConfig.addCustomParam( "kc_idp_hint", idpHint );
-            }
-
-            final var oidcClient = new org.pac4j.oidc.client.OidcClient( oidcConfig );
-            oidcClient.setName( "OidcClient" );
-            oidcClient.setMaxAttempts( -1 );
-            clients.add( oidcClient );
-            this.oidcConfiguration = oidcConfig;
-            this.logoutTokens = new LogoutTokenSource( oidcConfig, oidcClientId, this::isOidcProviderReachable );
+            final OidcProvider provider = new OidcProvider( discoveryUri, clientId, clientSecret, scope, redirectUri );
+            final LogoutTokenSource tokens = new LogoutTokenSource( provider, clientId, this::isOidcProviderReachable );
+            final SsoClient client = new OidcSsoClient( provider, props.getProperty( PROP_OIDC_IDP_HINT, "" ).trim(), tokens );
+            this.oidcProvider = provider;
+            this.logoutTokens = tokens;
             this.providerCheck = new SsoProviderCheck( discoveryUri );
             LOG.info( "Configured OIDC client with discovery URI: {}", discoveryUri );
+            return client;
         } catch( final Exception e ) {
             LOG.error( "Failed to configure OIDC client", e );
+            return null;
         }
     }
 
-    private void buildSamlClient( final Properties props, final String callbackUrl,
-                                  final boolean multiClient, final List< Client > clients ) {
+    /** Null when the settings do not make a client; the reason is logged. */
+    private static SsoClient buildSamlClient( final Properties props, final String callbackUrl, final boolean shared ) {
         final String idpMetadata = props.getProperty( PROP_SAML_IDP_METADATA );
         final String spEntityId = props.getProperty( PROP_SAML_SP_ENTITY_ID );
-        final String keystorePath = props.getProperty( PROP_SAML_KEYSTORE_PATH );
-        final String keystorePassword = props.getProperty( PROP_SAML_KEYSTORE_PASSWORD );
-        final String privateKeyPassword = props.getProperty( PROP_SAML_PRIVATE_KEY_PASSWORD );
 
         if( StringUtils.isAnyBlank( idpMetadata, spEntityId ) ) {
             LOG.error( "SAML SSO is enabled but missing required properties: {}, {}",
                 PROP_SAML_IDP_METADATA, PROP_SAML_SP_ENTITY_ID );
-            return;
+            return null;
         }
 
-        final String authnBindingType = props.getProperty( PROP_SAML_AUTHN_REQUEST_BINDING );
-        final String spMetadataPath = props.getProperty( PROP_SAML_SP_METADATA_PATH );
-
         try {
-            final var samlConfig = new org.pac4j.saml.config.SAML2Configuration(
-                keystorePath, keystorePassword, privateKeyPassword, idpMetadata );
-            samlConfig.setServiceProviderEntityId( spEntityId );
-            if( authnBindingType != null && !authnBindingType.isBlank() ) {
-                samlConfig.setAuthnRequestBindingType( authnBindingType );
-                LOG.debug( "SAML AuthnRequest binding type set to: {}", authnBindingType );
-            }
-            if( spMetadataPath != null && !spMetadataPath.isBlank() ) {
-                samlConfig.setServiceProviderMetadataPath( spMetadataPath );
-                LOG.debug( "SAML SP metadata path set to: {}", spMetadataPath );
-            }
-
-            // Explicitly register the ACS URL that the IdP will use as the assertion
-            // Destination, so the SP metadata advertises exactly the URL the IdP posts to.
-            //
-            // Single-client (type=saml) mode: use the raw callback path. pac4j's
-            // DefaultCallbackClientFinder resolves the only client without a hint.
-            //
-            // Multi-client (type=both) mode: the OIDC and SAML clients SHARE the
-            // /sso/callback endpoint, so pac4j needs the client_name to disambiguate
-            // (OIDC carries it via QueryParameterCallbackUrlResolver on its redirect_uri).
-            // Append ?client_name=SAML2Client to the ACS so the IdP echoes it as the POST
-            // target; pac4j then resolves the SAML client at the callback. The same URL is
-            // registered here, so assertion Destination validation stays consistent.
-            if( callbackUrl != null && !callbackUrl.isBlank() ) {
-                final String acsUrl = multiClient
-                    ? callbackUrl + ( callbackUrl.contains( "?" ) ? "&" : "?" ) + "client_name=SAML2Client"
-                    : callbackUrl;
-                samlConfig.setAssertionConsumerServiceUrl( acsUrl );
-                LOG.debug( "SAML ACS URL set to: {}", acsUrl );
-            }
-
-            final var samlClient = new org.pac4j.saml.client.SAML2Client( samlConfig );
-            samlClient.setName( "SAML2Client" );
-            clients.add( samlClient );
+            // Type "both": the two clients share the callback, so the ACS names this one (see oidcCallback), also when
+            // the OIDC client could not be built.
+            final String acsUrl = shared ? withClientName( callbackUrl, SamlSsoClient.NAME ) : callbackUrl;
+            final SsoClient client = new SamlSsoClient( new SamlSsoClient.Settings( spEntityId, acsUrl,
+                    StringUtils.defaultIfBlank( props.getProperty( PROP_SAML_AUTHN_REQUEST_BINDING ), DEFAULT_SAML_BINDING ),
+                    props.getProperty( PROP_SAML_KEYSTORE_PATH ), props.getProperty( PROP_SAML_KEYSTORE_PASSWORD ),
+                    props.getProperty( PROP_SAML_PRIVATE_KEY_PASSWORD ), props.getProperty( PROP_SAML_SP_METADATA_PATH ) ), idpMetadata );
             LOG.info( "Configured SAML client with SP entity ID: {}", spEntityId );
+            return client;
         } catch( final Exception e ) {
             LOG.error( "Failed to configure SAML client", e );
+            return null;
         }
     }
 
@@ -321,9 +275,29 @@ public class SSOConfig {
         return autoProvision;
     }
 
-    /** Returns the pac4j Config, or {@code null} if SSO is disabled. */
-    public Config getPac4jConfig() {
-        return pac4jConfig;
+    /** The ways to sign in, OIDC before SAML; empty when none could be built, {@code null} if SSO is disabled. */
+    List< SsoClient > clients() {
+        return clients;
+    }
+
+    /** The client a sign-in uses: the one with this name, or the first one when {@code name} is blank. */
+    Optional< SsoClient > clientFor( final String name ) {
+        return StringUtils.isBlank( name ) ? clients().stream().findFirst() : named( name );
+    }
+
+    /**
+     * The client an answer at the callback is for: the only one, whatever the answer says, or else the one it names.
+     */
+    Optional< SsoClient > clientAnswered( final String name ) {
+        if( clients().size() == 1 ) {
+            return clients().stream().findFirst();
+        }
+        return StringUtils.isBlank( name ) ? Optional.empty() : named( name );
+    }
+
+    private Optional< SsoClient > named( final String name ) {
+        final String wanted = name.trim().toLowerCase( Locale.ROOT );
+        return clients().stream().filter( c -> wanted.equals( c.name().toLowerCase( Locale.ROOT ) ) ).findFirst();
     }
 
     /** Returns the IdP claim name mapped to the account's login name. */
@@ -361,7 +335,8 @@ public class SSOConfig {
      * May read the discovery document, so it can fail while the provider is down.
      */
     Optional< String > endSessionEndpoint() {
-        return oidcConfiguration == null ? Optional.empty() : Optional.ofNullable( oidcConfiguration.findLogoutUrl() );
+        return oidcProvider == null ? Optional.empty()
+                : Optional.ofNullable( oidcProvider.known().metadata().getEndSessionEndpointURI() ).map( java.net.URI::toString );
     }
 
     /** False while the OIDC provider does not answer; true when there is no OIDC client to check. */
@@ -371,7 +346,7 @@ public class SSOConfig {
 
     /** True when readers can sign in through an OIDC provider. */
     boolean hasOidcClient() {
-        return oidcConfiguration != null;
+        return oidcProvider != null;
     }
 
     /** The browser sessions that came from the OIDC provider. */

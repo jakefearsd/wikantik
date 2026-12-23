@@ -36,7 +36,7 @@ import static com.codeborne.selenide.Selenide.$;
  * End-to-end SAML 2.0 SSO test running against the SAME Keycloak realm as the
  * OIDC test, with the wiki configured {@code wikantik.sso.type=both}. This is the
  * regression guard for the multi-client SAML callback fix in
- * {@code SSOConfig.buildSamlClient}: with two pac4j clients registered, the SAML
+ * {@code SSOConfig.buildSamlClient}: with two SSO clients registered, the SAML
  * ACS carries {@code ?client_name=SAML2Client} so the shared {@code /sso/callback}
  * resolves the SAML client instead of failing with
  * "unable to find one indirect client for the callback".

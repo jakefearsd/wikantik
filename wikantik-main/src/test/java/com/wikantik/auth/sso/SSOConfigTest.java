@@ -31,7 +31,7 @@ class SSOConfigTest {
         final SSOConfig config = new SSOConfig( props, "http://localhost:8080/JSPWiki/sso/callback" );
 
         Assertions.assertFalse( config.isEnabled() );
-        Assertions.assertNull( config.getPac4jConfig() );
+        Assertions.assertNull( config.clients() );
     }
 
     @Test
@@ -41,7 +41,7 @@ class SSOConfigTest {
 
         final SSOConfig config = new SSOConfig( props, "http://localhost:8080/JSPWiki/sso/callback" );
         Assertions.assertFalse( config.isEnabled() );
-        Assertions.assertNull( config.getPac4jConfig() );
+        Assertions.assertNull( config.clients() );
     }
 
     @Test
@@ -54,7 +54,7 @@ class SSOConfigTest {
         final SSOConfig config = new SSOConfig( props, "http://localhost:8080/JSPWiki/sso/callback" );
         Assertions.assertTrue( config.isEnabled() );
         // Config object exists but has no clients (they failed to build)
-        Assertions.assertNotNull( config.getPac4jConfig() );
+        Assertions.assertNotNull( config.clients() );
     }
 
     @Test
@@ -124,29 +124,29 @@ class SSOConfigTest {
         Assertions.assertEquals( "/sso/callback", SSOConfig.CALLBACK_PATH );
     }
 
-    private static org.pac4j.oidc.config.OidcConfiguration oidc( final String idpHint ) {
+    /** The parameters a sign-in starts with. */
+    private static java.util.Map< String, String > sent( final String idpHint ) throws Exception {
         final Properties p = new Properties();
         p.setProperty( SSOConfig.PROP_SSO_ENABLED, "true" );
-        p.setProperty( SSOConfig.PROP_OIDC_DISCOVERY_URI, "https://auth.example/realms/accounts/.well-known/openid-configuration" );
+        p.setProperty( SSOConfig.PROP_OIDC_DISCOVERY_URI, SSOConfigCallbackUrlTest.discoveryDocument() );
         p.setProperty( SSOConfig.PROP_OIDC_CLIENT_ID, "wikantik" );
         p.setProperty( SSOConfig.PROP_OIDC_CLIENT_SECRET, "s" );
         if( idpHint != null ) {
             p.setProperty( SSOConfig.PROP_OIDC_IDP_HINT, idpHint );
         }
-        final var client = new SSOConfig( p, "https://wiki.example/sso/callback" ).getPac4jConfig().getClients().findAllClients().get( 0 );
-        return ( ( org.pac4j.oidc.client.OidcClient ) client ).getConfiguration();
+        return SSOConfigCallbackUrlTest.sent( new SSOConfig( p, "https://wiki.example/sso/callback" ) );
     }
 
     @Test
-    void theProviderHintIsSentOnlyWhenConfigured() {
-        Assertions.assertEquals( "google", oidc( " google " ).getCustomParam( "kc_idp_hint" ) );
-        Assertions.assertNull( oidc( null ).getCustomParam( "kc_idp_hint" ) );
-        Assertions.assertNull( oidc( "" ).getCustomParam( "kc_idp_hint" ) );
+    void theProviderHintIsSentOnlyWhenConfigured() throws Exception {
+        Assertions.assertEquals( "google", sent( " google " ).get( "kc_idp_hint" ) );
+        Assertions.assertNull( sent( null ).get( "kc_idp_hint" ) );
+        Assertions.assertNull( sent( "" ).get( "kc_idp_hint" ) );
     }
 
     @Test
-    void pkceIsAlwaysS256() {
-        Assertions.assertEquals( com.nimbusds.oauth2.sdk.pkce.CodeChallengeMethod.S256, oidc( null ).getPkceMethod() );
+    void pkceIsAlwaysS256() throws Exception {
+        Assertions.assertEquals( "S256", sent( null ).get( "code_challenge_method" ) );
     }
 
     @Test
@@ -155,11 +155,5 @@ class SSOConfigTest {
         Assertions.assertEquals( "https://wiki.example/", config.getPostLogoutUrl() );
         Assertions.assertTrue( config.endSessionEndpoint().isEmpty(), "no OIDC client" );
         Assertions.assertTrue( config.isOidcProviderReachable(), "nothing to check" );
-    }
-
-    /** pac4j gives up for good after a few failed reads of the discovery document unless told otherwise. */
-    @Test
-    void anOutageNeverUsesUpTheAttemptsToReadTheDiscoveryDocument() {
-        Assertions.assertEquals( -1, oidc( null ).getMaxAttempts() );
     }
 }

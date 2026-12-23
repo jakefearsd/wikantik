@@ -40,8 +40,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.pac4j.oidc.client.OidcClient;
-import org.pac4j.oidc.config.OidcConfiguration;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -126,11 +124,8 @@ class LogoutTokenSourceTest {
     }
 
     private LogoutTokenSource source( final boolean reachable ) {
-        final OidcConfiguration config = new OidcConfiguration();
-        config.setDiscoveryURI( issuer + "/.well-known/openid-configuration" );
-        config.setClientId( "wikantik" );
-        config.setSecret( "secret" );
-        new OidcClient( config ).setCallbackUrl( "http://localhost/sso/callback" ); // makes itself known to the configuration
+        final OidcProvider config = new OidcProvider( issuer + "/.well-known/openid-configuration", "wikantik", "secret", "openid",
+                "http://localhost/sso/callback" );
         return new LogoutTokenSource( config, "wikantik", () -> reachable );
     }
 

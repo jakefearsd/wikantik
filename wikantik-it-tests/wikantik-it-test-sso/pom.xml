@@ -232,9 +232,9 @@
               </arguments>
             </configuration>
           </execution>
-          <!-- Generate the SP signing keystore for pac4j's SAML2Client, and DELETE
+          <!-- Generate the SP signing keystore for the wiki's SAML client, and DELETE
                any stale sp-metadata.xml first. The SP metadata embeds the dynamic
-               port of the wiki in its ACS URL; pac4j appends a fresh ACS to the
+               port of the wiki in its ACS URL; the wiki appends a fresh ACS to the
                existing file every run, so under run-tests.sh's non-clean `install`
                reuse the file accumulates stale dead-port ACS entries and the SAML
                response POST hits a refused port. Removing it forces a fresh ACS with
@@ -258,14 +258,27 @@
   </profile>
   </profiles>
 
+  <!-- OpenSAML is published by its makers only; see wikantik-main. -->
+  <repositories>
+    <repository>
+      <id>central</id>
+      <url>https://repo.maven.apache.org/maven2</url>
+      <snapshots><enabled>false</enabled></snapshots>
+    </repository>
+    <repository>
+      <id>shibboleth-releases</id>
+      <url>https://build.shibboleth.net/maven/releases/</url>
+      <snapshots><enabled>false</enabled></snapshots>
+    </repository>
+  </repositories>
+
   <dependencies>
-    <!-- pac4j-saml is declared optional in wikantik-main, so it's not in the main
-         WAR. This module now drives SAML too (type=both against Keycloak), so its
-         WAR overlay must add pac4j-saml at runtime scope. -->
+    <!-- The SAML library is optional in wikantik-main, so it's not in the main
+         WAR. This module drives SAML too (type=both against Keycloak), so its
+         WAR overlay must add it. -->
     <dependency>
-      <groupId>org.pac4j</groupId>
-      <artifactId>pac4j-saml</artifactId>
-      <version>${pac4j.version}</version>
+      <groupId>org.springframework.security</groupId>
+      <artifactId>spring-security-saml2-service-provider</artifactId>
     </dependency>
 
     <!-- Brings Env, WithIntegrationTestSetup, and the Selenide page objects. -->

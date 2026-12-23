@@ -31,8 +31,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
-import org.pac4j.core.util.Pac4jConstants;
-import org.pac4j.oidc.profile.OidcProfile;
 
 import javax.security.auth.Subject;
 import javax.security.auth.login.FailedLoginException;
@@ -42,7 +40,6 @@ import java.sql.Statement;
 import java.time.Instant;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Properties;
 
@@ -97,8 +94,8 @@ class SsoAccountLookupTest extends AbstractJdbcUsersEngineTest {
         }
     }
 
-    private static OidcProfile assertion( final String issuer, final String sub, final String googleSub, final String email ) {
-        final OidcProfile p = new OidcProfile();
+    private static AssertionBuilder assertion( final String issuer, final String sub, final String googleSub, final String email ) {
+        final AssertionBuilder p = AssertionBuilder.oidc();
         p.setId( sub );
         p.addAttribute( "iss", issuer );
         p.addAttribute( "sub", sub );
@@ -124,12 +121,10 @@ class SsoAccountLookupTest extends AbstractJdbcUsersEngineTest {
     }
 
     /** Signs in and returns the wiki login name the session is bound to. */
-    private String signIn( final org.pac4j.core.profile.UserProfile profile, final Map< String, String > options ) throws Exception {
-        final LinkedHashMap< String, org.pac4j.core.profile.UserProfile > profiles = new LinkedHashMap<>();
-        profiles.put( "OidcClient", profile );
+    private String signIn( final AssertionBuilder profile, final Map< String, String > options ) throws Exception {
         lastRequest = HttpMockFactory.createHttpRequest();
         final jakarta.servlet.http.HttpSession session = lastRequest.getSession();
-        Mockito.doReturn( profiles ).when( session ).getAttribute( Pac4jConstants.USER_PROFILES );
+        profile.storeIn( session );
         final Subject subject = new Subject();
         final SSOLoginModule module = new SSOLoginModule();
         module.initialize( subject, new WebContainerCallbackHandler( engine, lastRequest ), new HashMap<>(), options );
@@ -138,7 +133,7 @@ class SsoAccountLookupTest extends AbstractJdbcUsersEngineTest {
         return subject.getPrincipals( WikiPrincipal.class ).iterator().next().getName();
     }
 
-    private void assertRefused( final OidcProfile profile, final Map< String, String > options, final SsoRefusal reason ) {
+    private void assertRefused( final AssertionBuilder profile, final Map< String, String > options, final SsoRefusal reason ) {
         assertThrows( FailedLoginException.class, () -> signIn( profile, options ) );
         verify( lastRequest ).setAttribute( SsoRefusal.REQUEST_ATTRIBUTE, reason );
     }
@@ -159,7 +154,7 @@ class SsoAccountLookupTest extends AbstractJdbcUsersEngineTest {
     void aChangedEmailAddressStillReachesTheSameAccount() throws Exception {
         account( "ann@lookup.test", "g-ann" );
 
-        final OidcProfile moved = assertion( KEYCLOAK, "kc-ann", "g-ann", "ann.new@lookup.test" );
+        final AssertionBuilder moved = assertion( KEYCLOAK, "kc-ann", "g-ann", "ann.new@lookup.test" );
         assertEquals( "ann@lookup.test", signIn( moved, BROKER_OPTIONS ), "first sign-in after the move" );
         assertEquals( "ann@lookup.test", signIn( moved, BROKER_OPTIONS ), "and by the stored identity" );
         assertThrows( Exception.class, () -> db.findByLoginName( "ann.new@lookup.test" ), "no second account" );
@@ -230,7 +225,7 @@ class SsoAccountLookupTest extends AbstractJdbcUsersEngineTest {
     void aLockedAccountIsRefusedOnEveryPath() throws Exception {
         account( "ann@lookup.test", "g-ann" );
         lock( "ann@lookup.test" );
-        final OidcProfile ann = assertion( KEYCLOAK, "kc-ann", "g-ann", "ann@lookup.test" );
+        final AssertionBuilder ann = assertion( KEYCLOAK, "kc-ann", "g-ann", "ann@lookup.test" );
 
         assertRefused( ann, BROKER_OPTIONS, SsoRefusal.LOCKED );
         store.link( KEYCLOAK, "kc-ann", "ann@lookup.test", "g-ann" );
@@ -247,7 +242,7 @@ class SsoAccountLookupTest extends AbstractJdbcUsersEngineTest {
     @Test
     void anIdentityEndsWhenTheAccountIsUnlinked() throws Exception {
         account( "ann@lookup.test", "g-ann" );
-        final OidcProfile ann = assertion( KEYCLOAK, "kc-ann", "g-ann", "ann@lookup.test" );
+        final AssertionBuilder ann = assertion( KEYCLOAK, "kc-ann", "g-ann", "ann@lookup.test" );
         signIn( ann, BROKER_OPTIONS );
         final UserProfile p = db.findByLoginName( "ann@lookup.test" );
         p.getAttributes().remove( SSOAutoProvisionService.ATTR_SSO_SUBJECT );
@@ -280,7 +275,7 @@ class SsoAccountLookupTest extends AbstractJdbcUsersEngineTest {
     @Test
     void aSignInWithoutAnIssuerStoresNoIdentity() throws Exception {
         account( "ann@lookup.test", "g-ann" );
-        final OidcProfile noIssuer = assertion( null, "g-ann", null, "ann@lookup.test" );
+        final AssertionBuilder noIssuer = assertion( null, "g-ann", null, "ann@lookup.test" );
 
         assertEquals( "ann@lookup.test", signIn( noIssuer, DIRECT_OPTIONS ) );
         assertFalse( store.find( "null", "g-ann" ).isPresent() );
@@ -314,7 +309,7 @@ class SsoAccountLookupTest extends AbstractJdbcUsersEngineTest {
 
     @Test
     void aLinkClaimLeavesSamlSignInsAlone() throws Exception {
-        final org.pac4j.core.profile.CommonProfile saml = new org.pac4j.core.profile.CommonProfile();
+        final AssertionBuilder saml = AssertionBuilder.saml();
         saml.setId( "saml-1" );
         saml.addAttribute( "sub", "saml-1" );
         saml.addAttribute( "email", "saml@lookup.test" );
@@ -336,14 +331,14 @@ class SsoAccountLookupTest extends AbstractJdbcUsersEngineTest {
     @Test
     void anAccountThatCannotBeReadRefusesTheSignInAndKeepsTheIdentity() throws Exception {
         account( "ann@lookup.test", "g-ann" );
-        final OidcProfile ann = assertion( KEYCLOAK, "kc-ann", "g-ann", "ann@lookup.test" );
+        final AssertionBuilder ann = assertion( KEYCLOAK, "kc-ann", "g-ann", "ann@lookup.test" );
         signIn( ann, BROKER_OPTIONS );
         final UserDatabase broken = Mockito.mock( UserDatabase.class );
         Mockito.when( broken.findByLoginName( any() ) )
                 .thenThrow( new com.wikantik.auth.NoSuchPrincipalException( "down", new SQLException( "down" ) ) );
 
         final SsoSignInRefused refused = assertThrows( SsoSignInRefused.class, () -> new SsoAccounts( engine, broken, store )
-                .signIn( new SsoClaims( KEYCLOAK, "kc-ann", "g-ann", true, "ann@lookup.test" ), ann ) );
+                .signIn( new SsoClaims( KEYCLOAK, "kc-ann", "g-ann", true, "ann@lookup.test" ), ann.build() ) );
 
         assertEquals( SsoRefusal.UNAVAILABLE, refused.refusal() );
         assertTrue( store.find( KEYCLOAK, "kc-ann" ).isPresent() );

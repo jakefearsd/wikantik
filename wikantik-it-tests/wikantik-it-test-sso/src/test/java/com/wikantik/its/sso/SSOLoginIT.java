@@ -46,7 +46,7 @@ import static com.codeborne.selenide.Selenide.$;
  *   <li>{@code SSORedirectServlet} 302s to Keycloak's authorize endpoint.</li>
  *   <li>Keycloak shows its login form; the test fills in username + password.</li>
  *   <li>Keycloak 302s to {@code /sso/callback?code=…&state=…}.</li>
- *   <li>{@code SSOCallbackServlet} + pac4j exchange the code for an ID token
+ *   <li>{@code SSOCallbackServlet} + Spring Security exchange the code for an ID token
  *       (calls {@code /default/token}, {@code /default/jwks}).</li>
  *   <li>Browser lands on the wiki root; {@code SSOLoginModule} provisions the
  *       user via the {@code preferred_username} claim and establishes the wiki session.</li>
@@ -122,7 +122,7 @@ public class SSOLoginIT extends WithIntegrationTestSetup {
 
     /**
      * A single sign-on login gets a fixed 12-hour remember-me cookie ({@code wikantik.cookieAuthentication=true} in
-     * this module's custom properties, {@code ssoExpiryHours} left at its default). The callback holds pac4j's
+     * this module's custom properties, {@code ssoExpiryHours} left at its default). The callback holds its
      * redirect until the cookie is on the response, so the browser must have it once the callback has finished.
      */
     @Test

@@ -21,7 +21,6 @@ package com.wikantik.auth.sso;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.pac4j.core.client.Client;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -43,7 +42,7 @@ class SSOConfigSamlTest {
         p.setProperty( SSOConfig.PROP_SSO_TYPE, "saml" );
         // idpMetadata and spEntityId are intentionally absent
         final SSOConfig cfg = new SSOConfig( p, "http://localhost/sso/callback" );
-        Assertions.assertTrue( cfg.getPac4jConfig().getClients().findAllClients().isEmpty(),
+        Assertions.assertTrue( cfg.clients().isEmpty(),
             "SAML with missing required props must yield zero clients (visible misconfig)." );
     }
 
@@ -65,17 +64,17 @@ class SSOConfigSamlTest {
         p.setProperty( SSOConfig.PROP_SAML_PRIVATE_KEY_PASSWORD, "changeit" );
 
         final SSOConfig cfg = new SSOConfig( p, "http://localhost/sso/callback" );
-        final List< Client > clients = cfg.getPac4jConfig().getClients().findAllClients();
+        final List< SsoClient > clients = cfg.clients();
 
         // At minimum the OidcClient must be present (construction is lazy — no network call).
-        final boolean oidcPresent = clients.stream().anyMatch( c -> "OidcClient".equals( c.getName() ) );
+        final boolean oidcPresent = clients.stream().anyMatch( c -> "OidcClient".equals( c.name() ) );
         Assertions.assertTrue( oidcPresent,
             "OidcClient must be registered in 'both' mode when OIDC props are present." );
 
         // When SAML degrades, OidcClient must occupy the first slot so that the
         // no-client_name fallback in SSORedirectServlet picks it (OIDC is the primary flow).
         final int oidcIndex = clients.indexOf(
-            clients.stream().filter( c -> "OidcClient".equals( c.getName() ) ).findFirst().orElseThrow() );
+            clients.stream().filter( c -> "OidcClient".equals( c.name() ) ).findFirst().orElseThrow() );
         Assertions.assertEquals( 0, oidcIndex,
             "OIDC client must be first — SAML degrades without displacing the OIDC login slot." );
     }

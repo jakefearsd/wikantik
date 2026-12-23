@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Changed: single sign-on uses Spring Security instead of pac4j (ADR-0015). Settings, addresses, the requests a provider receives and the checks of its answers are the same, so nothing has to be registered again. People who add SAML to the WAR themselves (it is not packaged) need `spring-security-saml2-service-provider` instead of `pac4j-saml`.
+
 ## [2.10.0] - 2026-12-23
 
 - **Breaking, for people who put `Wikantik.war` into their own Tomcat:** that is no longer supported. The wiki is now a Spring Boot application with an embedded Tomcat, started with `bin/wikantik-run.sh APP CONF_DIR` on JDK 25. **Upgrade step:** move your settings files out of Tomcat's `lib/` into a folder of their own and give the database as `POSTGRES_*` environment variables instead of a context XML. See `docs/admin/GettingStartedGuide.md`.

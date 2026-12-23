@@ -82,7 +82,7 @@ class DefaultAuthenticationManagerLoginCITest {
 
         final HttpServletRequest request = HttpMockFactory.createHttpRequest();
         final AuthenticationManager auth = engine.getManager( AuthenticationManager.class );
-        // The SSO login module will fail cleanly (no pac4j profile in the mock session) and
+        // The SSO login module will fail cleanly (no assertion in the mock session) and
         // the flow falls through to container/cookie/anonymous login — must never throw.
         assertDoesNotThrow( () -> auth.login( request ) );
     }

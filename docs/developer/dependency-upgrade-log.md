@@ -685,3 +685,11 @@ PostgreSQL 19.0 was published 2026-11-19, so it passes the two-week rule. Spec: 
 - `db` image `pgvector/pgvector:0.8.7-pg18` -> `pgvector/pgvector:0.8.7-pg19` (digest-pinned, Debian 12). pgvector is held at 0.8.7: 1.0.0 is a new major and is not taken here.
 - Backup sidecar `postgres:18.7-alpine` -> `postgres:19.0-alpine` (`docker-compose.prod.yml`, `docker-compose.cloud.yml`). Test image (`pgvector.image`, `PostgresTestDb`, `bin/backup/verify-restore.sh`) -> `0.8.7-pg19`.
 - A major change cannot reuse the old data volume: the volume key is now `pgdata19`, and production moves with `bin/remote.sh pg-upgrade` (dump and restore, old volume kept for rollback).
+
+## pac4j replaced by Spring Security 7.2.1 — 2026-12-23
+
+- `pac4j-core`, `pac4j-jakartaee`, `pac4j-oidc` and `pac4j-saml` 6.7.1 are gone. New: `spring-security-oauth2-client` and `-oauth2-jose` (compile),
+  `spring-security-saml2-service-provider` (optional, as pac4j-saml was), all through `spring-security-bom` 7.2.1, the version Spring Boot 4.2.1 names.
+- `nimbus-jose-jwt` 10.11 and `oauth2-oidc-sdk` 11.39 are pinned in the root pom now. pac4j brought them; Spring Security names older ones.
+- OpenSAML stays at 5.2.3. It is not on Maven Central; `wikantik-main` and the sso IT module name the Shibboleth repository themselves, which
+  pac4j's pom did before.

@@ -20,6 +20,8 @@
       "webOrigins": [],
       "attributes": {
         "pkce.code.challenge.method": "S256",
+        "backchannel.logout.url": "http://host.docker.internal:${IT_WIKI_PORT}/wikantik-it-test-sso/sso/backchannel",
+        "backchannel.logout.session.required": "true",
         "post.logout.redirect.uris": "http://localhost:${IT_WIKI_PORT}/wikantik-it-test-sso/"
       },
       "protocolMappers": [

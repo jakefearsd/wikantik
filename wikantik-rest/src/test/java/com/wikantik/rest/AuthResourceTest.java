@@ -1673,6 +1673,8 @@ class AuthResourceTest {
             final JsonObject obj = gson.fromJson( sw.toString(), JsonObject.class );
             assertTrue( obj.get( "success" ).getAsBoolean(), "login should succeed, got: " + sw );
             Mockito.verify( response ).addCookie( any( jakarta.servlet.http.Cookie.class ) );
+            // The browser may have signed in through a provider before; that provider may not end a password session.
+            Mockito.verify( request.getSession( false ) ).removeAttribute( "sso.providerSession" );
         } finally {
             cookieEngine.stop();
         }

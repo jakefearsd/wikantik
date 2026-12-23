@@ -29,6 +29,7 @@ import com.wikantik.auth.authorize.WebContainerAuthorizer;
 import com.wikantik.auth.login.AnonymousLoginModule;
 import com.wikantik.auth.login.CookieAssertionLoginModule;
 import com.wikantik.auth.login.CookieAuthenticationLoginModule;
+import com.wikantik.auth.login.ProviderSession;
 import com.wikantik.auth.login.UserDatabaseLoginModule;
 import com.wikantik.auth.login.WebContainerCallbackHandler;
 import com.wikantik.auth.login.WebContainerLoginModule;
@@ -228,7 +229,7 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
         final SSOConfig ssoConfig = SSOConfigHolder.getConfig( engine );
         Set< Principal > principals = NO_PRINCIPALS;
         if( ssoConfig != null && ssoConfig.isEnabled() ) {
-            principals = doJAASLogin( SSOLoginModule.class, handler, loginModuleOptions );
+            principals = ssoLogin( ssoConfig, request, handler );
             if( principals.isEmpty() && request.getAttribute( SsoRefusal.REQUEST_ATTRIBUTE ) != null ) {
                 return; // refused: an older remember-me cookie must not sign another account in instead
             }
@@ -239,13 +240,38 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
             principals = doJAASLogin( WebContainerLoginModule.class, handler, options );
         }
         if (principals.isEmpty() && allowsCookieAuthentication() ) {
-            principals = doJAASLogin( CookieAuthenticationLoginModule.class, handler, options );
+            principals = rememberMeLogin( ssoConfig, request, handler, options );
         }
 
         // If the container logged the user in successfully, tell the Session (and add all the Principals)
         if (!principals.isEmpty()) {
             establish( session, principals, LoginOrigin.container( request ) );
         }
+    }
+
+    /** A single sign-on login, tied to its session at the identity provider; refused when that one has ended already. */
+    private Set< Principal > ssoLogin( final SSOConfig ssoConfig, final HttpServletRequest request, final CallbackHandler handler )
+            throws WikiSecurityException {
+        final Set< Principal > principals = doJAASLogin( SSOLoginModule.class, handler, loginModuleOptions );
+        if( principals.isEmpty() || ssoConfig.sessions().bindSignIn( request ) ) {
+            return principals;
+        }
+        LOG.info( "Refused a single sign-on login: the person has signed out at the identity provider since" );
+        request.setAttribute( SsoRefusal.REQUEST_ATTRIBUTE, SsoRefusal.ENDED );
+        return NO_PRINCIPALS;
+    }
+
+    /** A remember-me login, tied to the session at the identity provider that its record came from, if any. */
+    private Set< Principal > rememberMeLogin( final SSOConfig ssoConfig, final HttpServletRequest request,
+            final CallbackHandler handler, final Map< String, String > options ) throws WikiSecurityException {
+        final Set< Principal > principals = doJAASLogin( CookieAuthenticationLoginModule.class, handler, options );
+        if( !principals.isEmpty() && ssoConfig != null && ssoConfig.isEnabled()
+                && request.getAttribute( CookieAuthenticationLoginModule.PROVIDER_SESSION ) instanceof ProviderSession from
+                && !ssoConfig.sessions().bindRestored( request, from ) ) {
+            LOG.info( "Refused a remember-me login: the person has signed out at the identity provider" );
+            return NO_PRINCIPALS;
+        }
+        return principals;
     }
 
     /**

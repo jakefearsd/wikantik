@@ -25,10 +25,10 @@ import java.util.function.LongSupplier;
  * Lets a repeated log line through at most once per period and counts the ones it held back, so a failure any caller
  * can trigger (a made-up cookie during a database outage) cannot grow the log at that caller's rate.
  */
-final class LogThrottle {
+public final class LogThrottle {
 
     /** {@link #permit()} returns this when the occurrence is to be held back. */
-    static final long HELD = -1;
+    public static final long HELD = -1;
 
     private final long periodNanos;
     private final LongSupplier nanoClock;
@@ -36,7 +36,7 @@ final class LogThrottle {
     private long nextPermitted;
     private long held;
 
-    LogThrottle( final Duration period, final LongSupplier nanoClock ) {
+    public LogThrottle( final Duration period, final LongSupplier nanoClock ) {
         this.periodNanos = period.toNanos();
         this.nanoClock = nanoClock;
     }
@@ -47,7 +47,7 @@ final class LogThrottle {
      * @return {@link #HELD} when it falls inside the period after the last permitted one; otherwise how many were held
      *         back since then (to say in the line that is now logged)
      */
-    synchronized long permit() {
+    public synchronized long permit() {
         final long now = nanoClock.getAsLong();
         if( permittedBefore && now - nextPermitted < 0 ) {
             held++;

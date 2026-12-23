@@ -25,6 +25,7 @@ import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.AuthenticationManager;
 import com.wikantik.auth.login.CookieAuthenticationLoginModule;
 import com.wikantik.auth.login.LoginTokenStore;
+import com.wikantik.auth.login.ProviderSession;
 import com.wikantik.auth.subsystem.AuthSubsystemBridge;
 import com.wikantik.util.TextUtil;
 import org.pac4j.core.config.Config;
@@ -41,6 +42,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.Properties;
 
 /**
@@ -120,8 +122,13 @@ public class SSOCallbackServlet extends HttpServlet {
                 return;
             }
 
+            if( signedOutSince( ssoConfig, request ) || !issueRememberMeCookie( request, response, ssoConfig ) ) {
+                LOG.info( "Refused a single sign-on login: the person has signed out at the identity provider since" );
+                endSession( request );
+                sendRefusal( request, response, SsoRefusal.ENDED );
+                return;
+            }
             logIfStillAnonymous( request, committedBeforeLogin );
-            issueRememberMeCookie( request, response );
             held.release();
         } catch( final Exception e ) {
             // Most callback failures are bad/stale input (missing state, expired
@@ -164,22 +171,55 @@ public class SSOCallbackServlet extends HttpServlet {
      * Gives a signed-in user a fixed-life remember-me cookie ({@code origin = sso}), so a restart or an idle session
      * does not sign them out. Off when cookie authentication is off or {@code ssoExpiryHours} is 0; a failure to issue
      * it is logged by {@code issue} and never blocks the sign-in.
+     *
+     * @return false when the person signed out at the provider while the record was written. That sign-out could not
+     *         delete it, so it is taken back here and the sign-in must be refused
      */
-    private void issueRememberMeCookie( final HttpServletRequest request, final HttpServletResponse response ) {
+    private boolean issueRememberMeCookie( final HttpServletRequest request, final HttpServletResponse response,
+                                           final SSOConfig ssoConfig ) {
         final Properties props = engine.getWikiProperties();
         if( !TextUtil.getBooleanProperty( props, AuthenticationManager.PROP_ALLOW_COOKIE_AUTH, false ) ) {
-            return;
+            return true;
         }
         final int hours = TextUtil.getIntegerProperty( props, PROP_SSO_EXPIRY_HOURS, DEFAULT_SSO_EXPIRY_HOURS );
         if( hours <= 0 ) {
-            return;
+            return true;
         }
+        // Read before the login name. The other way round, a sign-out in between would leave a record that names no session.
+        final Optional< ProviderSession > from = SsoSessions.of( request );
         final String login = signedInLoginName( request );
         if( login == null ) {
-            return;
+            return !signedOutSince( ssoConfig, request );
         }
-        CookieAuthenticationLoginModule.issue( engine, response, login, request.isSecure(),
-                LoginTokenStore.Origin.SSO, Duration.ofHours( hours ) );
+        final Duration life = Duration.ofHours( hours );
+        if( from.isEmpty() ) {
+            CookieAuthenticationLoginModule.issue( engine, response, login, request.isSecure(), LoginTokenStore.Origin.SSO, life );
+            return true;
+        }
+        final Optional< String > token =
+                CookieAuthenticationLoginModule.issueForSso( engine, response, login, request.isSecure(), life, from.get() );
+        if( !ssoConfig.sessions().hasEnded( from.get() ) ) {
+            return true;
+        }
+        token.ifPresent( issued -> CookieAuthenticationLoginModule.withdraw( engine, response, issued, request.isSecure() ) );
+        return false;
+    }
+
+    private static boolean signedOutSince( final SSOConfig ssoConfig, final HttpServletRequest request ) {
+        final SsoSessions sessions = ssoConfig.sessions();
+        return sessions != null && sessions.signInEnded( request );
+    }
+
+    /** Ends the browser session, unless the sign-out has done so already. */
+    private static void endSession( final HttpServletRequest request ) {
+        final HttpSession session = request.getSession( false );
+        if( session != null ) {
+            try {
+                session.invalidate();
+            } catch( final IllegalStateException e ) {
+                LOG.debug( "The session was over already: {}", e.getMessage() );
+            }
+        }
     }
 
     /** Seam for tests; production always uses pac4j's {@link DefaultCallbackLogic}. */

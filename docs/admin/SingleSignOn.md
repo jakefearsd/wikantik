@@ -80,6 +80,10 @@ In the realm:
 - The client is confidential, code flow only, PKCE `S256` (the wiki always sends it).
   Redirect URI: `wikantik.baseURL + /sso/callback`. Post-logout redirect URI:
   `wikantik.baseURL + /`, for example `https://wiki.example.com/`.
+- For a sign-out at another site to reach the wiki, set the client's **Backchannel logout
+  URL** to `wikantik.baseURL + /sso/backchannel` and switch **Backchannel logout session
+  required** on (attributes `backchannel.logout.url` and
+  `backchannel.logout.session.required = true`). See [Signing out](#signing-out).
 - An importer on the Google provider copies `sub` to the user attribute `google_sub`
   at every sign-in, and a mapper puts it in the ID token.
 - **Only administrators may edit `google_sub`.** Whoever can set it can sign in to
@@ -254,11 +258,42 @@ by the remember-me cookie, without the ID token, and Keycloak then asks the pers
 confirm. Google's own session is never ended. While the provider is down, or when
 `wikantik.baseURL` is not an absolute address, only the wiki's session ends.
 
+### When the reader signs out somewhere else
+
+A provider that supports OpenID Connect Back-Channel Logout (Keycloak does, Google does
+not) calls `POST /sso/backchannel` when a session ends there, for example because the
+reader signed out of another site. The wiki then ends every browser session that came from
+that provider session and deletes its remember-me records, so no cookie signs the reader
+back in. Other browsers of the same reader stay signed in, unless the provider names only
+the person and no session: then all of them end. Password and SAML sign-ins are not
+affected.
+
+The call comes from the provider's server, so it carries no cookie and no CSRF token. Its
+signed `logout_token` is checked against the provider's published keys, the issuer, the
+client id and its age (5 minutes at most, so both clocks must be right).
+
+| Answer | Meaning |
+|--------|---------|
+| 200 | Accepted, also when nobody was signed in from that session. |
+| 400 | No valid token. The log says why: at `WARN` when the provider did sign it or its keys could not be fetched, otherwise at `DEBUG`. |
+| 404 | Single sign-on is off, or no OIDC provider is configured. |
+| 405 | Not a `POST`. |
+| 500 | The sessions ended, but the remember-me records could not be deleted. They work until they expire. |
+
+- The provider's server must reach the address. A proxy or bot check in front of the wiki
+  must not challenge it.
+- Remember-me cookies issued before the upgrade that added this do not know their provider
+  session. They work until they expire (`wikantik.cookieAuthentication.ssoExpiryHours`).
+- The wiki keeps its browser sessions in memory, so with several nodes serving readers at
+  once only the node that gets the call ends them. The remember-me records are shared. A
+  blue/green pair is not affected: one side serves everybody.
+
 ## Security behaviour
 
 - **Session fixation defense.** A successful SSO login rotates the HTTP session.
 - **CSRF.** The SAML HTTP-POST `/sso/callback` is exempt from the CSRF
   synchronizer-token filter — the IdP-signed assertion is its own CSRF defense.
+  `/sso/backchannel` is exempt for the same reason: the provider signs the logout token.
   OIDC uses the standard authorization-code flow.
 - **Failure handling.** SSO failures redirect to the `/login` SPA route with an
   `?error=<code>` parameter that `LoginPage` surfaces. `/login` is dual-registered

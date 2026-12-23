@@ -34,6 +34,8 @@ public enum SsoRefusal {
     UNUSABLE( "sso_refused" ),
     /** The person is new and no account could be made, for example because a deleted account had the login name. */
     NOT_CREATED( "sso_refused" ),
+    /** The person signed out at the provider before the sign-in here was complete. */
+    ENDED( "sso_callback_failed" ),
     /** The accounts could not be read. */
     UNAVAILABLE( "sso_callback_failed" );
 

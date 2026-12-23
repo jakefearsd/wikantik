@@ -417,4 +417,24 @@ class CookieAuthenticationLoginModuleCITest {
         module.initialize( subject, handler, new HashMap<>(), new HashMap<>() );
         assertThrows( LoginException.class, module::login );
     }
+
+    // --- the provider session a single sign-on record came from ---
+
+    @Test
+    void aSingleSignOnRecordTellsTheRequestItsProviderSession() throws Exception {
+        final ProviderSession from = new ProviderSession( "https://auth.example", "s1", "janne-sub", Instant.now() );
+        final String token = CookieAuthenticationLoginModule.issueForSso( engine, HttpMockFactory.createHttpResponse(),
+                "janne", true, Duration.ofHours( 1 ), from ).orElseThrow();
+        assertEquals( "s1", store.providerSessionOf( token ).orElseThrow().sid() );
+
+        final HttpServletRequest request = HttpMockFactory.createHttpRequest();
+        Mockito.doReturn( new Cookie[]{ new Cookie( "WikantikUID", token ) } ).when( request ).getCookies();
+        final LoginModule module = new CookieAuthenticationLoginModule();
+        module.initialize( new Subject(), new WebContainerCallbackHandler( engine, request ), new HashMap<>(), new HashMap<>() );
+        assertTrue( module.login() );
+
+        final var told = org.mockito.ArgumentCaptor.forClass( Object.class );
+        Mockito.verify( request ).setAttribute( Mockito.eq( CookieAuthenticationLoginModule.PROVIDER_SESSION ), told.capture() );
+        assertEquals( "janne-sub", ( ( ProviderSession ) told.getValue() ).subject() );
+    }
 }

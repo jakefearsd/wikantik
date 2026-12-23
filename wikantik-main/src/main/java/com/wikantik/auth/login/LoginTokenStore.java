@@ -68,6 +68,18 @@ public final class LoginTokenStore extends JdbcSupport {
                 ps -> bindRecord( ps, token, loginName, origin, expires ) );
     }
 
+    /** Stores the record of a single sign-on login that came from {@code from}; fails on a duplicate token. */
+    public void issue( final String token, final String loginName, final ProviderSession from, final Instant expires )
+            throws SQLException {
+        update( "INSERT INTO login_token (token_hash, login_name, origin, expires, sso_issuer, sso_session, sso_subject) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?)", ps -> {
+            bindRecord( ps, token, loginName, Origin.SSO, expires );
+            ps.setString( 5, from.issuer() );
+            ps.setString( 6, from.sid() );
+            ps.setString( 7, from.subject() );
+        } );
+    }
+
     /** Stores a record unless one exists for the token; true when a row was inserted. */
     public boolean insertIfAbsent( final String token, final String loginName, final Origin origin,
                                    final Instant expires ) throws SQLException {
@@ -96,6 +108,14 @@ public final class LoginTokenStore extends JdbcSupport {
                 rs -> rs.getString( 1 ) ).filter( Origin.SSO.column()::equals ).isPresent();
     }
 
+    /** The provider session the record of this token came from; empty when it is not known or there is no record. */
+    public Optional< ProviderSession > providerSessionOf( final String token ) throws SQLException {
+        return queryOne( "SELECT sso_issuer, sso_session, sso_subject, created FROM login_token "
+                + "WHERE token_hash = ? AND sso_issuer IS NOT NULL", ps -> ps.setString( 1, hash( token ) ),
+                rs -> new ProviderSession( rs.getString( 1 ), rs.getString( 2 ), rs.getString( 3 ),
+                        rs.getTimestamp( 4 ).toInstant() ) );
+    }
+
     public void delete( final String token ) throws SQLException {
         update( "DELETE FROM login_token WHERE token_hash = ?", ps -> ps.setString( 1, hash( token ) ) );
     }
@@ -103,6 +123,19 @@ public final class LoginTokenStore extends JdbcSupport {
     /** Deletes every record of exactly this login name; returns the count. */
     public int deleteFor( final String loginName ) throws SQLException {
         return update( "DELETE FROM login_token WHERE login_name = ?", ps -> ps.setString( 1, loginName ) );
+    }
+
+    /**
+     * Deletes the records that came from a provider session that has ended, or from every session of its person when it
+     * names no session; returns the count.
+     */
+    public int deleteFor( final ProviderSession ended ) throws SQLException {
+        final boolean oneSession = ended.sid() != null;
+        return update( "DELETE FROM login_token WHERE sso_issuer = ? AND "
+                + ( oneSession ? "sso_session" : "sso_subject" ) + " = ?", ps -> {
+            ps.setString( 1, ended.issuer() );
+            ps.setString( 2, oneSession ? ended.sid() : ended.subject() );
+        } );
     }
 
     /** Deletes expired records, but at most once an hour per store; returns the count (0 when skipped or failed, with a WARN). */

@@ -45,6 +45,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -129,6 +130,83 @@ class BrokeredSignInIT {
         assertTrue( reader.visited( STAND_IN_LOGIN ), "signed out: the provider is asked again: " + reader.trail );
     }
 
+    /** SA-69: signing out of one product signs out of all, in that browser. Another product's sign-out ends the session at Keycloak. */
+    @Test
+    void signingOutElsewhereEndsThisBrowserOnly() throws Exception {
+        final Browser desk = new Browser();
+        desk.signIn( "oidc-testuser" );
+        final Browser phone = new Browser();
+        phone.signIn( "oidc-testuser" );
+        assertEquals( "oidc-testuser", desk.wikiLogin() );
+        final String session = desk.brokerSession();
+        assertNotEquals( session, phone.brokerSession(), "one session per browser" );
+
+        endAtTheBroker( session );
+
+        assertSignedOutSoon( desk );
+        assertNull( desk.wikiLogin(), "and its remember-me cookie does not bring it back" );
+        assertEquals( 0, rows( "SELECT count(*) FROM login_token WHERE sso_session = '" + session + "'" ) );
+        assertEquals( "oidc-testuser", phone.wikiLogin() );
+    }
+
+    /** After a restart or an idle hour the session is made anew from the cookie; the sign-out must reach that one too. */
+    @Test
+    void aSessionRestoredByTheRememberMeCookieIsEndedToo() throws Exception {
+        final Browser reader = new Browser();
+        reader.signIn( "oidc-testuser" );
+        final String session = reader.brokerSession();
+        reader.loseServerSession();
+        assertEquals( "oidc-testuser", reader.wikiLogin(), "restored by the cookie" );
+        // Without its record only the restored server session keeps the reader signed in, and it must know where it came from.
+        assertEquals( 1, change( "DELETE FROM login_token WHERE sso_session = '" + session + "'" ) );
+        assertEquals( "oidc-testuser", reader.wikiLogin() );
+
+        endAtTheBroker( session );
+
+        assertSignedOutSoon( reader );
+    }
+
+    @Test
+    void aForgedLogoutTokenEndsNobody() throws Exception {
+        final Browser reader = new Browser();
+        reader.signIn( "oidc-testuser" );
+        final var claims = new JsonObject();
+        claims.addProperty( "iss", KEYCLOAK + "/realms/accounts" );
+        claims.addProperty( "aud", "wikantik" );
+        claims.addProperty( "iat", System.currentTimeMillis() / 1000 );
+        claims.addProperty( "sid", reader.brokerSession() );
+        claims.add( "events", GSON.fromJson( "{\"http://schemas.openid.net/event/backchannel-logout\":{}}", JsonObject.class ) );
+        final var base64 = java.util.Base64.getUrlEncoder().withoutPadding();
+        for( final String header : new String[] { "{\"alg\":\"none\"}", "{\"alg\":\"RS256\",\"typ\":\"logout+jwt\"}" } ) {
+            final String token = base64.encodeToString( header.getBytes( StandardCharsets.UTF_8 ) ) + "."
+                    + base64.encodeToString( claims.toString().getBytes( StandardCharsets.UTF_8 ) ) + "."
+                    + ( header.contains( "none" ) ? "" : base64.encodeToString( new byte[ 256 ] ) );
+            final HttpResponse< String > answer = HttpClient.newHttpClient().send( HttpRequest.newBuilder(
+                            URI.create( Env.TESTS_BASE_URL + "/sso/backchannel" ) )
+                    .header( "Content-Type", "application/x-www-form-urlencoded" )
+                    .POST( HttpRequest.BodyPublishers.ofString( "logout_token=" + token ) ).build(),
+                    HttpResponse.BodyHandlers.ofString() );
+            assertEquals( 400, answer.statusCode() );
+            assertEquals( "", answer.body(), "no reason is given" );
+        }
+        assertEquals( "oidc-testuser", reader.wikiLogin() );
+    }
+
+    /** Keycloak calls the wiki after it has answered whoever ended the session. */
+    private static void assertSignedOutSoon( final Browser browser ) throws Exception {
+        final long deadline = System.nanoTime() + Duration.ofSeconds( 10 ).toNanos();
+        while( browser.wikiLogin() != null ) {
+            assertTrue( System.nanoTime() < deadline, "still signed in 10 seconds after the sign-out elsewhere" );
+            Thread.sleep( 200 );
+        }
+    }
+
+    private static void endAtTheBroker( final String session ) throws Exception {
+        assertEquals( 204, HttpClient.newHttpClient().send( HttpRequest.newBuilder(
+                        URI.create( KEYCLOAK + "/admin/realms/accounts/sessions/" + session ) )
+                .header( "Authorization", adminBearer() ).DELETE().build(), HttpResponse.BodyHandlers.ofString() ).statusCode() );
+    }
+
     private static int rows( final String sql ) throws Exception {
         try( Connection c = db(); PreparedStatement ps = c.prepareStatement( sql ); ResultSet rs = ps.executeQuery() ) {
             rs.next();
@@ -147,15 +225,19 @@ class BrokeredSignInIT {
                 + System.getProperty( "it.db.name" ), System.getProperty( "it.db.user" ), System.getProperty( "it.db.password" ) );
     }
 
-    /** What a changed email address is in production: the same person under another name in the login claim. */
-    private static void renameAtTheProvider( final String from, final String to ) throws Exception {
-        final HttpClient http = HttpClient.newHttpClient();
-        final JsonObject token = GSON.fromJson( http.send( HttpRequest.newBuilder(
+    private static String adminBearer() throws Exception {
+        final JsonObject token = GSON.fromJson( HttpClient.newHttpClient().send( HttpRequest.newBuilder(
                         URI.create( KEYCLOAK + "/realms/master/protocol/openid-connect/token" ) )
                 .header( "Content-Type", "application/x-www-form-urlencoded" )
                 .POST( HttpRequest.BodyPublishers.ofString( "grant_type=password&client_id=admin-cli&username=admin&password=admin" ) )
                 .build(), HttpResponse.BodyHandlers.ofString() ).body(), JsonObject.class );
-        final String bearer = "Bearer " + token.get( "access_token" ).getAsString();
+        return "Bearer " + token.get( "access_token" ).getAsString();
+    }
+
+    /** What a changed email address is in production: the same person under another name in the login claim. */
+    private static void renameAtTheProvider( final String from, final String to ) throws Exception {
+        final HttpClient http = HttpClient.newHttpClient();
+        final String bearer = adminBearer();
         final String users = KEYCLOAK + "/admin/realms/wikantik-it/users";
         final JsonObject user = GSON.fromJson( http.send( HttpRequest.newBuilder( URI.create( users + "?exact=true&username=" + from ) )
                 .header( "Authorization", bearer ).build(), HttpResponse.BodyHandlers.ofString() ).body(), JsonArray.class )
@@ -224,6 +306,26 @@ class BrokeredSignInIT {
             final JsonObject user = GSON.fromJson( send( HttpRequest.newBuilder(
                     URI.create( Env.TESTS_BASE_URL + "/api/auth/user" ) ) ).body(), JsonObject.class );
             return user.get( "authenticated" ).getAsBoolean() ? user.get( "loginPrincipal" ).getAsString() : null;
+        }
+
+        /** The Keycloak session this browser's remember-me record came from. */
+        String brokerSession() throws Exception {
+            final String cookie = cookies.entrySet().stream().filter( e -> "WikantikUID".equals( e.getKey().name() ) )
+                    .map( Map.Entry::getValue ).findFirst().orElseThrow();
+            try( Connection c = db(); PreparedStatement ps = c.prepareStatement( "SELECT sso_session FROM login_token "
+                    + "WHERE token_hash = encode( sha256( convert_to( ?, 'UTF8' ) ), 'hex' )" ) ) {
+                ps.setString( 1, cookie );
+                try( ResultSet rs = ps.executeQuery() ) {
+                    assertTrue( rs.next(), "the record exists" );
+                    assertNotNull( rs.getString( 1 ), "and names its session" );
+                    return rs.getString( 1 );
+                }
+            }
+        }
+
+        /** What a restart of the wiki does to a browser: its server session is gone, its remember-me cookie is not. */
+        void loseServerSession() {
+            assertTrue( cookies.keySet().removeIf( key -> key.name().startsWith( "JSESSIONID" ) ), "had one: " + cookies.keySet() );
         }
 
         /** Signs out of the wiki; returns the provider's sign-out address in the answer, or null. */

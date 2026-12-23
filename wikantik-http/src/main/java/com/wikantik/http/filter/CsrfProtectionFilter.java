@@ -41,8 +41,8 @@ import java.io.IOException;
  * session matches the one submitted from the form.
  *
  * <p>Only state-changing methods ({@link #isStateChanging}) are checked, and these are exempt: the two MCP endpoints,
- * {@code /tools/*}, {@code /sso/callback}, and any request with an {@code Authorization: Bearer} header. Of the rest,
- * REST endpoints ({@link #isRestApiEndpoint}) are protected by an {@code Origin} check against the request's own origin
+ * {@code /tools/*}, {@code /sso/callback}, {@code /sso/backchannel}, and any request with an
+ * {@code Authorization: Bearer} header. Of the rest, REST endpoints ({@link #isRestApiEndpoint}) are protected by an {@code Origin} check against the request's own origin
  * and {@link #PROP_ALLOWED_ORIGINS} (refused with a JSON 403); everything else needs a valid {@link #ANTICSRF_PARAM}
  * parameter or is redirected to the Forbidden page.</p>
  */
@@ -66,7 +66,8 @@ public class CsrfProtectionFilter implements Filter {
     public void doFilter( final ServletRequest request, final ServletResponse response, final FilterChain chain ) throws IOException, ServletException {
         final HttpServletRequest httpRequest = ( HttpServletRequest ) request;
         if( isStateChanging( httpRequest ) && !isMcpEndpoint( httpRequest ) && !isToolsEndpoint( httpRequest )
-                && !hasBearerAuth( httpRequest ) && !isSsoCallbackEndpoint( httpRequest ) ) {
+                && !hasBearerAuth( httpRequest ) && !isSsoCallbackEndpoint( httpRequest )
+                && !isSsoBackChannelEndpoint( httpRequest ) ) {
             final Engine engine = Wiki.engine().find( request.getServletContext(), null );
             final String allowedOrigins = engine.getWikiProperties().getProperty( PROP_ALLOWED_ORIGINS, "" );
 
@@ -217,6 +218,15 @@ public class CsrfProtectionFilter implements Filter {
     static boolean isSsoCallbackEndpoint( final HttpServletRequest request ) {
         final String servletPath = request.getServletPath();
         return "/sso/callback".equals( servletPath );
+    }
+
+    /**
+     * {@code /sso/backchannel} is called by the identity provider's server when a session ends there. It has no session
+     * and no token here: the signed logout token in the body is its whole credential. The body must not be read before
+     * the servlet limits its size, so this must be asked before {@code getParameter}.
+     */
+    static boolean isSsoBackChannelEndpoint( final HttpServletRequest request ) {
+        return "/sso/backchannel".equals( request.getServletPath() );
     }
 
     /**

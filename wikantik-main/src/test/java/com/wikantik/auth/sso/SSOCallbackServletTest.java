@@ -353,6 +353,77 @@ class SSOCallbackServletTest {
         verify( response ).sendRedirect( "/JSPWiki/login?error=sso_account_locked" );
     }
 
+    // ---- The provider session behind the sign-in, for a sign-out there ----
+
+    private static final com.wikantik.auth.login.ProviderSession FROM =
+            new com.wikantik.auth.login.ProviderSession( "https://auth.example", "s1", "alice-sub", Instant.now() );
+
+    /** The reader's browser session, tied to {@link #FROM} as the login does it. */
+    private HttpSession tied( final SsoSessions sessions ) {
+        when( SSOConfigHolder.getConfig( engine ).sessions() ).thenReturn( sessions );
+        final HttpSession browser = SsoSessionsTest.browser();
+        sessions.bind( browser, FROM );
+        when( request.getSession( anyBoolean() ) ).thenReturn( browser );
+        return browser;
+    }
+
+    @Test
+    void theRecordCarriesTheProviderSession() throws Exception {
+        enableRememberMeFlow( "true", null );
+        tied( new SsoSessions( java.time.Clock.systemUTC() ) );
+
+        servlet.service( request, response );
+
+        final ArgumentCaptor< Cookie > cookie = ArgumentCaptor.forClass( Cookie.class );
+        verify( response ).addCookie( cookie.capture() );
+        assertEquals( 12 * 3600, cookie.getValue().getMaxAge() );
+        verify( store ).issue( eq( cookie.getValue().getValue() ), eq( "alice" ), eq( FROM ), any( Instant.class ) );
+        verify( response ).sendRedirect( "/JSPWiki/wiki/Main" );
+    }
+
+    /** The sign-out deleted the records before this one was written, so nothing else would ever delete it. */
+    @Test
+    void aSignOutWhileTheRecordIsWrittenLeavesNoneBehind() throws Exception {
+        enableRememberMeFlow( "true", null );
+        final SsoSessions sessions = new SsoSessions( java.time.Clock.systemUTC() );
+        final HttpSession browser = tied( sessions );
+        final java.util.concurrent.atomic.AtomicReference< String > written = new java.util.concurrent.atomic.AtomicReference<>();
+        doAnswer( inv -> {
+            written.set( inv.getArgument( 0 ) );
+            sessions.end( FROM, null );
+            return null;
+        } ).when( store ).issue( anyString(), anyString(), eq( FROM ), any( Instant.class ) );
+
+        servlet.service( request, response );
+
+        verify( store ).delete( written.get() );
+        verify( browser, org.mockito.Mockito.atLeastOnce() ).invalidate();
+        verify( response ).sendRedirect( "/JSPWiki/login?error=sso_callback_failed" );
+        verify( response, never() ).sendRedirect( "/JSPWiki/wiki/Main" );
+        final ArgumentCaptor< Cookie > cookies = ArgumentCaptor.forClass( Cookie.class );
+        verify( response, org.mockito.Mockito.atLeast( 2 ) ).addCookie( cookies.capture() );
+        final Cookie last = cookies.getAllValues().stream().filter( c -> "WikantikUID".equals( c.getName() ) )
+                .reduce( ( a, b ) -> b ).orElseThrow();
+        assertEquals( 0, last.getMaxAge(), "the browser drops the cookie too" );
+    }
+
+    /** The sign-out ended the browser session right after the login: the reader is told, not left on the front page signed out. */
+    @Test
+    void aSignOutRightAfterTheLoginLeadsToTheLoginPage() throws Exception {
+        enableRememberMeFlow( "true", null );
+        final SsoSessions sessions = new SsoSessions( java.time.Clock.systemUTC() );
+        when( SSOConfigHolder.getConfig( engine ).sessions() ).thenReturn( sessions );
+        when( request.getAttribute( SsoSessions.SIGN_IN ) ).thenReturn( FROM );
+        sessions.end( FROM, null );
+        signedInAs = null;
+
+        servlet.service( request, response );
+
+        verify( response ).sendRedirect( "/JSPWiki/login?error=sso_callback_failed" );
+        verify( response, never() ).sendRedirect( "/JSPWiki/wiki/Main" );
+        org.mockito.Mockito.verifyNoInteractions( store );
+    }
+
     // ---- Helper: inject engine via reflection ----
 
     private static void injectEngine( final SSOCallbackServlet target, final Engine eng ) {

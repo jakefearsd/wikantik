@@ -866,6 +866,10 @@
        <servlet-name>SSOCallbackServlet</servlet-name>
        <servlet-class>com.wikantik.auth.sso.SSOCallbackServlet</servlet-class>
    </servlet>
+   <servlet>
+       <servlet-name>SsoBackChannelLogoutServlet</servlet-name>
+       <servlet-class>com.wikantik.auth.sso.SsoBackChannelLogoutServlet</servlet-class>
+   </servlet>
 
    <servlet-mapping>
        <servlet-name>SSORedirectServlet</servlet-name>
@@ -874,6 +878,10 @@
    <servlet-mapping>
        <servlet-name>SSOCallbackServlet</servlet-name>
        <url-pattern>/sso/callback</url-pattern>
+   </servlet-mapping>
+   <servlet-mapping>
+       <servlet-name>SsoBackChannelLogoutServlet</servlet-name>
+       <url-pattern>/sso/backchannel</url-pattern>
    </servlet-mapping>
 
    <servlet-mapping>

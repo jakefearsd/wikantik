@@ -75,6 +75,12 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
     private static final String LOGIN_COOKIE_NAME = "WikantikUID";
     private static final String LEGACY_COOKIE_NAME = "JSPWikiUID";
 
+    /**
+     * The request attribute telling which {@link ProviderSession} the record behind a successful cookie login came from;
+     * not set when it is unknown.
+     */
+    public static final String PROVIDER_SESSION = "login.providerSession";
+
     /** The directory the pre-database records lived in under the work directory; read once on upgrade.  The value is {@value}. */
     protected static final String COOKIE_DIR = "logincookies";
 
@@ -119,7 +125,11 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
                     return false;
                 }
                 final Optional< String > owner;
+                final Optional< ProviderSession > from;
                 try {
+                    // First: a sign-out at the provider may delete the record at any moment, and a login must not
+                    // succeed without knowing what could have ended it.
+                    from = store.providerSessionOf( uid );
                     owner = store.ownerOf( uid, Instant.now() );
                 } catch( final SQLException | RuntimeException e ) {
                     // The token is a bearer credential: never log it.
@@ -153,6 +163,7 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
 
                     // If login succeeds, commit these principals/roles
                     principals.add( new WikiPrincipal( username, WikiPrincipal.LOGIN_NAME ) );
+                    from.ifPresent( session -> request.setAttribute( PROVIDER_SESSION, session ) );
                     return true;
                 }
             }
@@ -233,25 +244,68 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
      */
     public static boolean issue( final Engine engine, final HttpServletResponse response, final String username,
             final boolean secure, final LoginTokenStore.Origin origin, final Duration life ) {
+        return issue( engine, response, username, secure, life,
+                ( store, token, expires ) -> store.issue( token, username, origin, expires ) ).isPresent();
+    }
+
+    /**
+     * Issues a remember-me token for a sign-in that came from {@code from}, so that a sign-out there ends it.
+     *
+     * @return the token, or empty, with no cookie added, when no store is wired or the record could not be written
+     */
+    public static Optional< String > issueForSso( final Engine engine, final HttpServletResponse response,
+            final String username, final boolean secure, final Duration life, final ProviderSession from ) {
+        return issue( engine, response, username, secure, life,
+                ( store, token, expires ) -> store.issue( token, username, from, expires ) );
+    }
+
+    /** Writes one record. */
+    @FunctionalInterface
+    private interface RecordWriter {
+        void write( LoginTokenStore store, String token, Instant expires ) throws SQLException;
+    }
+
+    private static Optional< String > issue( final Engine engine, final HttpServletResponse response, final String username,
+            final boolean secure, final Duration life, final RecordWriter writer ) {
         final LoginTokenStore store = LoginTokens.store( engine );
         if( store == null ) {
             LOG.debug( "No remember-me store is wired; not issuing a cookie for user {}", username );
-            return false;
+            return Optional.empty();
         }
         final String token = UUID.randomUUID().toString();
         final Instant now = Instant.now();
         try {
-            store.issue( token, username, origin, now.plus( life ) );
+            writer.write( store, token, now.plus( life ) );
         } catch( final SQLException | RuntimeException e ) {
             LOG.warn( "Could not store a remember-me record for user {}; no cookie issued: {}", username, e.getMessage(), e );
-            return false;
+            return Optional.empty();
         }
         store.scrubExpiredHourly( now );
         final Cookie userId = buildLoginCookie( token, secure );
         userId.setMaxAge( ( int ) Math.min( Integer.MAX_VALUE, life.toSeconds() ) );
         response.addCookie( userId );
         LOG.debug( "Created login cookie for user {} for {}", username, life );
-        return true;
+        return Optional.of( token );
+    }
+
+    /**
+     * Takes back a token just issued: deletes its record and tells the browser to drop the cookie. A failure to delete is
+     * logged; the browser never keeps the token.
+     */
+    public static void withdraw( final Engine engine, final HttpServletResponse response, final String token, final boolean secure ) {
+        final Cookie gone = buildLoginCookie( "", secure );
+        gone.setMaxAge( 0 );
+        response.addCookie( gone );
+        final LoginTokenStore store = LoginTokens.store( engine );
+        if( store == null ) {
+            return;
+        }
+        try {
+            store.delete( token );
+        } catch( final SQLException | RuntimeException e ) {
+            // The token is a bearer credential: never log it.
+            LOG.warn( "Could not delete a remember-me record that was taken back; it lapses at its expiry: {}", e.getMessage(), e );
+        }
     }
 
     /**

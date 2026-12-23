@@ -658,6 +658,30 @@ class CsrfProtectionFilterTest {
         }
     }
 
+    /** The identity provider's server calls: no token to check, and the body is left for the servlet to read. */
+    @Test
+    void theBackChannelLogoutCallPassesWithItsBodyUnread() throws Exception {
+        final HttpServletRequest request = Mockito.mock( HttpServletRequest.class );
+        Mockito.doReturn( "POST" ).when( request ).getMethod();
+        Mockito.doReturn( "/sso/backchannel" ).when( request ).getServletPath();
+        final jakarta.servlet.http.HttpServletResponse response = Mockito.mock( jakarta.servlet.http.HttpServletResponse.class );
+        final jakarta.servlet.FilterChain chain = Mockito.mock( jakarta.servlet.FilterChain.class );
+
+        new CsrfProtectionFilter().doFilter( request, response, chain );
+
+        Mockito.verify( chain ).doFilter( request, response );
+        Mockito.verify( request, Mockito.never() ).getParameter( Mockito.anyString() );
+    }
+
+    @Test
+    void backChannelLogoutExemptionIsExactPathOnly() {
+        for( final String path : new String[] { "/sso/backchannel/x", "/sso/backchanne", "/SSO/backchannel", "/sso" } ) {
+            final HttpServletRequest request = Mockito.mock( HttpServletRequest.class );
+            Mockito.doReturn( path ).when( request ).getServletPath();
+            assertFalse( CsrfProtectionFilter.isSsoBackChannelEndpoint( request ), path );
+        }
+    }
+
     @Test
     void ssoCallbackExemptionIsExactPathOnly() {
         for( final String path : new String[] { "/sso/callback/x", "/sso/callbac", "/SSO/callback" } ) {

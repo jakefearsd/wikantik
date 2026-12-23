@@ -52,15 +52,20 @@ public final class SsoSignOut {
 
     /** Keeps the ID token of the OIDC profile pac4j has just put in the session; does nothing for SAML. */
     static void remember( final HttpServletRequest request ) {
+        idToken( request ).ifPresent( token -> request.getSession( false ).setAttribute( ID_TOKEN, token ) );
+    }
+
+    /** The ID token of the OIDC profile pac4j has put in the session; empty for SAML and any other sign-in. */
+    static Optional< String > idToken( final HttpServletRequest request ) {
         final HttpSession session = request.getSession( false );
         if( session != null && session.getAttribute( Pac4jConstants.USER_PROFILES ) instanceof Map< ?, ? > profiles ) {
             for( final Object profile : profiles.values() ) {
                 if( profile instanceof OidcProfile oidc && oidc.getIdTokenString() != null ) {
-                    session.setAttribute( ID_TOKEN, oidc.getIdTokenString() );
-                    return;
+                    return Optional.of( oidc.getIdTokenString() );
                 }
             }
         }
+        return Optional.empty();
     }
 
     /**
@@ -81,9 +86,12 @@ public final class SsoSignOut {
                 return Optional.empty();
             }
             final String returnTo = config.getPostLogoutUrl();
-            if( returnTo == null || !returnTo.startsWith( "http" ) || !config.isOidcProviderReachable() ) {
-                LOG.info( "Signing out of the wiki only: {}", returnTo == null || !returnTo.startsWith( "http" )
-                        ? "wikantik.baseURL is not an absolute address" : "the identity provider does not answer" );
+            if( returnTo == null || !returnTo.startsWith( "http" ) ) {
+                LOG.info( "Signing out of the wiki only: wikantik.baseURL is not an absolute address" );
+                return Optional.empty();
+            }
+            if( !config.isOidcProviderReachable() ) {
+                LOG.info( "Signing out of the wiki only: the identity provider does not answer" );
                 return Optional.empty();
             }
             return config.endSessionEndpoint().map( endpoint -> endpoint + ( endpoint.indexOf( '?' ) < 0 ? "?" : "&" )

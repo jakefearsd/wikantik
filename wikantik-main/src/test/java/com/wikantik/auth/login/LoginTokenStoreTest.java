@@ -159,4 +159,68 @@ class LoginTokenStoreTest {
         assertFalse( store.isFromSso( "pw-token" ) );
         assertFalse( store.isFromSso( "unknown" ) );
     }
+
+    // ---- The provider session a record came from (V106) ----
+
+    private static final String REALM = "https://auth.example/realms/accounts";
+    private static final Instant LATER = NOW.plus( Duration.ofHours( 12 ) );
+
+    private static ProviderSession from( final String issuer, final String sid, final String subject ) {
+        return new ProviderSession( issuer, sid, subject, NOW );
+    }
+
+    private void twoBrowsersOfAliceAndOthers() throws Exception {
+        store.issue( "one", "alice", from( REALM, "s1", "alice-sub" ), LATER );
+        store.issue( "two", "alice", from( REALM, "s2", "alice-sub" ), LATER );
+        store.issue( "elsewhere", "alice", from( "https://other.example", "s1", "alice-sub" ), LATER );
+        store.issue( "password", "alice", Origin.PASSWORD, LATER );
+        store.issue( "before-v106", "alice", Origin.SSO, LATER );
+    }
+
+    private java.util.Set< String > left() throws Exception {
+        final java.util.Set< String > left = new java.util.TreeSet<>();
+        for( final String token : new String[] { "one", "two", "elsewhere", "password", "before-v106" } ) {
+            if( store.ownerOf( token, NOW ).isPresent() ) {
+                left.add( token );
+            }
+        }
+        return left;
+    }
+
+    @Test
+    void aRecordKnowsTheProviderSessionItCameFrom() throws Exception {
+        final Instant before = Instant.now().minusSeconds( 5 );
+        twoBrowsersOfAliceAndOthers();
+
+        final ProviderSession one = store.providerSessionOf( "one" ).orElseThrow();
+        assertEquals( REALM, one.issuer() );
+        assertEquals( "s1", one.sid() );
+        assertEquals( "alice-sub", one.subject() );
+        assertTrue( one.issuedAt().isAfter( before ), "the time the record was made" );
+        assertTrue( store.isFromSso( "one" ) );
+        assertEquals( Optional.of( "alice" ), store.ownerOf( "one", NOW ) );
+        assertEquals( Optional.empty(), store.providerSessionOf( "password" ) );
+        assertEquals( Optional.empty(), store.providerSessionOf( "before-v106" ) );
+        assertEquals( Optional.empty(), store.providerSessionOf( "unknown" ) );
+    }
+
+    @Test
+    void aProviderWithoutSessionIdsStoresNone() throws Exception {
+        store.issue( "one", "alice", from( REALM, null, "alice-sub" ), LATER );
+        assertNull( store.providerSessionOf( "one" ).orElseThrow().sid() );
+    }
+
+    @Test
+    void endingOneProviderSessionDeletesOnlyItsRecords() throws Exception {
+        twoBrowsersOfAliceAndOthers();
+        assertEquals( 1, store.deleteFor( from( REALM, "s1", "alice-sub" ) ) );
+        assertEquals( java.util.Set.of( "two", "elsewhere", "password", "before-v106" ), left() );
+    }
+
+    @Test
+    void endingAPersonsSessionsDeletesAllOfThatProvidersRecords() throws Exception {
+        twoBrowsersOfAliceAndOthers();
+        assertEquals( 2, store.deleteFor( from( REALM, null, "alice-sub" ) ) );
+        assertEquals( java.util.Set.of( "elsewhere", "password", "before-v106" ), left() );
+    }
 }

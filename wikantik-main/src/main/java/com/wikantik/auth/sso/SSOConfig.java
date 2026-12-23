@@ -18,6 +18,7 @@
  */
 package com.wikantik.auth.sso;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.pac4j.core.client.Client;
@@ -26,6 +27,7 @@ import org.pac4j.core.config.Config;
 import org.pac4j.core.http.callback.NoParameterCallbackUrlResolver;
 import org.pac4j.jee.adapter.JEEFrameworkAdapter;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -119,7 +121,7 @@ public class SSOConfig {
      */
     public static final String PROP_ACCOUNT_LINK_CLAIM = "wikantik.sso.accountLinkClaim";
 
-    /** Claim mapping prefix for IdP attribute to JSPWiki field mapping. */
+    /** Claim mapping prefix for IdP attribute to account field mapping. */
     public static final String PREFIX_CLAIM_MAPPING = "wikantik.sso.claimMapping.";
 
     /** The SSO callback URL path. */
@@ -142,6 +144,8 @@ public class SSOConfig {
     /** The OIDC client's settings and the check of its provider; both null when no OIDC client was built. */
     private org.pac4j.oidc.config.OidcConfiguration oidcConfiguration;
     private SsoProviderCheck providerCheck;
+    private final SsoSessions sessions = new SsoSessions( Clock.systemUTC() );
+    private LogoutTokenSource logoutTokens;
 
     /**
      * Constructs a new SSOConfig from wiki properties. When SSO is enabled, a client whose required properties are
@@ -150,7 +154,7 @@ public class SSOConfig {
      * construction itself never fails for that reason.
      *
      * @param props the wiki properties
-     * @param callbackUrl the full URL for the SSO callback endpoint (e.g., "http://localhost:8080/JSPWiki/sso/callback")
+     * @param callbackUrl the full URL for the SSO callback endpoint (e.g., "http://localhost:8080/sso/callback")
      */
     public SSOConfig( final Properties props, final String callbackUrl ) {
         this.enabled = Boolean.parseBoolean( props.getProperty( PROP_SSO_ENABLED, "false" ) );
@@ -205,8 +209,7 @@ public class SSOConfig {
         final String clientSecret = props.getProperty( PROP_OIDC_CLIENT_SECRET );
         final String scope = props.getProperty( PROP_OIDC_SCOPE, DEFAULT_SCOPE );
 
-        if( discoveryUri == null || discoveryUri.isBlank() || clientId == null || clientId.isBlank()
-                || clientSecret == null || clientSecret.isBlank() ) {
+        if( StringUtils.isAnyBlank( discoveryUri, clientId, clientSecret ) ) {
             LOG.error( "OIDC SSO is enabled but missing required properties: {}, {}, {}",
                 PROP_OIDC_DISCOVERY_URI, PROP_OIDC_CLIENT_ID, PROP_OIDC_CLIENT_SECRET );
             return;
@@ -236,6 +239,7 @@ public class SSOConfig {
             oidcClient.setMaxAttempts( -1 );
             clients.add( oidcClient );
             this.oidcConfiguration = oidcConfig;
+            this.logoutTokens = new LogoutTokenSource( oidcConfig, oidcClientId, this::isOidcProviderReachable );
             this.providerCheck = new SsoProviderCheck( discoveryUri );
             LOG.info( "Configured OIDC client with discovery URI: {}", discoveryUri );
         } catch( final Exception e ) {
@@ -251,7 +255,7 @@ public class SSOConfig {
         final String keystorePassword = props.getProperty( PROP_SAML_KEYSTORE_PASSWORD );
         final String privateKeyPassword = props.getProperty( PROP_SAML_PRIVATE_KEY_PASSWORD );
 
-        if( idpMetadata == null || idpMetadata.isBlank() || spEntityId == null || spEntityId.isBlank() ) {
+        if( StringUtils.isAnyBlank( idpMetadata, spEntityId ) ) {
             LOG.error( "SAML SSO is enabled but missing required properties: {}, {}",
                 PROP_SAML_IDP_METADATA, PROP_SAML_SP_ENTITY_ID );
             return;
@@ -322,17 +326,17 @@ public class SSOConfig {
         return pac4jConfig;
     }
 
-    /** Returns the IdP claim name mapped to the JSPWiki login name. */
+    /** Returns the IdP claim name mapped to the account's login name. */
     public String getClaimLoginName() {
         return claimLoginName;
     }
 
-    /** Returns the IdP claim name mapped to the JSPWiki full name. */
+    /** Returns the IdP claim name mapped to the account's full name. */
     public String getClaimFullName() {
         return claimFullName;
     }
 
-    /** Returns the IdP claim name mapped to the JSPWiki email. */
+    /** Returns the IdP claim name mapped to the account's email. */
     public String getClaimEmail() {
         return claimEmail;
     }
@@ -363,6 +367,21 @@ public class SSOConfig {
     /** False while the OIDC provider does not answer; true when there is no OIDC client to check. */
     boolean isOidcProviderReachable() {
         return providerCheck == null || providerCheck.isReachable();
+    }
+
+    /** True when readers can sign in through an OIDC provider. */
+    boolean hasOidcClient() {
+        return oidcConfiguration != null;
+    }
+
+    /** The browser sessions that came from the OIDC provider. */
+    public SsoSessions sessions() {
+        return sessions;
+    }
+
+    /** Checks the OIDC provider's logout tokens; only to be asked when {@link #hasOidcClient()}. */
+    LogoutTokenSource logoutTokens() {
+        return logoutTokens;
     }
 
     /** Returns the IdP claim used as the immutable account-link identity. */

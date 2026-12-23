@@ -27,6 +27,7 @@ import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.AuthenticationManager;
 import com.wikantik.auth.NoSuchPrincipalException;
 import com.wikantik.auth.WikiSecurityException;
+import com.wikantik.auth.sso.SsoSessions;
 import com.wikantik.auth.sso.SsoSignOut;
 import com.wikantik.auth.user.UserDatabase;
 import com.wikantik.auth.user.UserProfile;
@@ -278,6 +279,9 @@ public class AuthResource extends RestServletBase {
             final boolean success = authManager.login( wikiSession, request, username, password );
 
             if ( success ) {
+                // The browser may have signed in through an identity provider before: from here on it is a password
+                // session, and a sign-out at that provider must not end it.
+                SsoSessions.forget( request );
                 // Remember-me: when cookie authentication is enabled, issue the
                 // signed, httpOnly, Lax remember-me cookie so a later request can
                 // silently re-authenticate after the server session is gone

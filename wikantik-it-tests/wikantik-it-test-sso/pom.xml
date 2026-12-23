@@ -172,6 +172,10 @@
                 <ports>
                   <port>${it-wikantik.keycloak.port}:8080</port>
                 </ports>
+                <!-- Keycloak calls the wiki's Cargo Tomcat (on the host) when a session ends: /sso/backchannel. -->
+                <extraHosts>
+                  <extraHost>host.docker.internal:host-gateway</extraHost>
+                </extraHosts>
                 <volumes>
                   <bind>
                     <volume>${project.basedir}/src/test/resources/keycloak:/opt/keycloak/data/import:ro</volume>

@@ -119,60 +119,21 @@ GET /scim/v2/Groups/a%5Cb
 GET /attach/a%0Ab
 == 404 [Cache-Control: private, X-Content-Type-Options: nosniff, Content-Type: application/json;charset=UTF-8, Content-Length: 94] 
 HEAD /attach
-== 405 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
+== 405 [Cache-Control: private, Allow: GET, HEAD, POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
 PATCH /attach
 PATCH /attach/ContractPage
-PATCH /sitemap.xml
-PATCH /api/recent-articles
-PATCH /feed.xml
 PATCH /api/collab
 PATCH /api/collab/ContractPage
 PATCH /admin/page-ownership
 PATCH /admin/page-ownership/ContractPage
-PATCH /admin/users
-PATCH /admin/users/ContractPage
-PATCH /admin/users
-PATCH /admin/users/x
 PATCH /admin/content
 PATCH /admin/content/ContractPage
 PATCH /admin/drift
 PATCH /admin/drift/ContractPage
-PATCH /admin/insights/ingest
-PATCH /admin/insights/acquisition
-PATCH /admin/insights/backlog
-PATCH /admin/insights/readers
 PATCH /analytics
 PATCH /analytics/ContractPage
-PATCH /admin/groups
-PATCH /admin/groups/ContractPage
-PATCH /admin/groups
-PATCH /admin/groups/x
-PATCH /admin/policy
-PATCH /admin/policy/ContractPage
-PATCH /admin/policy
-PATCH /admin/policy/x
 PATCH /admin/embeddings
 PATCH /admin/embeddings/ContractPage
-PATCH /admin/apikeys
-PATCH /admin/apikeys/ContractPage
-PATCH /admin/apikeys
-PATCH /admin/apikeys/x
-PATCH /api/self/apikeys
-PATCH /api/self/apikeys/ContractPage
-PATCH /api/self/apikeys
-PATCH /api/self/apikeys/x
-PATCH /admin/collab
-PATCH /admin/collab/ContractPage
-PATCH /admin/ha
-PATCH /admin/ha/x
-PATCH /admin/ha
-PATCH /admin/ha/ContractPage
-PATCH /admin/featured
-PATCH /scim/v2/ServiceProviderConfig
-PATCH /scim/v2/Schemas
-PATCH /scim/v2/ResourceTypes
-PATCH /metrics
-PATCH /api/health/drain
 == 200 [Cache-Control: private, Allow: GET, PUT, POST, OPTIONS, PROPFIND, PROPPATCH, MOVE, COPY, DELETE, Content-Length: 0] 
 OPTIONS /attach
 OPTIONS /attach [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
@@ -420,12 +381,9 @@ POST /attach
 POST /attach [Content-Type: application/json] [broken
 POST /attach/ContractPage
 POST /attach/ContractPage [Content-Type: application/json] [broken
-== 405 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method PUT is not supported by this URL"}
+== 405 [Cache-Control: private, Allow: GET, HEAD, POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method PUT is not supported by this URL"}
 PUT /attach
 PUT /attach/ContractPage
-PUT /sitemap.xml
-PUT /api/recent-articles
-PUT /feed.xml
 PUT /api/collab
 PUT /api/collab/ContractPage
 PUT /admin/page-ownership
@@ -434,39 +392,13 @@ PUT /admin/content
 PUT /admin/content/ContractPage
 PUT /admin/drift
 PUT /admin/drift/ContractPage
-PUT /admin/insights/ingest
-PUT /admin/insights/acquisition
-PUT /admin/insights/backlog
-PUT /admin/insights/readers
 PUT /analytics
 PUT /analytics/ContractPage
 PUT /admin/embeddings
 PUT /admin/embeddings/ContractPage
-PUT /admin/apikeys
-PUT /admin/apikeys/ContractPage
-PUT /admin/apikeys
-PUT /admin/apikeys/x
-PUT /api/self/apikeys
-PUT /api/self/apikeys/ContractPage
-PUT /api/self/apikeys
-PUT /api/self/apikeys/x
-PUT /admin/collab
-PUT /admin/collab/ContractPage
-PUT /admin/ha
-PUT /admin/ha/x
-PUT /admin/ha
-PUT /admin/ha/ContractPage
-PUT /scim/v2/ServiceProviderConfig
-PUT /scim/v2/Schemas
-PUT /scim/v2/ResourceTypes
-PUT /metrics
-PUT /api/health/drain
-== 405 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 87] {"error":true,"status":405,"message":"Http method DELETE is not supported by this URL"}
+== 405 [Cache-Control: private, Allow: GET, HEAD, POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 87] {"error":true,"status":405,"message":"HTTP method DELETE is not supported by this URL"}
 DELETE /attach
 DELETE /attach/ContractPage
-DELETE /sitemap.xml
-DELETE /api/recent-articles
-DELETE /feed.xml
 DELETE /api/collab
 DELETE /api/collab/ContractPage
 DELETE /admin/page-ownership
@@ -475,20 +407,10 @@ DELETE /admin/content
 DELETE /admin/content/ContractPage
 DELETE /admin/drift
 DELETE /admin/drift/ContractPage
-DELETE /admin/insights/ingest
-DELETE /admin/insights/acquisition
-DELETE /admin/insights/backlog
-DELETE /admin/insights/readers
 DELETE /analytics
 DELETE /analytics/ContractPage
 DELETE /admin/embeddings
 DELETE /admin/embeddings/ContractPage
-DELETE /admin/featured
-DELETE /scim/v2/ServiceProviderConfig
-DELETE /scim/v2/Schemas
-DELETE /scim/v2/ResourceTypes
-DELETE /metrics
-DELETE /api/health/drain
 == 400 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":400,"message":"HTTP method PUT is not supported by this URL"}
 PUT /attach HTTP/1.0
 PUT /attach/ContractPage HTTP/1.0
@@ -544,7 +466,18 @@ GET /sitemap.xml/x
 GET /sitemap.xml/x [Origin: https://app.example]
 == 200 [Cache-Control: private, Content-Type: application/xml;charset=UTF-8, Content-Length: 457] 
 HEAD /sitemap.xml
-== 200 [Cache-Control: private, Allow: GET, HEAD, TRACE, OPTIONS, Content-Length: 0] 
+== 405 [Cache-Control: private, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
+PATCH /sitemap.xml
+PATCH /api/recent-articles
+PATCH /feed.xml
+PATCH /admin/insights/acquisition
+PATCH /admin/insights/backlog
+PATCH /admin/insights/readers
+PATCH /scim/v2/ServiceProviderConfig
+PATCH /scim/v2/Schemas
+PATCH /scim/v2/ResourceTypes
+PATCH /metrics
+== 200 [Cache-Control: private, Allow: GET, HEAD, OPTIONS, Content-Length: 0] 
 OPTIONS /sitemap.xml
 OPTIONS /sitemap.xml [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
 OPTIONS /sitemap.xml [Origin: https://other.example, Access-Control-Request-Method: DELETE]
@@ -630,7 +563,7 @@ TRACE /scim/v2/ServiceProviderConfig
 TRACE /scim/v2/Schemas
 TRACE /scim/v2/ResourceTypes
 TRACE /metrics
-== 405 [Content-Type: application/json;charset=UTF-8, Content-Length: 85] {"error":true,"status":405,"message":"HTTP method POST is not supported by this URL"}
+== 405 [Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 85] {"error":true,"status":405,"message":"HTTP method POST is not supported by this URL"}
 POST /sitemap.xml
 POST /sitemap.xml [Content-Type: application/json] [broken
 POST /api/recent-articles
@@ -643,20 +576,6 @@ POST /admin/insights/backlog
 POST /admin/insights/backlog [Content-Type: application/json] [broken
 POST /admin/insights/readers
 POST /admin/insights/readers [Content-Type: application/json] [broken
-POST /admin/groups
-POST /admin/groups [Content-Type: application/json] [broken
-POST /admin/groups/ContractPage
-POST /admin/groups/ContractPage [Content-Type: application/json] [broken
-POST /admin/groups
-POST /admin/groups [Content-Type: application/json] [broken
-POST /admin/groups/x
-POST /admin/groups/x [Content-Type: application/json] [broken
-POST /admin/collab
-POST /admin/collab [Content-Type: application/json] [broken
-POST /admin/collab/ContractPage
-POST /admin/collab/ContractPage [Content-Type: application/json] [broken
-POST /admin/featured
-POST /admin/featured [Content-Type: application/json] [broken
 POST /scim/v2/ServiceProviderConfig
 POST /scim/v2/ServiceProviderConfig [Content-Type: application/json] [broken
 POST /scim/v2/Schemas
@@ -665,6 +584,28 @@ POST /scim/v2/ResourceTypes
 POST /scim/v2/ResourceTypes [Content-Type: application/json] [broken
 POST /metrics
 POST /metrics [Content-Type: application/json] [broken
+== 405 [Cache-Control: private, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method PUT is not supported by this URL"}
+PUT /sitemap.xml
+PUT /api/recent-articles
+PUT /feed.xml
+PUT /admin/insights/acquisition
+PUT /admin/insights/backlog
+PUT /admin/insights/readers
+PUT /scim/v2/ServiceProviderConfig
+PUT /scim/v2/Schemas
+PUT /scim/v2/ResourceTypes
+PUT /metrics
+== 405 [Cache-Control: private, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 87] {"error":true,"status":405,"message":"HTTP method DELETE is not supported by this URL"}
+DELETE /sitemap.xml
+DELETE /api/recent-articles
+DELETE /feed.xml
+DELETE /admin/insights/acquisition
+DELETE /admin/insights/backlog
+DELETE /admin/insights/readers
+DELETE /scim/v2/ServiceProviderConfig
+DELETE /scim/v2/Schemas
+DELETE /scim/v2/ResourceTypes
+DELETE /metrics
 == 404 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 96] 
 HEAD /sitemap.xml/x
 HEAD /api/changes/x
@@ -1111,11 +1052,9 @@ GET /api/attachments/a%0Ab
 == 200 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 343] 
 HEAD /api/pages
 HEAD /api/pages
-== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
 PATCH /api/pages
 PATCH /api/pages
-PATCH /api/auth
-PATCH /api/auth/ContractPage
 PATCH /api/search
 PATCH /api/history
 PATCH /api/history/ContractPage
@@ -1130,15 +1069,7 @@ PATCH /admin/page-graph/conflicts
 PATCH /admin/verification
 PATCH /admin/frontmatter-issues
 PATCH /api/page-templates
-PATCH /api/mentions/scan
-PATCH /api/frontmatter/validate
 PATCH /admin/agent-grade-audit
-PATCH /admin/profiling/jfr
-PATCH /admin/profiling/jfr/ContractPage
-PATCH /admin/retrieval-quality
-PATCH /admin/retrieval-quality/x
-PATCH /admin/retrieval-quality
-PATCH /admin/retrieval-quality/ContractPage
 PATCH /admin/embedding-activity
 PATCH /admin/overview
 PATCH /api/pages/for-agent
@@ -1150,11 +1081,6 @@ PATCH /api/export
 PATCH /api/export/ContractPage
 PATCH /api/briefing
 PATCH /api/page-graph/snapshot
-PATCH /api/attachments
-PATCH /api/attachments/ContractPage
-PATCH /api/ingest
-PATCH /api/import/obsidian
-PATCH /api/import/obsidian/ContractPage
 PATCH /api/diff
 PATCH /api/diff/ContractPage
 PATCH /api/recent-changes
@@ -1162,28 +1088,10 @@ PATCH /api/changes
 PATCH /api/featured
 PATCH /api/outbound-links
 PATCH /api/outbound-links/ContractPage
-PATCH /api/convert
-PATCH /api/convert/ContractPage
-PATCH /api/fences
-PATCH /api/fences/ContractPage
 PATCH /api/users/mentionable
 PATCH /api/users/mentionable/ContractPage
-PATCH /api/me/mentions
-PATCH /api/me/mentions/ContractPage
 PATCH /api/me/pages
 PATCH /api/me/pages/ContractPage
-PATCH /admin/ontology
-PATCH /admin/ontology/ContractPage
-PATCH /admin/seo/content-dates
-PATCH /admin/seo/content-dates/ContractPage
-PATCH /admin/derived
-PATCH /admin/derived/ContractPage
-PATCH /admin/clusters
-PATCH /admin/clusters/ContractPage
-PATCH /admin/connectors
-PATCH /admin/connectors/ContractPage
-PATCH /admin/connector-credentials
-PATCH /admin/connector-credentials/ContractPage
 PATCH /admin/connector-oauth/gdrive
 PATCH /admin/connector-oauth/gdrive/ContractPage
 PATCH /admin/audit
@@ -1448,7 +1356,7 @@ FOO /admin/audit/ContractPage
 get /admin/audit/ContractPage
 FOO /admin/agent-reports
 get /admin/agent-reports
-== 405 [Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 85] {"error":true,"status":405,"message":"HTTP method POST is not supported by this URL"}
+== 405 [Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 85] {"error":true,"status":405,"message":"HTTP method POST is not supported by this URL"}
 POST /api/pages
 POST /api/pages [Content-Type: application/json] [broken
 POST /api/pages
@@ -1541,7 +1449,7 @@ POST /admin/audit/ContractPage
 POST /admin/audit/ContractPage [Content-Type: application/json] [broken
 POST /admin/agent-reports
 POST /admin/agent-reports [Content-Type: application/json] [broken
-== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method PUT is not supported by this URL"}
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method PUT is not supported by this URL"}
 PUT /api/pages
 PUT /api/pages
 PUT /api/search
@@ -1558,15 +1466,7 @@ PUT /admin/page-graph/conflicts
 PUT /admin/verification
 PUT /admin/frontmatter-issues
 PUT /api/page-templates
-PUT /api/mentions/scan
-PUT /api/frontmatter/validate
 PUT /admin/agent-grade-audit
-PUT /admin/profiling/jfr
-PUT /admin/profiling/jfr/ContractPage
-PUT /admin/retrieval-quality
-PUT /admin/retrieval-quality/x
-PUT /admin/retrieval-quality
-PUT /admin/retrieval-quality/ContractPage
 PUT /admin/embedding-activity
 PUT /admin/overview
 PUT /api/pages/for-agent
@@ -1578,9 +1478,6 @@ PUT /api/export
 PUT /api/export/ContractPage
 PUT /api/briefing
 PUT /api/page-graph/snapshot
-PUT /api/ingest
-PUT /api/import/obsidian
-PUT /api/import/obsidian/ContractPage
 PUT /api/diff
 PUT /api/diff/ContractPage
 PUT /api/recent-changes
@@ -1588,28 +1485,10 @@ PUT /api/changes
 PUT /api/featured
 PUT /api/outbound-links
 PUT /api/outbound-links/ContractPage
-PUT /api/comment-threads
-PUT /api/comment-threads/ContractPage
-PUT /api/convert
-PUT /api/convert/ContractPage
-PUT /api/fences
-PUT /api/fences/ContractPage
 PUT /api/users/mentionable
 PUT /api/users/mentionable/ContractPage
-PUT /api/me/mentions
-PUT /api/me/mentions/ContractPage
 PUT /api/me/pages
 PUT /api/me/pages/ContractPage
-PUT /admin/ontology
-PUT /admin/ontology/ContractPage
-PUT /admin/seo/content-dates
-PUT /admin/seo/content-dates/ContractPage
-PUT /admin/derived
-PUT /admin/derived/ContractPage
-PUT /admin/clusters
-PUT /admin/clusters/ContractPage
-PUT /admin/connector-credentials
-PUT /admin/connector-credentials/ContractPage
 PUT /admin/connector-oauth/gdrive
 PUT /admin/connector-oauth/gdrive/ContractPage
 PUT /admin/audit
@@ -1617,7 +1496,7 @@ PUT /admin/audit/x
 PUT /admin/audit
 PUT /admin/audit/ContractPage
 PUT /admin/agent-reports
-== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 87] {"error":true,"status":405,"message":"Http method DELETE is not supported by this URL"}
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 87] {"error":true,"status":405,"message":"HTTP method DELETE is not supported by this URL"}
 DELETE /api/pages
 DELETE /api/pages
 DELETE /api/search
@@ -1634,15 +1513,7 @@ DELETE /admin/page-graph/conflicts
 DELETE /admin/verification
 DELETE /admin/frontmatter-issues
 DELETE /api/page-templates
-DELETE /api/mentions/scan
-DELETE /api/frontmatter/validate
 DELETE /admin/agent-grade-audit
-DELETE /admin/profiling/jfr
-DELETE /admin/profiling/jfr/ContractPage
-DELETE /admin/retrieval-quality
-DELETE /admin/retrieval-quality/x
-DELETE /admin/retrieval-quality
-DELETE /admin/retrieval-quality/ContractPage
 DELETE /admin/embedding-activity
 DELETE /admin/overview
 DELETE /api/pages/for-agent
@@ -1654,9 +1525,6 @@ DELETE /api/export
 DELETE /api/export/ContractPage
 DELETE /api/briefing
 DELETE /api/page-graph/snapshot
-DELETE /api/ingest
-DELETE /api/import/obsidian
-DELETE /api/import/obsidian/ContractPage
 DELETE /api/diff
 DELETE /api/diff/ContractPage
 DELETE /api/recent-changes
@@ -1664,24 +1532,10 @@ DELETE /api/changes
 DELETE /api/featured
 DELETE /api/outbound-links
 DELETE /api/outbound-links/ContractPage
-DELETE /api/convert
-DELETE /api/convert/ContractPage
-DELETE /api/fences
-DELETE /api/fences/ContractPage
 DELETE /api/users/mentionable
 DELETE /api/users/mentionable/ContractPage
-DELETE /api/me/mentions
-DELETE /api/me/mentions/ContractPage
 DELETE /api/me/pages
 DELETE /api/me/pages/ContractPage
-DELETE /admin/ontology
-DELETE /admin/ontology/ContractPage
-DELETE /admin/seo/content-dates
-DELETE /admin/seo/content-dates/ContractPage
-DELETE /admin/derived
-DELETE /admin/derived/ContractPage
-DELETE /admin/clusters
-DELETE /admin/clusters/ContractPage
 DELETE /admin/connector-oauth/gdrive
 DELETE /admin/connector-oauth/gdrive/ContractPage
 DELETE /admin/audit
@@ -1998,6 +1852,13 @@ GET /api/auth/a%3Bb%3Fc
 GET /api/auth/a%0Ab
 == 404 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 80] 
 HEAD /api/auth
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: GET, HEAD, POST, PUT, DELETE, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
+PATCH /api/auth
+PATCH /api/auth/ContractPage
+PATCH /api/attachments
+PATCH /api/attachments/ContractPage
+PATCH /admin/connectors
+PATCH /admin/connectors/ContractPage
 == 404 [Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 80] {\n  "error": true,\n  "status": 404,\n  "message": "Unknown auth endpoint: null"\n}
 POST /api/auth
 POST /api/auth [Content-Type: application/json] [broken
@@ -2216,7 +2077,7 @@ GET /api/frontmatter-schema/x
 GET /api/frontmatter-schema/x [Origin: https://app.example]
 == 200 [Cache-Control: public, max-age=300, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 3647] 
 HEAD /api/frontmatter-schema
-== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"message":"HTTP method PATCH is not supported by this URL","status":405}
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"message":"HTTP method PATCH is not supported by this URL","status":405}
 PATCH /api/frontmatter-schema
 PATCH /api/capabilities
 == 405 [Allow: HEAD, GET, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 67] {"error":true,"message":"TRACE method is not allowed","status":405}
@@ -2224,15 +2085,15 @@ TRACE /api/frontmatter-schema
 TRACE /api/capabilities
 TRACE /api/health
 TRACE /api/health/ready
-== 405 [Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 85] {"error":true,"message":"HTTP method POST is not supported by this URL","status":405}
+== 405 [Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 85] {"error":true,"message":"HTTP method POST is not supported by this URL","status":405}
 POST /api/frontmatter-schema
 POST /api/frontmatter-schema [Content-Type: application/json] [broken
 POST /api/capabilities
 POST /api/capabilities [Content-Type: application/json] [broken
-== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"message":"HTTP method PUT is not supported by this URL","status":405}
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"message":"HTTP method PUT is not supported by this URL","status":405}
 PUT /api/frontmatter-schema
 PUT /api/capabilities
-== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 87] {"error":true,"message":"Http method DELETE is not supported by this URL","status":405}
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 87] {"error":true,"message":"HTTP method DELETE is not supported by this URL","status":405}
 DELETE /api/frontmatter-schema
 DELETE /api/capabilities
 == 400 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"message":"HTTP method PUT is not supported by this URL","status":400}
@@ -2263,7 +2124,7 @@ GET /api/page-templates [Origin: https://app.example]
 == 404 [Content-Type: application/json;charset=UTF-8, Content-Length: 103] {"error":true,"status":404,"message":"The requested resource [/api/page-templates/x] is not available"}
 POST /api/page-templates/x
 POST /api/page-templates/x [Content-Type: application/json] [broken
-== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method GET is not supported by this URL"}
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method GET is not supported by this URL"}
 GET /api/mentions/scan
 GET /api/mentions/scan;v=1
 GET /api/mentions/scan?q=x&limit=1
@@ -2326,7 +2187,7 @@ GET /api/mentions/scan/
 == 404 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 102] {"error":true,"status":404,"message":"The requested resource [/api/mentions/scan/x] is not available"}
 GET /api/mentions/scan/x
 GET /api/mentions/scan/x [Origin: https://app.example]
-== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 84] 
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] 
 HEAD /api/mentions/scan
 HEAD /api/frontmatter/validate
 HEAD /api/ingest
@@ -2336,6 +2197,16 @@ HEAD /api/fences
 HEAD /api/fences/ContractPage
 HEAD /admin/clusters
 HEAD /admin/clusters/ContractPage
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
+PATCH /api/mentions/scan
+PATCH /api/frontmatter/validate
+PATCH /api/ingest
+PATCH /api/convert
+PATCH /api/convert/ContractPage
+PATCH /api/fences
+PATCH /api/fences/ContractPage
+PATCH /admin/clusters
+PATCH /admin/clusters/ContractPage
 == 405 [Allow: POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 67] {"error":true,"status":405,"message":"TRACE method is not allowed"}
 TRACE /api/mentions/scan
 TRACE /api/frontmatter/validate
@@ -2351,7 +2222,27 @@ TRACE /api/health/drain
 == 400 [Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 87] {\n  "error": true,\n  "status": 400,\n  "message": "Request body must be a JSON object"\n}
 POST /api/mentions/scan
 POST /api/mentions/scan [Content-Type: application/json] [broken
-== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Vary: Origin, Access-Control-Allow-Origin: https://app.example, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method GET is not supported by this URL"}
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method PUT is not supported by this URL"}
+PUT /api/mentions/scan
+PUT /api/frontmatter/validate
+PUT /api/ingest
+PUT /api/convert
+PUT /api/convert/ContractPage
+PUT /api/fences
+PUT /api/fences/ContractPage
+PUT /admin/clusters
+PUT /admin/clusters/ContractPage
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 87] {"error":true,"status":405,"message":"HTTP method DELETE is not supported by this URL"}
+DELETE /api/mentions/scan
+DELETE /api/frontmatter/validate
+DELETE /api/ingest
+DELETE /api/convert
+DELETE /api/convert/ContractPage
+DELETE /api/fences
+DELETE /api/fences/ContractPage
+DELETE /admin/clusters
+DELETE /admin/clusters/ContractPage
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Vary: Origin, Access-Control-Allow-Origin: https://app.example, Allow: POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method GET is not supported by this URL"}
 GET /api/mentions/scan [Origin: https://app.example]
 GET /api/frontmatter/validate [Origin: https://app.example]
 GET /api/ingest [Origin: https://app.example]
@@ -2430,9 +2321,60 @@ GET /admin/profiling/jfr/a%3Bb%3Fc
 GET /admin/profiling/jfr/a%0Ab
 == 404 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 78] 
 HEAD /admin/profiling/jfr
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: GET, HEAD, POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
+PATCH /admin/profiling/jfr
+PATCH /admin/profiling/jfr/ContractPage
+PATCH /admin/retrieval-quality
+PATCH /admin/retrieval-quality/x
+PATCH /admin/retrieval-quality
+PATCH /admin/retrieval-quality/ContractPage
+PATCH /api/import/obsidian
+PATCH /api/import/obsidian/ContractPage
+PATCH /api/me/mentions
+PATCH /api/me/mentions/ContractPage
+PATCH /admin/ontology
+PATCH /admin/ontology/ContractPage
+PATCH /admin/seo/content-dates
+PATCH /admin/seo/content-dates/ContractPage
+PATCH /admin/derived
+PATCH /admin/derived/ContractPage
 == 404 [Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 78] {\n  "error": true,\n  "status": 404,\n  "message": "unknown profiling route: "\n}
 POST /admin/profiling/jfr
 POST /admin/profiling/jfr [Content-Type: application/json] [broken
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: GET, HEAD, POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method PUT is not supported by this URL"}
+PUT /admin/profiling/jfr
+PUT /admin/profiling/jfr/ContractPage
+PUT /admin/retrieval-quality
+PUT /admin/retrieval-quality/x
+PUT /admin/retrieval-quality
+PUT /admin/retrieval-quality/ContractPage
+PUT /api/import/obsidian
+PUT /api/import/obsidian/ContractPage
+PUT /api/me/mentions
+PUT /api/me/mentions/ContractPage
+PUT /admin/ontology
+PUT /admin/ontology/ContractPage
+PUT /admin/seo/content-dates
+PUT /admin/seo/content-dates/ContractPage
+PUT /admin/derived
+PUT /admin/derived/ContractPage
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: GET, HEAD, POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 87] {"error":true,"status":405,"message":"HTTP method DELETE is not supported by this URL"}
+DELETE /admin/profiling/jfr
+DELETE /admin/profiling/jfr/ContractPage
+DELETE /admin/retrieval-quality
+DELETE /admin/retrieval-quality/x
+DELETE /admin/retrieval-quality
+DELETE /admin/retrieval-quality/ContractPage
+DELETE /api/import/obsidian
+DELETE /api/import/obsidian/ContractPage
+DELETE /api/me/mentions
+DELETE /api/me/mentions/ContractPage
+DELETE /admin/ontology
+DELETE /admin/ontology/ContractPage
+DELETE /admin/seo/content-dates
+DELETE /admin/seo/content-dates/ContractPage
+DELETE /admin/derived
+DELETE /admin/derived/ContractPage
 == 404 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Vary: Origin, Access-Control-Allow-Origin: https://app.example, Content-Type: application/json;charset=UTF-8, Content-Length: 78] {\n  "error": true,\n  "status": 404,\n  "message": "unknown profiling route: "\n}
 GET /admin/profiling/jfr [Origin: https://app.example]
 == 404 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 91] 
@@ -2993,6 +2935,9 @@ TRACE /admin/ha/ContractPage
 == 400 [Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 85] {\n  "error": true,\n  "status": 400,\n  "message": "page query parameter is required"\n}
 POST /api/comment-threads
 POST /api/comment-threads [Content-Type: application/json] [broken
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: GET, HEAD, PATCH, POST, DELETE, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method PUT is not supported by this URL"}
+PUT /api/comment-threads
+PUT /api/comment-threads/ContractPage
 == 400 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Vary: Origin, Access-Control-Allow-Origin: https://app.example, Content-Type: application/json;charset=UTF-8, Content-Length: 85] {\n  "error": true,\n  "status": 400,\n  "message": "page query parameter is required"\n}
 GET /api/comment-threads [Origin: https://app.example]
 GET /api/comment-threads/ContractPage [Origin: https://app.example]
@@ -3148,6 +3093,15 @@ GET /admin/users/a%0Ab
 == 200 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 1985] 
 HEAD /admin/users
 HEAD /admin/users
+== 405 [Cache-Control: private, Allow: GET, HEAD, POST, PUT, DELETE, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
+PATCH /admin/users
+PATCH /admin/users/ContractPage
+PATCH /admin/users
+PATCH /admin/users/x
+PATCH /admin/policy
+PATCH /admin/policy/ContractPage
+PATCH /admin/policy
+PATCH /admin/policy/x
 == 400 [Content-Type: application/json;charset=UTF-8, Content-Length: 95] {\n  "error": true,\n  "status": 400,\n  "message": "Invalid JSON body: Not a JSON Object: null"\n}
 POST /admin/users
 POST /admin/users
@@ -3407,11 +3361,17 @@ DELETE /admin/connector-credentials/ContractPage
 == 503 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 130] 
 HEAD /admin/connector-credentials
 HEAD /admin/connector-credentials/ContractPage
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: GET, HEAD, POST, DELETE, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
+PATCH /admin/connector-credentials
+PATCH /admin/connector-credentials/ContractPage
 == 503 [Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 130] {\n  "error": true,\n  "status": 503,\n  "message": "Credential store is not available (no master key configured or not yet wired)"\n}
 POST /admin/connector-credentials
 POST /admin/connector-credentials [Content-Type: application/json] [broken
 POST /admin/connector-credentials/ContractPage
 POST /admin/connector-credentials/ContractPage [Content-Type: application/json] [broken
+== 405 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Allow: GET, HEAD, POST, DELETE, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method PUT is not supported by this URL"}
+PUT /admin/connector-credentials
+PUT /admin/connector-credentials/ContractPage
 == 503 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Vary: Origin, Access-Control-Allow-Origin: https://app.example, Content-Type: application/json;charset=UTF-8, Content-Length: 130] {\n  "error": true,\n  "status": 503,\n  "message": "Credential store is not available (no master key configured or not yet wired)"\n}
 GET /admin/connector-credentials [Origin: https://app.example]
 GET /admin/connector-credentials/ContractPage [Origin: https://app.example]
@@ -3465,7 +3425,7 @@ POST /admin/drift
 POST /admin/drift [Content-Type: application/json] [broken
 POST /admin/drift/ContractPage
 POST /admin/drift/ContractPage [Content-Type: application/json] [broken
-== 405 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method GET is not supported by this URL"}
+== 405 [Cache-Control: private, Allow: POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method GET is not supported by this URL"}
 GET /admin/insights/ingest
 GET /admin/insights/ingest;v=1
 GET /admin/insights/ingest?q=x&limit=1
@@ -3479,12 +3439,21 @@ GET /admin/insights/ingest/
 == 404 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 106] {"error":true,"status":404,"message":"The requested resource [/admin/insights/ingest/x] is not available"}
 GET /admin/insights/ingest/x
 GET /admin/insights/ingest/x [Origin: https://app.example]
-== 405 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 84] 
+== 405 [Cache-Control: private, Allow: POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] 
 HEAD /admin/insights/ingest
 HEAD /api/health/drain
+== 405 [Cache-Control: private, Allow: POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
+PATCH /admin/insights/ingest
+PATCH /api/health/drain
 == 200 [Content-Type: application/json;charset=UTF-8, Content-Length: 46] {\n  "rows_upserted": 0,\n  "rows_rejected": 1\n}
 POST /admin/insights/ingest
 POST /admin/insights/ingest [Content-Type: application/json] [broken
+== 405 [Cache-Control: private, Allow: POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method PUT is not supported by this URL"}
+PUT /admin/insights/ingest
+PUT /api/health/drain
+== 405 [Cache-Control: private, Allow: POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 87] {"error":true,"status":405,"message":"HTTP method DELETE is not supported by this URL"}
+DELETE /admin/insights/ingest
+DELETE /api/health/drain
 == 404 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 106] 
 HEAD /admin/insights/ingest/x
 HEAD /scim/v2/ResourceTypes/x
@@ -3558,7 +3527,7 @@ GET /analytics/ContractPage [Origin: https://app.example]
 == 404 [Cache-Control: private] 
 HEAD /analytics
 HEAD /analytics/ContractPage
-== 200 [Cache-Control: private, Allow: GET, HEAD, POST, TRACE, OPTIONS, Content-Length: 0] 
+== 200 [Cache-Control: private, Allow: GET, HEAD, POST, OPTIONS, Content-Length: 0] 
 OPTIONS /analytics
 OPTIONS /analytics [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
 OPTIONS /analytics [Origin: https://other.example, Access-Control-Request-Method: DELETE]
@@ -3582,12 +3551,8 @@ GET /sparql/x
 GET /sparql/x [Origin: https://app.example]
 == 400 [Cache-Control: private, Access-Control-Allow-Origin: *, Access-Control-Allow-Methods: GET, POST, OPTIONS, Access-Control-Allow-Headers: Accept, Content-Type, Content-Type: application/json;charset=UTF-8, Content-Length: 78] 
 HEAD /sparql
-== 405 [Cache-Control: private, Access-Control-Allow-Origin: *, Access-Control-Allow-Methods: GET, POST, OPTIONS, Access-Control-Allow-Headers: Accept, Content-Type, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
+== 405 [Cache-Control: private, Access-Control-Allow-Origin: *, Access-Control-Allow-Methods: GET, POST, OPTIONS, Access-Control-Allow-Headers: Accept, Content-Type, Allow: GET, HEAD, POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
 PATCH /sparql
-PATCH /id
-PATCH /id/ContractPage
-PATCH /export
-PATCH /export/ContractPage
 == 200 [Cache-Control: private, Access-Control-Allow-Origin: *, Access-Control-Allow-Methods: GET, POST, OPTIONS, Access-Control-Allow-Headers: Accept, Content-Type, Content-Length: 0] 
 OPTIONS /sparql
 OPTIONS /sparql [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
@@ -3618,18 +3583,10 @@ get /export/ContractPage
 == 400 [Access-Control-Allow-Origin: *, Access-Control-Allow-Methods: GET, POST, OPTIONS, Access-Control-Allow-Headers: Accept, Content-Type, Content-Type: application/json;charset=UTF-8, Content-Length: 78] {\n  "error": true,\n  "status": 400,\n  "message": "missing \\u0027query\\u0027"\n}
 POST /sparql
 POST /sparql [Content-Type: application/json] [broken
-== 405 [Cache-Control: private, Access-Control-Allow-Origin: *, Access-Control-Allow-Methods: GET, POST, OPTIONS, Access-Control-Allow-Headers: Accept, Content-Type, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method PUT is not supported by this URL"}
+== 405 [Cache-Control: private, Access-Control-Allow-Origin: *, Access-Control-Allow-Methods: GET, POST, OPTIONS, Access-Control-Allow-Headers: Accept, Content-Type, Allow: GET, HEAD, POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method PUT is not supported by this URL"}
 PUT /sparql
-PUT /id
-PUT /id/ContractPage
-PUT /export
-PUT /export/ContractPage
-== 405 [Cache-Control: private, Access-Control-Allow-Origin: *, Access-Control-Allow-Methods: GET, POST, OPTIONS, Access-Control-Allow-Headers: Accept, Content-Type, Content-Type: application/json;charset=UTF-8, Content-Length: 87] {"error":true,"status":405,"message":"Http method DELETE is not supported by this URL"}
+== 405 [Cache-Control: private, Access-Control-Allow-Origin: *, Access-Control-Allow-Methods: GET, POST, OPTIONS, Access-Control-Allow-Headers: Accept, Content-Type, Allow: GET, HEAD, POST, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 87] {"error":true,"status":405,"message":"HTTP method DELETE is not supported by this URL"}
 DELETE /sparql
-DELETE /id
-DELETE /id/ContractPage
-DELETE /export
-DELETE /export/ContractPage
 == 400 [Cache-Control: private, Access-Control-Allow-Origin: *, Access-Control-Allow-Methods: GET, POST, OPTIONS, Access-Control-Allow-Headers: Accept, Content-Type, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":400,"message":"HTTP method PUT is not supported by this URL"}
 PUT /sparql HTTP/1.0
 PUT /id HTTP/1.0
@@ -3681,7 +3638,12 @@ HEAD /id
 HEAD /id/ContractPage
 HEAD /export
 HEAD /export/ContractPage
-== 405 [Access-Control-Allow-Origin: *, Access-Control-Allow-Methods: GET, POST, OPTIONS, Access-Control-Allow-Headers: Accept, Content-Type, Content-Type: application/json;charset=UTF-8, Content-Length: 85] {"error":true,"status":405,"message":"HTTP method POST is not supported by this URL"}
+== 405 [Cache-Control: private, Access-Control-Allow-Origin: *, Access-Control-Allow-Methods: GET, POST, OPTIONS, Access-Control-Allow-Headers: Accept, Content-Type, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
+PATCH /id
+PATCH /id/ContractPage
+PATCH /export
+PATCH /export/ContractPage
+== 405 [Access-Control-Allow-Origin: *, Access-Control-Allow-Methods: GET, POST, OPTIONS, Access-Control-Allow-Headers: Accept, Content-Type, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 85] {"error":true,"status":405,"message":"HTTP method POST is not supported by this URL"}
 POST /id
 POST /id [Content-Type: application/json] [broken
 POST /id/ContractPage
@@ -3690,6 +3652,16 @@ POST /export
 POST /export [Content-Type: application/json] [broken
 POST /export/ContractPage
 POST /export/ContractPage [Content-Type: application/json] [broken
+== 405 [Cache-Control: private, Access-Control-Allow-Origin: *, Access-Control-Allow-Methods: GET, POST, OPTIONS, Access-Control-Allow-Headers: Accept, Content-Type, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method PUT is not supported by this URL"}
+PUT /id
+PUT /id/ContractPage
+PUT /export
+PUT /export/ContractPage
+== 405 [Cache-Control: private, Access-Control-Allow-Origin: *, Access-Control-Allow-Methods: GET, POST, OPTIONS, Access-Control-Allow-Headers: Accept, Content-Type, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 87] {"error":true,"status":405,"message":"HTTP method DELETE is not supported by this URL"}
+DELETE /id
+DELETE /id/ContractPage
+DELETE /export
+DELETE /export/ContractPage
 == 200 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 920] {\n  "groups": [\n    {\n      "name": "TV",\n      "members": [\n        "Archie Bunker",\n        "BullwinkleMoose",\n        "Fred Friendly"\n      ],\n      "creator": "",\n      "created": "<date>",\n      "modifier": "",\n      "lastModified": "<date>"\n    },\n    {\n      "name": "Art",\n   ... 14df3dcfba9275c2
 GET /admin/groups
 GET /admin/groups/
@@ -3730,11 +3702,25 @@ GET /admin/groups/a%0Ab
 == 200 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 920] 
 HEAD /admin/groups
 HEAD /admin/groups
+== 405 [Cache-Control: private, Allow: GET, HEAD, PUT, DELETE, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
+PATCH /admin/groups
+PATCH /admin/groups/ContractPage
+PATCH /admin/groups
+PATCH /admin/groups/x
 == 405 [Allow: HEAD, DELETE, GET, OPTIONS, PUT, Content-Type: application/json;charset=UTF-8, Content-Length: 67] {"error":true,"status":405,"message":"TRACE method is not allowed"}
 TRACE /admin/groups
 TRACE /admin/groups/ContractPage
 TRACE /admin/groups
 TRACE /admin/groups/x
+== 405 [Allow: GET, HEAD, PUT, DELETE, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 85] {"error":true,"status":405,"message":"HTTP method POST is not supported by this URL"}
+POST /admin/groups
+POST /admin/groups [Content-Type: application/json] [broken
+POST /admin/groups/ContractPage
+POST /admin/groups/ContractPage [Content-Type: application/json] [broken
+POST /admin/groups
+POST /admin/groups [Content-Type: application/json] [broken
+POST /admin/groups/x
+POST /admin/groups/x [Content-Type: application/json] [broken
 == 400 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 80] {\n  "error": true,\n  "status": 400,\n  "message": "Group name required in path"\n}
 PUT /admin/groups
 DELETE /admin/groups
@@ -3863,6 +3849,19 @@ DELETE /admin/apikeys/x
 == 503 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 109] 
 HEAD /admin/apikeys
 HEAD /admin/apikeys
+== 405 [Cache-Control: private, Allow: GET, HEAD, POST, DELETE, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
+PATCH /admin/apikeys
+PATCH /admin/apikeys/ContractPage
+PATCH /admin/apikeys
+PATCH /admin/apikeys/x
+PATCH /api/self/apikeys
+PATCH /api/self/apikeys/ContractPage
+PATCH /api/self/apikeys
+PATCH /api/self/apikeys/x
+PATCH /admin/ha
+PATCH /admin/ha/x
+PATCH /admin/ha
+PATCH /admin/ha/ContractPage
 == 503 [Content-Type: application/json;charset=UTF-8, Content-Length: 109] {\n  "error": true,\n  "status": 503,\n  "message": "API key service unavailable — no datasource configured"\n}
 POST /admin/apikeys
 POST /admin/apikeys [Content-Type: application/json] [broken
@@ -3872,6 +3871,19 @@ POST /admin/apikeys
 POST /admin/apikeys [Content-Type: application/json] [broken
 POST /admin/apikeys/x
 POST /admin/apikeys/x [Content-Type: application/json] [broken
+== 405 [Cache-Control: private, Allow: GET, HEAD, POST, DELETE, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method PUT is not supported by this URL"}
+PUT /admin/apikeys
+PUT /admin/apikeys/ContractPage
+PUT /admin/apikeys
+PUT /admin/apikeys/x
+PUT /api/self/apikeys
+PUT /api/self/apikeys/ContractPage
+PUT /api/self/apikeys
+PUT /api/self/apikeys/x
+PUT /admin/ha
+PUT /admin/ha/x
+PUT /admin/ha
+PUT /admin/ha/ContractPage
 == 401 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 76] {\n  "error": true,\n  "status": 401,\n  "message": "Authentication required"\n}
 GET /api/self/apikeys
 GET /api/self/apikeys/
@@ -3970,9 +3982,20 @@ GET /admin/collab/ContractPage [Origin: https://app.example]
 == 404 [Cache-Control: no-store, Content-Type: application/json;charset=UTF-8, Content-Length: 85] 
 HEAD /admin/collab
 HEAD /admin/collab/ContractPage
+== 405 [Cache-Control: private, Allow: GET, HEAD, DELETE, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
+PATCH /admin/collab
+PATCH /admin/collab/ContractPage
 == 405 [Allow: HEAD, DELETE, GET, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 67] {"error":true,"status":405,"message":"TRACE method is not allowed"}
 TRACE /admin/collab
 TRACE /admin/collab/ContractPage
+== 405 [Allow: GET, HEAD, DELETE, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 85] {"error":true,"status":405,"message":"HTTP method POST is not supported by this URL"}
+POST /admin/collab
+POST /admin/collab [Content-Type: application/json] [broken
+POST /admin/collab/ContractPage
+POST /admin/collab/ContractPage [Content-Type: application/json] [broken
+== 405 [Cache-Control: private, Allow: GET, HEAD, DELETE, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"status":405,"message":"HTTP method PUT is not supported by this URL"}
+PUT /admin/collab
+PUT /admin/collab/ContractPage
 == 404 [Cache-Control: no-store, Content-Type: application/json;charset=UTF-8, Content-Length: 89] {\n  "error": true,\n  "status": 404,\n  "message": "No such draft",\n  "reason": "unknown"\n}
 DELETE /admin/collab
 DELETE /admin/collab/ContractPage
@@ -4051,8 +4074,15 @@ GET /admin/featured/x
 GET /admin/featured/x [Origin: https://app.example]
 == 503 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 79] 
 HEAD /admin/featured
+== 405 [Cache-Control: private, Allow: GET, HEAD, PUT, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
+PATCH /admin/featured
 == 405 [Allow: HEAD, GET, OPTIONS, PUT, Content-Type: application/json;charset=UTF-8, Content-Length: 67] {"error":true,"status":405,"message":"TRACE method is not allowed"}
 TRACE /admin/featured
+== 405 [Allow: GET, HEAD, PUT, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 85] {"error":true,"status":405,"message":"HTTP method POST is not supported by this URL"}
+POST /admin/featured
+POST /admin/featured [Content-Type: application/json] [broken
+== 405 [Cache-Control: private, Allow: GET, HEAD, PUT, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 87] {"error":true,"status":405,"message":"HTTP method DELETE is not supported by this URL"}
+DELETE /admin/featured
 == 404 [Content-Type: application/json;charset=UTF-8, Content-Length: 99] {"error":true,"status":404,"message":"The requested resource [/admin/featured/x] is not available"}
 POST /admin/featured/x
 POST /admin/featured/x [Content-Type: application/json] [broken
@@ -4084,7 +4114,7 @@ HEAD /scim/v2/Users
 == 400 [Cache-Control: private, Content-Type: application/scim+json;charset=UTF-8, Content-Length: 122] {"schemas":["urn:ietf:params:scim:api:messages:2.0:Error"],"status":"400","detail":"PATCH requires a user id in the path"}
 PATCH /scim/v2/Users
 PATCH /scim/v2/Users
-== 200 [Cache-Control: private, Allow: GET, HEAD, PATCH, POST, PUT, DELETE, TRACE, OPTIONS, Content-Length: 0] 
+== 200 [Cache-Control: private, Allow: GET, HEAD, PATCH, POST, PUT, DELETE, OPTIONS, Content-Length: 0] 
 OPTIONS /scim/v2/Users
 OPTIONS /scim/v2/Users [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
 OPTIONS /scim/v2/Users [Origin: https://other.example, Access-Control-Request-Method: DELETE]
@@ -4287,18 +4317,18 @@ GET /api/health/x [Origin: https://app.example]
 == 503 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 112] 
 HEAD /api/health
 HEAD /api/health/ready
-== 405 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"message":"HTTP method PATCH is not supported by this URL","status":405}
+== 405 [Cache-Control: private, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 86] {"error":true,"message":"HTTP method PATCH is not supported by this URL","status":405}
 PATCH /api/health
 PATCH /api/health/ready
-== 405 [Content-Type: application/json;charset=UTF-8, Content-Length: 85] {"error":true,"message":"HTTP method POST is not supported by this URL","status":405}
+== 405 [Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 85] {"error":true,"message":"HTTP method POST is not supported by this URL","status":405}
 POST /api/health
 POST /api/health [Content-Type: application/json] [broken
 POST /api/health/ready
 POST /api/health/ready [Content-Type: application/json] [broken
-== 405 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"message":"HTTP method PUT is not supported by this URL","status":405}
+== 405 [Cache-Control: private, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"message":"HTTP method PUT is not supported by this URL","status":405}
 PUT /api/health
 PUT /api/health/ready
-== 405 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 87] {"error":true,"message":"Http method DELETE is not supported by this URL","status":405}
+== 405 [Cache-Control: private, Allow: GET, HEAD, OPTIONS, Content-Type: application/json;charset=UTF-8, Content-Length: 87] {"error":true,"message":"HTTP method DELETE is not supported by this URL","status":405}
 DELETE /api/health
 DELETE /api/health/ready
 == 400 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 84] {"error":true,"message":"HTTP method PUT is not supported by this URL","status":400}
@@ -4337,7 +4367,7 @@ GET /api/health/drain/
 == 404 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 101] {"error":true,"status":404,"message":"The requested resource [/api/health/drain/x] is not available"}
 GET /api/health/drain/x
 GET /api/health/drain/x [Origin: https://app.example]
-== 200 [Cache-Control: private, Allow: POST, TRACE, OPTIONS, Content-Length: 0] 
+== 200 [Cache-Control: private, Allow: POST, OPTIONS, Content-Length: 0] 
 OPTIONS /api/health/drain
 OPTIONS /api/health/drain [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
 OPTIONS /api/health/drain [Origin: https://other.example, Access-Control-Request-Method: DELETE]

@@ -309,6 +309,10 @@
             <plugin>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
+                    <!-- The WAR takes the servlet API from Tomcat, whose HttpServlet answers differently (Allow with a 405). -->
+                    <classpathDependencyExcludes>
+                        <classpathDependencyExclude>jakarta.servlet:jakarta.servlet-api</classpathDependencyExclude>
+                    </classpathDependencyExcludes>
                     <systemPropertyVariables>
                         <tomcat.version>${tomcat.version}</tomcat.version>
                         <jackson2.version>${sec.jackson2.version}</jackson2.version>

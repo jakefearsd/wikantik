@@ -58,7 +58,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
  */
 @AnalyzeClasses(
     packages = "com.wikantik.collab",
-    importOptions = { ImportOption.DoNotIncludeTests.class }
+    importOptions = { ImportOption.DoNotIncludeTests.class, WithoutMainTestJar.class }
 )
 class CollabSeamArchTest {
 

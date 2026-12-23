@@ -38,7 +38,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
  */
 @AnalyzeClasses(
     packages = "com.wikantik",
-    importOptions = { ImportOption.DoNotIncludeTests.class }
+    importOptions = { ImportOption.DoNotIncludeTests.class, WithoutMainTestJar.class }
 )
 class JndiDataSourceArchTest {
 

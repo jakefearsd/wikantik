@@ -55,7 +55,7 @@ is the top entry of [`CHANGELOG.md`](CHANGELOG.md)).
 
 Wikantik treats the following as in-scope:
 
-- Authentication bypass (JAAS, OAuth/SSO via pac4j, JDBC user database).
+- Authentication bypass (JAAS, OAuth/SSO via Spring Security, JDBC user database).
 - Authorisation bypass (page ACLs, policy_grants, group membership,
   private clusters, admin-only endpoints, MCP access filters, API-key
   scopes).

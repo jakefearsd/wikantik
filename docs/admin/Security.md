@@ -18,7 +18,7 @@ checks the supplied password against the PostgreSQL-backed user database (see
 |---|---|---|
 | Database accounts (default) | `UserDatabaseLoginModule` against the `users` table; the React login page posts credentials | [PostgreSQL.md](PostgreSQL.md) |
 | HTTP Basic | `BasicAuthFilter` turns an `Authorization: Basic` header on `/api/*` and `/admin/*` into a real login, for scripts and CI | this page |
-| Single sign-on | OpenID Connect and SAML 2.0 through pac4j, alongside local login | [SingleSignOn.md](SingleSignOn.md) |
+| Single sign-on | OpenID Connect and SAML 2.0 through Spring Security, alongside local login | [SingleSignOn.md](SingleSignOn.md) |
 | IdP provisioning | SCIM 2.0 server at `/scim/v2/*` for onboarding and offboarding | [ScimProvisioning.md](ScimProvisioning.md) |
 | Custom JAAS module | set `wikantik.loginModule.class` to your own `LoginModule` (zero-argument constructor); options go in `wikantik.loginModule.options.*` | `wikantik.properties` |
 
@@ -563,7 +563,7 @@ served to another.
 - Responses carry `Content-Security-Policy`, `Strict-Transport-Security`,
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: no-referrer-when-downgrade`
-  and `Cross-Origin-Resource-Policy: same-origin`, applied by the filters registered in `WikiFilters`
+  and `Cross-Origin-Resource-Policy: same-origin`, applied by the filters in the header chains of `SecurityConfig`
   (`CSPFilter`, `STSFilter`, `ClickJackFilter`, `ContentTypeOptionsFilter`,
   `ReferrerPolicyFilter`, `CORPFilter`). `Cross-Origin-Embedder-Policy` is deliberately
   not sent: `require-corp` would block the embedded YouTube player, and nothing in Wikantik

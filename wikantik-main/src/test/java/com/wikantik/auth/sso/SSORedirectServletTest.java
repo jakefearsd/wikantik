@@ -25,13 +25,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.pac4j.core.client.Client;
-import org.pac4j.core.client.Clients;
-import org.pac4j.core.config.Config;
-import org.pac4j.core.context.CallContext;
-import org.pac4j.core.exception.http.FoundAction;
 
-import java.util.List;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.Properties;
 
@@ -93,14 +88,14 @@ class SSORedirectServletTest {
         verify( response ).sendError( HttpServletResponse.SC_NOT_FOUND, "SSO is not enabled." );
     }
 
-    // ---- SSO enabled but pac4jConfig null → 500 ----
+    // ---- SSO enabled but clients null → 500 ----
 
     @Test
-    void doGetReturns500WhenPac4jConfigIsNull() throws Exception {
-        // A disabled SSOConfig has null pac4jConfig; we manually stub it
+    void doGetReturns500WhenClientsAreNull() throws Exception {
+        // A disabled SSOConfig has null clients; we manually stub it
         final SSOConfig ssoConfig = mock( SSOConfig.class );
         when( ssoConfig.isEnabled() ).thenReturn( true );
-        when( ssoConfig.getPac4jConfig() ).thenReturn( null );
+        when( ssoConfig.clients() ).thenReturn( null );
         SSOConfigHolder.setConfig( engine, ssoConfig );
 
         servlet.doGet( request, response );
@@ -114,14 +109,7 @@ class SSORedirectServletTest {
     void doGetRedirectsToLoginWhenClientNameNotFound() throws Exception {
         when( request.getParameter( "client_name" ) ).thenReturn( "UnknownClient" );
 
-        final Config pac4jConfig = mock( Config.class );
-        final Clients clients = mock( Clients.class );
-        when( pac4jConfig.getClients() ).thenReturn( clients );
-        when( clients.findClient( "UnknownClient" ) ).thenReturn( Optional.empty() );
-
-        final SSOConfig ssoConfig = mock( SSOConfig.class );
-        when( ssoConfig.isEnabled() ).thenReturn( true );
-        when( ssoConfig.getPac4jConfig() ).thenReturn( pac4jConfig );
+        final SSOConfig ssoConfig = configured();
         SSOConfigHolder.setConfig( engine, ssoConfig );
 
         servlet.doGet( request, response );
@@ -135,14 +123,7 @@ class SSORedirectServletTest {
     void doGetRedirectsToLoginWhenNoClientsConfigured() throws Exception {
         when( request.getParameter( "client_name" ) ).thenReturn( null );
 
-        final Config pac4jConfig = mock( Config.class );
-        final Clients clients = mock( Clients.class );
-        when( pac4jConfig.getClients() ).thenReturn( clients );
-        when( clients.findAllClients() ).thenReturn( List.of() );
-
-        final SSOConfig ssoConfig = mock( SSOConfig.class );
-        when( ssoConfig.isEnabled() ).thenReturn( true );
-        when( ssoConfig.getPac4jConfig() ).thenReturn( pac4jConfig );
+        final SSOConfig ssoConfig = configured();
         SSOConfigHolder.setConfig( engine, ssoConfig );
 
         servlet.doGet( request, response );
@@ -153,29 +134,18 @@ class SSORedirectServletTest {
     // ---- SSO enabled, client found, redirect action with location ----
 
     @Test
-    @SuppressWarnings( "unchecked" )
     void doGetRedirectsToIdpWhenClientProvidesLocation() throws Exception {
         when( request.getParameter( "client_name" ) ).thenReturn( null );
 
-        final FoundAction foundAction = new FoundAction( "https://idp.example.com/auth" );
+        final SsoClient client = mock( SsoClient.class );
+        when( client.name() ).thenReturn( "OidcClient" );
+        when( client.start( any(), any() ) )
+                .thenReturn( Optional.of( "https://idp.example.com/auth" ) );
 
-        final Client client = mock( Client.class );
-        when( client.getName() ).thenReturn( "OidcClient" );
-        when( client.getRedirectionAction( any( CallContext.class ) ) )
-                .thenReturn( Optional.of( foundAction ) );
-
-        final Clients clients = mock( Clients.class );
-        when( clients.findAllClients() ).thenReturn( List.of( client ) );
-
-        final Config pac4jConfig = mock( Config.class );
-        when( pac4jConfig.getClients() ).thenReturn( clients );
-
-        final SSOConfig ssoConfig = mock( SSOConfig.class );
-        when( ssoConfig.isEnabled() ).thenReturn( true );
-        when( ssoConfig.getPac4jConfig() ).thenReturn( pac4jConfig );
+        final SSOConfig ssoConfig = configured( client );
         SSOConfigHolder.setConfig( engine, ssoConfig );
 
-        // Need a real HttpSession for JEEContext
+        // The client keeps things in the session
         final jakarta.servlet.http.HttpSession session = mock( jakarta.servlet.http.HttpSession.class );
         when( request.getSession( anyBoolean() ) ).thenReturn( session );
         when( request.getSession() ).thenReturn( session );
@@ -188,7 +158,6 @@ class SSORedirectServletTest {
     // ---- return path: remembered in the session so the callback can land the user back on it ----
 
     @Test
-    @SuppressWarnings( "unchecked" )
     void doGetRemembersASafeReturnPathInTheSession() throws Exception {
         final jakarta.servlet.http.HttpSession session = stubRedirectingClient();
         when( request.getParameter( "return" ) ).thenReturn( "/JSPWiki/edit/SomePage" );
@@ -200,7 +169,6 @@ class SSORedirectServletTest {
     }
 
     @Test
-    @SuppressWarnings( "unchecked" )
     void doGetDropsAnOffSiteReturnPathAndClearsAnyStaleOne() throws Exception {
         final jakarta.servlet.http.HttpSession session = stubRedirectingClient();
         when( request.getParameter( "return" ) ).thenReturn( "//evil.example/phish" );
@@ -212,19 +180,12 @@ class SSORedirectServletTest {
         verify( response ).sendRedirect( "https://idp.example.com/auth" );
     }
 
-    @SuppressWarnings( "unchecked" )
     private jakarta.servlet.http.HttpSession stubRedirectingClient() throws Exception {
-        final Client client = mock( Client.class );
-        when( client.getName() ).thenReturn( "OidcClient" );
-        when( client.getRedirectionAction( any( CallContext.class ) ) )
-                .thenReturn( Optional.of( new FoundAction( "https://idp.example.com/auth" ) ) );
-        final Clients clients = mock( Clients.class );
-        when( clients.findAllClients() ).thenReturn( List.of( client ) );
-        final Config pac4jConfig = mock( Config.class );
-        when( pac4jConfig.getClients() ).thenReturn( clients );
-        final SSOConfig ssoConfig = mock( SSOConfig.class );
-        when( ssoConfig.isEnabled() ).thenReturn( true );
-        when( ssoConfig.getPac4jConfig() ).thenReturn( pac4jConfig );
+        final SsoClient client = mock( SsoClient.class );
+        when( client.name() ).thenReturn( "OidcClient" );
+        when( client.start( any(), any() ) )
+                .thenReturn( Optional.of( "https://idp.example.com/auth" ) );
+        final SSOConfig ssoConfig = configured( client );
         SSOConfigHolder.setConfig( engine, ssoConfig );
         final jakarta.servlet.http.HttpSession session = mock( jakarta.servlet.http.HttpSession.class );
         when( request.getSession( anyBoolean() ) ).thenReturn( session );
@@ -235,24 +196,15 @@ class SSORedirectServletTest {
     // ---- SSO enabled, client throws exception → redirect to /login ----
 
     @Test
-    @SuppressWarnings( "unchecked" )
     void doGetRedirectsToLoginOnClientException() throws Exception {
         when( request.getParameter( "client_name" ) ).thenReturn( null );
 
-        final Client client = mock( Client.class );
-        when( client.getName() ).thenReturn( "BrokenClient" );
-        when( client.getRedirectionAction( any( CallContext.class ) ) )
+        final SsoClient client = mock( SsoClient.class );
+        when( client.name() ).thenReturn( "BrokenClient" );
+        when( client.start( any(), any() ) )
                 .thenThrow( new RuntimeException( "broken client" ) );
 
-        final Clients clients = mock( Clients.class );
-        when( clients.findAllClients() ).thenReturn( List.of( client ) );
-
-        final Config pac4jConfig = mock( Config.class );
-        when( pac4jConfig.getClients() ).thenReturn( clients );
-
-        final SSOConfig ssoConfig = mock( SSOConfig.class );
-        when( ssoConfig.isEnabled() ).thenReturn( true );
-        when( ssoConfig.getPac4jConfig() ).thenReturn( pac4jConfig );
+        final SSOConfig ssoConfig = configured( client );
         SSOConfigHolder.setConfig( engine, ssoConfig );
 
         final jakarta.servlet.http.HttpSession session = mock( jakarta.servlet.http.HttpSession.class );
@@ -264,27 +216,18 @@ class SSORedirectServletTest {
         verify( response ).sendRedirect( "/JSPWiki/login?error=sso_redirect_failed" );
     }
 
-    // ---- SSO enabled, client returns empty Optional → redirect to /login ----
+    // ---- SSO enabled, client produces nothing → redirect to /login ----
 
     @Test
-    @SuppressWarnings( "unchecked" )
-    void doGetRedirectsToLoginWhenRedirectionActionIsEmpty() throws Exception {
+    void doGetRedirectsToLoginWhenTheClientProducesNothing() throws Exception {
         when( request.getParameter( "client_name" ) ).thenReturn( null );
 
-        final Client client = mock( Client.class );
-        when( client.getName() ).thenReturn( "OidcClient" );
-        when( client.getRedirectionAction( any( CallContext.class ) ) )
-                .thenReturn( Optional.empty() );
+        final SsoClient client = mock( SsoClient.class );
+        when( client.name() ).thenReturn( "OidcClient" );
+        when( client.start( any(), any() ) )
+                .thenReturn( null );
 
-        final Clients clients = mock( Clients.class );
-        when( clients.findAllClients() ).thenReturn( List.of( client ) );
-
-        final Config pac4jConfig = mock( Config.class );
-        when( pac4jConfig.getClients() ).thenReturn( clients );
-
-        final SSOConfig ssoConfig = mock( SSOConfig.class );
-        when( ssoConfig.isEnabled() ).thenReturn( true );
-        when( ssoConfig.getPac4jConfig() ).thenReturn( pac4jConfig );
+        final SSOConfig ssoConfig = configured( client );
         SSOConfigHolder.setConfig( engine, ssoConfig );
 
         final jakarta.servlet.http.HttpSession session = mock( jakarta.servlet.http.HttpSession.class );
@@ -294,6 +237,16 @@ class SSORedirectServletTest {
         servlet.doGet( request, response );
 
         verify( response ).sendRedirect( "/JSPWiki/login?error=sso_redirect_failed" );
+    }
+
+    // ---- Helper: enabled, with these clients ----
+
+    private static SSOConfig configured( final SsoClient... clients ) {
+        final SSOConfig ssoConfig = mock( SSOConfig.class );
+        when( ssoConfig.isEnabled() ).thenReturn( true );
+        when( ssoConfig.clients() ).thenReturn( Arrays.asList( clients ) );
+        when( ssoConfig.clientFor( any() ) ).thenCallRealMethod();
+        return ssoConfig;
     }
 
     // ---- Helper: inject engine via reflection ----
@@ -312,34 +265,22 @@ class SSORedirectServletTest {
 
     @Test
     void doGetSaysSignInIsUnavailableWhenTheProviderIsDown() throws Exception {
-        final org.pac4j.oidc.client.OidcClient client = mock( org.pac4j.oidc.client.OidcClient.class );
-        final Clients clients = mock( Clients.class );
-        when( clients.findAllClients() ).thenReturn( List.of( client ) );
-        final Config pac4jConfig = mock( Config.class );
-        when( pac4jConfig.getClients() ).thenReturn( clients );
-        final SSOConfig ssoConfig = mock( SSOConfig.class );
-        when( ssoConfig.isEnabled() ).thenReturn( true );
-        when( ssoConfig.getPac4jConfig() ).thenReturn( pac4jConfig );
+        final OidcSsoClient client = mock( OidcSsoClient.class );
+        final SSOConfig ssoConfig = configured( client );
         when( ssoConfig.isOidcProviderReachable() ).thenReturn( false );
         SSOConfigHolder.setConfig( engine, ssoConfig );
 
         servlet.doGet( request, response );
 
         verify( response ).sendRedirect( "/JSPWiki/login?error=sso_unavailable" );
-        verify( client, never() ).getRedirectionAction( any() );
+        verify( client, never() ).start( any(), any() );
     }
 
     @Test
     void doGetAsksForTheAccountChooserOnlyWhenToldTo() throws Exception {
-        final org.pac4j.oidc.client.OidcClient client = mock( org.pac4j.oidc.client.OidcClient.class );
-        when( client.getRedirectionAction( any() ) ).thenReturn( Optional.of( new FoundAction( "https://idp.example.com/auth?a=1" ) ) );
-        final Clients clients = mock( Clients.class );
-        when( clients.findAllClients() ).thenReturn( List.of( client ) );
-        final Config pac4jConfig = mock( Config.class );
-        when( pac4jConfig.getClients() ).thenReturn( clients );
-        final SSOConfig ssoConfig = mock( SSOConfig.class );
-        when( ssoConfig.isEnabled() ).thenReturn( true );
-        when( ssoConfig.getPac4jConfig() ).thenReturn( pac4jConfig );
+        final OidcSsoClient client = mock( OidcSsoClient.class );
+        when( client.start( any(), any() ) ).thenReturn( Optional.of( "https://idp.example.com/auth?a=1" ) );
+        final SSOConfig ssoConfig = configured( client );
         when( ssoConfig.isOidcProviderReachable() ).thenReturn( true );
         SSOConfigHolder.setConfig( engine, ssoConfig );
 

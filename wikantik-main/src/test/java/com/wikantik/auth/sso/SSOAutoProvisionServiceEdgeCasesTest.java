@@ -28,7 +28,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.pac4j.core.profile.CommonProfile;
 
 import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
@@ -74,13 +73,13 @@ class SSOAutoProvisionServiceEdgeCasesTest {
         try {
             for( int i = 0; i < threads; i++ ) {
                 pool.submit( () -> {
-                    final CommonProfile p = new CommonProfile();
+                    final AssertionBuilder p = AssertionBuilder.saml();
                     p.setId( "subject-123" );
                     p.addAttribute( "name", "Race User" );
                     try {
                         start.await();
                         new SSOAutoProvisionService( engine, cfg )
-                            .provisionIfNeeded( "subject-123", "subject-123", p );
+                            .provisionIfNeeded( "subject-123", "subject-123", p.build() );
                     } catch( final InterruptedException ignored ) {
                         Thread.currentThread().interrupt();
                     }
@@ -101,9 +100,9 @@ class SSOAutoProvisionServiceEdgeCasesTest {
 
     @Test
     void provisionStampsSsoSubjectMarker() throws Exception {
-        final CommonProfile profile = new CommonProfile();
+        final AssertionBuilder profile = AssertionBuilder.saml();
         profile.setId( "subject-123" );
-        new SSOAutoProvisionService( engine, enabledConfig() ).provisionIfNeeded( "subject-123", "subject-123", profile );
+        new SSOAutoProvisionService( engine, enabledConfig() ).provisionIfNeeded( "subject-123", "subject-123", profile.build() );
 
         final UserProfile created = userDb.findByLoginName( "subject-123" );
         Assertions.assertEquals( "subject-123",

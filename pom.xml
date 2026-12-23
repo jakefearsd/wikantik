@@ -92,16 +92,19 @@
     <log4j2.version>2.26.1</log4j2.version>
     <lucene.version>10.6.0</lucene.version>
     <mockito.version>5.24.0</mockito.version>
+    <!-- Newer than the versions Spring Security names; they also check the identity provider's logout tokens. -->
+    <nimbus-jose-jwt.version>10.11</nimbus-jose-jwt.version>
+    <nimbus-oauth2-oidc-sdk.version>11.39</nimbus-oauth2-oidc-sdk.version>
     <nekohtml.version>3.0.4</nekohtml.version>
     <owasp-html-sanitizer.version>20261110.1</owasp-html-sanitizer.version>
-    <pac4j.version>6.7.1</pac4j.version>
     <rome.version>2.1.0</rome.version>
     <selenide.version>7.19.2</selenide.version>
     <selenium.version>4.53.0</selenium.version>
     <slf4j.version>2.0.20</slf4j.version>
     <spring-boot.version>4.2.1</spring-boot.version>
-    <!-- The version Spring Boot names; pac4j asks for an older spring-core. -->
+    <!-- The versions Spring Boot names. -->
     <spring.version>7.1.1</spring.version>
+    <spring-security.version>7.2.1</spring-security.version>
     <tika.version>4.2.0</tika.version>
     <plantuml.version>1.2026.10</plantuml.version><!-- plantuml-mit; shaded into wikantik-plantuml with Ditaa (LGPL) stripped -->
     <tomcat.version>11.0.30</tomcat.version>
@@ -131,7 +134,7 @@
          OSV.dev scan of the resolved tree on 2026-06-21. Remove a
          pin once the declaring dependency ships the fix itself.
          ============================================================ -->
-    <sec.bouncycastle.version>1.87</sec.bouncycastle.version>               <!-- via pac4j-saml/oidc + tika-crypto; CVE-2026-5598/-0636/-5588.
+    <sec.bouncycastle.version>1.87</sec.bouncycastle.version>               <!-- via spring-security-saml2 (opensaml) + tika-crypto; CVE-2026-5598/-0636/-5588.
                                                                                  HELD at 1.85: versions-plugin reports bcprov-jdk18on 1.85.2, but that
                                                                                  patch was released for bcprov ONLY — bcpkix/bcjmail/bcutil have no
                                                                                  1.85.2 (verified 404 on Central), and this one property drives all
@@ -139,11 +142,11 @@
                                                                                  Castle artifact versions, which upstream advises against. -->
     <sec.commons-beanutils.version>1.11.0</sec.commons-beanutils.version> <!-- via tribuo->opencsv;          CVE-2025-48734 -->
     <sec.jackson3.version>3.3.0</sec.jackson3.version>                    <!-- via mcp-sdk (Jackson 3 family); CVE-2026-29062 +2 -->
-    <sec.jackson2.version>2.23.0</sec.jackson2.version>                   <!-- via pac4j-core (2.22.0) + tika-parser-cad-module (core 2.22.1); GHSA-5jmj-h7xm-6q6v + 2.21.x GHSAs fixed by 2.22.1; core GHSA-7hhh-6rmp-j9qf + GHSA-p6pp-m3f8-5c89 by 2.22.3 -->
+    <sec.jackson2.version>2.23.0</sec.jackson2.version>                   <!-- via tika-parser-cad-module (core 2.22.1); GHSA-5jmj-h7xm-6q6v + 2.21.x GHSAs fixed by 2.22.1; core GHSA-7hhh-6rmp-j9qf + GHSA-p6pp-m3f8-5c89 by 2.22.3 -->
     <sec.junrar.version>8.1.2</sec.junrar.version>                       <!-- via tika-parser-pkg-module; CVE-2026-41245 + path-traversal fix (7.6.1); Tika 4.2.0 targets 8.1.2 natively -->
-    <sec.guava.version>33.8.0-jre</sec.guava.version>                    <!-- via pac4j-oidc/pac4j-saml (opensaml); CVE-2023-2976, CVE-2020-8908 -->
+    <sec.guava.version>33.8.0-jre</sec.guava.version>                    <!-- via xmemcached, opensaml; CVE-2023-2976, CVE-2020-8908 -->
     <sec.okio.version>3.18.2</sec.okio.version>                          <!-- via akismet->okhttp;           CVE-2023-3635 -->
-    <sec.httpclient5.version>5.6.5</sec.httpclient5.version>            <!-- via pac4j-saml->opensaml->shib-networking (5.3.1) + selenide-core
+    <sec.httpclient5.version>5.6.5</sec.httpclient5.version>            <!-- via spring-security-saml2->opensaml->shib-networking (5.3.1) + selenide-core
                                                                               (5.6.2); GHSA-hjcp-jmpx-g3qm / CVE-2026-64607. -->
     <sec.httpcore5.version>5.5</sec.httpcore5.version>                 <!-- same chain; GHSA-hf6x-8p5f-cgmf / CVE-2026-54399 (httpcore5 5.2.5)
                                                                               and GHSA-v3jc-474w-2wm6 / CVE-2026-54428 (httpcore5-h2 5.2.4).
@@ -687,21 +690,15 @@
       </dependency>
 
       <dependency>
-        <groupId>org.pac4j</groupId>
-        <artifactId>pac4j-jakartaee</artifactId>
-        <version>${pac4j.version}</version>
+        <groupId>com.nimbusds</groupId>
+        <artifactId>nimbus-jose-jwt</artifactId>
+        <version>${nimbus-jose-jwt.version}</version>
       </dependency>
 
       <dependency>
-        <groupId>org.pac4j</groupId>
-        <artifactId>pac4j-oidc</artifactId>
-        <version>${pac4j.version}</version>
-      </dependency>
-
-      <dependency>
-        <groupId>org.pac4j</groupId>
-        <artifactId>pac4j-saml</artifactId>
-        <version>${pac4j.version}</version>
+        <groupId>com.nimbusds</groupId>
+        <artifactId>oauth2-oidc-sdk</artifactId>
+        <version>${nimbus-oauth2-oidc-sdk.version}</version>
       </dependency>
 
       <dependency>
@@ -761,6 +758,13 @@
         <groupId>org.springframework</groupId>
         <artifactId>spring-framework-bom</artifactId>
         <version>${spring.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>org.springframework.security</groupId>
+        <artifactId>spring-security-bom</artifactId>
+        <version>${spring-security.version}</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>

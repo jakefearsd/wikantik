@@ -25,8 +25,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.pac4j.core.config.Config;
-import org.pac4j.core.engine.CallbackLogic;
 
 import com.wikantik.auth.login.LoginTokenStore;
 import com.wikantik.core.registry.EngineServiceRegistry;
@@ -34,10 +32,10 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
-import org.pac4j.jee.context.JEEFrameworkParameters;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -102,13 +100,13 @@ class SSOCallbackServletTest {
         verify( response ).sendError( HttpServletResponse.SC_NOT_FOUND, "SSO is not enabled." );
     }
 
-    // ---- SSO enabled but pac4jConfig null → 500 ----
+    // ---- SSO enabled but clients null → 500 ----
 
     @Test
-    void serviceReturns500WhenPac4jConfigIsNull() throws Exception {
+    void serviceReturns500WhenClientsAreNull() throws Exception {
         final SSOConfig ssoConfig = mock( SSOConfig.class );
         when( ssoConfig.isEnabled() ).thenReturn( true );
-        when( ssoConfig.getPac4jConfig() ).thenReturn( null );
+        when( ssoConfig.clients() ).thenReturn( null );
         SSOConfigHolder.setConfig( engine, ssoConfig );
 
         servlet.service( request, response );
@@ -120,22 +118,14 @@ class SSOCallbackServletTest {
 
     @Test
     void serviceRedirectsToLoginWhenCallbackLogicThrows() throws Exception {
-        // We need a non-null pac4jConfig to get past the null check, but
-        // the DefaultCallbackLogic will throw because there is no real pac4j state.
-        // We use a real (but empty) Config object which will cause the callback logic
-        // to fail when it can't find a matching client.
-        final Config pac4jConfig = mock( Config.class );
-        final org.pac4j.core.client.Clients clients = mock( org.pac4j.core.client.Clients.class );
-        when( pac4jConfig.getClients() ).thenReturn( clients );
-        // Make the callback logic throw by having clients.findClient throw
-        when( clients.findClient( anyString() ) ).thenThrow( new RuntimeException( "no client" ) );
-
+        // The callback logic will throw because there is no client the answer could be for.
         final SSOConfig ssoConfig = mock( SSOConfig.class );
         when( ssoConfig.isEnabled() ).thenReturn( true );
-        when( ssoConfig.getPac4jConfig() ).thenReturn( pac4jConfig );
+        when( ssoConfig.clients() ).thenReturn( List.of() );
+        when( ssoConfig.clientAnswered( any() ) ).thenThrow( new RuntimeException( "no client" ) );
         SSOConfigHolder.setConfig( engine, ssoConfig );
 
-        // The DefaultCallbackLogic will fail when trying to process, causing the catch block
+        // The SsoCallbackLogic will fail when trying to process, causing the catch block
         // to execute and send a redirect
         servlet.service( request, response );
 
@@ -148,44 +138,44 @@ class SSOCallbackServletTest {
     void serviceLandsOnTheRememberedReturnPathAndForgetsIt() throws Exception {
         final HttpSession session = request.getSession( false );
         when( session.getAttribute( SsoReturnPath.SESSION_ATTRIBUTE ) ).thenReturn( "/JSPWiki/edit/SomePage" );
-        final CallbackLogic logic = enableWithCapturingLogic();
+        final SsoCallbackLogic logic = enableWithCapturingLogic();
 
         servlet.service( request, response );
 
-        verify( logic ).perform( any( Config.class ), eq( "/JSPWiki/edit/SomePage" ), eq( true ), isNull(), any() );
+        verify( logic ).perform( any( SSOConfig.class ), eq( "/JSPWiki/edit/SomePage" ), same( request ), any() );
         verify( session ).removeAttribute( SsoReturnPath.SESSION_ATTRIBUTE );
     }
 
     @Test
     void serviceLandsOnTheFrontPageWithoutARememberedReturnPath() throws Exception {
-        final CallbackLogic logic = enableWithCapturingLogic();
+        final SsoCallbackLogic logic = enableWithCapturingLogic();
 
         servlet.service( request, response );
 
-        verify( logic ).perform( any( Config.class ), eq( "/JSPWiki/wiki/Main" ), eq( true ), isNull(), any() );
+        verify( logic ).perform( any( SSOConfig.class ), eq( "/JSPWiki/wiki/Main" ), same( request ), any() );
     }
 
     @Test
     void serviceIgnoresATamperedReturnPath() throws Exception {
         final HttpSession session = request.getSession( false );
         when( session.getAttribute( SsoReturnPath.SESSION_ATTRIBUTE ) ).thenReturn( "https://evil.example/" );
-        final CallbackLogic logic = enableWithCapturingLogic();
+        final SsoCallbackLogic logic = enableWithCapturingLogic();
 
         servlet.service( request, response );
 
-        verify( logic ).perform( any( Config.class ), eq( "/JSPWiki/wiki/Main" ), eq( true ), isNull(), any() );
+        verify( logic ).perform( any( SSOConfig.class ), eq( "/JSPWiki/wiki/Main" ), same( request ), any() );
     }
 
-    private CallbackLogic enableWithCapturingLogic() {
+    private SsoCallbackLogic enableWithCapturingLogic() {
         final SSOConfig ssoConfig = mock( SSOConfig.class );
         when( ssoConfig.isEnabled() ).thenReturn( true );
-        when( ssoConfig.getPac4jConfig() ).thenReturn( mock( Config.class ) );
+        when( ssoConfig.clients() ).thenReturn( List.of() );
         SSOConfigHolder.setConfig( engine, ssoConfig );
-        final CallbackLogic logic = mock( CallbackLogic.class );
+        final SsoCallbackLogic logic = mock( SsoCallbackLogic.class );
         servlet = new SSOCallbackServlet() {
             private static final long serialVersionUID = 1L;
             @Override
-            CallbackLogic newCallbackLogic() {
+            SsoCallbackLogic newCallbackLogic() {
                 return logic;
             }
         };
@@ -200,7 +190,7 @@ class SSOCallbackServletTest {
     private String signedInAs;
 
     /** Wires SSO, a store, and a callback logic that writes its redirect to the response it is handed. */
-    private void enableRememberMeFlow( final String cookieAuth, final String hours ) {
+    private void enableRememberMeFlow( final String cookieAuth, final String hours ) throws Exception {
         final Properties props = new Properties();
         if( cookieAuth != null ) {
             props.setProperty( "wikantik.cookieAuthentication", cookieAuth );
@@ -218,20 +208,20 @@ class SSOCallbackServletTest {
 
         final SSOConfig ssoConfig = mock( SSOConfig.class );
         when( ssoConfig.isEnabled() ).thenReturn( true );
-        when( ssoConfig.getPac4jConfig() ).thenReturn( mock( Config.class ) );
+        when( ssoConfig.clients() ).thenReturn( List.of() );
         SSOConfigHolder.setConfig( engine, ssoConfig );
 
-        final CallbackLogic logic = mock( CallbackLogic.class );
+        final SsoCallbackLogic logic = mock( SsoCallbackLogic.class );
         doAnswer( inv -> {
-            ( ( JEEFrameworkParameters ) inv.getArgument( 4 ) ).getResponse().sendRedirect( "/JSPWiki/wiki/Main" );
+            ( ( HttpServletResponse ) inv.getArgument( 3 ) ).sendRedirect( "/JSPWiki/wiki/Main" );
             return null;
-        } ).when( logic ).perform( any( Config.class ), anyString(), anyBoolean(), any(), any() );
+        } ).when( logic ).perform( any( SSOConfig.class ), anyString(), any(), any() );
         loginThrows = false;
         signedInAs = "alice";
         servlet = new SSOCallbackServlet() {
             private static final long serialVersionUID = 1L;
             @Override
-            CallbackLogic newCallbackLogic() {
+            SsoCallbackLogic newCallbackLogic() {
                 return logic;
             }
             @Override
@@ -334,17 +324,17 @@ class SSOCallbackServletTest {
         verify( response ).sendRedirect( "/JSPWiki/login?error=sso_account_exists" );
         verify( response, never() ).sendRedirect( "/JSPWiki/wiki/Main" );
         verify( response, never() ).addCookie( any() );
-        verify( request.getSession( false ) ).removeAttribute( org.pac4j.core.util.Pac4jConstants.USER_PROFILES );
+        verify( request.getSession( false ) ).removeAttribute( SsoAssertion.SESSION_ATTRIBUTE );
     }
 
     @Test
     void theIdTokenIsKeptForSignOutEvenWhenTheSignInIsRefused() throws Exception {
         enableRememberMeFlow( "true", null );
-        final var profile = new org.pac4j.oidc.profile.OidcProfile();
+        final var profile = AssertionBuilder.oidc();
         profile.setIdTokenString( "a.b.c" );
         final HttpSession session = request.getSession( false );
-        when( session.getAttribute( org.pac4j.core.util.Pac4jConstants.USER_PROFILES ) )
-                .thenReturn( new java.util.LinkedHashMap<>( java.util.Map.of( "OidcClient", profile ) ) );
+        when( session.getAttribute( SsoAssertion.SESSION_ATTRIBUTE ) )
+                .thenReturn( profile.build() );
         when( request.getAttribute( SsoRefusal.REQUEST_ATTRIBUTE ) ).thenReturn( SsoRefusal.LOCKED );
 
         servlet.service( request, response );

@@ -29,7 +29,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
-import org.pac4j.core.profile.CommonProfile;
 
 import java.util.Properties;
 
@@ -55,12 +54,12 @@ class SSOAutoProvisionServiceTest {
 
     /** Provisions {@code login} with the given IdP name claim (may be null) and returns the stored display name. */
     private String provisioned( final String login, final String nameClaim ) throws Exception {
-        final CommonProfile profile = new CommonProfile();
+        final AssertionBuilder profile = AssertionBuilder.saml();
         profile.setId( login );
         if ( nameClaim != null ) {
             profile.addAttribute( "name", nameClaim );
         }
-        service().provisionIfNeeded( login, login, profile );
+        service().provisionIfNeeded( login, login, profile.build() );
         return userDb().findByLoginName( login ).getFullname();
     }
 
@@ -81,14 +80,14 @@ class SSOAutoProvisionServiceTest {
 
         final SSOAutoProvisionService service = new SSOAutoProvisionService( engine, ssoConfig );
 
-        final CommonProfile profile = new CommonProfile();
+        final AssertionBuilder profile = AssertionBuilder.saml();
         profile.setId( "sso-new-user" );
         profile.addAttribute( "preferred_username", "sso-new-user" );
         profile.addAttribute( "name", "SSO New User" );
         profile.addAttribute( "email", "sso-new@example.com" );
 
         // Provision the user
-        service.provisionIfNeeded( "sso-new-user", "sso-new-user", profile );
+        service.provisionIfNeeded( "sso-new-user", "sso-new-user", profile.build() );
 
         // Verify the user was created
         final UserDatabase userDb = engine.getManager( UserManager.class ).getUserDatabase();
@@ -104,14 +103,14 @@ class SSOAutoProvisionServiceTest {
 
     @Test
     void testProvisionNotifiesTheProfileChangeOnlyWhenItCreatesTheAccount() throws Exception {
-        final CommonProfile profile = new CommonProfile();
+        final AssertionBuilder profile = AssertionBuilder.saml();
         profile.setId( "sso-notify" );
         profile.addAttribute( "name", "SSO Notify" );
         try ( MockedStatic< ProfileChangeNotifier > notifier = Mockito.mockStatic( ProfileChangeNotifier.class ) ) {
-            service().provisionIfNeeded( "sso-notify", "sso-notify", profile );
+            service().provisionIfNeeded( "sso-notify", "sso-notify", profile.build() );
             notifier.verify( () -> ProfileChangeNotifier.profileSaved( engine, "sso-notify" ) );
 
-            service().provisionIfNeeded( "sso-notify", "sso-notify", profile );   // already exists: nothing saved
+            service().provisionIfNeeded( "sso-notify", "sso-notify", profile.build() );   // already exists: nothing saved
             notifier.verify( () -> ProfileChangeNotifier.profileSaved( Mockito.any(), Mockito.any() ), Mockito.times( 1 ) );
         } finally {
             userDb().deleteByLoginName( "sso-notify" );
@@ -136,13 +135,13 @@ class SSOAutoProvisionServiceTest {
         userDb.save( existing );
 
         // Now try to provision the same user with different claims
-        final CommonProfile profile = new CommonProfile();
+        final AssertionBuilder profile = AssertionBuilder.saml();
         profile.setId( "sso-existing" );
         profile.addAttribute( "preferred_username", "sso-existing" );
         profile.addAttribute( "name", "New SSO Name" );
         profile.addAttribute( "email", "new-sso@example.com" );
 
-        service.provisionIfNeeded( "sso-existing", "sso-existing", profile );
+        service.provisionIfNeeded( "sso-existing", "sso-existing", profile.build() );
 
         // Verify the original profile was NOT overwritten
         final UserProfile found = userDb.findByLoginName( "sso-existing" );
@@ -162,12 +161,12 @@ class SSOAutoProvisionServiceTest {
 
         final SSOAutoProvisionService service = new SSOAutoProvisionService( engine, ssoConfig );
 
-        final CommonProfile profile = new CommonProfile();
+        final AssertionBuilder profile = AssertionBuilder.saml();
         profile.setId( "sso-no-provision" );
         profile.addAttribute( "preferred_username", "sso-no-provision" );
         profile.addAttribute( "name", "Should Not Be Created" );
 
-        service.provisionIfNeeded( "sso-no-provision", "sso-no-provision", profile );
+        service.provisionIfNeeded( "sso-no-provision", "sso-no-provision", profile.build() );
 
         // Verify no user was created
         final UserDatabase userDb = engine.getManager( UserManager.class ).getUserDatabase();
@@ -189,11 +188,11 @@ class SSOAutoProvisionServiceTest {
         boss.setEmail( "ssoboss@example.com" );
         userDb.save( boss );
 
-        final CommonProfile profile = new CommonProfile();
+        final AssertionBuilder profile = AssertionBuilder.saml();
         profile.setId( "sso-claimer" );
         profile.addAttribute( "name", "ssoboss" );
 
-        service.provisionIfNeeded( "sso-claimer", "sso-claimer", profile );
+        service.provisionIfNeeded( "sso-claimer", "sso-claimer", profile.build() );
 
         Assertions.assertEquals( "ssoboss 2", userDb.findByLoginName( "sso-claimer" ).getFullname(),
                 "a name claim equal to another account's login name gets a numeric suffix" );
@@ -210,10 +209,10 @@ class SSOAutoProvisionServiceTest {
         final SSOConfig ssoConfig = new SSOConfig( props, "http://localhost:8080/JSPWiki/sso/callback" );
         final SSOAutoProvisionService service = new SSOAutoProvisionService( engine, ssoConfig );
 
-        final CommonProfile profile = new CommonProfile();
+        final AssertionBuilder profile = AssertionBuilder.saml();
         profile.setId( "authenticated" );
 
-        service.provisionIfNeeded( "authenticated", "authenticated", profile );
+        service.provisionIfNeeded( "authenticated", "authenticated", profile.build() );
 
         final UserDatabase userDb = engine.getManager( UserManager.class ).getUserDatabase();
         final UserProfile created = userDb.findByLoginName( "authenticated" );
@@ -278,11 +277,11 @@ class SSOAutoProvisionServiceTest {
         saveLocalAccount( "jakefear-local", "Jake Fear" );
         Assertions.assertEquals( "JakeFear", userDb().findByLoginName( "jakefear-local" ).getWikiName() );
 
-        final CommonProfile profile = new CommonProfile();
+        final AssertionBuilder profile = AssertionBuilder.saml();
         profile.setId( "114291954688138286475" );
         profile.addAttribute( "email", "jakefear@simpleagility.com" );
         profile.addAttribute( "name", "Jake Fear" );
-        service().provisionIfNeeded( "jakefear@simpleagility.com", "114291954688138286475", profile );
+        service().provisionIfNeeded( "jakefear@simpleagility.com", "114291954688138286475", profile.build() );
 
         final UserProfile created = userDb().findByLoginName( "jakefear@simpleagility.com" );
         Assertions.assertNotNull( created, "SSO profile must be persisted despite the name clash." );

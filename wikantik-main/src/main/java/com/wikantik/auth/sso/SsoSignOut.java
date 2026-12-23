@@ -24,12 +24,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.pac4j.core.util.Pac4jConstants;
-import org.pac4j.oidc.profile.OidcProfile;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -50,22 +47,14 @@ public final class SsoSignOut {
     private SsoSignOut() {
     }
 
-    /** Keeps the ID token of the OIDC profile pac4j has just put in the session; does nothing for SAML. */
+    /** Keeps the ID token of the OpenID Connect sign-in this request has just completed; does nothing for SAML. */
     static void remember( final HttpServletRequest request ) {
         idToken( request ).ifPresent( token -> request.getSession( false ).setAttribute( ID_TOKEN, token ) );
     }
 
-    /** The ID token of the OIDC profile pac4j has put in the session; empty for SAML and any other sign-in. */
+    /** The ID token of the OpenID Connect sign-in in the session; empty for SAML and any other sign-in. */
     static Optional< String > idToken( final HttpServletRequest request ) {
-        final HttpSession session = request.getSession( false );
-        if( session != null && session.getAttribute( Pac4jConstants.USER_PROFILES ) instanceof Map< ?, ? > profiles ) {
-            for( final Object profile : profiles.values() ) {
-                if( profile instanceof OidcProfile oidc && oidc.getIdTokenString() != null ) {
-                    return Optional.of( oidc.getIdTokenString() );
-                }
-            }
-        }
-        return Optional.empty();
+        return SsoAssertion.in( request.getSession( false ) ).map( SsoAssertion::idToken );
     }
 
     /**

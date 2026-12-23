@@ -532,7 +532,7 @@ if [ -n "${WIKANTIK_JVM_MAX_RAM_PERCENTAGE:-}" ]; then
   export CATALINA_OPTS="${CATALINA_OPTS:-} -XX:MaxRAMPercentage=${WIKANTIK_JVM_MAX_RAM_PERCENTAGE}"
 fi
 
-# Optional: Single Sign-On (OIDC/SAML via pac4j).
+# Optional: Single Sign-On (OIDC/SAML via Spring Security).
 #   WIKANTIK_SSO_ENABLED            "true" to turn SSO on (default off; block skipped when unset/false).
 #   WIKANTIK_SSO_TYPE               oidc | saml | both (default oidc).
 #   WIKANTIK_SSO_OIDC_DISCOVERY_URI provider OIDC discovery doc, e.g.

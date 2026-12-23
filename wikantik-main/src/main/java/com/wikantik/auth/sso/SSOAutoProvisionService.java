@@ -66,9 +66,9 @@ public class SSOAutoProvisionService {
      *
      * @param loginName  the resolved login name for the user
      * @param subject    the IdP subject identifier (stored as {@link #ATTR_SSO_SUBJECT})
-     * @param ssoProfile the pac4j user profile from the IdP
+     * @param assertion  what the identity provider said about the person
      */
-    public void provisionIfNeeded( final String loginName, final String subject, final org.pac4j.core.profile.UserProfile ssoProfile ) {
+    public void provisionIfNeeded( final String loginName, final String subject, final SsoAssertion assertion ) {
         if( !ssoConfig.isAutoProvision() ) {
             return;
         }
@@ -94,12 +94,12 @@ public class SSOAutoProvisionService {
             final UserProfile profile = userDb.newProfile();
             profile.setLoginName( loginName );
 
-            final String claimed = resolveAttribute( ssoProfile, ssoConfig.getClaimFullName() );
+            final String claimed = resolveAttribute( assertion, ssoConfig.getClaimFullName() );
             final String displayName = ProfileNameRules.availableDisplayName( engine, userDb, loginName, claimed );
             profile.setFullname( displayName );
             LOG.info( "SSO account {}: display name '{}' ({})", loginName, displayName, describeChoice( claimed, displayName ) );
 
-            final String email = resolveAttribute( ssoProfile, ssoConfig.getClaimEmail() );
+            final String email = resolveAttribute( assertion, ssoConfig.getClaimEmail() );
             if( email != null && !email.isBlank() ) {
                 profile.setEmail( email );
             }
@@ -153,13 +153,13 @@ public class SSOAutoProvisionService {
     }
 
     /**
-     * Resolves an attribute value from the pac4j user profile.
+     * Resolves an attribute value from the assertion.
      *
-     * @param profile   the pac4j user profile
+     * @param assertion what the identity provider said
      * @param claimName the claim/attribute name to look up
      * @return the attribute value as a String, or {@code null} if not found
      */
-    private String resolveAttribute( final org.pac4j.core.profile.UserProfile profile, final String claimName ) {
-        return SSOLoginModule.firstScalar( profile.getAttribute( claimName ) );
+    private String resolveAttribute( final SsoAssertion assertion, final String claimName ) {
+        return SSOLoginModule.firstScalar( assertion.attribute( claimName ) );
     }
 }

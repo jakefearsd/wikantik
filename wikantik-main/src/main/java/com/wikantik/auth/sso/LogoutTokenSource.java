@@ -18,12 +18,10 @@
  */
 package com.wikantik.auth.sso;
 
-import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
 import com.nimbusds.oauth2.sdk.id.ClientID;
 import com.wikantik.auth.login.LogThrottle;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.pac4j.oidc.config.OidcConfiguration;
 
 import java.net.MalformedURLException;
 import java.time.Clock;
@@ -36,13 +34,13 @@ final class LogoutTokenSource {
 
     private static final Logger LOG = LogManager.getLogger( LogoutTokenSource.class );
 
-    private final OidcConfiguration provider;
+    private final OidcProvider provider;
     private final String clientId;
     private final BooleanSupplier reachable;
     private final LogThrottle warnings = new LogThrottle( Duration.ofMinutes( 1 ), System::nanoTime );
     private volatile LogoutTokens made;
 
-    LogoutTokenSource( final OidcConfiguration provider, final String clientId, final BooleanSupplier reachable ) {
+    LogoutTokenSource( final OidcProvider provider, final String clientId, final BooleanSupplier reachable ) {
         this.provider = provider;
         this.clientId = clientId;
         this.reachable = reachable;
@@ -60,13 +58,8 @@ final class LogoutTokenSource {
             return unreadable( null );
         }
         try {
-            provider.init();
-            final var metadata = provider.getOpMetadataResolver().load();
-            made = new LogoutTokens( metadata.getIssuer(), new ClientID( clientId ),
-                    // No refresh ahead of time: that keeps a thread running which would hold up a shutdown.
-                    JWKSourceBuilder.create( metadata.getJWKSetURI().toURL(), provider.findResourceRetriever() )
-                            .refreshAheadCache( false ).build(),
-                    Clock.systemUTC() );
+            final var metadata = provider.known().metadata();
+            made = new LogoutTokens( metadata.getIssuer(), new ClientID( clientId ), OidcProvider.keys( metadata, true ), Clock.systemUTC() );
             return Optional.of( made );
         } catch( final MalformedURLException | RuntimeException e ) {
             LOG.debug( "The identity provider's metadata cannot be read", e );

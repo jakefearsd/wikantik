@@ -24,10 +24,10 @@ import jakarta.servlet.http.HttpServletResponseWrapper;
 import java.io.IOException;
 
 /**
- * Holds back the redirect pac4j writes during the SSO callback, so the servlet can add the remember-me cookie to the
- * response before the redirect leaves. pac4j's {@code JEEHttpActionAdapter} turns a {@code FoundAction} or
- * {@code SeeOtherAction} into {@code response.setStatus(code)} plus {@code response.setHeader("Location", ...)}
- * (via {@code JEEContext.setResponseHeader}); it never calls {@code sendRedirect}. This wrapper holds exactly those:
+ * Holds back the redirect {@link SsoCallbackLogic} writes during the SSO callback, so the servlet can add the remember-me cookie to the
+ * response before the redirect leaves. That class
+ * sends one with {@code response.setStatus(code)} plus {@code response.setHeader("Location", ...)}.
+ * This wrapper holds exactly those:
  * {@code setStatus} to a 3xx code and the {@code Location} header, and also {@code sendRedirect} for any other caller.
  * Everything else, including a content body, passes straight through.
  * <p>

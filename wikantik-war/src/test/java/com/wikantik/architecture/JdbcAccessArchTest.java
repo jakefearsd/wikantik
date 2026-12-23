@@ -58,7 +58,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
  */
 @AnalyzeClasses(
     packages = "com.wikantik",
-    importOptions = { ImportOption.DoNotIncludeTests.class, WithoutMainTestJar.class }
+    importOptions = { ImportOption.DoNotIncludeTests.class, NoTestJars.class }
 )
 class JdbcAccessArchTest {
 

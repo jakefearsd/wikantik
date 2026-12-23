@@ -43,7 +43,7 @@ import java.time.Duration;
  *   <li>{@link #garbageCodeFailsClosed} — an oversized garbage {@code code}
  *       with a nonsense {@code state} must also fail closed.</li>
  *   <li>{@link #sessionIdRotatesAcrossLogin} — the JSESSIONID cookie value
- *       must change across a successful SSO login, proving pac4j's
+ *       must change across a successful SSO login, proving the wiki's
  *       {@code renewSession=true} rotates the session to prevent fixation.</li>
  * </ol>
  */
@@ -123,7 +123,7 @@ public class SSOEdgeCaseIT extends WithIntegrationTestSetup {
      *
      * <p>Steps:
      * <ol>
-     *   <li>Clear cookies; open {@code /sso/login} so pac4j creates the
+     *   <li>Clear cookies; open {@code /sso/login} so the wiki creates the
      *       OIDC-state session and the browser lands on the mock IdP.</li>
      *   <li>Navigate to the wiki domain (same tab, cookies retained) to
      *       read the pre-auth JSESSIONID that {@code /sso/login} stamped.</li>
@@ -133,12 +133,12 @@ public class SSOEdgeCaseIT extends WithIntegrationTestSetup {
      *   <li>Wait until the browser is back on the wiki domain and no longer
      *       on an {@code /sso/*} path (callback finished).</li>
      *   <li>Capture the post-auth JSESSIONID and assert it differs from the
-     *       pre-auth value — proving pac4j rotated the session.</li>
+     *       pre-auth value — proving the wiki rotated the session.</li>
      * </ol>
      */
     @Test
     void sessionIdRotatesAcrossLogin() {
-        // Phase 1 — initiate SSO login; this forces pac4j to create the OIDC-state
+        // Phase 1 — initiate SSO login; this forces the wiki to create the OIDC-state
         // session (storing nonce + state in it) and redirect to the mock IdP.
         // Close any WebDriver left by a previous test in this class (e.g.
         // forgedStateFailsClosed) so we start with an empty cookie jar.
@@ -198,7 +198,7 @@ public class SSOEdgeCaseIT extends WithIntegrationTestSetup {
         System.out.println( "[SSO-Edge] post-auth JSESSIONID: " + postLoginSessionId );
 
         // The session ID MUST differ: renewSession=true in SSOCallbackServlet
-        // causes pac4j to invalidate the pre-auth session and issue a fresh
+        // causes the wiki to invalidate the pre-auth session and issue a fresh
         // JSESSIONID while migrating the stored profile, which is the standard
         // defence against session-fixation attacks. If these values are equal the
         // fix has been reverted and the test must fail loudly.

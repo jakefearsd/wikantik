@@ -18,40 +18,24 @@
  */
 package com.wikantik.boot;
 
-import com.wikantik.http.filter.CORPFilter;
-import com.wikantik.http.filter.CSPFilter;
 import com.wikantik.http.filter.CacheHeaderFilter;
-import com.wikantik.http.filter.ClearSiteDataFilter;
-import com.wikantik.http.filter.ClickJackFilter;
-import com.wikantik.http.filter.ContentTypeOptionsFilter;
-import com.wikantik.http.filter.CrossDomainFilter;
-import com.wikantik.http.filter.CsrfProtectionFilter;
-import com.wikantik.http.filter.ReferrerPolicyFilter;
-import com.wikantik.http.filter.STSFilter;
 import com.wikantik.http.filter.SessionCookiePolicyFilter;
-import com.wikantik.http.filter.XRobotsTagFilter;
 import com.wikantik.observability.BackpressureFilter;
 import com.wikantik.observability.InternalNetworkFilter;
 import com.wikantik.observability.RateLimitFilter;
 import com.wikantik.observability.RequestCorrelationFilter;
 import com.wikantik.observability.RequestMetricsFilter;
-import com.wikantik.rest.AdminAuthFilter;
-import com.wikantik.rest.AttachmentApiKeyFilter;
-import com.wikantik.rest.BasicAuthFilter;
 import com.wikantik.rest.BuildVersionFilter;
 import com.wikantik.rest.HaRoleFilter;
-import com.wikantik.rest.MustChangePasswordFilter;
-import com.wikantik.rest.RememberMeAuthFilter;
 import com.wikantik.rest.SpaRoutingFilter;
 import com.wikantik.rest.WikiPageFormatFilter;
-import com.wikantik.scim.ScimAccessFilter;
 import com.wikantik.ui.WikiServletFilter;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterRegistration;
 import jakarta.servlet.ServletContext;
 
 /**
- * Every filter. <strong>The order of the calls is the order of the chain.</strong>
+ * Every filter, those of {@link SecurityConfig} in three places. <strong>The order of the calls is the order of the chain.</strong>
  * The access filters of the MCP and tool servers come after all of these; their own listeners add them.
  *
  * <p>{@code ContainerSurfaceTest} compares the result with {@code src/main/surface/container-surface.json}; an intended
@@ -59,28 +43,10 @@ import jakarta.servlet.ServletContext;
  */
 final class WikiFilters {
 
-    /**
-     * A backstop against script injection and framing. script-src keeps 'unsafe-inline' because the frontend's shell
-     * has an inline recovery script and an inline handler. font-src allows data: because KaTeX embeds the faces of its
-     * large delimiters. worker-src allows blob: for the visualisations, frame-src only the YouTube plugin's player.
-     */
-    private static final String CONTENT_SECURITY_POLICY = "default-src 'self'; "
-            + "script-src 'self' 'unsafe-inline'; "
-            + "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-            + "font-src 'self' data: https://fonts.gstatic.com; "
-            + "img-src 'self' data: https:; "
-            + "connect-src 'self'; "
-            + "worker-src 'self' blob:; "
-            + "object-src 'none'; "
-            + "base-uri 'self'; "
-            + "frame-ancestors 'none'; "
-            + "form-action 'self'; "
-            + "frame-src https://www.youtube-nocookie.com";
-
     private WikiFilters() {
     }
 
-    static void register( final ServletContext context ) {
+    static void register( final ServletContext context, final SecurityConfig.Positions security ) {
         // Lease mode: a container that is not the active writer answers 503 + Retry-After to everything but health,
         // readiness, drain, metrics and /admin/ha. First, so a standby does no work for a request it will refuse.
         add( context, "HaRoleFilter", HaRoleFilter.class, "/*" );
@@ -103,41 +69,14 @@ final class WikiFilters {
         // Per client address, tiers in the filter. After the metrics, so 429s are measured; before sign-in, so refusing
         // costs no database work.
         add( context, "RateLimitFilter", RateLimitFilter.class, "/api/*", "/id/*", "/export/*", "/sparql" );
-        // Authorization: Basic becomes a real wiki login. Before AdminAuthFilter, which checks the signed-in session.
-        add( context, "BasicAuthFilter", BasicAuthFilter.class, "/api/*", "/admin/*" );
-        // Bearer keys on attachments. Straight after BasicAuthFilter and before the cookie-based filters, which a key
-        // request must not depend on.
-        add( context, "AttachmentApiKeyFilter", AttachmentApiKeyFilter.class, "/api/attachments/*" );
-        // Restores a session from the remember-me cookie. After BasicAuthFilter, because explicit credentials win;
-        // before AdminAuthFilter.
-        add( context, "RememberMeAuthFilter", RememberMeAuthFilter.class, "/api/*", "/admin/*" );
-        // A forced password change blocks everything but /api/auth/*. After RememberMeAuthFilter so restored sessions
-        // count.
-        add( context, "MustChangePasswordFilter", MustChangePasswordFilter.class, "/api/*", "/admin/*" );
-        // /admin/* needs AllPermission.
-        add( context, "AdminAuthFilter", AdminAuthFilter.class, "/admin/*" ).setAsyncSupported( false );
-        // The SCIM bearer token.
-        final FilterRegistration.Dynamic scim =
-                add( context, "ScimAccessFilter", ScimAccessFilter.class, "/scim/v2/*" );
-        scim.setAsyncSupported( false );
-        scim.setInitParameter( "wikantik.scim.token", "" );
+        // Who is it, and may they come in?
+        add( context, "springSecurityFilterChain", security.access() );
         // Immutable for hashed assets, no-store for index.html.
         add( context, "CacheHeaderFilter", CacheHeaderFilter.class, "/*" );
         // Lets the frontend notice a redeployment.
         add( context, "BuildVersionFilter", BuildVersionFilter.class, "/api/*", "/admin/*" );
-        // From here on, response headers OWASP recommends. COEPFilter is left out on purpose: require-corp would block
-        // the YouTube player, and nothing here needs cross-origin isolation.
-        add( context, "CORPFilter", CORPFilter.class, "/*" );
-        add( context, "ClearSiteDataFilter", ClearSiteDataFilter.class, "/api/auth/logout" ).setAsyncSupported( false );
-        add( context, "ContentTypeOptionsFilter", ContentTypeOptionsFilter.class, "/*" );
-        // noindex on the API only: Google may fetch /api/pages/ while it renders a page, but must not index the JSON.
-        add( context, "XRobotsTagFilter", XRobotsTagFilter.class, "/api/*" );
-        add( context, "CrossDomainFilter", CrossDomainFilter.class, "/*" );
-        add( context, "ReferrerPolicyFilter", ReferrerPolicyFilter.class, "/*" );
-        add( context, "STSFilter", STSFilter.class, "/*" );
-        add( context, "CSPFilter", CSPFilter.class, "/*" ).setInitParameter( "CSPValue", CONTENT_SECURITY_POLICY );
-        // For browsers that do not know the policy's frame-ancestors.
-        add( context, "ClickJackFilter", ClickJackFilter.class, "/*" ).setInitParameter( "mode", "DENY" );
+        // The response headers OWASP recommends.
+        add( context, "securityHeaders", security.headers() );
         // The filters that answer without calling the rest of the chain. They stay after the header filters, or their
         // pages would go out without those headers.
         add( context, "WikiPageFormatFilter", WikiPageFormatFilter.class, "/wiki/*" );
@@ -150,13 +89,21 @@ final class WikiFilters {
         // Creates the wiki session; /attach/* needs it.
         add( context, "WikiServletFilter", WikiServletFilter.class, "/attach/*" ).setAsyncSupported( false );
         // Last.
-        add( context, "CsrfProtectionFilter", CsrfProtectionFilter.class, "/*" );
+        add( context, "csrfProtection", security.csrf() );
     }
 
     /** Requests only (no forwards or error dispatches), and asynchronous unless the caller says otherwise. */
     private static FilterRegistration.Dynamic add( final ServletContext context, final String name,
                                                    final Class< ? extends Filter > type, final String... patterns ) {
-        final FilterRegistration.Dynamic filter = context.addFilter( name, type );
+        return map( name, context.addFilter( name, type ), patterns );
+    }
+
+    /** One of the places of Spring Security. It sees every request and picks the filters for it by itself. */
+    private static void add( final ServletContext context, final String name, final SecurityChains chains ) {
+        map( name, context.addFilter( name, chains ), "/*" );
+    }
+
+    private static FilterRegistration.Dynamic map( final String name, final FilterRegistration.Dynamic filter, final String... patterns ) {
         if ( filter == null ) {
             throw new IllegalStateException( "Filter registered twice: " + name );
         }

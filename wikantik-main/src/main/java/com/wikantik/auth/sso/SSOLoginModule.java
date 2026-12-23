@@ -24,9 +24,6 @@ import com.wikantik.auth.WikiPrincipal;
 import com.wikantik.auth.login.AbstractLoginModule;
 import com.wikantik.auth.login.HttpRequestCallback;
 import com.wikantik.auth.login.WikiEngineCallback;
-import org.pac4j.core.profile.UserProfile;
-import org.pac4j.core.util.Pac4jConstants;
-import org.pac4j.oidc.profile.OidcProfile;
 
 import javax.security.auth.callback.Callback;
 import javax.security.auth.callback.UnsupportedCallbackException;
@@ -36,14 +33,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.Collection;
-import java.util.Map;
 
 /**
  * <p>
- * JAAS LoginModule that authenticates a user by reading a pac4j
- * {@link UserProfile} from the HTTP session. This module is used after pac4j's
- * callback filter has processed a successful SSO authentication (OIDC or SAML)
- * and stored the resulting profile in the session.
+ * JAAS LoginModule that authenticates a user by reading an
+ * {@link SsoAssertion} from the HTTP session. This module is used after
+ * {@link SSOCallbackServlet} has checked a sign-in (OIDC or SAML) and stored the
+ * resulting assertion in the session.
  * </p>
  * <p>
  * This module must be used with a CallbackHandler that supports the
@@ -95,9 +91,9 @@ public class SSOLoginModule extends AbstractLoginModule {
     private static final String DEFAULT_CLAIM_LOGIN = "preferred_username";
 
     /**
-     * Attempts to log in by reading a pac4j UserProfile from the HTTP session.
+     * Attempts to log in by reading the assertion from the HTTP session.
      *
-     * @return {@code true} if a valid pac4j UserProfile was found in the session
+     * @return {@code true} if an assertion was found in the session
      * @throws LoginException if the login cannot be completed
      */
     @Override
@@ -108,9 +104,9 @@ public class SSOLoginModule extends AbstractLoginModule {
 
         try {
             handler.handle( callbacks );
-            final UserProfile profile = requireSessionProfile( rcb.getRequest() );
+            final SsoAssertion assertion = requireSessionAssertion( rcb.getRequest() );
 
-            final String loginName = new SsoAccounts( ecb.getEngine() ).signIn( readClaims( profile ), profile );
+            final String loginName = new SsoAccounts( ecb.getEngine() ).signIn( readClaims( assertion ), assertion );
             LOG.debug( "SSO login succeeded for user: {}", loginName );
             principals.add( new WikiPrincipal( loginName, WikiPrincipal.LOGIN_NAME ) );
             return true;
@@ -131,9 +127,9 @@ public class SSOLoginModule extends AbstractLoginModule {
     /**
      * Step 1 of {@link #login()}: the assertion must come from the caller's own HTTP session, never from
      * request parameters. Fails closed (never returns {@code null}) when there is no request, no existing
-     * session (a session is never created here, so a stranger cannot mint one) or no pac4j profile in it.
+     * session (a session is never created here, so a stranger cannot mint one) or no assertion in it.
      */
-    private UserProfile requireSessionProfile( final HttpServletRequest request ) throws FailedLoginException {
+    private SsoAssertion requireSessionAssertion( final HttpServletRequest request ) throws FailedLoginException {
         if( request == null ) {
             throw new FailedLoginException( "No HTTP request available." );
         }
@@ -143,76 +139,52 @@ public class SSOLoginModule extends AbstractLoginModule {
             throw new FailedLoginException( "No HTTP session available." );
         }
 
-        // Look for pac4j user profiles in the session
-        final UserProfile profile = extractProfile( session );
-        if( profile == null ) {
-            throw new FailedLoginException( "No SSO user profile found in session." );
-        }
-        return profile;
+        return SsoAssertion.in( session ).orElseThrow( () -> new FailedLoginException( "No SSO user profile found in session." ) );
     }
 
     /**
      * Reads the person from the assertion. Without the identity claim the login name stands in for the subject, and
      * then there is no lasting identity to remember: an account linked to a real subject still never matches it.
      */
-    private SsoClaims readClaims( final UserProfile profile ) {
-        final String loginName = resolveLoginName( profile );
-        final String asserted = firstScalar( profile.getAttribute( getOption( OPTION_IDENTITY_CLAIM, "sub" ) ) );
+    private SsoClaims readClaims( final SsoAssertion assertion ) {
+        final String loginName = resolveLoginName( assertion );
+        final String asserted = firstScalar( assertion.attribute( getOption( OPTION_IDENTITY_CLAIM, "sub" ) ) );
         final String subject = asserted != null ? asserted : loginName;
-        final String issuer = asserted != null && profile instanceof OidcProfile
-                ? firstScalar( profile.getAttribute( "iss" ) ) : null;
+        final String issuer = asserted != null && assertion.openIdConnect()
+                ? firstScalar( assertion.attribute( "iss" ) ) : null;
         final String linkClaim = getOption( OPTION_LINK_CLAIM, "" ).trim();
         // The broker is the OIDC provider; a SAML assertion never carries its link claim.
-        final boolean brokered = !linkClaim.isEmpty() && profile instanceof OidcProfile;
-        final String linkSubject = brokered ? firstScalar( profile.getAttribute( linkClaim ) ) : subject;
+        final boolean brokered = !linkClaim.isEmpty() && assertion.openIdConnect();
+        final String linkSubject = brokered ? firstScalar( assertion.attribute( linkClaim ) ) : subject;
         return new SsoClaims( issuer, subject, linkSubject, brokered, loginName );
     }
 
     /**
-     * Extracts the first pac4j UserProfile from the HTTP session.
-     *
-     * @param session the HTTP session
-     * @return the user profile, or {@code null} if none found
-     */
-    @SuppressWarnings( "unchecked" )
-    UserProfile extractProfile( final HttpSession session ) {
-        // pac4j stores profiles as a LinkedHashMap<String, UserProfile> under Pac4jConstants.USER_PROFILES
-        final Object profilesObj = session.getAttribute( Pac4jConstants.USER_PROFILES );
-        if( profilesObj instanceof Map ) {
-            final Map< String, UserProfile > profiles = ( Map< String, UserProfile > ) profilesObj;
-            if( !profiles.isEmpty() ) {
-                return profiles.values().iterator().next();
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Resolves the login name from the pac4j UserProfile using
+     * Resolves the login name from the assertion using
      * configured claim mappings.
      *
-     * @param profile the pac4j user profile
+     * @param assertion what the identity provider said
      * @return the login name, or {@code null} if not resolvable
      */
-    String resolveLoginName( final UserProfile profile ) {
+    String resolveLoginName( final SsoAssertion assertion ) {
         final String claimName = getOption( OPTION_CLAIM_LOGIN_NAME, DEFAULT_CLAIM_LOGIN );
 
-        final String claimValue = firstScalar( profile.getAttribute( claimName ) );
+        final String claimValue = firstScalar( assertion.attribute( claimName ) );
         if( claimValue != null ) {
             // Intentionally return even if blank — the login-name check will reject it, skipping the username/id fallback.
             return claimValue;
         }
 
-        final String username = profile.getUsername();
+        final String username = assertion.username();
         if( username != null && !username.isBlank() ) {
             return username;
         }
 
-        return profile.getId();
+        return assertion.id();
     }
 
     /**
-     * Normalises a pac4j attribute to a single scalar string. SAML (and some
+     * Normalises an attribute to a single scalar string. SAML (and some
      * OIDC) attributes arrive as a {@link Collection}; taking {@code toString()}
      * of the collection yields "[value]" and corrupts the identity. Returns the
      * first element's string form, or the value's string form when scalar.

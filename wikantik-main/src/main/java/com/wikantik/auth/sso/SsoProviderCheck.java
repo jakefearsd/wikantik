@@ -27,7 +27,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
 
 /**
- * Whether the identity provider answers, asked before a browser is sent there. pac4j keeps the discovery document it
+ * Whether the identity provider answers, asked before a browser is sent there. The wiki keeps the discovery document it
  * read once, so without this a reader would be redirected to a provider that is down and land on a browser error page.
  * An answer is reused for a minute and an outage for a few seconds, so a run of sign-ins neither hammers the provider nor
  * waits for its timeouts one by one. One request asks at a time; the others go by the last answer meanwhile.

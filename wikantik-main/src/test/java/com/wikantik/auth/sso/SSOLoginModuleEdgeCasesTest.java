@@ -32,14 +32,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
-import org.pac4j.core.profile.CommonProfile;
-import org.pac4j.core.util.Pac4jConstants;
 
 import javax.security.auth.Subject;
 import javax.security.auth.callback.CallbackHandler;
 import javax.security.auth.login.LoginException;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -52,12 +49,10 @@ class SSOLoginModuleEdgeCasesTest {
         return module;
     }
 
-    private HttpServletRequest requestWithProfile( final CommonProfile profile ) {
+    private HttpServletRequest requestWithProfile( final AssertionBuilder profile ) {
         final HttpServletRequest request = HttpMockFactory.createHttpRequest();
         final HttpSession session = request.getSession();
-        final LinkedHashMap< String, org.pac4j.core.profile.UserProfile > profiles = new LinkedHashMap<>();
-        profiles.put( "OidcClient#" + profile.getId(), profile );
-        Mockito.doReturn( profiles ).when( session ).getAttribute( Pac4jConstants.USER_PROFILES );
+        profile.storeIn( session );
         return request;
     }
 
@@ -65,7 +60,7 @@ class SSOLoginModuleEdgeCasesTest {
     @ValueSource( strings = { "   ", "bad\tname", "name\nwith-newline", "a b" } )
     void rejectsUnsafeLoginNames( final String hostile ) throws Exception {
         final TestEngine engine = new TestEngine( TestEngine.getTestProperties() );
-        final CommonProfile profile = new CommonProfile();
+        final AssertionBuilder profile = AssertionBuilder.saml();
         profile.setId( "id-1" );
         profile.addAttribute( "sub", hostile );
 
@@ -79,10 +74,10 @@ class SSOLoginModuleEdgeCasesTest {
 
     @Test
     void resolvesFirstElementOfMultiValuedClaim() {
-        final CommonProfile profile = new CommonProfile();
+        final AssertionBuilder profile = AssertionBuilder.saml();
         profile.addAttribute( "sub", List.of( "alice", "alice-alt" ) );
 
-        Assertions.assertEquals( "alice", moduleWithClaim( "sub" ).resolveLoginName( profile ),
+        Assertions.assertEquals( "alice", moduleWithClaim( "sub" ).resolveLoginName( profile.build() ),
             "A list-valued claim must resolve to its first element, not its toString()." );
     }
 
@@ -114,7 +109,7 @@ class SSOLoginModuleEdgeCasesTest {
         userDb.save( local );
         try {
             // A hostile IdP asserts identity "collide-test-user".
-            final CommonProfile profile = new CommonProfile();
+            final AssertionBuilder profile = AssertionBuilder.saml();
             profile.setId( "collide-test-user" );
             profile.addAttribute( "sub", "collide-test-user" );
 
@@ -152,7 +147,7 @@ class SSOLoginModuleEdgeCasesTest {
         userDb.save( local );
 
         try {
-            final CommonProfile profile = new CommonProfile();
+            final AssertionBuilder profile = AssertionBuilder.saml();
             profile.setId( "locked-sso-subject" );
             profile.addAttribute( "sub", "locked-sso-subject" );
             profile.addAttribute( "preferred_username", "locked-sso-user" );
@@ -182,7 +177,7 @@ class SSOLoginModuleEdgeCasesTest {
         SSOConfigHolder.setConfig( engine, new SSOConfig( p, "http://localhost/sso/callback" ) );
 
         try {
-            final CommonProfile profile = new CommonProfile();
+            final AssertionBuilder profile = AssertionBuilder.saml();
             profile.setId( "ephemeral-user" );
             profile.addAttribute( "sub", "ephemeral-user" );
 

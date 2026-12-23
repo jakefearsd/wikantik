@@ -28,7 +28,6 @@ import jakarta.servlet.http.HttpSessionBindingEvent;
 import jakarta.servlet.http.HttpSessionBindingListener;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.pac4j.core.util.Pac4jConstants;
 
 import java.sql.SQLException;
 import java.text.ParseException;
@@ -94,10 +93,10 @@ public final class SsoSessions {
     }
 
     /**
-     * Ties the session of a sign-in that pac4j has just completed. A SAML one is tied to nothing, also when the browser
+     * Ties the session of a sign-in that has just been completed. A SAML one is tied to nothing, also when the browser
      * was signed in through an OIDC provider before.
      *
-     * @return false when the provider has ended it already. The profile is dropped then, or the next request would sign
+     * @return false when the provider has ended it already. The assertion is dropped then, or the next request would sign
      *         in with it
      */
     public boolean bindSignIn( final HttpServletRequest request ) {
@@ -137,13 +136,10 @@ public final class SsoSessions {
 
     private static void refuse( final HttpServletRequest request ) {
         forget( request );
-        final HttpSession session = request.getSession( false );
-        if( session != null ) {
-            session.removeAttribute( Pac4jConstants.USER_PROFILES );
-        }
+        SsoAssertion.forget( request.getSession( false ) );
     }
 
-    /** Reads an ID token that pac4j has checked. */
+    /** Reads an ID token that has been checked. */
     private static Optional< ProviderSession > read( final String idToken ) {
         try {
             final JWTClaimsSet claims = JWTParser.parse( idToken ).getJWTClaimsSet();
@@ -232,8 +228,8 @@ public final class SsoSessions {
     }
 
     /**
-     * The attribute itself. The container tells it when it enters and leaves a session, so expiry, sign-out and pac4j's
-     * copy into a renewed session keep the index right without further code. It is not serializable on purpose: a
+     * The attribute itself. The container tells it when it enters and leaves a session, so expiry, sign-out and
+     * the copy into a renewed session keep the index right without further code. It is not serializable on purpose: a
      * container that stores its sessions leaves it out, and the login that follows ties the session again.
      */
     private static final class Binding implements HttpSessionBindingListener {

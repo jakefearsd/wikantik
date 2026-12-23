@@ -21,11 +21,14 @@ package com.wikantik.war;
 import com.wikantik.auth.JndiDataSources;
 import com.wikantik.boot.WikantikApplication;
 import jakarta.servlet.ServletContext;
+import jakarta.servlet.ServletRegistration;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.catalina.Container;
+import org.apache.catalina.Pipeline;
+import org.apache.catalina.Valve;
 import org.apache.catalina.Wrapper;
 import org.apache.catalina.connector.Connector;
 import org.apache.catalina.core.StandardContext;
@@ -51,14 +54,16 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
  * The application's own container on a free port, without the wiki in it: everything the application registers is read
  * back and then taken out again before any of it runs, which leaves Tomcat, its settings, the static files and
- * {@code /probe}.
+ * {@code /probe}. {@link #withFilters} leaves the filters in as well.
  */
 final class BareContainer implements AutoCloseable {
 
@@ -72,7 +77,19 @@ final class BareContainer implements AutoCloseable {
 
     /** @param settings {@code NAME=value} pairs, as environment variables or {@code -D} options would give them */
     static BareContainer start( final Path base, final String... settings ) {
-        final Emptied emptied = new Emptied();
+        return start( base, new Emptied( null, null ), settings );
+    }
+
+    /**
+     * Keeps every filter as registered and has this servlet answer wherever one of the wiki's own would.
+     *
+     * @param engine what the filters find in the servlet context
+     */
+    static BareContainer withFilters( final Path base, final Object engine, final HttpServlet servlet ) {
+        return start( base, new Emptied( engine, servlet ) );
+    }
+
+    private static BareContainer start( final Path base, final Emptied emptied, final String... settings ) {
         final SpringApplication application = new SpringApplication( WikantikApplication.class );
         application.addInitializers( context ->
                 ( ( GenericApplicationContext ) context ).registerBean( Emptied.class, () -> emptied ) );
@@ -131,8 +148,15 @@ final class BareContainer implements AutoCloseable {
     /** Runs after the application's registrations and before Tomcat creates listeners, filters and servlets. */
     private static final class Emptied implements WebServerFactoryCustomizer< TomcatServletWebServerFactory > {
 
+        private final Object engine;
+        private final HttpServlet everywhere;
         private StandardContext context;
         private ContainerSurface surface;
+
+        Emptied( final Object engine, final HttpServlet everywhere ) {
+            this.engine = engine;
+            this.everywhere = everywhere;
+        }
 
         @Override
         public void customize( final TomcatServletWebServerFactory factory ) {
@@ -145,9 +169,11 @@ final class BareContainer implements AutoCloseable {
             for ( final String listener : context.findApplicationListeners() ) {
                 context.removeApplicationListener( listener );
             }
-            for ( final FilterMap mapping : context.findFilterMaps() ) {
-                context.removeFilterMap( mapping );
-                context.removeFilterDef( context.findFilterDef( mapping.getFilterName() ) );
+            if ( everywhere == null ) {
+                for ( final FilterMap mapping : context.findFilterMaps() ) {
+                    context.removeFilterMap( mapping );
+                    context.removeFilterDef( context.findFilterDef( mapping.getFilterName() ) );
+                }
             }
             for ( final Container child : context.findChildren() ) {
                 if ( !"default".equals( child.getName() ) ) {
@@ -157,9 +183,28 @@ final class BareContainer implements AutoCloseable {
                     context.removeChild( child );
                 }
             }
+            if ( everywhere != null ) {
+                removeTraceRefusal();
+                servletContext.setAttribute( "com.wikantik.WikiEngine", engine );
+                final ServletRegistration.Dynamic servlet = servletContext.addServlet( "everywhere", everywhere );
+                servlet.setAsyncSupported( true );
+                surface.servlets().forEach( s -> servlet.addMapping( s.patterns().toArray( String[]::new ) ) );
+                return;
+            }
             servletContext.addServlet( "probe", new Probe() ).addMapping( "/probe" );
             servletContext.addServlet( "slow", new Slow() ).addMapping( "/slow" );
             servletContext.addServlet( "database", new Database() ).addMapping( "/database" );
+        }
+
+        /** It would list the methods of the controllers, which are gone, for the servlet that answers instead. */
+        private void removeTraceRefusal() {
+            final Pipeline pipeline = context.getParent().getParent().getPipeline();
+            final List< Valve > refusals = Arrays.stream( pipeline.getValves() )
+                    .filter( v -> "TraceRefusalValve".equals( v.getClass().getSimpleName() ) ).toList();
+            if ( refusals.size() != 1 ) {
+                throw new IllegalStateException( "Expected one TraceRefusalValve: " + refusals );
+            }
+            pipeline.removeValve( refusals.get( 0 ) );
         }
     }
 

@@ -149,6 +149,13 @@
       <scope>test</scope>
     </dependency>
 
+    <!-- Tests read answers with Jackson 2. -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <scope>test</scope>
+    </dependency>
+
     <dependency>
       <groupId>org.mockito</groupId>
       <artifactId>mockito-core</artifactId>

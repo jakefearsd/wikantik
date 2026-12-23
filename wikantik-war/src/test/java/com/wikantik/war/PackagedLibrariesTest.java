@@ -79,13 +79,23 @@ class PackagedLibrariesTest {
         assertEquals( 1, versions.size(), versions.toString() );
     }
 
+    /** Sign-in depends on it. SAML is left out: its libraries are for those who add them (SingleSignOn.md). */
+    @Test
+    void springSecurityIsOneVersionWithoutSaml() {
+        final List< String > found = named( "spring-security-.*" );
+        assertEquals( List.of( "core", "crypto", "oauth2-client", "oauth2-core", "oauth2-jose", "web" ),
+                found.stream().map( n -> n.replaceAll( "^spring-security-|-[0-9.]+\\.jar$", "" ) ).toList() );
+        assertEquals( 1, found.stream().map( n -> n.replaceAll( "^.*-|\\.jar$", "" ) ).distinct().count(), found.toString() );
+        assertEquals( List.of(), named( "(opensaml|pac4j)-.*" ) );
+    }
+
     /** Spring Boot's own version list would take both families back. */
     @Test
     void bothJacksonFamiliesKeepOurVersions() {
         assertEquals( List.of( "jackson-core-" + System.getProperty( "jackson2.version" ) + ".jar",
                 "jackson-core-" + System.getProperty( "jackson3.version" ) + ".jar" ), named( "jackson-core-.*" ) );
-        assertEquals( List.of( "jackson-databind-" + System.getProperty( "jackson2.version" ) + ".jar",
-                "jackson-databind-" + System.getProperty( "jackson3.version" ) + ".jar" ), named( "jackson-databind-.*" ) );
+        // Of the older family only the core is needed, by Tika.
+        assertEquals( List.of( "jackson-databind-" + System.getProperty( "jackson3.version" ) + ".jar" ), named( "jackson-databind-.*" ) );
     }
 
     @Test

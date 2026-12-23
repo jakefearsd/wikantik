@@ -22,15 +22,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.spi.Wiki;
-import org.pac4j.core.client.Client;
-import org.pac4j.core.client.Clients;
-import org.pac4j.core.config.Config;
-import org.pac4j.core.context.CallContext;
-import org.pac4j.core.exception.http.HttpAction;
-import org.pac4j.core.exception.http.WithLocationAction;
-import org.pac4j.jee.context.JEEContext;
-import org.pac4j.jee.context.session.JEESessionStore;
-import org.pac4j.oidc.client.OidcClient;
 
 import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
@@ -77,51 +68,35 @@ public class SSORedirectServlet extends HttpServlet {
             return;
         }
 
-        final Config pac4jConfig = ssoConfig.getPac4jConfig();
-        if( pac4jConfig == null ) {
+        if( ssoConfig.clients() == null ) {
             response.sendError( HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "SSO configuration error." );
             return;
         }
 
-        final String clientName = request.getParameter( "client_name" );
-        final Clients clients = pac4jConfig.getClients();
-
+        final String clientName = request.getParameter( SSOConfig.PARAM_CLIENT_NAME );
         try {
-            final Optional< Client > clientOpt;
-            if( clientName != null && !clientName.isBlank() ) {
-                clientOpt = clients.findClient( clientName );
-            } else {
-                // Use the first configured client
-                clientOpt = clients.findAllClients().stream().findFirst();
-            }
-
+            final Optional< SsoClient > clientOpt = ssoConfig.clientFor( clientName );
             if( clientOpt.isEmpty() ) {
                 LOG.error( "No SSO client found for name: {}", clientName );
                 response.sendRedirect( request.getContextPath() + "/login?error=no_sso_client" );
                 return;
             }
 
-            final Client client = clientOpt.get();
-            if( client instanceof OidcClient && !ssoConfig.isOidcProviderReachable() ) {
+            final SsoClient client = clientOpt.get();
+            if( client instanceof OidcSsoClient && !ssoConfig.isOidcProviderReachable() ) {
                 LOG.warn( "Single sign-on is unavailable: the identity provider does not answer" );
                 response.sendRedirect( request.getContextPath() + "/login?error=sso_unavailable" );
                 return;
             }
             rememberReturnPath( request );
-            final JEEContext webContext = new JEEContext( request, response );
-            final JEESessionStore sessionStore = new JEESessionStore();
-            final CallContext callContext = new CallContext( webContext, sessionStore );
+            LOG.debug( "Initiating SSO redirect with client: {}", client.name() );
 
-            LOG.debug( "Initiating SSO redirect with client: {}", client.getName() );
-
-            final HttpAction action = client.getRedirectionAction( callContext ).orElse( null );
-            if( action instanceof WithLocationAction locationAction ) {
-                response.sendRedirect( withAccountChooser( request, client, locationAction.getLocation() ) );
-            } else if( action != null ) {
-                response.setStatus( action.getCode() );
+            final Optional< String > location = client.start( request, response );
+            if( location.isPresent() ) {
+                response.sendRedirect( withAccountChooser( request, client, location.get() ) );
             } else {
-                LOG.error( "SSO client {} did not produce a redirection action", client.getName() );
-                response.sendRedirect( request.getContextPath() + "/login?error=sso_redirect_failed" );
+                // The binding wants a page that posts itself, which the content security policy forbids.
+                response.setStatus( HttpServletResponse.SC_OK );
             }
         } catch( final Exception e ) {
             LOG.error( "Failed to initiate SSO redirect", e );
@@ -134,8 +109,8 @@ public class SSORedirectServlet extends HttpServlet {
      * otherwise a provider that still has a session signs the same person in again without a question. No other value
      * is passed on.
      */
-    private static String withAccountChooser( final HttpServletRequest request, final Client client, final String location ) {
-        if( !( client instanceof OidcClient ) || !"select_account".equals( request.getParameter( "prompt" ) ) ) {
+    private static String withAccountChooser( final HttpServletRequest request, final SsoClient client, final String location ) {
+        if( !( client instanceof OidcSsoClient ) || !"select_account".equals( request.getParameter( "prompt" ) ) ) {
             return location;
         }
         return location + ( location.indexOf( '?' ) < 0 ? "?" : "&" ) + "prompt=select_account";

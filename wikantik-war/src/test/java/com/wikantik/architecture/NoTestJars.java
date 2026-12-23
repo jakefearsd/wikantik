@@ -21,18 +21,11 @@ package com.wikantik.architecture;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.core.importer.Location;
 
-import java.util.regex.Pattern;
-
-/**
- * Leaves out wikantik-main's own test classes, which are on this module's classpath as a jar (for {@code TestEngine}).
- * {@link DoNotIncludeTests} recognises test classes only by their folder.
- */
-final class WithoutMainTestJar implements ImportOption {
-
-    private static final Pattern MAIN_TESTS = Pattern.compile( ".*/wikantik-main[^/]*-tests\\.jar!.*" );
+/** {@link ImportOption.DoNotIncludeTests} knows directories only; this leaves out the modules' test helpers as jars too. */
+final class NoTestJars implements ImportOption {
 
     @Override
     public boolean includes( final Location location ) {
-        return !location.matches( MAIN_TESTS );
+        return !location.contains( "-tests.jar" );
     }
 }

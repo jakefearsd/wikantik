@@ -118,12 +118,6 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- SSO support: pac4j OIDC (optional in jspwiki-main, required at runtime) -->
-        <dependency>
-            <groupId>org.pac4j</groupId>
-            <artifactId>pac4j-oidc</artifactId>
-        </dependency>
-
         <dependency>
             <groupId>jakarta.servlet</groupId>
             <artifactId>jakarta.servlet-api</artifactId>
@@ -148,6 +142,11 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-log4j2</artifactId>
+        </dependency>
+        <!-- SecurityConfig -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-web</artifactId>
         </dependency>
         <dependency>
             <groupId>org.apache.tomcat.embed</groupId>
@@ -188,7 +187,7 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- TestEngine: a wiki for the real container to serve (HttpContractTest) -->
+        <!-- TestEngine: a wiki for the real container to serve (HttpContractTest, FilterChainRecordTest) -->
         <dependency>
             <groupId>${project.groupId}</groupId>
             <artifactId>wikantik-main</artifactId>

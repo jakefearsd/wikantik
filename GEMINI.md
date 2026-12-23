@@ -40,7 +40,7 @@ For adding small features like new Plugins, Filters, or REST endpoints:
 *   **New Plugins:** Implement `com.wikantik.api.plugin.Plugin` and add the package to `wikantik.plugin.searchPath` in `wikantik-custom.properties`.
 *   **New Filters:** Implement `com.wikantik.api.filters.PageFilter`. Note that `StructuralSpinePageFilter` and `RunbookValidationPageFilter` are critical—do not interfere with their priority levels.
 *   **New MCP Tools:** Add to `com.wikantik.mcp.McpToolRegistry` (Admin) or `com.wikantik.knowledge.mcp` (Knowledge). Tool names MUST be `snake_case`. A new admin tool must also be listed in `wikantik-mcp-instructions.txt` and in `McpProtocolIT.EXPECTED_TOOLS`, or the drift tests fail.
-*   **Small REST Endpoints:** Write a `@RestController` that extends `RestServletBase` to inherit ACL and policy grant enforcement, with its URLs in `@RequestMapping` on the class. Register it in `WikiControllers` (`wikantik-war`, package `com.wikantik.boot`; there is no `web.xml`) and in `wikantik-war/src/main/surface/container-surface.json`; filters go in `WikiFilters`.
+*   **Small REST Endpoints:** Write a `@RestController` that extends `RestServletBase` to inherit ACL and policy grant enforcement, with its URLs in `@RequestMapping` on the class. Register it in `WikiControllers` (`wikantik-war`, package `com.wikantik.boot`; there is no `web.xml`) and in `wikantik-war/src/main/surface/container-surface.json`; filters go in `WikiFilters`, or in the chains of `SecurityConfig` when they check access or set security headers.
 
 ---
 

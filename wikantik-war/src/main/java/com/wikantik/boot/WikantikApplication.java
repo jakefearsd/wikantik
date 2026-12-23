@@ -43,7 +43,7 @@ import java.util.stream.Stream;
  */
 @SpringBootConfiguration( proxyBeanMethods = false )
 @ImportAutoConfiguration( { TomcatServletWebServerAutoConfiguration.class, LifecycleAutoConfiguration.class } )
-@Import( { EngineConfig.class, SpringMvcConfig.class } )
+@Import( { EngineConfig.class, SpringMvcConfig.class, SecurityConfig.class } )
 public class WikantikApplication {
 
     private static final Logger LOG = LogManager.getLogger( WikantikApplication.class );
@@ -77,9 +77,9 @@ public class WikantikApplication {
     }
 
     @Bean
-    ServletContextInitializer wikiSurface() {
+    ServletContextInitializer wikiSurface( final SecurityConfig.Positions security ) {
         return context -> {
-            WikiFilters.register( context );
+            WikiFilters.register( context, security );
             WikiServlets.register( context );
         };
     }

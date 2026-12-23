@@ -72,9 +72,9 @@ final class SsoAccounts {
      * The login name of the account the person signs in to.
      *
      * @param claims    the person
-     * @param assertion the provider's profile, for a new account's display name and email
+     * @param assertion what the provider said, for a new account's display name and email
      */
-    String signIn( final SsoClaims claims, final org.pac4j.core.profile.UserProfile assertion ) throws SsoSignInRefused {
+    String signIn( final SsoClaims claims, final SsoAssertion assertion ) throws SsoSignInRefused {
         if( users == null ) {
             return requireSafeLoginName( claims );
         }
@@ -151,7 +151,7 @@ final class SsoAccounts {
     }
 
     /** Step 3. With auto-provisioning off the person signs in without a stored profile, as before. */
-    private String create( final SsoClaims claims, final org.pac4j.core.profile.UserProfile assertion )
+    private String create( final SsoClaims claims, final SsoAssertion assertion )
             throws SsoSignInRefused, WikiSecurityException {
         final String loginName = requireSafeLoginName( claims );
         if( byLoginName( loginName ).isPresent() ) {

@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-23
+
 - **Breaking, for people who put `Wikantik.war` into their own Tomcat:** that is no longer supported. The wiki is now a Spring Boot application with an embedded Tomcat, started with `bin/wikantik-run.sh APP CONF_DIR` on JDK 25. **Upgrade step:** move your settings files out of Tomcat's `lib/` into a folder of their own and give the database as `POSTGRES_*` environment variables instead of a context XML. See `docs/admin/GettingStartedGuide.md`.
 - Changed: URLs, the REST API, MCP, settings file names and keys, and the database schema are as before. With Docker, the environment variables, ports, volumes, the `migrate` and `contract-check` commands and blue/green are unchanged.
 - **Upgrade step for operators who reach into the container:** the application is in `/opt/wikantik/app`, the generated settings in `/opt/wikantik/conf`, and the access log in `/opt/wikantik/logs/access.<date>.log` (was `/usr/local/tomcat/logs`). The start command is `/opt/wikantik/wikantik-run.sh` instead of `catalina.sh run`. `CATALINA_OPTS` and `JAVA_OPTS` are still read.

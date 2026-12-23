@@ -188,6 +188,15 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- TestEngine: a wiki for the real container to serve (HttpContractTest) -->
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>wikantik-main</artifactId>
+            <version>${project.version}</version>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+
         <!-- PostgresTestDb and @RequiresPostgres (WikiDatabaseTest) -->
         <dependency>
             <groupId>${project.groupId}</groupId>

@@ -4,10 +4,13 @@
 # answer that differs (status, headers, body), to show that a change of container is invisible.
 #
 # Usage:
-#   bin/surface-compare.py BASE_A BASE_B [--allow FILE] [--inventory FILE] [--timeout SECONDS]
+#   bin/surface-compare.py BASE_A BASE_B [--deep] [--allow FILE] [--inventory FILE] [--timeout SECONDS]
 #   bin/surface-compare.py --help
 #
 #   BASE_A, BASE_B    e.g. http://localhost:8080 http://localhost:8081 (old, new)
+#   --deep            also every method on every servlet URL, and every such URL with a sub-path, a
+#                     trailing slash, a ";" parameter and encoded characters (several thousand
+#                     requests; start the copies with the rate limits off or it takes minutes)
 #   --allow FILE      one regular expression per line (# starts a comment) for expected
 #                     differences. Each is searched in "METHOD path [variant] Servlet detail"; a
 #                     matching difference is counted in the summary but not printed.
@@ -74,6 +77,12 @@ METHOD_PATHS = ('/', '/wiki/Main', '/api/pages/Main', '/robots.txt', '/nosuch', 
 METHODS = ('GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'TRACE')
 STATIC_PATHS = ('/robots.txt', '/favicon.svg', '/index.html', '/wiki/Main', '/api/pages/Main')
 INTERNAL_PATHS = ('/api/health', '/metrics')
+# What --deep appends to a URL. The page does not exist, so a write finds nothing to change.
+MISSING = 'SurfaceCompareNoSuchPage'
+DEEP_SUFFIXES = ('/', '/' + MISSING, '/' + MISSING + '/', '/a/b/c', ';x=1', '/' + MISSING + ';x=1', '/a%20b', '/%C3%A4%C3%B6',
+                 '/a+b', '/a%3Bb', '//' + MISSING, '/.', '?q=%C3%A4&q=2')
+# Would take a copy out of service, or end the comparison's own sign-in.
+DEEP_EXCLUDED = re.compile(r'^/(admin/ha|api/health/drain|api/collab|analytics)(/|$|;|\?)')
 FORWARDED = (('forwarded-proto', {'X-Forwarded-Proto': 'https'}),
              ('forwarded-for', {'X-Forwarded-For': '203.0.113.9'}))
 VARIANTS = (('gzip', {'Accept-Encoding': 'gzip'}), ('range', {'Range': 'bytes=0-9'}),
@@ -285,7 +294,20 @@ def read_inventory(path):
     return found
 
 
-def build_requests(inventory, user, password):
+def deep_requests(inventory, who):
+    """Every method on every servlet URL, and GET, POST and OPTIONS on its variations."""
+    bases = dict.fromkeys(re.sub(r'/Main$', '', path) for path, name in inventory if name)
+    bases = [base for base in bases if base and not DEEP_EXCLUDED.match(base)]
+    found = [(method, base, variant, headers, None) for base in bases for method in METHODS for variant, headers in who]
+    found += [(method, base + suffix, variant, headers, None) for base in bases for suffix in DEEP_SUFFIXES
+              for method in ('GET', 'POST', 'OPTIONS') for variant, headers in who]
+    as_json = {'Content-Type': 'application/json', 'Origin': 'https://elsewhere.test'}
+    return found + [(method, base + '/' + MISSING, variant + ', ' + kind, {**headers, **as_json}, body) for base in bases
+                    for method in ('POST', 'PUT', 'PATCH', 'DELETE') for variant, headers in who
+                    for kind, body in (('empty object', b'{}'), ('broken JSON', b'{bad'))]
+
+
+def build_requests(inventory, user, password, deep=False):
     """[(method, path, variant, headers, body)] without repeats, and the servlet names per path."""
     names = {}
     for path, name in inventory:
@@ -315,6 +337,8 @@ def build_requests(inventory, user, password):
     requests += [('POST', '/sso/backchannel', 'form', as_form, b'logout_token=x'),
                  ('PATCH', '/api/pages/Main', 'json', as_json, b'{}'),
                  ('PUT', '/api/pages/Main', 'form', as_form, b'a=b')]
+    if deep:
+        requests += deep_requests(inventory, who)
     return requests, names
 
 
@@ -337,7 +361,7 @@ def compare(args):
     sides = (Side('BASE_A', args.base_a), Side('BASE_B', args.base_b))
     allowed = read_allowed(args.allow)
     user, password = os.environ.get('SURFACE_USER'), os.environ.get('SURFACE_PASSWORD')
-    requests, names = build_requests(read_inventory(args.inventory), user, password)
+    requests, names = build_requests(read_inventory(args.inventory), user, password, args.deep)
     secrets = secrets_of(user, password)
     for side in sides:
         side.check(args.timeout)
@@ -381,9 +405,10 @@ def main(argv):
         print_help()
         return 0
     parser = argparse.ArgumentParser(prog='surface-compare.py', add_help=False, allow_abbrev=False,
-                                     usage='%(prog)s BASE_A BASE_B [--allow FILE] (--help for more)')
+                                     usage='%(prog)s BASE_A BASE_B [--deep] [--allow FILE] (--help for more)')
     parser.add_argument('base_a', metavar='BASE_A')
     parser.add_argument('base_b', metavar='BASE_B')
+    parser.add_argument('--deep', action='store_true')
     parser.add_argument('--allow', metavar='FILE')
     parser.add_argument('--inventory', metavar='FILE', default=DEFAULT_INVENTORY)
     parser.add_argument('--timeout', metavar='SECONDS', type=float, default=15.0)

@@ -132,8 +132,9 @@ test_base_compose_has_wikantik_build
 # --- compose: connection budget (two apps x pool + 20 <= max_connections) ---
 # Rendered with `docker compose config` only (no container). Runs against the
 # scratch project directory with an empty .env; no real .env is read.
-POOL_MAX_TOTAL="$(sed -n 's/^ *maxTotal="\([0-9]*\)".*/\1/p' docker/entrypoint.sh | head -1)"
-[[ -n "${POOL_MAX_TOTAL}" ]] || fail "could not read maxTotal from docker/entrypoint.sh"
+POOL_SOURCE=wikantik-war/src/main/java/com/wikantik/boot/WikiDatabase.java
+POOL_MAX_TOTAL="$(sed -n 's/.*"POSTGRES_POOL_MAX_TOTAL", "\([0-9]*\)".*/\1/p' "${POOL_SOURCE}" | head -1)"
+[[ -n "${POOL_MAX_TOTAL}" ]] || fail "could not read the default pool size from ${POOL_SOURCE}"
 db_command() { # db_command <render> -> the db service's command, one arg per line
     echo "$1" | awk '/^  db:/{d=1;next} d&&/^  [a-z]/{d=0} d&&/^    command:/{c=1;next} c&&/^      - /{sub(/^      - /,"");print;next} c{c=0}'
 }

@@ -28,6 +28,7 @@ import org.springframework.boot.tomcat.autoconfigure.servlet.TomcatServletWebSer
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.boot.web.servlet.ServletContextInitializer;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.env.ConfigurableEnvironment;
 
 import java.net.URI;
@@ -42,6 +43,7 @@ import java.util.stream.Stream;
  */
 @SpringBootConfiguration( proxyBeanMethods = false )
 @ImportAutoConfiguration( { TomcatServletWebServerAutoConfiguration.class, LifecycleAutoConfiguration.class } )
+@Import( EngineConfig.class )
 public class WikantikApplication {
 
     private static final Logger LOG = LogManager.getLogger( WikantikApplication.class );
